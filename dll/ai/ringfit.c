@@ -1,7 +1,8 @@
-// THE FITTED RING ([ai_base] ring_fitted, with base_ring; [autotest] v_ring_fitted for the variant players. The player
+// THE FITTED RING (the town ring's line, [ai_base] base_ring; beside defence.c's eight straight sides for its first
+// day as [ai_base] ring_fitted, those taken out with the key. The player
 // 2026-11-27: "the current wall planbing of the ai is primitive, how about it actualy uses pathfidning to plan an
-// enclosure for its base with needed gates etc? being able to fit it around existing building and mines"). THE TOWN
-// RING (defence.c) draws eight straight sides round the town whatever lies there; this plans the ring's line over the
+// enclosure for its base with needed gates etc? being able to fit it around existing building and mines"). The
+// eight sides stood round the town whatever lay there; this plans the ring's line over the
 // ground as it is: the cheapest set of tiles that, walled, cuts every walk from the town to the land around.
 // The window: FIT_W tiles round the base point. Outside: the ground further than FIT_FAR tiles from every building of
 // the town, and the ground nearer an enemy building it has seen than the town (two towns' rings never cross).
@@ -623,7 +624,7 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
     *pheld = held; *pmines = mines;
     return 1;
 }
-// SHUT OFF (the measure of a ring, the fitted one's and the eight sides' alike): does a walk over open ground - not
+// SHUT OFF (the measure of a ring; the eight sides were counted the same way): does a walk over open ground - not
 // through a wall, a gate, a tree or a building as they stand now - lead from the town (FF_SRC) to the outside? Counted
 // a look once its walls have begun (e->ready)
 internal void fit_shut_off(struct fit_plan *fp, struct encl *e) {
@@ -641,21 +642,7 @@ internal void fit_shut_off(struct fit_plan *fp, struct encl *e) {
     }
     fp->looks++; fp->shut += !out && t;
 }
-// the eight sides' (defence.c ring_plan, ring_fitted off): only SHUT OFF's count, for the comparison
-internal void fit_measure(ee_player *pl, unsigned idx, struct encl *e, struct encl_scan *s, ivec2 b, int n, uint32_t now) {
-    struct fit_plan *fp = &g_fit[idx];
-    ee_map *map = game_map();
-    int held, mines;
-    if (fp->pl != pl) { memset(fp, 0, sizeof *fp); fp->pl = pl; }
-    if (!map || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || !fit_window(pl, fp, e, s, b, map, n, now, &held, &mines)) return;
-    fit_sources(FIT_PRESS);
-    fit_shut_off(fp, e);
-    if (g_log && (!fp->log_t || now - fp->log_t >= 300000)) {
-        fp->log_t = now ? now : 1;
-        fprintf(g_log, "# ring: P%u at %.1f min: eight sides round %d buildings and %d mines by them - the town shut off from the land around at %u of %u looks since its walls began\n", idx, now / 60000.0, held, mines, fp->shut, fp->looks);
-    }
-}
-// encl_plan's (base_ring with ring_fitted): the ring's tiles to lay into k, its gates, the box of tiles kept free
+// encl_plan's (base_ring): the ring's tiles to lay into k, its gates, the box of tiles kept free
 internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_scan *s, ivec2 b, int n, struct encl_key *k, int *pnk, uint32_t now) {
     struct fit_plan *fp = &g_fit[idx];
     ee_map *map = game_map();

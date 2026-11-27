@@ -46,7 +46,7 @@ it and Art of Conquest's routines were not compared. "The mod's players" are tho
 | 0x467FF5, 0x485EF7, 0x48FA7D, 0x46D485 guards of the attempt | every tick while cm+0x78 clear | Build / research / unit lists hold an entry for a later epoch, or a human is ahead: the attempt may run | ALONE | none; no hook. Their inputs include lists the mod adds to, at or below the current epoch (build_mgr_queue_add) | No attempt runs unless one is true. Replacement: none |
 | 0x4860D6 requirements request | at the attempt, and whenever the mod asks | Which "new things" (techs, units, buildings) to order for the next epoch | FILTERED | `early_requirements` (econ.c) calls it earlier and renews it; `decoration_fix` clears the counting flag on decorations | No epoch requirements get ordered. Replacement: none |
 | 0x431533 epoch catch-up (from 0x55A5B5, outside the update) | when a human reaches an epoch | Redraws the attempt of AIs behind him | FILTERED | `hook_epoch_catch_up` (econ.c): passes through under epoch_pacing=independent; `catch_up_ais` adds the same call for an AI behind another AI | Epochs lag humans. Replacement: partial (the AI-behind-AI call only) |
-| 0x499E20 wall manager update | every tick | Its ring around the base, piece by piece | REPLACED | `hook_wall_update` (defence.c) returns at once for the mod's players (game_walls=0) | Already off. Replacement: yes, defence.c `defence_tick` with its own walls (defence_walls=1) through 0x497C3F |
+| 0x499E20 wall manager update | every tick | Its ring around the base, piece by piece | REPLACED | `hook_wall_update` (defence.c) returns at once for the mod's players (game_walls=0) | Already off. Replacement: yes, the town ring and the border walls (`base_ring`; ai/ringfit.c, territories.c BORDER WALLS) through 0x497C3F |
 | 0x5BDDBD free epoch upgrades (from 0x43D365, outside the update) | when the AI reaches an epoch | Grants every category 7 child tech of the epoch for free | REPLACED | `hook_epoch_upgrades` (econ.c; paid_upgrades=1): the grant isn't made, each is scheduled for research instead | Replacement: yes (`upgrades_retry` retries lost ones) |
 
 ## War
@@ -293,7 +293,7 @@ harbours, the army level; harbours and border towers are on for what the AI agai
 from behind). ai/territories.c THE SYSTEM has the numbers. Also: `idle_transports` (no game order for a transport
 while 2 stand idle - an AI had 40).
 
-Border walls (2026-11-14, `border_walls`, on by the player's call the same day): every walled border has an opening - its gate, or where none can be a gap of one tile with two towers beside it (THE GAP); with 1500 stone in the bank the AI walls the
+Border walls (2026-11-14, on by the player's call the same day; with `base_ring` since 2026-11-27, their own key `border_walls` gone): every walled border has an opening - its gate, or where none can be a gap of one tile with two towers beside it (THE GAP); with 1500 stone in the bank the AI walls the
 border between a territory it holds and land nobody of its side holds, the shortest border first - the territories
 meet at the land's necks, so that is the shortest wall that closes a side -, a gate in the middle (two on a long one),
 from the stone above 1000. The laying is the town ring's (ai/defence.c encl_lay, with its guard against shutting

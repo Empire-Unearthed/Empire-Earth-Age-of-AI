@@ -604,7 +604,7 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
     g_bw[idx].no_place++; g_bw[idx].why[5]++;
     g_bw[idx].t = now - every + 2000;
 }
-// ---- BORDER WALLS ([ai_base] border_walls; [autotest] v_border_walls) ----
+// ---- BORDER WALLS (with [ai_base] base_ring, the AI's walls or none; a key of their own, border_walls, until 2026-11-27) ----
 // The other half of the player's "placing towers and walls along outside borders" (BORDER TOWERS above), and like it not
 // judged by the AI-against-AI games. The territories' land borders lie where the land is narrowest (game/territory.c
 // splits at the necks), so a wall along one is the shortest wall that closes that side.
@@ -627,8 +627,7 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
 #define BWL_RUNS 2
 #define BWL_STUCK 300000
 #define BWL_CHAIN 1024
-internal int g_border_walls = 0, g_v_border_walls = -1;
-#define BORDER_WALLS(idx) PV(idx, g_v_border_walls, g_border_walls)
+#define BORDER_WALLS(idx) PV(idx, g_v_ring, g_ring)   // defence.c: [ai_base] base_ring - does it build walls
 internal struct encl g_bwl_ring[16];   // the border being walled: its tiles, gates, the runs ordered
 internal struct {
     uint32_t t, progress_t; unsigned version; int on, r, o; unsigned done, parked_n, dropped;
@@ -1164,8 +1163,6 @@ internal void territories_install(const char *autotest_ini) {
     if (autotest_ini) g_v_forest_across = ini_int("autotest", "v_forest_across", -1, autotest_ini);
     if (autotest_ini) g_v_fight_prod = ini_int("autotest", "v_fight_production", -1, autotest_ini);
     if (autotest_ini) g_v_wk_across = ini_int("autotest", "v_expand_across", -1, autotest_ini);
-    g_border_walls = g_set_ai[1].border_walls;
-    if (autotest_ini) g_v_border_walls = ini_int("autotest", "v_border_walls", -1, autotest_ini);
     if (autotest_ini) g_v_sea_island = ini_int("autotest", "v_sea_island", -1, autotest_ini);
     if (autotest_ini) g_v_bwl_nogate = ini_int("autotest", "v_border_nogate", -1, autotest_ini);
     if (autotest_ini) g_v_border_towers = ini_int("autotest", "v_border_towers", -1, autotest_ini);
