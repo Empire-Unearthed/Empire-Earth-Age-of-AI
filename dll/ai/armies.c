@@ -392,18 +392,16 @@ internal ivec2 ar_fort(ee_player *pl, unsigned idx, ivec2 at) {
     }
     return best >= 0 ? unit_get_tile(def[best]) : at;
 }
-// FRONT STATION ([ai_base] force_at_front; [autotest] v_force_at_front): the force's home is in the land front with
+// FRONT STATION ([ai_base] force_at_front (gone 2026-11-27: always on); [autotest] v_force_at_front): the force's home is in the land front with
 // the heaviest open border (territories.c tv_front_station) - the player 2026-11-14: "my focus is on not letting
 // anething go so far in"; where there is none (an island) as before. Until then the heaviest front of fronts.c's
 // cells, a tower's place - the same idea on the older map.
 internal int tv_front_station(ee_player *pl, unsigned idx, ivec2 *out);   // territories.c
-internal int g_ar_front_ter = 0, g_v_ar_front_ter = -1;
-#define AR_FRONT_TER(idx) PV(idx, g_v_ar_front_ter, g_ar_front_ter)
 internal unsigned g_ar_front_n[16];   // the log's: looks its home came from a territory's front
 internal int ar_home(ee_player *pl, unsigned idx, struct armies_st *a, uint32_t now) {
     ivec2 at;
     struct stage *st = &g_stg[idx];
-    if (AR_FRONT_TER(idx) && tv_front_station(pl, idx, &at) && !stage_danger(idx, at)) g_ar_front_n[idx]++;
+    if (tv_front_station(pl, idx, &at) && !stage_danger(idx, at)) g_ar_front_n[idx]++;
     else if (!(fronts_station(idx, 0, &at) && !stage_danger(idx, at)) && !(st->on && !stage_danger(idx, (at = st->s))) && !ms_base(pl, &at)) return 0;
     if (PV(idx, g_v_ar_fort, AR_FORT)) { ivec2 f = ar_fort(pl, idx, at); a->forted += f.x != at.x || f.y != at.y; at = f; }
     if (!a->home_t) { a->home = at; a->home_t = now ? now : 1; return 1; }
@@ -1309,7 +1307,7 @@ internal int ar_site_asked(ee_player *pl, unsigned idx) {
     }
     return 0;
 }
-// RAID PARTIES ([ai_base] raid_parties, on since 2026-11-11; [autotest] v_raid_parties; army view step 3 - the player
+// RAID PARTIES ([ai_base] raid_parties (gone 2026-11-27: always on), on since 2026-11-11; [autotest] v_raid_parties; army view step 3 - the player
 // 2026-11-11: the AI splits and merges its armies as it needs, as many as it needs): a raid near home is answered by the
 // part of the force nearest it that beats it by AR_PART_PCT (the fight estimate, stage_foe: what the AI knows there), as
 // many as the raid's band at least, instead of the whole force, which stays home for the attack time and the next raid.
@@ -1324,8 +1322,6 @@ internal int ar_site_asked(ee_player *pl, unsigned idx) {
 // and +14.5 (noise), alive +0.10 and +0.05. On.
 #define AR_PART_PCT 200
 #define AR_PART_LOOK 20
-internal int g_ar_parts = 0, g_v_ar_parts = -1;
-#define AR_PARTS(idx) PV(idx, g_v_ar_parts, g_ar_parts)
 internal struct { unsigned sent, cleared, losing, wiped; int men, lost; } g_ar_pt[16];   // the log's (not saved)
 internal int ar_part_at(unsigned idx, ivec2 p) {   // a raid party goes for p already
     for (int j = 0; j < g_av[idx & 15].n; j++) {
@@ -1489,7 +1485,7 @@ internal void ar_at_home(ee_player *pl, unsigned idx, struct armies_st *a, uint3
             long d = ivec2_dist2(p, a->home);
             int ours = d > (long)AR_RAID_REACH * AR_RAID_REACH && hland && area_id(p, 2) == hland && tv_holds(idx, p);   // out of reach, in ground it holds on its land
             if ((d > (long)reach * reach && !ours) || (raider && d >= bd)) continue;
-            if (AR_PARTS(idx) && ar_part_at(idx, p)) continue;   // RAID PARTIES: one is at it already
+            if (ar_part_at(idx, p)) continue;   // RAID PARTIES: one is at it already
             int far_out = d > (long)AR_RAID_REACH * AR_RAID_REACH && !ours;   // only an ally's buildings are answered out there
             // a raid, not a scout passing: the raider's band (enemy fighters seen within AR_RAID_R of it) is AR_RAID_BAND
             // strong, or one of them is attacking something of ours - the whole force went for every single scout before
@@ -1520,7 +1516,7 @@ internal void ar_at_home(ee_player *pl, unsigned idx, struct armies_st *a, uint3
                 a->raids++;
                 g_ar_far[idx] += rfar != 0;
                 if (raided && raided != pl) g_ar_aids[idx]++;
-                if (AR_PARTS(idx) && ar_part_send(pl, idx, a, d, band, now)) return;   // RAID PARTIES: a part goes, the rest stays
+                if (ar_part_send(pl, idx, a, d, band, now)) return;   // RAID PARTIES: a part goes, the rest stays
                 ar_log(idx, now, "a raid of %d at %d,%d%s - the force of %d goes (%.2f: own %d, enemy %d)", band, d.x, d.y, raided && raided != pl ? " on an ally's" : "", n, r, g_ar_own.n, g_sgs_foe.n);
                 ar_go(pl, idx, a, 2, d, NULL, 0, now);
                 return;
@@ -2021,7 +2017,7 @@ internal void ar_look_tick(ee_player *pl, unsigned idx, struct armies_st *a, uin
     ar_look_order(sc, to);
     ar_log(idx, now, "a rider looks at %d,%d (%d mines to raid known; %u sent, %u killed, %u home so far)", to.x, to.y, l->known, l->sent, l->died, l->home);
 }
-// SCOUTING ([ai_base] scouting, on since 2026-11-11 - measured with training by need, which it feeds (TRAINING BY NEED); [autotest] v_scouting; army view step 6 - the AI knew 1-9 of the
+// SCOUTING ([ai_base] scouting (gone 2026-11-27: always on), on since 2026-11-11 - measured with training by need, which it feeds (TRAINING BY NEED); [autotest] v_scouting; army view step 6 - the AI knew 1-9 of the
 // enemy's units at most looks: the game's explorers are off for it (docs/game-ai-routines.md row 43) and it saw the enemy
 // only where its army went). When it hasn't seen an enemy land army for AR_SCOUT_STALE (or never), every AR_SCOUT_EVERY at
 // most and not while its base is threatened or the force is out: the fastest soldier of the force at home looks at the
@@ -2031,11 +2027,8 @@ internal void ar_look_tick(ee_player *pl, unsigned idx, struct armies_st *a, uin
 #define AR_SCOUT_EVERY 180000
 #define AR_SCOUT_STALE 180000u
 #define AR_SCOUT_LIFE 240000
-internal int g_ar_scout_on = 1, g_v_ar_scout = -1;
-#define AR_SCOUT(idx) PV(idx, g_v_ar_scout, g_ar_scout_on)
 internal struct ar_look g_ar_scout[16];
 internal void ar_scout_tick(ee_player *pl, unsigned idx, struct armies_st *a, uint32_t now) {
-    if (!AR_SCOUT(idx)) return;
     struct ar_look *l = &g_ar_scout[idx & 15];
     if (now < l->last) memset(l, 0, sizeof *l);
     ee_unit *u = l->u[0];
@@ -2302,7 +2295,7 @@ internal void armies_tick(ee_player *pl, uint32_t now) {
         if (g_ar_lent[idx].lent || g_ar_lent[idx].asked)
             ar_log(idx, now, "over the sea: landings asked %u, soldiers lent %u, back %u, still away %d", g_ar_lent[idx].asked, g_ar_lent[idx].lent, g_ar_lent[idx].back, av_of(idx, AV_LANDING) ? av_of(idx, AV_LANDING)->n : 0);
         if (g_ar_aid > 0) ar_log(idx, now, "ally aid: raids on an ally answered %u", g_ar_aids[idx]);
-        if (AR_PARTS(idx)) ar_log(idx, now, "raid parties: sent %u (%d soldiers), back with the raid over %u, losing %u, lost whole %u, soldiers lost %d", g_ar_pt[idx].sent, g_ar_pt[idx].men, g_ar_pt[idx].cleared, g_ar_pt[idx].losing, g_ar_pt[idx].wiped, g_ar_pt[idx].lost);
+        ar_log(idx, now, "raid parties: sent %u (%d soldiers), back with the raid over %u, losing %u, lost whole %u, soldiers lost %d", g_ar_pt[idx].sent, g_ar_pt[idx].men, g_ar_pt[idx].cleared, g_ar_pt[idx].losing, g_ar_pt[idx].wiped, g_ar_pt[idx].lost);
         static struct av_sum sum;   // ARMY VIEW (army_view.c): the force as one, for the log only so far
         static char line[1600];
         av_clear(&sum);
@@ -2337,7 +2330,7 @@ internal void armies_tick(ee_player *pl, uint32_t now) {
         avx_log(idx, now, ar_log);   // what each enemy fields as it expects, what it saw of its own, its counters to expect
     }
 }
-// TRAINING BY NEED ([ai_base] train_by_need, on since step 6 (below); [autotest] v_train_by_need; army view step 4b - the
+// TRAINING BY NEED ([ai_base] train_by_need (gone 2026-11-27: always on), on since step 6 (below); [autotest] v_train_by_need; army view step 4b - the
 // player 2026-11-11: the AI sees its armies as one, how strong, what they are good against, has it siege): FILL (army.c)
 // trains the land type that adds most to the force against the enemy it will meet, for what it costs - every land type
 // with an attack the game lets it train now (siege and rams too, no citizens, priests) that the money FILL may spend
@@ -2367,8 +2360,6 @@ internal void armies_tick(ee_player *pl, uint32_t now) {
 // razed +2.6 (1.1), losses -13.3 (15.2); against the non-cheating game AI off / on won 3 / 4, razed 17.7 / 21.4, kills
 // 160 / 165, buildings lost 2.8 / 1.7 - judged against 22-54 units a look instead of 1-9. On since 2026-11-11.
 // "# armies: ... by need:" once a game minute in tests.
-internal int g_ar_need_on = 1, g_v_ar_need = -1;
-#define AR_NEED(idx) PV(idx, g_v_ar_need, g_ar_need_on)
 // SIEGE WITH A PURPOSE ([autotest] v_siege_cap; the player 2026-11-19: "why is the ai traning so many samsons (rams) ?
 // they can only attack buildings, wich make them useless if an attack isnt planed" - his game at minute 70: P2 102
 // Sampsons and 3 other soldiers, P3 44 and 40): the need's own side with the game's computer player off was its land
@@ -2525,7 +2516,7 @@ internal int ar_need_pick(ee_player *pl, unsigned idx, const int *vis, int fille
     if (best == filled) g_ar_need[idx].same++; else g_ar_need[idx].other++;
     ar_log(idx, now, "by need: FILL's own pick %s (%d, %+.3f a 1000), the need %s (%d, %+.3f a 1000: %d of them %.2f -> %.2f) against %d known%s at %d,%d; looks %u, the same %u, other %u, no enemy known %u%s; soldiers %d, rams %d (%d ordered), siege %d (%d ordered)",
            filled ? unit_ident(filled) : "none", filled, gfill, unit_ident(best), best, bg, nbest, r0, rbest, g_sgs_foe.n, tg ? " (the next target's and its land's armies)" : " (its land's armies)", at.x, at.y,
-           g_ar_need[idx].looks, g_ar_need[idx].same, g_ar_need[idx].other, g_ar_need[idx].none, AR_NEED(idx) ? " - trained" : "", others, rams, qr, siege, qs);
+           g_ar_need[idx].looks, g_ar_need[idx].same, g_ar_need[idx].other, g_ar_need[idx].none, " - trained", others, rams, qr, siege, qs);
     return best;
 }
 // FILL's type (army.c): the need's when train_by_need is on and it has one, else FILL's own; once a game minute in tests the
@@ -2535,9 +2526,8 @@ internal int ar_fill_type(ee_player *pl, unsigned idx, const int *vis, int own, 
     idx &= 15;
     int log = g_log && g_autotest && (!t[idx] || now < t[idx] || now - t[idx] >= 60000);
     if (log) t[idx] = now ? now : 1;
-    if (!AR_NEED(idx) && !log) return own;
     int need = ar_need_pick(pl, idx, vis, own, now, log);
-    return AR_NEED(idx) && need ? need : own;
+    return need ? need : own;
 }
 internal void armies_new_game(int from_save) { memset(g_armies, 0, sizeof g_armies); memset(g_ar_det, 0, sizeof g_ar_det); memset(g_ar_group, 0, sizeof g_ar_group); memset(g_ar_look, 0, sizeof g_ar_look); memset(g_ar_lent, 0, sizeof g_ar_lent); memset(g_ar_aids, 0, sizeof g_ar_aids); memset(g_ar_pt, 0, sizeof g_ar_pt); memset(g_ar_need, 0, sizeof g_ar_need); av_new_game(); g_ar_load = from_save; g_ar_loaded = 0; }
 // persist.c, after a save's blocks were read: the force came with it - its pointers wait for the first tick
@@ -2555,23 +2545,15 @@ internal void armies_install(const char *autotest_ini) {
     g_mod_armies = g_set_ai[1].mod_armies;
     g_ar_sea = g_set_ai[1].mod_armies_sea;
     g_ar_raid_answer = g_set_ai[1].raid_answer;
-    g_ar_front_ter = g_set_ai[1].force_at_front;
     g_ar_leash = g_set_ai[1].raid_leash;
     g_ar_aid = g_set_ai[1].ally_aid;
-    g_ar_parts = g_set_ai[1].raid_parties;
-    g_ar_need_on = g_set_ai[1].train_by_need;
-    g_ar_scout_on = g_set_ai[1].scouting;
     g_fln_on = g_set_ai[1].fleet_by_need;   // army_view.c THE FLEET BY NEED
     if (autotest_ini) {
-        g_v_ar_scout = ini_int("autotest", "v_scouting", -1, autotest_ini);
         g_v_fln = ini_int("autotest", "v_fleet_by_need", -1, autotest_ini);
         g_v_aa_exp = ini_int("autotest", "v_aa_expected", -1, autotest_ini);   // defence.c anti_air
         g_v_aa_strong = ini_int("autotest", "v_aa_strong", -1, autotest_ini);
         g_v_mod_armies = ini_int("autotest", "v_mod_armies", -1, autotest_ini);
         g_v_ar_sea = ini_int("autotest", "v_mod_armies_sea", -1, autotest_ini);
-        g_v_ar_parts = ini_int("autotest", "v_raid_parties", -1, autotest_ini);
-        g_v_ar_front_ter = ini_int("autotest", "v_force_at_front", -1, autotest_ini);
-        g_v_ar_need = ini_int("autotest", "v_train_by_need", -1, autotest_ini);
         g_v_ar_siege_cap = ini_int("autotest", "v_siege_cap", -1, autotest_ini);
         g_v_ar_raid_band = ini_int("autotest", "v_ar_raid_band", -1, autotest_ini);
         g_v_ar_press = ini_int("autotest", "v_ar_press", -1, autotest_ini);

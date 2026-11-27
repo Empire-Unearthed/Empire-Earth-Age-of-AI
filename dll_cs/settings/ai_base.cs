@@ -267,11 +267,6 @@ class ai_base
     [advanced]
     class SiegeAndTowerRouting
     {
-        /// Siege weapons like a player: they shell known enemy towers (that they outrange) and the walls to breach from a
-        /// safe distance, while idle soldiers guard them; the AI builds a Siege Factory and trains 2-4 siege weapons of its
-        /// epoch when it knows enemy defences (with priority on the stock above the epoch reserve); rams don't attack
-        /// buildings guarded by enemy soldiers. 1 = on, 0 = off
-        bool attack_siege = true;
         [advanced, commented]
         int avoid_towers_margin = 6;
     }
@@ -423,10 +418,6 @@ class ai_base
         /// razed +16 a game; empty = off. Its parts:
         [advanced, on("top_up, room_soldiers, more_buildings, from_epoch, per_kind")]
         army_plan_fields army_plan;
-        /// Outdated units attack: units of a type the AI's epoch has left behind (no upgrade reaches them any more) fill its
-        /// population cap. Every 5 minutes, once 8 or more such land units stand free, they attack the nearest enemy building
-        /// together (falling back as every attack does) and do some damage before they are completely outclassed. 1 = on
-        bool outdated_attack = true;
         [advanced, commented]
         int army_plan_epoch = 5;
         [advanced, commented]
@@ -498,13 +489,6 @@ class ai_base
         /// and no boat stands idle, none after a boat had to flee an enemy warship, paid before the wood savings. 1 = on
         [advanced]
         bool own_citizens = true;
-        /// What the army trains to fill the room (army_plan FILL): the land unit that adds most to the force against the enemy it
-        /// will meet - the defenders and towers at its next target, the army it expects each enemy there to field (the most it
-        /// has seen of it, fading) and the counters that enemy will train against what it saw of the AI's -, by the fight
-        /// estimate, for what it costs, siege and rams included; nothing known of the enemy: as before. 0 = the game's wish, else
-        /// the strongest (default on since 2026-11-11, measured with scouting: more soldiers, kills and buildings razed)
-        [advanced]
-        bool train_by_need = true;
         /// The warship the navy trains: the one that adds most to its fleet against the enemy's fleet as it expects it - the
         /// ships it has seen each enemy field and the counters that enemy will train against what it saw of the AI's ships -
         /// for what it costs, when it can pay it now; nothing expected at sea: the navy's mix as before (default off: measured
@@ -700,12 +684,6 @@ class ai_base
         /// 119; the planets' wood, not their ground, ran out first)
         [advanced]
         bool compact_build = false;
-        /// Resting soldiers on open ground (the game's computer player off): a territory's soldiers at rest stand in a patch
-        /// of open ground looked for up to 40 tiles off in that territory - room for them all, else a smaller patch,
-        /// closer packed - instead of at the station's point itself when nothing fits within 18 tiles (in a built-up town:
-        /// the whole army wedged between its factories). On since 2026-11-22 by the player's call. 0 = off
-        [advanced]
-        bool rest_open_ground = true;
         /// Claims from a tower (the game's computer player off): a territory nobody holds is claimed from a territory beside it
         /// that the AI guards with 3 of its soldiers - or with a tower of its own, so a foothold across the water (a mine's
         /// tower and Settlement) grows over its land too. No gain on the player's save (held 10.8 territories at the end
@@ -1033,11 +1011,6 @@ class ai_base
         /// for the forward base, landing_waves = waves after the first. With the game's computer player off and push_across
         /// on the pushes across take their place. 1 = on
         bool landing = true;
-        /// Air transport: where an Airport stands, a landing and an outpost order transport helicopters before ships and take
-        /// the ones they have first - no dock, no sea to hold, ashore in seconds; with a helicopter to be had and no
-        /// Airport, one is wanted through the priority list while a landing or an outpost waits for its transport.
-        /// 0 = ships only
-        bool air_transport = true;
         /// A transport waiting at the shore for passengers that will never come (they stand idle without an order, or went
         /// off on another one) lets go of them after 30 s and sails with those aboard. 0 = off (default: in tests the
         /// transports waited far less, but the games went no better)
@@ -1121,24 +1094,6 @@ class ai_base
         /// minutes). 0 = never, -1 = the game's own (9)
         [range(-1, 999), game("the buildings left under which the AI's citizens make a last all-out attack", "9", -1)]
         int last_stand_buildings = 0;
-        ///
-        /// --- Attack routing --- (only enemy buildings the AI has actually seen count; no map knowledge)
-        /// Armies march around known enemy towers instead of straight through them. 1 = on, 0 = original routes
-        bool avoid_towers = true;
-        /// Experimental: if the goal of an attack lies inside known tower range, attack an undefended enemy
-        /// building nearby instead (the economy behind the towers, the open flank). 1 = on, 0 = off
-        [advanced]
-        bool attack_weak_spots = true;
-        /// Soldiers on an attack don't take on enemies standing inside known tower range (defenders waiting next to
-        /// their towers would draw the whole army in) - unless the attack's goal is in there anyway. 1 = on, 0 = off
-        bool attack_leash = true;
-        /// When the way to the goal crosses a known enemy wall, break through it away from the towers instead of piling up
-        /// in front of it. 1 = on, 0 = off
-        bool attack_breach = true;
-        /// Soldiers on an attack ignore enemy aircraft out of their reach (their range + 3 tiles): they chased the
-        /// player's planes circling over their own town and the whole attack waited for them (6+ minutes at its docks on the
-        /// reference save). In reach they still shoot. 1 = on, 0 = off (the original)
-        bool attack_ignore_air = true;
         /// The repair round's citizens go only by a safe way: no order whose way passes enemy soldiers the AI sees or
         /// remembers, or known enemy towers. 0 = off (default)
         [advanced]
@@ -1148,11 +1103,6 @@ class ai_base
         /// place under the population cap each). The mod's landings and outposts order their own as before. 0 = off
         [advanced, range(0, 50)]
         int idle_transports = 2;
-        /// The army at the front: between attacks the army stands in the territory it holds
-        /// whose border with ground nobody of its side holds is the heaviest (its length, the enemy soldiers known
-        /// beyond it, its buildings there), on the side of that border; on an island with no such border as before.
-        /// 1 = on.
-        bool force_at_front = true;
         /// advanced: route cost per tower (a normal step costs 10-14), extra tiles kept from a tower's range,
         /// search radius (tiles) around the original goal for a weak spot
         [advanced, commented]
@@ -1232,10 +1182,6 @@ class ai_base
         int army_mass_wait = 10;
         [advanced, commented]
         int army_mass_tether = 12;
-        /// The staging point (with danger_routes): an attack's march from safety into the enemy's reach or a lost fight goes to
-        /// one gathering point outside every danger on the way from there to the base; the army waits there and goes in
-        /// together once its fighters there beat the enemy at the destination by army_stage_go. 0 = off
-        bool army_stage = true;
         /// The mod's armies (land maps): the AI's land soldiers belong to the mod's army instead of the game's attack
         /// commander - held out of its reach as they are trained, one force at its front station that goes at the attack
         /// time as one when it beats the enemy at the target, takes the next while it wins and comes home as one when it
@@ -1262,19 +1208,8 @@ class ai_base
         /// same rules (the game's aid to allies finds no land soldiers: the force holds them). 0 = off (default until measured)
         [advanced, range(0, 1000), commented]
         int ally_aid = 0;
-        /// ... a raid is answered by a part of the force, the soldiers nearest it that beat it two to one, an army of its own
-        /// that comes back once the raid is over; the rest stays home for the next raid and the attack time. The whole force
-        /// goes only when no part is enough (17 more buildings razed a game). 0 = the whole force
-        bool raid_parties = true;
-        /// A rider of the army looks at the land near the enemy's buildings it hasn't looked at for 3 minutes, when it hasn't
-        /// seen an enemy army for that long: what it sees, it remembers - for training by need, among others (default on since
-        /// 2026-11-11, measured with train_by_need)
-        bool scouting = true;
         [advanced, range(0, 10), commented]
         share army_stage_go = 1.3;
-        /// The attack commits (with army_stage): no squad goes past the staging point alone - the whole wave gathers there and
-        /// goes in together, fighting on the way (an attack-move), and for 2.5 minutes none of its units falls back. 1 = on
-        bool attack_commit = true;
         /// One target a wave: an attack on a player has no target, so the game splits the wave into squads of about 10 that
         /// each walk their own legs; with this the wave goes to one building of that player the AI has seen, then the next
         /// nearest, all its land squads together. 1 = on (neutral in AI-vs-AI tests: off)
@@ -1322,9 +1257,5 @@ class ai_base
         /// 4-16), then the landing comes. 0 = off (default)
         [advanced, commented]
         bool landing_bombard = false;
-        /// The game's transport manager takes a landing's transport for its own crossings (an unload order in any phase):
-        /// refused. 1 = on (default), 0 = the game may take them
-        [commented]
-        bool landing_keep_transports = true;
     }
 }

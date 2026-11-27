@@ -108,7 +108,7 @@ internal int ld_transport_type(ee_player *pl) { return ld_transport_type_sea(pl,
 // AIR TRANSPORT (the player 2026-11-13: "expansion and landungs should also include (and prefer) air transport in later
 // ages"): the newest transport helicopter the player may train (the class: Helicopter Transport from the Atomic Age -
 // Modern, Pegasus after it; 75 gold and 75 iron against a ship's 250 wood, no dock, no sea to hold), 0: none yet
-// ([ai_base] air_transport, [autotest] v_air_transport). A landing and an outpost take the ones they have first
+// ([ai_base] air_transport (gone 2026-11-27: always on), [autotest] v_air_transport). A landing and an outpost take the ones they have first
 // (ld_unit, expand.c ex_ferry_ship), order one where a building stands to train it (ld_order_type) and want an
 // Airport otherwise (ld_air_want); one that flies waits and loads on the shore tile, not on the water in front
 // (ld_tp), is never sent out onto open water while loaded, and is held out of the game's air transport groups. The
@@ -120,11 +120,10 @@ internal int ld_transport_type(ee_player *pl) { return ld_transport_type_sea(pl,
 // soldiers +18 (7), kills -4 (9), losses -9 (10), workers -6 (8). One of those 24 games crashed (c0000005 at
 // 0x54DBED, EEPMLand::vf4: a land unit stepped with no goal - a signature not in the 1500 logs before; the same
 // game played again twice with and twice without air transport ran through): not traced to it, not ruled out.
-internal int g_air_tr = 1, g_v_air_tr = -1;   // [ai_base] air_transport, [autotest] v_air_transport
 internal int ld_is_air_transport(ee_unit_type *td) { return td && unit_type_get_class_id(td) == CLS_HELICOPTER_TRANSPORT; }
 internal int ld_air_transport_type(ee_player *pl) {
     int best = 0, bt = 0;
-    if (!pl || !PV((unsigned)player_get_index(pl) & 15, g_v_air_tr, g_air_tr)) return 0;
+    if (!pl) return 0;
     for (int t = 1; t < G_TYPES_N; t++) {
         ee_unit_type *td = type_data(t);
         if (!td || unit_type_get_id(td) != t || !ld_is_air_transport(td) || !ld_type_avail(pl, t)) continue;
@@ -2441,7 +2440,6 @@ internal void cmd_board(char *out, const char *args) {
 // landing took it (resumed after the load goal, not made at any of these sites) carried 8 and 12 soldiers 40-70
 // tiles off and put them ashore there. 0x615AE6 is the unload goal's copy (vf4) - never seen.
 internal unsigned g_foreign_unload[8], g_ld_mgr_refused;
-internal int g_land_keep = 1;   // landing_keep_transports: the transport manager's unload refused
 // the game's unload orders let through (diagnostic): each one followed until it is refused, never becomes the
 // transport's goal, or was its goal and ended - then a "# ldforeign:" line: the soldiers aboard before and after and
 // where the landing itself wanted that transport (state 0 made, 1 given, 2 the transport's goal)
@@ -2491,7 +2489,7 @@ internal ee_goal *__thiscall hook_unload_ctor(ee_goal *g, ee_unit *tr, int x, in
                 int site = unload_site(ret);   // 7 (0x615AE6): the unload goal's copy (vf4), and an unknown one
                 if (site < 0) site = 7;
                 g_foreign_unload[site]++;
-                if (unload_from_rm(ret) && g_land_keep) {
+                if (unload_from_rm(ret)) {
                     g_ld_mgr_refused++;
                     if (g_log) fprintf(g_log, "# landing: P%d's transport %d (phase %d) - the game's transport manager wanted it for a crossing to %d,%d: refused\n", p, k, g_ld[p].phase, x, y);
                     return NULL;
@@ -2564,8 +2562,6 @@ internal void landing_install(void) {
     if (g_log) fprintf(g_log, "# engine guard: goal set after a dropped goal %s\n", gs ? "ok" : "FAILED");
     g_landing = g_set_ai[1].landing;
     g_land_bombard = g_set_ai[1].landing_bombard;
-    g_land_keep = g_set_ai[1].landing_keep_transports;
-    g_air_tr = g_set_ai[1].air_transport;
     g_land_ships = g_set_ai[1].landing_transports;
     g_land_flag = g_set.landing_flag;
     g_land_knows = g_set.landing_knows_map;

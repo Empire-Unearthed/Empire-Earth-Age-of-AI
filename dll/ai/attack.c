@@ -23,7 +23,6 @@ internal struct {
     uint32_t refreshed;
 } g_threat[16];
 
-internal int g_avoid_towers = 1;        // ageofai.ini [ai_base] avoid_towers
 internal int g_avoid_weight = 2000;     // route cost per tower covering a step (a step costs 10-14)
 internal int g_avoid_margin = 6;        // tiles added to the tower's range
 
@@ -122,7 +121,7 @@ internal int __thiscall hook_route_cost(ee_route_planner *self, int *edge, ee_ro
     float t = threat_at(pi, iv2(route_node_get_x(node), route_node_get_y(node)));
     if (t > 0) {
         g_route_stats[pi].penalised++;
-        if (g_avoid_towers) cost += (int)(t * (float)g_avoid_weight);
+        cost += (int)(t * (float)g_avoid_weight);
     }
     return cost;
 }
@@ -131,7 +130,6 @@ internal int __thiscall hook_route_cost(ee_route_planner *self, int *edge, ee_ro
 // it that no known defence covers (the economy behind the towers, the undefended flank) - the closest to
 // the group, not too far from the original goal. The subgroup's target (+0x100: +4/+8 tile, +0xC unit id
 // = unit+0x60, +0x10 kind 1 = unit, +0x14 player) is switched to that building, so it attacks it on arrival.
-internal int g_weak_spots = 1;          // ageofai.ini [ai_base] attack_weak_spots
 internal int g_weak_radius = 60;        // tiles around the original goal searched for a weak spot
 
 
@@ -180,7 +178,6 @@ internal ee_unit *find_weak_spot(ee_player *pl, unsigned pi, const int *start, c
 // crosses a known enemy wall, the subgroup first attacks a wall segment outside known tower range, the one with
 // the shortest detour along that wall (find_breach); the scorer makes that segment the units' target (walls score
 // below zero otherwise). Walls are tough: without siege the breach takes long or fails.
-internal int g_breach = 1;              // ageofai.ini [ai_base] attack_breach
 // The owner is kept with the entry: a subgroup the game deleted (its attack over) is never read again.
 internal struct { ee_attack_subgroup *sg; ee_player *pl; int x, y; } g_breaches[64];   // subgroup (of player pl) -> wall tile it is to breach
 
@@ -344,7 +341,7 @@ internal void __thiscall hook_asg_route(ee_attack_subgroup *self, int *start, in
         }
     }
     struct wv *wave = pl && start && dest ? wave_focus(pl, (unsigned)player_get_index(pl) & 15, self, start, dest) : NULL;
-    if (pl && start && dest && g_weak_spots) {
+    if (pl && start && dest) {
         unsigned pi = (unsigned)player_get_index(pl) & 15;
         float t = threat_at(pi, iv2(dest[0], dest[1]));
         ee_unit *u = t > 0 && building_at(pl, dest, 4) ? find_weak_spot(pl, pi, start, dest) : NULL;
@@ -360,7 +357,7 @@ internal void __thiscall hook_asg_route(ee_attack_subgroup *self, int *start, in
             if (wave) wave_focus_weak(wave, iv2(dest[0], dest[1]), unit_get_serial(u));   // the wave's goal now
         }
     }
-    if (pl && start && dest && g_breach) {
+    if (pl && start && dest) {
         unsigned pi = (unsigned)player_get_index(pl) & 15;
         ee_unit *cross = wall_crossing(pl, start, dest);
         ee_unit *w = cross ? find_breach(pl, pi, start, dest, cross) : NULL;
@@ -418,12 +415,9 @@ internal void __thiscall hook_asg_route(ee_attack_subgroup *self, int *start, in
 // route. So for a land subgroup, an enemy inside known tower range scores 0 - not a target - unless the
 // subgroup's own goal (asg+0x100 +4/+8) lies in tower range too; then the attack is meant to go in anyway.
 // Unit record: +0x44 unit, +0x48 current target, +0x4C subgroup. Scorer argument: +4 the enemy unit.
-internal int g_leash = 1;               // ageofai.ini [ai_base] attack_leash
 internal struct { unsigned skipped, logged; } g_leash_stats[16];
 
-internal int g_siege = 1;               // ageofai.ini [ai_base] attack_siege (siege controller below; also rams here)
 internal unsigned g_ram_waits, g_air_skips, g_lost_skips;   // g_lost_skips: enemies in a lost fight not chosen (danger_routes)
-internal int g_ignore_air = 1;          // ageofai.ini [ai_base] attack_ignore_air
 internal int g_attack_retarget = 0;     // ageofai.ini [ai_base] attack_retarget (wave_retarget below; the siege leaves a beaten player alone)
 
 // Enemy soldiers (no citizens, no siege) of player pl's enemies within r tiles of (x, y)?
@@ -457,7 +451,7 @@ internal float __thiscall hook_asgu_score(ee_asg_unit *self, ee_asgu_info *info)
     // army until the guards are dealt with
     ee_unit *me = asg_unit_get_unit(self);
     ee_unit_type *mtd = me ? unit_get_type_data(me) : NULL;
-    if (g_siege && mtd && is_ram(unit_type_get_id(mtd)) && s != 0.0f &&
+    if (mtd && is_ram(unit_type_get_id(mtd)) && s != 0.0f &&
         guarded(attack_subgroup_get_player(sg), unit_get_x(enemy), unit_get_y(enemy), 5)) {
         g_ram_waits++;
         return 0.0f;
@@ -468,7 +462,7 @@ internal float __thiscall hook_asgu_score(ee_asg_unit *self, ee_asgu_info *info)
     // (its range + 3 tiles) they still shoot.
     ee_unit_type *etd = unit_get_type_data(enemy);
     int efam = etd ? unit_type_get_class_id(etd) : 0;
-    if (g_ignore_air && s != 0.0f && me && (efam == CLS_AIRPLANE || efam == CLS_HELICOPTER || efam == CLS_HELICOPTER_TRANSPORT)) {
+    if (s != 0.0f && me && (efam == CLS_AIRPLANE || efam == CLS_HELICOPTER || efam == CLS_HELICOPTER_TRANSPORT)) {
         ee_unit_stats *st = unit_get_stats(me);
         float r = (st ? unit_stats_get_range(st) : unit_type_get_range(mtd)) + 3.0f;
         if ((float)ivec2_dist2(unit_get_tile(enemy), unit_get_tile(me)) > r * r) {
@@ -499,7 +493,7 @@ internal float __thiscall hook_asgu_score(ee_asg_unit *self, ee_asgu_info *info)
             return 0.0f;
         }
     }
-    if (!g_leash || s == 0.0f || committed) return s;
+    if (s == 0.0f || committed) return s;
     ee_player *pl = attack_subgroup_get_player(sg);
     if (!pl) return s;
     unsigned pi = (unsigned)player_get_index(pl) & 15;
@@ -1491,7 +1485,7 @@ internal void siege_train(ee_player *pl, unsigned pi, int have, uint32_t now) {
 
 internal void siege_tick(ee_player *pl, uint32_t now) {
     unsigned pi = (unsigned)player_get_index(pl) & 15;
-    if (!g_siege || (now >= g_siege_st[pi].last && now - g_siege_st[pi].last < 2000)) return;
+    if ((now >= g_siege_st[pi].last && now - g_siege_st[pi].last < 2000)) return;
     g_siege_st[pi].last = now;
     ee_map *map = game_map();
     ee_grid *grid = map ? map_get_grid(map) : NULL;
@@ -2117,7 +2111,6 @@ internal void attack_install(void) {
     if (g_log) fprintf(g_log, "# engine guard: no unit offered to attack groups during a call-off %d/2\n", add_guard);
     g_wonder_reactions = g_set_ai[1].wonder_reactions;
     if (!patch_wonder(hook_wonder) && g_log) fprintf(g_log, "# wonder: the combat manager's Wonder answer not hooked - the game's stays\n");
-    g_avoid_towers = g_set_ai[1].avoid_towers;
     g_behind_walls = g_set_ai[1].behind_walls;
     g_ship_exact = g_set_ai[1].ship_reach_exact;
     g_repair_way = g_set_ai[1].repair_safe_way;
@@ -2127,20 +2120,15 @@ internal void attack_install(void) {
     if (g_log) fprintf(g_log, "# repairs under attack: refused (hook %s)\n", repair ? "ok" : "FAILED");
     g_avoid_weight = g_set_ai[1].avoid_towers_weight;
     g_avoid_margin = g_set_ai[1].avoid_towers_margin;
-    g_weak_spots = g_set_ai[1].attack_weak_spots;
     g_weak_radius = g_set_ai[1].attack_weak_spot_radius;
-    g_leash = g_set_ai[1].attack_leash;
     g_citizen_attacks = g_set_ai[1].citizen_attacks;
-    g_breach = g_set_ai[1].attack_breach;
-    g_siege = g_set_ai[1].attack_siege;
-    g_ignore_air = g_set_ai[1].attack_ignore_air;
     g_attack_retarget = g_set_ai[1].attack_retarget;
     int a = patch_route_cost(hook_route_cost);
     int b = patch_asg_route(hook_asg_route);
     int c = patch_asg_route_done(hook_asg_route_done);
     int nd = 0, d = patch_asgu_score(hook_asgu_score, &nd) == nd;   // land unit records: base, hero, priests and prophets
-    if (g_log) fprintf(g_log, "# attack routing: avoid_towers=%d weight=%d margin=%d weak_spots=%d radius=%d leash=%d breach=%d hooks %d/4\n",
-                       g_avoid_towers, g_avoid_weight, g_avoid_margin, g_weak_spots, g_weak_radius, g_leash, g_breach, a + b + c + d);
+    if (g_log) fprintf(g_log, "# attack routing: weight=%d margin=%d radius=%d hooks %d/4\n",
+                       g_avoid_weight, g_avoid_margin, g_weak_radius, a + b + c + d);
 }
 
 // threat <player>: the enemy defences this AI knows about

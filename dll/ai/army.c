@@ -243,7 +243,7 @@ internal int ap_producer(ee_player *pl, int type) {
         for (size_t k = 0; k < sizeof k_ap_land / sizeof *k_ap_land; k++) if (*p == g_ut[k_ap_land[k]]) return *p;
     return 0;
 }
-// OUTDATED UNITS ATTACK ([ai_base] outdated_attack, default on - the player 2026-10-28, not measured: a large part of
+// OUTDATED UNITS ATTACK (no switch since 2026-11-27, it was [ai_base] outdated_attack - the player 2026-10-28, not measured: a large part of
 // P6's population cap filled with units no upgrade reaches any more; better they do some damage before they are
 // completely outclassed). A unit type's tech has a last epoch (tech +0x18; the game offers it up to there - Imperial
 // Cuirassier 312: epoch 8 only); a line upgrade turns the units of a line into the new type, so units of a type whose
@@ -255,7 +255,6 @@ internal int ap_producer(ee_player *pl, int type) {
 // left. They fight to the end (the player: they only lose worth from here on - this is a way to be rid of them while
 // doing damage): no staging point (stage.c), no falling back or healing (cover.c), no rally (mass.c) - ou_sortie /
 // ou_sortie_sg. "# outdated:" lines.
-internal int g_outdated_attack = 1;
 internal ee_attack_group *ag_launch(ee_player *pl, const int *serials, int n, ee_unit *target, int *ok, int *nsg);   // attack.c
 internal int defence_stats(ee_unit *u, float *range, float *attack);   // attack.c
 // the units in pl's attack subgroups (attack commander player +0xB8C +0x48: its groups a deque, a group's subgroups
@@ -299,7 +298,7 @@ internal int ou_outdated(ee_player *pl, ee_tech_tree *tt, ee_unit_type *td, int 
 }
 internal void outdated_attack(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
-    if (!g_outdated_attack || is_vanilla(pl)) return;
+    if (is_vanilla(pl)) return;
     if (now < last[idx]) { last[idx] = 0; g_ou_nsent[idx] = 0; }   // a new game
     if (last[idx] && now - last[idx] < 300000) return;
     ee_combat_mgr *cm = player_get_combat_mgr(pl);
@@ -627,7 +626,6 @@ internal void ap_upgrades(ee_player *pl, unsigned idx) {
 }
 internal void ap_install(const char *autotest_ini) {
     g_army_plan = SETTING_BITS(g_set_ai[1].army_plan);
-    g_outdated_attack = g_set_ai[1].outdated_attack;
     g_army_keep[2] = g_army_keep[3] = g_set_ai[1].army_float_keep;
     g_army_keep[4] = g_army_keep[5] = g_army_keep[6] = g_set_ai[1].army_float_keep_mineral;
     g_army_mix_food = g_set_ai[1].army_mix_food;

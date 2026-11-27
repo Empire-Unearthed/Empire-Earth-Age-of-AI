@@ -1973,7 +1973,6 @@ internal void expand_install(const char *autotest_ini) {
     towns_install(autotest_ini);
     fronts_install(autotest_ini);
     if (autotest_ini) g_v_expand = ini_int("autotest", "v_expand_islands", -1, autotest_ini);
-    if (autotest_ini) g_v_air_tr = ini_int("autotest", "v_air_transport", -1, autotest_ini);   // landing.c AIR TRANSPORT (its install has no test ini)
     if (autotest_ini) g_v_landing = ini_int("autotest", "v_landing", -1, autotest_ini);   // landing.c, the same
     g_ex_cits = g_set_ai[1].expand_citizens;
     g_ex_guard = g_set_ai[1].expand_guard;

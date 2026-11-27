@@ -666,7 +666,7 @@ internal int sn_box_free(ivec2 q, int rr, unsigned land) {   // a box of rr each
 }
 // territory r's patch round its point at, for n soldiers (open: the point is its empty middle - kept free); none
 // found: the point itself.
-// THE OPEN GROUND ([ai_base] rest_open_ground; the player 2026-11-22, of his P2's soldiers wedged between its
+// THE OPEN GROUND ([ai_base] rest_open_ground (gone 2026-11-27: always on); the player 2026-11-22, of his P2's soldiers wedged between its
 // factories: "it sounds quite bad"): a box for them all asks 2 + sqrt(n) tiles each way of open ground - 12 for 290
 // soldiers, which a built-up town has nowhere within SN_FORM_FAR, and the fallback, the point itself, sent the whole
 // resting army to one spot between a Cyber Factory, a Tank Factory and a tower (25 soldiers on 2 tiles; the ferry's
@@ -686,8 +686,8 @@ internal void sn_fc_spot(unsigned idx, const struct tv_st *s, struct sn_fc *c, i
     if (c->spot_t && now >= c->spot_t && now - c->spot_t < SN_FORM_LOOK && ivec2_eq(c->at, at) && rr <= c->want + 1) return;
     c->spot_t = now ? now : 1; c->at = at; c->box = rr; c->want = rr; c->spot = at;
     unsigned land = area_id(at, 2);
-    int wide = g_set_ai[1].rest_open_ground, far_ = wide ? SN_FORM_FAR_OPEN : SN_FORM_FAR;
-    int sizes[3] = { rr, rr / 2 > SN_FORM_BOX_MIN ? rr / 2 : SN_FORM_BOX_MIN, SN_FORM_BOX_MIN }, ns = wide ? 3 : 1;
+    int far_ = SN_FORM_FAR_OPEN;
+    int sizes[3] = { rr, rr / 2 > SN_FORM_BOX_MIN ? rr / 2 : SN_FORM_BOX_MIN, SN_FORM_BOX_MIN }, ns = 3;
     for (int k = 0; land && k < ns; k++) {
         int b = sizes[k];
         if (k && b >= sizes[k - 1]) continue;   // the same size again
@@ -696,7 +696,7 @@ internal void sn_fc_spot(unsigned idx, const struct tv_st *s, struct sn_fc *c, i
                 for (int dy = -d; dy <= d; dy += (abs(dx) == d || !d ? 2 : 2 * d)) {
                     ivec2 q = iv2(at.x + dx, at.y + dy);
                     if (open && abs(q.x - at.x) <= rr + 2 && abs(q.y - at.y) <= rr + 2) continue;   // the claim's foundation left free
-                    if (wide && d > SN_FORM_FAR) {   // beyond the old reach: in its own territory only (in the next one its soldiers stood there for the stations and the ferry's pick: P2's soldier trips 373 -> 102), not being lost
+                    if (d > SN_FORM_FAR) {   // beyond the old reach: in its own territory only (in the next one its soldiers stood there for the stations and the ferry's pick: P2's soldier trips 373 -> 102), not being lost
                         unsigned tr = ter_near(q.x, q.y);
                         if (tr != (unsigned)c->r || tr >= (unsigned)s->n || s->t[tr].state == TV_UNSAFE) continue;
                     }
@@ -2404,8 +2404,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                    "so far %u changes of station, %u orders (%u to groups, %u soldiers in them, %u formations laid at rest), %u scouts back, %u scouts' goals inside their territory, %u set at enemy walls, %u siege at enemy gates, %u orders taken for dead | territory:stationed/share (! enemy soldiers there):%s\n",
                    idx, now / 60000.0, np[SNP_MAIN], np[SNP_SIEGE], np[SNP_AA], scouts, nfsc, unseen, z->due, pushing, z->pushes, z->won, z->lost, rh, rf, z->res_in, z->res_out, z->res_room, z->res_claim, g_bk_more[idx],
                    z->moved, z->orders, z->groups, z->grouped, z->formed, z->scouted, z->looks, z->demos, z->gates, z->stale, buf);
-        log_locked("# stations: P%u at %.1f min: rest spots so far (rest_open_ground %d): %u with room for all, %u closer packed, %u with none (the station's point itself)\n",
-                   idx, now / 60000.0, g_set_ai[1].rest_open_ground, g_sn_rest[idx][0], g_sn_rest[idx][1], g_sn_rest[idx][2]);
+        log_locked("# stations: P%u at %.1f min: rest spots so far: %u with room for all, %u closer packed, %u with none (the station's point itself)\n",
+                   idx, now / 60000.0, g_sn_rest[idx][0], g_sn_rest[idx][1], g_sn_rest[idx][2]);
         if (g_bk[idx].nall || g_bk[idx].nf || g_sns[idx].ordered) { sn_res_view(idx, s, n, tc, tcs, fn, 0, 0); sn_res_log(idx, z, n, now); }   // THE LOADS, THE RESERVE BY TERRITORY
     }
 }
