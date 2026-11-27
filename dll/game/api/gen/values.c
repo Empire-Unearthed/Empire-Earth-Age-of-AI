@@ -889,6 +889,7 @@ internal uint32_t data_engine_display_iat_transform_apply;
 internal uint32_t data_engine_display_iat_mesh_z;
 internal uint32_t data_engine_display_call_camera_lift_z;
 internal uint32_t data_engine_display_call_camera_goto_z;
+internal uint32_t data_engine_display_call_cursor_ground_z;
 internal uint32_t value_engine_display_state_rotting;
 internal uint32_t value_engine_display_hidden_moved;
 internal uint32_t data_engine_display_camera_yaw;

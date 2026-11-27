@@ -1535,6 +1535,13 @@ static unsafe class engine_display
     [address((ee)0x0051ED59, (aoc)0x00529918)]
     static code call_camera_goto_z;
 
+    /// the point on the map under the cursor (0x66326E, AoC 0x67A77A - the placement ghosts' preview 0x5F4DDA, the right
+    /// button's press): the cursor's ray met with the ground, else the middle of the tile its ray meets the plane in,
+    /// and call [GetMeshZ] there - a tile past the map's edge as well, which the engine reads outside its mesh
+    /// (engine+3b72c)
+    [address((ee)0x006632DA, (aoc)0x0067A7E6)]
+    static code call_cursor_ground_z;
+
     /// a unit's script state while it dies and rots (EEUnitAction.id; the AoC decompilation's kActionUnitRotting): the
     /// opacity is its rot_ms over its type's rot_time
     [value((ee)0x1772, (aoc)0x1772)]

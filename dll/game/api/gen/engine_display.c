@@ -1159,6 +1159,11 @@ internal inline uint8_t *engine_display_call_camera_lift_z_at(void) { return (ui
 // the camera's go-to's look-at height (0x51EC85, AoC's by the same bytes: a jump to a spot - the minimap, the
 // pipe's camera x y, a unit followed): call [GetMeshZ] under the spot, 0.4 added the same way
 internal inline uint8_t *engine_display_call_camera_goto_z_at(void) { return (uint8_t *)(uintptr_t)data_engine_display_call_camera_goto_z; }
+// the point on the map under the cursor (0x66326E, AoC 0x67A77A - the placement ghosts' preview 0x5F4DDA, the right
+// button's press): the cursor's ray met with the ground, else the middle of the tile its ray meets the plane in,
+// and call [GetMeshZ] there - a tile past the map's edge as well, which the engine reads outside its mesh
+// (engine+3b72c)
+internal inline uint8_t *engine_display_call_cursor_ground_z_at(void) { return (uint8_t *)(uintptr_t)data_engine_display_call_cursor_ground_z; }
 // a unit's script state while it dies and rots (EEUnitAction.id; the AoC decompilation's kActionUnitRotting): the
 // opacity is its rot_ms over its type's rot_time
 // EEUnit.hidden_flags' moved bit (kHiddenFlagMoved)
@@ -1759,6 +1764,7 @@ internal int spec_engine_display_select(int build) {
         data_engine_display_iat_mesh_z = 0x0082327C;
         data_engine_display_call_camera_lift_z = 0x0051D6E9;
         data_engine_display_call_camera_goto_z = 0x0051ED59;
+        data_engine_display_call_cursor_ground_z = 0x006632DA;
         value_engine_display_state_rotting = 6002;
         value_engine_display_hidden_moved = 16;
         data_engine_display_camera_yaw = 0x009125C4;
@@ -2223,6 +2229,7 @@ internal int spec_engine_display_select(int build) {
         data_engine_display_iat_mesh_z = 0x00837278;
         data_engine_display_call_camera_lift_z = 0x005282A8;
         data_engine_display_call_camera_goto_z = 0x00529918;
+        data_engine_display_call_cursor_ground_z = 0x0067A7E6;
         value_engine_display_state_rotting = 6002;
         value_engine_display_hidden_moved = 16;
         data_engine_display_camera_yaw = 0x00928D64;
@@ -2488,6 +2495,7 @@ internal int spec_engine_display_check(void) {
     bad += spec_data(data_engine_display_iat_mesh_z, "engine_display.iat_mesh_z");
     bad += spec_code(data_engine_display_call_camera_lift_z, "engine_display.call_camera_lift_z");
     bad += spec_code(data_engine_display_call_camera_goto_z, "engine_display.call_camera_goto_z");
+    bad += spec_code(data_engine_display_call_cursor_ground_z, "engine_display.call_cursor_ground_z");
     bad += spec_data(data_engine_display_camera_yaw, "engine_display.camera_yaw");
     bad += spec_data(data_engine_display_tree_shift, "engine_display.tree_shift");
     bad += spec_data(data_engine_display_iat_set_orientation, "engine_display.iat_set_orientation");

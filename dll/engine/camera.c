@@ -384,6 +384,17 @@ internal float __thiscall hook_camera_lift_z(const void *mesh, float x, float y)
     g_cam_z_last.x = x, g_cam_z_last.y = y, g_cam_z_last.z = z, g_cam_z_last.ok = 1;
     return z;
 }
+// The point under the cursor is the middle of the tile its ray meets the plane in when the ray misses the ground, and
+// the game asks the ground's height there unchecked: past the map's edge the engine reads outside its mesh - the
+// player's editor, 2026-11-27, placing units with the cursor over the black beyond the edge (engine+3b72c, as a shot
+// past the edge before: collect.c). A tile the mesh hasn't got is at the water's level.
+internal float __thiscall hook_cursor_ground_z(const void *mesh, float x, float y) {
+    if (fabsf(x) < 65536.0f && fabsf(y) < 65536.0f && mesh_has_tile(mesh, (int)floorf(x), (int)floorf(y))) return mesh_z(mesh, x, y);
+    static LONG off;
+    if (InterlockedIncrement(&off) == 1 && g_log)
+        log_locked("# camera: the point under the cursor past the map's edge (%.1f, %.1f) - the ground's height there 0, not read\n", x, y);
+    return 0.0f;
+}
 internal void camera_anchor_drop(void) { g_cam_anchor.on = 0; }   // the player's own move (input_pan); the ride goes on
 // The fade is the ray's under the cursor, not the zoom's: the normal view's pitch goes with the zoom in a straight line,
 // 35 degrees down at the game's 1 to 5 at its nearest (0x51DA2D, the two angles at 0x913284 / 0x913288), and only a ray
@@ -794,6 +805,7 @@ internal void camera_install(void) {
     g_scroll_native = g_scroll_aoc == build_aoc;
     g_cam_smooth = g_set.smooth_scroll;
     camera_shape_install();
+    if (g_log) fprintf(g_log, "# camera: the point under the cursor past the map's edge kept off the mesh %d/1\n", patch_cursor_ground_z(hook_cursor_ground_z));
     patch_hot_key_zoom_execute(hook_hot_key_zoom);
     // the arrow keys still while an edit box has the keyboard, which a click beside it lets go: always
     int ok = patch_edit_box_keyboard(hook_edit_keyboard, &g_edit_keyboard) + patch_key_scroll_execute(hook_key_scroll_execute);
