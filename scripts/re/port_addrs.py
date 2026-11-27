@@ -103,6 +103,10 @@ class Exe:
 
 # found by hand (EE-AOC.exe): the base's address -> the other's, and why
 EXE_HAND = {
+    0x0048F463: (0x004941BB, "unit_mgr.pick_builder: the call in the wall manager's build_wall (0x497CD7 / 0x49D0F7), the same pushes before it"),
+    0x0048F436: (0x0049418E, 'pick_builder for a tile: the call in the wrapper before it (0x48F41C / 0x494174), the same code'),
+    0x0048F45A: (0x004941B2, 'pick_builder for a building: the call in the second wrapper (0x48F43F / 0x494197), the same code'),
+    0x00497CD7: (0x0049D0F7, "pick_builder for a wall's builder: build_wall's call, once a builder"),
     0x00637F5A: (0x0064DF23, "line_of_fire_game: EECPAttackSubGroupUnit::vf4's call after high_arc (+0x2E5) and the stats' lob (+0x164)"),
     0x00637D65: (0x0064DD2E, "line_of_fire_at_game: the same function's second call, from a tile, under the same two flags"),
     0x006022E3: (0x0061080D, 'build_gate: the call in EEMBuildGate::vf10 (vtable slot 10, both exes)'),

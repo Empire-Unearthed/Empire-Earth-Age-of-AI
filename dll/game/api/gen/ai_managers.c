@@ -390,6 +390,17 @@ internal inline uint8_t *unit_mgr_type_list(ee_unit_mgr *unit_mgr, int type) { r
 typedef char (__thiscall *unit_mgr_in_production_of_fn)(ee_unit_mgr *, int);
 internal unit_mgr_in_production_of_fn fn_unit_mgr_in_production_of;
 internal inline char unit_mgr_in_production_of(ee_unit_mgr *unit_mgr, int type) { return fn_unit_mgr_in_production_of(unit_mgr, type); }
+// thiscall(unit manager, float pos[2], type): the citizen it sends to build a thing of that type at pos, NULL
+// none - of its spare citizens (0x48F3A6: its citizens' list 0x48F725, those 0x48F7CB lets go - not held by
+// the AI) sorted by the way to pos (0x491382) the first on the place's land (a Dock or a Navy Yard, 0x24 and
+// 0x41: one whose land touches the footprint), whatever work it has. Its three callers: the build manager's
+// builder for a tile (0x48F41C: its placement and its round of unfinished foundations) and for a building
+// (0x48F43F), and the wall manager's build_wall - once for each builder of a run. The mod's AIs choose by what
+// the citizen leaves (ai/build.c WHO BUILDS)
+typedef ee_unit *(__thiscall *unit_mgr_pick_builder_fn)(ee_unit_mgr *, float *, int);
+internal unit_mgr_pick_builder_fn fn_unit_mgr_pick_builder;
+internal inline ee_unit *unit_mgr_pick_builder(ee_unit_mgr *unit_mgr, float *pos, int type) { return fn_unit_mgr_pick_builder(unit_mgr, pos, type); }
+internal inline int patch_pick_builder(unit_mgr_pick_builder_fn h, int *of) { return patch_calls(calls_pick_builder, 3, (uintptr_t)fn_unit_mgr_pick_builder, (void *)h, of); }
 
 // class EECPWallManager (ee_wall_mgr)
 // the AI's wall manager, CM +0x48 (EECPWallManager)
@@ -595,6 +606,10 @@ internal int spec_ai_managers_select(int build) {
         fn_unit_mgr_request = (unit_mgr_request_fn)0x0048FB70;
         fn_unit_mgr_type_list = (unit_mgr_type_list_fn)0x0048F8AF;
         fn_unit_mgr_in_production_of = (unit_mgr_in_production_of_fn)0x0048EA2E;
+        fn_unit_mgr_pick_builder = (unit_mgr_pick_builder_fn)0x0048F463;
+        calls_pick_builder[0] = 0x0048F436;
+        calls_pick_builder[1] = 0x0048F45A;
+        calls_pick_builder[2] = 0x00497CD7;
         vt_eecp_wall_manager = 0x00827AE4;
         fn_wall_mgr_build_wall = (wall_mgr_build_wall_fn)0x00497C3F;
         fn_wall_mgr_update = (wall_mgr_update_fn)0x00499E20;
@@ -743,6 +758,10 @@ internal int spec_ai_managers_select(int build) {
         fn_unit_mgr_request = (unit_mgr_request_fn)0x004948E6;
         fn_unit_mgr_type_list = (unit_mgr_type_list_fn)0x00494608;
         fn_unit_mgr_in_production_of = (unit_mgr_in_production_of_fn)0x004936EC;
+        fn_unit_mgr_pick_builder = (unit_mgr_pick_builder_fn)0x004941BB;
+        calls_pick_builder[0] = 0x0049418E;
+        calls_pick_builder[1] = 0x004941B2;
+        calls_pick_builder[2] = 0x0049D0F7;
         vt_eecp_wall_manager = 0x0083C2C8;
         fn_wall_mgr_build_wall = (wall_mgr_build_wall_fn)0x0049D05F;
         fn_wall_mgr_update = (wall_mgr_update_fn)0x0049F244;
@@ -836,6 +855,10 @@ internal int spec_ai_managers_check(void) {
     bad += spec_code((uintptr_t)fn_unit_mgr_request, "ee_unit_mgr.request");
     bad += spec_code((uintptr_t)fn_unit_mgr_type_list, "ee_unit_mgr.type_list");
     bad += spec_code((uintptr_t)fn_unit_mgr_in_production_of, "ee_unit_mgr.in_production_of");
+    bad += spec_code((uintptr_t)fn_unit_mgr_pick_builder, "ee_unit_mgr.pick_builder");
+    bad += spec_call(calls_pick_builder[0], (uintptr_t)fn_unit_mgr_pick_builder, "ee_unit_mgr.pick_builder [call_site pick_builder 0]");
+    bad += spec_call(calls_pick_builder[1], (uintptr_t)fn_unit_mgr_pick_builder, "ee_unit_mgr.pick_builder [call_site pick_builder 1]");
+    bad += spec_call(calls_pick_builder[2], (uintptr_t)fn_unit_mgr_pick_builder, "ee_unit_mgr.pick_builder [call_site pick_builder 2]");
     bad += spec_vtable(vt_eecp_wall_manager, ".?AVEECPWallManager@@", "EECPWallManager [vtable]");
     bad += spec_code((uintptr_t)fn_wall_mgr_build_wall, "EECPWallManager.build_wall");
     bad += spec_code((uintptr_t)fn_wall_mgr_update, "EECPWallManager.update");

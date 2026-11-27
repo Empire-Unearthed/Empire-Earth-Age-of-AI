@@ -79,6 +79,7 @@ internal uint32_t of_unit_mgr_att_140;
 internal uint32_t call_train_citizens;
 internal uint32_t calls_train_units[5];
 internal uint32_t call_citizens_wanted;
+internal uint32_t calls_pick_builder[3];
 internal uint32_t vt_eecp_wall_manager;
 internal uint32_t call_wall_update;
 internal uint32_t of_intel_file_area_bottom;

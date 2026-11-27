@@ -940,6 +940,14 @@ class ai_base
         /// unstarted fields 52.9 -> 4.3 an AI, citizens at the end 110 -> 117, wood income +9%)
         [advanced]
         bool farm_builders_paid = true;
+        /// Who builds: the citizen that is least missed instead of the one nearest the foundation whatever it does - one
+        /// with no order first, then a woodcutter, one gathering food, a stone miner; a farmer or a gold or iron miner
+        /// only when nobody else is within 40 tiles' way (work that has more citizens than it needs counts like wood).
+        /// For buildings and for every builder of a wall. 0 = the nearest citizen; on since 2026-11-27 (measured from
+        /// the Stone Age, 45 min, 10 games: builders taken from fields 12.6 -> 0.1 an AI and from gold and iron mines
+        /// 14.6 -> 2.4, citizens +14, soldiers +4 - within the games' noise, all of it the right way)
+        [advanced]
+        bool builders_by_work = true;
         /// Building on a small land as on scarce ground (the player 2026-11-23: "on larger maps it doesnt matter, there is
         /// always more space, but on some its a genuine resource the ai shouldnt waste"): on a land of 2500 open tiles or
         /// fewer (a planet, an islet) a building goes where it closes off least - of the first spots from its centre out,

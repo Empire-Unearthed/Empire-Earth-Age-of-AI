@@ -444,6 +444,19 @@ unsafe struct ee_unit_mgr
     /// thiscall(unit manager, type)
     [address((ee)0x0048EA2E, (aoc)0x004936EC)]
     extern char8 in_production_of(int32 type);
+
+    /// thiscall(unit manager, float pos[2], type): the citizen it sends to build a thing of that type at pos, NULL
+    /// none - of its spare citizens (0x48F3A6: its citizens' list 0x48F725, those 0x48F7CB lets go - not held by
+    /// the AI) sorted by the way to pos (0x491382) the first on the place's land (a Dock or a Navy Yard, 0x24 and
+    /// 0x41: one whose land touches the footprint), whatever work it has. Its three callers: the build manager's
+    /// builder for a tile (0x48F41C: its placement and its round of unfinished foundations) and for a building
+    /// (0x48F43F), and the wall manager's build_wall - once for each builder of a run. The mod's AIs choose by what
+    /// the citizen leaves (ai/build.c WHO BUILDS)
+    [address((ee)0x0048F463, (aoc)0x004941BB)]
+    [call_site("pick_builder", (ee)0x0048F436, (aoc)0x0049418E)]
+    [call_site("pick_builder", (ee)0x0048F45A, (aoc)0x004941B2)]
+    [call_site("pick_builder", (ee)0x00497CD7, (aoc)0x0049D0F7)]
+    extern EEUnit* pick_builder(float32* pos, int32 type);
 }
 
 /// the AI's wall manager, CM +0x48 (EECPWallManager)
