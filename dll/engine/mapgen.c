@@ -2070,7 +2070,7 @@ internal const struct mg_scatter_set {
 } k_mg_scatter[MG_SCATTERS] = {
     { "a river's or a lake's water that isn't frozen", 70, { "amb_lillypads1", "amb_lillypads2", "amb_lillypads3", "amb_lillypads4", "amb_lillypads5" } },
     { "its bank", 160, { "amb_cattails_1", "amb_cattails_2", "amb_cattails_1", "amb_tall_grass" } },
-    { "the sea up to a step deep", 60, { "amb_seagrass1", "amb_seagrass2", "amb_seagrass3", "amb_seastalks1", "amb_seastalks2", "amb_seastalks3", "amb_seaweed1", "amb_seaweed2", "amb_seaweed3", "amb_seaweed4", "amb_seaweed5" } },
+    { "the sea 2 - 5 steps deep within 8 tiles of the land", 60, { "amb_seagrass1", "amb_seagrass2", "amb_seagrass3", "amb_seastalks1", "amb_seastalks2", "amb_seastalks3", "amb_seaweed1", "amb_seaweed2", "amb_seaweed3", "amb_seaweed4", "amb_seaweed5" } },
     { "the same in the hot south", 90, { "amb_coral_1", "amb_coral_2", "amb_coral_fan", "amb_seagrass1", "amb_seastalks1", "amb_seaweed1", "amb_seaweed3", "amb_starfish2" } },
     { "the cold north's sea up to a step deep", 25, { "amb_icefloat1", "amb_icefloat2", "amb_icefloat3", "amb_icefloat4" } },
     { "the cold north's deeper sea", 5, { "amb_iceberg1", "amb_iceberg2", "amb_iceberg3", "amb_iceberg4", "amb_icefloat2", "amb_icefloat4" } },
@@ -2103,7 +2103,10 @@ internal void mg_scatter(struct mg *g) {
             int b = g->clim[y * n + x], water = g->marsh[y * n + x], set = -1, patchy = 0;
             if (lo < 0) {
                 if (water == 1) set = lo > -1.0f && g->used[y * n + x] != 2 ? MG_SC_LILIES : -1;   // none on a ford
-                else if (water == 2 && hi < 0) set = b < 3 ? (lo > -1.0f ? MG_SC_FLOES : MG_SC_BERGS) : lo > -1.0f ? (b >= 6 ? MG_SC_REEF : MG_SC_SEA) : -1;
+                // the sea's plants 2 - 5 steps down: up to a step deep (as first) they stood out of the water (the
+                // player 2026-11-27, the editor's unit half a step: "most seaplants need a depth of atleast -4 editor
+                // steps"); within 8 tiles of the land, as many as the shallows had (the floor is 3.5 steps by the land)
+                else if (water == 2 && hi < 0) set = b < 3 ? (lo > -1.0f ? MG_SC_FLOES : MG_SC_BERGS) : hi <= -2.0f && lo >= -5.0f && mg_f(g, x, y) >= -8.0f ? (b >= 6 ? MG_SC_REEF : MG_SC_SEA) : -1;
             } else if (g->used[y * n + x] == 1) {
                 // a bank: land beside a river's or a lake's open water
                 for (int k = 0; k < 4 && set < 0; k++)

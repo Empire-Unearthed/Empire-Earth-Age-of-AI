@@ -803,7 +803,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   (ee_terrain.objects_n - a rate, not a count: "Beach" 15 of seagrass and seaweed, "RM Ambients - Forest" 1 of
   ferns and bamboo, "Forest - Maple" 100 of its trees); the game's maker's fill (0x66EA64) lays them, map_reset_tile
   does not - the mod's maps had none. Its own sets by what a tile is: lily pads on unfrozen inland water, reeds on
-  its banks, seagrass in the shallows (corals in the hot south, ice floes and icebergs in the cold north), shells
+  its banks, seagrass 2 - 5 steps down within 8 tiles of the land - up to a step deep it stood out of the water, the player: "most seaplants need a depth of atleast -4 editor steps" - (corals in the hot south; ice floes in the shallows and icebergs deeper in the cold north), shells
   on a wide beach, rocks at a range's foot, and each biome's stones and plants in patches (8 to 70 of 1000 tiles). The biomes' own places: an
   oasis (1 + n/150 where the land will be desert: a pond of 2 - 3 tiles, two stands of palms and a forage patch
   by it), a swamp (1 + n/250 where it will be hot and wet: 9 - 13 tiles in radius, the plain let down to the
