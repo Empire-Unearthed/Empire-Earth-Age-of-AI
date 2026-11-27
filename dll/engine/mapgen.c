@@ -149,7 +149,7 @@ struct mg {
     int topped[6];            // what the starts' own gave them beyond the map's near them: forage, gold, iron, stone, forests, herds
     struct { int x, y; } spot[MG_SPOTS];  // the mines', forests' and herds' places: kept apart from each other
     int nspot;
-    int tex_land[MG_BIOMES][5], tex_beach[MG_BIOMES], tex_res[MG_BIOMES], tex_wood[MG_BIOMES], tex_shore[MG_BIOMES], tex_deep, tex_marsh, tex_pebbles;
+    int tex_land[MG_BIOMES][5], tex_beach[MG_BIOMES], tex_res[MG_BIOMES], tex_wood[MG_BIOMES], tex_shore[MG_BIOMES], tex_deep, tex_inland, tex_pebbles;
     int tree[MG_BIOMES][6], ntree[MG_BIOMES], grove[MG_BIOMES][6], ngrove[MG_BIOMES], animal[MG_BIOMES][4], nanimal[MG_BIOMES];   // the biomes' types the data has
     int wood[3][6], nwood[3], wood_made[3];   // a by_warmth biome's forests: spruce, mixed, maple; how many of each
     struct { int x, y; } spring[16];      // the rivers' springs: apart from each other
@@ -1338,7 +1338,7 @@ internal int mg_oasis(struct mg *g) {
 }
 // A SWAMP (the same list: "tropical swamp with trees standing in marsh"): where the land will be hot and wet, 9 - 13
 // tiles in radius - the plain let down to the water's level and broken up by a fine noise: pools some 3 tiles across, 0.6 steps deep at most
-// (four tenths of it; marsh their bed, the player's rule: marsh under water only) between low ground, where its trees
+// (four tenths of it; their bed the inland water's, mg_textures) between low ground, where its trees
 // stand thick (mg_objects). Its pools are shallows: land units wade through it, nothing is built in them. tight 0 .. 3: where
 // no such place was found - smaller, less hot and wet.
 internal int mg_swamp(struct mg *g, int tight) {
@@ -1583,11 +1583,12 @@ internal void mg_biomes(struct mg *g) {
 }
 // THE TEXTURES, by their names in the game's data (db\dbterrain.dat; the scripts, Common Terrain Painting.rmv, spell
 // them without the blanks): a biome's five for its land, picked by a noise value in their shares; its beach for water
-// up to a step deep, Underwater below; one under mines, one under trees. Marsh is the rivers' and ponds'
-// bed where they don't freeze (the player 2026-11-24, of the first maps' marsh on the land by all water: "dont use
-// the marshland like that, but instead of sand used for inland rivers and lakes could look quite good, just not as an
-// extra border around the beach"; then: "only use marshland underwater ... use biome appropriate texture for river
-// shores") - on tiles all under water, a tile the water's edge runs through has the biome's ground. A wide beach has
+// up to a step deep, Underwater below; one under mines, one under trees. The rivers', lakes' and ponds' bed where they
+// don't freeze is Sand - Medium (its own colour type a grey ramp, laid by the reset on its corners above the water;
+// the player 2026-11-27: "marshland clashes to much with beach and ice on transitions, i think sand medium with the
+// builtin grayscale color ramp is a good fit") - before it Marsh down to a step and the beach's sand below (the player
+// 2026-11-24: "only use marshland underwater ... use biome appropriate texture for river shores") - on corners under
+// the water, a corner at the water's edge or above has the biome's ground. A wide beach has
 // its sand on the land too, a rocky coast pebbles; a mountain's walkable ground is its biome's (up there it is
 // colder: mg_biomes - a rock texture of its own beside the cliffs "comes off weird", the player 2026-11-24); cliffs
 // get theirs from the game's cliff pass.
@@ -1637,7 +1638,7 @@ internal void mg_textures_load(struct mg *g) {
             g->types_missing += wood[k][i] && (t < 0 || !type_data(t));
         }
     MG_TEX(g->tex_deep, "Underwater", 0);
-    MG_TEX(g->tex_marsh, "Marsh", 0);
+    MG_TEX(g->tex_inland, "Sand - Medium", 1);
     MG_TEX(g->tex_pebbles, "Pebbles - Small", 1);
     if (g->tex_deep < 0) g->tex_deep = def;
 #undef MG_TEX
@@ -1766,11 +1767,11 @@ internal void mg_textures(struct mg *g) {
             if (lo < 0) g->water++;
             if (at < 0) {
                 // the sea's: beach, Underwater only below 3 steps (the player: shallower it looked wrong, beach sand
-                // there); a river's and a lake's (not the sea's, not frozen): marsh down to 1 step and the beach's
-                // sand below, frozen its ice; a corner at the water's edge or above the biome's ground
+                // there); a river's, a lake's and a pond's (not the sea's, not frozen): Sand - Medium, frozen its
+                // ice; a corner at the water's edge or above the biome's ground
                 if (g->used[y * g->n + x] == 2 && sort != 2 && b >= 3 && g->tex_pebbles >= 0) tex = g->tex_pebbles;   // a ford
                 else if (at < -3.0f) tex = g->tex_deep;
-                else if (sort != 2 && b >= 3 && at > -1.0f && g->tex_marsh >= 0) tex = g->tex_marsh;
+                else if (sort != 2 && b >= 3 && g->tex_inland >= 0) tex = g->tex_inland;
                 else tex = g->tex_beach[b];
             } else {
                 // a wide beach's sand on the land, a rocky coast's pebbles

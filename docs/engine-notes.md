@@ -749,10 +749,12 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   its trees (dead trees where no timber grows; the desert has palms, few - the player 2026-11-24: the two cactus models look alike and poor), a forest's size and how much land there is to one (160
   tiles in the tropics, 1500 in the ice desert), its animals, and of 100 mines, forage patches and herds drawn for a
   place there how many are laid (a desert: gold and stone 100, forage 15; the tropics: forage 100, iron and stone
-  40). Marsh is the bed of the unfrozen rivers and ponds (water the sea
-  does not reach through tiles with a corner that was water before the rivers were dug), on tiles all under water;
-  a tile the water's edge runs through has the biome's ground (the player 2026-11-24: marsh not as a border on the
-  land, only under water). The coast's kind from a noise along it (the player: "some wide beaches, (maybe with a
+  40). Sand - Medium is the bed of the unfrozen rivers, lakes and ponds (water the sea does not reach through tiles
+  with a corner that was water before the rivers were dug), on corners under the water; a corner at the water's edge
+  or above has the biome's ground. Its own colour type is a grey ramp, the reset's on its corners above the water
+  (the player 2026-11-27: "marshland clashes to much with beach and ice on transitions, i think sand medium with the
+  builtin grayscale color ramp is a good fit"; before it Marsh down to a step and the beach's sand below - the player
+  2026-11-24: marsh not as a border on the land, only under water). The coast's kind from a noise along it (the player: "some wide beaches, (maybe with a
   cliff behind) some just rocky coasts"): a wide beach nearly flat for 2 - 6 tiles with its sand on the land, some
   with a bluff of 1.8 steps behind; a rocky coast 1.8 steps up out of deep water at once (cliffs: a tile whose
   corners differ by 1.5 steps - the game's cliff pass gives them their texture and no way through); else the plain
@@ -776,7 +778,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   the player's list: hills, lakes, terraces): a third slow layer, the land's roughness, and the 12 tiles round a
   range's foot have rolling hills of up to 3 steps without cliffs; the plain else swells by 0.8 at most. Lakes
   (mg_lake): 1 + n/110 basins of 5 - 8 tiles' radius by turns on the continents, 2.2 steps deep (the game has one
-  water plane: a lake is at the sea's level), marsh at the rim and the beach's sand in the middle (the
+  water plane: a lake is at the sea's level), Sand - Medium its bed (the
   Underwater texture only below 3 steps, sea or lake - the player: beach sand above that), a fish or two, a
   river out of each to the sea. A river ends in water dug before it too (a tributary), its valley rises 0.3 a
   tile from the banks (mountain flanks stay). Shallows (the player 2026-11-25: "water at -1 can be walked
@@ -805,7 +807,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   on a wide beach, rocks at a range's foot, and each biome's stones and plants in patches (8 to 70 of 1000 tiles). The biomes' own places: an
   oasis (1 + n/150 where the land will be desert: a pond of 2 - 3 tiles, two stands of palms and a forage patch
   by it), a swamp (1 + n/250 where it will be hot and wet: 9 - 13 tiles in radius, the plain let down to the
-  water's level and broken into pools of marsh and low ground with a tree on a quarter of it); a lake in the
+  water's level and broken into pools (shallows, their bed the inland water's) and low ground with a tree on a quarter of it); a lake in the
   cold north is ice. A texture gives its tiles their kind (ee_terrain.kind,
   Grass 0; nearly every land texture has one of its own): only water's and a cliff's are kept off the land. Every
   start has, whatever its biome, 2 forage patches, six mines, a herd and timber trees near it (the land's counted,
@@ -922,7 +924,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   of the water. Now by that corner's own height (the coast's kind and the biome were read there already); a mine's or
   a tree's floor, one reset of its own tile, lies on the tile's four corners as it should - kept off the cliffs'
   rock at all four now (it looked at one). The tile's kind is the
-  texture's (a land kind for all of them: Marsh 0, Beach 11, Ice 5) unless the water's rules say water. The seed of the
+  texture's (a land kind for all of them: Sand - Medium and Beach 11, Ice 5) unless the water's rules say water. The seed of the
   player's screenshot at 320 tiles, a scan of every cell's texture against its point's height (a debug pipe verb, not
   committed): points under the water with a land texture 755 -> 274 (those left the cliff pass's rock, as many before).
 - **A cliff's foot out of the water** (2026-11-27, the player: "units can stand on cliffs, it has the texture but not
