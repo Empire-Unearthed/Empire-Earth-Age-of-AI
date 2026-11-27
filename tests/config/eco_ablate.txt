@@ -3,14 +3,11 @@ base|
 mw200|min_workforce=200
 cp0|copper_plan=game
 cpb0|copper_plan=game,military_budget=0
-ct0|citizen_threats=0
-atc0|avoid_towers_citizens=0
-bk0|bunkers=0,bunker_reserve=0
+bk0|bunker_reserve=0
 tr0|train_room=0
-mil0|citizen_militia=0
 lnd0|landing=0
 smd40|site_max_distance=40
 hg0|home_guard=0,muster=0
 lt0|late_targets=none
 rush|epoch_pacing=rush
-minimal|copper_plan=game,military_budget=0,citizen_threats=0,avoid_towers_citizens=0,bunkers=0,bunker_reserve=0,train_room=0,citizen_militia=0,landing=0,home_guard=0,muster=0,late_targets=none,paid_upgrades=0
+minimal|copper_plan=game,military_budget=0,bunker_reserve=0,train_room=0,landing=0,home_guard=0,muster=0,late_targets=none,paid_upgrades=0

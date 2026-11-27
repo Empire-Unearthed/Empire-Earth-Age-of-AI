@@ -6,7 +6,7 @@
 // from the second epoch on. My first-age tactic is getting towers up and baiting enemy troops under the towers with my
 // citizens - it needs active management."
 //
-// TOWERS FIRST ([ai_base] early_towers): in the first two epochs the town's first EARLY_CORE towers stand by the Town
+// TOWERS FIRST ([ai_base] early_towers (gone 2026-11-27: always on)): in the first two epochs the town's first EARLY_CORE towers stand by the Town
 // Center (the base the AI plans around), EARLY_DIST tiles out - one towards the front (the defence layout's direction:
 // the nearest enemy seen, else the map centre), one on the side where the citizens work - so the town and the berries
 // beside it are covered (the defence layout put the game's first requests 10 tiles out, at the front). The game's own
@@ -14,7 +14,7 @@
 // allows. Every 10 s each unfinished tower within 20 tiles of the base gets 2 builders (bk_builders: the nearest
 // gatherers) unless enemy soldiers stand within 8 tiles. Before farms the worker plan asks for the missing towers'
 // stone (econ_targets).
-// THE BAIT ([ai_base] tower_bait): up to the Bronze Age, every 2 s - a citizen with an enemy soldier within 5 tiles (or one
+// THE BAIT ([ai_base] tower_bait (gone 2026-11-27: always on)): up to the Bronze Age, every 2 s - a citizen with an enemy soldier within 5 tiles (or one
 // attacking it) and outside its own towers' reach walks to the nearest finished tower (or other own building that
 // shoots: its range, defence_stats) within 25 tiles, to the spot 1.5 tiles behind it from the enemy: the raiders that
 // follow come under the tower. Once it is there the order ends and the assignment sends it back to work (the searches
@@ -58,8 +58,7 @@ internal void early_towers_at(ee_player *pl, int x, int y, int r, int *fin, int 
     }
 }
 internal int early_core_on(ee_player *pl) {
-    unsigned idx = (unsigned)player_get_index(pl) & 15;
-    return EARLY(idx, early_towers) && current_epoch(pl) <= 1 && !is_vanilla(pl);
+    return current_epoch(pl) <= 1 && !is_vanilla(pl);
 }
 // core slot k: towards the front (0), on the citizens' side across it (1)
 internal void early_slot(ee_player *pl, unsigned idx, int bx, int by, int k, int *x, int *y) {
@@ -173,7 +172,7 @@ internal int early_cover(ee_player *pl, int x, int y) {
 }
 internal void early_bait(ee_player *pl, unsigned idx, uint32_t now) {
     struct early_st *st = &g_early[idx];
-    if (!EARLY(idx, tower_bait) || current_epoch(pl) > 3 || (st->bait_t && now >= st->bait_t && now - st->bait_t < 2000)) return;
+    if (current_epoch(pl) > 3 || (st->bait_t && now >= st->bait_t && now - st->bait_t < 2000)) return;
     st->bait_t = now ? now : 1;
     int bx, by;
     if (!early_base(pl, &bx, &by)) return;
@@ -257,7 +256,7 @@ internal void early_tick(ee_player *pl, unsigned idx, uint32_t now) {
     struct early_st *st = &g_early[idx];
     if (!g_autotest || !g_log || (st->log_t && now >= st->log_t && now / 60000 == st->log_t / 60000)) return;
     st->log_t = now ? now : 1;
-    if (!EARLY(idx, early_towers) && !EARLY(idx, tower_bait) && !EARLY(idx, early_militia) && !EARLY(idx, early_army) &&
+    if (!!!!EARLY(idx, early_army) &&
         copper_mode(pl) != 2) return;
     int bx = 0, by = 0, cf = 0, ca = 0, tf = 0, ta = 0;
     if (early_base(pl, &bx, &by)) { early_towers_at(pl, bx, by, EARLY_DIST + 3, &cf, &ca); early_towers_at(pl, bx, by, 20, &tf, &ta); }

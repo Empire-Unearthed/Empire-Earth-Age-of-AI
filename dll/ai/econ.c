@@ -29,10 +29,10 @@ internal unsigned g_var_mask;
 internal int g_v_late = -1, g_v_hoard_mineral = -1, g_v_sub_wait = -1;
 #define PV(idx, v, g) ((g_var_mask >> ((idx) & 15) & 1) && (v) >= 0 ? (v) : (g))
 internal struct { uint32_t last_t; int init; float mil[7]; int income[7], mil_spent[7], cit_blocked, mil_limited; } g_bud[16];
-// EARLY GAME (dll/ai/early.c, docs/economy.md - the playtester's opening): [ai_base] early_towers, tower_bait, early_militia,
+// EARLY GAME (dll/ai/early.c, docs/economy.md - the playtester's opening): [ai_base] early_towers (gone 2026-11-27: always on), tower_bait, early_militia,
 // early_army, early_soldiers; copper_plan=next_epoch. Head-to-head: v_early_towers ... v_copper_plan for the variant players.
-internal int g_early_towers = 1, g_tower_bait = 1, g_early_militia = 1, g_early_army = 0, g_early_soldiers = 0;
-internal int g_v_early_towers = -1, g_v_tower_bait = -1, g_v_early_militia = -1, g_v_early_army = -1, g_v_early_soldiers = -1;
+internal int g_early_army = 0, g_early_soldiers = 0;
+internal int g_v_early_army = -1, g_v_early_soldiers = -1;
 internal int g_v_copper = -1;
 internal float g_early_food_share = 0.10f;   // [ai_base] early_army_food_share: of the food income for the army before farms
 internal int g_min_workforce = 40;          // [ai_base] min_workforce (COPPER PLAN below)
@@ -532,7 +532,7 @@ internal void upgrade_reserve(ee_player *pl, int reserve[7]) {
     if (!g_paid_upgrades) return;
     for (int r = 2; r < 7; r++) reserve[r] += g_upg_hold[idx][r];
 }
-// IDLE CITIZENS HOME ([ai_base] citizens_home, default on). The game keeps one point per AI, the build manager's base
+// IDLE CITIZENS HOME (no switch since 2026-11-27; it was [ai_base] citizens_home). The game keeps one point per AI, the build manager's base
 // (+0x12C), for its idle citizens, its overseas mine search (sites.c hook_find_mine: the home continent) and the
 // ring of walls. EEComputerPlayer::vf7 (0x43D868 -> 0x46D745 -> 0x46831B) sets it to -10000 - on a load too - and
 // the unit manager's add (0x4905DF) takes the tile of the first unit of a type new to its lists while it is -10000,
@@ -553,7 +553,6 @@ internal void upgrade_reserve(ee_player *pl, int reserve[7]) {
 // no enemy soldiers it sees within 12 tiles (none safe: it stays) - not one a landing, an outpost's ferry or a new
 // town (towns.c) holds; (3) of the AI's unfinished buildings of one type on one tile all but one are removed (vf24
 // (0, 0, 0), as the round above). "# base:", "# home:" lines.
-internal int g_citizens_home = 1;
 internal int landing_has_unit(ee_player *pl, ee_unit *u);   // landing.c
 internal int expand_has(ee_player *pl, ee_unit *u);         // expand.c
 internal int tn_has_cit(unsigned idx, ee_unit *u);          // towns.c
@@ -563,7 +562,7 @@ internal int raiders_near(ee_player *pl, ivec2 p, int r);   // attack.c: enemy s
 internal int home_built(ee_unit *u) { ee_unit *bs = unit_get_physics(u); return bs && unit_get_finished(bs); }
 internal void citizens_home(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
-    if (!g_citizens_home || is_vanilla(pl) || (now >= last[idx] && now - last[idx] < 3000)) return;
+    if (is_vanilla(pl) || (now >= last[idx] && now - last[idx] < 3000)) return;
     last[idx] = now;
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
@@ -2722,7 +2721,6 @@ internal void econ_install(const char *autotest_ini) {
     g_catch_ais = g_set_ai[1].catch_up_ais;
     if (autotest_ini) g_v_catch_ais = ini_int("autotest", "v_catch_up_ais", -1, autotest_ini);
     g_paid_upgrades = g_set_ai[1].paid_upgrades;
-    g_citizens_home = g_set_ai[1].citizens_home;
     if (autotest_ini) g_tech_log = ini_int("autotest", "tech_log", 0, autotest_ini);
     if (g_tech_log && build_is("aoc")) {   // AoC's vf6 takes an argument: the hook is the 2017 update's only yet
         if (g_log) fprintf(g_log, "# tech_log: free research not logged in this build\n");
@@ -2730,9 +2728,6 @@ internal void econ_install(const char *autotest_ini) {
         patch_tech_grant(hook_tech_grant);
     }
     g_sub_wait = g_set_ai[1].substitute_wait;
-    g_early_towers = g_set_ai[1].early_towers;
-    g_tower_bait = g_set_ai[1].tower_bait;
-    g_early_militia = g_set_ai[1].early_militia;
     g_early_army = g_set_ai[1].early_army;
     g_early_soldiers = g_set_ai[1].early_soldiers;
     g_early_food_share = g_set_ai[1].early_army_food_share;
@@ -2744,9 +2739,6 @@ internal void econ_install(const char *autotest_ini) {
         char vp[32];
         GetPrivateProfileStringA("autotest", "variant_players", "", vp, sizeof vp, autotest_ini);
         for (char *c = vp; *c; c++) if (*c >= '0' && *c <= '9') g_var_mask |= 1u << (*c - '0');
-        g_v_early_towers = ini_int("autotest", "v_early_towers", -1, autotest_ini);
-        g_v_tower_bait = ini_int("autotest", "v_tower_bait", -1, autotest_ini);
-        g_v_early_militia = ini_int("autotest", "v_early_militia", -1, autotest_ini);
         g_v_early_army = ini_int("autotest", "v_early_army", -1, autotest_ini);
         g_v_early_soldiers = ini_int("autotest", "v_early_soldiers", -1, autotest_ini);
         g_v_copper = ini_int("autotest", "v_copper_plan", -1, autotest_ini);

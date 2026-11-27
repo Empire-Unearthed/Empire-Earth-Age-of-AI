@@ -40,11 +40,10 @@ internal int g_sv_order = -1;   // the type being ordered now (econ.c train_budg
 internal int g_aa_urgent[16];      // the threat is real now
 internal int g_aa_hold[16][7];     // what its AA still wants (a block's buildings, a round of units)
 internal int g_aa_maker[16];       // the building it asks for to make its AA units (0 none)
-// ... and the shelter (bunker.c, [ai_base] shelter_first; the player 2026-11-12: "the fortresses are a good protection
+// ... and the shelter (bunker.c, [ai_base] shelter_first (gone 2026-11-27: always on); the player 2026-11-12: "the fortresses are a good protection
 // against bombers, why is that off again?" - on, but under the massed raids it laid one in 3 of 32 games: its 350 wood
 // waited behind the farms' 525): while its citizens are being hurt and it still wants a fortress, the fortress is of
 // this row too - its wood held from every other spender, and it waits for no row
-internal int g_shelter_first = 1, g_v_shelter_first = -1;   // [ai_base] shelter_first (read in attack.c with the bunkers), [autotest] v_shelter_first
 internal int g_shelter_urgent[16];  // the fortress it wants now
 internal int g_shelter_wood[16];    // the wood it still lacks for it
 internal int prio_air_type(unsigned idx, int type) {

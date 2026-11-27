@@ -82,13 +82,11 @@ internal int bk_unload(ee_unit *f) {
     return g ? unit_goal(f, g, 0, 0x1F40) : 0;
 }
 
-// LET OUT FEW ([ai_base] stash_let_out_few; the player 2026-11-19: "units can be selectively orderd out of a fortress ...
+// LET OUT FEW ([ai_base] stash_let_out_few (gone 2026-11-27: always on); the player 2026-11-19: "units can be selectively orderd out of a fortress ...
 // that might makes balancing them esier if not 40 watever drop out when someone isnide is needed"): up to n of the
 // units inside f out one at a time, at once beside it (unit_let_out: the click on a held unit's icon), the last in
 // first - no unload order, so no side of the fortress the game can't put them on (bk_unload). The number let out: it
 // stops at the first refused (a Fortress at the population cap)
-internal int g_let_few = 0, g_v_let_few = -1;
-#define LET_FEW(idx) PV(idx, g_v_let_few, g_let_few)
 internal int bk_let_out(ee_unit *f, int n) {
     int out = 0;
     for (int i = unit_inside_n(f) - 1; i >= 0 && out < n; i--) {   // from the end: one let out shifts only those after it
@@ -97,7 +95,7 @@ internal int bk_let_out(ee_unit *f, int n) {
     }
     return out;
 }
-// SHARED ([ai_base] stash_shared; the player 2026-11-27: "why cant fortress not be shared? the ai alredy knows how to
+// SHARED ([ai_base] stash_shared (gone 2026-11-27: always on); the player 2026-11-27: "why cant fortress not be shared? the ai alredy knows how to
 // get single units out, free shelf/reserve storage should be one number"): with LET OUT FEW and the game's computer
 // player off a Fortress holds the shelf's citizens and the reserve's soldiers together - each side counts and lets out
 // its own kind (bk_held_kind, bk_let_out_kind), one unit at a time; only a Fortress sheltering citizens under fire is
@@ -106,8 +104,7 @@ internal int bk_let_out(ee_unit *f, int n) {
 // (THE SHELF). Before (store: a Fortress the shelf's or the reserve's by who went in first) the shelf put each look's
 // 1-3 citizens into another empty Fortress, the reserve built more for its soldiers and the shelf took those too: the
 // player's game of 2026-11-27, P6 35 Fortresses to 61 in ten minutes at minute 806, nearly all holding a citizen or two.
-internal int g_bk_shared = 1, g_v_bk_shared = -1;
-#define BK_SHARED(idx) (PV(idx, g_v_bk_shared, g_bk_shared) && LET_FEW(idx) && !GAME_AI(idx))
+#define BK_SHARED(idx) (!GAME_AI(idx))
 internal int bk_is_cit(ee_unit *u) {
     ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
     return td && is_citizen_type(unit_type_get_id(td));
@@ -166,7 +163,7 @@ internal void cmd_bunker(char *out, const char *args) {
     REPLY("\n");
 }
 
-// SHELTER ([ai_base] bunkers, default 1): citizens under fire - one of them hurt within 6 tiles in the last 30 s, or enemy
+// SHELTER (no switch since 2026-11-27; it was [ai_base] bunkers): citizens under fire - one of them hurt within 6 tiles in the last 30 s, or enemy
 // soldiers within 8 tiles (raiders_near) - go into a fortress of theirs with room within 15 tiles instead of back to
 // their drop site (citizens_safety), and come out to work again once nothing has hurt anyone within 10 tiles of the
 // fortress for 45 s and no enemy soldiers stand near it. A fortress is built beside the drop site nearest the base
@@ -179,7 +176,6 @@ internal void cmd_bunker(char *out, const char *args) {
 // 20 seeds - workers 57.4 vs 66.2, buildings lost 2.4 vs 1.4, games down to 4-28 workers 4 vs 2 (10-seed batches
 // gave 72.6, 61.7 and 52.2 against 53.1: noise); shelling and raid_ww1 (the fortress up only after minute 20 there:
 // a WW1 start leaves little wood) about even.
-internal int g_bunkers = 1;   // [ai_base] bunkers
 internal int g_bk_res = 0xFFFF;   // [ai_base] bunker_reserve (below)
 internal int bk_room(ee_player *pl);
 internal struct shelf_st { int want, plenty; unsigned in, out; uint32_t t; } g_shelf[16];   // the shelf (below): a fortress more wanted, citizens in/out
@@ -267,7 +263,7 @@ internal unsigned bk_land_of(ivec2 p) {   // the land a building stands on (its 
 // one already. force: whether under fire or not, a fortress on its own land (territories.c: its territory is being lost)
 internal int bk_shelter_in(ee_player *pl, ee_unit *u, int force, int reach) {
     unsigned pi = (unsigned)player_get_index(pl) & 15;
-    if (!g_bunkers || !g_bk[pi].nf) return 0;
+    if (!g_bk[pi].nf) return 0;
     int ux = unit_get_x(u), uy = unit_get_y(u), best = -1, bd = reach * reach + 1;
     unsigned land = force ? area_id(iv2(ux, uy), 2) : 0;
     ee_unit *h = bk_walking_into(u);   // on its way into one of them already (the 4 s passes queued it again and again:
@@ -394,7 +390,7 @@ internal void bk_build(ee_player *pl, unsigned pi, uint32_t now) {
     // (air_raid.eeai) its citizens at minute 30 / 40 / 50 13 / 5 / 7 against 17 / 15 / 11, with aa_strong 25 / 28 / 26;
     // 30 B-29s 0 / 0 / 0 against 9 / 6 / 0. Ordinary games (h2h, Continental from World War I, 4 AIs, 60 min, 12 games
     // mirrored, B on): alive +0.00 (se 0.09), workers -13 (14), soldiers -8 (10), razed +3 (6) - nothing beyond noise. On.
-    g_shelter_urgent[pi] = PV(pi, g_v_shelter_first, g_shelter_first) && g_bk[pi].nall < want &&
+    g_shelter_urgent[pi] = g_bk[pi].nall < want &&
                            (bk_hurt_recent(pi, 0, 0, 10000, 120000) >= 3 || (air && cit >= 20 && !g_bk[pi].nall));
     g_shelter_wood[pi] = 0;
     if (g_bk[pi].nall >= want) return;
@@ -465,7 +461,7 @@ internal void bk_build(ee_player *pl, unsigned pi, uint32_t now) {
 }
 // the wood a fortress waits for, held back from unit training (as the fields' wood and a landing's transports)
 internal void bunker_reserve(ee_player *pl, int *reserve) {
-    if (g_bunkers && pl) reserve[3] += g_bk[(unsigned)player_get_index(pl) & 15].need_wood;
+    if (pl) reserve[3] += g_bk[(unsigned)player_get_index(pl) & 15].need_wood;
 }
 
 // LET OUT FEW: n units out of the fortresses of one kind (store 1 the shelf's, 2 the reserve's) - the nearest to *at
@@ -620,7 +616,7 @@ internal void bk_reserve_tick(ee_player *pl, unsigned pi, uint32_t now) {
     }
 }
 
-// THE SHELF ([ai_base] shelve_citizens; the player: P6 sat at the population limit with 460 citizens and 100000+ of
+// THE SHELF ([ai_base] shelve_citizens (gone 2026-11-27: always on); the player: P6 sat at the population limit with 460 citizens and 100000+ of
 // every resource, nothing it could train had room - fortresses are great for that, shelve unused citizens for later
 // instead of deleting them): every 10 s, while the population stands at the cap (cap - population on the map <= 5, units
 // queued waiting: the in production count alone is no guide - P6 in that save had 480 queued with 500 places free, its
@@ -646,8 +642,7 @@ internal void bk_reserve_tick(ee_player *pl, unsigned pi, uint32_t now) {
 // cutters beyond what food and wood need (work.c wk_pool) go in when the map is full, as many as the pool has; out
 // again when the map has room for a fortress of them, or when the needs are 5 citizens short.
 internal int wk_pool(unsigned idx, int sp[7]);   // work.c
-internal int g_shelve = 1, g_v_shelve = -1, g_shelve_stock = 5000;
-#define SHELVE(idx) PV(idx, g_v_shelve, g_shelve)
+internal int g_shelve_stock = 5000;
 internal int shelf_rich(const int *st, int k) { return st[2] >= k && st[3] >= k && st[5] >= k && st[6] >= k; }
 internal int shelf_keep(ee_player *pl) { int k = unit_limit(pl) / 8; return k > 40 ? k : 40; }
 internal int shelf_held(unsigned pi) {   // citizens on the shelf (its fortresses hold only them)
@@ -659,7 +654,6 @@ internal int shelf_held(unsigned pi) {   // citizens on the shelf (its fortresse
 // hook_cit_wanted (citizens.c): while the shelf works or holds citizens, no more than there are - on the map or in it
 internal int shelf_wanted(ee_player *pl, int n, int have) {
     unsigned pi = (unsigned)player_get_index(pl) & 15;
-    if (!SHELVE(pi) || !g_bunkers) return n;
     uint32_t now = game_time();
     int on = g_shelf[pi].t && now >= g_shelf[pi].t && now - g_shelf[pi].t < 30000;
     return (on || shelf_held(pi) > 0) && n > have ? have : n;
@@ -706,11 +700,11 @@ internal int shelf_citizens_out(ee_player *pl) {
 internal int shelf_first(ee_player *pl, unsigned pi) {
     int sp[7];
     (void)pl;
-    return SHELVE(pi) && g_bunkers && !GAME_AI(pi) && wk_pool(pi, sp) > 0;
+    return !GAME_AI(pi) && wk_pool(pi, sp) > 0;
 }
 internal void shelf_tick(ee_player *pl, unsigned pi, uint32_t now) {
     static uint32_t last[16];
-    if (!SHELVE(pi) || !g_bunkers || current_epoch(pl) < 2) { g_shelf[pi].want = 0; return; }
+    if (current_epoch(pl) < 2) { g_shelf[pi].want = 0; return; }
     if (last[pi] && now >= last[pi] && now - last[pi] < 10000) return;
     last[pi] = now ? now : 1;
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
@@ -732,7 +726,7 @@ internal void shelf_tick(ee_player *pl, unsigned pi, uint32_t now) {
     int pool = GAME_AI(pi) ? 0 : wk_pool(pi, sp), plenty = pool > 0, rich = shelf_rich(st, g_shelve_stock);
     if (shelf_held(pi) <= 0 && !plenty) g_shelf[pi].plenty = 0;
     if (GAME_AI(pi) ? !shelf_rich(st, g_shelve_stock / 2) || out < keep * 3 / 4 : pool <= -5) {   // out again: the fullest of the shelf's, if quiet
-        if (!GAME_AI(pi) && LET_FEW(pi)) {   // LET OUT FEW: as many as the work is short of (20 a look at most)
+        if (!GAME_AI(pi)) {   // LET OUT FEW: as many as the work is short of (20 a look at most)
             ee_unit *fo = NULL;
             int want = -pool > 20 ? 20 : -pool, got = bk_let_out_of(pl, pi, 1, want, 15, NULL, &fo);
             for (int k = 0; k < g_bk[pi].nf; k++) if (g_bk[pi].store[k] == 1 && bk_held(g_bk[pi].f[k]) <= 0 && !g_bk[pi].walk[k]) g_bk[pi].store[k] = 0;
@@ -769,7 +763,7 @@ internal void shelf_tick(ee_player *pl, unsigned pi, uint32_t now) {
             if (BK_SHARED(pi) ? !g_bk[pi].shelter[k] && bk_held_kind(g_bk[pi].f[k], 0) > 0 : g_bk[pi].store[k] == 2 && h > 0) sold = 1;
             if (g_bk[pi].store[k] == 1 && h > oh && h + 5 <= room && !raiders_near(pl, unit_get_tile(g_bk[pi].f[k]), 15)) { oh = h; ob = k; }
         }
-        if (!sold && LET_FEW(pi) && room > 5) {   // LET OUT FEW: as many as the map has room for (5 places kept, 20 a look at most)
+        if (!sold && room > 5) {   // LET OUT FEW: as many as the map has room for (5 places kept, 20 a look at most)
             ee_unit *fo = NULL;
             int got = bk_let_out_of(pl, pi, 1, room - 5 > 20 ? 20 : room - 5, 15, NULL, &fo);
             for (int k = 0; k < g_bk[pi].nf; k++) if (g_bk[pi].store[k] == 1 && bk_held(g_bk[pi].f[k]) <= 0 && !g_bk[pi].walk[k]) g_bk[pi].store[k] = 0;   // empty: an ordinary fortress again
@@ -880,7 +874,7 @@ internal void shelf_tick(ee_player *pl, unsigned pi, uint32_t now) {
 internal void shelf_off_tick(ee_player *pl, uint32_t now) {
     static uint32_t last[16];
     unsigned pi = (unsigned)player_get_index(pl) & 15;
-    if (!g_bunkers || (last[pi] && now >= last[pi] && now - last[pi] < 4000)) return;
+    if ((last[pi] && now >= last[pi] && now - last[pi] < 4000)) return;
     last[pi] = now ? now : 1;
     bk_refresh(pl, pi);
     shelf_tick(pl, pi, now);

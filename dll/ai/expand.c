@@ -1713,7 +1713,7 @@ internal int expand_cit_need(ee_player *pl, unsigned idx) {
     int n = g_ex_cits - x->ncit;
     return n > 0 ? n : 0;
 }
-// STRANDED CITIZENS ([ai_base] rescue_citizens, default 1). On the player's save "standing army" P7's last 13 citizens
+// STRANDED CITIZENS (no switch since 2026-11-27; it was [ai_base] rescue_citizens). On the player's save "standing army" P7's last 13 citizens
 // stood idle all game on an islet of a few tiles by its dock (land area 463; its drop sites and 16 unworked fields all on
 // area 2): a transport had put them off there. The game assigns a citizen only to a site on its own land (0x48C81C
 // returns at once otherwise), so the fields' "2 farmers sent" came to nothing, and without food the AI trained no more
@@ -1723,7 +1723,6 @@ internal int expand_cit_need(ee_player *pl, unsigned idx) {
 // their shore, loads up to its capacity, and unloads them at the shore with room nearest a drop site on that sea; once
 // home the game gives them work. 4 minutes without one aboard, or 6 at sea, it gives up (unloaded where it is).
 // "# rescue:" lines.
-internal int g_rescue = 1;
 internal PRINTF_LIKE(3, 4) void rs_say(unsigned idx, uint32_t now, const char *fmt, ...) {
     if (!g_log) return;
     char buf[300];
@@ -1950,7 +1949,7 @@ internal void expand_tick(ee_player *pl, uint32_t now) {
         ex_log(pl, idx, now);
     }
     if (!is_vanilla(pl) && (g_expand || g_v_expand > 0)) expand_act(pl, idx, now);
-    if (!is_vanilla(pl) && g_rescue) rs_act(pl, idx, now);
+    if (!is_vanilla(pl)) rs_act(pl, idx, now);
     if (!is_vanilla(pl) && g_ferry && !GAME_AI(idx)) ferry_act(pl, idx, now);
     if (!is_vanilla(pl) && !GAME_AI(idx)) convoy_tick(pl, idx, now);
     if (!is_vanilla(pl)) towns_act(pl, idx, now);
@@ -1959,7 +1958,6 @@ internal void expand_tick(ee_player *pl, uint32_t now) {
 internal void expand_install(const char *autotest_ini) {
     g_expand = SETTING_BITS(g_set_ai[1].expand_islands);
     g_ex_fguard = g_set_ai[1].front_guards;
-    g_rescue = g_set_ai[1].rescue_citizens;
     g_ferry = g_set_ai[1].ferry_service;
     g_cx = g_set_ai[1].ferry_safety;
     if (autotest_ini) g_v_cx = ini_int("autotest", "v_ferry_safety", -1, autotest_ini);

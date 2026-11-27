@@ -423,8 +423,6 @@ internal struct { unsigned skipped, logged; } g_leash_stats[16];
 
 internal int g_siege = 1;               // ageofai.ini [ai_base] attack_siege (siege controller below; also rams here)
 internal unsigned g_ram_waits, g_air_skips, g_lost_skips;   // g_lost_skips: enemies in a lost fight not chosen (danger_routes)
-internal int g_danger_routes;           // [ai_base] danger_routes (game/danger.c)
-internal int g_avoid_lost;              // [ai_base] avoid_lost_fights: its DANGER_LOST layer (cover.c cv_zones)
 internal int g_ignore_air = 1;          // ageofai.ini [ai_base] attack_ignore_air
 internal int g_attack_retarget = 0;     // ageofai.ini [ai_base] attack_retarget (wave_retarget below; the siege leaves a beaten player alone)
 
@@ -490,7 +488,7 @@ internal float __thiscall hook_asgu_score(ee_asg_unit *self, ee_asgu_info *info)
     // danger_routes: no enemy in a lost fight (game/danger.c DANGER_LOST, cover.c cv_zones) beyond its own range + 2 -
     // the members ran at a standing army one by one and died (the player's save "standing army"); in reach it fights
     ee_map *map = game_map();
-    const uint8_t *lz = g_danger_routes && s != 0.0f && me && map && !committed ?
+    const uint8_t *lz = s != 0.0f && me && map && !committed ?
                         danger_map((unsigned)player_get_index(attack_subgroup_get_player(sg)), DANGER_LOST, (int)map_get_size(map)) : NULL;
     if (lz) {
         int size = (int)map_get_size(map), ex = unit_get_x(enemy), ey = unit_get_y(enemy);
@@ -781,7 +779,7 @@ internal ee_goal *goal_move(float x, float y) {
     return mem ? goal_move_init(mem, xy) : NULL;
 }
 
-// CITIZENS AND TOWERS (ageofai.ini [ai_base] avoid_towers_citizens, default 1). The game's site searches check for enemies
+// CITIZENS AND TOWERS (no switch since 2026-11-27; it was [ai_base] avoid_towers_citizens). The game's site searches check for enemies
 // only at the site itself (0x4660B9), and once a citizen gathers somewhere it walks the same way until it dies - past
 // enemy towers too. With slow projectiles leading their targets (aim.c) every such trip is a loss. Danger = the site
 // lies within a known enemy defence's range + 2 tiles, or the straight way from the nearest drop site to it crosses
@@ -793,7 +791,6 @@ internal ee_goal *goal_move(float x, float y) {
 // the base got the AI's citizens sent into it one by one to a Capitol it was rebuilding, a tower, walls (112 citizens
 // in 20 minutes). Builders of walls and towers near known enemy towers only (no soldiers there) are left alone: the
 // wall manager sends them again and again.
-internal int g_avoid_citizens = 1;
 internal int nearest_drop(ee_player *pl, ivec2 p, int food, ivec2 *out);   // sites.c
 internal int tower_covers(unsigned pi, float x, float y) {
     for (int k = 0; k < g_threat[pi].n; k++) {
@@ -817,7 +814,7 @@ internal int route_covered(ee_player *pl, int fx, int fy, int tx, int ty) {   //
     return 0;
 }
 internal int route_danger(ee_player *pl, int fx, int fy, int tx, int ty) {
-    return g_avoid_citizens && route_covered(pl, fx, fy, tx, ty);
+    return route_covered(pl, fx, fy, tx, ty);
 }
 // Raiders: enemy soldiers (land units or ships with an attack, not citizens) this AI can see within r tiles of x, y -
 // or within their own range + RAID_MARGIN if that is more (up to RAID_MAX): 8 tiles kept citizens safe from clubmen,
@@ -841,7 +838,6 @@ internal int ship_out_of_reach(ee_unit_type *td, float rng, int dx, int dy) {   
     float r = rng + SHIP_SLACK;
     return (float)(dx * dx + dy * dy) > r * r;
 }
-internal int g_cit_threats = 1;   // [ai_base] citizen_threats (below, DAMAGE MEMORY)
 internal int cv_mem_raider(ee_player *pl, ivec2 p, int r0, int rmax);   // cover.c threat_memory: a remembered one
 internal void cv_mem_threats(ee_player *pl, unsigned pi);
 // BEHIND THE WALLS ([ai_base] behind_walls, default 0 until measured; the player 2026-11-07: a few riders passing must
@@ -900,7 +896,7 @@ internal void cmd_behind(char *out, const char *args) {
 // kinds: NULL - the first raider found answers; else every one looked at, *kinds bit 1 one on land, bit 2 a ship (the
 // # citizens log's reasons)
 internal int raiders_scan(ee_player *pl, ivec2 p, int r0, int *kinds) {
-    int rmax = g_cit_threats ? RAID_FAR : RAID_MAX;
+    int rmax = RAID_FAR;
     int r = r0 > rmax ? r0 : rmax;   // the search box; each unit then by its own reach
     ee_map *map = game_map();
     ee_grid *grid = map ? map_get_grid(map) : NULL;
@@ -910,7 +906,7 @@ internal int raiders_scan(ee_player *pl, ivec2 p, int r0, int *kinds) {
         ee_unit_type *td = it.td;
         if (!td || unit_get_hp(u) <= 0 || abs(unit_get_x(u) - p.x) > r || abs(unit_get_y(u) - p.y) > r) continue;
         int fam = unit_type_get_class_id(td), t = unit_type_get_id(td);
-        if ((fam != CLS_LAND && fam != CLS_NAVAL && !(g_cit_threats && fam == CLS_SUBMERGED_NAVAL)) || is_citizen_type(t) || unit_type_get_attack(td) <= 0) continue;
+        if ((fam != CLS_LAND && fam != CLS_NAVAL && !(fam == CLS_SUBMERGED_NAVAL)) || is_citizen_type(t) || unit_type_get_attack(td) <= 0) continue;
         ee_unit_stats *st = unit_get_stats(u);
         float rng = st ? unit_stats_get_range(st) : unit_type_get_range(td);
         int reach = rng > 0.0f && rng < 30.0f ? (int)(rng + 0.5f) + RAID_MARGIN : 0;
@@ -931,7 +927,7 @@ internal int raiders_near(ee_player *pl, ivec2 p, int r0) { return raiders_scan(
 // sites, the builders' orders, the way (its first runs had it in every use - shelters, the sites of towers and drop
 // sites, the defence - and read worse head-to-head, unmirrored: docs/testing.md threat_memory)
 internal int raiders_known(ee_player *pl, ivec2 p, int r0) {
-    return raiders_near(pl, p, r0) || cv_mem_raider(pl, p, r0, g_cit_threats ? RAID_FAR : RAID_MAX);
+    return raiders_near(pl, p, r0) || cv_mem_raider(pl, p, r0, RAID_FAR);
 }
 // enemy soldiers on the way from x0,y0 to x1,y1 (every 4 tiles from the 5th, within 4) or within 6 of the end
 internal int path_raided(ee_player *pl, int x0, int y0, int x1, int y1) {
@@ -968,7 +964,7 @@ internal void flee_point(ee_player *pl, int x, int y, float rx, float ry, float 
         best = d; *fx = px; *fy = py;
     }
 }
-// DAMAGE MEMORY ([ai_base] citizen_threats, default 1; the playtester: "they should just stay away from the frontline, a
+// DAMAGE MEMORY (no switch since 2026-11-27, it was [ai_base] citizen_threats; the playtester: "they should just stay away from the frontline, a
 // single artillery in range can kill multiple citizens in a single shot; gold and iron might be worth some risk, but
 // wood can be gathered elsewhere, and farms rebuilt at a safer spot - in the WW1 save lots of citizens gather wood right
 // under my artillery and my planes"). raiders_near saw land units and ships within 15 tiles only, and nothing it
@@ -980,18 +976,17 @@ internal void flee_point(ee_player *pl, int x, int y, float rx, float ry, float 
 // Hunters' losses don't count (the animals). tests/scenarios/shelling.eeai, bombing.eeai (10 seeds, P3 off vs on): shelling
 // alive 5 vs 7 of 10, workers 7.1 vs 17.6, losses 14.3 vs 10.8, buildings lost 6.1 vs 3.9; bombing workers 42.9 vs
 // 54.7, losses 25.5 vs 21.0. Idle citizens rose (bombing 2.9 vs 6.3 on average): no safe site of their resource left.
-// SEEN HURTS ([ai_base] hurt_seen_short, default 1 with raid_held - defence.c; the player: citizens keep working, a few riders
+// SEEN HURTS ([ai_base] hurt_seen_short (gone 2026-11-27: always on), default 1 with raid_held - defence.c; the player: citizens keep working, a few riders
 // passing through must not stop the economy for minutes): a spot where a citizen was hurt with an enemy soldier in
 // sight within 6 tiles (raiders_near) counts HURT_SEEN_MS - what hurt it was seen, and while it stays its own reach
 // keeps the site dangerous; what the AI can't see (artillery from the fog, aircraft) keeps the 2 minutes.
 #define HURT_N 64
 #define HURT_SEEN_MS 20000
-internal int g_hurt_short = 0;
 internal struct { unsigned at; struct { int x, y; uint32_t t; uint8_t seen; } h[HURT_N]; } g_hurt[16];
 internal struct { ee_unit *u; int hp; } g_cit_hp[16][512];
 internal unsigned g_hurt_count[16];
 internal int hurt_live(typeof(&g_hurt[0].h[0]) r, uint32_t now, uint32_t ms) {   // a spot still counting (ms: its full time)
-    return r->t && now >= r->t && now - r->t <= (r->seen && g_hurt_short ? HURT_SEEN_MS : ms);
+    return r->t && now >= r->t && now - r->t <= (r->seen ? HURT_SEEN_MS : ms);
 }
 internal int raiders_near(ee_player *pl, ivec2 p, int r0);
 // a wild animal (nature's, player 0) within 3 tiles fights u: it fights only the citizen that hit it (the player
@@ -1014,7 +1009,7 @@ internal void hurt_note(ee_player *pl, unsigned pi, ee_unit *u, uint32_t now, in
             if (hp < e->hp && mark && !hurt_by_animal(u)) {
                 typeof(&g_hurt[0].h[0]) r = &g_hurt[pi].h[g_hurt[pi].at++ % HURT_N];
                 r->x = unit_get_x(u); r->y = unit_get_y(u); r->t = now ? now : 1;
-                r->seen = (uint8_t)(g_hurt_short && raiders_near(pl, iv2(r->x, r->y), 6));
+                r->seen = (uint8_t)(raiders_near(pl, iv2(r->x, r->y), 6));
                 g_hurt_count[pi]++;
             }
             e->hp = hp;
@@ -1034,14 +1029,14 @@ internal int hurt_near(unsigned pi, int x, int y) {   // citizens hurt within 6 
     return n;
 }
 internal int hurt_danger(ee_player *pl, int x, int y, int res) {   // res: 2 food, 3 wood, 4 stone, 5 gold, 6 iron, -1 unknown
-    if (!g_cit_threats || !pl) return 0;
+    if (!pl) return 0;
     return hurt_near((unsigned)player_get_index(pl) & 15, x, y) >= (res >= 4 ? 3 : 1);
 }
 internal int raid_held(ee_player *pl, ivec2 p);   // defence.c: its soldiers and towers there beat the raiders
 internal int build_held(ee_player *pl, ivec2 p);   // defence.c BUILDERS UNDER COVER: its soldiers there, not losing
 internal int bd_hold_site(ee_player *pl, ee_unit *b);   // build.c HOLDING THE GROUND: a building its idle citizens were sent to build there
 internal int site_danger_res(ee_player *pl, ee_unit *site, int food, int res) {   // from the nearest drop site
-    if (!g_avoid_citizens || !pl || !site) return 0;
+    if (!pl || !site) return 0;
     int x = unit_get_x(site), y = unit_get_y(site);
     // the searches refuse a raided site too (else: sent back, sent again) - not one the town holds
     unsigned pi = (unsigned)player_get_index(pl) & 15;
@@ -1065,7 +1060,7 @@ internal int site_danger_res(ee_player *pl, ee_unit *site, int food, int res) { 
     return way;
 }
 internal int site_danger(ee_player *pl, ee_unit *site, int food) { return site_danger_res(pl, site, food, food ? 2 : -1); }
-// DANGER MAP ([ai_base] danger_routes; game/danger.c): this AI's map of enemy reach, every 4 s (citizens_safety's tick) -
+// DANGER MAP ([ai_base] danger_routes (gone 2026-11-27: always on); game/danger.c): this AI's map of enemy reach, every 4 s (citizens_safety's tick) -
 // what the checks above look at, as tiles: each enemy defence it has seen (g_threat) at its range + 2, each enemy
 // soldier or warship it sees at its reach as raiders_near counts it (its range + RAID_MARGIN, up to RAID_FAR), each
 // spot where its citizens were hurt in the last 2 minutes within 6. Its units that can't fight are routed round them
@@ -1073,7 +1068,7 @@ internal int site_danger(ee_player *pl, ee_unit *site, int food) { return site_d
 internal unsigned g_dr_refreshed;   // tests: maps made
 internal void danger_refresh(ee_player *pl, uint32_t now) {
     ee_map *map = game_map();
-    if (!g_danger_routes || !pl || !map) return;
+    if (!pl || !map) return;
     unsigned pi = (unsigned)player_get_index(pl) & 15;
     threat_refresh(pl, now);
     if (!danger_begin(pi, DANGER_THREATS, (int)map_get_size(map), now)) return;
@@ -1125,7 +1120,6 @@ internal unsigned g_repair_walking[16], g_repair_unsafe[16];   // ... at buildin
 // enemy building and over 15 tiles from its own drop sites is sent home (not to the muster's rally point).
 internal int building_at(ee_player *pl, const int *dest, int r);
 internal unsigned g_noroom[16][6];   // econ.c
-internal int g_bunkers;   // bunker.c: citizens under fire into a fortress
 internal void bk_refresh(ee_player *pl, unsigned pi);
 internal int bk_shelter(ee_player *pl, ee_unit *u);
 internal void bk_flush(ee_player *pl, unsigned pi, uint32_t now);
@@ -1149,13 +1143,12 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
     if (now < next[idx] && next[idx] - now <= 4000) return;
     next[idx] = now + 4000;
     danger_refresh(pl, now);
-    if (!g_avoid_citizens) return;
     threat_refresh(pl, now);
     int sent = 0, fled = 0, aside = 0, stray = 0, held = 0, kinds[4][2] = { { 0 } };   // site types sent back from (log)
     int doing[7][4] = { { 0 } };   // per list: gathering, building, walking, nothing (the minute's log)
     float rx, ry;
     int mus = muster_rally(idx, &rx, &ry), sheltered = 0;
-    if (game && (g_bunkers || g_bk_res)) bk_refresh(pl, idx);
+    if (game) bk_refresh(pl, idx);
     static struct { ee_unit *u; int r; } cits[4096];   // the citizens to look at, with their resource list (0: none)
     int nc = 0;
     if (game)
@@ -1189,7 +1182,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
                 doing[r][!goal ? 3 : !strcmp(gd, "EEUGGather@@") ? 0 : !strcmp(gd, "EEUGBuildRepair@@") ? 1 :
                          goal_is_location(goal) ? 2 : 3]++;
             }
-            if (g_cit_threats) {   // not hunters: the animals hurt them (a farm is a building, CLS_BUILDING)
+            {   // not hunters: the animals hurt them (a farm is a building, CLS_BUILDING)
                 ee_unit *gs = goal && !strcmp(rtti_name(goal), "EEUGGather@@") ? goal_get_site(goal) : NULL;
                 // nor one attacking a wild animal (nature's, player 0): the hunt's first half. With the game's computer
                 // player off its citizens are walked without the game's lists, a hunter at its kill in none - its wounds
@@ -1225,7 +1218,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
                 else
                     danger = raiders_near(pl, iv2(ux, uy), 8) || (st && raiders_near(pl, unit_get_tile(st), 8));
                 if (danger && st && !strcmp(gn0, "EEUGBuildRepair@@") && (build_held(pl, unit_get_tile(st)) || bd_hold_site(pl, st))) continue;   // BUILDERS UNDER COVER (defence.c), HOLDING THE GROUND (build.c)
-                if (danger && g_bunkers && bk_shelter(pl, u)) { sheltered++; continue; }
+                if (danger && bk_shelter(pl, u)) { sheltered++; continue; }
                 if (danger) {
                     float fx, fy;
                     flee_point(pl, ux, uy, rx, ry, &fx, &fy);
@@ -1241,7 +1234,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
             if (unit_get_x(u) >= 0 && tv_unsafe(idx, unit_get_x(u), unit_get_y(u)) && !(r >= 5 && hurt_near(idx, unit_get_x(u), unit_get_y(u)) < 1) &&
                 !(bsite && (build_held(pl, unit_get_tile(bsite)) || bd_hold_site(pl, bsite)))) {   // nor a builder whose soldiers there hold (BUILDERS UNDER COVER), nor one HOLDING THE GROUND   // its territory is being lost (territories.c); GOLD AND IRON STAY while nobody is hit there
                 ivec2 at = unit_get_tile(u), rf;
-                int in = g_bunkers ? bk_shelter_in(pl, u, 1, TV_REACH) : 0;   // into a fortress on its land
+                int in = bk_shelter_in(pl, u, 1, TV_REACH);   // into a fortress on its land
                 if (in) { sheltered++; if (in > 1) tv_count(idx, 0); continue; }
                 if (tv_refuge(pl, idx, at, &rf)) {   // else to a drop site in a territory that is not
                     float fx = (float)rf.x + 0.5f, fy = (float)rf.y + 0.5f;
@@ -1278,7 +1271,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
             }
             if (!raided && (build || !site_danger_res(pl, site, r == 2, r))) continue;
             if (!raided) cause = 4;
-            if (g_bunkers && bk_shelter(pl, u)) { sheltered++; continue; }   // under fire: into a fortress
+            if (bk_shelter(pl, u)) { sheltered++; continue; }   // under fire: into a fortress
             if (raided && abs(d.x - unit_get_x(site)) <= 3 && abs(d.y - unit_get_y(site)) <= 3) continue;   // at home already
             if (!cl_take(u, CLP_TASK, CLW_SAFETY, CL_CIT_T) || !unit_goal(u, goal_move((float)d.x + 0.5f, (float)d.y + 0.5f), 0, 0x1F40)) continue;   // ORDERS BY PRIORITY: not the militia's
             sent++;
@@ -1298,8 +1291,8 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
     }
     g_cit_stats[idx].sent += sent + fled;
     g_cit_stats[idx].held += (unsigned)held;
-    if (g_bunkers) bk_flush(pl, idx, now);
-    if (game && (g_bunkers || g_bk_res)) { bk_build(pl, idx, now); bk_reserve_tick(pl, idx, now); shelf_tick(pl, idx, now); }
+    bk_flush(pl, idx, now);
+    if (game) { bk_build(pl, idx, now); bk_reserve_tick(pl, idx, now); shelf_tick(pl, idx, now); }
     (void)sheltered;
     static uint32_t doing_t[16];
     if (g_log && (now < doing_t[idx] || now - doing_t[idx] >= 60000)) {   // what the citizens do, per resource list
@@ -1379,7 +1372,7 @@ internal void __thiscall hook_repair_goal(ee_unit *u, ee_goal *goal, int8_t appe
     int refuse = 0;
     if (pl && b && !is_vanilla(pl)) {
         ivec2 bt = unit_get_tile(b);
-        if (g_avoid_citizens && raiders_known(pl, bt, 8) && !build_held(pl, bt)) { g_repair_refused[pi]++; refuse = 1; }
+        if (raiders_known(pl, bt, 8) && !build_held(pl, bt)) { g_repair_refused[pi]++; refuse = 1; }
         else if (repair_walker(pl, b, u)) { g_repair_walking[pi]++; refuse = 1; }
         else if (g_repair_way && (path_raided(pl, unit_get_x(u), unit_get_y(u), bt.x, bt.y) ||
                                   route_covered(pl, unit_get_x(u), unit_get_y(u), bt.x, bt.y))) { g_repair_unsafe[pi]++; refuse = 1; }
@@ -2125,16 +2118,9 @@ internal void attack_install(void) {
     g_wonder_reactions = g_set_ai[1].wonder_reactions;
     if (!patch_wonder(hook_wonder) && g_log) fprintf(g_log, "# wonder: the combat manager's Wonder answer not hooked - the game's stays\n");
     g_avoid_towers = g_set_ai[1].avoid_towers;
-    g_avoid_citizens = g_set_ai[1].avoid_towers_citizens;
-    g_cit_threats = g_set_ai[1].citizen_threats;
-    g_hurt_short = g_set_ai[1].hurt_seen_short;
     g_behind_walls = g_set_ai[1].behind_walls;
     g_ship_exact = g_set_ai[1].ship_reach_exact;
     g_repair_way = g_set_ai[1].repair_safe_way;
-    g_danger_routes = g_set_ai[1].danger_routes;
-    g_avoid_lost = g_set_ai[1].avoid_lost_fights;
-    g_bunkers = g_set_ai[1].bunkers;
-    g_shelter_first = g_set_ai[1].shelter_first;
     g_bk_res = g_set_ai[1].bunker_reserve;
     town_guards_install();   // bunker.c
     BOOL repair = patch_repair_goal(hook_repair_goal);

@@ -538,7 +538,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         sends++; b->sent++;
         if (unpaid) fwood -= fcost;
     }
-    // HOLDING THE GROUND ([ai_base] hold_ground; the player 2026-11-19, his game: "both player landed and build
+    // HOLDING THE GROUND ([ai_base] hold_ground (gone 2026-11-27: always on); the player 2026-11-19, his game: "both player landed and build
     // settlments, p2 managed to build a tower first, the citezens of p3 just gave up instead of continuing building their
     // outpost, they should try to build their own towers and production buildings, anething is better than stanting
     // around waiting to be cleared off" - P2's soldiers brought down P3's tower going up and went for its Settlement, 4 of
@@ -556,7 +556,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     // losses +12.0 (9.9), razed +0.2 (0.5). More ground held for more fighting: ON. (Its first run took the idle ones
     // from freec, which holds gatherers only: it never fired, and its numbers - soldiers +4.6, citizens off the home
     // island 23.9 against 17.6 - are what the noise of these 24 games looks like.)
-    if (HOLD_GROUND(idx) && nidle) {
+    if (nidle) {
         static ee_unit *hc[384];
         static unsigned hl[384];
         int nh = 0;

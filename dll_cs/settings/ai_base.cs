@@ -135,19 +135,6 @@ class ai_base
     [advanced]
     class CitizensUnderAttack
     {
-        /// Citizens, enemy towers and raiders: the AI no longer sends citizens to resources inside the range of enemy towers
-        /// it has seen, past them on the way from its drop site, or where enemy soldiers stand (6 tiles), and calls back
-        /// those already working there. 1 = on
-        bool avoid_towers_citizens = true;
-        /// Citizens fight back: they attack the enemy citizens building a tower near them (any age) and, up to the Bronze Age,
-        /// small groups attacking them - only when clearly stronger (3x hit points x attack). 1 = on
-        bool citizen_militia = true;
-        /// The militia chases no one (citizen_militia): citizens already fighting an enemy count against the 3 that answer
-        /// it, it answers enemies by its own buildings only, and a citizen whose enemy soldier is 12 tiles off every
-        /// building of its own is called back to work - a lone scout walking through the town drew every gatherer after
-        /// it. 0 = off; on since 2026-11-23 (small Plains from the Copper Age, 6 games: citizens at 30 min 77 -> 83)
-        [advanced]
-        bool militia_no_chase = true;
         /// Experimental: the citizens decide with the fight estimate instead, in every age - as a fallback when no soldiers
         /// near would win, unguarded builders when they win, soldiers only when they win clearly or are caught by faster
         /// units and still win. 0 = off (default)
@@ -162,15 +149,6 @@ class ai_base
     [advanced]
     class TheEarlyGame
     {
-        /// The early game, a good player's opening against rushes:
-        /// towers first - in the first two ages the town's first 2 towers stand by the Town Center and every unfinished tower
-        /// near the town gets builders. 1 = on (default)
-        bool early_towers = true;
-        /// the bait - citizens attacked by soldiers (up to the Bronze Age) fall back under their nearest own tower. 1 = on
-        bool tower_bait = true;
-        /// against soldiers the citizens fight only next to own soldiers or under own towers, and only when they would win
-        /// without a loss. 1 = on
-        bool early_militia = true;
         /// no army in the first age, then food-free ranged soldiers (Slinger, Simple Bowman, Javelin, Composite Bow,
         /// Long Bow ...) while the economy grows; the army's account is its own money before farms. 0 = off (default)
         [advanced]
@@ -187,10 +165,6 @@ class ai_base
     [advanced]
     class SafetyAndFortresses
     {
-        /// Citizens keep away from what hurts them: artillery and ships at their full reach (up to 27 tiles), and spots where
-        /// citizens were hit in the last 2 minutes (artillery firing from the fog, aircraft where they strike) - food and wood
-        /// are left after one hit nearby, stone, gold and iron (worth some risk) after three. 1 = on
-        bool citizen_threats = true;
         /// Raids the town holds (as a player keeps his citizens working under attack while his towers and soldiers there
         /// beat the raiders before they kill them): a site with enemy soldiers near stays worked while the AI's
         /// soldiers within 10 tiles and its towers covering it beat them by this much on the fight estimate (150% =
@@ -198,11 +172,6 @@ class ai_base
         /// won 0 -> 2, lost 36 -> 29, the worker gap -116 -> -62; Large Islands won 11 -> 16; Continental the same). 0 = off
         [advanced, range(0, 5), commented]
         share raid_held = 1.5;
-        /// A spot where a citizen was hurt with an enemy soldier in sight near it counts 20 s instead of 2 minutes (it
-        /// was seen - its own reach covers the rest); hurt by what it can't see (artillery from the fog, aircraft) still
-        /// 2 minutes. 1 = on (default, measured with raid_held)
-        [advanced]
-        bool hurt_seen_short = true;
         /// Enemies behind its walls: where its own walls close off the land around its town (or its island's coast), an
         /// enemy outside them no longer keeps the citizens inside from their work if it can't get at them - one that
         /// fights hand to hand, or a shooter whose line of fire a wall blocks (crossbows, guns, ships). Bowmen, slingers,
@@ -216,24 +185,6 @@ class ai_base
         /// (default until measured)
         [advanced]
         bool ship_reach_exact = false;
-        /// Danger routes: the AI keeps a map of where its enemies can reach (their defences it has seen, soldiers and warships
-        /// it sees at their reach, where its citizens were hurt lately), and its units that can't fight - citizens, fishing
-        /// boats, transports - take their way round those tiles where there is one, through only where there is none (with
-        /// land_routes / ship_routes). 0 = off
-        bool danger_routes = true;
-        /// Lost fights (with danger routes): where the AI sees an enemy force its soldiers nearby can't beat, its soldiers on
-        /// their way somewhere go round it, its attack groups' marches stop at its edge (and walk out of it), and its members
-        /// pick no target inside it beyond their own reach - they wait at the edge till enough have come to win, instead of
-        /// running in a few at a time. 0 = off
-        bool avoid_lost_fights = true;
-        /// Fortresses (Copper Age, 350 wood, hold 40 units off the map): citizens under fire go into one nearby and come out
-        /// when it is quiet; the AI builds one at its main drop site once enemy aircraft are possible or citizens get hurt
-        /// (a second from 40 citizens). 1 = on
-        bool bunkers = true;
-        /// ... first: its first fortress once enemy aircraft are possible and it has 20 citizens, another while 3 or more
-        /// of its citizens were hurt in the last 2 minutes - each goes ahead of everything it saves for (the priority
-        /// list's first row, with the anti-air): under bombing runs it waited behind the farms. 1 = on
-        bool shelter_first = true;
         /// ... and a reserve outside the population limit (units in a fortress don't count): with the map full, idle soldiers
         /// at home go in so training goes on; they come out after losses or when enemies come near. A mask of players
         /// (65535 = all, 0 = off)
@@ -243,30 +194,8 @@ class ai_base
         /// from the idle soldiers round it, letting them out when enemies come near it. 1 = on, being measured
         [advanced]
         bool town_guards = false;
-        /// ... and a shelf for citizens it can't use: at the population limit with food, wood, gold and iron each at
-        /// shelve_stock or more, idle citizens go into fortresses (more are built for them) so soldiers can be trained, and no
-        /// new citizens are; they come out once a resource runs low or citizens are lost. 1 = on
-        bool shelve_citizens = true;
         [advanced, range(500, 1000000)]
         int shelve_stock = 5000;
-        /// ... let out only as many as are wanted, one unit at a time (as a click on a held unit's icon does): the
-        /// reserve as many soldiers as the room on the map or a territory under attack wants, the shelf as many citizens
-        /// as the work is short of or the map has room for - instead of a whole fortress (up to 40) at once (the game's
-        /// computer player off). 0 = off
-        [advanced]
-        bool stash_let_out_few = true;
-        /// ... with stash_let_out_few: the Fortresses shared - the shelf's citizens and the reserve's soldiers in the same
-        /// ones, each let out by its kind, and their free places one number: no Fortress built for either while those
-        /// standing hold what it wants. 0 = a Fortress is the shelf's or the reserve's by who went in first (each look the
-        /// shelf took another empty one for a citizen or two, and the reserve built more for its soldiers)
-        [advanced]
-        bool stash_shared = true;
-        /// ... the reserve by territory (the game's computer player off): a Fortress is the territory's it stands in, each
-        /// territory holds its share of the reserve by its share of the force, its own stationed soldiers go into its own
-        /// Fortresses (never from another land), and the next Fortress is built in the territory whose Fortresses fall
-        /// shortest of its share - instead of the soldiers nearest any Fortress and Fortresses by the base. 1 = on
-        [advanced]
-        bool stash_by_territory = true;
         /// Territory shelter: the map is split into territories, and where 2 or more enemy land soldiers stand in or by
         /// one and the AI's soldiers and towers there lose against them, all its citizens in that territory stop working:
         /// into a Fortress on that land within 30 tiles, else to a drop site in a territory that is safe; no citizen is
@@ -381,12 +310,6 @@ class ai_base
     [advanced]
     class Building
     {
-        /// Idle citizens home: the game sends an AI's idle citizens to one base point for the whole empire - after loading a
-        /// game the spot of the first unit it finds, a ship at sea or a soldier far away. An idle citizen away from its towns,
-        /// or one sent to that point, goes to its nearest safe Town Center, Capitol or Settlement instead, and a base point at
-        /// sea or away from all towns moves to the biggest town. Unfinished buildings stacked on one tile (the AI laid one
-        /// on top of another, again and again) are cleared to one. 1 = on
-        bool citizens_home = true;
         /// Paid upgrades: on reaching an epoch the game's AI got all unit and tower upgrades of that epoch for free, on the
         /// spot. It now researches them at their buildings and pays, like a player; an upgrade the game's AI drops on the way
         /// (its building refused or was lost) is asked for again. 1 = on
@@ -744,10 +667,6 @@ class ai_base
         int expand_trips = 4;
         [advanced, commented]
         int expand_max = 3;
-        /// Idle citizens stranded on land without a drop site of their AI (a transport put them off there) are fetched home by
-        /// one of its transports - the game gives a citizen work only on its own land. 0 = off
-        [advanced]
-        bool rescue_citizens = true;
         /// The ferry service (the game's computer player off): soldiers to a land whose territories are short of their share
         /// while another land of its has more than its share, citizens to a land with free mine places it wants while
         /// another has citizens idle or on wood - by one of its transports on a sea both lands touch (one trained when
@@ -809,12 +728,6 @@ class ai_base
         /// defended territory's - instead of the game's pick, the region with the most production buildings. 0 = off
         [advanced]
         bool fight_production = true;
-        /// Holding the ground (the game's computer player off): its citizens idle where the enemy has buildings or soldiers
-        /// - an island both settled, a Settlement under attack - don't wait to be cleared off: they lay a tower of their own
-        /// (none of its within 8 tiles), then a production building (none within 16), out of every enemy tower's reach
-        /// they know, and finish their own buildings there, enemy soldiers near or not. 0 = off
-        [advanced]
-        bool hold_ground = true;
         /// Building on a small land as on scarce ground (the player 2026-11-23: "on larger maps it doesnt matter, there is
         /// always more space, but on some its a genuine resource the ai shouldnt waste"): on a land of 2500 open tiles or
         /// fewer (a planet, an islet) a building goes where it closes off least - of the first spots from its centre out,

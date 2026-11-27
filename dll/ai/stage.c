@@ -79,7 +79,7 @@ internal int stage_committed(ee_player *pl, ee_unit *u) {
 internal void stage_new_game(void) { memset(g_stg, 0, sizeof g_stg); memset(g_stc, 0, sizeof g_stc); wave_focus_new_game(); }
 
 internal int stage_danger(unsigned idx, ivec2 p) { return cv_danger(idx, DANGER_THREATS, p) || cv_danger(idx, DANGER_LOST, p); }
-internal int stage_on(ee_player *pl, unsigned idx) { return g_danger_routes && pl && !is_vanilla(pl) && ARMY_STAGE(idx) && navy_land(idx); }
+internal int stage_on(ee_player *pl, unsigned idx) { return pl && !is_vanilla(pl) && ARMY_STAGE(idx) && navy_land(idx); }
 internal int stage_pushing(struct stage *st, uint32_t now) { return st->push_t && now >= st->push_t && now - st->push_t < SG_PUSH; }
 
 // a march held toward d: counted for the front

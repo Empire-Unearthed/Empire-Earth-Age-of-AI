@@ -44,7 +44,6 @@
 internal int g_fall_back = 7, g_v_fall_back = -1;
 internal int g_fb_ratio = 50, g_fb_hp = 40, g_fb_value = 100, g_fb_dist = 60, g_fb_breaks = 2, g_fb_end = 50;
 #define FALL_BACK(idx) PV(idx, g_v_fall_back, g_fall_back)
-internal int g_v_avoid_lost = -1;   // head-to-head: [autotest] v_avoid_lost_fights for the variant players
 #define CV_N 8192
 #define CV_TOMB ((ee_unit *)1)
 #define CV_HOLD 128
@@ -252,7 +251,7 @@ internal float cv_local(ee_player *pl, ivec2 p, int r, int honest) {
     if (honest) cv_foe_mem(pl, &g_cvs_foe, p, r, 0, NULL);
     return st_ratio(&g_cvs_own, &g_cvs_foe);
 }
-// LOST FIGHTS ([ai_base] avoid_lost_fights, with danger_routes; game/danger.c's DANGER_LOST - the player: an AI fed its soldiers in packs of 2-4 into
+// LOST FIGHTS ([ai_base] avoid_lost_fights (gone 2026-11-27: always on), with danger_routes; game/danger.c's DANGER_LOST - the player: an AI fed its soldiers in packs of 2-4 into
 // his standing army of artillery and ranged units, 150 lost and none killed in 11 minutes on his save "standing army",
 // on their way to its attack subgroups' marching points): every 4 s each 8-tile cell with enemy fighters pl sees is
 // judged - the enemy within CV_ZONE_FOE of its middle (seen; their defences too) against pl's own and allied fighters
@@ -317,7 +316,7 @@ internal void cv_zones(ee_player *pl, unsigned idx, uint32_t now) {
 internal void cover_hold_leg(ee_attack_subgroup *sg, ee_unit *u, ee_goal *goal) {
     ee_player *pl = attack_subgroup_get_player(sg);
     ee_map *map = game_map();
-    if (!g_danger_routes || !goal || !goal_is_location(goal) || !pl || !map || !u || ou_sortie(pl, u) || stage_committed(pl, u)) return;   // army.c: outdated units go on; stage.c: a push
+    if (!goal || !goal_is_location(goal) || !pl || !map || !u || ou_sortie(pl, u) || stage_committed(pl, u)) return;   // army.c: outdated units go on; stage.c: a push
     int size = (int)map_get_size(map);
     const uint8_t *lz = danger_map((unsigned)player_get_index(pl), DANGER_LOST, size);
     if (!lz) return;
@@ -733,7 +732,7 @@ internal void cover_tick(ee_player *pl, uint32_t now) {
     if (now < c->ts || now < c->tb) { memset(c, 0, sizeof *c); }
     int plan = is_vanilla(pl) ? 0 : FALL_BACK(idx) & 11, meas = g_autotest && g_log;
     int act = plan && (!c->tb || now - c->tb >= 2000), smp = meas && (!c->ts || now - c->ts >= 5000);
-    int zones = g_danger_routes && PV(idx, g_v_avoid_lost, g_avoid_lost) && !is_vanilla(pl) && (!c->tz || now - c->tz >= 4000);
+    int zones = !is_vanilla(pl) && (!c->tz || now - c->tz >= 4000);
     if (!act && !smp && !zones) return;
     cv_scan(pl, c);
     if (zones) { c->tz = now ? now : 1; cv_zones(pl, idx, now); }
@@ -764,7 +763,6 @@ internal void cover_install(const char *autotest_ini) {
     g_fb_breaks = g_set_ai[1].fall_back_breaks;
     g_fb_end = setting_pct(g_set_ai[1].fall_back_end);
     if (autotest_ini) g_v_fall_back = ini_int("autotest", "v_fall_back", -1, autotest_ini);
-    if (autotest_ini) g_v_avoid_lost = ini_int("autotest", "v_avoid_lost_fights", -1, autotest_ini);
     if (g_log) fprintf(g_log, "# fall back: %d (variant %d), ratio %d%%, hp %d%%, value %d, dist %d, breaks %d, end %d%%\n", g_fall_back, g_v_fall_back,
                        g_fb_ratio, g_fb_hp, g_fb_value, g_fb_dist, g_fb_breaks, g_fb_end);
 }

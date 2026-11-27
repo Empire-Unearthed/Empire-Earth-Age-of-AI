@@ -1330,7 +1330,7 @@ internal void cs_unit(ee_unit *u, void *ctx) {
         else if (is_soldier(td) && s->nx < 256) { s->ex[s->nx] = x; s->ey[s->nx++] = y; }
     }
 }
-// CITIZEN MILITIA (ageofai.ini [ai_base] citizen_militia, default on). A player answers citizens that walk up to his mine or
+// CITIZEN MILITIA (no switch since 2026-11-27; it was [ai_base] citizen_militia). A player answers citizens that walk up to his mine or
 // berries and start a tower there with his own citizens, and in the early ages his citizens beat off a small rush.
 // The AI's citizens never fought. Every 2 s (with the counter-siege scan):
 // - enemy citizens building a defence (EEUGBuildRepair, target +0x3C unfinished, a ground attack) within 12 tiles of
@@ -1348,7 +1348,7 @@ internal void cs_unit(ee_unit *u, void *ctx) {
 // and are faster than citizens - and would still win (militia_caught_share 1: the share of the attackers destroyed;
 // 0.33 had 3 citizens attack a Mk V tank 42 times - 0.2 of their damage gets through, a third of a tank is no use). A fallback ("when the
 // citizens have a chance and no military is near to do the job"): not when own soldiers within 12 tiles win on their own.
-internal int g_militia = 1, g_militia_est = 0;
+internal int g_militia_est = 0;
 internal float g_militia_share = 1.0f;   // [ai_base] militia_caught_share: the share of the attackers caught citizens must still destroy
 internal unsigned g_militia_caught[16];
 internal unsigned g_militia_orders[16];
@@ -1362,8 +1362,8 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
     int x = unit_get_x(t), y = unit_get_y(t), enemies = 0, ordered = 0, have = 0;   // have: citizens on an animal already
     float epow = 0, cpow = 0, fast = 1e9f, cspeed = 0;
     unsigned pi = (unsigned)player_get_index(s->pl) & 15;
-    int est = g_fight_est || g_militia_est || EARLY(pi, early_militia), soldiers = 0;
-    if (est) { st_side_clear(&g_mil_own); st_side_clear(&g_mil_foe); }
+    int soldiers = 0;
+    st_side_clear(&g_mil_own); st_side_clear(&g_mil_foe);
     // AN ANIMAL'S FIGHT (the player 2026-11-18: "an animal only attacks the citezen that attacked it, the hunter
     // probably becoame a woodcuter after"): a wild animal (nature's, player 0) fights the one citizen that hit it, its
     // herd stays out - so it alone is answered, by 3 citizens (a hunt's party). Counted with the herd round it, a hippo
@@ -1388,15 +1388,15 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
         if (unit_get_hp(e) <= 0 || abs(unit_get_x(e) - x) > 6 || abs(unit_get_y(e) - y) > 6) continue;
         enemies++;
         epow += unit_power(e);
-        if (est) st_side_add(&g_mil_foe, e);
+        st_side_add(&g_mil_foe, e);
         if (is_soldier(unit_get_type_data(e))) { soldiers++; if (st_speed(e) < fast) fast = st_speed(e); }
     }
     if (enemies < 1) {   // a foundation (no fight, only its hit points), an animal: it alone
         enemies = 1; epow = unit_power(t);
-        if (est) st_side_add(&g_mil_foe, t);
+        st_side_add(&g_mil_foe, t);
     }
     if (enemies > 6) return 0;
-    if (!animal && g_set_ai[1].militia_no_chase)   // NO CHASE: those on it already count - every 2 s three more went
+    if (!animal)   // NO CHASE: those on it already count - every 2 s three more went
         for (int c = 0; c < s->nc; c++) {
             ee_goal *g = s->civ[c] ? unit_get_goal(s->civ[c]) : NULL;
             ee_unit *tt = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
@@ -1409,14 +1409,14 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
     for (int c = 0, n = 0; c < s->nc && n < 3 * enemies; c++)
         if (s->civ[c] && abs(s->cx[c] - x) <= 10 && abs(s->cy[c] - y) <= 10) {
             cpow += unit_power(s->civ[c]); n++;
-            if (est) st_side_add(&g_mil_own, s->civ[c]);
+            st_side_add(&g_mil_own, s->civ[c]);
             if (st_speed(s->civ[c]) > cspeed) cspeed = st_speed(s->civ[c]);
         }
-    // EARLY MILITIA ([ai_base] early_militia; dll/ai/early.c): against soldiers the citizens fight only next to their own
+    // EARLY MILITIA ([ai_base] early_militia (gone 2026-11-27: always on); dll/ai/early.c): against soldiers the citizens fight only next to their own
     // soldiers or under their own towers, and only where the estimate has them win without a loss - in the first
     // epoch 1-6 Clubmen and Rock Throwers killed 39-48 citizens a game at the town, militia ordered 40-63 times a
     // game. Otherwise the citizens fall back under a tower (tower_bait) and the tower does the fighting.
-    if (EARLY(pi, early_militia) && soldiers) {
+    if (soldiers) {
         int cover = early_cover(s->pl, x, y);
         for (int k = 0; k < s->ns && !cover; k++)
             cover = s->sold[k] && abs(unit_get_x(s->sold[k]) - x) <= 12 && abs(unit_get_y(s->sold[k]) - y) <= 12;
@@ -1536,7 +1536,7 @@ internal int build_held(ee_player *pl, ivec2 p) {
     return c->held;
 }
 
-// NO CHASE ([ai_base] militia_no_chase; the player 2026-11-23: "a scout comes over, and the citezens run away but than
+// NO CHASE ([ai_base] militia_no_chase (gone 2026-11-27: always on); the player 2026-11-23: "a scout comes over, and the citezens run away but than
 // just stand around since there is nothing else to do yet" - on small maps from the Copper Age; his way with raiders:
 // leaving ones are not chased). A lone Maceman of P3's walking through P2's town (Plains small, seed 1, minute 23):
 // militia_answer counted the citizens already on an animal only, so every 2 s three more left their work for the one
@@ -1553,21 +1553,20 @@ internal int build_held(ee_player *pl, ivec2 p) {
 #define MIL_LEASH 12
 internal unsigned g_militia_leashed[16];
 internal void militia(ee_player *pl, unsigned idx, struct cs_scan *s, uint32_t now) {
-    if (!g_militia || !s->nc) return;
-    if (g_set_ai[1].militia_no_chase)
-        for (int c = 0; c < s->nc; c++) {
-            ee_unit *u = s->civ[c];
-            ee_goal *g = u ? unit_get_goal(u) : NULL;
-            ee_unit *t = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
-            ee_player *o = t ? unit_get_owner(t) : NULL;
-            if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(t) <= 0 || pc_held(u)) continue;   // nature's: the hunt's; the player's orders first
-            int tx = unit_get_x(t), ty = unit_get_y(t), close = 0;
-            for (int b = 0; b < s->nb && !close; b++) close = abs(s->bx[b] - tx) <= MIL_LEASH && abs(s->by[b] - ty) <= MIL_LEASH;
-            ivec2 d;
-            if (close || !nearest_drop(pl, unit_get_tile(u), 0, &d)) continue;
-            cl_end(u, CLW_MILITIA);
-            if (cl_take(u, CLP_TASK, CLW_SAFETY, CL_CIT_T) && unit_goal(u, goal_move((float)d.x + 0.5f, (float)d.y + 0.5f), 0, 0x1F40)) g_militia_leashed[idx]++;   // home, as the safety sends them (a halt in the fight crashed the game's land movement, 0x54DBED)
-        }
+    if (!s->nc) return;
+    for (int c = 0; c < s->nc; c++) {
+        ee_unit *u = s->civ[c];
+        ee_goal *g = u ? unit_get_goal(u) : NULL;
+        ee_unit *t = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
+        ee_player *o = t ? unit_get_owner(t) : NULL;
+        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(t) <= 0 || pc_held(u)) continue;   // nature's: the hunt's; the player's orders first
+        int tx = unit_get_x(t), ty = unit_get_y(t), close = 0;
+        for (int b = 0; b < s->nb && !close; b++) close = abs(s->bx[b] - tx) <= MIL_LEASH && abs(s->by[b] - ty) <= MIL_LEASH;
+        ivec2 d;
+        if (close || !nearest_drop(pl, unit_get_tile(u), 0, &d)) continue;
+        cl_end(u, CLW_MILITIA);
+        if (cl_take(u, CLP_TASK, CLW_SAFETY, CL_CIT_T) && unit_goal(u, goal_move((float)d.x + 0.5f, (float)d.y + 0.5f), 0, 0x1F40)) g_militia_leashed[idx]++;   // home, as the safety sends them (a halt in the fight crashed the game's land movement, 0x54DBED)
+    }
     if (!s->nu) return;
     int early = g_militia_est || current_epoch(pl) <= 3, nfree = s->nc, total = 0, targets = 0;
     char what[160] = "";
@@ -1584,9 +1583,8 @@ internal void militia(ee_player *pl, unsigned idx, struct cs_scan *s, uint32_t n
         } else if (early && goal_is_attack(g) && (t = goal_get_target(g)) && unit_get_owner(t) == pl)
             why = 2;   // attacking one of ours
         if (!why) continue;
-        int close = 0, nc = g_set_ai[1].militia_no_chase;
-        for (int b = 0; (why == 1 || nc) && b < s->nb && !close; b++) close = abs(s->bx[b] - x) <= (nc ? MIL_LEASH : 12) && abs(s->by[b] - y) <= (nc ? MIL_LEASH : 12);
-        for (int c = 0; !nc && c < s->nc && !close; c++) close = abs(s->cx[c] - x) <= (why == 1 ? 12 : 10) && abs(s->cy[c] - y) <= (why == 1 ? 12 : 10);   // NO CHASE: by its buildings only
+        int close = 0;
+        for (int b = 0; b < s->nb && !close; b++) close = abs(s->bx[b] - x) <= MIL_LEASH && abs(s->by[b] - y) <= MIL_LEASH;   // NO CHASE: by its buildings only
         if (!close) continue;
         int n = militia_answer(s, e, &nfree);
         if (n) {
@@ -1668,8 +1666,8 @@ internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
         if (already >= 5) continue;
         if (avail + already < 2 * guards + 3) {
             int nfree = s.nc, n = 0;   // a tower going up and too few soldiers: the citizens go at the builders
-            for (int b = 0; tower && g_militia && b < nbl && nfree > 2; b++) n += militia_answer(&s, bl[b], &nfree);
-            if (tower && g_militia && !nbl) n += militia_answer(&s, e, &nfree);   // nobody building: the foundation
+            for (int b = 0; tower && b < nbl && nfree > 2; b++) n += militia_answer(&s, bl[b], &nfree);
+            if (tower && !nbl) n += militia_answer(&s, e, &nfree);   // nobody building: the foundation
             if (n) g_militia_orders[idx] += (unsigned)n;
             else g_csiege_skipped[idx]++;
             continue;
@@ -2348,7 +2346,6 @@ internal void defence_install(const char *autotest_ini) {
     g_encl_docks = g_set_ai[1].enclose_dock_gates;
     g_encl_safe = g_set_ai[1].enclose_safe_tiles;
     g_csiege = g_set_ai[1].counter_siege;
-    g_militia = g_set_ai[1].citizen_militia;
     g_militia_est = g_set_ai[1].militia_estimate;
     g_raid_held = g_set_ai[1].raid_held;
     g_militia_share = g_set_ai[1].militia_caught_share;

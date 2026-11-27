@@ -1231,7 +1231,7 @@ internal void sn_stash_look(unsigned idx, uint32_t now) {
     }
     S->n = w;
 }
-// THE RESERVE BY TERRITORY ([ai_base] stash_by_territory; [autotest] v_stash_by_territory; the player 2026-11-22: "let's
+// THE RESERVE BY TERRITORY ([ai_base] stash_by_territory (gone 2026-11-27: always on); [autotest] v_stash_by_territory; the player 2026-11-22: "let's
 // do it properly, fortresses belong to territory, and in turn territories have a stash capacity, that also causes
 // fortresses to be built where they are needed etc", and before it "we already have a system to distribute and move
 // soldiers, are fortresses and stash outside of that?" - the reserve had loaded the soldiers nearest any Fortress by
@@ -1267,8 +1267,6 @@ internal void sn_stash_look(unsigned idx, uint32_t now) {
 // +0.5 (62), losses +9.8 (51), razed -4.9 (8.9), workers +4.1 (11.7). Against the old way as in the player's game (no
 // land check, the ferry taking loaded soldiers): islands 58% of 374 failed against 12% of 176, as many inside (154 /
 // 152). No worse, the loads arrive: on by default (the player asked for the design).
-internal int g_sn_rt_on = 1, g_v_sn_rt = -1;
-#define RES_TER(idx) PV(idx, g_v_sn_rt, g_sn_rt_on)
 struct sn_rv { int cap[PR_T], wsp[PR_T], held[PR_T], fcap[PR_T], walk[PR_T], nfo[PR_T], up[PR_T], w[PR_T]; short fter[BK_MAX]; unsigned fland[BK_MAX]; int held_all, walk_all, n, big, free_all; };
 internal struct sn_rv g_snrv;
 internal int sn_res_usable(unsigned idx, int k) {   // a finished Fortress the reserve may fill: no shelf's, no shelter, none with others' units inside
@@ -1432,8 +1430,8 @@ internal void sn_res_log(unsigned idx, const struct sn_st *z, int n, uint32_t no
     struct sn_rv *v = &g_snrv;
     typeof(&g_sns[0]) S = &g_sns[idx & 15];
     int fail = (int)(S->died + S->dropped + S->walked + S->gone);
-    log_locked("# reserve: P%u at %.1f min: by territory %d, %d held in %d fortresses (%d walking in) | loads so far %u ordered, %u inside, %d failed (%u died on the way, %u taken by another order, %u walked %d s without arriving, %u their fortress gone), %d on the way now (%d over a minute)\n",
-               idx, now / 60000.0, RES_TER(idx) != 0, v->held_all, g_bk[idx].nf, v->walk_all, S->ordered, S->in, fail, S->died, S->dropped, S->walked, SN_RES_WALK / 1000, S->gone, S->walking, S->walking_long);
+    log_locked("# reserve: P%u at %.1f min: %d held in %d fortresses (%d walking in) | loads so far %u ordered, %u inside, %d failed (%u died on the way, %u taken by another order, %u walked %d s without arriving, %u their fortress gone), %d on the way now (%d over a minute)\n",
+               idx, now / 60000.0, v->held_all, g_bk[idx].nf, v->walk_all, S->ordered, S->in, fail, S->died, S->dropped, S->walked, SN_RES_WALK / 1000, S->gone, S->walking, S->walking_long);
     for (int r = 0; r < n; r++) {
         if (!v->cap[r] && !v->nfo[r] && !v->held[r] && !g_sn_rt[idx][SNL_ORDERED][r]) continue;
         log_locked("# reserve: P%u at %.1f min: territory %d (%s): capacity %d, wanted ahead %d, held %d in %d fortresses (%d places, %d going up), walking in %d - so far %u loads ordered, %u inside, %u failed\n",
@@ -1496,7 +1494,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (o && o->id == unit_get_serial(u)) *m = *o;
         else {
             memset(m, 0, sizeof *m); m->u = u; m->id = unit_get_serial(u); m->ter = (short)r; sn_rejoin(idx, m);
-            if (m->ter == (short)r && RES_TER(idx)) sn_res_rejoin(idx, m, p, n);   // THE RESERVE BY TERRITORY: out of a Fortress - its territory's
+            if (m->ter == (short)r) sn_res_rejoin(idx, m, p, n);   // THE RESERVE BY TERRITORY: out of a Fortress - its territory's
             if (m->ter == (short)r) sn_bh_recruit(idx, m, now);
         }
         m->pool = (uint8_t)pool;
@@ -2135,7 +2133,6 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         int room = bk_room(pl) - claim, hard_r = -1, ob = -1, od = 0;
         z->res_room = room; z->res_claim = claim; g_res_claim[idx] = nb;
         sn_stash_look(idx, now);   // THE LOADS: who arrived
-        int rt = RES_TER(idx) != 0;
         g_bk_ter[idx] = -1;
         // a scout or two let nobody out (the first game: 37 of 44 looks let a fortress out); nor a few raiders where its
         // soldiers stand SN_RES_ODDS to one (the player's game of 2026-11-16: P2's 1000 soldiers at the cap, 4+ enemies
@@ -2146,7 +2143,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // load: the room a load makes is the training's until its units come out (they were let out again before)
         int quiet_in = !z->res_in_t || now < z->res_in_t || now - z->res_in_t >= SN_RES_AGAIN;
         static int rank[BK_MAX];   // BY TERRITORY's OUT: the Fortresses' order (bunker.c bk_let_out_ranked)
-        if (rt && (hard_r >= 0 || room > SN_RES_ROOM)) {
+        if (hard_r >= 0 || room > SN_RES_ROOM) {
             sn_res_view(idx, s, n, tc, tcs, fn, 0, 0);
             unsigned hl = hard_r >= 0 ? area_id(g_ter.t[hard_r].c, 2) : 0;
             for (int k = 0; k < g_bk[idx].nf; k++) {
@@ -2158,12 +2155,12 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (hard_r >= 0 || (room > SN_RES_ROOM && quiet_in))
             for (int k = 0; k < g_bk[idx].nf; k++) {
                 ee_unit *fo = g_bk[idx].f[k];
-                if ((BK_SHARED(idx) ? g_bk[idx].shelter[k] || bk_held_kind(fo, 0) <= 0 : g_bk[idx].store[k] != 2 || bk_held(fo) <= 0) || (rt && rank[k] < 0)) continue;
+                if ((BK_SHARED(idx) ? g_bk[idx].shelter[k] || bk_held_kind(fo, 0) <= 0 : g_bk[idx].store[k] != 2 || bk_held(fo) <= 0) || rank[k] < 0) continue;
                 if (hard_r < 0 && bk_held(fo) + SN_RES_ROOM + SN_RES_BATCH > room) continue;   // ONLY FOR ROOM (the player 2026-11-15: "if the pop limit has space again the units should go out and do tasks"): whoever fits into the room on the map comes out
-                int d = rt ? -rank[k] : hard_r >= 0 ? ivec2_dist2(unit_get_tile(fo), g_ter.t[hard_r].c) : -bk_held(fo);
+                int d = -rank[k];
                 if (ob < 0 || d < od) { ob = k; od = d; }
             }
-        if (LET_FEW(idx) && (hard_r >= 0 || (room > SN_RES_ROOM + SN_RES_BATCH && quiet_in))) {
+        if ((hard_r >= 0 || (room > SN_RES_ROOM + SN_RES_BATCH && quiet_in))) {
             // LET OUT FEW (bunker.c): as many as are wanted, one at a time - for a territory under attack what its soldiers
             // lack to SN_RES_ODDS to one (SN_RES_BATCH at least), the nearest Fortress first; for room what the map
             // holds beyond SN_RES_ROOM + SN_RES_BATCH, the fullest first
@@ -2171,7 +2168,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             if (hard_r >= 0 && want < SN_RES_BATCH) want = SN_RES_BATCH;
             if (want > SN_RES_LOOK) want = SN_RES_LOOK;
             ee_unit *fo = NULL;
-            int got = rt ? bk_let_out_ranked(pl, idx, 2, want, rank, &fo) : bk_let_out_of(pl, idx, 2, want, 0, hard_r >= 0 ? &g_ter.t[hard_r].c : NULL, &fo);
+            int got = bk_let_out_ranked(pl, idx, 2, want, rank, &fo);
             if (got > 0) {
                 z->res_out += (unsigned)got;
                 z->res_out_t = now ? now : 1;
@@ -2192,80 +2189,19 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         } else if (hard_r < 0 && room <= SN_RES_ROOM && (nb > 0 || !shelf_first(pl, idx)) &&   /* FULL STEAM: beside the shelf - alone it kept up 20 a look (cap 500, 61 buildings, 32-42 in production) */ (!z->res_out_t || now < z->res_out_t || now - z->res_out_t >= SN_RES_AGAIN)) {
             // a look loads SN_RES_BATCH and what the map holds beyond the claim, into as many Fortresses as that takes
             // (one load order a Fortress at a time: a new one replaces the one before)
-            int want = SN_RES_BATCH + (room < 0 ? -room : 0), cap1 = 40, have = 0;
+            int want = SN_RES_BATCH + (room < 0 ? -room : 0);
             if (want > SN_RES_LOOK) want = SN_RES_LOOK;
-            if (rt) {   // THE RESERVE BY TERRITORY: IN through each territory's own, FORTRESSES WHERE THEY ARE NEEDED
-                int ahead = SN_RES_AHEAD * g_pr[idx].buildings;
-                if (ahead < SN_RES_BATCH) ahead = SN_RES_BATCH;
-                sn_res_view(idx, s, n, tc, tcs, fn, want, ahead);
-                sn_res_in(idx, z, n, fn, want, room, claim, now);
-                sn_res_build(idx, n, rally, now);
-                want = 0;   // the old way's below: nothing
-            }
-            static uint8_t used[BK_MAX];
-            memset(used, 0, sizeof used);
-            for (int k = 0; k < g_bk[idx].nall; k++) {   // FORTRESSES AHEAD: unfinished ones count as empty
-                ee_unit *bs = unit_get_physics(g_bk[idx].all[k]);
-                if (!bs || !unit_get_finished(bs)) have += cap1;
-            }
-            for (int k = 0; k < g_bk[idx].nf; k++) {
-                ee_unit *fo = g_bk[idx].f[k];
-                if (bk_capacity(fo) > 0) cap1 = bk_capacity(fo);
-                if (BK_SHARED(idx) ? g_bk[idx].shelter[k] != 0 : g_bk[idx].store[k] == 1 || g_bk[idx].shelter[k] || (!g_bk[idx].store[k] && bk_held(fo) > 0)) continue;
-                have += bk_space(fo) > 0 ? bk_space(fo) : 0;
-            }
-            for (int k = 0; k < g_bk[idx].nf && want > 0; k++) {   // the Fortresses in no particular order: the soldiers nearest each go
-                int best = -1, space = 0;
-                for (int j = 0; j < g_bk[idx].nf; j++) {
-                    ee_unit *fo = g_bk[idx].f[j];
-                    int sp = bk_space(fo);   // by the soldiers' sizes (bunker.c)
-                    if (used[j] || g_bk[idx].shelter[j] || g_bk[idx].walk[j] > 0 || (!BK_SHARED(idx) && (g_bk[idx].store[j] == 1 || (!g_bk[idx].store[j] && bk_held(fo) > 0)))) continue;
-                    if (sp > space) { space = sp; best = j; }
-                }
-                if (best < 0 || space < 5) break;
-                used[best] = 1;
-                ee_unit *fo = g_bk[idx].f[best], *pick[64];
-                int pi_[64], npk = 0, left = space;
-                ivec2 fp = unit_get_tile(fo);
-                // ON ITS LAND ONLY (the player's game of 2026-11-22: P3's 14 Fortresses all on its home island, the soldiers
-                // nearest them on the island beside it - 70 of them stood boarding a transport nobody sent, "3957 in"
-                // while the Fortresses held 0: the game turns a load across the water into a wait for a transport). The
-                // land by bk_land_of: the Fortress's own tile names none
-                unsigned fland = bk_land_of(fp);
-                while (npk < 64 && npk < want && left > 0) {
-                    int ci = -1, cdist = 0;
-                    for (int i = 0; i < nn; i++) {
-                        struct sn_unit *m = &z->m[i];
-                        if (m->scout || m->pool == SNP_AA || m->ter < 0 || m->ter >= n || fn[m->ter] > 0 || (m->stash_t && now >= m->stash_t && now - m->stash_t < SN_RES_AGAIN)) continue;
-                        if (bk_size(m->u) > left) continue;   // what still fits
-                        if (fland && area_id(unit_get_tile(m->u), 2) != fland) continue;
-                        int busy = 0;
-                        for (int h = 0; h < SN_PUSHES; h++) busy |= z->push[h].on && z->push[h].from == m->ter;
-                        for (int j = 0; j < npk; j++) busy |= pi_[j] == i;
-                        if (busy) continue;
-                        int d = ivec2_dist2(unit_get_tile(m->u), fp);
-                        if (ci < 0 || d < cdist) { ci = i; cdist = d; }
-                    }
-                    if (ci < 0) break;
-                    pi_[npk] = ci; pick[npk++] = z->m[ci].u;
-                    left -= bk_size(z->m[ci].u);
-                }
-                if (!npk) continue;   // nobody on its land left to take: the next Fortress (used[] keeps this one out)
-                if (bk_load(fo, pick, npk)) {
-                    g_bk[idx].store[best] = 2; g_bk[idx].walk[best] += npk;
-                    unsigned fr = ter_near(fp.x, fp.y);
-                    for (int j = 0; j < npk; j++) { z->m[pi_[j]].stash_t = now ? now : 1; sn_stash_add(idx, pick[j], fo, fr < (unsigned)n ? (int)fr : -1, now); }
-                    z->res_in += (unsigned)npk;
-                    z->res_in_t = now ? now : 1;
-                    want -= npk;
-                    if (g_log) log_locked("# reserve: P%u at %.1f min: room %d (claim %d) - %d soldiers into the fortress at %d,%d (holds %d; %u in, %u out so far)\n", idx, now / 60000.0, room, claim, npk, fp.x, fp.y, bk_held(fo), z->res_in, z->res_out);
-                }
-            }
-            // FORTRESSES AHEAD: room in them for SN_RES_AHEAD units a production building (a minute of full steam,
-            // a unit about every 30 s each), SN_RES_BATCH at least - else as many more as that takes (bunker.c bk_build)
+            // THE RESERVE BY TERRITORY: IN through each territory's own, FORTRESSES WHERE THEY ARE NEEDED (room in them
+            // for SN_RES_AHEAD units a production building - a minute of full steam, a unit about every 30 s each -,
+            // SN_RES_BATCH at least). Until 2026-11-27 beside the way before it, the Fortresses in no particular order
+            // and the soldiers nearest each, on its land only (the player's game of 2026-11-22: P3's 14 Fortresses all
+            // on its home island, the soldiers nearest them on the island beside it - 70 stood boarding a transport
+            // nobody sent: the game turns a load across the water into a wait for a transport)
             int ahead = SN_RES_AHEAD * g_pr[idx].buildings;
             if (ahead < SN_RES_BATCH) ahead = SN_RES_BATCH;
-            if (!rt && have < ahead) g_bk_more[idx] = (ahead - have + cap1 - 1) / cap1;
+            sn_res_view(idx, s, n, tc, tcs, fn, want, ahead);
+            sn_res_in(idx, z, n, fn, want, room, claim, now);
+            sn_res_build(idx, n, rally, now);
         }
     }
     // DEMOLITION: each territory's enemy wall piece or gate nearest its place, and who is at one already
@@ -2478,7 +2414,5 @@ internal void stations_install(const char *autotest_ini) {
     if (autotest_ini) g_v_cl = ini_int("autotest", "v_claims", -1, autotest_ini);   // claims.c ORDERS BY PRIORITY
     g_sn_coast = g_set_ai[1].coast_siege;   // COAST BATTERIES
     if (autotest_ini) g_v_sn_coast = ini_int("autotest", "v_coast_siege", -1, autotest_ini);
-    g_sn_rt_on = g_set_ai[1].stash_by_territory;   // THE RESERVE BY TERRITORY
-    if (autotest_ini) g_v_sn_rt = ini_int("autotest", "v_stash_by_territory", -1, autotest_ini);
 }
 internal void stations_new_game(void) { memset(g_sns, 0, sizeof g_sns); memset(g_sn_rt, 0, sizeof g_sn_rt); memset(g_snc, 0, sizeof g_snc); memset(g_sn, 0, sizeof g_sn); memset(g_sn_seen, 0, sizeof g_sn_seen); memset(g_sn_look, 0, sizeof g_sn_look); memset(g_sn_dark_t, 0, sizeof g_sn_dark_t); memset(g_sn_sx, 0, sizeof g_sn_sx); memset(g_sn_rest, 0, sizeof g_sn_rest); }
