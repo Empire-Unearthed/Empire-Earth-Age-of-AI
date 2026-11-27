@@ -1,4 +1,4 @@
-// PACKED BUILDINGS ([ai_base] tight_build, default 0 until measured; the player 2026-11-09: "it places each building
+// PACKED BUILDINGS (no switch since 2026-11-27; it was [ai_base] tight_build; the player 2026-11-09: "it places each building
 // with an 1 tile empty border around it, while human players tightly pack them, the ai build planer should try to put
 // them together, with a small check that it doesnt block paths"). The game's search (0x4874F6) tests a building's square
 // and one tile round it (0x4686E0, its fifth argument), and for the production buildings walks its rings from the far
@@ -28,7 +28,6 @@ internal int can_place(ee_player *pl, int type, ivec2 p);    // defence.c
 internal int raiders_near(ee_player *pl, ivec2 p, int r);    // attack.c
 internal unsigned area_id(ivec2 p, int kind);                // forces.c
 internal int ring_blocks(ee_player *pl, int x, int y, int s);   // defence.c: on the town ring or beside it
-internal int g_tight_build = 0, g_v_tight_build = -1;
 // not the Airport (the player 2026-11-09: airports reaching into forests and mountains): its three runways lie beyond its
 // footprint, towards the map's centre, and only the game's own search (0x466235) tests the whole strip
 internal int tb_type(int t) {   // those this places

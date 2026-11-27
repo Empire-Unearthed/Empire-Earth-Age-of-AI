@@ -392,11 +392,6 @@ class ai_base
     [advanced]
     class Building
     {
-        ///
-        /// Build queue fix: the game's build list for random maps starts with a settlement it can never place, which
-        /// blocks every later building (granary, archery range, stable, siege factory...) for the whole game. It is
-        /// built as a normal Settlement, and a building that can't be placed 3 times in a row is skipped. 1 = on
-        bool build_fix = true;
         /// Idle citizens home: the game sends an AI's idle citizens to one base point for the whole empire - after loading a
         /// game the spot of the first unit it finds, a ship at sea or a soldier far away. An idle citizen away from its towns,
         /// or one sent to that point, goes to its nearest safe Town Center, Capitol or Settlement instead, and a base point at
@@ -1130,9 +1125,6 @@ class ai_base
     [advanced]
     class Training
     {
-        /// When the AI asks for a soldier it can't pay for or train (heroes, units of an earlier age, gold units without
-        /// gold), it trains the strongest soldier it can afford instead (never for a ship, transport or fishing boat). 1 = on
-        bool unit_substitution = true;
         /// ... but a unit it can train and only can't pay yet is saved for first: this many seconds without a requested
         /// soldier before it trains a substitute (at once with enemy soldiers in its base). 0 = substitute at once
         [advanced]
@@ -1160,13 +1152,6 @@ class ai_base
         /// expand_islands nothing is held. 0 = buildings spend what comes in, first come first served (default until measured)
         [advanced]
         bool spend_tiers = false;
-        /// The production buildings go side by side near the base instead of each with an empty tile round it (the
-        /// game's search, used when no spot fits), never where they would cut a way through. 0 = the game's search
-        bool tight_build = true;
-        /// The first two Granaries and the 8 fields of each are an entry of the priority list, one at a time: from the start of the
-        /// Copper Age's research their wood is held back from soldiers and from the buildings that aren't food, houses, towns
-        /// or docks, and the second follows when the first's fields are built and worked. 0 = they get what the others leave
-        bool farm_first = true;
         /// The units in production the room for training leaves out are set to what the buildings really have queued: a loaded
         /// game starts that count at 0 (the save doesn't keep it) and the AI queued far more than its limit lets out. Off: on
         /// a save with standing armies its AIs lost more units with it (101 against 82 in 15 minutes). 1 = on
@@ -1283,20 +1268,6 @@ class ai_base
         /// workers the AI grows to before it starts saving for the early epochs
         [advanced]
         int min_workforce = 40;
-        /// Recovery after the Copper Age: while the workforce is under min_workforce, two thirds of the workers gather food,
-        /// the citizens may spend the whole stock and no soldiers are trained unless enemies are in the base - an AI with 3
-        /// citizens and finished fields left empty spent the food it got on soldiers and never rebuilt. 0 = off
-        [advanced]
-        bool recover_economy = true;
-        /// Epoch requirements: besides the cost, an epoch needs two "new things" of the current one (a new unit type,
-        /// building or tech). The AI asked for them only once it could pay, and often picked unbuildable decoration
-        /// (statues) - it waited 4-14 minutes. 1 = ask early, never decoration, requirement units past the army budget
-        [advanced]
-        bool early_requirements = true;
-        /// Reserve plan (from the Copper Age on): hold back for the next epoch only what can't be gathered again in time -
-        /// food spent now while gold and iron are still missing grows back on the farms. 1 = on
-        [advanced]
-        bool reserve_plan = true;
         /// before the Copper Age: citizens on stone, gold and iron only for the epoch costs + this much for the army
         /// (else they sat on 1000 iron while the Stone Age waited for food); -1 = follow the army's demand
         [advanced]
@@ -1406,19 +1377,6 @@ class ai_base
         int avoid_towers_weight = 2000;
         [advanced, commented]
         int attack_weak_spot_radius = 60;
-        /// Farm fields: the game's AI left the fields around its granary as bare foundations (always on maps with fish,
-        /// often on land), put nobody on finished ones and never replaced destroyed ones. The AI builds them as far as
-        /// its wood pays (50 a field; unit training leaves that wood alone), puts a farmer on every finished field and
-        /// lays out lost fields again. 1 = on
-        bool build_fields = true;
-        /// Upgrade reserve: the price of up to 4 waiting unit upgrades of units the AI fields is kept from its soldiers, so an
-        /// army that spends every coin of gold still gets its upgrades - an upgrade is worth more than a few more soldiers. 1 = on
-        bool upgrade_reserve = true;
-        /// More granaries: the game's AI builds a single granary (8 fields), so its food stays short and the citizens it
-        /// can't put on food go to gold. It asks for another one when the food workers are 6+ below the target and every
-        /// field is farmed (about one per 8 wanted food workers, at most 8). The first granary comes once the food workers
-        /// are 2 below the target - on water maps the game's AI builds none at all (it counts on fish). 1 = on
-        bool more_granaries = true;
         /// Mines near a drop site: citizens mine at the free mine closest to a Town Center, Capitol or Settlement
         /// instead of the first one the game finds (often far away). 1 = on
         bool mine_choice = true;
@@ -1427,9 +1385,6 @@ class ai_base
         /// citizens on one gold mine while dozens of its mines had nobody. Every 10 s the citizens beyond a mine's places go to
         /// the nearest free mine of the kind. 0 = off
         bool mine_crowds = true;
-        /// Move workers from a resource with far more workers than it needs to stone, gold or iron mines that are
-        /// short (the game only ever reassigns idle citizens). 1 = on
-        bool rebalance_workers = true;
         struct food_plan_fields
         {
             /// before farms the worker plan counts the food of the citizens the Town Center trains (and the
@@ -1551,9 +1506,6 @@ class ai_base
         /// nearest, all its land squads together. 1 = on (neutral in AI-vs-AI tests: off)
         [advanced]
         bool wave_focus = false;
-        /// Research the gathering upgrades (Hand Axe, Hafts, ...) as soon as they are available - the game's AI
-        /// rarely gets to them. 1 = on
-        bool gather_research = true;
         struct late_targets_fields
         {
             /// wood gets the workers that close its gap (what the AI wants to build and train - ships too -

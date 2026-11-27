@@ -63,7 +63,6 @@ internal unsigned g_early_mil_refused[16];   // defence.c militia_answer: citize
 internal struct { uint32_t t; int last[7]; float rate[7], per_worker[7]; } g_rate[16];
 internal const float k_default_pw[7] = { 0, 0, 10, 10, 5, 8, 6 };
 internal void rates_update(ee_player *pl, unsigned idx, uint32_t now);
-internal int g_reserve_plan = 1;   // ageofai.ini [ai_base] reserve_plan (see spend_reserve)
 internal int g_mineral_margin = 300;   // ageofai.ini [ai_base] mineral_worker_margin (econ_targets; -1 = off)
 
 // Spending by caller (diagnostic): what EEComputerPlayer::vf45 (pay) took, summed per player, resource and return
@@ -96,7 +95,7 @@ internal void spend_log(unsigned idx, uint32_t now) {
 // can't be placed goes back into its queue. The random-map build list starts with a "Single Player Settlement"
 // (type 395) that can never be placed, alone in the epoch-0 queue: it failed ~1000 times a game and took every round,
 // so nothing from the later queues was ever built - no Granary, Archery Range, Stable, Siege Factory, University...
-// build_fix (ageofai.ini [ai_base], default on): 395 is placed as a normal Settlement (43, a drop site), and an entry that
+// build_fix (no switch since 2026-11-27): 395 is placed as a normal Settlement (43, a drop site), and an entry that
 // fails 3 times in a row is dropped (reported as placed; the planner 0x465A8E re-queues missing buildings every
 // 2 minutes). Attempts and failures per player and type are logged as "# place:" every 5 minutes.
 // RETRY (with build_fix): a dropped entry was gone for good - the planner never queued it again. Both AIs failed
@@ -117,7 +116,6 @@ internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now);
 internal void home_guard(ee_player *pl, unsigned idx, uint32_t now);
 internal void muster(ee_player *pl, unsigned idx, uint32_t now);       // defence.c: gather, then strike
 internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now);
-internal int g_build_fix = 1;
 internal struct { int type; unsigned tries, fails, dropped, streak; } g_place[16][64];   // every type the build lists hold
 internal int field_place_ok(ee_build_mgr *bm, int x, int y, int lay_out);   // below, with the farm fields
 
@@ -321,7 +319,7 @@ internal char __thiscall hook_place(ee_build_mgr *bm, int type, int x, int y) {
     // a field without foundation would crash (see there) - the guard alone for a vanilla player (nothing laid out)
     if (type == UT(B_FARM) && !field_place_ok(bm, x, y, !is_vanilla(owner))) return 1;
     if (is_vanilla(owner)) return build_mgr_place(bm, type, x, y);   // LAY: vanilla - the game's own computer player, as it was
-    int place_as = g_build_fix && type == UT(X_SINGLE_PLAYER_SETTLEMENT) && ut_has(UT(B_SETTLEMENT)) ? UT(B_SETTLEMENT) : type;
+    int place_as = type == UT(X_SINGLE_PLAYER_SETTLEMENT) && ut_has(UT(B_SETTLEMENT)) ? UT(B_SETTLEMENT) : type;
     place_as = upgraded_type(((void *)build_mgr_get_player(bm)), place_as);   // queued before its upgrade: the new type
     // what this AI may not lay (world.c ai_may_lay: a scenario's disabled building, its AI toggle Build/Repair off ...) -
     // not laid out, reported as placed: the entry leaves the queue (asked again, it comes again)
@@ -372,7 +370,7 @@ internal char __thiscall hook_place(ee_build_mgr *bm, int type, int x, int y) {
         x = y = 0;
     }
     if (!x && !y) defence_spot(((void *)build_mgr_get_player(bm)), type, &x, &y);   // towers: where the defence plan wants them
-    if (!x && !y && PV(player_get_index(owner), g_v_tight_build, g_tight_build)) tb_spot(bm, owner, place_as, &x, &y);   // packed with its own (packing.c)
+    if (!x && !y) tb_spot(bm, owner, place_as, &x, &y);   // packed with its own (packing.c)
     g_place_asked = type;
     char ok = lay_queued(bm, place_as, x, y);
     g_place_asked = 0;
@@ -386,7 +384,7 @@ internal char __thiscall hook_place(ee_build_mgr *bm, int type, int x, int y) {
     g_place[idx][k].tries++;
     if (ok) { g_place[idx][k].streak = 0; return ok; }
     g_place[idx][k].fails++;
-    if (g_build_fix && ++g_place[idx][k].streak >= 3) {
+    if (++g_place[idx][k].streak >= 3) {
         g_place[idx][k].streak = 0;
         g_place[idx][k].dropped++;
         if (type != UT(X_SINGLE_PLAYER_SETTLEMENT)) retry_note(idx, place_as, game_time());   // the single player settlement arrives as a settlement: not retried
@@ -407,7 +405,7 @@ internal void place_log(unsigned idx, uint32_t now) {
     LeaveCriticalSection(&g_lock);
 }
 
-// GATHERING RESEARCH (ageofai.ini [ai_base] gather_research, default on): the research manager (cm+0x40) researches what is
+// GATHERING RESEARCH (no switch since 2026-11-27; it was [ai_base] gather_research): the research manager (cm+0x40) researches what is
 // scheduled in its per-epoch lists (+0x18 + e*0x10); new techs come from a pool (+8) through a random planner
 // (0x4858D9) that prefers gathering upgrades - but only while its flag +0x11A is set, and the AI's "attention" pass
 // (0x42F912) switches on just player+0xE20 + 1 activities per period, research rarely among them. In the Bronze
@@ -417,7 +415,6 @@ internal void place_log(unsigned idx, uint32_t now) {
 // pool. Gathering effect: type 2 (+0x20), attribute +0x2C 0x1A..0x21 (wood, gold, stone, iron, ...), applied to
 // citizens (+0x14 = 32/480) or to all (-1) - the planner's own test misses the -1 ones, which most of these are.
 internal int workforce(ee_player *pl);
-internal int g_gather_research = 1;
 internal unsigned g_researched[16];
 internal int is_gather_tech(ee_tech *tech) {
     ee_tech_data *d = tech_get_data(tech);
@@ -436,7 +433,7 @@ internal int is_gather_tech(ee_tech *tech) {
 internal void gather_research(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (!GAME_AI(idx)) return;   // the game's research manager doesn't run: research.c buys them
-    if (!g_gather_research || (now >= last[idx] && now - last[idx] < 15000)) return;
+    if ((now >= last[idx] && now - last[idx] < 15000)) return;
     last[idx] = now;
     void *cm = player_get_civ_mgr(pl);
     ee_research_mgr *rs = cm ? civ_mgr_get_research_mgr(cm) : NULL;
@@ -519,7 +516,7 @@ internal void epoch_upgrades(ee_tech *node, int cat, int only_new) {
 // every schedule adds the price to the resource manager's demand, which nothing takes back on a refusal - a broke AI
 // (that game's P3: 12 upgrades, 1788 schedules in 75 minutes) would have its workers pulled to gold and iron. The
 // log names each upgrade once a game.
-// UPGRADE RESERVE ([ai_base] upgrade_reserve, default on - the player 2026-10-27: unit upgrades are worth far more
+// UPGRADE RESERVE (no switch since 2026-11-27, it was [ai_base] upgrade_reserve - the player 2026-10-27: unit upgrades are worth far more
 // than a few more units, not measured; [autotest] v_upgrade_reserve for the variant players): in that save P6's gold stood at 8-64 for 20 minutes - its army spends every coin as it comes in,
 // and nearly every line upgrade costs gold or iron, so the retry found it spent each time. The price of up to 4
 // pending line upgrades (oldest first) of lines it fields (ap_upg_line) is held back from the soldiers (train_budget,
@@ -529,11 +526,10 @@ internal int ap_upg_line(ee_player *pl, unsigned idx, ee_tech_data *d, int *used
 internal int ap_rs_has(ee_research_mgr *rs, int id);
 internal unsigned g_upg_retry[16], g_upg_stuck[16];
 internal uint8_t g_upg_told[16][G_TECH_IDS / 8 + 1];
-internal int g_upg_reserve = 1, g_v_upg_reserve = -1;
 internal int g_upg_hold[16][7];   // the reserve, set every 30 s
 internal void upgrade_reserve(ee_player *pl, int reserve[7]) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
-    if (!PV(idx, g_v_upg_reserve, g_upg_reserve) || !g_paid_upgrades) return;
+    if (!g_paid_upgrades) return;
     for (int r = 2; r < 7; r++) reserve[r] += g_upg_hold[idx][r];
 }
 // IDLE CITIZENS HOME ([ai_base] citizens_home, default on). The game keeps one point per AI, the build manager's base
@@ -1040,14 +1036,13 @@ internal int current_epoch(ee_player *pl) {
 // Settlement, Granary) or a tech. AttemptEpochAdvance (0x46C966) asks for the missing ones (0x4860D6 thiscall(cm+0x40,
 // count): buildings through the build manager 0x46802D, units through the unit manager 0x48FB70, techs 0x485F57) -
 // only at the attempt, once the AI can already pay, and only while the attention pass has switched on cm+0x7A.
-// Two fixes (ageofai.ini [ai_base] early_requirements, default on):
+// Two fixes (no switch since 2026-11-27; it was [ai_base] early_requirements):
 // - our budget refused those units (the military account is nearly empty before farms): a requested unit type
 //   that would count for the next epoch is paid from the stock above the reserve like a priority request
 //   (requirement_unit, in hook_train_units). In the suites an AI that could pay waited 4 minutes on average for
 //   its Copper Age, some 10+ (0 of 2 for 7 minutes).
 // - like a player, the AI asks early: before farms as soon as the epoch is reached, later within 10 minutes of the
 //   planned attempt; again after 3 minutes without progress.
-internal int g_early_requirements = 1;
 internal int requirements_missing(ee_player *pl) {
     ee_tech_tree *tt = player_get_tech_tree(pl);
     if (!tt) return 0;
@@ -1060,7 +1055,7 @@ internal int requirements_missing(ee_player *pl) {
 internal int requirement_unit(ee_player *pl, int type) {
     ee_tech_tree *tt = player_get_tech_tree(pl);
     ee_unit_type *od = type_data(type);
-    if (!g_early_requirements || !tt || !od || requirements_missing(pl) < 1) return 0;
+    if (!tt || !od || requirements_missing(pl) < 1) return 0;
     ee_tech *t = tech_tree_lookup(tt, unit_type_get_tech(od));
     ee_tech_data *d = t ? tech_get_data(t) : NULL;
     return d && !tech_get_researched(t) && tech_data_get_counts(d);
@@ -1075,7 +1070,7 @@ internal void *g_deco_done[16];   // the tech tree fixed (a new game's can reuse
 internal void decoration_fix(ee_player *pl, unsigned ai) {
     void **done = g_deco_done;
     ee_tech_tree *tt = player_get_tech_tree(pl);
-    if (!g_early_requirements || !tt || done[ai] == tt) return;
+    if (!tt || done[ai] == tt) return;
     done[ai] = tt;
     int n = 0;
     for (int type = 0; type < 0x300; type++) {   // the table's size, as the game checks it (0x4B..: < 0x300)
@@ -1098,7 +1093,7 @@ internal void early_requirements(ee_player *pl, unsigned ai, uint32_t now, int p
     static int asked_missing[16];
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_tech_tree *tt = player_get_tech_tree(pl);
-    if (!g_early_requirements || !cm || !tt || !civ_mgr_get_research_mgr(cm)) return;
+    if (!cm || !tt || !civ_mgr_get_research_mgr(cm)) return;
     int missing = requirements_missing(pl);
     if (missing < 1) { asked[ai] = 0; return; }
     if (civ_mgr_get_request_out(cm)) {   // a request is out: renew it after 3 minutes without progress
@@ -1127,7 +1122,6 @@ internal int can_pay(ee_player *pl, int type) {
     return 1;
 }
 internal void retry_dropped(ee_player *pl, unsigned idx, uint32_t now) {
-    if (!g_build_fix) return;
     if (now < 30000) { memset(g_retry[idx], 0, sizeof g_retry[idx]); return; }   // new game
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
@@ -1393,7 +1387,7 @@ internal char __thiscall hook_place_game(ee_build_mgr *bm, int type, int x, int 
 internal void budget_reserve(ee_player *pl, int reserve[7]);
 internal void special_reserve(ee_player *pl, int reserve[7]);   // below: SPECIAL ORDERS
 internal void navy_mines(ee_player *pl, unsigned idx, ee_resource_mgr *rm, uint32_t *target, const int *stock, const int *reserve, const int *demand);
-// RECOVERY ([ai_base] recover_economy, default on; the player 2026-10-27 on the save "standing army": P7 with 2-3
+// RECOVERY (no switch since 2026-11-27, it was [ai_base] recover_economy; the player 2026-10-27 on the save "standing army": P7 with 2-3
 // citizens, 17 food and 16 finished fields without a farmer, its Town Centers idle for food; the food the player gave
 // it went to soldiers it can't use, no citizen came of it): after the Copper Age the economy had no floor - the
 // game's targets put 2 of 11 workers on food (the field pass sends farmers only up to that target), the army account
@@ -1401,12 +1395,11 @@ internal void navy_mines(ee_player *pl, unsigned idx, ee_resource_mgr *rm, uint3
 // Copper Age: two thirds of its workers on food, its citizens may spend the whole stock (the reserve and the army's
 // account too), and no soldiers are trained unless enemy soldiers are in its base - once it had min_workforce + 5
 // (a start in a late epoch with 5 citizens is no collapse) or from minute 30. "# recovery:" when it starts and ends.
-internal int g_recover = 1, g_v_recover = -1;
 internal uint8_t g_recovering[16], g_had_economy[16];
 internal int base_threatened(unsigned idx);   // diplo.c
 internal int recovering(ee_player *pl) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
-    if (!PV(idx, g_v_recover, g_recover) || !pl || is_vanilla(pl) || current_epoch(pl) < FARM_EPOCH) return 0;
+    if (!pl || is_vanilla(pl) || current_epoch(pl) < FARM_EPOCH) return 0;
     int wf = workforce(pl), on = g_recovering[idx] ? wf < g_min_workforce + 5 : wf < g_min_workforce;   // 5 of slack: no flicker
     if (wf >= g_min_workforce + 5) g_had_economy[idx] = 1;
     if (!g_had_economy[idx] && game_time() < 1800000) on = 0;   // a start in a late epoch is no collapse: a lost economy, or from minute 30
@@ -1568,7 +1561,7 @@ internal void econ_targets(ee_resource_mgr *rm) {
         if (need[r] < 0) need[r] = 0;
         sum += need[r];
         float pw = g_rate[idx].per_worker[r];
-        w[r] = g_reserve_plan ? (float)need[r] / (pw > 1.0f ? pw : 1.0f) : (float)need[r];
+        w[r] = (float)need[r] / (pw > 1.0f ? pw : 1.0f);
         wsum += w[r];
     }
     if (sum <= 0 || wsum <= 0 || total < 6) return;
@@ -1600,7 +1593,6 @@ internal void econ_targets(ee_resource_mgr *rm) {
 // the resource with the largest surplus to a stone/gold/iron mine that is short, with the game's own site search
 // (0x48C204: free slot, explored, no enemy near, the citizen's continent) and assignment (0x48C81C: new gather
 // target, moves the citizen between the resource lists). Hysteresis: the targets jump with demand every 5 s.
-internal int g_rebalance = 1;   // ageofai.ini [ai_base] rebalance_workers
 internal unsigned g_moved[16][7];
 internal int rm_count(ee_resource_mgr *rm, int t) { return FIELD(resource_mgr_list_at(rm, t), 0x10, int); }
 internal ee_unit *movable_gatherer(ee_resource_mgr *rm, int t) {
@@ -1615,7 +1607,7 @@ internal ee_unit *movable_gatherer(ee_resource_mgr *rm, int t) {
     }
     return NULL;
 }
-// FARM FIELDS (build_fields, ageofai.ini [ai_base], default on). A granary comes with 8 fields (type 0x2A) as foundations
+// FARM FIELDS (no switch since 2026-11-27; it was [ai_base] build_fields). A granary comes with 8 fields (type 0x2A) as foundations
 // ([field+0x30]+0x340 = finished). The game's citizen assignment (0x48A554) sends citizens to finished fields
 // (0x48BFD0) and builders to unfinished ones (0x48BF4F, orders at 0x48B118) only for a food shortfall left after
 // wild food, with citizens left over - and builders only while player +0xEFA is 0: on a map with water and 10+ fish
@@ -1633,10 +1625,9 @@ internal ee_unit *movable_gatherer(ee_resource_mgr *rm, int t) {
 // - lost fields are laid out again (fields_rebuild). Fishing goes on as before.
 // None of it with enemy soldiers within 6 tiles (raiders_near, attack.c): a few bowmen next to a raided field got
 // every citizen the passes sent to rebuild or farm it, one by one.
-internal int g_build_fields = 1;
 internal int g_fields_open[16];   // unfinished fields per player (econ_fields), for the wood reserve
 internal int field_wood(unsigned idx) {
-    int w = g_build_fields ? 50 * (g_fields_open[idx] < 2 ? g_fields_open[idx] : 2) : 0;
+    int w = 50 * (g_fields_open[idx] < 2 ? g_fields_open[idx] : 2);
     return g_farm_hold[idx] > w ? g_farm_hold[idx] : w;
 }
 internal ee_unit *field_site(ee_unit *f) {   // what a BuildRepair goal holds (+0x3C) for this field (0x60BAD0)
@@ -1726,7 +1717,7 @@ internal void fields_rebuild(ee_player *pl, unsigned idx, void *um, uint8_t *dq,
     }
     if (queued && g_log) fprintf(g_log, "# fields: P%u at %.1f min: %d lost fields laid out again\n", idx, now / 60000.0, queued);
 }
-// MORE GRANARIES (more_granaries, ageofai.ini [ai_base], default on): a granary feeds 8 fields, and the AI builds one -
+// MORE GRANARIES (no switch since 2026-11-27; it was [ai_base] more_granaries): a granary feeds 8 fields, and the AI builds one -
 // its build list places it once; the building plan's farm entry (0x46CD18: fields wanted > fields -> a granary) is
 // not in the random-map plans. Food targets of 50-100 workers then had 17-23 on food (8 farming, the rest hunting
 // far away) and the citizens the assignment couldn't place went to gold (34 on gold, target 4; 4000+ gold unused,
@@ -1765,8 +1756,7 @@ internal int granary_spot(ee_player *pl, void *um, int *ox, int *oy) {
     }
     return 0;
 }
-internal int g_more_granaries = 1;
-// THE SILOS' ROW of the priority list ([ai_base] farm_first, default on; the player 2026-11-09: "the second
+// THE SILOS' ROW of the priority list (no switch since 2026-11-27, it was [ai_base] farm_first; the player 2026-11-09: "the second
 // copper age starts researching the silo with its 525 wood should be put in the priorethy list and good is", "a second
 // should follow soon after"). 525 wood: a Granary's 125 and 8 fields of 50. Due from the moment the game orders the Copper
 // Age's research (AttemptEpochAdvance sets the civilization manager's +0x78 when it schedules the epoch's tech), one silo
@@ -1774,8 +1764,7 @@ internal int g_more_granaries = 1;
 // stays held; a field under raiders isn't counted (econ_fields' list). No progress for 6 minutes (no room for a silo, no
 // builders): nothing held until there is some. Both silos' fields done: over for the game.
 #define FARM_HOLD_MS 360000
-internal int g_farm_first = 0, g_v_farm_first = -1;
-internal int farm_first_on(ee_player *pl, unsigned idx) { return !is_vanilla(pl) && PV(idx, g_v_farm_first, g_farm_first); }
+internal int farm_first_on(ee_player *pl) { return !is_vanilla(pl); }
 internal void farm_plan(ee_player *pl, unsigned idx, void *um, uint8_t *dq, int open_safe, uint32_t now) {
     static struct { int key, over; uint32_t t; } st[16];
     if (now < st[idx].t) memset(&st[idx], 0, sizeof st[idx]);   // a new game
@@ -1793,7 +1782,7 @@ internal void farm_plan(ee_player *pl, unsigned idx, void *um, uint8_t *dq, int 
     }
     int key = silos << 16 | done << 8 | open, hold = 0, ep = current_epoch(pl);
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
-    int due = farm_first_on(pl, idx) && !st[idx].over && (ep >= FARM_EPOCH || (ep == FARM_EPOCH - 1 && cm && civ_mgr_get_unknown_78(cm)));
+    int due = farm_first_on(pl) && !st[idx].over && (ep >= FARM_EPOCH || (ep == FARM_EPOCH - 1 && cm && civ_mgr_get_unknown_78(cm)));
     if (due) {
         int cg = unit_cost(pl, UT(B_GRANARY), 3), cf = unit_cost(pl, UT(B_FARM), 3);
         int n = silos < 2 ? silos : 2, unlaid = 8 * n - done - open;   // a silo's fields come as foundations when it stands
@@ -1813,7 +1802,7 @@ internal void farm_plan(ee_player *pl, unsigned idx, void *um, uint8_t *dq, int 
 }
 internal void more_granaries(ee_player *pl, unsigned idx, ee_resource_mgr *rm, void *cm, void *um, int open_fields, uint32_t now) {
     static uint32_t next[16];
-    if (!g_more_granaries || open_fields || current_epoch(pl) < FARM_EPOCH) return;
+    if (open_fields || current_epoch(pl) < FARM_EPOCH) return;
     if (now < next[idx] && next[idx] - now <= 60000) return;
     next[idx] = now + 60000;
     int want = (int)resource_mgr_get_target(rm, 2), have = rm_count(rm, 2);
@@ -1829,7 +1818,7 @@ internal void more_granaries(ee_player *pl, unsigned idx, ee_resource_mgr *rm, v
     // the first granary as soon as food lacks 2 citizens (farms are the food base, fish only a bonus - the
     // playtester: "fish is very useful but a limited resource; the boats have to go further and further out"): on
     // water maps (+0xEFA) the game's build list and plan bring none (0x46CD18 counts the fields as wanted there)
-    int farm2 = farm_first_on(pl, idx) && granaries < 2;   // farm_first: the first two by the plan, not by the food target
+    int farm2 = farm_first_on(pl) && granaries < 2;   // farm_first: the first two by the plan, not by the food target
     if (!farm2 && want < have + (granaries ? 6 : 2)) return;
     int cap = 1 + want / 8;
     if (farm2 && cap < 2) cap = 2;
@@ -1874,7 +1863,7 @@ internal int field_place_ok(ee_build_mgr *bm, int x, int y, int lay_out) {
 internal int site_danger(ee_player *pl, ee_unit *site, int food);   // attack.c: known enemy towers on the way
 internal void econ_fields(ee_resource_mgr *rm) {   // before the citizen assignment
     ee_player *pl = resource_mgr_player(rm);
-    if (!g_build_fields || !pl) return;
+    if (!pl) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     static uint32_t next[16];
     uint32_t now = game_time();
@@ -1975,7 +1964,7 @@ internal void econ_fields(ee_resource_mgr *rm) {   // before the citizen assignm
 internal void econ_rebalance(ee_resource_mgr *rm) {
     ee_player *pl = resource_mgr_player(rm);
     mine_crowds(rm);   // sites.c: the citizens beyond a mine's cap to free mines
-    if (!g_rebalance || !pl) return;
+    if (!pl) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     uint32_t *target = resource_mgr_target_at(rm);
     int moves = 0, dry = 0, most = (PV(idx, g_v_mine_fill, g_mine_fill) & 1) || (PV(idx, g_v_cit_plan, g_cit_plan) & 1) ? 4 : 2;   // dry: donor lists without a movable citizen; mine_fill, citizen_plan: 4
@@ -2060,7 +2049,7 @@ internal void budget_reserve(ee_player *pl, int reserve[7]) {
     }
 }
 
-// RESERVE PLAN (ageofai.ini [ai_base] reserve_plan, default on) - what spending sees instead of budget_reserve: like a
+// RESERVE PLAN (no switch since 2026-11-27; it was [ai_base] reserve_plan) - what spending sees instead of budget_reserve: like a
 // player waiting for the slowest resource of the next epoch, the AI holds back only what it can't gather again in
 // time - from the Copper Age on, when farms make food renewable. Requirement N: the next epoch's cost within 10
 // minutes of the planned attempt (cm+0x58; nothing before). Horizon H = the time until the attempt or until the
@@ -2070,7 +2059,6 @@ internal void budget_reserve(ee_player *pl, int reserve[7]) {
 // stays: wild food is finite (suites: releasing it there delayed the Copper Age by 1.5-3 minutes).
 internal void spend_reserve(ee_player *pl, unsigned idx, int reserve[7], float *horizon) {
     if (horizon) *horizon = -1;
-    if (!g_reserve_plan) { budget_reserve(pl, reserve); return; }
     memset(reserve, 0, 7 * sizeof *reserve);
     ee_tech_tree *tt = player_get_tech_tree(pl);
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
@@ -2152,7 +2140,7 @@ internal int unit_cost(ee_player *pl, int type, int r) {
     return (int)c;
 }
 
-// UNIT SUBSTITUTION (ageofai.ini [ai_base] unit_substitution, default on): the AI's unit choice ignores what it can pay
+// UNIT SUBSTITUTION (no switch since 2026-11-27; it was [ai_base] unit_substitution): the AI's unit choice ignores what it can pay
 // for and what it can still train - in the Copper Age P3 asked for the Golden Hind (a hero ship, 300 wood), Sampson
 // (a hero, 65 gold), Incan Warriors and Simple Bowmen (gold), Clubmen and Rock Throwers (upgraded away) - hundreds
 // of failed requests every 5 minutes, 10-12 soldiers at minute 45 with 2900 food and 400-600 iron in the military
@@ -2167,7 +2155,7 @@ internal int unit_cost(ee_player *pl, int type, int r) {
 // unit never came. Only once the AI has saved for that long without training a requested soldier (no iron coming
 // in at all), or with enemy soldiers in its base (it needs soldiers now), does it train the substitute. A unit the
 // game can't train (not researched, no building) is substituted at once - waiting doesn't bring it.
-internal int g_unit_sub = 1, g_sub_wait = 90;
+internal int g_sub_wait = 90;
 internal uint32_t g_save_since[16];   // game time it started saving (a request refused by the budget), 0 = not saving
 internal int base_threatened(unsigned idx);   // diplo.c: enemy soldiers in its base
 internal struct { ee_player *pl; uint32_t t; int n; int type[48]; } g_cand[16];
@@ -2464,20 +2452,20 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
     }
     *blocked = *afford <= 0;
     if (no_army) return;
-    int trainable = military && g_unit_sub && !g_priority_mil && substitutable(req[0]) &&
+    int trainable = military && !g_priority_mil && substitutable(req[0]) &&
                     can_build(pl, req[0]);
-    int sub = military && g_unit_sub && !g_priority_mil && substitutable(req[0]) && (*blocked || !trainable);
+    int sub = military && !g_priority_mil && substitutable(req[0]) && (*blocked || !trainable);
     // early_army: from the second epoch, while the economy grows, a soldier with a food price is replaced by the best
     // food-free (ranged first) one the account pays for (substitute_soldier's weighting) - at once, no saving first
     g_sub_spare_food = EARLY(idx, early_army) && ep >= 1 && (ep < FARM_EPOCH || workforce(pl) < g_early_workers) &&
-                       military && !ship && !req_unit && g_unit_sub && !g_priority_mil && substitutable(req[0]);
+                       military && !ship && !req_unit && !g_priority_mil && substitutable(req[0]);
     if (g_sub_spare_food && unit_cost(pl, req[0], 2) > 0) sub = 2;
     // workforce_plan THRIFT (citizens.c): food and wood pile while the refused soldier waits for gold or iron - the
     // soldier that does most per gold and iron at once, no saving (the gold went to the warships and techs meanwhile)
     g_sub_thrift = sub == 1 && *blocked && !ship && !req_unit && wf_thrift(pl, idx, req[0], visibles);
     // metal_plan VALUE (metal.c): a land soldier the budget pays is trained as the one that does most against the
     // enemy it knows per gold + iron, when that one is 25% better
-    int value = sub != 2 && !g_sub_thrift && military && !ship && !req_unit && g_unit_sub && !g_priority_mil && land_soldier(req[0]);
+    int value = sub != 2 && !g_sub_thrift && military && !ship && !req_unit && !g_priority_mil && land_soldier(req[0]);
     if (value && !sub) {
         int got = 0, alt = mt_choose(pl, idx, req[0], visibles, stock, reserve, want, 0, trainable, &got);
         if (alt) { *sub_type = alt; *afford = got; g_mil[idx].subs++; g_sub_spare_food = 0; return; }
@@ -2714,20 +2702,13 @@ internal void econ_install(const char *autotest_ini) {
     g_hoard_cap = g_set_ai[1].hoard_cap;
     g_hoard_cap_mineral = g_set_ai[1].hoard_cap_mineral;
     g_min_workforce = g_set_ai[1].min_workforce;
-    g_recover = g_set_ai[1].recover_economy;
-    if (autotest_ini) g_v_recover = ini_int("autotest", "v_recover_economy", -1, autotest_ini);
     g_wild_share = g_set_ai[1].wild_food_share;
     g_reserve_window_ms = g_set_ai[1].reserve_window_min * 60000;
-    g_rebalance = g_set_ai[1].rebalance_workers;
     g_late_targets = SETTING_BITS(g_set_ai[1].late_targets);
-    g_reserve_plan = g_set_ai[1].reserve_plan;
     g_mineral_margin = g_set_ai[1].mineral_worker_margin;
-    g_early_requirements = g_set_ai[1].early_requirements;
-    g_build_fix = g_set_ai[1].build_fix;
     g_train_room = g_set_ai[1].train_room;
     g_special_orders = g_set_ai[1].special_orders;
     g_spend_tiers = g_set_ai[1].spend_tiers;
-    g_tight_build = g_set_ai[1].tight_build;
     g_idle_transports = g_set_ai[1].idle_transports;
     g_own_soldiers = g_set_ai[1].own_soldiers; g_own_ships = g_set_ai[1].own_ships ? 2 : 0; g_own_citizens = g_set_ai[1].own_citizens ? 2 : 0;
     if (autotest_ini) {
@@ -2735,29 +2716,20 @@ internal void econ_install(const char *autotest_ini) {
         g_v_own_ships = ini_int("autotest", "v_own_ships", -1, autotest_ini);
         g_v_own_citizens = ini_int("autotest", "v_own_citizens", -1, autotest_ini);
     }
-    g_farm_first = g_set_ai[1].farm_first;
     g_prod_sync = g_set_ai[1].production_sync;
     g_train_queue = g_set_ai[1].train_queue;
     if (autotest_ini) g_v_train_queue = ini_int("autotest", "v_train_queue", -1, autotest_ini);
-    if (autotest_ini) g_v_tight_build = ini_int("autotest", "v_tight_build", -1, autotest_ini);
-    if (autotest_ini) g_v_farm_first = ini_int("autotest", "v_farm_first", -1, autotest_ini);
     g_catch_ais = g_set_ai[1].catch_up_ais;
     if (autotest_ini) g_v_catch_ais = ini_int("autotest", "v_catch_up_ais", -1, autotest_ini);
-    g_build_fields = g_set_ai[1].build_fields;
     g_paid_upgrades = g_set_ai[1].paid_upgrades;
-    g_upg_reserve = g_set_ai[1].upgrade_reserve;
     g_citizens_home = g_set_ai[1].citizens_home;
-    if (autotest_ini) g_v_upg_reserve = ini_int("autotest", "v_upgrade_reserve", -1, autotest_ini);
     if (autotest_ini) g_tech_log = ini_int("autotest", "tech_log", 0, autotest_ini);
     if (g_tech_log && build_is("aoc")) {   // AoC's vf6 takes an argument: the hook is the 2017 update's only yet
         if (g_log) fprintf(g_log, "# tech_log: free research not logged in this build\n");
     } else if (g_tech_log) {
         patch_tech_grant(hook_tech_grant);
     }
-    g_more_granaries = g_set_ai[1].more_granaries;
-    g_unit_sub = g_set_ai[1].unit_substitution;
     g_sub_wait = g_set_ai[1].substitute_wait;
-    g_gather_research = g_set_ai[1].gather_research;
     g_early_towers = g_set_ai[1].early_towers;
     g_tower_bait = g_set_ai[1].tower_bait;
     g_early_militia = g_set_ai[1].early_militia;
