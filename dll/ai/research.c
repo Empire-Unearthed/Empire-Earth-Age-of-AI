@@ -27,7 +27,7 @@
 //   RANK 4  - every other line upgrade (a line it doesn't field) and the temple's other techs (its priests' and
 //             prophets': "other temple techs should go in rank 4 since at some point the ai should lern how to use
 //             temple units aynways"), the cheapest first, with what no row of the priority list holds back.
-// THE UNITS' IMPROVEMENTS ([ai_base] unit_improvements; the player 2026-11-15: "the ai should buy them for the units it
+// THE UNITS' IMPROVEMENTS ([ai_base] unit_improvements (gone 2026-11-27: always on); the player 2026-11-15: "the ai should buy them for the units it
 // has, the two range upgrades per unit are a must, the others can be random but should be bought still"): the
 // attack, hit points, range, speed and armours a player buys for a unit type (EEUnitClassUpgrade in the spec: a
 // table per type, its max_level buys of an attribute, 10 points a type - an armour 1, the rest 2), for each type it
@@ -78,8 +78,6 @@ internal struct rsr_st {
 internal uint8_t g_rs_lost[16][RS_IDS / 8 + 1];   // marked queued, in no building at the last look
 struct rs_bld { ee_unit *u; int type, load, tech; };
 struct rs_cand { int id, rank, score, cost[7], counts; ee_tech *t; short ut, attr; };   // ut: an improvement's type + 1 (0: a tech)
-internal int g_rs_imp = 1, g_v_rs_imp = -1;   // unit_improvements; [autotest] v_unit_improvements: the variant players'
-#define IMPROVE(idx) PV(idx, g_v_rs_imp, g_rs_imp)
 #define RS_IMP_IDS (RS_IDS + 1)   // an improvement's id in the log: RS_IMP_IDS + type x 16 + attribute
 // a line upgrade's line: 0 no line (no effect of kind 0x13), 1 soldiers or ships, 2 walls and towers, 3 a hero;
 // *units: how many of its types it has, *ordered: one of them on order and none there
@@ -158,7 +156,7 @@ internal int rs_buy_imp(ee_player *pl, struct rsr_st *z, struct rs_cand *c, int 
 internal int rs_improvements(ee_player *pl, unsigned idx, ee_tech_tree *tt, const short *cnt, struct rs_cand *cand, int nc) {
     ee_game_data *gd = game_data();
     int cap = gd ? game_data_get_improvement_points(gd) : 0;
-    if (!IMPROVE(idx) || !*game_improvements_allowed_at() || cap <= 0) return nc;
+    if (!*game_improvements_allowed_at() || cap <= 0) return nc;
     for (int t = 0; t < G_TYPES_N && nc < RS_CAND; t++) {
         if (cnt[t] < RS_FIELDED) continue;
         ee_unit_type *td = type_data(t);
@@ -366,9 +364,6 @@ internal void research_tick(ee_player *pl, uint32_t now) {
                    *timer / 60000.0, miss, hold[2], hold[3], hold[4], hold[5], hold[6], z->bought[1], z->bought[2], z->bought[3], z->bought[4], z->improved, z->refused, z->freed);
     }
 }
-internal void research_install(const char *autotest_ini) {
-    g_rs_imp = g_set_ai[1].unit_improvements;
-    if (autotest_ini) g_v_rs_imp = ini_int("autotest", "v_unit_improvements", -1, autotest_ini);
-    if (g_log) fprintf(g_log, "# research: units' improvements %d (variant %d)\n", g_rs_imp, g_v_rs_imp);
+internal void research_install(void) {
 }
 internal void research_new_game(void) { memset(g_rs_epoch, 0, sizeof g_rs_epoch); memset(g_rs_econ_first, 0, sizeof g_rs_econ_first); memset(g_rsr, 0, sizeof g_rsr); memset(g_rs_lost, 0, sizeof g_rs_lost); memset(g_rs_hold, 0, sizeof g_rs_hold); }

@@ -1,4 +1,4 @@
-// SETTLEMENT UPGRADES ([ai_base] garrison_upgrades, default on - the player 2026-11-04: "as long as it only pulls from
+// SETTLEMENT UPGRADES (no switch since 2026-11-27, it was [ai_base] garrison_upgrades - the player 2026-11-04: "as long as it only pulls from
 // excess wood its a nobrainer"; head-to-head level; [autotest] v_garrison_upgrades). Included
 // by eeaimod.c after armies.c (econ.c citizen_free, attack.c raiders_near and unit_goal, cover.c cv_built, landing.c,
 // expand.c, towns.c: their citizens are theirs).
@@ -44,8 +44,6 @@ internal int gu_granary(ee_unit_type *td) { int t = unit_type_get_id(td); return
 #define GU_REACH2 20.0f            // the bonus: a mine within this squared distance of the building (0x833AB4)
 #define GU_MINES_R 5
 #define GU_SAFE_R 12               // no enemy soldiers within this of the holder
-internal int g_garrison = 0, g_v_garrison = -1;
-#define GARRISON(idx) PV(idx, g_v_garrison, g_garrison)
 internal struct gu_st {
     uint32_t t, log_t;
     struct { int id; uint32_t t; } sent[32]; int nsent;   // holders ordered lately (gu_key: their tile - a building's id is no key here, and the upgrade is a new unit on it), when
@@ -136,7 +134,7 @@ internal void garrison_tick(ee_player *pl, uint32_t now) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     struct gu_st *g = &g_gu[idx];
     if (now < g->t) memset(g, 0, sizeof *g);   // a new game
-    if (!pl || !GARRISON(idx) || (g->t && now - g->t < GU_EVERY)) return;
+    if (!pl || (g->t && now - g->t < GU_EVERY)) return;
     g->t = now ? now : 1;
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
@@ -277,8 +275,5 @@ internal void garrison_tick(ee_player *pl, uint32_t now) {
                        bp.x, bp.y, unit_get_garrisoned(best), unit_type_get_garrison_capacity(btd), best_score);
 }
 internal void garrison_new_game(void) { memset(g_gu, 0, sizeof g_gu); }
-internal void garrison_install(const char *autotest_ini) {
-    g_garrison = g_set_ai[1].garrison_upgrades;
-    if (autotest_ini) g_v_garrison = ini_int("autotest", "v_garrison_upgrades", -1, autotest_ini);
-    if (g_log) fprintf(g_log, "# garrison: settlement upgrades %d (variant %d)\n", g_garrison, g_v_garrison);
+internal void garrison_install(void) {
 }

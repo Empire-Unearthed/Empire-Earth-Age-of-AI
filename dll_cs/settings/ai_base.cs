@@ -267,11 +267,6 @@ class ai_base
         /// shortest of its share - instead of the soldiers nearest any Fortress and Fortresses by the base. 1 = on
         [advanced]
         bool stash_by_territory = true;
-        /// Settlement upgrades: spare citizens (idle once the AI trains no more or its food keeps every producer training, or wood cutters while the wood stock is over 5000) go into a Settlement by
-        /// metal mines - 5 make it a Town Center -, then into the Town Center with the most metal mines near it - 10 more make
-        /// it a Capitol, which takes up to 50. Each citizen inside adds to the stone, gold and iron dropped there from mines
-        /// within 4.5 tiles (+25% at 5, +50% at 15, +102% at 50); the citizens are used up. 1 = on
-        bool garrison_upgrades = true;
         /// Territory shelter: the map is split into territories, and where 2 or more enemy land soldiers stand in or by
         /// one and the AI's soldiers and towers there lose against them, all its citizens in that territory stop working:
         /// into a Fortress on that land within 30 tiles, else to a drop site in a territory that is safe; no citizen is
@@ -359,12 +354,6 @@ class ai_base
         /// 40 games of 2 AIs held in the Prehistoric age for 300 minutes the creeping side won 8 and lost 9, and it
         /// costs citizens. 1 = on.
         bool tower_creep = false;
-        /// Fishing by the sea territory: the AI orders a fishing boat on any map while its food
-        /// workers are short and it knows fish in its waters - the sea territories along land it holds - at a dock that
-        /// stands on the sea with the most of it, instead of only where the game calls the map a water map and at
-        /// whichever group of docks is the largest (on Continental 10 boats a player where there were none, at no cost).
-        /// 1 = on
-        bool sea_fishing = true;
         /// The fleet by the sea territory: the fleet's size comes from the AI's waters instead
         /// of from how many enemies live across the water - a warship per this many tiles of every sea territory along
         /// land it holds that borders land or water not its own (a lake inside its own land wants none, a pond two), up
@@ -402,26 +391,11 @@ class ai_base
         /// spot. It now researches them at their buildings and pays, like a player; an upgrade the game's AI drops on the way
         /// (its building refused or was lost) is asked for again. 1 = on
         bool paid_upgrades = true;
-        /// Unit improvements: the attack, hit points, range, speed and armour a player buys for a unit type (the "+" buttons
-        /// of its units). With its own economy (game_ai = 0) the AI buys them for the units it has as a player does - paid
-        /// at once, in after their research time: both range improvements of a unit type (a tower's one) before the next
-        /// epoch, like its line upgrades, the others in a random order of its own with what is left over. Only what a
-        /// player's buttons offer: none for citizens. Only when the game's setup allows unit improvements. 1 = on
-        bool unit_improvements = true;
-        /// Fishing boats: the game's AI asks for a fishing boat by epoch alone and in the late epochs for one it can't
-        /// train yet (the Modern boat from the World War I age), so it stopped fishing. It trains the newest boat it has.
-        /// 1 = on
-        bool fishing_boat = true;
     }
 
     [advanced]
     class Navy
     {
-        /// Navy account: on a water map (found at the start: enemies across the sea) a share of the wood, gold and iron
-        /// income is kept for warships, which the army's orders can't take, and the warships the AI asks for are paid from
-        /// it instead of from the army's money. Fishing boats and the transports of a landing are paid as economy. The
-        /// share scales with how many enemies live across the water (none: no navy account). 1 = on
-        bool navy_budget = true;
         /// The navy's share of the income on island maps (all enemies across the water)
         [advanced, range(0, 1)]
         share navy_share = 0.25;
@@ -464,9 +438,6 @@ class ai_base
     [advanced]
     class WorkersAndResources
     {
-        /// Water maps: gold and iron workers follow the navy's missing warships too, and from minute 15 (35+ workers) every
-        /// mine slot on the home island near a drop site is worked - taken from piled-up wood, then from spare food. 1 = on
-        bool navy_mines = true;
         /// Mines of the citizen's own town: a citizen sent to a mine gets one near its own town (a drop site within 40
         /// tiles of it) first - the mine nearest to any drop site was often another town's, and citizens walked 200 tiles
         /// across the map and back. Another town's mine only when its own has no free one. 0 = off
@@ -486,9 +457,6 @@ class ai_base
         /// minute 60 / 90 / 115 +7% / +11% / +12%, a little less by minute 30). 0 = off (hunted to the last, young ones too)
         [advanced, range(0, 10)]
         int herd_keep = 1;
-        /// A Settlement by the forest its woodcutters work when 8 or more of them cut 15+ tiles from any drop site (the walk
-        /// with each load decides the wood income: 54 tiles gave a fifth of the usual). 1 = on
-        bool wood_drop = true;
     }
 
     [advanced]
@@ -515,11 +483,6 @@ class ai_base
         /// the population cap's share kept for the army when the citizens' goal is larger (the home mines always fit)
         [advanced, range(0, 0.9), commented]
         share citizen_army_share = 0.4;
-        /// From the Copper Age the citizens wanted are at most half the population cap and at most the stone, gold and
-        /// iron mines the AI knows x the gatherers a mine takes x 1.5 (the half for food and wood): in a game of a high
-        /// population cap on a small map the rest has no work (on a 4000-population save the AI razed about twice as
-        /// many buildings with it). 1 = on
-        bool citizen_mine_cap = true;
         struct workforce_plan_fields
         {
             /// the citizens wanted at most what the economy uses (mine slots, food, the wood actually spent,
@@ -852,13 +815,6 @@ class ai_base
         /// they know, and finish their own buildings there, enemy soldiers near or not. 0 = off
         [advanced]
         bool hold_ground = true;
-        /// Farms paid first (the game's computer player off): a field not started yet - it takes its wood when its building
-        /// starts, its builder stands at it till the wood is there - gets a builder only while the wood in stock pays for
-        /// it, and a field has one builder at most; those beyond (or at a field the wood doesn't pay) are let go to other
-        /// work. 0 = off; on since 2026-11-23 by the player's call (Plains, 3 AIs, 50 min, 5 games: citizen-minutes at
-        /// unstarted fields 52.9 -> 4.3 an AI, citizens at the end 110 -> 117, wood income +9%)
-        [advanced]
-        bool farm_builders_paid = true;
         /// Building on a small land as on scarce ground (the player 2026-11-23: "on larger maps it doesnt matter, there is
         /// always more space, but on some its a genuine resource the ai shouldnt waste"): on a land of 2500 open tiles or
         /// fewer (a planet, an islet) a building goes where it closes off least - of the first spots from its centre out,
@@ -868,17 +824,6 @@ class ai_base
         /// 119; the planets' wood, not their ground, ran out first)
         [advanced]
         bool compact_build = false;
-        /// Clearing ground: buildings it no longer uses are disposable - a Settlement with nothing left to gather round it,
-        /// a production building that has trained nothing for 10 minutes while another of its kind stands, a field nobody
-        /// has farmed for 10 minutes, a granary whose fields are all unused (not its last) - and where a granary, a
-        /// research or production building or an Airport it wants has found no spot for 2 minutes, those standing on
-        /// the ground that would take it are taken down. After 10 minutes without a spot also usable ones: Houses, a
-        /// production building with another of its kind, the last of a kind gone idle, its last granary gone unused - and
-        /// for an Airport (on a small island its runway finds no ground otherwise) towers, AA guns and wall pieces too.
-        /// Never towns, fields farmed, docks, Airports or the research buildings. 0 = off; on since 2026-11-24 by the
-        /// player's call (Small Islands from World War II: an Airport stood on cleared ground in 2 of 3 clearings)
-        [advanced]
-        bool clear_ground = true;
         /// Resting soldiers on open ground (the game's computer player off): a territory's soldiers at rest stand in a patch
         /// of open ground looked for up to 40 tiles off in that territory - room for them all, else a smaller patch,
         /// closer packed - instead of at the station's point itself when nothing fits within 18 tiles (in a built-up town:
@@ -924,12 +869,6 @@ class ai_base
         /// wave stood idle after it (the game's computer player off). 0 = no limit
         [advanced, range(0, 20)]
         int push_transport_orders = 0;
-        /// Idle citizens to the trees and bushes across the water (the game's computer player off): while citizens stand
-        /// idle, a land across the water with trees in a territory its citizens may work and no drop site of its gets a
-        /// Settlement by them, and the ferry (ferry_service) takes idle citizens to the free places at the trees and
-        /// bushes of lands with a drop site of its, as to free places at the mines. 1 = on
-        [advanced]
-        bool forest_across = true;
         /// The mines' free places before more food and wood (the game's computer player off): once food and wood have the
         /// citizens they need, the rest work the free places at its gold, iron and stone mines first and only then cut
         /// wood and farm beyond the need - else what a mine resource needs beyond its places went to food and wood. With
@@ -1348,11 +1287,6 @@ class ai_base
         /// player's planes circling over their own town and the whole attack waited for them (6+ minutes at its docks on the
         /// reference save). In reach they still shoot. 1 = on, 0 = off (the original)
         bool attack_ignore_air = true;
-        /// One citizen at a time to a building: the game's repair round (every 31 s) sends a citizen to each damaged or
-        /// unfinished building nobody is working on - also while the last one it sent is still walking there, so a
-        /// foundation far away drew a citizen every 31 s (an AI lost its farmers and miners to four of them in ten
-        /// minutes). The round now skips a building a citizen is already on its way to. 1 = on
-        bool repair_one_walker = true;
         /// The repair round's citizens go only by a safe way: no order whose way passes enemy soldiers the AI sees or
         /// remembers, or known enemy towers. 0 = off (default)
         [advanced]
@@ -1377,14 +1311,6 @@ class ai_base
         int avoid_towers_weight = 2000;
         [advanced, commented]
         int attack_weak_spot_radius = 60;
-        /// Mines near a drop site: citizens mine at the free mine closest to a Town Center, Capitol or Settlement
-        /// instead of the first one the game finds (often far away). 1 = on
-        bool mine_choice = true;
-        /// A mine counts as full when the AI's citizens walking to it or waiting beside it fill its places, not only those
-        /// working there (the game counts only those): every search saw a crowded mine free and sent more - one AI had 86
-        /// citizens on one gold mine while dozens of its mines had nobody. Every 10 s the citizens beyond a mine's places go to
-        /// the nearest free mine of the kind. 0 = off
-        bool mine_crowds = true;
         struct food_plan_fields
         {
             /// before farms the worker plan counts the food of the citizens the Town Center trains (and the

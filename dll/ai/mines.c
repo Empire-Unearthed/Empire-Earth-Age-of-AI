@@ -172,7 +172,7 @@ internal void mine_drops(ee_player *pl, unsigned idx, uint32_t now) {
             }
 }
 
-// WOOD DROP ([ai_base] wood_drop, default on - the player's call, not measured): nothing in the game or the mod put a
+// WOOD DROP (no switch since 2026-11-27, it was [ai_base] wood_drop - the player's call, not measured): nothing in the game or the mod put a
 // drop site by the forest its woodcutters work. The player's game (2026-10-28, minute 700): P7's 135 woodcutters cut a
 // forest 54 tiles from its nearest drop site, 1.1 wood per worker-minute against 5-9 for the other resources. Every
 // minute, while no Settlement is going up and the AI can pay for one: the woodcutters whose tree lies 15+ tiles from a
@@ -181,7 +181,6 @@ internal void mine_drops(ee_player *pl, unsigned idx, uint32_t now) {
 // found and the Settlement not paid: its cost held back from training for 2 minutes (wood_reserve) - P7's wood was
 // spent as it came (65 in stock at minute 700). On a copy of that game P7 laid one at 701.4: the woodcutters' walk
 // 53 -> 6-9 tiles, 0.3-2 -> 4-9 wood per worker-minute.
-internal int g_wood_drop = 1;
 internal uint32_t g_wd_want[16];   // a forest waits for its Settlement: since
 internal void wood_reserve(ee_player *pl, int reserve[7]) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
@@ -191,7 +190,7 @@ internal void wood_reserve(ee_player *pl, int reserve[7]) {
 }
 internal void wood_drops(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
-    if (!g_wood_drop || (last[idx] && now >= last[idx] && now - last[idx] < 60000)) return;
+    if ((last[idx] && now >= last[idx] && now - last[idx] < 60000)) return;
     last[idx] = now ? now : 1;
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
@@ -275,6 +274,5 @@ internal void mines_log(ee_player *pl, unsigned idx, uint32_t now) {
 }
 internal void mines_install(const char *autotest_ini) {
     g_mine_fill = SETTING_BITS(g_set_ai[1].mine_fill);
-    g_wood_drop = g_set_ai[1].wood_drop;
     if (autotest_ini) g_v_mine_fill = ini_int("autotest", "v_mine_fill", -1, autotest_ini);
 }

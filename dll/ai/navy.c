@@ -63,8 +63,7 @@ internal int fleet_need(unsigned idx);     // the enemy warships it knows in its
 // missing, the room held for the fleet and the docks wanted follow it, and fleet.c trains the missing warships itself.
 internal int g_nv_target[16], g_navy_fleet_pop = 15, g_navy_share_max = 50;
 // THE SEAS (territories.c): fishing and the fleet's size by the AI's waters instead of by the map's kind
-internal int g_sea_fishing = 0, g_v_sea_fishing = -1, g_sea_fleet = 0, g_v_sea_fleet = -1;
-#define SEA_FISHING(idx) PV(idx, g_v_sea_fishing, g_sea_fishing)
+internal int g_sea_fleet = 0, g_v_sea_fleet = -1;
 #define SEA_FLEET(idx) PV(idx, g_v_sea_fleet, g_sea_fleet)
 internal int fleet_sea_need(unsigned idx);   // fleet.c: the warships the fleet's sea wants (territories.c THE SEAS)
 // the resource nodes the AI knows (navy_nodes, below)
@@ -280,8 +279,7 @@ internal void navy_detect(ee_player *pl, unsigned idx, uint32_t now) {
 //   account, limited only by the reserve.
 // Which ships the game's AI asks for is its own (stage 2 changes that). `# navy: P<n> budget` every 5 minutes.
 #define NV_ACC_CAP 600
-internal int g_navy = 1, g_navy_share = 25;
-internal int g_v_navy = -1;   // head-to-head (autotest): [autotest] v_navy for the variant_players (econ.c PV)
+internal int g_navy_share = 25;
 // how much the water matters to AI idx, 0..1: the share of its enemies across the water (navy_detect) - or, with
 // sea_fleet, the warships its waters want (territories.c THE SEAS) against a whole fleet's navy_fleet_pop of the
 // limit: no map kinds, a pond gives a little, the sea round an island all
@@ -293,7 +291,7 @@ internal float navy_strength(unsigned idx) {
     return full <= 0 || need <= 0 ? 0.0f : need >= full ? 1.0f : (float)need / (float)full;
 }
 internal float navy_share(unsigned idx) {
-    if (!PV(idx, g_v_navy, g_navy) || !g_nv_map[idx & 15].done) return 0.0f;
+    if (!g_nv_map[idx & 15].done) return 0.0f;
     float sh = (float)g_navy_share;
     int t = g_nv_target[idx & 15], miss = t - g_nv_own[idx & 15].war;
     if (t > 0 && miss > 0 && g_navy_share_max > g_navy_share && fleet_builds(idx) && !fleet_sheltering(idx)) sh += (float)(g_navy_share_max - g_navy_share) * (float)miss / (float)t;
@@ -338,9 +336,9 @@ internal int navy_pays(unsigned idx, int type) {
 // and no other island until minute 70 while the game's AI held 1.5-2 by minute 40 with 2-10 transports and 40-80
 // citizens there (# isl). With it every transport order is economy, as the fishing boats' are.
 // g_tr_econ: econ.c (the budget reads it first)
-internal int navy_economy(unsigned idx, int type, int landing_order) {
+internal int navy_economy(int type, int landing_order) {
     int k = navy_type_kind(type);
-    return (PV(idx, g_v_navy, g_navy) && (k == NV_FISH || (landing_order && k == NV_TRANSPORT))) || (g_tr_econ && k == NV_TRANSPORT);
+    return k == NV_FISH || (landing_order && k == NV_TRANSPORT) || (g_tr_econ && k == NV_TRANSPORT);
 }
 // every other order: the account is not there - and once the account pays the warship the game last asked for (within
 // 2 minutes), that ship's whole cost: the army took the iron down to the reserve + 200 again and again while the
@@ -430,7 +428,7 @@ internal void navy_nodes(ee_player *pl, unsigned idx, uint32_t now) {
         }
     }
 }
-// THE MINES ON A WATER MAP ([ai_base] navy_mines; [autotest] v_navy_mines for the variant players; docs/navy.md stage 5).
+// THE MINES ON A WATER MAP ([ai_base] navy_mines (gone 2026-11-27: always on); [autotest] v_navy_mines for the variant players; docs/navy.md stage 5).
 // From the Copper Age on the game's worker targets follow its demand, and its food demand never falls (econ.c LATE
 // WOOD): on islands the metals had 2-5 gatherers at the 12 slots of the home island's iron mines by minute 20
 // (navy_nodes: 6 a mine, 2 gold and 2 iron mines on a Small Islands home), while the navy's orders were refused for
@@ -445,7 +443,6 @@ internal void navy_nodes(ee_player *pl, unsigned idx, uint32_t now) {
 //   beyond its reserve and the mines take those sent (metal workers no more than 6 under their targets); 4 back
 //   whenever the food stock is under its reserve + 100;
 // - taken from wood first while it piles up (down to half its target, 4 at least), then food (down to 60% of it).
-internal int g_navy_mines = 1, g_v_navy_mines = -1;
 internal int workforce(ee_player *pl);   // econ.c
 internal void navy_mines(ee_player *pl, unsigned idx, ee_resource_mgr *rm, uint32_t *target, const int *stock, const int *reserve, const int *demand) {
     idx &= 15;
@@ -453,7 +450,7 @@ internal void navy_mines(ee_player *pl, unsigned idx, ee_resource_mgr *rm, uint3
     struct nv_mine *m = &g_nv_mine[idx];
     uint32_t now = game_time();
     if (now < m->t) memset(m, 0, sizeof *m);   // a new game
-    if (!PV(idx, g_v_navy_mines, g_navy_mines) || navy_share(idx) <= 0 || !c->t) { m->pull = m->given = 0; return; }
+    if (navy_share(idx) <= 0 || !c->t) { m->pull = m->given = 0; return; }
     int want[7] = { 0 }, gap[7] = { 0 }, gaps = 0, miss = fleet_builds(idx) ? g_nv_target[idx] - g_nv_own[idx].war : 0;
     if (miss > 6) miss = 6;
     int wf = workforce(pl);
@@ -954,7 +951,7 @@ internal void navy_docks(ee_player *pl, unsigned idx, uint32_t now) {
     if (g_log) fprintf(g_log, "# navy: P%u at %.1f min: docks %d of %d - one more requested\n", idx, now / 60000.0, w->docks, want);
 }
 
-// FISHING BOAT ([ai_base] fishing_boat, default 1; docs/navy.md stage 0): the game's pick 0x46D209 (thiscall on the
+// FISHING BOAT (no switch since 2026-11-27, it was [ai_base] fishing_boat; docs/navy.md stage 0): the game's pick 0x46D209 (thiscall on the
 // economy object, +0x4C = the player) goes by the epoch index alone: below 3 the Stone boat 108, below 9 the Bronze
 // boat 109, below 14 the Modern boat 211 - an epoch-11 unit (tech 11090). The Imperial boat 365 (tech 8090) and the
 // Digital boat 332 (13098) are never asked for, and from the epoch index 9 on it asks for one it can't train: no
@@ -962,11 +959,10 @@ internal void navy_docks(ee_player *pl, unsigned idx, uint32_t now) {
 // 0x48FB05 orders one when none of that type exists or is in production) get the newest fishing boat (CLS_NAVAL_CITIZEN,
 // highest tech) the player has available by its tech record's own test (landing.c ld_type_avail: an upgraded line's
 // old type is not available any more), every epoch; none available: the game's pick.
-internal int g_fish_boat = 1;
 internal int __thiscall hook_fish_type(ee_civ_mgr *o) {
     int t = civ_mgr_fish_type(o);
     ee_player *pl = o ? civ_mgr_get_player(o) : NULL;
-    if (!g_fish_boat || !pl || !((void *)player_get_tech_tree(pl)) || is_vanilla(pl)) return t;
+    if (!pl || !((void *)player_get_tech_tree(pl)) || is_vanilla(pl)) return t;
     int best = 0, bt = 0;
     for (int b = 0; b < G_TYPES_N; b++) {
         if (!is_fishing_boat(b) || !ld_type_avail(pl, b)) continue;
@@ -980,10 +976,8 @@ internal int __thiscall hook_fish_type(ee_civ_mgr *o) {
     return best ? best : t;
 }
 internal void navy_install(const char *autotest_ini) {
-    g_fish_boat = g_set_ai[1].fishing_boat;
-    int ok = g_fish_boat ? patch_fish_type(hook_fish_type, NULL) : 0;
-    if (g_log) fprintf(g_log, "# fishing: boat choice %s (hooks %d/2)\n", g_fish_boat ? "newest available" : "the game's", ok);
-    g_navy = g_set_ai[1].navy_budget;
+    int ok = patch_fish_type(hook_fish_type, NULL);
+    if (g_log) fprintf(g_log, "# fishing: the newest boat it has (hooks %d/2)\n", ok);
     g_tr_econ = g_set_ai[1].transports_economy;
     g_navy_share = setting_pct(g_set_ai[1].navy_share);
     if (g_navy_share < 0) g_navy_share = 0;
@@ -991,14 +985,9 @@ internal void navy_install(const char *autotest_ini) {
     g_navy_fleet_pop = setting_pct(g_set_ai[1].navy_fleet_pop);
     g_navy_share_max = setting_pct(g_set_ai[1].navy_share_max);
     if (g_navy_share_max > 80) g_navy_share_max = 80;
-    if (autotest_ini) g_v_navy = ini_int("autotest", "v_navy", -1, autotest_ini);
-    g_sea_fishing = g_set_ai[1].sea_fishing;
     g_sea_fleet = g_set_ai[1].sea_fleet;
-    if (autotest_ini) { g_v_sea_fishing = ini_int("autotest", "v_sea_fishing", -1, autotest_ini); g_v_sea_fleet = ini_int("autotest", "v_sea_fleet", -1, autotest_ini); }
-    g_navy_mines = g_set_ai[1].navy_mines;
-    if (autotest_ini) g_v_navy_mines = ini_int("autotest", "v_navy_mines", -1, autotest_ini);
-    if (g_log) fprintf(g_log, "# navy: account %s, share %d%% on islands (v_navy %d for the variant players)\n",
-                       g_navy ? "on" : "off", g_navy_share, g_v_navy);
+    if (autotest_ini) g_v_sea_fleet = ini_int("autotest", "v_sea_fleet", -1, autotest_ini);
+    if (g_log) fprintf(g_log, "# navy: the account's share %d%% on islands\n", g_navy_share);
     fleet_install(autotest_ini);
 }
 

@@ -1,4 +1,4 @@
-// CLEARING GROUND ([ai_base] clear_ground; the player 2026-11-24: "the ai should be able to mark buildings disposable.
+// CLEARING GROUND ([ai_base] clear_ground (gone 2026-11-27: always on); the player 2026-11-24: "the ai should be able to mark buildings disposable.
 // woodcuter settlments after the forest is gone, no longer used porduction buildings. when they ai needs space it
 // should be able to destroy them to make new space, in very extrem cases it should even be able to destroy still usable
 // buildings (it will never get an airport on small silands elsewise)").
@@ -183,7 +183,6 @@ internal int cg_fits(ee_player *pl, unsigned idx, int type, ivec2 q, int margin,
 internal void cg_clear(ee_player *pl, unsigned idx, uint32_t now) {
     struct cg_st *g = &g_cg[idx];
     struct cg_want *c = NULL;
-    if (!g_set_ai[1].clear_ground) return;
     if (!g->sum_t || now < g->sum_t || now - g->sum_t >= 300000) {   // what is disposable now, every 5 minutes (the log)
         int kinds[PR_NK] = { 0 }, count = 0, nd[4] = { 0 }, nu[4] = { 0 };   // fields, granaries, Settlements, production: disposable, all
         g->sum_t = now ? now : 1; g->ngran = 0;

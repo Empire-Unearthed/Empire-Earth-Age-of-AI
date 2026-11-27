@@ -859,7 +859,7 @@ internal void __thiscall hook_pay(ee_player *pl, void *what, int b, int c) {
 // navy.c (docs/navy.md stage 1): the navy account on water maps
 internal void navy_income(unsigned idx, int type, int amount);
 internal int navy_pays(unsigned idx, int type);
-internal int navy_economy(unsigned idx, int type, int landing_order);
+internal int navy_economy(int type, int landing_order);
 internal void navy_hold(ee_player *pl, unsigned idx, int reserve[7]);
 internal int navy_account(unsigned idx, int r);
 internal int navy_earmarked(unsigned idx);   // navy.c (stage 4): a warship spends the account through the reserve
@@ -2651,7 +2651,7 @@ __attribute__((noinline)) internal uintptr_t __thiscall hook_train_units(ee_unit
     if (pick) req[0] = pick;
     // fishing boats and the landing's transports: economy (navy.c); warships on a water map: the navy account; the Canine
     // Scout economy too (explore.c: the start's search, before the army has money)
-    int military = !is_citizen_type(req[0]) && req[0] != UT(DOMESTIC_WOLF) && !(pl && navy_economy(idx, req[0], g_landing_order));
+    int military = !is_citizen_type(req[0]) && req[0] != UT(DOMESTIC_WOLF) && !(pl && navy_economy(req[0], g_landing_order));
     int ship = military && pl && navy_pays(idx, req[0]);
     int req_unit = military && pl && requirement_unit(pl, req[0]);   // counts for the next epoch
     const struct ai_cfg *cfg = pl ? cfg_of(pl) : NULL;

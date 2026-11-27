@@ -662,7 +662,7 @@ internal int wk_ferry_pick(ee_player *pl, unsigned land, ivec2 toward, ee_unit *
     static int d[WK_CITS];
     int nc = 0, count = 0, got = 0, over[7];
     struct wk_st *w = &g_wk[player_get_index(pl) & 15];
-    for (int r = 0; r < 7; r++) over[r] = FOREST_ACROSS(player_get_index(pl) & 15) && w->want[3] > w->have[3] ? w->have[r] - w->want[r] : 0;   // WOOD ACROSS
+    for (int r = 0; r < 7; r++) over[r] = w->want[3] > w->have[3] ? w->have[r] - w->want[r] : 0;   // WOOD ACROSS
     for (ee_unit *u = player_get_units(pl); u && count < 16384 && nc < WK_CITS; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
@@ -969,7 +969,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         for (int r = 0; r < 7; r++) over[r] = w->have[r] - w->want[r];
         for (int i = 0; i < nc; i++) {
             // WOOD ACROSS: those beyond their resource's share are spare too, while it is short of wood cutters
-            int extra = FOREST_ACROSS(idx) && w->want[3] > w->have[3] && cit[i].res >= 2 && cit[i].res < 7 && cit[i].res != 3 && over[cit[i].res] > 0;
+            int extra = w->want[3] > w->have[3] && cit[i].res >= 2 && cit[i].res < 7 && cit[i].res != 3 && over[cit[i].res] > 0;
             if (cit[i].res != 0 && cit[i].res != 3 && !extra) continue;
             if (extra) over[cit[i].res]--;
             struct wk_land *l = wk_land_at(idx, area_id(unit_get_tile(cit[i].u), 2));
@@ -977,7 +977,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             l->spare++;
             if (cit[i].res == 0 || extra) l->idle++; else wood_on[l - L->l]++;   // WOOD ACROSS: the extra ones as idle (the ferry fills the trees' places from those)
         }
-        if (FOREST_ACROSS(idx) && (w->idle > 0 || w->want[3] > w->have[3])) {   // TO THE TREES ACROSS (WOOD ACROSS: short of wood cutters too)
+        if ((w->idle > 0 || w->want[3] > w->have[3])) {   // TO THE TREES ACROSS (WOOD ACROSS: short of wood cutters too)
             typeof(&g_wkt[0]) T = &g_wkt[idx];
             if (!T->t || now < T->t || now - T->t >= WK_TREE_EVERY) {
                 T->t = now ? now : 1; T->n = 0;

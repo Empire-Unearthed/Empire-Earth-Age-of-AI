@@ -123,7 +123,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now);   //
 internal void build_new_game(void);
 internal void research_tick(ee_player *pl, uint32_t now);   // research.c: research by rank
 internal void research_new_game(void);
-internal void research_install(const char *autotest_ini);   // research.c: unit_improvements
+internal void research_install(void);   // research.c: the unit improvements
 internal void stations_tick(ee_player *pl, uint32_t now);   // stations.c: the force by territory
 internal void stations_new_game(void);
 internal void news_tick(ee_player *pl, unsigned idx, uint32_t now);   // ai/news.c: what the force and the territories give its lines
@@ -893,8 +893,8 @@ internal void install(HMODULE self) {
     cover_install(g_autotest ? g_ini : NULL);
     stage_install(g_autotest ? g_ini : NULL);
     armies_install(g_autotest ? g_ini : NULL);
-    garrison_install(g_autotest ? g_ini : NULL);
-    research_install(g_autotest ? g_ini : NULL);
+    garrison_install();
+    research_install();
     takeover_install();
     territories_install(g_autotest ? g_ini : NULL);
     watch_install(g_autotest ? g_ini : NULL);

@@ -57,14 +57,13 @@ internal int drop_dist(const struct drop *d, int nd, ivec2 p, int food) {   // w
     return best;
 }
 
-// MINE CHOICE (ageofai.ini [ai_base] mine_choice, default on): the original mine search takes the first acceptable mine in
+// MINE CHOICE (no switch since 2026-11-27; it was [ai_base] mine_choice): the original mine search takes the first acceptable mine in
 // reverse zone order - with mines next to its town centers free, P2 sent 20 citizens to iron 35 tiles from any drop
 // site (3-5 iron per worker-minute against 10-12 for wood next door). Mines are practically endless (300000), so the
 // walk decides the income: take the free mine nearest to one of the AI's drop sites (Town Center, Capitol,
 // Settlement) instead, with the original's checks (active zone, explored, gatherer cap, no enemy near, the unit's
 // continent) and no known enemy on the straight way from that drop site. Nothing found -> the original search.
-internal int g_mine_choice = 1;
-// MINE CROWDS ([ai_base] mine_crowds, default on; the player 2026-10-27 on the save "standing army": very many
+// MINE CROWDS (no switch since 2026-11-27, it was [ai_base] mine_crowds; the player 2026-10-27 on the save "standing army": very many
 // villagers overassigned to mines): the game counts a mine's gatherers (0x52E772, from the unit's +0x1F8 the site it
 // works, set when it starts) only while they work - at most the cap (6); the citizens walking there or waiting beside
 // it for a place are not counted, so every search (the game's and select_mine_near_drop) saw the mine free and sent
@@ -72,7 +71,6 @@ internal int g_mine_choice = 1;
 // nobody. Here a mine counts as full when its gatherer count or the AI's own citizens aiming at it (their gather goal's
 // site, counted every 2 s, a pick added at once) reach the cap, and every 10 s the citizens beyond the cap at a mine
 // (the farthest from it first, 20 at most) go to the nearest free mine of the same kind.
-internal int g_mine_crowds = 1;
 internal struct aim_st { uint32_t t; int n; ee_unit *s[512]; uint16_t c[512]; } g_aim[16];
 internal void aim_count(ee_player *pl, unsigned pi) {
     struct aim_st *a = &g_aim[pi & 15];
@@ -202,7 +200,7 @@ internal ee_unit *select_mine_near_drop(ee_resource_mgr *rm, int type, ee_unit *
     if (!pl || !bm) return NULL;
     unsigned pi = (unsigned)player_get_index(pl) & 15;
     drops_cached(pl);
-    if (g_mine_crowds) aim_count(pl, pi);
+    aim_count(pl, pi);
     const struct drop *d = g_drops[pi].d;
     unsigned cap = table_value(0x16);
     short ref_region = unit ? (short)map_area(unit_get_tile(unit), 2) : 0;
@@ -224,7 +222,7 @@ internal ee_unit *select_mine_near_drop(ee_resource_mgr *rm, int type, ee_unit *
         if (is_local < best_local || (is_local == best_local && dd >= best_d)) continue;   // its own town's first
         if (!explored_by(s, pl)) continue;
         if (site_gatherers(s) >= cap) continue;
-        if (g_mine_crowds && aim_of(pi, s) >= cap) continue;   // the citizens on their way or waiting there count
+        if (aim_of(pi, s) >= cap) continue;   // the citizens on their way or waiting there count
         if (unit && (short)map_area(pos, 2) != ref_region) continue;
         if (not_region >= 0 && (short)map_area(pos, 2) == not_region) continue;
         if (build_mgr_enemy_near(bm, pos.x, pos.y)) continue;
@@ -233,7 +231,7 @@ internal ee_unit *select_mine_near_drop(ee_resource_mgr *rm, int type, ee_unit *
         best_d = dd;
         best_local = is_local;
     }
-    if (best && g_mine_crowds) aim_add(pi, best);
+    if (best) aim_add(pi, best);
     if (g_set.order_log && g_log && best) {   // tests: each pick - from where, local or not, how far
         ivec2 bp = unit_get_tile(best);
         log_locked("# mine pick: P%u res %d %s %d,%d -> %d,%d%s, caller %06x\n", pi, type, unit ? "citizen at" : "no citizen,", at.x, at.y,
@@ -259,7 +257,6 @@ internal void mine_crowds(ee_resource_mgr *rm) {
             if (g_aim[pi].c[k] > cap) { over += (int)(g_aim[pi].c[k] - cap); sites++; if ((int)g_aim[pi].c[k] > most) most = g_aim[pi].c[k]; }
         fprintf(g_log, "# mine crowds: P%u at %.1f min: %d citizens beyond the cap at %d mines (at most %d at one)\n", pi, now / 60000.0, over, sites, most);
     }
-    if (!g_mine_crowds || !g_mine_choice) return;
     if (last[pi] && now >= last[pi] && now - last[pi] < 10000) return;
     last[pi] = now ? now : 1;
     g_aim[pi].t = 0;
@@ -326,13 +323,13 @@ internal ee_unit *__thiscall hook_find_mine(ee_resource_mgr *rm, int type, ee_un
     if ((short)map_area(unit_get_tile(r), 2) != home) { n[2]++; return r; }
     n[1]++;
     if (!g_overseas_mines || is_vanilla(pl) || build_is("aoc")) return r;   // AoC: its own fix (it ships only who can't walk there)
-    r = g_mine_choice && type >= 4 && type < 7 ? select_mine_near_drop(rm, type, NULL, home) : NULL;
+    r = type >= 4 && type < 7 ? select_mine_near_drop(rm, type, NULL, home) : NULL;
     if (r) n[3]++;
     return r;
 }
 internal void *find_mine_pick(ee_resource_mgr *rm, int type, ee_unit *unit, uintptr_t rev) {
     if (is_vanilla(resource_mgr_player(rm))) return resource_mgr_find_mine(rm, (uintptr_t)type, unit, rev);   // the game's search
-    ee_unit *r = g_mine_choice && type >= 4 && type < 7 ? select_mine_near_drop(rm, type, unit, -1) : NULL;
+    ee_unit *r = type >= 4 && type < 7 ? select_mine_near_drop(rm, type, unit, -1) : NULL;
     if (r) return r;
     r = refuse_danger(rm, resource_mgr_find_mine(rm, (uintptr_t)type, unit, rev), type == 2, type);
     if (r && unit && type >= 4 && type < 7 && (g_local_mines || town_on((unsigned)player_get_index(resource_mgr_player(rm))))) {   // local_mines: the game's pick another town's - refused
@@ -343,7 +340,7 @@ internal void *find_mine_pick(ee_resource_mgr *rm, int type, ee_unit *unit, uint
         if (drop_nearest(pi, unit_get_tile(r), 0, &k) == 0x7FFFFFFF ||
             ivec2_dist2(g_drops[pi].d[k].p, unit_get_tile(unit)) > LOCAL_MINE_FAR * LOCAL_MINE_FAR) return NULL;
     }
-    if (r && g_mine_crowds && type >= 4 && type < 7) {   // the game's search knows only the working gatherers: a full mine refused
+    if (r && type >= 4 && type < 7) {   // the game's search knows only the working gatherers: a full mine refused
         ee_player *pl = resource_mgr_player(rm);
         unsigned pi = (unsigned)player_get_index(pl) & 15;
         aim_count(pl, pi);
@@ -527,7 +524,7 @@ internal void town_idle(ee_resource_mgr *rm) {
 internal int town_needing(ee_player *pl, unsigned pi) {
     unsigned cap = table_value(0x16);
     int free_at[64] = { 0 };
-    if (g_mine_crowds) aim_count(pl, pi);
+    aim_count(pl, pi);
     ee_zone **zb = player_get_zones_begin(pl); ee_zone **ze = player_get_zones_end(pl);
     for (int z = 0; zb && zb + z < ze; z++) {
         ee_zone *zone = zb[z];
@@ -537,7 +534,7 @@ internal int town_needing(ee_player *pl, unsigned pi) {
             if (!s || unit_get_amount(s) <= 0 || !explored_by(s, pl)) continue;
             int k = -1;
             if (drop_nearest(pi, unit_get_tile(s), 0, &k) > TOWN_MINE_TILES * TOWN_MINE_TILES || k < 0 || k >= 64) continue;
-            unsigned n = site_gatherers(s), a = g_mine_crowds ? aim_of(pi, s) : 0;
+            unsigned n = site_gatherers(s), a = aim_of(pi, s);
             if (a > n) n = a;
             if (n < cap) free_at[k] += (int)(cap - n);
         }
@@ -584,8 +581,6 @@ internal void __thiscall hook_train_citizen_at(ee_unit *tc, int tech, char now) 
 
 internal void sites_install(void) {
     g_site_max_dist = g_set_ai[1].site_max_distance;
-    g_mine_choice = g_set_ai[1].mine_choice;
-    g_mine_crowds = g_set_ai[1].mine_crowds;
     g_local_mines = g_set_ai[1].local_mines;
     g_town_work = g_set_ai[1].town_work;
     if (g_autotest) g_v_town_work = ini_int("autotest", "v_town_work", -1, g_ini);
@@ -595,7 +590,7 @@ internal void sites_install(void) {
     ok += patch_find_mine(hook_find_mine, &total) + patch_find_food(hook_find_food, &total) + patch_find_wood(hook_find_wood, &total) +
           patch_farms(hook_farms, hook_unbuilt_farms, &total) + patch_hunt(hook_hunt, &total);
     if (g_town_work || g_v_town_work > 0) { ok += patch_gather(hook_town_gather, &total) + patch_train_citizen_at(hook_train_citizen_at, &total); g_town_hooked = 1; }
-    if (g_log) fprintf(g_log, "# site hooks: %d/%d, max distance %d; mine_choice=%d, overseas_mines=%d\n", ok, total, g_site_max_dist, g_mine_choice, g_overseas_mines);
+    if (g_log) fprintf(g_log, "# site hooks: %d/%d, max distance %d; overseas_mines=%d\n", ok, total, g_site_max_dist, g_overseas_mines);
 }
 
 // a new game (the game start hook)

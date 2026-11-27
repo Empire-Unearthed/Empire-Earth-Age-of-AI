@@ -477,7 +477,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     b->open = no; b->lost_ground = lost_ground;
     g_bd_gr[idx].n = ngran; memcpy(g_bd_gr[idx].g, gran, (size_t)ngran * sizeof gran[0]);   // SCARCE GROUND: the places round them
     int sends = 0, pile = no - open_fields;   // the unfinished that are no fields (a row of new fields is no pile)
-    // FARMS PAID FIRST ([ai_base] farm_builders_paid; the player 2026-11-23: "lots of p3 citezens where bogged down trying
+    // FARMS PAID FIRST ([ai_base] farm_builders_paid (gone 2026-11-27: always on); the player 2026-11-23: "lots of p3 citezens where bogged down trying
     // to build up a farm witout having the wood. the ai should only send citecens to build a farm once it has the needed
     // wood, and not more than 1 per farm lot"). A field takes its wood when its building starts - laid it has 1 hit
     // point, and its builder stands at it until the wood is there. A granary's 8 came as foundations at once, each got a
@@ -489,8 +489,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     // land movement, defence.c NO CHASE), one not started whose wood is not there is let go too, and HOLDING THE
     // GROUND sends nobody to a field.
     int fwood = player_get_stock(pl, 3);
-    int farm_paid = g_set_ai[1].farm_builders_paid;
-    for (int pass = 0; farm_paid && pass < 2; pass++)   // the started first (their wood is paid), then those not started, in order
+    for (int pass = 0; pass < 2; pass++)   // the started first (their wood is paid), then those not started, in order
         for (int i = 0; i < no; i++) {
             int ft = unit_type_get_id(unit_get_type_data(openb[i])), fcost = unit_cost(pl, ft, 3);   // its own: a Robotic Farm's is another's
             if (!is_field_type(ft) || (unit_get_hp(openb[i]) > 1) != !pass) continue;
@@ -520,7 +519,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         int ot = unit_type_get_id(unit_get_type_data(openb[i])), field = is_field_type(ot), fcost = field ? unit_cost(pl, ot, 3) : 0;
         has = has >= (field ? 1 : pile >= 2 * BD_PILE ? 3 : pile >= BD_PILE ? 2 : 1);
         if (has || raiders_known(pl, p, 8) || tv_unsafe(idx, p.x, p.y) || wk_danger(idx, p)) continue;   // remembered raiders too: the site may lie in the fog
-        int unpaid = farm_paid && field && unit_get_hp(openb[i]) <= 1;   // FARMS PAID FIRST
+        int unpaid = field && unit_get_hp(openb[i]) <= 1;   // FARMS PAID FIRST
         if (unpaid && fcost > 0 && fwood < fcost) { b->farm_wait++; continue; }
         unsigned land = area_id(p, 2);
         int idle_one = 0, wkind = 0, bk = bd_who(idx, freec, nf, idlec, nidle, p, land, &idle_one);   // WHO BUILDS: the least missed
@@ -613,7 +612,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 for (int i = 0; i < no; i++) {
                     ivec2 p = unit_get_tile(openb[i]);
                     int d = ivec2_dist2(p, m);
-                    if (farm_paid && is_field_type(unit_type_get_id(unit_get_type_data(openb[i])))) continue;   // FARMS PAID FIRST: no field
+                    if (is_field_type(unit_type_get_id(unit_get_type_data(openb[i])))) continue;   // FARMS PAID FIRST: no field
                     if (d < bd && area_id(p, 2) == land && !wk_danger(idx, p)) { bd = d; job = openb[i]; }
                 }
             }
@@ -869,12 +868,12 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 else b->no_spot++;
             }
         }
-        // TO THE TREES ACROSS ([ai_base] forest_across; work.c): while BD_FOREST_IDLE or more of its citizens stand idle,
+        // TO THE TREES ACROSS ([ai_base] forest_across (gone 2026-11-27: always on); work.c): while BD_FOREST_IDLE or more of its citizens stand idle,
         // the trees on a land with no drop site of its and no foundation of its waiting for builders - in a territory its
         // citizens may work, the cheapest first, then the nearest to the base, out of danger - get a Settlement 2 to 10
         // tiles off, one every BD_FOREST_EVERY; ACROSS THE WATER below lays it with nobody there, the ferry brings the
         // builders and then the wood cutters
-        if (!type && !placed && !open_settle && !wait[1] && FOREST_ACROSS(idx) && EXPAND_ACROSS(idx) && (g_wk[idx].idle >= BD_FOREST_IDLE || g_wk[idx].want[3] - g_wk[idx].have[3] >= BD_FOREST_IDLE) &&   // work.c WOOD ACROSS: short of wood cutters as many
+        if (!type && !placed && !open_settle && !wait[1] && EXPAND_ACROSS(idx) && (g_wk[idx].idle >= BD_FOREST_IDLE || g_wk[idx].want[3] - g_wk[idx].have[3] >= BD_FOREST_IDLE) &&   // work.c WOOD ACROSS: short of wood cutters as many
             (!b->forest_t || now < b->forest_t || now - b->forest_t >= BD_FOREST_EVERY) &&
             ut_has(UT(B_SETTLEMENT)) && can_build(pl, UT(B_SETTLEMENT)) && bd_pays(pl, UT(B_SETTLEMENT), com)) {
             b->forest_t = now ? now : 1;
@@ -909,7 +908,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         // of its - BD_FISH_NEAR tiles at most, no dock of its within BD_FISH_R of it - gets a dock on the shore beside it,
         // on that drop site's land; BD_FISH_DOCKS docks at most, one every BD_FISH_EVERY. Laid as a harbour's dock is
         // (fleet.c hb_lay: the game's placement says it laid a dock it didn't); fleet.c boats_tick trains the boats there
-        if (!type && !placed && g_wk[idx].food_short > 0 && SEA_FISHING(idx) && ndock < BD_FISH_DOCKS && nds &&
+        if (!type && !placed && g_wk[idx].food_short > 0 && ndock < BD_FISH_DOCKS && nds &&
             (!b->fdock_t || now < b->fdock_t || now - b->fdock_t >= BD_FISH_EVERY) &&
             ut_has(UT(B_DOCK)) && can_build(pl, UT(B_DOCK))) {
             int fbest = BD_FISH_NEAR * BD_FISH_NEAR + 1;

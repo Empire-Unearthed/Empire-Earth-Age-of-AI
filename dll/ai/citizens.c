@@ -167,7 +167,7 @@ internal float g_cit_army = 0.40f;   // [ai_base] citizen_army_share
 #define CIT_PLAN(idx) PV(idx, g_v_cit_plan, g_cit_plan)
 internal int expand_cit_need(ee_player *pl, unsigned idx);   // expand.c: the citizens an outpost still needs (EXTRA)
 internal int wf_cap_wanted(unsigned idx, int n);         // below: workforce_plan CAP
-// MINE CAP ([ai_base] citizen_mine_cap; [autotest] v_citizen_mine_cap; the player 2026-11-04 on his 4000-population
+// MINE CAP ([ai_base] citizen_mine_cap (gone 2026-11-27: always on); [autotest] v_citizen_mine_cap; the player 2026-11-04 on his 4000-population
 // game "choke wolf" on a small map: "the 2000 citizens (~50%) just have no useful work here ... 50% as a max pop limit,
 // with the other limiter being all stone, gold, iron mines * 6 * 1.5 (for wood and food)"). There P3 had 643 citizens
 // of the 1984 the game wanted (45% of its cap of 4410): 441 idle and 284 on 126000 wood at 153 min, food at 22-55
@@ -182,11 +182,9 @@ internal int wf_cap_wanted(unsigned idx, int n);         // below: workforce_pla
 // mines: 324 against the game's 1172) soldiers -16.0 (se 22.5), razed -3.7 (12.8), kills +3.9 (36.7), losses +5.0
 // (18.4); at the default 300 a player (half the cap the limit) workers +11.2 (13.3), razed +8.4 (10.3), kills +26.5
 // (28.4), losses +17.0 (15.0) - noise both. On: the player's rule, and his kind of game gains.
-internal int g_cz_mine_cap = 1, g_v_cz_mine_cap = -1;
-#define CZ_MINE_CAP(idx) PV(idx, g_v_cz_mine_cap, g_cz_mine_cap)
 internal struct { uint32_t t; int mines, cap, logged; } g_czm[16];
 internal int cz_mine_cap(ee_player *pl, unsigned idx, int n) {
-    if (!CZ_MINE_CAP(idx) || current_epoch(pl) < FARM_EPOCH) return n;
+    if (current_epoch(pl) < FARM_EPOCH) return n;
     uint32_t now = game_time();
     if (!g_czm[idx].t || now < g_czm[idx].t || now - g_czm[idx].t >= 30000) {
         g_czm[idx].t = now ? now : 1;
@@ -530,8 +528,6 @@ internal void cz_install(const char *autotest_ini) {
     g_cit_train_ms = g_set.citizen_train_ms;
     if (g_cit_train_ms < 5000) g_cit_train_ms = 5000;
     if (autotest_ini) g_v_cit_plan = ini_int("autotest", "v_citizen_plan", -1, autotest_ini);
-    g_cz_mine_cap = g_set_ai[1].citizen_mine_cap;
-    if (autotest_ini) g_v_cz_mine_cap = ini_int("autotest", "v_citizen_mine_cap", -1, autotest_ini);
     g_wf_plan = SETTING_BITS(g_set_ai[1].workforce_plan);
     g_wf_army_cap = g_set_ai[1].workforce_army_cap;
     if (autotest_ini) g_v_wf_plan = ini_int("autotest", "v_workforce_plan", -1, autotest_ini);

@@ -1855,15 +1855,12 @@ internal void boats_tick(ee_player *pl, uint32_t now) {
     g_fb[idx].t = now ? now : 1;
     // THE SEAS (sea_fishing): not the game's water map flag - a finished dock of its on a sea with fish it has seen in
     // its waters, the one with the most; the boat is trained there (fl_sea_docks)
-    int by_sea = SEA_FISHING(idx), sea_food = 0, nseas = 0;
+    int sea_food = 0, nseas = 0;
     unsigned area = 0, seas[8], sea = 0;
-    if (by_sea) {
-        fl_sea_docks(um, 0, NULL, seas, &nseas);
-        for (int k = 0; k < nseas; k++) { int fd = tv_sea_fish(idx, seas[k]); if (fd > sea_food) { sea_food = fd; sea = seas[k]; } }
-        if (sea_food <= 0) { g_fb[idx].no_fish++; return; }
-        fl_sea_docks(um, sea, &area, NULL, NULL);
-    }
-    if (!by_sea && !player_get_boats_for_food(pl)) return;
+    fl_sea_docks(um, 0, NULL, seas, &nseas);
+    for (int k = 0; k < nseas; k++) { int fd = tv_sea_fish(idx, seas[k]); if (fd > sea_food) { sea_food = fd; sea = seas[k]; } }
+    if (sea_food <= 0) { g_fb[idx].no_fish++; return; }
+    fl_sea_docks(um, sea, &area, NULL, NULL);
     if (off ? g_fbw[idx].idle > 0 || g_fbw[idx].room <= 0 || player_stock_at(pl)[2] >= FB_FOOD_BANK   // off: every boat at a fish, room on a safe one, the food not piled up (no target is set then)
             : (int)resource_mgr_get_target(rm, 2) <= rm_count(rm, 2)) return;
     int type = hook_fish_type(cm);
@@ -1879,7 +1876,6 @@ internal void boats_tick(ee_player *pl, uint32_t now) {
     void **qb = resource_mgr_get_fish_begin(rm), **qe = resource_mgr_get_fish_end(rm);
     for (void **h = qb; qb && h < qe && h - qb < 4096 && !fish; h++) fish = *h && unit_get_amount(*h) > 0;
     if (off) fish = g_fbw[idx].room > 0;
-    if (!fish && !by_sea) { g_fb[idx].no_fish++; return; }
     if (g_fl[idx].pull_t && now >= g_fl[idx].pull_t && now - g_fl[idx].pull_t < FB_DANGER) { g_fb[idx].danger++; return; }
     int req[4] = { type, 1, 0, (int)area };
     unsigned got = 0;

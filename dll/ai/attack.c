@@ -1356,13 +1356,13 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
 // army (P3: 17 in 15 minutes, sent back by citizens_safety only once it was on its way). Its order (EEUGBuildRepair,
 // 0x60BAD0) is refused at the handing-over (0x5F05BD at 0x46DA88) while enemy soldiers stand within 8 tiles (or their range + 3) of the
 // building (as citizens_safety): the goal deleted (its vf0, which lets go of the building), the citizen keeps its work.
-// ONE AT A TIME ([ai_base] repair_one_walker): the round picks buildings with no builder at work (+0x274) - one still
+// ONE AT A TIME ([ai_base] repair_one_walker (gone 2026-11-27: always on)): the round picks buildings with no builder at work (+0x274) - one still
 // walking there doesn't count, so a foundation 150+ tiles away got another citizen every 31 s until one arrived. In
 // the player's game 2026-11-05 four of a town's (towns.c) foundations far out, their builders killed on the way, drew
 // P2's farmers and miners: builders 64 -> 166 in four minutes, 218 citizens -> 57. Refused when another of its
 // citizens already holds a build goal on the building. SAFE WAY (repair_safe_way): refused when enemy soldiers it
 // knows stand on the straight way or known enemy towers cover it (path_raided, route_covered).
-internal int g_repair_one = 1, g_repair_way = 0;
+internal int g_repair_way = 0;
 internal int repair_walker(ee_player *pl, ee_unit *b, ee_unit *self) {   // one of its units on its way to build b
     int n = 0;
     for (ee_unit *w = player_get_units(pl); w && n < 100000; w = unit_get_next(w), n++) {
@@ -1380,7 +1380,7 @@ internal void __thiscall hook_repair_goal(ee_unit *u, ee_goal *goal, int8_t appe
     if (pl && b && !is_vanilla(pl)) {
         ivec2 bt = unit_get_tile(b);
         if (g_avoid_citizens && raiders_known(pl, bt, 8) && !build_held(pl, bt)) { g_repair_refused[pi]++; refuse = 1; }
-        else if (g_repair_one && repair_walker(pl, b, u)) { g_repair_walking[pi]++; refuse = 1; }
+        else if (repair_walker(pl, b, u)) { g_repair_walking[pi]++; refuse = 1; }
         else if (g_repair_way && (path_raided(pl, unit_get_x(u), unit_get_y(u), bt.x, bt.y) ||
                                   route_covered(pl, unit_get_x(u), unit_get_y(u), bt.x, bt.y))) { g_repair_unsafe[pi]++; refuse = 1; }
     }
@@ -2130,7 +2130,6 @@ internal void attack_install(void) {
     g_hurt_short = g_set_ai[1].hurt_seen_short;
     g_behind_walls = g_set_ai[1].behind_walls;
     g_ship_exact = g_set_ai[1].ship_reach_exact;
-    g_repair_one = g_set_ai[1].repair_one_walker;
     g_repair_way = g_set_ai[1].repair_safe_way;
     g_danger_routes = g_set_ai[1].danger_routes;
     g_avoid_lost = g_set_ai[1].avoid_lost_fights;
