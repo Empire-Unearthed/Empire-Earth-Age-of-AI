@@ -130,7 +130,7 @@ internal void ud_gate(ee_model *m, float open) {
 #define UB_FIRST 8192
 #define UB_MAX (1u << 21)
 typedef struct { ee_model *m; uint32_t f; float t[12]; float *v; int decal; LONG gen; uint32_t nv; } ub_entry;   // v NULL: drawn as it is; gen: a wall's cuts' count; nv: v's vertices
-internal struct { ub_entry *e; uint32_t cap; int n; void *map; LONG made, full, stale, starts, remade, rebent; LONG gc_gen, gc_seen[GC_ACROSS * GC_ACROSS]; } g_ub;
+internal struct { ub_entry *e; uint32_t cap; int n; void *map; LONG made, full, stale, starts, maps, remade, rebent; LONG gc_gen, gc_seen[GC_ACROSS * GC_ACROSS]; } g_ub;
 internal void mo_forget(void);   // render_morph.c
 internal void ub_clear(void *map) {
     for (uint32_t i = 0; i < g_ub.cap; i++) free(g_ub.e[i].v);
@@ -143,8 +143,13 @@ internal void ub_clear(void *map) {
 }
 internal void mo_stale(const float *src, uint32_t n);   // render_morph.c
 // where the ground changed since the last look (ground_change.c): the copies of the objects standing there bent again, in
-// place (the kept parts point at them), and the animation pool's copies of them put in again
+// place (the kept parts point at them), and the animation pool's copies of them put in again. First the table emptied
+// for another map: the draw asks here before any lookup (ud_draw_whole), and a new map's first frame walked the copies
+// of the old one's models
 internal void ub_ground(void) {
+    void *map = game_map();
+    if (map != g_ub.map || g_ub.starts != g_game_starts || g_ub.maps != g_render_maps)
+        ub_clear(map), g_ub.starts = g_game_starts, g_ub.maps = g_render_maps;
     LONG gen = g_gc_gen;
     if (gen == g_ub.gc_gen) return;
     g_ub.gc_gen = gen;
@@ -192,8 +197,6 @@ internal int ub_room(void) {
 }
 // an object's bent frame f under the root's transformation t (its 3 x 4): kept, made now if new; NULL when the table is full
 internal const ub_entry *ub_get(ee_model *m, uint32_t f, const float *t) {
-    void *map = game_map();
-    if (map != g_ub.map || g_ub.starts != g_game_starts) ub_clear(map), g_ub.starts = g_game_starts;
     ub_ground();
     if (!g_ub.e && !ub_room()) { InterlockedIncrement(&g_ub.full); return NULL; }
     uint32_t h = ub_hash(m, f, t) & (g_ub.cap - 1);
@@ -399,6 +402,7 @@ internal struct {
     uint32_t n, nparts, last;   // last: the tree drawn last (its number + 1)
     void *map;
     int starts;
+    LONG maps;   // g_render_maps then (render_ground.c render_new_map)
     int pass, seen, bad;        // the tree being taken (g_kt_cap): its pass, the second pass's parts so far, why it can't be kept
     LONG drawn, walked, made, starts_over, guessed, reason[KT_REASONS];
     LONG rec_drawn, rec_made, rec_not;   // the records'
@@ -481,11 +485,11 @@ internal kt_tree *kt_find(ee_dmg_model *g, ee_model *m, int anim, uint32_t frame
         }
         if (!g_kt.hash) return NULL;
     }
-    if (map != g_kt.map || g_kt.starts != g_game_starts || g_kt.n >= g_kt.room || g_kt.nparts > g_kt.parts_room - KT_PARTS) {
-        if (map == g_kt.map && g_kt.starts == g_game_starts) InterlockedIncrement(&g_kt.starts_over);
+    if (map != g_kt.map || g_kt.starts != g_game_starts || g_kt.maps != g_render_maps || g_kt.n >= g_kt.room || g_kt.nparts > g_kt.parts_room - KT_PARTS) {
+        if (map == g_kt.map && g_kt.starts == g_game_starts && g_kt.maps == g_render_maps) InterlockedIncrement(&g_kt.starts_over);
         memset(g_kt.hash, 0, g_kt.slots * sizeof *g_kt.hash);
         g_kt.n = g_kt.nparts = g_kt.last = 0;
-        g_kt.map = map; g_kt.starts = g_game_starts;
+        g_kt.map = map; g_kt.starts = g_game_starts; g_kt.maps = g_render_maps;
     }
     kt_tree *k = NULL;
     if (g_kt.last && g_kt.t[g_kt.last - 1].follow) {

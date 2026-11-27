@@ -125,7 +125,7 @@ internal struct {
     const float *(__thiscall *normal)(const void *mesh, unsigned long x, unsigned long y);
     rg_set_fn set;
     rg_registered_fn reg;
-    rg_valid_fn tile;
+    rg_valid_fn tile, point;
     rg_edge_fn left, right, top, bottom;
     rg_texture_fn tex;
     rg_coord_fn uv;
@@ -159,6 +159,7 @@ internal int rg_api(void) {
     ok = ok && RG_GET(z, "?GetZ@GETerrainMesh@@QBEMKK@Z") && RG_GET(colour, "?GetVertexColor@GETerrainMesh@@QBEABVGEColor@@KK@Z")
         && RG_GET(normal, "?GetVertexNormal@GETerrainMesh@@QBEPAVGEVector@@KK@Z") && RG_GET(set, "?GetTextureSetID@GETerrainMesh@@QBEKKK@Z")
         && RG_GET(reg, "?GetRegisteredTextureSet@GETerrainMesh@@QBEPAVGETextureSet@@K@Z") && RG_GET(tile, "?GetIsValidTile@GETerrainMesh@@QBE_NKK@Z")
+        && RG_GET(point, "?GetIsValidPoint@GETerrainMesh@@QBE_NKK@Z")
         && RG_GET(left, "?GetIsLeftEdgeTile@GETerrainMesh@@QBE_NJJ@Z") && RG_GET(right, "?GetIsRightEdgeTile@GETerrainMesh@@QBE_NJJ@Z")
         && RG_GET(top, "?GetIsTopEdgeTile@GETerrainMesh@@QBE_NJJ@Z") && RG_GET(bottom, "?GetIsBottomEdgeTile@GETerrainMesh@@QBE_NJJ@Z")
         && RG_GET(tex, "?GetTexture@GETextureSet@@QAEPAVGETexture@@KK@Z") && RG_GET(uv, "?GetTextureCoordinate@GETextureSet@@QAEXKKAAVGETextureCoordinate@@@Z")
@@ -233,8 +234,12 @@ internal void __thiscall rg_hook_shores(void *mesh, unsigned long x, unsigned lo
 // a new map is set up (each map's mesh gets its colour table once: terrain_palette.c's hook). What the renderer keeps of a
 // map goes by the map's address, and that doesn't tell: the editor's Create Map frees its map and news one of the same size,
 // mostly the same block, and the ground went on binding the textures of the map gone (the player, 2026-11-10: "game died in
-// editor as i clicked on generate new map"). The next real frame makes all of it anew.
+// editor as i clicked on generate new map"). The next real frame makes all of it anew. g_render_maps counts them for the
+// units' kept copies and records (render_units.c), which went by the map's address and the game's starts alone: after the
+// editor's Create Map they bent the copies of the models freed with the old map (2026-11-27, ub_ground read 0)
+internal volatile LONG g_render_maps;
 internal void render_new_map(void) {
+    InterlockedIncrement(&g_render_maps);
     g_rg_new_map = 1;
     g_sh.hmap = NULL;
 }
@@ -725,6 +730,10 @@ internal void rg_chunk_build(int cx, int cy, rg_tri *tris) {
             int x0 = cx * RG_CHUNK, y0 = cy * RG_CHUNK, x1 = x0 + RG_CHUNK < g_rg.size ? x0 + RG_CHUNK : g_rg.size, y1 = y0 + RG_CHUNK < g_rg.size ? y0 + RG_CHUNK : g_rg.size;
             for (int y = y0; y <= y1; y++)
                 for (int x = x0; x <= x1; x++) {
+                    // only the points the mesh holds: its rows begin and end where the map's tiles do, GetVertexColor
+                    // doesn't check - a point before a row's first read the memory before its array (the player,
+                    // 2026-11-27: the editor's new 440-tile map, engine+6478). One outside the map is no tile's corner.
+                    if (!g_rg.point(g_rg.mesh, (unsigned long)x, (unsigned long)y)) { cc[(y - y0) * (RG_CHUNK + 1) + (x - x0)] = 0; continue; }
                     const float *col = g_rg.colour(g_rg.mesh, (unsigned long)x, (unsigned long)y);
                     cc[(y - y0) * (RG_CHUNK + 1) + (x - x0)] = rg_bytes(col, rw_water_slot(g_rg.mesh, col) ? 255 : 0);
                 }
