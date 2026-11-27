@@ -179,6 +179,7 @@ internal const char k_rd3_shader[] =
     "Texture2DArray<float> ght : register(t13);\n"   // the ground's textures' heights, a slice each material (render_ground.c rgb_height)
     "Texture2D<uint4> gtq : register(t18); Buffer<float> gmn : register(t19); SamplerState ghw : register(s3);\n"   // a tile's corners' materials, a material's share a tile (render_ground.c rg_quad); repeating
     "Texture2DArray<float2> gnm : register(t20);\n"   // the relief: the ground's textures' slopes, a slice each material (render_ground.c rgb_slopes)
+    "Texture2D gcc : register(t21);\n"   // the map's points' colours, alpha 1 the water's by depth (render_ground.c THE CORNERS' COLOURS; with gtq)
     "Texture2D gom : register(t15);\n"   // the overlay's picture of the ground (premultiplied; render_ground.c, gov: its tiles' origin, its share a tile)
     "Texture2D wnx : register(t14);\n"   // the water's: its animation's next frame, blended in by gbl.y (render_ground.c rg_water_blend)
     "cbuffer e : register(b2) { float4 edp; };\n"   // which part of a texture this draw is (render_frame.c rf_edges); y: by the material's alpha too (render_oit.c)
@@ -378,7 +379,18 @@ internal const char k_rd3_shader[] =
     // 2026-11-27: "that can be disabled aslong as pixel tint is enabled since it was meant to preserve the height color
     // blending")
     " float gk = gnd.x == 1 && gbl.x > 0 ? (grl.z > 0 ? 1 : saturate((i.gw.z + 0.005) * 200)) : 0;"
-    " if (gk > 0 && i.gt.a > 0.001) c.rgb = d.rgb = lerp(d.rgb, i.gt.rgb / i.gt.a * i.gl, gk);"
+    // ... weighed as the borders weigh the textures (bilinear: below), from the map's points' colours: the vertices'
+    // colours went by the tile's two triangles, split along the diagonal that runs down the screen - along it a corner's
+    // colour reached further than its texture, across it the colour stopped at the split while the texture went on (the
+    // player, 2026-11-27, asphalt tinted white beside a pink strip: "the colors bleed / are cut of on the vertical,
+    // horizontaly it isnt a problem")
+    " float4 gtc = i.gt; [branch] if (gk > 0 && i.gt.a >= 0 && (i.gm & 2047) > 0) { int2 q = int2(floor(i.gw.xy)); uint4 tq = gtq.Load(int3(q, 0));"
+    "  if (tq.x != 0) { float2 f = saturate(i.gw.xy - q); uint4 T = ((tq >> 13) & 2047) - 1;"   // D B A C, each corner's texture
+    "   float4 cw = float4(f.x * f.y, (1 - f.x) * f.y, (1 - f.x) * (1 - f.y), f.x * (1 - f.y)) * (float4)(T == (i.gm & 2047) - 1);"
+    "   float4 kd = gcc.Load(int3(q + int2(1, 1), 0)), kb = gcc.Load(int3(q + int2(0, 1), 0)), ka = gcc.Load(int3(q, 0)), kc = gcc.Load(int3(q + int2(1, 0), 0));"
+    "   if (grl.z > 0) { kd.rgb = kd.a > 0.5 ? 1 : kd.rgb; kb.rgb = kb.a > 0.5 ? 1 : kb.rgb; ka.rgb = ka.a > 0.5 ? 1 : ka.rgb; kc.rgb = kc.a > 0.5 ? 1 : kc.rgb; }"
+    "   float sw = dot(cw, 1); if (sw > 1e-4) gtc = float4(kd.rgb * cw.x + kb.rgb * cw.y + ka.rgb * cw.z + kc.rgb * cw.w, sw); } }"
+    " if (gk > 0 && gtc.a > 0.001) c.rgb = d.rgb = lerp(d.rgb, gtc.rgb / gtc.a * i.gl, gk);"
     " if (misc.z > 0.5 && x.a == 0) discard;"
     // a space map's edge (render_ground.c rg_space_quad): its clear texels write no depth - the faces and the stars drawn
     // after it, from the chunks behind, showed black through it where the game draws all faces first

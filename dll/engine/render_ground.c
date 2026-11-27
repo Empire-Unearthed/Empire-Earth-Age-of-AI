@@ -100,6 +100,8 @@ internal struct {
     ID3D11Texture2D *tq;           // THE BORDERS' TABLE: a tile's four corners' textures (rg_quad; R32G32B32A32_UINT), the map's size across
     ID3D11ShaderResourceView *tq_srv;
     uint32_t (*tqc)[4];            // ... the chunk's being made, from its first tile
+    ID3D11Texture2D *cc;           // THE CORNERS' COLOURS: each point's as its vertices have it (B8G8R8A8, alpha 1 the water's by depth), the map's size + 1 across - with the table, else neither
+    ID3D11ShaderResourceView *cc_srv;
     int tq_x0, tq_y0;
     void *msamp[2][RG_MATERIALS];                     // each material's sampler and stage-0 operations as its SetTexture set them (rg_draw_now)
     int32_t mop[2][RG_MATERIALS][6];
@@ -185,6 +187,8 @@ internal void rg_free(void) {
     memset(g_rg.hmade, 0, sizeof g_rg.hmade);
     D3D_RELEASE(g_rg.tq_srv);
     D3D_RELEASE(g_rg.tq);
+    D3D_RELEASE(g_rg.cc_srv);
+    D3D_RELEASE(g_rg.cc);
     memset(g_rg.msamp, 0, sizeof g_rg.msamp);   // the cache's: not released
     g_rg.built = g_rg.nmat = 0;
     memset(g_rg_dirty, 0, sizeof g_rg_dirty);
@@ -698,6 +702,17 @@ internal void rg_chunk_build(int cx, int cy, rg_tri *tris) {
             ID3D11DeviceContext_UpdateSubresource(g_d3d.ctx, (ID3D11Resource *)g_rg.tq, 0, &b, tq, sizeof tq[0] * RG_CHUNK, 0);
             g_rg.tqc = NULL;
         }
+        if (!w && g_rg.cc) {   // its points' colours, the far edge's too (the next chunk's first, the same)
+            static uint32_t cc[(RG_CHUNK + 1) * (RG_CHUNK + 1)];
+            int x0 = cx * RG_CHUNK, y0 = cy * RG_CHUNK, x1 = x0 + RG_CHUNK < g_rg.size ? x0 + RG_CHUNK : g_rg.size, y1 = y0 + RG_CHUNK < g_rg.size ? y0 + RG_CHUNK : g_rg.size;
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++) {
+                    const float *col = g_rg.colour(g_rg.mesh, (unsigned long)x, (unsigned long)y);
+                    cc[(y - y0) * (RG_CHUNK + 1) + (x - x0)] = rg_bytes(col, rw_water_slot(g_rg.mesh, col) ? 255 : 0);
+                }
+            D3D11_BOX b = { (UINT)x0, (UINT)y0, 0, (UINT)x1 + 1, (UINT)y1 + 1, 1 };
+            ID3D11DeviceContext_UpdateSubresource(g_d3d.ctx, (ID3D11Resource *)g_rg.cc, 0, &b, cc, sizeof cc[0] * (RG_CHUNK + 1), 0);
+        }
         rg_part_make(&c->p[w], tris, n, w);
     }
 }
@@ -885,6 +900,12 @@ internal int rg_build(void) {
     D3D11_TEXTURE2D_DESC qd = { (UINT)g_rg.size, (UINT)g_rg.size, 1, 1, DXGI_FORMAT_R32G32B32A32_UINT, { 1, 0 }, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0 };
     if (FAILED(ID3D11Device_CreateTexture2D(g_d3d.dev, &qd, NULL, &g_rg.tq)) || FAILED(ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_rg.tq, NULL, &g_rg.tq_srv)))
         D3D_RELEASE(g_rg.tq);   // the borders each by its own heights
+    D3D11_TEXTURE2D_DESC cd = { (UINT)g_rg.size + 1, (UINT)g_rg.size + 1, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM, { 1, 0 }, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0 };
+    if (g_rg.tq && (FAILED(ID3D11Device_CreateTexture2D(g_d3d.dev, &cd, NULL, &g_rg.cc)) || FAILED(ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_rg.cc, NULL, &g_rg.cc_srv)))) {
+        D3D_RELEASE(g_rg.cc);   // the shader reads the colours wherever the table is: neither
+        D3D_RELEASE(g_rg.tq_srv);
+        D3D_RELEASE(g_rg.tq);
+    }
     LONGLONG t0 = rd_qpc();
     g_rg.wcol = rg_bytes(g_rg.water_colour(g_rg.mesh, 0, 0), 0);
     for (int cy = 0; cy < g_rg.across; cy++) for (int cx = 0; cx < g_rg.across; cx++) rg_chunk_build(cx, cy, tris);
@@ -1489,8 +1510,8 @@ internal void rg_replay(ID3D11DeviceContext *x, const rf_cmd *c) {
     ID3D11DeviceContext_PSSetShaderResources(x, 13, 1, &g_rgb.arr_srv);
     ID3D11DeviceContext_PSSetShaderResources(x, 14, 1, &c->gwn);
     ID3D11DeviceContext_PSSetShaderResources(x, 15, 1, &g_rg_ov_srv);
-    ID3D11ShaderResourceView *bt[3] = { g_rg.tq_srv, g_rgb.inv_srv, g_rgb.nrm_srv }, *nbt[3] = { NULL, NULL, NULL };
-    ID3D11DeviceContext_PSSetShaderResources(x, 18, 3, bt);
+    ID3D11ShaderResourceView *bt[4] = { g_rg.tq_srv, g_rgb.inv_srv, g_rgb.nrm_srv, g_rg.cc_srv }, *nbt[4] = { NULL, NULL, NULL, NULL };
+    ID3D11DeviceContext_PSSetShaderResources(x, 18, 4, bt);
     ID3D11DeviceContext_PSSetSamplers(x, 3, 1, &g_rgb.samp);
     ID3D11DeviceContext_Draw(x, c->n, c->at);
     ID3D11DeviceContext_IASetVertexBuffers(x, 0, 1, &g_rd3.vb, &st, &off);
@@ -1500,7 +1521,7 @@ internal void rg_replay(ID3D11DeviceContext *x, const rf_cmd *c) {
     ID3D11DeviceContext_PSSetShaderResources(x, 13, 1, &nos);
     ID3D11DeviceContext_PSSetShaderResources(x, 14, 1, &nos);
     ID3D11DeviceContext_PSSetShaderResources(x, 15, 1, &nos);
-    ID3D11DeviceContext_PSSetShaderResources(x, 18, 3, nbt);
+    ID3D11DeviceContext_PSSetShaderResources(x, 18, 4, nbt);
 }
 internal int g_rw_fx_only;   // a frame during a step: the water's draw for its effects alone (render_3d.c rd_hook_ro_water)
 internal int rg_hook(int i, int water, void *ras, void *mesh, unsigned screen, int flag) {
