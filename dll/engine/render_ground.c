@@ -209,6 +209,24 @@ internal void rg_touch(unsigned long x, unsigned long y) {
     }
     g_rg_any = 1;
 }
+// the scenario editor's paint tools changed the tiles x0 .. x1, y0 .. y1 (either order; editor_undo.c, the box they tell
+// the minimap, and its undo): their chunks made again at the next frame. A texture's or a colour's paint goes past SetZ,
+// normals and shores, and waited for rg_editor's look round the camera, a chunk at a time - the paint showed a few tiles
+// behind the brush in jumps (the player, 2026-11-27: "only updates every few tiles, in the basegame every tile ... imediatly")
+internal void rg_changed_box(int x0, int y0, int x1, int y1) {
+    int across = g_rg.across;
+    if (!g_rg.built || across <= 0 || across > RG_ACROSS) return;
+    if (x0 > x1) { int t = x0; x0 = x1; x1 = t; }
+    if (y0 > y1) { int t = y0; y0 = y1; y1 = t; }
+    int cx0 = (x0 - 2) / RG_CHUNK, cx1 = (x1 + 2) / RG_CHUNK, cy0 = (y0 - 2) / RG_CHUNK, cy1 = (y1 + 2) / RG_CHUNK;
+    if (cx0 < 0) cx0 = 0;
+    if (cy0 < 0) cy0 = 0;
+    if (cx1 >= across) cx1 = across - 1;
+    if (cy1 >= across) cy1 = across - 1;
+    for (int cy = cy0; cy <= cy1; cy++)
+        for (int cx = cx0; cx <= cx1; cx++) g_rg_dirty[cy * RG_ACROSS + cx] = 1;
+    g_rg_any = 1;
+}
 internal void __thiscall rg_hook_set_z(void *mesh, unsigned long x, unsigned long y, float z) { g_rg_set_z(mesh, x, y, z); rg_touch(x, y); }
 internal void __thiscall rg_hook_normal(void *mesh, unsigned long x, unsigned long y) { g_rg_normal(mesh, x, y); rg_touch(x, y); }
 internal void __thiscall rg_hook_shores(void *mesh, unsigned long x, unsigned long y) { g_rg_shores(mesh, x, y); rg_touch(x, y); }
