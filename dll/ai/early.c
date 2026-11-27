@@ -256,8 +256,6 @@ internal void early_tick(ee_player *pl, unsigned idx, uint32_t now) {
     struct early_st *st = &g_early[idx];
     if (!g_autotest || !g_log || (st->log_t && now >= st->log_t && now / 60000 == st->log_t / 60000)) return;
     st->log_t = now ? now : 1;
-    if (!!!!EARLY(idx, early_army) &&
-        copper_mode(pl) != 2) return;
     int bx = 0, by = 0, cf = 0, ca = 0, tf = 0, ta = 0;
     if (early_base(pl, &bx, &by)) { early_towers_at(pl, bx, by, EARLY_DIST + 3, &cf, &ca); early_towers_at(pl, bx, by, 20, &tf, &ta); }
     int *stock = player_stock_at(pl);
