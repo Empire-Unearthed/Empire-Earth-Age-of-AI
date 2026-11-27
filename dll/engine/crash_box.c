@@ -314,6 +314,7 @@ internal void crash_box_install(const char *log_path) {
     g_cb_on = 1;
     LPTOP_LEVEL_EXCEPTION_FILTER was = SetUnhandledExceptionFilter(cb_filter);
     g_cb_next = was == cb_filter ? NULL : was;
+    g_crash_fatal = cb_filter;   // a call through a null pointer: the box at once, whoever would catch it (base/watch.c)
     int hooked = patch_iat(GetModuleHandleA(NULL), "KERNEL32.dll", "SetUnhandledExceptionFilter", (void *)cb_hook_set);
     if (g_log) fprintf(g_log, "# crash box: on (the exe's import of the filter call %s, a filter before ours %s)\n", hooked ? "hooked" : "not there", was ? "replaced" : "none");
 }

@@ -138,6 +138,11 @@ internal uintptr_t g_crash_eip[CRASH_SITES];
 internal int g_crash_n;
 internal char g_crash_line[2400], g_crash_at[160], g_crash_path[MAX_PATH];
 internal uintptr_t g_crash_words[256];
+// A call through a null pointer (the code address in the first 64 KB) is never an exception anyone handles on purpose,
+// and where a module's thread catches it itself the top-level filter never runs: the player's game, 2026-11-27, died in a
+// thread of the graphics driver (nvwgf2um.dll) calling 0 - no crash box, no report, only the log's line. Such a one goes
+// to the crash box at once (crash_box.c sets this; NULL without it).
+internal LONG (WINAPI *g_crash_fatal)(EXCEPTION_POINTERS *ep);
 
 internal void crash_addr(char *buf, size_t cap, uintptr_t a) {
     HMODULE hm = NULL;
@@ -180,10 +185,14 @@ internal LONG CALLBACK crash_handler(EXCEPTION_POINTERS *ep) {
         return EXCEPTION_CONTINUE_SEARCH;
     if (!g_log) return EXCEPTION_CONTINUE_SEARCH;
     CONTEXT *c = ep->ContextRecord;
+    int fatal = code == 0xC0000005 && c->Eip < 0x10000 && g_crash_fatal;
     EnterCriticalSection(&g_lock);
     int i = 0;
     while (i < g_crash_n && g_crash_eip[i] != c->Eip) i++;
-    if (i < g_crash_n || g_crash_n == CRASH_SITES || !g_log) { LeaveCriticalSection(&g_lock); return EXCEPTION_CONTINUE_SEARCH; }
+    if (i < g_crash_n || g_crash_n == CRASH_SITES || !g_log) {
+        LeaveCriticalSection(&g_lock);
+        return fatal ? g_crash_fatal(ep) : EXCEPTION_CONTINUE_SEARCH;
+    }
     g_crash_eip[g_crash_n++] = c->Eip;
     char *line = g_crash_line;
     if (code == 0xC00000FD) {   // stack overflow: code, address, esp, ebp only
@@ -245,5 +254,5 @@ internal LONG CALLBACK crash_handler(EXCEPTION_POINTERS *ep) {
     fprintf(g_log, "%s\n", line);
     fflush(g_log);
     LeaveCriticalSection(&g_lock);
-    return EXCEPTION_CONTINUE_SEARCH;
+    return fatal ? g_crash_fatal(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
