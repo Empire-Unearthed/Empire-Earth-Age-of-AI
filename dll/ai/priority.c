@@ -30,7 +30,6 @@ internal int sv_gave(unsigned idx, int g, int type);
 internal int sv_type(unsigned idx, int g);
 internal void sv_bought(unsigned idx, int type);
 internal void sv_log(unsigned idx, uint32_t now);
-internal int sv_on(unsigned idx);
 internal int g_sv_order = -1;   // the type being ordered now (econ.c train_budget): its own saving holds nothing from it
 
 // THE ROW "air" (defence.c STRONG ANTI-AIR, aa_strong; the player 2026-11-11: AA far too weak - in the test the AA

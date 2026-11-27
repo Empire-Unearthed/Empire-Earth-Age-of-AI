@@ -52,11 +52,6 @@ class ai_base
         share epoch_share = 0.4;
         [advanced, commented]
         int food_floor = 18;
-        ///
-        /// Military budget: soldiers may only be paid from a share of the AI's starting stock and of
-        /// everything it gathers; the rest goes into economy and epochs. 1 = on, 0 = original behaviour
-        [advanced]
-        bool military_budget = true;
         /// share of the starting stock / of all income that may go into the army (0% - 100%)
         [advanced, range(0, 1)]
         share military_start_share = 0.3;
@@ -628,12 +623,6 @@ class ai_base
         /// wave stood idle after it (the game's computer player off). 0 = no limit
         [advanced, range(0, 20)]
         int push_transport_orders = 0;
-        /// The mines' free places before more food and wood (the game's computer player off): once food and wood have the
-        /// citizens they need, the rest work the free places at its gold, iron and stone mines first and only then cut
-        /// wood and farm beyond the need - else what a mine resource needs beyond its places went to food and wood. With
-        /// few citizens nothing is beyond food's and wood's need: no change then. 1 = on
-        [advanced]
-        bool mine_places_first = true;
         struct towns_fields
         {
             /// a resource town once the mines near its drop sites are full (fewer than 4 free places) and its
@@ -808,12 +797,6 @@ class ai_base
         /// soldier before it trains a substitute (at once with enemy soldiers in its base). 0 = substitute at once
         [advanced]
         int substitute_wait = 90;
-        /// Savings: the soldier or warship the AI wants and can't pay yet is saved for while the money for it grows -
-        /// its cost held from the other soldiers' (warships') orders, in the stock and in their account -, given up
-        /// only when it stalls for 2 minutes, can't be reached within 10 at the rate it grows, or soldiers are needed at
-        /// once (enemies in the base). 0 = the old way: substitute_wait for soldiers, the next payable ship for the navy
-        [advanced]
-        bool savings = true;
         /// The mod's own training orders (AA units, siege, home guard, transports) only up to the room under the population
         /// cap - at the cap they were paid for and stuck in the queue, blocking the AI's own training. A mask of players
         /// (65535 = all, 0 = off)

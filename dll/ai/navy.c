@@ -837,7 +837,7 @@ internal int nv_mix_pick(ee_player *pl, unsigned idx, int asked) {
         int pay = 1, total = 0;
         for (int q = 2; q < 7; q++) { int c = unit_cost(pl, best[r0], q); total += c; pay &= c <= st[q] - held[q]; }
         if (pay && total <= pool - held_all) { if (r0 != br) pk->cheaper++; return best[r0]; }
-        if (!pass && sv_on(idx)) {   // THE SAVINGS (savings.c): the first choice saved for - the others only from what lies beyond it
+        if (!pass) {   // THE SAVINGS (savings.c): the first choice saved for - the others only from what lies beyond it
             float hv = total > 0 && pool < 0x7FFFFFFF ? (float)pool / (float)total : 1.0f;
             for (int q = 2; q < 7; q++) { int c = unit_cost(pl, best[r0], q); if (c > 0 && (float)st[q] / (float)c < hv) hv = (float)st[q] / (float)c; }
             if (sv_want(idx, SV_NAVY, best[r0], hv, 0)) {
@@ -890,7 +890,7 @@ internal void navy_pick_done(ee_player *pl, unsigned idx, int pick, int asked, c
         pk->asked[nv_role(type_data(asked))]++; pk->trained[r]++; pk->changed += pick != asked;
         pk->ring_role[pk->ring_i] = r; pk->ring_t[pk->ring_i] = now ? now : 1; pk->ring_i = (pk->ring_i + 1) & 7;
         pk->wait_type = 0;
-    } else if (blocked && sv_on(idx)) {   // THE SAVINGS: skipped only once its saving gave up on it
+    } else if (blocked) {   // THE SAVINGS: skipped only once its saving gave up on it
         if (sv_gave(idx, SV_NAVY, pick) && !(pick == pk->skip_type && now < pk->skip_until)) { pk->skip_type = pick; pk->skip_until = now + 60000; pk->skipped++; }
     } else if (blocked) {   // the budget refused it: wait 2 minutes for it, then another role for one
         if (pk->wait_type != pick || now < pk->wait_since) { pk->wait_type = pick; pk->wait_since = now; }

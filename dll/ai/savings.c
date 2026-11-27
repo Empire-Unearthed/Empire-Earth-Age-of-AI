@@ -1,4 +1,4 @@
-// THE SAVINGS ([ai_base] savings, on since 2026-11-20 by the player's call - "turn savings and the subs on" -, MEASURED
+// THE SAVINGS ([ai_base] savings (gone 2026-11-27: always on), on since 2026-11-20 by the player's call - "turn savings and the subs on" -, MEASURED
 // below; [autotest] v_savings; the player 2026-11-20, after missile subs - 600 gold + 600 iron - were trained by 1 AI in 8: "a bit more expensive order shouldn't need to be priority to get
 // through, that points at a potential larger problem", then "build it as a general system from the beginning"). The
 // spenders gave up on whatever costs more than they hold at once: the navy's mix bought the next role it could pay now
@@ -38,9 +38,6 @@ internal struct sv_st {
     unsigned started[SV_N], bought[SV_N], stalled[SV_N], reach[SV_N], urgent[SV_N], dropped[SV_N];
     uint32_t log_t;
 } g_sv[16];
-internal int g_savings = 0, g_v_savings = -1;
-#define SAVINGS(idx) PV(idx, g_v_savings, g_savings)
-internal int sv_on(unsigned idx) { return SAVINGS(idx & 15) != 0; }
 
 internal int sv_live(const struct sv_entry *e, uint32_t now) { return e->type1 && now >= e->asked_t && now - e->asked_t < SV_ASKED; }
 internal void sv_end(unsigned idx, int g, const char *why, uint32_t now) {
@@ -54,7 +51,7 @@ internal void sv_end(unsigned idx, int g, const char *why, uint32_t now) {
 // 1: saving for it - wait (the pool's other orders leave its cost alone); 0: not - the spender's own way
 internal int sv_want(unsigned idx, int g, int type, float have, int urgent) {
     idx &= 15;
-    if (!SAVINGS(idx) || g < 0 || g >= SV_N || type < 0) return 0;
+    if (g < 0 || g >= SV_N || type < 0) return 0;
     struct sv_st *s = &g_sv[idx];
     struct sv_entry *e = &s->e[g];
     uint32_t now = game_time();
@@ -94,7 +91,7 @@ internal void sv_bought(unsigned idx, int type) {
 // as ships came and went, and the missile subs' savings ended "no longer asked" after half a minute)
 internal int sv_type(unsigned idx, int g) {
     const struct sv_entry *e = &g_sv[idx & 15].e[g];
-    return g >= 0 && g < SV_N && sv_on(idx) && sv_live(e, game_time()) ? e->type1 - 1 : -1;
+    return g >= 0 && g < SV_N && sv_live(e, game_time()) ? e->type1 - 1 : -1;
 }
 // a type of pool g given up lately (navy.c: the mix's old skip for it)
 internal int sv_gave(unsigned idx, int g, int type) {
@@ -106,7 +103,7 @@ internal int sv_gave(unsigned idx, int g, int type) {
 internal void sv_held(ee_player *pl, unsigned idx, int g, int type, int held[7]) {
     idx &= 15;
     const struct sv_entry *e = &g_sv[idx].e[g];
-    if (!SAVINGS(idx) || !sv_live(e, game_time()) || e->type1 == type + 1) return;
+    if (!sv_live(e, game_time()) || e->type1 == type + 1) return;
     for (int r = 2; r < 7; r++) held[r] += unit_cost(pl, e->type1 - 1, r);
 }
 // the priority list's row "savings": the stock a soldier's (warship's) order leaves to its pool's saving
@@ -118,7 +115,7 @@ internal void sv_hold(ee_player *pl, unsigned spender, int r[7]) {
 internal void sv_log(unsigned idx, uint32_t now) {
     idx &= 15;
     struct sv_st *s = &g_sv[idx];
-    if (!g_log || !SAVINGS(idx) || (s->log_t && now >= s->log_t && now - s->log_t < 60000)) return;
+    if (!g_log || (s->log_t && now >= s->log_t && now - s->log_t < 60000)) return;
     s->log_t = now ? now : 1;
     for (int g = 0; g < SV_N; g++) {
         const struct sv_entry *e = &s->e[g];
@@ -126,10 +123,5 @@ internal void sv_log(unsigned idx, uint32_t now) {
                    idx, now / 60000.0, k_svg[g], sv_live(e, now) ? "saving for type " : "none ", sv_live(e, now) ? e->type1 - 1 : 0,
                    100.0 * e->best, s->started[g], s->bought[g], s->stalled[g], s->reach[g], s->urgent[g], s->dropped[g]);
     }
-}
-internal void savings_install(const char *autotest_ini) {
-    g_savings = g_set_ai[1].savings;
-    if (autotest_ini) g_v_savings = ini_int("autotest", "v_savings", -1, autotest_ini);
-    if (g_log) fprintf(g_log, "# savings: %d (variant %d)\n", g_savings, g_v_savings);
 }
 internal void savings_new_game(void) { memset(g_sv, 0, sizeof g_sv); }

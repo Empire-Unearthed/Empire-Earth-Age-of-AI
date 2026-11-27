@@ -2469,7 +2469,7 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
         int got = 0, alt = mt_choose(pl, idx, req[0], visibles, stock, reserve, want, 0, trainable, &got);
         if (alt) { *sub_type = alt; *afford = got; g_mil[idx].subs++; g_sub_spare_food = 0; return; }
     }
-    if (sub == 1 && trainable && !g_sub_thrift && sv_on(idx) && !ship) {   // THE SAVINGS (savings.c): saved for while the money for it grows
+    if (sub == 1 && trainable && !g_sub_thrift && !ship) {   // THE SAVINGS (savings.c): saved for while the money for it grows
         float have = 1.0f;
         for (int r = 2; r < 7; r++) { int c = unit_cost(pl, req[0], r); if (c > 0 && (float)visibles[r] / (float)c < have) have = (float)visibles[r] / (float)c; }
         sub = !sv_want(idx, SV_ARMY, req[0], have, base_threatened(idx));
@@ -2589,14 +2589,14 @@ internal uintptr_t train_call(void *um, ee_player *pl, unsigned idx, int *req, u
     return res;
 }
 // after the request: the military account pays what was spent, the notes and the budget line (once a minute)
-internal void train_account(ee_player *pl, unsigned idx, const struct ai_cfg *cfg, int *req, uintptr_t res, int military, int ship,
+internal void train_account(ee_player *pl, unsigned idx, int *req, uintptr_t res, int military, int ship,
                           int sub_type, int *stock, int *before, int *reserve, int *visibles, uintptr_t ra) {
     if (stock) {
         int any = 0, spent[7] = { 0 };
         for (int r = 2; r < 7; r++) {
             spent[r] = before[r] - stock[r];
             any |= spent[r] > 0;
-            if (cfg->budget && military && !ship && spent[r] > 0) { g_bud[idx].mil[r] -= spent[r]; g_bud[idx].mil_spent[r] += spent[r]; }
+            if (military && !ship && spent[r] > 0) { g_bud[idx].mil[r] -= spent[r]; g_bud[idx].mil_spent[r] += spent[r]; }
         }
         if (ship) navy_paid(idx, req[0], spent, any);
         if (military && any && !sub_type) g_save_since[idx] = 0;   // a requested soldier trained: saved enough
@@ -2604,7 +2604,7 @@ internal void train_account(ee_player *pl, unsigned idx, const struct ai_cfg *cf
         trace_train(pl, req, res, before, reserve);
         static uint32_t last_log[16];
         uint32_t now = game_time();
-        if (cfg->budget && g_log && (now < last_log[idx] || now - last_log[idx] >= 60000)) {
+        if (g_log && (now < last_log[idx] || now - last_log[idx] >= 60000)) {
             last_log[idx] = now;
             EnterCriticalSection(&g_lock);
             fprintf(g_log, "# B %u P%u food=%d reserve=%d mil_account=%.0f income=%d mil_spent=%d idle=%d cit_blocked=%d moved S%u G%u I%u\n",
@@ -2654,7 +2654,7 @@ __attribute__((noinline)) internal uintptr_t __thiscall hook_train_units(ee_unit
     int ship = military && pl && navy_pays(idx, req[0]);
     int req_unit = military && pl && requirement_unit(pl, req[0]);   // counts for the next epoch
     const struct ai_cfg *cfg = pl ? cfg_of(pl) : NULL;
-    if (stock && cfg->budget) train_budget(pl, idx, cfg, req, military, req_unit, ship, stock, reserve, visibles, &blocked, &afford, &sub_type);
+    if (stock) train_budget(pl, idx, cfg, req, military, req_unit, ship, stock, reserve, visibles, &blocked, &afford, &sub_type);
     else if (stock) memcpy(visibles, stock, sizeof visibles);
     // own_soldiers: a land soldier for one of the game's groups is the force's to order (EVERY UNIT THE MOD'S)
     if (pl && game_site && military && !ship && !req_unit && !g_priority_mil && !g_landing_order && OWN_SOLDIERS(idx) && own_land_type(req[0]) && ar_on(pl, idx)) {
@@ -2666,7 +2666,7 @@ __attribute__((noinline)) internal uintptr_t __thiscall hook_train_units(ee_unit
         if (!(g_tr_idle_refused[idx]++ % 200) && g_log) fprintf(g_log, "# transports: P%u at %.1f min: no transport for the game's order - %d of its transports stand empty with nothing to do (refused %u times so far)\n", idx, game_time() / 60000.0, tr_idle_empty(pl, idx), g_tr_idle_refused[idx]);
     }
     if (pl && game_site && !g_priority_mil && !g_landing_order && !g_expand_order && OWN_TRANSPORTS(idx) && is_transport(req[0])) { blocked = 1; g_cen[idx].refused_tr++; }   // THE TRANSPORTS THE MOD'S
-    if (stock && !military && is_citizen_type(req[0])) cz_budget_note(pl, idx, req, stock, visibles, blocked, cfg->budget ? afford : req[1]);
+    if (stock && !military && is_citizen_type(req[0])) cz_budget_note(pl, idx, req, stock, visibles, blocked, afford);
     unsigned got_local = 0;
     if (!b) b = (uintptr_t)&got_local;   // train_call did the same; army.c reads the count
     int req0 = req[0], req1 = req[1];
@@ -2686,7 +2686,7 @@ __attribute__((noinline)) internal uintptr_t __thiscall hook_train_units(ee_unit
     }
     census_trained(pl, req0, *(unsigned *)b, game_site && !g_priority_mil && !g_landing_order, military, ship, train_site(ra));
     if (pl && military) { int q[2] = { req0, req1 }; am_train_note(pl, idx, q, blocked, sub_type, *(unsigned *)b, stock, visibles); }
-    train_account(pl, idx, cfg, req, res, military, ship, sub_type, stock, before, reserve, visibles, ra);
+    train_account(pl, idx, req, res, military, ship, sub_type, stock, before, reserve, visibles, ra);
     if (pick) { navy_pick_done(pl, idx, pick, asked, before, stock, blocked); req[0] = asked; }
     if (pl && *(unsigned *)b > 0) sv_bought(idx, req0);   // THE SAVINGS: its saving done
     return res;

@@ -883,7 +883,6 @@ internal void install(HMODULE self) {
         if (g_log) fprintf(g_log, "# skip_intro: %s\n", ok ? "ok" : "FAILED");
     }
     econ_install(g_autotest ? g_ini : NULL);
-    savings_install(g_autotest ? g_ini : NULL);
     food_install(g_autotest ? g_ini : NULL);
     mines_install(g_autotest ? g_ini : NULL);
     cz_install(g_autotest ? g_ini : NULL);

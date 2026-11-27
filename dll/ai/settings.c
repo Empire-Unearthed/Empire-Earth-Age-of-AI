@@ -24,7 +24,7 @@
 //   revenge +0xCE0.
 
 struct ai_cfg {
-    int copper_plan, budget;
+    int copper_plan;
     float mil_start_share, mil_income_share, mil_income_share_farms;   // income share before / from the Copper Age (farms)
     int cost_percent;       // 0 = leave the game's Cheat setting alone
     int pacing;             // PACE_ (epoch_pacing)
@@ -118,7 +118,6 @@ internal void settings_load(void) {
         struct ai_cfg *c = &g_cfg[d];
         const struct settings_ai *v = &g_set_ai[d];
         c->copper_plan = v->copper_plan;
-        c->budget = v->military_budget || c->copper_plan;   // the plan works through the budget
         c->mil_start_share = v->military_start_share;
         c->mil_income_share = v->military_income_share;
         c->mil_income_share_farms = v->military_income_share_farms;
@@ -143,9 +142,9 @@ internal void settings_load(void) {
         c->attention = v->attention_activities;
         c->last_stand = v->last_stand_buildings;
         if (g_log)
-            fprintf(g_log, "# settings %-6s copper_plan=%d budget=%d (military %.2f/%.2f/%.2f) cost=%d%% "
+            fprintf(g_log, "# settings %-6s copper_plan=%d (military %.2f/%.2f/%.2f) cost=%d%% "
                     "pacing=%s epoch=%d-%d attacks first %d-%d every %d-%d group %d%% "
-                    "contact %d resources %d revenge %d citizens %.2f\n", k_diff_sections[d], c->copper_plan, c->budget,
+                    "contact %d resources %d revenge %d citizens %.2f\n", k_diff_sections[d], c->copper_plan,
                     c->mil_start_share, c->mil_income_share, c->mil_income_share_farms, c->cost_percent,
                     k_pacing[c->pacing], c->epoch_min, c->epoch_max,
                     c->first_attack_min, c->first_attack_max, c->attack_min, c->attack_max, c->attack_group_percent,

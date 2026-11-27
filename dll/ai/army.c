@@ -376,7 +376,7 @@ internal void army_plan_tick(ee_player *pl, unsigned idx, uint32_t now) {
     // the game's computer player off: FILL is the one trainer of the land soldiers (no request of the game's, no home
     // guard - defence.c), from the first epoch
     int off = !GAME_AI(idx), own = off || (OWN_SOLDIERS(idx) && ar_on(pl, idx));
-    if ((current_epoch(pl) < FARM_EPOCH && !off) || !cfg_of(pl)->budget || (!navy_land(idx) && !wfa && !own)) return;
+    if ((current_epoch(pl) < FARM_EPOCH && !off) || (!navy_land(idx) && !wfa && !own)) return;
     if ((plan & 32) && current_epoch(pl) < g_army_epoch && !own) return;   // LATE
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
