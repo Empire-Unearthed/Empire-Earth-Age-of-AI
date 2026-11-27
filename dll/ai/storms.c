@@ -1,4 +1,4 @@
-// STORMS ([ai_base] storm_dodge; the game's computer player off) - the player 2026-11-18: "ships dont avoid enemy
+// STORMS ([ai_base] storm_dodge (gone 2026-11-27: always on); the game's computer player off) - the player 2026-11-18: "ships dont avoid enemy
 // storms yet i think, getting away from them should override evrething else sinc ethey be sunk un seconds by it".
 // The prophet's hurricane is a unit of its caster's (type hurricane, 9999 hit points, attack 0: no warship to the
 // fleet's scan, nothing at all to the AI before this) that stands where it was cast for 40-60 s and hits every unit of
@@ -70,7 +70,6 @@ internal void storm_tick(ee_player *pl, uint32_t now) {
     struct st_st *z = &g_stp[idx];
     if (now < z->t) memset(z, 0, sizeof *z);   // a new game
     if (GAME_AI(idx) || (z->t && now - z->t < ST_LOOK)) return;   // the counts with the dodge off too (a test's A side)
-    int dodge = STORM_DODGE(idx);
     z->t = now ? now : 1;
     st_find(now);
     static struct { ee_unit *u; int id; ivec2 p; } in[ST_IN];
@@ -94,7 +93,7 @@ internal void storm_tick(ee_player *pl, uint32_t now) {
             if (nin < ST_IN) { in[nin].u = u; in[nin].id = unit_get_serial(u); in[nin++].p = at; }
             z->caught++;
             ivec2 q;
-            if (!dodge || !st_way_out(pl, k, at, fl_ship_ocean(u), &q)) continue;
+            if (!st_way_out(pl, k, at, fl_ship_ocean(u), &q)) continue;
             if (goal_near(u, (float)q.x + 0.5f, (float)q.y + 0.5f, 2.0f)) continue;   // on its way out already
             if (!cl_take(u, CLP_SURVIVE, CLW_STORM, CL_SURVIVE_T)) continue;   // ORDERS BY PRIORITY (claims.c): before the repair and the squadron
             if (unit_goal(u, goal_move((float)q.x + 0.5f, (float)q.y + 0.5f), 0, 0x1F40)) z->orders++;

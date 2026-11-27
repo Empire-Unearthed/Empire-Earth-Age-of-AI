@@ -1,4 +1,4 @@
-// THE CROSSING ([ai_base] ferry_safety; the game's computer player off): what a transport risks on its way over, and the
+// THE CROSSING ([ai_base] ferry_safety (gone 2026-11-27: always on); the game's computer player off): what a transport risks on its way over, and the
 // way it takes. The player 2026-11-18: "the safety check should be smart, and plan its route based on what it knows
 // and how important the delivery is - 1. is it ok to lose the transport as long the delivery is made? (invasions or
 // defensive reinforcements, not regular army or citizens balancing) 2. how dense is the enemy coverage? will it get
@@ -55,7 +55,6 @@
 #define CX_GO_WAIT 2.5f
 #define CX_GO_STEP 0.25f     // ... a minute's wait adds this to the limit of a trip that is no important one
 #define CX_FULL 0.35f
-#define CROSSING_SAFETY(idx) PV(idx, g_v_cx, g_cx)
 struct cx_threat { ivec2 p; float r, dps, v; uint8_t air, busy, old; };
 internal int g_cx_top;            // the last way's threat that does the most damage (the log), -1: none
 internal float g_cx_top_dmg;

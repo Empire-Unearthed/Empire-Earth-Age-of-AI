@@ -1144,12 +1144,6 @@ internal void tv_count(unsigned idx, int what) {   // the log's counters: 0 into
 internal int tv_outpost_fortress(unsigned idx) { return TER_SHELTER(idx & 15) >= 2; }   // expand.c: the outpost's Fortress
 internal void territories_install(const char *autotest_ini) {
     g_ter_shelter = g_set_ai[1].territory_shelter ? 1 : 0;
-    g_wk_across = g_set_ai[1].expand_across;
-    g_wk_inland = g_set_ai[1].expand_across_inland;   // work.c ACROSS, INLAND
-    if (autotest_ini) g_v_wk_inland = ini_int("autotest", "v_expand_across_inland", -1, autotest_ini);
-    g_sn_across = g_set_ai[1].push_across;
-    if (autotest_ini) g_v_sn_across = ini_int("autotest", "v_push_across", -1, autotest_ini);
-    if (autotest_ini) g_v_wk_across = ini_int("autotest", "v_expand_across", -1, autotest_ini);
     if (autotest_ini) g_v_sea_island = ini_int("autotest", "v_sea_island", -1, autotest_ini);
     if (autotest_ini) g_v_bwl_nogate = ini_int("autotest", "v_border_nogate", -1, autotest_ini);
     if (autotest_ini) g_v_ter_shelter = ini_int("autotest", "v_territory_shelter", -1, autotest_ini);

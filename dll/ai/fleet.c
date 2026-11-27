@@ -125,7 +125,6 @@ internal int fleet_own_type(ee_player *pl, int type) {   // a type the game's re
     int k = navy_type_kind(type);
     return (k == NV_WAR || k == NV_SUB) && pl && !is_vanilla(pl) && fleet_own((unsigned)player_get_index(pl));
 }
-internal int g_fl_mass = 1;   // navy_fleet_mass: stage 4 masses at the rally while weaker (fl_rally, below)
 internal int g_fl_s4;   // set while a stage-4 fleet is led (fl_orders' preferences, fl_safe_toward's margin)
 internal int fleet_has(ee_player *pl, ee_unit *u) {
     if (!pl || !u) return 0;
@@ -173,9 +172,7 @@ internal struct fl_scan {
     uint8_t twl[FL_TW]; int lbit;                     // the layers each one hits (fl_hits_layer: 1 water, 2 space), the fleet's sea's
     ee_unit *cv[16]; int ncv;                         // own carriers (navy.c THE CARRIERS: carriers.c leads them)
 } g_fs;
-// storms.c STORMS ([ai_base] storm_dodge): a storm's reach - its 5 tiles, a ship's size and the second it takes to turn
-internal int g_storm = 0, g_v_storm = -1;
-#define STORM_DODGE(idx) PV(idx, g_v_storm, g_storm)
+// storms.c STORMS ([ai_base] storm_dodge (gone 2026-11-27: always on)): a storm's reach - its 5 tiles, a ship's size and the second it takes to turn
 #define ST_R 8
 internal int is_storm(int t) { return t == UT(HURRICANE) || t == UT(ANTI_MATTER_STORM); }
 internal float fl_dps(ee_unit *u, ee_unit_type *td) {
@@ -294,7 +291,7 @@ internal void fl_scan(ee_player *pl, unsigned idx) {
         int x = unit_get_x(u), y = unit_get_y(u), fam = unit_type_get_class_id(td);
         if (!o || unit_get_hp(u) <= 0 || x < 0) continue;
         if (is_storm(unit_type_get_id(td))) {   // STORMS (storms.c): an enemy's in reach a danger zone (fl_dz_add's margin makes it ST_R)
-            if (STORM_DODGE(idx) && is_enemy(o, pl) && seen_by(u, pl)) fl_dz_add(s, iv2(x, y), (float)(ST_R - 2));
+            if (is_enemy(o, pl) && seen_by(u, pl)) fl_dz_add(s, iv2(x, y), (float)(ST_R - 2));
             continue;
         }
         int k = navy_kind(td);
@@ -409,20 +406,18 @@ internal float fl_hp_max(ee_unit *u) {
 }
 // the guard point: from the fishing boats' middle (the docks' with fewer than 2 boats) 5 tiles toward the nearest
 // known enemy building, on open water of the fleet's sea, out of danger (else nearer to the boats / docks)
-// FLEET STATION ([ai_base] fleet_station; [autotest] v_fleet_station): the fleet's guard point is in the water
+// FLEET STATION ([ai_base] fleet_station (gone 2026-11-27: always on); [autotest] v_fleet_station): the fleet's guard point is in the water
 // territory with the longest shore along land the AI holds, the more so where enemy warships were seen (territories.c
 // tv_sea_station) - the player 2026-11-14: "water for the ai: terretories can also be held and guarded"; an island is
 // a front until the water round it is held. Until then (and where no sea lies by held land): 5 tiles from the
 // fishing boats towards the nearest enemy building. One fleet, one station so far; the massing, the rally, the
 // defence of boats and buildings and the hunt are as they were.
 internal int tv_sea_station(unsigned idx, unsigned ocean, ivec2 *out, unsigned *terr);   // territories.c
-internal int g_fl_station = 0, g_v_fl_station = -1;
 internal int g_squadrons = 0, g_v_squadrons = -1;   // squadrons.c THE SQUADRONS ([ai_base] sea_squadrons)
 #define SQUADRONS(idx) PV(idx, g_v_squadrons, g_squadrons)
 internal int squadrons_lead(unsigned idx) { return SQUADRONS(idx & 15) && !GAME_AI(idx & 15); }
 internal void sq_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32_t now);   // squadrons.c
 internal void squadrons_new_game(void);
-#define FL_STATION(idx) PV(idx, g_v_fl_station, g_fl_station)
 #define HB_RALLY 3                 // HARBOURS (below): a place in the station's sea counts as so many towers more for the rally
 internal unsigned g_fl_station_t[16];   // the territory it stands in + 1 (the log, on a change)
 internal void fl_guard_point(struct fleet *f) {
@@ -444,7 +439,7 @@ internal void fl_guard_point(struct fleet *f) {
     if (f >= g_fl && f < g_fl + 16) {   // FLEET STATION
         unsigned idx = (unsigned)(f - g_fl), terr = g_fl_station_t[idx] ? g_fl_station_t[idx] - 1 : 0xFFFF;
         ivec2 st;
-        if (FL_STATION(idx) && tv_sea_station(idx, (unsigned)f->ocean, &st, &terr)) {
+        if (tv_sea_station(idx, (unsigned)f->ocean, &st, &terr)) {
             t = st;
             if (g_fl_station_t[idx] != terr + 1) {
                 g_fl_station_t[idx] = terr + 1;
@@ -692,7 +687,7 @@ internal void fl_log(ee_player *pl, unsigned idx, struct fleet *f, uint32_t now,
     if (s4) {
         fprintf(g_log, " | target %d built %u refused %u | haven %d,%d%s | forces", g_nv_target[idx], f->built, f->build_refused, f->hv.x, f->hv.y, f->shelter ? " sheltering" : f->split ? " split" : " one fleet");
         fprintf(g_log, " (%u times)", f->shelters);
-        if (g_fl_mass) fprintf(g_log, " | rally %d,%d towers %d %s (massed %u, struck %u, towers asked %u)", f->rally.x, f->rally.y, f->rcover,
+        fprintf(g_log, " | rally %d,%d towers %d %s (massed %u, struck %u, towers asked %u)", f->rally.x, f->rally.y, f->rcover,
                                f->mass ? "massing" : "striking", f->masses, f->strikes, f->rally_towers);
         for (int t = 0; t < TF_N; t++) fprintf(g_log, " %s %d", k_tf[t], g_tf[idx][t].n);
         fprintf(g_log, " | lost by force");
@@ -779,7 +774,7 @@ internal void fl_haven(struct fleet *m) {
     if (bd < 0) m->hv = m->g;
 }
 
-// MASSING (stage 4, [ai_base] navy_fleet_mass, default 1; docs/navy.md stage 5). The playtester: "massing a fleet under the
+// MASSING (stage 4, [ai_base] navy_fleet_mass (gone 2026-11-27: always on), default 1; docs/navy.md stage 5). The playtester: "massing a fleet under the
 // protection of towers and land units is an important step". Against the sea opponent the stage-4 ships came one at
 // a time into a sea the enemy held (0.3-0.8 afloat on average, 8-20 sunk a game, most at the guard point). While the
 // fleet is weaker than the enemy fleet known (ratio < 1.0) or below its critical mass (a quarter of the fleet's target,
@@ -797,7 +792,7 @@ internal void fl_rally(struct fleet *m, uint32_t now) {
     m->rally_t = now ? now : 1;
     float best = -1e9f;
     int bc = 0, br = 0;
-    unsigned sidx = m >= g_fl && m < g_fl + 16 ? (unsigned)(m - g_fl) : 0, st = FL_STATION(sidx) && g_fl_station_t[sidx] ? g_fl_station_t[sidx] - 1 : TER_NONE;   // HARBOURS: its station's sea
+    unsigned sidx = m >= g_fl && m < g_fl + 16 ? (unsigned)(m - g_fl) : 0, st = g_fl_station_t[sidx] ? g_fl_station_t[sidx] - 1 : TER_NONE;   // HARBOURS: its station's sea
     static int wet[FL_TW];   // the towers with water within their reach: only they cover a tile of the sea (all its towers, FL_TW)
     int nwet = 0;
     for (int k = 0; k < g_fs.ntw; k++) {
@@ -1730,18 +1725,13 @@ internal void fleet_tick(ee_player *pl, uint32_t now) {
         // none and the account's share is the base one (fl_build, navy.c navy_share): ships sent out one by one only fed
         // the enemy's kills
         fl_ring(f, -1);
-        int l10 = 0, s10 = 0;
-        for (int k = 0; k < 10; k++) { l10 += f->lostm[k]; s10 += f->sunkm[k]; }
-        int losing = l10 - s10 >= 4 && l10 >= 2 * s10, weak = g_fs.ne >= 3 && rr < 0.6f;
-        if (g_fl_mass) {   // massing replaces the shelter: at the rally, under the towers, and growing (above)
-            fl_rally(f, now);
-            fl_rally_tower(pl, idx, f, now);
-            int crit = g_nv_target[idx] / 4 > 4 ? g_nv_target[idx] / 4 : 4;
-            if (!f->mass && !(f->n >= crit * 3 / 4 && rr >= 1.0f)) { f->mass = 1; f->masses++; }
-            else if (f->mass && f->n >= crit && rr >= 1.25f) { f->mass = 0; f->strikes++; }
-            f->shelter = 0;
-        } else if (!f->shelter && (weak || losing) && (f->hv.x || f->hv.y)) { f->shelter = 1; f->shelters++; }
-        else if (f->shelter && !losing && (rr >= 0.9f || g_fs.ne < 3)) f->shelter = 0;
+        // massing replaces the shelter: at the rally, under the towers, and growing (above)
+        fl_rally(f, now);
+        fl_rally_tower(pl, idx, f, now);
+        int crit = g_nv_target[idx] / 4 > 4 ? g_nv_target[idx] / 4 : 4;
+        if (!f->mass && !(f->n >= crit * 3 / 4 && rr >= 1.0f)) { f->mass = 1; f->masses++; }
+        else if (f->mass && f->n >= crit && rr >= 1.25f) { f->mass = 0; f->strikes++; }
+        f->shelter = 0;
         tf_tick(pl, idx, f, now);
         fl_strength(f, c);
         f->task = FT_GUARD; f->why = "task forces"; f->go = c;
@@ -1884,23 +1874,18 @@ internal void boats_tick(ee_player *pl, uint32_t now) {
                                               idx, now / 60000.0, type, g_fb[idx].ordered, g_fb[idx].orders, g_fb[idx].idle, g_fb[idx].making, g_fb[idx].no_fish, g_fb[idx].danger, sea, sea_food, fish ? "has fish" : "has none");
 }
 internal void fleet_new_game(void) { squadrons_new_game(); claims_new_game(); memset(g_fl, 0, sizeof g_fl); memset(g_tf, 0, sizeof g_tf); memset(g_ntfm, 0, sizeof g_ntfm); memset(g_fb, 0, sizeof g_fb); memset(g_hb, 0, sizeof g_hb); }   // g_hb: a game that ended with its Navy Yard tries spent laid none in the next
-internal void squadrons_install(const char *autotest_ini);   // squadrons.c
+internal void squadrons_install(void);   // squadrons.c
 internal void fleet_install(const char *autotest_ini) {
     g_navy_fleet = g_set_ai[1].navy_fleet;
     if (autotest_ini) g_v_navy_fleet = ini_int("autotest", "v_navy_fleet", -1, autotest_ini);
-    g_fl_station = g_set_ai[1].fleet_station;
     g_squadrons = g_set_ai[1].sea_squadrons;
     if (autotest_ini) g_v_squadrons = ini_int("autotest", "v_sea_squadrons", -1, autotest_ini);
-    squadrons_install(autotest_ini);
-    g_storm = g_set_ai[1].storm_dodge;
-    if (autotest_ini) g_v_storm = ini_int("autotest", "v_storm_dodge", -1, autotest_ini);
+    squadrons_install();
     g_carriers = g_set_ai[1].carriers;   // navy.c THE CARRIERS
     if (autotest_ini) g_v_carriers = ini_int("autotest", "v_carriers", -1, autotest_ini);
-    if (autotest_ini) g_v_fl_station = ini_int("autotest", "v_fleet_station", -1, autotest_ini);
     g_fl_boats = g_set.navy_fleet_boats;
     g_fl_coast = g_set.navy_fleet_coast;
     g_fl_raid = g_set.navy_fleet_raid;
-    g_fl_mass = g_set_ai[1].navy_fleet_mass;
     int ok = 0;
     if (g_navy_fleet || g_v_navy_fleet > 0) {
         ok = asg_order_hooks() + patch_maint_delete(hook_nv_maint_delete);

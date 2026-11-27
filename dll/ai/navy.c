@@ -798,7 +798,7 @@ internal void nv_roles(ee_player *pl, unsigned idx, struct nv_pick *pk, uint32_t
     for (int q = 0; q < 8; q++) carr_paid |= pk->ring_role[q] == NR_CARR && pk->ring_t[q] && now >= pk->ring_t[q] && now - pk->ring_t[q] < 60000;
     if (!CARRIERS(idx) || have[NR_CARR] >= (others - have[NR_CARR]) / NV_CARRIER_PER || carr_paid || g_nv_carr_free[idx & 15][g_nv_layer == 1 || g_nv_layer == 2 ? g_nv_layer : 0] > 0) w[NR_CARR] = 0;
     if (g_nv_layer == 2 && CARRIERS(idx)) w[NR_FRIG] += 0.25f * (float)(pk->air < 8 ? pk->air : 8);
-    if (!g_set_ai[1].missile_subs || (sv_type(idx, SV_NAVY) != best[NR_MSUB] && have[NR_MSUB] >= (others >= 2 * NV_MSUB_FLEET ? 2 : others >= NV_MSUB_FLEET ? 1 : 0) * NV_MSUB_GROUP)) w[NR_MSUB] = 0;   // [ai_base] missile_subs; one saved for stays wanted (THE SAVINGS: a ship sunk dropped a saving at 97%)
+    if ((sv_type(idx, SV_NAVY) != best[NR_MSUB] && have[NR_MSUB] >= (others >= 2 * NV_MSUB_FLEET ? 2 : others >= NV_MSUB_FLEET ? 1 : 0) * NV_MSUB_GROUP)) w[NR_MSUB] = 0;   // [ai_base] missile_subs (gone 2026-11-27: always on); one saved for stays wanted (THE SAVINGS: a ship sunk dropped a saving at 97%)
 }
 // the mix's type for the game's warship order asked (0: the game's own)
 internal int nv_mix_pick(ee_player *pl, unsigned idx, int asked) {

@@ -1,4 +1,4 @@
-// THE CONVOYS ([ai_base] transport_lifeboat, transport_escort; the game's computer player off) - the player 2026-11-17:
+// THE CONVOYS ([ai_base] transport_lifeboat (gone 2026-11-27: always on), transport_escort; the game's computer player off) - the player 2026-11-17:
 // "the ferry check shouldt refuse because of enemy activety, this could easily lock the ai from reaching other islands,
 // but it should escort its transport and scout ahed with a ship to assure the ships arive safely", and "ships shoul
 // emergency land, when sunk all unit onboard are lost, once taking demage and seeing no chance of escape it should
@@ -73,7 +73,7 @@ internal int convoy_beached(unsigned idx, ee_unit *sh, uint32_t since) {   // on
 }
 internal int convoy_escort(unsigned idx, ee_unit *sh, ivec2 from, ivec2 dest, int sea, uint32_t now) {
     struct cy_st *c = &g_cy[idx & 15];
-    if (!CONVOY_ESCORT(idx) || !sh) return 0;
+    if (!sh) return 0;
     int id = unit_get_serial(sh), k = 0;
     while (k < c->nw && !(c->w[k].u == sh && c->w[k].id == id)) k++;
     if (k == c->nw) {   // a new one: a free place, else the stalest
@@ -133,7 +133,6 @@ internal void convoy_tick(ee_player *pl, unsigned idx, uint32_t now) {
     if (now < c->t) memset(c, 0, sizeof *c);   // a new game
     if (c->t && now - c->t < CY_LOOK) return;
     c->t = now ? now : 1;
-    int life = LIFEBOAT(idx);
     for (int k = 0; k < c->n; k++) c->s[k].seen = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
@@ -167,7 +166,7 @@ internal void convoy_tick(ee_player *pl, unsigned idx, uint32_t now) {
         }
         if (aboard > 0) e->aboard = aboard;
         else e->aboard = 0;
-        if (life && aboard > 0) cy_decide(idx, c, e, aboard, now);
+        if (aboard > 0) cy_decide(idx, c, e, aboard, now);
     }
     for (int k = 0; k < c->n; k++) {   // not seen: sunk
         if (c->s[k].seen) continue;

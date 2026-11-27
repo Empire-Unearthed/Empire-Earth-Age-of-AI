@@ -171,7 +171,7 @@ internal int hl_walk(ee_unit *u, ivec2 to) {
 internal int hl_go(unsigned idx, ee_unit *u, ivec2 to, uint32_t now) {
     unsigned a = bk_land_of(unit_get_tile(u)), b = bk_land_of(to);
     if (a && b && a != b) {
-        if (PROPHETS_ACROSS(idx)) fy_holy_ask(idx, u, a, b, to, now);
+        fy_holy_ask(idx, u, a, b, to, now);
         return 0;
     }
     return hl_walk(u, to);
@@ -494,7 +494,6 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
                     int fa = unit_type_get_class_id(it.td);
                     if (!o || !hl_foe(pl, o) || (fa != CLS_BUILDING && fa != CLS_FORTRESS) || is_wall(unit_type_get_id(it.td)) || unit_get_hp(it.u) <= 0 || !seen_by(it.u, pl)) continue;
                     ivec2 q = unit_get_tile(it.u);
-                    if (!PROPHETS_ACROSS(idx) && land && bk_land_of(q) != land) continue;   // A PROPHET'S WAY: across the water only by the ferry
                     int d = ivec2_dist2(q, p);
                     float rr, aa;
                     int tower = defence_stats(it.u, &rr, &aa);   // THE TOWERS: a tower is struck from outside its reach

@@ -119,7 +119,7 @@ enum { SQK_MAIN, SQK_SCOUT, SQK_HUNT, SQK_STRIKE, SQK_N };
 internal const char *const k_sqk[SQK_N] = { "main", "scouts", "hunters", "strike" };
 enum { SQS_REST, SQS_ENGAGE, SQS_HOLD, SQS_HELP, SQS_PUSH, SQS_SCOUT, SQS_RAID, SQS_FLEE, SQS_HUNT, SQS_ESCORT, SQS_SCREEN, SQS_SUPPORT, SQS_SHELL, SQS_STRIKE, SQS_N };
 internal const char *const k_sqs[SQS_N] = { "at rest", "fighting in its zone", "holding, help called", "helping", "pushing", "scouting", "raiding", "running", "hunting", "escorting", "screening", "ahead of a push's landing", "shelling the shore" , "striking"};
-// THE SHORE ([ai_base] sea_shore_fire, on since 2026-11-20 by the player's call ("switch it on"); [autotest] v_sea_shore_fire; the player 2026-11-20: "ships
+// THE SHORE ([ai_base] sea_shore_fire (gone 2026-11-27: always on), on since 2026-11-20 by the player's call ("switch it on"); [autotest] v_sea_shore_fire; the player 2026-11-20: "ships
 // attacking targets on land are very skitish, unable to decide wether to do it or not"). Traced (Small Islands large
 // from World War I, 2 games, each warship every 2.7 s): the game's own target pick - at rest, and on the squadrons' moves,
 // which were attack-moves sent again as their middle shifted - took citizens, priests and buildings 10-13 tiles off;
@@ -137,8 +137,6 @@ internal const char *const k_sqs[SQS_N] = { "at rest", "fighting in its zone", "
 //     SQ_SHELL_GO: it shells it, the defences reaching it first, the nearest the squadron first, then the building - its
 //     ships out of EACH SHIP's danger rules while it lasts (the hurt still go to repair) - until the estimate is under
 //     SQ_SHELL_HOLD or its hit points under SQ_SHELL_OFF, then the next. Enemy warships in its zone come first.
-internal int g_sq_shore = 0, g_v_sq_shore = -1;
-#define SQ_SHORE(idx) PV(idx, g_v_sq_shore, g_sq_shore)
 #define SQ_SHELL_HP 0.7f
 #define SQ_SHELL_OFF 0.4f
 #define SQ_SHELL_R 30
@@ -554,14 +552,13 @@ internal void sq_care(unsigned idx, struct fleet *f) {
         struct sq *mq = NULL;
         for (int j = 0; j < z->nm; j++)
             if (z->m[j].u == u && z->m[j].id == id && z->m[j].sq >= 0 && z->m[j].sq < SQ_MAX && z->s[(int)z->m[j].sq].on) { mq = &z->s[(int)z->m[j].sq]; break; }
-        int shore = SQ_SHORE(idx);
-        if (shore && mq && mq->state == SQS_SHELL && cl_may(u, CLP_ROUTINE, CLW_SQUADRON)) continue;   // THE SHORE: shelling, decided
+        if (mq && mq->state == SQS_SHELL && cl_may(u, CLP_ROUTINE, CLW_SQUADRON)) continue;   // THE SHORE: shelling, decided
         if (fl_flee(f, u)) { z->flees++; continue; }
         ee_unit *t = fl_target_of(u);
         if (!t) continue;
         ivec2 up = unit_get_tile(u), tp = unit_get_tile(t);
         int out = 0;   // THE SHORE: a land target only within its reach, from where it is
-        if (shore && sq_on_land(t)) {
+        if (sq_on_land(t)) {
             float rg = fl_range(u, unit_get_type_data(u)) + 0.5f;
             out = (float)ivec2_dist2(up, tp) > rg * rg;
         }
@@ -762,7 +759,7 @@ internal void sq_main(ee_player *pl, unsigned idx, int i, uint32_t now) {
         int bd = 0x7FFFFFFF, nt = 0;
         ivec2 hp = iv2(0, 0);
         static ivec2 tp[CY_SHIPS];   // ESCORT: its loaded transports
-        for (int j = 0; CONVOY_ESCORT(idx) && j < g_cy[idx].n; j++) {
+        for (int j = 0; j < g_cy[idx].n; j++) {
             struct cy_ship *e = &g_cy[idx].s[j];
             if (e->aboard > 0 && unit_get_serial(e->u) == e->id && unit_get_hp(e->u) > 0) tp[nt++] = unit_get_tile(e->u);
         }
@@ -816,10 +813,10 @@ internal void sq_main(ee_player *pl, unsigned idx, int i, uint32_t now) {
             return;
         }
     }
-    if (SQ_SHORE(idx) && sq_shell(pl, idx, q, home, now)) return;   // THE SHORE: SHELLING
+    if (sq_shell(pl, idx, q, home, now)) return;   // THE SHORE: SHELLING
     q->shell = NULL;
     sq_state(q, SQS_REST, now);
-    if (q->anchor >= 0) sq_go(pl, q, sq_safe(c, q->zc, q->ocean), !SQ_SHORE(idx), now);   // THE SHORE: a plain move
+    if (q->anchor >= 0) sq_go(pl, q, sq_safe(c, q->zc, q->ocean), 0, now);   // THE SHORE: a plain move
 }
 // the nearest main squadron's middle on q's sea (none: the haven)
 internal ivec2 sq_to_main(struct sq_st *z, const struct sq *q, ivec2 c) {
@@ -866,7 +863,7 @@ internal void sq_hunt(ee_player *pl, unsigned idx, int i, uint32_t now) {
         return;
     }
     sq_state(q, SQS_REST, now);
-    sq_go(pl, q, sq_safe(c, sq_to_main(z, q, c), q->ocean), !SQ_SHORE(idx), now);   // THE SHORE: a plain move
+    sq_go(pl, q, sq_safe(c, sq_to_main(z, q, c), q->ocean), 0, now);   // THE SHORE: a plain move
 }
 // THE STRIKE (navy.c NR_MSUB; the player 2026-11-20: "i usually keep them in small strike groups 1-2 (subs) with
 // frigates and cruisers near since they are expensive and easily destroyed, ... they need sight, they are good support
@@ -1006,10 +1003,10 @@ internal void sq_scout(ee_player *pl, unsigned idx, int i, uint32_t now) {
         }
         q->target_t = now ? now : 1;
     }
-    if (q->target_r >= 0) { sq_state(q, SQS_SCOUT, now); sq_go(pl, q, sq_safe(c, g_ter.t[q->target_r].c, q->ocean), !SQ_SHORE(idx), now); return; }   // THE SHORE: a plain move
+    if (q->target_r >= 0) { sq_state(q, SQS_SCOUT, now); sq_go(pl, q, sq_safe(c, g_ter.t[q->target_r].c, q->ocean), 0, now); return; }   // THE SHORE: a plain move
     // nothing to look at: with the nearest main squadron
     for (int j = 0; j < SQ_MAX; j++)
-        if (z->s[j].on && z->s[j].kind == SQK_MAIN && z->s[j].ocean == q->ocean && z->s[j].n) { sq_state(q, SQS_REST, now); sq_go(pl, q, sq_safe(c, sq_center(&z->s[j]), q->ocean), !SQ_SHORE(idx), now); return; }
+        if (z->s[j].on && z->s[j].kind == SQK_MAIN && z->s[j].ocean == q->ocean && z->s[j].n) { sq_state(q, SQS_REST, now); sq_go(pl, q, sq_safe(c, sq_center(&z->s[j]), q->ocean), 0, now); return; }
 }
 internal void sq_log(unsigned idx, uint32_t now) {
     cl_log(idx, now);   // claims.c
@@ -1121,8 +1118,6 @@ internal void sq_lost(unsigned idx, ee_unit *dead) {   // diplo.c's kill hook, e
         }
     z->lost_none++;
 }
-internal void squadrons_install(const char *autotest_ini) {   // fleet.c fleet_install
-    g_sq_shore = g_set_ai[1].sea_shore_fire;
-    if (autotest_ini) g_v_sq_shore = ini_int("autotest", "v_sea_shore_fire", -1, autotest_ini);
+internal void squadrons_install(void) {   // fleet.c fleet_install
 }
 internal void squadrons_new_game(void) { memset(g_sq, 0, sizeof g_sq); memset(g_sq_sup, 0, sizeof g_sq_sup); memset(g_sq_look, 0, sizeof g_sq_look); }

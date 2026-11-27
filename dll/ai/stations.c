@@ -133,7 +133,6 @@ struct sn_push { short from, into; int on; uint32_t end_t; ivec2 at, mmid; int m
 // player off) the player's call; OFF until then. Aboard a
 // unit is on no tile and leaves the look's list; put off it is new to it - so the ferry hands its passengers back here
 // (sn_ferried) and a new one of them takes the push's territory as its station again
-#define PUSH_ACROSS(idx) PV(idx, g_v_sn_across, g_sn_across)
 #define SN_JOIN 128
 internal struct { int id; short ter; uint8_t scout; uint32_t t; } g_sn_join[16][SN_JOIN];
 internal void sn_ferried(unsigned idx, ee_unit *u, int ter, int scout) {
@@ -1541,7 +1540,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (v && was && abs(v - was) < band && !(s->t[r].foe > 0 && s->t[r].role != TVR_NONE)) v = was;
         tc[r] = v; z->tc[r] = (short)(v > 32767 ? 32767 : v);
     }
-    if (EXPAND_ACROSS(idx)) {   // ISLAND GUARD (work.c ACROSS THE WATER): a territory off its home land with a building of its there
+    {   // ISLAND GUARD (work.c ACROSS THE WATER): a territory off its home land with a building of its there
         // (a foundation too) holds SN_ISLE_GUARD of the main force at least, taken from the home territory with the most -
         // without, its first settlements across the water stood alone: 33 citizens of it killed a game against the
         // outposts' 10 (their guard and towers), 17 of them by enemy soldiers, 13 by ships (head-to-head, 12 seeds)
@@ -1593,7 +1592,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         }
         // ... and across the water where pushes go across (ACROSS; the player 2026-11-20: "siege also seems stuck on one
         // island" - its share went beside enemy buildings over land only, so a push across had none stationed to take)
-        if (PUSH_ACROSS(idx)) {
+        {
             wk_across_build();
             for (int q = 0; r < g_wkx.n && q < g_wkx.no[r]; q++) {
                 unsigned o = g_wkx.o[r][q];
@@ -1789,7 +1788,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             if (o < (unsigned)n && !g_ter.t[o].water && s->t[o].ebld && (into < 0 || s->t[o].ebld > s->t[into].ebld)) into = (int)o;
         }
         int across = 0;
-        if (into < 0 && PUSH_ACROSS(idx)) {   // ACROSS: no enemy beside it over land - one across the water
+        if (into < 0) {   // ACROSS: no enemy beside it over land - one across the water
             wk_across_build();
             for (int q = 0; r < g_wkx.n && q < g_wkx.no[r]; q++) {
                 unsigned o = g_wkx.o[r][q];
@@ -2036,7 +2035,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             for (int pass = 0; pass < 2 && b < 0; pass++)   // SCOUTS ACROSS: none left on its land - one across the water (the ferry takes it)
                 for (int r = 0; r < n; r++) {
                     int du = sn_due(idx, r, s, now);
-                    if (!du || (land && (area_id(g_ter.t[r].c, 2) == land) != !pass) || (pass && !EXPAND_ACROSS(idx))) continue;
+                    if (!du || (land && (area_id(g_ter.t[r].c, 2) == land) != !pass)) continue;
                     int taken = 0, d = ivec2_dist2(g_ter.t[r].c, p) / (du == 2 ? 4 : 1);
                     for (int j = 0; j < nn; j++) taken |= j != i && z->m[j].scout == 1 && z->m[j].ter == r;
                     for (int j = 0; j < nfsc; j++) taken |= fsc[j] == r;   // SCOUTS WITH THE FERRY

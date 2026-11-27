@@ -35,7 +35,7 @@
 #define FY_SEA 360000     // not unloaded this long: put off where it is
 #define FY_APPROACH 120000   // the transport not at the pick-up this long: the load given where it is
 #define FY_BOARD_AFTER (FY_BOARD - FY_APPROACH)
-// THE TIME BY THE WAY ([ai_base] ferry_time_by_way): the limits above are a small map's (measured on Small Islands) -
+// THE TIME BY THE WAY ([ai_base] ferry_time_by_way (gone 2026-11-27: always on)): the limits above are a small map's (measured on Small Islands) -
 // on the player's huge map a transport makes 0.75 tiles a second, P3's main trip (land 2 to land 240, 270 tiles through
 // the point off the line) takes 7-8 minutes: in 5 test games 110 of them, none landed - given up in 4 minutes with the
 // transport still 180 tiles off, or put off at sea after 6. With it the time to the pick-up and the time across are
@@ -118,7 +118,7 @@ internal int fy_push_cits(unsigned idx, int k) {   // push k's citizens with a t
     for (int i = 0; i < FY_TRIPS; i++) { const struct fy_trip *t = &g_fy[idx & 15].t[i]; if (t->phase && t->kind == 3 && t->push == k) n += fy_trip_cits(t); }
     return n;
 }
-// PROPHETS ACROSS ([ai_base] prophets_across; the player 2026-11-19: "prophet strike groups dont cross water yet right?"
+// PROPHETS ACROSS ([ai_base] prophets_across (gone 2026-11-27: always on); the player 2026-11-19: "prophet strike groups dont cross water yet right?"
 // - a strike at a building across the water walked to the shore and stood there 5 minutes, 2879 strikes for 68 casts in
 // six games on Small Islands): a prophet whose way - a strike, home, behind the force - lies on other land asks the
 // ferry each look (holy.c hl_go; trip kind 5): one transport for it and its escort (stations.c AN ESCORT: the soldiers
@@ -204,7 +204,7 @@ internal int fy_shore(unsigned land, int oc, ivec2 p, ivec2 *o, ivec2 *w) {
     if (r <= far_ && g_fy_nnosh < 32) { g_fy_nosh[g_fy_nnosh].land = land; g_fy_nosh[g_fy_nnosh++].oc = oc; }
     return 0;
 }
-// A PICK-UP BOTH REACH ([ai_base] ferry_reach; the player 2026-11-22: "the soldiers and ferries should try to find a
+// A PICK-UP BOTH REACH ([ai_base] ferry_reach (gone 2026-11-27: always on); the player 2026-11-22: "the soldiers and ferries should try to find a
 // spot both can reach"): the pick-up was the shore tile of the land nearest the passengers' middle - a land is the
 // game's area, and a forest or a mountain splits it into parts nobody walks between. On his save P2's town stood north
 // of a band of forest across its island, its soldiers' trips picked up on the south shore: 45% of all trips given up
@@ -276,7 +276,7 @@ internal uint32_t fy_way_ms(ee_unit *u, float d, uint32_t lo) {
     return ms > (float)lo ? (ms < 3600000.0f ? (uint32_t)ms : 3600000u) : lo;
 }
 internal float fy_dist(ivec2 a, ivec2 b) { return sqrtf((float)ivec2_dist2(a, b)); }
-// THE SEA FIRST ([ai_base] sea_first; the player 2026-11-22, of P3's soldiers wanted on land 240 across a sea the
+// THE SEA FIRST ([ai_base] sea_first (gone 2026-11-27: always on); the player 2026-11-22, of P3's soldiers wanted on land 240 across a sea the
 // enemy's warships and aircraft held - 12 trips a game went to the pick-up, were held there by the crossing's risk (10
 // to 200) and gave up when the boarding's time ran out: "do 1" (win the sea first), "we alredy have the excort, that was
 // suposed to help in this case"). A crossing held for the risk - at its start or waiting at the pick-up - notes its way
@@ -307,7 +307,7 @@ internal void fy_way_new_game(void) {
     memset(g_fy_way_sailed, 0, sizeof g_fy_way_sailed); memset(g_fy_way_out, 0, sizeof g_fy_way_out);
 }
 internal void fy_way_note(unsigned idx, int oc, ivec2 a, ivec2 b, int has_via, ivec2 via, float risk, int pass, uint32_t now) {
-    if (!g_set_ai[1].sea_first || oc <= 0) return;
+    if (oc <= 0) return;
     struct fy_way *W = g_fy_way[idx & 15], *w = NULL;
     for (int k = 0; k < FY_WAYS && !w; k++)
         if (W[k].t && W[k].oc == oc && ivec2_dist2(W[k].a, a) <= FY_WAY_NEAR * FY_WAY_NEAR && ivec2_dist2(W[k].b, b) <= FY_WAY_NEAR * FY_WAY_NEAR) w = &W[k];
@@ -335,7 +335,6 @@ internal float fy_seg_dist(ivec2 p, ivec2 a, ivec2 b) {   // p's distance to the
 }
 // what the water at p on sea oc is worth to AI idx's squadrons for the ways it holds (squadrons.c sq_sea_value)
 internal float ferry_way_value(unsigned idx, int oc, ivec2 p, uint32_t now) {
-    if (!g_set_ai[1].sea_first) return 0;
     float v = 0;
     for (int k = 0; k < FY_WAYS; k++) {
         const struct fy_way *w = &g_fy_way[idx & 15][k];
@@ -356,7 +355,7 @@ internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_tr
     if (n > 16) n = 16;
     // A PICK-UP BOTH REACH: soldiers' and citizens' trips choose from 16, the n of one walking area taken - those nearest
     // the goal in a corner with no shore came first in every look and the trip never started (P3 on the player's save)
-    int pn = g_set_ai[1].ferry_reach && (kind == 1 || kind == 2) ? 16 : n, lim = pn > n ? n : 16;
+    int pn = (kind == 1 || kind == 2) ? 16 : n, lim = pn > n ? n : 16;
     int np = kind == 1 ? sn_ferry_pick(pl, push >= 0 && push < SNP_N ? push : SNP_MAIN, a, dest, pass, pn) : kind == 3 ? sn_push_pick(pl, push, dest, pass, n) : kind >= 4 ? 0 : wk_ferry_pick(pl, a, dest, pass, pn);
     if (kind == 4 && push >= 0 && push < SN_SX && fy_scout_ok(pl, idx, push)) { pass[0] = g_sn_sx[idx & 15][push].u; np = 1; }   // SCOUTS ACROSS
     if (kind == 5 && push >= 0 && push < FY_HX && g_fy_hx[idx & 15][push].u && unit_get_serial(g_fy_hx[idx & 15][push].u) == g_fy_hx[idx & 15][push].id && unit_get_hp(g_fy_hx[idx & 15][push].u) > 0) {   // PROPHETS ACROSS: it and its escort
@@ -384,7 +383,7 @@ internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_tr
     ivec2 mid = iv2((int)(sx / np), (int)(sy / np));
     int preg[16], reg[FY_REACH_AREAS], nreg = 0;   // A PICK-UP BOTH REACH: the passengers' walking areas
     ivec2 rat[FY_REACH_AREAS];
-    if (g_set_ai[1].ferry_reach) nreg = fy_reach_areas(idx, pass, np, preg, reg, rat);
+    nreg = fy_reach_areas(idx, pass, np, preg, reg, rat);
     // the transport: the nearest free one on a sea both lands touch (each sea's shores looked for once)
     struct { int oc, ok, area; ivec2 pick, pick_w, drop, drop_w; } seas[4];
     int ns = 0, frees = 0, rfail = 0;
@@ -436,7 +435,7 @@ internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_tr
     {   // rated with the check off too: the log's risk against what came of the trip
         struct cx_st *c = &g_cx_st[idx & 15];
         risk = crossing_rate(pl, idx, best, seas[bs].pick_w, seas[bs].drop_w, (unsigned)seas[bs].oc, &via, &hv);
-        if (CROSSING_SAFETY(idx) && risk > fy_tolerance(f, kind, imp, now)) {
+        if (risk > fy_tolerance(f, kind, imp, now)) {
             if (!f->risky_t[kind]) f->risky_t[kind] = now ? now : 1;
             if (!(c->held++ % 10)) {   // every tenth: what holds it
                 char w[160];
@@ -448,9 +447,8 @@ internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_tr
             t->npass = 0;
             return -2;
         }
-        if (CROSSING_SAFETY(idx) && !imp && risk > CX_FULL && room * 2 < cap) { c->held_load++; t->npass = 0; return -2; }   // into danger with a full load only
-        if (CROSSING_SAFETY(idx) && imp && risk > CX_GO_LOW) c->gone_high++;
-        if (!CROSSING_SAFETY(idx)) hv = 0;   // the way straight, as without the check
+        if (!imp && risk > CX_FULL && room * 2 < cap) { c->held_load++; t->npass = 0; return -2; }   // into danger with a full load only
+        if (imp && risk > CX_GO_LOW) c->gone_high++;
     }
     f->risky_t[kind] = 0;
     t->imp = imp; t->risk = risk; t->has_via = hv; t->via = via; t->via_done = 0; t->drop_w = seas[bs].drop_w; t->rate_t = now ? now : 1;
@@ -470,7 +468,7 @@ internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_tr
     t->pick = seas[bs].pick; t->pick_w = seas[bs].pick_w; t->drop = seas[bs].drop; t->dest = dest;
     t->ship.u = best; t->ship.id = unit_get_serial(best);
     t->app_ms = FY_APPROACH; t->sea_ms = FY_SEA;
-    if (g_set_ai[1].ferry_time_by_way) {   // THE TIME BY THE WAY
+    {   // THE TIME BY THE WAY
         t->app_ms = fy_way_ms(best, fy_dist(unit_get_tile(best), t->pick_w), FY_APPROACH);
         t->sea_ms = fy_way_ms(best, t->has_via ? fy_dist(t->pick_w, t->via) + fy_dist(t->via, t->drop_w) : fy_dist(t->pick_w, t->drop_w), FY_SEA);
     }
@@ -570,7 +568,7 @@ internal void fy_order(ee_player *pl, unsigned idx, struct fy_st *f, int wanted,
     f->order_t[slot] = now ? now : 1; f->trained++;
     fy_say(idx, now, "trains a transport (type %d): %d trips found none free, %d ordered before still to come%s", tt, wanted, coming, sea ? " - at a dock on the sea of the trip" : "");
 }
-// HOME TO A DOCK ([ai_base] transport_park; the player 2026-11-19: "send transports to the nearest habour once they
+// HOME TO A DOCK ([ai_base] transport_park (gone 2026-11-27: always on); the player 2026-11-19: "send transports to the nearest habour once they
 // dropped off, that should save quite a lot of ships for the ai"): a transport put off its passengers stayed where it
 // put them off - off an outpost's beach, a push's, the land a landing took - until the next trip or the enemy found it.
 // Every FY_LOOK a transport of its with no order, empty and nobody's (fy_free_ship: no landing's, no outpost ferry's,
@@ -680,7 +678,7 @@ internal void fy_look(ee_player *pl, unsigned idx, struct fy_st *f, uint32_t now
     // situations should be coordinated to arrive in parallel"), a later wave half a transport at least. Without: every
     // soldier trained into the push's territory set out on a transport of its own - 504 trips for 53 pushes, 196 of them
     // with one soldier, the first to the last 5.5 minutes apart, the first put off after 5.3; a landing's 87% ashore at once
-    for (int k = 0; k < SN_PUSHES && PUSH_ACROSS(idx); k++) {
+    for (int k = 0; k < SN_PUSHES; k++) {
         struct sn_push *p = &g_sn[idx].push[k];
         int left0 = p->on && p->across ? p->left - fy_push_transit(idx, k) : 0;
         if (left0 <= 0 || fy_push_transit(idx, k)) { p->wave_t = 0; g_fy_pord[idx & 15][k] = 0; continue; }
@@ -780,14 +778,14 @@ internal void fy_look(ee_player *pl, unsigned idx, struct fy_st *f, uint32_t now
             if (r == -1) FY_MISSED();
         }
     }
-    for (int k = 0; k < SN_SX && EXPAND_ACROSS(idx) && !held; k++) {   // SCOUTS ACROSS (stations.c): one transport a scout
+    for (int k = 0; k < SN_SX && !held; k++) {   // SCOUTS ACROSS (stations.c): one transport a scout
         if (!g_sn_sx[idx][k].t || now - g_sn_sx[idx][k].t > 10000 || !fy_scout_ok(pl, idx, k)) continue;
         struct fy_trip *t = NULL;
         for (int i = 0; i < FY_TRIPS && !t; i++) if (!f->t[i].phase) t = &f->t[i];
         if (!t) break;
         if (fy_start(pl, idx, f, t, 4, 0, g_sn_sx[idx][k].from, g_sn_sx[idx][k].to, 1, g_sn_sx[idx][k].at, k, now) == -1) FY_MISSED();
     }
-    for (int k = 0; k < FY_HX && PROPHETS_ACROSS(idx) && !held; k++) {   // PROPHETS ACROSS (holy.c): one transport a prophet and its escort
+    for (int k = 0; k < FY_HX && !held; k++) {   // PROPHETS ACROSS (holy.c): one transport a prophet and its escort
         ee_unit *u = g_fy_hx[idx][k].u;
         if (!g_fy_hx[idx][k].t || now - g_fy_hx[idx][k].t > 10000 || !u || unit_get_serial(u) != g_fy_hx[idx][k].id || unit_get_hp(u) <= 0) continue;
         if (fy_carries_id(idx, g_fy_hx[idx][k].id) || unit_get_x(u) < 0 || bk_land_of(unit_get_tile(u)) != g_fy_hx[idx][k].from) continue;   // taken, or no longer where it asked from
@@ -830,16 +828,15 @@ internal void fy_minute(ee_player *pl, unsigned idx, struct fy_st *f, uint32_t n
     if (g_log) log_locked("# ferry: P%u at %.1f min: transports %d (%d free)\n", idx, now / 60000.0, ships, free_ships);
     fy_say(idx, now, "%u trips (%u soldiers, %u citizens put off; %u given up, %u transports sunk, %u put off on a beach under fire), %u transports trained, looks without a free transport %u, with none between the lands %u; on now: %d to the pick-up, %d boarding, %d crossing; %u sent home to a dock, %u citizens' trips not started for too few, %u transports not ordered for want of a dock on the sea | soldiers land:stationed/share%s",
            f->trips, f->soldiers, f->citizens, f->failed, f->sunk, f->beached, f->trained, f->no_ship, f->no_shore, on[1], on[2], on[3], f->parked, f->small, f->no_dock, b);
-    if (g_set_ai[1].ferry_reach)
-        fy_say(idx, now, "pick-ups both reach (ferry_reach): %u candidates passed over in another walking area, %u trips from an area with fewer of them, %u not started for no shore they walk to",
-               f->reach_left, f->reach_second, f->reach_none);
-    if (g_set_ai[1].sea_first) {
+    fy_say(idx, now, "pick-ups both reach (ferry_reach): %u candidates passed over in another walking area, %u trips from an area with fewer of them, %u not started for no shore they walk to",
+           f->reach_left, f->reach_second, f->reach_none);
+    {
         int ways = 0, held = 0;
         for (int k = 0; k < FY_WAYS; k++) { const struct fy_way *w = &g_fy_way[idx & 15][k]; if (w->t && now >= w->t && now - w->t < FY_WAY_T) { ways++; held += w->held; } }
         fy_say(idx, now, "the sea first (sea_first): ways held for the risk now %d (%d waiting to cross), noted so far %u; trips that waited at the pick-up %u, sailed after it %u, given up after %u s %u",
                ways, held, g_fy_way_notes[idx & 15], g_fy_way_waits[idx & 15], g_fy_way_sailed[idx & 15], FY_HOLD_MAX / 1000, g_fy_way_out[idx & 15]);
     }
-    if (CROSSING_SAFETY(idx)) {
+    {
         struct cx_st *c = &g_cx_st[idx & 15];
         fy_say(idx, now, "the crossing: %u ways rated (%u off the line), trips held for the risk %u, for a load too small for it %u, important ones that went into danger %u; threats known %d (%u left out, the list full)",
                c->rated, c->detours, c->held, c->held_load, c->gone_high, c->n, c->dropped);
@@ -889,7 +886,7 @@ internal void fy_trip_act(ee_player *pl, unsigned idx, struct fy_st *f, struct f
         if (!t->npass) { fy_end(pl, idx, t, now, "no passenger left"); return; }
         int there = ivec2_dist2(unit_get_tile(sh), t->pick_w) <= 49;
         if (there && !t->there_t) t->there_t = now ? now : 1;
-        int waits = g_set_ai[1].sea_first && t->phase == 1 && t->held_t && !t->load_t && !aboard;   // THE SEA FIRST: held at the pick-up, it waits for the way
+        int waits = t->phase == 1 && t->held_t && !t->load_t && !aboard;   // THE SEA FIRST: held at the pick-up, it waits for the way
         if (waits && now - t->held_t >= FY_HOLD_MAX) {
             char why[120];
             snprintf(why, sizeof why, "held at the pick-up for the risk (%.2f) %.0f s - given up", (double)t->risk, (double)(now - t->held_t) / 1000.0);
@@ -914,7 +911,7 @@ internal void fy_trip_act(ee_player *pl, unsigned idx, struct fy_st *f, struct f
                     unit_goal(sh, goal_move((float)t->pick_w.x + 0.5f, (float)t->pick_w.y + 0.5f), 0, 0x1F40);
                 return;
             }
-            if (CROSSING_SAFETY(idx) && !aboard) {   // THE CROSSING: rated again before anyone boards - too risky, it waits off the shore, empty
+            if (!aboard) {   // THE CROSSING: rated again before anyone boards - too risky, it waits off the shore, empty
                 if (now - t->rate_t >= CX_LOOK) {
                     t->rate_t = now ? now : 1;
                     ivec2 rv = t->via;
@@ -924,7 +921,7 @@ internal void fy_trip_act(ee_player *pl, unsigned idx, struct fy_st *f, struct f
                     if (t->risk > fy_tolerance(f, t->kind, t->imp, now)) {
                         if (!f->risky_t[t->kind]) f->risky_t[t->kind] = now ? now : 1;
                         t->load_t = 0;
-                        if (g_set_ai[1].sea_first) {   // THE SEA FIRST: the way noted, the wait begun
+                        {   // THE SEA FIRST: the way noted, the wait begun
                             fy_way_note(idx, t->ocean, t->pick_w, t->drop_w, t->has_via, t->via, t->risk, t->npass, now);
                             if (!t->held_t) { t->held_t = now ? now : 1; g_fy_way_waits[idx & 15]++; }
                         }
@@ -1027,5 +1024,5 @@ internal void ferry_act(ee_player *pl, unsigned idx, uint32_t now) {
     if (f->look_t && now >= f->look_t && now - f->look_t < FY_LOOK) return;
     f->look_t = now ? now : 1;
     fy_look(pl, idx, f, now);
-    if (TRANSPORT_PARK(idx)) fy_park(pl, idx, f);   // after the trips took theirs
+    fy_park(pl, idx, f);   // after the trips took theirs
 }

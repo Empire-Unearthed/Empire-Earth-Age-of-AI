@@ -280,14 +280,10 @@ internal void ex_log(ee_player *pl, unsigned idx, uint32_t now) {
 //   island -2 to -5 without the cheat, but the other islands' miners at 60 back to even or below (-7 (3) on Small
 //   Islands Large) and kills - losses -13 .. +15, all within the noise; off.
 internal int g_expand = 1329, g_v_expand = -1, g_ex_cits = 8, g_ex_guard = 3, g_ex_min = 8, g_ex_trips = 4, g_ex_max = 3;
-// work.c ACROSS THE WATER ([ai_base] expand_across) and stations.c ACROSS ([ai_base] push_across): with the game's computer
+// work.c ACROSS THE WATER ([ai_base] expand_across (gone 2026-11-27: always on)) and stations.c ACROSS ([ai_base] push_across (gone 2026-11-27: always on)): with the game's computer
 // player off the expansion across the water through the ferry takes the outposts' place - they don't run then (the
 // player 2026-11-18: "unifing the systems")
-internal int g_wk_across = 1, g_v_wk_across = -1, g_sn_across = 0, g_v_sn_across = -1;
-#define EXPAND_ACROSS(idx) PV(idx, g_v_wk_across, g_wk_across)
-internal int g_wk_inland = 0, g_v_wk_inland = -1;   // work.c ACROSS, INLAND ([ai_base] expand_across_inland)
-#define EXPAND_INLAND(idx) PV(idx, g_v_wk_inland, g_wk_inland)
-#define EXPAND(idx) (EXPAND_ACROSS(idx) && !GAME_AI(idx) ? 0 : PV(idx, g_v_expand, g_expand))
+#define EXPAND(idx) (!GAME_AI(idx) ? 0 : PV(idx, g_v_expand, g_expand))
 #define EX_GUARD(idx) (EXPAND(idx) & 128 && g_ex_guard < 4 ? 4 : g_ex_guard)   // FOLLOW: a guard of 4 at least
 // FORT (the player 2026-11-08: "the ai must invest in keeping what it claims, building an outpost just to lose it again is
 // a huge waste", and a walled fort like the one of the picture, defence.c SITE FORTS): the enemy's landed soldiers killed
@@ -384,19 +380,11 @@ internal struct fy_trip *fy_trip_of(unsigned pi, ee_unit *u, int pass) {
 }
 internal void ferry_act(ee_player *pl, unsigned idx, uint32_t now);   // ferry.c
 internal int g_ferry = 1;
-internal int g_cx = 0, g_v_cx = -1;   // crossing.c THE CROSSING: [ai_base] ferry_safety, [autotest] v_ferry_safety
 // convoy.c THE CONVOYS: its settings, what the managers ask of it
-internal int g_cy_life = 0, g_v_cy_life = -1, g_cy_esc = 0, g_v_cy_esc = -1;   // [ai_base] transport_lifeboat, transport_escort
-#define LIFEBOAT(idx) PV(idx, g_v_cy_life, g_cy_life)
-internal int g_fy_park = 0, g_v_fy_park = -1;   // ferry.c HOME TO A DOCK: [ai_base] transport_park, [autotest] v_transport_park
-#define TRANSPORT_PARK(idx) PV(idx, g_v_fy_park, g_fy_park)
 internal int g_fy_thrift = 0, g_v_fy_thrift = -1;   // ferry.c THRIFT: [ai_base] ferry_thrift, [autotest] v_ferry_thrift
 #define FERRY_THRIFT(idx) PV(idx, g_v_fy_thrift, g_fy_thrift)
 internal int g_fy_pcap = 0, g_v_fy_pcap = -1;   // ferry.c ONE WAVE AT A TIME: [ai_base] push_transport_orders, [autotest] v_push_transport_orders
 #define PUSH_ORDERS(idx) PV(idx, g_v_fy_pcap, g_fy_pcap)
-internal int g_fy_holy = 0, g_v_fy_holy = -1;   // ferry.c PROPHETS ACROSS: [ai_base] prophets_across, [autotest] v_prophets_across
-#define PROPHETS_ACROSS(idx) PV(idx, g_v_fy_holy, g_fy_holy)
-#define CONVOY_ESCORT(idx) PV(idx, g_v_cy_esc, g_cy_esc)
 #define CY_WISHES 4
 #define CY_WISH 5000       // an escort asked for within this
 struct cy_wish { ee_unit *u; int id; ivec2 from, dest; uint32_t t; int sea, state; };   // from, dest: the crossing; sea: loaded and on its way; state: squadrons.c's answer - 0 none, 1 on its way, 2 with it
@@ -746,7 +734,7 @@ internal void ex_ferry_ship(ee_player *pl, unsigned idx, struct ex_st *x, uint32
     {   struct ex_cont *c = ex_cont_of(x->cont, 0);   // an island it has hardly looked at: scouted first, empty
         if (x->scouted != x->cont && c && c->mexp[idx] * 2 < c->mn) {
             float risk = ex_sea_risk(pl, x, unit_get_type_data(best), (float)unit_get_hp(best));
-            if (risk > 0.4f && (!CONVOY_ESCORT(idx) || x->air)) {   // as the ferry's crossing (2 of 3 scouting transports were sunk without the check); ESCORT: with one instead (ex_ferry_scout)
+            if (risk > 0.4f && (x->air)) {   // as the ferry's crossing (2 of 3 scouting transports were sunk without the check); ESCORT: with one instead (ex_ferry_scout)
                 ex_say(idx, now, "won't scout the island %u - the sea on the way held (risk %.2f)", x->cont, risk);
                 x->ship.u = NULL; x->fphase = 0; x->active = 0; x->next_try = now + 180000;
                 return;
@@ -880,7 +868,7 @@ internal void ex_ferry_board(ee_player *pl, unsigned idx, struct ex_st *x, uint3
         }
         ee_unit_type *td = unit_get_type_data(sh);
         float risk = ex_sea_risk(pl, x, td, (float)unit_get_hp(sh));
-        if (risk > 0.4f && CONVOY_ESCORT(idx) && !x->air) {   // ESCORT (convoy.c): not called off and not held up - it sails at once, its escort screens it
+        if (risk > 0.4f && !x->air) {   // ESCORT (convoy.c): not called off and not held up - it sails at once, its escort screens it
             ex_say(idx, now, "the sea on the way held (risk %.2f) - sails with its escort", risk);
         } else if (risk > 0.4f) {   // the sea held: unloaded at home at once (waiting loaded at the shore, 9 of 10 such transports were sunk with everyone aboard)
             char why[96];
@@ -1956,20 +1944,10 @@ internal void expand_tick(ee_player *pl, uint32_t now) {
 internal void expand_install(const char *autotest_ini) {
     g_expand = SETTING_BITS(g_set_ai[1].expand_islands);
     g_ferry = g_set_ai[1].ferry_service;
-    g_cx = g_set_ai[1].ferry_safety;
-    if (autotest_ini) g_v_cx = ini_int("autotest", "v_ferry_safety", -1, autotest_ini);
-    g_cy_life = g_set_ai[1].transport_lifeboat;
-    g_cy_esc = g_set_ai[1].transport_escort;
-    if (autotest_ini) g_v_cy_life = ini_int("autotest", "v_transport_lifeboat", -1, autotest_ini);
-    if (autotest_ini) g_v_cy_esc = ini_int("autotest", "v_transport_escort", -1, autotest_ini);
-    g_fy_park = g_set_ai[1].transport_park;
-    if (autotest_ini) g_v_fy_park = ini_int("autotest", "v_transport_park", -1, autotest_ini);
     g_fy_thrift = g_set_ai[1].ferry_thrift;
     if (autotest_ini) g_v_fy_thrift = ini_int("autotest", "v_ferry_thrift", -1, autotest_ini);
     g_fy_pcap = g_set_ai[1].push_transport_orders;
     if (autotest_ini) g_v_fy_pcap = ini_int("autotest", "v_push_transport_orders", -1, autotest_ini);
-    g_fy_holy = g_set_ai[1].prophets_across;
-    if (autotest_ini) g_v_fy_holy = ini_int("autotest", "v_prophets_across", -1, autotest_ini);
     towns_install(autotest_ini);
     fronts_install(autotest_ini);
     if (autotest_ini) g_v_expand = ini_int("autotest", "v_expand_islands", -1, autotest_ini);
