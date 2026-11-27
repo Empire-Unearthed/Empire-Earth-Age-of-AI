@@ -1277,26 +1277,78 @@ internal int bl_shear(const ee_map *map, float *m, int size, int on_ground) {
 // u onto the ground by the game's stand (a leaning type's, else nothing); 1 when its matrix changed. Only a unit with its
 // physics part has a matrix (+0x130): an ambient object or a resource site is the plain EEUnit (0x48 bytes). The
 // sheared kinds are sheared where they are drawn (hook_draw_record_fill below): the game's state stays as it was
+internal int bl_leans(const ee_unit *u, const ee_unit_type *td) {
+    return unit_get_physics(u) && unit_get_x(u) >= 0 && !(unit_type_get_kind_flags(td) & 5)   // off the map; an aircraft's, a ship's type
+        && (unit_type_get_pitches(td) || unit_type_get_banks(td));
+}
 internal int bl_ground(ee_unit *u, const ee_unit_type *td) {
-    if (!unit_get_physics(u) || unit_get_x(u) < 0 || (unit_type_get_kind_flags(td) & 5)) return 0;   // off the map; an aircraft's, a ship's type
+    if (!bl_leans(u, td)) return 0;
     float m[12];
     for (int i = 0; i < 12; i++) m[i] = unit_get_matrix(u, i);
-    if (unit_type_get_pitches(td) || unit_type_get_banks(td)) {
-        float p[3] = { m[3], m[7], m[11] };
-        unit_stand(u, p);
-    } else return 0;
+    float p[3] = { m[3], m[7], m[11] };
+    unit_stand(u, p);
     for (int i = 0; i < 12; i++) if (fabsf(unit_get_matrix(u, i) - m[i]) > 1e-4f) return 1;
     return 0;
+}
+
+// The game's stand is no fixed point: it reads the unit's facing back from its matrix as it stands, pitched, and pitches
+// it again by the ground along that facing - each call turns a unit on a slope a little more, most of them settled after
+// two, some (deer on a hillside) by 2e-4 every time for good: the editor stood the same two every 100 ms and logged it
+// (the player, 2026-11-27: "fix the 2 units ground spam"). So the editor stands a unit again only when its matrix or the
+// ground under it has changed since its last stand there: a table of the units stood, by unit, its matrix and its tile's
+// corners as the stand left them (a new map, or the table three quarters full, starts it anew)
+#define BL_ED_KEPT 8192   // a power of two
+internal struct { const ee_unit *u; uint32_t h; } g_bl_ed[BL_ED_KEPT];
+internal int g_bl_ed_n;
+internal const ee_map *g_bl_ed_map;
+
+internal uint32_t bl_ed_hash(const ee_map *map, const ee_unit *u) {
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < 12; i++) {
+        float f = unit_get_matrix(u, i);
+        uint32_t b;
+        memcpy(&b, &f, 4);
+        h = (h ^ b) * 16777619u;
+    }
+    int x = unit_get_x(u), y = unit_get_y(u);
+    for (int c = 0; c < 4; c++) {
+        float z = ground_corner(map, x + (c & 1), y + (c >> 1));
+        uint32_t b;
+        memcpy(&b, &z, 4);
+        h = (h ^ b) * 16777619u;
+    }
+    return h;
+}
+
+// the unit's slot in the table: its own, else the empty one it would take
+internal int bl_ed_slot(const ee_unit *u) {
+    unsigned i = (unsigned)((uintptr_t)u >> 3) & (BL_ED_KEPT - 1);
+    while (g_bl_ed[i].u && g_bl_ed[i].u != u) i = (i + 1) & (BL_ED_KEPT - 1);
+    return (int)i;
 }
 
 // every unit on the map onto the ground: the scenario editor's placing and moving pitch a leaning one only, never roll
 // it (an AA gun on a hill falling sideways sank in on one side and floated on the other - the player, 2026-11-05: "only
 // changing the terrain forces it to place correctly"), its turning stands it level; a game's start mends what a
-// scenario saved so. What: for the log, which names how many changed
-internal void bl_ground_all(const char *what) {
+// scenario saved so. What: for the log, which names how many changed; editor: only those changed since (above)
+internal void bl_ground_all(const char *what, int editor) {
     ee_map *map = game_map();
+    if (!map) return;
+    if (editor && (map != g_bl_ed_map || g_bl_ed_n > BL_ED_KEPT * 3 / 4)) {
+        memset(g_bl_ed, 0, sizeof g_bl_ed);
+        g_bl_ed_n = 0;
+        g_bl_ed_map = map;
+    }
     int n = 0;
-    for (struct grid_it it = grid_it_all(1); map && grid_it_next(&it); ) n += bl_ground(it.u, it.td);
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
+        if (!editor) { n += bl_ground(it.u, it.td); continue; }
+        if (!bl_leans(it.u, it.td)) continue;
+        int s = bl_ed_slot(it.u);
+        if (g_bl_ed[s].u && g_bl_ed[s].h == bl_ed_hash(map, it.u)) continue;
+        n += bl_ground(it.u, it.td);
+        if (!g_bl_ed[s].u) g_bl_ed[s].u = it.u, g_bl_ed_n++;
+        g_bl_ed[s].h = bl_ed_hash(map, it.u);
+    }
     if (n && g_log) fprintf(g_log, "# walls: building_lean: %d units put onto the ground (%s)\n", n, what);
 }
 
@@ -1492,7 +1544,7 @@ internal void __thiscall hook_step_end(ee_physics *ph) {
     if (game_time()) { g_ws_ed_seen = 0; g_ws_ed_base = 0; }   // a game runs (a test play): not the editor - its time stays 0
     if (!g_ws_fitted_game) {
         g_ws_fitted_game = 1;
-        if (g_bl_on) bl_ground_all("the game's start");
+        if (g_bl_on) bl_ground_all("the game's start", 0);
         if (g_ws_on && g_ws_start) wj_area(-1, -1, -1, -1, "the game's start");
     }
     if (!g_ws_on || !g_wj_ev_n) return;
@@ -1575,7 +1627,7 @@ internal void walls_safe_point(void) {
     if (now - last < WS_ED_EVERY) return;
     last = now;
     g_ws_fitted_game = 1;
-    if (g_bl_on) bl_ground_all("the editor's");
+    if (g_bl_on) bl_ground_all("the editor's", 1);
     if (!g_ws_on) return;
     g_wj_ev_n = 0;   // the layouts' notes (time 0): the look below finds their pieces
     const struct ws_ed *o = g_ws_ed[g_ws_ed_cur];
