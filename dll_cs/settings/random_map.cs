@@ -38,7 +38,7 @@ class random_map
         random,
     }
     /// The layout turned clockwise - the land only: the north stays the colder (Climate zones):
-    map_rotation_choice map_rotation = map_rotation_choice.deg_0;
+    map_rotation_choice map_rotation = map_rotation_choice.random;
     enum map_land_choice
     {
         /// smaller continents, more sea
