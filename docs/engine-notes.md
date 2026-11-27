@@ -785,7 +785,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   trough, so you can use that for fords"): a water tile whose lowest corner is no more than 0.75 height steps down
   has the kind 10 - land units walk through it, ships sail it - (EETile vf5 0x516E8C; spec map.kind_shallows), a
   deeper one kind 1. So a river's bed is 0.95 steps down along its middle (in the way) and comes up to 0.4 at a
-  ford (12 tiles apart at least), gravel under it and on its banks; its mouth is cut through the sea's
+  ford (a band across a stream or small river, 40 tiles apart at least), gravel under it and on its banks; its mouth is cut through the sea's
   shallows. The first maps' rivers (0.8 steps) were waded nearly anywhere, and the channel between the continents
   where both shores were beaches: the sea is 1.5 steps deep down the middle now whatever its shores, and in a
   ring 3 - 5 tiles off an offshore island (its bed: "The sea's bed" below; a coastal island is waded to on purpose). What the game then makes of the tiles is looked at (mg_afoot, by the tiles'
@@ -960,6 +960,16 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   coast 7 tiles apart, the land between let down to 0.15 - 0.4 steps. A ford at a river's point 12 tiles from every
   other one (none where two meet, by the sea or a lake), as wide as its river; land of a home continent no walker
   reaches (40 tiles and more, between two rivers by the sea) gets a way and fords as a start cut off does (mg_afoot).
+  The same day, his look at maps past Gigantic: "sometimes instead of merging they just run in paralel, some rivers
+  joining others end up being very short", and the fords "way to common, and look weired being just that blob of
+  shallow gravel, they should be rarer, and maybe be fully dropped from wide rivers". Two flows down neighbouring
+  points each took the flood's own way to the sea: a river's point beside a river with more flow than where it drains
+  to turns into that one (the flow counted again down the new ways - every way still goes to more of the first count:
+  no loop). A side river shorter than 3 points (15 tiles; times n / 440 past Gigantic) is left out with all above it,
+  its water still counted below. Fords only on rivers of a half-width to 1.6 (streams, small rivers), 40 tiles apart, a
+  band across the river by the curve's tangent - 2 tiles past its banks, 2.4 along - not a round patch. Previews of
+  440 - 1000 tiles: springs about half (1000 tiles: 66 -> 32, 21 rivers joined, 36 side rivers left out), fords a
+  third (160 -> 54; 440: 49 -> 16), the mending's 3 - 9 as before.
   Checked: previews 116 - 440 tiles (springs 7 / 17 - 22 / 32 - 34; a 440 map of seed 11 6 deltas, one of 3 arms
   looked at), 10 games of 8 minutes (EE large, AoC normal): cliffs as before or fewer, the land reached 97 - 100 %
   (before the mending 83 % on one), no start cut off, no notice. A small map's rivers (116 tiles) are mostly filled by

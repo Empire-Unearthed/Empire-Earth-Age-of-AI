@@ -167,8 +167,8 @@ struct mg {
     int fords_ok, mended;     // the fords that are laid and to wade; those of them laid for a start or land cut off (mg_afoot)
     struct { int x, y, r; } oasis[8], swamp[4];   // the deserts' ponds, the hot wet south's swamps
     int oases, swamps;
-    struct { float x, y, w; } ford[MG_FORDS];   // the rivers' fords, laid once all water is dug (x under 0: not laid), w its river's half-width
-    int lakes, fords, deltas;
+    struct { float x, y, w, ax, ay; } ford[MG_FORDS];   // the rivers' fords, laid once all water is dug (x under 0: not laid), w its river's half-width, ax ay across it (a unit)
+    int lakes, fords, deltas, joined, short_off;   // (mg_rivers: rivers turned into a bigger one beside them, short side rivers left out)
     int made[MG_KINDS], rivers, land, water, cliffs, forests, ranges, mountain, mountain_mines, types_missing, biome_tiles[MG_BIOMES];
     int clumps, clump_mines;  // mg_clump's: how many, and the mines in them
     // THE CONTINENTS (map_layout: mg_layout): each an ellipse in the layout's frame (its shape made within it and its
@@ -1247,11 +1247,15 @@ internal float mg_start_dist(const struct mg *g, float x, float y) {   // to the
 // midway (meanders, by a noise), dug as a river was: the bed, its valley rising 0.3 a tile for 10 tiles, a
 // mountain's flank and a plateau left; nothing dug up a mountain (1.8 steps) or on a plateau - a river from a range
 // begins at its foot. Into the sea it goes on through the shallows to 1.2 steps deep. On a map of 300 tiles and more
-// a river gathering 6 times a river's flow spreads into a DELTA (mg_delta). A ford at a river's point 12 tiles from
-// every other one (down the rivers, from their springs), none where two meet, as wide as its river (mg_fords leaves out those by the sea, a
-// lake, an oasis).
+// a river gathering 6 times a river's flow spreads into a DELTA (mg_delta). Before the ways are dug a river beside a
+// bigger one joins it, and a short side river is left out (below). A ford on a stream or small river only, at a point
+// MG_FORD_APART tiles from every other one (down the rivers, from the sea), none where two meet, a band across it
+// (mg_fords leaves out those by the sea, a lake, an oasis).
 #define MG_RS 5
 #define MG_RIVER_FLOW 22.0f
+#define MG_RIVER_LEAST 3.0f   // a side river's points at least (15 tiles; more on a map past Gigantic, with its side)
+#define MG_FORD_HW 1.6f       // a ford's river's half-width at most
+#define MG_FORD_APART 40.0f   // tiles between fords at least
 enum { MG_RN_OFF, MG_RN_SEA, MG_RN_LAND };
 internal float mg_wet0(const struct mg *g, int x, int y);
 internal void mg_heap_push(int *heap, int *len, const float *key, int v) {
@@ -1368,10 +1372,12 @@ internal void mg_rivers(struct mg *g) {
     int gn = g->n / MG_RS + 2, nn = gn * gn, nord = 0, hl = 0;
     float *px = malloc((size_t)nn * sizeof *px), *py = malloc((size_t)nn * sizeof *py), *key = malloc((size_t)nn * sizeof *key), *flow = calloc((size_t)nn, sizeof *flow);
     int *down = malloc((size_t)nn * sizeof *down), *order = malloc((size_t)nn * sizeof *order), *heap = malloc((size_t)nn * sizeof *heap);
-    uint8_t *kind = calloc((size_t)nn, 1), *seen = calloc((size_t)nn, 1);
+    int *tl = malloc((size_t)nn * sizeof *tl), *main_up = malloc((size_t)nn * sizeof *main_up);
+    float *rain = malloc((size_t)nn * sizeof *rain);
+    uint8_t *kind = calloc((size_t)nn, 1), *seen = calloc((size_t)nn, 1), *drop = calloc((size_t)nn, 1);
     float scale = (float)g->n / 440.0f, wide = 0.012f / scale;   // a smaller map's valleys and basins smaller with it
     float one = g->opt.rivers > 0 ? MG_RIVER_FLOW * scale * sqrtf(scale) / g->opt.rivers : 0;
-    if (!px || !py || !key || !flow || !down || !order || !heap || !kind || !seen || one <= 0) goto done;
+    if (!px || !py || !key || !flow || !down || !order || !heap || !kind || !seen || !tl || !main_up || !rain || !drop || one <= 0) goto done;
     for (int j = 0; j < gn; j++)
         for (int i = 0; i < gn; i++) {
             int v = j * gn + i;
@@ -1401,16 +1407,58 @@ internal void mg_rivers(struct mg *g) {
             mg_heap_push(heap, &hl, key, v);
         }
     }
+    for (int v = 0; v < nn; v++) rain[v] = flow[v];
     for (int k = nord - 1; k >= 0; k--)
         if (down[order[k]] >= 0 && kind[down[order[k]]] == MG_RN_LAND) flow[down[order[k]]] += flow[order[k]];
-    // the rivers' ways, point by point down the tree; upstream of a point the river with the most flow into it
+    // A RIVER BESIDE A BIGGER ONE JOINS IT (the player: "sometimes instead of merging they just run in parallel"): a
+    // river's point next to a river with more flow than where it drains to turns into that one - points 5 tiles
+    // apart with valleys of 10 tiles share a valley, and two flows down neighbouring points each the flood's own way
+    // to the sea ran side by side. Where it drains to and a neighbour that drains there too (they meet at the next
+    // point) stay as they are. Every way, turned or not, goes to more of the first count's flow: no loop.
     for (int k = 0; k < nord; k++) {
-        int v = order[k], d = down[v], up = -1, ups = 0;
+        int v = order[k], d = down[v], vi = v % gn, vj = v / gn, best = -1;
         if (d < 0 || flow[v] < one) continue;
+        float to = fmaxf(flow[v], kind[d] == MG_RN_LAND ? flow[d] : 0);
+        for (int q = 0; q < 9; q++) {
+            int ui = vi + q % 3 - 1, uj = vj + q / 3 - 1, u = uj * gn + ui;
+            if (q == 4 || ui < 0 || uj < 0 || ui >= gn || uj >= gn || kind[u] != MG_RN_LAND || u == d || down[u] < 0 || down[u] == d || flow[u] <= to) continue;
+            if (best < 0 || flow[u] > flow[best]) best = u;
+        }
+        if (best >= 0) { down[v] = best; g->joined++; }
+    }
+    // counted again down the new ways, upstream first: by the first count's flow (each way goes to more of it)
+    for (int k = 0; k < nord; k++) mg_heap_push(heap, &hl, flow, order[k]);
+    for (int k = 0; hl; k++) order[k] = mg_heap_pop(heap, &hl, flow);
+    for (int k = 0; k < nord; k++) flow[order[k]] = rain[order[k]];
+    for (int k = 0; k < nord; k++)
+        if (down[order[k]] >= 0 && kind[down[order[k]]] == MG_RN_LAND) flow[down[order[k]]] += flow[order[k]];
+    // A SIDE RIVER SHORTER THAN MG_RIVER_LEAST points (the player: "some rivers joining others end up being very
+    // short" - a stream that gathered a river's flow a point or two before it met a bigger one) left out, with all
+    // above it; its water still counts below. tl: the longest way of river points from a spring down to a point;
+    // main: the river with the most flow into a point (the one going on through it).
+    for (int v = 0; v < nn; v++) { tl[v] = 0; main_up[v] = -1; drop[v] = 0; }
+    for (int k = 0; k < nord; k++) {
+        int v = order[k], d = down[v];
+        if (d < 0 || flow[v] < one) continue;
+        tl[v]++;
+        if (kind[d] != MG_RN_LAND) continue;
+        if (tl[d] < tl[v]) tl[d] = tl[v];
+        if (main_up[d] < 0 || flow[v] > flow[main_up[d]]) main_up[d] = v;
+    }
+    for (int k = nord - 1; k >= 0; k--) {
+        int v = order[k], d = down[v];
+        if (d < 0 || flow[v] < one || kind[d] != MG_RN_LAND) continue;
+        drop[v] = drop[d] || (main_up[d] != v && (float)tl[v] < MG_RIVER_LEAST * fmaxf(1.0f, scale));
+        g->short_off += drop[v] && !drop[d];
+    }
+    // the rivers' ways, point by point down the tree from the sea; upstream of a point the river with the most flow into it
+    for (int k = nord - 1; k >= 0; k--) {
+        int v = order[k], d = down[v], up = -1, ups = 0;
+        if (d < 0 || flow[v] < one || drop[v]) continue;
         int vi = v % gn, vj = v / gn;
         for (int q = 0; q < 9; q++) {
             int ui = vi + q % 3 - 1, uj = vj + q / 3 - 1, u = uj * gn + ui;
-            if (q == 4 || ui < 0 || uj < 0 || ui >= gn || uj >= gn || down[u] != v || flow[u] < one) continue;
+            if (q == 4 || ui < 0 || uj < 0 || ui >= gn || uj >= gn || down[u] != v || flow[u] < one || drop[u]) continue;
             ups++;
             if (up < 0 || flow[u] > flow[up]) up = u;
         }
@@ -1427,7 +1475,7 @@ internal void mg_rivers(struct mg *g) {
                 int si = s % gn, sj = s / gn, best = -1;
                 for (int q = 0; q < 9; q++) {
                     int ui = si + q % 3 - 1, uj = sj + q / 3 - 1, u = uj * gn + ui;
-                    if (q != 4 && ui >= 0 && uj >= 0 && ui < gn && uj < gn && down[u] == s && flow[u] >= one && (best < 0 || flow[u] > flow[best])) best = u;
+                    if (q != 4 && ui >= 0 && uj >= 0 && ui < gn && uj < gn && down[u] == s && flow[u] >= one && !drop[u] && (best < 0 || flow[u] > flow[best])) best = u;
                 }
                 if (best < 0) break;
                 s = best;
@@ -1435,16 +1483,24 @@ internal void mg_rivers(struct mg *g) {
             float ps[2] = { px[s], py[s] };
             if (s != v) g->deltas += mg_delta(g, ps, p2, hw, flow[v] / one * MG_RIVER_FLOW);
         }
-        // a ford: at a point 12 tiles from every other one, none where rivers meet or by the sea (mg_fords' 6 tiles:
-        // one put there and left out would keep the others off)
-        if (ups <= 1 && g->fords < MG_FORDS && mg_f(g, (int)floorf(p1[0] + 0.5f), (int)floorf(p1[1] + 0.5f)) >= 6) {
+        // a ford: on a stream or small river only (half-width to MG_FORD_HW), at a point MG_FORD_APART tiles from every
+        // other one, none where rivers meet or by the sea (mg_fords' 6 tiles: one put there and left out would keep
+        // the others off) - the player: "way to common ... they should be rarer, and maybe be fully dropped from wide
+        // rivers" (12 tiles apart on every river before); land a wide river cuts off gets its own (mg_afoot)
+        float wx = p2[0] - p0[0], wy = p2[1] - p0[1], wl = sqrtf(wx * wx + wy * wy);   // the curve's way at p1 (its tangent)
+        if (ups <= 1 && hw <= MG_FORD_HW && wl > 0.5f && g->fords < MG_FORDS && mg_f(g, (int)floorf(p1[0] + 0.5f), (int)floorf(p1[1] + 0.5f)) >= 6) {
             int crowd = 0;
-            for (int f = 0; f < g->fords && !crowd; f++) crowd = (g->ford[f].x - p1[0]) * (g->ford[f].x - p1[0]) + (g->ford[f].y - p1[1]) * (g->ford[f].y - p1[1]) < 144;
-            if (!crowd) { g->ford[g->fords].x = p1[0]; g->ford[g->fords].y = p1[1]; g->ford[g->fords].w = hw; g->fords++; }
+            for (int f = 0; f < g->fords && !crowd; f++) crowd = (g->ford[f].x - p1[0]) * (g->ford[f].x - p1[0]) + (g->ford[f].y - p1[1]) * (g->ford[f].y - p1[1]) < MG_FORD_APART * MG_FORD_APART;
+            if (!crowd) {
+                g->ford[g->fords].x = p1[0]; g->ford[g->fords].y = p1[1]; g->ford[g->fords].w = hw;
+                g->ford[g->fords].ax = -wy / wl; g->ford[g->fords].ay = wx / wl;
+                g->fords++;
+            }
         }
     }
 done:
     free(px); free(py); free(key); free(flow); free(down); free(order); free(heap); free(kind); free(seen);
+    free(tl); free(main_up); free(rain); free(drop);
 }
 // a basin dug: r tiles in radius, a noise in its outline, `deep` steps deep in the middle, the ground rising 0.5 a
 // tile from its rim; its shore (a tile and a half) kept free
@@ -1548,18 +1604,20 @@ internal int mg_lake(struct mg *g, int tight) {
 // for fords" - the first ones were gravel bars over the water): at a ford the river's bed comes up to 0.4 steps under
 // the water, 2 tiles up and down its way - shallows, which the game's land units walk through (map.c
 // tile_is_shallows: a water tile whose lowest corner is no more than 0.75 steps down); gravel under it and on its
-// banks shows where it is. None in a lake, by a pond or by the sea. As wide as its river: 2 tiles more than its
-// half-width each way (a stream's 3, as all were; a big river's to 5.25).
+// banks shows where it is. None in a lake, by a pond or by the sea. A band across the river (ax ay): 2 tiles more
+// than its half-width each way across, 2.4 along it - a round patch as wide along as across until 2026-11-27 (the
+// player: "look weired being just that blob of shallow gravel"); the band's measure flat across, its ends round.
 internal void mg_ford_lay(struct mg *g, int k) {
-    float w = g->ford[k].w + 2.0f;
-    int fx = (int)floorf(g->ford[k].x + 0.5f), fy = (int)floorf(g->ford[k].y + 0.5f), r = (int)w + 1;
+    float b = g->ford[k].w + 2.0f, a = 2.4f, ax = g->ford[k].ax, ay = g->ford[k].ay;
+    int fx = (int)floorf(g->ford[k].x + 0.5f), fy = (int)floorf(g->ford[k].y + 0.5f), r = (int)b + 1;
     for (int cy = fy - r; cy <= fy + r; cy++)
         for (int cx = fx - r; cx <= fx + r; cx++) {
-            float ex = (float)cx - g->ford[k].x, ey = (float)cy - g->ford[k].y, d = sqrtf(ex * ex + ey * ey);
-            if (!mg_corner(g, cx, cy) || d > w) continue;
-            float bed = -0.4f - 0.55f * mg_step(w - 0.8f, w, d);
+            float ex = (float)cx - g->ford[k].x, ey = (float)cy - g->ford[k].y;
+            float ac = (ex * ax + ey * ay) / b, al = (ey * ax - ex * ay) / a, e = sqrtf(al * al + ac * ac * ac * ac);
+            if (!mg_corner(g, cx, cy) || e > 1) continue;
+            float bed = -0.4f - 0.55f * mg_step(0.7f, 1.0f, e);
             if (g->h[cy * g->m + cx] < bed) g->h[cy * g->m + cx] = bed;
-            if (mg_on(g, cx, cy) && d < w - 1.0f) g->used[cy * g->n + cx] = 2;
+            if (mg_on(g, cx, cy) && e < 0.65f) g->used[cy * g->n + cx] = 2;
         }
 }
 internal void mg_fords(struct mg *g) {
@@ -1616,16 +1674,20 @@ internal int mg_ford_way(struct mg *g, const uint8_t *seen, uint8_t mark, int ta
         head = 0; tail = more; more = 0;
     }
     if (cost[target] == 255) return 0;
-    // back along the way: a ford at the middle of each run of deep tiles
-    for (int i = target, run = 0, sx = 0, sy = 0; i >= 0; i = from[i]) {
+    // back along the way: a ford at the middle of each run of deep tiles, across the river as the way goes (from the
+    // tile before the run to the one after it)
+    for (int i = target, run = 0, sx = 0, sy = 0, last = target; i >= 0; i = from[i]) {
         int deep = mg_kind(g, i % n, i / n) == MG_K_DEEP;
         if (deep) { run++; sx += i % n; sy += i / n; continue; }
         if (run && g->fords < MG_FORDS) {
+            float wx = (float)(i % n - last % n), wy = (float)(i / n - last / n), wl = sqrtf(wx * wx + wy * wy);
             g->ford[g->fords].x = (float)sx / (float)run + 0.5f; g->ford[g->fords].y = (float)sy / (float)run + 0.5f; g->ford[g->fords].w = fmaxf(1.0f, (float)run * 0.5f);
+            g->ford[g->fords].ax = wl > 0 ? wx / wl : 1; g->ford[g->fords].ay = wl > 0 ? wy / wl : 0;
             mg_ford_lay(g, g->fords++);
             laid++;
         }
         run = sx = sy = 0;
+        last = i;
     }
     return laid;
 }
@@ -2514,8 +2576,8 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     start[2] = ground_at(map, start[0], start[1]);
     if (g_log) {
         EnterCriticalSection(&g_lock);
-        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers (springs) with %d deltas and %d fords (%d laid for a start or land cut off), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
-                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->deltas, g->fords_ok, g->mended, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
+        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d deltas and %d fords (%d laid for a start or land cut off), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
+                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->joined, g->short_off, g->deltas, g->fords_ok, g->mended, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
         for (int i = 0; i < g->np; i++) {
             fprintf(g_log, " %d,%d", g->sx[seat[i]], g->sy[seat[i]]);
             if (team[i]) fprintf(g_log, "/%d", team[i]);
