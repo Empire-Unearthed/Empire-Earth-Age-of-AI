@@ -424,8 +424,6 @@ internal void sq_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32_t now
 internal void squadrons_new_game(void);
 #define FL_STATION(idx) PV(idx, g_v_fl_station, g_fl_station)
 #define HB_RALLY 3                 // HARBOURS (below): a place in the station's sea counts as so many towers more for the rally
-internal int g_harbours = 0, g_v_harbours = -1;
-#define HARBOURS(idx) PV(idx, g_v_harbours, g_harbours)
 internal unsigned g_fl_station_t[16];   // the territory it stands in + 1 (the log, on a change)
 internal void fl_guard_point(struct fleet *f) {
     float bx = 0, by = 0; int n = 0;
@@ -799,7 +797,7 @@ internal void fl_rally(struct fleet *m, uint32_t now) {
     m->rally_t = now ? now : 1;
     float best = -1e9f;
     int bc = 0, br = 0;
-    unsigned sidx = m >= g_fl && m < g_fl + 16 ? (unsigned)(m - g_fl) : 0, st = HARBOURS(sidx) && FL_STATION(sidx) && g_fl_station_t[sidx] ? g_fl_station_t[sidx] - 1 : TER_NONE;   // HARBOURS: its station's sea
+    unsigned sidx = m >= g_fl && m < g_fl + 16 ? (unsigned)(m - g_fl) : 0, st = FL_STATION(sidx) && g_fl_station_t[sidx] ? g_fl_station_t[sidx] - 1 : TER_NONE;   // HARBOURS: its station's sea
     static int wet[FL_TW];   // the towers with water within their reach: only they cover a tile of the sea (all its towers, FL_TW)
     int nwet = 0;
     for (int k = 0; k < g_fs.ntw; k++) {
@@ -834,7 +832,7 @@ internal void fl_rally(struct fleet *m, uint32_t now) {
 // within 5 tiles of it with the sea within 3, placeable - through the build manager's queue with its position (as
 // defence.c queues its towers: 0x468C37 on the epoch's queue), the best tower type it can build and pay now
 // (0x555710); every 2 minutes while none is queued, 3 a game at most
-// ---- HARBOURS ([ai_base] harbours; [autotest] v_harbours) ----
+// ---- HARBOURS ([ai_base] harbours (gone 2026-11-27: always on); [autotest] v_harbours) ----
 // The player, 2026-11-14, told that the fleet masses under its home towers while it is the weaker one and so stands at
 // no station: "the answear to you limit is more fortefied habours, maybe each territory bordering a sea should build a
 // small devende habour the fleet can fallback to. its the point of map control after all, being able to push further
@@ -911,7 +909,7 @@ internal int fl_space_shore(ivec2 q, unsigned oc) {
     return 0;
 }
 internal void fl_harbours(ee_player *pl, unsigned idx, uint32_t now) {
-    if (!HARBOURS(idx) || (g_hb[idx].t && now >= g_hb[idx].t && now - g_hb[idx].t < HB_EVERY)) return;
+    if ((g_hb[idx].t && now >= g_hb[idx].t && now - g_hb[idx].t < HB_EVERY)) return;
     g_hb[idx].t = now ? now : 1;
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
@@ -1896,10 +1894,8 @@ internal void fleet_install(const char *autotest_ini) {
     squadrons_install(autotest_ini);
     g_storm = g_set_ai[1].storm_dodge;
     if (autotest_ini) g_v_storm = ini_int("autotest", "v_storm_dodge", -1, autotest_ini);
-    g_harbours = g_set_ai[1].harbours;
     g_carriers = g_set_ai[1].carriers;   // navy.c THE CARRIERS
     if (autotest_ini) g_v_carriers = ini_int("autotest", "v_carriers", -1, autotest_ini);
-    if (autotest_ini) g_v_harbours = ini_int("autotest", "v_harbours", -1, autotest_ini);
     if (autotest_ini) g_v_fl_station = ini_int("autotest", "v_fleet_station", -1, autotest_ini);
     g_fl_boats = g_set.navy_fleet_boats;
     g_fl_coast = g_set.navy_fleet_coast;

@@ -38,7 +38,7 @@
 //               enemy buildings by territory are those in sight or remembered (attack.c seen_by), no longer every one
 //               on ground it ever explored - a computer player has the whole map explored from the start.
 //   PATROLS   - single soldiers of the main force at the patches of its own ground it has long had out of sight
-//               (watch.c), patch after patch; the main force's again when none is left (below, [ai_base] fog_patrols).
+//               (watch.c), patch after patch; the main force's again when none is left (below, [ai_base] fog_patrols (gone 2026-11-27: always on)).
 //   A SCENARIO'S AI TOGGLES (the player 2026-11-16: "respecting the ai flags (aktiv, cheat, angreifen, etc)"; the
 //               editor's player dialog and the trigger Set AI Toggle, player_ai_toggle): Attack off - no push, the
 //               ones on are over; Explore off - no scouts, the ones out the main force's again. Active off: the game
@@ -896,7 +896,7 @@ internal void sn_bridgehead(ee_player *pl, unsigned idx, struct sn_push *p, uint
         bd_send(pl, u, b);
     }
 }
-// PRODUCTION WHERE THE FIGHT IS ([ai_base] fight_production; army.c FILL, produce.c; the player 2026-11-19, of the
+// PRODUCTION WHERE THE FIGHT IS ([ai_base] fight_production (gone 2026-11-27: always on); army.c FILL, produce.c; the player 2026-11-19, of the
 // soldiers a push's base over the water was to train: "its alredy decided by territory needs right? prioretising
 // production buildings in fough in territories (invading or devending) would be a logical extension"). Where production
 // stands followed the territories' needs (produce.c) - in quiet territories only - but not where a soldier was trained:

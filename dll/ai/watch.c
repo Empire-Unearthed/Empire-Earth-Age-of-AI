@@ -1,4 +1,4 @@
-// WATCHING ITS OWN GROUND ([ai_base] fog_patrols, watch_towers; [autotest] v_fog_patrols, v_watch_towers). The player,
+// WATCHING ITS OWN GROUND ([ai_base] fog_patrols (gone 2026-11-27: always on), watch_towers; [autotest] v_fog_patrols, v_watch_towers). The player,
 // 2026-11-16: "the ai is leaving large parts of its territory in the fog of war, thas dangerus, it should regulary patrol
 // these alrger unknows patches with single units, and build towers in the long term so it knows whats going on in its
 // own borders, right now its to easy to sneak in and build a whole base witout it ever noticing". The scouts (stations.c
@@ -39,9 +39,9 @@ internal struct wt_st {
     int ground, dark, dim;                   // the last look's cells
     unsigned taken, looked, gave_up, towers; // patrols taken, patches seen by them, given up; watch towers laid
 } g_wt[16];
-internal int g_fog_patrols = 0, g_v_fog_patrols = -1, g_watch_towers = 0, g_v_watch_towers = -1;
-#define FOG_PATROLS(idx) PV(idx, g_v_fog_patrols, g_fog_patrols)
-#define WATCH_TOWERS(idx) PV(idx, g_v_watch_towers, g_watch_towers)
+internal int g_v_fog_patrols = -1, g_v_watch_towers = -1;
+#define FOG_PATROLS(idx) PV(idx, g_v_fog_patrols, 1)
+#define WATCH_TOWERS(idx) PV(idx, g_v_watch_towers, 1)
 // the tile p in pl's sight now
 internal int wt_in_sight(ee_player *pl, ivec2 p) {
     ee_map *map = game_map();
@@ -223,8 +223,6 @@ internal void cmd_fogwatch(char *out, const char *args) {
     for (int k = 0; k < w->ntp; k++) REPLY("dim %d %d %d cells, territory %d\n", w->tp[k].at.x, w->tp[k].at.y, w->tp[k].cells, w->tp[k].ter);
 }
 internal void watch_install(const char *autotest_ini) {
-    g_fog_patrols = g_set_ai[1].fog_patrols;
-    g_watch_towers = g_set_ai[1].watch_towers;
     if (autotest_ini) g_v_fog_patrols = ini_int("autotest", "v_fog_patrols", -1, autotest_ini);
     if (autotest_ini) g_v_watch_towers = ini_int("autotest", "v_watch_towers", -1, autotest_ini);
 }

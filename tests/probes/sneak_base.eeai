@@ -2,7 +2,8 @@
 // build a whole base witout it ever noticing"): at minute 30 P3 gets a Town Center, two Houses and a Settlement in the
 // middle of the largest patch of a territory P2 holds that P2 has had out of its sight for 4 minutes (fogwatch 2 x / y);
 // then every 10 s whether that tile is in P2's sight (fogwatch 2 seen x y - the log's "# setup: fogwatch 2 seen ... -> 1" the
-// first time it is found). Against fog_patrols=0,watch_towers=0 for the time it goes unnoticed without.
+// first time it is found). Against v_fog_patrols=0,v_watch_towers=0 for a variant player (the keys themselves went 2026-11-27,
+// their [autotest] v_ knobs stayed for this) for the time it goes unnoticed without.
 // Meant for random_map=Continental,map_scale=large,ai_count=4 (P2 and P3 enemies: ai_diplomacy=0).
 
 wait_until(30min)

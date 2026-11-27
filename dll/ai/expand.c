@@ -1490,7 +1490,7 @@ internal int ex_home_shore(struct ex_st *x, unsigned hc, int bx, int by, int oce
             }
     return found;
 }
-// ---- FRONT GUARDS ([ai_base] front_guards; [autotest] v_front_guards) ----
+// ---- FRONT GUARDS ([ai_base] front_guards (gone 2026-11-27: always on); [autotest] v_front_guards) ----
 // The player, 2026-11-14: "the backland is nerly undefended in my case, my focus is on not letting anething go so far
 // in, that includes islands too, piece by piece they become backland too as i gain more map control". An island the
 // outposts have handed back ("left to the game", ex_holds) got no soldiers any more - the guard boat was the outpost's
@@ -1500,8 +1500,6 @@ internal int ex_home_shore(struct ex_st *x, unsigned hc, int bx, int by, int oce
 // does, while no outpost is in the making; a BACKLAND island gets none; and the force leaves alone the soldiers
 // standing in a front territory off its own land (expand_front_guard). They are held by nobody: they stand and fight
 // what comes.
-internal int g_ex_fguard = 0, g_v_ex_fguard = -1;
-#define EX_FGUARD(idx) PV(idx, g_v_ex_fguard, g_ex_fguard)
 internal int tv_front_guard(unsigned idx, ivec2 p, int *have, int *want);   // territories.c: a land front's guard, 0 no front
 internal int ex_dock_ocean(ee_player *pl) {   // its sea: its docks'
     int ocean = 0;
@@ -1514,13 +1512,13 @@ internal int ex_dock_ocean(ee_player *pl) {   // its sea: its docks'
 internal int expand_front_guard(ee_player *pl, unsigned idx, ee_unit *u) {
     ivec2 base;
     int have, want;
-    if (!EX_FGUARD(idx) || unit_get_x(u) < 0 || !ms_base(pl, &base)) return 0;
+    if (unit_get_x(u) < 0 || !ms_base(pl, &base)) return 0;
     ivec2 p = unit_get_tile(u);
     return area_id(p, 2) && area_id(p, 2) != area_id(base, 2) && tv_front_guard(idx, p, &have, &want);
 }
 // a boat of soldiers for a held island that is a front and short of its guard (ex_plan, no outpost in the making); 1: under way
 internal int ex_front_trip(ee_player *pl, unsigned idx, struct ex_st *x, unsigned hc, int bx, int by, uint32_t now) {
-    if (!EX_FGUARD(idx) || x->active || !x->nheld || (x->trip_t && now - x->trip_t < 120000)) return 0;
+    if (x->active || !x->nheld || (x->trip_t && now - x->trip_t < 120000)) return 0;
     // not held back for an enemy army stronger than its own, as a new outpost is (ex_outmatched): that is when a front
     // wants its guard - and with 4 AIs each against all it said so in every one of 10 games, no boat ever sailed
     int ocean = ex_dock_ocean(pl);
@@ -1957,7 +1955,6 @@ internal void expand_tick(ee_player *pl, uint32_t now) {
 }
 internal void expand_install(const char *autotest_ini) {
     g_expand = SETTING_BITS(g_set_ai[1].expand_islands);
-    g_ex_fguard = g_set_ai[1].front_guards;
     g_ferry = g_set_ai[1].ferry_service;
     g_cx = g_set_ai[1].ferry_safety;
     if (autotest_ini) g_v_cx = ini_int("autotest", "v_ferry_safety", -1, autotest_ini);
@@ -1976,7 +1973,6 @@ internal void expand_install(const char *autotest_ini) {
     towns_install(autotest_ini);
     fronts_install(autotest_ini);
     if (autotest_ini) g_v_expand = ini_int("autotest", "v_expand_islands", -1, autotest_ini);
-    if (autotest_ini) g_v_ex_fguard = ini_int("autotest", "v_front_guards", -1, autotest_ini);
     if (autotest_ini) g_v_air_tr = ini_int("autotest", "v_air_transport", -1, autotest_ini);   // landing.c AIR TRANSPORT (its install has no test ini)
     if (autotest_ini) g_v_landing = ini_int("autotest", "v_landing", -1, autotest_ini);   // landing.c, the same
     g_ex_cits = g_set_ai[1].expand_citizens;

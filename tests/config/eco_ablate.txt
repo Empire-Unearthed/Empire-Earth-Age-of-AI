@@ -7,7 +7,7 @@ bk0|bunker_reserve=0
 tr0|train_room=0
 lnd0|landing=0
 smd40|site_max_distance=40
-hg0|home_guard=0,muster=0
+hg0|home_guard=0
 lt0|late_targets=none
 rush|epoch_pacing=rush
-minimal|copper_plan=game,military_budget=0,bunker_reserve=0,train_room=0,landing=0,home_guard=0,muster=0,late_targets=none,paid_upgrades=0
+minimal|copper_plan=game,military_budget=0,bunker_reserve=0,train_room=0,landing=0,home_guard=0,late_targets=none,paid_upgrades=0

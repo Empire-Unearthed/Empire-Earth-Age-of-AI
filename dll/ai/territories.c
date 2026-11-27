@@ -494,7 +494,7 @@ internal int tv_sea_best(unsigned idx, unsigned *ocean) {
     for (int k = 0; k < v->n; k++) if (v->s[k].need > best) { best = v->s[k].need; if (ocean) *ocean = v->s[k].ocean; }
     return best;
 }
-// ---- BORDER TOWERS ([ai_base] border_towers; [autotest] v_border_towers) ----
+// ---- BORDER TOWERS ([ai_base] border_towers (gone 2026-11-27: always on); [autotest] v_border_towers) ----
 // The player, 2026-11-14: "placing towers and walls along outside borders, tousends of stone or wood in the bank are
 // useless, player completly cover their shores with towers for example, a bit of peace of mind in case anyone tries to
 // sneak in from behind. stuff like that wont pay in the tests, since sneak attacks from behind arent really in the ai
@@ -505,7 +505,7 @@ internal int tv_sea_best(unsigned idx, unsigned *ocean) {
 // its side holds - where no tower of its stands within BW_SPACE tiles; the place nearest that territory's middle
 // first, so the cover grows from the core outwards and ends as a tower every BW_SPACE tiles of shore and open border.
 // Walls: BORDER WALLS, below.
-// THE STONE SINK ([ai_base] stone_sink; the player 2026-11-22: "we alredy have the wood sink, we also should add a stone
+// THE STONE SINK ([ai_base] stone_sink (gone 2026-11-27: always on); the player 2026-11-22: "we alredy have the wood sink, we also should add a stone
 // sink beside it ... its mostly for towers, so that excess stone gets turned into border and coast towers" - his P2 at
 // minute 210 with 18700 stone in the bank and 10 border towers laid in 188 minutes): while BW_SINK of stone lie in the
 // bank the cover comes denser and faster - a tower every BW_SINK_SPACE tiles (the newest towers reach 7-8: they
@@ -523,13 +523,11 @@ internal int tv_sea_best(unsigned idx, unsigned *ocean) {
 #define BW_SINK_SPACE 7
 #define BW_SINK_OPEN 4
 #define BW_SINK_EVERY 10000
-internal int g_border_towers = 0, g_v_border_towers = -1;
-#define BORDER_TOWERS(idx) PV(idx, g_v_border_towers, g_border_towers)
 internal struct { uint32_t t, log_t; unsigned queued, no_place, why[6]; int ntw; ivec2 tw[BW_TOWERS]; struct { ivec2 p; uint32_t t; } bad[32]; int nbad; } g_bw[16];   // bad: places a tower was queued for or none could be put by, not tried again for 5 minutes
 internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
     struct tv_st *s = &g_tv[idx];
     const int *stock = player_stock_at(pl);
-    int sink = g_set_ai[1].stone_sink && !GAME_AI(idx) && stock[4] >= BW_SINK, space = sink ? BW_SINK_SPACE : BW_SPACE;   // THE STONE SINK
+    int sink = !GAME_AI(idx) && stock[4] >= BW_SINK, space = sink ? BW_SINK_SPACE : BW_SPACE;   // THE STONE SINK
     // plans.c: its plan's defences - the pace divided by it, and above 1 the spacing too (down to the sink's); below 1
     // the bank they start from grows by it, above 1 it stays: the surplus used faster and denser, not the stone the
     // claims' and the mines' towers want (plans.c MEASURED: from 750 the fortress plan's seats lost 22-32 workers)
@@ -537,7 +535,7 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
     uint32_t every = (uint32_t)((float)(sink ? BW_SINK_EVERY : BW_EVERY) / df);
     int need_s = df < 1.0f ? (int)((float)BW_STONE / df) : BW_STONE, need_w = df < 1.0f ? (int)((float)BW_WOOD / df) : BW_WOOD;
     if (!sink && df > 1.0f) { space = (int)((float)BW_SPACE / df + 0.5f); if (space < BW_SINK_SPACE) space = BW_SINK_SPACE; }
-    if (!BORDER_TOWERS(idx) || !s->n || (g_bw[idx].t && now >= g_bw[idx].t && now - g_bw[idx].t < every)) return;
+    if (!s->n || (g_bw[idx].t && now >= g_bw[idx].t && now - g_bw[idx].t < every)) return;
     g_bw[idx].t = now ? now : 1;
     if (g_log && sink && (!g_bw[idx].log_t || now < g_bw[idx].log_t || now - g_bw[idx].log_t >= 300000)) {   // why its looks laid nothing, while the stone sink runs
         g_bw[idx].log_t = now ? now : 1;
@@ -1146,18 +1144,14 @@ internal void tv_count(unsigned idx, int what) {   // the log's counters: 0 into
 internal int tv_outpost_fortress(unsigned idx) { return TER_SHELTER(idx & 15) >= 2; }   // expand.c: the outpost's Fortress
 internal void territories_install(const char *autotest_ini) {
     g_ter_shelter = g_set_ai[1].territory_shelter ? 1 : 0;
-    g_border_towers = g_set_ai[1].border_towers;
     g_wk_across = g_set_ai[1].expand_across;
     g_wk_inland = g_set_ai[1].expand_across_inland;   // work.c ACROSS, INLAND
     if (autotest_ini) g_v_wk_inland = ini_int("autotest", "v_expand_across_inland", -1, autotest_ini);
     g_sn_across = g_set_ai[1].push_across;
     if (autotest_ini) g_v_sn_across = ini_int("autotest", "v_push_across", -1, autotest_ini);
-    g_fight_prod = g_set_ai[1].fight_production;
-    if (autotest_ini) g_v_fight_prod = ini_int("autotest", "v_fight_production", -1, autotest_ini);
     if (autotest_ini) g_v_wk_across = ini_int("autotest", "v_expand_across", -1, autotest_ini);
     if (autotest_ini) g_v_sea_island = ini_int("autotest", "v_sea_island", -1, autotest_ini);
     if (autotest_ini) g_v_bwl_nogate = ini_int("autotest", "v_border_nogate", -1, autotest_ini);
-    if (autotest_ini) g_v_border_towers = ini_int("autotest", "v_border_towers", -1, autotest_ini);
     if (autotest_ini) g_v_ter_shelter = ini_int("autotest", "v_territory_shelter", -1, autotest_ini);
     if (g_log) fprintf(g_log, "# territories: territory_shelter %d (variant %d)\n", g_ter_shelter, g_v_ter_shelter);
 }

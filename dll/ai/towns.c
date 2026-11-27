@@ -267,8 +267,8 @@ internal struct tn_cell { int sc, n, sx, sy; uint16_t wood, mines; } g_tn_cells[
 #define TN_CARE_TRIES 24
 #define TN_CARE_SOLDIERS 20
 #define TN_CARE_PAUSE 300000   // part 4: no new town for 5 minutes after one is lost
-internal int g_tn_care = 0, g_v_tn_care = -1;
-#define TN_CARE(idx) PV(idx, g_v_tn_care, g_tn_care)   // its parts (above)
+internal int g_v_tn_care = -1;
+#define TN_CARE(idx) PV(idx, g_v_tn_care, 1)   // its parts (above)
 internal struct { ivec2 p; int mines, key, compact; } g_tn_cand[1024];
 internal int stage_danger(unsigned idx, ivec2 p);   // stage.c: in the enemy's reach or a lost fight
 internal int tn_safe(ee_player *pl, unsigned idx, ivec2 base, struct tn_world *w, ivec2 p, int mines, int compact) {
@@ -1507,7 +1507,6 @@ internal void towns_install(const char *autotest_ini) {
     g_tn_cits = g_set_ai[1].towns_citizens;
     g_tn_towers = g_set_ai[1].towers_per_town;
     g_tn_remove = g_set_ai[1].towns_remove_unbuilt;
-    g_tn_care = g_set_ai[1].towns_care ? 1 : 0;   // the safe spot and way: the other parts measured no gain (TN_CARE)
     if (g_tn_max > TN_MAX) g_tn_max = TN_MAX;
     if (g_tn_cits > 12) g_tn_cits = 12;
     if (g_tn_towers > TN_PROJ - 1) g_tn_towers = TN_PROJ - 1;
@@ -1522,5 +1521,5 @@ internal void towns_install(const char *autotest_ini) {
         else g_v_towns = setting_bits(f, 11);
         g_v_tn_care = ini_int("autotest", "v_towns_care", -1, autotest_ini);
     }
-    if (g_log) fprintf(g_log, "# towns: towns %d (variant %d), at most %d, %d citizens, %d towers each, care %d (variant %d)\n", g_towns, g_v_towns, g_tn_max, g_tn_cits, g_tn_towers, g_tn_care, g_v_tn_care);
+    if (g_log) fprintf(g_log, "# towns: towns %d (variant %d), at most %d, %d citizens, %d towers each, care %d (variant %d)\n", g_towns, g_v_towns, g_tn_max, g_tn_cits, g_tn_towers, 1, g_v_tn_care);
 }

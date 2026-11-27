@@ -34,7 +34,7 @@
 //   A MINE'S TOWER - a mine with its drop site and no defence of its within BD_GUARD tiles gets the best tower it can
 //                 build, 2 to 5 tiles from it; one going up at a time.
 //   A WATCH TOWER - with nothing else to lay, the largest place of a territory it holds that it rarely has in sight
-//                 (watch.c) gets a tower; one every BD_WATCH_EVERY ([ai_base] watch_towers).
+//                 (watch.c) gets a tower; one every BD_WATCH_EVERY ([ai_base] watch_towers (gone 2026-11-27: always on)).
 // One new building a look, through the mod's placement (econ.c hook_place: the priority list's savings, the price in
 // the bank, a builder, the foundation). None of them under raiders (12 tiles), in the reach of an enemy tower it has
 // explored (work.c wk_danger), or in a territory being lost - nor a builder sent there.
@@ -1092,10 +1092,10 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     // with the money, made it the first building beside every new Settlement - the player 2026-11-17: "a bit agressive
     // ... i also fear it got a bit of a sepcial case isntead of being part of teh regular systems"). No front territory
     // to build in: a University or a production building in a quiet backland.
-    // THE STONE SINK ([ai_base] stone_sink; territories.c BORDER TOWERS has its towers): with BD_STONE_SINK stone in the
+    // THE STONE SINK ([ai_base] stone_sink (gone 2026-11-27: always on); territories.c BORDER TOWERS has its towers): with BD_STONE_SINK stone in the
     // bank the kinds that cost stone too - the Hospital, the Temple, the University - are laid by these rules without
     // BD_SINK wood (the price itself still in the bank: bd_pays)
-    int wsink = player_stock_at(pl)[3] >= BD_SINK, ssink = g_set_ai[1].stone_sink && player_stock_at(pl)[4] >= BD_STONE_SINK;
+    int wsink = player_stock_at(pl)[3] >= BD_SINK, ssink = player_stock_at(pl)[4] >= BD_STONE_SINK;
     if (!type && !placed && (wsink || ssink) && open_sink < BD_SINK_OPEN && (!b->sink_t || now < b->sink_t || now - b->sink_t >= BD_SINK_EVERY)) {
         int kinds[4 + PR_NK], nk = 0;
         kinds[nk++] = rb[1]; kinds[nk++] = rb[2]; kinds[nk++] = rb[0]; kinds[nk++] = UT(B_AIRPORT);   // the area's three (BD_AOE), an Airport near the front: the planes' reach

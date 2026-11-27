@@ -716,13 +716,11 @@ internal int ar_route(ee_player *pl, unsigned idx, struct armies_st *a, ivec2 fr
 // the force (out: the members out with it, else all) as a side, its middle and count
 internal unsigned tv_terr_of(ivec2 p);            // territories.c: the territory of a tile, TER_NONE none
 internal int tv_holds(unsigned idx, ivec2 p);     // ... AI idx holds the land territory of that tile
-// HELD GROUND ([ai_base] raid_held_ground; [autotest] v_raid_held_ground): a raid is answered wherever it stands in a
+// HELD GROUND ([ai_base] raid_held_ground (gone 2026-11-27: always on); [autotest] v_raid_held_ground): a raid is answered wherever it stands in a
 // territory the AI holds on the force's land, not only within AR_RAID_REACH of where the force stands (the player
 // 2026-11-14: "the backland is nerly undefended in my case, my focus is on not letting anething go so far in" - no
 // guard out there, so the force has to come: towns 180-290 tiles out were raided with the force at its station).
 // The same judgement and the same parties as a raid near home (ar_at_home); a party looks as far.
-internal int g_ar_held_ground = 0, g_v_ar_held_ground = -1;
-#define AR_HELD_GROUND(idx) PV(idx, g_v_ar_held_ground, g_ar_held_ground)
 internal unsigned g_ar_far[16];   // the log's: raids answered beyond AR_RAID_REACH for it
 internal int tv_foes(unsigned idx, unsigned terr);   // ... the enemy soldiers the AI counts in or by it, -1 not known
 internal int ar_side(struct armies_st *a, int out, ivec2 *mid) {
@@ -1418,7 +1416,7 @@ internal void ar_parts_tick(ee_player *pl, unsigned idx, struct armies_st *a, ui
                 if (!ow || player_get_index(ow) <= 0 || !is_enemy(pl, ow) || !ms_land_soldier(it.u, it.td) || !seen_by(it.u, pl)) continue;
                 ivec2 p = unit_get_tile(it.u);
                 long dd = ivec2_dist2(p, mid);
-                if (ivec2_dist2(p, c) > (long)AR_PART_LOOK * AR_PART_LOOK || (ivec2_dist2(p, a->home) > (long)AR_RAID_REACH * AR_RAID_REACH && !(AR_HELD_GROUND(idx) && tv_holds(idx, p))) || (best && dd >= bd)) continue;
+                if (ivec2_dist2(p, c) > (long)AR_PART_LOOK * AR_PART_LOOK || (ivec2_dist2(p, a->home) > (long)AR_RAID_REACH * AR_RAID_REACH && !(tv_holds(idx, p))) || (best && dd >= bd)) continue;
                 best = it.u; bd = dd;
             }
         }
@@ -1481,15 +1479,15 @@ internal void ar_at_home(ee_player *pl, unsigned idx, struct armies_st *a, uint3
         ee_player *raided = NULL;
         long bd = 0;
         int band = 0, reach = g_ar_aid > AR_RAID_REACH ? g_ar_aid : AR_RAID_REACH;
-        int wide = AR_HELD_GROUND(idx) != 0, rfar = 0;   // HELD GROUND: the whole map looked at
-        unsigned hland = wide ? area_id(a->home, 2) : 0;
-        for (struct grid_it it = wide ? grid_it_all(1) : grid_it_box(a->home.x, a->home.y, reach, 1); grid_it_next(&it); ) {
+        int rfar = 0;   // HELD GROUND: the whole map looked at
+        unsigned hland = area_id(a->home, 2);
+        for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             ee_player *o = unit_get_owner(u);
             if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !ms_land_soldier(u, it.td) || !seen_by(u, pl)) continue;
             ivec2 p = unit_get_tile(u);
             long d = ivec2_dist2(p, a->home);
-            int ours = wide && d > (long)AR_RAID_REACH * AR_RAID_REACH && hland && area_id(p, 2) == hland && tv_holds(idx, p);   // out of reach, in ground it holds on its land
+            int ours = d > (long)AR_RAID_REACH * AR_RAID_REACH && hland && area_id(p, 2) == hland && tv_holds(idx, p);   // out of reach, in ground it holds on its land
             if ((d > (long)reach * reach && !ours) || (raider && d >= bd)) continue;
             if (AR_PARTS(idx) && ar_part_at(idx, p)) continue;   // RAID PARTIES: one is at it already
             int far_out = d > (long)AR_RAID_REACH * AR_RAID_REACH && !ours;   // only an ally's buildings are answered out there
@@ -2557,7 +2555,6 @@ internal void armies_install(const char *autotest_ini) {
     g_mod_armies = g_set_ai[1].mod_armies;
     g_ar_sea = g_set_ai[1].mod_armies_sea;
     g_ar_raid_answer = g_set_ai[1].raid_answer;
-    g_ar_held_ground = g_set_ai[1].raid_held_ground;
     g_ar_front_ter = g_set_ai[1].force_at_front;
     g_ar_leash = g_set_ai[1].raid_leash;
     g_ar_aid = g_set_ai[1].ally_aid;
@@ -2573,7 +2570,6 @@ internal void armies_install(const char *autotest_ini) {
         g_v_mod_armies = ini_int("autotest", "v_mod_armies", -1, autotest_ini);
         g_v_ar_sea = ini_int("autotest", "v_mod_armies_sea", -1, autotest_ini);
         g_v_ar_parts = ini_int("autotest", "v_raid_parties", -1, autotest_ini);
-        g_v_ar_held_ground = ini_int("autotest", "v_raid_held_ground", -1, autotest_ini);
         g_v_ar_front_ter = ini_int("autotest", "v_force_at_front", -1, autotest_ini);
         g_v_ar_need = ini_int("autotest", "v_train_by_need", -1, autotest_ini);
         g_v_ar_siege_cap = ini_int("autotest", "v_siege_cap", -1, autotest_ini);

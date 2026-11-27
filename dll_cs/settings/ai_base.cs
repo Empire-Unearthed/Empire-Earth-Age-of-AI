@@ -201,11 +201,6 @@ class ai_base
         /// into a Fortress on that land within 30 tiles, else to a drop site in a territory that is safe; no citizen is
         /// sent to a site there until it is safe again (on island maps a fifth fewer citizens killed). 1 = on
         bool territory_shelter = true;
-        /// Front guards: an island the AI holds whose territory is a front - ground or water by
-        /// it that nobody of its side holds - gets a boat of soldiers when it has fewer than its guard wanted (a third of
-        /// its citizens there, 3 to 12, 8 with enemies seen), also after the outpost was handed back; an island that has
-        /// become backland gets none; the army leaves the soldiers standing on such an island alone. 1 = on.
-        bool front_guards = true;
         /// The fleet's station: the fleet's guard point lies in the water territory with the
         /// longest shore along land the AI holds, the more so where enemy warships were seen - holding that sea is what
         /// turns an island into backland. 1 = on.
@@ -242,38 +237,12 @@ class ai_base
         /// send nobody into one. 1 = on.
         [advanced]
         bool storm_dodge = true;
-        /// Harbours: every sea territory that borders land the AI holds gets one harbour - a dock from
-        /// the held territory with the longest shore there, a tower by it, a second where enemy warships were seen on that
-        /// sea or with 600 stone in the bank - so each sea by its land is covered once, for the fleet to fall back to and for the fishing, on every kind
-        /// of map. 1 = on.
-        bool harbours = true;
-        /// Border towers: while 1500 stone and 1500 wood lie in the bank, one tower every
-        /// 20 seconds on the outside border of a territory the AI holds - by the water or by land nobody of its side
-        /// holds - where none of its towers stands within 12 tiles; from each territory's middle outwards, until its
-        /// shores and open borders are covered. Peace of mind against a landing from behind; not something the AI
-        /// against AI games can show. 1 = on.
-        bool border_towers = true;
-        /// The stone sink (the game's computer player off): while 5000 stone lie in the bank, the border towers come
-        /// denser and faster - 7 tiles apart instead of 12, up to 4 going up at a time, a look every 10 seconds, wood or
-        /// not (a tower costs stone only) - and the wood sink's Temples, Hospitals and Universities (wood and stone) are
-        /// laid without its 10000 wood. 1 = on.
-        bool stone_sink = true;
-        /// Fog patrols: the AI's own ground - the land territories it holds and the land beside them nobody of its side
-        /// holds - looked at in cells of 4 x 4 tiles; a patch of 4 or more such cells side by side it has not had in
-        /// sight for 4 minutes is visited by a single soldier of the main force (the fastest; of those the one that
-        /// sees furthest), patch after patch, 1 to 4 of them by the army's size; with nothing left to look at they
-        /// rejoin it. So a base sneaked in behind its lines is found. 1 = on.
-        bool fog_patrols = true;
         /// Coast batteries (the game's computer player off): with no attack planned the AI's siege stands at posts a few
         /// tiles inland of the coasts along its front seas, 5 together, holding its ground - siege outreaches the
         /// battleships of its epoch by a tile or two; where enemy warships were seen it trains up to 5 siege per battery
         /// for it, 2 batteries at most. 0 = off
         [advanced]
         bool coast_siege = false;
-        /// Watch towers: a patch of 6 or more cells (4 x 4 tiles) of a territory the AI holds that it has had in sight
-        /// less than a quarter of the time gets a tower in its middle - from minute 10, one every 2 minutes at most,
-        /// none within 8 tiles of a tower of its. 1 = on.
-        bool watch_towers = true;
         /// Tower creep, a tiebreaker for games without food: once none of its citizens has gathered food for 3
         /// minutes (before farms the land's food runs out), the AI walks 12 citizens up to an enemy building near its
         /// own ground where no enemy soldier has been seen for 2 minutes, and builds a tower in range of it - a second
@@ -722,12 +691,6 @@ class ai_base
         /// production by the beach. It takes the place of the landings (landing), which don't run then. 0 = off
         [advanced]
         bool push_across = true;
-        /// Production where the fight is (the game's computer player off): a territory under attack that holds (the enemy's
-        /// soldiers there beaten, not being lost) builds production of its own before a quiet territory's claim, and the
-        /// soldiers' orders go to the production where they are wanted - a push's base over the water first, then a
-        /// defended territory's - instead of the game's pick, the region with the most production buildings. 0 = off
-        [advanced]
-        bool fight_production = true;
         /// Building on a small land as on scarce ground (the player 2026-11-23: "on larger maps it doesnt matter, there is
         /// always more space, but on some its a genuine resource the ai shouldnt waste"): on a land of 2500 open tiles or
         /// fewer (a planet, an islet) a building goes where it closes off least - of the first spots from its centre out,
@@ -856,11 +819,6 @@ class ai_base
         /// (refunded) - left standing, the game's repair round kept sending citizens to them. 0 = off (default)
         [advanced]
         bool towns_remove_unbuilt = false;
-        /// (with spread) Towns with sense, however far: no spot with enemy soldiers it knows near it, in the
-        /// enemy's reach or where it lost a fight, and none whose way from its nearest town passes enemy soldiers,
-        /// towers or buildings. 1 = on (default): 1v1 huge Continental, 96 games, losses -18, soldiers +5
-        [advanced]
-        bool towns_care = true;
     }
 
     [advanced]
@@ -937,20 +895,6 @@ class ai_base
         /// tiles from the base centre to the tower line
         [advanced, commented]
         int defence_distance = 10;
-        /// Soldiers near the base attack enemy siege weapons shelling it - only when clearly stronger than the escort.
-        /// 1 = on
-        bool counter_siege = true;
-        /// Soldiers shelled from out of their reach (mortars, artillery, snipers, a tower further off than they shoot): the
-        /// AI's soldiers within 24 tiles go after the shooters together - only as many as clearly beat the shooters and the
-        /// enemy's fighters beside them, and nobody when they would not. 1 = on
-        bool counter_fire = true;
-        /// Anti-air: when the AI sees enemy aircraft over its towns, it builds AA guns next to them and trains AA units
-        /// (2 + half the aircraft seen, at most 16; replaced when lost). 1 = on
-        bool anti_air = true;
-        /// ... and ahead of time: from World War I, once an enemy is there too, AA guns at its main drop sites and 2 AA units
-        /// before any aircraft come (getting them up while the town is bombed is too late); aircraft seen anywhere count.
-        /// 1 = on; aa_ahead_buildings = how many drop sites get one
-        bool aa_ahead = true;
         [advanced]
         int aa_ahead_buildings = 3;
         /// ... and by the air force it expects: half the aircraft it has seen each enemy field (the most at once, fading) and
@@ -1029,11 +973,6 @@ class ai_base
     [advanced]
     class Muster
     {
-        /// Muster: when an enemy army in the base is hopeless to fight (at least 8 soldiers, twice the strength of the AI's
-        /// soldiers and towers there), the AI no longer feeds its soldiers in one by one: they gather 18 tiles beyond the
-        /// base and strike together once 1.3 x as strong; citizens next to the enemy flee there too (around the enemy, not
-        /// through it). 0 = off
-        bool muster = true;
     }
 
     class Diplomacy
@@ -1209,10 +1148,6 @@ class ai_base
         /// place under the population cap each). The mod's landings and outposts order their own as before. 0 = off
         [advanced, range(0, 50)]
         int idle_transports = 2;
-        /// Held ground: the army answers a raid wherever it stands in a territory the AI holds
-        /// on the army's land, not only within 60 tiles of where the army stands - a town far out has no guard, so the
-        /// army (or a part of it that wins two to one) comes. 1 = on.
-        bool raid_held_ground = true;
         /// The army at the front: between attacks the army stands in the territory it holds
         /// whose border with ground nobody of its side holds is the heaviest (its length, the enemy soldiers known
         /// beyond it, its buildings there), on the side of that border; on an island with no such border as before.

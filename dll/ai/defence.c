@@ -24,7 +24,7 @@
 // built (into a gap, before the wall, by the wall manager's drag, or onto the finished wall: it stayed at 1 hit
 // point); a run into the water or off the map crashed the game's placement (0x497C3F -> 0x636E30, a null tile).
 internal int g_def_dist = 10;
-internal int g_aa = 1, g_aa_ahead = 1, g_aa_ahead_b = 3;   // [ai_base] anti_air, aa_ahead, aa_ahead_buildings (below)
+internal int g_aa_ahead_b = 3;   // [ai_base] anti_air (gone 2026-11-27: always on), aa_ahead, aa_ahead_buildings (below)
 internal int g_aa_exp = 0, g_v_aa_exp = -1;                 // [ai_base] aa_expected, [autotest] v_aa_expected (ANTI-AIR, BY THE AIR FORCE IT EXPECTS)
 #define AAS_SCALE 50   // STRONG, THE SIZE FOR A THREAT: percent
 internal int g_aa_strong = 0, g_v_aa_strong = -1;           // [ai_base] aa_strong, [autotest] v_aa_strong (ANTI-AIR, STRONG)
@@ -1290,14 +1290,13 @@ internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
 // can see within 12 tiles of its buildings or citizens get the same answer as siege: the nearest soldiers (or, short
 // of soldiers, its citizens) attack the builders - the enemy citizens whose EEUGBuildRepair holds it - spread over
 // them, and the foundation only when nobody builds it. Finished towers are the siege weapons' job (attack.c siege_tick).
-// COUNTER-SIEGE (ageofai.ini [ai_base] counter_siege, default on): catapults outrange towers (bronze: 7 against 5) and the
+// COUNTER-SIEGE (no switch since 2026-11-27; it was [ai_base] counter_siege): catapults outrange towers (bronze: 7 against 5) and the
 // AI just watched its towers being shelled. A player sends a few soldiers out at them. Every 2 s per AI: enemy siege
 // weapons (and rams) it can see within their range + 4 tiles of one of its buildings are threats; its soldiers within
 // 20 tiles of one - idle, marching, or fighting something more than 4 tiles away - attack it (up to 5 each, nearest
 // first, priority like the siege controller's orders). Only when they are at least 2x + 3 the enemy soldiers within
 // 8 tiles of the siege weapon: a sally into the escorting army (siege_towers: 14 defenders against 36) lost the base
 // that towers and walls would have held.
-internal int g_csiege = 1;
 internal unsigned g_csiege_orders[16], g_csiege_skipped[16];
 struct cs_scan {
     ee_player *pl;
@@ -1603,7 +1602,7 @@ internal void counter_fire(ee_player *pl, unsigned idx, uint32_t now);   // coun
 internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
     counter_fire(pl, idx, now);
-    if (!g_csiege || g_def_off[idx] || (now >= last[idx] && now - last[idx] < 2000)) return;
+    if (g_def_off[idx] || (now >= last[idx] && now - last[idx] < 2000)) return;
     last[idx] = now;
     static struct cs_scan s;
     memset(&s, 0, sizeof s);
@@ -1755,7 +1754,7 @@ internal void home_guard(ee_player *pl, unsigned idx, uint32_t now) {
                             idx, now / 60000.0, home, target, n, type);
 }
 
-// MUSTER ([ai_base] muster, default 1; with fight_estimate the sides are compared with dll/ai/stats.c's estimate): an enemy army in the base got the AI's defenders one by one - every soldier the
+// MUSTER (no switch since 2026-11-27, it was [ai_base] muster; with fight_estimate the sides are compared with dll/ai/stats.c's estimate): an enemy army in the base got the AI's defenders one by one - every soldier the
 // home guard trained walked into it alone, and the next one, and the next. A player would pull back what is left,
 // gather, and strike once there is a force that can win. Every 3 s per AI: enemy soldiers within 22 tiles of the
 // base (strength = hit points x attack) against its own soldiers within 35 and its towers within 22. Only when the
@@ -1793,7 +1792,6 @@ internal void home_guard(ee_player *pl, unsigned idx, uint32_t now) {
 #define MUS_CLAIM_T 6000
 #define MUS_STRIKE_T 15000
 internal int sn_scout_of(unsigned idx, ee_unit *u);   // stations.c
-internal int g_muster = 1;
 internal struct { int on, moves; float rx, ry; uint32_t since, cool, cool_len; unsigned episodes, orders, strikes; } g_mus[16];
 struct mus_scan {
     ee_player *pl; int bx, by, en, no, ne;
@@ -1873,7 +1871,7 @@ internal int mus_take(unsigned idx, ee_unit *u, uint32_t dur) {
 internal void mus_release(struct mus_scan *s) { for (int k = 0; k < s->no; k++) cl_end(s->own[k], CLW_MUSTER); }
 internal void muster(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
-    if (!g_muster || g_def_off[idx] || (now >= last[idx] && now - last[idx] < 3000)) return;
+    if (g_def_off[idx] || (now >= last[idx] && now - last[idx] < 3000)) return;
     last[idx] = now;
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
@@ -2345,16 +2343,12 @@ internal void defence_install(const char *autotest_ini) {
     g_encl_ships = g_set_ai[1].enclose_under_ships;
     g_encl_docks = g_set_ai[1].enclose_dock_gates;
     g_encl_safe = g_set_ai[1].enclose_safe_tiles;
-    g_csiege = g_set_ai[1].counter_siege;
     g_militia_est = g_set_ai[1].militia_estimate;
     g_raid_held = g_set_ai[1].raid_held;
     g_militia_share = g_set_ai[1].militia_caught_share;
     g_home_guard = g_set_ai[1].home_guard;
     g_home_share = g_set_ai[1].home_guard_share;
-    g_muster = g_set_ai[1].muster;
     g_fight_est = g_set_ai[1].fight_estimate;
-    g_aa = g_set_ai[1].anti_air;
-    g_aa_ahead = g_set_ai[1].aa_ahead;
     g_aa_exp = g_set_ai[1].aa_expected;
     g_aa_strong = g_set_ai[1].aa_strong;
     if (autotest_ini) g_v_aa_bound = ini_int("autotest", "v_aa_bound", -1, autotest_ini);   // WHAT IT HAS SEEN BOUNDS WHAT IT EXPECTS
@@ -2363,17 +2357,17 @@ internal void defence_install(const char *autotest_ini) {
     g_hold = g_set_ai[1].hold_town;
     BOOL guard = patch_damage_points(damage_points_thunk);
     if (g_log) fprintf(g_log, "# engine guard: damage points %s\n", guard ? "ok" : "FAILED");
-    if (g_log) fprintf(g_log, "# defence: distance=%d enclose=%d walls (base_ring)=%d/%d counter-siege=%d home guard=%d/epoch, %.2f of the military room, fight_estimate=%d hold_town=%d\n", g_def_dist, g_encl, g_ring, g_v_ring, g_csiege, g_home_guard, g_home_share, g_fight_est, g_hold);
+    if (g_log) fprintf(g_log, "# defence: distance=%d enclose=%d walls (base_ring)=%d/%d home guard=%d/epoch, %.2f of the military room, fight_estimate=%d hold_town=%d\n", g_def_dist, g_encl, g_ring, g_v_ring, g_home_guard, g_home_share, g_fight_est, g_hold);
 }
 
-// ANTI-AIR ([ai_base] anti_air, default 1). The game's unit choice hardly asks for anti-air: the user's planes overran
+// ANTI-AIR (no switch since 2026-11-27; it was [ai_base] anti_air). The game's unit choice hardly asks for anti-air: the user's planes overran
 // both AIs' towns, one asked for an AA tank once in 5 minutes among hundreds of orders, built 2 88mm guns and lost its
 // few AA tanks for good. Every 5 s: enemy aircraft it can see within 25 tiles of its drop sites (the most seen in the
 // last 5 minutes counts). While there were any: it wants 2 + half their number in anti-air (at most 16), a quarter of
 // that (1..4) as AA buildings next to the drop site nearest to where the aircraft were - the rest AA units, the
 // newest of its epoch, up to 3 at a time every 15 s; one building at a time in the build queue, a minute apart.
 // Orders as the siege's (priority: the stock above the epoch reserve, not the army's account); losses are replaced.
-// AHEAD ([ai_base] aa_ahead, default 1; the playtester: "they only build as reaction? then it's already too late, getting
+// AHEAD (no switch since 2026-11-27, it was [ai_base] aa_ahead; the playtester: "they only build as reaction? then it's already too late, getting
 // them up while the town is actively bombed is nearly impossible"): from World War I, once an enemy is there too, AA
 // stands before any aircraft come - an AA building at each of the first aa_ahead_buildings (3) drop sites nearest the
 // base point that has none within 7 tiles, and 2 AA units; enemy aircraft seen anywhere count (half of them, they fly
@@ -2751,7 +2745,7 @@ internal struct { uint32_t last, seen_t, train_t, build_t, all_t, exp_log_t; int
 #define AA_EXP(idx) PV(idx, g_v_aa_exp, g_aa_exp)
 internal float avx_air_expected(ee_player *pl, unsigned idx, uint32_t now);   // army_view.c
 internal void anti_air(ee_player *pl, unsigned idx, uint32_t now) {
-    if (!g_aa || !pl) return;
+    if (!pl) return;
     if (now < g_aa_st[idx].last) memset(&g_aa_st[idx], 0, sizeof g_aa_st[idx]);   // a new game
     if (g_aa_st[idx].last && now - g_aa_st[idx].last < 5000) return;
     g_aa_st[idx].last = now ? now : 1;
@@ -2771,7 +2765,7 @@ internal void anti_air(ee_player *pl, unsigned idx, uint32_t now) {
         if (nair >= g_aa_st[idx].air || now - g_aa_st[idx].seen_t > 300000) g_aa_st[idx].air = nair;
         g_aa_st[idx].seen_t = now ? now : 1;
         g_aa_st[idx].ax = (int)(axs / (float)nair); g_aa_st[idx].ay = (int)(ays / (float)nair);
-    } else if (g_aa_st[idx].seen_t && now - g_aa_st[idx].seen_t > (g_aa_ahead ? 600000u : 300000u)) g_aa_st[idx].air = 0;
+    } else if (g_aa_st[idx].seen_t && now - g_aa_st[idx].seen_t > 600000u) g_aa_st[idx].air = 0;
     int ahead = 0, air = g_aa_st[idx].air;
     if (AA_EXP(idx) || (g_log && g_autotest && (!g_aa_st[idx].exp_log_t || now - g_aa_st[idx].exp_log_t >= 60000))) {
         float ex = avx_air_expected(pl, idx, now);
@@ -2782,15 +2776,13 @@ internal void anti_air(ee_player *pl, unsigned idx, uint32_t now) {
         }
         if (AA_EXP(idx) && (int)(ex / 2.0f + 0.5f) > air) air = (int)(ex / 2.0f + 0.5f);
     }
-    if (g_aa_ahead) {
-        if (nall >= g_aa_st[idx].all || now - g_aa_st[idx].all_t > 600000) { g_aa_st[idx].all = nall; g_aa_st[idx].all_t = now ? now : 1; }
-        if (g_aa_st[idx].all / 2 > air) air = g_aa_st[idx].all / 2;
-        for (int q = 1; q < 16 && !ahead; q++) {
-            void *o = st_player(q);   // every player (g_players: the AIs only)
-            ahead = o && o != pl && is_enemy(pl, o) && current_epoch(o) + 1 >= 10;
-        }
-        if (!ahead && !air) return;
-    } else if (!air) return;
+    if (nall >= g_aa_st[idx].all || now - g_aa_st[idx].all_t > 600000) { g_aa_st[idx].all = nall; g_aa_st[idx].all_t = now ? now : 1; }
+    if (g_aa_st[idx].all / 2 > air) air = g_aa_st[idx].all / 2;
+    for (int q = 1; q < 16 && !ahead; q++) {
+        void *o = st_player(q);   // every player (g_players: the AIs only)
+        ahead = o && o != pl && is_enemy(pl, o) && current_epoch(o) + 1 >= 10;
+    }
+    if (!ahead && !air) return;
     int want = 2 + (air + 1) / 2;
     if (want > 16) want = 16;
     int want_b = air ? 1 + want / 4 : 0;

@@ -163,7 +163,7 @@ internal void produce_look(ee_player *pl, unsigned idx, uint32_t now) {
         if (any && t->state == TV_QUIET && want[r] > hwant) { hwant = want[r]; hub = r; }   // a quiet one: the hub that wants the most is the one under attack, and nothing was built while it was
         // PRODUCTION WHERE THE FIGHT IS (stations.c, fight_production): a territory under attack that holds (TV_FOES: the
         // enemy's soldiers there beaten) and is short of its share claims its own at once, before the quiet ones
-        int fought = FIGHT_PROD(idx) && t->state == TV_FOES && hard[r] > 0 && sh[r] > 0;
+        int fought = t->state == TV_FOES && hard[r] > 0 && sh[r] > 0;
         if (t->bld < PR_BLD || (t->state != TV_QUIET && !fought) || any) continue;   // established and secured (or fought and holding), no hub yet
         int fs = (t->role == TVR_FRONT ? 100000 : 0) + sh[r] * 10 + t->bld;   // with no production anywhere: a front first, the one missing the most
         if (fs > fscore) { fscore = fs; first = r; }

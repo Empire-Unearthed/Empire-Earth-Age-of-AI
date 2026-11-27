@@ -1,4 +1,4 @@
-// COUNTER-FIRE ([ai_base] counter_fire, default on): the AI's units shelled from out of their reach - mortars,
+// COUNTER-FIRE (no switch since 2026-11-27; it was [ai_base] counter_fire): the AI's units shelled from out of their reach - mortars,
 // artillery, snipers, a tower further off than they shoot - and nobody goes after the shooters. Seen in the player's
 // game (2026-10-28, setup3): P6's tanks (range 6) at their wave's leg point beside the player's fort, shot to wrecks
 // by heavy mortars and snipers they never answered. The unit level answer (engine/unitsfirst.c answer_fire: each
@@ -33,7 +33,6 @@ internal int sk_is_spotter(ee_unit *u);   // skirmish.c: the spotter (an attack 
 internal int afs_owns_fighters(unsigned idx);    // airguard.c THE AIR FORCE'S SIZE: its fighters likewise
 internal void af_request(ee_player *pl, ee_unit *u, uint32_t now);   // ... it is asked to strike them (a run if it finds one worth it)
 
-internal int g_cfire = 1;
 internal unsigned g_cf_sent[16], g_cf_sorties[16], g_cf_short[16];
 // the units sent, sorted by address (stage_committed asks for every unit the attack subgroups score)
 internal struct cf_list { struct cf_ent { ee_unit *u; int id; uint32_t until; } e[CF_N]; int n; } g_cf[16];
@@ -83,7 +82,7 @@ internal void cf_unit(ee_unit *u, void *ctx) {
 internal struct st_side g_cf_own, g_cf_foe;
 internal void counter_fire(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16], logged[16];
-    if (!g_cfire || is_vanilla(pl) || (now >= last[idx] && now - last[idx] < CF_EVERY)) return;
+    if (is_vanilla(pl) || (now >= last[idx] && now - last[idx] < CF_EVERY)) return;
     last[idx] = now;
     struct cf_list *l = &g_cf[idx];
     int keep = 0;   // the commitments still running
@@ -172,6 +171,4 @@ internal void counter_fire_new_game(void) {
     memset(g_cf_sent, 0, sizeof g_cf_sent); memset(g_cf_sorties, 0, sizeof g_cf_sorties); memset(g_cf_short, 0, sizeof g_cf_short);
 }
 internal void counter_fire_install(void) {
-    g_cfire = g_set_ai[1].counter_fire;
-    if (g_log) fprintf(g_log, "# counter-fire: %d\n", g_cfire);
 }
