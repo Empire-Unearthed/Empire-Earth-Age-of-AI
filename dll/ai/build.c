@@ -165,7 +165,9 @@ internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building) {
     (*(void (__thiscall **)(void *, void *))(unit_type_get_vtable(td) + 0x74))(td, cit);
     return 1;
 }
-// WHO BUILDS ([ai_base] builders_by_work, on since 2026-11-27; [autotest] v_builders_by_work for the variant players. The player
+// WHO BUILDS (no switch. It had one for its measurement, [ai_base] builders_by_work; the player the same day: "is there
+// ever a reason to disable builders_by_work ? it seems we colected lots of setting that just keep infirior behavior
+// alive in the code taht nobody should use?" - none, so the nearest citizen whatever it does is gone). The player
 // 2026-11-27, of the workers the town ring cost: "the ai is very basic when it comes to pulling construction workers,
 // it pulls them from mines and fields, wich espacialy early game can cost it dearly"). Two pickers took the citizen
 // nearest the place whatever it did: the game's own (unit_mgr_pick_builder: its placement's first builder of every
@@ -183,14 +185,13 @@ internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building) {
 // town ring on, 10 games (all ended well), with - without: builders the mod sent, an AI: from fields 0.1 / 12.6, from
 // gold and iron 2.4 / 14.6, from stone 0.1 / 4.2, from wood 46.1 / 14.3, with no order 9.2 / 0 (the game's asking
 // with it: 40.1 from wood, 6.9 with no order, 0.7 from fields, 0.1 from mines); workers +14.3 (se 12.6), soldiers
-// +4.3 (4.1), kills +11.3 (8.6), losses -0.9 (8.1), razed +2.5 (3.9), alive +0.05 (0.05). On.
+// +4.3 (4.1), kills +11.3 (8.6), losses -0.9 (8.1), razed +2.5 (3.9), alive +0.05 (0.05).
 #define BDW_WOOD 4
 #define BDW_FOOD 14
 #define BDW_STONE 20
 #define BDW_FIELD 40
 #define BDW_MINE 40
 #define BDW_SPARE 2
-internal int g_bd_who = 0, g_v_bd_who = -1;
 internal struct { unsigned by[2][6], game; } g_bd_whos[16];   // builders taken, [the game's asking / the mod's own sends][no order, wood, food, stone, a field, gold or iron]; game: left to the game's pick
 // what taking citizen u off its work costs, in tiles of way; *kind: g_bd_whos' column
 internal int bd_leaves(unsigned idx, ee_unit *u, int *kind) {
@@ -228,7 +229,7 @@ internal int bd_who(unsigned idx, ee_unit **a, int na, ee_unit **b, int nb, ivec
 internal ee_unit *__thiscall hook_pick_builder(ee_unit_mgr *um, float *pos, int type) {
     ee_player *pl = um ? unit_mgr_get_player(um) : NULL;
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
-    if (!pl || !pos || is_vanilla(pl) || !PV(idx, g_v_bd_who, g_bd_who) || type == UT(B_DOCK) || type == UT(B_NAVY_YARD)) return unit_mgr_pick_builder(um, pos, type);
+    if (!pl || !pos || is_vanilla(pl) || type == UT(B_DOCK) || type == UT(B_NAVY_YARD)) return unit_mgr_pick_builder(um, pos, type);
     ivec2 p = iv2((int)pos[0], (int)pos[1]);
     unsigned land = area_id(p, 2);
     ee_unit *best = NULL;
@@ -247,11 +248,9 @@ internal ee_unit *__thiscall hook_pick_builder(ee_unit_mgr *um, float *pos, int 
     g_bd_whos[idx].by[0][bkind]++;
     return best;
 }
-internal void build_install(const char *autotest_ini) {
-    g_bd_who = g_set_ai[1].builders_by_work;
-    if (autotest_ini) g_v_bd_who = ini_int("autotest", "v_builders_by_work", -1, autotest_ini);
-    int ok = g_bd_who || g_v_bd_who > 0 ? patch_pick_builder(hook_pick_builder, NULL) : 0;
-    if (g_log) fprintf(g_log, "# builders: who builds by the work it leaves %d (variant %d; the game's pick hooked at %d of 3 calls)\n", g_bd_who, g_v_bd_who, ok);
+internal void build_install(void) {
+    int ok = patch_pick_builder(hook_pick_builder, NULL);
+    if (g_log) fprintf(g_log, "# builders: who builds by the work it leaves (the game's pick hooked at %d of 3 calls)\n", ok);
 }
 // AREA OF EFFECT (the player 2026-11-16: "placement of hospitals and temples is a bit wastefull right now ... overlapp
 // does nothing. they should have a minimum distance of their current area of affect"): the reach of its Hospital,
@@ -491,7 +490,6 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     // GROUND sends nobody to a field.
     int fwood = player_get_stock(pl, 3);
     int farm_paid = g_set_ai[1].farm_builders_paid;
-    int who = PV(idx, g_v_bd_who, g_bd_who);   // WHO BUILDS
     for (int pass = 0; farm_paid && pass < 2; pass++)   // the started first (their wood is paid), then those not started, in order
         for (int i = 0; i < no; i++) {
             int ft = unit_type_get_id(unit_get_type_data(openb[i])), fcost = unit_cost(pl, ft, 3);   // its own: a Robotic Farm's is another's
@@ -510,13 +508,13 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             }
         }
     g_bd_wait[idx].n = 0; g_bd_wait[idx].t = now ? now : 1;
-    for (int i = 0; i < no && sends < (pile >= BD_PILE ? 2 * BD_SENDS : BD_SENDS) && (nf || (who && nidle)); i++) {   // BUILDERS
+    for (int i = 0; i < no && sends < (pile >= BD_PILE ? 2 * BD_SENDS : BD_SENDS) && (nf || nidle); i++) {   // BUILDERS
         ee_unit *site = field_site(openb[i]);
         // MORE BUILDERS WHEN THEY PILE UP: one citizen a building, as before, while few stand unfinished; 2 a building
         // from BD_PILE of them, 3 from twice that (a field always one) - the player's P4 had 13 to 23 buildings
         // unfinished all through its game with 369 citizens. (3 a building always: twice the builders in the first
         // half hour, 6 soldiers fewer at minute 28 for one of four.)
-        int has = 0, bk = -1, bd = 0x7FFFFFFF;
+        int has = 0;
         for (int k = 0; k < nbuilt; k++) has += built[k] == site || built[k] == openb[i];
         ivec2 p = unit_get_tile(openb[i]);
         int ot = unit_type_get_id(unit_get_type_data(openb[i])), field = is_field_type(ot), fcost = field ? unit_cost(pl, ot, 3) : 0;
@@ -525,14 +523,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         int unpaid = farm_paid && field && unit_get_hp(openb[i]) <= 1;   // FARMS PAID FIRST
         if (unpaid && fcost > 0 && fwood < fcost) { b->farm_wait++; continue; }
         unsigned land = area_id(p, 2);
-        int idle_one = 0, wkind = 0;
-        if (who) bk = bd_who(idx, freec, nf, idlec, nidle, p, land, &idle_one);   // WHO BUILDS: the least missed
-        else for (int k = 0; k < nf; k++) {
-            ivec2 q = unit_get_tile(freec[k]);
-            int d = ivec2_dist2(p, q);
-            if (d >= bd || (land && area_id(q, 2) && area_id(q, 2) != land)) continue;
-            bd = d; bk = k;
-        }
+        int idle_one = 0, wkind = 0, bk = bd_who(idx, freec, nf, idlec, nidle, p, land, &idle_one);   // WHO BUILDS: the least missed
         ee_unit *cit = bk < 0 ? NULL : idle_one ? idlec[bk] : freec[bk];
         if (cit) bd_leaves(idx, cit, &wkind);
         // nor along a way with enemy soldiers on it (P2's builders walked through P4's army to a foundation behind
@@ -637,9 +628,9 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     // yellow have holes in their wall with foundations laid, but they never get build"). One builder a stretch: none
     // where a builder works on a piece within BD_WALL_RUN tiles (he goes on along the run), BD_WALL_SENDS a look, the
     // buildings' care (raiders, a territory being lost, enemy towers, a raided way).
-    for (int i = 0, ws = 0; i < nw && ws < BD_WALL_SENDS && (nf || (who && nidle)); i++) {
+    for (int i = 0, ws = 0; i < nw && ws < BD_WALL_SENDS && (nf || nidle); i++) {
         ivec2 p = unit_get_tile(openw[i]);
-        int near_b = 0, bk = -1, bd = 0x7FFFFFFF;
+        int near_b = 0;
         for (int k = 0; k < nbuilt && !near_b; k++) {
             ee_unit_type *kd = built[k] ? unit_get_type_data(built[k]) : NULL;
             ivec2 q = built[k] ? unit_get_tile(built[k]) : iv2(-1000, -1000);
@@ -647,14 +638,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         }
         if (near_b || raiders_known(pl, p, 8) || tv_unsafe(idx, p.x, p.y) || wk_danger(idx, p)) continue;
         unsigned land = area_id(p, 2);
-        int idle_one = 0, wkind = 0;
-        if (who) bk = bd_who(idx, freec, nf, idlec, nidle, p, land, &idle_one);   // WHO BUILDS: the least missed
-        else for (int k = 0; k < nf; k++) {
-            ivec2 q = unit_get_tile(freec[k]);
-            int d = ivec2_dist2(p, q);
-            if (d >= bd || (land && area_id(q, 2) && area_id(q, 2) != land)) continue;
-            bd = d; bk = k;
-        }
+        int idle_one = 0, wkind = 0, bk = bd_who(idx, freec, nf, idlec, nidle, p, land, &idle_one);   // WHO BUILDS: the least missed
         ee_unit *cit = bk < 0 ? NULL : idle_one ? idlec[bk] : freec[bk];
         if (cit) bd_leaves(idx, cit, &wkind);
         if (!cit || path_raided(pl, unit_get_x(cit), unit_get_y(cit), p.x, p.y) || !bd_send(pl, cit, openw[i])) continue;
@@ -1193,9 +1177,9 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     if (g_log && (!who_log[idx] || now - who_log[idx] >= 300000)) {   // WHO BUILDS: whom the builders were taken from
         const unsigned (*w)[6] = g_bd_whos[idx].by;
         who_log[idx] = now ? now : 1;
-        log_locked("# builders: P%u at %.1f min: by the work it leaves %d - at the game's asking %u with no order, %u from wood, %u from food, %u from stone, %u from fields, %u from gold or iron (%u left to the game's pick); "
+        log_locked("# builders: P%u at %.1f min: taken at the game's asking %u with no order, %u from wood, %u from food, %u from stone, %u from fields, %u from gold or iron (%u left to the game's pick); "
                    "the mod's own sends %u with no order, %u from wood, %u from food, %u from stone, %u from fields, %u from gold or iron\n",
-                   idx, now / 60000.0, who, w[0][0], w[0][1], w[0][2], w[0][3], w[0][4], w[0][5], g_bd_whos[idx].game, w[1][0], w[1][1], w[1][2], w[1][3], w[1][4], w[1][5]);
+                   idx, now / 60000.0, w[0][0], w[0][1], w[0][2], w[0][3], w[0][4], w[0][5], g_bd_whos[idx].game, w[1][0], w[1][1], w[1][2], w[1][3], w[1][4], w[1][5]);
     }
     if (g_log && (!b->log_t || now - b->log_t >= 60000)) {
         b->log_t = now ? now : 1;
