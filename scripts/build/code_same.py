@@ -82,7 +82,7 @@ def field_names(d):
 def functions(obj, names=None, fields=None):
     secs, syms = coff(obj)
     field_value = dict(fields or ())
-    def target(si, addend):   # what a reference points at, independent of the layout
+    def target(si, addend, width=0):   # what a reference points at, independent of the layout (width: the bytes the instruction reads there, 0 not known)
         nm, secno, value, cls = syms[si]
         if names and nm == '_g_addr' and addend % 4 == 0 and 0 <= addend // 4 < len(names):
             return 'g_addr[%s]' % names[addend // 4]                     # an address by its name, wherever its row is
@@ -96,6 +96,9 @@ def functions(obj, names=None, fields=None):
         if sname.startswith('.rdata'):   # a constant (a string _.str.27 - numbered in the order they come): its bytes
             s = data[value + addend:value + addend + 64]
             z = s.find(0)
+            # a float or a double an ...ss / ...sd instruction reads: its own bytes - the 16 from there took in the pool's
+            # next constants, which change when a function elsewhere goes (0.5 is 00 00 00 3f: no string either)
+            if width: return 'const%r' % bytes(s[:width])
             return 'const%r' % (bytes(s[:z]) if z > 0 else bytes(s[:16]))
         if not nm.startswith('.'): return nm                              # a named function or variable
         return '%s+%d' % (sname, value + addend)                          # a section of one variable (-fdata-sections)
@@ -115,7 +118,8 @@ def functions(obj, names=None, fields=None):
                 for j, (o, ins) in enumerate(lines):
                     for r in sorted(x for x in rel if o <= x < offs[j + 1]):
                         addend = struct.unpack_from('<i', data, r)[0]
-                        t = target(rel[r], addend)
+                        mn = ins.split(' ', 1)[0]
+                        t = target(rel[r], addend, 4 if re.fullmatch(r'v?[a-z0-9]+ss', mn) else 8 if re.fullmatch(r'v?[a-z0-9]+sd', mn) else 0)
                         nm = syms[rel[r]][0]
                         # the instruction shows the field's value (the addend, or a pc-relative distance): masked
                         ins = re.sub(r'(?<![\w+])-?0x[0-9a-fA-F]+(?=[(,\s]|$)', 'X', ins, count=0) if nm.startswith('.') or t.startswith(('g_addr[', 'g_of[')) else ins

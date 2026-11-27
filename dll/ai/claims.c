@@ -40,10 +40,10 @@
 // The muster's soldiers (defence.c MUSTER, ITS SOLDIERS CLAIMED; 2026-11-21): it ordered them without asking, so the
 // stations and it sent the same soldiers to and fro while it lasted - now its gathering and its strikes claim them at
 // CLP_TASK (v_claims part 16).
-// The bombers' lone runs (airstrike.c THE LONE RUNS, bomber_harass): a bomber sent on one is claimed at CLP_TASK for
+// The bombers' runs (airstrike.c THE SMALL RUNS): a bomber sent on one is claimed at CLP_TASK for
 // the run - counter-fire took them as soldiers (roles.c is_soldier counts aircraft) and sent them from their
 // target at the mortars and artillery that shelled its soldiers, into their anti-air.
-// The fighters' sweeps (airguard.c THE SWEEPS, fighter_sweeps): a fighter sent on one is claimed at CLP_TASK for it, as
+// The fighters' sweeps (airguard.c THE SWEEPS): a fighter sent on one is claimed at CLP_TASK for it, as
 // the bombers on their runs.
 // Above every priority: the player's own orders (godmode's switch - game/api/messages.c THE PLAYER'S ORDERS FIRST): a
 // unit the player ordered is refused to every claim, whatever its priority, the refusals counted as held by "the player".

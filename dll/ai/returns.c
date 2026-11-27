@@ -103,7 +103,7 @@ internal void returns_tick(ee_player *pl, uint32_t now) {
     }
     log_locked("# returns: P%u at %.1f min (killed, lost: value, halved every %d min)%s\n", idx, now / 60000.0, RT_HALF / 60000, line);
 }
-// THE AIR'S WORTH (airguard.c THE AIR FORCE'S SIZE, [autotest] v_air_worth): what its fighters (bombers) killed for
+// THE AIR'S WORTH (airguard.c THE AIR FORCE'S SIZE): what its fighters (bombers) killed for
 // what they lost lately, RT_PRIOR on both sides, RT_WORTH_MIN to RT_WORTH_MAX - its part of the air force's share is
 // that many times its size: bombers that die over the enemy's anti-air shrink to a few that keep trying (and grow
 // again as the losses fade), fighters that win their fights grow

@@ -30,7 +30,6 @@
 #define CF_SHOOTERS 128
 #define CF_OWN 2048
 internal int sk_is_spotter(ee_unit *u);   // skirmish.c: the spotter (an attack order would give it away)
-internal int dct_claims_bombers(unsigned idx);   // airstrike.c THE DOCTRINE (bomber_claim): its bombers are the air force's, not soldiers to send at the shooters
 internal int afs_owns_fighters(unsigned idx);    // airguard.c THE AIR FORCE'S SIZE: its fighters likewise
 internal void af_request(ee_player *pl, ee_unit *u, uint32_t now);   // ... it is asked to strike them (a run if it finds one worth it)
 
@@ -65,7 +64,7 @@ internal void cf_unit(ee_unit *u, void *ctx) {
     if (!td || !owner || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) return;
     if (owner == s->pl) {
         // (is_soldier counts aircraft: the bombers went from their targets at the mortars, into the anti-air by them)
-        if (unit_type_get_family(td) == KIND_BOMBER && unit_type_get_class_id(td) == CLS_AIRPLANE && dct_claims_bombers((unsigned)player_get_index(s->pl) & 15)) return;
+        if (unit_type_get_family(td) == KIND_BOMBER && unit_type_get_class_id(td) == CLS_AIRPLANE) return;   // airstrike.c THE DOCTRINE: its bombers are the air force's, not soldiers to send at the shooters
         // ... and the fighters with the air force's share on: they are the air guard's (airguard.c - in the pilot 7 of
         // an AI's went in 5 minutes, none of them on a sweep of its)
         if (unit_type_get_class_id(td) == CLS_AIRPLANE && afs_owns_fighters((unsigned)player_get_index(s->pl) & 15)) return;
@@ -105,7 +104,7 @@ internal void counter_fire(ee_player *pl, unsigned idx, uint32_t now) {
         int ncl = 0;
         for (int j = i; j < s.ns; j++)
             if (!done[j] && ivec2_dist2(unit_get_tile(s.sh[j]), c) <= CF_CLUSTER * CF_CLUSTER) { done[j] = 1; if (ncl < 16) cl[ncl++] = s.sh[j]; }
-        for (int j = 0; j < ncl && j < 4 && dct_claims_bombers(idx); j++) af_request(pl, cl[j], now);   // the air force asked too: a strike of its own (airstrike.c)
+        for (int j = 0; j < ncl && j < 4; j++) af_request(pl, cl[j], now);   // the air force asked too: a strike of its own (airstrike.c)
         st_side_clear(&g_cf_foe); st_side_clear(&g_cf_own);
         for (int k = 0; k < s.nf; k++)
             if (ivec2_dist2(unit_get_tile(s.foe[k]), c) <= CF_ESCORT * CF_ESCORT) st_side_add(&g_cf_foe, s.foe[k]);

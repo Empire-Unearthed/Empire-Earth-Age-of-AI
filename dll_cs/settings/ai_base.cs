@@ -697,37 +697,6 @@ class ai_base
         /// 1 = on, being measured
         [advanced]
         bool front_army = false;
-        /// Lone bomber runs: while the bombers' wing gathers for a defended target (or has none), the bombers that are
-        /// ready fly in pairs at enemy buildings and working citizens with no anti-air the AI knows of near them or on the
-        /// way there, and come back to join the wing when it is complete. 0 = they wait at their Airports (default: against
-        /// the AIs' anti-air next to nothing is undefended - the bombers stayed as idle, the games went no better)
-        [advanced]
-        bool bomber_harass = false;
-        /// The bombers' doctrine: the anti-air the AI knows of (guns seen and remembered, fighters, guns assumed where it hasn't
-        /// looked) weighed by the game's own numbers against its bombers' hit points - small runs at what they come back
-        /// from alive, damaged bombers home in time to be repaired, the wing launched where its numbers make the strike a
-        /// gain, its bombers kept from other orders. Its parts below. 1 = on (measured 2026-11-21: more of the enemy's anti-air
-        /// and buildings destroyed by bombers, fewer of them idle, no worse games)
-        [advanced]
-        bool bomber_doctrine = true;
-        /// With bomber_doctrine: small runs (1-4 bombers) at enemy buildings and working citizens whose anti-air, there
-        /// and on the way there and back, can't bring one of them down. 0 = the lone runs as bomber_harass says
-        [advanced]
-        bool bomber_survive = true;
-        /// With bomber_doctrine: a bomber whose hit points no longer take it through the rest of its sortie breaks off
-        /// while they still take it home, and is repaired at its Airport. 0 = it flies on
-        [advanced]
-        bool bomber_come_home = true;
-        /// With bomber_doctrine: the wing launches as soon as the bombers ready make a strike a gain - the worth it
-        /// destroys over the bombers it is expected to lose -, at the position where the gain is highest (the army's or
-        /// enemy buildings). 0 = it waits for a fixed count at the army's position
-        [advanced]
-        bool bomber_value_wing = true;
-        /// With bomber_doctrine: bombers on any task of the air force are its own - counter-fire no longer takes them from
-        /// it as soldiers, it asks the air force to strike the mortars and artillery that shell the soldiers instead (a
-        /// small run, weighed as any other). 0 = as before
-        [advanced]
-        bool bomber_claim = true;
         /// While the place where its army meets the enemy lies beyond its bombers' reach - their flight time at their
         /// speed - from every Airport of its: one more Airport by the Town Center, Capitol or Settlement of its nearest
         /// that place, in a territory that has no Airport of its yet, and its aircraft move their base there. 0 =
@@ -743,20 +712,6 @@ class ai_base
         /// player's call; measured level head-to-head)
         [advanced, range(0, 1)]
         share air_force_share = 0.25;
-        /// With air_force_share: the fighters beyond those that guard its towns fly sweeps - at what each kind can hurt
-        /// (air fighters enemy aircraft, fighter/bombers aircraft and soldiers and citizens in the open) where the
-        /// anti-air known there and on the way can't bring one of them down, else to look at enemy ground it hasn't seen
-        /// lately. 0 = they wait at their Airports
-        [advanced]
-        bool fighter_sweeps = true;
-        /// With air_force_share: the fighters' and the bombers' parts of the share each by what they bring back - the
-        /// value they killed for the value they lost lately (the last 10 minutes weighed most), from a fifth to twice
-        /// their part: bombers that die over the enemy's anti-air shrink to a few that keep trying and grow again as
-        /// the losses fade, fighters that win their fights grow. 0 = the share as it stands; on since 2026-11-22 (the
-        /// player: "dont make it a fixed share, it depends a lot on the enemy player"; head-to-head: losses -25, the rest
-        /// level)
-        [advanced]
-        bool air_by_worth = true;
         struct fall_back_fields
         {
             /// a land unit worth fall_back_value (resources) or more below fall_back_hp of its hit points walks to

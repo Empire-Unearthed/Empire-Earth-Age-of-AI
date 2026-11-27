@@ -32,10 +32,10 @@
 //   to go through I bombard it" - the bombs before the push; air_strike.eeai: the force waited at a position with two
 //   AA guns, no push, no strike) -; the anti-air near it (AA buildings and land AA units seen or remembered within AS_AA_R) and what
 //   holds it (defences with a ground attack, attack.c defence_stats, then artillery or siege seen within AS_R, the
-//   nearest first). Needed: a flight of AF_FLIGHT per anti-air, one more for the defences. The bombers ready - idle
-//   (no goal: landed and rearmed) with AF_READY_PCT of their hit points - launch together when they are that many:
-//   a flight at each anti-air, the rest in flights at the defences, by the game's own air order (0x442AD8: a plane
-//   in its airport takes it; the mod's unit_goal refuses a unit off the map). A bomber of the wing whose target still
+//   nearest first). How many go, where and when: THE VALUE WING below (until 2026-11-27 also by count, its switch
+//   off: a flight of AF_FLIGHT per anti-air and one more for the defences, launched when that many were ready). The
+//   bombers ready - idle (no goal: landed and rearmed) with AF_READY_PCT of their hit points - go by the game's own
+//   air order (0x442AD8: a plane in its airport takes it; the mod's unit_goal refuses a unit off the map). A bomber of the wing whose target still
 //   stands is left alone while it has any goal and for AS_AGAIN after its order: a plane changes its goals by itself on
 //   a run (the attack, moves to take off and back to its airport) - an order every 5 s cut the runs short; idle again
 //   it goes again. A target down: its bombers back to the ready. A target not down AF_RUN_MS after the launch, or
@@ -44,37 +44,17 @@
 //   force's judgement counts: with the bombs only on the buildings it judged the position too strong all the same,
 //   air_strike.eeai). BOMB, THEN GO: a wing's targets all down, the force judges its push again at once (armies.c
 //   g_ar_push_now), not at its next attack time.
-// - THE LONE RUNS ([ai_base] bomber_harass, off; [autotest] v_bomber_harass): the wing waits with no time limit for the
-//   bombers it needs, and they sit at their Airports meanwhile (a 90-minute island game logged "the wing ... waits" for
-//   most of it; in air_rich below 83% of the bomber-minutes held were idle). The player, 2026-11-21: "the bombers
-//   shouldnt sit idle, the wings are an way to overwelm devenses, lone bombers could still harees undefended targets".
-//   While the wing gathers (or flies, or no position needs it), the bombers ready go in flights of up to AH_FLIGHT from
-//   one Airport at what the AI knows of an enemy - buildings (seen or remembered; not walls) and citizens at work (two or
-//   more within 4 tiles) - that is undefended as far as it knows:
-//   - an enemy with an Airport or fighters known: none of its targets, and no way within AH_FIGHTER_R of a building of
-//     its (the fighters rise at what comes near its buildings - airguard.c INTERCEPT);
-//   - the ground within AH_LOOK_R of the target looked at within AH_LOOKED, and of an enemy known to have anti-air the
-//     way there too (a point every AH_WAY_STEP): the anti-air it doesn't see is not there;
-//   - no anti-air within its reach and AH_MARGIN (AH_AA_MIN at least) of the target or the straight way: AA buildings
-//     and units, cruisers, carriers seen now or, with honest_vision, within AH_MEM where seen; by the Town Centers,
-//     Capitols and Settlements of an enemy known to have anti-air unless looked at within AH_LOOKED (aa_strong puts its
-//     blocks there); within AH_MEM where a bomber on a lone run was lost, and its target.
-//   The most worth (its price, at most 800; 120 a citizen) for the way, one flight a target at a time. A bomber on a run
-//   is claimed (claims.c CLW_BOMBERS, CLP_TASK - counter-fire took them as soldiers and sent them at the mortars);
-//   called back to its Airport (the game's EEMReturnToBase, as airguard.c THE AIR BASES) when it goes after something
-//   else, its target is down, or it is AH_STRAY off the way; back on the ground (or AH_RUN_MS on) it is free again.
-//   None go while the bombers ready and those on a run make the wing: those out come back and it launches.
-//   MEASURED 2026-11-21 (tests/scenarios/air_rich.eeai: Continental 101 map_size 1, 4 AIs, WWI, 60 min, 3000 of each
-//   for every AI at 10, 25 and 40 min; head-to-head, seeds 1-10 mirrored, 20 games, B with the lone runs): B - A alive
-//   -0.03 (se 0.11), soldiers -5.9 (6.0), kills -27 (28), losses -16 (13), razed -7.8 (7.7), workers -17 (12) - within
-//   the noise, all on the wrong side; the idle share of the bomber-minutes held 0.83 both: 2.5 bombers an AI flew lone
-//   runs in an hour, 0.8 of them lost - the AIs' anti-air (aa_strong's blocks by every town and drop site, the AA
-//   half-tracks with the soldiers, fighters wherever an Airport stands) leaves next to nothing undefended. Looser
-//   rules before (anti-air only where seen; no fighters' cover; no looked-at ground) flew 2-12 bombers an AI and lost
-//   45-65% of them (by the 88mm guns and the half-tracks, most of them seen). Off: it is for an enemy without
-//   anti-air, not for these.
-// THE DOCTRINE ([ai_base] bomber_doctrine, on since 2026-11-21 - below; its parts bomber_survive, bomber_come_home, bomber_value_wing,
-// bomber_claim, on under it; [autotest] v_bomber_doctrine, v_bomber_survive ...). The player, 2026-11-21, after the lone
+// - THE LONE RUNS of 2026-11-21 ([ai_base] bomber_harass: while the wing gathered, the bombers ready in pairs at
+//   targets with no anti-air it knew of near them or on the way) are gone since 2026-11-27 with their switch. Measured
+//   then (tests/scenarios/air_rich.eeai, head-to-head, 20 games): within the noise and all on the wrong side, 2.5
+//   bombers an AI flew them in an hour and 0.8 of those were lost - the AIs' anti-air leaves next to nothing
+//   undefended; looser rules before lost 45-65% of the bombers sent. THE SMALL RUNS below took their place the same
+//   day (damage weighed instead of "no anti-air"); what they looked at the anti-air with (ah_aa, ah_looked, ah_free,
+//   ah_port, ah_watch) is the small runs' still.
+// THE DOCTRINE (no switches since 2026-11-27: [ai_base] bomber_doctrine and its parts bomber_survive, bomber_come_home,
+// bomber_value_wing, bomber_claim were its measurement's, on since 2026-11-21 - the player: "is there ever a reason to
+// disable ... settings that just keep infirior behavior alive in the code taht nobody should use?"; the wing by count
+// and the lone runs they stood beside went with them). The player, 2026-11-21, after the lone
 // runs above: "undefended doesn't mean fully undefended here, just not enough to bring the bomber down on its own", "a
 // damaged bomber isn't a loss at all as long as it can return", "the wings are meant to overwhelm in numbers so that
 // even a few lost bombers still turn a net positive"; on counter-fire: "killing mortars and artillery behind lines is a
@@ -93,7 +73,7 @@
 //   citizens, counter-fire's shooters) whose damage there, over it and home x AD_MARGIN, with AD_RESERVE of a bomber's
 //   hit points left, is below the weakest one's hit points now.
 // - THE WAY HOME (bomber_come_home, dct_home, every second): above.
-// - THE VALUE WING (bomber_value_wing; in place of the count): the positions - the force's, AD_PUSH_W more, and the
+// - THE VALUE WING (bomber_value_wing): the positions - the force's, AD_PUSH_W more, and the
 //   enemy's buildings by AD_CELL cell, the AD_CANDS worth most - weighed for each number of the bombers ready: the worth
 //   they destroy (prices; an AA gun one bomber more; a target they can't destroy AD_PARTIAL of the damage) less the
 //   bombers expected lost (each gun firing as long as any of them is in its reach, so numbers share its fire; x
@@ -102,7 +82,7 @@
 // - NO THEFT (bomber_claim): a bomber on any task of the air force is claimed (claims.c CLW_BOMBERS at CLP_TASK) and
 //   counter-fire takes no bombers as soldiers; it asks the air force about its shooters instead (af_request): AD_CF_W
 //   their price as targets of the small runs for AD_CF_MS.
-// "# bombers:" a minute (every player, the doctrine on or not): the bombers lost by where (on the wing, a run, called
+// "# bombers:" a minute (every player): the bombers lost by where (on the wing, a run, called
 // home, otherwise in the air, in an Airport), the sorties (out of an Airport and back), back with damage, the damage
 // taken and expected, repaired, the targets of its bombers destroyed (anti-air, buildings, units, worth), the guns'
 // fire expected on bombers in the air each second against the hit points they lost (by what it knew), counter-fire's
@@ -190,20 +170,11 @@ internal int g_afs_bombers[16], g_afs_room[16], g_afs_ports[16];
 #define AH_CELLS (600 / AH_CELL + 1)
 
 internal int g_v_air_strike = -1;
-internal int g_as_harass = 0, g_v_as_harass = -1;   // [ai_base] bomber_harass, [autotest] v_bomber_harass (THE LONE RUNS, below)
-#define AS_HARASS(idx) PV(idx, g_v_as_harass, g_as_harass)
-// THE DOCTRINE ([ai_base] bomber_doctrine, its parts bomber_survive, bomber_come_home, bomber_value_wing, bomber_claim;
-// [autotest] v_bomber_doctrine, v_bomber_survive ... - below)
-internal int g_bd_on = 0, g_v_bd_on = -1, g_bd_part[4] = { 1, 1, 1, 1 }, g_v_bd_part[4] = { -1, -1, -1, -1 };
-enum { DCP_SURVIVE, DCP_HOME, DCP_WING, DCP_CLAIM };
-internal int dct_part(unsigned idx, int p) { idx &= 15; return PV(idx, g_v_bd_on, g_bd_on) && PV(idx, g_v_bd_part[p], g_bd_part[p]); }
-internal int dct_claims_bombers(unsigned idx) { return dct_part(idx, DCP_CLAIM); }   // counterfire.c: its bombers are no soldiers of its
 // counterfire.c's requests: shooters that shell its units from beyond their reach - a strike asked of the air force (THE
 // SMALL RUNS weigh them as any target, at AD_CF_W their worth: the player, 2026-11-21: "killing mortars and artillery
 // behind lines is a good use for bombers, but it should be a deliberate task, not stolen from other running tasks")
 #define AD_CF_MS 30000
 #define AD_CF_W 2.0f
-#define AS_RUNS(idx) (AS_HARASS(idx) || dct_part(idx, DCP_SURVIVE))   // lone runs: the old rule or the estimate's
 internal struct as_st {
     uint32_t t, log_t, train_t, airport_t, wait_log;
     struct { int id, tgt; uint32_t t, t0; uint8_t har, back; ivec2 at, tat, from; int home;   // the bombers held, their targets (serials; 0 none), when ordered, when launched at it, on a lone run, where last seen flying, the lone run's target, start, Airport (serial) and whether it was called back
@@ -395,13 +366,6 @@ internal int ah_looked(ee_player *pl, ivec2 at) {
     }
     return 1;
 }
-// ... and the way there, a point every AH_WAY_STEP tiles
-internal int ah_way_looked(ee_player *pl, ivec2 a, ivec2 b) {
-    float d = sqrtf((float)ivec2_dist2(a, b));
-    for (float t = (float)AH_WAY_STEP; t < d; t += (float)AH_WAY_STEP)
-        if (intel_looked_ago(pl, a.x + (int)((float)(b.x - a.x) * t / d), a.y + (int)((float)(b.y - a.y) * t / d)) > AH_LOOKED) return 0;
-    return 1;
-}
 // THE DOCTRINE's books: a target of its bombers gone while they were on it - counted once (anti-air, buildings, units
 // and their worth)
 internal void dct_down(struct as_st *s, ee_player *pl, int id, int type) {
@@ -484,141 +448,6 @@ internal void as_far_push(struct as_st *s, ivec2 at, uint32_t now) { as_far(s, a
 internal float as_reach_held(unsigned idx, struct as_st *s) {   // (the line's: a full flight time's of its first bomber)
     for (int k = 0; k < s->nh; k++) { ee_unit *u = unit_by_id((unsigned)s->held[k].id); if (u && unit_get_serial(u) == s->held[k].id) return as_reach(idx, u, 1); }
     return 0.0f;
-}
-// the lone runs: the bombers free while the wing gathers (or flies, or has nothing to do) go in flights of AH_FLIGHT, by
-// their Airport, at what the AI knows of its enemies (buildings, citizens at work) with no anti-air it knows of near it
-// or near the way there - the most worth for the way; one flight a target at a time. Back home they are free again
-// (the wing takes them when it is ready to go: the caller sends none while the free and those out make the wing)
-internal void ah_runs(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **ready, int nr, uint32_t now) {
-    static struct { ivec2 at; long r2; } aa[AH_AA];
-    static struct { ee_unit *u; ivec2 at; float v; } tg[AH_TARGETS];
-    static ee_unit *cit[AH_CIT];
-    static ivec2 port[16]; static void *port_u[16][2];
-    if (nr <= 0 || !AS_HARASS(idx)) return;
-    int naa = 0, ntg = 0, ncit = 0, nport = 0, fighters[16] = { 0 }, has_aa[16] = { 0 };
-    static ee_unit *towns[64]; int ntown = 0, nbld = 0;
-    static struct { ivec2 at; int8_t o; } bld[AH_BLD];
-    static uint8_t cover[AH_CELLS][AH_CELLS];   // THE FIGHTERS' COVER: cells within AH_FIGHTER_R of a building of an enemy with an Airport or fighters
-    // what it knows: enemy units seen (buildings remembered), and with honest_vision the aircraft, ships and soldiers it
-    // saw within AH_MEM where it saw them
-    for (int o = 1; o < nplayers(); o++) {
-        ee_player *op = player_at(o);
-        if (!op || !is_enemy(pl, op)) continue;
-        int count = 0;
-        for (ee_unit *u = player_get_units(op); u && count < 16384; u = unit_get_next(u), count++) {
-            ee_unit_type *td = unit_get_type_data(u);
-            if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !seen_by(u, pl)) continue;
-            int c = unit_type_get_class_id(td), t = unit_type_get_id(td);
-            if (ah_aa(td)) {
-                has_aa[o & 15] = 1;
-                if (c == CLS_AIRPLANE || c == CLS_PLANET_SPACESHIP) fighters[o] = 1;
-                if (naa < AH_AA) { float r = ah_aa_reach(td); aa[naa].at = unit_get_tile(u); aa[naa++].r2 = (long)(r * r); }
-                continue;
-            }
-            if (t == UT(B_AIRPORT)) fighters[o & 15] = 1;   // it has or can have fighters: they rise at what comes near its buildings (airguard.c INTERCEPT)
-            if ((t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL) || t == UT(B_SETTLEMENT)) && ntown < 64) towns[ntown++] = u;
-            if (c == CLS_BUILDING || c == CLS_FORTRESS) {
-                if (nbld < AH_BLD) { bld[nbld].at = unit_get_tile(u); bld[nbld++].o = (int8_t)o; }
-                if (is_wall(t) || ntg >= AH_TARGETS) continue;
-                int cost = 0;
-                for (int r = 2; r < 7; r++) cost += unit_cost(pl, t, r);
-                tg[ntg].u = u; tg[ntg].at = unit_get_tile(u); tg[ntg++].v = (float)(cost < 800 ? cost : 800) + 100.0f;
-            } else if (is_citizen_type(t) && ncit < AH_CIT) cit[ncit++] = u;
-        }
-    }
-    struct intel *in = &g_intel[idx];
-    for (int k = 0; g_honest_vision && k < in->n && naa < AH_AA; k++) {
-        struct intel_rec *e = &in->r[k];
-        ee_unit_type *td = e->kind ? type_data(e->type) : NULL;
-        if (!td || in->now - e->t > AH_MEM || !ah_aa(td)) continue;
-        if (e->owner > 0 && e->owner < 16) { has_aa[e->owner] = 1; if (unit_type_get_class_id(td) == CLS_AIRPLANE || unit_type_get_class_id(td) == CLS_PLANET_SPACESHIP) fighters[e->owner] = 1; }
-        if (e->x < 0) continue;
-        float r = ah_aa_reach(td);
-        aa[naa].at = iv2(e->x, e->y); aa[naa++].r2 = (long)(r * r);
-    }
-    for (int k = 0; k < ntown && naa < AH_AA; k++) {   // an enemy that has anti-air has it by its towns: assumed there unless looked at lately
-        ee_player *o = unit_get_owner(towns[k]);
-        ivec2 p = unit_get_tile(towns[k]);
-        if (o && has_aa[player_get_index(o) & 15] && intel_looked_ago(pl, p.x, p.y) > AH_LOOKED) { aa[naa].at = p; aa[naa++].r2 = (long)AH_FLAK_R * AH_FLAK_R; }
-    }
-    for (int k = 0; k < AH_FLAK && naa < AH_AA; k++)   // where bombers on lone runs were lost
-        if (s->flak[k].t && now - s->flak[k].t < AH_MEM) { aa[naa].at = s->flak[k].at; aa[naa++].r2 = (long)AH_FLAK_R * AH_FLAK_R; }
-    memset(cover, 0, sizeof cover);
-    for (int k = 0; k < nbld; k++) {
-        if (!fighters[bld[k].o & 15]) continue;
-        int r = (AH_FIGHTER_R + AH_CELL) / AH_CELL, cx = bld[k].at.x / AH_CELL, cy = bld[k].at.y / AH_CELL;
-        for (int x = cx - r; x <= cx + r; x++)
-            for (int y = cy - r; y <= cy + r; y++)
-                if (x >= 0 && y >= 0 && x < AH_CELLS && y < AH_CELLS && ivec2_dist2(iv2(x * AH_CELL + AH_CELL / 2, y * AH_CELL + AH_CELL / 2), bld[k].at) <= (AH_FIGHTER_R + AH_CELL) * (AH_FIGHTER_R + AH_CELL)) cover[x][y] = 1;
-    }
-    // citizens at work: two or more of an owner within 4 tiles, the one with the most beside it
-    for (int i = 0; i < ncit && ntg < AH_TARGETS; i++) {
-        ivec2 p = unit_get_tile(cit[i]);
-        int n = 0;
-        for (int j = 0; j < ncit; j++) if (unit_get_owner(cit[j]) == unit_get_owner(cit[i]) && ivec2_dist2(unit_get_tile(cit[j]), p) <= 16) n++;
-        if (n >= 2) { tg[ntg].u = cit[i]; tg[ntg].at = p; tg[ntg++].v = 120.0f * (float)n; }
-    }
-    // its Airports: where a flight starts
-    ee_civ_mgr *cm = player_get_civ_mgr(pl);
-    void *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
-    uint8_t *q = um ? type_list(um, UT(B_AIRPORT)) : NULL;
-    for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && nport < 16; j++) {
-        ee_unit *b = deque_at(q, f + j);
-        if (!b || unit_get_hp(b) <= 0 || unit_get_x(b) < 0) continue;
-        port[nport] = unit_get_tile(b); port_u[nport][0] = b; port_u[nport][1] = unit_get_physics(b); nport++;
-    }
-    static uint8_t taken[AH_TARGETS];
-    memset(taken, 0, (size_t)ntg);
-    for (int k = 0; k < ntg; k++)   // one flight a target: not one a run is on already
-        for (int j = 0; j < s->nh && !taken[k]; j++) taken[k] = s->held[j].har && s->held[j].tgt == unit_get_serial(tg[k].u);
-    int runs = 0, none = 0;
-    for (int i = 0; i < nr; ) {
-        ee_unit *u = ready[i];
-        ivec2 from = unit_get_tile(u);   // its Airport: the one it is based at or stands in, else where it is
-        int pk = ah_port(u, port_u, nport);
-        if (pk >= 0) from = port[pk];
-        else if (unit_get_x(u) < 0) { if (!nport) { i++; continue; } from = port[0]; }
-        int best = -1, beyond = -1; float bv = 0, reach = as_reach(idx, u, 0);
-        for (int k = 0; k < ntg; k++) {
-            if (taken[k]) continue;
-            float d = sqrtf((float)ivec2_dist2(from, tg[k].at)), v = tg[k].v / (30.0f + d);
-            if (d > reach) { s->far_tg++; if (beyond < 0 || tg[k].v > tg[beyond].v) beyond = k; continue; }   // THE BOMBER'S REACH
-            if (best >= 0 && v <= bv) continue;
-            ee_player *to = unit_get_owner(tg[k].u);
-            int oi = to ? player_get_index(to) & 15 : 0;
-            int open = to && !fighters[oi] && ah_looked(pl, tg[k].at) && (!has_aa[oi] || ah_way_looked(pl, from, tg[k].at));
-            for (float t = 0, dd = d > 1 ? d : 1; open && t <= dd; t += (float)AH_CELL / 2) {   // the way clear of the fighters' cover
-                int x = (from.x + (int)((float)(tg[k].at.x - from.x) * t / dd)) / AH_CELL, y = (from.y + (int)((float)(tg[k].at.y - from.y) * t / dd)) / AH_CELL;
-                if (x >= 0 && y >= 0 && x < AH_CELLS && y < AH_CELLS && cover[x][y]) open = 0;
-            }
-            for (int a = 0; a < naa && open; a++) if (ah_seg_d2(from, tg[k].at, aa[a].at) <= aa[a].r2) open = 0;
-            if (open) { best = k; bv = v; }
-        }
-        if (best < 0 && beyond >= 0) {   // only what is beyond its reach: the next bomber's Airport may be nearer
-            s->far_looks++; as_far(s, tg[beyond].at, now);
-            for (i++; i < nr && pk >= 0 && ah_port(ready[i], port_u, nport) == pk; i++) { }
-            continue;
-        }
-        if (best < 0) { none = 1; break; }
-        taken[best] = 1;
-        int sent = 0;
-        for (int n = 0; n < AH_FLIGHT && i < nr; n++, i++) {
-            if (n && ah_port(ready[i], port_u, nport) != pk) break;   // a flight from one Airport
-            int e = as_held_at(s, unit_get_serial(ready[i]));
-            if (e < 0 || !cl_take(ready[i], CLP_TASK, CLW_BOMBERS, AH_RUN_MS)) continue;   // ORDERS BY PRIORITY (claims.c): nobody else's on the run
-            if (!as_order(ready[i], goal_attack(ready[i], tg[best].u))) { cl_end(ready[i], CLW_BOMBERS); continue; }
-            s->held[e].tgt = unit_get_serial(tg[best].u); s->held[e].t = s->held[e].t0 = now ? now : 1; s->held[e].har = 1; s->held[e].tat = tg[best].at;
-            s->held[e].from = from; s->held[e].home = pk >= 0 ? unit_get_serial((ee_unit *)port_u[pk][0]) : 0; s->held[e].back = 0;
-            s->held[e].ttype = (short)unit_type_get_id(unit_get_type_data(tg[best].u));
-            sent++;
-        }
-        if (!sent) continue;
-        runs++; s->har_runs++; s->har_sent += (unsigned)sent;
-        ee_unit_type *ttd = unit_get_type_data(tg[best].u);
-        ar_log(idx, now, "air force: a lone run of %d at type %d at %d,%d (from %d,%d%s, %d tiles; anti-air known %d, undefended targets %d)", sent, ttd ? unit_type_get_id(ttd) : -1,
-               tg[best].at.x, tg[best].at.y, from.x, from.y, pk >= 0 ? "" : unit_get_x(u) < 0 ? " - not in its Airport's list" : " - in the air", (int)sqrtf((float)ivec2_dist2(from, tg[best].at)), naa, ntg);
-    }
-    if (none && !runs) s->har_none++;
 }
 // a bomber on a lone run that went after something else (the plane picks its next target by itself - they went on
 // past theirs into the anti-air: of 30 lost, most 10-30 tiles beyond their target or off the way, by anti-air it had
@@ -1025,10 +854,6 @@ internal void dct_runs(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **r
     }
     if (none && !runs) s->har_none++;
 }
-internal void as_runs(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **ready, int nr, ee_unit **idle, int ni, uint32_t now) {
-    if (dct_part(idx, DCP_SURVIVE)) dct_runs(pl, idx, s, idle, ni, now);
-    else ah_runs(pl, idx, s, ready, nr, now);
-}
 // THE WAY HOME (every AD_HOME_EVERY): a bomber in the air whose hit points no longer take it through what is left of
 // its sortie - a small run's: to its target, over it and home; the wing's: to its target and half the time over it, the
 // fire shared by the wing's bombers (the wing reckoned with losses: its bombs first) - with AD_MARGIN_HOME and
@@ -1135,18 +960,6 @@ internal int as_wing_look(ee_player *pl, unsigned idx, struct as_st *s, ee_unit 
     }
     return out;
 }
-// no position for the wing: every free bomber to the lone runs
-internal void ah_idle(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **bomb, int nb, uint32_t now) {
-    static ee_unit *ready[AS_BOMBERS], *idle[AS_BOMBERS];
-    int nr = 0, ni = 0, har_out = 0;
-    if (!AS_RUNS(idx)) return;
-    for (int i = 0; i < nb; i++) {
-        int e = as_held_at(s, unit_get_serial(bomb[i])), f = e >= 0 ? ah_free(s, e, bomb[i], now, &har_out) : 0;
-        if (f == 1) ready[nr++] = bomb[i];
-        if (f) idle[ni++] = bomb[i];
-    }
-    as_runs(pl, idx, s, ready, nr, idle, ni, now);
-}
 // the anti-air near pos and what holds it - the nearest first (bld, THE VALUE WING: every building but walls too, after
 // the siege)
 internal void as_targets(ee_player *pl, ivec2 pos, int shoot, int bld, struct as_tg *aa, int *pna, struct as_tg *tg, int *pnt) {
@@ -1251,31 +1064,6 @@ internal int dct_prep(ee_player *pl, unsigned idx, struct dct_cand *c, int shoot
     }
     return *na + *nt;
 }
-// THE VALUE WING's look (in place of the wing above): the positions - the force's (worth AD_PUSH_W more) and the enemy's
-// buildings known, by AD_CELL cell the AD_CANDS worth most - each weighed for every number of the bombers ready (the
-// soundest first); the wing launches at once where the worth is highest, if it is a gain, with as many as make it
-// highest: each target as many as its hit points take, the rest spread over them (the anti-air first). Never a wait
-// for a count: no gain anywhere, the small runs fly meanwhile, and those not on the wing fly them too. Trained for: the
-// fewest at the force's position that would be a gain (sound), else AF_WING.
-// THE BOMBER'S REACH: where it starts - in the air where it is, else its Airport -, and those of the ready (the
-// soundest first) that get to the wing's position at, with the middle of their starts (none: from as it was). *any:
-// a full flight time from one of its Airports gets there - a wing may be trained for it
-internal ivec2 as_start(ee_player *pl, ee_unit *u) {   // the same without the doctrine's picture: its Airport the one it stands in or is based at, else its first
-    ivec2 first = unit_get_tile(u);
-    if (as_flying(u)) return first;
-    void *h = unit_get_air_traffic(u), *h2 = unit_get_x(u) < 0 ? unit_get_holder(u) : NULL;
-    ee_civ_mgr *cm = player_get_civ_mgr(pl);
-    void *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
-    uint8_t *q = um ? type_list(um, UT(B_AIRPORT)) : NULL;
-    for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0, n = 0; j < c; j++) {
-        ee_unit *b = deque_at(q, f + j);
-        if (!b || unit_get_hp(b) <= 0 || unit_get_x(b) < 0) continue;
-        void *ph = unit_get_physics(b);
-        if ((h && (h == (void *)b || h == ph)) || (h2 && (h2 == (void *)b || h2 == ph))) return unit_get_tile(b);
-        if (!n++ && unit_get_x(u) < 0) first = unit_get_tile(b);
-    }
-    return first;
-}
 internal ivec2 dct_start(struct dct_st *d, ee_unit *u) { int pk = as_flying(u) ? -1 : dct_port(d, u); return pk >= 0 ? d->port[pk] : unit_get_tile(u); }
 internal int dct_within(struct dct_st *d, unsigned idx, ee_unit **ready, int nr, ee_unit *one, ivec2 at, ee_unit **rc, ivec2 *from, int *any) {
     int n = 0; ivec2 f = iv2(0, 0);
@@ -1302,7 +1090,7 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     static float cv[AD_CELLS][AD_CELLS]; static short ci[AD_CELLS][AD_CELLS];
     int nr = 0, ni = 0, har_out = 0, na = 0, nt = 0;
     int out = as_wing_look(pl, idx, s, bomb, nb, now, ready, &nr, idle, &ni, &har_out);
-    if (out) { as_runs(pl, idx, s, ready, nr, idle, ni, now); return; }   // one wing at a time (the small runs meanwhile)
+    if (out) { dct_runs(pl, idx, s, idle, ni, now); return; }   // one wing at a time (the small runs meanwhile)
     if (s->wing_out) {
         s->wing_out = 0;
         if (s->wing_push) {   // its targets down: the force judges its push again now, not at its next attack time
@@ -1376,7 +1164,7 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
             ar_log(idx, now, "air force: no wing - no position a gain for the %d bombers ready (best %.0f; %d positions, the force's %s; %d bombers in all, %d on runs, anti-air known %d)", nr, bval_ev, nc,
                    nc && cand[0].push ? "weighed" : "none", nb, har_out, d->n);
         }
-        as_runs(pl, idx, s, ready, nr, idle, ni, now);
+        dct_runs(pl, idx, s, idle, ni, now);
         return;
     }
     // the launch: each target its share, the rest spread over them, the anti-air first
@@ -1394,8 +1182,8 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
             int e = as_held_at(s, unit_get_serial(u));
             if (e < 0) continue;
             if (sqrtf((float)ivec2_dist2(dct_start(d, u), unit_get_tile(t))) > as_reach(idx, u, 0)) { s->far_tg++; continue; }   // THE BOMBER'S REACH: this one of the position's
-            if (dct_part(idx, DCP_CLAIM) && !cl_take(u, CLP_TASK, CLW_BOMBERS, AF_RUN_MS)) continue;
-            if (!as_order(u, goal_attack(u, t))) { if (dct_part(idx, DCP_CLAIM)) cl_end(u, CLW_BOMBERS); continue; }
+            if (!cl_take(u, CLP_TASK, CLW_BOMBERS, AF_RUN_MS)) continue;
+            if (!as_order(u, goal_attack(u, t))) { cl_end(u, CLW_BOMBERS); continue; }
             s->held[e].tgt = unit_get_serial(t); s->held[e].t = s->held[e].t0 = now ? now : 1;
             s->held[e].ttype = (short)unit_type_get_id(unit_get_type_data(t)); s->held[e].pred = dmg / (float)bn;
             sent++;
@@ -1409,14 +1197,14 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     int nr2 = 0, ni2 = 0;
     for (int k = 0; k < nr; k++) { int e = as_held_at(s, unit_get_serial(ready[k])); if (e >= 0 && !s->held[e].tgt) ready[nr2++] = ready[k]; }
     for (int k = 0; k < ni; k++) { int e = as_held_at(s, unit_get_serial(idle[k])); if (e >= 0 && !s->held[e].tgt) idle[ni2++] = idle[k]; }
-    as_runs(pl, idx, s, ready, nr2, idle, ni2, now);
+    dct_runs(pl, idx, s, idle, ni2, now);
 }
 internal void airstrike_tick(ee_player *pl, uint32_t now) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct as_st *s = &g_as[idx];
     if (!ar_on(pl, idx) && (!pl || is_vanilla(pl) || GAME_AI(idx))) return;
     if (s->t && now >= s->t && now - s->t < AS_EVERY) {
-        if (dct_part(idx, DCP_HOME) && PV(idx, g_v_air_strike, AS_ON) && (now < s->home_t || now - s->home_t >= AD_HOME_EVERY)) { s->home_t = now; dct_home(pl, idx, s, now); }   // THE WAY HOME
+        if (PV(idx, g_v_air_strike, AS_ON) && (now < s->home_t || now - s->home_t >= AD_HOME_EVERY)) { s->home_t = now; dct_home(pl, idx, s, now); }   // THE WAY HOME
         return;
     }
     if (now < s->t) memset(s, 0, sizeof *s);
@@ -1431,10 +1219,10 @@ internal void airstrike_tick(ee_player *pl, uint32_t now) {
                 idx, now / 60000.0, s->nh, s->trained, s->airports, s->waves, s->sent, s->waits, s->gave_up,
                 s->idle_looks * (AS_EVERY / 60000.0), s->held_looks * (AS_EVERY / 60000.0), s->lost, s->lost_har, s->har_runs, s->har_sent, s->har_down, s->har_none, s->har_back,
                 PV(idx, g_v_as_reach, 1), as_reach_held(idx, s), s->far_tg, s->far_looks, s->far_wing, s->far_at.x, s->far_at.y, s->far_t ? (now - s->far_t) / 60000.0 : -1.0, PV(idx, g_v_bd_ap_fwd, g_bd_ap_fwd_on), g_bd[idx].ap_fwds, g_bd[idx].ap_fwd_none, g_bd[idx].ap_fwd_taken);
-        fprintf(g_log, "# bombers: P%u at %.1f min: doctrine %d (survive %d, home %d, wing %d, claim %d) | lost %u: wing %u, lone runs %u, called home %u, in the air otherwise %u, in an Airport %u | "
+        fprintf(g_log, "# bombers: P%u at %.1f min: lost %u: wing %u, lone runs %u, called home %u, in the air otherwise %u, in an Airport %u | "
                 "sorties %u, back with damage %u, damage taken %.0f (expected %.0f), repaired %.0f | called home %u, went on with no way home %u | targets down %u anti-air, %u buildings, %u units, worth %u | "
                 "wings by worth %u, the best worth now %.0f | the guns' fire on bombers in the air: expected %.0f, taken %.0f (expected of guns seen %.0f - in their own range %.0f -, remembered %.0f, assumed %.0f, where lost %.0f) | counter-fire asked %u, runs %u (%u bombers), shooters down %u, worth %u\n",
-                idx, now / 60000.0, PV(idx, g_v_bd_on, g_bd_on), dct_part(idx, DCP_SURVIVE), dct_part(idx, DCP_HOME), dct_part(idx, DCP_WING), dct_part(idx, DCP_CLAIM),
+                idx, now / 60000.0,
                 s->lost, s->lost_wing, s->lost_har, s->lost_home, s->lost_air, s->lost_ground, s->sorties, s->dmg_back, s->dmg_taken, s->dmg_pred, s->repaired,
                 s->called_home, s->doomed_on, s->down_aa, s->down_bld, s->down_unit, s->down_val, s->ev_launch, s->best_ev, s->obs_pred, s->obs_taken, s->obs_k[0], s->obs_k[4], s->obs_k[1], s->obs_k[2], s->obs_k[3], s->cf_asked, s->cf_runs, s->cf_sent, s->cf_down, s->cf_val);
     }
@@ -1469,10 +1257,9 @@ internal void airstrike_tick(ee_player *pl, uint32_t now) {
             } else if (in && h->hp_last > 0 && hp > h->hp_last) s->repaired += (float)(hp - h->hp_last);
             if (in || !unit_get_goal(u)) h->home2 = 0;
             h->landed = (uint8_t)in; h->hp_last = hp;
-            if (dct_part(idx, DCP_CLAIM)) {   // NO MORE THEFT: a bomber on any task of the air force's is its own (claims.c)
-                if (h->tgt || h->har || h->home2 || (h->out && unit_get_goal(u))) cl_take(u, CLP_TASK, CLW_BOMBERS, 3 * AS_EVERY);
-                else cl_end(u, CLW_BOMBERS);
-            }
+            // NO MORE THEFT: a bomber on any task of the air force's is its own (claims.c)
+            if (h->tgt || h->har || h->home2 || (h->out && unit_get_goal(u))) cl_take(u, CLP_TASK, CLW_BOMBERS, 3 * AS_EVERY);
+            else cl_end(u, CLW_BOMBERS);
         } else {
             s->lost++; s->lost_har += s->held[k].har;
             if (s->held[k].landed) s->lost_ground++;
@@ -1504,70 +1291,15 @@ internal void airstrike_tick(ee_player *pl, uint32_t now) {
         s->held[s->nh].id = id; s->held[s->nh].at = unit_get_tile(bomb[i]); s->held[s->nh].hp_last = unit_get_hp(bomb[i]); s->held[s->nh].landed = unit_get_x(bomb[i]) < 0; s->nh++;
         if (s->asked > 0) s->asked--;   // one of those asked for is out
     }
-    if (PV(idx, g_v_bd_on, g_bd_on)) dct_scan(pl, idx, s, bomb, nb, now);   // THE DOCTRINE's picture of the anti-air
+    dct_scan(pl, idx, s, bomb, nb, now);   // THE DOCTRINE's picture of the anti-air
     af_train(pl, idx, s, nb, now);
-    if (AS_RUNS(idx)) ah_watch(pl, s);
-    if (dct_part(idx, DCP_WING)) { dct_wing(pl, idx, s, bomb, nb, shoot, now); return; }   // THE VALUE WING in place of the count below
-    // the position
-    struct armies_st *a = &g_armies[idx];
-    ivec2 pos;
-    if (shoot >= 0) pos = s->sh[shoot].at;
-    else if (g_ar_breach[idx].on) pos = g_ar_breach[idx].focus;
-    else if (a->out == 1 && a->target) pos = a->dest;
-    else if (a->strong_t && now - a->strong_t < AF_STRONG_MS) pos = a->strong;
-    else if (!GAME_AI(idx) && sn_need_at(idx, &pos)) { }   // stations.c: a push's building, the enemy in a territory of its, the nearest enemy building
-    else { ah_idle(pl, idx, s, bomb, nb, now); return; }
-    // the anti-air near it and what holds it - the nearest first
-    static struct as_tg aa[AS_TARGETS], tg[AS_TARGETS];
-    int na = 0, nt = 0;
-    as_targets(pl, pos, shoot, 0, aa, &na, tg, &nt);
-    if (!na && !nt) { if (shoot >= 0) s->sh[shoot].t = 0; ah_idle(pl, idx, s, bomb, nb, now); return; }   // nothing left at the shooters' spot: the next
-    s->needed = AF_FLIGHT * (na + (nt ? 1 : 0)); s->need_t = now ? now : 1;
-    // the wing out: a bomber whose target stands keeps at it; idle again, its next run
-    static ee_unit *ready[AS_BOMBERS], *idle[AS_BOMBERS];
-    int nr = 0, ni = 0, har_out = 0;
-    int out = as_wing_look(pl, idx, s, bomb, nb, now, ready, &nr, idle, &ni, &har_out);
-    if (out) { as_runs(pl, idx, s, ready, nr, idle, ni, now); return; }   // one wing at a time (the lone runs meanwhile)
-    if (s->wing_out) {   // its targets down: the force judges its push again now, not at its next attack time
-        s->wing_out = 0;
-        g_ar_push_now |= 1u << idx;
-        ar_price_clear(a, pos);
-        ar_log(idx, now, "air force: the wing's targets at %d,%d are down - the force judges its push again", pos.x, pos.y);
-    }
-    static ee_unit *wr[AS_BOMBERS];   // THE BOMBER'S REACH: those that get there; none of them: no wing at it (the runs go on)
-    int nwr = 0;
-    for (int i = 0; i < nr; i++) if (sqrtf((float)ivec2_dist2(as_start(pl, ready[i]), pos)) + (float)AS_REACH_PAD <= as_reach(idx, ready[i], 0)) wr[nwr++] = ready[i];
-    if (nr && !nwr) { s->far_wing++; as_far_push(s, pos, now); s->need_t = 0; as_runs(pl, idx, s, ready, nr, idle, ni, now); return; }
-    if (nwr < s->needed && nwr < AF_WING_MAX) {
-        s->waits++;
-        if (!s->wait_log || now - s->wait_log >= 60000) {
-            s->wait_log = now ? now : 1;
-            ar_log(idx, now, "air force: the wing at %d,%d waits - %d bombers ready of the %d it needs (anti-air %d, defences %d; %d bombers in all, %d on lone runs)", pos.x, pos.y, nr, s->needed, na, nt, nb, har_out);
-        }
-        if (nr + har_out < s->needed && nr + har_out < AF_WING_MAX) as_runs(pl, idx, s, ready, nr, idle, ni, now);   // else those out come back to make it
-        return;
-    }
-    // the launch: a flight at each anti-air, the rest in flights at the defences
-    int sent = 0;
-    for (int i = 0; i < nwr; i++) {
-        int f = i / AF_FLIGHT;
-        ee_unit *t = f < na ? aa[f].u : nt ? tg[(f - na) % nt].u : aa[f % na].u;
-        int e = as_held_at(s, unit_get_serial(wr[i]));
-        if (e < 0 || !as_order(wr[i], goal_attack(wr[i], t))) continue;
-        s->held[e].tgt = unit_get_serial(t); s->held[e].t = s->held[e].t0 = now ? now : 1;
-        s->held[e].ttype = (short)unit_type_get_id(unit_get_type_data(t));
-        if (dct_part(idx, DCP_CLAIM)) cl_take(wr[i], CLP_TASK, CLW_BOMBERS, 3 * AS_EVERY);
-        sent++;
-    }
-    if (!sent) return;
-    s->waves++; s->sent += (unsigned)sent; s->wing_out = 1;
-    ar_log(idx, now, "air force: a wing of %d at %d,%d%s - %d at %d anti-air, the rest at %d targets (%d bombers in all)", sent, pos.x, pos.y,
-           shoot >= 0 ? " (the shooters)" : "", na * AF_FLIGHT < sent ? na * AF_FLIGHT : sent, na, nt, nb);
+    ah_watch(pl, s);
+    dct_wing(pl, idx, s, bomb, nb, shoot, now);   // THE VALUE WING
 }
 internal void af_request(ee_player *pl, ee_unit *u, uint32_t now) {   // counterfire.c: a shooter to strike, if the air force finds a run at it worth it
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct as_st *s = &g_as[idx];
-    if (!u || !dct_part(idx, DCP_CLAIM) || !PV(idx, g_v_air_strike, AS_ON)) return;
+    if (!u || !PV(idx, g_v_air_strike, AS_ON)) return;
     int id = unit_get_serial(u);
     for (int k = 0; k < 16; k++) if (s->cf[k].u == u && s->cf[k].id == id) { s->cf[k].t = now ? now : 1; return; }
     s->cf[s->cf_i].u = u; s->cf[s->cf_i].id = id; s->cf[s->cf_i].t = now ? now : 1; s->cf_i = (s->cf_i + 1) & 15;
@@ -1575,18 +1307,11 @@ internal void af_request(ee_player *pl, ee_unit *u, uint32_t now) {   // counter
 }
 internal void airstrike_new_game(void) { memset(g_as, 0, sizeof g_as); memset(g_dct, 0, sizeof g_dct); g_as_nt = -1; }
 internal void airstrike_install(const char *autotest_ini) {
-    static const char *const k_parts[4] = { "v_bomber_survive", "v_bomber_come_home", "v_bomber_value_wing", "v_bomber_claim" };
-    g_as_harass = g_set_ai[1].bomber_harass;
-    g_bd_on = g_set_ai[1].bomber_doctrine;
-    g_bd_part[DCP_SURVIVE] = g_set_ai[1].bomber_survive; g_bd_part[DCP_HOME] = g_set_ai[1].bomber_come_home;
-    g_bd_part[DCP_WING] = g_set_ai[1].bomber_value_wing; g_bd_part[DCP_CLAIM] = g_set_ai[1].bomber_claim;
     g_bd_ap_fwd_on = g_set_ai[1].airport_forward;   // build.c THE AIRPORTS MOVE UP
     if (autotest_ini) {
-        g_v_air_strike = ini_int("autotest", "v_air_strike", -1, autotest_ini); g_v_as_harass = ini_int("autotest", "v_bomber_harass", -1, autotest_ini);
-        g_v_bd_on = ini_int("autotest", "v_bomber_doctrine", -1, autotest_ini); g_v_as_reach = ini_int("autotest", "v_bomber_reach", -1, autotest_ini);
+        g_v_air_strike = ini_int("autotest", "v_air_strike", -1, autotest_ini);
+        g_v_as_reach = ini_int("autotest", "v_bomber_reach", -1, autotest_ini);
         g_v_bd_ap_fwd = ini_int("autotest", "v_airport_forward", -1, autotest_ini);
-        for (int p = 0; p < 4; p++) g_v_bd_part[p] = ini_int("autotest", k_parts[p], -1, autotest_ini);
     }
-    if (g_log) fprintf(g_log, "# air force: %d (variant %d), lone runs %d (variant %d), doctrine %d (variant %d; parts %d %d %d %d, variants %d %d %d %d)\n", AS_ON, g_v_air_strike, g_as_harass, g_v_as_harass,
-                       g_bd_on, g_v_bd_on, g_bd_part[0], g_bd_part[1], g_bd_part[2], g_bd_part[3], g_v_bd_part[0], g_v_bd_part[1], g_v_bd_part[2], g_v_bd_part[3]);
+    if (g_log) fprintf(g_log, "# air force: %d (variant %d)\n", AS_ON, g_v_air_strike);
 }
