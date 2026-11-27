@@ -913,6 +913,18 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   steps (HEAD: 64 % at 5), the shallows 8 % of them (8.5 %). On screen the depth shows only down to 4 steps: the
   colour under the water is the game's water colour set by depth, 8 colours over 0 - 4 steps (the mesh's water scale
   -0.612 a world unit, pipe `water`; past the last the last), [display] water_depth_tint_full only how strong.
+- **The ground by its points** (2026-11-27, the player of a pond's sand reaching further on one side: "it can be seen
+  all over the map that the depth/height reading has an bias to the left"; "the ground textures are vertex based, not
+  tile"): a cell's texture is the point x + 1, y + 1 (render_ground.c, terrain_filter.c), and the game's reset of a
+  tile (map_reset_tile, 0x512D13) gives the tile its kind and lays the texture on its four corners - the cells x - 1 ..
+  x, y - 1 .. y. The generator resets every tile in order, so each corner keeps the texture of the tile it is the first
+  corner of; mapgen.c mg_textures chose it by the tile's four corners: the water's ground lay half a tile toward -x, -y
+  of the water. Now by that corner's own height (the coast's kind and the biome were read there already); a mine's or
+  a tree's floor, one reset of its own tile, lies on the tile's four corners as it should - kept off the cliffs'
+  rock at all four now (it looked at one). The tile's kind is the
+  texture's (a land kind for all of them: Marsh 0, Beach 11, Ice 5) unless the water's rules say water. The seed of the
+  player's screenshot at 320 tiles, a scan of every cell's texture against its point's height (a debug pipe verb, not
+  committed): points under the water with a land texture 755 -> 274 (those left the cliff pass's rock, as many before).
 - **A cliff's foot out of the water** (2026-11-27, the player: "units can stand on cliffs, it has the texture but not
   the corect flag"; another session found a Dock standing on a rock coast's face): the game sorts a tile by water
   first - fewer than 3 corners at the water's level or above: water (deep below 0.75 steps, else shallows), however

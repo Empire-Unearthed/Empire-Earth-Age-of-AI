@@ -1664,9 +1664,12 @@ internal int mg_rock(const struct mg *g, int x, int y) {
     }
     return 0;
 }
-// a forest's or a mine's ground on the tile - not over the cliffs' rock
+// a forest's or a mine's ground on the tile - not over the cliffs' rock: the reset lays it on the tile's four corners,
+// the cells x - 1 .. x, y - 1 .. y (mg_textures), none of them the rock's
 internal void mg_set_floor(struct mg *g, int x, int y, int tex) {
-    if (!mg_rock(g, x, y)) mg_set_tex(g, x, y, tex);
+    for (int j = 0; j < 4; j++)
+        if (mg_rock(g, x - (j & 1), y - (j >> 1))) return;
+    mg_set_tex(g, x, y, tex);
 }
 // a preview's tile kinds by the game's rules (spec map.kind_water, kind_shallows): under the water - fewer than 3
 // corners at its level or above - deep below 0.75 steps, shallows above; the cliffs come after (mg_cliff_run)
@@ -1741,31 +1744,41 @@ internal int mg_cliff_feet(struct mg *g) {
             }
     return raised;
 }
+// The tiles' ground by the height of their first corner (x, y). The game's reset of a tile (0x512D13, mg_set_tex) gives
+// it its kind and lays the texture on the cells x - 1 .. x, y - 1 .. y - the tile's four corners, cell x, y being the
+// point x + 1, y + 1 (render_ground.c, terrain_filter.c) -, so each corner keeps the last tile's that laid it, done in
+// order: the one it is the first corner of. Until 2026-11-27 the water's ground went by the tile's four corners and
+// lay half a tile toward -x, -y of the water (the player, of a pond's sand reaching further on one side: "it can be
+// seen all over the map that the depth/height reading has an bias to the left"). The coast and the biomes were read
+// at that corner already.
 internal void mg_textures(struct mg *g) {
     for (int y = 0; y < g->n; y++)
         for (int x = 0; x < g->n; x++) {
             float lo, hi, beach, width, bluff, rocky, f = mg_f(g, x, y);
             if (!mg_tile_span(g, x, y, &lo, &hi)) continue;
+            float at = g->h[y * g->m + x];   // the corner the texture lies on
             int b = g->clim[y * g->n + x], sort = g->marsh[y * g->n + x];
             int p = (int)(mg_fbm((float)x * 0.11f + 300, (float)y * 0.11f + 700, g->seed + 30) * 160.0f - 30.0f), k = 0;   // 0 .. 100, evened out
             p = p < 0 ? 0 : p > 99 ? 99 : p;
             while (k < 4 && p >= k_mg_biome[b].share[k]) p -= k_mg_biome[b].share[k++];
             int tex = g->tex_land[b][k];
             mg_coast(g, x, y, &beach, &width, &bluff, &rocky);
-            if (lo < 0) {
+            if (lo < 0) g->water++;
+            if (at < 0) {
                 // the sea's: beach, Underwater only below 3 steps (the player: shallower it looked wrong, beach sand
-                // there); a river's and a lake's: marsh down to 1 step, its shore the biome's ground, frozen its ice
+                // there); a river's and a lake's (not the sea's, not frozen): marsh down to 1 step and the beach's
+                // sand below, frozen its ice; a corner at the water's edge or above the biome's ground
                 if (g->used[y * g->n + x] == 2 && sort != 2 && b >= 3 && g->tex_pebbles >= 0) tex = g->tex_pebbles;   // a ford
-                else if (lo < -3.0f) tex = g->tex_deep;
-                else if (sort == 1 && lo > -1.0f && g->tex_marsh >= 0) tex = g->tex_marsh;
-                else if (sort == 2 || (sort == 1 && g->tex_marsh >= 0)) tex = g->tex_beach[b];   // a lake's middle the beach's sand
-                else if (hi < 0) tex = g->tex_beach[b];
-                g->water++;
+                else if (at < -3.0f) tex = g->tex_deep;
+                else if (sort != 2 && b >= 3 && at > -1.0f && g->tex_marsh >= 0) tex = g->tex_marsh;
+                else tex = g->tex_beach[b];
             } else {
                 // a wide beach's sand on the land, a rocky coast's pebbles
                 if (g->used[y * g->n + x] == 2 && b >= 3 && g->tex_pebbles >= 0) tex = g->tex_pebbles;   // a ford's bank
                 else if (beach > 0.5f && f < width && g->tex_shore[b] >= 0) tex = g->tex_shore[b];
                 else if (rocky > 0.5f && f < 2.5f && b >= 3 && g->tex_pebbles >= 0) tex = g->tex_pebbles;
+            }
+            if (lo >= 0) {   // (the counts by the tiles)
                 g->land++;
                 g->biome_tiles[b]++;
                 g->mountain += g->mt[y * g->m + x] > 2.0f;
