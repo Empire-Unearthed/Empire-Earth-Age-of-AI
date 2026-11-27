@@ -1,4 +1,4 @@
-// EXPLORING ([ai_base] explore; the player 2026-11-20, after honest_map left his AIs standing by their Town Centers
+// EXPLORING (with honest_map; its own key, [ai_base] explore, until 2026-11-27; the player 2026-11-20, after honest_map left his AIs standing by their Town Centers
 // with no food in sight: "i usualy select all citezens and set them to auto explore until at least food is found, its
 // crude but works, the ai probably can micros its citezens more targeted to uncover unexplored tile until it has what
 // it needs to start (abselut focus is food until it can reach stonage)", "a scouting dog that systematicly circles the
@@ -102,7 +102,7 @@ internal void xp_count(struct xp_st *e, ee_player *pl) {
     }
 }
 // territory r has ground player idx hasn't explored (by its cells' middles; the stations' scouts: A LOOK INSIDE)
-internal int xp_ter_dark(unsigned idx, int r) { return g_set_ai[1].explore && r >= 0 && r < PR_T && g_xp_ter[idx & 15][r]; }
+internal int xp_ter_dark(unsigned idx, int r) { return r >= 0 && r < PR_T && g_xp_ter[idx & 15][r]; }
 // the explored tile x, y lies at the edge of the unexplored: one of its four neighbours not explored
 internal int xp_edge(ee_tile **tiles, int size, unsigned pi, int x, int y) {
     if (x < 0 || y < 0 || x >= size || y >= size) return 0;
@@ -303,7 +303,7 @@ internal void xp_goals(ee_player *pl, unsigned idx, uint32_t now) {
 // a step every 1.6 s on average in the first test): the explorers' next goals, every XP_STEP, for a player whose look
 // ran in this game lately
 internal void explore_step(ee_player *pl, uint32_t now) {
-    if (!pl || is_vanilla(pl) || !g_set_ai[1].explore) return;
+    if (!pl || is_vanilla(pl)) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct xp_st *e = &g_xp[idx];
     if (!e->left || !e->nu || !e->t || now < e->t || now - e->t > 3 * XP_EVERY) return;
@@ -317,7 +317,7 @@ internal void explore_new_game(void) {
 
 internal void explore_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     (void)rm;
-    if (!pl || is_vanilla(pl) || !g_set_ai[1].explore) return;
+    if (!pl || is_vanilla(pl)) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct xp_st *e = &g_xp[idx];
     if (now < e->t) { free(e->left); memset(e, 0, sizeof *e); memset(g_xp_ter[idx], 0, sizeof g_xp_ter[idx]); }   // a new game

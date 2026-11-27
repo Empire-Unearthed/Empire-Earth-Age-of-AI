@@ -1174,7 +1174,7 @@ internal int sn_holding(unsigned idx, int r, ivec2 *at) {   // *at: where its so
 // territory whose goal is done (uncovered, looked at) or that stands idle gets the next one there; none left: the
 // next look moves it on
 internal void sn_scouts_step(ee_player *pl, struct sn_st *z, unsigned idx, uint32_t now) {
-    if (!g_set_ai[1].explore || !g_honest_map || (z->step_t && now >= z->step_t && now - z->step_t < XP_STEP)) return;
+    if (!g_honest_map || (z->step_t && now >= z->step_t && now - z->step_t < XP_STEP)) return;
     z->step_t = now ? now : 1;
     for (int i = 0; i < z->n; i++) {
         struct sn_unit *m = &z->m[i];
@@ -2019,7 +2019,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // there, goal after goal (a goal not reached in SN_SCOUT_GIVE_UP gives the territory up, as before). With
         // honest_map only: with the map handed over the scouts go as they did (their looks again unmeasured otherwise)
         ivec2 lk = iv2(-1, -1);
-        int inside = m->ter >= 0 && m->ter < n && g_set_ai[1].explore && g_honest_map && area_id(g_ter.t[m->ter].c, 2) == area_id(p, 2) &&
+        int inside = m->ter >= 0 && m->ter < n && g_honest_map && area_id(g_ter.t[m->ter].c, 2) == area_id(p, 2) &&
                      (!m->since || now - m->since <= SN_SCOUT_GIVE_UP) &&
                      (xp_goal(idx, pl, p, g_ter.t[m->ter].c, 0, m->ter, NULL, &lk) || xp_stale(idx, pl, p, m->ter, &lk));
         if (inside) {

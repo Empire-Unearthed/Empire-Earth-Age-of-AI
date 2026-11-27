@@ -146,16 +146,14 @@ internal int cv_foe_near(ivec2 p, int seen) {
 // estimates counted only the enemies in sight at that moment: on the player's save "standing army" the AI went at his
 // army judged 4:1 for it with 1 of the 81 enemies within 20 tiles in sight (64 remembered), saw the artillery once in
 // it and broke off from inside its reach. Their longest range into *rg (may be NULL).
-// [ai_base] fight_memory (default 1 since 2026-10-26; [autotest] v_fight_memory for the variant players). Measured
+// (No switch since 2026-11-27; [ai_base] fight_memory, on since 2026-10-26.) Measured
 // (docs/testing.md fight_memory): on the player's save P6's and P7's units lost to his army 133 -> 79 a run (6 runs
 // each); head-to-head (24 games) no cost - losses -6.0 (se 7.0), workers +7.3 (5.9), the rest within 1.
 #define CV_MEMORY 180000
-internal int g_fight_mem = 1, g_v_fight_mem = -1;
-#define FIGHT_MEM(idx) PV(idx, g_v_fight_mem, g_fight_mem)
 internal void cv_foe_mem(ee_player *pl, struct st_side *foe, ivec2 p, int r, int reach, float *rg) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct intel *in = &g_intel[idx];
-    if (!g_honest_vision || !FIGHT_MEM(idx)) return;
+    if (!g_honest_vision) return;
     for (int k = 0; k < in->n; k++) {
         struct intel_rec *e = &in->r[k];
         if (e->kind != 1 || e->x < 0 || e->t == in->last || in->now - e->t > CV_MEMORY || e->owner <= 0) continue;
@@ -170,7 +168,7 @@ internal void cv_foe_mem(ee_player *pl, struct st_side *foe, ivec2 p, int r, int
         if (st_side_add_rec(foe, e->type, e->owner, e->hp, e->x, e->y) && rg && range > *rg) *rg = range;
     }
 }
-// [ai_base] threat_memory (default 1 since 2026-10-27, docs/testing.md; [autotest] v_threat_memory for the variant players; with
+// (no switch since 2026-11-27; [ai_base] threat_memory, on since 2026-10-27, docs/testing.md; with
 // honest_vision): the citizens' safety asks for the enemy soldiers it remembers too - attack.c raiders_known (the
 // builders' and gatherers' sites, the builders' orders, the way) and the danger map's threats (danger_refresh: the
 // citizens' routes). On the player's save
@@ -179,13 +177,11 @@ internal void cv_foe_mem(ee_player *pl, struct st_side *foe, ivec2 p, int r, int
 // tile where it was seen, for TM_MEMORY (a minute) - until an eye of the AI looks there and it is gone (intel.c moves
 // it to nowhere). On the save the citizens killed 883 -> 593 (6 runs); head-to-head mirrored neutral (48 games).
 #define TM_MEMORY 60000   // a remembered soldier counts for the citizens a minute
-internal int g_threat_mem = 1, g_v_threat_mem = -1;
-#define THREAT_MEM(idx) PV(idx, g_v_threat_mem, g_threat_mem)
 // a remembered enemy soldier whose range + RAID_MARGIN (at least r0, at most rmax) covers p
 internal int cv_mem_raider(ee_player *pl, ivec2 p, int r0, int rmax) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct intel *in = &g_intel[idx];
-    if (!g_honest_vision || !THREAT_MEM(idx)) return 0;
+    if (!g_honest_vision) return 0;
     for (int k = 0; k < in->n; k++) {
         struct intel_rec *e = &in->r[k];
         if (e->kind != 1 || e->x < 0 || e->t == in->last || in->now - e->t > TM_MEMORY || e->owner <= 0) continue;
@@ -205,7 +201,7 @@ internal int cv_mem_raider(ee_player *pl, ivec2 p, int r0, int rmax) {
 // the remembered enemy soldiers into the danger map's threats (attack.c danger_refresh), at their reach as the seen ones
 internal void cv_mem_threats(ee_player *pl, unsigned pi) {
     struct intel *in = &g_intel[pi & 15];
-    if (!g_honest_vision || !THREAT_MEM(pi)) return;
+    if (!g_honest_vision) return;
     for (int k = 0; k < in->n; k++) {
         struct intel_rec *e = &in->r[k];
         if (e->kind != 1 || e->x < 0 || e->t == in->last || in->now - e->t > TM_MEMORY || e->owner <= 0) continue;
@@ -224,7 +220,7 @@ internal void cv_mem_threats(ee_player *pl, unsigned pi) {
 internal void cv_mark_mem(ee_player *pl) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct intel *in = &g_intel[idx];
-    if (!g_honest_vision || !FIGHT_MEM(idx)) return;
+    if (!g_honest_vision) return;
     for (int k = 0; k < in->n; k++) {
         struct intel_rec *e = &in->r[k];
         if (e->kind != 1 || e->x < 0 || e->t == in->last || in->now - e->t > CV_MEMORY || e->owner <= 0) continue;
@@ -767,10 +763,6 @@ internal void cover_install(const char *autotest_ini) {
     g_fb_dist = g_set_ai[1].fall_back_dist;
     g_fb_breaks = g_set_ai[1].fall_back_breaks;
     g_fb_end = setting_pct(g_set_ai[1].fall_back_end);
-    g_fight_mem = g_set_ai[1].fight_memory;
-    g_threat_mem = g_set_ai[1].threat_memory;
-    if (autotest_ini) g_v_threat_mem = ini_int("autotest", "v_threat_memory", -1, autotest_ini);
-    if (autotest_ini) g_v_fight_mem = ini_int("autotest", "v_fight_memory", -1, autotest_ini);
     if (autotest_ini) g_v_fall_back = ini_int("autotest", "v_fall_back", -1, autotest_ini);
     if (autotest_ini) g_v_avoid_lost = ini_int("autotest", "v_avoid_lost_fights", -1, autotest_ini);
     if (g_log) fprintf(g_log, "# fall back: %d (variant %d), ratio %d%%, hp %d%%, value %d, dist %d, breaks %d, end %d%%\n", g_fall_back, g_v_fall_back,

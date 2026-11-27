@@ -130,23 +130,6 @@ class ai_base
         /// they find the rest by exploring. The game's own computer player (game_ai, scenarios) still gets the map - its
         /// code relies on it. 0 = the map handed over (on by default since 2026-11-22, the player's call)
         bool honest_map = true;
-        /// Exploring, for what the AI hasn't explored (with honest_map): citizens that find no food go exploring around
-        /// their town until enough is found - in the first age with no food at all as many as there are -, a Canine Scout
-        /// circles the base ring after ring, and the territory scouts walk the unexplored ground and the parts looked at
-        /// longest ago instead of only a territory's middle. 0 = off
-        [advanced]
-        bool explore = true;
-        /// With honest_vision: the game's own AI code keeps a file on each player - what units it has, how strong it is on
-        /// land, at sea and in the air, where it stands - filled from all of that player's units, unseen ones too: its unit
-        /// choice trains counters to an army it never saw, its attacks pick their target by it. 1 = the file holds only the
-        /// enemy units the AI sees or remembers (the units of allies and the AI's own as before). 0 = the game's file
-        [advanced]
-        bool honest_intel = true;
-        /// With honest_vision: an enemy unit that is hitting one of the AI's units counts as seen while it does - as a player
-        /// sees the shooter for a moment when his units are hit -, so the AI remembers artillery and mortars that shell it
-        /// from beyond its sight where they stood. 0 = off
-        [advanced]
-        bool reveal_attackers = true;
     }
 
     [advanced]
@@ -243,14 +226,6 @@ class ai_base
         /// pick no target inside it beyond their own reach - they wait at the edge till enough have come to win, instead of
         /// running in a few at a time. 0 = off
         bool avoid_lost_fights = true;
-        /// The fight judgements of fall-back, lost fights and the staging point count the enemy soldiers the AI saw within
-        /// the last 3 minutes where it saw them, not only those in sight at that moment (with honest_vision). 0 = off
-        [advanced]
-        bool fight_memory = true;
-        /// The citizens' safety (builders' and gatherers' sites, build orders, their routes) counts the enemy soldiers the AI saw
-        /// within the last minute where it saw them, not only those in sight (with honest_vision). 0 = off
-        [advanced]
-        bool threat_memory = true;
         /// Fortresses (Copper Age, 350 wood, hold 40 units off the map): citizens under fire go into one nearby and come out
         /// when it is quiet; the AI builds one at its main drop site once enemy aircraft are possible or citizens get hurt
         /// (a second from 40 citizens). 1 = on

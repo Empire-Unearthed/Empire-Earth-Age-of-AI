@@ -11,7 +11,7 @@
 //   (moved on when that place is looked at and they are not there - still in the army estimate);
 // - looked at: per 6x6-tile cell the last time a unit of the AI or an ally was within 8 tiles;
 // - assumptions: a place not looked at for 3 minutes is assumed held by a quarter of the army it remembers.
-// - [ai_base] reveal_attackers (default 1; [autotest] v_reveal_attackers for the variant players): an enemy unit that
+// - REVEALED ATTACKERS (with honest_vision; a key of its own, reveal_attackers, until 2026-11-27): an enemy unit that
 //   is hitting one of the AI's own units (its last attacker, unit +0x1DC - the game drops it when the attack goal no
 //   longer aims at it) counts as seen now, as the player sees the shooter for a moment (the player, 2026-11-04: "as a
 //   player i see enemy units for a second when my units get damaged by it"). Without it the artillery behind the
@@ -45,8 +45,6 @@ internal struct {
     struct { ivec2 at; short d, bld, gun; } sh[INTEL_REVEAL / 2]; int nsh;
     unsigned n;
 } g_rev[16];
-internal int g_reveal = 1, g_v_reveal = -1;
-#define REVEAL(idx) PV(idx, g_v_reveal, g_reveal)
 internal int g_intel_seed;   // a saved game without the AIs' memories: they start remembering the buildings of their enemies
 // honest_intel (below): the enemy soldiers, ships and aircraft each AI remembers, by unit (open addressing) - rebuilt with
 // the memory at each look, not saved (a save's records come without their units)
@@ -123,7 +121,7 @@ internal void intel_army(ee_player *pl, float *hp, float *att, float *pw, int *n
         }
 }
 
-// HONEST INTELLIGENCE FILES ([ai_base] honest_intel, default 1; [autotest] v_honest_intel for the variant players; the
+// HONEST INTELLIGENCE FILES (with honest_vision; a key of its own, honest_intel, until 2026-11-27; the
 // player 2026-11-11, on training by need measured without a gain: the AI "just magicly knows what counters to train").
 // The game's AI keeps a file on each player (EECPIntelligencePlayerFile) and fills it every 30 s from that player's whole
 // unit list, no fog (docs/engine-notes.md "The intelligence files see everything"): the unit types its unit selector
@@ -138,8 +136,6 @@ internal void intel_army(ee_player *pl, float *hp, float *att, float *pw, int *n
 // files) B - A soldiers +14.5 (se 4.8), kills +8.3 (10.9), losses -8.8 (14.3), razed +1.0 (4.1), alive +0.05 (0.05); against
 // the non-cheating game AI (10 each) whole / honest: won 5 / 4, razed 14.7 / 12.9, own losses 64 / 42, soldiers 112 / 123.
 // On by the rule (the AI at its strongest without cheating): what it costs is a few soldiers in the field.
-internal int g_honest_intel = 1, g_v_honest_intel = -1;
-#define HONEST_INTEL(idx) PV(idx, g_v_honest_intel, g_honest_intel)
 internal uintptr_t g_hif_skip;   // the walk's next unit (the jle's target)
 internal struct { ee_intel_file *f; int seeded; } g_hif_walk;
 internal struct { unsigned known, all, walks; } g_hif_n[16][16];   // [AI][player]: the last walk's units counted, alive; walks
@@ -153,7 +149,7 @@ internal int hif_remembers(int ai, ee_unit *u) {
 __attribute__((used)) int __cdecl hif_counts(ee_player *cp, ee_intel_file *f, ee_unit *u, int alive) {
     ee_player *o = f ? intel_file_get_player(f) : NULL;
     int ai = cp ? player_get_index(cp) : -1, op = o ? player_get_index(o) : -1;
-    if (ai <= 0 || ai >= 16 || op < 0 || op >= 16 || g_players[ai] != cp || is_vanilla(cp) || !g_honest_vision || !HONEST_INTEL(ai)
+    if (ai <= 0 || ai >= 16 || op < 0 || op >= 16 || g_players[ai] != cp || is_vanilla(cp) || !g_honest_vision
         || !u || !is_enemy(cp, o)) return alive;
     if (player_get_units(o) == u) {   // the walk's start: the known area as the file's reset leaves it, for the first unit counted
         g_hif_walk.f = f; g_hif_walk.seeded = 0;
@@ -203,8 +199,7 @@ internal void hif_log(unsigned pi, uint32_t now) {   // once a game minute in te
     line[0] = 0;
     for (int o = 0; o < 16 && n < (int)sizeof line - 64; o++)
         if (g_hif_n[pi][o].walks) n += snprintf(line + n, sizeof line - (size_t)n, " P%d %u of %u (%u walks)", o, g_hif_n[pi][o].known, g_hif_n[pi][o].all, g_hif_n[pi][o].walks);
-    if (n) fprintf(g_log, "# intel: P%u at %.1f min, the game's files on its enemies - units counted of the living:%s%s\n", pi, now / 60000.0, line,
-                   HONEST_INTEL(pi) ? "" : " (honest_intel off: all counted)");
+    if (n) fprintf(g_log, "# intel: P%u at %.1f min, the game's files on its enemies - units counted of the living:%s\n", pi, now / 60000.0, line);
 }
 
 struct intel_scan {
@@ -235,7 +230,7 @@ internal void intel_unit(ee_unit *u, void *ctx) {
         if (na) { s->by_addr = na; s->cap_live = cap; }
     }
     if (s->nlive < s->cap_live) s->live[s->nlive++] = u; else s->cut = 1;
-    if (o == s->pl && s->nat < INTEL_REVEAL / 2 && REVEAL(s->pi)) {
+    if (o == s->pl && s->nat < INTEL_REVEAL / 2) {
         ee_unit *a = unit_get_attacker(u);
         ee_player *ao = a ? unit_get_owner(a) : NULL;
         if (ao && player_get_index(ao) > 0 && is_enemy(s->pl, ao) && unit_get_hp(a) > 0 && unit_get_x(a) >= 0) {
@@ -293,7 +288,7 @@ internal void intel_tick(ee_player *pl, uint32_t now) {
         g_rev[pi].sh[g_rev[pi].nsh++].bld = fam == CLS_BUILDING || fam == CLS_FORTRESS;
     }
     static uint32_t rev_log[16];
-    if (g_log && REVEAL(pi) && now / 600000 != rev_log[pi] / 600000)
+    if (g_log && now / 600000 != rev_log[pi] / 600000)
         fprintf(g_log, "# intel: P%u at %u min: %u revealed hitting its units (summed over its 3-s scans)\n", pi, now / 60000, g_rev[pi].n);
     rev_log[pi] = now;
     // looked at now
@@ -584,19 +579,14 @@ internal void __thiscall hook_cp_explore_all(ee_map *map, ee_player *pl) {
     map_explore_all(map, pl);
 }
 
-internal void intel_install(const char *autotest_ini) {
+internal void intel_install(void) {
     g_honest_map = g_set_ai[1].honest_map;
     int hm = g_honest_map ? patch_cp_explore_all(hook_cp_explore_all) : -1;
     if (g_log) fprintf(g_log, "# intel: honest_map %d: %s\n", g_honest_map,
                        hm > 0 ? "the mod's players start with the map unexplored" : hm < 0 ? "the map handed over (off)" : "NOT PATCHED (another exe?)");
     g_honest_vision = g_set_ai[1].honest_vision;
-    g_reveal = g_set_ai[1].reveal_attackers;
-    if (autotest_ini) g_v_reveal = ini_int("autotest", "v_reveal_attackers", -1, autotest_ini);
-    if (g_log) fprintf(g_log, "# intel: reveal_attackers %d (variant %d)\n", g_reveal, g_v_reveal);
-    g_honest_intel = g_set_ai[1].honest_intel;
-    if (autotest_ini) g_v_honest_intel = ini_int("autotest", "v_honest_intel", -1, autotest_ini);
-    int hif = g_honest_vision && (g_honest_intel || g_v_honest_intel > 0) ? patch_intel_file_hp(hif_thunk, &g_hif_skip) : -1;
-    if (g_log) fprintf(g_log, "# intel: honest_intel %d (variant %d): the game's files on its enemies %s\n", g_honest_intel, g_v_honest_intel,
+    int hif = g_honest_vision ? patch_intel_file_hp(hif_thunk, &g_hif_skip) : -1;
+    if (g_log) fprintf(g_log, "# intel: the game's files on its enemies %s\n",
                        hif > 0 ? "hold what it sees and remembers" : hif < 0 ? "whole (off)" : "whole - NOT PATCHED (another exe?)");
     if (g_log) fprintf(g_log, "# intel: honest_vision %d (%s)\n", g_honest_vision,
                        g_honest_vision ? "what it sees, remembers and assumes" : "the game's view - every unit of the human");
