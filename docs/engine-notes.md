@@ -927,7 +927,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   stays under the water (a river's middle past a mountain's flank flows on, deep at its other corners). The log's
   line: `N cliff tiles (F feet raised out of the water)`.
   Still: a tile 0.8 - 1.5 steps steep beside a cliff gets the rock of the pass's 2 x 2 block and stays walkable (917
-  on that map, the mountains' flanks) - the game's own maps do the same; taking the rock off it again (map_reset_tile)
+  on a test map of 320 tiles with many mountains: their flanks) - the game's own maps do the same; taking the rock off it again (map_reset_tile)
   also takes it off the corners it shares with the cliff beside it (558 cliffs left bare), and a load lays it anew.
 - **Coastal islands** (2026-11-27, the player: "some costal islands that are reachable by wadding trough shallows
   could be an intresting feature"): a third of the islands (drawn each) sit 3 - 8 tiles of water off their
