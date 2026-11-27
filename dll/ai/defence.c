@@ -244,7 +244,8 @@ internal int g_encl = 0, g_encl_from = 40, g_encl_runs = 1, g_encl_flight = 0, g
 // dock (a square, joining the coast's ring at both ends) - and a gate in the middle of its side towards the town once
 // that side stands: what lands in the pocket meets the gate.
 #define ENCL_POCKET 5
-// THE TOWN RING ([ai_base] base_ring, default 0 until measured; the player 2026-11-13: "right now its open lines and
+// THE TOWN RING ([ai_base] base_ring, on since 2026-11-27 - the player's call, "turn it on", with ringfit.c's line (its
+// measurement there and in docs/testing.md: no gain shown against the AIs) -; the player 2026-11-13: "right now its open lines and
 // messy, is it possible to plan a propper ring with gates and towers around the base? extending it once the base grew
 // enough with stuff worth protecting" - and his choices: the town and the mines worked near it inside, an outgrown side
 // moved out with the old stretch left standing as an inner wall, the ring only once the economy stands). An octagon

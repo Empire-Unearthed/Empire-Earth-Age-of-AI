@@ -1109,10 +1109,11 @@ class ai_base
         /// around): eight straight sides a few tiles beyond
         /// the town's buildings and the mines worked near them, the sea, cliffs and forest closing it where they stand,
         /// a gate in the middle of each side, towers just inside - beside the gates first. A side the town grows up to
-        /// moves out, the old stretch stays as an inner wall with its gate. Built once enclose_citizens work. 0 = off
-        /// (default until measured)
+        /// moves out, the old stretch stays as an inner wall with its gate. Built once enclose_citizens work. 0 = off;
+        /// on since 2026-11-27 (the player's call, with ring_fitted's line: against the AIs it rarely closes before the
+        /// town has grown past it, and the games with it leaned a little against it, within their noise)
         [advanced]
-        bool base_ring = false;
+        bool base_ring = true;
         /// With base_ring: the ring's line fitted to the ground and to what stands - the shortest wall that closes the
         /// town and the mines worked by it off from the land around: cliffs, water and the walls that stand close it
         /// where they are (a forest only where walling past it would be much dearer - some units walk through
