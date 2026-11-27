@@ -913,6 +913,22 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   steps (HEAD: 64 % at 5), the shallows 8 % of them (8.5 %). On screen the depth shows only down to 4 steps: the
   colour under the water is the game's water colour set by depth, 8 colours over 0 - 4 steps (the mesh's water scale
   -0.612 a world unit, pipe `water`; past the last the last), [display] water_depth_tint_full only how strong.
+- **A cliff's foot out of the water** (2026-11-27, the player: "units can stand on cliffs, it has the texture but not
+  the corect flag"; another session found a Dock standing on a rock coast's face): the game sorts a tile by water
+  first - fewer than 3 corners at the water's level or above: water (deep below 0.75 steps, else shallows), however
+  steep (EETile vf5 0x516E8C, the cliff pass's kind 9 refused) - and only then cliffs. A rock wall rising from the
+  water, its lowest tile's foot corners just under it, was shallows: units waded up its face, a Dock fitted on it
+  with the wall's flat top as its shore; out of deep water, a Dock still fitted against it. A shore tile may have
+  corners both over and under the water - every beach does -, a cliff's may not: the setter makes a tile with a corner
+  deeper than 0.75 steps deep water, one with fewer than 3 corners at the water's level or above shallows, and only
+  else gives what is asked. mapgen.c mg_cliff_feet: a tile of water with its highest corner 1.5 steps up has its
+  shallowest corners under the water raised to its level, as many as make 3 dry, and its last to 0.7 steps down if it
+  was deeper - a cliff - before the ground is set (twice: a raised corner can make the next tile one); that last
+  stays under the water (a river's middle past a mountain's flank flows on, deep at its other corners). The log's
+  line: `N cliff tiles (F feet raised out of the water)`.
+  Still: a tile 0.8 - 1.5 steps steep beside a cliff gets the rock of the pass's 2 x 2 block and stays walkable (917
+  on that map, the mountains' flanks) - the game's own maps do the same; taking the rock off it again (map_reset_tile)
+  also takes it off the corners it shares with the cliff beside it (558 cliffs left bare), and a load lays it anew.
 - **Coastal islands** (2026-11-27, the player: "some costal islands that are reachable by wadding trough shallows
   could be an intresting feature"): a third of the islands (drawn each) sit 3 - 8 tiles of water off their
   continent's shore - their middle out from a shore point (mg_shore_point) by most of their reach and 2 - 5 tiles more:
@@ -983,7 +999,9 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   (the ui's seed, drawn by the panel before; New seed draws another, which the map then takes) and the scenario's
   players (editor.world_player_count, 0x918E8C: the Players screen's count + 1 - before Create Map runs the game's 17
   slots all look alike). Checked on four maps of 150 - 440 tiles: every lake, river, mine and forest as the preview
-  had it; the game counts fewer cliff tiles (620 against 901). The picture: the far end (north) up, the biomes'
+  had it; the game counted fewer cliff tiles (620 against 901) - until 2026-11-27 the preview didn't know that the
+  tile's kind setter (EETile vf5 0x516E8C) gives a tile with fewer than 3 corners at the water's level or above its
+  water kind whatever is asked, the cliff pass's 9 too: now 5131 against 5080 (320 tiles, many mountains and rivers). The picture: the far end (north) up, the biomes'
   ground, forests darker, the sea by its depth, mountains toward rock, lit from the north-west, mines as dots, starts
   white.
 - **On the game setup screen** (2026-11-26, dll/engine/mapgen_button.c): with "Age of AI" chosen in the map type

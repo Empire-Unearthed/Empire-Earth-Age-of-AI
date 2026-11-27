@@ -160,6 +160,7 @@ struct mg {
     struct { int x, y; float r, reach; int nb; struct mg_blob b[4];
              int tie; float ax, ay, bx, by, w; } isle[16];   // the islands: middle, size, reach (tiles) and shape (mg_small_shape); a coastal one's bank (mg_bank)
     int ties, ties_waded;     // the coastal islands, and those a walker from their bank's shore end reaches (mg_afoot)
+    int feet;                 // cliffs' feet raised out of the water (mg_cliff_feet)
     uint32_t rng_shape;       // the shapes' own draws (mg_own_rnd): the map's draws stay as they were
     int afoot;                // 1: a walker from a start reaches the other continent's (0: the sea parts them)
     int cut;                  // starts a walker from its continent's first start does not reach
@@ -1686,25 +1687,59 @@ internal void mg_kinds(struct mg *g) {
 // for that run (0x512FB0, mg_steps calls it as map_cliffs_run): first a tile whose highest corner is a step up at
 // least and whose corners differ by 1.5 steps (less 0.0001) is a cliff, its 2 x 2 block (x - 1 .. x, y - 1 .. y) the
 // type's textures (g->rock: the type + 1); then a tile of the run with 3 of its block off the map or of this type's
-// textures laid so far is one too
+// textures laid so far is one too. A water tile stays water, steep or not: the tile's kind setter (EETile vf5
+// 0x516E8C) gives one with fewer than 3 corners at the water's level or above its water kind whatever is asked - the
+// preview's 901 cliffs against the game's 620 were those
 internal void mg_cliff_run(struct mg *g, int x0, int x1, int y, int type) {
     int n = g->n;
     for (int x = x0; x < x1; x++) {
         float lo, hi;
         if (!mg_tile_span(g, x, y, &lo, &hi) || hi < 1.0f || hi - lo < 1.4999f) continue;
-        g->kind[y * n + x] = MG_K_CLIFF;
+        if (g->kind[y * n + x] != MG_K_DEEP && g->kind[y * n + x] != MG_K_SHALLOWS) g->kind[y * n + x] = MG_K_CLIFF;   // (water stays: mg_cliff_feet)
         for (int j = 0; j < 4; j++)
             if (mg_on(g, x - (j & 1), y - (j >> 1))) g->rock[(y - (j >> 1)) * n + x - (j & 1)] = (uint8_t)(type + 1);
     }
     for (int x = x0; x < x1; x++) {
         int block = 0, k = g->kind[y * n + x];
-        if (k == MG_K_OFF || k == MG_K_CLIFF) continue;
+        if (k == MG_K_OFF || k == MG_K_CLIFF || k == MG_K_DEEP || k == MG_K_SHALLOWS) continue;
         for (int j = 0; j < 4; j++) {
             int bx = x - (j & 1), by = y - (j >> 1);
             block += !mg_on(g, bx, by) || g->rock[by * n + bx] == type + 1;
         }
         if (block >= 3) g->kind[y * n + x] = MG_K_CLIFF;
     }
+}
+// A CLIFF'S FOOT OUT OF THE WATER: a rock wall's lowest tile, its foot corners just under the water and its top 1.8
+// steps up, was shallows (mg_cliff_run: water stays water) - land units walked up the wall's face, a Dock stood on it
+// against the wall (the player 2026-11-27: "units can stand on cliffs, it has the texture but not the corect flag";
+// another session's look at a Dock on a rock coast found the tile) - and one out of deep water was a Dock's place
+// against the wall, the wall's flat top its shore (the player's next screenshot, a lake's). The setter's two rules: a
+// tile with a corner deeper than 0.75 steps is deep water, one with fewer than 3 corners at the water's level or
+// above shallows - only else what is asked. A tile of water whose highest corner is 1.5 steps up has its shallowest
+// corners under the water raised to its level, as many as make 3 dry, and its last one to 0.7 steps down if it was
+// deeper: a cliff, the open water at its foot. That last corner stays under the water - a river's middle past a
+// mountain's flank flows on (deep at its other corners). Twice: a corner raised can make the next tile one. -> the
+// tiles raised
+internal int mg_cliff_feet(struct mg *g) {
+    int raised = 0;
+    for (int pass = 0; pass < 2; pass++)
+        for (int y = 0; y < g->n; y++)
+            for (int x = 0; x < g->n; x++) {
+                float lo, hi;
+                if (!mg_tile_span(g, x, y, &lo, &hi) || lo >= 0 || hi < 1.5f) continue;
+                float *h = g->h + y * g->m + x, *c[4] = { h, h + 1, h + g->m, h + g->m + 1 };
+                int dry = (*c[0] >= 0) + (*c[1] >= 0) + (*c[2] >= 0) + (*c[3] >= 0);
+                if (dry >= 3) continue;
+                for (; dry < 3; dry++) {
+                    int up = -1;
+                    for (int k = 0; k < 4; k++)
+                        if (*c[k] < 0 && (up < 0 || *c[k] > *c[up])) up = k;
+                    *c[up] = 0;
+                }
+                for (int k = 0; k < 4; k++) *c[k] = fmaxf(*c[k], -0.7f);
+                raised++;
+            }
+    return raised;
 }
 internal void mg_textures(struct mg *g) {
     for (int y = 0; y < g->n; y++)
@@ -2134,10 +2169,10 @@ internal void mg_steps(struct mg *g) {
     // it and their yards levelled (the ground made again), then the way on foot between a continent's starts: where
     // one is cut off, fords are laid for it and the ground is made again
     for (int mends = 0; ; ) {
-        for (int i = 0; i < g->m * g->m; i++) {
+        for (int i = 0; i < g->m * g->m; i++)
             if (g->h[i] > -0.05f && g->h[i] < 0) g->h[i] = 0;   // no film of water
-            if (g->map) g->z[i] = g->h[i] * step;
-        }
+        g->feet += mg_cliff_feet(g);
+        for (int i = 0; g->map && i < g->m * g->m; i++) g->z[i] = g->h[i] * step;
         if (g->map) map_ground_set(g->map, g->z);
         mg_biomes(g);
         g->land = g->water = g->mountain = 0;
@@ -2284,8 +2319,8 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     start[2] = ground_at(map, start[0], start[1]);
     if (g_log) {
         EnterCriticalSection(&g_lock);
-        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles, %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers with %d fords (%d laid for a start cut off), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
-                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->fords_ok, g->mended, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
+        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers with %d fords (%d laid for a start cut off), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
+                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->fords_ok, g->mended, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
         for (int i = 0; i < g->np; i++) {
             fprintf(g_log, " %d,%d", g->sx[seat[i]], g->sy[seat[i]]);
             if (team[i]) fprintf(g_log, "/%d", team[i]);
