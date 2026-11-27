@@ -779,13 +779,13 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   range's foot have rolling hills of up to 3 steps without cliffs; the plain else swells by 0.8 at most. Lakes
   (mg_lake): 1 + n/110 basins of 5 - 8 tiles' radius by turns on the continents, 2.2 steps deep (the game has one
   water plane: a lake is at the sea's level), Sand - Medium its bed (the
-  Underwater texture only below 3 steps, sea or lake - the player: beach sand above that), a fish or two, a
-  river out of each to the sea. A river ends in water dug before it too (a tributary), its valley rises 0.3 a
-  tile from the banks (mountain flanks stay). Shallows (the player 2026-11-25: "water at -1 can be walked
+  Underwater texture only below 3 steps, sea or lake - the player: beach sand above that), a fish or two, its
+  outflow a river ("The rivers' network" below), its valley rising 0.3 a tile from the banks (mountain flanks
+  stay). Shallows (the player 2026-11-25: "water at -1 can be walked
   trough, so you can use that for fords"): a water tile whose lowest corner is no more than 0.75 height steps down
   has the kind 10 - land units walk through it, ships sail it - (EETile vf5 0x516E8C; spec map.kind_shallows), a
   deeper one kind 1. So a river's bed is 0.95 steps down along its middle (in the way) and comes up to 0.4 at a
-  ford, every 12 - 18 tiles of its way, gravel under it and on its banks; its mouth is cut through the sea's
+  ford (12 tiles apart at least), gravel under it and on its banks; its mouth is cut through the sea's
   shallows. The first maps' rivers (0.8 steps) were waded nearly anywhere, and the channel between the continents
   where both shores were beaches: the sea is 1.5 steps deep down the middle now whatever its shores, and in a
   ring 3 - 5 tiles off an offshore island (its bed: "The sea's bed" below; a coastal island is waded to on purpose). What the game then makes of the tiles is looked at (mg_afoot, by the tiles'
@@ -869,7 +869,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   to the list after the game's own, their maps made by the mod instead of 0x66D402 - no .rmv, no plug-in
   (dll/engine/mapgen.c). The first, flat with a Capitol each, proved the way in. **Age of AI** (language.eeai map_age_of_ai; "Two
   Continents" until 2026-11-25), at first one layout (four since, below): two landmasses left and right of a sea channel, the players by turns on them (more
-  than two share); biomes (below); rivers from a spring inland to the shore, 2 - 3 tiles of water, banks without cliffs - they end at their spring, so
+  than two share); biomes (below); rivers (at first from a spring inland to the shore, 2 - 3 tiles of water - a network since 2026-11-27, below), banks without cliffs, so
   the land stays one piece; each start levelled, with forage, gold, iron, stone, forests and a herd round it,
   more of each over the land by its size, fish off the shores. Its steps: land (the layout's continents, each its shape within an ellipse: below),
   heights, rivers, the ground into the map (map_ground_set), biomes, textures, the game's cliff pass, the starts on
@@ -943,6 +943,27 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   Still: a tile 0.8 - 1.5 steps steep beside a cliff gets the rock of the pass's 2 x 2 block and stays walkable (917
   on a test map of 320 tiles with many mountains: their flanks) - the game's own maps do the same; taking the rock off it again (map_reset_tile)
   also takes it off the corners it shares with the cliff beside it (558 cliffs left bare), and a load lays it anew.
+- **The rivers' network** (2026-11-27, the player, of rivers each from a spring straight to the nearest shore:
+  "maybe the should go longer, being able to windo more, merge into other rivers that than get biger, maybe ending
+  them off in a proper spreading delta on bigger maps" - a graph before the ground is dug; ships up the big ones,
+  his choice, and they sail shallows too): mapgen.c mg_rivers. Points 5 tiles apart over the map (pushed up to 1.5
+  off the grid); a priority flood from the sea inland gives each its way down - the point it was reached from - by a
+  height of 0.3 the ground's (mountains, plateaus, lakes: divides and basins) and a slow noise of 3 steps whose
+  valleys scale with the map (80 tiles across on 440 tiles, 0.012 / (n / 440)) and a finer one: the ground alone
+  near every coast is low, and the flood from all coasts at once drained only short basins (4 rivers on 220 tiles).
+  Each point's rain (0.5 - 1.5 by the moisture, more in the mountains; a lake a river's worth: its outflow) added
+  down the tree; a river where 22 points' worth gather (times (n / 440)^1.5, over the rivers option: a small map's
+  from smaller basins), from a stream 2 tiles wide and 0.95 deep to 6.5 tiles and 1.6 steps by the flow - the big
+  ones reach the sea wide enough for ships. The way a Catmull-Rom curve through the points, bent off it midway by up to
+  1 + its half-width (meanders); nothing dug up a mountain or on a plateau. A DELTA (mg_delta) on maps of 300 tiles and
+  more where 6 rivers' worth reach the sea: 2 arms more (3 from 12 times) from 3 points upstream fanning out to the
+  coast 7 tiles apart, the land between let down to 0.15 - 0.4 steps. A ford at a river's point 12 tiles from every
+  other one (none where two meet, by the sea or a lake), as wide as its river; land of a home continent no walker
+  reaches (40 tiles and more, between two rivers by the sea) gets a way and fords as a start cut off does (mg_afoot).
+  Checked: previews 116 - 440 tiles (springs 7 / 17 - 22 / 32 - 34; a 440 map of seed 11 6 deltas, one of 3 arms
+  looked at), 10 games of 8 minutes (EE large, AoC normal): cliffs as before or fewer, the land reached 97 - 100 %
+  (before the mending 83 % on one), no start cut off, no notice. A small map's rivers (116 tiles) are mostly filled by
+  the starts' levelled yards.
 - **Coastal islands** (2026-11-27, the player: "some costal islands that are reachable by wadding trough shallows
   could be an intresting feature"): a third of the islands (drawn each) sit 3 - 8 tiles of water off their
   continent's shore - their middle out from a shore point (mg_shore_point) by most of their reach and 2 - 5 tiles more:
