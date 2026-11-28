@@ -113,6 +113,14 @@ internal int uc_is_space(int k) { return k == CLS_SPACESHIP || k == CLS_SPACE_BU
 // standing in space - a building whose middle stands on a space tile (rg_space_tile) is a spaceship's wreck too: over
 // space no ground to sink into, it breaks into burnt pieces that drift and blow up
 internal int rg_space_tile(const void *mesh, int x, int y);   // render_ground.c
+// THE GROUND IGNORES SPACE (the player, 2026-11-28: "the ground colison points of ships and planes should ignore space"):
+// a space tile is a tile of the map with a height of its own far down, and every wreck's ground read there - a ship's
+// floats on the bottom, an aircraft's middle, a piece's dig, the splash's test of water - took it for ground or seabed.
+// Ground is a tile of the map that is no space; over space a wreck goes on down (a spaceship's piece blows up in time)
+internal int us_ground_at(const void *mesh, float x, float y) {
+    int tx = (int)floorf(x), ty = (int)floorf(y);
+    return mesh_has_tile(mesh, tx, ty) && !rg_space_tile(mesh, tx, ty);
+}
 internal int uc_space_building(const ee_unit_type *ty, const float *t) {
     return unit_type_get_class_id(ty) == CLS_BUILDING && rg_space_tile(map_mesh_at(game_map()), (int)floorf(t[3]), (int)floorf(t[7]));
 }
@@ -625,7 +633,7 @@ internal void us_start(uc_corpse *k, const uc_obj *o, const float *t) {
     const void *mesh = game_map() ? map_mesh_at(game_map()) : NULL;
     for (int i = 0; i < US_PTS && mesh; i++) {
         const float *p = k->sp[i];
-        if (!mesh_has_tile(mesh, (int)floorf(p[0]), (int)floorf(p[1]))) continue;
+        if (!us_ground_at(mesh, p[0], p[1])) continue;
         float stop = mesh_z(mesh, p[0], p[1]) + (i == 4 ? 1.0f - US_LOW : 1.0f) * k->keel;   // upright: the keel under it
         if (p[2] < stop - k->dig[i]) k->dig[i] = stop - p[2];
     }
@@ -841,7 +849,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             v[2] += (i == 0 ? 1.0f : -1.0f) * US_RISE * way * under * dt * dt;
         for (int j = 0; j < 3; j++) q[j] = p[j], p[j] += v[j];
         if (k->air && i < 4 && !(k->fx_done & US_FX_SPLASH) && q[2] > k->zw && p[2] <= k->zw &&   // into the water
-            mesh_has_tile(mesh, (int)floorf(p[0]), (int)floorf(p[1])) && mesh_z(mesh, p[0], p[1]) < k->zw)
+            us_ground_at(mesh, p[0], p[1]) && mesh_z(mesh, p[0], p[1]) < k->zw)
             us_fx(k, US_FX_SPLASH, p[0], p[1], k->zw);
     }
     if (k->heli) {   // its rotors turn while it is dry; the disc's tilt drifts the whole by the rotor's push, sideways
@@ -886,8 +894,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             }
         for (int i = 0; i < US_PTS && !k->air; i++) {   // (an aircraft's ground: its middle, below)
             float *p = k->sp[i], *q = k->sq[i];
-            int x = (int)floorf(p[0]), y = (int)floorf(p[1]);
-            if (!mesh_has_tile(mesh, x, y)) continue;
+            if (!us_ground_at(mesh, p[0], p[1])) continue;
             float bottom = mesh_z(mesh, p[0], p[1]) + below[i] - k->dig[i];
             if (p[2] < bottom) {   // on the bottom: held up, and dragged along it
                 if (!k->floor_hit && (q[2] - p[2]) / dt > US_FLOOR_V) k->floor_hit = 1, k->hit_v = (q[2] - p[2]) / dt;   // (BREAKING ON THE SEABED)
@@ -912,7 +919,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             for (int j = 0; j < 3; j++) m[j] += h * u[j];
             mq += h * u[2];
         }
-        if (mesh_has_tile(mesh, (int)floorf(m[0]), (int)floorf(m[1])) && !(k->space && rg_space_tile(mesh, (int)floorf(m[0]), (int)floorf(m[1])))) {
+        if (us_ground_at(mesh, m[0], m[1])) {
             float ground = mesh_z(mesh, m[0], m[1]);
             if (m[2] <= ground) {
                 if (ground >= k->zw && !(k->fx_done & US_FX_CRASH) && mq - m[2] > US_CRASH_V * dt) us_fx(k, US_FX_CRASH, m[0], m[1], ground);
@@ -1099,7 +1106,7 @@ internal void us_half_go(uc_corpse *k, const float *now, const float *was, float
         us_below(k, below);
         for (int i = 0; i < US_PTS && mesh; i++) {
             const float *p = k->sp[i];
-            if (!mesh_has_tile(mesh, (int)floorf(p[0]), (int)floorf(p[1]))) continue;
+            if (!us_ground_at(mesh, p[0], p[1])) continue;
             float under = mesh_z(mesh, p[0], p[1]) + below[i] - k->dig[i] - p[2];
             if (under > 0.0f) k->dig[i] += under;
         }
@@ -1226,5 +1233,5 @@ internal void us_shatter(const uc_corpse *k, float *t, int32_t *anim, int32_t *f
     t[0] = ex, t[1] = -ey, t[2] = 0.0f, t[3] = cx;
     t[4] = ey, t[5] = ex, t[6] = 0.0f, t[7] = cy;
     t[8] = 0.0f, t[9] = 0.0f, t[10] = 1.0f;
-    t[11] = mesh && mesh_has_tile(mesh, (int)floorf(cx), (int)floorf(cy)) ? mesh_z(mesh, cx, cy) : t[11];
+    t[11] = mesh && us_ground_at(mesh, cx, cy) ? mesh_z(mesh, cx, cy) : t[11];
 }

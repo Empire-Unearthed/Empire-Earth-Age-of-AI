@@ -1108,6 +1108,7 @@ are not a space wreck's (the Space Dock's pieces, 0.5 tiles long and 0.75 across
 flung at 4 tiles/s; they are kicked apart anyway). A piece drifting off the map's edge is let go there unseen (it was
 the off-map guard's fault notice). Checked in AoC, Small Planets: the four killed over space and at a planet's edge -
 each in three pieces (the turret in two), cut and filled, drifting at 0.3 - 0.6 tiles/s, blown up from 14 s; no notice.
+The ground ignores space for every wreck (2026-11-28, the player: "the ground colison points of ships and planes should ignore space"): a space tile has a height of its own far down, and only a spaceship's middle left it out - a ship's floats took it for the seabed, an aircraft's middle for the ground, the splash's test for water. collect_remains_physics.c us_ground_at (a tile of the map that is no space) is every ground read's now: the floats on the bottom, an aircraft's middle, a half's dig, the start's, the splash, a shattered flier's lying place. Checked: an AoC P-51 killed over space fell on through it (17 tiles under by 30 s); an EE one killed on land crashed and lay burnt as before.
 
 ## The units' draw, the mod's own (2026-11-11 on)
 
