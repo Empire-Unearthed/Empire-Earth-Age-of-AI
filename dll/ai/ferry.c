@@ -1,4 +1,4 @@
-// THE FERRY SERVICE ([ai_base] ferry_service; the player 2026-11-17, on citizens and soldiers kept from the other lands:
+// THE FERRY SERVICE ([ai_base] ferry_service (gone 2026-11-28: always on); the player 2026-11-17, on citizens and soldiers kept from the other lands:
 // "citezen balacning acroos territories dosnt work across water yet right? / or general reinforcment" - and yes to one
 // service both use). The force's shares (stations.c) and the citizens' work (work.c) walk the land: sn_give over the
 // territory graph without its seas, a citizen to sites on its own land only. So a territory across the water kept short

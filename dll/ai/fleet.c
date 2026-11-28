@@ -88,7 +88,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
 // matters (fleet_builds)
 internal int fleet_on(unsigned idx) {
     idx &= 15;
-    return PV(idx, g_v_navy_fleet, g_navy_fleet) && g_nv_map[idx].done && (navy_strength(idx) > 0 || OWN_SHIPS(idx));
+    return PV(idx, g_v_navy_fleet, g_navy_fleet) && g_nv_map[idx].done;
 }
 // stage 4 (navy_fleet=big): the size target and the mod's own warship orders (navy.c), task forces (below)
 internal int fleet_builds(unsigned idx) { return fleet_on(idx) && navy_strength(idx) > 0 && PV(idx & 15, g_v_navy_fleet, g_navy_fleet) >= 2; }
@@ -110,10 +110,9 @@ internal int fleet_sheltering(unsigned idx) { return g_fl[idx & 15].shelter; }
 // (seen, remembered 5 minutes; the need kept 10 minutes after the last), at most navy_fleet_pop % of the cap, of the
 // mix's type, paid by the military account: none while no enemy ship shows. Not where neither applies (navy_fleet=1
 // on a water map: the game's requests are its only ships). Carriers, transports and fishing boats stay the game's.
-// own_ships' second level ([autotest] v_own_ships=1: the fleet on every map alone, as before).
 internal int fleet_own(unsigned idx) {
     idx &= 15;
-    return fleet_on(idx) && OWN_SHIPS(idx) >= 2 && (fleet_builds(idx) || navy_strength(idx) <= 0);
+    return fleet_on(idx) && (fleet_builds(idx) || navy_strength(idx) <= 0);
 }
 internal int fleet_need(unsigned idx) { return g_fl[idx & 15].need; }
 internal int fleet_own_ship(ee_player *pl, ee_unit *u) {   // one of them: a warship or submarine, not a landing's
@@ -413,9 +412,7 @@ internal float fl_hp_max(ee_unit *u) {
 // fishing boats towards the nearest enemy building. One fleet, one station so far; the massing, the rally, the
 // defence of boats and buildings and the hunt are as they were.
 internal int tv_sea_station(unsigned idx, unsigned ocean, ivec2 *out, unsigned *terr);   // territories.c
-internal int g_squadrons = 0, g_v_squadrons = -1;   // squadrons.c THE SQUADRONS ([ai_base] sea_squadrons)
-#define SQUADRONS(idx) PV(idx, g_v_squadrons, g_squadrons)
-internal int squadrons_lead(unsigned idx) { return SQUADRONS(idx & 15) && !GAME_AI(idx & 15); }
+internal int squadrons_lead(unsigned idx) { return !GAME_AI(idx & 15); }
 internal void sq_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32_t now);   // squadrons.c
 internal void squadrons_new_game(void);
 #define HB_RALLY 3                 // HARBOURS (below): a place in the station's sea counts as so many towers more for the rally
@@ -745,7 +742,7 @@ internal void fleet_kill(int k, ee_unit *dead, int n) {
 // that force had (stage 4) - where the fleet loses its ships
 internal void sq_lost(unsigned idx, ee_unit *dead);   // squadrons.c: where its squadrons lose their ships
 internal void fleet_lost(int v, ee_unit *dead) {
-    if (v > 0 && v < 16 && dead && SQUADRONS((unsigned)v)) sq_lost((unsigned)v, dead);
+    if (v > 0 && v < 16 && dead) sq_lost((unsigned)v, dead);
     if (v <= 0 || v >= 16 || !dead || !fleet_builds((unsigned)v)) return;
     int id = unit_get_serial(dead);
     for (int j = 0; j < g_ntfm[v]; j++)
@@ -1703,7 +1700,7 @@ internal void fleet_tick(ee_player *pl, uint32_t now) {
     fl_boats(f, c);
     fl_home_threats(f);
     carriers_tick(pl, idx, f, now);   // THE CARRIERS (carriers.c): behind the fleet, their planes
-    if (SQUADRONS(idx) && !GAME_AI(idx)) {   // squadrons.c THE SQUADRONS lead them; the training as before
+    if (!GAME_AI(idx)) {   // squadrons.c THE SQUADRONS lead them; the training as before
         sq_tick(pl, idx, f, now);
         if (fleet_builds(idx)) fl_build(pl, idx, f, now);
         else fl_need_build(pl, idx, f, now);
@@ -1763,7 +1760,6 @@ internal void fleet_tick(ee_player *pl, uint32_t now) {
 // minute 5.5; from the start soldiers +5 (7), kills +3 (4), workers 0 (6), 6 boats a player. Without the budget's
 // place (the boats behind every wood saving, as the game's): from epoch 9 soldiers -5 (8), -14 (7) and -3 (9) in
 // three runs, the first boat at minute 36 - the place is what makes the rule level.
-// own_citizens' second level ([autotest] v_own_citizens=1: the citizens alone, as before).
 #define FB_EVERY 30000
 #define FB_DANGER 120000
 #define FB_AGAIN 2000
@@ -1830,7 +1826,7 @@ internal void boats_work(ee_player *pl, unsigned idx, ee_resource_mgr *rm, uint3
 }
 internal void boats_tick(ee_player *pl, uint32_t now) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
-    if (is_vanilla(pl) || OWN_CITIZENS(idx) < 2) return;
+    if (is_vanilla(pl)) return;
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
@@ -1878,8 +1874,6 @@ internal void squadrons_install(void);   // squadrons.c
 internal void fleet_install(const char *autotest_ini) {
     g_navy_fleet = g_set_ai[1].navy_fleet;
     if (autotest_ini) g_v_navy_fleet = ini_int("autotest", "v_navy_fleet", -1, autotest_ini);
-    g_squadrons = g_set_ai[1].sea_squadrons;
-    if (autotest_ini) g_v_squadrons = ini_int("autotest", "v_sea_squadrons", -1, autotest_ini);
     squadrons_install();
     g_carriers = g_set_ai[1].carriers;   // navy.c THE CARRIERS
     if (autotest_ini) g_v_carriers = ini_int("autotest", "v_carriers", -1, autotest_ini);

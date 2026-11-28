@@ -1,4 +1,4 @@
-// THE MOD'S ARMIES ([ai_base] mod_armies; [autotest] v_mod_armies for the variant players; land maps - navy_land).
+// THE MOD'S ARMIES ([ai_base] mod_armies (gone 2026-11-28: always on); land maps - navy_land).
 // Included by eeaimod.c after stage.c (mass.c ms_land_soldier, landing.c landing_has_unit, army.c ou_sortie,
 // attack.c hook_unit_to_group, navy.c navy_land, stage.c stage_foe, fronts.c fronts_station).
 // The player (2026-11-01): the game's attack commander is "dumb as rocks" - it grabs every soldier the moment it is
@@ -47,7 +47,7 @@
 // (10.7), razed +7.3 (3.0), buildings lost 11.7 / 20.2; Mediterranean huge 1v1 late - kills -6.8 (13.0), losses
 // +5.8 (13.4), razed +3.3 (1.5), workers -10.2 (5.7), buildings lost 6.8 / 10.1; from epoch 1 on Continental large,
 // 100 min - kills +19.3 (13.1), losses -3.7 (18.5), razed +11.3 (5.4), buildings lost 15.5 / 28.7 (23 raids a game
-// there). On by default since 2026-11-02 ([ai_base] mod_armies). The raid's band (AR_RAID_BAND 3, before: any
+// there). On by default since 2026-11-02 ([ai_base] mod_armies (gone 2026-11-28: always on)). The raid's band (AR_RAID_BAND 3, before: any
 // enemy fighter seen near a building; 48 games): raids 12.4 -> 9.8 a game, orders 2876 -> 2567, every score level
 // (kills +1.5 se 7.4, losses -1.1, razed -0.4, buildings lost 6.5 / 6.9) - nearly every raid answered is one enemy
 // actually attacking something of ours; kept as the sanity bound it is. PRESSING ON (AR_PRESS 1: after a push, the
@@ -243,8 +243,7 @@ internal float g_ar_raid_answer = 1.0f;   // [ai_base] raid_answer: a raid answe
 internal int g_ar_leash = 0;               // [ai_base] raid_leash: tiles past a raid's spot a member is called home (0 off)
 internal int g_ar_aid = 0;                 // [ai_base] ally_aid: ALLY AID's reach from home (0 off)
 internal unsigned g_ar_aids[16];           // ALLY AID: raids on an ally answered (the log's; not saved)
-internal int g_mod_armies = 0, g_v_mod_armies = -1, g_v_ar_raid_band = -1, g_v_ar_press = -1, g_v_ar_fort = -1, g_v_ar_assume = -1, g_v_ar_back_pct = -1, g_v_ar_back_fight = -1, g_v_ar_way = -1, g_v_ar_form = -1;   // [autotest] v_ar_way: AR_WAY, v_ar_form: AR_FORM; v_ar_raid_band, v_ar_press, v_ar_fort, v_ar_assume, v_ar_back_pct, v_ar_back_fight: the variant players' AR_RAID_BAND, AR_PRESS, AR_FORT, AR_ASSUME, AR_BACK_PCT, AR_BACK_FIGHT
-#define MOD_ARMIES(idx) PV(idx, g_v_mod_armies, g_mod_armies)
+internal int g_v_ar_raid_band = -1, g_v_ar_press = -1, g_v_ar_fort = -1, g_v_ar_assume = -1, g_v_ar_back_pct = -1, g_v_ar_back_fight = -1, g_v_ar_way = -1, g_v_ar_form = -1;   // [autotest] v_ar_way: AR_WAY, v_ar_form: AR_FORM; v_ar_raid_band, v_ar_press, v_ar_fort, v_ar_assume, v_ar_back_pct, v_ar_back_fight: the variant players' AR_RAID_BAND, AR_PRESS, AR_FORT, AR_ASSUME, AR_BACK_PCT, AR_BACK_FIGHT
 internal struct armies_st {
     uint32_t t, log_t;
     int n;
@@ -283,21 +282,17 @@ internal ivec2 g_ar_site[16]; internal int g_ar_site_set[16];   // TAKE MINES: t
 internal uint32_t g_ar_ask_t[16];   // THE SITES' MEMORY: when the force at home last looked for a site asked of it
 internal int ar_det_out(unsigned idx);   // MINE RAIDS: a detachment is out (it has the citizens)
 #define AR_CREW_MAIN(idx) (TN_TAKE(idx) || (TN_RAID(idx) && !ar_det_out(idx)))   // the force may take and keep the citizens
-// OVER THE SEA ([ai_base] mod_armies_sea, on since 2026-11-11 (the player's call, measured level or a little better, docs/game-ai-routines.md); [autotest] v_mod_armies_sea; the player 2026-11-10:
+// OVER THE SEA ([ai_base] mod_armies_sea (gone 2026-11-28: always on), on since 2026-11-11 (the player's call, measured level or a little better, docs/game-ai-routines.md); the player 2026-11-10:
 // the game's commander is to go on every map, and no map types): the force on island maps too. It fights what it can
 // reach over land; at an attack time with no enemy building known on its own land the nearest known one across the
 // water is the landing's (landing.c landing_ask), whose soldiers come from the force at home (armies_lend: out of the
 // force while the landing has them) and go back to it once the landing lets them go on the force's land. Before: on
 // island maps the commander kept every land soldier and the landing took its groups, and on a map with enemies on
 // both (mixed) the landing found the commander's groups empty and never went.
-internal int g_ar_sea = 0, g_v_ar_sea = -1;
-#define AR_SEA(idx) PV(idx, g_v_ar_sea, g_ar_sea)
 // not with the game's computer player off: the force by territory instead (stations.c) - and with it none of what
 // rides on the one force (its landings, skirmish.c's parties, airstrike.c's bombers)
-internal int ar_on(ee_player *pl, unsigned idx) { return pl && !is_vanilla(pl) && GAME_AI(idx) && MOD_ARMIES(idx) && (navy_land(idx) || (AR_SEA(idx) && navy_islands(idx))); }
+internal int ar_on(ee_player *pl, unsigned idx) { return pl && !is_vanilla(pl) && GAME_AI(idx) && (navy_land(idx) || (navy_islands(idx))); }
 internal struct { unsigned lent, back, asked; uint32_t look_t, ask_t; } g_ar_lent[16];   // OVER THE SEA: the landing's counts; the soldiers it has are an army of their own (army_view.c AV_LANDING)
-internal int ar_ptr_cmp(const void *x, const void *y) { ee_unit *a = *(ee_unit *const *)x, *b = *(ee_unit *const *)y; return a < b ? -1 : a > b; }
-internal int ou_members(ee_player *pl, ee_unit **out, int max);   // army.c: the units in pl's attack subgroups
 internal int ar_held(struct armies_st *a, ee_unit *u) {
     for (int k = 0; k < a->n; k++) if (a->held[k].u == u) return a->held[k].id == unit_get_serial(u);
     return 0;
@@ -310,7 +305,7 @@ internal int armies_refuses_offer(ee_attack_cmd *cmd, ee_unit *u) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
     if (af_takes(u)) return 1;   // airstrike.c: the air force's bomber
-    if (td && OWN_SOLDIERS(idx) && ar_on(pl, idx) && (is_siege(unit_type_get_id(td)) || is_ram(unit_type_get_id(td))) && !landing_has_unit(pl, u)) {
+    if (td && ar_on(pl, idx) && (is_siege(unit_type_get_id(td)) || is_ram(unit_type_get_id(td))) && !landing_has_unit(pl, u)) {
         g_armies[idx].refused++;   // own_soldiers: siege and rams stay out of its groups (armies_tick holds them)
         return 1;
     }
@@ -1531,7 +1526,7 @@ internal void ar_at_home(ee_player *pl, unsigned idx, struct armies_st *a, uint3
     // OVER THE SEA: home with nothing known on its land, the landing is asked all along (every 30 s) - asked only at the
     // attack times it went 0.5 times a game against the commander's 1.7 (10 games each on Small Islands); when it goes
     // is the landing's (the beach against what the force can spare, its tries' pauses)
-    if (AR_SEA(idx) && n >= AR_MIN_LAUNCH && (!g_ar_lent[idx].look_t || now < g_ar_lent[idx].look_t || now - g_ar_lent[idx].look_t >= 30000)) {
+    if (n >= AR_MIN_LAUNCH && (!g_ar_lent[idx].look_t || now < g_ar_lent[idx].look_t || now - g_ar_lent[idx].look_t >= 30000)) {
         g_ar_lent[idx].look_t = now ? now : 1;
         unsigned land = map_area(a->home, 2);
         ee_unit *across = land && !ar_target_on(pl, a->home, land) ? ar_target(pl, a->home) : NULL;
@@ -1567,7 +1562,7 @@ internal void ar_at_home(ee_player *pl, unsigned idx, struct armies_st *a, uint3
         int way_d = 0, line_d = 0, routed = 0;
         a->nway = 0;
         if (PV(idx, g_v_ar_route, AR_ROUTE)) { ivec2 mid; ar_side(a, 0, &mid); routed = ar_route(pl, idx, a, mid, &t, &way_d, &line_d, now); }
-        unsigned land = AR_SEA(idx) ? map_area(a->home, 2) : 0;   // OVER THE SEA: the force walks only to what it can reach
+        unsigned land = map_area(a->home, 2);   // OVER THE SEA: the force walks only to what it can reach
         if (!routed) t = ar_target_on(pl, a->home, land);
         if (!t && land && !press && !asked) {   // nothing on its land: the nearest known across the water is the landing's
             ee_unit *across = ar_target(pl, a->home);
@@ -2230,24 +2225,18 @@ internal void armies_tick(ee_player *pl, uint32_t now) {
     }
     a->n = m;
     ar_lent_back(pl, idx, a);
-    // every free land soldier held - not a member of an attack subgroup (unit_free is no group test: a member passes
-    // it, army.c)
-    static ee_unit *mem[4096];
-    int nm = ou_members(pl, mem, 4096);
-    qsort(mem, (size_t)nm, sizeof *mem, ar_ptr_cmp);
-    int kept_group = 0, kept_landing = 0, kept_sortie = 0;
+    // every free land soldier held - a member of the game's attack subgroups too (econ.c EVERY UNIT THE MOD'S: the
+    // hold, unregister_unit, takes it out of them; unit_free is no group test: a member passes it, army.c)
+    int kept_landing = 0, kept_sortie = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && a->n < AR_HELD; ) {
         ee_unit *u = it.u;
-        // own_soldiers: siege weapons and rams out of the game's groups too - not the force's (attack.c siege_tick and
+        // siege weapons and rams out of the game's groups too - not the force's (attack.c siege_tick and
         // ar_rams lead every one of them), only out of the commander's reach (its groups ordered them 70 - 200 times a
         // game on land, 2026-11-13)
-        if (OWN_SOLDIERS(idx) && unit_get_owner(u) == pl && (is_siege(unit_type_get_id(it.td)) || is_ram(unit_type_get_id(it.td))) &&
+        if (unit_get_owner(u) == pl && (is_siege(unit_type_get_id(it.td)) || is_ram(unit_type_get_id(it.td))) &&
             !unit_get_ai_held(u) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && !landing_has_unit(pl, u)) { player_hold_unit(pl, u); continue; }
         if (unit_get_owner(u) != pl || !ms_land_soldier(u, it.td) || ar_held(a, u) || unit_get_ai_held(u) || ar_group_has(idx, u) || ar_det_has(idx, u) || ar_look_has(idx, u)) continue;   // the last two: the force took them in again though they are taken (the raiders marched off with it, in both lists)
         int is_free = combat_mgr_unit_free(cm, unit_get_physics(u)) != 0;
-        // own_soldiers (econ.c EVERY UNIT THE MOD'S): a member of the game's groups is taken too - the hold
-        // (unregister_unit) takes it out of them
-        if (bsearch(&u, mem, (size_t)nm, sizeof *mem, ar_ptr_cmp) && !OWN_SOLDIERS(idx)) { kept_group += is_free; continue; }
         if (!is_free) continue;
         if (expand_front_guard(pl, idx, u)) continue;   // FRONT GUARDS (expand.c): a front island's guard is not the force's
         if (landing_has_unit(pl, u)) { kept_landing++; continue; }
@@ -2260,10 +2249,10 @@ internal void armies_tick(ee_player *pl, uint32_t now) {
     // half an hour, a load freed them, the cause not known): what keeps them out, once a minute
     static uint32_t kept_t[16];
     if (now < kept_t[idx]) kept_t[idx] = 0;
-    if (kept_group + kept_landing + kept_sortie >= 20 && now - kept_t[idx] >= 60000) {
+    if (kept_landing + kept_sortie >= 20 && now - kept_t[idx] >= 60000) {
         kept_t[idx] = now ? now : 1;
-        ar_log(idx, now, "%d free soldiers kept out of the force: %d in the game's attack groups, %d on a landing, %d on an outdated units' sortie",
-               kept_group + kept_landing + kept_sortie, kept_group, kept_landing, kept_sortie);
+        ar_log(idx, now, "%d free soldiers kept out of the force: %d on a landing, %d on an outdated units' sortie",
+               kept_landing + kept_sortie, kept_landing, kept_sortie);
     }
     ar_window(pl, a, now);
     if (!ar_home(pl, idx, a, now)) return;
@@ -2542,8 +2531,6 @@ internal void armies_loaded(void) {
     }
 }
 internal void armies_install(const char *autotest_ini) {
-    g_mod_armies = g_set_ai[1].mod_armies;
-    g_ar_sea = g_set_ai[1].mod_armies_sea;
     g_ar_raid_answer = g_set_ai[1].raid_answer;
     g_ar_leash = g_set_ai[1].raid_leash;
     g_ar_aid = g_set_ai[1].ally_aid;
@@ -2552,8 +2539,6 @@ internal void armies_install(const char *autotest_ini) {
         g_v_fln = ini_int("autotest", "v_fleet_by_need", -1, autotest_ini);
         g_v_aa_exp = ini_int("autotest", "v_aa_expected", -1, autotest_ini);   // defence.c anti_air
         g_v_aa_strong = ini_int("autotest", "v_aa_strong", -1, autotest_ini);
-        g_v_mod_armies = ini_int("autotest", "v_mod_armies", -1, autotest_ini);
-        g_v_ar_sea = ini_int("autotest", "v_mod_armies_sea", -1, autotest_ini);
         g_v_ar_siege_cap = ini_int("autotest", "v_siege_cap", -1, autotest_ini);
         g_v_ar_raid_band = ini_int("autotest", "v_ar_raid_band", -1, autotest_ini);
         g_v_ar_press = ini_int("autotest", "v_ar_press", -1, autotest_ini);
@@ -2570,5 +2555,4 @@ internal void armies_install(const char *autotest_ini) {
         g_v_ar_fire = ini_int("autotest", "v_ar_fire", -1, autotest_ini);
         g_v_ar_price = ini_int("autotest", "v_ar_price", -1, autotest_ini);
     }
-    if (g_log) fprintf(g_log, "# mod armies: %d (variant %d), over the sea %d (variant %d)\n", g_mod_armies, g_v_mod_armies, g_ar_sea, g_v_ar_sea);
 }

@@ -119,8 +119,8 @@ internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now);
 internal struct { int type; unsigned tries, fails, dropped, streak; } g_place[16][64];   // every type the build lists hold
 internal int field_place_ok(ee_build_mgr *bm, int x, int y, int lay_out);   // below, with the farm fields
 
-// EVERY UNIT THE MOD'S ([ai_base] own_soldiers, own_ships, own_citizens; [autotest] v_own_soldiers, v_own_ships,
-// v_own_citizens; the player 2026-11-13: "i want every unit under our control, do also do the citecens, it ok if things
+// EVERY UNIT THE MOD'S ([ai_base] own_soldiers, own_ships, own_citizens, all three gone 2026-11-28: always on;
+// the player 2026-11-13: "i want every unit under our control, do also do the citecens, it ok if things
 // break at first, at least we see the holes"). WHO DECIDES above counted what the game still ordered: every citizen, a
 // third of the soldiers (its groups' requests), the warships of a land map. own_soldiers: the game's request sites train
 // no land soldier for its groups where the force has them (armies.c ar_on; the next epoch's required units still go)
@@ -141,9 +141,8 @@ internal int field_place_ok(ee_build_mgr *bm, int x, int y, int lay_out);   // b
 // soldiers +4 (12) and +4 (8), workers +8 (15) and +5 (15), alive +0.08 (0.12) twice (seeds 1-6, 7-12); from the
 // start workers +19 (12), razed +8 (4), soldiers +6 (10), then level on seeds 7-12 (soldiers -6 (14), workers -1
 // (14)). All three on (2026-11-13).
-// own_ships: 2 = the warships' orders and requests too (fleet.c EVERY WARSHIP THE MOD'S), 1 = the fleet on every map
-// alone, 3 = the transports too (THE TRANSPORTS THE MOD'S, below) - 1 and 3: [autotest] v_own_ships only; own_citizens: 2 = the fishing boats too (fleet.c THE FISHING BOATS THE MOD'S)
-internal int g_own_soldiers = 1, g_v_own_soldiers = -1, g_own_ships = 2, g_v_own_ships = -1, g_own_citizens = 2, g_v_own_citizens = -1;
+// own_ships: the warships' orders and requests too (fleet.c EVERY WARSHIP THE MOD'S) - not the transports (THE
+// TRANSPORTS THE MOD'S, below: a test's); own_citizens: the fishing boats too (fleet.c THE FISHING BOATS THE MOD'S)
 // THE GAME'S COMPUTER PLAYER ([ai_base] game_ai, [autotest] v_game_ai; eeaimod.c cp_update_own reads the setting): 0 = it
 // does not run for this AI after its first update
 internal int g_game_ai = 0, g_v_game_ai = -1;
@@ -162,12 +161,10 @@ internal void game_ai_new_game(int mode, int loading) {   // loading: before a s
 }
 internal int g_pr_more[16];   // army.c BUILD -> produce.c: one more production building of this type, with the game's computer player off (its build manager's queue is worked by nobody)
 #define GAME_AI(idx) PV(idx, g_v_game_ai, g_game_ai)
-#define OWN_SOLDIERS(idx) PV(idx, g_v_own_soldiers, g_own_soldiers)
-#define OWN_SHIPS(idx) PV(idx, g_v_own_ships, g_own_ships)
-// THE TRANSPORTS THE MOD'S (own_ships' third level): the game trains none for its transport manager, its subgroups
+// THE TRANSPORTS THE MOD'S ([autotest] v_own_transports=1, own_ships' third level when it had levels): the game trains none for its transport manager, its subgroups
 // give them no orders and take none in, and the manager's crossings (landing.c hook_unload_ctor) get none - the
-// landing's and the outpost's own orders are all that moves them. A test level only ([autotest] v_own_ships=3; the
-// setting gives 2): what the game's transports do is its island expansion - the transport manager ferries citizens
+// landing's and the outpost's own orders are all that moves them. For tests only (not on for
+// anybody else): what the game's transports do is its island expansion - the transport manager ferries citizens
 // to mines on other islands (0x48A382 -> 0x48CC10) - and whether that pays depends on the map. Measured (head-to-head,
 // mirrored, 12 games a cell, 60 min, Small Islands from epoch 9, 4 AIs; level 3 - now per game). The standard map
 // (every island somebody's home; the game had 16-20 citizens on 0.8-1.0 other islands at minute 55, 8-10 gathering):
@@ -188,7 +185,8 @@ internal int g_pr_more[16];   // army.c BUILD -> produce.c: one more production 
 // 44-52 - and 9-13 of 15-17 ashore were lost on the standard map, 8-10 of 18-21 on the large one. From the Atomic
 // Age - Modern (standard) soldiers -2 (11), kills -9 (10). So the transports stay the game's: its ferrying is the
 // better island expansion until the outposts hold what they take (level 3 and expand_islands for the tests).
-#define OWN_TRANSPORTS(idx) (OWN_SHIPS(idx) >= 3)
+internal int g_v_own_transports = -1;
+#define OWN_TRANSPORTS(idx) PV(idx, g_v_own_transports, 0)
 // IDLE TRANSPORTS ([ai_base] idle_transports, default 2; 0 = off): the game's own order for one more transport trains
 // none while that many of the player's transports stand empty with nothing to do. The player, 2026-11-14, of his
 // game at minute 176: "purple blows all its wood into transport ships... why??" - purple had 40 transports of one
@@ -215,7 +213,6 @@ internal int own_transport(ee_unit *u) {   // a transport ship of a player whose
     ee_unit_type *td = pl ? unit_get_type_data(u) : NULL;
     return td && !is_vanilla(pl) && OWN_TRANSPORTS((unsigned)player_get_index(pl) & 15) && is_transport(unit_type_get_id(td));
 }
-#define OWN_CITIZENS(idx) PV(idx, g_v_own_citizens, g_own_citizens)
 internal int ar_on(ee_player *pl, unsigned idx);   // armies.c
 internal void cz_own(ee_player *pl, unsigned idx, uint32_t now);   // citizens.c
 internal int own_land_type(int type) {   // a land soldier's type (mass.c ms_land_soldier by the type alone)
@@ -2348,7 +2345,7 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
     // saving stood above it - the fields', the landing's transports', the fortress's, the navy's (reserve W258-1171 at
     // a stock of 35-300): the game's standing request, tried every tick, got a boat through only when the stock topped
     // them all (4008 tries for 50 boats in a 40-minute island game from epoch 9, the first at minute 28.7)
-    int tr_econ = (g_tr_econ && !military && is_transport(req[0])) || (!military && is_fishing_boat(req[0]) && OWN_CITIZENS(idx) >= 2) ||
+    int tr_econ = (g_tr_econ && !military && is_transport(req[0])) || (!military && is_fishing_boat(req[0])) ||
                   (g_expand_econ && !military && is_transport(req[0]));   // the outpost's (expand.c ex_ferry_ship)
     int sp[7] = { 0 };   // a special order saving up: held from warships too (they see the whole stock otherwise - an epoch 9
                          // start: wood at 50-220 all game, the navy taking half the income, no artillery ever paid)
@@ -2657,7 +2654,7 @@ __attribute__((noinline)) internal uintptr_t __thiscall hook_train_units(ee_unit
     if (stock) train_budget(pl, idx, cfg, req, military, req_unit, ship, stock, reserve, visibles, &blocked, &afford, &sub_type);
     else if (stock) memcpy(visibles, stock, sizeof visibles);
     // own_soldiers: a land soldier for one of the game's groups is the force's to order (EVERY UNIT THE MOD'S)
-    if (pl && game_site && military && !ship && !req_unit && !g_priority_mil && !g_landing_order && OWN_SOLDIERS(idx) && own_land_type(req[0]) && ar_on(pl, idx)) {
+    if (pl && game_site && military && !ship && !req_unit && !g_priority_mil && !g_landing_order && own_land_type(req[0]) && ar_on(pl, idx)) {
         blocked = 1; g_cen[idx].refused++;
     }
     if (own_ship) { blocked = 1; g_cen[idx].refused_ships++; }
@@ -2709,11 +2706,8 @@ internal void econ_install(const char *autotest_ini) {
     g_special_orders = g_set_ai[1].special_orders;
     g_spend_tiers = g_set_ai[1].spend_tiers;
     g_idle_transports = g_set_ai[1].idle_transports;
-    g_own_soldiers = g_set_ai[1].own_soldiers; g_own_ships = g_set_ai[1].own_ships ? 2 : 0; g_own_citizens = g_set_ai[1].own_citizens ? 2 : 0;
     if (autotest_ini) {
-        g_v_own_soldiers = ini_int("autotest", "v_own_soldiers", -1, autotest_ini);
-        g_v_own_ships = ini_int("autotest", "v_own_ships", -1, autotest_ini);
-        g_v_own_citizens = ini_int("autotest", "v_own_citizens", -1, autotest_ini);
+        g_v_own_transports = ini_int("autotest", "v_own_transports", -1, autotest_ini);
     }
     g_prod_sync = g_set_ai[1].production_sync;
     g_train_queue = g_set_ai[1].train_queue;

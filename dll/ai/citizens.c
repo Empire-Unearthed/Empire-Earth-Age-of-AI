@@ -313,9 +313,7 @@ internal int __thiscall hook_cit_wanted(ee_unit_mgr *um) {
     int n = unit_mgr_citizens_wanted(um);
     ee_player *pl = ((void *)unit_mgr_get_player(um));
     if (!pl || is_vanilla(pl)) return n;
-    unsigned idx = (unsigned)player_get_index(pl) & 15;
-    if (OWN_CITIZENS(idx)) return unit_mgr_citizens(um);   // econ.c EVERY UNIT THE MOD'S: cz_own orders them
-    return cz_wanted(pl, idx, um, n);
+    return unit_mgr_citizens(um);   // econ.c EVERY UNIT THE MOD'S: cz_own orders them, the request finds none wanted
 }
 // OWN CITIZENS (own_citizens, econ.c EVERY UNIT THE MOD'S): every 2 s the citizens wanted (cz_wanted) less those there
 // and those queued at the producers, at most 2 queued a producer and the room, ordered through hook_train_units (its
@@ -324,7 +322,7 @@ internal int __thiscall hook_cit_wanted(ee_unit_mgr *um) {
 internal struct { uint32_t t; unsigned orders, ordered; } g_czo[16];
 internal int work_idle(unsigned idx);   // work.c: its idle citizens, -1 while it does not run
 internal void cz_own(ee_player *pl, unsigned idx, uint32_t now) {
-    if (!pl || is_vanilla(pl) || !OWN_CITIZENS(idx)) return;
+    if (!pl || is_vanilla(pl)) return;
     if (now < g_czo[idx].t) memset(&g_czo[idx], 0, sizeof g_czo[idx]);
     if (g_czo[idx].t && now - g_czo[idx].t < 2000) return;
     g_czo[idx].t = now ? now : 1;

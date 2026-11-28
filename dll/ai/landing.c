@@ -2559,7 +2559,7 @@ internal int asg_order_hooks(void) {
 internal void landing_install(void) {
     BOOL gs = patch_goalset_ask(hook_goalset_ask, NULL) == 2 && patch_goalset_read(goalset_read_thunk);
     if (g_log) fprintf(g_log, "# engine guard: goal set after a dropped goal %s\n", gs ? "ok" : "FAILED");
-    g_landing = g_set_ai[1].landing;
+    g_landing = g_set.landing;
     g_land_bombard = g_set_ai[1].landing_bombard;
     g_land_ships = g_set_ai[1].landing_transports;
     g_land_flag = g_set.landing_flag;

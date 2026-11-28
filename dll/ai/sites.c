@@ -13,7 +13,6 @@ internal int site_danger(ee_player *pl, ee_unit *site, int food);   // attack.c:
 internal int tv_unsafe(unsigned idx, int x, int y);   // territories.c: the tile's territory is being lost for that AI
 internal int tv_refuge(ee_player *pl, unsigned idx, ivec2 p, ivec2 *out);
 internal void tv_count(unsigned idx, int what);
-internal int tv_outpost_fortress(unsigned idx);
 #define TV_REACH 30               // a fortress this near takes the citizens of a territory being lost
 internal int site_danger_res(ee_player *pl, ee_unit *site, int food, int res);   // attack.c: res 2 food .. 6 iron
 internal ee_unit *food_near_pick(ee_resource_mgr *rm, int near_base, ee_unit *unit);   // food.c (food_plan NEAR)

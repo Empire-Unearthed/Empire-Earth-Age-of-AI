@@ -1,7 +1,7 @@
 // THE TERRITORIES AS AN AI SEES THEM (game/territory.c splits the map; the player 2026-11-13: "the ai can than decide if
 // it want an teretory, armies ... are stationed in one or send to move to one" - and, the split looked at: "the default
 // 40 look good, we can continue"). The first part of the AI that decides by them: the citizens of a territory that is
-// being lost ([ai_base] territory_shelter; [autotest] v_territory_shelter for the variant players).
+// being lost ([ai_base] territory_shelter (gone 2026-11-28: always on)).
 // What was wrong (expand.c THE OUTPOST, 2026-11-13): 57-347 citizens killed at the outposts a 12 games, 5-11 enemy land
 // soldiers near each kill against the outpost's own 1-3. citizens_safety (attack.c) decides citizen by citizen and site
 // by site - one whose site lies beside its drop site is "at home already" and works on, one sent back walks 5 tiles
@@ -17,8 +17,8 @@
 // While a territory is unsafe (level 1): every citizen in it goes into a Fortress with room on its land within TV_REACH
 // tiles (bunker.c's shelter, let out when the territory is safe again), else to its nearest drop site on the same land
 // in a territory that is not (none on a one-territory island: then as before); the site searches give no site in it
-// (sites.c), so nobody is sent back in. Level 2 (the setting's): an outpost with the fort option builds a Fortress
-// right after its drop site (expand.c XK_SHELTER) - without one an island's citizens have nowhere to go (after the
+// (sites.c), so nobody is sent back in. Level 2 (measured below, its code gone 2026-11-28): an outpost with the fort option built a Fortress
+// right after its drop site - without one an island's citizens have nowhere to go (after the
 // second tower at first: laid 14 minutes after the landing; of 241 citizens killed at outposts 215 died before one stood).
 // MEASURED 2026-11-14 (head-to-head, mirrored, 12 games a cell, 60 min, Small Islands from epoch 9, 4 AIs, the standard
 // map and map_scale=large, with - without per game; citizens killed A -> B summed over the cells):
@@ -36,8 +36,8 @@
 // of 14 cells a few soldiers fewer (-5 on average, each within its noise). The outpost's Fortress costs workers and
 // comes too late all the same: with the wood reserved 339 of 399 citizens killed at outposts still died before one
 // stood, a quarter within a minute or two of the landing (soldiers already on the island: nothing is built yet).
-// The holding-on saved no more citizens. So: OFF; the setting means level 1 with the first bars, level 2 for the tests
-// (v_territory_shelter=2). What the shelter can't mend is the landing itself - where to land and with what guard.
+// The holding-on saved no more citizens. So level 2 lost and is gone; level 1 is what plays.
+// What the shelter can't mend is the landing itself - where to land and with what guard.
 // THE SYSTEM, ON (2026-11-14, the player: "switch evrething on, including harbours and towers"): the shelter here,
 // armies.c HELD GROUND and FRONT STATION, expand.c FRONT GUARDS, fleet.c FLEET STATION and HARBOURS, BORDER TOWERS
 // below. He had asked of my part-by-part runs: "does it make sence to fully messure the single components before the
@@ -136,8 +136,6 @@ internal struct tv_st {
     int hot0;                     // where the next pass starts looking for territories to judge, while more than TV_HOT qualify
     unsigned crowded, crowd_max;  // the log's: passes with more than TV_HOT to judge, the most at once
 } g_tv[16];
-internal int g_ter_shelter = 0, g_v_ter_shelter = -1;
-#define TER_SHELTER(idx) PV(idx, g_v_ter_shelter, g_ter_shelter)
 internal struct st_side g_tv_own, g_tv_foe;
 internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now);   // BORDER TOWERS (below)
 // THE SEAS (below): an AI's waters by sea
@@ -988,7 +986,7 @@ internal void tv_border_walls(ee_player *pl, unsigned idx, uint32_t now) {
 // is the territory of tile (x, y) being lost for AI idx (0 too: the setting off, no look yet, no territory there)
 internal int tv_unsafe(unsigned idx, int x, int y) {
     struct tv_st *s = &g_tv[idx & 15];
-    if (!s->n || !TER_SHELTER(idx & 15) || s->version != g_ter.version) return 0;
+    if (!s->n || s->version != g_ter.version) return 0;
     unsigned r = ter_near(x, y);
     return r < (unsigned)s->n && s->t[r].state == TV_UNSAFE;
 }
@@ -1141,13 +1139,9 @@ internal void tv_count(unsigned idx, int what) {   // the log's counters: 0 into
     struct tv_st *s = &g_tv[idx & 15];
     if (what == 0) s->sheltered++; else if (what == 1) s->refuge++; else if (what == 2) s->refused++; else s->kept_in++;
 }
-internal int tv_outpost_fortress(unsigned idx) { return TER_SHELTER(idx & 15) >= 2; }   // expand.c: the outpost's Fortress
 internal void territories_install(const char *autotest_ini) {
-    g_ter_shelter = g_set_ai[1].territory_shelter ? 1 : 0;
     if (autotest_ini) g_v_sea_island = ini_int("autotest", "v_sea_island", -1, autotest_ini);
     if (autotest_ini) g_v_bwl_nogate = ini_int("autotest", "v_border_nogate", -1, autotest_ini);
-    if (autotest_ini) g_v_ter_shelter = ini_int("autotest", "v_territory_shelter", -1, autotest_ini);
-    if (g_log) fprintf(g_log, "# territories: territory_shelter %d (variant %d)\n", g_ter_shelter, g_v_ter_shelter);
 }
 internal void territories_new_game(void) {
     for (int i = 0; i < 16; i++) { free(g_tv[i].t); memset(&g_tv[i], 0, sizeof g_tv[i]); }

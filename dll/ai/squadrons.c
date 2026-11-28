@@ -1,4 +1,4 @@
-// THE SQUADRONS ([ai_base] sea_squadrons; fleet.c hands its warships over after its scan). The player 2026-11-17:
+// THE SQUADRONS ([ai_base] sea_squadrons (gone 2026-11-28: always on); fleet.c hands its warships over after its scan). The player 2026-11-17:
 // "water needs a rework i think, the ai has a single fleet, it dosnt try to hold a sea i think, just move its single
 // blob" - and, of how he plays it: "small scout and raid groups, and one main fleet where its needed, its shouldnt be a
 // hardcode single fleet tough, the fleet is slow, on large maps its be to late to matter if not near alredy. it needs

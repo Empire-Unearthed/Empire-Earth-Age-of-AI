@@ -299,8 +299,8 @@ internal int g_expand = 1329, g_v_expand = -1, g_ex_cits = 8, g_ex_guard = 3, g_
 // waiting for the ships: ordered when the warships had come, 5 of 18 boats were called off for the sea they held.
 #define EX_GUNS(idx) (EXPAND(idx) & 512)
 #define EX_BEACH(idx) (EXPAND(idx) & 1024)   // THE LANDING AS THE PLAYER DOES IT (below)
-enum { XK_TOWER, XK_DROP, XK_BARRACKS, XK_SHELTER, XK_BEACH };   // XK_SHELTER: a Fortress its citizens go into when the territory is being lost (territories.c); XK_BEACH: the landing's tower
-internal const char *const k_xk[5] = { "tower", "drop site", "barracks", "fortress", "landing tower" };
+enum { XK_TOWER, XK_DROP, XK_BARRACKS, XK_BEACH };   // XK_BEACH: the landing's tower
+internal const char *const k_xk[4] = { "tower", "drop site", "barracks", "landing tower" };
 struct ex_proj { ee_unit *b; int id, kind, type, state, tries; ivec2 p; int waits, nowait; };   // state 0 to come, 1 going up, 2 standing, 3 dropped
 #define EX_PROJ 8
 struct ex_unit { ee_unit *u; int id; };
@@ -379,7 +379,6 @@ internal struct fy_trip *fy_trip_of(unsigned pi, ee_unit *u, int pass) {
     return NULL;
 }
 internal void ferry_act(ee_player *pl, unsigned idx, uint32_t now);   // ferry.c
-internal int g_ferry = 1;
 // convoy.c THE CONVOYS: its settings, what the managers ask of it
 internal int g_fy_thrift = 0, g_v_fy_thrift = -1;   // ferry.c THRIFT: [ai_base] ferry_thrift, [autotest] v_ferry_thrift
 #define FERRY_THRIFT(idx) PV(idx, g_v_fy_thrift, g_fy_thrift)
@@ -467,7 +466,7 @@ internal void expand_reserve(ee_player *pl, int reserve[7]) {
 internal void expand_transport_hold(ee_player *pl, int reserve[7]) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct ex_st *x = &g_xs[idx];
-    int fy = g_ferry && !GAME_AI(idx) && g_fy[idx].want_t && game_time() - g_fy[idx].want_t < 15000;   // THE FERRY SERVICE's (ferry.c), the same row
+    int fy = !GAME_AI(idx) && g_fy[idx].want_t && game_time() - g_fy[idx].want_t < 15000;   // THE FERRY SERVICE's (ferry.c), the same row
     if (GAME_AI(idx) || g_landing_order || !((EXPAND(idx) && x->fphase == 1) || fy)) return;
     int tt = ld_transport_type(pl);
     for (int r = 2; r < 7 && tt; r++) reserve[r] += unit_cost(pl, tt, r);
@@ -485,10 +484,6 @@ internal void expand_hold(ee_player *pl, int reserve[7]) {
     for (int r = 2; r < 7; r++) reserve[r] += unit_cost(pl, UT(B_SETTLEMENT), r) + (tt ? unit_cost(pl, tt, r) : unit_cost(pl, UT(B_GUARD_TOWER_MIDDLE), r));
     for (int j = 0; j < x->nproj; j++)   // BEACH: the landing's tower too - the site's and the Settlement follow at once
         if (x->proj[j].kind == XK_BEACH && !x->proj[j].state) for (int r = 2; r < 7; r++) reserve[r] += tt ? unit_cost(pl, tt, r) : unit_cost(pl, UT(B_GUARD_TOWER_MIDDLE), r);
-    // ... and its Fortress (territories.c): without the reserve 2 and 4 were built at some 7 and 20 outposts in 12 games
-    // each, 6 given up for the 350 wood after 4 minutes - 212 of 241 citizens killed at outposts died with none standing
-    for (int j = 0; j < x->nproj; j++)
-        if (x->proj[j].kind == XK_SHELTER && !x->proj[j].state) for (int r = 2; r < 7; r++) reserve[r] += unit_cost(pl, UT(B_FORTRESS), r);
 }
 internal int expand_leads(ee_attack_subgroup *sg) {   // a subgroup holding the ferry's transport: its update skipped
     ee_player *pl = attack_subgroup_get_player(sg);
@@ -1138,7 +1133,6 @@ internal void ex_beach_home(ee_player *pl, unsigned idx, struct ex_st *x, uint32
 internal int ex_kind_type(ee_player *pl, int kind) {
     if (kind == XK_TOWER || kind == XK_BEACH) return ld_kind_type(pl, LDB_TOWER);
     if (kind == XK_BARRACKS) return ld_can_build(pl, UT(B_BARRACKS)) ? UT(B_BARRACKS) : 0;
-    if (kind == XK_SHELTER) return ld_can_build(pl, UT(B_FORTRESS)) ? UT(B_FORTRESS) : 0;
     return ld_can_build(pl, UT(B_SETTLEMENT)) ? UT(B_SETTLEMENT) : 0;   // a Settlement (a Town Center first took the stone of the towers)
 }
 internal int ex_spot(ee_player *pl, unsigned idx, struct ex_st *x, int type, ivec2 c, ivec2 *o) {
@@ -1290,8 +1284,6 @@ internal void ex_outpost(ee_player *pl, unsigned idx, struct ex_st *x, uint32_t 
     e.pl = pl; e.cont = x->cont; e.fx = mid.x; e.fy = mid.y;
     for (struct grid_it it = grid_it_box(mid.x, mid.y, 40, 1); grid_it_next(&it); ) ex_isle_unit(it.u, &e);
     x->ncit = e.nc; x->nsold = e.ns;
-    for (int j = 0; j < x->nproj; j++)   // its citizens in the Fortress are its citizens (off the map while inside)
-        if (x->proj[j].kind == XK_SHELTER && x->proj[j].state == 2 && ex_proj_alive(&x->proj[j])) x->ncit += bk_held(x->proj[j].b);
     if (e.foe) x->foe_t = now ? now : 1;
     // lost: nothing of it on the island any more (and no ferry on its way)
     if (x->ever_ashore && !e.nc && !e.nb && x->fphase != 3) {
@@ -1334,8 +1326,8 @@ internal void ex_outpost(ee_player *pl, unsigned idx, struct ex_st *x, uint32_t 
     if (drop_ok && (EXPAND(idx) & 64)) ex_forward(pl, idx, x, now);
     if (drop_ok && (EXPAND(idx) & 32) && ex_holds(pl, idx, x, now)) return;
     {   int laid = 0;   // the drop site and the first tower laid: no more reserve for them
-        int need = 2;   // with a Fortress in the plan: that too
-        for (int j = 0; j < x->nproj; j++) { laid += x->proj[j].state && x->proj[j].kind != XK_BARRACKS; need += x->proj[j].kind == XK_SHELTER || x->proj[j].kind == XK_BEACH; }
+        int need = 2;   // with the landing's tower in the plan: that too
+        for (int j = 0; j < x->nproj; j++) { laid += x->proj[j].state && x->proj[j].kind != XK_BARRACKS; need += x->proj[j].kind == XK_BEACH; }
         x->res_t = laid >= need ? 0 : now ? now : 1; }
     // the next project (every 8 s): in order, with its spot; one it can't pay waits (the drop site always)
     if (e.nc && (!x->plan_t || now - x->plan_t >= 8000)) {
@@ -1353,10 +1345,6 @@ internal void ex_outpost(ee_player *pl, unsigned idx, struct ex_st *x, uint32_t 
             }
             int t = ex_kind_type(pl, p->kind);
             ivec2 at = iv2(0, 0);
-            if (!t && p->kind == XK_SHELTER) {   // no Fortress yet (before the Copper Age): the towers don't wait for it
-                if (++p->waits > 150) { p->state = 3; ex_say(idx, now, "no fortress it can build for 20 minutes - dropped"); }
-                continue;
-            }
             if (!t) {
                 if (!(p->nowait++ % 15)) ex_say(idx, now, "the %s waits: none it can build and pay (stock %d,%d,%d,%d,%d)", k_xk[p->kind], player_stock_at(pl)[2], player_stock_at(pl)[3], player_stock_at(pl)[4], player_stock_at(pl)[5], player_stock_at(pl)[6]);
                 if (EX_BEACH(idx) && p->kind == XK_TOWER) continue;   // BEACH: a tower it can't pay yet doesn't hold up the Settlement (5-7 minutes from the landing to it, 5 of 13 never, against half a minute)
@@ -1369,11 +1357,11 @@ internal void ex_outpost(ee_player *pl, unsigned idx, struct ex_st *x, uint32_t 
                 for (int k = 0; k < j; k++) { first &= x->proj[k].kind != XK_TOWER; nth += x->proj[k].kind == XK_TOWER; }
                 c = first ? iv2((x->mines.x + x->unload.x) / 2, (x->mines.y + x->unload.y) / 2) : mid;
                 if (EX_FORT(idx)) { ex_fort_set(pl, idx, x, mid, now); sf_corner(&x->fort, nth & 3, &c.x, &c.y); }   // the fort's corners
-            } else if (p->kind == XK_BARRACKS || p->kind == XK_SHELTER) c = mid;
+            } else if (p->kind == XK_BARRACKS) c = mid;
             else if (p->kind == XK_BEACH) c = x->unload;
-            if (!ex_spot(pl, idx, x, t, c, &at)) { if (!(p->nowait++ % 15)) ex_say(idx, now, "the %s waits: no spot for it by %d,%d", k_xk[p->kind], c.x, c.y); if (++p->waits > (p->kind == XK_SHELTER ? 150 : 30) && p->kind != XK_DROP) p->state = 3; if (p->kind == XK_SHELTER) continue; break; }
+            if (!ex_spot(pl, idx, x, t, c, &at)) { if (!(p->nowait++ % 15)) ex_say(idx, now, "the %s waits: no spot for it by %d,%d", k_xk[p->kind], c.x, c.y); if (++p->waits > 30 && p->kind != XK_DROP) p->state = 3; break; }
             ee_unit *b = lay_foundation(pl, t, at.x, at.y);
-            if (!b) { if (!(p->nowait++ % 15)) ex_say(idx, now, "the %s waits: its foundation at %d,%d refused", k_xk[p->kind], at.x, at.y); if (++p->waits > (p->kind == XK_SHELTER ? 150 : 30) && p->kind != XK_DROP) p->state = 3; if (p->kind == XK_SHELTER) continue; break; }
+            if (!b) { if (!(p->nowait++ % 15)) ex_say(idx, now, "the %s waits: its foundation at %d,%d refused", k_xk[p->kind], at.x, at.y); if (++p->waits > 30 && p->kind != XK_DROP) p->state = 3; break; }
             p->b = b; p->id = unit_get_serial(b); p->type = t; p->p = at; p->state = 1; p->tries++;
             ex_say(idx, now, "%s %d laid at %d,%d (%d citizens, %d soldiers on the island)", k_xk[p->kind], t, at.x, at.y, e.nc, e.ns);
             going++;
@@ -1628,13 +1616,11 @@ internal void ex_plan(ee_player *pl, unsigned idx, struct ex_st *x, uint32_t now
     x->fort_set = 0; x->guard_only = 0; x->wall_t = 0;
     memset(x->proj, 0, sizeof x->proj);
     static const int plan[] = { XK_DROP, XK_TOWER, XK_TOWER, XK_BARRACKS }, ring[] = { XK_DROP, XK_TOWER, XK_TOWER, XK_TOWER, XK_TOWER, XK_BARRACKS },
-                     keep[] = { XK_DROP, XK_SHELTER, XK_TOWER, XK_TOWER, XK_TOWER, XK_TOWER, XK_BARRACKS },
                      land[] = { XK_BEACH, XK_TOWER, XK_DROP, XK_TOWER, XK_TOWER, XK_TOWER, XK_BARRACKS }, land3[] = { XK_BEACH, XK_TOWER, XK_DROP, XK_BARRACKS };   // BEACH
     int fol = (EXPAND(idx) & (128 | 256)) != 0;   // FOLLOW, FORT: a ring of four towers
-    int sh = EX_FORT(idx) && tv_outpost_fortress(idx);   // ... and a Fortress before them, for its citizens (territories.c)
     int be = EX_BEACH(idx) != 0;
-    x->nproj = (be ? (fol ? 6 : 3) : sh ? 6 : fol ? 5 : 3) + ((EXPAND(idx) & 2) != 0);
-    for (int j = 0; j < x->nproj; j++) x->proj[j].kind = be ? (fol ? land[j] : land3[j]) : sh ? keep[j] : fol ? ring[j] : plan[j];
+    x->nproj = (be ? (fol ? 6 : 3) : fol ? 5 : 3) + ((EXPAND(idx) & 2) != 0);
+    for (int j = 0; j < x->nproj; j++) x->proj[j].kind = be ? (fol ? land[j] : land3[j]) : fol ? ring[j] : plan[j];
     x->site_ok = 0;
     x->guard_trip = 1;
     x->fphase = 1; x->fsince = now; x->ftrain_t = 0; x->plans++; x->res_t = now ? now : 1;
@@ -1936,14 +1922,13 @@ internal void expand_tick(ee_player *pl, uint32_t now) {
     }
     if (!is_vanilla(pl) && (g_expand || g_v_expand > 0)) expand_act(pl, idx, now);
     if (!is_vanilla(pl)) rs_act(pl, idx, now);
-    if (!is_vanilla(pl) && g_ferry && !GAME_AI(idx)) ferry_act(pl, idx, now);
+    if (!is_vanilla(pl) && !GAME_AI(idx)) ferry_act(pl, idx, now);
     if (!is_vanilla(pl) && !GAME_AI(idx)) convoy_tick(pl, idx, now);
     if (!is_vanilla(pl)) towns_act(pl, idx, now);
     if (!is_vanilla(pl)) fronts_tick(pl, idx, now);
 }
 internal void expand_install(const char *autotest_ini) {
     g_expand = SETTING_BITS(g_set_ai[1].expand_islands);
-    g_ferry = g_set_ai[1].ferry_service;
     g_fy_thrift = g_set_ai[1].ferry_thrift;
     if (autotest_ini) g_v_fy_thrift = ini_int("autotest", "v_ferry_thrift", -1, autotest_ini);
     g_fy_pcap = g_set_ai[1].push_transport_orders;

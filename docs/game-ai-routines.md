@@ -230,7 +230,7 @@ minutes: 43 boats trained at the game's standing request (tried every tick, paid
 saving: the first at minute 28.7 in a 40-minute game) against 4 by the mod's orders (the first at minute 5.5), 4.6 against
 1.9 of them sunk.
 
-The transports (2026-11-13, a test level: `v_own_ships=3`, econ.c THE TRANSPORTS THE MOD'S - not on): what the game's
+The transports (2026-11-13, for tests: `v_own_transports=1`, econ.c THE TRANSPORTS THE MOD'S - not on): what the game's
 transports do is its island expansion, the transport manager's citizen crossings. Without them (the game trains none,
 orders none, no crossings; landings go on) a standard Small Islands game from epoch 9 goes better - losses -16, kills +7,
 razed +2, twice - and a large one with free islands worse: soldiers -20 (the game's 25 gatherers on 1.7 other islands).

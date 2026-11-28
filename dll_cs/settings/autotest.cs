@@ -21,6 +21,9 @@ class autotest
     bool navy_fleet_boats = true;
     bool navy_fleet_coast = true;
     int navy_fleet_raid = 130;
+    /// the landings across the sea (ai/landing.c; the game's computer player on - with it off the pushes across take
+    /// their place): 0 = none, for a test that wants the map quiet
+    bool landing = true;
     bool landing_flag = false;
     bool landing_knows_map = false;
     bool landing_trace = false;

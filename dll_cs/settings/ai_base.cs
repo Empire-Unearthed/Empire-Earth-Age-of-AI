@@ -191,17 +191,6 @@ class ai_base
         bool town_guards = false;
         [advanced, range(500, 1000000)]
         int shelve_stock = 5000;
-        /// Territory shelter: the map is split into territories, and where 2 or more enemy land soldiers stand in or by
-        /// one and the AI's soldiers and towers there lose against them, all its citizens in that territory stop working:
-        /// into a Fortress on that land within 30 tiles, else to a drop site in a territory that is safe; no citizen is
-        /// sent to a site there until it is safe again (on island maps a fifth fewer citizens killed). 1 = on
-        bool territory_shelter = true;
-        /// Squadrons (the game's computer player off): the warships as several squadrons instead of one fleet - a main
-        /// squadron per stretch of valuable water (its coast, fish, enemy warships seen) that holds it on its own and calls
-        /// the others for help, scout and raid groups of frigates, hunter groups of submarines and galleys; battleships the
-        /// core of what is trained, the frigates' speed bought with their range. 1 = on.
-        [advanced]
-        bool sea_squadrons = true;
         /// Carriers (the game's computer player off): the fleets get carriers - the Aircraft Carrier from the Navy
         /// Yard on water, the Space Carrier from the Space Dock in space, about one for every seven warships and a new
         /// one only once the others are full - that sail behind the fleet's main group, out of reach of what it
@@ -447,18 +436,6 @@ class ai_base
         /// (the player: "there isnt a 'strongest' default ... giving the ai difrent strategy plans makes it less
         /// predictable"; head-to-head against AIs without plans level on three maps)
         bool strategy_plans = true;
-        /// ... the warships on every map led by the fleet, a land map's too (else only where the water matters), none of
-        /// them taken into the game's groups, and the game's requests train none: the fleet orders them - up to its size
-        /// target where the enemy is across the water, elsewhere only against enemy warships seen in its own sea
-        /// 0 = the game's groups lead a land map's warships, its requests train them
-        [advanced]
-        bool own_ships = true;
-        /// ... the citizens ordered by the mod: how many from citizen_plan (the game's share of the cap as its floor), the
-        /// orders its own, every 2 s, the game's citizen request left with nothing to ask for. Against the game's
-        /// request: level, from epoch 9 and from the start. The fishing boats too: one while food is short, fish is left
-        /// and no boat stands idle, none after a boat had to flee an enemy warship, paid before the wood savings. 1 = on
-        [advanced]
-        bool own_citizens = true;
         /// The warship the navy trains: the one that adds most to its fleet against the enemy's fleet as it expects it - the
         /// ships it has seen each enemy field and the counters that enemy will train against what it saw of the AI's ships -
         /// for what it costs, when it can pay it now; nothing expected at sea: the navy's mix as before (default off: measured
@@ -568,7 +545,7 @@ class ai_base
             /// the landing without it, fewer outposts lost on a large map)
             bool beachhead;
         }
-        /// Outposts on other islands, water maps only (needs landing=1); the parts from
+        /// Outposts on other islands, water maps only; the parts from
         /// early on are for the large maps.
         /// Islands it has hardly looked at are scouted first by the empty transport. Default outposts, extra_citizens,
         /// more_islands, fort, beachhead (beachhead since 2026-11-14; the others 2026-11-13: with the game's own ferrying of citizens kept, soldiers +9 to +19 from epoch 9 on
@@ -590,12 +567,6 @@ class ai_base
         int expand_trips = 4;
         [advanced, commented]
         int expand_max = 3;
-        /// The ferry service (the game's computer player off): soldiers to a land whose territories are short of their share
-        /// while another land of its has more than its share, citizens to a land with free mine places it wants while
-        /// another has citizens idle or on wood - by one of its transports on a sea both lands touch (one trained when
-        /// none is free). 0 = off
-        [advanced]
-        bool ferry_service = true;
         /// Building on a small land as on scarce ground (the player 2026-11-23: "on larger maps it doesnt matter, there is
         /// always more space, but on some its a genuine resource the ai shouldnt waste"): on a land of 2500 open tiles or
         /// fewer (a planet, an islet) a building goes where it closes off least - of the first spots from its centre out,
@@ -611,7 +582,7 @@ class ai_base
         /// against 11 without: its soldiers came to the foothold and claimed either way). 0 = off
         [advanced]
         bool claim_from_towers = false;
-        /// The ferry (ferry_service) sparing with transports: a new one only at a dock on a sea both lands of a waiting
+        /// The ferry service (the game's computer player off: soldiers and citizens between its lands by its transports) sparing with transports: a new one only at a dock on a sea both lands of a waiting
         /// trip touch (without it: that dock first, elsewhere only while fewer than 4 stand free); a land's citizens
         /// fill the free places at its own mines before any is taken across; a citizens' trip takes 4 at least, fewer only when
         /// the land they go to wants no more; and the transports parked (transport_park) spread over a sea's docks in
@@ -893,18 +864,17 @@ class ai_base
     class LandingsAndTransports
     {
         ///
-        /// Landings: the AI plans a landing behind your lines across the sea - the weakest defended beach next to your
-        /// buildings, warships ahead, its transports gather and run in together, a bridgehead with towers and a forward base,
-        /// then waves. landing_transports = the most transports (the size follows the beach), landing_citizens = citizens
-        /// for the forward base, landing_waves = waves after the first. With the game's computer player off and push_across
-        /// on the pushes across take their place. 1 = on
-        bool landing = true;
+        /// Landings (with the game's computer player on - a scenario's, game_ai = 1; with it off the pushes across the
+        /// water take their place): the AI plans a landing behind your lines across the sea - the weakest defended beach
+        /// next to your buildings, warships ahead, its transports gather and run in together, a bridgehead with towers
+        /// and a forward base, then waves. landing_transports = the most transports (the size follows the beach),
+        /// landing_citizens = citizens for the forward base, landing_waves = waves after the first.
         /// A transport waiting at the shore for passengers that will never come (they stand idle without an order, or went
         /// off on another one) lets go of them after 30 s and sails with those aboard. 0 = off (default: in tests the
         /// transports waited far less, but the games went no better)
         [advanced, commented]
         bool transport_watchdog = false;
-        /// (tests only: landing_flag, landing_knows_map, landing_trace, transport_log)
+        /// (tests only: landing, landing_flag, landing_knows_map, landing_trace, transport_log)
         ///
         /// --- Experimental (off by default) ---
         /// The defence decisions (muster, hold the town, militia) compare sides with the fight estimate
@@ -1070,21 +1040,8 @@ class ai_base
         int army_mass_wait = 10;
         [advanced, commented]
         int army_mass_tether = 12;
-        /// The mod's armies (land maps): the AI's land soldiers belong to the mod's army instead of the game's attack
-        /// commander - held out of its reach as they are trained, one force at its front station that goes at the attack
-        /// time as one when it beats the enemy at the target, takes the next while it wins and comes home as one when it
-        /// is losing; a raid near home is answered by the whole force. Measured against the commander on four setups
-        /// fewer losses, more razed, far fewer buildings lost. 0 = the game's commander
-        bool mod_armies = true;
-        /// ... on every map, islands too: the force fights what it can reach over land, and an enemy only across the
-        /// water is the landing's - its soldiers taken from the force at home, given back once they are home again. Off:
-        /// on island maps the game's commander keeps the land soldiers and the landing takes its groups
-        bool mod_armies_sea = true;
-        /// Every unit the mod's: the land soldiers in the
-        /// game's own attack groups taken into the force too, and the game's group requests train no land soldiers - the
-        /// force's own orders do. 0 = the force takes only free soldiers, the game's requests train for its groups
-        bool own_soldiers = true;
-        /// ... a raid is answered only when the force beats it by this much (a player follows raiders only with soldiers
+        /// The army (with the game's computer player on: the land soldiers one force of the mod's instead of the game's
+        /// attack commander's groups): a raid is answered only when the force beats it by this much (a player follows raiders only with soldiers
         /// to spare; 100% = an even fight)
         [advanced, range(1, 5), commented]
         share raid_answer = 1;
