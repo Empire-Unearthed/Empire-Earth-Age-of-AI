@@ -219,6 +219,7 @@ struct mg {
         float mountains, rivers, lakes, islands, forests, mines;   // factors on how many
         int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
         int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
+        float forest_f;           // the forests' size's factor (map_forest_size): the forests' draws 1 / it as many
         int mp;               // a multiplayer game: the host's options (none came: the defaults)
         int from;             // MG_FROM_*: whose they are
         int v[MG_OPTS];       // the choices, [random_map]'s order
@@ -301,29 +302,43 @@ internal int mg_humans(const ee_setup *setup) {   // the humans' slots (1 this P
 // needs -, a dry biome's forests of its middle's trees (no dead woods): made 8 - 14 % in every biome, 10 % of all
 // the land against strong's 7. moderate: half way between on the products' scale - size and land per forest each
 // the root of the biome's times even's: made 3 - 5 % in the dry biomes, 10 - 14 % in the wet, 7.5 % of all
-// (three seeds on a map of 600 tiles).
-internal void mg_forest_rain(struct mg *g, int how) {
+// (three seeds on a map of 600 tiles). THE FORESTS' SIZE ([random_map] map_forest_size; the player 2026-11-28, with
+// the dialog's groups: "we also could add a size option"): a forest's tiles and the land per forest both times 0.5,
+// 1, 2 - as much land under trees, in more small forests or fewer large ones (normal: the maps as before).
+// a biome's forests at moderate (how 1) or even (2): mg_forest_rain
+internal void mg_forest_rain_of(struct mg *g, int b, const struct mg_biome *k, const struct mg_biome *mid, int how) {
+    float share = 0;   // the band's mean share
+    for (int r = 0; r < 3; r++) {
+        const struct mg_biome *o = &k_mg_biome[b / 3 * 3 + r];
+        share += (float)(o->size_lo + o->size_hi) * 0.5f / (float)o->forest_tiles / 3;
+    }
+    float size = (float)(k->size_lo + k->size_hi) * 0.5f, even_size = (float)(mid->size_lo + mid->size_hi) * 0.5f;
+    float tiles = (float)k->forest_tiles, even_tiles = even_size / share;
+    float f = how == 2 ? even_size / size : sqrtf(even_size / size);   // the forests' size, by its factor
+    tiles = how == 2 ? even_tiles : sqrtf(tiles * even_tiles);
+    if (how == 2) { g->opt.size_lo[b] = mid->size_lo; g->opt.size_hi[b] = mid->size_hi; }
+    else {
+        g->opt.size_lo[b] = (int)((float)k->size_lo * f + 0.5f);
+        g->opt.size_hi[b] = (int)((float)k->size_hi * f + 0.5f);
+    }
+    g->opt.forest_tiles[b] = (int)(tiles + 0.5f);
+}
+#define MG_FOREST_MAX 120   // a forest's tiles at most (mg_forest)
+internal void mg_forest_rain(struct mg *g, int how, float size_f) {
+    g->opt.forest_f = size_f;
     for (int b = 0; b < MG_BIOMES; b++) {
         const struct mg_biome *k = &k_mg_biome[b], *mid = &k_mg_biome[b / 3 * 3 + 1];
         g->opt.trees_of[b] = how == 2 && b % 3 == 0 ? b + 1 : b;
-        if (!how) { g->opt.forest_tiles[b] = k->forest_tiles; g->opt.size_lo[b] = k->size_lo; g->opt.size_hi[b] = k->size_hi; continue; }
-        float share = 0;   // the band's mean share
-        for (int r = 0; r < 3; r++) {
-            const struct mg_biome *o = &k_mg_biome[b / 3 * 3 + r];
-            share += (float)(o->size_lo + o->size_hi) * 0.5f / (float)o->forest_tiles / 3;
-        }
-        float size = (float)(k->size_lo + k->size_hi) * 0.5f, even_size = (float)(mid->size_lo + mid->size_hi) * 0.5f;
-        float tiles = (float)k->forest_tiles, even_tiles = even_size / share;
-        float f = how == 2 ? even_size / size : sqrtf(even_size / size);   // the forests' size, by its factor
-        tiles = how == 2 ? even_tiles : sqrtf(tiles * even_tiles);
-        if (how == 2) { g->opt.size_lo[b] = mid->size_lo; g->opt.size_hi[b] = mid->size_hi; }
-        else {
-            g->opt.size_lo[b] = (int)((float)k->size_lo * f + 0.5f);
-            g->opt.size_hi[b] = (int)((float)k->size_hi * f + 0.5f);
+        if (!how) { g->opt.forest_tiles[b] = k->forest_tiles; g->opt.size_lo[b] = k->size_lo; g->opt.size_hi[b] = k->size_hi; }
+        else mg_forest_rain_of(g, b, k, mid, how);
+        if (size_f != 1) {
+            g->opt.size_lo[b] = (int)((float)g->opt.size_lo[b] * size_f + 0.5f);
+            g->opt.size_hi[b] = (int)((float)g->opt.size_hi[b] * size_f + 0.5f);
+            g->opt.forest_tiles[b] = (int)((float)g->opt.forest_tiles[b] * size_f + 0.5f);
         }
         if (g->opt.size_lo[b] < 1) g->opt.size_lo[b] = 1;
-        if (g->opt.size_hi[b] > 59) g->opt.size_hi[b] = 59;   // (mg_forest's tiles)
-        g->opt.forest_tiles[b] = (int)(tiles + 0.5f);
+        if (g->opt.size_hi[b] < g->opt.size_lo[b]) g->opt.size_hi[b] = g->opt.size_lo[b];
+        if (g->opt.size_hi[b] > MG_FOREST_MAX) g->opt.size_hi[b] = MG_FOREST_MAX;
     }
 }
 internal void mg_options(struct mg *g, const ee_setup *setup) {
@@ -372,7 +387,8 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.lakes = MG_PICK(amount, s.map_lakes);
     g->opt.islands = MG_PICK(amount, s.map_islands);
     g->opt.forests = MG_PICK(amount, s.map_forests);
-    mg_forest_rain(g, (unsigned)s.map_forest_rain < 3 ? s.map_forest_rain : 1);
+    static const float forest_size[3] = { 0.5f, 1, 2 };
+    mg_forest_rain(g, (unsigned)s.map_forest_rain < 3 ? s.map_forest_rain : 1, MG_PICK(forest_size, s.map_forest_size));
     g->opt.mines = MG_PICK(amount, s.map_mines);
     mg_layout(g);
 #undef MG_PICK
@@ -2334,7 +2350,7 @@ internal void mg_forest(struct mg *g, int x, int y, int grove) {
         int k = warm < 0.35f ? 0 : warm > 0.65f ? 2 : 1;
         if (g->nwood[k]) { trees = g->wood[k]; kinds = g->nwood[k]; g->wood_made[k]++; }    }
     if (!kinds) return;
-    int want = grove ? mg_int(g, 28, 50) : mg_int(g, g->opt.size_lo[b], g->opt.size_hi[b]), n = 1, tx[60], ty[60];
+    int want = grove ? mg_int(g, 28, 50) : mg_int(g, g->opt.size_lo[b], g->opt.size_hi[b]), n = 1, tx[MG_FOREST_MAX], ty[MG_FOREST_MAX];
     tx[0] = x; ty[0] = y;
     g->used[y * g->n + x] = 1;
     for (int t = 0; n < want && t < want * 8; t++) {
@@ -2424,8 +2440,8 @@ internal void mg_objects(struct mg *g) {
             if (kind != MG_FORAGE && owed[kind] > 0) { owed[kind]--; continue; }   // one that would have been laid
             if (mg_mine(g, kind, x, y) && kind != MG_FORAGE) mg_clump(g, kind, x, y, 18, 0, 0, 0, owed);
         }
-    for (int j = mg_amount(g->land / 150, g->opt.forests); j > 0; j--)
-        if (mg_anywhere(g, 10, 6, &x, &y) && mg_int(g, 0, 999) < 150000 / g->opt.forest_tiles[g->clim[y * g->n + x]]) mg_forest(g, x, y, 0);
+    for (int j = mg_amount(g->land / (int)(150 * g->opt.forest_f), g->opt.forests); j > 0; j--)
+        if (mg_anywhere(g, 10, 6, &x, &y) && mg_int(g, 0, 999) < (int)(150000 * g->opt.forest_f) / g->opt.forest_tiles[g->clim[y * g->n + x]]) mg_forest(g, x, y, 0);
     for (int j = g->land / 600; j > 0; j--)
         if (mg_anywhere(g, 10, 8, &x, &y) && mg_rich(g, x, y, MG_RICH_HERD)) mg_herd(g, x, y);
     // THE NEW WORLD's riches (old_new_world): on it one and a half times again the mines its land's share of the
@@ -2441,10 +2457,10 @@ internal void mg_objects(struct mg *g) {
                 j--;
                 g->new_mines += 1 + mg_clump(g, wild[k].kind, x, y, 36, 0, 0, 0, spare_new);
             }
-        for (int j = mg_amount(land_new / 300, g->opt.forests), t = 0; j > 0 && t < 2000; t++) {
+        for (int j = mg_amount(land_new / (int)(300 * g->opt.forest_f), g->opt.forests), t = 0; j > 0 && t < 2000; t++) {
             if (!mg_anywhere(g, 10, 6, &x, &y) || mg_side(g, x, y) < g->homes) continue;
             j--;
-            if (mg_int(g, 0, 999) < 150000 / g->opt.forest_tiles[g->clim[y * g->n + x]]) { mg_forest(g, x, y, 0); g->new_forests++; }
+            if (mg_int(g, 0, 999) < (int)(150000 * g->opt.forest_f) / g->opt.forest_tiles[g->clim[y * g->n + x]]) { mg_forest(g, x, y, 0); g->new_forests++; }
         }
         if (g->map && g_log) log_locked("# mapgen: the New World's own - %d land tiles, %d mines and %d forests beyond the land's\n", land_new, g->new_mines, g->new_forests);
     }

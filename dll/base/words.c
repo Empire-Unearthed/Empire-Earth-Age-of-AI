@@ -18,7 +18,7 @@ internal const char *const k_words[] = {
     "multiplayer_blocked",                                                 // mp_block.c
     "map_age_of_ai",                                                       // mapgen.c: the mod's map type in the game's list
     "map_options", "map_layout", "map_rotation", "map_land", "map_climate", "map_climate_range", "map_climate_zones", "map_rain", "map_rain_range",    // mapgen_dialog.c: its options
-    "map_biome_size", "map_mountains", "map_rivers", "map_lakes", "map_islands", "map_forests", "map_forest_rain", "map_mines", "map_starts_keep",
+    "map_biome_size", "map_mountains", "map_rivers", "map_lakes", "map_islands", "map_forests", "map_forest_rain", "map_forest_size", "map_group_forests", "map_mines", "map_starts_keep",
     "map_seed", "map_new_seed", "map_keep_seed", "map_options_button",
     "map_v_two_continents", "map_v_deg_0", "map_v_deg_90", "map_v_deg_180", "map_v_deg_270", "map_v_random", "map_v_small", "map_v_normal", "map_v_large", "map_v_cold", "map_v_cool", "map_v_warm",
     "map_v_hot", "map_v_arid", "map_v_dry", "map_v_wet", "map_v_lush", "map_v_none", "map_v_strong", "map_v_moderate", "map_v_even", "map_v_wide", "map_v_narrow", "map_v_uniform", "map_v_few", "map_v_many",

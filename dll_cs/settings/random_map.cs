@@ -143,6 +143,17 @@ class random_map
     }
     /// How much the rain decides where forests grow:
     map_forest_rain_choice map_forest_rain = map_forest_rain_choice.moderate;
+    enum map_forest_size_choice
+    {
+        /// half as large, twice as many: woods and groves all over
+        small,
+        /// as made so far
+        normal,
+        /// twice as large, half as many: wide woods with open land between
+        large,
+    }
+    /// How large a forest is (as much land under trees whatever its size):
+    map_forest_size_choice map_forest_size = map_forest_size_choice.normal;
     /// How many gold, iron and stone mines away from the starts (on the land, at the mountains' feet, on plateaus):
     amount_choice map_mines = amount_choice.normal;
 }

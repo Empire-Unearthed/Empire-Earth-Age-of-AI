@@ -1087,7 +1087,11 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   strong the biomes' own forest sizes and land per forest (1 - 2 % of the dry biomes' land under trees, 13 - 20 % of
   the wet ones'), even each its temperature band's mean (8 - 14 % everywhere, the dry biomes' forests of the band's
   middle's trees - no dead woods; 10 % of all land against 7), moderate half way between (3 - 5 % against 10 - 14 %, 7.5 %
-  of all): mapgen.c mg_forest_rain. A start's own mines, forage, forests
+  of all): mapgen.c mg_forest_rain. The forests' size (map_forest_size, the same day): small, normal, large - a
+  forest's tiles and the land per forest times 0.5 / 1 / 2, the draws for forests 1 / that as many (the chance of a
+  draw is capped: halving the land per forest alone left the wet biomes no more forests) - 551, 292, 155 forests on a
+  map of 600 tiles, 7.0, 7.5, 7.6 % of the land under trees. In the options' dialog the three under a heading
+  "Forests" (Amount, Rain influence, Size: mapgen_dialog.c k_md_group - a group's rows touching, the player's ask). A start's own mines, forage, forests
   and herd stay whatever is chosen. The scenario editor's Create Map with the type chosen opens a dialog with them
   first (dll/engine/mapgen_dialog.c, from the hook of EESEACreateRandomMap.run - its map_type +0x10 the type's index):
   OK makes the map and writes the choices into ageofai.ini (a test: its own ini's [autotest]), Cancel makes none. A

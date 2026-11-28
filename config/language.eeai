@@ -680,7 +680,7 @@ map_islands = {
     pl = "Wyspy",
     ru = "Острова",
 }
-map_forests = {
+map_group_forests = {
     en = "Forests",
     de = "Wälder",
     fr = "Forêts",
@@ -690,15 +690,35 @@ map_forests = {
     pl = "Lasy",
     ru = "Леса",
 }
+map_forests = {
+    en = "Amount",
+    de = "Menge",
+    fr = "Quantité",
+    es = "Cantidad",
+    it = "Quantità",
+    pt_br = "Quantidade",
+    pl = "Ilość",
+    ru = "Количество",
+}
 map_forest_rain = {
-    en = "Forests and rain",
-    de = "Wald und Regen",
-    fr = "Forêts et pluie",
-    es = "Bosques y lluvia",
-    it = "Foreste e pioggia",
-    pt_br = "Florestas e chuva",
-    pl = "Lasy i deszcz",
-    ru = "Леса и дожди",
+    en = "Rain influence",
+    de = "Regeneinfluss",
+    fr = "Influence de la pluie",
+    es = "Influencia de la lluvia",
+    it = "Influenza della pioggia",
+    pt_br = "Influência da chuva",
+    pl = "Wpływ deszczu",
+    ru = "Влияние дождей",
+}
+map_forest_size = {
+    en = "Size",
+    de = "Größe",
+    fr = "Taille",
+    es = "Tamaño",
+    it = "Dimensione",
+    pt_br = "Tamanho",
+    pl = "Wielkość",
+    ru = "Размер",
 }
 map_mines = {
     en = "Mines",
