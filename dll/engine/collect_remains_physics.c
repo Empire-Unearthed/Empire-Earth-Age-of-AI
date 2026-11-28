@@ -294,6 +294,21 @@ internal int g_us_fixed;   // the pipe's: roll, pitch and yaw g_us_ctl's for eve
 // its model's foot - an upright one stopped on its skids or belly, untouched, and one on its back went in to its
 // floats, its whole body buried
 #define US_HIT_HIGH 0.35f   // of its model's height over its foot
+// ITS FLOATS ON THE GROUND TOO (the player, 2026-11-28: "planes have only one ground collider today, what if the floats
+// also had ground collision? but with a speed limit, over it the point is part of the sim for one tick and than
+// breaks/disables. the center point stays as stuck point"): an aircraft's four floats - an airplane's nose, tail and
+// wing tips, a helicopter's skids - are held on the ground (a tile of the map, no space) as a ship's on the seabed, dug
+// in by their dig, dragged along it. One that comes down on it faster than g_us_gnd_v (tiles/s, straight down) is held
+// that step only and then broken: it goes through the ground from then on - a crash's first touch turns the wreck (a
+// nose in lifts its tail, a wing tip rolls it) before its middle hits; a slow one stays held, the wreck tips onto it and
+// settles. Its middle's hit still ends it; held up on its floats the middle may never get down, so a wreck whose way
+// fell under US_REST_V while a float is held ends there too - as a hit without its crash effect (no blast from a soft
+// landing). The pipe's wreck ground sets the limit. 1 (logged, P-51s shot down over land and Apaches killed in the
+// air): a P-51's floats came down at 1 - 2+ and broke - on its nose, its tail up, as before; an Apache's skids at
+// 0.35 - 0.55 held, it settled on them in 1 - 2 s; at 0.3 every one broke (no change), at 2 the planes slid on their
+// noses for up to 4 s and lay flatter
+internal float g_us_gnd_v = 1.0f;
+#define US_REST_V 0.05f   // tiles/s: its floats' mean way
 #define US_FAST 1.5f    // a move between its poses faster than this times its top speed (at least US_JUMP tiles/s)
 #define US_JUMP 4.0f    // was no sailing but a jump: a ship of 170 tiles/s stopped dead at a fixed 4 (the player)
 // the ships on the water and the submarines (the player, the same day: "next add subs to the system"): a submarine's
@@ -378,7 +393,8 @@ internal void us_wings(uc_corpse *k, int32_t serial) {
 }
 // the pipe: wreck plane [<base> <roll> <pitch> <yaw> | random [<base>]] - a falling airplane's controls (degrees,
 // -45 .. 45) for every plane killed from then on, or drawn for each again; without more what they are
-// ...; wreck snap [all | none | random]: which ships long enough break in two (A SHIP BREAKING IN TWO)
+// ...; wreck snap [all | none | random]: which ships long enough break in two (A SHIP BREAKING IN TWO); wreck ground
+// [<tiles/s>]: the speed down over which an aircraft's float breaks on the ground (ITS FLOATS ON THE GROUND TOO)
 internal void cmd_wreck(char *out, const char *args) {
     char mode[16] = "", word[16] = "";
     float v[4];
@@ -405,7 +421,15 @@ internal void cmd_wreck(char *out, const char *args) {
         else REPLY("ok: ships of %.1f tiles or longer that don't break at their death break on the seabed: %.0f%% of them, drawn by their ids\n", US_SNAP_LEN, US_SNAP_FLOOR * 100.0f);
         return;
     }
-    if (n < 1 || strcmp(mode, "plane")) { REPLY("error: usage: wreck plane [<base> <roll> <pitch> <yaw> | random [<base>]] (degrees) | wreck snap [all | none | random] | wreck floor [all | none | random]\n"); return; }
+    if (!strcmp(mode, "ground")) {
+        if (n == 2) {
+            if (!(v[0] >= 0.0f && v[0] <= 100.0f)) { REPLY("error: the limit is 0 .. 100 tiles/s\n"); return; }
+            g_us_gnd_v = v[0];
+        } else if (n != 1) { REPLY("error: usage: wreck ground [<tiles/s>]\n"); return; }
+        REPLY("ok: an aircraft's float on the ground breaks when it comes down faster than %.2f tiles/s\n", g_us_gnd_v);
+        return;
+    }
+    if (n < 1 || strcmp(mode, "plane")) { REPLY("error: usage: wreck plane [<base> <roll> <pitch> <yaw> | random [<base>]] (degrees) | wreck snap [all | none | random] | wreck floor [all | none | random] | wreck ground [<tiles/s>]\n"); return; }
     int drawn = n == 1 && sscanf(args, "%*s %15s", word) == 1 && !strcmp(word, "random");
     if (drawn) nb = sscanf(args, "%*s %*s %f", &v[0]);
     else if (n != 1 && n != 5) { REPLY("error: usage: wreck plane [<base> <roll> <pitch> <yaw> | random [<base>]] (degrees)\n"); return; }
@@ -582,7 +606,7 @@ internal void us_start(uc_corpse *k, const uc_obj *o, const float *t) {
     } else k->thrust_t = 0.0f, k->top = 0.0f;
     k->lift = space ? 0.0f : sub ? US_SUB_FLOAT : k->heli ? US_HELI_FLOAT : US_FLOAT;
     k->wet_at = air ? -1.0f : 0.0f;
-    k->serial = o->serial, k->air = (uint8_t)air, k->fx_done = k->fx_due = k->stuck = 0, k->in_game = 1;
+    k->serial = o->serial, k->air = (uint8_t)air, k->fx_done = k->fx_due = k->stuck = k->gnd_off = 0, k->in_game = 1;
     // (a shattering flier's at its foot: raised, its body went a third of its height into the ground before its pieces
     // flew - the player, 2026-11-12: "they still react to slugish when hitting the ground, maybe becaus the ground
     // colidor is abit raised? for helicopter sthis makes sence, the 3 flying cybor unit need it at 0 again i think")
@@ -890,6 +914,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         }
     }
     us_below(k, below);   // (the ballast's as it slid)
+    uint8_t held = 0, snap = 0;   // an aircraft's floats on the ground this step, those of them that break
     for (int round = 0; round < 4; round++) {
         for (int i = 0; i < k->n; i++)
             for (int j = i + 1; j < k->n; j++) {
@@ -912,7 +937,19 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
                 q[0] = p[0] - (p[0] - q[0]) * 0.8f, q[1] = p[1] - (p[1] - q[1]) * 0.8f;
             }
         }
+        for (int i = 0; i < 4 && k->air; i++) {   // (ITS FLOATS ON THE GROUND TOO)
+            float *p = k->sp[i], *q = k->sq[i];
+            if (k->gnd_off & (1 << i) || !us_ground_at(mesh, p[0], p[1])) continue;
+            float bottom = mesh_z(mesh, p[0], p[1]) - k->dig[i];
+            if (p[2] >= bottom) continue;
+            if (!(held & (1 << i)) && (q[2] - p[2]) / dt > g_us_gnd_v) snap |= (uint8_t)(1 << i);   // (its way at its first touch this step)
+            held |= (uint8_t)(1 << i);
+            p[2] = bottom;
+            if (q[2] < p[2]) q[2] = p[2];
+            q[0] = p[0] - (p[0] - q[0]) * 0.8f, q[1] = p[1] - (p[1] - q[1]) * 0.8f;
+        }
     }
+    k->gnd_off |= snap;   // (held this step, through the ground from the next)
     if (k->n == US_PTS_AIR) us_rigid(k);
     if (k->air) {   // its middle on the ground or the seabed: it stays as it hit (a crash on land going down fast)
         float m[3] = { 0, 0, 0 }, mq = 0.0f, a[3], b[3], u[3], lu2 = 0.0f;
@@ -936,6 +973,18 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
                 if (k->space && k->boom_t > t) k->boom_t = t;   // (a spaceship's piece on a planet: blown up there)
                 if (k->shatters && ground >= k->zw && k->shatter_t < 0.0f) k->shatter_t = t;
             }
+        }
+        float still = 0.0f;   // at rest on its held floats: it ends there as at a hit, without its crash effect
+        for (int i = 0; i < 4; i++) {
+            float d2 = 0.0f;
+            for (int j = 0; j < 3; j++) d2 += (k->sp[i][j] - k->sq[i][j]) * (k->sp[i][j] - k->sq[i][j]);
+            still += 0.25f * sqrtf(d2) / dt;
+        }
+        if (!k->stuck && (held & ~k->gnd_off) && still < US_REST_V) {
+            float ground = mesh_z(mesh, m[0], m[1]);
+            k->stuck = 1, k->burnt = k->space || (!k->shatters && ground >= k->zw);
+            if (k->space && k->boom_t > t) k->boom_t = t;
+            if (k->shatters && ground >= k->zw && k->shatter_t < 0.0f) k->shatter_t = t;
         }
     }
 }
