@@ -1060,11 +1060,14 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   hot, mild, cold along each (from 1 in the middle half of each continent was hot, mostly desert); mixed the noise
   alone, 2.5 times as strong), the rain (-0.2 .. +0.2 on the moisture, bands at 0.4 / 0.6), the biome size
   (2026-11-26, the player: "biome size, which controls the scale of the noise pattern used for temperature and
-  rain" - tiny, small, normal, large, huge: 2.2, 1.41, 1, 0.71, 0.5 times the two noises' frequency, a patch's area a
-  fifth, a half, once, twice, four times; the zones' bands stay, the textures' mix within a biome too), and how many mountains (ranges and
+  rain" - tiny, small, normal, large, huge: 4.4, 2.1, 1, 0.48, 0.228 times the two noises' frequency (0.0125 a tile
+  for the temperature, 0.015 the moisture), a patch's area a twentieth, a quarter, once, four times, twenty times
+  normal's; 2026-11-28 the player: "make huge the new normal and keep tiny as it is, extrapolate the remaining 3
+  values" - until then normal was twice as fine, the others 2.2, 1.41, 0.71, 0.5 of it, huge the normal of now;
+  the zones' bands stay, the textures' mix within a biome too), and how many mountains (ranges and
   plateaus), rivers (lakes' outflows too), lakes, islands, forests and mines (land, mountain feet, plateaus) - none,
   few, normal, many, lots: 0, 0.5, 1, 2, 3 times the count the map's size gives. "normal" leaves the map as it is, bit
-  for bit (a factor of exactly 1 leaves a count alone, a shift of 0 a number). A start's own mines, forage, forests
+  for bit (a factor of exactly 1 leaves a count alone, a shift of 0 a number) - all but the biome size's, the old huge. A start's own mines, forage, forests
   and herd stay whatever is chosen. The scenario editor's Create Map with the type chosen opens a dialog with them
   first (dll/engine/mapgen_dialog.c, from the hook of EESEACreateRandomMap.run - its map_type +0x10 the type's index):
   OK makes the map and writes the choices into ageofai.ini (a test: its own ini's [autotest]), Cancel makes none. A

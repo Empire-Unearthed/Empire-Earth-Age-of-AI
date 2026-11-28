@@ -93,15 +93,15 @@ class random_map
     map_rain_choice map_rain = map_rain_choice.normal;
     enum map_biome_size_choice
     {
-        /// warm and cold, dry and wet places a fifth as large: many small ones
+        /// warm and cold, dry and wet places a twentieth as large: many small ones
         tiny,
-        /// half as large
+        /// a quarter as large
         small,
-        /// as made so far
+        /// some 80 tiles across (until 2026-11-28 the largest)
         normal,
-        /// twice as large
+        /// four times as large
         large,
-        /// four times as large: a few wide ones
+        /// twenty times as large: a few wide ones, on the largest maps
         huge,
     }
     /// How large the biomes' patches are (the size of the weather's warm and cold, dry and wet places):

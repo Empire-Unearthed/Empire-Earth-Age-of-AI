@@ -291,7 +291,10 @@ internal int mg_humans(const ee_setup *setup) {   // the humans' slots (1 this P
 internal void mg_options(struct mg *g, const ee_setup *setup) {
     static const float amount[5] = { 0, 0.5f, 1, 2, 3 }, land[3] = { 0.8f, 1, 1.12f };
     static const float temp[5] = { -0.4f, -0.2f, 0, 0.2f, 0.4f }, wet[5] = { -0.2f, -0.1f, 0, 0.1f, 0.2f };
-    static const float biome[5] = { 2.2f, 1.41f, 1, 0.71f, 0.5f };   // a patch's area by the square: a fifth, a half, ..., four times
+    // the noises' frequency, a patch's area by the square (the player 2026-11-28: "make huge the new normal and keep
+    // tiny as it is, extrapolate the remaining 3 values"): normal the old huge, tiny the old tiny, even steps of 0.48
+    // between - a twentieth, a quarter, once, four times, twenty times normal's area (mg_temp, mg_wet0)
+    static const float biome[5] = { 4.4f, 2.1f, 1, 0.48f, 0.228f };
     struct settings s = g_set;
     // more than one human in the setup, or this PC joined: multiplayer (the host of a single-player game is a server too)
     g->opt.mp = mg_humans(setup) > 1 || net_joined();
@@ -803,11 +806,11 @@ internal float mg_start_dist(const struct mg *g, float x, float y);
 // - cold, mild, hot, mild, cold along each, the hot band a quarter of it (from 1 at the middle a half of each
 // continent was hot, deserts the most of it); mixed - a noise alone, 2.5 times as strong, its patches of warm and cold
 // some 40 tiles across. Then the noise and the climate's shift. The noise's scale is the biome size's
-// ([random_map] map_biome_size; normal: 0.025 a tile exactly, the maps as before): its patches larger or smaller, the
+// ([random_map] map_biome_size; normal: 0.0125 a tile - until 2026-11-28 0.025, huge half that): its patches larger or smaller, the
 // zones' bands the same. North and south are the map's whatever the layout: with the continents north and south
 // the northern one is the colder (poles: each cold at its far end, hot by the channel)
 internal float mg_temp(const struct mg *g, int x, int y) {
-    float k = 0.025f * g->opt.biome, u = (float)(x - y) / g->half, noise = mg_fbm((float)x * k + 90, (float)y * k + 40, g->seed + 20) - 0.5f;
+    float k = 0.0125f * g->opt.biome, u = (float)(x - y) / g->half, noise = mg_fbm((float)x * k + 90, (float)y * k + 40, g->seed + 20) - 0.5f;
     float lat = g->opt.zones == MG_ZONES_POLES ? 0.7f - 1.7f * fabsf(u) : g->opt.zones == MG_ZONES_MIXED ? 0 : u;
     return lat + noise * (g->opt.zones == MG_ZONES_MIXED ? 2.5f : 1.0f) + g->opt.temp;
 }
@@ -1570,7 +1573,7 @@ internal void mg_basin(struct mg *g, int x0, int y0, int r, float deep) {
 // the moisture a place has of the noise alone - before the water near it and the mountains' rain shadow (mg_biomes);
 // its scale the biome size's, as the temperature's
 internal float mg_wet0(const struct mg *g, int x, int y) {
-    float k = 0.03f * g->opt.biome;
+    float k = 0.015f * g->opt.biome;
     return 0.42f + g->opt.wet + (mg_fbm((float)x * k + 510, (float)y * k + 260, g->seed + 40) - 0.5f) * 1.5f;
 }
 // is the ground round (x0, y0) plain land for a feature of r tiles: no mountain, foothill, plateau or water, `inside`
