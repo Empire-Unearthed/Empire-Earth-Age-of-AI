@@ -538,7 +538,7 @@ internal void cv_take(struct cv_pl *c, ee_unit *u, int kind, ivec2 t, uint32_t n
 // off (the game's call-off at the safe point, diplo.c - the engine guard of attack.c with it) and
 // the next one comes within 5 minutes, formed fresh. The attack groups: attack commander player +0xB8C +0x48, a deque
 // of groups at +4 (count +0x14), a group's target player +0x48, its subgroups +8..+0xC, members +0x54..+0x58, record
-// +0x44 = unit (as defence.c asg_units reads them).
+// +0x44 = unit.
 #define CV_GRP 8
 #define CV_GH 4096
 internal struct cv_grp { ee_attack_group *g; ee_player *target; int n, gu, nf; float fx, fy, fpow; } g_cvg[CV_GRP];

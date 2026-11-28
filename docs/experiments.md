@@ -48,7 +48,7 @@ have since changed. Before reading an old "off" as "doesn't work", check which o
 | `workforce_plan` 1 CAP, 2 WOOD | citizens only as many as the economy uses; surplus woodcutters to the mines | CAP -30 to -43 citizens, soldiers unchanged; 3 siL cheat kl -11 (4) | room and food were not what limited the army; the mines' slots were full - nowhere to put the woodcutters | **FIX FIRST** (needs outposts' slots) |
 | `food_plan` 16 WILD | no fields while wild food (fish) is free | islands workers -7 to -10 at 30 min | the AI has no fishing boat before minute ~25 | **FIX FIRST** (early boats) |
 | `assault` (+ `assault_outmatched`) | the mod leads the land attack as one army | worse in every test (pathtest kills 20-33 vs 50) | straight lines into the defences (no route planner), left the town to the enemy camp | **REMOVED** (483141a; the code in git at 2bf0da2) |
-| `hold_town` | home soldiers pull back and guard instead of being drawn out one by one | camp2: kept 4 vs 17 citizens, Town Center 2 vs 5 times | the soldiers pulled back *behind* the town and left citizens and buildings to the pushes | **REMOVE** (fall_back 2 does it right) |
+| `hold_town` | home soldiers pull back and guard instead of being drawn out one by one | camp2: kept 4 vs 17 citizens, Town Center 2 vs 5 times | the soldiers pulled back *behind* the town and left citizens and buildings to the pushes | **REMOVED** 2026-11-29 after a re-measure (below) |
 | `attack_retreat` = `army_mass` 4 | call a losing attack home | cheat kl -19.8 (8.3), kills -28.7 (9.4) | called back attacks that were trading well; whole group, not the units that lose | **REMOVED** (483141a; the code in git at 2bf0da2) |
 | `army_mass` 2 WAIT, 8, 16/32 on units | wait for 1.3x before attacking; tether | WAIT hardly acted; 16 cheat kills -13.9 (5.6) | never triggered; holding back costs kills against the cheat | **REMOVE** (2, 8); 16/48 only with #3 |
 | `metal_plan` 1 VALUE, 2 NOWAIT, 4 SPARE | the soldier with the most per gold + iron | cont wins 11 -> 4 (in 27); coL screen kills -73 (20) | the game's own choice was better; cheap-per-metal units die | **REMOVE** |
@@ -327,6 +327,11 @@ pairs: killed 27 vs 36, lost 51 vs 59, kept 4 vs 17 citizens and its Town Center
 **Why it failed:** the pull-back point was 6 tiles *beyond* the base, away from the enemy - the soldiers left the
 citizens and buildings to the pushes. Strength by hit points x attack without the towers. Evidence thin (5-6 pairs),
 but the mechanism is clear.
+
+**Re-measured 2026-11-29** (the mod's own AI, camp2, 10 pairs, Continental seed 101 from epoch 10): on against off,
+P2's citizens at 33.5 min 5.4 vs 13.4 (lower in 7 of 10 pairs, -8.0 a pair, se 3.0), other buildings 7.7 vs 13.8,
+wiped out 2 vs 1, its Town Center kept 7 vs 6, the camp left 38 vs 40. **Removed** (code and key) at the player's
+word.
 
 **Verdict:** **REMOVE**. fall_back 2 does the right version: a unit whose fight is lost falls back under the nearest own
 tower on the base's side and fights there with the tower, and muster handles a hopeless fight at home.

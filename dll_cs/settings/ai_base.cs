@@ -732,12 +732,6 @@ class ai_base
         /// above build through the game's build list, which nobody works then)
         [advanced]
         bool aa_strong = false;
-        /// Hold the town (experimental): when a stronger enemy army camps near an AI town, its soldiers pull back behind the
-        /// town and guard there instead of chasing it one by one (Guard behaviour), and strike together once they are 1.3x
-        /// its strength. Tests against a camp that pushes and pulls back like a player: worse (the town is left to the
-        /// pushes - fewer citizens, Town Center lost more often). 1 = on, 0 = off (default)
-        [advanced]
-        bool hold_town = false;
     }
 
     [advanced]

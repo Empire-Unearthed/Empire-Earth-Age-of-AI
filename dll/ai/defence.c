@@ -30,7 +30,6 @@ internal int g_aa_exp = 0, g_v_aa_exp = -1;                 // [ai_base] aa_expe
 internal int g_aa_strong = 0, g_v_aa_strong = -1;           // [ai_base] aa_strong, [autotest] v_aa_strong (ANTI-AIR, STRONG)
 internal int g_v_aa_bound = -1;                             // [autotest] v_aa_bound (STRONG: WHAT IT HAS SEEN BOUNDS WHAT IT EXPECTS)
 internal int g_aa_scale = AAS_SCALE, g_v_aa_scale = -1;           // [autotest] aa_scale, v_aa_scale (STRONG: THE SIZE FOR A THREAT, percent)
-internal int g_hold = 0;   // [ai_base] hold_town (below)
 internal uint8_t g_def_off[16];   // per player, pipe "defence P 0|1" (A/B scenarios)
 internal unsigned g_def_towers[16];
 struct front { int fx, fy, enemy; float dx, dy; };   // its wall's gate: middle, direction (0 no wall), tries
@@ -1973,159 +1972,6 @@ internal void muster(ee_player *pl, unsigned idx, uint32_t now) {
     g_mus[idx].orders += ordered;
 }
 
-// HOLD THE TOWN ([ai_base] hold_town, default 0). Soldiers carry a behaviour (unit +0x208: an EEUnitBehavior of the
-// table at [0x8D2044] - 0 Scout, 1 Stand Ground, 2 Guard, 3 Harass, 4 Cautious, 5 Aggressive; set by the player's
-// command EEMSetUnitBehavior 0x4BFF1A for units whose type data +0x621 allows it). Every soldier is Aggressive: it
-// chases what it sees. A player's army camped outside an AI's town (artillery, outranging the towers, with its
-// guards) drew the defenders out one by one - user's game: P2 lost 320 units and killed 18 in 33 minutes, P3 285
-// and 43, while the home guard replaced each. Every 3 s per AI (not while mustering): enemy soldiers (siege too) it
-// sees within 35 tiles of its base against its home soldiers there, by hit points x attack (not the towers: a
-// soldier that walks out leaves their range). Home: within 35 tiles, also members of an attack group still forming
-// (the attack commander takes nearly all soldiers into its groups early), not those marching out. Weaker than 1.2 x
-// the enemy: the home soldiers pull back to 6 tiles beyond the base, away from the enemy, and Guard there (held
-// where they stood, the artillery shelled them: 15 of 15 lost in 1.5 minutes). 1.3 x the enemy or more: a sortie -
-// all Aggressive, each attacks its nearest enemy, together (then 60 s before the next). No enemy near: Aggressive.
-// tests/probes/camp.eeai (8 artillery, 16 machine gunners, 6 tanks camped 15-18 tiles from P2's Town Center, P2 with 12
-// machine gunners of its own), 6 pairs: P2 lost 22 vs 31 units, killed 21 vs 26, the camp kept 11 vs 7 of 30 -
-// fewer losses, but the camp (within the towers' support there) survives more often. A camp that plays like the
-// user's (tests/probes/camp2.eeai: reinforced every 2 minutes, pushing in every 4 and pulling back): 5 pairs, P2 killed
-// 27 vs 36, lost 51 vs 59, kept 4 vs 17 citizens and its Town Center 2 vs 5 times, the camp grew to 53 vs 46 - pulled
-// back, they leave the town to the pushes. Off.
-internal struct { int holding; uint32_t sortie_t; unsigned holds, sorties, set; } g_hold_st[16];
-internal int landing_has_unit(ee_player *pl, ee_unit *u);   // landing.c
-internal ee_unit *g_asg_units[512];
-internal int g_asg_n;
-internal void asg_units(ee_player *pl) {   // the units of AI pl's attack subgroups (records +0x44)
-    g_asg_n = 0;
-    ee_combat_mgr *cbm = player_get_combat_mgr(pl); ee_attack_cmd *cmd = cbm ? combat_mgr_get_commander(cbm) : NULL;
-    if (!cmd) return;
-    uint8_t *dq = attack_cmd_groups_at(cmd);
-    unsigned first = deque_front(dq), cnt = deque_count(dq);
-    for (unsigned k = 0; k < cnt && k < 64; k++) {
-        ee_attack_group *g = deque_at(dq, first + k);
-        for (ee_attack_subgroup **sp = g ? attack_group_get_subgroups_begin(g) : NULL; sp && sp < attack_group_get_subgroups_end(g); sp++) {
-            ee_asg_unit **b = *sp ? attack_subgroup_get_units_begin(*sp) : NULL; ee_asg_unit **e = *sp ? attack_subgroup_get_units_end(*sp) : NULL;
-            for (ee_asg_unit **r = b; b && r < e && g_asg_n < 512; r++)
-                if (*r && asg_unit_get_unit(*r)) g_asg_units[g_asg_n++] = asg_unit_get_unit(*r);
-        }
-    }
-}
-internal void hold_town(ee_player *pl, unsigned idx, uint32_t now) {
-    static uint32_t last[16];
-    if (!g_hold || g_def_off[idx] || (now >= last[idx] && now - last[idx] < 3000)) return;
-    if (now < last[idx]) memset(&g_hold_st[idx], 0, sizeof g_hold_st[idx]);   // a new game
-    last[idx] = now;
-    if (g_mus[idx].on) return;   // the muster has them
-    void *cm = player_get_civ_mgr(pl);
-    ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    void **tab = behaviour_table();
-    if (!bm || build_mgr_get_base_x(bm) == -10000 || !tab) return;
-    struct mus_scan *s = &g_ms;
-    memset(s, 0, sizeof *s);
-    s->pl = pl;
-    s->bx = build_mgr_get_base_x(bm);
-    s->by = build_mgr_get_base_y(bm);
-    grid_each(mus_unit, s);   // enemies within 22, own within 35: count the enemies within 35 here
-    st_side_clear(&g_ms_own); st_side_clear(&g_ms_foe);
-    float epow = 0;
-    int en = 0;
-    ee_unit *enemy[128];
-    {
-        for (struct grid_it it = grid_it_box(s->bx, s->by, 35, 1); grid_it_next(&it); ) {
-            ee_unit *u = it.u;
-            ee_unit_type *td = it.td;
-            if (unit_get_hp(u) <= 0) continue;
-            int type = unit_type_get_id(td);
-            ee_player *o = unit_get_owner(u);
-            if (ivec2_dist2(unit_get_tile(u), iv2(s->bx, s->by)) > 35 * 35 || !o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o)) continue;
-            if ((!is_soldier(td) && !is_siege(type)) || !seen_by(u, pl)) continue;
-            epow += unit_power(u);
-            st_side_add(&g_ms_foe, u);
-            if (en < 128) enemy[en] = u;
-            en++;
-        }
-    }
-    asg_units(pl);
-    ee_unit *home[256];
-    int nh = 0;
-    float hpow = 0;
-    // home: every soldier within 35 tiles - also those of an attack group still forming there (the attack commander
-    // takes nearly all soldiers into its groups long before they leave) - but not one marching out (a move order to a
-    // point beyond 35 tiles); attack groups' members beyond 35 tiles: as the game has them (Aggressive)
-    for (int j = 0; j < g_asg_n; j++) {
-        ee_unit *u = g_asg_units[j];
-        if (ivec2_dist2(unit_get_tile(u), iv2(s->bx, s->by)) > 35 * 35) unit_set_stance(u, 5);
-    }
-    for (int k = 0; k < s->no; k++) {
-        ee_unit *u = s->own[k];
-        ee_goal *g = unit_get_goal(u);
-        if (landing_has_unit(pl, u)) continue;   // the landing leads them (it ordered loaded transports at their docks against raiders)
-        if (g && goal_is_location(g)) {
-            if (vec2_dist2(v2(goal_get_dest_x(g), goal_get_dest_y(g)), v2((float)s->bx, (float)s->by)) > 35.0f * 35.0f) { unit_set_stance(u, 5); continue; }   // marching out
-        }
-        home[nh++] = u;
-        hpow += unit_power(u);
-        st_side_add(&g_ms_own, u);
-    }
-    // the home soldiers against the enemies near (towers left out: they don't follow the soldiers out of their range)
-    float stand = st_ratio(&g_ms_own, &g_ms_foe);
-    if (en == 0) {   // nothing near: as the game has them
-        for (int k = 0; k < nh; k++) unit_set_stance(home[k], 5);
-        if (g_hold_st[idx].holding && g_log) fprintf(g_log, "# hold: P%u at %.1f min: no enemy near the town - soldiers free again\n", idx, now / 60000.0);
-        g_hold_st[idx].holding = 0;
-        return;
-    }
-    if (stand >= 1.3f && (!g_hold_st[idx].sortie_t || now - g_hold_st[idx].sortie_t >= 60000)) {
-        int ordered = 0;
-        for (int k = 0; k < nh; k++) {
-            ee_unit *u = home[k];
-            ee_unit *best = NULL;
-            unit_set_stance(u, 5);
-            int bd = 0x7FFFFFFF, x = unit_get_x(u), y = unit_get_y(u);
-            for (int j = 0; j < en && j < 128; j++) {
-                if (unit_get_hp(enemy[j]) <= 0) continue;
-                int d = ivec2_dist2(unit_get_tile(enemy[j]), iv2(x, y));
-                if (d < bd) { bd = d; best = enemy[j]; }
-            }
-            if (best && unit_goal(u, goal_attack(u, best), 0, 0x1F40)) ordered++;
-        }
-        g_hold_st[idx].sortie_t = now ? now : 1;
-        g_hold_st[idx].holding = 0;
-        g_hold_st[idx].sorties++;
-        if (g_log) fprintf(g_log, "# hold: P%u at %.1f min: sortie - %d soldiers (strength %.0f) against %d enemies (%.0f), %d ordered\n",
-                           idx, now / 60000.0, nh, hpow, en, epow, ordered);
-        return;
-    }
-    if (stand < 1.2f) {   // towers don't count: they don't follow the soldiers out of their range
-        // held where they stood, the artillery that outranges them shelled them there (camp test: 15 of 15 lost in 1.5
-        // minutes): back to a point 6 tiles beyond the base, away from the enemy's centre, and Guard there
-        float cx = 0, cy = 0, w = 0;
-        for (int j = 0; j < en && j < 128; j++) {
-            float p = unit_power(enemy[j]);
-            cx += (float)unit_get_x(enemy[j]) * p; cy += (float)unit_get_y(enemy[j]) * p; w += p;
-        }
-        float dx = w > 0 ? (float)s->bx - cx / w : 1.0f, dy = w > 0 ? (float)s->by - cy / w : 0.0f, l = sqrtf(dx * dx + dy * dy);
-        if (l < 1.0f) { dx = 1.0f; dy = 0.0f; l = 1.0f; }
-        float hx = (float)s->bx + 0.5f + dx / l * 6.0f, hy = (float)s->by + 0.5f + dy / l * 6.0f;
-        int changed = 0;
-        for (int k = 0; k < nh; k++) {
-            ee_unit *u = home[k];
-            ee_goal *g = unit_get_goal(u);
-            changed += unit_set_stance(u, 2);
-            float ux = (float)unit_get_x(u) - hx, uy = (float)unit_get_y(u) - hy;
-            if (ux * ux + uy * uy <= 16.0f) continue;
-            if (g && goal_is_location(g) && fabsf(goal_get_dest_x(g) - hx) < 2 && fabsf(goal_get_dest_y(g) - hy) < 2) continue;
-            unit_goal(u, goal_move(hx + (float)(k % 5) - 2.0f, hy + (float)(k / 5 % 5) - 2.0f), 0, 0x1F40);
-        }
-        g_hold_st[idx].set += (unsigned)changed;
-        if (!g_hold_st[idx].holding) {
-            g_hold_st[idx].holds++;
-            if (g_log) fprintf(g_log, "# hold: P%u at %.1f min: %d enemies near the town (strength %.0f) against %d soldiers (%.0f) "
-                               "and towers (%.0f) - holding (Guard)\n", idx, now / 60000.0, en, epow, nh, hpow, s->tpow);
-        }
-        g_hold_st[idx].holding = 1;
-    }
-}
 
 // basemap P [r]: the map around AI player P's base (build manager +0x12C/+0x130), 2 characters per tile:
 // T tower (own defence with a ground attack), W wall, G gate, C Town Center/Capitol/Settlement, b other own building,
@@ -2346,10 +2192,9 @@ internal void defence_install(const char *autotest_ini) {
     if (autotest_ini) g_v_aa_bound = ini_int("autotest", "v_aa_bound", -1, autotest_ini);   // WHAT IT HAS SEEN BOUNDS WHAT IT EXPECTS
     if (autotest_ini) { g_aa_scale = ini_int("autotest", "aa_scale", AAS_SCALE, autotest_ini); g_v_aa_scale = ini_int("autotest", "v_aa_scale", -1, autotest_ini); }   // THE SIZE FOR A THREAT
     g_aa_ahead_b = g_set_ai[1].aa_ahead_buildings;
-    g_hold = g_set_ai[1].hold_town;
     BOOL guard = patch_damage_points(damage_points_thunk);
     if (g_log) fprintf(g_log, "# engine guard: damage points %s\n", guard ? "ok" : "FAILED");
-    if (g_log) fprintf(g_log, "# defence: distance=%d enclose=%d walls (base_ring)=%d/%d home guard=%d/epoch, %.2f of the military room, hold_town=%d\n", g_def_dist, g_encl, g_ring, g_v_ring, g_home_guard, g_home_share, g_hold);
+    if (g_log) fprintf(g_log, "# defence: distance=%d enclose=%d walls (base_ring)=%d/%d home guard=%d/epoch, %.2f of the military room\n", g_def_dist, g_encl, g_ring, g_v_ring, g_home_guard, g_home_share);
 }
 
 // ANTI-AIR (no switch since 2026-11-27; it was [ai_base] anti_air). The game's unit choice hardly asks for anti-air: the user's planes overran
@@ -3331,7 +3176,6 @@ internal void defence_new_game(void) {
     memset(g_militia_orders, 0, sizeof g_militia_orders);
     memset(g_home_trained, 0, sizeof g_home_trained);
     memset(g_mus, 0, sizeof g_mus);
-    memset(g_hold_st, 0, sizeof g_hold_st);
     memset(g_aa_st, 0, sizeof g_aa_st);
     memset(g_upg_done, 0, sizeof g_upg_done);
 }

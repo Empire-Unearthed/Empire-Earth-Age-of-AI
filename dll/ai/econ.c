@@ -111,7 +111,6 @@ internal void anti_air(ee_player *pl, unsigned idx, uint32_t now);   // defence.
 internal void shore_guns(ee_player *pl, unsigned idx, uint32_t now);   // defence.c
 internal void bunker_reserve(ee_player *pl, int *reserve);   // bunker.c
 internal void prod_sync(ee_player *pl, unsigned idx, uint32_t now);   // below
-internal void hold_town(ee_player *pl, unsigned idx, uint32_t now);   // defence.c
 internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now);
 internal void home_guard(ee_player *pl, unsigned idx, uint32_t now);
 internal void muster(ee_player *pl, unsigned idx, uint32_t now);       // defence.c: gather, then strike
@@ -1178,7 +1177,6 @@ internal void econ_tick(ee_player *pl, uint32_t now) {
     tech_log_tick(pl, ai, now);
     home_guard(pl, ai, now);
     muster(pl, ai, now);
-    hold_town(pl, ai, now);
     {   // the base the AI plans around (build manager +0x12C/+0x130): log when it moves (a lost base, a new one?)
         static int bx[16] = { -10000, -10000, -10000, -10000, -10000, -10000, -10000, -10000, -10000, -10000, -10000,
                               -10000, -10000, -10000, -10000, -10000 }, by[16];
