@@ -320,15 +320,55 @@ typedef struct { void *ras, *view; rd_device *d; unsigned long screen; float bia
 #define IN_CAP_LOOP 256
 typedef struct { const WORD *src; uint32_t n; WORD first[3], last[3]; WORD *out; uint32_t nout; } in_cap;
 internal in_cap g_in_cap[IN_CAPS];
-internal uint32_t g_in_caps, g_in_capped, g_in_cap_full;   // lists looked at, with a cap, the table full
+internal uint32_t g_in_caps, g_in_capped, g_in_cap_full, g_in_cap_closed;   // lists looked at, with a cap, the table full, loops the model closes
 typedef struct { uint32_t lo, hi; WORD from, to; } in_edge;   // an edge by its places (lo < hi), as one triangle has it
 internal int in_edge_cmp(const void *a, const void *b) {
     const in_edge *x = a, *y = b;
     return x->lo != y->lo ? (x->lo < y->lo ? -1 : 1) : x->hi != y->hi ? (x->hi < y->hi ? -1 : 1) : 0;
 }
+// A loop the model closes itself is no opening: the atomic carrier's (nav_carrier1_10) player colour is a band round its
+// deck, open below at the deck's underside, and that underside is a face of the hull's material - the fill laid a flat
+// player colour on it, the two fighting over the depth, stripes seen in the water's mirror (the player, 2026-11-29: "the
+// atomic age carrier has a face on its underside that competes (z-fighting) with the player colord faces that fill it
+// bottom of the deck"). The model's other materials' faces turned down are its cover: a loop with one of them in its plane
+// and inside it is left open.
+#define IN_COVER_TRIS 4096
+// a point inside a loop (by its places' x, y)
+internal int in_cap_inside(const uint32_t *loop, uint32_t n, const WORD *real, const float *v, float x, float y) {
+    int in = 0;
+    for (uint32_t i = 0, j = n - 1; i < n; j = i++) {
+        const float *a = v + real[loop[i]] * 8, *b = v + real[loop[j]] * 8;
+        if ((a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) in = !in;
+    }
+    return in;
+}
+// the faces turned down of the model's materials but this one, their corners' places (9 floats a face) into cover (room
+// for IN_COVER_TRIS); their count. v: this material's vertices of the frame (the frame's own from its first on)
+internal uint32_t in_cover_of(ee_model *m, ee_material *mat, const float *v, float *cover) {
+    if (!m) return 0;
+    const float *base = v - material_get_vertex_first(mat) * 8;
+    const WORD *indices = polygons_get_indices(model_get_polygons(m)[0]);
+    ee_material **mats = model_get_materials(m);
+    uint32_t nc = 0;
+    for (uint32_t i = 0, nm = model_get_material_count(m); i < nm; i++) {
+        ee_material *o = mats[i];
+        if (o == mat) continue;
+        const float *ov = base + material_get_vertex_first(o) * 8;
+        uint32_t on = material_get_vertex_count(o), tris = material_get_polygon_count(o)[0];
+        const WORD *oi = indices + material_get_polygon_first(o)[0] * 3;
+        for (uint32_t t = 0; t < tris && nc < IN_COVER_TRIS; t++) {
+            WORD a = oi[t * 3], b = oi[t * 3 + 1], c = oi[t * 3 + 2];
+            if (a >= on || b >= on || c >= on) continue;
+            if (ov[a * 8 + 5] + ov[b * 8 + 5] + ov[c * 8 + 5] > -2.1f) continue;   // its normals' z: turned down
+            for (int k = 0; k < 3; k++) memcpy(cover + nc * 9 + k * 3, ov + (k == 0 ? a : k == 1 ? b : c) * 8, 3 * sizeof(float));
+            nc++;
+        }
+    }
+    return nc;
+}
 // the caps of a list of ni indices into nv vertices (8 floats each: the place first) as triangles into out (room for
-// max); their count of indices
-internal uint32_t in_cap_make(const WORD *idx, uint32_t ni, const float *v, uint32_t nv, WORD *out, uint32_t max) {
+// max); their count of indices. cover: the model's own faces turned down (in_cover_of), nc of them
+internal uint32_t in_cap_make(const WORD *idx, uint32_t ni, const float *v, uint32_t nv, WORD *out, uint32_t max, const float *cover, uint32_t nc) {
     uint32_t *place = malloc(nv * sizeof *place), ne = 0, made = 0;
     in_edge *e = malloc(ni * sizeof *e);
     int32_t *next = malloc(nv * sizeof *next);
@@ -373,12 +413,24 @@ internal uint32_t in_cap_make(const WORD *idx, uint32_t ni, const float *v, uint
         uint32_t l[IN_CAP_LOOP], ln = 0, p = s;
         while (ln < IN_CAP_LOOP && next[p] >= 0 && !done[p]) { done[p] = 1; l[ln++] = p; p = (uint32_t)next[p]; }
         if (p != s || ln < 4) continue;   // not closed
-        float llo[2] = { 1e30f, 1e30f }, lhi[2] = { -1e30f, -1e30f }, z = 0.0f, larea = 0.0f;
+        float llo[2] = { 1e30f, 1e30f }, lhi[2] = { -1e30f, -1e30f }, z = 0.0f, larea = 0.0f, zlo = 1e30f, zhi = -1e30f;
         for (uint32_t i = 0; i < ln; i++) {
             const float *q = v + real[l[i]] * 8, *r = v + real[l[(i + 1) % ln]] * 8;
             for (int j = 0; j < 2; j++) llo[j] = fminf(llo[j], q[j]), lhi[j] = fmaxf(lhi[j], q[j]);
             z += q[2] / (float)ln;
+            zlo = fminf(zlo, q[2]), zhi = fmaxf(zhi, q[2]);
             larea += q[0] * r[1] - r[0] * q[1];
+        }
+        int closed = 0;   // (the model's own face in its plane, inside it: in_cover_of)
+        for (uint32_t t = 0; t < nc && !closed; t++) {
+            const float *f = cover + t * 9;
+            int in_plane = 1;
+            for (int k = 0; k < 3; k++) in_plane &= f[k * 3 + 2] >= zlo - 0.005f && f[k * 3 + 2] <= zhi + 0.005f;
+            closed = in_plane && in_cap_inside(l, ln, real, v, (f[0] + f[3] + f[6]) / 3, (f[1] + f[4] + f[7]) / 3);
+        }
+        if (closed) {
+            if (g_in_cap_closed++ < 64) log_locked("# instancing: a ship's loop of %u corners at height %.3f left open: the model's own face closes it\n", ln, (double)z);
+            continue;
         }
         // (a fill facing up is an opening seen from above, no bottom: the stone-age fishing raft's inner rim, a ring of
         // its own material, was closed at its foot - its inside flat in the player's colour, the player 2026-11-16 -
@@ -420,8 +472,8 @@ end:
     free(place), free(e), free(next), free(real), free(done);
     return made;
 }
-// the list to draw for a ship's material: its own with its caps (made once), or itself
-internal const WORD *in_capped(const WORD *idx, DWORD ni, const float *v, uint32_t nv, DWORD *nout) {
+// the list to draw for a ship's material (of model m): its own with its caps (made once), or itself
+internal const WORD *in_capped(ee_model *m, ee_material *mat, const WORD *idx, DWORD ni, const float *v, uint32_t nv, DWORD *nout) {
     *nout = ni;
     if (ni < 3) return idx;
     uint32_t h = (uint32_t)(((uintptr_t)idx >> 1) * 2654435761u ^ ni * 40503u) & (IN_CAPS - 1);
@@ -435,7 +487,10 @@ internal const WORD *in_capped(const WORD *idx, DWORD ni, const float *v, uint32
         if (c->src) continue;
         uint32_t room = ni / 2 + 3 * IN_CAP_LOOP;
         WORD *out = malloc((ni + room) * sizeof *out);
-        uint32_t made = out ? in_cap_make(idx, ni, v, nv, out + ni, room) : 0;
+        float *cover = malloc(IN_COVER_TRIS * 9 * sizeof *cover);
+        uint32_t nc = cover ? in_cover_of(m, mat, v, cover) : 0;
+        uint32_t made = out ? in_cap_make(idx, ni, v, nv, out + ni, room, cover, nc) : 0;
+        free(cover);
         g_in_caps++;
         c->src = idx, c->n = ni, c->out = NULL, c->nout = ni;
         memcpy(c->first, idx, 6), memcpy(c->last, idx + ni - 3, 6);
@@ -471,6 +526,8 @@ internal void kt_capture(ee_model *m, ee_material *mat, void *tex, const in_pose
 // opacity and world: cap_at the list's first triangle of a ship's filled bottom (in_cap_make), or IN_FILL - a ship's
 // own list, its bottom filled here
 #define IN_FILL 0xFFFFFFFFu
+internal ee_model *g_in_cap_m;          // ... its model and material (in_part, for the cover: in_cover_of)
+internal ee_material *g_in_cap_mat;
 // A kept part's box corners in the world (render_shadows.c's role test works them out for every draw): kept with the
 // part (render_units.c kt_part) by the box they were made of - its world doesn't change; set while its parts are drawn
 typedef struct { float box[6], q[24]; int ok; } in_corners;
@@ -519,7 +576,7 @@ internal void in_draw(const in_ctx *c, void *tex, vec3 col, float alpha, const D
         const WORD *ci = idx;
         if (cap_at == IN_FILL) {
             cap_at = ni;
-            if (g_sl.ship && d->sh_role != SH_BLOB) ci = in_capped(idx, ni, pa, n, &cn);   // a ship's: its open bottom filled
+            if (g_sl.ship && d->sh_role != SH_BLOB) ci = in_capped(g_in_cap_m, g_in_cap_mat, idx, ni, pa, n, &cn);   // a ship's: its open bottom filled
         }
         if (d->sh_role != SH_BLOB && rd3_prepare(d, 0)) in_append(d, a, b, frac, ci, cn, cap_at);
         if (d->sh_card && n <= SH_CARD_MAX) in_card_queue(d, pa, pb, frac, n, idx, ni);
@@ -545,7 +602,9 @@ internal void in_part(const in_ctx *c, ee_model *m, ee_material *mat, void *tex,
     const float *pa = (p->va ? p->va : (const float *)vertices_get_data(fr[p->frame])) + first * 8;
     // (a kept tree taken into a chunk: both frames whatever its sway now - the chunk's sway is the clock's, later)
     const float *pb = frac != 0 || g_tc_cap ? (const float *)vertices_get_data(fr[p->next]) + first * 8 : pa;
+    g_in_cap_m = m, g_in_cap_mat = mat;
     in_draw(c, tex, material_get_colour(mat), p->alpha * material_get_alpha(mat), world, pa, pb, frac, n, idx, ni, IN_FILL);
+    g_in_cap_m = NULL, g_in_cap_mat = NULL;
 }
 // a x b (GETransformation::Apply: 4 x 4 by row, the place in the fourth column, the last row b's)
 internal void in_mul(const float *a, const float *b, float *out) {

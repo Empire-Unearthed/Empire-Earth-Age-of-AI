@@ -1179,7 +1179,7 @@ internal int uh_pieces(const uh_frame *f, float *const *q, float *const *F, cons
             const uh_taken *e = &g_uh.t[i];
             cn[i] = e->ni;
             RD_LOCK();
-            L[i] = in_capped(e->idx, e->ni, e->v, e->n, &cn[i]);
+            L[i] = in_capped(e->m, e->mat, e->idx, e->ni, e->v, e->n, &cn[i]);
             RD_UNLOCK();
             for (DWORD t = 0; t + 2 < cn[i]; t += 3) {
                 if (L[i][t] >= e->n || L[i][t + 1] >= e->n || L[i][t + 2] >= e->n) continue;
