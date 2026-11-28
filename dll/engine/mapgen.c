@@ -1699,6 +1699,23 @@ internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *qu
         }
     }
 }
+// the piece of land tile i is on, as a walk goes (mg_walk), labelled id in piece[] (queue: n n)
+internal void mg_piece(const struct mg *g, int i, int *piece, int *queue, int id) {
+    int n = g->n, head = 0, tail = 0;
+    queue[tail++] = i;
+    piece[i] = id;
+    while (head < tail) {
+        int x = queue[head] % n, y = queue[head] / n;
+        head++;
+        for (int k = 0; k < 9; k++) {
+            int tx = x + k % 3 - 1, ty = y + k / 3 - 1;
+            int kind = mg_kind(g, tx, ty);
+            if (kind == MG_K_OFF || piece[ty * n + tx] || kind == MG_K_DEEP || kind == MG_K_CLIFF) continue;
+            piece[ty * n + tx] = id;
+            queue[tail++] = ty * n + tx;
+        }
+    }
+}
 // A start a walker from its continent's first does not reach (a river from a range's foot to the sea on either side
 // of it, say): the way to it from what is reached (seen[] = mark) that goes through the fewest tiles of a river's
 // deep water - found level by level, a level the tiles reached through as many of them -, and a ford where it
@@ -1706,7 +1723,31 @@ internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *qu
 // middle, a cliff. target: the tile to reach (a start's, a tile of land cut off). -> the fords laid (0: no such way).
 // queue: 2 n n, from: n n, cost: n n.
 internal int mg_ford_way(struct mg *g, const uint8_t *seen, uint8_t mark, int target, int *queue, int *from, uint8_t *cost) {
-    int n = g->n, *next = queue + n * n, head = 0, tail = 0, more = 0, laid = 0;
+    int n = g->n, *next = queue + n * n, head = 0, tail = 0, more = 0, laid = 0, way = 0;
+    // a way at all? A flood from the target through what the search below goes through, until a tile beside one
+    // reached: none (an island off the coast, land shut in by cliffs) and that search - from the whole of the land
+    // reached, the most of the map - is spared, as it would find none either (a tile's passing is its own kind's, the
+    // same both ways). The islands by the land's area made it fail some 50 times a map at 1000 tiles a side, 0.3 s.
+    memset(cost, 0, (size_t)(n * n));
+    queue[tail++] = target;
+    cost[target] = 1;
+    while (head < tail && !way) {
+        int x = queue[head] % n, y = queue[head] / n;
+        head++;
+        for (int k = 0; k < 9 && !way; k++) {
+            int tx = x + k % 3 - 1, ty = y + k / 3 - 1, at = ty * n + tx;
+            int kind = mg_kind(g, tx, ty);
+            float lo, hi;
+            if (kind == MG_K_OFF) continue;
+            if (seen[at] == mark) { way = 1; continue; }
+            if (cost[at] || kind == MG_K_CLIFF) continue;
+            if (kind == MG_K_DEEP && !(mg_f(g, tx, ty) > 0.5f && mg_tile_span(g, tx, ty, &lo, &hi) && lo >= -1.7f)) continue;
+            cost[at] = 1;
+            queue[tail++] = at;
+        }
+    }
+    if (!way) return 0;
+    head = tail = 0;
     memset(cost, 255, (size_t)(n * n));
     for (int i = 0; i < n * n; i++)
         if (seen[i] == mark) { cost[i] = 0; from[i] = -1; queue[tail++] = i; }
@@ -1792,15 +1833,29 @@ internal int mg_afoot(struct mg *g, int mend) {
         if (tail >= 40) laid += mg_ford_way(g, seen, (uint8_t)(side + 1), i, queue, from, cost);
     }
     free(lab);
-    g->ties_waded = 0;   // a coastal island's land by its bank's end reached from the bank's other end (on the shore)
-    for (int k = 0; seen && queue && k < g->islands; k++) {
-        int reached = 0, ax = (int)g->isle[k].ax, ay = (int)g->isle[k].ay, bx = (int)g->isle[k].bx, by = (int)g->isle[k].by;
+    // a coastal island's land by its bank's end reached from the bank's other end (on the shore): a walk from there is
+    // the pieces of land its tiles are on (piece[], each labelled once - a walk each went over the whole continent,
+    // 0.15 s for the islands of a map 1000 tiles a side)
+    g->ties_waded = 0;
+    int *piece = from, pieces = 0;
+    if (piece) memset(piece, 0, (size_t)(n * n) * sizeof *piece);
+    for (int k = 0; piece && queue && k < g->islands; k++) {
+        int reached = 0, ax = (int)g->isle[k].ax, ay = (int)g->isle[k].ay, bx = (int)g->isle[k].bx, by = (int)g->isle[k].by, id[9], ids = 0;
         if (!g->isle[k].tie || !mg_on(g, bx, by)) continue;
-        memset(seen, 0, (size_t)(n * n));
-        mg_walk(g, bx, by, seen, queue, 1);
+        for (int q = 0; q < 9; q++) {   // (a walk goes from its first tile, whatever its kind, to those round it)
+            int tx = bx + q % 3 - 1, ty = by + q / 3 - 1, kind = mg_kind(g, tx, ty), at = ty * n + tx;
+            if (kind == MG_K_OFF || kind == MG_K_DEEP || kind == MG_K_CLIFF) continue;
+            if (!piece[at]) mg_piece(g, at, piece, queue, ++pieces);
+            int j = 0;
+            while (j < ids && id[j] != piece[at]) j++;
+            if (j == ids) id[ids++] = piece[at];
+        }
         for (int y = ay - 2; !reached && y <= ay + 2; y++)
-            for (int x = ax - 2; !reached && x <= ax + 2; x++)
-                reached = mg_on(g, x, y) && seen[y * n + x] && mg_kind(g, x, y) == MG_K_LAND && mg_isle_in(g, x, y, k) > 0;
+            for (int x = ax - 2; !reached && x <= ax + 2; x++) {
+                if (!mg_on(g, x, y) || mg_kind(g, x, y) != MG_K_LAND || mg_isle_in(g, x, y, k) <= 0) continue;
+                for (int j = 0; j < ids; j++) reached |= piece[y * n + x] == id[j];
+                reached |= x == bx && y == by;
+            }
         g->ties_waded += reached;
     }
     for (int k = 0; k < g->fords; k++) {
@@ -2544,7 +2599,9 @@ internal void mg_steps(struct mg *g) {
             }
         if (g->map) tc_kinds_as_loaded(g->map);   // a load changes nothing (terrain_cliffs.c)
         else mg_kinds_loaded(g);
-        if (!g->placed) { mg_starts(g); mg_yards(g); continue; }
+        // (the first look for land cut off before the yards: its fords go into the heights with them - a third making
+        // of the ground for them was 0.8 s of a map 1000 tiles a side)
+        if (!g->placed) { mg_starts(g); g->mended += mg_afoot(g, mends++ < 3); mg_yards(g); continue; }
         int laid = mg_afoot(g, mends++ < 3);
         if (!laid) break;
         g->mended += laid;
