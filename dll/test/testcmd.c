@@ -807,7 +807,20 @@ internal void cmd_wallplace(char *out, const char *args) {
     int p, t, x0, y0, x1, y1, editor = 0;
     if (sscanf(args, "%d %d %d %d %d %d %d", &p, &t, &x0, &y0, &x1, &y1, &editor) < 6) { REPLY("error: usage: wallplace P T x0 y0 x1 y1 [editor]\n"); return; }
     ee_player *pl = player_at(p);
-    if (!pl || t < 0 || !type_data(t) || !game_map()) { REPLY("error: no player %d, type %d or map\n", p, t); return; }
+    ee_map *map = game_map();
+    if (!pl || t < 0 || !type_data(t) || !map) { REPLY("error: no player %d, type %d or map\n", p, t); return; }
+    // both ends on the map: the map is a diamond in its square, the tiles off it none (map.tiles NULL), and the
+    // layout (wall_layout 0x636CDC) reads each tile of the line as there - walls.scn 25,24 .. 35,44 crashed the game
+    // at 0x636E30 (2026-11-28). The diamond is convex, so a line between two tiles on it stays on it, as a player's
+    // drag between two clicks on the ground does
+    uint32_t n = map_get_size(map);
+    ee_tile **tiles = map_get_tiles(map);
+    int ends[2][2] = { { x0, y0 }, { x1, y1 } };
+    for (int i = 0; i < 2; i++)
+        if ((unsigned)ends[i][0] >= n || (unsigned)ends[i][1] >= n || !tiles || !tiles[(uint32_t)ends[i][1] * n + (uint32_t)ends[i][0]]) {
+            REPLY("error: %d,%d is off the map (no tile there)\n", ends[i][0], ends[i][1]);
+            return;
+        }
     void *unused[4] = { NULL };
     wall_place((float)x0 + 0.5f, (float)y0 + 0.5f, (float)x1 + 0.5f, (float)y1 + 0.5f, type_data(t), pl, 0, editor, (ee_tile_vec *)unused);
     REPLY("ok: P%d wall %d laid from %d,%d to %d,%d\n", p, t, x0, y0, x1, y1);
