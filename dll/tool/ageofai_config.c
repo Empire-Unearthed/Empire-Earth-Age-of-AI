@@ -692,15 +692,10 @@ internal int is_root(int row) {
     return 0;
 }
 
-internal void make_groups(void) {   // the rows in their order: each in the last group begun in its section
-    int cur[SETTING_SECTION_N];
-    for (int s = 0; s < SETTING_SECTION_N; s++) cur[s] = -1;
-    for (int i = 0; i < SETTING_N; i++) {
-        int s = 0;
-        while (s < SETTING_SECTION_N - 1 && lstrcmpA(k_setting_sections[s].sec, k_settings[i].sec)) s++;
-        for (int g = 0; g < SETTING_GROUP_N; g++) if (k_setting_groups[g].first == i) cur[s] = g;
-        g_group_of[i] = cur[s];
-    }
+internal void make_groups(void) {   // each row in its group (its class's keys), else none: in its section itself
+    for (int i = 0; i < SETTING_N; i++) g_group_of[i] = -1;
+    for (int g = 0; g < SETTING_GROUP_N; g++)
+        for (int i = k_setting_groups[g].first; i <= k_setting_groups[g].last; i++) g_group_of[i] = g;
 }
 
 internal const struct entry *diff_entry(const struct entry *e, int d) {   // an AI row's difficulty d (easy, hard), NULL none

@@ -16,10 +16,15 @@ TEXT = {
         '          medium AI has none: [ai_base] is its, the base the others differ from',
         "  TEST    the test ini's own: not in ageofai.ini, no page",
     ],
+    'SETTING_SPANS': [
+        "THE SECTIONS' ROWS: a section's first and last row, its rows those between (settings.c SETTING_FIRST_<section>,",
+        "SETTING_LAST_<section>: the map options' dialog takes [random_map]'s so, every key of it an option).",
+    ],
     'SETTING_GROUPS': [
-        "THE GROUPS: ageofai_config.exe's topics within a section, one row each - the field of its first row and its title. A",
-        "group holds its first row and those after it in its section up to the next group's, so a new row joins the group",
-        "of the row before it (rows before a section's first group stand in the section itself).",
+        "THE GROUPS: a section's topics, one row each - the field of its first row and of its last, its name (the class's in",
+        "snake_case: the map options' dialog's heading is the word map_group_<name>) and its title (ageofai_config.exe's).",
+        "A group holds its rows from the first to the last, the keys of its class; rows before or after a group, outside",
+        "any, stand in the section itself (ageofai_config.exe: on the section's level; the map options' dialog: no heading).",
     ],
     'SETTINGS_EASY': [
         "What the easy AI gets where neither [ai_easy] nor [ai_base] says otherwise (instead of the row's default): it eases off -",

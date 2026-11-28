@@ -29,8 +29,9 @@ internal struct { int on; uint32_t seed; } g_mg_keep;
 // the same options - the host's. Its Start sends them to every PC as the mod's own message (hook_lobby_check: before
 // the game's start message, through the same server, so they are carried out first - its own PC's too) with the
 // preview's seed when "play this map" is ticked; each PC's map of that game is made from what came (mg_options), once
-#define MG_OPT_LAST SETTING_map_start_resources   // [random_map]'s keys the map's options: map_layout .. this one
-#define MG_OPTS (MG_OPT_LAST - SETTING_map_layout + 1)
+#define MG_OPT_FIRST SETTING_FIRST_random_map   // the map's options: every key of [random_map], in its order
+#define MG_OPT_LAST SETTING_LAST_random_map
+#define MG_OPTS (MG_OPT_LAST - MG_OPT_FIRST + 1)
 internal struct { int got; uint8_t v[MG_OPTS]; int keep; uint32_t seed; } g_mg_host;
 
 internal int mapgen_is_ours(const char *name) { return name && !lstrcmpiA(name, MG_NAME); }
@@ -367,11 +368,11 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     // more than one human in the setup, or this PC joined: multiplayer (the host of a single-player game is a server too)
     g->opt.mp = mg_humans(setup) > 1 || net_joined();
     g->opt.from = !g->opt.mp ? MG_FROM_OWN : g_mg_host.got ? MG_FROM_HOST : MG_FROM_DEFAULTS;
-    for (int i = SETTING_map_layout; i <= MG_OPT_LAST; i++) {
+    for (int i = MG_OPT_FIRST; i <= MG_OPT_LAST; i++) {
         int *v = (int *)((uint8_t *)&s + k_settings[i].off);
-        if (g->opt.from == MG_FROM_HOST) *v = g_mg_host.v[i - SETTING_map_layout];
+        if (g->opt.from == MG_FROM_HOST) *v = g_mg_host.v[i - MG_OPT_FIRST];
         else if (g->opt.from == MG_FROM_DEFAULTS) setting_default(&k_settings[i], (uint8_t *)v);
-        g->opt.v[i - SETTING_map_layout] = *v;
+        g->opt.v[i - MG_OPT_FIRST] = *v;
     }
 #define MG_PICK(t, v) t[(unsigned)(v) < sizeof t / sizeof *t ? (unsigned)(v) : sizeof t / sizeof *t / 2]
     g->opt.lay = s.map_layout;
@@ -401,9 +402,9 @@ internal void mg_options_log(const struct mg *g) {
     static const char *const from[3] = { "", " (a multiplayer game: the host's)", " (a multiplayer game, none came from the host: the defaults)" };
     char line[400];
     int at = snprintf(line, sizeof line, "# mapgen: \"%s\" options%s:", MG_NAME, from[g->opt.from]);
-    for (int i = SETTING_map_layout; i <= MG_OPT_LAST && at > 0 && at < (int)sizeof line - 40; i++) {
+    for (int i = MG_OPT_FIRST; i <= MG_OPT_LAST && at > 0 && at < (int)sizeof line - 40; i++) {
         char name[32];
-        setting_choice_name(k_settings[i].choices, g->opt.v[i - SETTING_map_layout], name, sizeof name);
+        setting_choice_name(k_settings[i].choices, g->opt.v[i - MG_OPT_FIRST], name, sizeof name);
         at += snprintf(line + at, sizeof line - (size_t)at, " %s %s", k_settings[i].key + 4, name);
     }
     log_locked("%s\n", line);
@@ -415,7 +416,7 @@ internal int mg_host_send(void) {
     uint8_t b[2 + MG_OPTS + 1 + 4];
     b[0] = 1;
     b[1] = MG_OPTS;
-    for (int i = SETTING_map_layout; i <= MG_OPT_LAST; i++) b[2 + i - SETTING_map_layout] = (uint8_t)*(const int *)((const uint8_t *)&g_set + k_settings[i].off);
+    for (int i = MG_OPT_FIRST; i <= MG_OPT_LAST; i++) b[2 + i - MG_OPT_FIRST] = (uint8_t)*(const int *)((const uint8_t *)&g_set + k_settings[i].off);
     int keep = g_mg_keep.on && setup_reveal_map(setup_lobby_at());   // (only on a revealed map: md_open_setup)
     b[2 + MG_OPTS] = (uint8_t)keep;
     memcpy(b + 3 + MG_OPTS, &g_mg_keep.seed, 4);

@@ -1099,11 +1099,17 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   forest's tiles and the land per forest times 0.5 / 1 / 2, the draws for forests 1 / that as many (the chance of a
   draw is capped: halving the land per forest alone left the wet biomes no more forests) - 551, 292, 155 forests on a
   map of 600 tiles, 7.0, 7.5, 7.6 % of the land under trees. In the options' dialog the three under a heading
-  "Forests" (Amount, Rain influence, Size: mapgen_dialog.c k_md_group - a group's rows touching, the player's ask);
+  "Forests" (Amount, Rain influence, Size - a group's rows touching, the player's ask);
   then "Climate" over Temperature, Temperature range, Temperature zones, Rain, Rain range, Biome size (the player:
   climate the overall topic, its own row temperature) and "Water" over Rivers, Lakes, Islands; the labels 80 units
-  wide (French's "Étendue des températures"). A start's own mines, forage, forests
-  and herd stay whatever is chosen. The scenario editor's Create Map with the type chosen opens a dialog with them
+  wide (French's "Étendue des températures"). Since 2026-11-29 the groups are random_map.cs's classes (the player:
+  "the setting app understands the settings cs sections automaticly, maybe the map window should do the same?"):
+  rows.h SETTING_GROUPS gives a group's first and last row and its name (the heading's word map_group_<name>), and
+  SETTING_SPANS a section's first and last row - the options are every key of [random_map] (mapgen.c MG_OPT_FIRST ..
+  MG_OPT_LAST, which were map_layout .. a key named by hand). A group ends at its class's } since (before, a key
+  after a group was the group's): Mountains stands between Climate and Water outside any, in the dialog and in
+  ageofai_config.exe alike; no other section had a key after a group. The dialog drew the same picture as with its
+  own table. The scenario editor's Create Map with the type chosen opens a dialog with them
   first (dll/engine/mapgen_dialog.c, from the hook of EESEACreateRandomMap.run - its map_type +0x10 the type's index):
   OK makes the map and writes the choices into ageofai.ini (a test: its own ini's [autotest]), Cancel makes none. A
   multiplayer game plays the host's (below). The log: `# mapgen: "Age of

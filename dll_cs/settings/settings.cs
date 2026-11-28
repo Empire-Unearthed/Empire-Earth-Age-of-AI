@@ -16,7 +16,8 @@
 //
 // A GROUP is a class inside a section (PascalCase, apart from the keys: CitizensUnderAttack): ageofai_config.exe's
 // topic, its title the name's words (Citizens under attack; a word in capitals stays: AIChat - AI chat) or
-// [title("t")]. Its keys in it; keys before the first group belong to none. [root] on a group: ageofai_config.exe lists
+// [title("t")]. Its keys in it; keys before the first group or after a group's } belong to none (since 2026-11-29:
+// before, a key after a group was the group's - the map options' dialog has keys between its groups). [root] on a group: ageofai_config.exe lists
 // its keys at the top of its tree, before the sections, without the group's line (the player 2026-11-28: the mod's
 // basic switches - [general]'s The mod); in the file they stay in their section (SETTING_ROOT).
 // An enum or struct stands directly above the key it is the type of, before that key's /// lines (in its group too):

@@ -9,8 +9,8 @@
 // g_set for the maps to come, and the file: the player's ageofai.ini, a test's own ini ([autotest] overrides a row by
 // its name; the test's ageofai.ini is the repository's shipped one, never written). A modal dialog over the game in
 // its look (game_dialog.c). The game setup screen's options button opens it too (mapgen_button.c md_open_setup).
-#define MD_FIRST SETTING_map_layout
-#define MD_ROWS (MG_OPT_LAST - SETTING_map_layout + 1)
+#define MD_FIRST MG_OPT_FIRST
+#define MD_ROWS MG_OPTS
 #define MD_COMBO 200    // + the row: its dropdown
 #define MD_LABEL 230    // + the row: its label
 #define MD_PREVIEW 261
@@ -29,16 +29,22 @@
 // row outside a group 17 units from the next, as before; a group's rows in [random_map]'s order, first .. last.
 // (the player, of the next ones: "group climate and water like that - climate should probably titled temperature
 // since climate is the overall topic": the climate's own rows Temperature, Temperature range, Temperature zones)
-internal const struct { const char *head; int first, last; } k_md_group[] = {
-    { "map_group_climate", SETTING_map_climate, SETTING_map_biome_size },
-    { "map_group_water", SETTING_map_rivers, SETTING_map_islands },
-    { "map_group_forests", SETTING_map_forests, SETTING_map_forest_size },
-    { "map_group_resources", SETTING_map_mines, SETTING_map_start_resources },   // (the player: "add a resources section, including mines")
-};
-#define MD_GROUPS (int)(sizeof k_md_group / sizeof *k_md_group)
+// The groups are random_map.cs's (the player 2026-11-29: "the setting app understands the settings cs sections
+// automaticly, maybe the map window should do the same? dubclasses as sections for example"): a class in the section
+// a group, its keys its rows (rows.h SETTING_GROUPS) - ageofai_config.exe shows the same ones
+internal int g_md_group[SETTING_GROUP_N], g_md_groups = -1;   // the groups of [random_map]: k_setting_groups' index
+internal int md_groups(void) {
+    if (g_md_groups < 0) {
+        g_md_groups = 0;
+        for (int g = 0; g < SETTING_GROUP_N; g++)
+            if (k_setting_groups[g].first >= MD_FIRST && k_setting_groups[g].first <= MG_OPT_LAST) g_md_group[g_md_groups++] = g;
+    }
+    return g_md_groups;
+}
+#define MD_GROUP(k) (&k_setting_groups[g_md_group[k]])
 internal int md_group_of(int row) {   // -1: none
-    for (int k = 0; k < MD_GROUPS; k++)
-        if (MD_FIRST + row >= k_md_group[k].first && MD_FIRST + row <= k_md_group[k].last) return k;
+    for (int k = 0; k < md_groups(); k++)
+        if (MD_FIRST + row >= MD_GROUP(k)->first && MD_FIRST + row <= MD_GROUP(k)->last) return k;
     return -1;
 }
 // where the rows and the headings go, top down from top: a row outside a group pitch from the next; a group's heading
@@ -47,9 +53,9 @@ internal int md_place(int top, int pitch, int tight, int *row_y, int *head_y) {
     int y = top;
     for (int i = 0; i < MD_ROWS; i++) {
         int k = md_group_of(i);
-        if (k >= 0 && MD_FIRST + i == k_md_group[k].first) { head_y[k] = y; y += tight; }
+        if (k >= 0 && MD_FIRST + i == MD_GROUP(k)->first) { head_y[k] = y; y += tight; }
         row_y[i] = y;
-        y += k >= 0 && MD_FIRST + i != k_md_group[k].last ? tight : pitch;
+        y += k >= 0 && MD_FIRST + i != MD_GROUP(k)->last ? tight : pitch;
     }
     return y;
 }
@@ -102,14 +108,14 @@ internal void md_rows(HWND d) {
     MapDialogRect(d, &unit);
     MapDialogRect(d, &one);
     RECT c0 = md_rect(d, MD_COMBO), l0 = md_rect(d, MD_LABEL);
-    int tight = c0.bottom - c0.top, row_y[MD_ROWS], head_y[MD_GROUPS > 0 ? MD_GROUPS : 1];
+    int tight = c0.bottom - c0.top, row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];
     int end = md_place(unit.top, unit.bottom, tight, row_y, head_y) + one.bottom;
     for (int i = 0; i < MD_ROWS; i++) {
         RECT c = md_rect(d, MD_COMBO + i), l = md_rect(d, MD_LABEL + i);
         SetWindowPos(GetDlgItem(d, MD_COMBO + i), NULL, c.left, row_y[i], 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
         SetWindowPos(GetDlgItem(d, MD_LABEL + i), NULL, l.left, row_y[i], l.right - l.left, tight, SWP_NOZORDER | SWP_NOACTIVATE);
     }
-    for (int k = 0; k < MD_GROUPS; k++)
+    for (int k = 0; k < md_groups(); k++)
         SetWindowPos(GetDlgItem(d, MD_HEAD + k), NULL, l0.left, head_y[k], c0.right - l0.left, tight, SWP_NOZORDER | SWP_NOACTIVATE);
     int delta = end - md_rect(d, MD_RESEED).top;
     static const int below[] = { MD_RESEED, MD_SEED, MD_KEEP, IDOK, IDCANCEL };
@@ -138,7 +144,9 @@ internal void md_draw_head(const DRAWITEMSTRUCT *di, int k) {
     HFONT old = (HFONT)SelectObject(di->hDC, g_md.bold ? g_md.bold : (HFONT)SendMessageW(di->hwndItem, WM_GETFONT, 0, 0));
     SetBkMode(di->hDC, TRANSPARENT);
     SetTextColor(di->hDC, g_pal.text);
-    DrawTextW(di->hDC, md_lead(k_md_group[k].head), -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+    char key[64];
+    snprintf(key, sizeof key, "map_group_%s", MD_GROUP(k)->name);
+    DrawTextW(di->hDC, md_lead(key), -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
     SelectObject(di->hDC, old);
 }
 
@@ -261,7 +269,7 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         return TRUE;
     case WM_DRAWITEM:
         if (w == MD_PREVIEW) { md_draw((const DRAWITEMSTRUCT *)l); return TRUE; }
-        if (w >= MD_HEAD && w < MD_HEAD + MD_GROUPS) { md_draw_head((const DRAWITEMSTRUCT *)l, (int)w - MD_HEAD); return TRUE; }
+        if (w >= MD_HEAD && w < (WPARAM)(MD_HEAD + md_groups())) { md_draw_head((const DRAWITEMSTRUCT *)l, (int)w - MD_HEAD); return TRUE; }
         if (theme_draw_item((const DRAWITEMSTRUCT *)l)) return TRUE;   // the dropdowns' lists
         break;
     case WM_COMMAND:
@@ -303,10 +311,10 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     DLGTEMPLATE *dt = (DLGTEMPLATE *)tpl;
     // a row outside a group 17 units from the next, a group's 14 (about a dropdown's height: md_rows makes it its
     // own), the buttons under them (no line of text between since 2026-11-28: the start's own is an option now)
-    int row_y[MD_ROWS], head_y[MD_GROUPS > 0 ? MD_GROUPS : 1];
+    int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];
     short by = (short)(md_place(8, 17, 14, row_y, head_y) + 2), cy = (short)(by + 22);
     int points = game_dialog_points(MD_POINTS, MD_CX * 755 / 428, cy * 563 / 271), ctx;   // (its size in pixels at MD_POINTS)
-    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .cdit = 2 * MD_ROWS + MD_GROUPS + 6, .cx = MD_CX, .cy = cy };
+    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .cdit = (WORD)(2 * MD_ROWS + md_groups() + 6), .cx = MD_CX, .cy = cy };
     WORD *p = (WORD *)(dt + 1);
     *p++ = 0, *p++ = 0;               // no menu, the dialog class
     p = cpk_tpl_str(p, L"");          // the title: set at its start
@@ -314,7 +322,7 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     p = cpk_tpl_str(p, L"Segoe UI");  // ageofai_config.exe's (Windows' message font)
     p = cpk_tpl_item(p, BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 336, by, 50, 15, IDOK, 0x80, word_w("ok"));
     p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 392, by, 50, 15, IDCANCEL, 0x80, word_w("cancel"));
-    for (int k = 0; k < MD_GROUPS; k++)
+    for (int k = 0; k < md_groups(); k++)
         p = cpk_tpl_item(p, SS_OWNERDRAW, 8, (short)head_y[k], 222, 12, (WORD)(MD_HEAD + k), 0x82, L"");
     for (int i = 0; i < MD_ROWS; i++) {
         short y = (short)row_y[i];

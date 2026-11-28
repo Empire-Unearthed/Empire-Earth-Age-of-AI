@@ -161,8 +161,12 @@ def rows_h(secs):   # the file below its header
         for k in sec.keys:
             rows.append(row_of(sec, k))
             fn = field_name(sec, k)
-            if 'group' in k.attrs:
-                groups.append('G(%s %s)' % ((fn + ',').ljust(23), c_str(arg(k.attrs['group'][0]))))
+            if 'group' in k.attrs:   # its rows up to its class's }: the last of the keys after it in the same group
+                at = sec.keys.index(k)
+                while at + 1 < len(sec.keys) and sec.keys[at + 1].grp == k.grp:
+                    at += 1
+                groups.append('G(%s %s %s %s)' % ((fn + ',').ljust(23), (sec.keys[at].name + ',').ljust(23), (c_str(k.grp) + ',').ljust(26),
+                                                c_str(arg(k.attrs['group'][0]))))
             if 'game' in k.attrs:
                 g = k.attrs['game']
                 game.append('V(%s %s, %s, %s)' % ((fn + ',').ljust(21), c_str(arg(g[0])), c_str(arg(g[1])), arg(g[2])))
@@ -201,6 +205,8 @@ def rows_h(secs):   # the file below its header
     out = comment(TEXT['top']) + ['', "// FLAGS rows' fields:"] + fields + ['']
     out += table('SETTINGS', 'X, D', rows)
     out += table('SETTING_SECTIONS', 'T', sections)
+    out += table('SETTING_SPANS', 'S', ['S(%s %s %s)' % ((s.name + ',').ljust(10), (s.keys[0].name + ',').ljust(23), s.keys[-1].name)
+                                        for s in secs if s.kind != 'DIFF' and s.keys])
     out += table('SETTING_GROUPS', 'G', groups)
     out += table('SETTINGS_EASY', 'E', easy)
     out += table('SETTING_GAME', 'V', game)

@@ -93,8 +93,12 @@ internal int setting_master_of(const struct setting_row *r) {   // a member's ma
     return -1;
 }
 
-#define SET_GROUP(first, title) { SETTING_##first, title },
-internal const struct { int first; const char *title; } k_setting_groups[] = { SETTING_GROUPS(SET_GROUP) };
+// a section's rows: SETTING_FIRST_random_map .. SETTING_LAST_random_map
+#define SET_SPAN(sec, first, last) SETTING_FIRST_##sec = SETTING_##first, SETTING_LAST_##sec = SETTING_##last,
+enum { SETTING_SPANS(SET_SPAN) };
+// a group's rows first .. last, its name (snake_case, a word's key: the map options' headings) and title
+#define SET_GROUP(first, last, name, title) { SETTING_##first, SETTING_##last, name, title },
+internal const struct { int first, last; const char *name, *title; } k_setting_groups[] = { SETTING_GROUPS(SET_GROUP) };
 #define SETTING_GROUP_N ((int)(sizeof k_setting_groups / sizeof *k_setting_groups))
 
 #define SET_EASY(key, text) { #key, text },

@@ -40,6 +40,7 @@ class Key:
         self.name, self.type, self.default, self.doc, self.where = name, type_, default, doc, where
         self.attrs = dict((a[0], a[1]) for a in attrs)
         self.master = None   # a member of a [master] group: the master's key
+        self.grp = None   # the group it is in: its class's name in snake_case (climate), None outside any
 
     def has(self, attr):
         return attr in self.attrs
@@ -135,6 +136,7 @@ def kind_of(sec, k):   # rows.h's kind of a key
 
 def read_file(path):
     secs, doc, attr_text, depth, cur, group = [], [], '', 0, None, None   # group: the title of a group just begun
+    grp = None   # the group's name while in it: a group ends at its class's }, the keys after it in the section again
     master = None   # the [master] group's key its keys follow, while in it
     advanced = False   # in an [advanced] group: its keys are
     root = False   # in a [root] group: its keys are listed at the tool's top
@@ -218,7 +220,7 @@ def read_file(path):
                 depth -= 1
                 continue
         if depth == 2 and cur and code == '}':   # a group ends
-            master, advanced, root = None, False, False
+            master, advanced, root, grp = None, False, False, None
             if doc:
                 raise SystemExit('%s: /// lines at the end of a group - they belong before a key, or after the group' % where)
             depth -= 1
@@ -239,11 +241,12 @@ def read_file(path):
             name = re.match(r'^class\s+@?(\w+)$', code).group(1)
             named = dict((a[0], a[1]) for a in spec_read.attrs_of(attr_text))
             group = arg_text(named['title'][0]) if 'title' in named else title_of(name)
+            grp = snake(name)
             advanced = 'advanced' in named
             root = 'root' in named
             if 'master' in named:   # its own key first, its /// lines the class's
                 k = Key(snake(name), MASTER_TYPE, MASTER_TYPE + '.default', [], doc, where)
-                k.attrs['group'], group = [group], None
+                k.attrs['group'], group, k.grp = [group], None, grp
                 if advanced:
                     k.attrs['advanced'] = []
                 cur.keys.append(k)
@@ -262,6 +265,7 @@ def read_file(path):
             if not m:
                 raise SystemExit('%s: a key is "type name = default;": %s' % (where, code))
             k = Key(m.group(2), m.group(1), m.group(3), spec_read.attrs_of(attr_text), doc, where)
+            k.grp = grp
             if group is not None:
                 k.attrs['group'], group = [group], None
             if master:
