@@ -8,222 +8,326 @@
 vassal = {
     en = "Vassal",
     de = "Vasall",
+    fr = "Vassal",
+    es = "Vasallo",
 }
 vassal_of = {
     en = "Vassal of {lord}",
     de = "Vasall von {lord}",
+    fr = "Vassal de {lord}",
+    es = "Vasallo de {lord}",
 }
 
 // THE SCENARIO EDITOR: placing units
 sanity_check = {
     en = "Sanity check",
     de = "Platzierung prüfen",
+    fr = "Vérifier le placement",
+    es = "Comprobar colocación",
 }
 rows = {
     en = "Rows",
     de = "Reihen",
+    fr = "Rangées",
+    es = "Filas",
 }
 columns = {
     en = "Columns",
     de = "Spalten",
+    fr = "Colonnes",
+    es = "Columnas",
 }
 // the formation list: what a right-button drag does with the units selected, and how a block is laid out
 formation = {
     en = "Formation",
     de = "Formation",
+    fr = "Formation",
+    es = "Formación",
 }
 form_rotate = {
     en = "Rotate",
     de = "Drehen",
+    fr = "Pivoter",
+    es = "Girar",
 }
 form_short_line = {
     en = "Short line",
     de = "Kurze Linie",
+    fr = "Ligne courte",
+    es = "Línea corta",
 }
 form_long_line = {
     en = "Long line",
     de = "Lange Linie",
+    fr = "Ligne longue",
+    es = "Línea larga",
 }
 form_loose_line = {
     en = "Loose line",
     de = "Lockere Linie",
+    fr = "Ordre dispersé",
+    es = "Línea dispersa",
 }
 form_staggered_line = {
     en = "Staggered line",
     de = "Versetzte Linie",
+    fr = "En quinconce",
+    es = "Línea escalonada",
 }
 form_deep_wedge = {
     en = "Deep wedge",
     de = "Tiefer Keil",
+    fr = "Coin serré",
+    es = "Cuña profunda",
 }
 form_shallow_wedge = {
     en = "Shallow wedge",
     de = "Flacher Keil",
+    fr = "Coin lâche",
+    es = "Cuña superficial",
 }
 form_inward_circle = {
     en = "Circle facing in",
     de = "Kreis nach innen",
+    fr = "Cercle - Intérieur",
+    es = "Círculo hacia dentro",
 }
 form_outward_circle = {
     en = "Circle facing out",
     de = "Kreis nach außen",
+    fr = "Cercle - Extérieur",
+    es = "Círculo hacia fuera",
 }
 // the mode list beside it: what the right button does on the map - places (turns, lays out, deletes) or gives orders
 mode_placement = {
     en = "Placement",
     de = "Platzieren",
+    fr = "Placement",
+    es = "Colocación",
 }
 mode_orders = {
     en = "Orders",
     de = "Befehle",
+    fr = "Ordres",
+    es = "Órdenes",
 }
 clear_orders = {
     en = "Clear orders",
     de = "Befehle löschen",
+    fr = "Effacer les ordres",
+    es = "Borrar órdenes",
 }
 
 // THE SCENARIO EDITOR: terrain
 cliff_rock_1 = {
     en = "Cliff Rock 1",
     de = "Klippenfels 1",
+    fr = "Falaise rocheuse 1",
+    es = "Precipicio rocoso 1",
 }
 cliff_rock_2 = {
     en = "Cliff Rock 2",
     de = "Klippenfels 2",
+    fr = "Falaise rocheuse 2",
+    es = "Precipicio rocoso 2",
 }
 cliff_color = {
     en = "Cliff color",
     de = "Klippenfarbe",
+    fr = "Couleur des falaises",
+    es = "Color de precipicio",
 }
 water_color = {
     en = "Water color",
     de = "Wasserfarbe",
+    fr = "Couleur de l'eau",
+    es = "Color del agua",
 }
 min_height = {
     en = "Min height",
     de = "Min. Höhe",
+    fr = "Hauteur min.",
+    es = "Altura mín.",
 }
 max_height = {
     en = "Max height",
     de = "Max. Höhe",
+    fr = "Hauteur max.",
+    es = "Altura máx.",
 }
 min_slope = {
     en = "Min slope",
     de = "Min. Neigung",
+    fr = "Pente min.",
+    es = "Pendiente mín.",
 }
 max_slope = {
     en = "Max slope",
     de = "Max. Neigung",
+    fr = "Pente max.",
+    es = "Pendiente máx.",
 }
 water_at = {
     en = "Water at",
     de = "Wasser ab",
+    fr = "Eau à partir de",
+    es = "Agua desde",
 }
 cliffs = {
     en = "Cliffs",
     de = "Klippen",
+    fr = "Falaises",
+    es = "Precipicios",
 }
 cliffs_any = {
     en = "Anything",
     de = "Alles",
+    fr = "Tout",
+    es = "Todo",
 }
 cliffs_none = {
     en = "No cliffs",
     de = "Keine Klippen",
+    fr = "Sans falaises",
+    es = "Sin precipicios",
 }
 cliffs_only = {
     en = "Only cliffs",
     de = "Nur Klippen",
+    fr = "Falaises seules",
+    es = "Solo precipicios",
 }
 
 // THE SCENARIO EDITOR: the terrain colour dialog
 ok = {
     en = "OK",
     de = "OK",
+    fr = "OK",
+    es = "OK",
 }
 cancel = {
     en = "Cancel",
     de = "Abbrechen",
+    fr = "Annuler",
+    es = "Cancelar",
 }
 delete = {
     en = "Delete",
     de = "Löschen",
+    fr = "Effacer",
+    es = "Borrar",
 }
 colour_new = {
     en = "New terrain colour",
     de = "Neue Terrain-Farbe",
+    fr = "Nouvelle couleur de terrain",
+    es = "Nuevo color de terreno",
 }
 colour_edit = {
     en = "Terrain colour",
     de = "Terrain-Farbe",
+    fr = "Couleur de terrain",
+    es = "Color de terreno",
 }
 colour_flat = {
     en = "One colour",
     de = "Eine Farbe",
+    fr = "Une couleur",
+    es = "Un color",
 }
 colour_ramp = {
     en = "A ramp between two colours",
     de = "Verlauf zwischen zwei Farben",
+    fr = "Dégradé entre deux couleurs",
+    es = "Degradado entre dos colores",
 }
 colour_each = {
     en = "Each slot a colour of its own",
     de = "Jedes Feld eine eigene Farbe",
+    fr = "Chaque case sa propre couleur",
+    es = "Cada casilla su propio color",
 }
 blend = {
     en = "Blend:",
     de = "Mischen:",
+    fr = "Mélange :",
+    es = "Mezcla:",
 }
 blend_srgb = {
     en = "sRGB (the game's)",
     de = "sRGB (wie im Spiel)",
+    fr = "sRGB (celui du jeu)",
+    es = "sRGB (el del juego)",
 }
 blend_linear = {
     en = "linear light",
     de = "lineares Licht",
+    fr = "lumière linéaire",
+    es = "luz lineal",
 }
 blend_oklab = {
     en = "OKLab (even)",
     de = "OKLab (gleichmäßig)",
+    fr = "OKLab (régulier)",
+    es = "OKLab (uniforme)",
 }
 slots = {
     en = "Slots:",
     de = "Felder:",
+    fr = "Cases :",
+    es = "Casillas:",
 }
 recent = {
     en = "Recent:",
     de = "Zuletzt:",
+    fr = "Récentes :",
+    es = "Recientes:",
 }
 slots_taken = {
     en = "{1} of {2} free slots taken",
     de = "{1} von {2} freien Feldern belegt",
+    fr = "{1} cases libres sur {2} occupées",
+    es = "{1} de {2} casillas libres ocupadas",
 }
 slots_short = {
     en = "only {1} slots free",
     de = "nur {1} Felder frei",
+    fr = "seulement {1} cases libres",
+    es = "solo {1} casillas libres",
 }
 hint_ramp = {
     en = "Click near an end of the strip to choose which end to change.",
     de = "Klicken Sie nahe einem Ende des Streifens, um dieses Ende zu ändern.",
+    fr = "Cliquez près d'une extrémité de la bande pour choisir laquelle modifier.",
+    es = "Haga clic cerca de un extremo de la franja para elegir cuál cambiar.",
 }
 hint_each = {
     en = "Click a slot to choose which to change.",
     de = "Klicken Sie auf ein Feld, um es zu ändern.",
+    fr = "Cliquez sur une case pour choisir laquelle modifier.",
+    es = "Haga clic en una casilla para elegir cuál cambiar.",
 }
 hint_flat = {
     en = "Its colour: choose it below.",
     de = "Die Farbe: unten wählen.",
+    fr = "Sa couleur : choisissez-la ci-dessous.",
+    es = "Su color: elíjalo abajo.",
 }
 
 // THE MAIN MENU: the Multiplayer button while [general] multiplayer is off (mp_block.c)
 multiplayer_blocked = {
     en = "Age of AI doesn't support multiplayer yet. To try it anyway, every player needs the same mod version and settings, with multiplayer turned on in ageofai_config.exe - expect problems. Without the mod: turn it off there.",
     de = "Age of AI unterstützt den Mehrspielermodus noch nicht. Zum Ausprobieren brauchen alle Spieler dieselbe Mod-Version und dieselben Einstellungen, mit multiplayer in ageofai_config.exe an - Probleme sind zu erwarten. Ohne Mod: dort ausschalten.",
+    fr = "Age of AI ne prend pas encore en charge le multijoueur. Pour l'essayer quand même, tous les joueurs doivent avoir la même version du mod et les mêmes réglages, avec multiplayer activé dans ageofai_config.exe - attendez-vous à des problèmes. Sans le mod : désactivez-le là.",
+    es = "Age of AI aún no admite el modo multijugador. Para probarlo de todos modos, todos los jugadores necesitan la misma versión del mod y los mismos ajustes, con multiplayer activado en ageofai_config.exe - es de esperar que haya problemas. Sin el mod: desactívelo allí.",
 }
 
 // THE MAP TYPE of the mod's own in the game setup's list (mapgen.c)
 map_age_of_ai = {
     en = "Age of AI",
     de = "Age of AI",
+    fr = "Age of AI",
+    es = "Age of AI",
 }
 
 // ITS OPTIONS' DIALOG in the scenario editor (mapgen_dialog.c): the title, a label per option, the options' values
@@ -231,74 +335,110 @@ map_age_of_ai = {
 map_options = {
     en = "Age of AI map",
     de = "Age-of-AI-Karte",
+    fr = "Carte Age of AI",
+    es = "Mapa de Age of AI",
 }
 map_layout = {
     en = "Layout",
     de = "Aufbau",
+    fr = "Disposition",
+    es = "Disposición",
 }
 map_land = {
     en = "Land",
     de = "Land",
+    fr = "Terre",
+    es = "Tierra",
 }
 map_rotation = {
     en = "Rotation",
     de = "Drehung",
+    fr = "Rotation",
+    es = "Rotación",
 }
 map_climate = {
     en = "Climate",
     de = "Klima",
+    fr = "Climat",
+    es = "Clima",
 }
 map_climate_range = {
     en = "Climate range",
     de = "Klimaspanne",
+    fr = "Étendue du climat",
+    es = "Rango de clima",
 }
 map_climate_zones = {
     en = "Climate zones",
     de = "Klimazonen",
+    fr = "Zones climatiques",
+    es = "Zonas climáticas",
 }
 map_rain = {
     en = "Rain",
     de = "Regen",
+    fr = "Pluie",
+    es = "Lluvia",
 }
 map_rain_range = {
     en = "Rain range",
     de = "Regenspanne",
+    fr = "Étendue de la pluie",
+    es = "Rango de lluvia",
 }
 map_biome_size = {
     en = "Biome size",
     de = "Biomgröße",
+    fr = "Taille des biomes",
+    es = "Tamaño de biomas",
 }
 map_mountains = {
     en = "Mountains",
     de = "Gebirge",
+    fr = "Montagnes",
+    es = "Montañas",
 }
 map_rivers = {
     en = "Rivers",
     de = "Flüsse",
+    fr = "Rivières",
+    es = "Ríos",
 }
 map_lakes = {
     en = "Lakes",
     de = "Seen",
+    fr = "Lacs",
+    es = "Lagos",
 }
 map_islands = {
     en = "Islands",
     de = "Inseln",
+    fr = "Îles",
+    es = "Islas",
 }
 map_forests = {
     en = "Forests",
     de = "Wälder",
+    fr = "Forêts",
+    es = "Bosques",
 }
 map_forest_rain = {
     en = "Forests and rain",
     de = "Wald und Regen",
+    fr = "Forêts et pluie",
+    es = "Bosques y lluvia",
 }
 map_mines = {
     en = "Mines",
     de = "Minen",
+    fr = "Mines",
+    es = "Minas",
 }
 map_v_two_continents = {
     en = "Two continents",
     de = "Zwei Kontinente",
+    fr = "Deux continents",
+    es = "Dos continentes",
 }
 map_v_deg_0 = {
     en = "0°",
@@ -315,150 +455,224 @@ map_v_deg_270 = {
 map_v_random = {
     en = "Random",
     de = "Zufällig",
+    fr = "Aléatoire",
+    es = "Aleatorio",
 }
 map_v_one_continent = {
     en = "One continent",
     de = "Ein Kontinent",
+    fr = "Un continent",
+    es = "Un continente",
 }
 map_v_old_new_world = {
     en = "Old and New World",
     de = "Alte und Neue Welt",
+    fr = "Ancien et Nouveau Monde",
+    es = "Viejo y Nuevo Mundo",
 }
 map_v_tiny = {
     en = "Tiny",
     de = "Winzig",
+    fr = "Très petit",
+    es = "Minúsculo",
 }
 map_v_small = {
     en = "Small",
     de = "Klein",
+    fr = "Petit",
+    es = "Pequeño",
 }
 map_v_normal = {
     en = "Normal",
     de = "Normal",
+    fr = "Normal",
+    es = "Normal",
 }
 map_v_large = {
     en = "Large",
     de = "Groß",
+    fr = "Grand",
+    es = "Grande",
 }
 map_v_huge = {
     en = "Huge",
     de = "Riesig",
+    fr = "Très grand",
+    es = "Enorme",
 }
 map_v_cold = {
     en = "Cold",
     de = "Kalt",
+    fr = "Froid",
+    es = "Frío",
 }
 map_v_cool = {
     en = "Cool",
     de = "Kühl",
+    fr = "Frais",
+    es = "Fresco",
 }
 map_v_warm = {
     en = "Warm",
     de = "Warm",
+    fr = "Doux",
+    es = "Cálido",
 }
 map_v_hot = {
     en = "Hot",
     de = "Heiß",
+    fr = "Chaud",
+    es = "Caluroso",
 }
 map_v_north_south = {
     en = "North to south",
     de = "Nord nach Süd",
+    fr = "Du nord au sud",
+    es = "De norte a sur",
 }
 map_v_poles = {
     en = "Poles and equator",
     de = "Pole und Äquator",
+    fr = "Pôles et équateur",
+    es = "Polos y ecuador",
 }
 map_v_mixed = {
     en = "Mixed",
     de = "Gemischt",
+    fr = "Mélangé",
+    es = "Mezclado",
 }
 map_v_arid = {
     en = "Arid",
     de = "Dürr",
+    fr = "Aride",
+    es = "Árido",
 }
 map_v_dry = {
     en = "Dry",
     de = "Trocken",
+    fr = "Sec",
+    es = "Seco",
 }
 map_v_wet = {
     en = "Wet",
     de = "Feucht",
+    fr = "Humide",
+    es = "Húmedo",
 }
 map_v_lush = {
     en = "Lush",
     de = "Üppig",
+    fr = "Luxuriant",
+    es = "Exuberante",
 }
 map_v_none = {
     en = "None",
     de = "Keine",
+    fr = "Aucun",
+    es = "Ninguno",
 }
 map_v_strong = {
     en = "Strong",
     de = "Stark",
+    fr = "Fort",
+    es = "Fuerte",
 }
 map_v_moderate = {
     en = "Moderate",
     de = "Mäßig",
+    fr = "Modéré",
+    es = "Moderado",
 }
 map_v_even = {
     en = "Even",
     de = "Gleichmäßig",
+    fr = "Régulier",
+    es = "Equilibrado",
 }
 map_v_wide = {
     en = "Wide",
     de = "Weit",
+    fr = "Large",
+    es = "Amplio",
 }
 map_v_narrow = {
     en = "Narrow",
     de = "Schmal",
+    fr = "Étroit",
+    es = "Estrecho",
 }
 map_v_uniform = {
     en = "Uniform",
     de = "Einheitlich",
+    fr = "Uniforme",
+    es = "Uniforme",
 }
 map_v_few = {
     en = "Few",
     de = "Wenige",
+    fr = "Peu",
+    es = "Pocos",
 }
 map_v_many = {
     en = "Many",
     de = "Viele",
+    fr = "Beaucoup",
+    es = "Muchos",
 }
 map_v_lots = {
     en = "Lots",
     de = "Sehr viele",
+    fr = "Énormément",
+    es = "Muchísimos",
 }
 map_seed = {
     en = "Seed {1}",
     de = "Start-Wert {1}",
+    fr = "Modèle {1}",
+    es = "Semilla {1}",
 }
 map_new_seed = {
     en = "New seed",
     de = "Neuer Start-Wert",
+    fr = "Nouveau modèle",
+    es = "Nueva semilla",
 }
 map_keep_seed = {
     en = "Play this map",
     de = "Diese Karte spielen",
+    fr = "Jouer cette carte",
+    es = "Jugar este mapa",
 }
 map_options_button = {
     en = "Options",
     de = "Optionen",
+    fr = "Options",
+    es = "Opciones",
 }
 map_starts_keep = {
     en = "Every start keeps its mines, forage, forests and herd.",
     de = "Jeder Start behält seine Minen, Beeren, Wälder, Herde.",
+    fr = "Chaque départ garde ses mines, ses baies, ses forêts et son troupeau.",
+    es = "Cada inicio conserva sus minas, bayas, bosques y rebaño.",
 }
 
 // THE MAP SIZES past Gigantic in the game's lists of sizes (map_sizes.c)
 map_size_enormous = {
     en = "Enormous",
     de = "Enorm",
+    fr = "Énorme",
+    es = "Inmenso",
 }
 map_size_colossal = {
     en = "Colossal",
     de = "Kolossal",
+    fr = "Colossale",
+    es = "Colosal",
 }
 map_size_titanic = {
     en = "Titanic",
     de = "Titanisch",
+    fr = "Titanesque",
+    es = "Titánico",
 }
