@@ -1185,7 +1185,7 @@ conditions, 162 states with their ids) were dumped by a helper, not kept in the 
   leaving a blocked transport Idle with its unload goal and passengers aboard: 0 in 72 games. Damage doesn't stop a
   transport (no UnderAttack state), and Advance's NoMoreLoadableUnitsToPickUp line doesn't cut an unload trip short
   (the unload goal doesn't answer it).
-  The mod's watchdog (`transport_watchdog`, default 0): after 30 s in WaitForPassengers the pending passengers that
+  The mod's watchdog (always on since 2026-11-28; it was `transport_watchdog`): after 30 s in WaitForPassengers the pending passengers that
   aren't coming (dead, inside something, no goal, another order, idle with the board goal) are let go through vf19;
   a transport Idle 20 s with its unload and passengers aboard gets PrepareToMove (at most 3 times). Measured: the
   waits for nobody fell from 13322 to 3511 s (24 games, the same seeds), the transports let go sail on within

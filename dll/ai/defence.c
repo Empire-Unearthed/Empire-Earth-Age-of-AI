@@ -1339,7 +1339,7 @@ internal void cs_unit(ee_unit *u, void *ctx) {
 // are attacked by the AI's citizens within 10 tiles, at most 3 per enemy and against at most 6 - only when those
 // citizens' strength (hit points x attack) is 3 times that of the enemies within 6 tiles: Bronze Age soldiers (119 hp)
 // killed 10 citizens of a count-based militia while losing 49 hit points. Gathering or idle citizens only; afterwards the assignment puts them back to work.
-// [ai_base] militia_estimate (default 0): 1 = the citizens decide with the stats estimate (dll/ai/stats.c) instead, in every
+// [ai_base] militia_estimate (on for good and the key gone 2026-11-28, stats.c): the citizens decide with the stats estimate (dll/ai/stats.c) instead, in every
 // epoch (the playtester: "a hard limit isn't right... tower builders without guards should always be engaged; troops
 // in later ages should be avoided, but many units are faster than citizens - caught alone and running, they get
 // chased down"): enemies without soldiers among them (builders, a foundation) when the citizens win (ratio >= 1);
@@ -1347,7 +1347,6 @@ internal void cs_unit(ee_unit *u, void *ctx) {
 // and are faster than citizens - and would still win (militia_caught_share 1: the share of the attackers destroyed;
 // 0.33 had 3 citizens attack a Mk V tank 42 times - 0.2 of their damage gets through, a third of a tank is no use). A fallback ("when the
 // citizens have a chance and no military is near to do the job"): not when own soldiers within 12 tiles win on their own.
-internal int g_militia_est = 0;
 internal float g_militia_share = 1.0f;   // [ai_base] militia_caught_share: the share of the attackers caught citizens must still destroy
 internal unsigned g_militia_caught[16];
 internal unsigned g_militia_orders[16];
@@ -1359,7 +1358,7 @@ internal float unit_power(ee_unit *u) {   // hit points x attack (live stats), a
 internal struct st_side g_mil_own, g_mil_foe;   // fight_estimate (dll/ai/stats.c)
 internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // citizens -> t; returns the number ordered
     int x = unit_get_x(t), y = unit_get_y(t), enemies = 0, ordered = 0, have = 0;   // have: citizens on an animal already
-    float epow = 0, cpow = 0, fast = 1e9f, cspeed = 0;
+    float fast = 1e9f, cspeed = 0;
     unsigned pi = (unsigned)player_get_index(s->pl) & 15;
     int soldiers = 0;
     st_side_clear(&g_mil_own); st_side_clear(&g_mil_foe);
@@ -1386,12 +1385,11 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
         ee_unit *e = s->eu[k];
         if (unit_get_hp(e) <= 0 || abs(unit_get_x(e) - x) > 6 || abs(unit_get_y(e) - y) > 6) continue;
         enemies++;
-        epow += unit_power(e);
         st_side_add(&g_mil_foe, e);
         if (is_soldier(unit_get_type_data(e))) { soldiers++; if (st_speed(e) < fast) fast = st_speed(e); }
     }
     if (enemies < 1) {   // a foundation (no fight, only its hit points), an animal: it alone
-        enemies = 1; epow = unit_power(t);
+        enemies = 1;
         st_side_add(&g_mil_foe, t);
     }
     if (enemies > 6) return 0;
@@ -1407,7 +1405,7 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
     if (ordered + have >= 3 * enemies) return 0;
     for (int c = 0, n = 0; c < s->nc && n < 3 * enemies; c++)
         if (s->civ[c] && abs(s->cx[c] - x) <= 10 && abs(s->cy[c] - y) <= 10) {
-            cpow += unit_power(s->civ[c]); n++;
+            n++;
             st_side_add(&g_mil_own, s->civ[c]);
             if (st_speed(s->civ[c]) > cspeed) cspeed = st_speed(s->civ[c]);
         }
@@ -1425,7 +1423,7 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
         float lost = cover && g_mil_own.n && r.time[0] < 1e9f ? r.dps_contact[1] * r.time[0] * (float)g_mil_own.n / g_mil_own.hp : 99.0f;
         if (lost >= 1.0f) { g_early_mil_refused[pi]++; return 0; }
     }
-    if (g_militia_est) {
+    {
         if (!g_mil_own.n) return 0;
         // a fallback (the playtester): soldiers near that win it on their own do the job instead
         static struct st_side mil_sold;
@@ -1443,9 +1441,6 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
             if (!attacking || fast <= cspeed * 1.1f || share < g_militia_share) return 0;
             g_militia_caught[(unsigned)player_get_index(s->pl) & 15]++;
         }
-    } else {
-        float stand = g_fight_est ? st_ratio(&g_mil_own, &g_mil_foe) : (epow > 0 ? cpow / epow : 1e6f);
-        if (stand < 3.0f) return 0;   // citizens beat clubmen and builders, not real soldiers
     }
     for (int c = 0; c < s->nc && ordered + have < 3 * enemies; c++) {
         ee_unit *u = s->civ[c];
@@ -1567,7 +1562,7 @@ internal void militia(ee_player *pl, unsigned idx, struct cs_scan *s, uint32_t n
         if (cl_take(u, CLP_TASK, CLW_SAFETY, CL_CIT_T) && unit_goal(u, goal_move((float)d.x + 0.5f, (float)d.y + 0.5f), 0, 0x1F40)) g_militia_leashed[idx]++;   // home, as the safety sends them (a halt in the fight crashed the game's land movement, 0x54DBED)
     }
     if (!s->nu) return;
-    int early = g_militia_est || current_epoch(pl) <= 3, nfree = s->nc, total = 0, targets = 0;
+    int nfree = s->nc, total = 0, targets = 0;
     char what[160] = "";
     for (int k = 0; k < s->nu && nfree > 2; k++) {
         ee_unit *e = s->eu[k];
@@ -1579,7 +1574,7 @@ internal void militia(ee_player *pl, unsigned idx, struct cs_scan *s, uint32_t n
             ee_unit *bs = unit_get_physics(t);
             float r, a;
             if (bs && !unit_get_finished(bs) && defence_stats(t, &r, &a)) why = 1;   // a tower going up
-        } else if (early && goal_is_attack(g) && (t = goal_get_target(g)) && unit_get_owner(t) == pl)
+        } else if (goal_is_attack(g) && (t = goal_get_target(g)) && unit_get_owner(t) == pl)
             why = 2;   // attacking one of ours
         if (!why) continue;
         int close = 0;
@@ -1881,13 +1876,12 @@ internal void muster(ee_player *pl, unsigned idx, uint32_t now) {
     s->pl = pl;
     s->bx = build_mgr_get_base_x(bm);
     s->by = build_mgr_get_base_y(bm);
-    if (g_fight_est) {
-        st_side_clear(&g_ms_own); st_side_clear(&g_ms_foe);
-        s->os = &g_ms_own; s->es = &g_ms_foe;
-    }
+    st_side_clear(&g_ms_own); st_side_clear(&g_ms_foe);
+    s->os = &g_ms_own; s->es = &g_ms_foe;
     grid_each(mus_unit, s);
-    // how the home side stands against the enemy in the base: summed hit points x attack, or the fight estimate
-    float stand = g_fight_est ? st_ratio(&g_ms_own, &g_ms_foe) : (s->epow > 0 ? (s->opow + s->tpow) / s->epow : 1e6f);
+    // how the home side stands against the enemy in the base: the fight estimate (stats.c; the strengths, summed hit
+    // points x attack, only for the log)
+    float stand = st_ratio(&g_ms_own, &g_ms_foe);
     if (!g_mus[idx].on) {
         if (s->en < 8 || stand >= 0.5f ||
             (g_mus[idx].cool && now - g_mus[idx].cool < g_mus[idx].cool_len)) return;
@@ -1898,7 +1892,7 @@ internal void muster(ee_player *pl, unsigned idx, uint32_t now) {
         mus_rally(idx, s);
         if (g_log) fprintf(g_log, "# muster: P%u at %.1f min: %d enemy soldiers in the base (strength %.0f) against %d own "
                            "(%.0f) and towers (%.0f), %s %.2f - gathering at %.0f,%.0f\n", idx, now / 60000.0, s->en, s->epow, s->no, s->opow,
-                           s->tpow, g_fight_est ? "estimate" : "ratio", stand, g_mus[idx].rx, g_mus[idx].ry);
+                           s->tpow, "estimate", stand, g_mus[idx].rx, g_mus[idx].ry);
         ai_say(pl, CHAT_GUARD, "[ai] base overrun (%d enemies), gathering at %.0f,%.0f", s->en, g_mus[idx].rx, g_mus[idx].ry);
     } else {
         if (s->en < 3 || stand >= 1.0f) {
@@ -1913,15 +1907,15 @@ internal void muster(ee_player *pl, unsigned idx, uint32_t now) {
         }
         float rpow = 0;
         int rn = 0, near_rally = 0;
-        if (g_fight_est) st_side_clear(&g_ms_rally);
+        st_side_clear(&g_ms_rally);
         for (int k = 0; k < s->no; k++) {
             ee_unit *u = s->own[k];
             if (vec2_dist2(v2((float)unit_get_x(u), (float)unit_get_y(u)), v2(g_mus[idx].rx, g_mus[idx].ry)) <= 100) {
                 rpow += unit_power(u); rn++;
-                if (g_fight_est) st_side_add(&g_ms_rally, u);
+                st_side_add(&g_ms_rally, u);
             }
         }
-        float gathered = g_fight_est ? st_ratio(&g_ms_rally, &g_ms_foe) : (s->epow > 0 ? rpow / s->epow : 1e6f);
+        float gathered = st_ratio(&g_ms_rally, &g_ms_foe);
         if (gathered >= 1.3f) {   // strike
             int ordered = 0;
             for (int k = 0; k < s->no; k++) {
@@ -1937,7 +1931,7 @@ internal void muster(ee_player *pl, unsigned idx, uint32_t now) {
             g_mus[idx].strikes++;
             if (g_log) fprintf(g_log, "# muster: P%u at %.1f min: strike - %d gathered (strength %.0f) against %d enemies "
                                "(%.0f), %s %.2f, %d ordered\n", idx, now / 60000.0, rn, rpow, s->en, s->epow,
-                               g_fight_est ? "estimate" : "ratio", gathered, ordered);
+                               "estimate", gathered, ordered);
             ai_say(pl, CHAT_GUARD, "[ai] strike with %d against %d", rn, s->en);
             return;
         }
@@ -2032,7 +2026,7 @@ internal void hold_town(ee_player *pl, unsigned idx, uint32_t now) {
     s->bx = build_mgr_get_base_x(bm);
     s->by = build_mgr_get_base_y(bm);
     grid_each(mus_unit, s);   // enemies within 22, own within 35: count the enemies within 35 here
-    if (g_fight_est) { st_side_clear(&g_ms_own); st_side_clear(&g_ms_foe); }
+    st_side_clear(&g_ms_own); st_side_clear(&g_ms_foe);
     float epow = 0;
     int en = 0;
     ee_unit *enemy[128];
@@ -2046,7 +2040,7 @@ internal void hold_town(ee_player *pl, unsigned idx, uint32_t now) {
             if (ivec2_dist2(unit_get_tile(u), iv2(s->bx, s->by)) > 35 * 35 || !o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o)) continue;
             if ((!is_soldier(td) && !is_siege(type)) || !seen_by(u, pl)) continue;
             epow += unit_power(u);
-            if (g_fight_est) st_side_add(&g_ms_foe, u);
+            st_side_add(&g_ms_foe, u);
             if (en < 128) enemy[en] = u;
             en++;
         }
@@ -2071,10 +2065,10 @@ internal void hold_town(ee_player *pl, unsigned idx, uint32_t now) {
         }
         home[nh++] = u;
         hpow += unit_power(u);
-        if (g_fight_est) st_side_add(&g_ms_own, u);
+        st_side_add(&g_ms_own, u);
     }
     // the home soldiers against the enemies near (towers left out: they don't follow the soldiers out of their range)
-    float stand = g_fight_est ? st_ratio(&g_ms_own, &g_ms_foe) : (epow > 0 ? hpow / epow : 1e6f);
+    float stand = st_ratio(&g_ms_own, &g_ms_foe);
     if (en == 0) {   // nothing near: as the game has them
         for (int k = 0; k < nh; k++) unit_set_stance(home[k], 5);
         if (g_hold_st[idx].holding && g_log) fprintf(g_log, "# hold: P%u at %.1f min: no enemy near the town - soldiers free again\n", idx, now / 60000.0);
@@ -2343,12 +2337,10 @@ internal void defence_install(const char *autotest_ini) {
     g_encl_ships = g_set_ai[1].enclose_under_ships;
     g_encl_docks = g_set_ai[1].enclose_dock_gates;
     g_encl_safe = g_set_ai[1].enclose_safe_tiles;
-    g_militia_est = g_set_ai[1].militia_estimate;
     g_raid_held = g_set_ai[1].raid_held;
     g_militia_share = g_set_ai[1].militia_caught_share;
     g_home_guard = g_set_ai[1].home_guard;
     g_home_share = g_set_ai[1].home_guard_share;
-    g_fight_est = g_set_ai[1].fight_estimate;
     g_aa_exp = g_set_ai[1].aa_expected;
     g_aa_strong = g_set_ai[1].aa_strong;
     if (autotest_ini) g_v_aa_bound = ini_int("autotest", "v_aa_bound", -1, autotest_ini);   // WHAT IT HAS SEEN BOUNDS WHAT IT EXPECTS
@@ -2357,7 +2349,7 @@ internal void defence_install(const char *autotest_ini) {
     g_hold = g_set_ai[1].hold_town;
     BOOL guard = patch_damage_points(damage_points_thunk);
     if (g_log) fprintf(g_log, "# engine guard: damage points %s\n", guard ? "ok" : "FAILED");
-    if (g_log) fprintf(g_log, "# defence: distance=%d enclose=%d walls (base_ring)=%d/%d home guard=%d/epoch, %.2f of the military room, fight_estimate=%d hold_town=%d\n", g_def_dist, g_encl, g_ring, g_v_ring, g_home_guard, g_home_share, g_fight_est, g_hold);
+    if (g_log) fprintf(g_log, "# defence: distance=%d enclose=%d walls (base_ring)=%d/%d home guard=%d/epoch, %.2f of the military room, hold_town=%d\n", g_def_dist, g_encl, g_ring, g_v_ring, g_home_guard, g_home_share, g_hold);
 }
 
 // ANTI-AIR (no switch since 2026-11-27; it was [ai_base] anti_air). The game's unit choice hardly asks for anti-air: the user's planes overran

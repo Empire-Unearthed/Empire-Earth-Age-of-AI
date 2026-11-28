@@ -148,11 +148,6 @@ class ai_base
     [advanced]
     class CitizensUnderAttack
     {
-        /// Experimental: the citizens decide with the fight estimate instead, in every age - as a fallback when no soldiers
-        /// near would win, unguarded builders when they win, soldiers only when they win clearly or are caught by faster
-        /// units and still win. 0 = off (default)
-        [advanced]
-        bool militia_estimate = false;
         /// ... with militia_estimate: caught by faster soldiers, the citizens fight back only when they would still destroy this
         /// share of the attackers (100% = all of them; 33% had 3 citizens attack a tank 42 times)
         [advanced, range(0, 1), commented]
@@ -575,21 +570,6 @@ class ai_base
         int expand_trips = 4;
         [advanced, commented]
         int expand_max = 3;
-        /// Building on a small land as on scarce ground (the player 2026-11-23: "on larger maps it doesnt matter, there is
-        /// always more space, but on some its a genuine resource the ai shouldnt waste"): on a land of 2500 open tiles or
-        /// fewer (a planet, an islet) a building goes where it closes off least - of the first spots from its centre out,
-        /// the one beside the most of what can't be walked (buildings, the land's edge, trees, cliffs) - and never onto a
-        /// place round a granary that could still hold a field. Larger lands as before. 0 = off (default: level so far -
-        /// AoC Small Planets, Space Age, 5 games each 40 min: fields 23.5 -> 23.7, soldiers 59.8 -> 60.7, citizens 119 ->
-        /// 119; the planets' wood, not their ground, ran out first)
-        [advanced]
-        bool compact_build = false;
-        /// Claims from a tower (the game's computer player off): a territory nobody holds is claimed from a territory beside it
-        /// that the AI guards with 3 of its soldiers - or with a tower of its own, so a foothold across the water (a mine's
-        /// tower and Settlement) grows over its land too. No gain on the player's save (held 10.8 territories at the end
-        /// against 11 without: its soldiers came to the foothold and claimed either way). 0 = off
-        [advanced]
-        bool claim_from_towers = false;
         /// The ferry service (the game's computer player off: soldiers and citizens between its lands by its transports) sparing with transports: a new one only at a dock on a sea both lands of a waiting
         /// trip touch (without it: that dock first, elsewhere only while fewer than 4 stand free); a land's citizens
         /// fill the free places at its own mines before any is taken across; a citizens' trip takes 4 at least, fewer only when
@@ -793,6 +773,11 @@ class ai_base
         /// expand_islands nothing is held. 0 = buildings spend what comes in, first come first served (default until measured)
         [advanced]
         bool spend_tiers = false;
+        /// The units in production the room for training leaves out are set to what the buildings really have queued: a loaded
+        /// game starts that count at 0 (the save doesn't keep it) and the AI queued far more than its limit lets out. Off: on
+        /// a save with standing armies its AIs lost more units with it (101 against 82 in 15 minutes). 1 = on
+        [advanced]
+        bool production_sync = false;
         /// Catch-up after AIs: the game lets an AI behind in the epochs catch up only when a human reaches a new epoch;
         /// with this an AI reaching one does the same for the AIs behind it (their next attempt a few minutes from now,
         /// none with epoch_pacing = timer). 1 = on
@@ -866,24 +851,6 @@ class ai_base
     [advanced]
     class LandingsAndTransports
     {
-        ///
-        /// Landings (with the game's computer player on - a scenario's, aoai_enabled = 0; with it off the pushes across the
-        /// water take their place): the AI plans a landing behind your lines across the sea - the weakest defended beach
-        /// next to your buildings, warships ahead, its transports gather and run in together, a bridgehead with towers
-        /// and a forward base, then waves. landing_transports = the most transports (the size follows the beach),
-        /// landing_citizens = citizens for the forward base, landing_waves = waves after the first.
-        /// A transport waiting at the shore for passengers that will never come (they stand idle without an order, or went
-        /// off on another one) lets go of them after 30 s and sails with those aboard. 0 = off (default: in tests the
-        /// transports waited far less, but the games went no better)
-        [advanced, commented]
-        bool transport_watchdog = false;
-        /// (tests only: landing, landing_flag, landing_knows_map, landing_trace, transport_log)
-        ///
-        /// --- Experimental (off by default) ---
-        /// The defence decisions (muster, hold the town, militia) compare sides with the fight estimate
-        /// (range, minimum range, area damage, the game's damage tables) instead of hit points x attack - no gain in tests
-        [advanced]
-        bool fight_estimate = false;
     }
 
     class AdvancedTuning

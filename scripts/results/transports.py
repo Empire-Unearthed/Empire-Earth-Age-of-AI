@@ -6,7 +6,7 @@ transport with a goal or passengers kept one state on one tile for 20 s) by kind
   unload    Idle with its unload goal and passengers aboard: hang 2
   other     any other state - its name
 with how many, their seconds together and the longest (a stall still open at the log's end: until then), who owned the
-transport (landing / ferry / game); the watchdog's steps (transport_watchdog=1); the landings sailed and ashore.
+transport (landing / ferry / game); the watchdog's steps; the landings sailed and ashore.
 usage: python scripts/results/transports.py [-v] logs...      (-v: each stall of the kinds lost / partly / unload)"""
 import re, sys, collections
 from logs import open_log, log_paths

@@ -8,7 +8,7 @@
 // standing Idle without any goal, or gone off on an attack, kept a transport waiting until it sank.
 // Every transport on the map once a second - the game's own crossings, the landing's and the outpost ferries' alike: a
 // stall is the same state on the same tile for 20 s while it has a goal or passengers aboard.
-// transport_watchdog=1 ([ai_base], default 0 until measured; [autotest] v_transport_watchdog for the variant players): a transport waiting 30 s in WaitForPassengers lets go of the
+// The watchdog ([ai_base] transport_watchdog until 2026-11-28, now always: stats.c): a transport waiting 30 s in WaitForPassengers lets go of the
 // pending passengers that aren't coming - dead, inside something else, without a goal, with another order, or idle
 // with their board goal - through the goal's own vf19 (the game's step for a passenger with another order); one in
 // Idle 20 s with its unload goal and passengers aboard is set to PrepareToMove (what every order does), 3 times a stall.
@@ -20,8 +20,6 @@
 // ..." for each step. <id>: the unit object's address (the same within a game).
 
 internal int g_tw_log = 0;   // [autotest] transport_log
-internal int g_tw_dog = 0;   // [ai_base] transport_watchdog
-internal int g_v_tw_dog = -1;   // head-to-head (autotest): [autotest] v_transport_watchdog for the variant_players (econ.c PV)
 
 #define TW_N 128
 #define TW_IDLE 5000u
@@ -191,11 +189,10 @@ internal void tw_unit(ee_unit *u, void *ctx) {
         if (!t->stalled && s->now - t->since >= 20000) { t->stalled = 1; t->said = s->now; tw_say(t, u, s->now, "stalls"); }
         else if (t->stalled && s->now - t->said >= 120000) { t->said = s->now; tw_say(t, u, s->now, "still"); }
     }
-    if (o && PV(player_get_index(o), g_v_tw_dog, g_tw_dog) && !player_is_human(o)) tw_dog(t, u, s->now);   // the AIs' transports only: a human's are left to them
+    if (o && !player_is_human(o)) tw_dog(t, u, s->now);   // the AIs' transports only: a human's are left to them
 }
 internal void tw_tick(ee_player *pl, uint32_t now) {
     (void)pl;
-    if (!g_tw_log && !g_tw_dog && g_v_tw_dog <= 0) return;
     if (now < g_tw_last) tw_new_game();   // time went backwards: another game
     if (now - g_tw_last < 1000) return;
     g_tw_last = now;
@@ -691,9 +688,7 @@ internal void cmd_transports(char *out, const char *args) {
 internal void tw_new_game(void) { memset(g_tw, 0, sizeof g_tw); g_tw_n = 0; g_tw_last = 0; g_tw_dropped = g_tw_kicked = 0; }
 internal void tw_install(const char *autotest_ini) {
     g_tw_log = g_set.transport_log;
-    g_tw_dog = g_set_ai[1].transport_watchdog;
-    g_v_tw_dog = autotest_ini ? ini_int("autotest", "v_transport_watchdog", -1, autotest_ini) : -1;
-    if (g_log) fprintf(g_log, "# tw: watchdog %s (variant players %d)%s\n", g_tw_dog ? "on" : "off", g_v_tw_dog, g_tw_log ? ", transport states logged" : "");
+    if (g_log && g_tw_log) fprintf(g_log, "# tw: transport states logged\n");
     g_tw_split = g_set.transport_split;
     g_tw_spread = g_set.transport_unload_spread;
     if (autotest_ini) g_tw_meet = ini_int("autotest", "transport_meeting", 1, autotest_ini);

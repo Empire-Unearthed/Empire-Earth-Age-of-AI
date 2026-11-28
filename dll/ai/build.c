@@ -333,7 +333,7 @@ internal int bd_pays(ee_player *pl, int type, const int *com) {
     for (int r = 2; r < 7; r++) { int c = unit_cost(pl, type, r); if (c > 0 && stock[r] - com[r] < c) return 0; }
     return 1;
 }
-// SCARCE GROUND ([ai_base] compact_build; the player 2026-11-23: "on larger maps it doesnt matter, there is always more
+// SCARCE GROUND ([ai_base] compact_build, on for good and the key gone 2026-11-28 (stats.c); the player 2026-11-23: "on larger maps it doesnt matter, there is always more
 // space, but one some its a genuine resource the ai shouldnt waste"): on a land of BD_SMALL_LAND open tiles or fewer
 // (territory.c's areas of its territories: an AoC planet some 600, an islet) bd_spot takes of its first BD_COMPACT_N
 // spots from the nearest ring out the one whose ring of tiles round the footprint has the most that can't be walked -
@@ -371,7 +371,7 @@ internal int bd_on_field_place(unsigned idx, ivec2 q, int s) {   // the footprin
 internal int bd_spot(ee_player *pl, unsigned idx, int type, ivec2 p, int r0, int r1, ivec2 *out) {
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0, sz = type_data(type) ? unit_type_get_size(type_data(type)) : 1;
-    int compact = g_set_ai[1].compact_build && map && !is_field_type(type) && bd_small_land(p), found = 0, best = -1;   // SCARCE GROUND
+    int compact = map && !is_field_type(type) && bd_small_land(p), found = 0, best = -1;   // SCARCE GROUND
     if (sz < 1) sz = 1;
     for (int r = r0; r <= r1; r++)
         for (int ax = -r; ax <= r; ax++)
@@ -1015,13 +1015,13 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                     unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
                     // enemy soldiers its guard beats there don't count against it (TV_FOES), only one it is losing (TV_UNSAFE):
                     // a scout passing kept the claims off for good on a busy map. A tower of its there guards it too ([ai_base]
-                    // claim_from_towers; the player 2026-11-22, "p2 is very passive (barely expanding)": his P2's home island
+                    // claim_from_towers (on for good and the key gone 2026-11-28, stats.c); the player 2026-11-22, "p2 is very passive (barely expanding)": his P2's home island
                     // full at minute 72, its foothold across the water - a gold mine's tower and Settlement, 63 and 79 free
                     // beside it - never had 3 soldiers stationed, no claim in the 80 minutes since). Off: on his save (minute
                     // 169 -> 200, 5 game_seeds) P2 held 8 -> 10.8 territories with it, 8 -> 11 without - its force had come to
                     // the foothold by then (the stations' share from minute 152), the claims came of the soldiers either way
                     guarded = o < (unsigned)s->n && !g_ter.t[o].water && s->t[o].role != TVR_NONE && s->t[o].state != TV_UNSAFE &&
-                              (s->t[o].sold >= BD_CLAIM_GUARD || (g_set_ai[1].claim_from_towers && s->t[o].def > 0));
+                              (s->t[o].sold >= BD_CLAIM_GUARD || (s->t[o].def > 0));
                 }
                 if (!guarded) continue;
                 b->claim_n[2]++;
