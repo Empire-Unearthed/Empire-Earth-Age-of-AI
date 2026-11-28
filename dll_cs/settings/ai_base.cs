@@ -773,11 +773,6 @@ class ai_base
         /// expand_islands nothing is held. 0 = buildings spend what comes in, first come first served (default until measured)
         [advanced]
         bool spend_tiers = false;
-        /// The units in production the room for training leaves out are set to what the buildings really have queued: a loaded
-        /// game starts that count at 0 (the save doesn't keep it) and the AI queued far more than its limit lets out. Off: on
-        /// a save with standing armies its AIs lost more units with it (101 against 82 in 15 minutes). 1 = on
-        [advanced]
-        bool production_sync = false;
         /// Catch-up after AIs: the game lets an AI behind in the epochs catch up only when a human reaches a new epoch;
         /// with this an AI reaching one does the same for the AIs behind it (their next attempt a few minutes from now,
         /// none with epoch_pacing = timer). 1 = on
@@ -846,11 +841,6 @@ class ai_base
         /// units and ignoring buildings, and 30 s later its buildings go to those who did 20% or more of the damage it took in
         /// its last 10 minutes, shared by that damage (nobody with 20%: they stay). Not in scenarios. 1 = on
         bool resign_spoils = true;
-    }
-
-    [advanced]
-    class LandingsAndTransports
-    {
     }
 
     class AdvancedTuning
@@ -1062,6 +1052,12 @@ class ai_base
         /// into the enemy's army and towers. An attack group of at least half citizens is called off. 1 = allowed (original)
         [advanced]
         bool citizen_attacks = false;
+        /// Landings (with the game's computer player on - a scenario's, aoai_enabled = 0; with it off the pushes across the
+        /// water take their place): the AI plans a landing behind your lines across the sea - the weakest defended beach
+        /// next to your buildings, warships ahead, its transports gather and run in together, a bridgehead with towers
+        /// and a forward base, then waves. landing_transports = the most transports (the size follows the beach),
+        /// landing_citizens = citizens for the forward base, landing_waves = waves after the first.
+        /// (tests only: landing, landing_flag, landing_knows_map, landing_trace, transport_log)
         [advanced]
         int landing_transports = 8;
         [advanced]
