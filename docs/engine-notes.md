@@ -777,7 +777,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   mountain than its lowest 1.4 steps. A small map has 2 ranges (1 + n^2/12000 where that is less than 2 + n/100). Hill country (2026-11-25,
   the player's list: hills, lakes, terraces): a third slow layer, the land's roughness, and the 12 tiles round a
   range's foot have rolling hills of up to 3 steps without cliffs; the plain else swells by 0.8 at most. Lakes
-  (mg_lake): 1 + n/110 basins of 5 - 8 tiles' radius by turns on the continents, 2.2 steps deep (the game has one
+  (mg_lake): one per 8800 tiles of land (MG_LAND_LAKE; 1 + n/110 until 2026-11-28) basins of 5 - 8 tiles' radius by turns on the continents, 2.2 steps deep (the game has one
   water plane: a lake is at the sea's level), Sand - Medium its bed (the
   Underwater texture only below 3 steps, sea or lake - the player: beach sand above that), a fish or two, its
   outflow a river ("The rivers' network" below), its valley rising 0.3 a tile from the banks (mountain flanks
@@ -960,6 +960,18 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   kinds, textures and colours changed on 210 and 116 tiles; the preview's cliffs 383 of 383 and 1040 of 1015 (942 of
   917 before). The load's pass laid a texture drawn anew from the type's range on every cliff before, vanilla's too:
   a cliff's look changed at each load.
+- **The features by the land's area** (2026-11-28, the player: with many mountains Gigantic "fully covered in
+  mountains (as it should) on titanic its just a few mountains strips here and there", and "rules based on map area
+  is just the sane way to do this" - no rule of its own past one size). The counts grew with the side (2 + n/100
+  ranges, 1 + n/120 plateaus, 1 + n/110 lakes, 1 + n/150 oases, 1 + n/250 swamps, 2 + n/80 islands) and stopped at
+  15, 8, 12, 8, 4, 16; a range at 127 tiles. Now mapgen.c MG_LAND_*: the ranges are drawn until their crest lines
+  reach a tile per 120 of land (HEAD had one per 103 on 116 - 440 tiles - side times side already - and the last range
+  goes past it), each n/6 - n/3 long (up to 511) with a pass every 30 - 45 tiles; a plateau per 11000 tiles of land, a
+  lake per 8800, an oasis per 14700, a swamp per 22000, an island per 25800 of the map - Gigantic's counts before -,
+  the rest of a count a draw (mg_count). Capes, bays and fjords stay 1 + n/200, 1 + n/150: a coast grows with the
+  side. Previews: Gigantic's ranges and plateaus as before; Titanic (1000 tiles) 13 ranges of 2350 - 2500 tiles of
+  crest and 23 plateaus (12 of 127 at most and 8 before), 29 lakes, 39 islands; the cliffs 8 % of the land as on
+  Gigantic (4.7 % before); a 220-tile map 2 islands, not 4.
 - **The rivers' network** (2026-11-27, the player, of rivers each from a spring straight to the nearest shore:
   "maybe the should go longer, being able to windo more, merge into other rivers that than get biger, maybe ending
   them off in a proper spreading delta on bigger maps" - a graph before the ground is dug; ships up the big ones,
