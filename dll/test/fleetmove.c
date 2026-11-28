@@ -134,7 +134,7 @@ internal void fm_sample(char *out, int quiet) {
 
 // pipe `fmove go P x y r tx ty [together [facing [attack]]]`: P's units within r tiles of x, y (no buildings) selected and sent to tx, ty
 // by the right-click's message (together 1: its +0x1F set - the group's speed for all; facing in degrees: as a right-button
-// drag that way, 0 as a click); `fmove stat`: a sample (above); `fmove sum`: per unit its type, first moving, done, time
+// drag that way, 0 as a click; r -1: only the unit nearest x,y's middle); `fmove stat`: a sample (above); `fmove sum`: per unit its type, first moving, done, time
 // standing short of the goal, repaths, state changes - and the slowest of each
 internal void cmd_fmove(char *out, const char *args) {
     char what[8] = "";
@@ -197,18 +197,41 @@ internal void cmd_fmove(char *out, const char *args) {
         REPLY("fmove: %d units of P%d then to %d,%d (queued)\n", n, p, x, y);
         return;
     }
+    if (!strcmp(what, "stop")) {   // fmove stop P: the order's units (still there) selected and stopped, as by the stop button
+        static uint32_t sids[FM_MAX];
+        static __attribute__((aligned(8))) uint8_t smem[0x40];
+        ee_player *spl = p > 0 && p < 16 ? game_players()[p] : NULL;
+        int n = 0;
+        for (int i = 0; i < g_fm_n; i++) if (unit_by_id(g_fm[i].id)) sids[n++] = g_fm[i].id;
+        if (!spl || !n) { REPLY("fmove: no order's units of P%d left\n", p); return; }
+        uint32_t *sel[3] = { NULL, sids, sids + n };
+        msg_as_select(spl, sel);
+        msg_execute((ee_msg *)stop_msg_make(smem, (int8_t)msg_as_begin(spl)));
+        msg_as_end(spl);
+        REPLY("fmove: %d units of P%d stopped (%u let go by stops so far)\n", n, p, g_ff_stops);
+        return;
+    }
     int also = !strcmp(what, "also"), add = !strcmp(what, "add");   // fmove also ...: as go, the units added to the order's (the watch, sum); add P x y r: added without an order
-    if (strcmp(what, "go") && !also && !add) { REPLY("fmove go|also P x y r tx ty | add P x y r | then P tx ty | watch 1|0 | kind k | stat | sum\n"); return; }
+    if (strcmp(what, "go") && !also && !add) { REPLY("fmove go|also P x y r tx ty | add P x y r | then P tx ty | stop P | watch 1|0 | kind k | stat | sum\n"); return; }
     ee_player *pl = p > 0 && p < 16 ? game_players()[p] : NULL;
     if (!pl) { REPLY("fmove: no player %d\n", p); return; }
     static uint32_t ids[FM_MAX];
     static __attribute__((aligned(8))) uint8_t mem[0x40];
     int first = also || add ? g_fm_n : 0;
     g_fm_n = first;
-    for (struct grid_it it = grid_it_box(x, y, r, 1); g_fm_n < FM_MAX && grid_it_next(&it); ) {
+    // r -1: the one unit nearest the tile's middle (within 2 tiles) - a single unit out of a formation's crowd
+    ee_unit *one = NULL;
+    for (struct grid_it it = grid_it_box(x, y, 2, 1); r < 0 && grid_it_next(&it); ) {
         ee_unit *u = it.u;
         if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_type_get_class_id(it.td) == CLS_BUILDING) continue;
-        if (abs(unit_get_x(u) - x) > r || abs(unit_get_y(u) - y) > r) continue;
+        vec3 q = unit_get_pos(u), b = one ? unit_get_pos(one) : v3(0, 0, 0);
+        vec2 m = v2((float)x + 0.5f, (float)y + 0.5f);
+        if (!one || vec2_dist2(v2(q.x, q.y), m) < vec2_dist2(v2(b.x, b.y), m)) one = u;
+    }
+    for (struct grid_it it = grid_it_box(x, y, r < 0 ? 2 : r, 1); g_fm_n < FM_MAX && grid_it_next(&it); ) {
+        ee_unit *u = it.u;
+        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_type_get_class_id(it.td) == CLS_BUILDING) continue;
+        if (r < 0 ? u != one : (abs(unit_get_x(u) - x) > r || abs(unit_get_y(u) - y) > r)) continue;
         struct fm_unit *f = &g_fm[g_fm_n];
         memset(f, 0, sizeof *f);
         f->id = (unsigned)unit_get_serial(u);

@@ -143,6 +143,25 @@ unsafe struct EEMResign
     extern void execute();
 }
 
+/// a stop of the sender's selected group (EEMStopActiveGroup): its execute takes EEWorld::player(game_state, from)'s
+/// selected group (EEPlayer +0x9BC) and gives each of its units a stand - an aircraft its way home or a hold where it
+/// is (a location goal at its tile, state 8000), the rest their goals dropped
+[@base(typeof(EEMessage)), c_type("ee_stop_msg")]
+unsafe struct EEMStopActiveGroup
+{
+    [address((ee)0x004BF2D7, (aoc)0x004C818D)]
+    extern void execute();
+}
+
+/// a halt of the sender's selected group (EEMHaltSelectedGroup): its execute sets each of its units idle (state
+/// 5000) and calls its type's slot 29 (+0x74) on it
+[@base(typeof(EEMessage)), c_type("ee_halt_msg")]
+unsafe struct EEMHaltSelectedGroup
+{
+    [address((ee)0x004B73C9, (aoc)0x004BF8C8)]
+    extern void execute();
+}
+
 /// the in-game chat message (EEMInGameChat)
 [@base(typeof(EEMessage)), c_type("ee_chat_msg")]
 unsafe struct EEMInGameChat
@@ -552,7 +571,7 @@ static unsafe class messages
     [value(36)]
     static uint32 size_msg_chat;
 
-    /// messages.vt_pay_tribute, messages.vt_ingame_chat, messages.vt_game_speed, messages.vt_resign, messages.vt_msg_load, messages.vt_msg_unload: the message's Execute
+    /// messages.vt_pay_tribute, messages.vt_ingame_chat, messages.vt_game_speed, messages.vt_resign, messages.vt_msg_load, messages.vt_msg_unload, messages.vt_stop_group, messages.vt_halt_group: the message's Execute
     [value(10)]
     static uint32 slot_msg_execute;
 
@@ -582,6 +601,14 @@ static unsafe class messages
 
     [address((ee)0x00828820, (aoc)0x0083D4E8)]
     static vftable vt_resign;
+
+    /// EEMStopActiveGroup (scripts/re/vtables.py in both exes)
+    [address((ee)0x008294D8, (aoc)0x0083D210)]
+    static vftable vt_stop_group;
+
+    /// EEMHaltSelectedGroup
+    [address((ee)0x00828D68, (aoc)0x0083DA98)]
+    static vftable vt_halt_group;
 
     /// NEMessage::sConstructors's import slot (Low-Level Engine.dll): it holds the table's address - 256 factories,
     /// NEMessage *(*)(uint8 *mem) by kind (the header's second byte); the DLL's own kinds below 0x41, the game's

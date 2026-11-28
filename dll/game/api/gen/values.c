@@ -1511,6 +1511,8 @@ internal uint32_t data_messages_vt_msg_load;
 internal uint32_t data_messages_vt_msg_unload;
 internal uint32_t data_messages_vt_pay_tribute;
 internal uint32_t data_messages_vt_resign;
+internal uint32_t data_messages_vt_stop_group;
+internal uint32_t data_messages_vt_halt_group;
 internal uint32_t data_messages_iat_constructors;
 internal uint32_t data_messages_iat_export_header;
 internal uint32_t data_messages_iat_import_header;

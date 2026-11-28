@@ -1433,11 +1433,16 @@ internal unsigned g_ff_closing;   // ticks a unit closed in on its formation's f
 // u is on this march's move: its order a move to its spot (a member sent elsewhere alone keeps e->g, as does a member of
 // an earlier march in the same slot - the group test told them apart, and the drain can't use it: the leader's group
 // may be gone)
+// FF_ON_SPOT: a goal this near its spot is the formation's - the march's moves, the walks back and the re-sends all go
+// to e->home itself (the probes' marches, 2026-11-28: every one of them under 0.01 tiles off). 1.5 tiles before: the
+// player's own order a step or two from its spot counted as the formation's, and the unit was walked back (the
+// player, 2026-11-28: "a single soldier given a different order gets called back")
+#define FF_ON_SPOT 0.1f
 internal int ff_on_this(const struct ff_unit *e, ee_unit *u) {
     ee_goal *g = unit_get_goal(u);
     if (!g || !goal_is_location(g)) return 0;
     vec3 to = goal_target(g, u);
-    return vec2_dist2(v2(to.x, to.y), e->home) < 1.5f * 1.5f;
+    return vec2_dist2(v2(to.x, to.y), e->home) < FF_ON_SPOT * FF_ON_SPOT;
 }
 // a unit of gr still held in its column: alive, on this march's move (one idle - arrived, or given up on by the game -
 // ticks no more and could never be let go), not dropped out, not let go
@@ -2033,7 +2038,7 @@ internal void ff_linger_tick(void) {
         int n = unit_orders(u), queued = 0;
         for (int i = 0; i < n && !queued; i++) {
             ee_goal *q = unit_order_at(u, i);
-            if (q && goal_is_location(q)) { vec3 to = goal_target(q, u); queued = vec2_dist2(v2(to.x, to.y), e->home) < 1.5f * 1.5f; }
+            if (q && goal_is_location(q)) { vec3 to = goal_target(q, u); queued = vec2_dist2(v2(to.x, to.y), e->home) < FF_ON_SPOT * FF_ON_SPOT; }
         }
         if (queued) continue;
         if (gr->on && e->id == gr->leader) { gr->on = 0; gr->linger = step ? step : 1; }   // a re-form's leader (above)
@@ -2835,6 +2840,30 @@ internal float __thiscall hook_ripple_speed(ee_unit *u) {
     return v * inv > 1 ? 1 / v : inv;
 }
 
+// THE STOP (the player, 2026-11-28: "having the formation selected and clicking the stop button stops them for a
+// second before they resume"): the game's stop drops the units' goals, and the march took that for its end - a stop
+// was told from an end only by most units standing further than FF_HOME_FAR from their spots (ff_most_far), so after
+// a short move the linger walked them all to their spots. The stop and the halt (both the sender's selected group) now
+// let their units go: out of their formations, their queued marches dropped - they stand where they stopped. A march
+// whose leader stopped goes on behind another still on the move (ff_hand_over), none: it is over. At the message's
+// execution, the same step on every PC
+internal unsigned g_ff_stops;   // units let go by a stop
+internal void ff_stop_selected(int8_t from) {
+    ee_player *pl = game_player((uint8_t)from);
+    void *grp = pl ? player_get_selected_group(pl) : NULL;
+    unsigned n = grp ? group_count(grp) : 0;
+    for (unsigned i = 0; i < n; i++) {
+        ee_unit *u = group_get(grp, i);
+        struct ff_unit *e = u ? ff_find((uint32_t)unit_get_serial(u), 0) : NULL;
+        if (!e || (e->g < 0 && !e->pend)) continue;
+        e->g = -1;
+        e->pend = 0;
+        g_ff_stops++;
+    }
+}
+internal void __thiscall hook_stop_msg(ee_stop_msg *msg) { ff_stop_selected(stop_msg_get_from(msg)); stop_msg_execute(msg); }
+internal void __thiscall hook_halt_msg(ee_halt_msg *msg) { ff_stop_selected(halt_msg_get_from(msg)); halt_msg_execute(msg); }
+
 internal void groupmove_install(void) {
     g_fo_on = g_set.formations;
     int n = g_fo_on ? patch_formation_slots(hook_formation_slots) : 0, goals = n ? patch_slot_goal(hook_slot_goal) : 0;
@@ -2844,6 +2873,7 @@ internal void groupmove_install(void) {
     g_ff_on = goals && g_set.formation_follow ? patch_land_speed_step(hook_ff_speed) == 2 : 0;   // the turn: shiproute.c's hook
     int ripples = g_ff_on ? patch_ripple_speed(hook_ripple_speed) : 0;
     int of = 0, past = g_ff_on ? target_skip_add(ff_target_skip, &of) : 0;
-    if (g_log) fprintf(g_log, "# groupmove: formations=%d (%d formation vtables, goals hooked %d), goal markers for every unit: %d, queued moves laid out from the last order: %d, march at the slowest speed: %d, follow a leader: %d (ripples at most at the top speed's rate: %d; attack-moves past buildings that can't shoot: %d/%d)\n",
-                       g_fo_on, n, goals, markers, queued, march, g_ff_on, ripples, past, of);
+    int stops = g_ff_on ? patch_msg_stop(hook_stop_msg) + patch_msg_halt(hook_halt_msg) : 0;
+    if (g_log) fprintf(g_log, "# groupmove: formations=%d (%d formation vtables, goals hooked %d), goal markers for every unit: %d, queued moves laid out from the last order: %d, march at the slowest speed: %d, follow a leader: %d (ripples at most at the top speed's rate: %d; attack-moves past buildings that can't shoot: %d/%d; the stop and halt let the units go: %d/2)\n",
+                       g_fo_on, n, goals, markers, queued, march, g_ff_on, ripples, past, of, stops);
 }

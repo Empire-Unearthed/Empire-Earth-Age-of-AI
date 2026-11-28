@@ -263,6 +263,8 @@ typedef struct ee_minimap ee_minimap;
 typedef struct ee_improve_msg ee_improve_msg;
 typedef struct ee_unimprove_msg ee_unimprove_msg;
 typedef struct ee_resign_msg ee_resign_msg;
+typedef struct ee_stop_msg ee_stop_msg;
+typedef struct ee_halt_msg ee_halt_msg;
 typedef struct ee_chat_msg ee_chat_msg;
 typedef struct ee_speed_msg ee_speed_msg;
 typedef struct ee_select_msg ee_select_msg;

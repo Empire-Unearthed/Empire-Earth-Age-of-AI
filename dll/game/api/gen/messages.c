@@ -243,6 +243,97 @@ typedef void (__thiscall *resign_msg_execute_fn)(ee_resign_msg *);
 internal resign_msg_execute_fn fn_resign_msg_execute;
 internal inline void resign_msg_execute(ee_resign_msg *resign_msg) { fn_resign_msg_execute(resign_msg); }
 
+// class EEMStopActiveGroup (ee_stop_msg)
+// a stop of the sender's selected group (EEMStopActiveGroup): its execute takes EEWorld::player(game_state, from)'s
+// selected group (EEPlayer +0x9BC) and gives each of its units a stand - an aircraft its way home or a hold where it
+// is (a location goal at its tile, state 8000), the rest their goals dropped
+// EEMessage's, the base's
+// NEMessage's (Low-Level Engine.dll, the base of EEMessage): every constructor sets 1 (the DLL's 0x1000848C, EE's
+// copy 0x404B58), holding it again adds one (NESynchronousServer::SendToAllAndWait, EEServer::vf27 0x4C3839)
+internal inline uint32_t stop_msg_get_ref_count(const ee_stop_msg *o) { return *(uint32_t *)((uint8_t *)o + of_msg_ref_count); }
+internal inline void stop_msg_set_ref_count(ee_stop_msg *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_msg_ref_count) = v; }
+internal inline uint32_t *stop_msg_ref_count_at(const ee_stop_msg *o) { return (uint32_t *)((uint8_t *)o + of_msg_ref_count); }
+// the message's type id (0x4E select, 0x67 load ...)
+internal inline uint8_t stop_msg_get_kind(const ee_stop_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_kind); }
+internal inline void stop_msg_set_kind(ee_stop_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_kind) = v; }
+internal inline uint8_t *stop_msg_kind_at(const ee_stop_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_kind); }
+// NEMessage's: the slot it is for, 0xFF all (the DLL's GetForSpecificSlot / SetForSpecificSlot 0x100084C3 /
+// 0x100084CB; EEServer::vf27 also tests 0xFE); every EE message is built with 0xFF
+internal inline uint8_t stop_msg_get_for_slot(const ee_stop_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_for_slot); }
+internal inline void stop_msg_set_for_slot(ee_stop_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_for_slot) = v; }
+internal inline uint8_t *stop_msg_for_slot_at(const ee_stop_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_for_slot); }
+// NEMessage's originating slot (GetOriginatingSlot / SetOriginatingSlot): the sender's - every constructor sets
+// 0xFF, the network the sending PC's slot (a message can't name another sender: the chat shows the player of it)
+internal inline int8_t stop_msg_get_from(const ee_stop_msg *o) { return *(int8_t *)((uint8_t *)o + of_msg_from); }
+internal inline void stop_msg_set_from(ee_stop_msg *o, int8_t v) { *(int8_t *)((uint8_t *)o + of_msg_from) = v; }
+internal inline int8_t *stop_msg_from_at(const ee_stop_msg *o) { return (int8_t *)((uint8_t *)o + of_msg_from); }
+// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
+// NEMessage's constructor's fourth byte, the first of the 4-byte wire header (ExportHeader 0x1004D025: +0xB, +8,
+// +9, +0xA); every EE message passes 0 and nothing reads it
+internal inline uint8_t stop_msg_get_header_flags(const ee_stop_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
+internal inline void stop_msg_set_header_flags(ee_stop_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
+internal inline uint8_t *stop_msg_header_flags_at(const ee_stop_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
+// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
+// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
+// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
+// byte on the wire
+internal inline uint8_t stop_msg_get_spare(const ee_stop_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
+internal inline void stop_msg_set_spare(ee_stop_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
+internal inline uint8_t *stop_msg_spare_at(const ee_stop_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
+// GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
+internal inline uint8_t stop_msg_get_sendable_when_out(const ee_stop_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
+internal inline void stop_msg_set_sendable_when_out(ee_stop_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out) = v; }
+internal inline uint8_t *stop_msg_sendable_when_out_at(const ee_stop_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
+typedef void (__thiscall *stop_msg_execute_fn)(ee_stop_msg *);
+internal stop_msg_execute_fn fn_stop_msg_execute;
+internal inline void stop_msg_execute(ee_stop_msg *stop_msg) { fn_stop_msg_execute(stop_msg); }
+
+// class EEMHaltSelectedGroup (ee_halt_msg)
+// a halt of the sender's selected group (EEMHaltSelectedGroup): its execute sets each of its units idle (state
+// 5000) and calls its type's slot 29 (+0x74) on it
+// EEMessage's, the base's
+// NEMessage's (Low-Level Engine.dll, the base of EEMessage): every constructor sets 1 (the DLL's 0x1000848C, EE's
+// copy 0x404B58), holding it again adds one (NESynchronousServer::SendToAllAndWait, EEServer::vf27 0x4C3839)
+internal inline uint32_t halt_msg_get_ref_count(const ee_halt_msg *o) { return *(uint32_t *)((uint8_t *)o + of_msg_ref_count); }
+internal inline void halt_msg_set_ref_count(ee_halt_msg *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_msg_ref_count) = v; }
+internal inline uint32_t *halt_msg_ref_count_at(const ee_halt_msg *o) { return (uint32_t *)((uint8_t *)o + of_msg_ref_count); }
+// the message's type id (0x4E select, 0x67 load ...)
+internal inline uint8_t halt_msg_get_kind(const ee_halt_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_kind); }
+internal inline void halt_msg_set_kind(ee_halt_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_kind) = v; }
+internal inline uint8_t *halt_msg_kind_at(const ee_halt_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_kind); }
+// NEMessage's: the slot it is for, 0xFF all (the DLL's GetForSpecificSlot / SetForSpecificSlot 0x100084C3 /
+// 0x100084CB; EEServer::vf27 also tests 0xFE); every EE message is built with 0xFF
+internal inline uint8_t halt_msg_get_for_slot(const ee_halt_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_for_slot); }
+internal inline void halt_msg_set_for_slot(ee_halt_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_for_slot) = v; }
+internal inline uint8_t *halt_msg_for_slot_at(const ee_halt_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_for_slot); }
+// NEMessage's originating slot (GetOriginatingSlot / SetOriginatingSlot): the sender's - every constructor sets
+// 0xFF, the network the sending PC's slot (a message can't name another sender: the chat shows the player of it)
+internal inline int8_t halt_msg_get_from(const ee_halt_msg *o) { return *(int8_t *)((uint8_t *)o + of_msg_from); }
+internal inline void halt_msg_set_from(ee_halt_msg *o, int8_t v) { *(int8_t *)((uint8_t *)o + of_msg_from) = v; }
+internal inline int8_t *halt_msg_from_at(const ee_halt_msg *o) { return (int8_t *)((uint8_t *)o + of_msg_from); }
+// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
+// NEMessage's constructor's fourth byte, the first of the 4-byte wire header (ExportHeader 0x1004D025: +0xB, +8,
+// +9, +0xA); every EE message passes 0 and nothing reads it
+internal inline uint8_t halt_msg_get_header_flags(const ee_halt_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
+internal inline void halt_msg_set_header_flags(ee_halt_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
+internal inline uint8_t *halt_msg_header_flags_at(const ee_halt_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
+// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
+// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
+// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
+// byte on the wire
+internal inline uint8_t halt_msg_get_spare(const ee_halt_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
+internal inline void halt_msg_set_spare(ee_halt_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
+internal inline uint8_t *halt_msg_spare_at(const ee_halt_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
+// GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
+internal inline uint8_t halt_msg_get_sendable_when_out(const ee_halt_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
+internal inline void halt_msg_set_sendable_when_out(ee_halt_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out) = v; }
+internal inline uint8_t *halt_msg_sendable_when_out_at(const ee_halt_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
+typedef void (__thiscall *halt_msg_execute_fn)(ee_halt_msg *);
+internal halt_msg_execute_fn fn_halt_msg_execute;
+internal inline void halt_msg_execute(ee_halt_msg *halt_msg) { fn_halt_msg_execute(halt_msg); }
+
 // class EEMInGameChat (ee_chat_msg)
 // the in-game chat message (EEMInGameChat)
 // EEMessage's, the base's
@@ -1353,7 +1444,7 @@ internal inline uint8_t *messages_vt_server_at(void) { return (uint8_t *)(uintpt
 internal inline uint8_t *messages_vt_client_at(void) { return (uint8_t *)(uintptr_t)data_messages_vt_client; }
 // msg_cheat_init
 // msg_chat_init
-// messages.vt_pay_tribute, messages.vt_ingame_chat, messages.vt_game_speed, messages.vt_resign, messages.vt_msg_load, messages.vt_msg_unload: the message's Execute
+// messages.vt_pay_tribute, messages.vt_ingame_chat, messages.vt_game_speed, messages.vt_resign, messages.vt_msg_load, messages.vt_msg_unload, messages.vt_stop_group, messages.vt_halt_group: the message's Execute
 // [game.server] (EEServer, EEClient): thiscall(net, message, 0xFF)
 internal inline void *messages_get_start_vtbl_exec(void) { return *(void **)(uint8_t *)(uintptr_t)data_messages_start_vtbl_exec; }
 internal inline void messages_set_start_vtbl_exec(void *v) { *(void **)(uint8_t *)(uintptr_t)data_messages_start_vtbl_exec = v; }
@@ -1366,6 +1457,10 @@ internal inline uint8_t *messages_vt_msg_load_at(void) { return (uint8_t *)(uint
 internal inline uint8_t *messages_vt_msg_unload_at(void) { return (uint8_t *)(uintptr_t)data_messages_vt_msg_unload; }
 internal inline uint8_t *messages_vt_pay_tribute_at(void) { return (uint8_t *)(uintptr_t)data_messages_vt_pay_tribute; }
 internal inline uint8_t *messages_vt_resign_at(void) { return (uint8_t *)(uintptr_t)data_messages_vt_resign; }
+// EEMStopActiveGroup (scripts/re/vtables.py in both exes)
+internal inline uint8_t *messages_vt_stop_group_at(void) { return (uint8_t *)(uintptr_t)data_messages_vt_stop_group; }
+// EEMHaltSelectedGroup
+internal inline uint8_t *messages_vt_halt_group_at(void) { return (uint8_t *)(uintptr_t)data_messages_vt_halt_group; }
 // NEMessage::sConstructors's import slot (Low-Level Engine.dll): it holds the table's address - 256 factories,
 // NEMessage *(*)(uint8 *mem) by kind (the header's second byte); the DLL's own kinds below 0x41, the game's
 // message_build from 0x41 to 0xFD (messages_register)
@@ -1429,6 +1524,8 @@ internal int spec_messages_select(int build) {
         of_unimprove_msg_attr = 0x14;
         fn_unimprove_msg_execute = (unimprove_msg_execute_fn)0x004BBA03;
         fn_resign_msg_execute = (resign_msg_execute_fn)0x004BB906;
+        fn_stop_msg_execute = (stop_msg_execute_fn)0x004BF2D7;
+        fn_halt_msg_execute = (halt_msg_execute_fn)0x004B73C9;
         of_chat_msg_text = 0x10;
         fn_chat_msg_execute = (chat_msg_execute_fn)0x004B78C7;
         fn_chat_msg_init = (chat_msg_init_fn)0x005C2A2F;
@@ -1528,6 +1625,8 @@ internal int spec_messages_select(int build) {
         data_messages_vt_msg_unload = 0x00828AC4;
         data_messages_vt_pay_tribute = 0x008289C0;
         data_messages_vt_resign = 0x00828820;
+        data_messages_vt_stop_group = 0x008294D8;
+        data_messages_vt_halt_group = 0x00828D68;
         data_messages_iat_constructors = 0x0082357C;
         data_messages_iat_export_header = 0x00823580;
         data_messages_iat_import_header = 0x00823584;
@@ -1570,6 +1669,8 @@ internal int spec_messages_select(int build) {
         of_unimprove_msg_attr = 0x14;
         fn_unimprove_msg_execute = (unimprove_msg_execute_fn)0x004C45B8;
         fn_resign_msg_execute = (resign_msg_execute_fn)0x004C44BB;
+        fn_stop_msg_execute = (stop_msg_execute_fn)0x004C818D;
+        fn_halt_msg_execute = (halt_msg_execute_fn)0x004BF8C8;
         of_chat_msg_text = 0x10;
         fn_chat_msg_execute = (chat_msg_execute_fn)0x004BFDD2;
         fn_chat_msg_init = (chat_msg_init_fn)0x005D3196;
@@ -1669,6 +1770,8 @@ internal int spec_messages_select(int build) {
         data_messages_vt_msg_unload = 0x0083D78C;
         data_messages_vt_pay_tribute = 0x0083D688;
         data_messages_vt_resign = 0x0083D4E8;
+        data_messages_vt_stop_group = 0x0083D210;
+        data_messages_vt_halt_group = 0x0083DA98;
         data_messages_iat_constructors = 0x00837520;
         data_messages_iat_export_header = 0x00837524;
         data_messages_iat_import_header = 0x00837528;
@@ -1695,6 +1798,8 @@ internal int spec_messages_check(void) {
     bad += spec_vtable(vt_eem_remove_improvement, ".?AVEEMRemoveImprovement@@", "EEMRemoveImprovement [vtable]");
     bad += spec_code((uintptr_t)fn_unimprove_msg_execute, "EEMRemoveImprovement.execute");
     bad += spec_code((uintptr_t)fn_resign_msg_execute, "EEMResign.execute");
+    bad += spec_code((uintptr_t)fn_stop_msg_execute, "EEMStopActiveGroup.execute");
+    bad += spec_code((uintptr_t)fn_halt_msg_execute, "EEMHaltSelectedGroup.execute");
     bad += spec_code((uintptr_t)fn_chat_msg_execute, "EEMInGameChat.execute");
     bad += spec_code((uintptr_t)fn_chat_msg_init, "EEMInGameChat.init");
     bad += spec_code((uintptr_t)fn_speed_msg_execute, "EEMGameSpeed.execute");
@@ -1747,6 +1852,8 @@ internal int spec_messages_check(void) {
     bad += spec_data(data_messages_vt_msg_unload, "messages.vt_msg_unload");
     bad += spec_data(data_messages_vt_pay_tribute, "messages.vt_pay_tribute");
     bad += spec_data(data_messages_vt_resign, "messages.vt_resign");
+    bad += spec_data(data_messages_vt_stop_group, "messages.vt_stop_group");
+    bad += spec_data(data_messages_vt_halt_group, "messages.vt_halt_group");
     bad += spec_data(data_messages_iat_constructors, "messages.iat_constructors");
     bad += spec_data(data_messages_iat_export_header, "messages.iat_export_header");
     bad += spec_data(data_messages_iat_import_header, "messages.iat_import_header");

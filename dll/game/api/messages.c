@@ -262,6 +262,19 @@ internal inline int patch_msg_resign(resign_msg_execute_fn h) { return patch_vta
 // the load and unload commands (transports.c)
 internal inline int patch_msg_load(load_msg_execute_fn h) { return patch_vtable(data_messages_vt_msg_load, value_messages_slot_msg_execute, (uintptr_t)fn_load_msg_execute, (void *)h); }
 internal inline int patch_msg_unload(unload_msg_execute_fn h) { return patch_vtable(data_messages_vt_msg_unload, value_messages_slot_msg_execute, (uintptr_t)fn_unload_msg_execute, (void *)h); }
+// the stop and halt commands (groupmove.c: the stopped units leave their formations)
+internal inline int patch_msg_stop(stop_msg_execute_fn h) { return patch_vtable(data_messages_vt_stop_group, value_messages_slot_msg_execute, (uintptr_t)fn_stop_msg_execute, (void *)h); }
+// a stop of from's selected group made in mem (0x10 bytes) as the stop button's, for msg_execute (test/fleetmove.c
+// fmove stop): its execute reads only the sender
+internal inline ee_stop_msg *stop_msg_make(void *mem, int8_t from) {
+    memset(mem, 0, 0x10);
+    *(uintptr_t *)mem = data_messages_vt_stop_group;
+    stop_msg_set_ref_count((ee_stop_msg *)mem, 1);
+    stop_msg_set_for_slot((ee_stop_msg *)mem, 0xFF);
+    stop_msg_set_from((ee_stop_msg *)mem, from);
+    return (ee_stop_msg *)mem;
+}
+internal inline int patch_msg_halt(halt_msg_execute_fn h) { return patch_vtable(data_messages_vt_halt_group, value_messages_slot_msg_execute, (uintptr_t)fn_halt_msg_execute, (void *)h); }
 // the game start message's execution (its vtable slot 10: it seeds the simulation's generator)
 internal inline int patch_start_exec(start_msg_execute_fn h) { return patch_code32(data_messages_start_vtbl_exec, (uintptr_t)fn_start_msg_execute, (uint32_t)(uintptr_t)h); }
 
