@@ -1,0 +1,113 @@
+# Design: the .eeai language's namespaces and classes (2026-11-28)
+
+For the session that picks this up. Started from language.eeai's first shared word (`map_forest_size = word.size`,
+a2e6c996..): the player asked why a word of the file needs `word.` inside its own file, then "having propper
+namespaces and not dumping evrething in the same scope sound needed in general". His sketch, "a ver yrough sketch":
+
+```
+namespace personalites; //doubles as using personalites
+class hedda : computer;
+
+many_towers => me.towers >= 10
+override lines = { }
+```
+
+and "i think the language should have no concept of files and folders, evrething eeai file gets loaded. but we
+introduce namespace ns; (filescoped) and using like in c#". Nothing of it is built yet.
+
+## Decided (the player, 2026-11-28)
+
+- **Names are case-sensitive** (`Army` is not `army`).
+- **No files and folders in the language:** every .eeai is loaded (point 1 below). A file declares `namespace ns;`
+  (file-scoped, as in C#; it doubles as `using ns;`) and `using other;`; a file that declares none has a private
+  namespace of its own (test scripts, setup.eeai).
+- **Classes, file-scoped for now:** `class hedda : computer;` - its file's names are the class's members.
+  `class name { }` blocks later ("should be easy from there").
+- **One base only** for now (`hedda : knights`, `knights : computer`), no multiple bases.
+- **`override` must be written** for a member a base has, and is a mistake where no base has the name - so a typo
+  doesn't quietly add a new name.
+- **Entry points in private namespaces:** the host calls `on_game()` (and the others) in every namespace that has
+  one - setup.eeai's first, then a test's script, as today.
+- **Saves:** fields saved by their name; that the names change with namespaces needs no compatibility (nothing is
+  released).
+- Loaded from: `<game>\ageofai\` with everything under it (personalities, mod, language.eeai, setup.eeai), plus a
+  test's script for its run ("1. yes").
+
+## Open: records a class adds to (the player: "maybe `merge lines { line =>""}` with merge as a new conditional
+keyword? really unsure yet how to handle this best")
+
+Today `lines` (and `decide`, `prompt`, `personality`, `style`) merge by key across the layers: the personality's own
+entry first, a key it doesn't write from the first layer that has it - and a line with nothing to say now (its
+conditions all fail, `[]`) falls through to the layers at run time. A whole-record `override lines = { }` would lose
+the base's lines that must not go unsaid. The candidates:
+
+1. **`merge lines = { greeting => ... }`** - a contextual keyword (a keyword only in that place, `merge` stays a name
+   elsewhere): this record's entries replace the base's by key, the rest stay the base's; an entry that has nothing
+   to say now falls through to the base's (the `=>` entries; a `=` entry simply replaces). `override lines = { }`
+   then means what it says: the whole record replaced. Explicit in the file, the player's idea.
+2. **Each entry a member of its own:** `override lines.greeting => ...` - no new keyword, but every entry needs one.
+3. **The record's kind decides** (`lines` always merges) - nothing written, which the strict language avoids.
+
+Leaning: 1. To settle with the player before step 3.
+
+## Today (read off the code 2026-11-28; all in dll/)
+
+- **Check time is one global pool:** script/expr.c x_fn_scan, run over every .eeai of the personalities folder and
+  mod\ (voice/persona.c x_fn_scan_dir), fills `g_xvn[256]` names, `g_xfn[96]` functions with their parameter count,
+  `g_xfld[64]` fields - full tables take no more names without a word (x_var_add, x_field_add), so a later file's
+  names become "unknown". x_name_known accepts any file's name in any file: a name only fuchs.eeai declares passes
+  in ritter.eeai and fails at run time (x_fail: the line falls to the next layer). Only a dotted name's head is
+  checked (`colors.anything`, `word.anything` pass). Test scripts and setup.eeai check against that pool too.
+- **Case-insensitive everywhere:** x_ieq, xkey_is (`_strnicmp`), the hash of xvars.
+- **Kinds by scan order:** whether a name is data (`=`) or worked out (`=>`) and a function's parameter count come
+  from the first file scanned that has it (x_var_data, x_fn_known).
+- **A data name and a function are one entry** (xkey_is compares up to the `(`): the later replaces the earlier.
+- **Nothing stops a file's name from hiding the host's** (`them`, `game`, a constant): a file's names come first at
+  run time (expr.c xe_ident). A `let` field hides a name of another file.
+- **Run time is layered** (persona.c): a personality's own names with its layers' copied in where it has none
+  (persona_layers), `g_vars_sys` (mod/system.eeai, language.eeai's `word.x`) after them; an included file's line
+  with its own names first, then the speaker's; a function body with its caller's names (late binding - what lets
+  a personality's name replace a layer's: virtual members, in effect). System lines see only `g_vars_sys`.
+- **Includes:** `include(...)` at most 8, 4 deep, `g_libs[16]`, mod/computer.eeai and mod/prompt.eeai added to every
+  personality; `register_personality()` marks a personality.
+- **The language server** (check/lsp_know.c lsp_names_load) has a list of its own: the file, mod\computer, prompt,
+  system and the includes one deep (not mod\units.eeai) - other than the check's.
+- language.eeai: its own names known only as `word.` (persona.c `x_var_add("word", ...)`), the alias
+  `map_forest_size = word.size` (voice/texts.c words_alias).
+
+## The design
+
+- **A namespace** holds names (data, worked out, functions, fields, records, structs, interfaces, classes). A file
+  adds to the namespace it declares - several files may declare the same one (mod\'s files all
+  `namespace personalities;`, say). Names of one namespace are known in any order: the loader reads every file's
+  declarations first (the scan, per namespace now, its tables growing - no silent limits), then checks each.
+- **Lookup of a name** (one function for check time, run time and the language server):
+  1. parameters and locals;
+  2. the class's members - its own, then its base's, the speaker's class's override winning (late binding as a
+     rule: a base's line asks for `many_towers` and gets the personality's);
+  3. its namespace;
+  4. its `using`s - a name two of them have is a mistake where it is used (C#'s ambiguity);
+  5. the host's names (me, them, game, kind., unit., resource.) - which nothing may declare.
+  A dotted name is checked whole: `colors.dark` a member colors has, `word.size` a name of namespace `word`.
+- **The host's parts by name, not by file:** a class of namespace `personalities` deriving from `computer` that
+  isn't `abstract` is a personality an AI may get (`register_personality()` goes); `include()` goes - the base class
+  and `using` say it; the words are namespace `word` (language.eeai: bare names inside, `word.size` outside); the
+  system lines namespace `system`; the prompt's pieces their own (mod/prompt.eeai: a base class of computer, or a
+  namespace computer uses - to settle when it's built).
+- **Mistakes, each with both places:** two names of one namespace or class (a data name and a function too); a name
+  that hides the host's; a member with a base's name without `override`, `override` without one; a class whose base
+  isn't a class; a circle of bases; an abstract class an AI is to get.
+
+## Steps (a commit each; each one: `texts corpus` before and after in the same game - identical lines; every
+shipped file and test script checks; tests/lang .expect; a tests/lang file for each new mistake)
+
+1. **Case-sensitive names.** x_ieq, xkey_is, the hash; the shipped files fixed where they mix case.
+2. **Namespaces:** `namespace` / `using`, the loader over everything under the root, the scan per namespace (no
+   fixed tables), private namespaces, the lookup as above for check and run - the check then fails exactly what the
+   run fails. language.eeai `namespace word;` (the alias bare: `map_forest_size = size`), mod/system.eeai `system`.
+3. **File-scoped classes** (after the merge question): `class x : base;`, `abstract`, `override` (and `merge`?),
+   personalities as classes, `include()` and `register_personality()` gone; the shipped personalities and mod\
+   rewritten; saves keyed by the new names.
+4. **The language server on the same lookup** (completion offers what the file can reach; go-to across namespaces).
+5. **Docs and tools:** config/personalities/README.md, docs/scripts.md, gen_persona.py (_template.eeai),
+   gen_eeai_readme.py, the VS Code grammar (gen_vscode_grammar.py: namespace, using, class, abstract, override).

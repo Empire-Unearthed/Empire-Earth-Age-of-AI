@@ -53,6 +53,9 @@ What each page here is for, grouped by who reads it. What the mod is and how to 
 
 Work left for another session to pick up, each with what is known and what to do next.
 
+- [handoffs/eeai-namespaces.md](handoffs/eeai-namespaces.md) - the .eeai language's namespaces and classes: the
+  player's design of 2026-11-28 (namespace / using, file-scoped classes for personalities, case-sensitive names),
+  today's one pool of names, the steps; not built yet
 - [handoffs/typed-lists-records.md](handoffs/typed-lists-records.md) - the .eeai language's types: lists and records
   typed (2026-11-15).
 - [handoffs/nonrepeatable-continental.md](handoffs/nonrepeatable-continental.md) - a same-seed game that is not
