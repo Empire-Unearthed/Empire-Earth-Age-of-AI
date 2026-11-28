@@ -936,7 +936,7 @@ internal void cmd_watchtype(char *out, const char *args) {
 // (tests: destroy farm fields, buildings)
 internal void cmd_hurt(char *out, const char *args) {
     int p, t, x, y, r, dmg, n = 0;
-    if (sscanf(args, "%d %d %d %d %d %d", &p, &t, &x, &y, &r, &dmg) < 6) { REPLY("error: usage: hurt P T x y r dmg\n"); return; }
+    if (sscanf(args, "%d %d %d %d %d %d", &p, &t, &x, &y, &r, &dmg) < 6 || dmg < 0) { REPLY("error: usage: hurt P T x y r dmg (P -1: any owner or none; dmg 0: removed)\n"); return; }
     ee_map *map = game_map();
     ee_grid *grid = map ? map_get_grid(map) : NULL;
     if (!grid) { REPLY("error: no map\n"); return; }
@@ -945,15 +945,34 @@ internal void cmd_hurt(char *out, const char *args) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
         ee_player *owner = u ? unit_get_owner(u) : NULL;
-        if (!td || !owner || player_get_index(owner) != p || unit_type_get_id(td) != t || unit_get_hp(u) <= 0) continue;
+        if (!td || (p >= 0 && (!owner || player_get_index(owner) != p)) || unit_type_get_id(td) != t || unit_get_hp(u) <= 0) continue;
         if (abs(unit_get_x(u) - x) > r || abs(unit_get_y(u) - y) > r) continue;
         int dup = 0;
         for (int k = 0; k < n; k++) dup |= hit[k] == u;
         if (!dup) hit[n++] = u;
     }
-    for (int k = 0; k < n; k++)   // collected first: a dying object may leave its cell
-        unit_damage(hit[k], hit[k], dmg, p, 1);
-    REPLY("ok: %d objects hit for %d\n", n, dmg);
+    int size = p < 0 ? (int)map_get_size(map) : 0;   // any owner: the tiles' objects too (a forage patch, a mine, a tree: work.c wk_tile_site)
+    for (int ty = y - r; ty <= y + r && size; ty++)
+        for (int tx = x - r; tx <= x + r && n < 64; tx++) {
+            if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+            ee_tile *tile = map_get_tiles(map)[ty * size + tx];
+            for (void *node = tile ? tile_get_objects(tile) : NULL; node && n < 64; node = tilenode_get_next(node)) {
+                ee_unit *o = tilenode_get_object(node);
+                ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
+                if (!td || unit_type_get_id(td) != t) continue;
+                int dup = 0;
+                for (int k = 0; k < n; k++) dup |= hit[k] == o;
+                if (!dup) hit[n++] = o;
+            }
+        }
+    for (int k = 0; k < n; k++) {   // collected first: a dying object may leave its cell
+        if (dmg > 0) { unit_damage(hit[k], hit[k], dmg, p < 0 ? 0 : p, 1); continue; }
+        ee_player *owner = unit_get_owner(hit[k]);   // removed, as the scenario's Remove (game_script/units.c): an animal killed leaves its food
+        unit_destroy(hit[k], 0, 0, 0);
+        if (owner && !unit_get_list_node(hit[k])) player_drop(owner, hit[k], 0);
+    }
+    if (dmg > 0) REPLY("ok: %d objects hit for %d\n", n, dmg);
+    else REPLY("ok: %d objects removed\n", n);
 }
 
 // Soldiers of player P (any player, AI or not) grouped by current goal (unit+0x1EC): count, centre, and the

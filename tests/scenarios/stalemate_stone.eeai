@@ -1,0 +1,57 @@
+// stalemate_stone.eeai: a Stone Age stalemate made by hand (creep.c THE MODE, ITS SOLDIERS, THE TEMPLE; stations.c THE
+// CREEP'S LAST SOLDIERS, THE LIGHT PUSH) - the player 2026-11-28: "temples can be build from prehistoric, the danger that
+// stonage adds is samson rams, and stoneslingers (no need for food, good as support army if wood is still availabe)".
+// Base ini: random_map=Continental,map_scale=small,ai_count=2,start_epoch=1,end_epoch=1 (held in the Stone Age), 150
+// minutes. At minute 20 the map's food is gone (forage patches, animals, fish), so is every AI's food stock, and of its
+// soldiers with a food price (Clubman, Rock Thrower, Spearman) 3 are left; wood, stone and gold 3000 each. The food
+// again every 10 minutes (herds breed back). At minute 30 P3 gets 2 prophets and 6 Sampsons by its Town Center, P2 4
+// of each: the rams and prophets the creeps' guards are for. Score: "# creep:" (the mode, creeps, Temples), "# stations:"
+// (the guard, light pushes, rams at the towers), "# holy:" (the prophets).
+
+let food_soldiers = [unit.inf01_clubman, unit.inf01_rock_thrower, unit.inf02_spearman]
+
+// nature's (no player of the language) - removed by the pipe's hurt (-1: any owner, 0: removed - killed, an animal
+// leaves its food), in boxes of 41 x 41 tiles over 320 x 320, twice (64 a call at most)
+let food_types = [unit.res_deer, unit.res_goat, unit.res_horse, unit.res_ostrich, unit.res_giraffe, unit.res_elephant,
+                  unit.res_hippopotamus, unit.res_tiger, unit.res_walrus, unit.res_wolf, unit.res_chicken, unit.res_fish,
+                  unit.res_shark, unit.res_dolphin, unit.res_forage_bush]
+
+strip() {
+    for t in food_types {
+        for x in 0..7 {
+            for y in 0..7 {
+                hurt(-1, t, x * 40 + 20, y * 40 + 20, 20, 0)
+                hurt(-1, t, x * 40 + 20, y * 40 + 20, 20, 0)
+            }
+        }
+    }
+    for p in [2, 3] { player(p).food = 0 }
+}
+
+wait_until(20min)
+count(0)
+strip()
+for p in [2, 3] {
+    let left = 0
+    for u in player(p).units() {
+        if u.type == food_soldiers[1] || u.type == food_soldiers[2] || u.type == food_soldiers[3] {
+            left += 1
+            if left > 3 { u.remove() }
+        }
+    }
+    give(p, 3000, resource.wood)
+    give(p, 3000, resource.stone)
+    give(p, 3000, resource.gold)
+}
+count(0)
+count(2)
+count(3)
+every(10min, 30min, 150min, (run) => { strip() })
+wait_until(30min)
+for p in [2, 3] {
+    let tc = player(p).units(unit.b_town_center)
+    if len(tc) > 0 {
+        player(p).spawn(unit.prophet, tc[1].pos + vec(4, 4), p == 3 ? 2 : 4)
+        player(p).spawn(unit.inf02_sampson, tc[1].pos + vec(-4, 4), p == 3 ? 6 : 4)
+    }
+}
