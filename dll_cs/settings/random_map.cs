@@ -106,22 +106,18 @@ class random_map
     }
     /// How large the biomes' patches are (the size of the weather's warm and cold, dry and wet places):
     map_biome_size_choice map_biome_size = map_biome_size_choice.normal;
-    enum map_mountains_choice { none, few, normal, many, lots }
+    // the amounts' one type, the section's for the six keys below (mapgen.c mg_options: 0, 0.5, 1, 2, 3 times)
+    enum amount_choice { none, few, normal, many, lots }
     /// How many mountain ranges and plateaus:
-    map_mountains_choice map_mountains = map_mountains_choice.normal;
-    enum map_rivers_choice { none, few, normal, many, lots }
+    amount_choice map_mountains = amount_choice.normal;
     /// How many rivers (none: no lake has an outflow either):
-    map_rivers_choice map_rivers = map_rivers_choice.normal;
-    enum map_lakes_choice { none, few, normal, many, lots }
+    amount_choice map_rivers = amount_choice.normal;
     /// How many lakes:
-    map_lakes_choice map_lakes = map_lakes_choice.normal;
-    enum map_islands_choice { none, few, normal, many, lots }
+    amount_choice map_lakes = amount_choice.normal;
     /// How many islands off the coasts:
-    map_islands_choice map_islands = map_islands_choice.normal;
-    enum map_forests_choice { none, few, normal, many, lots }
+    amount_choice map_islands = amount_choice.normal;
     /// How many forests away from the starts:
-    map_forests_choice map_forests = map_forests_choice.normal;
-    enum map_mines_choice { none, few, normal, many, lots }
+    amount_choice map_forests = amount_choice.normal;
     /// How many gold, iron and stone mines away from the starts (on the land, at the mountains' feet, on plateaus):
-    map_mines_choice map_mines = map_mines_choice.normal;
+    amount_choice map_mines = amount_choice.normal;
 }
