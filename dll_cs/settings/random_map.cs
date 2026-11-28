@@ -71,7 +71,8 @@ class random_map
         wide,
         /// half of it, round the choice above: cold reaches temperate, never hot
         narrow,
-        /// the choice above nearly all over: cool and warm, dry and wet a little of the next one
+        /// the choice above all over: cool and warm the temperate's cool or warm side (spruce or maple, snow lower or
+        /// higher on the mountains); the rain differs only by the water and the mountains' rain shadow
         uniform,
     }
     /// How much the temperature varies over the map (the rain's the same below):

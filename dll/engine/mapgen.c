@@ -329,15 +329,19 @@ internal void mg_forest_rain(struct mg *g, int how) {
 internal void mg_options(struct mg *g, const ee_setup *setup) {
     static const float amount[5] = { 0, 0.5f, 1, 2, 3 }, land[3] = { 0.8f, 1, 1.12f };
     // THE CLIMATE'S AND THE RAIN'S RANGE (the player 2026-11-28: "full (what we have now), half (when selecting cold it
-    // would only reach temperate), none (basically only the selected climate zone)"; the leftover spread his pick of
-    // two I offered): the variation over the map - the zones' gradient and the noise, not a mountain's cold, the
-    // water's and the rain shadow's wet - times 1, 0.5, 0.2, and the choice's shift the further into its band the
-    // narrower: cold at narrow from -1.15 to 0.15 (temperate at most), at uniform from -0.86 to -0.34 (cold all over),
-    // cool at uniform cold with temperate patches; normal rain at uniform 0.5, the middle of its band. Wide (the player
-    // named them wide, narrow, uniform; first full, half, none): the maps as before.
-    static const float temp[3][5] = { { -0.4f, -0.2f, 0, 0.2f, 0.4f }, { -0.5f, -0.25f, 0, 0.25f, 0.5f }, { -0.6f, -0.35f, 0, 0.35f, 0.6f } };
-    static const float wet[3][5] = { { -0.2f, -0.1f, 0, 0.1f, 0.2f }, { -0.2f, -0.08f, 0.04f, 0.14f, 0.25f }, { -0.2f, -0.06f, 0.08f, 0.18f, 0.3f } };
-    static const float spread[3] = { 1, 0.5f, 0.2f };
+    // would only reach temperate), none (basically only the selected climate zone)"): the variation over the map - the
+    // zones' gradient and the noise, not a mountain's cold, the water's and the rain shadow's wet - times 1, 0.5, 0,
+    // and the choice's shift the further into its band the narrower: cold at narrow from -1.15 to 0.15 (temperate at
+    // most). Uniform none at all (the player, of a leftover 0.2 first: "remove the small remaining randomness from
+    // uniform. cool & uniform just replicates cold & narrow right now"): one temperature all over, cold and hot deep
+    // in their bands, cool and warm the temperate band's cool and warm side (-0.2, 0.2: spruce or maple woods, snow on
+    // the mountains from 3.4 or 9 steps up against normal's 6.3 - mg_biomes, mg_forest); one moisture, the rain's five
+    // told apart by the water's and the mountains' (0.22, 0.36, 0.5, 0.64, 0.78: arid medium only at the water's edge,
+    // dry within 6 tiles of it, normal wet within 3, wet dry only in a deep rain shadow, lush not even there). Wide
+    // (the player named them wide, narrow, uniform; first full, half, none): the maps as before.
+    static const float temp[3][5] = { { -0.4f, -0.2f, 0, 0.2f, 0.4f }, { -0.5f, -0.25f, 0, 0.25f, 0.5f }, { -0.6f, -0.2f, 0, 0.2f, 0.6f } };
+    static const float wet[3][5] = { { -0.2f, -0.1f, 0, 0.1f, 0.2f }, { -0.2f, -0.08f, 0.04f, 0.14f, 0.25f }, { -0.2f, -0.06f, 0.08f, 0.22f, 0.36f } };
+    static const float spread[3] = { 1, 0.5f, 0 };
     // the noises' frequency, a patch's area by the square (the player 2026-11-28: "make huge the new normal and keep
     // tiny as it is, extrapolate the remaining 3 values"): normal the old huge, tiny the old tiny, even steps of 0.48
     // between - a twentieth, a quarter, once, four times, twenty times normal's area (mg_temp, mg_wet0)
