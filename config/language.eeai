@@ -248,6 +248,10 @@ map_climate = {
     en = "Climate",
     de = "Klima",
 }
+map_climate_range = {
+    en = "Climate range",
+    de = "Klimaspanne",
+}
 map_climate_zones = {
     en = "Climate zones",
     de = "Klimazonen",
@@ -255,6 +259,10 @@ map_climate_zones = {
 map_rain = {
     en = "Rain",
     de = "Regen",
+}
+map_rain_range = {
+    en = "Rain range",
+    de = "Regenspanne",
 }
 map_biome_size = {
     en = "Biome size",
@@ -379,6 +387,14 @@ map_v_lush = {
 map_v_none = {
     en = "None",
     de = "Keine",
+}
+map_v_full = {
+    en = "Full",
+    de = "Voll",
+}
+map_v_half = {
+    en = "Half",
+    de = "Halb",
 }
 map_v_few = {
     en = "Few",

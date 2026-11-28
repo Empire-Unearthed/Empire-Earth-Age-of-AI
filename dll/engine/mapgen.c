@@ -212,6 +212,7 @@ struct mg {
         int ns;               // the layout's frame: 0 the continents west and east (along them u), 1 north and south (along them v)
         float land;           // the continents' size
         float temp, wet;      // added to the temperature and the moisture (their bands: -0.3 / 0.3, 0.4 / 0.6)
+        float temp_spread, wet_spread;   // a factor on their variation over the map (the zones and the noise): 1 all of it
         int zones;            // where it is cold and where hot: MG_ZONES_*
         float biome;          // a factor on the temperature's and the moisture's noise frequency: under 1 larger patches
         float mountains, rivers, lakes, islands, forests, mines;   // factors on how many
@@ -290,7 +291,15 @@ internal int mg_humans(const ee_setup *setup) {   // the humans' slots (1 this P
 }
 internal void mg_options(struct mg *g, const ee_setup *setup) {
     static const float amount[5] = { 0, 0.5f, 1, 2, 3 }, land[3] = { 0.8f, 1, 1.12f };
-    static const float temp[5] = { -0.4f, -0.2f, 0, 0.2f, 0.4f }, wet[5] = { -0.2f, -0.1f, 0, 0.1f, 0.2f };
+    // THE CLIMATE'S AND THE RAIN'S RANGE (the player 2026-11-28: "full (what we have now), half (when selecting cold it
+    // would only reach temperate), none (basically only the selected climate zone)"; the leftover spread his pick of
+    // two I offered): the variation over the map - the zones' gradient and the noise, not a mountain's cold, the
+    // water's and the rain shadow's wet - times 1, 0.5, 0.2, and the choice's shift the further into its band the
+    // narrower: cold at half from -1.15 to 0.15 (temperate at most), at none from -0.86 to -0.34 (cold all over), cool
+    // at none cold with temperate patches; normal rain at none 0.5, the middle of its band. Full: the maps as before.
+    static const float temp[3][5] = { { -0.4f, -0.2f, 0, 0.2f, 0.4f }, { -0.5f, -0.25f, 0, 0.25f, 0.5f }, { -0.6f, -0.35f, 0, 0.35f, 0.6f } };
+    static const float wet[3][5] = { { -0.2f, -0.1f, 0, 0.1f, 0.2f }, { -0.2f, -0.08f, 0.04f, 0.14f, 0.25f }, { -0.2f, -0.06f, 0.08f, 0.18f, 0.3f } };
+    static const float spread[3] = { 1, 0.5f, 0.2f };
     // the noises' frequency, a patch's area by the square (the player 2026-11-28: "make huge the new normal and keep
     // tiny as it is, extrapolate the remaining 3 values"): normal the old huge, tiny the old tiny, even steps of 0.48
     // between - a twentieth, a quarter, once, four times, twenty times normal's area (mg_temp, mg_wet0)
@@ -309,8 +318,11 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.lay = s.map_layout;
     g->opt.rot = s.map_rotation < 4 ? s.map_rotation : -1;   // (-1: random)
     g->opt.land = MG_PICK(land, s.map_land);
-    g->opt.temp = MG_PICK(temp, s.map_climate);
-    g->opt.wet = MG_PICK(wet, s.map_rain);
+    int tr = (unsigned)s.map_climate_range < 3 ? s.map_climate_range : 0, wr = (unsigned)s.map_rain_range < 3 ? s.map_rain_range : 0;
+    g->opt.temp = MG_PICK(temp[tr], s.map_climate);
+    g->opt.wet = MG_PICK(wet[wr], s.map_rain);
+    g->opt.temp_spread = spread[tr];
+    g->opt.wet_spread = spread[wr];
     g->opt.zones = (unsigned)s.map_climate_zones <= MG_ZONES_MIXED ? s.map_climate_zones : MG_ZONES_NORTH_SOUTH;
     g->opt.biome = MG_PICK(biome, s.map_biome_size);
     g->opt.mountains = MG_PICK(amount, s.map_mountains);
@@ -812,7 +824,7 @@ internal float mg_start_dist(const struct mg *g, float x, float y);
 internal float mg_temp(const struct mg *g, int x, int y) {
     float k = 0.0125f * g->opt.biome, u = (float)(x - y) / g->half, noise = mg_fbm((float)x * k + 90, (float)y * k + 40, g->seed + 20) - 0.5f;
     float lat = g->opt.zones == MG_ZONES_POLES ? 0.7f - 1.7f * fabsf(u) : g->opt.zones == MG_ZONES_MIXED ? 0 : u;
-    return lat + noise * (g->opt.zones == MG_ZONES_MIXED ? 2.5f : 1.0f) + g->opt.temp;
+    return g->opt.temp_spread * (lat + noise * (g->opt.zones == MG_ZONES_MIXED ? 2.5f : 1.0f)) + g->opt.temp;   // (the climate's range)
 }
 // A MOUNTAIN RANGE (the player 2026-11-24: "cliffs, mountain ranges, rivers flowing from the mountains, increased
 // chance for mine in mountains"; then, of the first ones - 5 steps high, in terraces -: "the mountains inland still
@@ -1574,7 +1586,7 @@ internal void mg_basin(struct mg *g, int x0, int y0, int r, float deep) {
 // its scale the biome size's, as the temperature's
 internal float mg_wet0(const struct mg *g, int x, int y) {
     float k = 0.015f * g->opt.biome;
-    return 0.42f + g->opt.wet + (mg_fbm((float)x * k + 510, (float)y * k + 260, g->seed + 40) - 0.5f) * 1.5f;
+    return 0.42f + g->opt.wet + g->opt.wet_spread * ((mg_fbm((float)x * k + 510, (float)y * k + 260, g->seed + 40) - 0.5f) * 1.5f);   // (the rain's range)
 }
 // is the ground round (x0, y0) plain land for a feature of r tiles: no mountain, foothill, plateau or water, `inside`
 // tiles inside the land, 14 from the lakes, oases and swamps so far
