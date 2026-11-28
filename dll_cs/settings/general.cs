@@ -95,8 +95,8 @@ class general
     {
         /// Big selections: double-click (every unit of that kind on screen) and the selection box took at most 63 units.
         /// 1 = every unit found (what one selection message can't carry goes after it as messages that add to the
-        /// selection, as a shift box does). 0 = the original 63
-        [vanilla(false)]
+        /// selection, as a shift box does) - the game's own messages, an unmodded game in multiplayer carries them out
+        /// the same. 0 = the original 63
         bool big_selection = true;
         /// The selection's cards at the bottom left: 1 = a card a kind of unit - the number of them on it, the health bar
         /// their average; a left click selects that kind alone, a right click takes it out of the selection. The units

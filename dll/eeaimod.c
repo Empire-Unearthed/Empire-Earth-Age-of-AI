@@ -941,7 +941,8 @@ internal void install(HMODULE self) {
     quake_shake_install();
     sound_install();
     stat_graphs_install();
-    if (sim) select_install();   // the selection message's packer (big_selection off: the game's)
+    select_install();   // the selection message's packer (big_selection off: the game's) - with vanilla_compatible
+                        // too: the game's own select and add messages, unpacked by an unmodded game without a limit
     cards_install();
     if (sim) godmode_install();   // (it hooks the selection messages' execution)
     turns_install();   // before ship_turns: it finds the models by their slot 7, which ship_turns replaces
