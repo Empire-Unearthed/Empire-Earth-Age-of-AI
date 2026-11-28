@@ -12,17 +12,17 @@ class patches
     /// Sight counts: a map tile counts the units that see it in one byte, so with more than 254 units seeing it the
     /// count wrapped - the tile took itself for unexplored, and it and everything on it (units, trees) blinked out in
     /// big armies. 1 = the whole count kept (up to 65000); 0 = the original
-    [advanced, title("Sight counts over 254 units"), vanilla("0")]
+    [advanced, title("Sight counts over 254 units"), vanilla(false)]
     bool sight_counts = true;
     /// Turn fix: Art of Conquest's fix brought back - units that turn with momentum (ships, helicopters, tanks ...)
     /// stop on their heading instead of swinging past it and back. 0 = the original
-    [title("Turn fix (from Art of Conquest)"), target(ee), vanilla("0")]
+    [title("Turn fix (from Art of Conquest)"), target(ee), vanilla(false)]
     bool turn_fix = true;
     /// Data order in The Art of Conquest: AoC takes what it didn't change from Empire Earth's folder, and the game
     /// looked in both folders' loose files before either archive - a loose file in Empire Earth's Data folder
     /// (a tweaked dbworld.dat ...) beat AoC's own data, and AoC read tables shorter than its own (units with no
     /// reload). 1 = AoC's files first, loose or packed, then Empire Earth's; 0 = the original
-    [advanced, title("Data order in Art of Conquest"), target(aoc), vanilla("0")]
+    [advanced, title("Data order in Art of Conquest"), target(aoc), vanilla(false)]
     bool aoc_data_order = true;
     enum reload_choice
     {
@@ -41,13 +41,13 @@ class patches
     /// Overseas mines: on a water map the game puts idle citizens on a boat to a mine elsewhere, but took any free
     /// mine for it - mostly one at home; the boat rarely came and they stood idle meanwhile. Only a mine on another
     /// island, as Art of Conquest fixed it (the AI's citizens). 0 = the original
-    [title("Overseas mines (from Art of Conquest)"), target(ee), vanilla("0")]
+    [title("Overseas mines (from Art of Conquest)"), target(ee), vanilla(false)]
     bool overseas_mines = true;
     /// Queue refunds: an order a building can no longer make when its turn comes (the unit gone obsolete, no longer
     /// available) is taken out of its queue and its price given back - except the last such order of the queue,
     /// whose price was lost (both games). 1 = that one is refunded too. In multiplayer every player needs the same
     /// setting. 0 = the original
-    [title("Refund the last order of a queue"), vanilla("0")]
+    [title("Refund the last order of a queue"), vanilla(false)]
     bool queue_refund = true;
     /// Improved walls: walls stand on the ground and meet each other properly. A wall piece stood flat at the height of
     /// one corner of its tile, so on a hill one end floated and the other sank into the ground, and neighbours at other
@@ -56,7 +56,7 @@ class patches
     /// barbed wire leans across the slope too), fitted again when a gate is laid into it, its era's upgrade comes or
     /// the ground under it changes (the scenario editor). Its parts below: where posts stand (wall_joins), the walls a
     /// game starts with (wall_start_fit). In multiplayer every player needs the same setting. 0 = the original
-    [title("Improved walls"), vanilla("0")]
+    [title("Improved walls"), vanilla(false)]
     bool improved_walls = true;
     /// Wall skirts: below every wall piece its era's tower foundation reaches a tile's height down into the ground, so
     /// a piece over falling ground (an end floating on a hill, the far side of a slope) shows no gap under it - with
@@ -75,14 +75,14 @@ class patches
     /// stands only where a wall ends, turns or branches: a wall runs on through, and into a tower or a gate. Set
     /// when a wall or a gate is built; a destroyed wall's gap stays open. In multiplayer every player needs the
     /// same setting. 0 = the original
-    [advanced, title("Wall joins"), vanilla("0")]
+    [advanced, title("Wall joins"), vanilla(false)]
     bool wall_joins = true;
     /// Walls a game starts with (with improved_walls): a scenario's walls (made without the mod, or with these settings
     /// off) and a game's saved before are fitted and joined at the game's start, as if built with them. 0 = they stay
     /// as they were made; walls built in the game are fitted, and an old one a new one is drawn onto with it. In the
     /// scenario editor 1 has every wall looked at whenever walls change there, 0 only those around the change.
     /// In multiplayer every player needs the same setting
-    [advanced, title("Fit the walls a game starts with"), vanilla("0")]
+    [advanced, title("Fit the walls a game starts with"), vanilla(false)]
     bool wall_start_fit = true;
     /// Buildings on slopes: some buildings lean with the ground under them (the AA guns), but one built in a game
     /// stood level, its legs in the hill on one side and in the air on the other, and the scenario editor leaned
@@ -91,7 +91,7 @@ class patches
     /// start. Farms, mines, forage bushes and the ambient objects (debris, rocks, bones, wrecks, plants) stood
     /// level too: they now follow the slope under them, their upright parts kept upright. In multiplayer every
     /// player needs the same setting. 0 = the original
-    [title("Objects on slopes"), vanilla("0")]
+    [title("Objects on slopes"), vanilla(false)]
     bool building_lean = true;
     /// Drawing many units: for every object it drew, the game searched the whole list of what it had drawn so far
     /// (one on several tiles is met again), and for every unit drawn it made and freed sixteen empty lists while

@@ -94,11 +94,11 @@ class display
     /// (the game's own cycle, which only a scenario's trigger could switch on). Scenarios and campaigns keep their
     /// author's choice; a saved game keeps its own. In multiplayer every player needs the same setting.
     /// 1 = on (default), 0 = off (original)
-    [vanilla("0")]
+    [vanilla(false)]
     bool skirmish_day_night = true;
     /// The hour a random-map game starts at (0..23: 12 is noon, 0 midnight), with or without day and night; -1 = the
     /// game's own
-    [advanced, range(-1, 23, error: true), vanilla("-1")]
+    [advanced, range(-1, 23, error: true), vanilla(-1)]
     int skirmish_start_hour = -1;
     /// [display] display_start - the parts of the quiet windowed start, all on by default since 2026-11-18 (the player's
     /// own ini had all four; engine/display.c play_cbt, play_front)
@@ -327,7 +327,7 @@ class display
         /// aft or on one side, so it dives by the bow or the stern, rolls over or settles level, and comes to rest on
         /// the bottom (in the shallows half out of the water) instead of the game's one tilt and sink; a downed
         /// aircraft falls with its way and lies where it hit, burnt out on land:
-        [advanced, vanilla("0")]
+        [advanced, vanilla(false)]
         bool remains_physics = true;
         /// With units_smooth: a moving unit is drawn turned the way it is actually going - units pushed along by the others
         /// in a crowd or a formation point at the spot they are heading for, across the way they all move. Only the picture

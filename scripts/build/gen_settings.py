@@ -7,6 +7,7 @@ nothing is written (exit 1, the file named: the change belongs into dll_cs/setti
 usage: gen_settings.py [--force] [--print]   (--print: the two files to stdout, nothing written)"""
 import hashlib
 import os
+import re
 import sys
 import textwrap
 
@@ -113,6 +114,27 @@ def table(name, args, lines):
     return comment(TEXT[name]) + ['#define %s(%s) \\' % (name, args)] + ['    %s \\' % x for x in lines[:-1]] + ['    ' + lines[-1], '']
 
 
+def vanilla_value(sec, k):   # [vanilla(x)]'s value as the file writes it, x of the key's own kind: a bool's false / true,
+    # a number's number, a choice's name as a string ("game")
+    a, kind = k.attrs['vanilla'][0], settings_read.kind_of(sec, k)
+    word = a[1] if isinstance(a, tuple) and a[0] == 'word' else None
+    if kind == 'FLAG':
+        if word not in ('false', 'true'):
+            raise SystemExit('%s: [vanilla(...)] of a bool is false or true' % k.where)
+        return '1' if word == 'true' else '0'
+    if kind in ('NUM', 'INT', 'LIMIT', 'REAL'):
+        if isinstance(a, tuple) and a[0] == 'num':
+            return str(a[1])
+        if kind == 'REAL' and word and re.match(r'^-?\d+\.\d+$', word):
+            return word
+        raise SystemExit('%s: [vanilla(...)] of a number is a number' % k.where)
+    if kind == 'CHOICE':
+        if not isinstance(a, str) or a not in sec.enums[k.type].values():
+            raise SystemExit('%s: [vanilla(...)] of a choice is one of its names as a string: %s' % (k.where, ', '.join('"%s"' % v for v in sec.enums[k.type].values())))
+        return a
+    raise SystemExit('%s: [vanilla(...)] on a key of kind %s: none taken yet (gen_settings.py vanilla_value)' % (k.where, kind))
+
+
 def rows_h(secs):   # the file below its header
     fields, rows, groups, game, members, also, titles, easy, target, named, advanced, vanilla = [], [], [], [], [], [], [], [], [], [], [], []
     arg = settings_read.arg_text
@@ -161,7 +183,7 @@ def rows_h(secs):   # the file below its header
             if 'vanilla' in k.attrs:
                 if sec.kind != 'PLAIN':
                     raise SystemExit("%s: [vanilla(...)] on a key of [%s]: the AI is the game's own with vanilla_compatible, its keys need none" % (k.where, sec.name))
-                vanilla.append('W(%s %s)' % ((k.name + ',').ljust(25), c_str(settings_read.arg_text(k.attrs['vanilla'][0]).strip('"'))))
+                vanilla.append('W(%s %s)' % ((k.name + ',').ljust(25), c_str(vanilla_value(sec, k))))
             if k.master:
                 members.append('M(%s %s)' % ((k.name + ',').ljust(20), k.master))
     sections = ['T(%s %s %s %s)' % ((s.name + ',').ljust(10), ('%d,' % s.place).rjust(4), (s.kind + ',').ljust(6), c_str(s.title))

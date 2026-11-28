@@ -75,10 +75,11 @@
 // lists it on that section's page too (SETTING_ALSO) - the key itself stays in its own section, once in the file.
 // [target(aoc)] (or ee) it matters in that build only - the other has it of its own or lacks what it changes
 // (SETTING_TARGET: the tool greys it out next to the other build's exe).
-// [vanilla("value")] it changes the game for everyone - the simulation (what units do, the AI, damage, movement), the
+// [vanilla(value)] it changes the game for everyone - the simulation (what units do, the AI, damage, movement), the
 // game's own lists (map types, sizes, the population limit) or what its PCs send each other - so another player's game
 // without the mod would differ from this one: with [general] vanilla_compatible=1 it takes this value, the game's own,
-// whatever the file says (written as in the file: 0, game, off). What only this PC sees or does stays the player's
+// whatever the file says - of the key's own kind: a bool's false or true, a number's number (-1), a choice's name as
+// a string ("game"; the build checks it is one). What only this PC sees or does stays the player's
 // (the picture, the camera, the sound, the editor's tools, the interface). (rows.h SETTING_VANILLA; settings.c)
 // [advanced] fine-tuning (a number that tunes a feature, a technical fix, a diagnostic, an experiment): the tool lists it
 // only with its "Advanced" box ticked, or while the file sets it away from its default (SETTING_ADVANCED) - the
@@ -118,7 +119,11 @@ public sealed class on : Attribute { public on(string fields) { } }
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Field)]
 public sealed class advanced : Attribute { }
 [AttributeUsage(AttributeTargets.Field)]
-public sealed class vanilla : Attribute { public vanilla(string value) { } }
+public sealed class vanilla : Attribute {
+    public vanilla(bool value) { }
+    public vanilla(double value) { }
+    public vanilla(string value) { }
+}
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class target : Attribute { public target(build b) { } }
 

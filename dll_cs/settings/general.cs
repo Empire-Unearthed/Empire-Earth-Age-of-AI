@@ -25,13 +25,13 @@ class general
         bool vanilla_compatible = false;
         /// Scenario fix: AIs in scenarios started from the menu play like in skirmish games
         /// (the original game switches most of their planning off in scenarios). 1 = on, 0 = off
-        [vanilla("0")]
+        [vanilla(false)]
         bool scenario_ai = true;
         /// Automatic victory: 1 = the game ends by itself once one alliance is left (original). 0 = it goes on until you end
         /// it: once everyone still in is allied with you (vassals or allies) or nobody is left, a hint says so, and typing
         /// sieg / victory in the chat, Resign or Exit ends it as a victory (your allies win with you, your vassals resign).
         /// Players without units are still out, as in the original. Like the editor's victory flag, for every game
-        [vanilla("1")]
+        [vanilla(true)]
         bool auto_victory = true;
         /// Skip the intro movies at game start. 1 = skip, 0 = play them (original)
         bool skip_intro = false;
@@ -39,28 +39,28 @@ class general
         /// needs the same version of the mod and the same settings, else the game falls apart - and even then expect
         /// problems. 0 = the main menu's Multiplayer button shows a box saying so and stays in the menu (default),
         /// 1 = it opens the multiplayer menu (every player sets it)
-        [vanilla("1")]
+        [vanilla(true)]
         bool multiplayer = false;
         /// Population limit: the most the game's setup offers for its population limit (all players together; the
         /// game's own data: 1200 - 150 each with 8 players), its list in steps of 50 to 200, 100 to 1500, then 500 (the
         /// game's: 50 all the way). A higher limit in the game's data (a loose Data\DB\dbworld.dat) is kept; 0 = the
         /// game's own, its steps too. The multiplayer lobby keeps the game's list. In multiplayer every player needs the
         /// same setting: a PC with a lower one starts the game at the default of 50
-        [range(0, 100000), game("the population limit's most", "1200", 1200), vanilla("0")]
+        [range(0, 100000), game("the population limit's most", "1200", 1200), vanilla(0)]
         int population_limit_max = 4000;
         /// Civilization powers in skirmishes (The Art of Conquest): there each civilization has a power of its own on
         /// top of its bonuses - Flaming Arrows, Slavery, Crusaders, Cloaking ... (a special unit or building, or an
         /// effect), a custom civilization the one it picked. 0 = random-map games are played without them, every
         /// civilization with its bonuses alone; scenarios and campaigns keep theirs, a saved game what it began with.
         /// In multiplayer every player needs the same setting. 1 = on (original)
-        [title("Civilization powers in skirmishes"), target(aoc), vanilla("1")]
+        [title("Civilization powers in skirmishes"), target(aoc), vanilla(true)]
         bool skirmish_civ_powers = true;
         /// Map sizes past Gigantic: the game setup's, the multiplayer lobby's and the scenario editor's lists of map sizes
         /// go on with Enormous (300), Colossal (400) and Titanic (500) - Gigantic is 220, a map of 500 is 1000 tiles a
         /// side (Gigantic's 440). The mod's own map types fill them as any size; the game's own types play them with
         /// Gigantic's script, its distances grown with the map and its neutral lands (with their resources) with the
         /// area. In multiplayer every player needs the same setting. 0 = the game's six sizes (original)
-        [vanilla("0")]
+        [vanilla(false)]
         bool map_sizes = true;
     }
 
@@ -70,24 +70,24 @@ class general
         /// the target stood when they were fired, so a unit walking across the line of fire was almost never hit. They now
         /// aim where the target will be when they come down (its speed and direction x the flight time), for every player.
         /// Homing missiles are unchanged. In multiplayer every player needs the same setting. 1 = on, 0 = off (original)
-        [vanilla("0")]
+        [vanilla(false)]
         bool lead_targets = true;
         /// Homing missiles fly towards where the target will be (intercept) instead of where it is (pursuit). Tested
         /// against helicopters: about the same hits and flight times - missiles are 2.5x faster than aircraft and hit
         /// within 1.5 tiles, so plain pursuit rarely misses. 1 = on, 0 = off (original)
-        [advanced, vanilla("0")]
+        [advanced, vanilla(false)]
         bool lead_missiles = false;
         /// Missile launchers (AA towers, missile troopers, ...) don't all fire at the same target: when the missiles already
         /// on their way will destroy it, a launcher takes another enemy of the same kind in range, or holds its shot.
         /// 1 = on, 0 = off (original)
-        [vanilla("0")]
+        [vanilla(false)]
         bool spread_missiles = true;
         /// Bowmen look before every shot: archers, slingers, the pilum and the trebuchet shoot flat, and once a shot
         /// hit a wall in the way they lobbed every shot after it (slower, at 1.5 x their reload) until given a new
         /// order, even with the wall gone. Now they look along the line to the target before each shot: a wall in the
         /// way - the high arc, else flat. In multiplayer every player needs the same setting. 1 = on, 0 = off
         /// (original)
-        [vanilla("0")]
+        [vanilla(false)]
         bool lob_each_shot = true;
     }
 
@@ -96,7 +96,7 @@ class general
         /// Big selections: double-click (every unit of that kind on screen) and the selection box took at most 63 units.
         /// 1 = every unit found (what one selection message can't carry goes after it as messages that add to the
         /// selection, as a shift box does). 0 = the original 63
-        [vanilla("0")]
+        [vanilla(false)]
         bool big_selection = true;
         /// The selection's cards at the bottom left: 1 = a card a kind of unit - the number of them on it, the health bar
         /// their average; a left click selects that kind alone, a right click takes it out of the selection. The units
@@ -114,21 +114,21 @@ class general
         /// the other selected transports (each the nearest units it has room for, a ship its own meeting point at the beach; a
         /// yellow circle where each one goes); units without room keep what they did, with one transport too.
         /// 0 = the original (every unit to the clicked transport; those without room are turned back)
-        [vanilla("0")]
+        [vanilla(false)]
         bool transport_split = true;
         /// Unloading several transports at one spot: each gets its own tile there (a yellow circle on each). 0 = the original
         /// (one tile for all)
-        [vanilla("0")]
+        [vanilla(false)]
         bool transport_unload_spread = true;
         /// Citizens sent to build: one that ends its walk a tile off the building site (pushed off it by the others - five
         /// citizens moved together all head for the same spot) is sent again, up to three times, instead of standing there.
         /// 0 = the original (it stands idle next to the site)
-        [vanilla("0")]
+        [vanilla(false)]
         bool build_retry = true;
         /// A unit that picked a building to attack by itself turns on the nearest enemy unit within its range + 4 tiles between
         /// its shots (the original keeps shooting the building while the enemy's soldiers shoot it). Every player's units; an
         /// ordered attack is never changed. 0 = the original
-        [advanced, vanilla("0")]
+        [advanced, vanilla(false)]
         bool units_first = false;
         enum answer_fire_choice
         {
@@ -154,58 +154,58 @@ class general
         /// Ship routes: a ship's route planned whole and in straight lines where the water allows (the game's comes in pieces
         /// of 8-18 tiles in the 8 tile directions, so at any other angle it zigzags), off the shallows and the coast.
         /// 0 = the original (the player's and the AI's ships alike)
-        [commented("0"), vanilla("0")]
+        [commented("0"), vanilla(false)]
         bool ship_routes = true;
         /// Land routes: the same for land units (and hovercraft) - a route planned whole, straight wherever the ground
         /// between two points is clear, instead of the game's pieces in the 8 tile directions. 0 = the original
-        [commented("0"), vanilla("0")]
+        [commented("0"), vanilla(false)]
         bool land_routes = true;
         /// Land route corners (with land routes): each corner of a route moved up to 1.5 tiles away from the buildings,
         /// trees and cliffs it rounds, as far as there is room (through a gap it keeps to the middle), so units don't scrape
         /// every corner on the way. 0 = the corners as the search finds them
-        [advanced, commented("0"), vanilla("0")]
+        [advanced, commented("0"), vanilla(false)]
         bool land_widen = true;
         /// Shared routes (with ship or land routes): a route planned is kept for a second, and the next unit sent to the same
         /// spot joins it from where it stands instead of planning its own over the whole map - a group sent far asked for a
         /// route per unit, together long enough to make the picture stand. 0 = each unit its own route
-        [advanced, commented("0"), vanilla("0")]
+        [advanced, commented("0"), vanilla(false)]
         bool share_routes = true;
         /// Route budget (with ship or land routes): the route planning of one simulation step is limited - past it a unit
         /// sent far gets the first part of its route at once and the rest a moment later, so a big army's order doesn't
         /// hold up the picture. 0 = every route planned whole at once
-        [advanced, commented("0"), vanilla("0")]
+        [advanced, commented("0"), vanilla(false)]
         bool route_budget = true;
         /// Route corridor (with land routes): a long land trip's route is searched only along a coarse route through the
         /// map's walkable cells (who can walk where, gates by who may pass), and a spot no land unit can walk to is known at
         /// once instead of after searching everything reachable - the same routes for a third less work. 0 = every route
         /// searched over the whole map
-        [advanced, commented("0"), vanilla("0")]
+        [advanced, commented("0"), vanilla(false)]
         bool route_corridor = true;
         /// Ship turns: a ship whose next waypoint lies more than 45 degrees off its bow (a new order while under way, a corner)
         /// turns in an arc at the speed the turn allows, where the circle is free, instead of slowing to a crawl and turning
         /// almost on the spot, steers at a point sliding along its route and sails through shift-queued points. 0 = the original
-        [commented("0"), vanilla("0")]
+        [commented("0"), vanilla(false)]
         bool ship_turns = true;
         /// Land turns: land units (and hovercraft) steer at a point sliding along their route instead of at each tile's
         /// centre - the heading no longer jumps at every waypoint - and walk on through shift-queued points. 0 = the original
-        [commented("0"), vanilla("0")]
+        [commented("0"), vanilla(false)]
         bool land_turns = true;
         /// Ship collision: ships (and submarines among themselves) are kept apart by their hulls (a capsule along the ship,
         /// its length the game's size) and slide past each other - the overlap undone gently over a few steps, the smaller
         /// ship giving way more, a standing ship of the same player nudged aside - instead of the game's thin-line test, which
         /// lets them pass through each other, halves the speed and jumps them back. 0 = the original
-        [commented("0"), vanilla("0")]
+        [commented("0"), vanilla(false)]
         bool ship_collide = true;
         /// Land collision: the same for land units (and hovercraft): circles as big as the game's size for them, pushed
         /// apart gently instead of halved and jumped back, a standing unit of the same player nudged aside; units at work
         /// (gathering, building) are passed as in the game. 0 = the original
-        [commented("0"), vanilla("0")]
+        [commented("0"), vanilla(false)]
         bool land_collide = true;
         /// Collision slide (with ship collide): a moving ship pressed against another one steers along it instead of into
         /// it, so it points the way it is actually going - before, a ship whose place lay beyond its neighbour kept steering
         /// at it and was pushed along sideways, a fleet sailing one way with some of its ships turned across it. It turns
         /// back to its place once nothing is in the way. 0 = it keeps steering at its place
-        [advanced, commented("0"), vanilla("0")]
+        [advanced, commented("0"), vanilla(false)]
         bool collide_slide = true;
         /// Ship drift (with formation follow and ship collide): a ship of a marching fleet a little beside its place
         /// drifts sideways into it, slowly, its bow on the fleet's course - before, it steered at its place and back
@@ -213,27 +213,27 @@ class general
         /// can't enter; further off it turns and sails as before. And a ship close to its spot, the spot beside or
         /// behind it, slides there sideways or astern while it turns to its facing, instead of sailing round to it.
         /// 0 = it steers for every correction and reaches a spot bow first only
-        [advanced, commented("0"), vanilla("0")]
+        [advanced, commented("0"), vanilla(false)]
         bool ship_drift = true;
         /// Formations: a group sent somewhere takes up its formation (line, staggered, wedge, circle - as chosen) laid out
         /// by its units' own sizes around the clicked point, each unit keeping its place in the group (the front ones in front,
         /// the left ones left) - instead of the game's grid, spaced by the largest unit in only 5 columns behind the point, with
         /// units and places paired by distance alone, so a big mixed army spread over half the map. 0 = the original
         /// (its front row on the clicked point, turned by a right-button drag)
-        [commented("0"), vanilla("0")]
+        [commented("0"), vanilla(false)]
         bool formations = true;
         /// Formation march (with formations): a group sent somewhere marches at its slowest unit's speed, so riders and
         /// tanks stay with the infantry instead of running ahead. 0 = the original, each at its own speed
-        [commented("0"), vanilla("0")]
+        [commented("0"), vanilla(false)]
         bool formation_march = true;
         /// Formation follow (with formations; land units, or ships): a group sent somewhere marches in its formation behind a leader,
         /// each unit keeping its place beside and behind it, a blocked one taking its own way for a while; near the goal each
         /// goes to its own spot. 0 = the original, each on its own route (the formations' places stay)
-        [commented("0"), vanilla("0")]
+        [commented("0"), vanilla(false)]
         bool formation_follow = true;
         /// Formation keep facing (with formation follow): a formation standing as it marched, clicked within its own size,
         /// keeps its facing and moves as it is. 0 = the game's: it turns to face the way from where it stands to the point
-        [commented("1"), vanilla("0")]
+        [commented("1"), vanilla(false)]
         bool formation_keep_facing = false;
         /// Formation wheel (with formation follow), in tiles: a formation turns as it stands - told to form where it stands
         /// facing another way, to face another way at its goal, or a shift-queued turn - when the turn moves its outermost
@@ -278,7 +278,7 @@ class general
         /// formation, not for one unit - a gap it must file through counts as the extra way its last unit walks for it,
         /// so a wider gap a little further off is taken instead, a far one is not. Large formations only (about 100
         /// foot soldiers and more): smaller ones lose little in a gap and keep the shortest way
-        [advanced, vanilla("0")]
+        [advanced, vanilla(false)]
         bool formation_wide_routes = true;
         /// Friendly collision (with land collide / ship collide): two units of one player or of allies push each other off
         /// at this share of their size, so they slip past each other instead of getting stuck (a formation's places stay as
@@ -308,9 +308,9 @@ class general
         /// it (name, favoured colour on random maps, traits for diplomacy, lines for situations of the game - see
         /// personalities\README.md for the format). A saved game finds its personalities again by their names.
         /// ai_lines = 1 the AIs speak their lines, 0 silent; ai_names = 1 they take the personality's name
-        [vanilla("0")]
+        [vanilla(false)]
         bool ai_lines = true;
-        [vanilla("0")]
+        [vanilla(false)]
         bool ai_names = true;
         /// the personality folder somewhere else (absolute, or relative to the game folder) - for whoever works on the texts:
         /// the game reads them where they are edited, e.g. the mod's repository; empty = personalities in this folder
@@ -323,7 +323,7 @@ class general
         string language = "";
         /// EXPERIMENTAL: 1 = the personalities' style settings change how they play (earlier/later attacks, army
         /// share, home guard). 0 (default) = every AI plays the same, tested way; personalities only talk and negotiate
-        [advanced, vanilla("0")]
+        [advanced, vanilla(false)]
         bool ai_style = false;
         /// For whoever writes the texts in personalities (personalities, mod/computer.eeai, mod/prompt.eeai, mod/system.eeai): 1 = every mistake comes
         /// up at once - the files' at startup in a message box, those found while playing (an unknown name in a condition, a

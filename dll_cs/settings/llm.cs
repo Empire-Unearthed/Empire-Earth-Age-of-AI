@@ -8,7 +8,7 @@ class llm
     /// AI voice (optional): a language model on this PC speaks for the computer players - LM Studio, Ollama, llama.cpp or
     /// any server with the OpenAI chat API. Words only: what the AIs decide stays with the mod's rules. Start the server
     /// with a model loaded, then set enabled=1. Without an answer the AIs say their fixed lines.
-    [vanilla("0")]
+    [vanilla(false)]
     bool llm_enabled = false;
     /// LM Studio: http://localhost:1234/v1/chat/completions   Ollama: http://localhost:11434/v1/chat/completions
     [length(256)]
