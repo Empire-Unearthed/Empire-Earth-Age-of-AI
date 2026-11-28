@@ -101,7 +101,16 @@ Leaning: 1. To settle with the player before step 3.
 ## Steps (a commit each; each one: `texts corpus` before and after in the same game - identical lines; every
 shipped file and test script checks; tests/lang .expect; a tests/lang file for each new mistake)
 
-1. **Case-sensitive names.** x_ieq, xkey_is, the hash; the shipped files fixed where they mix case.
+1. **Case-sensitive names.** DONE 71151aa2 (2026-11-28): x_name_eq for every name, texts still case-blind (x_ieq);
+   an unknown name in another case is told with the one there is; tests/mistakes/ (mistakes on purpose, the build
+   compares the checker's words). No shipped file mixed case.
+2a. **What a file sees (views).** DONE (2026-11-28, the commit after 71151aa2): the scan per file (expr.c THE FILES'
+   NAMES: struct xsfile - names, functions, fields, includes, register_personality(); tables that grow, no limit),
+   the view of the file being checked (x_view_begin / x_view_add; persona.c persona_view: own, includes, a
+   personality's computer + prompt, system, the words; mod/system.eeai: own + words; language.eeai: own - its words
+   bare, `map_forest_size = size`; a script, texfix.eeai: none). No view (run time): every file, as before. Checked:
+   a personality using another's name, computer.eeai using a personality's, a library's name in a file that doesn't
+   include it - each "an unknown name"; the corpus row for row the same (both outcomes of its game).
 2. **Namespaces:** `namespace` / `using`, the loader over everything under the root, the scan per namespace (no
    fixed tables), private namespaces, the lookup as above for check and run - the check then fails exactly what the
    run fails. language.eeai `namespace word;` (the alias bare: `map_forest_size = size`), mod/system.eeai `system`.

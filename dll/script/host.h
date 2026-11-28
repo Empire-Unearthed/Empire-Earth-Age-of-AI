@@ -30,7 +30,7 @@ struct x_host {
     int (*constant)(const char *name, struct xval *v);   // 0 none, 1 a constant, 2 one that stays (kept in the tree)
     int (*rnd_show)(int n);                    // 0 <= x < n: the display generator (what is only shown)
     int (*rnd_decide)(int n);                  // the decisions' generator (c->game: every PC draws alike)
-    void (*scan_functions)(void);              // every function file read for its functions (x_fn_scan)
+    void (*scan_functions)(void);              // every file read for its names, functions and fields (x_scan_file)
     const char *(*placeholders)(const char *file, const char *sec, const char *key);   // the code's, " a b ", or NULL
     int (*command)(const char *name);          // a command a script may call as a function
     // a record of the files the program reads itself (lines, personality ...) - not a name of the file's: every

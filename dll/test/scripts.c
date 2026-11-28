@@ -132,7 +132,9 @@ internal int script_compile(const char *path, const char *text, struct xunit *u,
     g_x_check_file = base; g_x_check_ph = NULL; g_x_check_par = NULL;
     struct xr_ctx xf = { XR_FILE, text, strlen(text), NULL, 0, 0, NULL, NULL, NULL };   // (the language server's record: the
     if (g_xr_out) { xr_file(path, text, 1); xr_push(&xf); }                            // tree points into the file, UTF-8)
+    x_view_begin();   // a script sees no file's names (expr.c THE FILES' NAMES): it runs without them - its own only
     int ok = x_check(&k, u->root, &sc);
+    x_view_end();
     if (g_xrc == &xf) g_xrc = xf.up;
     g_x_check_file = f0; g_x_check_ph = ph0; g_x_check_par = par0;
     if (!ok) { lstrcpynA(msg, k.why ? k.why : "a mistake", sizeof msg); *why = msg; *line = k.line; return 0; }

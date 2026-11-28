@@ -294,10 +294,126 @@ internal const char *xvars_fn(const struct xvars *v, const char *name, const cha
     *par = strchr(v->key[i], '(') + 1;
     return v->val[i];
 }
-// THE FUNCTIONS of all the files in the folder (name and how many parameters): the files are checked when read, a
-// function may come from a file read later (an include, mod/system.eeai) - scanned from every file first (x_fn_known)
-internal struct { char name[40]; int n, blk; } g_xfn[96];   // blk: its body is statements (name(a) { ... })
-internal int g_xfn_n, g_xfn_scanned;
+// THE FILES' NAMES: every file's names (name = value, name => ..., a record of its own), functions (name and how many
+// parameters), fields (let) and the files it includes - scanned from all the files before any is checked
+// (g_x_host.scan_functions, x_scan_file), since a name may be used before it is written or come from another file.
+// What a file sees while it is checked is its VIEW: the files the host names (x_view_begin, x_view_add - its own, its
+// includes', the layers every personality has ...) and only those, so the check tells what the run won't find (the
+// player 2026-11-28: "not dumping evrething in the same scope"). Without a view - at run time - all the files. Each
+// file's tables grow as it needs: no name is left out
+struct xsfile {
+    char id[64];   // the file as the host names it: "fuchs.eeai", "mod/computer.eeai", "<word>"
+    struct { char name[40]; unsigned char data; } *nm;   // data: name = value (the same everywhere), else name => ...
+    struct { char name[40]; int n, blk; } *fn;           // blk: its body is statements (name(a) { ... })
+    char (*fld)[40];
+    char (*inc)[64];
+    int nnm, cnm, nfn, cfn, nfld, cfld, ninc, cinc, registered;
+};
+internal struct xsfile *g_xsf;
+internal int g_xsf_n, g_xsf_cap, g_xsf_cur = -1, g_xfn_scanned;
+internal int *g_x_view, g_x_view_n, g_x_view_cap, g_x_view_on;
+internal void *x_grow(void *p, int *cap, int need, size_t size) {   // room for need items (doubling); NULL: out of memory
+    if (need <= *cap) return p;
+    int c = *cap ? *cap : 8;
+    while (c < need) c *= 2;
+    void *q = realloc(p, (size_t)c * size);
+    if (q) *cap = c;
+    return q;
+}
+internal void x_scan_clear(struct xsfile *f) {
+    free(f->nm); free(f->fn); free(f->fld); free(f->inc);
+    memset(f, 0, sizeof *f);
+}
+internal void x_scan_reset(void) {   // every file forgotten (the host scans them all again)
+    for (int i = 0; i < g_xsf_n; i++) x_scan_clear(&g_xsf[i]);
+    g_xsf_n = 0;
+    g_x_view_n = g_x_view_on = 0;
+}
+internal int x_scan_find(const char *id) {   // a file by the host's name for it (as Windows' files: case ignored), -1 none
+    for (int i = 0; i < g_xsf_n; i++) if (!lstrcmpiA(g_xsf[i].id, id)) return i;
+    size_t n = strlen(id);   // "pack_base" for "pack_base.eeai" (include's names may leave it out)
+    for (int i = 0; i < g_xsf_n; i++)
+        if (!_strnicmp(g_xsf[i].id, id, n) && !lstrcmpiA(g_xsf[i].id + n, ".eeai")) return i;
+    return -1;
+}
+internal int x_scan_open(const char *id) {   // the file's tables, emptied - a new one or the one of that name
+    int i = x_scan_find(id);
+    if (i < 0) {
+        void *q = x_grow(g_xsf, &g_xsf_cap, g_xsf_n + 1, sizeof *g_xsf);
+        if (!q) return -1;
+        g_xsf = q;
+        i = g_xsf_n++;
+        memset(&g_xsf[i], 0, sizeof g_xsf[i]);   // (realloc's room is no empty file: nothing of it to free)
+    }
+    x_scan_clear(&g_xsf[i]);
+    lstrcpynA(g_xsf[i].id, id, sizeof g_xsf[i].id);
+    return i;
+}
+internal void x_scan_name(int fi, const char *b, size_t n, int data) {
+    struct xsfile *f = fi >= 0 ? &g_xsf[fi] : NULL;
+    if (!f || !n || n >= 40) return;
+    void *q = x_grow(f->nm, &f->cnm, f->nnm + 1, sizeof *f->nm);
+    if (!q) return;
+    f->nm = q;
+    f->nm[f->nnm].data = (unsigned char)data;
+    lstrcpynA(f->nm[f->nnm++].name, b, (int)n + 1);
+}
+internal void x_scan_fn(int fi, const char *b, size_t n, int npar, int blk) {
+    struct xsfile *f = fi >= 0 ? &g_xsf[fi] : NULL;
+    if (!f || !n || n >= 40) return;
+    void *q = x_grow(f->fn, &f->cfn, f->nfn + 1, sizeof *f->fn);
+    if (!q) return;
+    f->fn = q;
+    lstrcpynA(f->fn[f->nfn].name, b, (int)n + 1);
+    f->fn[f->nfn].blk = blk;
+    f->fn[f->nfn++].n = npar;
+}
+internal void x_scan_field(int fi, const char *b, size_t n) {
+    struct xsfile *f = fi >= 0 ? &g_xsf[fi] : NULL;
+    if (!f || !n || n >= 40) return;
+    void *q = x_grow(f->fld, &f->cfld, f->nfld + 1, sizeof *f->fld);
+    if (!q) return;
+    f->fld = q;
+    lstrcpynA(f->fld[f->nfld++], b, (int)n + 1);
+}
+internal void x_scan_inc(int fi, const char *b, size_t n) {
+    struct xsfile *f = fi >= 0 ? &g_xsf[fi] : NULL;
+    if (!f || !n || n >= 64) return;
+    void *q = x_grow(f->inc, &f->cinc, f->ninc + 1, sizeof *f->inc);
+    if (!q) return;
+    f->inc = q;
+    lstrcpynA(f->inc[f->ninc++], b, (int)n + 1);
+}
+internal void x_scan_ensure(void) {   // (a host without files - a dry run: none)
+    if (!g_xfn_scanned) { g_xfn_scanned = 1; if (g_x_host.scan_functions) g_x_host.scan_functions(); }
+}
+internal int x_scan_registered(const char *id) {   // the file declares register_personality()
+    x_scan_ensure();
+    int i = x_scan_find(id);
+    return i >= 0 && g_xsf[i].registered;
+}
+// THE VIEW of the file being checked: none (all files) until x_view_begin, then only the files added
+internal void x_view_begin(void) { g_x_view_n = 0; g_x_view_on = 1; }   // (no scan yet: x_view_add asks for it)
+internal void x_view_end(void) { g_x_view_on = 0; }
+internal void x_view_add_at(int i, int incs, int depth) {
+    if (i < 0) return;
+    for (int k = 0; k < g_x_view_n; k++) if (g_x_view[k] == i) return;
+    void *q = x_grow(g_x_view, &g_x_view_cap, g_x_view_n + 1, sizeof *g_x_view);
+    if (!q) return;
+    g_x_view = q;
+    g_x_view[g_x_view_n++] = i;
+    if (incs && depth < 8)   // its includes, each one's own right after it (as the layers are: persona_layers)
+        for (int k = 0; k < g_xsf[i].ninc; k++) x_view_add_at(x_scan_find(g_xsf[i].inc[k]), 1, depth + 1);
+}
+// the file (by the host's name; not scanned: nothing) - with incs its includes too, each one's own after it
+internal void x_view_add(const char *id, int incs) { x_scan_ensure(); x_view_add_at(x_scan_find(id), incs, 0); }
+// the files a lookup goes through: the view's in its order, or every file - x_view_at(&pos) the next, -1 the end
+internal int x_view_at(int *pos) {
+    if (!g_x_view_on) x_scan_ensure();   // (a view holds only files already scanned)
+    int p = (*pos)++;
+    if (g_x_view_on) return p < g_x_view_n ? g_x_view[p] : -1;
+    return p < g_xsf_n ? p : -1;
+}
 // the parameters ("a,b)") of the function whose definition is being read: its body's syntax check takes them for
 // players where a path starts with one (by.kills(of)) - at run time the context has them (c->fpn)
 internal const char *g_x_check_par;
@@ -310,22 +426,11 @@ internal int x_check_par_has(const char *s, int n) {
     }
     return 0;
 }
-// THE NAMES (vars) of all the files too (x_name_check: an entry may come from another file, or later in this one) -
-// each one's data (name = value, a record) or worked out where it is used (name => ...)
-internal char g_xvn[256][40];
-internal unsigned char g_xvd[256];
-internal int g_xvn_n;
-// THE FIELDS of all the files (let name = ... at a file's top): one per AI, read and set by the host (field_get / set)
-internal char g_xfld[64][40];
-internal int g_xfld_n;
-internal void x_field_add(const char *b, size_t n) { if (n && n < 40 && g_xfld_n < 64) lstrcpynA(g_xfld[g_xfld_n++], b, (int)n + 1); }
+// a field (let name = ... at a file's top) of the files seen: one per AI, read and set by the host (field_get / set)
 internal int x_field_known(const char *name) {
-    if (!g_xfn_scanned) { g_xfn_scanned = 1; g_x_host.scan_functions(); }
-    for (int i = 0; i < g_xfld_n; i++) if (x_name_eq(g_xfld[i], name)) return 1;
+    for (int pos = 0, i; (i = x_view_at(&pos)) >= 0; )
+        for (int k = 0; k < g_xsf[i].nfld; k++) if (x_name_eq(g_xsf[i].fld[k], name)) return 1;
     return 0;
-}
-internal void x_var_add(const char *b, size_t n, int data) {
-    if (n && n < 40 && g_xvn_n < 256) { g_xvd[g_xvn_n] = (unsigned char)data; lstrcpynA(g_xvn[g_xvn_n++], b, (int)n + 1); }
 }
 // a comment: // to the line's end, as in the game's own scripts (.rmv, .tai) - a # is a mistake (the game's # is a
 // preprocessor's: #define, #include)
@@ -333,9 +438,12 @@ internal int x_comment(const char *s) { return s[0] == '/' && s[1] == '/'; }
 #define X_HASH_WHY "# - a comment starts with // (as in the game's own scripts)"
 internal int x_string_at(const char *s);
 internal int x_string(const char *s, char *out, int cap, const char **end, const char **why);
-// the lines "name(a, b) =>" of a file, and "name =" / "name =>" outside its records - a record too (its members:
-// name.key) unless the program reads it itself (lines, personality ...: g_x_host.code_record)
-internal void x_fn_scan(const char *text) {
+// a file's lines "name(a, b) =>" and "name(a) { ... }", "name =" / "name =>" outside its records - a record too (its
+// members: name.key) unless the program reads it itself (lines, personality ...: g_x_host.code_record) -, "let name",
+// include("a.eeai", ...) and register_personality() into the tables of id (the file of that name scanned anew)
+internal void x_scan_file(const char *id, const char *text) {
+    int fi = x_scan_open(id);
+    if (fi < 0) return;
     int depth = 0;   // records (and braces) open at the line's start
     for (const char *s = text; *s; ) {
         while (*s == ' ' || *s == '\t') s++;
@@ -347,14 +455,25 @@ internal void x_fn_scan(const char *text) {
             while (*f == ' ' || *f == '	') f++;
             const char *fb = f;
             while (isalnum((unsigned char)*f) || *f == '_') f++;
-            x_field_add(fb, (size_t)(f - fb));
+            x_scan_field(fi, fb, (size_t)(f - fb));
+        } else if (!depth && n == 7 && !strncmp(b, "include", 7) && *s == '(') {   // include("a.eeai", "b.eeai")
+            for (const char *q = s + 1; *q && *q != ')' && *q != '\n'; q++)
+                if (*q == '"') {
+                    const char *e = q + 1;
+                    while (*e && *e != '"' && *e != '\n') e++;
+                    if (*e != '"') break;
+                    x_scan_inc(fi, q + 1, (size_t)(e - q - 1));
+                    q = e;
+                }
+        } else if (!depth && n == 20 && !strncmp(b, "register_personality", 20) && *s == '(') {
+            g_xsf[fi].registered = 1;
         } else if (!depth && n && *s != '(') {
             const char *e = s;
             while (*e == ' ' || *e == '\t') e++;
             if (*e == '=' && e[1] != '=') {
                 char nm[40];
                 lstrcpynA(nm, b, (int)(n < 39 ? n : 39) + 1);
-                if (e[1 + strspn(e + 1, " \t")] != '{' || !g_x_host.code_record(nm)) x_var_add(b, n, e[1] != '>');
+                if (e[1 + strspn(e + 1, " \t")] != '{' || !g_x_host.code_record(nm)) x_scan_name(fi, b, n, e[1] != '>');
             }
         }
         for (const char *q = s; *q && *q != '\n' && !x_comment(q); q++) {   // the line's braces, strings left out
@@ -371,37 +490,33 @@ internal void x_fn_scan(const char *text) {
             if (*s == ')') {
                 const char *e = s + 1;
                 while (*e == ' ' || *e == '\t') e++;
-                if (((*e == '=' && e[1] != '=') || *e == '{') && g_xfn_n < 96) {
-                    lstrcpynA(g_xfn[g_xfn_n].name, b, (int)n + 1);
-                    g_xfn[g_xfn_n].blk = *e == '{';
-                    g_xfn[g_xfn_n++].n = empty ? 0 : k;
-                }
+                if ((*e == '=' && e[1] != '=') || *e == '{') x_scan_fn(fi, b, n, empty ? 0 : k, *e == '{');
             }
         }
         while (*s && *s != '\n') s++;
         if (*s) s++;
     }
 }
-internal int x_fn_blk(const char *name) {   // a function of the files whose body is statements
-    if (!g_xfn_scanned) { g_xfn_scanned = 1; g_x_host.scan_functions(); }
-    for (int i = 0; i < g_xfn_n; i++) if (x_name_eq(g_xfn[i].name, name)) return g_xfn[i].blk;
-    return 0;
-}
-internal int x_fn_known(const char *name) {   // its parameter count, -1: no function of that name
-    if (!g_xfn_scanned) { g_xfn_scanned = 1; g_x_host.scan_functions(); }
-    for (int i = 0; i < g_xfn_n; i++) if (x_name_eq(g_xfn[i].name, name)) return g_xfn[i].n;
+// a function of the files seen: its parameter count, -1 none - the first file of the view that has it (its own first)
+internal int x_fn_known(const char *name) {
+    for (int pos = 0, i; (i = x_view_at(&pos)) >= 0; )
+        for (int k = 0; k < g_xsf[i].nfn; k++) if (x_name_eq(g_xsf[i].fn[k].name, name)) return g_xsf[i].fn[k].n;
     return -1;
 }
-internal int x_var_known(const char *name) {
-    if (!g_xfn_scanned) { g_xfn_scanned = 1; g_x_host.scan_functions(); }
-    for (int i = 0; i < g_xvn_n; i++) if (x_name_eq(g_xvn[i], name)) return 1;
+internal int x_fn_blk(const char *name) {   // ... and whether its body is statements
+    for (int pos = 0, i; (i = x_view_at(&pos)) >= 0; )
+        for (int k = 0; k < g_xsf[i].nfn; k++) if (x_name_eq(g_xsf[i].fn[k].name, name)) return g_xsf[i].fn[k].blk;
     return 0;
 }
-internal int x_var_data(const char *name) {   // a name of the files that is data (name = value): worked out the same anywhere
-    if (!g_xfn_scanned) { g_xfn_scanned = 1; g_x_host.scan_functions(); }
-    for (int i = 0; i < g_xvn_n; i++) if (x_name_eq(g_xvn[i], name)) return g_xvd[i];
+// a name of the files seen: 0 none, 1 worked out where it is used (name => ...), 2 data (name = value, a record: the same
+// everywhere) - the first file of the view that has it
+internal int x_var_kind(const char *name) {
+    for (int pos = 0, i; (i = x_view_at(&pos)) >= 0; )
+        for (int k = 0; k < g_xsf[i].nnm; k++) if (x_name_eq(g_xsf[i].nm[k].name, name)) return 1 + g_xsf[i].nm[k].data;
     return 0;
 }
+internal int x_var_known(const char *name) { return x_var_kind(name) > 0; }
+internal int x_var_data(const char *name) { return x_var_kind(name) == 2; }
 // THE NAMES CHECK while a file is read (tfile_parse): a name that is nothing known - no parameter, constant, vars
 // entry of any file, game value or placeholder the code fills for this key - is told with its file and line (strict
 // parsing: in the startup box); the key is kept, at run time the name fails what it is in (x_fail)
@@ -924,9 +1039,12 @@ internal int x_word_reserved(const char *name) {
 // true) - for the message; NULL none
 internal const char *x_case_twin(const char *name) {
     for (int i = 0; i < N_X_WORDS; i++) if (x_ieq(name, k_x_words[i])) return k_x_words[i];
-    for (int i = 0; i < g_xvn_n; i++) if (x_ieq(g_xvn[i], name)) return g_xvn[i];
-    for (int i = 0; i < g_xfn_n; i++) if (x_ieq(g_xfn[i].name, name)) return g_xfn[i].name;
-    for (int i = 0; i < g_xfld_n; i++) if (x_ieq(g_xfld[i], name)) return g_xfld[i];
+    for (int pos = 0, i; (i = x_view_at(&pos)) >= 0; ) {   // the files seen (x_view_at)
+        const struct xsfile *f = &g_xsf[i];
+        for (int k = 0; k < f->nnm; k++) if (x_ieq(f->nm[k].name, name)) return f->nm[k].name;
+        for (int k = 0; k < f->nfn; k++) if (x_ieq(f->fn[k].name, name)) return f->fn[k].name;
+        for (int k = 0; k < f->nfld; k++) if (x_ieq(f->fld[k], name)) return f->fld[k];
+    }
     return NULL;
 }
 internal void xps_expr(struct xps *p, struct xnode **out);
@@ -6661,7 +6779,8 @@ internal int x_data_node(const struct xnode *n, char *buf, int cap) {
         char head[48];
         lstrcpynA(head, n->s, (int)(strcspn(n->s, ".") < 47 ? strcspn(n->s, ".") : 47) + 1);
         int fixed = !strncmp(n->s, "unit.", 5) || !strncmp(n->s, "kind.", 5) || !strncmp(n->s, "resource.", 9);   // (unit.<id>: the
-        if (!fixed && !g_x_host.constant(n->s, &t) && !x_var_data(n->s) && !x_var_data(head)) {               // game's data, later)
+        if (!fixed && !g_x_host.constant(n->s, &t) && !x_var_data(n->s) && !x_var_data(head) &&               // game's data, later)
+            x_name_known(n->s)) {   // (a name nobody has: told as that by the names check - not again as this)
             snprintf(buf, (size_t)cap, "%s", n->s);
             return 0;
         }

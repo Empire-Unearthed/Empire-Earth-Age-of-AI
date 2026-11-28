@@ -2,9 +2,9 @@
 // ageofai.ini, else the game's own). A record per word, en = "..." a must; a language left out shows the English:
 // de fr es it pl pt_br ru ko zh_cn zh_tw. The file comes with the mod and every update replaces it.
 // {1} {2}: the numbers the mod fills in. {lord}: an expression, as in the personalities' lines.
-// A word may be another's: map_forest_size = word.size - that word in every language, for a plain noun used
-// in several places. A value that agrees with its noun (Small, Strong) stays a record per place: its
-// translations differ by the noun's gender.
+// A word may be another's: map_forest_size = size - that word in every language, for a plain noun used in
+// several places (word.size is how the other files name it; here the words are named as written). A value that
+// agrees with its noun (Small, Strong) stays a record per place: its translations differ by the noun's gender.
 // Save as UTF-8.
 
 // THE DIPLOMACY SCREEN: a vassal's row
@@ -743,7 +743,7 @@ map_forest_rain = {
     pl = "Wpływ deszczu",
     ru = "Влияние дождей",
 }
-map_forest_size = word.size
+map_forest_size = size
 map_mines = {
     en = "Mines",
     de = "Minen",
@@ -1199,7 +1199,7 @@ map_size_titanic = {
     ru = "Титанический",
 }
 
-// SHARED: words several places are (map_forest_size = word.size)
+// SHARED: words several places are (map_forest_size = size)
 size = {
     en = "Size",
     de = "Größe",

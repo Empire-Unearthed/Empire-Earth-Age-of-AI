@@ -479,6 +479,7 @@ internal void ai_file(const char *file, char *path) {
     ai_folder(sub, path);
     snprintf(path + strlen(path), MAX_PATH - strlen(path), "%s", slash ? slash + 1 : file);
 }
+internal void persona_view(const char *file);
 // read file (in the personality folder) into p - its own keys only (persona_layers adds its includes'); 0: no such file
 internal int persona_parse(const char *file, struct persona *p) {
     char path[MAX_PATH];
@@ -491,7 +492,9 @@ internal int persona_parse(const char *file, struct persona *p) {
     if (dot) *dot = 0;
     for (int t = 0; t < T_N; t++) p->trait[t] = 50;
     for (int t = 0; t < LN_N; t++) p->lean[t] = 50;
+    persona_view(file);
     tfile_parse_at(path, file, text, persona_key, p);
+    x_view_end();
     free(text);
     return 1;
 }
@@ -606,29 +609,42 @@ internal void personas_load(void) {
     FindClose(h);
 }
 
-// expr.c x_fn_known: the functions and names of every file in the folder and in mod\ (name(a, b) = ...), before any
-// file is checked
-internal void x_fn_scan_folder(const char *dir) {
-    char pat[MAX_PATH], path[MAX_PATH];
+// expr.c x_scan_file: the names, functions, fields and includes of every file in the folder and in mod\ (by their
+// names there: "fuchs.eeai", "mod/computer.eeai"), before any file is checked
+internal void x_fn_scan_folder(const char *dir, const char *sub) {
+    char pat[MAX_PATH], path[MAX_PATH], id[64];
     snprintf(pat, sizeof pat, "%s*.eeai", dir);
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA(pat, &fd);
     if (h == INVALID_HANDLE_VALUE) return;
     do {
         snprintf(path, sizeof path, "%s%s", dir, fd.cFileName);
+        snprintf(id, sizeof id, "%s%s", sub, fd.cFileName);
         char *text = read_text_acp(path);
-        if (text) { x_fn_scan(text); free(text); }
+        if (text) { x_scan_file(id, text); free(text); }
     } while (FindNextFileA(h, &fd));
     FindClose(h);
 }
 internal void x_fn_scan_dir(void) {
     char dir[MAX_PATH];
-    g_xfn_n = g_xvn_n = g_xfld_n = 0;
-    x_var_add("word", 4, 1);   // language.eeai's: word.vassal (the folder above these)
+    x_scan_reset();
+    x_scan_file("<word>", "word = 1\n");   // language.eeai's words, from outside it: word.vassal (the folder above these)
     ai_folder("", dir);   // <game>\ageofai\personalities\, [general] ai_dir or [autotest] ai_dir - through its links
-    x_fn_scan_folder(dir);
+    x_fn_scan_folder(dir, "");
     ai_folder("mod\\", dir);
-    x_fn_scan_folder(dir);
+    x_fn_scan_folder(dir, "mod/");
+}
+// WHAT A FILE OF THE FOLDER SEES while it is checked (expr.c x_view_begin): its own names and its includes' (each one's
+// own after it), a personality's (register_personality()) unnamed layers mod/computer.eeai and mod/prompt.eeai -
+// computer.eeai's prompt.eeai too -, mod/system.eeai's names and the words (word.x): what its lines find when they
+// are worked out (persona_layers' names, g_vars_sys) - no other file's
+internal void persona_view(const char *file) {
+    x_view_begin();
+    x_view_add(file, 1);
+    if (x_scan_registered(file)) { x_view_add("mod/computer.eeai", 1); x_view_add("mod/prompt.eeai", 1); }
+    if (!lstrcmpiA(file, "mod/computer.eeai")) x_view_add("mod/prompt.eeai", 1);
+    x_view_add("mod/system.eeai", 0);
+    x_view_add("<word>", 0);
 }
 
 internal struct persona *persona_of(ee_player *pl) {

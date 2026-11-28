@@ -772,7 +772,8 @@ A script is checked when it is read: its syntax, a name or a function nobody has
 variable of the code around changed in a function - in its texts' `{placeholders}` too, which see the same names as
 the code around them (`"{row(3)}"` calls the script's function `row`). Names are case-sensitive (`count` and `Count`
 are two variables; `TRUE` is no `true`): one in another case than its own is told with the one there is
-("an unknown name: TRUE - true is one"). Then it doesn't run at all:
+("an unknown name: TRUE - true is one"). A script sees its own names and the game's, no file's: the personalities'
+names (`army` of mod/units.eeai) are unknown in it, as they are when it runs. Then it doesn't run at all:
 `# setup: <file>:<line>: <what> - not run`. A mistake while it runs (a command's error, `"a" * 2`, a player that isn't
 there) ends it: `# setup: <file>:<line>: stopped - <what>`. A script that ends logs `# setup: <file>: done`.
 

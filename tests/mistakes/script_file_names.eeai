@@ -1,0 +1,4 @@
+// A SCRIPT SEES NO FILE'S NAMES (expr.c THE FILES' NAMES): it runs without them - mod/units.eeai's army is no name
+// here, as it isn't when the script runs (.expect: what the checker says, the build compares)
+let a = 1
+let b = army

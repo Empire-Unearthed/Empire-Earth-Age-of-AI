@@ -69,7 +69,11 @@ internal void texts_file(void) {
     lstrcatA(path, "system.eeai");
     char *text = read_text_acp(path);
     if (!text) { x_error("mod/system.eeai: no such file - the mod says nothing"); g_texts_missing = 1; return; }
+    x_view_begin();   // its own names and the words: what the system lines find (g_vars_sys)
+    x_view_add("mod/system.eeai", 0);
+    x_view_add("<word>", 0);
     tfile_parse_at(path, "mod/system.eeai", text, texts_key, NULL);
+    x_view_end();
     free(text);
     for (int i = 0; i < N_SYS; i++) if (!g_sys_base[i]) x_error("mod/system.eeai: no text for %s", k_sys[i].key);
 }
@@ -145,31 +149,40 @@ internal const char *x_code_has(const char *file, const char *sec, const char *k
 // LANGUAGE.EEAI (base/words.c): a record per word, its entries the languages. The game's language's text or, while that
 // isn't there, the English goes to word() and to the system lines' and personalities' names, word.vassal (those take
 // expressions, so "Vassal of {lord}" is filled where such a name is used; {1} {2} are word_fill_w's).
-// A word may be another's instead of a record of its own - map_forest_size = word.size: that word in every language,
+// A word may be another's instead of a record of its own - map_forest_size = size: that word in every language,
 // translated once where one word serves several places (a plain noun; a value that agrees with its noun - Small,
-// Strong - stays a record per place, its translations differ by the noun's gender).
+// Strong - stays a record per place, its translations differ by the noun's gender). Inside the file the words are its
+// names as written (its view: only itself); from outside it word.size.
 internal uint8_t g_word_own[N_WORDS], g_word_en[N_WORDS], g_word_rec[N_WORDS];
+internal uint8_t g_word_told[N_WORDS];   // a mistake told in its line already: not again as one without English
 internal int16_t g_word_alias[N_WORDS];   // the word this one is, +1 (0: none)
 internal int g_word_alias_line[N_WORDS];
 internal char *g_word_src[N_WORDS];       // the chosen text's source, for word.<name> (a word another one is)
 internal void words_alias(int i, const char *to, struct tlex *l) {
     int j = word_index(to);
-    if (j < 0) { tl_error(l, "no such word: map_forest_size = word.size (a word of the mod)"); return; }
+    g_word_told[i] = 1;   // (set again below where it is one)
+    if (j < 0) {   // (a name the file doesn't have: told as an unknown name already)
+        if (x_var_known(to)) tl_error(l, "no such word: map_forest_size = size (a word of the mod)");
+        return;
+    }
     if (j == i) { tl_error(l, "a word that is itself"); return; }
     if (g_word_alias[i]) { tl_error(l, "this word is another one already"); return; }
     g_word_alias[i] = (int16_t)(j + 1);
     g_word_alias_line[i] = l->line;
+    g_word_told[i] = 0;
 }
 internal void words_key(void *arg, const char *sec, const char *key, struct tval *v, struct tlex *l) {
     (void)arg;
-    if (!*sec && word_index(key) >= 0) {   // map_forest_size = word.size
-        const char *s = !strncmp(v->src, "word.", 5) ? v->src + 5 : "";
+    if (!*sec && word_index(key) >= 0) {   // map_forest_size = size
+        const char *s = v->src;
         size_t k = strspn(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
-        if (v->kind != TV_EXPR || !k || s[k]) { tl_error(l, "a word's record, or the name of another word: map_forest_size = word.size"); return; }
+        g_word_told[word_index(key)] = 1;
+        if (v->kind == TV_EXPR && !strncmp(s, "word.", 5)) { tl_error(l, "word. is how other files name the words - here a word is named as written: map_forest_size = size"); return; }
+        if (v->kind != TV_EXPR || !k || s[k]) { tl_error(l, "a word's record, or the name of another word: map_forest_size = size"); return; }
         words_alias(word_index(key), s, l);
         return;
     }
-    if (!*sec || strchr(sec, '.')) { tl_error(l, "this file has records: a_word = { en = \"...\", de = \"...\" } - or a word another one is: map_forest_size = word.size"); return; }
+    if (!*sec || strchr(sec, '.')) { tl_error(l, "this file has records: a_word = { en = \"...\", de = \"...\" } - or a word another one is: map_forest_size = size"); return; }
     int i = word_index(sec);
     if (i < 0) { tl_error(l, "a word the mod doesn't use"); return; }
     g_word_rec[i] = 1;
@@ -197,7 +210,14 @@ internal void words_read_file(const char *path, const char *shown) {
     if (!text) { x_error("%s: no such file - the mod's words on the game's screens are their keys", shown); return; }
     memset(g_word_alias, 0, sizeof g_word_alias);
     memset(g_word_rec, 0, sizeof g_word_rec);
+    memset(g_word_told, 0, sizeof g_word_told);
+    x_scan_ensure();   // (the other files scanned first: a later first scan would forget this one)
+    x_scan_file("language.eeai", text);
+    x_view_begin();   // what the file sees: its own words, by their names (map_forest_size = size) - no other file's
+    x_view_add("language.eeai", 0);
+    x_view_add("<word>", 0);   // (word.x passes the names check: words_key tells it as the outside's name)
     tfile_parse_at(path, shown, text, words_key, NULL);
+    x_view_end();
     free(text);
     int own = 0, shared = 0;
     for (int i = 0; i < N_WORDS; i++) {   // a word another one is: that one's text, whatever order the file has them in
@@ -220,7 +240,7 @@ internal void words_read_file(const char *path, const char *shown) {
         g_word_en[i] = 1;   // (told already)
     }
     for (int i = 0; i < N_WORDS; i++) {
-        if (!g_word_en[i]) x_error("%s: no English (en) for %s", shown, k_words[i]);
+        if (!g_word_en[i] && !g_word_told[i]) x_error("%s: no English (en) for %s", shown, k_words[i]);
         own += g_word_own[i];
     }
     if (g_log) fprintf(g_log, "# language: %s %d words (%d another's), %d in language '%s', the rest English\n", shown, N_WORDS, shared, own, g_lang);

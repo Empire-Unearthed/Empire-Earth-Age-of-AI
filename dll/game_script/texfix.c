@@ -10,7 +10,9 @@ internal void texfix_key(void *arg, const char *sec, const char *key, struct tva
 internal void texfix_read_file(const char *path, const char *shown) {
     char *text = read_text_acp(path);
     if (!text) return;
+    x_view_begin();   // no other file's names: it holds only its list
     tfile_parse_at(path, shown, text, texfix_key, NULL);
+    x_view_end();
     free(text);
 }
 internal void texfix_read(void) {

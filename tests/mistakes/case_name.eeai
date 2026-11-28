@@ -1,4 +1,0 @@
-// NAMES ARE CASE-SENSITIVE (the player 2026-11-28): a name in another case than its own is unknown, the message names
-// the one there is - a name of the files, mod/units.eeai's army (.expect: what the checker says, the build compares)
-let a = army
-let b = Army

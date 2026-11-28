@@ -92,6 +92,11 @@ A file is made of `name = value` lines, one a line:
 - **`include("pack_base.eeai")`** names files whose lines, names and keys the personality builds on (see below);
   **`register_personality()`** makes the file a personality.
 
+A file sees its own names, its includes' (each one's own includes too), a personality's `mod/computer.eeai` and
+`mod/prompt.eeai`, `mod/system.eeai`'s names and the words (`word.vassal`) - what its lines find when they are worked
+out. Another personality's names it doesn't see: a name only `fuchs.eeai` has is "an unknown name" in `ritter.eeai`,
+and `mod/computer.eeai` can't use a name only the personalities have (give it one of its own: theirs replaces it).
+
 Names are case-sensitive - every name: the file's own, the keys and situations, the language's words (`true`,
 `if`), the game's (`kind.towers`, `color.red`): `Army` is not `army`, and a name written in another case than its
 own is told with the one there is ("an unknown name: Army - army is one"). Texts compare without their case
