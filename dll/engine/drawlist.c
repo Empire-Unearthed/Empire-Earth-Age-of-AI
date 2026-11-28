@@ -144,7 +144,7 @@ internal void draw_many_install(void) {
     g_ts_enter = lle ? (ts_lock_fn)(void *)GetProcAddress(lle, "?Enter@TSCriticalSection@@QAEXXZ") : NULL;
     g_ts_leave = lle ? (ts_lock_fn)(void *)GetProcAddress(lle, "?Leave@TSCriticalSection@@QAEXXZ") : NULL;
     g_aq_fast = g_set.draw_many_units;
-    g_aq_walls = g_set.wall_slopes;   // walls.c PART OF THE MESH
+    g_aq_walls = g_set.wall_skirts;   // walls.c PART OF THE MESH (only the models: with wall_slopes or without)
     // (the own renderer's kept trees and records: render_units.c kt_gfx_loads)
     int b = (g_aq_fast || g_aq_walls || g_set.renderer == 1) && g_ts_enter && g_ts_leave && patch_acquire(hook_acquire, &g_acquire);
     if (g_aq_walls && g_log) fprintf(g_log, "# walls: skirts made as a wall's graphics load - acquire %s\n", b ? "hooked" : "NOT hooked: no skirts");

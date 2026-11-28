@@ -1150,7 +1150,9 @@ internal void __cdecl hook_wall_joints(ee_unit_vec *pieces, void *tiles, ee_play
 // slanted wall was built on other tiles than it was previewed on (the player, 2026-11-08: "the line that gets previewed
 // and the one that's built aren't the same"). So the ghosts are made of the built wall's tiles, from the sampled line's
 // ends (the sampling ends on the mouse's own tile); those functions only read the map. The scenario editor's wall
-// (EESEAPlaceWall) is laid by the same placing: its preview goes the same way
+// (EESEAPlaceWall) is laid by the same placing: its preview goes the same way. The tiles are wall_build_preview's (only the
+// picture: the game's own layout of them, which is what a wall without wall_slopes is built as - vanilla_compatible keeps
+// it), the fit and the joins wall_slopes'
 internal void wj_ghosts_fit(ee_map *map, ee_player *pl) {
     void *v = ghost_units();
     int n = 0;
@@ -1197,7 +1199,7 @@ internal void __cdecl hook_wall_ghosts(ee_tile_vec *tiles, void *codes, uint32_t
     const int *tb = tile_vec_get_begin(tiles), *te = tile_vec_get_end(tiles);
     ee_tech *t = pl ? tech_tree_lookup(player_get_tech_tree(pl), (int)tech) : NULL;
     ee_unit_type *td = t ? type_data(tech_data_get_unit_type(tech_get_data(t))) : NULL;
-    if (!g_ws_on || !map || !td || !tb || te <= tb) wall_ghosts(tiles, codes, tech, pl, rotation);
+    if (!g_set.wall_build_preview || !map || !td || !tb || te <= tb) wall_ghosts(tiles, codes, tech, pl, rotation);
     else {
         float from[2] = { (float)tb[0] + 0.5f, (float)tb[1] + 0.5f }, to[2] = { (float)te[-2] + 0.5f, (float)te[-1] + 0.5f };
         void *line[4] = { NULL }, *built[4] = { NULL }, *laid[4] = { NULL };   // the runtime library's vectors, empty
@@ -1682,7 +1684,7 @@ internal void walls_install(void) {
     if (g_ws_on) g_unit_converted = walls_converted;
     if (g_wj_on || g_bl_on) g_foundation_laid = walls_laid;
     if (g_ws_on && !upg && g_log) fprintf(g_log, "# walls: the upgrade's conversion NOT hooked\n");
-    if (g_ws_on && !patch_wall_ghosts(hook_wall_ghosts) && g_log) fprintf(g_log, "# walls: the placement preview NOT hooked\n");
+    if ((g_ws_on || g_set.wall_build_preview) && !patch_wall_ghosts(hook_wall_ghosts) && g_log) fprintf(g_log, "# walls: the placement preview NOT hooked\n");
     int pof = 0, pn = g_wj_on || g_bl_on ? patch_place_building(hook_place_building, &pof) : 0;
     int ed = patch_editor_frame(hook_editor_frame);   // whatever the walls say: the hills' shadows read it too (render_shadows.c)
     int df = g_bl_on || g_wj_on ? patch_draw_record_fill(hook_draw_record_fill) : 0;
@@ -1690,7 +1692,8 @@ internal void walls_install(void) {
         fprintf(g_log, "# walls: bent objects - the display DLLs' loads not watchable\n");
     HMODULE lle = GetModuleHandleA("Low-Level Engine.dll");   // PART OF THE MESH: the skirts' arrays
     g_ws_active_ras = lle ? (ws_active_ras_fn)(void *)GetProcAddress(lle, "?GetActiveRasterizer@GERasterizer@@SAPAV1@XZ") : NULL;
-    if (g_ws_on && !g_ws_active_ras && g_log) fprintf(g_log, "# walls: skirts - the engine's active rasterizer NOT found: no skirts\n");
+    if (g_log) fprintf(g_log, "# walls: wall_skirts=%d wall_build_preview=%d (only the picture)\n", g_set.wall_skirts, g_set.wall_build_preview);
+    if (g_set.wall_skirts && !g_ws_active_ras && g_log) fprintf(g_log, "# walls: skirts - the engine's active rasterizer NOT found: no skirts\n");
     if (g_log) fprintf(g_log, "# walls: wall_slopes=%d wall_joins=%d wall_start_fit=%d building_lean=%d (%s%s%s%s%s)\n", g_ws_on, g_wj_on, g_ws_start, g_bl_on,
                        !g_ws_on ? "-" : n == of ? "the layout's calls hooked" : n ? "SOME of the layout's calls hooked" : "FAILED",
                        !any ? "" : more == 1 + g_ws_on ? ", the step's end, the gate's" : ", the step's end or the gate's FAILED",
