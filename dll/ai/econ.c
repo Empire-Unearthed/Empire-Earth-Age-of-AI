@@ -2305,7 +2305,7 @@ internal int units_queued(ee_player *pl) {
     }
     return n;
 }
-// IN PRODUCTION ([ai_base] production_sync): a loaded game starts its AIs' units in production (unit manager +0x13C,
+// IN PRODUCTION ([ai_base] production_sync until 2026-11-28, now always): a loaded game starts its AIs' units in production (unit manager +0x13C,
 // what the room for training leaves out: cap - population - in production) at nearly 0 - the save doesn't keep it -
 // while the buildings' queues are full, so the AI orders on as if it had room: the player's save "standing army",
 // P6 at 9 in production with 491 units queued, by minute 592 12 stables with about 80 Imperial Cuirassiers each - paid
@@ -2315,12 +2315,13 @@ internal int units_queued(ee_player *pl) {
 // food for 20 minutes, nothing trained: P3's count drifted from 1 against 22 queued at minute 38 to 51 against 31 at
 // minute 99 and stood at 21-27 against 6-13 at minute 125 - the room its orders saw was 0 with 25 places free on the
 // map, so it trained nothing and the reserve, which saw those places, stashed nothing either). Nobody but the mod
-// trains then, and production_sync's measurement (off) was of the game's own computer player.
-internal int g_prod_sync = 0;
+// trains then. production_sync's one measurement (worse: 101 units lost against 82 in 15 minutes of one save) was of
+// the game's own computer player; the count is wrong there all the same, so it is set for it too (the player
+// 2026-11-28).
 internal unsigned g_prod_synced[16];
 internal void prod_sync(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
-    if ((!g_prod_sync && GAME_AI(idx)) || (last[idx] && now >= last[idx] && now - last[idx] < 10000)) return;
+    if (last[idx] && now >= last[idx] && now - last[idx] < 10000) return;
     last[idx] = now ? now : 1;
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
@@ -2709,7 +2710,6 @@ internal void econ_install(const char *autotest_ini) {
     if (autotest_ini) {
         g_v_own_transports = ini_int("autotest", "v_own_transports", -1, autotest_ini);
     }
-    g_prod_sync = g_set_ai[1].production_sync;
     g_train_queue = g_set_ai[1].train_queue;
     if (autotest_ini) g_v_train_queue = ini_int("autotest", "v_train_queue", -1, autotest_ini);
     g_catch_ais = g_set_ai[1].catch_up_ais;
