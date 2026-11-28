@@ -970,6 +970,15 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   band across the river by the curve's tangent - 2 tiles past its banks, 2.4 along - not a round patch. Previews of
   440 - 1000 tiles: springs about half (1000 tiles: 66 -> 32, 21 rivers joined, 36 side rivers left out), fords a
   third (160 -> 54; 440: 49 -> 16), the mending's 3 - 9 as before.
+  Next day: "rivers sometimes are cut in half by mountain ranges, unable to cutt trough". Not the way's skipping of
+  mountain ground (a river from low ground met rock 0 - 6 times a map, 3.5 tiles and more 3 times in 8 maps) but the
+  bank: a mountain's flank and a plateau rose from the bank's first tile, so a tile with corners in the river was a
+  wall 1.5 steps high, and "A cliff's foot out of the water" (below) raised its corners dry - the river filled where
+  it passed a flank or went through a range's pass (10 - 38 such tiles inland a map of 440 - 1000 tiles). Their rock
+  rises from 2.9 tiles off a river's middle now (fully at 4): a strip of bank under the wall, 0 - 4 such tiles a map. And
+  in the flood a mountain or plateau weighs 0.7 of its height more (the ways go round a range or through its passes);
+  a river from low ground that still meets one cuts through between walls (a GORGE, 0 - 2 a map), one from a range
+  still begins at its foot.
   Checked: previews 116 - 440 tiles (springs 7 / 17 - 22 / 32 - 34; a 440 map of seed 11 6 deltas, one of 3 arms
   looked at), 10 games of 8 minutes (EE large, AoC normal): cliffs as before or fewer, the land reached 97 - 100 %
   (before the mending 83 % on one), no start cut off, no notice. A small map's rivers (116 tiles) are mostly filled by
