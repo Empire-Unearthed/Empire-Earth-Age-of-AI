@@ -10,14 +10,17 @@
 //
 // THE STALEMATE (the player 2026-11-16: "its a tiebreaker for no food but lots of stone games. (Epoch 0 and 1 only
 // skirmish or special scenarios)"): a creep begins only after CR_STARVED without a citizen of its gathering food
-// (cr_food_gatherers: the food list's gatherers) and in a stalemate all that while (cr_stalemate, 2026-11-28: no food
+// (cr_gatherers: the food list's gatherers) and in a stalemate all that while (cr_stalemate, 2026-11-28: no food
 // to pay a citizen, no fishing boat at work, hardly a soldier left): THE MODE. It ends when a citizen is trained (the
 // player 2026-11-28: "it should also be able to turn of again, maybe the ai finds a food patch while exploring ...
 // training a citezen sucesfully stops the creep mode again") - the creep going on is dropped, its soldiers push again.
 // ITS SOLDIERS (the player: "that why it still needs a few, their job is to protects the citezens (and towers against
-// rams), and sicne they are ireplacable attacking with them becomes to great a risk"): in the mode stations.c starts
-// no push and ends those on, and while a creep is on the main force of its land is stationed at the crew's place
-// (creep_mode, creep_guard). Before farms the land's food runs out and soldiers can't be paid;
+// rams), and sicne they are ireplacable attacking with them becomes to great a risk"): in the mode its land soldiers
+// with a food price are the guard (stations.c THE CREEP'S LAST SOLDIERS: no push takes them) - at the crew's place while
+// a creep is on, else at its base - and the main force of its land is stationed at the crew's place too (creep_mode,
+// creep_guard). Those without one (the Slinger, the Sampson; the player: "as long as the ai has access to wood it should
+// be conservative with them still") push only while it has wood (CR_WOOD, creep_wood), judged SN_PUSH_LIGHT to one,
+// back below SN_BACK_LIGHT (stations.c THE LIGHT PUSH). Before farms the land's food runs out and soldiers can't be paid;
 // its crew is CR_CREW_TOWER whatever the target (its citizens have nothing else to do; fewer, down to CR_CREW_LOW, only
 // when no more are left - CR_CREW_EXPOSED in a tower's reach), no min_workforce is kept back, and the owner's citizens
 // end a creep only once they have killed one of its crew (idle ones stand about everywhere: 45 of 128 drops before).
@@ -83,6 +86,14 @@
 // crew's place each time, the mode ended by a citizen trained 3-10 times; a Temple once (an enemy prophet known: it
 // stood after 0.6 min, the tower followed). Held in the Stone Age (4 games) no game reached a stalemate: decided by
 // minute 68-125. Not seen yet: the guard against rams, a guard of Stone Slingers trained from wood.
+// With THE LIGHT PUSH and the guard of those with a food price (2026-11-29): tests/scenarios/stalemate_stone.eeai
+// (seeds 4-7, 150 min): the mode on for 7 of 8 AIs, 4-12 creep lines an AI, a Temple first against the prophets the
+// script gives (up to 5 a game), light pushes judged 2.5 and more and called back at 1.15-1.17 with nobody lost; 2 games
+// decided (75, 94 min), 2 not (both sides out of stone - one with 4400 wood and 9700 gold trained no Slingers from
+// them: the army's spending knows no stalemate yet). A fishing boat counts only gathering (any order: 25 rafts on a sea
+// fished out kept an AI from the mode for good). 6 normal games (Continental from epoch 0, 1 twice and 3, Small Islands
+// large from 1 and 5, 90 min): no creep; the mode 3 times - two AIs down to 2 and 5 citizens, one Stone Age map's food
+// gone at minute 80 (57 citizens) - against 2 with HEAD's build (1 and 4 citizens).
 // Before that, off by default: 8 games of 4 AIs from the first epoch on Continental small, seeds 3-10, on against off (the same
 // DLL): at minute 60 citizens 325 against 342, soldiers 54 against 64, citizens killed 83 against 59, buildings 194
 // against 195; 10.8 creeps a game, 29 of 86 against a tower, 1.1 targets down (drops: soldiers 25, the owner's
@@ -131,6 +142,7 @@
 #define CR_TRIES 12         // targets tried for a spot a look
 #define CR_STARVED 180000   // THE STALEMATE: this long without a citizen gathering food, in a stalemate all the while (cr_stalemate)
 #define CR_ARMY_PCT 25      // ... which it is not with this many soldiers to 100 citizens
+#define CR_WOOD 100         // ITS SOLDIERS: wood to train more with - this much in stock, or a citizen gathering it
 #define CR_CREW_LOW 3       // THE LAST CITIZENS: a crew this small against a building when no more are left
 #define CR_CREW_EXPOSED 6   // ... and in a tower's reach (the last enemy buildings under its towers: 9 citizens left and 9000 stone never went for them)
 #define CR_SCOUT_WAIT 180000   // a scout's walk to one place at most
@@ -146,7 +158,7 @@ internal struct cr_st {
     unsigned started, laid, down, dropped, sends;
     uint32_t fed_t; int crew0;
     ee_unit *temple; int temple_id; uint32_t temple_t;   // THE TEMPLE going up for this creep; temple_t: the last look for its spot
-    int cits; uint8_t mode, can;   // THE MODE: cits the highest serial among its citizens so far, can: a tower it can build
+    int cits; uint8_t mode, can, wood;   // THE MODE: cits the highest serial among its citizens so far, can: a tower it can build, wood: wood to train soldiers with (ITS SOLDIERS)
     ee_unit *scout; int scout_id; uint32_t scout_t; ivec2 scout_to; unsigned scouted;   // THE SCOUT: one citizen out to find the enemy's buildings   // fed_t: the last look with a citizen gathering food (0: none yet); crew0: the crew at the start
 } g_cr[16];
 internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building);   // build.c
@@ -277,9 +289,9 @@ internal int cr_to_place(struct cr_st *c, ee_unit *u) {
     return 0;
 }
 // pl's citizens gathering food now (the resource manager's food list, those with a gather goal)
-internal int cr_food_gatherers(ee_civ_mgr *cm) {
+internal int cr_gatherers(ee_civ_mgr *cm, int res) {   // res: the stock's index - 2 food, 3 wood
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
-    uint8_t *list = rm ? resource_mgr_list_at(rm, 2) : NULL;
+    uint8_t *list = rm ? resource_mgr_list_at(rm, res) : NULL;
     int n = 0;
     for (unsigned k = 0, first = list ? deque_front(list) : 0, cnt = list ? deque_count(list) : 0; k < cnt && k < 1024; k++) {
         ee_unit *u = deque_at(list, first + k);
@@ -291,19 +303,24 @@ internal int cr_food_gatherers(ee_civ_mgr *cm) {
 // THE STALEMATE's other marks (the player 2026-11-28: "a special case meant for when the ai has mostly citecens left and
 // no food income, its a desperate attempt to bring a stalemate to an end and not a general tactic"): no food it could
 // pay a citizen with, no fishing boat of its at work, and its land soldiers fewer than CR_ARMY_PCT of its citizens - an AI
-// whose citizens sit in a Fortress through a raid, or that gathers no food because it has plenty, is in no stalemate
+// whose citizens sit in a Fortress through a raid, or that gathers no food because it has plenty, is in no stalemate;
+// nor one with a farm it can build and pay (the player 2026-11-16: "Epoch 0 and 1 only skirmish or special scenarios"
+// - by what it can do, not by its epoch): its food comes back. Every land soldier counts, those without a food price
+// too (the Slinger, the Sampson, the bowmen: wood and gold) - counted only with one, the mode came on 7 times in 4 of 6
+// normal games (Continental from epoch 0, 1 and 3; an army of bowmen and 45 to 87 citizens)
 internal int cr_stalemate(ee_player *pl, int *ncit, int *newest) {   // newest: the highest serial among its citizens - a higher one at the next look is one trained since
     int cits = 0, sold = 0, ctype = 0, count = 0, boats = 0;
     for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0) continue;
         int type = unit_type_get_id(td);
-        if (is_fishing_boat(type)) { boats += unit_get_goal(u) != NULL; continue; }
+        if (is_fishing_boat(type)) { ee_goal *g = unit_get_goal(u); boats += g && goal_is_gather(g); continue; }   // gathering: with any order, 25 rafts with the sea fished out kept an AI from the mode for good
         if (is_citizen_type(type)) { cits++; ctype = type; if (unit_get_serial(u) > *newest) *newest = unit_get_serial(u); }
         else if (unit_type_get_class_id(td) == CLS_LAND) sold++;   // land soldiers: ships and aircraft end no stalemate on land
     }
     *ncit = cits;
     if (boats || sold * 100 >= cits * CR_ARMY_PCT) return 0;
+    if (can_build(pl, UT(B_FARM)) && player_stock_at(pl)[3] >= unit_cost(pl, UT(B_FARM), 3)) return 0;   // a farm: its food comes back
     return !ctype || player_stock_at(pl)[2] < unit_cost(pl, ctype, 2);
 }
 // THE SCOUT: no enemy building known within reach - one free citizen walks to the open land on its own land looked at
@@ -352,14 +369,16 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         int cits = 0, newest = 0, stale = cr_stalemate(pl, &cits, &newest), born = c->cits && newest > c->cits;
         if (newest > c->cits) c->cits = newest;
         c->can = ttype && can_build(pl, ttype);
-        if (!c->fed_t || born || (!c->mode && (cr_food_gatherers(cm) || !stale))) c->fed_t = now ? now : 1;
+        c->wood = player_stock_at(pl)[3] >= CR_WOOD || cr_gatherers(cm, 3) > 0;
+        if (!c->fed_t || born || (!c->mode && (cr_gatherers(cm, 2) || !stale))) c->fed_t = now ? now : 1;
         if (c->mode && born) {
             c->mode = 0;
             if (g_log) log_locked("# creep: P%u at %.1f min: a citizen trained - the stalemate is over, no creep, its soldiers push again\n", idx, now / 60000.0);
             if (c->target) cr_end(idx, c, now, "a citizen trained: no stalemate any more");
         } else if (!c->mode && now - c->fed_t >= CR_STARVED) {
             c->mode = 1;
-            if (g_log) log_locked("# creep: P%u at %.1f min: a stalemate - %d citizens, no food and none gathered for %d s: tower creep, its soldiers guard it, no push\n", idx, now / 60000.0, cits, CR_STARVED / 1000);
+            if (g_log) log_locked("# creep: P%u at %.1f min: a stalemate - %d citizens, no food and none gathered for %d s: tower creep, its soldiers with a food price guard it, the others push only %s\n", idx, now / 60000.0, cits, CR_STARVED / 1000,
+                                  c->wood ? "when far stronger" : "not at all (no wood)");
         }
     }
     threat_refresh(pl, now);
@@ -563,5 +582,6 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
 }
 // stations.c: THE MODE is on and a tower can be built - no push; a creep on - its crew's place, for its soldiers
 internal int creep_mode(unsigned idx) { const struct cr_st *c = &g_cr[idx & 15]; return c->mode && c->can && !GAME_AI(idx & 15); }
+internal int creep_wood(unsigned idx) { const struct cr_st *c = &g_cr[idx & 15]; return creep_mode(idx) && c->wood; }
 internal int creep_guard(unsigned idx, ivec2 *at) { const struct cr_st *c = &g_cr[idx & 15]; if (!creep_mode(idx) || !c->target) return 0; *at = c->behind; return 1; }
 internal void creep_new_game(void) { memset(g_cr, 0, sizeof g_cr); }

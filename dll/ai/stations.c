@@ -74,6 +74,8 @@
 #define SN_AA_SEEN 30
 #define SN_PUSH 1.5f
 #define SN_BACK 0.8f
+#define SN_PUSH_LIGHT 2.5f       // THE LIGHT PUSH: in a stalemate (creep.c THE MODE) a push of the soldiers without a food price starts at this
+#define SN_BACK_LIGHT 1.2f       // ... and is over below this
 #define SN_PUSH_WAIT 120000
 #define SN_CALL 240000           // THE CALL: how long the called gather before another call
 #define SN_PUSHES 6
@@ -214,7 +216,7 @@ internal int sn_escort_units(unsigned idx, unsigned land, ee_unit **out, int max
 internal void sn_escort_keep(unsigned idx, uint32_t now) { struct sn_st *z = &g_sn[idx & 15]; if (z->esc_t) z->esc_t = now ? now : 1; }
 internal int sn_cmp(const void *a, const void *b);
 // what the stations have u for as of their last look (defence.c MUSTER): 0 a station or none, 1 a scout, 2 an escort,
-// 3 a patrol, 4 quarantined - z->m is sorted by unit at each look
+// 3 a patrol, 4 quarantined, 5 the creep's guard - z->m is sorted by unit at each look
 internal int sn_scout_of(unsigned idx, ee_unit *u) {
     struct sn_st *z = &g_sn[idx & 15];
     struct sn_unit key = { .u = u }, *o = z->n > 0 ? bsearch(&key, z->m, (size_t)z->n, sizeof *z->m, sn_cmp) : NULL;
@@ -1442,6 +1444,7 @@ internal void sn_res_log(unsigned idx, const struct sn_st *z, int n, uint32_t no
 // the quick step at a simulation step's end (eeaimod.c ai_step_end), for a player whose look ran in this game lately
 internal int creep_mode(unsigned idx);                 // creep.c THE MODE: a stalemate - no push
 internal int creep_guard(unsigned idx, ivec2 *at);     // ... and a creep on: its crew's place
+internal int creep_wood(unsigned idx);                 // ... and wood to train soldiers with
 internal void stations_step(ee_player *pl, uint32_t now) {
     if (!pl || is_vanilla(pl)) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
@@ -1503,6 +1506,34 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     }
     z->n = nn;
     qsort(z->m, (size_t)nn, sizeof *z->m, sn_cmp);
+    {   // THE CREEP'S LAST SOLDIERS (creep.c ITS SOLDIERS; the player 2026-11-28: "their job is to protects the citezens (and
+        // towers against rams), and sicne they are ireplacable attacking with them becomes to great a risk"): in the
+        // stalemate its land soldiers with a food price - none can be trained in their place - are its guard (scout 5): no
+        // share, no push takes them; at the crew's place while a creep is on, else at its base. The mode over, they are
+        // the force's again. Those without a food price stay the force's (THE LIGHT PUSH below).
+        ivec2 at = iv2(-1, -1);
+        int mode = creep_mode(idx), crew = mode && creep_guard(idx, &at), ng = 0;
+        if (mode && !crew) {
+            ee_civ_mgr *cm = player_get_civ_mgr(pl);
+            ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
+            if (bm && build_mgr_get_base_x(bm) != -10000) at = iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm));
+        }
+        for (int i = 0; i < nn; i++) {
+            struct sn_unit *m = &z->m[i];
+            ivec2 q = unit_get_tile(m->u);
+            if (m->scout == 5 && !mode) { unsigned r = ter_near(q.x, q.y); m->scout = 0; m->ter = (short)(r < (unsigned)n ? (int)r : 0); m->order_t = 0; continue; }
+            if (!mode) continue;
+            if (!m->scout && m->pool == SNP_MAIN && unit_cost(pl, unit_type_get_id(unit_get_type_data(m->u)), 2) > 0) { m->scout = 5; m->ter = -1; m->order_t = 0; }
+            if (m->scout != 5) continue;
+            ng++;
+            if (at.x >= 0 && ivec2_dist2(q, at) > SN_NEAR * SN_NEAR && (!m->order_t || ivec2_dist2(m->to, at) > 3 * 3 || (now - m->order_t > SN_REORDER && sn_idle(z, m, now)))) sn_order(z, m, i, at, 1, now);
+        }
+        static uint32_t said[16];
+        if (g_log && ng && (!said[idx] || now < said[idx] || now - said[idx] >= 300000)) {
+            said[idx] = now ? now : 1;
+            log_locked("# stations: P%u at %.1f min: a stalemate - %d soldiers with a food price guard %s at %d,%d\n", idx, now / 60000.0, ng, crew ? "the creep's crew" : "its base", at.x, at.y);
+        }
+    }
     for (int r = 0; r < n; r++) if (!anc[r]) rally[r] = g_ter.t[r].c;
     // the enemy it knows: the soldiers it sees by territory (their middle), the buildings to push at
     memset(fn, 0, (size_t)n * sizeof *fn); memset(fx, 0, (size_t)n * sizeof *fx); memset(fy, 0, (size_t)n * sizeof *fy);
@@ -1783,7 +1814,11 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             p->wall = wall;
         }
         if (!end && !player_ai_toggle(pl, SM_AIT_ATTACK)) end = "the scenario's AI toggle Attack is off";
-        if (!end && creep_mode(idx)) end = "a stalemate: its last soldiers guard the tower creep (creep.c THE MODE)";
+        // THE LIGHT PUSH (creep.c ITS SOLDIERS; the player 2026-11-28: "as long as the ai has access to wood it should be
+        // conservative with them still"): in the stalemate only its soldiers without a food price push (its guard is
+        // in none), only while it has wood to train more, judged SN_PUSH_LIGHT to one at the start, over below SN_BACK_LIGHT
+        if (!end && creep_mode(idx) && !creep_wood(idx)) end = "a stalemate and no wood: no soldier lost could be trained again (creep.c THE MODE)";
+        if (!end && creep_mode(idx) && ratio > 0 && ratio < SN_BACK_LIGHT) { end = "a stalemate: losing by a light push's measure"; z->lost++; }
         if (!end) continue;
         p->on = 0; p->end_t = now ? now : 1; p->ncit = 0;   // THE BRIDGEHEAD's citizens work.c's again
         if (p->from >= 0 && p->from < PR_T) z->calm_t[p->from] = p->end_t + (p->wait ? p->wait : SN_PUSH_WAIT);
@@ -1792,7 +1827,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     }
     for (int r = 0; r < n; r++) {
         struct tv_terr *t = &s->t[r];
-        if (g_ter.t[r].water || t->role == TVR_NONE || t->state != TV_QUIET || ac[r] < SN_PUSH_MIN || !player_ai_toggle(pl, SM_AIT_ATTACK) || creep_mode(idx)) continue;
+        if (g_ter.t[r].water || t->role == TVR_NONE || t->state != TV_QUIET || ac[r] < SN_PUSH_MIN || !player_ai_toggle(pl, SM_AIT_ATTACK) || (creep_mode(idx) && !creep_wood(idx))) continue;
         int slot = -1, busy = 0, into = -1, there = 0, cn = 0, bi = -1, bd = 0;
         for (int k = 0; k < SN_PUSHES; k++) {
             struct sn_push *p = &z->push[k];
@@ -1856,6 +1891,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         }
         if (there * 4 < cn * 3) continue;   // still gathering
         float ratio = sn_judge(pl, cand, cn, across, aim, beach);
+        if (creep_mode(idx) && ratio < SN_PUSH_LIGHT) continue;   // THE LIGHT PUSH: far stronger or not at all, no call
         // THE CALL (the player 2026-11-16: "yellow just sits there, it has enough soilders to finish red or atleast take
         // the food source it desperratly needs, instead it seems completly dead" - 53 soldiers over 4 territories, 9 to 16
         // each, its enemy beside one of them with 2 soldiers and its buildings; a push weighs only the territory's own,
