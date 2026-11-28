@@ -1440,6 +1440,8 @@ internal void sn_res_log(unsigned idx, const struct sn_st *z, int n, uint32_t no
     (void)z;
 }
 // the quick step at a simulation step's end (eeaimod.c ai_step_end), for a player whose look ran in this game lately
+internal int creep_mode(unsigned idx);                 // creep.c THE MODE: a stalemate - no push
+internal int creep_guard(unsigned idx, ivec2 *at);     // ... and a creep on: its crew's place
 internal void stations_step(ee_player *pl, uint32_t now) {
     if (!pl || is_vanilla(pl)) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
@@ -1581,6 +1583,21 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             if (o < (unsigned)n && !g_ter.t[o].water && tc[o] >= SN_MIN && (b < 0 || tc[o] > tc[b])) b = (int)o;
         }
         if (b >= 0) { tc[b] += tc[r]; tc[r] = 0; }
+    }
+    {   // THE CREEP'S GUARD (creep.c ITS SOLDIERS): in a stalemate with a creep on, the main force of the creep's land is
+        // stationed at its crew's place - the last soldiers are there for the citizens and their towers (rams)
+        ivec2 at;
+        unsigned cr = creep_guard(idx, &at) ? ter_near(at.x, at.y) : (unsigned)n;
+        if (cr < (unsigned)n && !g_ter.t[cr].water) {
+            unsigned land = area_id(at, 2);
+            for (int r = 0; r < n; r++) if ((unsigned)r != cr && tc[r] > 0 && !g_ter.t[r].water && area_id(g_ter.t[r].c, 2) == land) { tc[cr] += tc[r]; tc[r] = 0; }
+            rally[cr] = at;
+            static uint32_t said[16];
+            if (g_log && tc[cr] > 0 && (now < said[idx & 15] || now - said[idx & 15] >= 300000)) {
+                said[idx & 15] = now ? now : 1;
+                log_locked("# stations: P%u at %.1f min: the creep's guard - %d soldiers stationed at its crew's place %d,%d (territory %u)\n", idx, now / 60000.0, tc[cr], at.x, at.y, cr);
+            }
+        }
     }
     for (int r = 0; r < n; r++) {   // siege: the territories planning an attack that have a share of the main force
         int a = 0;
@@ -1766,6 +1783,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             p->wall = wall;
         }
         if (!end && !player_ai_toggle(pl, SM_AIT_ATTACK)) end = "the scenario's AI toggle Attack is off";
+        if (!end && creep_mode(idx)) end = "a stalemate: its last soldiers guard the tower creep (creep.c THE MODE)";
         if (!end) continue;
         p->on = 0; p->end_t = now ? now : 1; p->ncit = 0;   // THE BRIDGEHEAD's citizens work.c's again
         if (p->from >= 0 && p->from < PR_T) z->calm_t[p->from] = p->end_t + (p->wait ? p->wait : SN_PUSH_WAIT);
@@ -1774,7 +1792,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     }
     for (int r = 0; r < n; r++) {
         struct tv_terr *t = &s->t[r];
-        if (g_ter.t[r].water || t->role == TVR_NONE || t->state != TV_QUIET || ac[r] < SN_PUSH_MIN || !player_ai_toggle(pl, SM_AIT_ATTACK)) continue;
+        if (g_ter.t[r].water || t->role == TVR_NONE || t->state != TV_QUIET || ac[r] < SN_PUSH_MIN || !player_ai_toggle(pl, SM_AIT_ATTACK) || creep_mode(idx)) continue;
         int slot = -1, busy = 0, into = -1, there = 0, cn = 0, bi = -1, bd = 0;
         for (int k = 0; k < SN_PUSHES; k++) {
             struct sn_push *p = &z->push[k];

@@ -219,15 +219,6 @@ class ai_base
         /// for it, 2 batteries at most. 0 = off
         [advanced]
         bool coast_siege = false;
-        /// Tower creep, a tiebreaker for games without food: once none of its citizens has gathered food for 3
-        /// minutes (before farms the land's food runs out), the AI walks 12 citizens up to an enemy building near its
-        /// own ground where no enemy soldier has been seen for 2 minutes, and builds a tower in range of it - a second
-        /// if the first can't bring it down; then the next building, from the new towers. An enemy tower is taken on
-        /// from beyond its reach where its own towers outrange it, else from the far edge of its own range with the
-        /// citizens building from behind, out of the enemy tower's reach, and 3 more towers after the first. Off: in
-        /// 40 games of 2 AIs held in the Prehistoric age for 300 minutes the creeping side won 8 and lost 9, and it
-        /// costs citizens. 1 = on.
-        bool tower_creep = false;
         /// The fleet by the sea territory: the fleet's size comes from the AI's waters instead
         /// of from how many enemies live across the water - a warship per this many tiles of every sea territory along
         /// land it holds that borders land or water not its own (a lake inside its own land wants none, a pond two), up

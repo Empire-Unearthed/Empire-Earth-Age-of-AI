@@ -143,7 +143,6 @@ internal void holy_tick(ee_player *pl, uint32_t now);   // holy.c: priests and p
 internal void holy_new_game(void);
 internal void creep_tick(ee_player *pl, uint32_t now);   // creep.c: towers laid at an enemy's buildings
 internal void creep_new_game(void);
-internal void creep_install(const char *autotest_ini);
 internal void shelf_off_tick(ee_player *pl, uint32_t now);   // bunker.c
 internal void territories_new_game(void);
 internal void watch_new_game(void);   // watch.c
@@ -909,7 +908,6 @@ internal void install(HMODULE self) {
     territories_install(g_autotest ? g_ini : NULL);
     watch_install(g_autotest ? g_ini : NULL);
     stations_install(g_autotest ? g_ini : NULL);
-    creep_install(g_autotest ? g_ini : NULL);
     airstrike_install(g_autotest ? g_ini : NULL);
     build_install();
     airguard_install(g_autotest ? g_ini : NULL);
