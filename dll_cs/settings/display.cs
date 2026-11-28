@@ -263,11 +263,11 @@ class display
         /// With water_depth_tint: the depth at which the tint begins, in the scenario editor's height numbers under the
         /// water's level (none above it; the control pipe: water tintstart <n>):
         [advanced, range(0, 20)]
-        double water_depth_tint_start = 0;
+        double water_depth_tint_start = 1.5;
         /// With water_depth_tint: the depth at which it is whole, eased in from the start (the control pipe: water
         /// tintfull <n>):
         [advanced, range(0.1, 40)]
-        double water_depth_tint_full = 3;
+        double water_depth_tint_full = 4;
         /// With water_look: the light the waves gather on the seabed, lines of light that run with the waves, none at
         /// the waterline and fading with the depth; how bright, of the light on the ground (0% = none; the control
         /// pipe: water caustics <0..2>):
@@ -309,7 +309,7 @@ class display
         /// order-independent transparency): seen through each other and themselves instead of hiding what is drawn after
         /// them (the control pipe: picture oit on / off):
         [advanced]
-        bool unit_transparency = false;
+        bool unit_transparency = true;
         /// The own renderer, with units_smooth: buildings stay whole, and units behind one are seen through it as a shape
         /// in their player's colour, lit as they are; the game's show hidden units button (F5) then
         /// chooses no silhouettes, silhouettes or every building see-through (the control pipe: picture sil on / off):

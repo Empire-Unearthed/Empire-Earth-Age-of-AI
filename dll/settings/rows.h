@@ -179,8 +179,8 @@
     X(INT,    display,  water_opaque_depth,       80, 0, 200) \
     X(COLOR,  display,  water_fog_color,          -1, 0, 0) \
     X(FLAG,   display,  water_depth_tint,         1, 0, 0) \
-    X(REAL,   display,  water_depth_tint_start,   0, 0, 20000) \
-    X(REAL,   display,  water_depth_tint_full,    3000, 100, 40000) \
+    X(REAL,   display,  water_depth_tint_start,   1500, 0, 20000) \
+    X(REAL,   display,  water_depth_tint_full,    4000, 100, 40000) \
     X(SHARE,  display,  water_caustics,           25, 0, 200) \
     X(FACTOR, display,  water_caustics_size,      50, 25, 400) \
     X(FACTOR, display,  water_caustics_speed,     25, 0, 400) \
@@ -190,7 +190,7 @@
     X(FLAG,   display,  water_game_time,          1, 0, 0) \
     X(FLAG,   display,  seabed_wobble,            0, 0, 0) \
     X(FLAG,   display,  unit_soft_edges,          1, 0, 0) \
-    X(FLAG,   display,  unit_transparency,        0, 0, 0) \
+    X(FLAG,   display,  unit_transparency,        1, 0, 0) \
     X(FLAG,   display,  unit_silhouettes,         1, 0, 0) \
     X(FLAG,   display,  remains_sink,             1, 0, 0) \
     X(INT,    display,  remains_lie_seconds,      30, 0, 600) \
