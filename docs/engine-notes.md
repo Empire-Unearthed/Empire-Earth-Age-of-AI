@@ -812,7 +812,12 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   Grass 0; nearly every land texture has one of its own): only water's and a cliff's are kept off the land. Every
   start has, whatever its biome, 2 forage patches, six mines, a herd and timber trees near it (the land's counted,
   the rest its own: below) - with one forage patch a tundra start stood at 23 people after 38 minutes (the first
-  epoch has no farms), with two the five AIs of that map at 78 - 146, a medium map's three at 104 - 159. A forest of the grassland or the woodland
+  epoch has no farms), with two the five AIs of that map at 78 - 146, a medium map's three at 104 - 159. Until
+  2026-11-28 a start's own were laid only where a free tile 5 from every forest, mine and herd so far turned up in
+  80 tries of its ring: on 30 previews (116 - 440 tiles, 4 players) 6 - 9 maps had a start short of its forage and
+  126 - 153 of its mines went unlaid - an AI of a 116-tile map without forage near stood at 11 people. Since then a
+  wider ring 2 from them, then anywhere free in it: no forage short, 2 - 4 mines (the log's "short of their own
+  still"). A forest of the grassland or the woodland
   is all spruce, mixed or all maple by the warmth at its seed (the player: the pure kinds too, spruce towards the
   cold): spruce only at the mild band's cold edge, maple only at its warm one, mixed most often between; the
   grassland leans to maple. The log's line counts the three. Mines in clumps (the player: "a low chance of 2 or
@@ -1075,7 +1080,13 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   the zones' bands stay, the textures' mix within a biome too), and how many mountains (ranges and
   plateaus), rivers (lakes' outflows too), lakes, islands, forests and mines (land, mountain feet, plateaus) - none,
   few, normal, many, lots: 0, 0.5, 1, 2, 3 times the count the map's size gives. "normal" leaves the map as it is, bit
-  for bit (a factor of exactly 1 leaves a count alone, a shift of 0 a number) - all but the biome size's, the old huge. A start's own mines, forage, forests
+  for bit (a factor of exactly 1 leaves a count alone, a shift of 0 a number) - all but the biome size's, the old huge.
+  The forests and the rain (2026-11-28, the player: "we should go back on dry having nearly no trees ... or make how
+  much rain influences trees another setting"; moderate the default, even with the band's middle trees, his picks):
+  strong the biomes' own forest sizes and land per forest (1 - 2 % of the dry biomes' land under trees, 13 - 20 % of
+  the wet ones'), even each its temperature band's mean (8 - 14 % everywhere, the dry biomes' forests of the band's
+  middle's trees - no dead woods; 10 % of all land against 7), moderate half way between (3 - 5 % against 10 - 14 %, 7.5 %
+  of all): mapgen.c mg_forest_rain. A start's own mines, forage, forests
   and herd stay whatever is chosen. The scenario editor's Create Map with the type chosen opens a dialog with them
   first (dll/engine/mapgen_dialog.c, from the hook of EESEACreateRandomMap.run - its map_type +0x10 the type's index):
   OK makes the map and writes the choices into ageofai.ini (a test: its own ini's [autotest]), Cancel makes none. A

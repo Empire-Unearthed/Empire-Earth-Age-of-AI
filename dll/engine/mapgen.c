@@ -167,6 +167,7 @@ struct mg {
     int placed;               // the starts placed: 0 until the land is made (mg_starts), then np
     int start_how[5];         // the starts placed at each of mg_starts' levels (0: where it looked first ... 4: forced)
     int topped[6];            // what the starts' own gave them beyond the map's near them: forage, gold, iron, stone, forests, herds
+    int short_own[4];         // the starts' own not laid for want of a free place: forage, gold, iron, stone (mg_starts_own)
     struct { int x, y; } spot[MG_SPOTS];  // the mines', forests' and herds' places: kept apart from each other
     int nspot;
     int tex_land[MG_BIOMES][5], tex_beach[MG_BIOMES], tex_res[MG_BIOMES], tex_wood[MG_BIOMES], tex_shore[MG_BIOMES], tex_deep, tex_inland, tex_pebbles;
@@ -216,6 +217,8 @@ struct mg {
         int zones;            // where it is cold and where hot: MG_ZONES_*
         float biome;          // a factor on the temperature's and the moisture's noise frequency: under 1 larger patches
         float mountains, rivers, lakes, islands, forests, mines;   // factors on how many
+        int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
+        int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
         int mp;               // a multiplayer game: the host's options (none came: the defaults)
         int from;             // MG_FROM_*: whose they are
         int v[MG_OPTS];       // the choices, [random_map]'s order
@@ -289,6 +292,40 @@ internal int mg_humans(const ee_setup *setup) {   // the humans' slots (1 this P
     for (int k = 0; setup && k < 16; k++) { int t = setup_slot_get_type(setup_slot_at(setup, k)); humans += t == 1 || t == 2; }
     return humans;
 }
+// THE FORESTS AND THE RAIN ([random_map] map_forest_rain; the player 2026-11-28: "we should go back on dry having
+// nearly no trees ... or make how much rain influences trees another setting"; moderate the default and the band's
+// middle trees on even, his picks): a biome's share of land under trees, its forests' size over the land per forest
+// (k_mg_biome), went from 0.7 % in the dry biomes to 24 - 31 % in the wet ones of a band, some 1 : 40 by the table
+// (made: 1 - 2 % against 13 - 20 % - the starts' own forests, and the wet ones' run out of room). strong: as the
+// table has it. even: each biome its band's mean share by the table - its middle's forest size, as often as that
+// needs -, a dry biome's forests of its middle's trees (no dead woods): made 8 - 14 % in every biome, 10 % of all
+// the land against strong's 7. moderate: half way between on the products' scale - size and land per forest each
+// the root of the biome's times even's: made 3 - 5 % in the dry biomes, 10 - 14 % in the wet, 7.5 % of all
+// (three seeds on a map of 600 tiles).
+internal void mg_forest_rain(struct mg *g, int how) {
+    for (int b = 0; b < MG_BIOMES; b++) {
+        const struct mg_biome *k = &k_mg_biome[b], *mid = &k_mg_biome[b / 3 * 3 + 1];
+        g->opt.trees_of[b] = how == 2 && b % 3 == 0 ? b + 1 : b;
+        if (!how) { g->opt.forest_tiles[b] = k->forest_tiles; g->opt.size_lo[b] = k->size_lo; g->opt.size_hi[b] = k->size_hi; continue; }
+        float share = 0;   // the band's mean share
+        for (int r = 0; r < 3; r++) {
+            const struct mg_biome *o = &k_mg_biome[b / 3 * 3 + r];
+            share += (float)(o->size_lo + o->size_hi) * 0.5f / (float)o->forest_tiles / 3;
+        }
+        float size = (float)(k->size_lo + k->size_hi) * 0.5f, even_size = (float)(mid->size_lo + mid->size_hi) * 0.5f;
+        float tiles = (float)k->forest_tiles, even_tiles = even_size / share;
+        float f = how == 2 ? even_size / size : sqrtf(even_size / size);   // the forests' size, by its factor
+        tiles = how == 2 ? even_tiles : sqrtf(tiles * even_tiles);
+        if (how == 2) { g->opt.size_lo[b] = mid->size_lo; g->opt.size_hi[b] = mid->size_hi; }
+        else {
+            g->opt.size_lo[b] = (int)((float)k->size_lo * f + 0.5f);
+            g->opt.size_hi[b] = (int)((float)k->size_hi * f + 0.5f);
+        }
+        if (g->opt.size_lo[b] < 1) g->opt.size_lo[b] = 1;
+        if (g->opt.size_hi[b] > 59) g->opt.size_hi[b] = 59;   // (mg_forest's tiles)
+        g->opt.forest_tiles[b] = (int)(tiles + 0.5f);
+    }
+}
 internal void mg_options(struct mg *g, const ee_setup *setup) {
     static const float amount[5] = { 0, 0.5f, 1, 2, 3 }, land[3] = { 0.8f, 1, 1.12f };
     // THE CLIMATE'S AND THE RAIN'S RANGE (the player 2026-11-28: "full (what we have now), half (when selecting cold it
@@ -331,6 +368,7 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.lakes = MG_PICK(amount, s.map_lakes);
     g->opt.islands = MG_PICK(amount, s.map_islands);
     g->opt.forests = MG_PICK(amount, s.map_forests);
+    mg_forest_rain(g, (unsigned)s.map_forest_rain < 3 ? s.map_forest_rain : 1);
     g->opt.mines = MG_PICK(amount, s.map_mines);
     mg_layout(g);
 #undef MG_PICK
@@ -1984,10 +2022,11 @@ internal void mg_textures_load(struct mg *g) {
         if (g->tex_res[b] < 0) g->tex_res[b] = g->tex_land[b][0];
         if (g->tex_wood[b] < 0) g->tex_wood[b] = g->tex_land[b][0];
         for (int i = 0; i < 6; i++) {
-            int t = k->trees[i] ? mg_type(k->trees[i]) : -1, v = k->grove[i] ? mg_type(k->grove[i]) : -1;
+            const struct mg_biome *kt = &k_mg_biome[g->opt.trees_of[b]];   // (a dry biome's at even forests: map_forest_rain)
+            int t = kt->trees[i] ? mg_type(kt->trees[i]) : -1, v = kt->grove[i] ? mg_type(kt->grove[i]) : -1;
             if (t >= 0 && type_data(t)) g->tree[b][g->ntree[b]++] = t;
             if (v >= 0 && type_data(v)) g->grove[b][g->ngrove[b]++] = v;
-            g->types_missing += (k->trees[i] && (t < 0 || !type_data(t))) + (k->grove[i] && (v < 0 || !type_data(v)));
+            g->types_missing += (kt->trees[i] && (t < 0 || !type_data(t))) + (kt->grove[i] && (v < 0 || !type_data(v)));
         }
         for (int i = 0; i < 4; i++) {
             int t = k->animals[i] ? mg_type(k->animals[i]) : -1;
@@ -2283,14 +2322,15 @@ internal void mg_forest(struct mg *g, int x, int y, int grove) {
     static const int8_t side[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
     int b = g->clim[y * g->n + x], other = grove && g->ngrove[b], kinds = other ? g->ngrove[b] : g->ntree[b];
     const int *trees = other ? g->grove[b] : g->tree[b];
-    if (k_mg_biome[b].by_warmth && !other) {
+    const struct mg_biome *kt = &k_mg_biome[g->opt.trees_of[b]];   // (whose trees: map_forest_rain)
+    if (kt->by_warmth && !other) {
         float lo, hi, warm;
         mg_tile_span(g, x, y, &lo, &hi);
-        warm = (mg_temp(g, x, y) - fmaxf(0, hi - 2.0f) * 0.07f + 0.3f) / 0.6f + (float)k_mg_biome[b].lean / 100.0f + (mg_rnd(g) - 0.5f) * 0.5f;
+        warm = (mg_temp(g, x, y) - fmaxf(0, hi - 2.0f) * 0.07f + 0.3f) / 0.6f + (float)kt->lean / 100.0f + (mg_rnd(g) - 0.5f) * 0.5f;
         int k = warm < 0.35f ? 0 : warm > 0.65f ? 2 : 1;
         if (g->nwood[k]) { trees = g->wood[k]; kinds = g->nwood[k]; g->wood_made[k]++; }    }
     if (!kinds) return;
-    int want = grove ? mg_int(g, 28, 50) : mg_int(g, k_mg_biome[b].size_lo, k_mg_biome[b].size_hi), n = 1, tx[60], ty[60];
+    int want = grove ? mg_int(g, 28, 50) : mg_int(g, g->opt.size_lo[b], g->opt.size_hi[b]), n = 1, tx[60], ty[60];
     tx[0] = x; ty[0] = y;
     g->used[y * g->n + x] = 1;
     for (int t = 0; n < want && t < want * 8; t++) {
@@ -2342,12 +2382,20 @@ internal void mg_starts_own(struct mg *g) {
     for (int i = 0; i < g->np; i++) {
         int sx = g->sx[i], sy = g->sy[i];
         for (int k = 0; k < 4; k++)
-            for (int j = mg_near(g, sx, sy, own[k].within, own[k].kind); j < own[k].n; j++)
-                if (mg_ring(g, sx, sy, own[k].lo, own[k].hi, 5, &x, &y) && mg_mine(g, own[k].kind, x, y)) g->topped[k]++;
+            for (int j = mg_near(g, sx, sy, own[k].within, own[k].kind); j < own[k].n; j++) {
+                // the ring 5 from the forests, mines and herds so far; none free there (the map's forests round the
+                // start - the forests by the rain's moderate left a start of a 116-tile map without forage, its AI
+                // stalled at 11 people): wider and 2 from them, then wider still and anywhere free in it
+                int laid = 0;
+                for (int a = 0; a < 3 && !laid; a++)
+                    laid = mg_ring(g, sx, sy, own[k].lo - (a ? 2 : 0), own[k].hi + 3 * a, a == 0 ? 5 : a == 1 ? 2 : 0, &x, &y) && mg_mine(g, own[k].kind, x, y);
+                if (laid) g->topped[k]++;
+                else g->short_own[k]++;
+            }
         int trees = mg_near(g, sx, sy, 16, MG_TREE);
         for (int j = 0; j < 3; j++) {
             if (j ? trees >= 60 : trees >= 30) continue;
-            if (mg_ring(g, sx, sy, 10, 15, 6, &x, &y) && (!j || mg_int(g, 0, 99) < 42000 / k_mg_biome[g->clim[y * g->n + x]].forest_tiles)) {
+            if (mg_ring(g, sx, sy, 10, 15, 6, &x, &y) && (!j || mg_int(g, 0, 99) < 42000 / g->opt.forest_tiles[g->clim[y * g->n + x]])) {
                 mg_forest(g, x, y, !j);
                 g->topped[4]++;
                 trees = mg_near(g, sx, sy, 16, MG_TREE);
@@ -2373,7 +2421,7 @@ internal void mg_objects(struct mg *g) {
             if (mg_mine(g, kind, x, y) && kind != MG_FORAGE) mg_clump(g, kind, x, y, 18, 0, 0, 0, owed);
         }
     for (int j = mg_amount(g->land / 150, g->opt.forests); j > 0; j--)
-        if (mg_anywhere(g, 10, 6, &x, &y) && mg_int(g, 0, 999) < 150000 / k_mg_biome[g->clim[y * g->n + x]].forest_tiles) mg_forest(g, x, y, 0);
+        if (mg_anywhere(g, 10, 6, &x, &y) && mg_int(g, 0, 999) < 150000 / g->opt.forest_tiles[g->clim[y * g->n + x]]) mg_forest(g, x, y, 0);
     for (int j = g->land / 600; j > 0; j--)
         if (mg_anywhere(g, 10, 8, &x, &y) && mg_rich(g, x, y, MG_RICH_HERD)) mg_herd(g, x, y);
     // THE NEW WORLD's riches (old_new_world): on it one and a half times again the mines its land's share of the
@@ -2392,7 +2440,7 @@ internal void mg_objects(struct mg *g) {
         for (int j = mg_amount(land_new / 300, g->opt.forests), t = 0; j > 0 && t < 2000; t++) {
             if (!mg_anywhere(g, 10, 6, &x, &y) || mg_side(g, x, y) < g->homes) continue;
             j--;
-            if (mg_int(g, 0, 999) < 150000 / k_mg_biome[g->clim[y * g->n + x]].forest_tiles) { mg_forest(g, x, y, 0); g->new_forests++; }
+            if (mg_int(g, 0, 999) < 150000 / g->opt.forest_tiles[g->clim[y * g->n + x]]) { mg_forest(g, x, y, 0); g->new_forests++; }
         }
         if (g->map && g_log) log_locked("# mapgen: the New World's own - %d land tiles, %d mines and %d forests beyond the land's\n", land_new, g->new_mines, g->new_forests);
     }
@@ -2762,9 +2810,10 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
         fprintf(g_log, "; the players' starts in:");
         for (int i = 0; i < g->np; i++) fprintf(g_log, " %s", k_mg_biome[g->clim[g->sy[seat[i]] * n + g->sx[seat[i]]]].name);
         fprintf(g_log, "; the starts placed where they looked first %d, further out %d, with a smaller yard %d, with the smallest %d, forced %d;"
-                       " their own laid beyond what the land had near them: forage %d gold %d iron %d stone %d forests %d herds %d\n",
+                       " their own laid beyond what the land had near them: forage %d gold %d iron %d stone %d forests %d herds %d"
+                       " (short of their own still: forage %d gold %d iron %d stone %d)\n",
                 g->start_how[0], g->start_how[1], g->start_how[2], g->start_how[3], g->start_how[4],
-                g->topped[0], g->topped[1], g->topped[2], g->topped[3], g->topped[4], g->topped[5]);
+                g->topped[0], g->topped[1], g->topped[2], g->topped[3], g->topped[4], g->topped[5], g->short_own[0], g->short_own[1], g->short_own[2], g->short_own[3]);
         LeaveCriticalSection(&g_lock);
     }
     mg_delete(g);

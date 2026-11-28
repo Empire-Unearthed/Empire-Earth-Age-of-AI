@@ -131,6 +131,17 @@ class random_map
     amount_choice map_islands = amount_choice.normal;
     /// How many forests away from the starts:
     amount_choice map_forests = amount_choice.normal;
+    enum map_forest_rain_choice
+    {
+        /// dry land nearly bare (1 - 2 % of it under trees), the wet land thick with forest (13 - 20 %)
+        strong,
+        /// dry land with some forest (3 - 5 %), the wet land still the thickest (10 - 14 %)
+        moderate,
+        /// about as much forest whatever the rain (8 - 14 %) - the warmth alone says which trees
+        even,
+    }
+    /// How much the rain decides where forests grow:
+    map_forest_rain_choice map_forest_rain = map_forest_rain_choice.moderate;
     /// How many gold, iron and stone mines away from the starts (on the land, at the mountains' feet, on plateaus):
     amount_choice map_mines = amount_choice.normal;
 }

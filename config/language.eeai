@@ -288,6 +288,10 @@ map_forests = {
     en = "Forests",
     de = "Wälder",
 }
+map_forest_rain = {
+    en = "Forests and rain",
+    de = "Wald und Regen",
+}
 map_mines = {
     en = "Mines",
     de = "Minen",
@@ -387,6 +391,18 @@ map_v_lush = {
 map_v_none = {
     en = "None",
     de = "Keine",
+}
+map_v_strong = {
+    en = "Strong",
+    de = "Stark",
+}
+map_v_moderate = {
+    en = "Moderate",
+    de = "Mäßig",
+}
+map_v_even = {
+    en = "Even",
+    de = "Gleichmäßig",
 }
 map_v_wide = {
     en = "Wide",
