@@ -88,5 +88,5 @@ internal void build_retry_install(void) {
     g_br_on = g_set.build_retry;
     int ok = g_br_on ? patch_build_condition(hook_build_condition) : 0;
     if (g_log) fprintf(g_log, "# build_retry: %d (%s)\n", g_br_on, !g_br_on ? "-" : ok ? "hooked" : "FAILED");
-    if (!patch_build_replaced(hook_build_replaced) && g_log) fprintf(g_log, "# build: the build goal's replacement not hooked - gates crash their builders\n");
+    if (!g_set.vanilla_compatible && !patch_build_replaced(hook_build_replaced) && g_log) fprintf(g_log, "# build: the build goal's replacement not hooked - gates crash their builders\n");
 }

@@ -100,8 +100,12 @@ struct setting_section { const char *sec; int order, kind; const char *title; };
 internal const struct setting_section k_setting_sections[] = { SETTING_SECTIONS(SET_SECTION) };
 #define SETTING_SECTION_N ((int)(sizeof k_setting_sections / sizeof *k_setting_sections))
 
-// where each row's value came from: 0 its default, 1 ageofai.ini, 2 the test ini ([autotest]); a row of [ai_base]: the
-// furthest of its difficulties
+#define SET_VANILLA(key, value) { SETTING_##key, value },
+internal const struct { int row; const char *value; } k_settings_vanilla[] = { SETTING_VANILLA(SET_VANILLA) };   // [vanilla("value")]
+#define SETTING_VANILLA_N ((int)(sizeof k_settings_vanilla / sizeof *k_settings_vanilla))
+
+// where each row's value came from: 0 its default, 1 ageofai.ini, 2 the test ini ([autotest]), 3 the game's own
+// ([general] vanilla_compatible: rows.h SETTING_VANILLA); a row of [ai_base]: the furthest of its difficulties
 internal uint8_t g_set_from[SETTING_N];
 // a FLAGS row as the bit mask a part keeps: its i-th field (the declaration's order) bit i
 internal int setting_bits(const int *f, int n) {
@@ -469,6 +473,13 @@ internal void settings_read(const char *ini, const char *test_ini) {
         for (int d = 0; d < 3; d++)
             setting_member(r, setting_master_word(k_settings_members[m].master, (uint8_t *)&g_set_ai[d]), set_ai[i][d], (uint8_t *)&g_set_ai[d]);
     }
+    // vanilla compatible: what changes the game for everyone at the game's own value, over the file and the masters
+    for (int v = 0; g_set.vanilla_compatible && v < SETTING_VANILLA_N; v++) {
+        int i = k_settings_vanilla[v].row;
+        const struct setting_row *r = &k_settings[i];
+        setting_value(r, "(vanilla_compatible)", r->sec, r->key, k_settings_vanilla[v].value, (uint8_t *)&g_set + r->off);
+        g_set_from[i] = 3;
+    }
     for (int s = 0; s < SETTING_SECTION_N; s++)
         if (k_setting_sections[s].kind != SECK_TEST) settings_unknown(ini, k_setting_sections[s].sec);
     static char names[4096];   // and the sections that are none (an old [medium]: the medium AI plays [ai_base])
@@ -509,7 +520,7 @@ internal void setting_text(const struct setting_row *r, const uint8_t *at, char 
     }
 }
 
-// the values in force, a line per section, the test ini's own marked * (the log opens after settings_read); [ai_base] as
+// the values in force, a line per section, the test ini's own marked *, those vanilla_compatible set ~ (the log opens after settings_read); [ai_base] as
 // the medium AI has it, [ai_easy] and [ai_hard] where theirs differ
 internal void settings_log(FILE *f) {
     const char *sec = NULL;
@@ -521,7 +532,7 @@ internal void settings_log(FILE *f) {
             fprintf(f, "%s# settings [%s]:", sec ? "\n" : "", r->sec);
             sec = r->sec;
         }
-        const char *mark = g_set_from[i] == 2 ? "*" : "";
+        const char *mark = g_set_from[i] == 3 ? "~" : g_set_from[i] == 2 ? "*" : "";
         if (r->kind != SETK_STR_P) {
             setting_text(r, at, v, sizeof v);
             fprintf(f, " %s%s=%s", mark, r->key, v);

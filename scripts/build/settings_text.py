@@ -51,6 +51,11 @@ TEXT = {
         "Rows marked [advanced] (fine-tuning: a feature's numbers, technical fixes, diagnostics, experiments):",
         "ageofai_config.exe lists them only with its Advanced box ticked, or while the file sets one away from its default.",
     ],
+    'SETTING_VANILLA': [
+        "Rows marked [vanilla(\"value\")]: they change the game for everyone (the simulation, the game's own lists, what its",
+        "PCs send each other), so with [general] vanilla_compatible=1 settings.c sets each to that value - the game's own -",
+        "whatever the file says, after the masters; read as a value of the file is.",
+    ],
     'SETTING_TITLES': [
         "Keys with a title of their own ([title(\"t\")]): ageofai_config.exe lists them by it, the key beside it on the",
         "setting's own line; a key without one is listed by its name.",

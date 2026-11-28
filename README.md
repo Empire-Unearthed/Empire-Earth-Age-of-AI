@@ -99,7 +99,10 @@ The mod is in active development.
 - **The game fixes:** windowed and borderless mode, the editor's resolution and the camera are confirmed in play;
   the rest is tested in automated games.
 - **Multiplayer** is not tested yet and blocked by default. Every PC would need the same settings, and nothing
-  checks that yet.
+  checks that yet. With `vanilla_compatible=1` ([general]) the mod leaves the game itself as the original plays it -
+  its AI, its fixes and changes of the simulation, its map types - and keeps only what this PC sees (the picture, the
+  camera, the sound, the interface, the editor's tools); the Multiplayer button opens then. Not tried against a PC
+  without the mod yet.
 
 What is confirmed, what is only tested in automated games, and what is experimental:
 [docs/installing.md](docs/installing.md#status). Found a bug or have an idea? See [CONTRIBUTING.md](CONTRIBUTING.md).

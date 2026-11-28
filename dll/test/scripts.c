@@ -231,7 +231,8 @@ internal void script_setup_blocks(struct script *s) {
 // script's), then the hooks - from the game's start (THE SCRIPTS' START).
 // No hook is called in a saved game that is loaded (they ran when the game began; the save carries on what they
 // started: THE SCRIPTS IN A SAVED GAME), none in a multiplayer game (each PC would run its own
-// file: a desync, as a console command there), no turn while the scenario editor is on. No file, no script.
+// file: a desync, as a console command there) nor with [general] vanilla_compatible, no turn while the scenario editor
+// is on. No file, no script.
 internal void script_own_path(char path[MAX_PATH]) {
     lstrcpynA(path, g_aimod_ini, MAX_PATH - 16);
     char *slash = strrchr(path, '\\');
@@ -265,6 +266,7 @@ internal void own_new_game(ee_setup *setup) {
     if (GetFileAttributesA(g_own.path) == INVALID_FILE_ATTRIBUTES) return;
     for (int s = 0; s < 16; s++) humans += setup_slot_get_type(setup_slot_at(setup, s)) == 1;
     if (humans > 1) { log_line("# setup: %s: not in a multiplayer game (each PC would run its own)\n", g_own.path); return; }
+    if (g_set.vanilla_compatible) { log_line("# setup: %s: not with vanilla_compatible (the game as without the mod)\n", g_own.path); return; }
     const char *why;
     if (!script_read_in(&g_own, &why, &line)) {
         log_line("# setup: %s:%d: %s - not run\n", g_own.path, line, why);

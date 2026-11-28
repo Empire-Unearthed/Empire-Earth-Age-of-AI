@@ -288,6 +288,7 @@ internal void chat_install(void) {
     g_chat = g_set.ai_debug_chat;
     g_chat_ms = g_set.ai_debug_chat_seconds * 1000;
     if (g_log) fprintf(g_log, "# chat: level %d, %d s per line\n", g_chat, g_chat_ms / 1000);
+    if (g_set.vanilla_compatible) return;   // the game's own speeds: its speed message's execution is every PC's
     if ((!patch_msg_game_speed(hook_speed_msg) || !patch_speed_key(hook_speed_key)) && g_log) fprintf(g_log, "# chat: the game speed keys' hooks FAILED\n");
     if (!g_autotest && (!patch_sim_wait(hook_speed_wait) || !patch_send_wait(hook_speed_send)) && g_log) fprintf(g_log, "# chat: the fast speeds' hooks FAILED\n");   // a test has its own at both places (turbo)
 }

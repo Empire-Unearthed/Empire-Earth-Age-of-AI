@@ -651,6 +651,16 @@ internal const char *other_build(int row) {
     return NULL;
 }
 
+// a row vanilla_compatible sets to the game's own (rows.h SETTING_VANILLA) while that is ticked: its value there, else
+// NULL - greyed out as the other build's are, the status says so
+internal int flag_on(const struct entry *e);
+internal const char *vanilla_over(int row) {
+    int on = 0;
+    for (int i = 0; i < g_ne && !on; i++) if (g_e[i].row == SETTING_vanilla_compatible) on = flag_on(&g_e[i]);
+    for (int i = 0; on && i < SETTING_VANILLA_N; i++) if (k_settings_vanilla[i].row == row) return k_settings_vanilla[i].value;
+    return NULL;
+}
+
 internal int also_on(int row, int p) {   // row is listed on page p too (SETTING_ALSO)
     for (int i = 0; i < SETTING_ALSO_N; i++) if (k_settings_also[i].row == row && !lstrcmpA(k_settings_also[i].sec, g_page_of[p].sec)) return 1;
     return 0;
@@ -752,7 +762,7 @@ internal void fill_item(int item, LPARAM p) {
     g_look[p].game = game_of(e->row) >= 0;   // the key sets one of the game's values directly
     g_look[p].own = g_look[p].game && game_keeps(e, game_of(e->row)) && entry_level(e) != CHECK_MISTAKE;
     g_look[p].level = (uint8_t)entry_level(e);
-    g_look[p].other = other_build(e->row) != NULL;   // the other build's: key and value grey
+    g_look[p].other = other_build(e->row) != NULL || vanilla_over(e->row);   // the other build's, vanilla_compatible's: key and value grey
     g_look[p].on = is_flag(e) && flag_on(e);
     g_look[p].member = (uint8_t)member_effect(e);
     g_look[p].reset = e->text[0] && (on_diff_page(e) || is_changed(e));   // the Default button: something to put back
@@ -1030,8 +1040,10 @@ internal void note_of(struct note *n) {
     key_of(e, key, sizeof key);
     n->level = CHECK_WARN;
     msg[0] = 0;
-    const char *other = other_build(e->row);
-    if (other) {
+    const char *other = other_build(e->row), *vanilla = vanilla_over(e->row);
+    if (vanilla) {
+        snprintf(msg, cap, "vanilla_compatible=1 sets it to %s, the game's own - the value set here doesn't count.", vanilla);
+    } else if (other) {
         snprintf(msg, cap, "Only for %s - this game is %s: the key does nothing here.",
                  !lstrcmpA(other, "aoc") ? "The Art of Conquest" : "Empire Earth (the 2017 update)",
                  !lstrcmpA(other, "aoc") ? "Empire Earth" : "The Art of Conquest");

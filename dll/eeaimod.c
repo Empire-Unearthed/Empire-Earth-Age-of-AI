@@ -424,8 +424,10 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     memset(g_settings_done, 0, sizeof g_settings_done);
     scripts_new_game(setup);   // a test's scripts: their game.setup blocks choose for the planning below
     persona_new_game(setup);   // personalities and their colours, before the game creates the players
-    mod_msg_register();        // the mod's own message (game/api/messages.c), on every PC before a message can come
-    mod_msg_on(MOD_MSG_TEST, modmsg_test_seen);
+    if (!g_set.vanilla_compatible) {   // (vanilla_compatible: a PC without the mod knows no such message)
+        mod_msg_register();        // the mod's own message (game/api/messages.c), on every PC before a message can come
+        mod_msg_on(MOD_MSG_TEST, modmsg_test_seen);
+    }
     diplo_new_game();
     chat_new_game();
     llm_new_game();
@@ -488,11 +490,12 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     defence_new_game();
     counter_fire_new_game();
     sites_new_game();
-    civ_powers_new_game(mode, 1);   // civ_powers.c: the same - a saved game's from its file
-    game_ai_new_game(mode, 1);   // econ.c: the game's computer player in a scenario (game_ai_scenarios) - a save's from its file:
+    int sim = !g_set.vanilla_compatible;   // (vanilla_compatible: the game's own)
+    if (sim) civ_powers_new_game(mode, 1);   // civ_powers.c: the same - a saved game's from its file
+    if (sim) game_ai_new_game(mode, 1);   // econ.c: the game's computer player in a scenario (game_ai_scenarios) - a save's from its file:
     if (mode == 2) { persist_load(name); takeover_loaded(); }   // a saved game: the mod's state from its .ageofai file
-    game_ai_new_game(mode, 0);
-    civ_powers_new_game(mode, 0);
+    if (sim) game_ai_new_game(mode, 0);
+    if (sim) civ_powers_new_game(mode, 0);
     char r = game_state_start(state, setup, p2);
     day_night_new_game(setup_get_mode(setup));   // a random map's light at its first step (a test's random map: mode 0 now)
     // counted again once the new world is there: the render thread can draw the old one between the load's steps and
@@ -849,17 +852,24 @@ internal void install(HMODULE self) {
         fprintf(g_log, "# game settings: %s\n", gs);
     }
 
-    BOOL a = patch_rm_compute_targets(hook_compute_targets);
-    BOOL b = patch_rm_assign_citizens(hook_assign_citizens);
-    BOOL c = patch_rm_update(hook_rm_update);
-    BOOL f = patch_cp_update(hook_cp_update);
-    g_game_ai = g_set_ai[1].game_ai;
+    // [general] vanilla_compatible: nothing of the mod that changes the game for everyone - the game as a PC without the mod
+    // plays it, in multiplayer too. The keys that switch such a part are at the game's own already (settings.c, rows.h
+    // SETTING_VANILLA); here what no key switches stays out: the mod's AI (every computer player plays the game's own),
+    // the engine fixes that change the simulation (crash fixes too: a PC without the mod would crash or part ways
+    // there all the same), the mod's own message, its map types. What only this PC sees or does is installed as ever.
+    int sim = !g_set.vanilla_compatible;
+    BOOL a = sim && patch_rm_compute_targets(hook_compute_targets);
+    BOOL b = sim && patch_rm_assign_citizens(hook_assign_citizens);
+    BOOL c = sim && patch_rm_update(hook_rm_update);
+    BOOL f = sim && patch_cp_update(hook_cp_update);
+    g_game_ai = sim ? g_set_ai[1].game_ai : 1;
     if (g_autotest) g_v_game_ai = ini_int("autotest", "v_game_ai", -1, g_ini);
     g_cp_update_own = cp_update_own;
     BOOL gs = patch_game_start(hook_game_start);   // also personalities: always
     if (g_log) {
+        if (!sim) fprintf(g_log, "# vanilla_compatible: the game as without the mod - its AI, its fixes and changes of the simulation, its map types and message left out\n");
         fprintf(g_log, "# eeaimod loaded: hook targets=%s assign=%s update=%s\n",
-                a ? "ok" : "FAILED", b ? "ok" : "FAILED", c ? "ok" : "FAILED");
+                a ? "ok" : sim ? "FAILED" : "-", b ? "ok" : sim ? "FAILED" : "-", c ? "ok" : sim ? "FAILED" : "-");
         fprintf(g_log, "# fix scenario_ai: %s (hook %s)\n", g_fix_scenario_ai ? "on" : "off", f ? "ok" : "FAILED");
         fprintf(g_log, "# game ai: the game's computer player %s for the mod's players (game_ai; v_game_ai %d for the variant players)\n", g_game_ai ? "runs" : "is OFF", g_v_game_ai);
         BOOL d = patch_parse_cmdline(hook_parse_cmdline);
@@ -882,6 +892,7 @@ internal void install(HMODULE self) {
         BOOL ok = skip_intro_movies();
         if (g_log) fprintf(g_log, "# skip_intro: %s\n", ok ? "ok" : "FAILED");
     }
+    if (sim) {   // the mod's AI (ai/)
     econ_install(g_autotest ? g_ini : NULL);
     food_install(g_autotest ? g_ini : NULL);
     mines_install(g_autotest ? g_ini : NULL);
@@ -914,14 +925,15 @@ internal void install(HMODULE self) {
     intel_install();
     defence_install(g_autotest ? g_ini : NULL);
     counter_fire_install();
+    diplo_install(g_autotest ? g_ini : NULL);
+    }
     chat_install();
     persona_install(g_autotest ? g_ini : NULL);
-    diplo_install(g_autotest ? g_ini : NULL);
     persist_install();
     aim_install(g_autotest ? g_ini : NULL);
     mp_block_install();   // the Multiplayer button (mp_block.c)
     day_night_install();  // a random map's day and night (day_night.c)
-    damage_install();   // the difficulty's damage (damage.c)
+    if (sim) damage_install();   // the difficulty's damage (damage.c)
     pop_limit_install();   // the setup screen's population steps (pop_limit.c)
     display_install(g_autotest ? g_ini : NULL);
     hold_profile_install();   // after it: the own renderer or not (g_rd_on)
@@ -929,30 +941,34 @@ internal void install(HMODULE self) {
     quake_shake_install();
     sound_install();
     stat_graphs_install();
-    select_install();
+    if (sim) select_install();   // the selection message's packer (big_selection off: the game's)
     cards_install();
-    godmode_install();
+    if (sim) godmode_install();   // (it hooks the selection messages' execution)
     turns_install();   // before ship_turns: it finds the models by their slot 7, which ship_turns replaces
     collide_install();
     groupmove_install();
     build_retry_install();
     units_first_install();
-    shiproute_install(g_autotest ? g_ini : NULL);
+    if (sim) shiproute_install(g_autotest ? g_ini : NULL);   // also the naval step's guard
     drawlist_install();
     draw_many_install();
     collect_install();
     if (g_rd_on) shadow_reach_install();   // the own renderer's shadows: casters off the screen in the larger draw list
     sight_install();
-    asg_queue_install();
-    foundation_check_install();
-    offmap_install();
+    if (sim) {   // the simulation's crash fixes
+        asg_queue_install();
+        foundation_check_install();
+        offmap_install();
+    }
     reload_install();
     queue_refund_install();
     lob_install();
     data_order_install();
-    civ_powers_install();
-    energy_walls_install();
-    g_step_end_also = ai_step_end;   // before walls_install: it hooks the step's end for it too
+    if (sim) {
+        civ_powers_install();
+        energy_walls_install();
+        g_step_end_also = ai_step_end;   // before walls_install: it hooks the step's end for it too
+    }
     walls_install();
     editor_search_install();
     editor_camera_install();
@@ -961,9 +977,11 @@ internal void install(HMODULE self) {
     editor_orders_install();
     terrain_palette_install();
     map_file_install();
-    if (g_log) fprintf(g_log, "# messages: the mod's own kind %s\n", mod_msg_install() ? "put in after the game's table is filled (hooked)" : "- the table's fill NOT hooked: only from a game's start on");
-    mapgen_install();
-    mapgen_button_install();
+    if (sim) {
+        if (g_log) fprintf(g_log, "# messages: the mod's own kind %s\n", mod_msg_install() ? "put in after the game's table is filled (hooked)" : "- the table's fill NOT hooked: only from a game's start on");
+        mapgen_install();
+        mapgen_button_install();
+    }
     map_sizes_install();
     llm_install();
     ctl_start(g_autotest || g_set.control_pipe);

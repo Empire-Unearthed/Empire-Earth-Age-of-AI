@@ -890,7 +890,7 @@ internal void persona_new_game(ee_setup *setup) {
     g_mp = humans > 1; g_mp_seeded = 0;
     // multiplayer: no planning here (each PC would pick on its own, and the colours are the lobby's) - the
     // personalities are picked at the AIs' first updates from the game generator, the same on every PC
-    if (!g_npersonas || setup_get_mode(setup) != 0 || g_mp) return;
+    if (!g_npersonas || setup_get_mode(setup) != 0 || g_mp || g_set.vanilla_compatible) return;   // (vanilla_compatible: the game's names and colours)
     int used[17] = { 0 }, player = 0, player_of[16] = { 0 };
     for (int s = 0; s < 16; s++) {
         ee_setup_slot *slot = setup_slot_at(setup, s);
@@ -1737,6 +1737,7 @@ internal void persona_install(const char *test_ini) {
         HANDLE t = CreateThread(NULL, 0, x_errors_box, NULL, 0, NULL);
         if (t) CloseHandle(t);
     }
-    int okc = patch_player_color(hook_player_color), ok = patch_native_chat(hook_native_chat, NULL);
+    int van = g_set.vanilla_compatible;   // (the game's colours and lines: no personality plays)
+    int okc = !van && patch_player_color(hook_player_color), ok = van ? 0 : patch_native_chat(hook_native_chat, NULL);
     if (g_log) fprintf(g_log, "# persona: %d personalities, mod/computer.eeai %d, language '%s', talk %d, names %d, native line hooks %d/5, colour hook %d\n", g_npersonas, g_has_computer, g_lang, g_ai_talk, g_ai_names, ok, okc);
 }
