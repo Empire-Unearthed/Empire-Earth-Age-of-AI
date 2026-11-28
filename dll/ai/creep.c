@@ -56,7 +56,7 @@
 //   BEHIND      - the crew's place: CR_BEHIND tiles past the spot's far edge, straight away from the target, out of
 //                 the reach of every enemy defence it knows (by CR_MARGIN). Before, the crew built from wherever it
 //                 came: the tower shot it, 65 hp in two shots - a crew of 8 was gone with the tower half up.
-//   THE CREW    - CR_CREW of its citizens gathering or idle, the nearest; CR_CREW_TOWER for a spot in a tower's reach
+//   THE CREW    - CR_CREW of its citizens gathering or idle, stone and gold miners last (THE CREW'S CITIZENS), the nearest; CR_CREW_TOWER for a spot in a tower's reach
 //                 (the foundation under its fire is out-repaired: 12 put up 1500 hp in under a minute). In the stalemate
 //                 no min_workforce is kept back (without food the economy only piles up stone).
 //   THE WALK    - the crew walks to its place behind the spot first; the first foundation is laid once half of it
@@ -300,6 +300,33 @@ internal int cr_gatherers(ee_civ_mgr *cm, int res) {   // res: the stock's index
     }
     return n;
 }
+// THE CREW'S CITIZENS (the player 2026-11-29: "the ai still keeps citezens on stone and gold in creep mode right? while
+// it should be able to take these workers, it should only when nothing else is left"): the crew is taken by its
+// citizens' work - the idle (and the rest) first, then iron's gatherers (soldiers of iron cost food), wood's (Slingers,
+// a Temple), gold's and last stone's (the towers' own price) - and the nearest among equals. Before, the nearest free:
+// stone and gold mined for the creep stood still while it went on (two scripted Stone Age stalemates stayed
+// undecided with both sides out of stone).
+#define CR_RANK_MINE 3   // ... from this rank on: gold, stone
+struct cr_free { ee_unit *u; ivec2 p; int rank; };
+internal int cr_free_cmp(const void *a, const void *b) { uintptr_t x = (uintptr_t)*(ee_unit *const *)a, y = (uintptr_t)*(ee_unit *const *)b; return x < y ? -1 : x > y; }
+internal void cr_ranks(ee_civ_mgr *cm, struct cr_free *f, int n) {
+    static const int rank[7] = { 0, 0, 0, 2, 4, 3, 1 };   // by the stock's index: food 0, wood 2, stone 4, gold 3, iron 1
+    static ee_unit *on[7][1024];
+    static int non[7];
+    ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
+    for (int r = 3; r < 7; r++) {
+        uint8_t *list = rm ? resource_mgr_list_at(rm, r) : NULL;
+        non[r] = 0;
+        for (unsigned k = 0, first = list ? deque_front(list) : 0, cnt = list ? deque_count(list) : 0; k < cnt && k < 1024; k++) {
+            ee_unit *u = deque_at(list, first + k);
+            if (u) on[r][non[r]++] = u;
+        }
+        qsort(on[r], (size_t)non[r], sizeof on[r][0], cr_free_cmp);
+    }
+    for (int k = 0; k < n; k++)
+        for (int r = 3; r < 7; r++)
+            if (rank[r] > f[k].rank && bsearch(&f[k].u, on[r], (size_t)non[r], sizeof on[r][0], cr_free_cmp)) f[k].rank = rank[r];
+}
 // THE STALEMATE's other marks (the player 2026-11-28: "a special case meant for when the ai has mostly citecens left and
 // no food income, its a desperate attempt to bring a stalemate to an end and not a general tactic"): no food it could
 // pay a citizen with, no fishing boat of its at work, and its land soldiers fewer than CR_ARMY_PCT of its citizens - an AI
@@ -525,15 +552,16 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         if (d > CR_REACH * CR_REACH) continue;
         cand[ncand].u = u; cand[ncand++].d = d;
     }
-    // the crew's citizens: the free ones (gathering or idle)
-    static struct { ee_unit *u; ivec2 p; } free_[2048];
+    // the crew's citizens: the free ones (gathering or idle), by their work (THE CREW'S CITIZENS)
+    static struct cr_free free_[2048];
     int nfree = 0;
     count = 0;
     for (ee_unit *u = player_get_units(pl); u && count < 16384 && nfree < 2048; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || !is_citizen_type(unit_type_get_id(td)) || !(citizen_free(u, 0) || citizen_free(u, 1))) continue;
-        free_[nfree].u = u; free_[nfree++].p = unit_get_tile(u);
+        free_[nfree].u = u; free_[nfree].p = unit_get_tile(u); free_[nfree++].rank = 0;
     }
+    cr_ranks(cm, free_, nfree);
     if (nfree < CR_CREW_LOW) return;
     if (!ncand) { cr_scout(pl, idx, c, now, free_[0].p); return; }
     for (int tries = 0; tries < CR_TRIES && ncand; tries++) {
@@ -562,20 +590,22 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         memset(c->tow, 0, sizeof c->tow);
         c->target = tg; c->tid = unit_get_serial(tg); c->ttype = unit_type_get_id(unit_get_type_data(tg)); c->tower = tower; c->exposed = exposed; c->lays = 0; c->tp = tp; c->spot = at; c->behind = bh;
         c->start_t = c->laid_t = now ? now : 1; c->stood_t = 0; c->hp_stood = 0; c->ntow = 0; c->ncrew = 0;
-        while (c->ncrew < want && nfree > 0) {   // the nearest to the spot, on its land
-            int bk = -1, bd = 0x7FFFFFFF;
+        int miners = 0;
+        while (c->ncrew < want && nfree > 0) {   // the least needed at their work first, among those the nearest to the spot, on its land
+            int bk = -1, bd = 0x7FFFFFFF, br = 0x7FFFFFFF;
             for (int k = 0; k < nfree; k++) {
                 int d = ivec2_dist2(free_[k].p, at);
-                if (d < bd && (!land || area_id(free_[k].p, 2) == land)) { bd = d; bk = k; }
+                if ((free_[k].rank < br || (free_[k].rank == br && d < bd)) && (!land || area_id(free_[k].p, 2) == land)) { bd = d; br = free_[k].rank; bk = k; }
             }
             if (bk < 0) break;
+            miners += free_[bk].rank >= CR_RANK_MINE;
             c->crew[c->ncrew] = free_[bk].u; c->crew_id[c->ncrew++] = unit_get_serial(free_[bk].u); c->crew0 = c->ncrew;
             free_[bk] = free_[--nfree];
         }
         c->started++;
-        if (g_log) log_locked("# creep: P%u at %.1f min: a creep on %d at %d,%d (%s of P%d, %.0f tiles from its nearest building) from %d,%d, its crew behind at %d,%d, %d citizens, tower %d (range %.1f)\n",
+        if (g_log) log_locked("# creep: P%u at %.1f min: a creep on %d at %d,%d (%s of P%d, %.0f tiles from its nearest building) from %d,%d, its crew behind at %d,%d, %d citizens (%d off stone and gold), tower %d (range %.1f)\n",
                               idx, now / 60000.0, c->ttype, tp.x, tp.y, !tower ? "a building" : exposed ? "a defence, in its reach" : "a defence, from beyond its reach", player_get_index(unit_get_owner(tg)), sqrtf((float)tdist),
-                              at.x, at.y, bh.x, bh.y, c->ncrew, ttype, (double)cr_range(pl, ttype));
+                              at.x, at.y, bh.x, bh.y, c->ncrew, miners, ttype, (double)cr_range(pl, ttype));
         c->t = now > CR_EVERY ? now - CR_EVERY : 1;   // its first tower at the next look
         return;
     }
