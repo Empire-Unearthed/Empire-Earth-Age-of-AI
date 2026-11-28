@@ -206,6 +206,14 @@ internal int g_us_snap;     // the pipe's: 1 every ship long enough breaks, -1 n
 #define US_WING 16.0f   // a wing point's (1/s, wholly in the air)
 #define US_TAILPLANE 12.0f
 #define US_FIN 12.0f
+// A FIN AND A RUDDER (the player, 2026-11-28: "the planes have nothing that prevent horizontal movement across right?
+// that was the tailfins job but thats a control surface now", then "build the fin and rudder split"): the whole fin
+// turned by the yaw pushed nothing once the air ran along it - a plane at yaw 30 skidded 30 degrees sideways all the
+// way down. Now the fin stands straight (its span: it holds the tail's way across at US_FIN) and a rudder on the same
+// point, turned by the yaw, pushes at US_RUDDER: the two balance at a small skid (a third: about a quarter of the
+// yaw) and the plane turns by it. Logged (P-51s shot down in flight, base 10, pitch 10): at yaw 30 the skid 30 degrees
+// before, 8 now, and it turns 6 - 14 degrees/s (it didn't turn at all: -2 .. 6 as at yaw 0); at -15 13 before, 5 now
+#define US_RUDDER 4.0f
 // A surface's push is across the plane's flight path, a share of it braking (the player, 2026-11-12: "roll is very
 // unstable, instead of rolling properly it start to tumble very quickly", "its the base 4", "also it stillloses speed
 // on death"): pushed along its own up, a surface tilted by a degrees braked the plane by sin(a)^2 of its way - at
@@ -861,14 +869,16 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             for (int j = 0; j < 3; j++) c += v[j] * un[j];
             for (int j = 0; j < 3; j++) v[j] = (v[j] - (1.0f - f) * c * un[j]) * fs;
             hub = -(1.0f - f) * c;
-        } else if (surf > 0.0f) {   // its way through its surface cancelled, as far as it is dry
-            const float *nv = nw[i == 2 ? 0 : i == 3 ? 1 : i == 7 ? 3 : 2];
-            float c = 0.0f, f = expf(-surf * (1.0f - wd) * dt), dv[3], br = 0.0f;
-            for (int j = 0; j < 3; j++) c += v[j] * nv[j];
-            for (int j = 0; j < 3; j++) dv[j] = -(1.0f - f) * c * nv[j], br += dv[j] * fl[j];
-            if (br < 0.0f) br *= 1.0f - US_SURF_DRAG;   // along the flight path: a share of a brake, nothing that speeds it
-            for (int j = 0; j < 3; j++) v[j] += dv[j] - br * fl[j];
-        }
+        } else if (surf > 0.0f)   // its way through its surface cancelled, as far as it is dry (the fin: straight, then
+                                  // its rudder turned by the yaw - A FIN AND A RUDDER)
+            for (int pass = 0; pass < (i == 7 ? 2 : 1); pass++) {
+                const float *nv = i == 7 ? (pass ? nw[3] : sn) : nw[i == 2 ? 0 : i == 3 ? 1 : 2];
+                float c = 0.0f, f = expf(-(pass ? US_RUDDER : surf) * (1.0f - wd) * dt), dv[3], br = 0.0f;
+                for (int j = 0; j < 3; j++) c += v[j] * nv[j];
+                for (int j = 0; j < 3; j++) dv[j] = -(1.0f - f) * c * nv[j], br += dv[j] * fl[j];
+                if (br < 0.0f) br *= 1.0f - US_SURF_DRAG;   // along the flight path: a share of a brake, nothing that speeds it
+                for (int j = 0; j < 3; j++) v[j] += dv[j] - br * fl[j];
+            }
         float g = k->space ? US_SPACE_G : k->air ? US_G_AIR : US_G;
         v[2] += (-g + b * g * under) * dt * dt;
         if (thrust > 0.0f) for (int j = 0; j < 3; j++) v[j] += thrust * (1.0f - wd) * ln[j];
