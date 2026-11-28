@@ -51,6 +51,10 @@ TEXT = {
         "Rows marked [advanced] (fine-tuning: a feature's numbers, technical fixes, diagnostics, experiments):",
         "ageofai_config.exe lists them only with its Advanced box ticked, or while the file sets one away from its default.",
     ],
+    'SETTING_ROOT': [
+        "Rows of a group marked [root] ([general]'s The mod: the mod's basic switches): ageofai_config.exe lists them at the",
+        "top of its tree, before the sections; in the file they stay in their section.",
+    ],
     'SETTING_VANILLA': [
         "Rows marked [vanilla(value)]: they change the game for everyone (the simulation, the game's own lists, what its",
         "PCs send each other), so with [general] vanilla_compatible=1 settings.c sets each to that value - the game's own -",

@@ -73,6 +73,9 @@ internal const struct { int row; const char *build; } k_settings_target[] = { SE
 #define SET_ADVANCED(key) SETTING_##key,
 internal const int k_settings_advanced[] = { SETTING_ADVANCED(SET_ADVANCED) };   // [advanced]: the tool's Advanced box
 #define SETTING_ADVANCED_N ((int)(sizeof k_settings_advanced / sizeof *k_settings_advanced))
+#define SET_ROOT(key) SETTING_##key,
+internal const int k_settings_root[] = { SETTING_ROOT(SET_ROOT) };   // [root]: the tool's tree, at its top
+#define SETTING_ROOT_N ((int)(sizeof k_settings_root / sizeof *k_settings_root))
 
 #define SET_TITLE(key, title) { SETTING_##key, title },
 internal const struct { int row; const char *title; } k_settings_titles[] = { SETTING_TITLES(SET_TITLE) };

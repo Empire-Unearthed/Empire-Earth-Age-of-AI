@@ -11,6 +11,7 @@ namespace ageofai.settings;
 [section(10)]
 class general
 {
+    [root]
     class TheMod
     {
         /// 1 = the mod is active. 0 = the mod does nothing at all: the original game (no AI changes, no scenario fix,

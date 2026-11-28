@@ -675,6 +675,13 @@ internal int is_advanced(int row) {
     return 0;
 }
 
+// ROOT: the rows of a [root] group (rows.h SETTING_ROOT: [general]'s The mod, the mod's basic switches) are the tree's
+// first lines, before the sections, without their group's line - in the file they stay in their section
+internal int is_root(int row) {
+    for (int i = 0; i < SETTING_ROOT_N; i++) if (k_settings_root[i] == row) return 1;
+    return 0;
+}
+
 internal void make_groups(void) {   // the rows in their order: each in the last group begun in its section
     int cur[SETTING_SECTION_N];
     for (int s = 0; s < SETTING_SECTION_N; s++) cur[s] = -1;
@@ -881,26 +888,28 @@ internal void fill_list(LPARAM keep, int stay) {
     for (int i = 0; i < g_ne; i++)
         found[i] = is_section_page(g_e[i].page) && advanced_listed(&g_e[i]) && matches(&g_e[i], filter);
     g_nvis = 0;
+    for (int i = 0; i < g_ne; i++)   // the [root] rows first, at the tree's top
+        if (found[i] && is_root(g_e[i].row)) { add_entry(i, 0); found[i] = 2; }
     for (int p = 0; p < g_npages; p++) {
         if (!is_section_page(p)) continue;
         int any = 0;
-        for (int i = 0; i < g_ne; i++) if (found[i] && (g_e[i].page == p || also_on(g_e[i].row, p))) any = 1;
+        for (int i = 0; i < g_ne; i++) if (found[i] == 1 && (g_e[i].page == p || also_on(g_e[i].row, p))) any = 1;
         if (!any) continue;
         add_line(NODE_SECTION, p, 0);
         if (!filter[0] && !g_sec_open[p]) continue;
         int group = -1;
         for (int i = 0; i < g_ne; i++) {
-            if (g_e[i].page != p || !found[i]) continue;
+            if (g_e[i].page != p || found[i] != 1) continue;
             int gr = g_group_of[g_e[i].row];
             if (gr != group) { group = gr; if (gr >= 0) add_line(NODE_GROUP, gr, 1); }
             if (gr >= 0 && !filter[0] && !g_grp_open[gr]) continue;
             int master = under_of(g_e[i].row), shown = 0;   // shown: its master is a line too (a search may leave it out)
             if (master >= 0 && !filter[0] && !g_open[master]) continue;
-            for (int j = 0; master >= 0 && j < g_ne; j++) if (g_e[j].page == p && g_e[j].row == master) shown = found[j];
+            for (int j = 0; master >= 0 && j < g_ne; j++) if (g_e[j].page == p && g_e[j].row == master) shown = found[j] == 1;
             add_entry(i, (gr >= 0) + 1 + shown);
         }
         for (int i = 0; i < g_ne; i++)   // the rows SETTING_ALSO shows here too: the entry of their own page, after this page's
-            if (found[i] && g_e[i].page != p && also_on(g_e[i].row, p)) add_entry(i, 1);
+            if (found[i] == 1 && g_e[i].page != p && also_on(g_e[i].row, p)) add_entry(i, 1);
     }
     int top = stay ? ListView_GetTopIndex(g_list) : 0;
     SendMessageA(g_list, WM_SETREDRAW, FALSE, 0);

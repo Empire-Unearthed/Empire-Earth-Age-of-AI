@@ -136,7 +136,7 @@ def vanilla_value(sec, k):   # [vanilla(x)]'s value as the file writes it, x of 
 
 
 def rows_h(secs):   # the file below its header
-    fields, rows, groups, game, members, also, titles, easy, target, named, advanced, vanilla = [], [], [], [], [], [], [], [], [], [], [], []
+    fields, rows, groups, game, members, also, titles, easy, target, named, advanced, vanilla, root = [], [], [], [], [], [], [], [], [], [], [], [], []
     arg = settings_read.arg_text
     seen = {}
     for sec in secs:
@@ -180,6 +180,10 @@ def rows_h(secs):   # the file below its header
                 target.append('B(%s %s)' % ((k.name + ',').ljust(20), to))
             if 'advanced' in k.attrs:
                 advanced.append('Z(%s)' % k.name)
+            if 'root' in k.attrs:
+                if sec.kind != 'PLAIN':
+                    raise SystemExit("%s: [root] on a group of [%s]: only a plain section's" % (k.where, sec.name))
+                root.append('R(%s)' % k.name)
             if 'vanilla' in k.attrs:
                 if sec.kind != 'PLAIN':
                     raise SystemExit("%s: [vanilla(...)] on a key of [%s]: the AI is the game's own with vanilla_compatible, its keys need none" % (k.where, sec.name))
@@ -198,6 +202,7 @@ def rows_h(secs):   # the file below its header
     out += table('SETTING_ALSO', 'A', also)
     out += table('SETTING_TARGET', 'B', target)
     out += table('SETTING_ADVANCED', 'Z', advanced)
+    out += table('SETTING_ROOT', 'R', root)
     out += table('SETTING_VANILLA', 'W', vanilla)
     out += table('SETTING_TITLES', 'K', titles)
     out += table('SETTING_NAMED', 'N', named)
