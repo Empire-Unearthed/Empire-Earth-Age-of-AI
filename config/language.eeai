@@ -713,6 +713,16 @@ map_group_water = {
     pl = "Woda",
     ru = "Вода",
 }
+map_group_resources = {
+    en = "Resources",
+    de = "Ressourcen",
+    fr = "Ressources",
+    es = "Recursos",
+    it = "Risorse",
+    pt_br = "Recursos",
+    pl = "Zasoby",
+    ru = "Ресурсы",
+}
 map_forests = {
     en = "Amount",
     de = "Menge",
@@ -743,6 +753,16 @@ map_mines = {
     pt_br = "Minas",
     pl = "Kopalnie",
     ru = "Рудники",
+}
+map_start_resources = {
+    en = "Starting resources",
+    de = "Startressourcen",
+    fr = "Ressources de départ",
+    es = "Recursos iniciales",
+    it = "Risorse iniziali",
+    pt_br = "Recursos iniciais",
+    pl = "Zasoby startowe",
+    ru = "Стартовые ресурсы",
 }
 map_v_two_continents = {
     en = "Two continents",
@@ -966,6 +986,26 @@ map_v_none = {
     pl = "Brak",
     ru = "Нет",
 }
+map_v_one = {
+    en = "One",
+    de = "Eins",
+    fr = "Un",
+    es = "Uno",
+    it = "Uno",
+    pt_br = "Um",
+    pl = "Jeden",
+    ru = "Один",
+}
+map_v_two = {
+    en = "Two",
+    de = "Zwei",
+    fr = "Deux",
+    es = "Dos",
+    it = "Due",
+    pt_br = "Dois",
+    pl = "Dwa",
+    ru = "Два",
+}
 map_v_strong = {
     en = "Strong",
     de = "Stark",
@@ -1095,16 +1135,6 @@ map_options_button = {
     pt_br = "Opções",
     pl = "Opcje",
     ru = "Опции",
-}
-map_starts_keep = {
-    en = "Every start keeps its mines, forage, forests and herd.",
-    de = "Jeder Start behält seine Minen, Beeren, Wälder, Herde.",
-    fr = "Chaque départ garde ses mines, ses baies, ses forêts et son troupeau.",
-    es = "Cada inicio conserva sus minas, bayas, bosques y rebaño.",
-    it = "Ogni partenza mantiene miniere, bacche, foreste e mandria.",
-    pt_br = "Cada início mantém suas minas, frutos, florestas e manada.",
-    pl = "Każdy start zachowuje swoje kopalnie, owoce, lasy i stado.",
-    ru = "Каждый старт сохраняет свои рудники, ягоды, леса и стадо.",
 }
 
 // THE MAP SIZES past Gigantic in the game's lists of sizes (map_sizes.c)

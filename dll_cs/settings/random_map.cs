@@ -156,4 +156,17 @@ class random_map
     map_forest_size_choice map_forest_size = map_forest_size_choice.normal;
     /// How many gold, iron and stone mines away from the starts (on the land, at the mountains' feet, on plateaus):
     amount_choice map_mines = amount_choice.normal;
+    enum map_start_resources_choice
+    {
+        /// nothing of its own: only what the land has near it (an AI with no forage near stalls)
+        none,
+        /// a forage patch, a gold, an iron and a stone mine, timber and a herd
+        one,
+        /// two forage patches, two mines of each, timber and more forests, a herd (as made so far)
+        two,
+    }
+    /// What every start gets of its own where the land has less near it:
+    map_start_resources_choice map_start_resources = map_start_resources_choice.two;
+    // (the map's options end here - mapgen.c MG_OPT_LAST: a key after it is no option of the dialog's nor sent to
+    // the other PCs)
 }

@@ -29,7 +29,8 @@ internal struct { int on; uint32_t seed; } g_mg_keep;
 // the same options - the host's. Its Start sends them to every PC as the mod's own message (hook_lobby_check: before
 // the game's start message, through the same server, so they are carried out first - its own PC's too) with the
 // preview's seed when "play this map" is ticked; each PC's map of that game is made from what came (mg_options), once
-#define MG_OPTS (SETTING_map_mines - SETTING_map_layout + 1)
+#define MG_OPT_LAST SETTING_map_start_resources   // [random_map]'s keys the map's options: map_layout .. this one
+#define MG_OPTS (MG_OPT_LAST - SETTING_map_layout + 1)
 internal struct { int got; uint8_t v[MG_OPTS]; int keep; uint32_t seed; } g_mg_host;
 
 internal int mapgen_is_ours(const char *name) { return name && !lstrcmpiA(name, MG_NAME); }
@@ -219,6 +220,7 @@ struct mg {
         float mountains, rivers, lakes, islands, forests, mines;   // factors on how many
         int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
         int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
+        int start_own;            // what a start gets of its own: 0, 1, 2 of each (map_start_resources, mg_starts_own)
         float forest_f;           // the forests' size's factor (map_forest_size): the forests' draws 1 / it as many
         int mp;               // a multiplayer game: the host's options (none came: the defaults)
         int from;             // MG_FROM_*: whose they are
@@ -365,7 +367,7 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     // more than one human in the setup, or this PC joined: multiplayer (the host of a single-player game is a server too)
     g->opt.mp = mg_humans(setup) > 1 || net_joined();
     g->opt.from = !g->opt.mp ? MG_FROM_OWN : g_mg_host.got ? MG_FROM_HOST : MG_FROM_DEFAULTS;
-    for (int i = SETTING_map_layout; i <= SETTING_map_mines; i++) {
+    for (int i = SETTING_map_layout; i <= MG_OPT_LAST; i++) {
         int *v = (int *)((uint8_t *)&s + k_settings[i].off);
         if (g->opt.from == MG_FROM_HOST) *v = g_mg_host.v[i - SETTING_map_layout];
         else if (g->opt.from == MG_FROM_DEFAULTS) setting_default(&k_settings[i], (uint8_t *)v);
@@ -387,6 +389,7 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.lakes = MG_PICK(amount, s.map_lakes);
     g->opt.islands = MG_PICK(amount, s.map_islands);
     g->opt.forests = MG_PICK(amount, s.map_forests);
+    g->opt.start_own = (unsigned)s.map_start_resources < 3 ? s.map_start_resources : 2;
     static const float forest_size[3] = { 0.5f, 1, 2 };
     mg_forest_rain(g, (unsigned)s.map_forest_rain < 3 ? s.map_forest_rain : 1, MG_PICK(forest_size, s.map_forest_size));
     g->opt.mines = MG_PICK(amount, s.map_mines);
@@ -398,7 +401,7 @@ internal void mg_options_log(const struct mg *g) {
     static const char *const from[3] = { "", " (a multiplayer game: the host's)", " (a multiplayer game, none came from the host: the defaults)" };
     char line[400];
     int at = snprintf(line, sizeof line, "# mapgen: \"%s\" options%s:", MG_NAME, from[g->opt.from]);
-    for (int i = SETTING_map_layout; i <= SETTING_map_mines && at > 0 && at < (int)sizeof line - 40; i++) {
+    for (int i = SETTING_map_layout; i <= MG_OPT_LAST && at > 0 && at < (int)sizeof line - 40; i++) {
         char name[32];
         setting_choice_name(k_settings[i].choices, g->opt.v[i - SETTING_map_layout], name, sizeof name);
         at += snprintf(line + at, sizeof line - (size_t)at, " %s %s", k_settings[i].key + 4, name);
@@ -412,7 +415,7 @@ internal int mg_host_send(void) {
     uint8_t b[2 + MG_OPTS + 1 + 4];
     b[0] = 1;
     b[1] = MG_OPTS;
-    for (int i = SETTING_map_layout; i <= SETTING_map_mines; i++) b[2 + i - SETTING_map_layout] = (uint8_t)*(const int *)((const uint8_t *)&g_set + k_settings[i].off);
+    for (int i = SETTING_map_layout; i <= MG_OPT_LAST; i++) b[2 + i - SETTING_map_layout] = (uint8_t)*(const int *)((const uint8_t *)&g_set + k_settings[i].off);
     int keep = g_mg_keep.on && setup_reveal_map(setup_lobby_at());   // (only on a revealed map: md_open_setup)
     b[2 + MG_OPTS] = (uint8_t)keep;
     memcpy(b + 3 + MG_OPTS, &g_mg_keep.seed, 4);
@@ -2395,14 +2398,17 @@ internal int mg_near(const struct mg *g, int cx, int cy, int r, int kind) {
 // 18 (3 animals). A start on rich land gets less of its own; the map is not even - the player 2026-11-25 on
 // fairness: "this might lean more in a 4x flavour of the game". (With one forage patch where the biome gave no
 // second, a tundra start stood at 23 people after 38 minutes, the others at 91 - 168: the first epoch has no farms,
-// its food is forage, game and fish - so the forage is never less than 2.)
+// its food is forage, game and fish - so the forage is never less than 2.) THE START'S OWN RESOURCES ([random_map]
+// map_start_resources; the player 2026-11-28: "a new starting resources with none, one, and two as options"): two
+// as above; one - one forage patch and one mine of each, the grove and one more forest, the herd; none - nothing of
+// its own (a start without forage near stalls its AI: the player's to choose).
 internal void mg_starts_own(struct mg *g) {
-    static const struct { int8_t kind, n, lo, hi, within; } own[4] = { { MG_FORAGE, 2, 8, 11, 12 }, { MG_GOLD, 2, 13, 16, 20 }, { MG_IRON, 2, 14, 18, 20 }, { MG_STONE, 2, 15, 20, 20 } };
-    int x, y;
-    for (int i = 0; i < g->np; i++) {
+    static const struct { int8_t kind, lo, hi, within; } own[4] = { { MG_FORAGE, 8, 11, 12 }, { MG_GOLD, 13, 16, 20 }, { MG_IRON, 14, 18, 20 }, { MG_STONE, 15, 20, 20 } };
+    int x, y, n = g->opt.start_own;
+    for (int i = 0; n && i < g->np; i++) {
         int sx = g->sx[i], sy = g->sy[i];
         for (int k = 0; k < 4; k++)
-            for (int j = mg_near(g, sx, sy, own[k].within, own[k].kind); j < own[k].n; j++) {
+            for (int j = mg_near(g, sx, sy, own[k].within, own[k].kind); j < n; j++) {
                 // the ring 5 from the forests, mines and herds so far; none free there (the map's forests round the
                 // start - the forests by the rain's moderate left a start of a 116-tile map without forage, its AI
                 // stalled at 11 people): wider and 2 from them, then wider still and anywhere free in it
@@ -2413,7 +2419,7 @@ internal void mg_starts_own(struct mg *g) {
                 else g->short_own[k]++;
             }
         int trees = mg_near(g, sx, sy, 16, MG_TREE);
-        for (int j = 0; j < 3; j++) {
+        for (int j = 0; j <= n; j++) {   // (the grove, then n more forests)
             if (j ? trees >= 60 : trees >= 30) continue;
             if (mg_ring(g, sx, sy, 10, 15, 6, &x, &y) && (!j || mg_int(g, 0, 99) < 42000 / g->opt.forest_tiles[g->clim[y * g->n + x]])) {
                 mg_forest(g, x, y, !j);

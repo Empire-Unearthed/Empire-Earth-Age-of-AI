@@ -10,10 +10,9 @@
 // its name; the test's ageofai.ini is the repository's shipped one, never written). A modal dialog over the game in
 // its look (game_dialog.c). The game setup screen's options button opens it too (mapgen_button.c md_open_setup).
 #define MD_FIRST SETTING_map_layout
-#define MD_ROWS (SETTING_map_mines - SETTING_map_layout + 1)
+#define MD_ROWS (MG_OPT_LAST - SETTING_map_layout + 1)
 #define MD_COMBO 200    // + the row: its dropdown
 #define MD_LABEL 230    // + the row: its label
-#define MD_HINT 260
 #define MD_PREVIEW 261
 #define MD_RESEED 262
 #define MD_SEED 263
@@ -33,6 +32,7 @@ internal const struct { const char *head; int first, last; } k_md_group[] = {
     { "map_group_climate", SETTING_map_climate, SETTING_map_biome_size },
     { "map_group_water", SETTING_map_rivers, SETTING_map_islands },
     { "map_group_forests", SETTING_map_forests, SETTING_map_forest_size },
+    { "map_group_resources", SETTING_map_mines, SETTING_map_start_resources },   // (the player: "add a resources section, including mines")
 };
 #define MD_GROUPS (int)(sizeof k_md_group / sizeof *k_md_group)
 internal int md_group_of(int row) {   // -1: none
@@ -41,7 +41,7 @@ internal int md_group_of(int row) {   // -1: none
     return -1;
 }
 // where the rows and the headings go, top down from top: a row outside a group pitch from the next; a group's heading
-// and rows tight apart (a dropdown's height), its last row's gap after it -> where the next would go (the hint)
+// and rows tight apart (a dropdown's height), its last row's gap after it -> where the next would go (the buttons)
 internal int md_place(int top, int pitch, int tight, int *row_y, int *head_y) {
     int y = top;
     for (int i = 0; i < MD_ROWS; i++) {
@@ -94,10 +94,10 @@ internal RECT md_rect(HWND d, int id) {   // a control's place in the dialog's c
 }
 // the rows laid out again with the dropdowns' real height (a dropdown in the game's look is taller than the
 // template's at a large font: theme_control) - md_place in pixels, a group's rows touching -, the labels and
-// headings as tall as a dropdown; what is under the rows (the hint, the buttons, the seed) moved to the rows' end,
+// headings as tall as a dropdown; what is under the rows (the buttons, the seed) moved to the rows' end,
 // the preview and the dialog as much shorter or taller; the seed's label as tall as New seed
 internal void md_rows(HWND d) {
-    RECT unit = { 0, 8, 4, 17 }, one = { 0, 0, 4, 1 };
+    RECT unit = { 0, 8, 4, 17 }, one = { 0, 0, 4, 2 };
     MapDialogRect(d, &unit);
     MapDialogRect(d, &one);
     RECT c0 = md_rect(d, MD_COMBO), l0 = md_rect(d, MD_LABEL);
@@ -110,8 +110,8 @@ internal void md_rows(HWND d) {
     }
     for (int k = 0; k < MD_GROUPS; k++)
         SetWindowPos(GetDlgItem(d, MD_HEAD + k), NULL, l0.left, head_y[k], c0.right - l0.left, tight, SWP_NOZORDER | SWP_NOACTIVATE);
-    int delta = end - md_rect(d, MD_HINT).top;
-    static const int below[] = { MD_HINT, MD_RESEED, MD_SEED, MD_KEEP, IDOK, IDCANCEL };
+    int delta = end - md_rect(d, MD_RESEED).top;
+    static const int below[] = { MD_RESEED, MD_SEED, MD_KEEP, IDOK, IDCANCEL };
     for (unsigned k = 0; delta && k < sizeof below / sizeof *below; k++) {
         RECT r = md_rect(d, below[k]);
         SetWindowPos(GetDlgItem(d, below[k]), NULL, r.left, r.top + delta, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
@@ -301,11 +301,11 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     memset(tpl, 0, sizeof tpl);
     DLGTEMPLATE *dt = (DLGTEMPLATE *)tpl;
     // a row outside a group 17 units from the next, a group's 14 (about a dropdown's height: md_rows makes it its
-    // own), the hint under them, the buttons under it
+    // own), the buttons under them (no line of text between since 2026-11-28: the start's own is an option now)
     int row_y[MD_ROWS], head_y[MD_GROUPS > 0 ? MD_GROUPS : 1];
-    short hint = (short)(md_place(8, 17, 14, row_y, head_y) + 1), by = (short)(hint + 19), cy = (short)(by + 22);
+    short by = (short)(md_place(8, 17, 14, row_y, head_y) + 2), cy = (short)(by + 22);
     int points = game_dialog_points(MD_POINTS, cy * 563 / 271), ctx;   // (its height in pixels at MD_POINTS)
-    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .cdit = 2 * MD_ROWS + MD_GROUPS + 7, .cx = 428, .cy = cy };
+    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .cdit = 2 * MD_ROWS + MD_GROUPS + 6, .cx = 428, .cy = cy };
     WORD *p = (WORD *)(dt + 1);
     *p++ = 0, *p++ = 0;               // no menu, the dialog class
     p = cpk_tpl_str(p, L"");          // the title: set at its start
@@ -321,7 +321,6 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
         p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 90, y, 118, 100,
                          (WORD)(MD_COMBO + i), 0x85, L"");
     }
-    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, hint, 200, 12, MD_HINT, 0x82, md_lead("map_starts_keep"));
     p = cpk_tpl_item(p, SS_OWNERDRAW, 220, 8, 200, (short)(by - 15), MD_PREVIEW, 0x82, L"");
     p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 8, by, 72, 15, MD_RESEED, 0x80, word_w("map_new_seed"));
     p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 84, by, 124, 12, MD_SEED, 0x82, L"");

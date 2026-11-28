@@ -817,7 +817,10 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   80 tries of its ring: on 30 previews (116 - 440 tiles, 4 players) 6 - 9 maps had a start short of its forage and
   126 - 153 of its mines went unlaid - an AI of a 116-tile map without forage near stood at 11 people. Since then a
   wider ring 2 from them, then anywhere free in it: no forage short, 2 - 4 mines (the log's "short of their own
-  still"). A forest of the grassland or the woodland
+  still"). How much of its own is an option since 2026-11-28 (map_start_resources none / one / two, the player's;
+  two the above, one a forage patch and a mine of each, the grove and one more forest, the herd; none nothing - the
+  options' dialog's "every start keeps its own" line gone with it, the option in a group "Resources" with the
+  mines). A forest of the grassland or the woodland
   is all spruce, mixed or all maple by the warmth at its seed (the player: the pure kinds too, spruce towards the
   cold): spruce only at the mild band's cold edge, maple only at its warm one, mixed most often between; the
   grassland leans to maple. The log's line counts the three. Mines in clumps (the player: "a low chance of 2 or
