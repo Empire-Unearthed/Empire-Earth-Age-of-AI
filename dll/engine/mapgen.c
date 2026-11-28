@@ -1979,6 +1979,47 @@ internal void mg_cliff_run(struct mg *g, int x0, int x1, int y, int type) {
         if (block >= 3) g->kind[y * n + x] = MG_K_CLIFF;
     }
 }
+// is the tile a cliff by its heights (the pass's first rule: a step up, 1.5 steps between its corners)
+internal int mg_steep(const struct mg *g, int x, int y) {
+    float lo, hi;
+    return mg_tile_span(g, x, y, &lo, &hi) && hi >= 1.0f && hi - lo >= 1.4999f;
+}
+// THE KINDS AS A LOAD GIVES THEM, a preview's (the game's map: terrain_cliffs.c tc_kinds_as_loaded - a load keeps no
+// kind, and a map made run by run of each range's cliff type got others; 98 of 1015 cliffs on a map of 210 tiles
+// were a load's only, the player 2026-11-28: "a maps shouldnt change on load!"). The water as before (mg_kinds), a
+// steep tile a cliff, then the pass's second rule over the whole map at once - a tile with 3 of its block off the map
+// or of rock, every texture there already (a load keeps them): of any of the three types - the pass compares a
+// texture's set with those of the map's type's, which they share (counting the map's type alone the preview had 851
+// cliffs, the map 1015; any type: 383 of 383 on 116 tiles, 1040 of 1015 on 210 as before the change, 942 of 917) -
+// and last a tile of a cliff's kind with rock of its own and nothing steep round it ground again (tc_flat)
+internal void mg_kinds_loaded(struct mg *g) {
+    int n = g->n;
+    uint8_t *rock = g->rock;
+    g->rock = calloc((size_t)(n * n), 1);   // (mg_kinds clears it: kept aside)
+    if (!g->rock) { g->rock = rock; return; }
+    mg_kinds(g);
+    free(g->rock);
+    g->rock = rock;
+    for (int i = 0; i < n * n; i++)
+        if (g->kind[i] == MG_K_LAND && mg_steep(g, i % n, i / n)) g->kind[i] = MG_K_CLIFF;
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++) {
+            if (g->kind[y * n + x] != MG_K_LAND) continue;
+            int block = 0;
+            for (int j = 0; j < 4; j++) {
+                int bx = x - (j & 1), by = y - (j >> 1);
+                block += !mg_on(g, bx, by) || rock[by * n + bx] != 0;
+            }
+            if (block >= 3) g->kind[y * n + x] = MG_K_CLIFF;
+        }
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++) {
+            int steep = 0;
+            if (g->kind[y * n + x] != MG_K_CLIFF || !rock[y * n + x]) continue;
+            for (int j = 0; j < 9 && !steep; j++) steep = mg_steep(g, x + j % 3 - 1, y + j / 3 - 1);
+            if (!steep) g->kind[y * n + x] = MG_K_LAND;
+        }
+}
 // A CLIFF'S FOOT OUT OF THE WATER: a rock wall's lowest tile, its foot corners just under the water and its top 1.8
 // steps up, was shallows (mg_cliff_run: water stays water) - land units walked up the wall's face, a Dock stood on it
 // against the wall (the player 2026-11-27: "units can stand on cliffs, it has the texture but not the corect flag";
@@ -2445,6 +2486,7 @@ internal void mg_steps(struct mg *g) {
     mg_rivers(g);
     mg_fords(g);
     float step = g->map ? map_get_height_step(g->map) : 1;
+    if (g->map) map_set_cliff_type(g->map, CLIFFS_DEFAULT);   // the map's one type, a load's (mg_kinds_loaded)
     mg_textures_load(g);
     // the ground, its textures and cliffs - and, once the game has given the tiles their kinds, the starts placed on
     // it and their yards levelled (the ground made again), then the way on foot between a continent's starts: where
@@ -2471,6 +2513,8 @@ internal void mg_steps(struct mg *g) {
                 else if (type >= 0) mg_cliff_run(g, x0, x, y, type);
                 x0 = x; type = t;
             }
+        if (g->map) tc_kinds_as_loaded(g->map);   // a load changes nothing (terrain_cliffs.c)
+        else mg_kinds_loaded(g);
         if (!g->placed) { mg_starts(g); mg_yards(g); continue; }
         int laid = mg_afoot(g, mends++ < 3);
         if (!laid) break;
@@ -2483,6 +2527,9 @@ internal void mg_steps(struct mg *g) {
     mg_objects(g);
     mg_starts_own(g);
     if (g->map) mg_scatter(g);
+    // once more after the forests' and mines' floors: a reset gives its own tile its kind but its texture to the corners
+    // of the tiles up and left as well, which a load then gives that texture's kind (216 tiles on 210 tiles a side)
+    if (g->map) tc_kinds_as_loaded(g->map);
 }
 
 // WHO STARTS WHERE (the player 2026-11-26: "next the per team sorting, and then randomize the teams' positions in the

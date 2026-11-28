@@ -943,6 +943,23 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   Still: a tile 0.8 - 1.5 steps steep beside a cliff gets the rock of the pass's 2 x 2 block and stays walkable (917
   on a test map of 320 tiles with many mountains: their flanks) - the game's own maps do the same; taking the rock off it again (map_reset_tile)
   also takes it off the corners it shares with the cliff beside it (558 cliffs left bare), and a load lays it anew.
+- **A map the same after a load** (2026-11-28, the player: "a maps shouldnt change on load!" - vanilla's load a
+  question for later, an option if the mod's own maps lose too much by it). A load keeps no tile kind (EEMap::vf1
+  0x51241D): each tile its saved texture's kind, one with a cliff's texture the map's default ground's, then the cliff
+  pass over the whole map with the map's one cliff type (EEMap.cliff_type, saved). The Age of AI maps had their pass
+  run by run of each range's type (snowed-on in the cold, red rock in the hot south) and their forests' floors after
+  it, and the mod's load (terrain_cliffs.c TC_LOAD) laid the map's type over every other cliff texture: a map of 210
+  tiles saved and loaded had 1996 kinds and 1108 textures changed (917 cliffs -> 1015). Now the load's pass lays no
+  texture (hook_tc_cliff_texture) and a map made gets its kinds as a load gives them once all its textures are down
+  (tc_kinds_as_loaded: mapgen.c sets the map's type to the default one, calls it after each cliff pass for the walks
+  and last of all - the forests' floors give their texture to the corners of the tiles up and left, 216 kinds a load
+  changed when it ran before them; the preview the same by its own arrays, mg_kinds_loaded). The pass's second rule
+  counts rock of all three types: it compares a texture's set with those of the map's type's textures, which the
+  others share (the preview counting the map's type alone had 851 cliffs where the map had 1015). Checked by a save and
+  a load of a game (run_test.py -Save, the ground written to a file before the save and compared after the load): 0
+  kinds, textures and colours changed on 210 and 116 tiles; the preview's cliffs 383 of 383 and 1040 of 1015 (942 of
+  917 before). The load's pass laid a texture drawn anew from the type's range on every cliff before, vanilla's too:
+  a cliff's look changed at each load.
 - **The rivers' network** (2026-11-27, the player, of rivers each from a spring straight to the nearest shore:
   "maybe the should go longer, being able to windo more, merge into other rivers that than get biger, maybe ending
   them off in a proper spreading delta on bigger maps" - a graph before the ground is dug; ships up the big ones,

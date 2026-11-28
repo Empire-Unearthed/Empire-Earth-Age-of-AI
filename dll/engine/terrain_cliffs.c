@@ -5,8 +5,10 @@
 // and a load first takes the cliff textures off the tiles (map_set_texture_load), for the pass to lay them anew - so
 // nothing painted on a cliff stayed. Here the pass keeps the kinds and leaves the ground alone:
 //   a terrain paint (TC_KEEP): what was painted stays, on a steep tile too, and that tile keeps its kind 9;
-//   a load (TC_LOAD): a tile with a texture that isn't a cliff's where the pass would lay one was painted so - every
-//   other steep tile's block was given cliff textures when it was saved - and keeps it; the colours are the file's;
+//   a load (TC_LOAD): every texture is the file's - a tile with one that isn't a cliff's where the pass would lay one
+//   was painted so, every other steep tile's block was given cliff textures when it was saved, a cliff of another
+//   type than the map's one is a map's of the mod (mapgen.c); the colours are the file's. A map made otherwise is
+//   given the kinds a load gives (tc_kinds_as_loaded): a load changes nothing;
 //   an elevation paint, with the panel's "Cliff color" ticked as it is by default, as the game does: cliffs laid and
 //   taken off. Unticked, TC_KEEP, and a tile no longer steep keeps its texture and colours (its kind is ground's).
 // Everything else (a new map, a random map, a change of the map's cliff type) is the game's.
@@ -145,6 +147,24 @@ internal void tc_pass(ee_map *map, int mode, uint32_t x_lo, uint32_t x_hi, int32
     tc_fill(map, (int)x_lo, (int)x_hi, y_lo, y_hi);
     if (mode != TC_LAY) tc_flat(map, (int)x_lo, (int)x_hi, y_lo, y_hi);
 }
+// THE TILES' KINDS AS A LOAD GIVES THEM - a load keeps no kind: each tile gets its texture's (one with a cliff's
+// texture the map's default ground's: EEMap::vf1 0x51241D, the tile's kind setter), then the cliff pass over the
+// whole map (hook_tc_pass_load). A map made otherwise - mapgen.c's, its cliff pass run by run of each range's own
+// type - is given them so before it is played or saved: a load then changes nothing.
+internal void tc_kinds_as_loaded(ee_map *map) {
+    const ee_terrain *ground = terrain_at((uint32_t)map_get_default_terrain(map));
+    int size = (int)map_get_size(map);
+    if (!ground) return;
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++) {
+            ee_tile *tile = tc_tile(map, x, y);
+            const ee_terrain *t = terrain_at((uint32_t)map_tile_texture(map, x, y));
+            if (!tile) continue;
+            int pos[2] = { x, y };
+            tile_change_kind(tile, terrain_get_kind(t && !terrain_is_cliff(t) ? t : ground), pos, map);
+        }
+    tc_pass(map, TC_LOAD, 0, (uint32_t)size, 0, size);
+}
 internal void __thiscall hook_tc_pass_load(ee_map *map, uint32_t x_lo, uint32_t x_hi, int32_t y_lo, int32_t y_hi) {
     tc_pass(map, TC_LOAD, x_lo, x_hi, y_lo, y_hi);
     if (g_log) fprintf(g_log, "# editor: load's cliffs: %u textures kept, %u tiles filled\n", g_tc_kept_load, g_tc_filled);
@@ -163,10 +183,13 @@ internal void __thiscall hook_tc_load_texture(ee_map *map, int32_t x, int32_t y,
     if (tc_texture_is_cliff(map, x, y)) set = map_tile_texture(map, x, y);
     map_set_texture(map, x, y, set, release);
 }
-// the pass's
+// the pass's. A load's lays none: every texture is the file's (hook_tc_load_texture kept the cliffs'), the cliffs of
+// another type than the map's one too - until 2026-11-28 it laid the map's type over them, so a map of the mod's
+// (mapgen.c: snowed-on cliffs in the cold, red rock in the hot south) changed at every load (the player: "a maps
+// shouldnt change on load!")
 internal void __thiscall hook_tc_cliff_texture(ee_map *map, int32_t x, int32_t y, int32_t set, int8_t release) {
     if (g_tc_mode == TC_KEEP) { g_tc_kept_paint++; return; }
-    if (g_tc_mode == TC_LOAD && !tc_texture_is_cliff(map, x, y)) { g_tc_kept_load++; return; }
+    if (g_tc_mode == TC_LOAD) { g_tc_kept_load++; return; }
     map_set_texture(map, x, y, set, release);
 }
 // the elevation paint's taking a cliff off a tile no longer steep: its kind the caller still gives it
