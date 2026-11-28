@@ -140,7 +140,7 @@ changes the simulation: in a lockstep game different values make the PCs' games 
 
 ## Walls
 
-- `[patches] wall_slopes=1` (default): a wall piece stood flat at the height of one corner of its tile, so on a
+- `[patches] improved_walls=1` (default): a wall piece stood flat at the height of one corner of its tile, so on a
   hill one end floated, the other sank into the ground, and neighbours at other heights stuck out of each other in
   steps. The game has sloped pieces, but each fits one steepness and they were hardly ever chosen. Now every piece
   leans along its length onto the ground under its two ends (its sides stay upright, as the game's sloped
@@ -155,7 +155,7 @@ changes the simulation: in a lockstep game different values make the PCs' games 
   as long as the spacing, only its top reaches beyond, and the wire's coils are made to overlap). Walls built before
   are fitted when a game is loaded; a gate laid into a fitted wall keeps its own shape. In multiplayer every player
   needs the same setting. `0` = the original.
-- `[patches] wall_joins=1` (default; only with `wall_slopes=1`): the game put a round post at the end of every
+- `[patches] wall_joins=1` (default; only with `improved_walls=1`): the game put a round post at the end of every
   stretch of wall it laid, where the ground stepped, and beside every joint - a wall drawn on from another had two
   posts side by side, walls crossing or meeting three or four in a cluster, and a post stood between a wall and the
   tower or gate it ran into. Now a post stands only where a wall ends, turns or branches: a wall runs on
@@ -167,7 +167,7 @@ changes the simulation: in a lockstep game different values make the PCs' games 
   Only the picture: the tiles the wall stands on are the same. Both work in the scenario editor too: there the walls are fitted and joined
   as soon as they change - placed, deleted, moved, the ground under them painted. In multiplayer every player needs
   the same setting. `0` = the original.
-- `[patches] wall_start_fit=1` (default; with `wall_slopes=1`): the walls a game starts with - a scenario's, made
+- `[patches] wall_start_fit=1` (default; with `improved_walls=1`): the walls a game starts with - a scenario's, made
   without the mod or with these settings off, and a game's saved before - are fitted and joined once at its start,
   as if built with them (a game saved with them on has nothing left to change). With `0` they stay as they were
   made; walls built during the game are fitted, and an old wall a new one is drawn onto is fitted with it. In the

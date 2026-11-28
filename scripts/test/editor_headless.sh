@@ -2,7 +2,7 @@
 # Start the game headless (off-screen window, virtual mouse, muted) and open the scenario editor.
 # usage: [RUN=<name>] sh scripts/test/editor_headless.sh [editor_resolution]      e.g. game | aoc | 1920x1080
 #   RUN=<name>: the name to reach the game by, RUN=<name> eectl.py ... (default editor_<pid>, printed at the end)
-#   EXTRA=k=v,...: more test ini keys (wall_slopes=1,wall_joins=1)
+#   EXTRA=k=v,...: more test ini keys (improved_walls=1,wall_joins=1)
 # Then drive it with: eectl.py vmouse/vclick/wclick/shot (see docs/testing.md). Quit with: eectl.py quit
 cd "$(dirname "$0")/../.." || exit 1
 res=${1:-game}

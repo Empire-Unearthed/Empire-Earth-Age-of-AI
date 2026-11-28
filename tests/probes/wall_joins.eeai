@@ -1,5 +1,5 @@
 // wall_joins (docs/testing.md): where walls meet each other, a tower and a gate - the round posts the game's layout
-// puts there: random_map=Highlands,ai_count=2,seed=7,start_epoch=5,game_seed=1,wall_slopes=1,wall_joins=0|1
+// puts there: random_map=Highlands,ai_count=2,seed=7,start_epoch=5,game_seed=1,improved_walls=1,wall_joins=0|1
 // (Middle Ages: wall 469, tower 463, gate 444; the game leaves the steepest tiles out of a wall - gaps at 64..66,76,
 // 65..66,73..74, 56,58, 62,58). P2: the wall along y 76 (x 62..75); at 12 min a diagonal one across it (62,70 ..
 // 72,80), at 16 min one on along the same line from the tile after its east end (76..82), at 20 min one up to its side

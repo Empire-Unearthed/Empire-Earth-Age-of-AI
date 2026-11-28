@@ -49,25 +49,27 @@ class patches
     /// setting. 0 = the original
     [title("Refund the last order of a queue"), vanilla("0")]
     bool queue_refund = true;
-    /// Walls on slopes: a wall piece stood flat at the height of one corner of its tile, so on a hill one end floated
-    /// and the other sank into the ground, and neighbours at other heights stuck out of each other in steps; the
-    /// game's own sloped pieces fit one steepness and were hardly ever chosen. Each piece now leans along its length
-    /// onto the ground under its two ends (its sides stay upright; barbed wire leans across the slope too). In
-    /// multiplayer every player needs the same setting. 0 = the original
-    [title("Walls on slopes"), vanilla("0")]
-    bool wall_slopes = true;
+    /// Improved walls: walls stand on the ground and meet each other properly. A wall piece stood flat at the height of
+    /// one corner of its tile, so on a hill one end floated and the other sank into the ground, and neighbours at other
+    /// heights stuck out of each other in steps (the game's own sloped pieces fit one steepness and were hardly ever
+    /// chosen): each piece now leans along its length onto the ground under its two ends (its sides stay upright;
+    /// barbed wire leans across the slope too), fitted again when a gate is laid into it, its era's upgrade comes or
+    /// the ground under it changes (the scenario editor). Its parts below: where posts stand (wall_joins), the walls a
+    /// game starts with (wall_start_fit). In multiplayer every player needs the same setting. 0 = the original
+    [title("Improved walls"), vanilla("0")]
+    bool improved_walls = true;
     /// Wall skirts: below every wall piece its era's tower foundation reaches a tile's height down into the ground, so
     /// a piece over falling ground (an end floating on a hill, the far side of a slope) shows no gap under it - with
-    /// wall_slopes or without. Only the picture (the pieces' models). 0 = the original
-    [title("Wall skirts")]
+    /// improved_walls or without. Only the picture (the pieces' models). 0 = the original
+    [advanced, title("Wall skirts")]
     bool wall_skirts = true;
     /// Wall building preview: a wall being dragged out is previewed on the tiles it will be built on - the game's preview
     /// followed the mouse's line a tile a step, the wall itself is laid along another line and carried on into a wall of
-    /// its kind it meets, so a slanted wall was built on other tiles than shown. With wall_slopes its pieces are shown
+    /// its kind it meets, so a slanted wall was built on other tiles than shown. With improved_walls its pieces are shown
     /// fitted and joined as they will stand. Only the picture. 0 = the original
-    [title("Wall building preview")]
+    [advanced, title("Wall building preview")]
     bool wall_build_preview = true;
-    /// Wall joins (with wall_slopes): the game put a round post at the end of every stretch of wall it laid and
+    /// Wall joins (with improved_walls): the game put a round post at the end of every stretch of wall it laid and
     /// beside every joint, so a wall drawn on from another had two posts side by side, walls crossing or meeting
     /// three or four in a cluster, and a post stood between a wall and the tower or gate it ran into. A post now
     /// stands only where a wall ends, turns or branches: a wall runs on through, and into a tower or a gate. Set
@@ -75,7 +77,7 @@ class patches
     /// same setting. 0 = the original
     [advanced, title("Wall joins"), vanilla("0")]
     bool wall_joins = true;
-    /// Walls a game starts with (with wall_slopes): a scenario's walls (made without the mod, or with these settings
+    /// Walls a game starts with (with improved_walls): a scenario's walls (made without the mod, or with these settings
     /// off) and a game's saved before are fitted and joined at the game's start, as if built with them. 0 = they stay
     /// as they were made; walls built in the game are fitted, and an old one a new one is drawn onto with it. In the
     /// scenario editor 1 has every wall looked at whenever walls change there, 0 only those around the change.

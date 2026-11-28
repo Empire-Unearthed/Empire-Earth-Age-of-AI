@@ -1,4 +1,4 @@
-// WALLS ON SLOPES (`wall_slopes`): the wall's layout (unit_functions.wall_piece 0x638628, for every piece it lays or
+// WALLS ON SLOPES (`improved_walls`): the wall's layout (unit_functions.wall_piece 0x638628, for every piece it lays or
 // joins anew) turns a piece and picks its model by its place in the wall - straight (anim 9), diagonal (10), the
 // round post at an end or a corner (11) - and leaves it flat at the height of its tile's corner x, y: on a hill one
 // end floats, the other sinks, and neighbours at other heights stick out of each other in steps. Its sloped pieces
@@ -767,7 +767,7 @@ internal int ws_fit(ee_unit *u) {
     return 1;
 }
 
-// WALL JOINS (`wall_joins`, with wall_slopes): which tile of a wall is a round post. The layout makes one at each end
+// WALL JOINS (`wall_joins`, with improved_walls): which tile of a wall is a round post. The layout makes one at each end
 // of the stretch it lays, where the stretch turns, and (its sloped pieces) where the ground steps 0.4 or more; its
 // last step (wall_joints) one of every piece with more than two of the owner's walls or towers among its 8
 // neighbours. So a wall drawn on from the end of another has two posts side by side, one drawn up to another's side
@@ -1151,8 +1151,8 @@ internal void __cdecl hook_wall_joints(ee_unit_vec *pieces, void *tiles, ee_play
 // and the one that's built aren't the same"). So the ghosts are made of the built wall's tiles, from the sampled line's
 // ends (the sampling ends on the mouse's own tile); those functions only read the map. The scenario editor's wall
 // (EESEAPlaceWall) is laid by the same placing: its preview goes the same way. The tiles are wall_build_preview's (only the
-// picture: the game's own layout of them, which is what a wall without wall_slopes is built as - vanilla_compatible keeps
-// it), the fit and the joins wall_slopes'
+// picture: the game's own layout of them, which is what a wall without improved_walls is built as - vanilla_compatible keeps
+// it), the fit and the joins improved_walls'
 internal void wj_ghosts_fit(ee_map *map, ee_player *pl) {
     void *v = ghost_units();
     int n = 0;
@@ -1216,7 +1216,7 @@ internal void __cdecl hook_wall_ghosts(ee_tile_vec *tiles, void *codes, uint32_t
 
 // a gate laid into a wall (build_gate 0x6022E3: the gate button's, the AI's) makes each of its five pieces anew as the
 // gate's (unit_convert): its two ends get a matrix of their own, its middle three keep the piece's - a fitted piece is
-// put back upright first, the gate as the game makes it (wall_slopes alone too); its tiles noted for the joins
+// put back upright first, the gate as the game makes it (improved_walls alone too); its tiles noted for the joins
 internal int __cdecl hook_gate_convert(ee_unit *u, int pi, ee_unit_type *td) {
     ee_map *map = game_map();
     if (g_ws_on && u && map) wj_unfit(map, u);
@@ -1673,7 +1673,7 @@ internal void walls_new_game(void) {
 
 internal void walls_install(void) {
     InitializeCriticalSection(&g_ws_gfx_cs);
-    g_ws_on = g_set.wall_slopes;
+    g_ws_on = g_set.improved_walls;
     g_ws_start = g_set.wall_start_fit;
     g_wj_on = g_ws_on && g_set.wall_joins;
     int of = 0, n = g_ws_on ? patch_wall_piece(hook_wall_piece, &of) + patch_wall_joints(hook_wall_joints, &of) : 0;
@@ -1694,7 +1694,7 @@ internal void walls_install(void) {
     g_ws_active_ras = lle ? (ws_active_ras_fn)(void *)GetProcAddress(lle, "?GetActiveRasterizer@GERasterizer@@SAPAV1@XZ") : NULL;
     if (g_log) fprintf(g_log, "# walls: wall_skirts=%d wall_build_preview=%d (only the picture)\n", g_set.wall_skirts, g_set.wall_build_preview);
     if (g_set.wall_skirts && !g_ws_active_ras && g_log) fprintf(g_log, "# walls: skirts - the engine's active rasterizer NOT found: no skirts\n");
-    if (g_log) fprintf(g_log, "# walls: wall_slopes=%d wall_joins=%d wall_start_fit=%d building_lean=%d (%s%s%s%s%s)\n", g_ws_on, g_wj_on, g_ws_start, g_bl_on,
+    if (g_log) fprintf(g_log, "# walls: improved_walls=%d wall_joins=%d wall_start_fit=%d building_lean=%d (%s%s%s%s%s)\n", g_ws_on, g_wj_on, g_ws_start, g_bl_on,
                        !g_ws_on ? "-" : n == of ? "the layout's calls hooked" : n ? "SOME of the layout's calls hooked" : "FAILED",
                        !any ? "" : more == 1 + g_ws_on ? ", the step's end, the gate's" : ", the step's end or the gate's FAILED",
                        !g_wj_on && !g_bl_on ? "" : pn == pof ? ", the buildings' placing" : ", the buildings' placing FAILED",
