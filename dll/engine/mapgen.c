@@ -295,8 +295,9 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     // would only reach temperate), none (basically only the selected climate zone)"; the leftover spread his pick of
     // two I offered): the variation over the map - the zones' gradient and the noise, not a mountain's cold, the
     // water's and the rain shadow's wet - times 1, 0.5, 0.2, and the choice's shift the further into its band the
-    // narrower: cold at half from -1.15 to 0.15 (temperate at most), at none from -0.86 to -0.34 (cold all over), cool
-    // at none cold with temperate patches; normal rain at none 0.5, the middle of its band. Full: the maps as before.
+    // narrower: cold at narrow from -1.15 to 0.15 (temperate at most), at uniform from -0.86 to -0.34 (cold all over),
+    // cool at uniform cold with temperate patches; normal rain at uniform 0.5, the middle of its band. Wide (the player
+    // named them wide, narrow, uniform; first full, half, none): the maps as before.
     static const float temp[3][5] = { { -0.4f, -0.2f, 0, 0.2f, 0.4f }, { -0.5f, -0.25f, 0, 0.25f, 0.5f }, { -0.6f, -0.35f, 0, 0.35f, 0.6f } };
     static const float wet[3][5] = { { -0.2f, -0.1f, 0, 0.1f, 0.2f }, { -0.2f, -0.08f, 0.04f, 0.14f, 0.25f }, { -0.2f, -0.06f, 0.08f, 0.18f, 0.3f } };
     static const float spread[3] = { 1, 0.5f, 0.2f };

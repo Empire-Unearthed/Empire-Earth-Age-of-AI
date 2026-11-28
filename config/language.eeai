@@ -388,13 +388,17 @@ map_v_none = {
     en = "None",
     de = "Keine",
 }
-map_v_full = {
-    en = "Full",
-    de = "Voll",
+map_v_wide = {
+    en = "Wide",
+    de = "Weit",
 }
-map_v_half = {
-    en = "Half",
-    de = "Halb",
+map_v_narrow = {
+    en = "Narrow",
+    de = "Schmal",
+}
+map_v_uniform = {
+    en = "Uniform",
+    de = "Einheitlich",
 }
 map_v_few = {
     en = "Few",

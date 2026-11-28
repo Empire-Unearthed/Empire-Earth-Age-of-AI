@@ -1060,12 +1060,13 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   hot, mild, cold along each (from 1 in the middle half of each continent was hot, mostly desert); mixed the noise
   alone, 2.5 times as strong), the rain (-0.2 .. +0.2 on the moisture, bands at 0.4 / 0.6), the climate's and the
   rain's range (2026-11-28, the player: "full (what we have now), half (when selecting cold it would only reach
-  temperate), none (basically only the selected climate zone)", none with a leftover spread, his pick: the zones' and
+  temperate), none (basically only the selected climate zone)", none with a leftover spread, his pick; renamed wide,
+  narrow, uniform the same day, "none" read as no rain: the zones' and
   the noise's part times 1 / 0.5 / 0.2 - a mountain's cold, the water's and the rain shadow's wet stay whole -, the
   choice's shift the further into its band the narrower: mapgen.c mg_options. Measured on a map of 600 tiles: cold
-  at half 82 % of the land cold, 18 temperate, none hot; at none cold and hot 100 %, cool 72 % cold, normal 93 %
-  temperate; arid at none 88 % dry (the rest the water's belts), lush 92 % wet. Full: the maps as before, bit for
-  bit), the biome size
+  at narrow 82 % of the land cold, 18 temperate, none hot; at uniform cold and hot 100 %, cool 72 % cold, normal 93 %
+  temperate; arid at uniform 88 % dry (the rest the water's belts), lush 92 % wet. Wide: the maps as before, bit
+  for bit), the biome size
   (2026-11-26, the player: "biome size, which controls the scale of the noise pattern used for temperature and
   rain" - tiny, small, normal, large, huge: 4.4, 2.1, 1, 0.48, 0.228 times the two noises' frequency (0.0125 a tile
   for the temperature, 0.015 the moisture), a patch's area a twentieth, a quarter, once, four times, twenty times

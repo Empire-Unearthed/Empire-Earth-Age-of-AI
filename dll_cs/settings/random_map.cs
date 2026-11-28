@@ -68,14 +68,14 @@ class random_map
     enum range_choice
     {
         /// the whole scale, cold to hot or dry to wet, by the zones and the weather
-        full,
+        wide,
         /// half of it, round the choice above: cold reaches temperate, never hot
-        half,
+        narrow,
         /// the choice above nearly all over: cool and warm, dry and wet a little of the next one
-        none,
+        uniform,
     }
     /// How much the temperature varies over the map (the rain's the same below):
-    range_choice map_climate_range = range_choice.full;
+    range_choice map_climate_range = range_choice.wide;
     enum map_climate_zones_choice
     {
         /// cold in the far north, hot in the near south
@@ -103,7 +103,7 @@ class random_map
     /// How much rain falls:
     map_rain_choice map_rain = map_rain_choice.normal;
     /// How much the rain varies over the map - by the water and the mountains' rain shadow as much as ever:
-    range_choice map_rain_range = range_choice.full;
+    range_choice map_rain_range = range_choice.wide;
     enum map_biome_size_choice
     {
         /// warm and cold, dry and wet places a twentieth as large: many small ones
