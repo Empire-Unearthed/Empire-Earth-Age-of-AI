@@ -232,7 +232,7 @@ internal const char *x_strdup(const char *s, size_t n) {   // n bytes of s as a 
 
 // a vars function whose body is statements, name(a, b) { ... }: its value is X_BODY, then "(a, b) => { ... }" (tfile_parse)
 #define X_BODY '\x01'
-// two names or texts the same, their case ignored - exactly as lstrcmpiA tells it (the user's language: an umlaut's
+// two texts the same, their case ignored - exactly as lstrcmpiA tells it (the user's language: an umlaut's
 // capital and small letter the same), but without asking it while every character is plain ASCII (x_plain_char):
 // Windows' compare takes ~100 ns, and a name looked up by its letters meets dozens of names on its way (a builtin's
 // was found after up to 22 of them). Not plain: a character above 0x7E or below a space (Windows ignores some, folds
@@ -252,14 +252,17 @@ internal int x_ieq(const char *a, const char *b) {
         if (!x) return 1;
     }
 }
+// two names the same: exactly, case and all (the player 2026-11-28: names are case-sensitive - army is no Army). Texts
+// compare without their case (x_ieq); a name of the language never does
+internal int x_name_eq(const char *a, const char *b) { return !strcmp(a, b); }
 // vars keys: "name" or a function "name(a,b)" (its parameters, tfile_parse) - the same name is the same entry
 internal int xkey_is(const char *key, const char *name) {
     size_t n = strcspn(key, "(");
-    return n == strcspn(name, "(") && !_strnicmp(key, name, n);
+    return n == strcspn(name, "(") && !strncmp(key, name, n);
 }
-internal unsigned xvars_hash(const char *key) {   // its name's (up to a function's "("), case ignored as xkey_is does
+internal unsigned xvars_hash(const char *key) {   // its name's (up to a function's "("), as xkey_is compares it
     unsigned h = 2166136261u;
-    for (; *key && *key != '('; key++) h = (h ^ (unsigned char)tolower((unsigned char)*key)) * 16777619u;
+    for (; *key && *key != '('; key++) h = (h ^ (unsigned char)*key) * 16777619u;
     return h % XVARS_HASH;
 }
 internal int xvars_find(const struct xvars *v, const char *key) {
@@ -318,7 +321,7 @@ internal int g_xfld_n;
 internal void x_field_add(const char *b, size_t n) { if (n && n < 40 && g_xfld_n < 64) lstrcpynA(g_xfld[g_xfld_n++], b, (int)n + 1); }
 internal int x_field_known(const char *name) {
     if (!g_xfn_scanned) { g_xfn_scanned = 1; g_x_host.scan_functions(); }
-    for (int i = 0; i < g_xfld_n; i++) if (x_ieq(g_xfld[i], name)) return 1;
+    for (int i = 0; i < g_xfld_n; i++) if (x_name_eq(g_xfld[i], name)) return 1;
     return 0;
 }
 internal void x_var_add(const char *b, size_t n, int data) {
@@ -381,22 +384,22 @@ internal void x_fn_scan(const char *text) {
 }
 internal int x_fn_blk(const char *name) {   // a function of the files whose body is statements
     if (!g_xfn_scanned) { g_xfn_scanned = 1; g_x_host.scan_functions(); }
-    for (int i = 0; i < g_xfn_n; i++) if (x_ieq(g_xfn[i].name, name)) return g_xfn[i].blk;
+    for (int i = 0; i < g_xfn_n; i++) if (x_name_eq(g_xfn[i].name, name)) return g_xfn[i].blk;
     return 0;
 }
 internal int x_fn_known(const char *name) {   // its parameter count, -1: no function of that name
     if (!g_xfn_scanned) { g_xfn_scanned = 1; g_x_host.scan_functions(); }
-    for (int i = 0; i < g_xfn_n; i++) if (x_ieq(g_xfn[i].name, name)) return g_xfn[i].n;
+    for (int i = 0; i < g_xfn_n; i++) if (x_name_eq(g_xfn[i].name, name)) return g_xfn[i].n;
     return -1;
 }
 internal int x_var_known(const char *name) {
     if (!g_xfn_scanned) { g_xfn_scanned = 1; g_x_host.scan_functions(); }
-    for (int i = 0; i < g_xvn_n; i++) if (x_ieq(g_xvn[i], name)) return 1;
+    for (int i = 0; i < g_xvn_n; i++) if (x_name_eq(g_xvn[i], name)) return 1;
     return 0;
 }
 internal int x_var_data(const char *name) {   // a name of the files that is data (name = value): worked out the same anywhere
     if (!g_xfn_scanned) { g_xfn_scanned = 1; g_x_host.scan_functions(); }
-    for (int i = 0; i < g_xvn_n; i++) if (x_ieq(g_xvn[i], name)) return g_xvd[i];
+    for (int i = 0; i < g_xvn_n; i++) if (x_name_eq(g_xvn[i], name)) return g_xvd[i];
     return 0;
 }
 // THE NAMES CHECK while a file is read (tfile_parse): a name that is nothing known - no parameter, constant, vars
@@ -421,9 +424,12 @@ internal int x_name_known(const char *name) {   // a parameter, constant, vars e
     return x_check_par_has(name, (int)strlen(name)) || g_x_host.constant(name, &t) || x_var_known(name) || x_field_known(name) || g_x_host.name_valid(name) ||
            (g_x_check_ph && strstr(g_x_check_ph, w));
 }
+internal const char *x_case_twin(const char *name);
 internal void x_name_check(const char *name) {
     if (!g_x_check_file || x_name_known(name)) return;
-    x_error("%s:%d: an unknown name: %s", g_x_check_file, g_x_check_line, name);
+    const char *twin = x_case_twin(name);
+    if (twin) x_error("%s:%d: an unknown name: %s - %s is one (names are case-sensitive)", g_x_check_file, g_x_check_line, name, twin);
+    else x_error("%s:%d: an unknown name: %s", g_x_check_file, g_x_check_line, name);
 }
 
 internal int xnumeric(const char *s, double *n) {   // the whole text a number ("12", not " 12" or "12 ")
@@ -894,7 +900,7 @@ internal int xps_newline_before(struct xps *p) { return p->nl && p->nl_pos == p-
 internal int xps_word(struct xps *p, const char *w) {   // a keyword (return, in ...), not the start of a longer name
     xps_space(p);
     size_t n = strlen(w);
-    if (_strnicmp(p->s, w, n) || isalnum((unsigned char)p->s[n]) || p->s[n] == '_') return 0;
+    if (strncmp(p->s, w, n) || isalnum((unsigned char)p->s[n]) || p->s[n] == '_') return 0;
     p->s += n;
     return 1;
 }
@@ -906,11 +912,22 @@ internal int xps_op(struct xps *p, const char *op) {
     p->s += n;
     return 1;
 }
-internal int x_word_reserved(const char *name) {   // a word of the language: no variable's or parameter's name
-    static const char *const k[] = { "true", "false", "null", "return", "and", "or", "not", "let", "if", "else", "while", "for", "in",
-                                     "break", "continue", "struct", "ref", "this", "interface" };
-    for (size_t i = 0; i < sizeof k / sizeof *k; i++) if (x_ieq(name, k[i])) return 1;
+// the words of the language: no variable's or parameter's name
+internal const char *const k_x_words[] = { "true", "false", "null", "return", "and", "or", "not", "let", "if", "else", "while",
+                                           "for", "in", "break", "continue", "struct", "ref", "this", "interface" };
+#define N_X_WORDS (int)(sizeof k_x_words / sizeof *k_x_words)
+internal int x_word_reserved(const char *name) {
+    for (int i = 0; i < N_X_WORDS; i++) if (x_name_eq(name, k_x_words[i])) return 1;
     return 0;
+}
+// an unknown name's twin in another case - a word of the language, a name, function or field of the files (TRUE:
+// true) - for the message; NULL none
+internal const char *x_case_twin(const char *name) {
+    for (int i = 0; i < N_X_WORDS; i++) if (x_ieq(name, k_x_words[i])) return k_x_words[i];
+    for (int i = 0; i < g_xvn_n; i++) if (x_ieq(g_xvn[i], name)) return g_xvn[i];
+    for (int i = 0; i < g_xfn_n; i++) if (x_ieq(g_xfn[i].name, name)) return g_xfn[i].name;
+    for (int i = 0; i < g_xfld_n; i++) if (x_ieq(g_xfld[i], name)) return g_xfld[i];
+    return NULL;
 }
 internal void xps_expr(struct xps *p, struct xnode **out);
 internal void xps_block(struct xps *p, struct xnode **out);
@@ -1343,13 +1360,13 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
         while ((isalnum((unsigned char)*s) || *s == '_' || (*s == '.' && isalpha((unsigned char)s[1]))) && n < 39) name[n++] = *s++;
         name[n] = 0;
         p->s = s;
-        if (x_ieq(name, "true") || x_ieq(name, "false")) {
+        if (x_name_eq(name, "true") || x_name_eq(name, "false")) {
             o = xn_new(p, XN_NUM, s - n);
             if (!o) return;
-            o->n = x_ieq(name, "true");
+            o->n = x_name_eq(name, "true");
             o->op = 'b';   // a bool
             o = XOFF(p, o);
-        } else if (x_ieq(name, "null")) {   // nothing there: lord == null
+        } else if (x_name_eq(name, "null")) {   // nothing there: lord == null
             o = xn_new(p, XN_NUM, s - n);
             if (!o) return;
             o->op = 'n';
@@ -2199,7 +2216,7 @@ internal const struct { const char *name; signed char lo, hi, id; } k_x_fns[] = 
     { "vec", 2, 4, 16 }, { "rgb", 3, 3, 17 }, { "distance", 2, 2, 18 }, { "has", 2, 2, 19 }, { "int", 1, 1, 20 }, { "ceil", 1, 1, 21 } };
 #define N_X_FNS (int)(sizeof k_x_fns / sizeof *k_x_fns)
 internal int x_fn_id(const char *name, int na) {
-    for (int i = 0; i < N_X_FNS; i++) if (na >= k_x_fns[i].lo && na <= k_x_fns[i].hi && x_ieq(name, k_x_fns[i].name)) return k_x_fns[i].id;
+    for (int i = 0; i < N_X_FNS; i++) if (na >= k_x_fns[i].lo && na <= k_x_fns[i].hi && x_name_eq(name, k_x_fns[i].name)) return k_x_fns[i].id;
     return 0;
 }
 internal int x_par_count(const char *par) {   // a vars function's parameters "a,b)": how many
@@ -3996,7 +4013,12 @@ internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc)
         if (k->script && (!strcmp(n->s, "stop") || !strcmp(n->s, "time"))) return 1;
         if (k->script) {
             if (x_name_known(n->s)) return 1;
-            snprintf(k->whybuf, sizeof k->whybuf, "an unknown name: %s", n->s);
+            const char *twin = NULL;   // one in another case: the script's own (a variable, a parameter) or the files'
+            for (const struct xscope *s = sc; s && !twin; s = s->up)
+                for (int i = 0; i < s->n && !twin; i++) if (strlen(s->name[i]) == len && !_strnicmp(s->name[i], n->s, len)) twin = s->name[i];
+            if (!twin) twin = x_case_twin(n->s);
+            if (twin) snprintf(k->whybuf, sizeof k->whybuf, "an unknown name: %s - %s is one (names are case-sensitive)", n->s, twin);
+            else snprintf(k->whybuf, sizeof k->whybuf, "an unknown name: %s", n->s);
             return xc_fail(k, n, k->whybuf);
         }
         if (g_x_check_file) { int keep = g_x_check_line; x_name_check(n->s); g_x_check_line = keep; }
@@ -5366,7 +5388,7 @@ internal void xe_ident(struct xe *e, const char *name, struct xval *v) {
     if (c->script && !strcmp(name, "time")) { xnum(v, g_x_hooks.now ? g_x_hooks.now() : 0); return; }   // game seconds
     int k = g_x_host.constant(name, v);
     if (k) { e->kept = k == 2; return; }
-    if (c->nogame && !x_ieq(name, "language") && (g_x_host.is_value(name) || strchr(name, '.'))) { x_nogame(e, name); return; }
+    if (c->nogame && !x_name_eq(name, "language") && (g_x_host.is_value(name) || strchr(name, '.'))) { x_nogame(e, name); return; }
     if (g_x_host.value(c, name, v)) return;
     if (x_vars_no_member(e, name)) return;   // colors.missing
     x_fail(e, !strcmp(name, "name") ? "an unknown name: name - the other player is them (them.name)" : "an unknown name: %s", name);
@@ -5919,7 +5941,7 @@ internal void x_call_apply(struct xe *e, const char *name, struct xval *a, int n
     }
     if (f == 1) xnum(v, x_rnd01(e->c) < xto_num(&a[0]));   // a probability: chance(70%), chance(0.7)
     else if (f == 2) {
-        int mx = x_ieq(name, "max");
+        int mx = x_name_eq(name, "max");
         double r = xto_num(&a[0]);
         for (int i = 1; i < na; i++) { double x = xto_num(&a[i]); if (mx ? x > r : x < r) r = x; }
         xnum(v, r);

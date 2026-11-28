@@ -1,0 +1,6 @@
+// NAMES ARE CASE-SENSITIVE (the player 2026-11-28): a name in another case than its own is unknown, the message names
+// the one there is - a variable of the script (.expect: what the checker says, the build compares)
+let count = 3
+let Count = 5
+let both = count + Count
+let a = COUNT

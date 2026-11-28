@@ -92,6 +92,11 @@ A file is made of `name = value` lines, one a line:
 - **`include("pack_base.eeai")`** names files whose lines, names and keys the personality builds on (see below);
   **`register_personality()`** makes the file a personality.
 
+Names are case-sensitive - every name: the file's own, the keys and situations, the language's words (`true`,
+`if`), the game's (`kind.towers`, `color.red`): `Army` is not `army`, and a name written in another case than its
+own is told with the one there is ("an unknown name: Army - army is one"). Texts compare without their case
+(`"Red" == "red"`).
+
 A comment runs from `//` to the end of the line, also after a value (not inside a string) - as in the game's own
 scripts (.rmv, .tai), where `#` is the preprocessor's (`#define`, `#include`): a `#` is a mistake. A value is an
 **expression**; it may go over several lines while a `(`, `[` or `{` is open:

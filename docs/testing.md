@@ -1271,6 +1271,14 @@ build runs every one dry (`ageofai_check --bench`: no game, a `cmd("...")` only 
 once) and stops at a line that differs. A change to the language that is meant to change one: run it
 (`dll/ageofai_check.exe --bench tests/lang/x.eeai 1`), read `x.eeai.out`, and make it the new `.expect`.
 
+`tests/mistakes/*.eeai` are mistakes on purpose, one a file (a script stops at its first): the build checks each alone
+and compares what the checker says - the file's folder cut off - with its `.expect`, so a mistake stays told, with
+its words. Since 2026-11-28 (names case-sensitive): `case_word` (`TRUE`), `case_variable` (`COUNT` beside `count`
+and `Count`), `case_name` (`Army`, mod/units.eeai's `army`). The corpus (Continental seed 777, game_seed 777, 3 AIs,
+5 and 15 minutes, 8275 rows each) the same as the build before but for hand-written case 72 (`TRUE` - now that
+mistake); one of the four games went its own way by minute 15 (a stock 73 or 118: 108 rows' numbers) - played
+again, it was the same.
+
 Structs and refs (2026-11-15, docs/scripts.md "Structs", "Refs"; expr.c STRUCTS AND REFS): `tests/lang/structs.eeai`
 (the language: making, copies, fields and items set in place, methods, ref parameters and locals, a ref across a
 wait), `tests/lang/structs_run.eeai` (200000 rounds of sets with the script's memory cleared meanwhile - 576 KB at the

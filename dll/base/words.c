@@ -31,7 +31,7 @@ internal char *g_word[N_WORDS];
 internal wchar_t *g_word_w[N_WORDS];
 
 internal int word_index(const char *key) {
-    for (int i = 0; i < N_WORDS; i++) if (!lstrcmpiA(k_words[i], key)) return i;
+    for (int i = 0; i < N_WORDS; i++) if (!strcmp(k_words[i], key)) return i;
     return -1;
 }
 internal void word_set(int i, const char *text) {

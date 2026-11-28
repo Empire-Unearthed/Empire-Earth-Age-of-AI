@@ -1,0 +1,4 @@
+// NAMES ARE CASE-SENSITIVE (the player 2026-11-28): a name in another case than its own is unknown, the message names
+// the one there is - a word of the language (.expect: what the checker says, the build compares)
+let count = 3
+if (TRUE) { count = 4 }

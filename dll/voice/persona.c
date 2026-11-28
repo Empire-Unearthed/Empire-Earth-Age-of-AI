@@ -75,7 +75,7 @@ internal const struct { const char *key; int chance, cooldown; enum audience aud
 // with none left the answer is no (told once). The rules around them (who may be asked, timers, the offers) stay
 // diplo.c's.
 internal const char *const k_decide_keys[D_N] = { "peace_score", "seek_ally", "ally_score" };
-internal int decide_key(const char *key) { int k = 0; while (k < D_N && lstrcmpiA(key, k_decide_keys[k])) k++; return k; }
+internal int decide_key(const char *key) { int k = 0; while (k < D_N && strcmp(key, k_decide_keys[k])) k++; return k; }
 
 #define MAX_PERSONAS 32
 #define MAX_VARIANTS 12
@@ -281,7 +281,7 @@ internal void persona_prompt_key(struct persona *p, const char *key, struct tval
 internal int x_code_record(const char *sec) {
     static const char *const k[] = { "personality", "style", "priorities", "decide", "lines", "prompt", "system" };
     size_t n = strcspn(sec, ".");
-    for (size_t i = 0; i < sizeof k / sizeof *k; i++) if (strlen(k[i]) == n && !_strnicmp(sec, k[i], n)) return 1;
+    for (size_t i = 0; i < sizeof k / sizeof *k; i++) if (strlen(k[i]) == n && !strncmp(sec, k[i], n)) return 1;
     return 0;
 }
 // A RECORD'S ENTRY, = or => (host.h entry_arrow; the player 2026-11-22: "shouldnt title use =>" - the two must never
@@ -294,17 +294,17 @@ internal int x_code_arrow(const char *file, const char *sec, const char *key) {
     static const char *const again[] = { "priorities", "decide", "lines", "prompt", "system" };
     size_t n = strcspn(sec, ".");
     if (file && !lstrcmpiA(file, "language.eeai")) return 0;
-    for (size_t i = 0; i < sizeof again / sizeof *again; i++) if (strlen(again[i]) == n && !_strnicmp(sec, again[i], n)) return 1;
-    if (n == 11 && !_strnicmp(sec, "personality", n)) return !lstrcmpiA(key, "title") || !lstrcmpiA(key, "civilization");
-    if (n == 5 && !_strnicmp(sec, "style", n)) return 0;
+    for (size_t i = 0; i < sizeof again / sizeof *again; i++) if (strlen(again[i]) == n && !strncmp(sec, again[i], n)) return 1;
+    if (n == 11 && !strncmp(sec, "personality", n)) return !strcmp(key, "title") || !strcmp(key, "civilization");
+    if (n == 5 && !strncmp(sec, "style", n)) return 0;
     return -1;
 }
 // the record a key of the files belongs in (a situation: lines, a trait: personality ...); NULL: none - a name
 internal const char *record_of_key(const char *key) {
-    for (int k = 0; k < L_N; k++) if (!lstrcmpiA(key, k_lines[k].key)) return "lines";
-    for (int t = 0; t < T_N; t++) if (!lstrcmpiA(key, k_trait_keys[t])) return "personality";
-    for (int t = 0; t < LN_N; t++) if (!lstrcmpiA(key, k_lean_keys[t])) return "personality";
-    if (!lstrcmpiA(key, "name") || !lstrcmpiA(key, "title") || !lstrcmpiA(key, "civilization") || !lstrcmpiA(key, "character") || !lstrcmpiA(key, "color")) return "personality";
+    for (int k = 0; k < L_N; k++) if (!strcmp(key, k_lines[k].key)) return "lines";
+    for (int t = 0; t < T_N; t++) if (!strcmp(key, k_trait_keys[t])) return "personality";
+    for (int t = 0; t < LN_N; t++) if (!strcmp(key, k_lean_keys[t])) return "personality";
+    if (!strcmp(key, "name") || !strcmp(key, "title") || !strcmp(key, "civilization") || !strcmp(key, "character") || !strcmp(key, "color")) return "personality";
     if (decide_key(key) < D_N) return "decide";
     if (style_key(key) >= 0) return "style";
     if (tpl_key(key) >= 0) return "prompt";
@@ -322,21 +322,21 @@ internal void name_check(const char *name, void *arg) {   // a name as written: 
 }
 internal void persona_key(void *arg, const char *sec, const char *key, struct tval *v, struct tlex *l) {
     struct persona *p = arg;
-    if (!*sec && !lstrcmpiA(key, "include")) {   // include("a.eeai", ...) (tfile_parse: the list of its names)
+    if (!*sec && !strcmp(key, "include")) {   // include("a.eeai", ...) (tfile_parse: the list of its names)
         struct inc_add a = { &p->inc, l };
         if (!x_plain_strings(v->src, include_add, &a)) tl_error(l, "include(\"pack_base.eeai\", ...): file names expected");
         return;
     }
-    if (!*sec && !lstrcmpiA(key, "register_personality")) { p->registered = 1; return; }
+    if (!*sec && !strcmp(key, "register_personality")) { p->registered = 1; return; }
     if (!*sec) {   // a name outside the records (vars) - not one of a record's keys, written where it is no key
         const char *rec = record_of_key(key);
         if (rec) { char why[120]; snprintf(why, sizeof why, "%s belongs in %s = { ... }", key, rec); tl_error(l, why); return; }
         for (int i = 0; i < p->nfield; i++)
             if (xkey_is(key, p->field_name[i])) { tl_error(l, "a name of a field (let) too - one of them"); return; }
-        if (!_strnicmp(key, "on_", 3)) {   // on_<situation>() { ... }: its handler - a situation's, no parameters, statements
+        if (!strncmp(key, "on_", 3)) {   // on_<situation>() { ... }: its handler - a situation's, no parameters, statements
             size_t n = strcspn(key + 3, "(");
             int k = 0;
-            while (k < L_N && (strlen(k_lines[k].key) != n || _strnicmp(key + 3, k_lines[k].key, n))) k++;
+            while (k < L_N && (strlen(k_lines[k].key) != n || strncmp(key + 3, k_lines[k].key, n))) k++;
             if (k == L_N) { tl_error(l, "on_<situation>: an unknown situation (the README's lines)"); return; }
             if (strcmp(key + 3 + n, "()") || v->src[0] != X_BODY) {
                 char why[120];
@@ -348,11 +348,11 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
         xvars_set(&p->vars, key, v->src);
         return;
     }
-    if (!lstrcmpiA(sec, "let")) {   // let name = value: a field (key "name" or "name:type")
+    if (!strcmp(sec, "let")) {   // let name = value: a field (key "name" or "name:type")
         char name[40];
         lstrcpynA(name, key, (int)(strcspn(key, ":") < 39 ? strcspn(key, ":") : 39) + 1);
         if (xvars_find(&p->vars, name) >= 0) { tl_error(l, "a field (let) of a name the file has - one of them"); return; }
-        for (int i = 0; i < p->nfield; i++) if (!lstrcmpiA(p->field_name[i], name)) { tl_error(l, "a field twice"); return; }
+        for (int i = 0; i < p->nfield; i++) if (!strcmp(p->field_name[i], name)) { tl_error(l, "a field twice"); return; }
         if (p->nfield == PFIELDS) { tl_error(l, "more than 24 fields"); return; }
         int t = key[strlen(name)] == ':' ? x_type_named(key + strlen(name) + 1) : -1;
         const struct x_kind *kd = t > 0 && X_TBASE(t) < XT_INT ? g_x_host.kind(X_TBASE(t)) : NULL;
@@ -362,15 +362,15 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
         p->field_src[p->nfield++] = _strdup(v->src);
         return;
     }
-    if (!lstrcmpiA(sec, "personality")) {
-        if (!lstrcmpiA(key, "name")) {   // an expression like color =: a list in order of preference (persona_name)
+    if (!strcmp(sec, "personality")) {
+        if (!strcmp(key, "name")) {   // an expression like color =: a list in order of preference (persona_name)
             struct name_read nr = { l, 0 };
             x_plain_strings(v->src, name_check, &nr);
             free(p->name);
             p->name = _strdup(v->src);
             return;
         }
-        if (!lstrcmpiA(key, "title") || !lstrcmpiA(key, "civilization")) {   // expressions of the game (THE SHOWN NAME)
+        if (!strcmp(key, "title") || !strcmp(key, "civilization")) {   // expressions of the game (THE SHOWN NAME)
             struct name_read nr = { l, 0 };
             x_plain_strings(v->src, name_check, &nr);
             char **at = key[0] == 't' || key[0] == 'T' ? &p->title : &p->civ;
@@ -378,12 +378,12 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
             *at = _strdup(v->src);
             return;
         }
-        if (!lstrcmpiA(key, "character")) {
+        if (!strcmp(key, "character")) {
             if (v->kind != TV_STRING) { tl_error(l, "a string expected (\"...\")"); return; }
             lstrcpynA(p->character, v->text, sizeof p->character);
             return;
         }
-        if (!lstrcmpiA(key, "color") || !lstrcmpiA(key, "colour") || !lstrcmpiA(key, "farbe")) {
+        if (!strcmp(key, "color") || !strcmp(key, "colour") || !strcmp(key, "farbe")) {
             struct color_read cr = { l, v->line };
             x_plain_strings(v->src, color_check, &cr);
             free(p->color);
@@ -391,7 +391,7 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
             return;
         }
         for (int t = 0; t < T_N; t++)
-            if (!lstrcmpiA(key, k_trait_keys[t])) {
+            if (!strcmp(key, k_trait_keys[t])) {
                 // a share, 0% to 100%: aggression = 60% (a bare 60 is a mistake - not guessed to be 60%)
                 char *e;
                 double n = strtod(v->src, &e);
@@ -402,7 +402,7 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
                 return;
             }
         for (int t = 0; t < LN_N; t++)
-            if (!lstrcmpiA(key, k_lean_keys[t])) {   // a leaning: a share as a trait, 0% to 100% (outside: a mistake)
+            if (!strcmp(key, k_lean_keys[t])) {   // a leaning: a share as a trait, 0% to 100% (outside: a mistake)
                 char *e;
                 double n = strtod(v->src, &e);
                 while (*e == ' ' || *e == '\t') e++;
@@ -412,31 +412,31 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
                 return;
             }
         tl_error(l, "an unknown key in personality");
-    } else if (!lstrcmpiA(sec, "style")) {
+    } else if (!strcmp(sec, "style")) {
         if (style_key(key) < 0) { tl_error(l, "an unknown style key"); return; }
         if (p->nstyle < 16) { p->style_key[p->nstyle] = _strdup(key); p->style_val[p->nstyle++] = _strdup(v->src); }
-    } else if (!lstrcmpiA(sec, "priorities")) {
+    } else if (!strcmp(sec, "priorities")) {
         if (prio_row(key) < 0) {   // a building: its identifier, known once the game has read its data
-            if (_strnicmp(key, "b_", 2)) { tl_error(l, "neither a row of the priority list nor a building's identifier (b_stable => 2)"); return; }
+            if (strncmp(key, "b_", 2)) { tl_error(l, "neither a row of the priority list nor a building's identifier (b_stable => 2)"); return; }
             if (unit_type_named(key, (int)strlen(key)) < 0) {
                 if (g_unit_types_n) { tl_error(l, "an unknown building"); return; }
                 unit_name_later(key, l->file, l->line);
             }
         }
         if (p->nprio < 16) { p->prio_key[p->nprio] = _strdup(key); p->prio_val[p->nprio++] = _strdup(v->src); }
-    } else if (!lstrcmpiA(sec, "decide")) {
+    } else if (!strcmp(sec, "decide")) {
         int k = decide_key(key);
         if (k == D_N) { tl_error(l, "an unknown decision (peace_score, seek_ally, ally_score)"); return; }
         free(p->decide[k]);
         p->decide[k] = _strdup(v->src);
-    } else if (!lstrcmpiA(sec, "lines")) {
+    } else if (!strcmp(sec, "lines")) {
         int k = 0;
-        while (k < L_N && lstrcmpiA(key, k_lines[k].key)) k++;
+        while (k < L_N && strcmp(key, k_lines[k].key)) k++;
         if (k == L_N) { tl_error(l, "an unknown situation"); return; }
         if (v->kind == TV_NUMBER) { tl_error(l, "a string or a list of them expected"); return; }
         free(p->line[k]);
         p->line[k] = _strdup(v->src);
-    } else if (!lstrcmpiA(sec, "prompt")) persona_prompt_key(p, key, v, l);
+    } else if (!strcmp(sec, "prompt")) persona_prompt_key(p, key, v, l);
     else if (!x_code_record(sec)) {   // a record of the file's own (colors = { ... }): its members are names, colors.dark
         char k[200];
         snprintf(k, sizeof k, "%s.%s", sec, key);
@@ -553,7 +553,7 @@ internal void persona_layers(struct persona *p, int depth) {
         if (!p->color && q->color) p->color = _strdup(q->color);
         for (int k = 0; k < q->nstyle; k++) {
             int have = 0;
-            for (int m = 0; m < p->nstyle && !have; m++) have = !lstrcmpiA(p->style_key[m], q->style_key[k]);
+            for (int m = 0; m < p->nstyle && !have; m++) have = !strcmp(p->style_key[m], q->style_key[k]);
             if (!have && p->nstyle < 16) { p->style_key[p->nstyle] = _strdup(q->style_key[k]); p->style_val[p->nstyle++] = _strdup(q->style_val[k]); }
         }
         if (!p->nprio)   // the list as a whole: a file's own replaces the one it builds on
@@ -1258,7 +1258,7 @@ internal void pinst_clear(struct pinst *in) {
     memset(in, 0, sizeof *in);
 }
 internal void pinst_add(struct pinst *in, ee_player *pl, const struct persona *q, int i) {   // q's field i, unless there
-    for (int j = 0; j < in->n; j++) if (!lstrcmpiA(in->f[j].name, q->field_name[i])) return;   // (an own one of its name)
+    for (int j = 0; j < in->n; j++) if (!strcmp(in->f[j].name, q->field_name[i])) return;   // (an own one of its name)
     if (in->n == (int)(sizeof in->f / sizeof *in->f)) return;
     struct pfield *f = &in->f[in->n];
     struct line_ctx l;
@@ -1425,7 +1425,7 @@ internal void pinst_restore(struct pinst *in, unsigned idx) {   // the saved rec
         uint32_t ne = 0;
         pr_get(&r, &t, 1);
         struct pfield *f = NULL;
-        for (int j = 0; name && j < in->n && !f; j++) if (!lstrcmpiA(in->f[j].name, name)) f = &in->f[j];
+        for (int j = 0; name && j < in->n && !f; j++) if (!strcmp(in->f[j].name, name)) f = &in->f[j];
         int fits = f && (f->dict ? t == 0 : f->type == t);
         if (t == 0) {   // a dict: its entries
             pr_get(&r, &kt, 1);
@@ -1494,7 +1494,7 @@ internal void persona_corpus_as(const struct persona *p, ee_player *pl) {   // p
 internal struct pfield *pinst_field(struct xctx *c, const char *name) {
     if (!c->pl || !x_field_known(name)) return NULL;
     struct pinst *in = g_pinst_corpus_on ? &g_pinst_corpus : pinst_of(c->pl);
-    for (int i = 0; in && i < in->n; i++) if (x_ieq(in->f[i].name, name)) return &in->f[i];
+    for (int i = 0; in && i < in->n; i++) if (x_name_eq(in->f[i].name, name)) return &in->f[i];
     return NULL;
 }
 internal int persona_field_get(struct xctx *c, const char *name, struct xval *v) {   // host.h field_get

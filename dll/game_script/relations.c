@@ -388,8 +388,8 @@ internal int x_name_type(const char *name) {   // a name of its own: the game's 
     return x_mine(name) ? x_member_type(name) : X_ANY;
 }
 internal int x_const_type(const char *name) {   // persona.x, color.x, resource.x, kind.x, unit.x, epoch.x
-    return !_strnicmp(name, "persona.", 8) ? XT_TEXT : !_strnicmp(name, "color.", 6) ? XT_COLOR : !_strnicmp(name, "resource.", 9) ? XT_INT :
-           !_strnicmp(name, "kind.", 5) || !_strnicmp(name, "unit.", 5) ? XT_UTYPE : !_strnicmp(name, "epoch.", 6) ? XT_EPOCH : X_ANY;
+    return !strncmp(name, "persona.", 8) ? XT_TEXT : !strncmp(name, "color.", 6) ? XT_COLOR : !strncmp(name, "resource.", 9) ? XT_INT :
+           !strncmp(name, "kind.", 5) || !strncmp(name, "unit.", 5) ? XT_UTYPE : !strncmp(name, "epoch.", 6) ? XT_EPOCH : X_ANY;
 }
 internal int x_stock_index(const char *name) {   // food .. iron: the stock's index (2..6), -1 none
     static const char *const res[5] = { "food", "wood", "stone", "gold", "iron" };

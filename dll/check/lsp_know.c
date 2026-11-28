@@ -396,30 +396,30 @@ internal void lsp_keys(struct lsp_items *it, const char *text, const char *path,
         const char *l = lsp_line(text, i, &len);
         if (!l) break;
         char key[48];
-        if (s.ns == 1 && !s.depth && !lstrcmpiA(s.stack[0], rec) && lsp_key_at(l, len, key, NULL) && strlen(present) + strlen(key) + 2 < sizeof present) { lstrcatA(present, key); lstrcatA(present, " "); }
+        if (s.ns == 1 && !s.depth && !strcmp(s.stack[0], rec) && lsp_key_at(l, len, key, NULL) && strlen(present) + strlen(key) + 2 < sizeof present) { lstrcatA(present, key); lstrcatA(present, " "); }
         lsp_scan_line(&s, l, len);
     }
     const char *file = strrchr(path, '\\') ? strrchr(path, '\\') + 1 : path;
     char scope[MAX_PATH];
     lsp_scope(path, scope);
-    if (!lstrcmpiA(rec, "personality"))
+    if (!strcmp(rec, "personality"))
         for (size_t i = 0; i < sizeof k_lsp_pers_doc / sizeof *k_lsp_pers_doc; i++) lsp_key_item(it, file, rec, k_lsp_pers_doc[i][0], i >= 5 ? "a trait" : "personality", k_lsp_pers_doc[i][1], present);
-    else if (!lstrcmpiA(rec, "lines"))
+    else if (!strcmp(rec, "lines"))
         for (int k = 0; k < L_N; k++) {
             struct lsb d = { 0 };
             lsp_sit_doc(scope, k, &d);
             lsp_key_item(it, file, rec, k_lines[k].key, "a situation", d.s, present);
             free(d.s);
         }
-    else if (!lstrcmpiA(rec, "style"))
+    else if (!strcmp(rec, "style"))
         for (size_t i = 0; i < sizeof k_style_keys / sizeof *k_style_keys; i++) lsp_key_item(it, file, rec, k_style_keys[i].key, "an ageofai.ini setting", NULL, present);
-    else if (!lstrcmpiA(rec, "priorities")) {
+    else if (!strcmp(rec, "priorities")) {
         for (size_t i = 0; i < sizeof g_prio / sizeof *g_prio; i++) lsp_key_item(it, file, rec, g_prio[i].name, "a row of the priority list: on while it holds", NULL, present);
         lsp_item(it, "b_", 10, "a building's identifier: how many it saves for (b_stable => 2)", NULL, "b_", 0, "2");
-    } else if (!lstrcmpiA(rec, "decide"))
+    } else if (!strcmp(rec, "decide"))
         for (int k = 0; k < D_N; k++) lsp_key_item(it, file, rec, k_decide_keys[k], "a decision", k_lsp_decide_doc[k], present);
-    else if (!lstrcmpiA(rec, "prompt") || !lstrcmpiA(rec, "system")) {
-        int sys = !lstrcmpiA(rec, "system");
+    else if (!strcmp(rec, "prompt") || !strcmp(rec, "system")) {
+        int sys = !strcmp(rec, "system");
         for (int i = 0; i < (sys ? N_SYS : N_TPL); i++) {
             const struct text_key *t = sys ? &k_sys[i] : &k_tpl[i];
             char det[200];
@@ -577,11 +577,11 @@ internal void lsp_hover(int d, int line, int ch, struct lsb *out) {
     lsp_names_load(g_lsp_doc[d].path, text);
     struct lsb h = { 0 };
     char ty[48], m[400];
-    if (at.kind == LW_KEY && !lstrcmpiA(at.rec, "lines")) {
+    if (at.kind == LW_KEY && !strcmp(at.rec, "lines")) {
         for (int k = 0; k < L_N; k++) if (!strcmp(k_lines[k].key, word)) { snprintf(m, sizeof m, "**%s** - a situation\n\n", word); lsb_str(&h, m); lsp_sit_doc(scope, k, &h); }
-    } else if (at.kind == LW_KEY && !lstrcmpiA(at.rec, "personality")) {
+    } else if (at.kind == LW_KEY && !strcmp(at.rec, "personality")) {
         for (size_t i = 0; i < sizeof k_lsp_pers_doc / sizeof *k_lsp_pers_doc; i++) if (!strcmp(k_lsp_pers_doc[i][0], word)) { snprintf(m, sizeof m, "**%s**\n\n%s", word, k_lsp_pers_doc[i][1]); lsb_str(&h, m); }
-    } else if (at.kind == LW_KEY && !lstrcmpiA(at.rec, "decide")) {
+    } else if (at.kind == LW_KEY && !strcmp(at.rec, "decide")) {
         for (int k = 0; k < D_N; k++) if (!strcmp(k_decide_keys[k], word)) { snprintf(m, sizeof m, "**%s** - a decision\n\n%s", word, k_lsp_decide_doc[k]); lsb_str(&h, m); }
     } else if (at.kind == LW_TOP) {
         if (!strncmp(word, "on_", 3))

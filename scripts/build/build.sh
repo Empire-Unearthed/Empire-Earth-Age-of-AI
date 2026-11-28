@@ -58,6 +58,13 @@ for t in ../tests/lang/*.eeai; do
     diff -q --strip-trailing-cr "$t.out" "${t%.eeai}.expect" > /dev/null || { echo "$t: not what ${t%.eeai}.expect says"; diff --strip-trailing-cr "$t.out" "${t%.eeai}.expect" | head -20; exit 1; }
     rm -f "$t.out"
 done
+# mistakes on purpose (tests/mistakes/*.eeai): each checked alone, what the checker says - the file's folder cut off,
+# the count of unit names left for the game's data aside - compared with its .expect
+for t in ../tests/mistakes/*.eeai; do
+    ./ageofai_check.exe "$t" 2>&1 | sed 's#^.*[\\/]tests[\\/]mistakes[\\/]##' | grep -v "unit.<identifier> name" > "$t.out"
+    diff -q --strip-trailing-cr "$t.out" "${t%.eeai}.expect" > /dev/null || { echo "$t: not what ${t%.eeai}.expect says"; diff --strip-trailing-cr "$t.out" "${t%.eeai}.expect" | head -20; exit 1; }
+    rm -f "$t.out"
+done
 if [ "$1" = install ]; then   # the working tree's build (scripts/build/install.sh: the committed one) into the game folder
     REPO="$(cd .. && pwd)"; . ../scripts/game_dir.sh   # GAME
     . ../scripts/build/mod_dir.sh

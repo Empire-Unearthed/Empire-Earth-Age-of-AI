@@ -4,7 +4,7 @@
 internal void texfix_name(const char *name, void *arg) { (void)arg; texfix_add(name); }
 internal void texfix_key(void *arg, const char *sec, const char *key, struct tval *v, struct tlex *l) {
     (void)arg;
-    if (*sec || lstrcmpiA(key, "fixalpha")) { tl_error(l, "this file has fixalpha = [\"a texture\", ...]"); return; }
+    if (*sec || strcmp(key, "fixalpha")) { tl_error(l, "this file has fixalpha = [\"a texture\", ...]"); return; }
     if (!x_plain_strings(v->src, texfix_name, NULL)) tl_error(l, "fixalpha = [\"a texture\", ...]: the textures' names, in quotes");
 }
 internal void texfix_read_file(const char *path, const char *shown) {

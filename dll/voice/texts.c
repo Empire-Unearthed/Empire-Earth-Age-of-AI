@@ -32,7 +32,7 @@ internal char *g_sys_base[N_SYS];
 internal int g_texts_loaded;
 
 internal int text_index(const struct text_key *t, int n, const char *key) {
-    for (int i = 0; i < n; i++) if (!lstrcmpiA(t[i].key, key)) return i;
+    for (int i = 0; i < n; i++) if (!strcmp(t[i].key, key)) return i;
     return -1;
 }
 internal void texts_dir(char *dir) {
@@ -43,19 +43,19 @@ internal int g_texts_sys_n, g_texts_var_n;   // keys read (log)
 internal void texts_key(void *arg, const char *sec, const char *key, struct tval *v, struct tlex *l) {
     (void)arg;
     if (!*sec) {
-        if (!lstrcmpiA(key, "include") || !lstrcmpiA(key, "register_personality")) { tl_error(l, "include() and register_personality() are for the personalities"); return; }
+        if (!strcmp(key, "include") || !strcmp(key, "register_personality")) { tl_error(l, "include() and register_personality() are for the personalities"); return; }
         xvars_set(&g_vars_sys, key, v->src);
         g_texts_var_n++;
         return;
     }
-    if (lstrcmpiA(sec, "system") && !x_code_record(sec)) {   // a record of the file's own: its members names (colors.dark)
+    if (strcmp(sec, "system") && !x_code_record(sec)) {   // a record of the file's own: its members names (colors.dark)
         char k[200];
         snprintf(k, sizeof k, "%s.%s", sec, key);
         xvars_set(&g_vars_sys, k, v->src);
         g_texts_var_n++;
         return;
     }
-    if (lstrcmpiA(sec, "system")) { tl_error(l, "a record this file can't have (system takes its texts)"); return; }
+    if (strcmp(sec, "system")) { tl_error(l, "a record this file can't have (system takes its texts)"); return; }
     int i = text_index(k_sys, N_SYS, key);
     if (i < 0) { tl_error(l, "an unknown key"); return; }
     if (v->kind != TV_STRING) { tl_error(l, "a string expected (\"...\")"); return; }
@@ -123,23 +123,23 @@ internal const char *x_code_placeholders(const char *file, const char *sec, cons
             }
     }
     (void)file;
-    int sys = !lstrcmpiA(sec, "system"), tpl = !lstrcmpiA(sec, "prompt");   // system: only mod/system.eeai has it
+    int sys = !strcmp(sec, "system"), tpl = !strcmp(sec, "prompt");   // system: only mod/system.eeai has it
     if (sys || tpl) {
         int i = sys ? text_index(k_sys, N_SYS, key) : text_index(k_tpl, N_TPL, key);
-        int sit = tpl && (!_strnicmp(key, "sit_", 4) || !_strnicmp(key, "pair_", 5));
+        int sit = tpl && (!strncmp(key, "sit_", 4) || !strncmp(key, "pair_", 5));
         wsprintfA(one, " %s %s", i < 0 ? "" : sys ? k_sys[i].ph : k_tpl[i].ph, sit ? "tribute tribute_total " : "");
         return one;
     }
-    if (!lstrcmpiA(sec, "lines")) return " tribute tribute_total ";   // a personality's line (line_ctx_init)
+    if (!strcmp(sec, "lines")) return " tribute tribute_total ";   // a personality's line (line_ctx_init)
     return all;
 }
 // the names the code guarantees for a key (g_x_host.has): lord where only a vassal's texts are said (diplo.c: is_vassal;
 // diplo_vassal the diplomacy screen's vassal rows)
 internal const char *x_code_has(const char *file, const char *sec, const char *key) {
     (void)file;
-    if (!lstrcmpiA(sec, "system") && (!lstrcmpiA(key, "vassal_ask_lord") || !lstrcmpiA(key, "diplo_vassal"))) return " lord ";
-    if (!lstrcmpiA(sec, "prompt") && !lstrcmpiA(key, "terms_vassal")) return " lord ";
-    if (!lstrcmpiA(file, "language.eeai") && !lstrcmpiA(sec, "vassal_of")) return " lord ";   // used in diplo_vassal only
+    if (!strcmp(sec, "system") && (!strcmp(key, "vassal_ask_lord") || !strcmp(key, "diplo_vassal"))) return " lord ";
+    if (!strcmp(sec, "prompt") && !strcmp(key, "terms_vassal")) return " lord ";
+    if (!lstrcmpiA(file, "language.eeai") && !strcmp(sec, "vassal_of")) return " lord ";   // used in diplo_vassal only
     return NULL;
 }
 // LANGUAGE.EEAI (base/words.c): a record per word, its entries the languages. The game's language's text or, while that
@@ -178,9 +178,9 @@ internal void words_key(void *arg, const char *sec, const char *key, struct tval
     lstrcpynA(tag, key, sizeof tag);
     for (char *s = tag; *s; s++) if (*s == '_') *s = '-';
     size_t r = 0, n = sizeof k_lang_alias / sizeof *k_lang_alias;
-    while (r < n && lstrcmpiA(tag, k_lang_alias[r][0])) r++;
+    while (r < n && strcmp(tag, k_lang_alias[r][0])) r++;
     if (r == n) { tl_error(l, "no language of the game: de en fr es it pl pt_br ru ko zh_cn zh_tw"); return; }
-    int en = !lstrcmpiA(tag, "en"), own = lang_matches(tag);
+    int en = !strcmp(tag, "en"), own = lang_matches(tag);
     g_word_en[i] |= (uint8_t)en;
     if (own || (en && !g_word_own[i])) {
         char name[64];
@@ -610,7 +610,7 @@ internal void cmd_texts(char *out, const char *args) {
             return;
         }
         int k = -1;
-        for (int i = 0; i < L_N; i++) if (!lstrcmpiA(k_lines[i].key, key)) k = i;
+        for (int i = 0; i < L_N; i++) if (!strcmp(k_lines[i].key, key)) k = i;
         if (k < 0 || !pa) { REPLY("error: no situation '%s' or no player %d\n", key, a); return; }
         int kk = k, cnt;
         char buf[256];
