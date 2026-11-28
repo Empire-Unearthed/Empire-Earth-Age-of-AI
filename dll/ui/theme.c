@@ -19,7 +19,8 @@
 
 struct palette {
     COLORREF back, field, text, grey, game, game_grey, tint_warn, tint_mistake, text_warn, text_mistake, focus,
-             overruled, forced;   // a master's member: its value set but not played, off but played on
+             overruled, forced,   // a master's member: its value set but not played, off but played on
+             head, field_alt;     // a list's column titles (the dark header theme's), every other line of a list
     HBRUSH b_back, b_field;
 };
 internal struct palette g_pal;
@@ -138,6 +139,9 @@ internal void theme_look(const char *ini_path, const struct theme_style *style) 
     p->focus = style->focus;   // the control with the keyboard: the settings' text gold, as the game's menus mark theirs
     p->overruled = RGB(196, 140, 255);   // purple and teal, not red and green: told apart without red-green vision
     p->forced = RGB(70, 205, 185);
+    p->head = RGB(25, 25, 25);   // what Windows' dark ItemsView header draws (measured from a screenshot, 2026-11-28)
+    p->field_alt = RGB((GetRValue(p->field) + GetRValue(p->head)) / 2, (GetGValue(p->field) + GetGValue(p->head)) / 2,
+                       (GetBValue(p->field) + GetBValue(p->head)) / 2);   // halfway: a line apart, the titles still apart
     p->b_back = CreateSolidBrush(p->back);
     p->b_field = CreateSolidBrush(p->field);
 }

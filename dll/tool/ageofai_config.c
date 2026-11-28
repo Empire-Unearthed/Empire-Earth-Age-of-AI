@@ -1560,6 +1560,12 @@ internal LRESULT draw_cell(NMLVCUSTOMDRAW *cd) {
     LPARAM p = cd->nmcd.lItemlParam;
     int bold;
     cell_look(p, cd->iSubItem, &bold, &cd->clrText, &cd->clrTextBk);
+    // the line's background (the player 2026-11-28): a section in the column titles' colour, every other line a shade
+    // lighter - where its check hasn't tinted it
+    if (cd->clrTextBk == g_pal.field) {
+        if (node_kind(p) == NODE_SECTION) cd->clrTextBk = g_pal.head;
+        else if (cd->nmcd.dwItemSpec & 1) cd->clrTextBk = g_pal.field_alt;
+    }
     SelectObject(cd->nmcd.hdc, cell_font(p, cd->iSubItem, bold));
     LRESULT res = CDRF_NEWFONT;
     if (node_kind(p) == NODE_ENTRY && (cd->iSubItem == 1 || (cd->iSubItem == COLS - 1 && g_look[p].reset &&
