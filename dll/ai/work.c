@@ -1,5 +1,5 @@
 // THE CITIZENS' WORK BY TERRITORY - the first piece of the mod's own economy, played while the game's computer player
-// is off ([ai_base] game_ai = 0, eeaimod.c cp_update_own: nobody else sends a citizen to work then).
+// is off ([ai_base] aoai_enabled = 1, eeaimod.c cp_update_own: nobody else sends a citizen to work then).
 // The player, 2026-11-14, asked where to begin on the clean slate: "should we handle citezens and buildings over
 // territors too maybe? teretories tell the ai what resouces it offers and asign the terretory citezens, they work on
 // the mines. farming and woodworks is reserved for save backside territories where possible".

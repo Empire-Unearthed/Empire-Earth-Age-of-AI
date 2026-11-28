@@ -37,7 +37,7 @@ What each page here is for, grouped by who reads it. What the mod is and how to 
   The source of truth for addresses is `spec/`; this page explains them.
 - [triggers.md](triggers.md) - how the scenario editor's triggers run: the conditions and effects reversed.
 - [game-ai-routines.md](game-ai-routines.md) - what the game's own computer player decides, what the mod replaces,
-  and the mod's players with it off (`game_ai = 0`, the default since 2026-11-14).
+  and the mod's players with it off (`aoai_enabled = 1`, the default since 2026-11-14).
 
 ## Research and measurements
 

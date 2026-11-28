@@ -76,6 +76,9 @@ internal const int k_settings_advanced[] = { SETTING_ADVANCED(SET_ADVANCED) };  
 #define SET_ROOT(key) SETTING_##key,
 internal const int k_settings_root[] = { SETTING_ROOT(SET_ROOT) };   // [root]: the tool's tree, at its top
 #define SETTING_ROOT_N ((int)(sizeof k_settings_root / sizeof *k_settings_root))
+#define SET_UNDER(key, parent) { SETTING_##key, SETTING_##parent },
+internal const struct { int row, parent; } k_settings_under[] = { SETTING_UNDER(SET_UNDER) };   // [under("key")]: the tool's tree
+#define SETTING_UNDER_N ((int)(sizeof k_settings_under / sizeof *k_settings_under))
 
 #define SET_TITLE(key, title) { SETTING_##key, title },
 internal const struct { int row; const char *title; } k_settings_titles[] = { SETTING_TITLES(SET_TITLE) };
@@ -480,7 +483,8 @@ internal void settings_read(const char *ini, const char *test_ini) {
     for (int v = 0; g_set.vanilla_compatible && v < SETTING_VANILLA_N; v++) {
         int i = k_settings_vanilla[v].row;
         const struct setting_row *r = &k_settings[i];
-        setting_value(r, "(vanilla_compatible)", r->sec, r->key, k_settings_vanilla[v].value, (uint8_t *)&g_set + r->off);
+        for (int d = 0; d < (r->ai ? 3 : 1); d++)   // an [ai_base] row: every difficulty's
+            setting_value(r, "(vanilla_compatible)", r->sec, r->key, k_settings_vanilla[v].value, (r->ai ? (uint8_t *)&g_set_ai[d] : (uint8_t *)&g_set) + r->off);
         g_set_from[i] = 3;
     }
     for (int s = 0; s < SETTING_SECTION_N; s++)

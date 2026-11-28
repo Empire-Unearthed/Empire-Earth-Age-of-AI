@@ -81,8 +81,11 @@
 // game's own lists (map types, sizes, the population limit) or what its PCs send each other - so another player's game
 // without the mod would differ from this one: with [general] vanilla_compatible=1 it takes this value, the game's own,
 // whatever the file says - of the key's own kind: a bool's false or true, a number's number (-1), a choice's name as
-// a string ("game"; the build checks it is one). What only this PC sees or does stays the player's
-// (the picture, the camera, the sound, the editor's tools, the interface). (rows.h SETTING_VANILLA; settings.c)
+// a string ("game"; the build checks it is one); an [ai_base] key every difficulty. What only this PC sees or does
+// stays the player's (the picture, the camera, the sound, the editor's tools, the interface). (rows.h SETTING_VANILLA;
+// settings.c)
+// [under("key")] the tool shows it under that key of its section (before it), as a master's keys - only where it is
+// shown, nothing of its value (SETTING_UNDER)
 // [advanced] fine-tuning (a number that tunes a feature, a technical fix, a diagnostic, an experiment): the tool lists it
 // only with its "Advanced" box ticked, or while the file sets it away from its default (SETTING_ADVANCED) - the
 // file has it as any other key. On a group: every key in it (a [master] group's own key too). The AI's how is
@@ -122,6 +125,8 @@ public sealed class on : Attribute { public on(string fields) { } }
 public sealed class advanced : Attribute { }
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class root : Attribute { }
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class under : Attribute { public under(string key) { } }
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class vanilla : Attribute {
     public vanilla(bool value) { }

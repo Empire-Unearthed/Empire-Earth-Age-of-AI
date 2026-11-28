@@ -1,4 +1,4 @@
-// THE AIR GUARD - anti-air buildings and fighters while the game's computer player is off ([ai_base] game_ai = 0). The
+// THE AIR GUARD - anti-air buildings and fighters while the game's computer player is off ([ai_base] aoai_enabled = 1). The
 // player, 2026-11-14, on the force's pools: "3. anti air, pure devensive role, might also get a small share in the
 // backlands ... aircraft and ships should probably also be fittet into this" (by role, his call), and 2026-11-15: "do
 // the fighters and anti air next". Included by eeaimod.c after stations.c and airstrike.c.

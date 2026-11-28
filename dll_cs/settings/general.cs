@@ -24,10 +24,6 @@ class general
         /// personalities' names and lines, the AI voice, setup.eeai. What only this PC sees stays as set here: the
         /// picture, the camera, the sound, the interface, the scenario editor's tools. 0 = the mod as set below (default)
         bool vanilla_compatible = false;
-        /// Scenario fix: AIs in scenarios started from the menu play like in skirmish games
-        /// (the original game switches most of their planning off in scenarios). 1 = on, 0 = off
-        [vanilla(false)]
-        bool scenario_ai = true;
         /// Automatic victory: 1 = the game ends by itself once one alliance is left (original). 0 = it goes on until you end
         /// it: once everyone still in is allied with you (vassals or allies) or nobody is left, a hint says so, and typing
         /// sieg / victory in the chat, Resign or Exit ends it as a victory (your allies win with you, your vassals resign).

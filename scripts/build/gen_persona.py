@@ -124,7 +124,7 @@ for key, chance, cooldown, a in lines:
     if int(chance) < 100: extra.append('%s%% of the time at talk=50' % chance)
     if int(cooldown): extra.append('at most every %s s' % cooldown)
     if key in fallback: extra.append('without a line: %s' % fallback[key])
-    if key in game_ai_only: extra.append('only while the game\'s computer player runs: game_ai = 1')
+    if key in game_ai_only: extra.append('only while the game\'s computer player runs: aoai_enabled = 0')
     if extra: note += ' (' + ', '.join(extra) + ')'
     w(note)
     w('    %s => [],' % key)

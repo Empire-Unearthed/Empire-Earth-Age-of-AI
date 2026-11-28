@@ -180,11 +180,11 @@ and the C tables, the README's tables and the editor's names are made of them (g
 
 ## Decisions that aren't visible in the code
 
-- The game's own computer player is OFF for the mod's AIs since 2026-11-14 (`[ai_base] game_ai = 0`, the player: "i wnat a
+- The game's own computer player is OFF for the mod's AIs since 2026-11-14 (`[ai_base] aoai_enabled = 1` - `aoai_enabled = 1` until 2026-11-28 -, the player: "i wnat a
   clean slate ... we have neough systems in place to rebuild now"): they play what the mod's own code has rebuilt so
   far (ai/work.c the citizens' work, ai/build.c the food base, the mines' and the research buildings, ai/research.c
   research and the epochs, ai/produce.c the production buildings and the territories' shares of the force, ai/stations.c the
-  soldiers by territory: stations, giving, pushes, scouts - armies.c's one force does not run then). A test or measurement that needs a playing AI passes `game_ai=1` (the AI as it
+  soldiers by territory: stations, giving, pushes, scouts - armies.c's one force does not run then). A test or measurement that needs a playing AI passes `aoai_enabled=0` (the AI as it
   was); what is rebuilt is measured with it off. docs/game-ai-routines.md "The game's computer player off".
 - The shipped defaults are the AI at its strongest without cheating; easing off only for the easy difficulty.
 - Behaviour changes are measured before they are switched on (default off until a test shows the gain).

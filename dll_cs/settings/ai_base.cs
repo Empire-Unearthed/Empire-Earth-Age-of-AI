@@ -6,16 +6,34 @@ namespace ageofai.settings;
 ///  AI behaviour. Everything in [ai_base] applies to every difficulty (the medium AI plays it as it is).
 ///  To set something for the easy or the hard AI only, put the same line into [ai_easy] or [ai_hard] -
 ///  it wins over [ai_base].
+///  Numbers here may be written as small expressions: 35% is 0.35, 2 * 60, min(...) - shares always as
+///  shares (navy_share=25%, home_guard_share=35% or 0.35). A value the mod can't read (25 for a share: 2500%)
+///  is logged in ageofai_log.csv (# ini:) and the default is used.
 /// --------------------------------------------------------------------------------------------
 [section(70), title("AI"), all]
 class ai_base
 {
+    /// AoAI enabled: 1 = Age of AI's own AI plays the computer players - their citizens' work, building, research and
+    /// epochs, production and the soldiers by territory (default). 0 = the game's own computer player runs, led, vetted
+    /// and fed by the mod: the AI of the mod's earlier versions, which the keys of the group "Only with aoai_enabled =
+    /// 0" below tune. With vanilla_compatible the game's own, as without the mod
+    [title("AoAI Enabled"), vanilla(false)]
+    bool aoai_enabled = true;
+    /// Vanilla AI in scenarios: 1 = the game's own computer player plays the computer players of a scenario or a
+    /// campaign (a saved one too) whatever aoai_enabled says - a scenario's AI is written for it (its triggers' AI
+    /// groups, AI variables, the economy it is given); Age of AI's own AI follows only the AI toggles and military
+    /// targets there (default). 0 = aoai_enabled decides there too
+    [title("Vanilla AI in Scenarios"), vanilla(true)]
+    bool game_ai_scenarios = true;
+    /// Skirmish mode: the game's own computer player in a scenario started from the menu plans as in a skirmish game.
+    /// The game switches most of its planning off there (it only gathers) - but not in the scenario editor's test play
+    /// or a saved game, where the scenario's author saw it play: only while a computer player takes its turn the
+    /// game's scenario flag reads off, its triggers and everything else still see a scenario. Only where the game's own
+    /// computer player plays (Vanilla AI in scenarios, or aoai_enabled = 0). 0 = the original
+    [title("Skirmish Mode"), under("game_ai_scenarios"), vanilla(false)]
+    bool scenario_ai = true;
     class EconomyAndEpochs
     {
-        /// Numbers here may be written as small expressions: 35% is 0.35, 2 * 60, min(...) - shares always as shares
-        /// (navy_share=25%, home_guard_share=35% or 0.35). A value the mod can't read (25 for a share: 2500%) is logged in
-        /// ageofai_log.csv (# ini:) and the default is used.
-        ///
         /// Resource discount: what the AI pays, in percent of the real price.
         ///   100% = fair (same prices as you), 75% = a quarter cheaper, 50% = half price.
         ///   0    = don't touch it: use the game's "Cheat" setting (scenario editor / data files).
@@ -122,7 +140,7 @@ class ai_base
         /// everywhere, and with it every resource, every site and every building laid on it later, known at once wherever
         /// it is. 1 = the AIs the mod plays (the game's own computer player off) start knowing only what a player in their
         /// place knows: the ground their units have seen, or the whole map when the game's setup reveals it for everyone;
-        /// they find the rest by exploring. The game's own computer player (game_ai, scenarios) still gets the map - its
+        /// they find the rest by exploring. The game's own computer player (aoai_enabled = 0, scenarios) still gets the map - its
         /// code relies on it. 0 = the map handed over (on by default since 2026-11-22, the player's call)
         bool honest_map = true;
     }
@@ -416,16 +434,6 @@ class ai_base
 
     class TheArmy
     {
-        /// The game's own computer player: 0 = the mod's AI plays the computer players by itself - their citizens' work,
-        /// building, research and epochs, production and the soldiers by territory (default). 1 = the game's own AI runs
-        /// and the mod leads, vets and feeds it: the AI of the mod's earlier versions, which the keys of the group
-        /// "Only with game_ai = 1" below tune
-        bool game_ai = false;
-        /// The game's own computer player in a scenario or a campaign (a saved one too): 1 = it plays the computer
-        /// players there whatever game_ai says - a scenario's AI is written for it (its triggers' AI groups, AI variables,
-        /// the economy it is given), the mod's own AI follows only the AI toggles and military targets (default).
-        /// 0 = game_ai decides there too
-        bool game_ai_scenarios = true;
         /// Strategy plans: every AI picks a plan at the start - balanced, air power, sea power, guarded (anti-air early),
         /// pressure (more of the income into the army), economy first, fortress (towers and walls) or expansion (claims) -
         /// by its personality's leanings (personality = { air_force = 70%, ... }) and by chance, so that no two games
@@ -864,7 +872,7 @@ class ai_base
     class LandingsAndTransports
     {
         ///
-        /// Landings (with the game's computer player on - a scenario's, game_ai = 1; with it off the pushes across the
+        /// Landings (with the game's computer player on - a scenario's, aoai_enabled = 0; with it off the pushes across the
         /// water take their place): the AI plans a landing behind your lines across the sea - the weakest defended beach
         /// next to your buildings, warships ahead, its transports gather and run in together, a bridgehead with towers
         /// and a forward base, then waves. landing_transports = the most transports (the size follows the beach),
@@ -912,12 +920,12 @@ class ai_base
         int site_max_distance = 20;
     }
 
-    [advanced, title("Only with game_ai = 1")]
+    [advanced, title("Only with aoai_enabled = 0")]
     class OnlyWithTheGamesAI
     {
         ///
-        /// --- Only with game_ai = 1 --- the game's own computer player tuned and fixed by the mod (the AI of its
-        /// earlier versions); with game_ai = 0, the default, these keys change nothing
+        /// --- Only with aoai_enabled = 0 --- the game's own computer player tuned and fixed by the mod (the AI of its
+        /// earlier versions); with aoai_enabled = 1, the default, these keys change nothing
         ///
         /// --- Attacks ---  (remove the ';' to use a line; without it the original value applies)
         /// minutes until the first attack (original 20 - 40)

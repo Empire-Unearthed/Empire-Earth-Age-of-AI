@@ -1781,7 +1781,7 @@ internal void home_guard(ee_player *pl, unsigned idx, uint32_t now) {
 // escort or a quarantined soldier (or any with the plague) it doesn't take, nor warships and aircraft near the base
 // (they count in its strength - is_soldier is any army family - but the rally point is on land: claimed, the squadrons
 // could no longer move the ships the muster sent at it, 22 of their orders refused in 10 test games); a muster that
-// ends without a strike gives its soldiers back at once. MEASURED 2026-11-21 (game_ai=0; A the claims, B v_claims=15 -
+// ends without a strike gives its soldiers back at once. MEASURED 2026-11-21 (aoai_enabled=1; A the claims, B v_claims=15 -
 // the muster as before): tests/scenarios/muster.eeai (Continental 101, 1 AI, 5 x its army 12 tiles from its Town
 // Center at 40, 50 and 60 min, 70 min), 10 games a side: the AI's kills 338 against 348, losses 212 (se 26) against
 // 226 (12), buildings lost 31.1 against 36.5, citizens 112 against 111; mustered in 6 games of each, the stations' orders

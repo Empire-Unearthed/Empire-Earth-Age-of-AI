@@ -4,11 +4,11 @@
 // menu the AI only gathers. Editor test-play and saved games don't set it, which is why they work.
 // We clear the byte only while a computer player updates (EEComputerPlayer::Update 0x43F91A, called
 // at 0x42F3CD for active AIs), so triggers, civ selection and the rest of the game still see a scenario.
-internal int g_fix_scenario_ai = 1;    // ageofai.ini [fixes] scenario_ai=0 turns it off
+internal int g_fix_scenario_ai = 1;    // [ai_base] scenario_ai ("Skirmish Mode", under game_ai_scenarios)=0 turns it off
 internal uint8_t g_is_scenario;        // the flag as the game set it (it reads 0 inside the AI update)
 
 internal int is_vanilla(const ee_player *pl);   // below
-// THE GAME'S COMPUTER PLAYER OFF ([ai_base] game_ai; eeaimod.c cp_update_own): the wiring's update in the place of the
+// THE GAME'S COMPUTER PLAYER OFF ([ai_base] aoai_enabled; eeaimod.c cp_update_own): the wiring's update in the place of the
 // game's for one of the mod's players - 1 when it played it, the game's is then not called at all
 internal int (*g_cp_update_own)(ee_player *pl, uint32_t now);
 // g_is_scenario is read before the mod's own update: with the game's computer player off it returns first, and the

@@ -1,4 +1,4 @@
-// THE FORCE BY TERRITORY - who stands where, played while the game's computer player is off ([ai_base] game_ai = 0);
+// THE FORCE BY TERRITORY - who stands where, played while the game's computer player is off ([ai_base] aoai_enabled = 1);
 // the one force of armies.c does not run then. The player, 2026-11-14: "the single main force isnt the way anymore",
 // then the territories' shares (produce.c SHARES: "100% is the full military force and the terriotories distribute
 // that under each other"), then the pools: "we should also split the force into subcategories that are requested and

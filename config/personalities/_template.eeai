@@ -137,19 +137,19 @@ lines = {
     ally_defeated => [],
     // you have been defeated - heard by everyone
     defeated => [],
-    // a wonder is threatened - heard by everyone (at most every 60 s, only while the game's computer player runs: game_ai = 1)
+    // a wonder is threatened - heard by everyone (at most every 60 s, only while the game's computer player runs: aoai_enabled = 0)
     wonder_threat => [],
-    // you send help for an ally's wonder - heard by its allies (at most every 60 s, only while the game's computer player runs: game_ai = 1)
+    // you send help for an ally's wonder - heard by its allies (at most every 60 s, only while the game's computer player runs: aoai_enabled = 0)
     wonder_help => [],
-    // you have no help to give for an ally's wonder - heard by its allies (at most every 60 s, only while the game's computer player runs: game_ai = 1)
+    // you have no help to give for an ally's wonder - heard by its allies (at most every 60 s, only while the game's computer player runs: aoai_enabled = 0)
     wonder_nohelp => [],
-    // you send land troops to help an ally - heard by its allies (at most every 30 s, only while the game's computer player runs: game_ai = 1)
+    // you send land troops to help an ally - heard by its allies (at most every 30 s, only while the game's computer player runs: aoai_enabled = 0)
     help_land => [],
-    // you send aircraft to help an ally - heard by its allies (at most every 30 s, only while the game's computer player runs: game_ai = 1)
+    // you send aircraft to help an ally - heard by its allies (at most every 30 s, only while the game's computer player runs: aoai_enabled = 0)
     help_air => [],
-    // you send ships to help an ally - heard by its allies (at most every 30 s, only while the game's computer player runs: game_ai = 1)
+    // you send ships to help an ally - heard by its allies (at most every 30 s, only while the game's computer player runs: aoai_enabled = 0)
     help_naval => [],
-    // you have no troops to send an ally who asked for help - heard by its allies (at most every 30 s, only while the game's computer player runs: game_ai = 1)
+    // you have no troops to send an ally who asked for help - heard by its allies (at most every 30 s, only while the game's computer player runs: aoai_enabled = 0)
     help_none => [],
     // you give up the game - heard by everyone (without a line: defeated)
     surrender => [],

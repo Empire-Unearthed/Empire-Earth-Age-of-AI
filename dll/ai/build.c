@@ -1,5 +1,5 @@
 // BUILDING BY TERRITORY - the second piece of the mod's own economy, played while the game's computer player is off
-// ([ai_base] game_ai = 0; work.c is the first: the citizens' work). The game's build manager, its plan and its
+// ([ai_base] aoai_enabled = 1; work.c is the first: the citizens' work). The game's build manager, its plan and its
 // repair rounds don't run then: nothing was built at all.
 // The player, 2026-11-14: "should we handle citezens and buildings over territors too maybe? ... farming and
 // woodworks is reserved for save backside territories where possible", and on what to build first: "yes do that, a

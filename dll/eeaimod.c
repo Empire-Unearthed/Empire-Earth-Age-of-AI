@@ -680,12 +680,12 @@ internal void game_path(const char *v, char *out, int cap) {   // absolute, or r
     else snprintf(out, cap, "%s%s", g_game_dir, v);
     for (char *c = out; *c; c++) if (*c == '/') *c = '\\';
 }
-// THE GAME'S COMPUTER PLAYER OFF ([ai_base] game_ai = 0; [autotest] v_game_ai for the variant players). The player,
+// THE GAME'S COMPUTER PLAYER OFF ([ai_base] aoai_enabled = 1; [autotest] v_game_ai for the variant players). The player,
 // 2026-11-14: "can we disabel the ingame ai flat now? even if many thing wont work directly, i wnat a clean slate, we
 // have neough systems in place to rebuild now". EEComputerPlayer::update (0x43F91A) is all the game's AI: its first
 // update's setups (the resource zones, the managers' own), the attention, the expansion, the civilization manager
 // with every manager under it (citizens' work, building, research and epochs, unit requests, walls), the combat
-// manager (attacks, defence, groups) and the explorers. With game_ai off it runs once for one of the mod's players -
+// manager (attacks, defence, groups) and the explorers. With aoai_enabled on it runs once for one of the mod's players -
 // the first update, for the setups the mod's code reads - and never again: the mod's own ticks (rm_tick, without the
 // game's resource manager update in their middle) are all that plays it. What the mod did by vetting or feeding the
 // game's decisions (the hooks inside that update: targets, assignment, sites, placement, the request walk) is silent
@@ -696,7 +696,7 @@ internal void game_path(const char *v, char *out, int cap) {   // absolute, or r
 // What it is today (2 games, 45 min, Continental from epoch 5, 2 of the 4 AIs with it off): the AIs without it stand
 // still - their citizens idle (2.8 working against 152), the stock as at the start, 3 soldiers trained from it, no
 // building, half of them dead by minute 45. The economy was the game's whole: who works where and what is built.
-// OFF by default all the same, by his call - the slate he asked for; game_ai=1 is the AI as it was.
+// OFF by default all the same, by his call - the slate he asked for; aoai_enabled=0 is the AI as it was.
 internal int cp_update_own(ee_player *pl, uint32_t now) {
     static uint8_t told[16];
     static uint32_t seen[16];
@@ -707,7 +707,7 @@ internal int cp_update_own(ee_player *pl, uint32_t now) {
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
     if (!rm) return 0;
-    if (!told[idx] && g_log) { told[idx] = 1; log_locked("# game ai: P%u at %.1f min: the game's computer player is off for it (game_ai=0) - only the mod's own code plays it\n", idx, now / 60000.0); }
+    if (!told[idx] && g_log) { told[idx] = 1; log_locked("# game ai: P%u at %.1f min: the game's computer player is off for it (aoai_enabled=1) - only the mod's own code plays it\n", idx, now / 60000.0); }
     rm_tick(rm, now, 0);
     return 1;
 }
@@ -816,7 +816,7 @@ internal void install(HMODULE self) {
             if (f) { fputs("# eeaimod: switched off in ageofai.ini (enabled=0) - nothing installed\n", f); fclose(f); }
             return;
         }
-        g_fix_scenario_ai = g_set.scenario_ai;
+        g_fix_scenario_ai = g_set_ai[1].scenario_ai;   // [ai_base]: its Skirmish Mode, the medium AI's value
         g_mem_dumps = g_autotest || g_set.memory_dumps;
         if (g_mem_dumps || g_autotest || g_set.control_pipe)
             CreateDirectoryA(g_dump_dir, NULL);   // memory dumps, shot / ddinfo pictures
@@ -862,7 +862,7 @@ internal void install(HMODULE self) {
     BOOL b = sim && patch_rm_assign_citizens(hook_assign_citizens);
     BOOL c = sim && patch_rm_update(hook_rm_update);
     BOOL f = sim && patch_cp_update(hook_cp_update);
-    g_game_ai = sim ? g_set_ai[1].game_ai : 1;
+    g_game_ai = sim ? !g_set_ai[1].aoai_enabled : 1;
     if (g_autotest) g_v_game_ai = ini_int("autotest", "v_game_ai", -1, g_ini);
     g_cp_update_own = cp_update_own;
     BOOL gs = patch_game_start(hook_game_start);   // also personalities: always
@@ -871,7 +871,7 @@ internal void install(HMODULE self) {
         fprintf(g_log, "# eeaimod loaded: hook targets=%s assign=%s update=%s\n",
                 a ? "ok" : sim ? "FAILED" : "-", b ? "ok" : sim ? "FAILED" : "-", c ? "ok" : sim ? "FAILED" : "-");
         fprintf(g_log, "# fix scenario_ai: %s (hook %s)\n", g_fix_scenario_ai ? "on" : "off", f ? "ok" : "FAILED");
-        fprintf(g_log, "# game ai: the game's computer player %s for the mod's players (game_ai; v_game_ai %d for the variant players)\n", g_game_ai ? "runs" : "is OFF", g_v_game_ai);
+        fprintf(g_log, "# game ai: the game's computer player %s for the mod's players (aoai_enabled; v_game_ai %d for the variant players)\n", g_game_ai ? "runs" : "is OFF", g_v_game_ai);
         BOOL d = patch_parse_cmdline(hook_parse_cmdline);
         BOOL e = patch_load_saved(hook_load_saved);
         fprintf(g_log, "# game start hook: %s\n", gs ? "ok" : "FAILED");

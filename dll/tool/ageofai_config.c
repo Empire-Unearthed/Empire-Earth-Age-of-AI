@@ -107,6 +107,16 @@ internal int is_master(int row) {
     for (int i = 0; i < SETTING_N; i++) if (under_of(i) == row) return 1;
     return 0;
 }
+// the line a row is shown under: its master, or the key it is [under] (rows.h SETTING_UNDER: only where it is shown) -
+// -1 none; a parent: a row others are shown under (a node with its triangle)
+internal int shown_under(int row) {
+    for (int i = 0; i < SETTING_UNDER_N; i++) if (k_settings_under[i].row == row) return k_settings_under[i].parent;
+    return under_of(row);
+}
+internal int is_parent(int row) {
+    for (int i = 0; i < SETTING_N; i++) if (shown_under(i) == row) return 1;
+    return 0;
+}
 // an entry without a value of its own takes another's: [ai_base]'s on a difficulty's page
 internal int inherits(const struct entry *e) { return on_diff_page(e); }
 
@@ -903,7 +913,7 @@ internal void fill_list(LPARAM keep, int stay) {
             int gr = g_group_of[g_e[i].row];
             if (gr != group) { group = gr; if (gr >= 0) add_line(NODE_GROUP, gr, 1); }
             if (gr >= 0 && !filter[0] && !g_grp_open[gr]) continue;
-            int master = under_of(g_e[i].row), shown = 0;   // shown: its master is a line too (a search may leave it out)
+            int master = shown_under(g_e[i].row), shown = 0;   // shown: its master is a line too (a search may leave it out)
             if (master >= 0 && !filter[0] && !g_open[master]) continue;
             for (int j = 0; master >= 0 && j < g_ne; j++) if (g_e[j].page == p && g_e[j].row == master) shown = found[j] == 1;
             add_entry(i, (gr >= 0) + 1 + shown);
@@ -923,7 +933,7 @@ internal void fill_list(LPARAM keep, int stay) {
         else if (kind == NODE_GROUP) { lstrcpynA(name, k_setting_groups[id].title, sizeof name); open = g_grp_open[id] || filter[0]; }
         else {
             label_of(&g_e[id], name, sizeof name);
-            if (is_master(g_e[id].row) && !on_diff_page(&g_e[id])) open = g_open[g_e[id].row] || filter[0];
+            if (is_parent(g_e[id].row) && !on_diff_page(&g_e[id])) open = g_open[g_e[id].row] || filter[0];
             else if (has_diffs(&g_e[id])) open = g_open[g_e[id].row];
         }
         if (open >= 0) { text[o++] = open ? 0x25BE : 0x25B8; text[o++] = ' '; }   // a triangle down / right
@@ -954,7 +964,7 @@ internal void fill_list(LPARAM keep, int stay) {
 }
 
 // a node opened or closed (a section, a group, a master, an AI setting)
-internal int is_node(LPARAM p) { return node_kind(p) != NODE_ENTRY || (!on_diff_page(&g_e[p]) && (is_master(g_e[p].row) || has_diffs(&g_e[p]))); }
+internal int is_node(LPARAM p) { return node_kind(p) != NODE_ENTRY || (!on_diff_page(&g_e[p]) && (is_parent(g_e[p].row) || has_diffs(&g_e[p]))); }
 internal int *open_of(LPARAM p) {
     return node_kind(p) == NODE_SECTION ? &g_sec_open[node_id(p)] : node_kind(p) == NODE_GROUP ? &g_grp_open[node_id(p)] : &g_open[g_e[p].row];
 }

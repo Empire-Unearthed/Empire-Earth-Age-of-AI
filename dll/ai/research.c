@@ -1,5 +1,5 @@
 // RESEARCH BY RANK - the third piece of the mod's own economy, played while the game's computer player is off
-// ([ai_base] game_ai = 0; work.c the citizens' work, build.c the buildings). The game's research manager, its random
+// ([ai_base] aoai_enabled = 1; work.c the citizens' work, build.c the buildings). The game's research manager, its random
 // planner and its epoch attempt don't run then: nothing was researched at all, no epoch reached.
 // The player, 2026-11-14: "research first: prioretyes: 1. all resarch and upgrades (exept hero/unit upgrades) doable in
 // capitol/towncenter, universtithy, and hospitals. 2. all unit upgrades of units that actualy exist curently 3. epoch

@@ -33,7 +33,7 @@ def sit(key):
     return re.sub(r'\{[^{}]*[ ?][^{}]*\}', '', prompt.get('sit_' + key, ''))
 t = ['| Situation | When - "you" is the AI | Heard by | Chance | Cooldown | Without a line |', '|---|---|---|---|---|---|']
 for key, chance, cooldown, a in lines:
-    t.append('| `%s` | %s | %s | %s | %s | %s |' % (key, cell(sit(key) + (' - only while the game\'s computer player runs (game_ai = 1)' if key in game_ai_only else '')), aud[a], 'always' if chance == '100' else chance + '%',
+    t.append('| `%s` | %s | %s | %s | %s | %s |' % (key, cell(sit(key) + (' - only while the game\'s computer player runs (aoai_enabled = 0)' if key in game_ai_only else '')), aud[a], 'always' if chance == '100' else chance + '%',
                                                    cooldown + ' s' if cooldown != '0' else '', '`%s`' % fallback[key] if key in fallback else ''))
 situations = '\n'.join(t)
 

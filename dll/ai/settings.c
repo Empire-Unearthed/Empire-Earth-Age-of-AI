@@ -60,7 +60,7 @@ internal const struct ai_cfg *cfg_of(ee_player *pl) {
 // the army's share of the income (army.c FILL trains from it) and the epochs' times (research.c). Not the structural
 // ones (copper_plan, budget, epoch_pacing) nor the ones that would cheat or bind to the human (cost_percent). Not the
 // game's computer player's own any more (2026-11-22): the attack times and chances, the attack group's size, the
-// citizens' and the home guard's shares set its values, which nothing reads while it is off ([ai_base] game_ai = 0,
+// citizens' and the home guard's shares set its values, which nothing reads while it is off ([ai_base] aoai_enabled = 1,
 // the default) - the mod's pushes have no times ("either its a good idea to attack or its not", the player
 // 2026-11-14), and a personality's style of them only seemed to do something.
 // In a personality the values are expressions (persona.c, worked out at the game start), numbers in the language's

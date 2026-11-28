@@ -315,12 +315,12 @@ map kind; measured at 300 - level on islands, 10 warships a player on Continenta
 training hands an order to the docks of one region only (the one with the most docks): both rules name the region
 (the request's fourth value; spec ee_region.number).
 
-## The game's computer player off (2026-11-14, `[ai_base] game_ai = 0`, the default)
+## The game's computer player off (2026-11-14, `[ai_base] aoai_enabled = 1`, the default)
 
 The player, 2026-11-14: "can we disabel the ingame ai flat now? even if many thing wont work directly, i wnat a clean slate, we
-have neough systems in place to rebuild now". With `game_ai = 0` EEComputerPlayer::update runs once for a mod player (the first
+have neough systems in place to rebuild now". With `aoai_enabled = 1` EEComputerPlayer::update runs once for a mod player (the first
 update's setups: resource zones, the managers' own) and never again; the mod's ticks run from its place (eeaimod.c
-cp_update_own). `game_ai = 1` is everything above as it was; `[autotest] v_game_ai` sets it for the variant players.
+cp_update_own). `aoai_enabled = 0` is everything above as it was; `[autotest] v_game_ai` sets it for the variant players.
 
 What that leaves, measured (2 games, 45 min, Continental from epoch 5, two of four AIs without it): citizens idle (2.8 working
 against 152), the stock as at the start, 3 soldiers, no building, half of them dead by minute 45. In the tables' terms:

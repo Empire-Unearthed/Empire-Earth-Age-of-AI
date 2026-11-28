@@ -1,5 +1,5 @@
 // PRODUCTION BY TERRITORY - where the production buildings go, played while the game's computer player is off
-// ([ai_base] game_ai = 0): which building, in which territory; build.c lays it (PRODUCTION there).
+// ([ai_base] aoai_enabled = 1): which building, in which territory; build.c lays it (PRODUCTION there).
 // The player, 2026-11-14: "let it place buildings, wit production buildings it should actually prefer frontier
 // territories (that are somehwat established and secured) so units are close to where they are needed. probably bets
 // if territories request buildings based on demand. they say how much units they want (devence, exploration, attack)

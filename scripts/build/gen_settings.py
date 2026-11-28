@@ -136,7 +136,7 @@ def vanilla_value(sec, k):   # [vanilla(x)]'s value as the file writes it, x of 
 
 
 def rows_h(secs):   # the file below its header
-    fields, rows, groups, game, members, also, titles, easy, target, named, advanced, vanilla, root = [], [], [], [], [], [], [], [], [], [], [], [], []
+    fields, rows, groups, game, members, also, titles, easy, target, named, advanced, vanilla, root, under = [], [], [], [], [], [], [], [], [], [], [], [], [], []
     arg = settings_read.arg_text
     seen = {}
     for sec in secs:
@@ -185,9 +185,15 @@ def rows_h(secs):   # the file below its header
                     raise SystemExit("%s: [root] on a group of [%s]: only a plain section's" % (k.where, sec.name))
                 root.append('R(%s)' % k.name)
             if 'vanilla' in k.attrs:
-                if sec.kind != 'PLAIN':
-                    raise SystemExit("%s: [vanilla(...)] on a key of [%s]: the AI is the game's own with vanilla_compatible, its keys need none" % (k.where, sec.name))
+                if sec.kind not in ('PLAIN', 'ALL'):
+                    raise SystemExit("%s: [vanilla(...)] on a key of [%s]: [ai_base]'s is every difficulty's" % (k.where, sec.name))
                 vanilla.append('W(%s %s)' % ((k.name + ',').ljust(25), c_str(vanilla_value(sec, k))))
+            if 'under' in k.attrs:
+                to = settings_read.arg_text(k.attrs['under'][0]).strip('"')
+                before = [x.name for x in sec.keys[:sec.keys.index(k)]]
+                if to not in before or k.master:
+                    raise SystemExit("%s: [under(\"%s\")]: a key of this section before it (and no [master] group's key)" % (k.where, to))
+                under.append('U(%s %s)' % ((k.name + ',').ljust(20), to))
             if k.master:
                 members.append('M(%s %s)' % ((k.name + ',').ljust(20), k.master))
     sections = ['T(%s %s %s %s)' % ((s.name + ',').ljust(10), ('%d,' % s.place).rjust(4), (s.kind + ',').ljust(6), c_str(s.title))
@@ -203,6 +209,7 @@ def rows_h(secs):   # the file below its header
     out += table('SETTING_TARGET', 'B', target)
     out += table('SETTING_ADVANCED', 'Z', advanced)
     out += table('SETTING_ROOT', 'R', root)
+    out += table('SETTING_UNDER', 'U', under)
     out += table('SETTING_VANILLA', 'W', vanilla)
     out += table('SETTING_TITLES', 'K', titles)
     out += table('SETTING_NAMED', 'N', named)

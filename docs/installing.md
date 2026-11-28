@@ -116,10 +116,10 @@ question for NeoEE's people, not something to try.
 
 ## Status
 
-- **The computer player is the mod's own** since 2026-11-14 (`[ai_base] game_ai = 0`): the game's computer player
+- **The computer player is the mod's own** since 2026-11-14 (`[ai_base] aoai_enabled = 1`): the game's computer player
   no longer runs for the mod's AIs, and what they do is written anew - the citizens' work, building, research and the
   epochs, production and the soldiers by territory, priests and prophets, a scenario's targets. Ships and aircraft by
-  role are still being written. What is done and what is open: [game-ai-routines.md](game-ai-routines.md#the-games-computer-player-off-2026-11-14-ai_base-game_ai--0-the-default).
+  role are still being written. What is done and what is open: [game-ai-routines.md](game-ai-routines.md#the-games-computer-player-off-2026-11-14-ai_base-aoai_enabled--1-the-default).
 - **Confirmed in play:** the scenario fix, the early economy (fair prices, economy first, budget), windowed and
   borderless mode, editor resolution, camera scrolling.
 - **Tested in automated AI games and test scenarios, needs playtesting against a human:** most of the AI. The

@@ -55,10 +55,14 @@ TEXT = {
         "Rows of a group marked [root] ([general]'s The mod: the mod's basic switches): ageofai_config.exe lists them at the",
         "top of its tree, before the sections; in the file they stay in their section.",
     ],
+    'SETTING_UNDER': [
+        "Rows marked [under(\"key\")]: ageofai_config.exe shows them under that key of their section, as a master's (the",
+        "player 2026-11-28: Skirmish Mode under Vanilla AI in Scenarios) - only where they are shown, nothing of the value.",
+    ],
     'SETTING_VANILLA': [
         "Rows marked [vanilla(value)]: they change the game for everyone (the simulation, the game's own lists, what its",
         "PCs send each other), so with [general] vanilla_compatible=1 settings.c sets each to that value - the game's own -",
-        "whatever the file says, after the masters; read as a value of the file is.",
+        "whatever the file says, after the masters (an [ai_base] row: every difficulty's); read as a value of the file is.",
     ],
     'SETTING_TITLES': [
         "Keys with a title of their own ([title(\"t\")]): ageofai_config.exe lists them by it, the key beside it on the",

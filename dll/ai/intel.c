@@ -567,7 +567,7 @@ internal void cmd_vistrack(char *out, const char *args) {
 // EEComputerPlayer::update's one-time setup) - from its first second explored_by, the game's own tests and every check
 // of the mod's on them know the whole map's ground and all on it. On: not for the mod's players with the game's
 // computer player off - their tiles stay as the start left them (the start's sight, the setup's revealed map), the
-// rest explored as their units see it; the game's computer player (game_ai, a scenario's) gets the map as before, its
+// rest explored as their units see it; the game's computer player (aoai_enabled = 0, a scenario's) gets the map as before, its
 // code was written for it. The tiles' state is the game's and saved with it: nothing of the mod's to persist.
 internal int g_honest_map;
 internal void __thiscall hook_cp_explore_all(ee_map *map, ee_player *pl) {
