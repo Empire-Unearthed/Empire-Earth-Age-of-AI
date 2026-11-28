@@ -55,7 +55,7 @@ unsafe struct EETechTreeNode
     /// its button: the loader 0x5BD6A8 takes it from table 0x8CFA54 by the record's dbbuttons link (0x5BB037); the
     /// command panel (0x651A19, 0x6585BF) reads its +0x20 as the button slot (0..0x5F)
     [offset(0x10), found(c)]
-    void* button;
+    EEButton* button;
 
     /// the tech tree code's reads (unchanged)
     [offset(0x14), found(v)]
@@ -93,6 +93,19 @@ unsafe struct EETechTreeNode
     /// bonuses, a re-grant)
     [address((ee)0x005BF4C8, (aoc)0x005CFBFE)]
     extern void apply(char8 a, char8 b);
+}
+
+/// a command panel button as loaded from dbbuttons.dat (the table 0x8CFA54, a tech's button; shared by every player's
+/// tree and every game of the process)
+[c_type("ee_button")]
+unsafe struct EEButton
+{
+    /// its place in the command panel (dbbuttons' Position): the panel (EEUIFMGMainGroup 0x651A19) shows it in its
+    /// control +0x1B8 + slot * 4, of 16 x 6 buttons - slot / 16 the row counted from the bottom, slot % 16 the column
+    /// (tech.button_row; AoC's panel the same: the controls 110..205, ids 700..795, seen 2026-11-28); out of range 0x5F.
+    /// The panel shows a unit's techs in the order of its list, a later one in the same slot over an earlier
+    [offset(0x20), found(c)]
+    int32 slot;
 }
 
 /// a tech's data, TECH +8 (costs, its building ...)
@@ -266,6 +279,30 @@ static unsafe class tech
     /// EETechTreeNode: char thiscall(tech)
     [value(1)]
     static uint32 slot_tech_available;
+
+    /// a row of the command panel's buttons: a button slot this many on is the one above (EEButton.slot)
+    [value(16)]
+    static uint32 button_row;
+
+    /// AoC only: the Space Dock's object tech; its button's slot in the game's data (dbbuttons 1313) - the Dock's, which
+    /// it covers where both can be built (a map with sea and space)
+    [value((ee)none, (aoc)15000)]
+    static uint32 space_dock;
+    [value((ee)none, (aoc)6)]
+    static uint32 space_dock_slot;
+
+    /// AoC only: the Space Turret's object tech; its button's slot (dbbuttons 1339) - the Navy Yard's
+    [value((ee)none, (aoc)15009)]
+    static uint32 space_turret;
+    [value((ee)none, (aoc)22)]
+    static uint32 space_turret_slot;
+
+    /// AoC only: the Orbital Space Station's object tech; its button's slot (dbbuttons 1359) - the Lighthouse of
+    /// Alexandria's
+    [value((ee)none, (aoc)15029)]
+    static uint32 orbital_station;
+    [value((ee)none, (aoc)28)]
+    static uint32 orbital_station_slot;
 
     /// EETechTreeNode::vf6's vtable slot
     [address((ee)0x00830874, (aoc)0x00846168)]

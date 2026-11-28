@@ -2089,6 +2089,7 @@ internal uint32_t of_tech_queueable;
 internal uint32_t of_tech_disabled;
 internal uint32_t of_tech_unit_media_loaded;
 internal uint32_t of_tech_kids_begin;
+internal uint32_t of_button_slot;
 internal uint32_t of_tech_data_makers_begin;
 internal uint32_t of_tech_data_makers_end;
 internal uint32_t of_tech_data_costs;
@@ -2118,6 +2119,13 @@ internal uint32_t of_tt_epoch_done;
 internal uint32_t data_tech_call_epoch_upgrades;
 internal uint32_t data_tech_fn_epoch_upgrades;
 internal uint32_t value_tech_slot_tech_available;
+internal uint32_t value_tech_button_row;
+internal uint32_t value_tech_space_dock;
+internal uint32_t value_tech_space_dock_slot;
+internal uint32_t value_tech_space_turret;
+internal uint32_t value_tech_space_turret_slot;
+internal uint32_t value_tech_orbital_station;
+internal uint32_t value_tech_orbital_station_slot;
 internal uint32_t data_tech_vts_tech_researched;
 
 // ui.cs

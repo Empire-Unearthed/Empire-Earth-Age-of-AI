@@ -74,3 +74,28 @@ internal int patch_energy_wall_link(void *thunk) {
     static const uint8_t k_store[7] = { 0x8B, 0x45, 0xF8, 0xDE, 0xC1, 0xD9, 0x18 };
     return data_unit_energy_wall_link_store && patch_insns_call(data_unit_energy_wall_link_store, k_store, 7, thunk);
 }
+
+// AoC's Space Dock, Space Turret and Orbital Space Station: their buttons two rows up from the data's slots - the Dock's,
+// the Navy Yard's and the Lighthouse of Alexandria's (engine/build_menu.c). The buttons are tt's (every tree's: one
+// table); 1 when all three are where they belong (or not this build's), 0 while one isn't in tt yet
+internal int space_buttons_apart(ee_tech_tree *tt) {
+    const struct { const char *name; uint32_t tech, was; } k[3] = {
+        { "Space Dock", value_tech_space_dock, value_tech_space_dock_slot },
+        { "Space Turret", value_tech_space_turret, value_tech_space_turret_slot },
+        { "Orbital Space Station", value_tech_orbital_station, value_tech_orbital_station_slot },
+    };
+    int done = 0;
+    for (int j = 0; j < 3; j++) {
+        if (k[j].tech == NA || k[j].was == NA) { done++; continue; }
+        ee_tech *t = tt ? tech_tree_lookup(tt, (int)k[j].tech) : NULL;
+        ee_button *b = t ? tech_get_button(t) : NULL;
+        if (!b) continue;
+        int to = (int)(k[j].was + 2 * value_tech_button_row), s = button_get_slot(b);
+        if (s == (int)k[j].was) {
+            button_set_slot(b, to);
+            log_line("# build menu: the %s's button from slot %d to %d (two rows up)\n", k[j].name, s, to);
+        } else if (s != to) log_line("# build menu: the %s's button in slot %d, not the data's %u - left there\n", k[j].name, s, k[j].was);
+        done++;
+    }
+    return done == 3;
+}

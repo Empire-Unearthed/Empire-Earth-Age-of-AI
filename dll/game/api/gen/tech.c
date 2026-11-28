@@ -53,9 +53,9 @@ internal inline void tech_set_tree(ee_tech *o, ee_tech_tree *v) { *(ee_tech_tree
 internal inline ee_tech_tree **tech_tree_at(const ee_tech *o) { return (ee_tech_tree **)((uint8_t *)o + of_tech_tree); }
 // its button: the loader 0x5BD6A8 takes it from table 0x8CFA54 by the record's dbbuttons link (0x5BB037); the
 // command panel (0x651A19, 0x6585BF) reads its +0x20 as the button slot (0..0x5F)
-internal inline void *tech_get_button(const ee_tech *o) { return *(void **)((uint8_t *)o + of_tech_button); }
-internal inline void tech_set_button(ee_tech *o, void *v) { *(void **)((uint8_t *)o + of_tech_button) = v; }
-internal inline void **tech_button_at(const ee_tech *o) { return (void **)((uint8_t *)o + of_tech_button); }
+internal inline ee_button *tech_get_button(const ee_tech *o) { return *(ee_button **)((uint8_t *)o + of_tech_button); }
+internal inline void tech_set_button(ee_tech *o, ee_button *v) { *(ee_button **)((uint8_t *)o + of_tech_button) = v; }
+internal inline ee_button **tech_button_at(const ee_tech *o) { return (ee_button **)((uint8_t *)o + of_tech_button); }
 // the tech tree code's reads (unchanged)
 internal inline int tech_get_epoch(const ee_tech *o) { return *(int *)((uint8_t *)o + of_tech_epoch); }
 internal inline void tech_set_epoch(ee_tech *o, int v) { *(int *)((uint8_t *)o + of_tech_epoch) = v; }
@@ -93,6 +93,17 @@ internal inline int tech_grant(ee_tech *tech) { return fn_tech_grant(tech); }
 typedef void (__thiscall *tech_apply_fn)(ee_tech *, char, char);
 internal tech_apply_fn fn_tech_apply;
 internal inline void tech_apply(ee_tech *tech, char a, char b) { fn_tech_apply(tech, a, b); }
+
+// class EEButton (ee_button)
+// a command panel button as loaded from dbbuttons.dat (the table 0x8CFA54, a tech's button; shared by every player's
+// tree and every game of the process)
+// its place in the command panel (dbbuttons' Position): the panel (EEUIFMGMainGroup 0x651A19) shows it in its
+// control +0x1B8 + slot * 4, of 16 x 6 buttons - slot / 16 the row counted from the bottom, slot % 16 the column
+// (tech.button_row; AoC's panel the same: the controls 110..205, ids 700..795, seen 2026-11-28); out of range 0x5F.
+// The panel shows a unit's techs in the order of its list, a later one in the same slot over an earlier
+internal inline int button_get_slot(const ee_button *o) { return *(int *)((uint8_t *)o + of_button_slot); }
+internal inline void button_set_slot(ee_button *o, int v) { *(int *)((uint8_t *)o + of_button_slot) = v; }
+internal inline int *button_slot_at(const ee_button *o) { return (int *)((uint8_t *)o + of_button_slot); }
 
 // class ee_tech_data (ee_tech_data)
 // a tech's data, TECH +8 (costs, its building ...)
@@ -248,6 +259,12 @@ internal inline uint8_t *tech_call_epoch_upgrades_at(void) { return (uint8_t *)(
 // thiscall(node, category), AoC's (+ only new): econ.c
 internal inline uint8_t *tech_fn_epoch_upgrades_at(void) { return (uint8_t *)(uintptr_t)data_tech_fn_epoch_upgrades; }
 // EETechTreeNode: char thiscall(tech)
+// a row of the command panel's buttons: a button slot this many on is the one above (EEButton.slot)
+// AoC only: the Space Dock's object tech; its button's slot in the game's data (dbbuttons 1313) - the Dock's, which
+// it covers where both can be built (a map with sea and space)
+// AoC only: the Space Turret's object tech; its button's slot (dbbuttons 1339) - the Navy Yard's
+// AoC only: the Orbital Space Station's object tech; its button's slot (dbbuttons 1359) - the Lighthouse of
+// Alexandria's
 // EETechTreeNode::vf6's vtable slot
 internal inline uint8_t *tech_vts_tech_researched_at(void) { return (uint8_t *)(uintptr_t)data_tech_vts_tech_researched; }
 
@@ -277,6 +294,7 @@ internal int spec_tech_select(int build) {
         of_tech_kids_begin = 0x24;
         fn_tech_grant = (tech_grant_fn)0x005BF335;
         fn_tech_apply = (tech_apply_fn)0x005BF4C8;
+        of_button_slot = 0x20;
         of_tech_data_makers_begin = 0x10;
         of_tech_data_makers_end = 0x14;
         of_tech_data_costs = 0x24;
@@ -313,8 +331,15 @@ internal int spec_tech_select(int build) {
         data_tech_call_epoch_upgrades = 0x0043D365;
         data_tech_fn_epoch_upgrades = 0x005BDDBD;
         value_tech_slot_tech_available = 1;
+        value_tech_button_row = 16;
+        value_tech_space_dock = NA;
+        value_tech_space_dock_slot = NA;
+        value_tech_space_turret = NA;
+        value_tech_space_turret_slot = NA;
+        value_tech_orbital_station = NA;
+        value_tech_orbital_station_slot = NA;
         data_tech_vts_tech_researched = 0x00830874;
-        return 0;
+        return 6;
     case 1:   // aoc
         of_effect_type = 0x14;
         of_effect_new_type = 0x18;
@@ -335,6 +360,7 @@ internal int spec_tech_select(int build) {
         of_tech_kids_begin = 0x24;
         fn_tech_grant = (tech_grant_fn)0x005CFA53;
         fn_tech_apply = (tech_apply_fn)0x005CFBFE;
+        of_button_slot = 0x20;
         of_tech_data_makers_begin = 0x10;
         of_tech_data_makers_end = 0x14;
         of_tech_data_costs = 0x24;
@@ -371,13 +397,20 @@ internal int spec_tech_select(int build) {
         data_tech_call_epoch_upgrades = 0x0043C9FC;
         data_tech_fn_epoch_upgrades = 0x005CE8C5;
         value_tech_slot_tech_available = 1;
+        value_tech_button_row = 16;
+        value_tech_space_dock = 15000;
+        value_tech_space_dock_slot = 6;
+        value_tech_space_turret = 15009;
+        value_tech_space_turret_slot = 22;
+        value_tech_orbital_station = 15029;
+        value_tech_orbital_station_slot = 28;
         data_tech_vts_tech_researched = 0x00846168;
         return 0;
     }
     return 0;
 }
 // the names a build hasn't got, by build
-internal const char *const k_spec_tech_missing[ADDR_BUILDS] = { "", "" };
+internal const char *const k_spec_tech_missing[ADDR_BUILDS] = { "tech.space_dock tech.space_dock_slot tech.space_turret tech.space_turret_slot tech.orbital_station tech.orbital_station_slot", "" };
 // the load-time check: what the spec says of the running build's exe (spec_check): the failures
 internal int spec_tech_check(void) {
     int bad = 0;
