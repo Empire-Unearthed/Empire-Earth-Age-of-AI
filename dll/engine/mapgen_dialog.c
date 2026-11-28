@@ -27,7 +27,11 @@
 // have no margin to each other"): a heading across the options' column (its word map_group_<name>), the group's rows
 // under it with no gap between them - a row's label its key's word, said within the group (map_forests: Amount). A
 // row outside a group 17 units from the next, as before; a group's rows in [random_map]'s order, first .. last.
+// (the player, of the next ones: "group climate and water like that - climate should probably titled temperature
+// since climate is the overall topic": the climate's own rows Temperature, Temperature range, Temperature zones)
 internal const struct { const char *head; int first, last; } k_md_group[] = {
+    { "map_group_climate", SETTING_map_climate, SETTING_map_biome_size },
+    { "map_group_water", SETTING_map_rivers, SETTING_map_islands },
     { "map_group_forests", SETTING_map_forests, SETTING_map_forest_size },
 };
 #define MD_GROUPS (int)(sizeof k_md_group / sizeof *k_md_group)
@@ -301,27 +305,27 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     int row_y[MD_ROWS], head_y[MD_GROUPS > 0 ? MD_GROUPS : 1];
     short hint = (short)(md_place(8, 17, 14, row_y, head_y) + 1), by = (short)(hint + 19), cy = (short)(by + 22);
     int points = game_dialog_points(MD_POINTS, cy * 563 / 271), ctx;   // (its height in pixels at MD_POINTS)
-    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .cdit = 2 * MD_ROWS + MD_GROUPS + 7, .cx = 412, .cy = cy };
+    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .cdit = 2 * MD_ROWS + MD_GROUPS + 7, .cx = 428, .cy = cy };
     WORD *p = (WORD *)(dt + 1);
     *p++ = 0, *p++ = 0;               // no menu, the dialog class
     p = cpk_tpl_str(p, L"");          // the title: set at its start
     *p++ = (WORD)points;
     p = cpk_tpl_str(p, L"Segoe UI");  // ageofai_config.exe's (Windows' message font)
-    p = cpk_tpl_item(p, BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 298, by, 50, 15, IDOK, 0x80, word_w("ok"));
-    p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 354, by, 50, 15, IDCANCEL, 0x80, word_w("cancel"));
+    p = cpk_tpl_item(p, BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 314, by, 50, 15, IDOK, 0x80, word_w("ok"));
+    p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 370, by, 50, 15, IDCANCEL, 0x80, word_w("cancel"));
     for (int k = 0; k < MD_GROUPS; k++)
-        p = cpk_tpl_item(p, SS_OWNERDRAW, 8, (short)head_y[k], 184, 12, (WORD)(MD_HEAD + k), 0x82, L"");
+        p = cpk_tpl_item(p, SS_OWNERDRAW, 8, (short)head_y[k], 200, 12, (WORD)(MD_HEAD + k), 0x82, L"");
     for (int i = 0; i < MD_ROWS; i++) {
         short y = (short)row_y[i];
-        p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, y, 62, 12, (WORD)(MD_LABEL + i), 0x82, md_lead(k_settings[MD_FIRST + i].key));
-        p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 72, y, 120, 100,
+        p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, y, 80, 12, (WORD)(MD_LABEL + i), 0x82, md_lead(k_settings[MD_FIRST + i].key));
+        p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 90, y, 118, 100,
                          (WORD)(MD_COMBO + i), 0x85, L"");
     }
-    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, hint, 184, 12, MD_HINT, 0x82, md_lead("map_starts_keep"));
-    p = cpk_tpl_item(p, SS_OWNERDRAW, 204, 8, 200, (short)(by - 15), MD_PREVIEW, 0x82, L"");
+    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, hint, 200, 12, MD_HINT, 0x82, md_lead("map_starts_keep"));
+    p = cpk_tpl_item(p, SS_OWNERDRAW, 220, 8, 200, (short)(by - 15), MD_PREVIEW, 0x82, L"");
     p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 8, by, 72, 15, MD_RESEED, 0x80, word_w("map_new_seed"));
-    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 84, by, 108, 12, MD_SEED, 0x82, L"");
-    p = cpk_tpl_item(p, BS_AUTOCHECKBOX | WS_TABSTOP, 204, (short)(by + 1), 90, 12, MD_KEEP, 0x80, word_w("map_keep_seed"));
+    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 84, by, 124, 12, MD_SEED, 0x82, L"");
+    p = cpk_tpl_item(p, BS_AUTOCHECKBOX | WS_TABSTOP, 220, (short)(by + 1), 90, 12, MD_KEEP, 0x80, word_w("map_keep_seed"));
     g_md.result = IDCANCEL;
     g_md.setup = setup; g_md.keep = 0;
     g_md.n = n; g_md.np = np; g_md.seed = *seed;
