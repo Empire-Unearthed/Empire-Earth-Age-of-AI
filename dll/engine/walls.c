@@ -139,22 +139,46 @@ internal int ws_gfx_wall(ee_dmg_model *g, int *t, ee_player **pl) {
     return 0;
 }
 // PART OF THE MESH: a wall's graphics just loaded (drawlist.c's acquire hook, the others asking for it waiting): the
-// models its pieces are drawn with (the straight, the diagonal, the post) skirted
+// models its pieces are drawn with (the straight, the diagonal, the post, and the game's sloped ones: without
+// improved_walls the layout still lays them - the player 2026-11-28: "the games own, sloped wall pieces should also get
+// the skirt") skirted. A model is the engine's, one per file: two walls' graphics can hold the same (walls.scn: types
+// 468 and 469), and the second's load skirted it again below its skirt - each skirted one is kept with its new
+// vertex array and count (a model loaded anew at the same address has the file's count, fewer)
+#define WS_SKIRTED_MAX 512
+internal struct { ee_model *m; ee_vertices *va; uint32_t nv; } g_ws_done[WS_SKIRTED_MAX];
+internal int g_ws_done_n;
+internal int ws_skirted_before(ee_model *m) {
+    for (int i = 0; i < g_ws_done_n; i++)
+        if (g_ws_done[i].m == m && g_ws_done[i].va == model_get_vertices(m)[0] && g_ws_done[i].nv == model_get_vertex_count(m)) return 1;
+    return 0;
+}
 internal unsigned g_ws_skirted, g_ws_unskirted;
 internal int ws_skirt_make(ee_rasterizer *ras, ee_model *m, ee_model *tower, unsigned *edges_out);
 internal void ws_gfx_loaded(ee_dmg_model *g, int t, ee_player *pl) {
-    static const int anims[3] = { WS_STRAIGHT, WS_DIAG, WS_POST };
+    static const int anims[5] = { WS_STRAIGHT, WS_DIAG, WS_POST, WS_SLOPE, WS_SLOPE_DIAG };
     ee_model **am = (ee_model **)dmg_model_anim_model_at(g);
     ee_rasterizer *ras = g_ws_active_ras ? g_ws_active_ras() : NULL;
     ee_model *tower = ws_tower_model(t, pl);
-    for (int a = 0; a < 3; a++) {
+    for (int a = 0; a < 5; a++) {
         ee_model *m = am[anims[a]];
         int seen = 0;
         for (int b = 0; b < a; b++) seen |= am[anims[b]] == m;
         if (!m || seen) continue;
+        if (ws_skirted_before(m)) {
+            log_locked("# walls: model %p of type %d skirted before (another wall's graphics hold it too)\n", (void *)m, t);
+            continue;
+        }
         unsigned edges = 0;
         int r = ras && tower ? ws_skirt_make(ras, m, tower, &edges) : -1;
         if (r > 0) g_ws_skirted++; else g_ws_unskirted++;
+        if (r > 0) {
+            int i = 0;   // its old place if the model was freed and another loaded there, else a new one
+            while (i < g_ws_done_n && g_ws_done[i].m != m) i++;
+            if (i < WS_SKIRTED_MAX) {
+                g_ws_done[i].m = m; g_ws_done[i].va = model_get_vertices(m)[0]; g_ws_done[i].nv = model_get_vertex_count(m);
+                if (i == g_ws_done_n) g_ws_done_n++;
+            }
+        }
         log_locked("# walls: model %p of type %d %s (%u bottom edges, %u vertices, %u materials, %u lods; tower %p) as it loaded\n", (void *)m, t,
                    r == 2 ? "skirted with its tower's foundation" : r == 1 ? "skirted with its own bottom row (no material with its tower's texture)" :
                    r == 0 ? "has no bottom edge" : !ras ? "NOT skirted: no active rasterizer" : !tower ? "NOT skirted: no tower" : "CAN'T be skirted", edges,
@@ -190,6 +214,27 @@ internal float ws_lowest(ee_model *m) {
     float zmin = 1e9f;
     for (uint32_t i = 0; i < model_get_vertex_count(m); i++) { float z = vertex_point_at(vertex_at(v0, i))->z; if (z < zmin) zmin = z; }
     return zmin;
+}
+// a piece's bottom: z = z0 + (y - y0) * k along its length (the model's y) - the plain pieces' flat at their lowest
+// point, the game's sloped ones (bld_wall_angle_*, its slope 0.3 .. 0.41 a unit) on the line through the lowest
+// vertex at either end (the bottoms of all 20 pieces' models of the five eras lie on it, data.ssa 2026-11-28)
+#define WS_END_BAND 0.05f        // a vertex this close to the length's end is at it
+#define WS_SLOPED 0.05f          // a bottom rising more than this a unit is sloped (the plain: 0.002 and less)
+internal void ws_bottom(ee_model *m, float *z0, float *y0, float *k) {
+    ee_vertex *v0 = vertices_get_data(model_get_vertices(m)[0]);
+    uint32_t nv = model_get_vertex_count(m);
+    float ylo = 1e9f, yhi = -1e9f;
+    for (uint32_t i = 0; i < nv; i++) { float y = vertex_point_at(vertex_at(v0, i))->y; if (y < ylo) ylo = y; if (y > yhi) yhi = y; }
+    vec3 a = { 0, 0, 1e9f }, b = { 0, 0, 1e9f };   // the lowest at the low end and at the high end
+    for (uint32_t i = 0; i < nv; i++) {
+        vec3 p = *vertex_point_at(vertex_at(v0, i));
+        if (p.y <= ylo + WS_END_BAND && p.z < a.z) a = p;
+        if (p.y >= yhi - WS_END_BAND && p.z < b.z) b = p;
+    }
+    *z0 = ws_lowest(m); *y0 = 0; *k = 0;
+    if (b.y - a.y < 0.5f) return;   // a post: no length
+    float s = (b.z - a.z) / (b.y - a.y);
+    if (fabsf(s) > WS_SLOPED) { *z0 = a.z; *y0 = a.y; *k = s; }
 }
 
 // a tower's foundation: the face of the largest triangle below its base reaching its lowest point - its material and
@@ -297,7 +342,8 @@ internal int ws_skirt_make(ee_rasterizer *ras, ee_model *m, ee_model *tower, uns
     if (kt >= 0)
         for (uint32_t k = 0; k < nm; k++) if (ord[k] == mat[kt]) { kt = (int)k; break; }   // its place in ord
     ee_vertex *v0 = vertices_get_data(va[0]);
-    float zmin = ws_lowest(m);
+    float zb, yb, kb;   // its bottom (ws_bottom)
+    ws_bottom(m, &zb, &yb, &kb);
     uint32_t *extra = calloc(nm, sizeof *extra);   // [k]: its skirt's vertices
     struct ws_build bd = { 0 };
     unsigned edges = 0;
@@ -312,7 +358,8 @@ internal int ws_skirt_make(ee_rasterizer *ras, ee_model *m, ee_model *tower, uns
                 int low[3], lows = 0;
                 for (int j = 0; j < 3; j++) {
                     if (c[j] >= vc) { ok = 0; break; }
-                    low[j] = vertex_point_at(vertex_at(v0, vf + c[j]))->z <= zmin + WS_SKIRT_EDGE;
+                    vec3 p = *vertex_point_at(vertex_at(v0, vf + c[j]));
+                    low[j] = p.z <= zb + (p.y - yb) * kb + WS_SKIRT_EDGE;
                     lows += low[j];
                 }
                 if (!ok || lows != 2) continue;
