@@ -1110,6 +1110,8 @@ the off-map guard's fault notice). Checked in AoC, Small Planets: the four kille
 each in three pieces (the turret in two), cut and filled, drifting at 0.3 - 0.6 tiles/s, blown up from 14 s; no notice.
 The ground ignores space for every wreck (2026-11-28, the player: "the ground colison points of ships and planes should ignore space"): a space tile has a height of its own far down, and only a spaceship's middle left it out - a ship's floats took it for the seabed, an aircraft's middle for the ground, the splash's test for water. collect_remains_physics.c us_ground_at (a tile of the map that is no space) is every ground read's now: the floats on the bottom, an aircraft's middle, a half's dig, the start's, the splash, a shattered flier's lying place. Checked: an AoC P-51 killed over space fell on through it (17 tiles under by 30 s); an EE one killed on land crashed and lay burnt as before.
 
+The water only over a seabed (the same day, the player: "water colliders should only be armed if the terrain height at their current position is bellow 0"): a point was wet by its height alone, under the water's level - a plane falling into space was held up by "water" there (those 17 tiles in 30 s), one over flat land met it in the ground. us_water_at: a point is wet, its splash made, only where the ground under it (no space) lies below 0. Checked: the AoC P-51 over space stayed dry and fell 73 tiles in 13 s; an EE P-51 on land stayed dry; an EE Copper Frigate sank as before (wet 0.5 to 0.9, the seabed at -1.4).
+
 ## The units' draw, the mod's own (2026-11-11 on)
 
 Why (the player, 2026-11-11: "lets make the drawing code ours too, its the bigest gain even ifits work"): fully zoomed

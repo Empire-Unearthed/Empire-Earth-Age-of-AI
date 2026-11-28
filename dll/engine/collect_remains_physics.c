@@ -121,6 +121,15 @@ internal int us_ground_at(const void *mesh, float x, float y) {
     int tx = (int)floorf(x), ty = (int)floorf(y);
     return mesh_has_tile(mesh, tx, ty) && !rg_space_tile(mesh, tx, ty);
 }
+// WATER ONLY OVER A SEABED (the player, the same day: "the water colliders have a similar problem, planes falling into
+// space hit "water" and even bofre they could hit water under flat land. water colliders should only be armed if the
+// terrain height at their current position is bellow 0"): a point was wet by its height alone, under the water's level
+// - a plane falling into space floated there, one over flat land at 0 met its "water" in the ground. A point is wet only
+// where the ground under it (no space) lies below 0; elsewhere it is in the air down to the ground, or falls on
+// through space (without a map, as before: by its height)
+internal int us_water_at(const void *mesh, float x, float y) {
+    return !mesh || (us_ground_at(mesh, x, y) && mesh_z(mesh, x, y) < 0.0f);
+}
 internal int uc_space_building(const ee_unit_type *ty, const float *t) {
     return unit_type_get_class_id(ty) == CLS_BUILDING && rg_space_tile(map_mesh_at(game_map()), (int)floorf(t[3]), (int)floorf(t[7]));
 }
@@ -801,7 +810,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         }
     for (int i = 0; i < k->n; i++) {
         float *p = k->sp[i], *q = k->sq[i], b = 0.0f, under = 0.5f + (k->zw - p[2]) / k->range;
-        under = k->space || under < 0.0f ? 0.0f : under > 1.0f ? 1.0f : under;
+        under = k->space || under < 0.0f || !us_water_at(mesh, p[0], p[1]) ? 0.0f : under > 1.0f ? 1.0f : under;
         if (i < 4) wet += 0.25f * under;
         if (i < 4 && under > 0.0f && k->wet_at < 0.0f) k->wet_at = t;   // the leaks' clock starts
         if (i < 4 && k->lift > 0.0f) {
@@ -849,7 +858,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             v[2] += (i == 0 ? 1.0f : -1.0f) * US_RISE * way * under * dt * dt;
         for (int j = 0; j < 3; j++) q[j] = p[j], p[j] += v[j];
         if (k->air && i < 4 && !(k->fx_done & US_FX_SPLASH) && q[2] > k->zw && p[2] <= k->zw &&   // into the water
-            us_ground_at(mesh, p[0], p[1]) && mesh_z(mesh, p[0], p[1]) < k->zw)
+            mesh && us_water_at(mesh, p[0], p[1]))
             us_fx(k, US_FX_SPLASH, p[0], p[1], k->zw);
     }
     if (k->heli) {   // its rotors turn while it is dry; the disc's tilt drifts the whole by the rotor's push, sideways
