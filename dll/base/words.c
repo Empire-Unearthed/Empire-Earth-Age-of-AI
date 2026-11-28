@@ -24,6 +24,7 @@ internal const char *const k_words[] = {
     "map_v_hot", "map_v_arid", "map_v_dry", "map_v_wet", "map_v_lush", "map_v_none", "map_v_strong", "map_v_moderate", "map_v_even", "map_v_wide", "map_v_narrow", "map_v_uniform", "map_v_few", "map_v_many",
     "map_v_lots", "map_v_north_south", "map_v_poles", "map_v_mixed", "map_v_tiny", "map_v_huge", "map_v_one_continent", "map_v_old_new_world",
     "map_size_enormous", "map_size_colossal", "map_size_titanic",          // map_sizes.c: the sizes past Gigantic
+    "size",                                                                // shared: others are it (map_forest_size)
 };
 #define N_WORDS (int)(sizeof k_words / sizeof *k_words)
 internal char *g_word[N_WORDS];

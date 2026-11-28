@@ -145,12 +145,34 @@ internal const char *x_code_has(const char *file, const char *sec, const char *k
 // LANGUAGE.EEAI (base/words.c): a record per word, its entries the languages. The game's language's text or, while that
 // isn't there, the English goes to word() and to the system lines' and personalities' names, word.vassal (those take
 // expressions, so "Vassal of {lord}" is filled where such a name is used; {1} {2} are word_fill_w's).
-internal uint8_t g_word_own[N_WORDS], g_word_en[N_WORDS];
+// A word may be another's instead of a record of its own - map_forest_size = word.size: that word in every language,
+// translated once where one word serves several places (a plain noun; a value that agrees with its noun - Small,
+// Strong - stays a record per place, its translations differ by the noun's gender).
+internal uint8_t g_word_own[N_WORDS], g_word_en[N_WORDS], g_word_rec[N_WORDS];
+internal int16_t g_word_alias[N_WORDS];   // the word this one is, +1 (0: none)
+internal int g_word_alias_line[N_WORDS];
+internal char *g_word_src[N_WORDS];       // the chosen text's source, for word.<name> (a word another one is)
+internal void words_alias(int i, const char *to, struct tlex *l) {
+    int j = word_index(to);
+    if (j < 0) { tl_error(l, "no such word: map_forest_size = word.size (a word of the mod)"); return; }
+    if (j == i) { tl_error(l, "a word that is itself"); return; }
+    if (g_word_alias[i]) { tl_error(l, "this word is another one already"); return; }
+    g_word_alias[i] = (int16_t)(j + 1);
+    g_word_alias_line[i] = l->line;
+}
 internal void words_key(void *arg, const char *sec, const char *key, struct tval *v, struct tlex *l) {
     (void)arg;
-    if (!*sec || strchr(sec, '.')) { tl_error(l, "this file has records: a_word = { en = \"...\", de = \"...\" }"); return; }
+    if (!*sec && word_index(key) >= 0) {   // map_forest_size = word.size
+        const char *s = !strncmp(v->src, "word.", 5) ? v->src + 5 : "";
+        size_t k = strspn(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+        if (v->kind != TV_EXPR || !k || s[k]) { tl_error(l, "a word's record, or the name of another word: map_forest_size = word.size"); return; }
+        words_alias(word_index(key), s, l);
+        return;
+    }
+    if (!*sec || strchr(sec, '.')) { tl_error(l, "this file has records: a_word = { en = \"...\", de = \"...\" } - or a word another one is: map_forest_size = word.size"); return; }
     int i = word_index(sec);
     if (i < 0) { tl_error(l, "a word the mod doesn't use"); return; }
+    g_word_rec[i] = 1;
     if (v->kind != TV_STRING) { tl_error(l, "a string expected (\"...\")"); return; }
     char tag[16];   // pt_br in the file (a name has no -): the game's pt-br
     lstrcpynA(tag, key, sizeof tag);
@@ -165,20 +187,43 @@ internal void words_key(void *arg, const char *sec, const char *key, struct tval
         snprintf(name, sizeof name, "word.%s", k_words[i]);
         word_set(i, v->text);
         xvars_set(&g_vars_sys, name, v->src);
+        free(g_word_src[i]);
+        g_word_src[i] = _strdup(v->src);
         g_word_own[i] = (uint8_t)own;
     }
 }
 internal void words_read_file(const char *path, const char *shown) {
     char *text = read_text_acp(path);
     if (!text) { x_error("%s: no such file - the mod's words on the game's screens are their keys", shown); return; }
+    memset(g_word_alias, 0, sizeof g_word_alias);
+    memset(g_word_rec, 0, sizeof g_word_rec);
     tfile_parse_at(path, shown, text, words_key, NULL);
     free(text);
-    int own = 0;
+    int own = 0, shared = 0;
+    for (int i = 0; i < N_WORDS; i++) {   // a word another one is: that one's text, whatever order the file has them in
+        if (!g_word_alias[i]) continue;
+        int t = i, steps = 0;
+        while (g_word_alias[t] && steps++ <= N_WORDS) t = g_word_alias[t] - 1;
+        if (g_word_rec[i]) x_error("%s:%d: %s is another word and has a record too - one of them", shown, g_word_alias_line[i], k_words[i]);
+        else if (g_word_alias[t]) x_error("%s:%d: %s: words that are each other, round in a circle", shown, g_word_alias_line[i], k_words[i]);
+        else if (!g_word_en[t]) x_error("%s:%d: %s is %s, which has no English (en)", shown, g_word_alias_line[i], k_words[i], k_words[t]);
+        else {
+            char name[64];
+            snprintf(name, sizeof name, "word.%s", k_words[i]);
+            word_set(i, g_word[t]);
+            if (g_word_src[t]) xvars_set(&g_vars_sys, name, g_word_src[t]);
+            g_word_en[i] = 1;
+            g_word_own[i] = g_word_own[t];
+            shared++;
+            continue;
+        }
+        g_word_en[i] = 1;   // (told already)
+    }
     for (int i = 0; i < N_WORDS; i++) {
         if (!g_word_en[i]) x_error("%s: no English (en) for %s", shown, k_words[i]);
         own += g_word_own[i];
     }
-    if (g_log) fprintf(g_log, "# language: %s %d words, %d in language '%s', the rest English\n", shown, N_WORDS, own, g_lang);
+    if (g_log) fprintf(g_log, "# language: %s %d words (%d another's), %d in language '%s', the rest English\n", shown, N_WORDS, shared, own, g_lang);
 }
 internal void words_read(void) {   // beside ageofai.ini (a test's: the shipped config\'s)
     char path[MAX_PATH];
