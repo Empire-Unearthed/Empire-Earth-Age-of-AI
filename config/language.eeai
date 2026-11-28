@@ -10,12 +10,20 @@ vassal = {
     de = "Vasall",
     fr = "Vassal",
     es = "Vasallo",
+    it = "Vassallo",
+    pt_br = "Vassalo",
+    pl = "Wasal",
+    ru = "Вассал",
 }
 vassal_of = {
     en = "Vassal of {lord}",
     de = "Vasall von {lord}",
     fr = "Vassal de {lord}",
     es = "Vasallo de {lord}",
+    it = "Vassallo di {lord}",
+    pt_br = "Vassalo de {lord}",
+    pl = "Wasal: {lord}",
+    ru = "Вассал: {lord}",
 }
 
 // THE SCENARIO EDITOR: placing units
@@ -24,18 +32,30 @@ sanity_check = {
     de = "Platzierung prüfen",
     fr = "Vérifier le placement",
     es = "Comprobar colocación",
+    it = "Verifica posizionamento",
+    pt_br = "Verificar posicionamento",
+    pl = "Sprawdź rozmieszczenie",
+    ru = "Проверить размещение",
 }
 rows = {
     en = "Rows",
     de = "Reihen",
     fr = "Rangées",
     es = "Filas",
+    it = "Righe",
+    pt_br = "Fileiras",
+    pl = "Rzędy",
+    ru = "Ряды",
 }
 columns = {
     en = "Columns",
     de = "Spalten",
     fr = "Colonnes",
     es = "Columnas",
+    it = "Colonne",
+    pt_br = "Colunas",
+    pl = "Kolumny",
+    ru = "Колонны",
 }
 // the formation list: what a right-button drag does with the units selected, and how a block is laid out
 formation = {
@@ -43,60 +63,100 @@ formation = {
     de = "Formation",
     fr = "Formation",
     es = "Formación",
+    it = "Formazione",
+    pt_br = "Formação",
+    pl = "Formacja",
+    ru = "Боевой порядок",
 }
 form_rotate = {
     en = "Rotate",
     de = "Drehen",
     fr = "Pivoter",
     es = "Girar",
+    it = "Ruota",
+    pt_br = "Girar",
+    pl = "Obracaj",
+    ru = "Поворот",
 }
 form_short_line = {
     en = "Short line",
     de = "Kurze Linie",
     fr = "Ligne courte",
     es = "Línea corta",
+    it = "Linea breve",
+    pt_br = "Linear Curta",
+    pl = "Krótka linia",
+    ru = "Короткие шеренги",
 }
 form_long_line = {
     en = "Long line",
     de = "Lange Linie",
     fr = "Ligne longue",
     es = "Línea larga",
+    it = "Linea lunga",
+    pt_br = "Linear Longa",
+    pl = "Długa linia",
+    ru = "Длинные шеренги",
 }
 form_loose_line = {
     en = "Loose line",
     de = "Lockere Linie",
     fr = "Ordre dispersé",
     es = "Línea dispersa",
+    it = "Linea libera",
+    pt_br = "Linear Dispersa",
+    pl = "Luźna linia",
+    ru = "Редкая цепь",
 }
 form_staggered_line = {
     en = "Staggered line",
     de = "Versetzte Linie",
     fr = "En quinconce",
     es = "Línea escalonada",
+    it = "Linea ondulata",
+    pt_br = "Linear Escalonada",
+    pl = "Postrzępiona linia",
+    ru = "Шахматный порядок",
 }
 form_deep_wedge = {
     en = "Deep wedge",
     de = "Tiefer Keil",
     fr = "Coin serré",
     es = "Cuña profunda",
+    it = "Cuneo profondo",
+    pt_br = "Cunha Profunda",
+    pl = "Głęboki klin",
+    ru = "Острый клин",
 }
 form_shallow_wedge = {
     en = "Shallow wedge",
     de = "Flacher Keil",
     fr = "Coin lâche",
     es = "Cuña superficial",
+    it = "Cuneo poco profondo",
+    pt_br = "Cunha de Superfície",
+    pl = "Płytki klin",
+    ru = "Тупой клин",
 }
 form_inward_circle = {
     en = "Circle facing in",
     de = "Kreis nach innen",
     fr = "Cercle - Intérieur",
     es = "Círculo hacia dentro",
+    it = "Linea concava",
+    pt_br = "Círculo para dentro",
+    pl = "Koło do wewnątrz",
+    ru = "Кругом, лицом внутрь",
 }
 form_outward_circle = {
     en = "Circle facing out",
     de = "Kreis nach außen",
     fr = "Cercle - Extérieur",
     es = "Círculo hacia fuera",
+    it = "Linea convessa",
+    pt_br = "Círculo para fora",
+    pl = "Koło na zewnątrz",
+    ru = "Кругом, лицом наружу",
 }
 // the mode list beside it: what the right button does on the map - places (turns, lays out, deletes) or gives orders
 mode_placement = {
@@ -104,18 +164,30 @@ mode_placement = {
     de = "Platzieren",
     fr = "Placement",
     es = "Colocación",
+    it = "Posizionamento",
+    pt_br = "Posicionamento",
+    pl = "Rozmieszczanie",
+    ru = "Размещение",
 }
 mode_orders = {
     en = "Orders",
     de = "Befehle",
     fr = "Ordres",
     es = "Órdenes",
+    it = "Ordini",
+    pt_br = "Ordens",
+    pl = "Rozkazy",
+    ru = "Приказы",
 }
 clear_orders = {
     en = "Clear orders",
     de = "Befehle löschen",
     fr = "Effacer les ordres",
     es = "Borrar órdenes",
+    it = "Cancella ordini",
+    pt_br = "Apagar ordens",
+    pl = "Usuń rozkazy",
+    ru = "Отменить приказы",
 }
 
 // THE SCENARIO EDITOR: terrain
@@ -124,78 +196,130 @@ cliff_rock_1 = {
     de = "Klippenfels 1",
     fr = "Falaise rocheuse 1",
     es = "Precipicio rocoso 1",
+    it = "Roccia scogliera 1",
+    pt_br = "Rocha de penhasco 1",
+    pl = "Skała klifu 1",
+    ru = "Скала утеса 1",
 }
 cliff_rock_2 = {
     en = "Cliff Rock 2",
     de = "Klippenfels 2",
     fr = "Falaise rocheuse 2",
     es = "Precipicio rocoso 2",
+    it = "Roccia scogliera 2",
+    pt_br = "Rocha de penhasco 2",
+    pl = "Skała klifu 2",
+    ru = "Скала утеса 2",
 }
 cliff_color = {
     en = "Cliff color",
     de = "Klippenfarbe",
     fr = "Couleur des falaises",
     es = "Color de precipicio",
+    it = "Colore scogliera",
+    pt_br = "Cor do penhasco",
+    pl = "Kolor klifu",
+    ru = "Цвет утеса",
 }
 water_color = {
     en = "Water color",
     de = "Wasserfarbe",
     fr = "Couleur de l'eau",
     es = "Color del agua",
+    it = "Colore acqua",
+    pt_br = "Cor da água",
+    pl = "Kolor wody",
+    ru = "Цвет воды",
 }
 min_height = {
     en = "Min height",
     de = "Min. Höhe",
     fr = "Hauteur min.",
     es = "Altura mín.",
+    it = "Altezza min.",
+    pt_br = "Altura mín.",
+    pl = "Min. wysokość",
+    ru = "Мин. высота",
 }
 max_height = {
     en = "Max height",
     de = "Max. Höhe",
     fr = "Hauteur max.",
     es = "Altura máx.",
+    it = "Altezza max.",
+    pt_br = "Altura máx.",
+    pl = "Maks. wysokość",
+    ru = "Макс. высота",
 }
 min_slope = {
     en = "Min slope",
     de = "Min. Neigung",
     fr = "Pente min.",
     es = "Pendiente mín.",
+    it = "Pendenza min.",
+    pt_br = "Inclinação mín.",
+    pl = "Min. nachylenie",
+    ru = "Мин. уклон",
 }
 max_slope = {
     en = "Max slope",
     de = "Max. Neigung",
     fr = "Pente max.",
     es = "Pendiente máx.",
+    it = "Pendenza max.",
+    pt_br = "Inclinação máx.",
+    pl = "Maks. nachylenie",
+    ru = "Макс. уклон",
 }
 water_at = {
     en = "Water at",
     de = "Wasser ab",
     fr = "Eau à partir de",
     es = "Agua desde",
+    it = "Acqua da",
+    pt_br = "Água a partir de",
+    pl = "Woda od",
+    ru = "Вода от",
 }
 cliffs = {
     en = "Cliffs",
     de = "Klippen",
     fr = "Falaises",
     es = "Precipicios",
+    it = "Scogliere",
+    pt_br = "Penhascos",
+    pl = "Klify",
+    ru = "Утесы",
 }
 cliffs_any = {
     en = "Anything",
     de = "Alles",
     fr = "Tout",
     es = "Todo",
+    it = "Tutto",
+    pt_br = "Tudo",
+    pl = "Wszystko",
+    ru = "Всё",
 }
 cliffs_none = {
     en = "No cliffs",
     de = "Keine Klippen",
     fr = "Sans falaises",
     es = "Sin precipicios",
+    it = "Senza scogliere",
+    pt_br = "Sem penhascos",
+    pl = "Bez klifów",
+    ru = "Без утесов",
 }
 cliffs_only = {
     en = "Only cliffs",
     de = "Nur Klippen",
     fr = "Falaises seules",
     es = "Solo precipicios",
+    it = "Solo scogliere",
+    pt_br = "Só penhascos",
+    pl = "Tylko klify",
+    ru = "Только утесы",
 }
 
 // THE SCENARIO EDITOR: the terrain colour dialog
@@ -204,114 +328,190 @@ ok = {
     de = "OK",
     fr = "OK",
     es = "OK",
+    it = "OK",
+    pt_br = "OK",
+    pl = "OK",
+    ru = "OK",
 }
 cancel = {
     en = "Cancel",
     de = "Abbrechen",
     fr = "Annuler",
     es = "Cancelar",
+    it = "Annulla",
+    pt_br = "Cancelar",
+    pl = "Anuluj",
+    ru = "Отмена",
 }
 delete = {
     en = "Delete",
     de = "Löschen",
     fr = "Effacer",
     es = "Borrar",
+    it = "Elimina",
+    pt_br = "Apagar",
+    pl = "Kasuj",
+    ru = "Удалить",
 }
 colour_new = {
     en = "New terrain colour",
     de = "Neue Terrain-Farbe",
     fr = "Nouvelle couleur de terrain",
     es = "Nuevo color de terreno",
+    it = "Nuovo colore del terreno",
+    pt_br = "Nova cor de terreno",
+    pl = "Nowy kolor terenu",
+    ru = "Новый цвет местности",
 }
 colour_edit = {
     en = "Terrain colour",
     de = "Terrain-Farbe",
     fr = "Couleur de terrain",
     es = "Color de terreno",
+    it = "Colore del terreno",
+    pt_br = "Cor de terreno",
+    pl = "Kolor terenu",
+    ru = "Цвет местности",
 }
 colour_flat = {
     en = "One colour",
     de = "Eine Farbe",
     fr = "Une couleur",
     es = "Un color",
+    it = "Un colore",
+    pt_br = "Uma cor",
+    pl = "Jeden kolor",
+    ru = "Один цвет",
 }
 colour_ramp = {
     en = "A ramp between two colours",
     de = "Verlauf zwischen zwei Farben",
     fr = "Dégradé entre deux couleurs",
     es = "Degradado entre dos colores",
+    it = "Sfumatura tra due colori",
+    pt_br = "Degradê entre duas cores",
+    pl = "Przejście między dwoma kolorami",
+    ru = "Переход между двумя цветами",
 }
 colour_each = {
     en = "Each slot a colour of its own",
     de = "Jedes Feld eine eigene Farbe",
     fr = "Chaque case sa propre couleur",
     es = "Cada casilla su propio color",
+    it = "Ogni casella un colore proprio",
+    pt_br = "Cada casa com sua própria cor",
+    pl = "Każde pole własny kolor",
+    ru = "Каждой ячейке свой цвет",
 }
 blend = {
     en = "Blend:",
     de = "Mischen:",
     fr = "Mélange :",
     es = "Mezcla:",
+    it = "Miscela:",
+    pt_br = "Mistura:",
+    pl = "Mieszanie:",
+    ru = "Смешение:",
 }
 blend_srgb = {
     en = "sRGB (the game's)",
     de = "sRGB (wie im Spiel)",
     fr = "sRGB (celui du jeu)",
     es = "sRGB (el del juego)",
+    it = "sRGB (quello del gioco)",
+    pt_br = "sRGB (o do jogo)",
+    pl = "sRGB (jak w grze)",
+    ru = "sRGB (как в игре)",
 }
 blend_linear = {
     en = "linear light",
     de = "lineares Licht",
     fr = "lumière linéaire",
     es = "luz lineal",
+    it = "luce lineare",
+    pt_br = "luz linear",
+    pl = "światło liniowe",
+    ru = "линейный свет",
 }
 blend_oklab = {
     en = "OKLab (even)",
     de = "OKLab (gleichmäßig)",
     fr = "OKLab (régulier)",
     es = "OKLab (uniforme)",
+    it = "OKLab (uniforme)",
+    pt_br = "OKLab (uniforme)",
+    pl = "OKLab (równomierne)",
+    ru = "OKLab (равномерно)",
 }
 slots = {
     en = "Slots:",
     de = "Felder:",
     fr = "Cases :",
     es = "Casillas:",
+    it = "Caselle:",
+    pt_br = "Casas:",
+    pl = "Pola:",
+    ru = "Ячейки:",
 }
 recent = {
     en = "Recent:",
     de = "Zuletzt:",
     fr = "Récentes :",
     es = "Recientes:",
+    it = "Recenti:",
+    pt_br = "Recentes:",
+    pl = "Ostatnie:",
+    ru = "Недавние:",
 }
 slots_taken = {
     en = "{1} of {2} free slots taken",
     de = "{1} von {2} freien Feldern belegt",
     fr = "{1} cases libres sur {2} occupées",
     es = "{1} de {2} casillas libres ocupadas",
+    it = "{1} di {2} caselle libere occupate",
+    pt_br = "{1} de {2} casas livres ocupadas",
+    pl = "Zajęte {1} z {2} wolnych pól",
+    ru = "Занято {1} из {2} свободных ячеек",
 }
 slots_short = {
     en = "only {1} slots free",
     de = "nur {1} Felder frei",
     fr = "seulement {1} cases libres",
     es = "solo {1} casillas libres",
+    it = "solo {1} caselle libere",
+    pt_br = "só {1} casas livres",
+    pl = "wolnych pól tylko: {1}",
+    ru = "свободных ячеек только: {1}",
 }
 hint_ramp = {
     en = "Click near an end of the strip to choose which end to change.",
     de = "Klicken Sie nahe einem Ende des Streifens, um dieses Ende zu ändern.",
     fr = "Cliquez près d'une extrémité de la bande pour choisir laquelle modifier.",
     es = "Haga clic cerca de un extremo de la franja para elegir cuál cambiar.",
+    it = "Fai clic vicino a un'estremità della striscia per scegliere quale modificare.",
+    pt_br = "Clique perto de uma ponta da faixa para escolher qual mudar.",
+    pl = "Kliknij przy końcu paska, aby wybrać, który koniec zmienić.",
+    ru = "Щёлкните у края полосы, чтобы выбрать, какой край изменить.",
 }
 hint_each = {
     en = "Click a slot to choose which to change.",
     de = "Klicken Sie auf ein Feld, um es zu ändern.",
     fr = "Cliquez sur une case pour choisir laquelle modifier.",
     es = "Haga clic en una casilla para elegir cuál cambiar.",
+    it = "Fai clic su una casella per sceglierla.",
+    pt_br = "Clique numa casa para escolhê-la.",
+    pl = "Kliknij pole, aby je zmienić.",
+    ru = "Щёлкните ячейку, чтобы изменить её.",
 }
 hint_flat = {
     en = "Its colour: choose it below.",
     de = "Die Farbe: unten wählen.",
     fr = "Sa couleur : choisissez-la ci-dessous.",
     es = "Su color: elíjalo abajo.",
+    it = "Il suo colore: sceglilo qui sotto.",
+    pt_br = "Sua cor: escolha abaixo.",
+    pl = "Kolor: wybierz poniżej.",
+    ru = "Цвет: выберите ниже.",
 }
 
 // THE MAIN MENU: the Multiplayer button while [general] multiplayer is off (mp_block.c)
@@ -320,6 +520,10 @@ multiplayer_blocked = {
     de = "Age of AI unterstützt den Mehrspielermodus noch nicht. Zum Ausprobieren brauchen alle Spieler dieselbe Mod-Version und dieselben Einstellungen, mit multiplayer in ageofai_config.exe an - Probleme sind zu erwarten. Ohne Mod: dort ausschalten.",
     fr = "Age of AI ne prend pas encore en charge le multijoueur. Pour l'essayer quand même, tous les joueurs doivent avoir la même version du mod et les mêmes réglages, avec multiplayer activé dans ageofai_config.exe - attendez-vous à des problèmes. Sans le mod : désactivez-le là.",
     es = "Age of AI aún no admite el modo multijugador. Para probarlo de todos modos, todos los jugadores necesitan la misma versión del mod y los mismos ajustes, con multiplayer activado en ageofai_config.exe - es de esperar que haya problemas. Sin el mod: desactívelo allí.",
+    it = "Age of AI non supporta ancora il multigiocatore. Per provarlo comunque, tutti i giocatori devono avere la stessa versione della mod e le stesse impostazioni, con multiplayer attivo in ageofai_config.exe - aspettati problemi. Senza la mod: disattivala lì.",
+    pt_br = "Age of AI ainda não suporta multijogador. Para tentar mesmo assim, todos os jogadores precisam da mesma versão do mod e das mesmas configurações, com multiplayer ligado no ageofai_config.exe - espere problemas. Sem o mod: desligue-o lá.",
+    pl = "Age of AI nie obsługuje jeszcze gry wieloosobowej. Aby mimo to spróbować, wszyscy gracze potrzebują tej samej wersji moda i tych samych ustawień, z włączonym multiplayer w ageofai_config.exe - należy spodziewać się problemów. Bez moda: wyłącz go tam.",
+    ru = "Age of AI пока не поддерживает сетевую игру. Чтобы всё же попробовать, всем игрокам нужны одна версия мода и одни настройки, с включённым multiplayer в ageofai_config.exe - возможны проблемы. Без мода: выключите его там.",
 }
 
 // THE MAP TYPE of the mod's own in the game setup's list (mapgen.c)
@@ -328,6 +532,10 @@ map_age_of_ai = {
     de = "Age of AI",
     fr = "Age of AI",
     es = "Age of AI",
+    it = "Age of AI",
+    pt_br = "Age of AI",
+    pl = "Age of AI",
+    ru = "Age of AI",
 }
 
 // ITS OPTIONS' DIALOG in the scenario editor (mapgen_dialog.c): the title, a label per option, the options' values
@@ -337,108 +545,180 @@ map_options = {
     de = "Age-of-AI-Karte",
     fr = "Carte Age of AI",
     es = "Mapa de Age of AI",
+    it = "Mappa Age of AI",
+    pt_br = "Mapa Age of AI",
+    pl = "Mapa Age of AI",
+    ru = "Карта Age of AI",
 }
 map_layout = {
     en = "Layout",
     de = "Aufbau",
     fr = "Disposition",
     es = "Disposición",
+    it = "Disposizione",
+    pt_br = "Disposição",
+    pl = "Układ",
+    ru = "Расположение",
 }
 map_land = {
     en = "Land",
     de = "Land",
     fr = "Terre",
     es = "Tierra",
+    it = "Terra",
+    pt_br = "Terra",
+    pl = "Ląd",
+    ru = "Суша",
 }
 map_rotation = {
     en = "Rotation",
     de = "Drehung",
     fr = "Rotation",
     es = "Rotación",
+    it = "Rotazione",
+    pt_br = "Rotação",
+    pl = "Obrót",
+    ru = "Поворот",
 }
 map_climate = {
     en = "Climate",
     de = "Klima",
     fr = "Climat",
     es = "Clima",
+    it = "Clima",
+    pt_br = "Clima",
+    pl = "Klimat",
+    ru = "Климат",
 }
 map_climate_range = {
     en = "Climate range",
     de = "Klimaspanne",
     fr = "Étendue du climat",
     es = "Rango de clima",
+    it = "Varietà del clima",
+    pt_br = "Variação do clima",
+    pl = "Rozpiętość klimatu",
+    ru = "Разброс климата",
 }
 map_climate_zones = {
     en = "Climate zones",
     de = "Klimazonen",
     fr = "Zones climatiques",
     es = "Zonas climáticas",
+    it = "Zone climatiche",
+    pt_br = "Zonas climáticas",
+    pl = "Strefy klimatyczne",
+    ru = "Климатические пояса",
 }
 map_rain = {
     en = "Rain",
     de = "Regen",
     fr = "Pluie",
     es = "Lluvia",
+    it = "Pioggia",
+    pt_br = "Chuva",
+    pl = "Deszcz",
+    ru = "Дожди",
 }
 map_rain_range = {
     en = "Rain range",
     de = "Regenspanne",
     fr = "Étendue de la pluie",
     es = "Rango de lluvia",
+    it = "Varietà della pioggia",
+    pt_br = "Variação da chuva",
+    pl = "Rozpiętość opadów",
+    ru = "Разброс осадков",
 }
 map_biome_size = {
     en = "Biome size",
     de = "Biomgröße",
     fr = "Taille des biomes",
     es = "Tamaño de biomas",
+    it = "Dimensione dei biomi",
+    pt_br = "Tamanho dos biomas",
+    pl = "Wielkość biomów",
+    ru = "Размер биомов",
 }
 map_mountains = {
     en = "Mountains",
     de = "Gebirge",
     fr = "Montagnes",
     es = "Montañas",
+    it = "Montagne",
+    pt_br = "Montanhas",
+    pl = "Góry",
+    ru = "Горы",
 }
 map_rivers = {
     en = "Rivers",
     de = "Flüsse",
     fr = "Rivières",
     es = "Ríos",
+    it = "Fiumi",
+    pt_br = "Rios",
+    pl = "Rzeki",
+    ru = "Реки",
 }
 map_lakes = {
     en = "Lakes",
     de = "Seen",
     fr = "Lacs",
     es = "Lagos",
+    it = "Laghi",
+    pt_br = "Lagos",
+    pl = "Jeziora",
+    ru = "Озёра",
 }
 map_islands = {
     en = "Islands",
     de = "Inseln",
     fr = "Îles",
     es = "Islas",
+    it = "Isole",
+    pt_br = "Ilhas",
+    pl = "Wyspy",
+    ru = "Острова",
 }
 map_forests = {
     en = "Forests",
     de = "Wälder",
     fr = "Forêts",
     es = "Bosques",
+    it = "Foreste",
+    pt_br = "Florestas",
+    pl = "Lasy",
+    ru = "Леса",
 }
 map_forest_rain = {
     en = "Forests and rain",
     de = "Wald und Regen",
     fr = "Forêts et pluie",
     es = "Bosques y lluvia",
+    it = "Foreste e pioggia",
+    pt_br = "Florestas e chuva",
+    pl = "Lasy i deszcz",
+    ru = "Леса и дожди",
 }
 map_mines = {
     en = "Mines",
     de = "Minen",
     fr = "Mines",
     es = "Minas",
+    it = "Miniere",
+    pt_br = "Minas",
+    pl = "Kopalnie",
+    ru = "Рудники",
 }
 map_v_two_continents = {
     en = "Two continents",
     de = "Zwei Kontinente",
     fr = "Deux continents",
     es = "Dos continentes",
+    it = "Due continenti",
+    pt_br = "Dois continentes",
+    pl = "Dwa kontynenty",
+    ru = "Два континента",
 }
 map_v_deg_0 = {
     en = "0°",
@@ -457,204 +737,340 @@ map_v_random = {
     de = "Zufällig",
     fr = "Aléatoire",
     es = "Aleatorio",
+    it = "Casuale",
+    pt_br = "Aleatório",
+    pl = "Losowa",
+    ru = "Случайный",
 }
 map_v_one_continent = {
     en = "One continent",
     de = "Ein Kontinent",
     fr = "Un continent",
     es = "Un continente",
+    it = "Un continente",
+    pt_br = "Um continente",
+    pl = "Jeden kontynent",
+    ru = "Один континент",
 }
 map_v_old_new_world = {
     en = "Old and New World",
     de = "Alte und Neue Welt",
     fr = "Ancien et Nouveau Monde",
     es = "Viejo y Nuevo Mundo",
+    it = "Vecchio e Nuovo Mondo",
+    pt_br = "Velho e Novo Mundo",
+    pl = "Stary i Nowy Świat",
+    ru = "Старый и Новый Свет",
 }
 map_v_tiny = {
     en = "Tiny",
     de = "Winzig",
     fr = "Très petit",
     es = "Minúsculo",
+    it = "Minuscolo",
+    pt_br = "Muito pequeno",
+    pl = "Malutki",
+    ru = "Минимальный",
 }
 map_v_small = {
     en = "Small",
     de = "Klein",
     fr = "Petit",
     es = "Pequeño",
+    it = "Piccolo",
+    pt_br = "Pequeno",
+    pl = "Mały",
+    ru = "Маленький",
 }
 map_v_normal = {
     en = "Normal",
     de = "Normal",
     fr = "Normal",
     es = "Normal",
+    it = "Normale",
+    pt_br = "Normal",
+    pl = "Normalny",
+    ru = "Обычный",
 }
 map_v_large = {
     en = "Large",
     de = "Groß",
     fr = "Grand",
     es = "Grande",
+    it = "Grande",
+    pt_br = "Grande",
+    pl = "Duży",
+    ru = "Большой",
 }
 map_v_huge = {
     en = "Huge",
     de = "Riesig",
     fr = "Très grand",
     es = "Enorme",
+    it = "Enorme",
+    pt_br = "Enorme",
+    pl = "Wielki",
+    ru = "Огромный",
 }
 map_v_cold = {
     en = "Cold",
     de = "Kalt",
     fr = "Froid",
     es = "Frío",
+    it = "Freddo",
+    pt_br = "Frio",
+    pl = "Zimny",
+    ru = "Холодный",
 }
 map_v_cool = {
     en = "Cool",
     de = "Kühl",
     fr = "Frais",
     es = "Fresco",
+    it = "Fresco",
+    pt_br = "Fresco",
+    pl = "Chłodny",
+    ru = "Прохладный",
 }
 map_v_warm = {
     en = "Warm",
     de = "Warm",
     fr = "Doux",
     es = "Cálido",
+    it = "Mite",
+    pt_br = "Ameno",
+    pl = "Ciepły",
+    ru = "Тёплый",
 }
 map_v_hot = {
     en = "Hot",
     de = "Heiß",
     fr = "Chaud",
     es = "Caluroso",
+    it = "Caldo",
+    pt_br = "Quente",
+    pl = "Gorący",
+    ru = "Жаркий",
 }
 map_v_north_south = {
     en = "North to south",
     de = "Nord nach Süd",
     fr = "Du nord au sud",
     es = "De norte a sur",
+    it = "Da nord a sud",
+    pt_br = "De norte a sul",
+    pl = "Z północy na południe",
+    ru = "С севера на юг",
 }
 map_v_poles = {
     en = "Poles and equator",
     de = "Pole und Äquator",
     fr = "Pôles et équateur",
     es = "Polos y ecuador",
+    it = "Poli ed equatore",
+    pt_br = "Polos e equador",
+    pl = "Bieguny i równik",
+    ru = "Полюса и экватор",
 }
 map_v_mixed = {
     en = "Mixed",
     de = "Gemischt",
     fr = "Mélangé",
     es = "Mezclado",
+    it = "Misto",
+    pt_br = "Misturado",
+    pl = "Mieszany",
+    ru = "Смешанный",
 }
 map_v_arid = {
     en = "Arid",
     de = "Dürr",
     fr = "Aride",
     es = "Árido",
+    it = "Arido",
+    pt_br = "Árido",
+    pl = "Suchy",
+    ru = "Засушливый",
 }
 map_v_dry = {
     en = "Dry",
     de = "Trocken",
     fr = "Sec",
     es = "Seco",
+    it = "Secco",
+    pt_br = "Seco",
+    pl = "Przesuszony",
+    ru = "Сухой",
 }
 map_v_wet = {
     en = "Wet",
     de = "Feucht",
     fr = "Humide",
     es = "Húmedo",
+    it = "Umido",
+    pt_br = "Úmido",
+    pl = "Wilgotny",
+    ru = "Влажный",
 }
 map_v_lush = {
     en = "Lush",
     de = "Üppig",
     fr = "Luxuriant",
     es = "Exuberante",
+    it = "Rigoglioso",
+    pt_br = "Exuberante",
+    pl = "Bujny",
+    ru = "Пышный",
 }
 map_v_none = {
     en = "None",
     de = "Keine",
     fr = "Aucun",
     es = "Ninguno",
+    it = "Nessuno",
+    pt_br = "Nenhum",
+    pl = "Brak",
+    ru = "Нет",
 }
 map_v_strong = {
     en = "Strong",
     de = "Stark",
     fr = "Fort",
     es = "Fuerte",
+    it = "Forte",
+    pt_br = "Forte",
+    pl = "Silny",
+    ru = "Сильное",
 }
 map_v_moderate = {
     en = "Moderate",
     de = "Mäßig",
     fr = "Modéré",
     es = "Moderado",
+    it = "Moderato",
+    pt_br = "Moderado",
+    pl = "Umiarkowany",
+    ru = "Умеренное",
 }
 map_v_even = {
     en = "Even",
     de = "Gleichmäßig",
     fr = "Régulier",
     es = "Equilibrado",
+    it = "Equilibrato",
+    pt_br = "Equilibrado",
+    pl = "Równomierny",
+    ru = "Равномерное",
 }
 map_v_wide = {
     en = "Wide",
     de = "Weit",
     fr = "Large",
     es = "Amplio",
+    it = "Ampio",
+    pt_br = "Amplo",
+    pl = "Szeroki",
+    ru = "Широкий",
 }
 map_v_narrow = {
     en = "Narrow",
     de = "Schmal",
     fr = "Étroit",
     es = "Estrecho",
+    it = "Stretto",
+    pt_br = "Estreito",
+    pl = "Wąski",
+    ru = "Узкий",
 }
 map_v_uniform = {
     en = "Uniform",
     de = "Einheitlich",
     fr = "Uniforme",
     es = "Uniforme",
+    it = "Uniforme",
+    pt_br = "Uniforme",
+    pl = "Jednolity",
+    ru = "Однородный",
 }
 map_v_few = {
     en = "Few",
     de = "Wenige",
     fr = "Peu",
     es = "Pocos",
+    it = "Pochi",
+    pt_br = "Poucos",
+    pl = "Mało",
+    ru = "Мало",
 }
 map_v_many = {
     en = "Many",
     de = "Viele",
     fr = "Beaucoup",
     es = "Muchos",
+    it = "Molti",
+    pt_br = "Muitos",
+    pl = "Dużo",
+    ru = "Много",
 }
 map_v_lots = {
     en = "Lots",
     de = "Sehr viele",
     fr = "Énormément",
     es = "Muchísimos",
+    it = "Moltissimi",
+    pt_br = "Muitíssimos",
+    pl = "Bardzo dużo",
+    ru = "Очень много",
 }
 map_seed = {
     en = "Seed {1}",
     de = "Start-Wert {1}",
     fr = "Modèle {1}",
     es = "Semilla {1}",
+    it = "Seme {1}",
+    pt_br = "Semente {1}",
+    pl = "Ziarno {1}",
+    ru = "Зерно {1}",
 }
 map_new_seed = {
     en = "New seed",
     de = "Neuer Start-Wert",
     fr = "Nouveau modèle",
     es = "Nueva semilla",
+    it = "Nuovo seme",
+    pt_br = "Nova semente",
+    pl = "Nowe ziarno",
+    ru = "Новое зерно",
 }
 map_keep_seed = {
     en = "Play this map",
     de = "Diese Karte spielen",
     fr = "Jouer cette carte",
     es = "Jugar este mapa",
+    it = "Gioca questa mappa",
+    pt_br = "Jogar este mapa",
+    pl = "Graj na tej mapie",
+    ru = "Играть на этой карте",
 }
 map_options_button = {
     en = "Options",
     de = "Optionen",
     fr = "Options",
     es = "Opciones",
+    it = "Opzioni",
+    pt_br = "Opções",
+    pl = "Opcje",
+    ru = "Опции",
 }
 map_starts_keep = {
     en = "Every start keeps its mines, forage, forests and herd.",
     de = "Jeder Start behält seine Minen, Beeren, Wälder, Herde.",
     fr = "Chaque départ garde ses mines, ses baies, ses forêts et son troupeau.",
     es = "Cada inicio conserva sus minas, bayas, bosques y rebaño.",
+    it = "Ogni partenza mantiene miniere, bacche, foreste e mandria.",
+    pt_br = "Cada início mantém suas minas, frutos, florestas e manada.",
+    pl = "Każdy start zachowuje swoje kopalnie, owoce, lasy i stado.",
+    ru = "Каждый старт сохраняет свои рудники, ягоды, леса и стадо.",
 }
 
 // THE MAP SIZES past Gigantic in the game's lists of sizes (map_sizes.c)
@@ -663,16 +1079,28 @@ map_size_enormous = {
     de = "Enorm",
     fr = "Énorme",
     es = "Inmenso",
+    it = "Immensa",
+    pt_br = "Imenso",
+    pl = "Ogromna",
+    ru = "Громадный",
 }
 map_size_colossal = {
     en = "Colossal",
     de = "Kolossal",
     fr = "Colossale",
     es = "Colosal",
+    it = "Colossale",
+    pt_br = "Colossal",
+    pl = "Kolosalna",
+    ru = "Исполинский",
 }
 map_size_titanic = {
     en = "Titanic",
     de = "Titanisch",
     fr = "Titanesque",
     es = "Titánico",
+    it = "Titanica",
+    pt_br = "Titânico",
+    pl = "Tytaniczna",
+    ru = "Титанический",
 }
