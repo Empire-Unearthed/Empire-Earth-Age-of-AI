@@ -7,7 +7,7 @@ namespace ageofai.settings;
 ///
 /// The "Age of AI" map type: the mod's own random maps. The scenario editor asks for these when you create such a
 /// map, the game setup's Options button beside the map type too, and keeps what you chose here. In a multiplayer
-/// game every player gets the host's. Whatever is chosen, every start keeps its own mines, forage, forests and herd.
+/// game every player gets the host's.
 /// The amounts: none, few (half as many as the map's size gives), normal, many (twice as many), lots (three times).
 [section(45), title("Age of AI maps")]
 class random_map
@@ -156,17 +156,23 @@ class random_map
     map_forest_size_choice map_forest_size = map_forest_size_choice.normal;
     /// How many gold, iron and stone mines away from the starts (on the land, at the mountains' feet, on plateaus):
     amount_choice map_mines = amount_choice.normal;
+    // the game's own levels (the player 2026-11-28); food is forage patches, the metal gold and iron mines
     enum map_start_resources_choice
     {
         /// nothing of its own: only what the land has near it (an AI with no forage near stalls)
-        none,
-        /// a forage patch, a gold, an iron and a stone mine, timber and a herd
-        one,
-        /// two forage patches, two mines of each, timber and more forests, a herd (as made so far)
-        two,
+        nothing,
+        /// a forage patch
+        food,
+        /// two forage patches, a gold and an iron mine
+        food_metal,
+        /// two forage patches, two gold and two iron mines, a stone mine
+        standard,
+        /// two forage patches, three gold and three iron mines, two stone mines (the game's island start)
+        island,
     }
-    /// What every start gets of its own where the land has less near it:
-    map_start_resources_choice map_start_resources = map_start_resources_choice.two;
+    /// What every start gets of its own where the land has less near it - with all but nothing also a grove, two
+    /// more forests and a herd:
+    map_start_resources_choice map_start_resources = map_start_resources_choice.standard;
     // (the map's options end here - mapgen.c MG_OPT_LAST: a key after it is no option of the dialog's nor sent to
     // the other PCs)
 }

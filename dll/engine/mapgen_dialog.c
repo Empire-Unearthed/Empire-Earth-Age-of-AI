@@ -18,8 +18,9 @@
 #define MD_SEED 263
 #define MD_KEEP 264
 #define MD_HEAD 270     // + the group: its heading
+#define MD_CX 450       // its width in units (the dropdowns 140 wide: "2 Nahrung, 2 Gold & Eisen, 1 Stein")
 #define MD_POINTS 9     // its font's size at the game's picture 1:1; the dialog's height then about 563 pixels with
-                        // the title bar to 271 units (13 rows, measured): md_open
+                        // the title bar to 271 units (13 rows, measured), its width 755 to 428: md_open
 #define MD_DONE (WM_APP + 1)   // the preview's worker is done
 // THE GROUPS (the player 2026-11-28: "maybe time for some grouping, for a start: a "Forests" label spanning the whole
 // width, "Amount" label and its dropbox, "Rain influence" label and its box ... elements of the same section should
@@ -304,27 +305,27 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     // own), the buttons under them (no line of text between since 2026-11-28: the start's own is an option now)
     int row_y[MD_ROWS], head_y[MD_GROUPS > 0 ? MD_GROUPS : 1];
     short by = (short)(md_place(8, 17, 14, row_y, head_y) + 2), cy = (short)(by + 22);
-    int points = game_dialog_points(MD_POINTS, cy * 563 / 271), ctx;   // (its height in pixels at MD_POINTS)
-    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .cdit = 2 * MD_ROWS + MD_GROUPS + 6, .cx = 428, .cy = cy };
+    int points = game_dialog_points(MD_POINTS, MD_CX * 755 / 428, cy * 563 / 271), ctx;   // (its size in pixels at MD_POINTS)
+    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .cdit = 2 * MD_ROWS + MD_GROUPS + 6, .cx = MD_CX, .cy = cy };
     WORD *p = (WORD *)(dt + 1);
     *p++ = 0, *p++ = 0;               // no menu, the dialog class
     p = cpk_tpl_str(p, L"");          // the title: set at its start
     *p++ = (WORD)points;
     p = cpk_tpl_str(p, L"Segoe UI");  // ageofai_config.exe's (Windows' message font)
-    p = cpk_tpl_item(p, BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 314, by, 50, 15, IDOK, 0x80, word_w("ok"));
-    p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 370, by, 50, 15, IDCANCEL, 0x80, word_w("cancel"));
+    p = cpk_tpl_item(p, BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 336, by, 50, 15, IDOK, 0x80, word_w("ok"));
+    p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 392, by, 50, 15, IDCANCEL, 0x80, word_w("cancel"));
     for (int k = 0; k < MD_GROUPS; k++)
-        p = cpk_tpl_item(p, SS_OWNERDRAW, 8, (short)head_y[k], 200, 12, (WORD)(MD_HEAD + k), 0x82, L"");
+        p = cpk_tpl_item(p, SS_OWNERDRAW, 8, (short)head_y[k], 222, 12, (WORD)(MD_HEAD + k), 0x82, L"");
     for (int i = 0; i < MD_ROWS; i++) {
         short y = (short)row_y[i];
         p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, y, 80, 12, (WORD)(MD_LABEL + i), 0x82, md_lead(k_settings[MD_FIRST + i].key));
-        p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 90, y, 118, 100,
+        p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 90, y, 140, 100,
                          (WORD)(MD_COMBO + i), 0x85, L"");
     }
-    p = cpk_tpl_item(p, SS_OWNERDRAW, 220, 8, 200, (short)(by - 15), MD_PREVIEW, 0x82, L"");
+    p = cpk_tpl_item(p, SS_OWNERDRAW, 242, 8, 200, (short)(by - 15), MD_PREVIEW, 0x82, L"");
     p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 8, by, 72, 15, MD_RESEED, 0x80, word_w("map_new_seed"));
-    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 84, by, 124, 12, MD_SEED, 0x82, L"");
-    p = cpk_tpl_item(p, BS_AUTOCHECKBOX | WS_TABSTOP, 220, (short)(by + 1), 90, 12, MD_KEEP, 0x80, word_w("map_keep_seed"));
+    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 84, by, 146, 12, MD_SEED, 0x82, L"");
+    p = cpk_tpl_item(p, BS_AUTOCHECKBOX | WS_TABSTOP, 242, (short)(by + 1), 90, 12, MD_KEEP, 0x80, word_w("map_keep_seed"));
     g_md.result = IDCANCEL;
     g_md.setup = setup; g_md.keep = 0;
     g_md.n = n; g_md.np = np; g_md.seed = *seed;

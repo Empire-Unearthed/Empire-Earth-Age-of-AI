@@ -817,10 +817,15 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   80 tries of its ring: on 30 previews (116 - 440 tiles, 4 players) 6 - 9 maps had a start short of its forage and
   126 - 153 of its mines went unlaid - an AI of a 116-tile map without forage near stood at 11 people. Since then a
   wider ring 2 from them, then anywhere free in it: no forage short, 2 - 4 mines (the log's "short of their own
-  still"). How much of its own is an option since 2026-11-28 (map_start_resources none / one / two, the player's;
-  two the above, one a forage patch and a mine of each, the grove and one more forest, the herd; none nothing - the
-  options' dialog's "every start keeps its own" line gone with it, the option in a group "Resources" with the
-  mines). A forest of the grassland or the woodland
+  still"). How much of its own is an option since 2026-11-28 (map_start_resources, in a group "Resources" with the
+  mines; the options' dialog's "every start keeps its own" line gone with it): first none / one / two, the same day
+  the game's own levels (the player: "one and two is to simple i guess, and dosnt replicate what the game does") -
+  Nothing, 1 Food, 2 Food 1 Gold & Iron, 2 Food 2 Gold & Iron 1 Stone (the default: the above with one stone mine
+  less), 2 Food 3 Gold & Iron 2 Stone (the game's island start); food the forage patches, the grove, two more
+  forests and the herd at every level but Nothing. On a 220-tile map of 4 starts (seed 5) the map's gold / iron /
+  stone mines 4/5/2, 4/5/2, 6/7/2, 10/11/6, 14/15/10, none short. The dropdowns 140 units wide for the German
+  "2 Nahrung, 2 Gold & Eisen, 1 Stein" (the dialog 450, 794 pixels at 9 points): game_dialog_points fits the font
+  to the window's width too now (800 x 600). A forest of the grassland or the woodland
   is all spruce, mixed or all maple by the warmth at its seed (the player: the pure kinds too, spruce towards the
   cold): spruce only at the mild band's cold edge, maple only at its warm one, mixed most often between; the
   grassland leans to maple. The log's line counts the three. Mines in clumps (the player: "a low chance of 2 or

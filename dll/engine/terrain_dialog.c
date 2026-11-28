@@ -19,6 +19,7 @@
 #define TD_SLOTS_LABEL 111
 #define TD_POINTS 9       // its font's size at the game's picture 1:1 (the dialog's parts follow the font) ...
 #define TD_PIXELS 500     // ... and about its height then, with the title bar
+#define TD_WIDE 460       // ... and its width (260 units)
 internal struct {
     int type;                          // the type changed, -1 a new one
     int mode, blend;
@@ -266,7 +267,7 @@ internal void td_open(int i, int sel) {
         memcpy(g_td.cell[0], a, 3), memcpy(g_td.cell[7], b, 3);
     }
     td_derive();
-    int points = game_dialog_points(TD_POINTS, TD_PIXELS), ctx;
+    int points = game_dialog_points(TD_POINTS, TD_WIDE, TD_PIXELS), ctx;
     static WORD tpl[1024];
     memset(tpl, 0, sizeof tpl);
     DLGTEMPLATE *dt = (DLGTEMPLATE *)tpl;

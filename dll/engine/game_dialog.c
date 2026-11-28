@@ -6,11 +6,11 @@
 // much larger as the game's own controls. The terrain colour dialog (terrain_dialog.c) and the map options
 // (mapgen_dialog.c).
 
-// the font's size for a dialog whose font is `points` at the game's picture 1:1 and which is about `pixels` high then
-// (with its title bar): the scale the game's picture is shown at (windowed or borderless it is enlarged to the window,
-// the bars left out) - the dialog units follow the font, what is drawn in pixels g_theme_zoom (set here); it must fit
-// in the window
-internal int game_dialog_points(int points0, int pixels) {
+// the font's size for a dialog whose font is `points` at the game's picture 1:1 and which is about `wide` x `pixels`
+// then (with its frame and title bar): the scale the game's picture is shown at (windowed or borderless it is enlarged
+// to the window, the bars left out) - the dialog units follow the font, what is drawn in pixels g_theme_zoom (set
+// here); it must fit in the window, across too (the map options at 800 x 600: 2026-11-28)
+internal int game_dialog_points(int points0, int wide, int pixels) {
     ee_window *gw = game_window();
     HWND owner = gw ? window_get_hwnd(gw) : NULL;
     int points = points0;
@@ -19,6 +19,7 @@ internal int game_dialog_points(int points0, int pixels) {
         RECT v = view_rect(&cr, window_get_width(gw), window_get_height(gw));
         points = (points0 * (int)(v.bottom - v.top) + window_get_height(gw) / 2) / window_get_height(gw);
         if (points > points0 * cr.bottom / pixels) points = points0 * cr.bottom / pixels;
+        if (points > points0 * cr.right / wide) points = points0 * cr.right / wide;
         if (points < 7) points = 7;
     }
     g_theme_zoom = points * 100 / points0;
