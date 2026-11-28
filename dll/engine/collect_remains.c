@@ -82,6 +82,7 @@ typedef struct {
     uint8_t heli;            // a helicopter (US_PTS_HELI)
     float hit;               // an aircraft's ground collider over its floats' middle, along its up (tiles: US_HIT_HIGH)
     uint8_t gnd_off;         // ... its floats broken on the ground (a bit each: they go through it - US_GND_V)
+    float rest_s;            // ... how long it has lain still on held floats (s: US_REST_S)
     float rotor[3];          // ... its rotor's hold (0 .. 1) and its disc's tilt (sines, along and across) - us_rotor
     float spin_t;            // ... how long its rotors have turned since its death (s, in the air; held when it hits)
     float turn_rate[3][UC_KC_PARTS];   // ... its turns' rates (radians/s: its parts', its lists' a and b first values),
@@ -112,6 +113,9 @@ typedef struct {
     uint8_t in_game;         // the game still has its unit (the effects' step, by its id): not met by a walk, it is out of
                              // the view by the game's copy, not removed (us_alive_known)
     float fx_at[3][3];       // where: the splash's (on the water), the crash's, a spaceship's piece's blast (US_FX_BOOM)
+    uint8_t touched;         // its floats that have touched the ground or the seabed (a bit each: us_touch)
+    uint8_t pt_due;          // ... their effects still to be made: bits 0 - 3 a float's break, 4 - 7 its dust, at pt_at
+    float pt_at[8][3];
     double sim;              // the game time it is simulated to (ms)
     float snap_t;            // a ship that breaks in two (us_snap): when (s after its death; < 0 never)
     float cut, ends[2];      // ... where, along its length (k->along, its own space times its scale), and its hull's ends
@@ -540,7 +544,12 @@ internal void __thiscall us_hook_effects_step(ee_effect_mgr *m) {
                 else effect_mgr_add_at(m, k->fx_at[1], fx, NULL);
                 g_us_fx_made++;
             }
-            k->fx_due = 0;
+            for (int b = 0; b < 8; b++)   // (ITS FLOATS ON THE GROUND TOO: a break's small blast, a first touch's dust)
+                if (k->pt_due & (1 << b)) {
+                    void *fx = gfx_kind(b < 4 ? GFX_EXPLOSION_SMALL : GFX_DUST);
+                    if (fx) effect_mgr_add_at(m, k->pt_at[b], fx, NULL), g_us_fx_made++;
+                }
+            k->fx_due = k->pt_due = 0;
         }
         g_us_alive_known = 1;
         LeaveCriticalSection(&g_kc_cs);

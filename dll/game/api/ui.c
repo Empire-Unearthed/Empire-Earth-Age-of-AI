@@ -486,7 +486,14 @@ enum gfx_kind {
     GFX_CLICK_ON = 0xD3,       // the click confirmation on the unit clicked
     GFX_GOAL_0 = 0x60, GFX_GOAL_1 = 0x62, GFX_GOAL_2 = 0xD2,   // the selected units' goal markers (the graphical goal
     GFX_GOAL_3 = 0xD4, GFX_GOAL_4 = 0xD5, GFX_GOAL_5 = 0xD6,   // manager 0x4FCDF9, its six kinds 0..5: 0x4FCB50)
+    // a wreck's float breaking on the ground and touching it (collect_remains_physics.c): the data's "Explosion -
+    // Small" and "Dust - Effect" (dbgfxeffects.dat: 232-byte records, the id the record's second field - its index;
+    // the same in Art of Conquest's)
+    GFX_EXPLOSION_SMALL = 226,
+    GFX_DUST = 171,
 };
+// a graphical effect's kind (its record: effect_mgr_add_at's), NULL one the data hasn't got
+internal inline void *gfx_kind(enum gfx_kind k) { return fn_gfx_kind_game((unsigned)k); }
 enum { ORDER_MARKS_GOALS = 0xBB };   // order_marks' how: a GFX_ORDER_ON at each unit's goal (the group's unload's)
 // graphical effects by handle - added (the original of the click's hook), gone already (they fade) or taken away (as
 // the game's area effects end theirs); a command's circles as the game draws them (every PC, seen by owner - a player
