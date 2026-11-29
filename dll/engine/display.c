@@ -105,6 +105,11 @@ internal int mv_form(const ee_ui_form *f) {
 // own screen is made in code (id -1) like a message box over a menu, which keeps the view; its Save and Load swap it for
 // theirs (UIManager::SwapForm) and back
 internal ee_ui_form *g_mv_below;
+// The game cursor's range (RTSMouse x_min .. y_max: the clamp) as the view found it, put back when it ends: a screen going
+// on sets the range to the window's size, the menu's to the menus' 1024 x 768, and the way back (a pop) sets none - the
+// cursor stayed in that corner of the game's screen and the editor's (the player 2026-11-29: "when opeing a menu in game
+// or editor and close it gain, the mouse is now stuck in a small rectangle region in the top left")
+internal float g_mv_range[4];
 internal void mv_enter(int id) {
     ee_window *win = game_window();
     if (g_mv_active || !win) return;
@@ -112,6 +117,8 @@ internal void mv_enter(int id) {
     if (w == MV_W && h == MV_H) return;   // the menus' own size: out of a game
     if (!rd_menu_view(MV_W, MV_H)) return;
     g_mv_active = 1;
+    ee_mouse *m = game_mouse();
+    if (m) g_mv_range[0] = mouse_get_x_min(m), g_mv_range[1] = mouse_get_x_max(m), g_mv_range[2] = mouse_get_y_min(m), g_mv_range[3] = mouse_get_y_max(m);
     if (g_log && g_mv_entered++ < 20) log_locked("# display: form %d in a game at the menus' %dx%d (the game's %dx%d kept)\n", id, MV_W, MV_H, w, h);
 }
 internal void mv_leave(void) {
@@ -119,6 +126,11 @@ internal void mv_leave(void) {
     rd_menu_view_off();
     g_mv_active = 0;
     g_mv_below = NULL;
+    ee_mouse *m = game_mouse();
+    if (m && g_mv_range[1] > g_mv_range[0] && g_mv_range[3] > g_mv_range[2]) {
+        mouse_set_x_min(m, g_mv_range[0]), mouse_set_x_max(m, g_mv_range[1]), mouse_set_y_min(m, g_mv_range[2]), mouse_set_y_max(m, g_mv_range[3]);
+        mouse_clamp(m);
+    }
 }
 internal void mv_after(void *uim) {
     if (!g_mv_active) return;
