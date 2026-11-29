@@ -343,7 +343,7 @@ internal int us_crown(uc_corpse *k, const void *mesh);
 // air): a P-51's floats came down at 1 - 2+ and broke - on its nose, its tail up, as before; an Apache's skids at
 // 0.35 - 0.55 held, it settled on them in 1 - 2 s; at 0.3 every one broke (no change), at 2 the planes slid on their
 // noses for up to 4 s and lay flatter
-internal float g_us_gnd_v = 1.0f;
+internal float g_us_gnd_v = 1.5f;   // (1.5 the player's, 2026-11-29: "increse the max speed to 1.5", with A DAMAGED FLOAT below it)
 internal float g_us_hurt_v = 0.6f;   // (A DAMAGED FLOAT: the pipe's wreck ground's second value)
 #define US_REST_V 0.1f    // tiles/s: its floats' middle's way
 #define US_REST_S 1.5f    // s under it, a float held all the while
@@ -1023,9 +1023,9 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
                 else if (v > g_us_hurt_v && !(k->gnd_hurt & (1 << i))) hurt = 1, k->gnd_hurt |= (uint8_t)(1 << i);
             }
             if (snap & (1 << i) || hurt || q[2] > p[2]) us_touch(k, i, (snap >> i & 1) | hurt, p[0], p[1], g);   // (A FLOAT'S TOUCH)
-            // a float broken on land: burnt out from then on (the player, the same day: "if the colider breaks switch to
-            // the burnt out model"; at its middle's hit only until then) - not a flier that shatters (us_shatter)
-            if (snap & (1 << i) && g >= k->zw && !k->shatters) k->burnt = 1;
+            // a float broken or damaged on land: burnt out from then on (the player, the same day: "if the colider breaks switch to
+            // the burnt out model", "damaged should burn it out too"; at its middle's hit only until then) - not a flier that shatters (us_shatter)
+            if ((snap & (1 << i) || hurt) && g >= k->zw && !k->shatters) k->burnt = 1;
             held |= (uint8_t)(1 << i);
             p[2] = bottom;
             if (q[2] < p[2]) q[2] = p[2];
