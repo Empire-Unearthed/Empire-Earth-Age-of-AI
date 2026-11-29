@@ -802,9 +802,21 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   a cliff-walled ditch through lowland, and a climate option changed the coast): after the ranges, where one
   stands 6 steps high within 30 tiles of the shore, the sea up the lowest way towards it (each tile the lowest of
   three ways 4 tiles ahead, drawn to the range's top) until the range is 4.5 steps under its head, 16 - 34 tiles;
-  7 tiles of water at the mouth to 3 at the head, half with a side arm; the mountains stand up to its walls (their
-  fade by the shore by the land before the fjords, g->f0, rising 0.8 steps a tile off the water) on 2.2 steps of
-  high ground either side. 1 + n/150 times map_fjords ([random_map] Geography). The ground's scatter (mg_scatter): a texture of
+  7 tiles of water at the mouth to 3 four tiles from the head and to a point there, half with a side arm; on past
+  its water 10 - 18 tiles more of its way, dug once the heights are made (mg_fjord_tails): a creek where that is
+  low, then a gully notched into the slope, fading out up the mountain. The mountains stand up to its walls (their
+  fade by the shore by the land before the fjords, g->f0; no higher than 0.8 steps a tile off its water, g->fd) on
+  2.2 steps of high ground either side (mg_fjord_high: to 3 - 9 tiles off, down to the plain over 10 more; a river's
+  valley leaves it standing as a mountain's flank). Its distances written 24 tiles round each point of its way (8,
+  at first, left the high ground cut off at the box's edges: straight walls along the map's axes). 1 + n/150 times
+  map_fjords ([random_map] Geography). A CREEK (mg_creek_dig, 2026-11-29: "only one vertex wide ... could aslo
+  benefit rivers"): along its way the corner nearest each point 0.45 steps under the water, the corners round it
+  0.15 over it and the ground rising 0.6 a tile from there - one corner wide, so the tiles along it have two corners
+  under the water: the game's water kind (shallows, walked through), a line of water a tile wide where it runs
+  diagonally, two where it runs along an axis (a single corner under the water makes no water tile: nothing shows).
+  Above each river's spring a creek up the way that brings it the most water, 4 network ways (20 tiles) at most,
+  while it gathers 2.5 points' rain (mg_rivers; a creek on every way with a share of a river's flow was a 5-tile stub
+  in the river's own valley). A start's yard levels one within 10 tiles away. The ground's scatter (mg_scatter): a texture of
   db\dbterrain.dat carries a list of unit types (ee_terrain.objects) and how many of 100 tiles get one
   (ee_terrain.objects_n - a rate, not a count: "Beach" 15 of seagrass and seaweed, "RM Ambients - Forest" 1 of
   ferns and bamboo, "Forest - Maple" 100 of its trees); the game's maker's fill (0x66EA64) lays them, map_reset_tile
