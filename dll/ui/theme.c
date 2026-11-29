@@ -31,8 +31,10 @@ internal struct palette g_pal;
 // pixels the same): a check box's the left one, the dropdown knot's the right one; a radio's the left one, the brighter
 // as with the others. paint: the style's picture (the settings screen's painting, gamesettings, 1024x768); bg: it
 // at the window's size (theme_size), b_bg a brush of it; dim: it darkened (the settings' to under half), b_dim its brush for a label
-// drawn transparent over it (the list and the panel cover the rest: the painting itself as bright as the game's)
-struct game_look { int on; HWND main; HDC ui_dc, paint_dc, bg_dc; HBITMAP ui, paint, bg, dim; HBRUSH b_bg, b_dim; int pw, ph; };
+// drawn transparent over it (the list and the panel cover the rest: the painting itself as bright as the game's);
+// dim_dc the darkened copy, dim_area a part of the window whose ground it is (theme_dim_area: the map options' rows
+// and scrollbar - a label there has no box of its own to see)
+struct game_look { int on; HWND main; HDC ui_dc, paint_dc, bg_dc, dim_dc; HBITMAP ui, paint, bg, dim; HBRUSH b_bg, b_dim; int pw, ph; RECT dim_area; };
 internal struct game_look g_gl;
 #define GL_CELL_CHECKED 0, 0   // + 1 pressed
 #define GL_CELL_EMPTY 0, 2   // + 1 pressed
@@ -44,10 +46,11 @@ internal struct game_look g_gl;
 // the look's style: the picture under the window (data.ssa's <picture>_<row>_<column> tiles, w x h of them shown), a
 // label's ground (the picture darkened to dim percent), the text, the keyboard's focus, a field and a control that is
 // off. The settings screen's for ageofai_config.exe; the scenario editor's pages' for the DLL's editor dialogs (their
-// parchment, Scenfull - in a 1920x1080 editor the parchment (242,218,176) -, the text (254,247,32)), its labels,
-// fields and scrollbars' track black as the game's menus' (the player 2026-11-29: "text and dropboxes aswell as the
-// scollbar should have a black background" - they had been the parchment at 56 percent, the editor's label and list
-// boxes (135,121,96)), a control that is off grey enough to read on it
+// parchment, Scenfull - in a 1920x1080 editor the parchment (242,218,176), its label boxes (135,121,96): 56 percent
+// of it -, the text (254,247,32)), its fields and scrollbars' track black as the game's menus' (the player
+// 2026-11-29: "text and dropboxes aswell as the scollbar should have a black background", then "labels should stay
+// transparent like before": the labels on the darkened parchment still), a control that is off a light grey: read on
+// both, a black field and a label's ground (a check box's text: the map options' "play this map" in the setup)
 struct theme_style { const char *picture; int rows, cols, w, h, dim; COLORREF text, focus, field, grey; };
 internal const struct theme_style *g_style;
 internal const struct theme_style *theme_style_settings(void) {
@@ -55,7 +58,7 @@ internal const struct theme_style *theme_style_settings(void) {
     return &s;
 }
 internal const struct theme_style *theme_style_editor(void) {
-    static const struct theme_style s = { "scenfull", 3, 4, 800, 600, 0, RGB(255, 248, 32), RGB(255, 255, 255), RGB(0, 0, 0), RGB(130, 130, 130) };
+    static const struct theme_style s = { "scenfull", 3, 4, 800, 600, 56, RGB(255, 248, 32), RGB(255, 255, 255), RGB(0, 0, 0), RGB(200, 192, 170) };
     return &s;
 }
 
@@ -215,20 +218,40 @@ internal void theme_size(HWND w) {
     g_gl.b_bg = CreatePatternBrush(bm);
     uint8_t *dim;
     HBITMAP dm = CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, (void **)&dim, NULL, 0);
+    SetRectEmpty(&g_gl.dim_area);   // (a new window: none till it says)
+    if (!g_gl.dim_dc) g_gl.dim_dc = CreateCompatibleDC(NULL);
     if (g_gl.b_dim) DeleteObject(g_gl.b_dim);
+    g_gl.b_dim = NULL;
+    if (dm && g_gl.dim_dc) SelectObject(g_gl.dim_dc, dm);   // (the old one out of it before it goes)
     if (g_gl.dim) DeleteObject(g_gl.dim);
     g_gl.dim = dm;
-    g_gl.b_dim = NULL;
     if (!dm) return;
     for (size_t i = 0; i < (size_t)cw * ch * 4; i++) dim[i] = (uint8_t)(bits[i] * g_style->dim / 100);
+    GdiFlush();
     g_gl.b_dim = CreatePatternBrush(dm);
+}
+
+// a part of the window (its client area's, empty: none) whose ground is the painting's darkened copy - the window
+// painted again
+internal void theme_dim_area(HWND w, const RECT *r) {
+    g_gl.dim_area = *r;
+    InvalidateRect(w, NULL, TRUE);
+}
+
+// the window's ground, w x h of it from (x, y) of its client area, into dc at (dx, dy): the painting, its darkened
+// copy in dim_area
+internal void theme_ground_blit(HDC dc, int dx, int dy, int w, int h, int x, int y) {
+    BitBlt(dc, dx, dy, w, h, g_gl.bg_dc, x, y, SRCCOPY);
+    RECT s = { x, y, x + w, y + h }, i;
+    if (g_gl.dim && g_gl.dim_dc && IntersectRect(&i, &s, &g_gl.dim_area))
+        BitBlt(dc, dx + i.left - x, dy + i.top - y, i.right - i.left, i.bottom - i.top, g_gl.dim_dc, i.left, i.top, SRCCOPY);
 }
 
 internal int theme_erase(HWND w, HDC dc) {   // the window's background: 1 drawn
     if (!g_gl.on) return 0;
     RECT r;
     GetClientRect(w, &r);
-    BitBlt(dc, 0, 0, r.right, r.bottom, g_gl.bg_dc, 0, 0, SRCCOPY);
+    theme_ground_blit(dc, 0, 0, r.right, r.bottom, 0, 0);
     return 1;
 }
 
@@ -250,7 +273,7 @@ internal POINT theme_at(HWND c) {   // a child's place in the client area of the
 internal void theme_under(HDC dc, HWND c, const RECT *r) {   // what lies under a child: the background's part, else back
     if (g_gl.on && GetParent(c) && theme_ground(c) == g_gl.main) {
         POINT pt = theme_at(c);
-        BitBlt(dc, r->left, r->top, r->right - r->left, r->bottom - r->top, g_gl.bg_dc, pt.x + r->left, pt.y + r->top, SRCCOPY);
+        theme_ground_blit(dc, r->left, r->top, r->right - r->left, r->bottom - r->top, pt.x + r->left, pt.y + r->top);
     } else FillRect(dc, r, g_pal.b_back);
 }
 

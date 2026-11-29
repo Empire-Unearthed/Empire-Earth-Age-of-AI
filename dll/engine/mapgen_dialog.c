@@ -195,6 +195,12 @@ internal void md_size(HWND d) {
     // the rows, labels and headings into the rows' pane (their x as in the dialog: the panes start at its left)
     RECT l0 = md_rect(d, MD_LABEL);
     g_md.lx = l0.left; g_md.lw = l0.right - l0.left; g_md.cx = c0.left; g_md.hw = c0.right - l0.left;
+    // the band and the bar on the painting darkened, a margin round them (right: at most halfway to the preview) - the
+    // player 2026-11-29: "make the label fully transparent and give the whole scrollable area an half transparent
+    // dark backround like the labels had": the labels' ground is the same darkened copy, no box of theirs to see
+    int pad = theme_px(6), right = p.left - (g_md.bar_x + bw);
+    RECT area = { g_md.lx - pad, g_md.top - pad, g_md.bar_x + bw + (pad < right / 2 ? pad : right / 2), g_md.top + g_md.band + pad };
+    theme_dim_area(d, &area);
     static int registered;
     if (!registered) {
         WNDCLASSW wc = { 0 };
@@ -321,7 +327,8 @@ internal LRESULT CALLBACK md_combo_proc(HWND c, UINT msg, WPARAM wp, LPARAM lp, 
     return DefSubclassProc(c, msg, wp, lp);
 }
 
-// a group's heading: a label across the options' column - the labels' ground (theme_ctlcolor), its word bold
+// a group's heading: a label across the options' column - the labels' ground (theme_ctlcolor: the band's own,
+// md_size), its word bold
 internal void md_draw_head(const DRAWITEMSTRUCT *di, int k) {
     RECT r = di->rcItem;
     if (g_gl.on && g_gl.b_dim) {
