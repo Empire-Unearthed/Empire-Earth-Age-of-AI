@@ -64,10 +64,76 @@ internal int redirect_minimap_scale(void) { return patch_minimap_scale(&g_mm_fx,
 // address, which its own test (a new back buffer) misses. The other switches' hook is in only with an editor layout.
 internal volatile LONG g_res_switches;
 
+// THE MENU SCREENS IN A GAME AT THE MENUS' SIZE ([display] menus_sharp; the player, 2026-11-29: "the games ingame save
+// browser and setting menu now look worse than what we have, handle them the same way you handle the main menu screens",
+// then: "if done clean not even the framebuffers would have to be redone ... all the stuff where the game breaks down its
+// whole pipeline can be thrown out"). In a game its save, load and settings screens (forms 3, 4, 5, from its options)
+// were laid out for the game's resolution: a form lays itself out against the window's size (GEWindow +0xC/+0x10) in
+// UIForm::Open, which UIManager's Push and SwapForm call. The game's own resolution change in a game saves it, builds
+// the world anew and loads it (FUN_0065f6cd), its switch alone (set_resolution: the display DLL's device made again)
+// loses the textures - none of that: before such a screen goes on, the window says the menus' size, so the screen lays
+// itself out as in the main menus and the mouse maps into it (window_mouse_to goes by that size: view_rect, 4:3 in the
+// middle), and the renderer shows that corner of the game's coordinates alone, as large as the target holds it 4:3
+// (render.c rd_menu_view) - the game keeps its resolution, its surfaces and its picture. Once none of them is the screen
+// any more (the game's, its options, any form of the database; a dialog the game makes in code - id -1 - over one keeps
+// it), the window's size and the target are the game's again; before a resolution switch too.
+#define MV_W 1024   // the menus' size (the game's switches into them: set_resolution(0x400, 0x300))
+#define MV_H 768
+internal int rd_menu_view(int lw, int lh);   // render.c
+internal void rd_menu_view_off(void);
+internal void *g_mv_orig[4];   // UIManager's Push, SwapForm, PopTo, Pop
+internal int g_mv_active;
+internal LONG g_mv_entered;
+internal int mv_form(const ee_ui_form *f) {
+    if (!f) return 0;
+    int id = (int)ui_form_get_id(f);
+    return id == FORM_SAVE_GAME || id == FORM_LOAD_GAME || id == FORM_GAME_SETTINGS;
+}
+internal void mv_enter(int id) {
+    ee_window *win = game_window();
+    if (g_mv_active || !win) return;
+    int w = window_get_width(win), h = window_get_height(win);
+    if (w == MV_W && h == MV_H) return;   // the menus' own size: out of a game
+    if (!rd_menu_view(MV_W, MV_H)) return;
+    g_mv_active = 1;
+    if (g_log && g_mv_entered++ < 20) log_locked("# display: form %d in a game at the menus' %dx%d (the game's %dx%d kept)\n", id, MV_W, MV_H, w, h);
+}
+internal void mv_leave(void) {
+    if (!g_mv_active) return;
+    rd_menu_view_off();
+    g_mv_active = 0;
+}
+internal void mv_after(void *uim) {
+    if (!g_mv_active) return;
+    ee_ui_form *f = ui_current_form(uim);
+    if (!f || ((int)ui_form_get_id(f) >= 0 && !mv_form(f))) mv_leave();
+}
+// The window says the menus' size only while a form goes on in the menu view (UIForm::Open lays it out then: the screen,
+// a dialog over it), and the view ends before any other of the database's forms goes on: the way back from the load
+// screen swaps the game's own screen in, which laid itself out for the menus' size then - its minimap and top bar a
+// second time, smaller, in the middle of the picture, its menu button moved (2026-11-29).
+// The mouse maps into the menu by window_mouse_to's own test of the menu view.
+internal long mv_form_op(int op, void *uim, void *edx, ee_ui_form *f) {
+    if (op < 2 && mv_form(f)) mv_enter((int)ui_form_get_id(f));
+    else if (op < 2 && f && (int)ui_form_get_id(f) >= 0) mv_leave();   // any other of the database's forms: at the game's size
+    ee_window *win = g_mv_active && op < 2 ? game_window() : NULL;   // (a menu screen, a dialog the game makes in code over one)
+    int w = win ? window_get_width(win) : 0, h = win ? window_get_height(win) : 0;
+    if (win) window_set_width(win, MV_W), window_set_height(win, MV_H);
+    long r = op < 3 ? ((ui_form_op_fn)g_mv_orig[op])(uim, edx, f) : ((ui_form_pop_fn)g_mv_orig[3])(uim, edx);
+    if (win) window_set_width(win, w), window_set_height(win, h);
+    mv_after(uim);
+    return r;
+}
+internal long __fastcall hook_ui_push(void *uim, void *edx, ee_ui_form *f) { return mv_form_op(0, uim, edx, f); }
+internal long __fastcall hook_ui_swap(void *uim, void *edx, ee_ui_form *f) { return mv_form_op(1, uim, edx, f); }
+internal long __fastcall hook_ui_pop_to(void *uim, void *edx, ee_ui_form *f) { return mv_form_op(2, uim, edx, f); }
+internal long __fastcall hook_ui_pop(void *uim, void *edx) { return mv_form_op(3, uim, edx, NULL); }
+
 // installed whatever editor_resolution says: entering the editor (also back from a test run) is where the game's
 // players are gone - a test run from the editor starts no game the game start hook sees, so the AI met the last
 // game's players there (AoC, 2026-11-05: crash in hook_train_units after ca.ees, the editor and a test run)
 internal void __stdcall hook_editor_resolution(int w, int h, int force, int flag) {
+    mv_leave();   // (the menu view: the game's own size and target first)
     memset(g_players, 0, sizeof g_players);   // into the editor (also back from a test run): the game's players are gone
     if (!g_editor_layout) { set_resolution(w, h, force, flag); InterlockedIncrement(&g_res_switches); return; }   // the build's own size
     int pw = w, ph = h;
@@ -86,6 +152,7 @@ internal void __stdcall hook_editor_resolution(int w, int h, int force, int flag
 // drawn at the screen's size ([display] menus_sharp: menus_picture)
 internal int menus_picture(int w, int h, int flag, int *pw, int *ph);
 internal void __stdcall hook_other_resolution(int w, int h, int force, int flag) {
+    mv_leave();   // (the menu view: the game's own size and target first)
     g_mm_fx = 1.0f / 800.0f;
     g_mm_fy = 1.0f / 600.0f;
     int pw = w, ph = h, menus = menus_picture(w, h, flag, &pw, &ph);
@@ -1358,6 +1425,7 @@ internal void window_mouse_in(ee_mouse *m, int frozen, ee_window *win, HWND hwnd
 // pushing past the border; the last pixel maps to the full width (clamped to end - 1, like fullscreen)
 internal void window_mouse_to(ee_mouse *m, ee_window *win, const RECT *rc, POINT c) {
     unsigned gw = (unsigned)window_get_width(win), gh = (unsigned)window_get_height(win);
+    if (g_mv_active) gw = MV_W, gh = MV_H;   // the menu view: the screen at the menus' size alone, 4:3 in the middle
     if (gw < 2 || gh < 2) return;
     RECT v = view_rect(rc, (int)gw, (int)gh);   // borderless: the image may have bars
     if (v.right - v.left < 2 || v.bottom - v.top < 2) return;
@@ -1570,6 +1638,8 @@ internal void display_install(const char *autotest_ini) {
     if (g_set.menus_sharp && g_rd_on) {   // the menus at the screen's size (menus_picture)
         int other = patch_other_resolution(hook_other_resolution, NULL);
         g_other_res = other > 0;
+        int ops = patch_ui_form_ops(hook_ui_push, hook_ui_swap, hook_ui_pop_to, hook_ui_pop, g_mv_orig);
+        if (g_log) fprintf(g_log, "# display: the menu screens in a game at the menus' size, form changes hooked %d/4\n", ops);
         // the start's menus: the engine makes its first screen at their size itself, through none of those switches
         int pw = 0, ph = 0, start = g_other_res && menus_picture(1024, 768, 0, &pw, &ph);
         if (start) rd_scale_set(1024, 768, pw, ph);

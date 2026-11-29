@@ -64,6 +64,7 @@ internal volatile int g_fbm_making;
 internal int g_atlas_dump;   // autotest atlas_dump=1: each new bitmap font's last atlas -> ageofai_dumps/atlas<n>.bmp
 internal void atlas_dump(int n);   // inside our GEFontBitmap constructor call (the atlas is drawn)
 internal int rd_text_scale(const void *p, float *sx, float *sy);   // render.c
+internal void rd_text_room(const void *p, DWORD *w, DWORD *h);   // render.c
 internal void *(__thiscall *g_fbm_ctor)(void *, void *, void *, unsigned);
 internal void *text_bitmap_for(void *ras, void *text, void *surf) {
     if (!g_text_bitmap || !g_fbm_ctor || !text) return NULL;
@@ -649,6 +650,7 @@ internal long __thiscall hook_text_lock(ee_surface *surf) {
                     d->ddpfPixelFormat.dwGBitMask == 0xFF00 && d->ddpfPixelFormat.dwBBitMask == 0xFF && rd_text_target(dds);
     if (can_layer && rd_text_scale(dds, &sx, &sy)) {
         real.dwWidth = (DWORD)((float)d->dwWidth * sx + 0.5f), real.dwHeight = (DWORD)((float)d->dwHeight * sy + 0.5f);
+        rd_text_room(dds, &real.dwWidth, &real.dwHeight);
         if ((int)real.dwWidth > TDC_MAX || (int)real.dwHeight > TDC_MAX) sx = sy = 1, real = *d;
     }
     int slot = text_dc_slot(&real);

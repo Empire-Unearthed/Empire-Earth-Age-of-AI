@@ -213,8 +213,10 @@ internal void rd3_submit(void);   // render_frame.c: the 3D draws recorded so fa
 internal LONG g_rd_epoch;         // the frame's lists drawn: a surface whose rf_used is this one is in the list
 internal void (*g_cur_forget)(rd_surface *s);   // the mouse cursor's notes of a surface going (below)
 internal void rf_target_gone(ID3D11RenderTargetView *rtv, ID3D11DepthStencilView *dsv);   // render_frame.c
+internal void rd_mv_forget(rd_surface *s);   // below: the menu view
 internal void rd_surface_free(rd_surface *s) {
     rd3_submit();   // the list may draw with it
+    rd_mv_forget(s);
     rf_target_gone(s->rtv, s->dsv);   // and what is kept to be drawn again in a frame during a step
     if (s->rtv && g_uis.rtv == s->rtv) g_uis.rtv = NULL;
     if (g_cur_forget) g_cur_forget(s);
@@ -259,6 +261,114 @@ internal HRESULT rd_gpu_target(rd_surface *s) {
         if (s->tw != s->desc.dwWidth || s->th != s->desc.dwHeight) g_uis.rtv = s->rtv;
     }
     return SUCCEEDED(hr) ? hr : rd_fail("render target", hr);
+}
+
+// THE MENU VIEW (display.c: the game's own menu screens in a game, [display] menus_sharp). A screen laid out for the menus'
+// size (lw x lh, at the top left of the game's coordinates) is shown alone, as large as the target holds it 4:3: the
+// target and its depth buffer draw on textures of that size meanwhile, whose scale is that size over lw x lh - the game's
+// coordinates times it, so the screen fills them and everything else of the frame falls off their edge - with the
+// interface's sharp drawing of a larger target (g_uis: its viewports, rectangles, lines and text). The game's own
+// textures are kept as they are, nothing of the game's is made again (the game keeps its resolution and its picture),
+// and put back after; the menu's are kept for the next time.
+internal struct {
+    int on;
+    rd_surface *t, *z;                     // the target shown that way and its depth buffer
+    ID3D11Texture2D *gtex, *gztex;         // the game's own, kept meanwhile
+    ID3D11ShaderResourceView *gsrv;
+    ID3D11RenderTargetView *grtv;
+    ID3D11DepthStencilView *gdsv;
+    UINT gtw, gth, gztw, gzth;
+    float gsx, gsy, gzsx, gzsy;
+    ID3D11Texture2D *mtex, *mztex;         // the menu's, kept for the next time (made for mw x mh)
+    ID3D11ShaderResourceView *msrv;
+    ID3D11RenderTargetView *mrtv;
+    ID3D11DepthStencilView *mdsv;
+    UINT mw, mh;
+    ID3D11RenderTargetView *uis_rtv;       // g_uis as it was
+    float uis_sx, uis_sy;
+} g_mvw;
+internal rd_surface *g_rd_shown;   // the target the last frame presented (render_present)
+internal void rd_mv_drop_menu(void) {
+    D3D_RELEASE(g_mvw.msrv); D3D_RELEASE(g_mvw.mrtv); D3D_RELEASE(g_mvw.mtex);
+    D3D_RELEASE(g_mvw.mdsv); D3D_RELEASE(g_mvw.mztex);
+    g_mvw.mw = g_mvw.mh = 0;
+}
+// on: the shown target at the menus' size lw x lh; 1 done, 0 not (no target, a larger one already, none larger to gain)
+internal int rd_menu_view(int lw, int lh) {
+    RD_LOCK();
+    rd_surface *s = g_rd_shown, *z = s ? s->zbuf : NULL;
+    int ok = 0;
+    if (g_mvw.on || !s || s->kind != RK_TARGET || !s->rtv || lw <= 0 || lh <= 0 || s->tw != s->desc.dwWidth || s->th != s->desc.dwHeight) goto out;
+    UINT rh = s->th, rw = (UINT)((unsigned long long)rh * (unsigned)lw / (unsigned)lh);
+    if (rw > s->tw) rw = s->tw, rh = (UINT)((unsigned long long)rw * (unsigned)lh / (unsigned)lw);
+    if (rw <= (UINT)lw) goto out;   // (a target no larger than the menus: as the game draws it)
+    rd3_submit();
+    g_mvw.t = s, g_mvw.z = z;
+    g_mvw.gtex = s->tex, g_mvw.gsrv = s->srv, g_mvw.grtv = s->rtv, g_mvw.gtw = s->tw, g_mvw.gth = s->th, g_mvw.gsx = s->sx, g_mvw.gsy = s->sy;
+    if (z) g_mvw.gztex = z->tex, g_mvw.gdsv = z->dsv, g_mvw.gztw = z->tw, g_mvw.gzth = z->th, g_mvw.gzsx = z->sx, g_mvw.gzsy = z->sy;
+    g_mvw.uis_rtv = g_uis.rtv, g_mvw.uis_sx = g_uis.sx, g_mvw.uis_sy = g_uis.sy;
+    float sx = (float)rw / (float)lw, sy = (float)rh / (float)lh;
+    if (g_mvw.mw != rw || g_mvw.mh != rh || !g_mvw.mrtv || (z && !g_mvw.mdsv)) {
+        rd_mv_drop_menu();
+        s->tex = NULL, s->srv = NULL, s->rtv = NULL, s->tw = rw, s->th = rh;
+        HRESULT hr = rd_gpu_target(s);
+        if (SUCCEEDED(hr) && z) z->tex = NULL, z->dsv = NULL, z->tw = rw, z->th = rh, hr = rd_gpu_target(z);
+        g_mvw.mtex = s->tex, g_mvw.msrv = s->srv, g_mvw.mrtv = s->rtv, g_mvw.mw = rw, g_mvw.mh = rh;
+        if (z) g_mvw.mztex = z->tex, g_mvw.mdsv = z->dsv;
+        if (FAILED(hr)) {   // the game's back as they were
+            rd_mv_drop_menu();
+            s->tex = g_mvw.gtex, s->srv = g_mvw.gsrv, s->rtv = g_mvw.grtv, s->tw = g_mvw.gtw, s->th = g_mvw.gth;
+            if (z) z->tex = g_mvw.gztex, z->dsv = g_mvw.gdsv, z->tw = g_mvw.gztw, z->th = g_mvw.gzth;
+            g_uis.rtv = g_mvw.uis_rtv;
+            goto out;
+        }
+    } else {
+        static const float black[4] = { 0, 0, 0, 1 };
+        s->tex = g_mvw.mtex, s->srv = g_mvw.msrv, s->rtv = g_mvw.mrtv, s->tw = rw, s->th = rh;
+        if (z) z->tex = g_mvw.mztex, z->dsv = g_mvw.mdsv, z->tw = rw, z->th = rh;
+        ID3D11DeviceContext_ClearRenderTargetView(g_d3d.ctx, s->rtv, black);
+        if (z) ID3D11DeviceContext_ClearDepthStencilView(g_d3d.ctx, z->dsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
+    }
+    s->sx = sx, s->sy = sy;
+    if (z) z->sx = sx, z->sy = sy;
+    rf_target_gone(g_mvw.grtv, g_mvw.gdsv);   // what a frame during a step would draw again
+    g_uis.rtv = s->rtv, g_uis.sx = sx, g_uis.sy = sy;
+    g_mvw.on = 1;
+    ok = 1;
+out:
+    RD_UNLOCK();
+    return ok;
+}
+// off: the game's own textures back
+internal void rd_menu_view_off(void) {
+    RD_LOCK();
+    if (g_mvw.on) {
+        rd_surface *s = g_mvw.t, *z = g_mvw.z;
+        rd3_submit();
+        rf_target_gone(s ? s->rtv : NULL, z ? z->dsv : NULL);
+        if (s) s->tex = g_mvw.gtex, s->srv = g_mvw.gsrv, s->rtv = g_mvw.grtv, s->tw = g_mvw.gtw, s->th = g_mvw.gth, s->sx = g_mvw.gsx, s->sy = g_mvw.gsy;
+        if (z) z->tex = g_mvw.gztex, z->dsv = g_mvw.gdsv, z->tw = g_mvw.gztw, z->th = g_mvw.gzth, z->sx = g_mvw.gzsx, z->sy = g_mvw.gzsy;
+        g_uis.rtv = g_mvw.uis_rtv, g_uis.sx = g_mvw.uis_sx, g_uis.sy = g_mvw.uis_sy;
+        g_mvw.on = 0, g_mvw.t = g_mvw.z = NULL;
+    }
+    RD_UNLOCK();
+}
+// a surface freed (rd_surface_free, under the lock): the menu view's target or depth buffer goes with the menu's textures
+// it draws on now (released with it), its kept own ones are released here
+internal void rd_mv_forget(rd_surface *s) {
+    if (s == g_rd_shown) g_rd_shown = NULL;
+    if (!g_mvw.on || (s != g_mvw.t && s != g_mvw.z)) return;
+    if (s == g_mvw.t) {
+        D3D_RELEASE(g_mvw.gsrv); D3D_RELEASE(g_mvw.grtv); D3D_RELEASE(g_mvw.gtex);
+        g_mvw.msrv = NULL, g_mvw.mrtv = NULL, g_mvw.mtex = NULL;
+        g_mvw.t = NULL;
+        g_uis.rtv = g_mvw.uis_rtv == s->rtv ? NULL : g_mvw.uis_rtv, g_uis.sx = g_mvw.uis_sx, g_uis.sy = g_mvw.uis_sy;
+    } else {
+        D3D_RELEASE(g_mvw.gdsv); D3D_RELEASE(g_mvw.gztex);
+        g_mvw.mdsv = NULL, g_mvw.mztex = NULL;
+        g_mvw.z = NULL;
+    }
+    if (!g_mvw.t && !g_mvw.z) g_mvw.on = 0, g_mvw.mw = g_mvw.mh = 0;
 }
 
 // THE TEXTURES WHOSE ALPHA IS WRONG (texfix.eeai: base/texfix.c's list): the dark age's temple (bld_temple_04t) was painted at
@@ -530,7 +640,7 @@ internal void rd2_draw(rd_surface *dst, const rd2_consts *c, ID3D11ShaderResourc
 // scaled edge's fraction was over a half: lighter and darker lines through the setup screen's see-through panels
 // (the player, 2026-11-29)
 internal void rd2_dst(const rd_surface *dst, const RECT *r, float *out) {
-    float W = (float)dst->desc.dwWidth, H = (float)dst->desc.dwHeight, sx = (float)dst->tw / W, sy = (float)dst->th / H;
+    float sx = dst->sx, sy = dst->sy;   // (the menu view: its scale is the menu's, not the description's)
     float l = floorf((float)r->left * sx + 0.01f), t = floorf((float)r->top * sy + 0.01f);
     float rr = floorf((float)r->right * sx + 0.01f), b = floorf((float)r->bottom * sy + 0.01f);
     out[0] = l / (float)dst->tw * 2 - 1, out[1] = 1 - t / (float)dst->th * 2, out[2] = rr / (float)dst->tw * 2 - 1, out[3] = 1 - b / (float)dst->th * 2;
@@ -583,6 +693,13 @@ internal int rd_text_scale(const void *p, float *sx, float *sy) {
     if (!rd_is_surface(p) || s->kind != RK_TARGET || (s->tw == s->desc.dwWidth && s->th == s->desc.dwHeight)) return 0;
     *sx = s->sx, *sy = s->sy;
     return 1;
+}
+// what of a larger target's real size its text can reach: no more than the texture (the menu view's scale reaches past it)
+internal void rd_text_room(const void *p, DWORD *w, DWORD *h) {
+    const rd_surface *s = p;
+    if (!rd_is_surface(p)) return;
+    if (*w > s->tw) *w = s->tw;
+    if (*h > s->th) *h = s->th;
 }
 internal int rtl_init(void) {
     if (g_rtl.ready) return g_rtl.ready > 0;
@@ -1148,6 +1265,7 @@ internal int render_present(IDirectDrawSurface7 *back, HWND hwnd) {
     if (!rd_is_surface(s) || !s->srv) return 0;
     RD_LOCK();
     rd3_submit();
+    g_rd_shown = s;
     g_ku_text = 0;   // the interface's text ends here: the mouse cursor isn't kept (render_frame.c)
     int cursor = rd_cursor_draw(s);
     if (cursor) rd3_submit();
@@ -1184,7 +1302,7 @@ internal int render_present(IDirectDrawSurface7 *back, HWND hwnd) {
     void *dpi = dpi_enter(hwnd);
     RECT cr;
     GetClientRect(hwnd, &cr);
-    RECT v = view_rect(&cr, (int)s->desc.dwWidth, (int)s->desc.dwHeight);
+    RECT v = view_rect(&cr, (int)s->tw, (int)s->th);   // the picture as drawn: a larger target's and the menu view's 4:3
     // The present waits for the screen with vsync on, under this lock (the immediate context is the lock's): every other
     // thread that wants the renderer waits with it, the loader for each of the thousands of textures it makes and fills -
     // a save of 1.2 s of work took 8.8 s, once 50.7 s (the player, 2026-11-08, vsync=1; 1.5 s now). While the world's lock

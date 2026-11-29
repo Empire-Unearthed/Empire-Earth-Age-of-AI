@@ -551,6 +551,21 @@ internal inline int patch_scroll_timer(uint8_t old_ms, uint8_t ms) {
     FlushInstructionCache(GetCurrentProcess(), p, 1);
     return 1;
 }
+// the exe's calls of UIManager's Push, SwapForm, PopTo (thiscall(manager, form)) and Pop (thiscall(manager)), through its
+// import slots, to hooks; the originals into orig (display.c: the menu view)
+typedef long (__fastcall *ui_form_op_fn)(void *uim, void *edx, ee_ui_form *form);
+typedef long (__fastcall *ui_form_pop_fn)(void *uim, void *edx);
+internal inline int patch_ui_form_ops(ui_form_op_fn push, ui_form_op_fn swap, ui_form_op_fn pop_to, ui_form_pop_fn pop, void *orig[4]) {
+    uintptr_t at[4] = { (uintptr_t)ui_imports_iat_manager_push_at(), (uintptr_t)ui_imports_iat_manager_swap_form_at(),
+                        (uintptr_t)ui_imports_iat_manager_pop_to_at(), (uintptr_t)ui_imports_iat_manager_pop_at() };
+    void *hooks[4] = { (void *)push, (void *)swap, (void *)pop_to, (void *)pop };
+    int ok = 0;
+    for (int i = 0; i < 4; i++) {
+        orig[i] = *(void **)at[i];
+        ok += patch_vtable(at[i], 0, (uintptr_t)orig[i], hooks[i]);
+    }
+    return ok;
+}
 // the single-player menu's six buttons (playername.c): their handlers (vtable slot 1) -> hooks[i], the originals into orig
 internal inline int patch_sp_buttons(void *const hooks[6], void *orig[6]) {
     int ok = 0;
