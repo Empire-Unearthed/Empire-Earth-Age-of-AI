@@ -834,7 +834,20 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   byte of half steps (0.204 tiles) and its panel stops at 40 - 20 steps. Measured (600 tiles, seeds 1 and 2): the
   highest corner 10.6 - 12.6 / 14.1 - 14.4 / 24.4 - 25.4 / 30.9 - 32.8 steps, under mountains 15 - 18 / 15.5 - 17.5 /
   18 - 21 / 19 - 23 % of the land, the cliff tiles 5000 - 5400 / 7600 - 7800 / 12800 - 13300 / 13000 - 14600; a huge
-  range's 28-step peak in the editor, the camera close over it: drawn, nothing cut. The ground's scatter (mg_scatter): a texture of
+  range's 28-step peak in the editor, the camera close over it: drawn, nothing cut. THE PLATEAUS (overhauled
+  2026-11-29/30, the player: "they should be seperated from mountain generation ... make mountains and platues
+  indpended layer that get mixed with max at the end", "from a small one to half a continent", "staking platus on
+  platus", "count range height from the plateau, and allow start on it"): their own layer, made before the ranges;
+  a range stands on the plateaus under its crest (g->mb, averaged 6 tiles along it), the ground the higher of the
+  two. A plateau's radius drawn on a log scale from 5 tiles to map_plateau_size's share of the side (0.04 / 0.1 /
+  0.18 / 0.3), its outline a noise at its own scale, 5 tiles off the shore, 2.5 - 4 steps high, 2 ramps and one per
+  12 tiles of radius more; made until the land's share by the size (5 / 8 / 16 / 30 % times map_plateaus) is under
+  them. Tiers (map_plateau_tiers, two by default): one from 12 tiles' radius three times in four, 0.4 - 0.65 of it, 6
+  tiles inside the rim, 2 - 3.5 steps over it. Gold: one and one per 2500 tiles on a top. Starts may stand on a top
+  (a range is no place, a plateau's top is); a start or land of 40 tiles and more cut off by cliffs (a range on a
+  ramp, the shore, another plateau's rim) gets a ramp cut from the nearest reached land (mg_ramp_way, after the
+  fords: 0.7 steps a tile at most) - at huge with three tiers 5 - 13 a map of 600 tiles, the land not reached
+  1614 -> 691 tiles. The ground's scatter (mg_scatter): a texture of
   db\dbterrain.dat carries a list of unit types (ee_terrain.objects) and how many of 100 tiles get one
   (ee_terrain.objects_n - a rate, not a count: "Beach" 15 of seagrass and seaweed, "RM Ambients - Forest" 1 of
   ferns and bamboo, "Forest - Maple" 100 of its trees); the game's maker's fill (0x66EA64) lays them, map_reset_tile

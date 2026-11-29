@@ -192,6 +192,7 @@ struct mg {
     int cut;                  // starts a walker from its continent's first start does not reach
     int walked, walkable;     // land tiles (no cliffs) reached on foot from the starts, and all there are
     int fords_ok, mended;     // the fords that are laid and to wade; those of them laid for a start or land cut off (mg_afoot)
+    int ramps;                // ramps cut to land cut off by cliffs - a plateau's top (mg_ramp_way)
     struct { int x, y, r; } oasis[MG_OASES], swamp[MG_SWAMPS];   // the deserts' ponds, the hot wet south's swamps
     int oases, swamps;
     struct { float x, y, w, ax, ay; } ford[MG_FORDS];   // the rivers' fords, laid once all water is dug (x under 0: not laid), w its river's half-width, ax ay across it (a unit)
@@ -1365,15 +1366,19 @@ internal int mg_starts_fields(const struct mg *g, struct mg_fields *f) {
             // by the heights alone, not the tiles' kinds: the game's cliff pass makes a few more cliffs than a
             // preview's (a tile beside a steep one, by its textures) - a start placed by them parted a map from its
             // preview. Water is the game's rule (mg_kinds), a cliff a tile with 1.2 steps between its corners or more
-            // (the game's at 1.5, those it adds beside them a tile further: outside the yard's middle)
+            // (the game's at 1.5, those it adds beside them a tile further: outside the yard's middle). A plateau's
+            // top is a place like any (the player 2026-11-29: "allow start on it"): its rim is a cliff; a range is
+            // not, on the plain or on a plateau (a corner where the range is the top layer)
             int i = y * m + x, bad = 1, steep = 1, wet = 0;
             if (mg_tile_span(g, x, y, &lo, &hi)) {
                 const float *h = g->h + i;
-                int dry = (h[0] >= 0) + (h[1] >= 0) + (h[m] >= 0) + (h[m + 1] >= 0);
-                float mt = fmaxf(fmaxf(g->mt[i], g->mt[i + 1]), fmaxf(g->mt[i + m], g->mt[i + m + 1]));
-                float pl = fmaxf(fmaxf(g->plat[i], g->plat[i + 1]), fmaxf(g->plat[i + m], g->plat[i + m + 1]));
+                int dry = (h[0] >= 0) + (h[1] >= 0) + (h[m] >= 0) + (h[m + 1] >= 0), mtn = 0;
+                for (int q = 0; q < 4; q++) {
+                    int c = i + (q & 1) + (q >> 1) * m;
+                    mtn |= g->mt[c] >= 0.3f && g->mb[c] + g->mt[c] > g->plat[c];
+                }
                 wet = lo < 0 && dry < 3;
-                bad = wet || hi - lo >= 1.2f || mt >= 0.3f || pl >= 0.3f;
+                bad = wet || hi - lo >= 1.2f || mtn;
                 steep = hi - lo >= 0.8f;
             }
             f->bad[y * n + x] = bad ? 0 : 255;
@@ -2184,6 +2189,52 @@ internal int mg_ford_way(struct mg *g, const uint8_t *seen, uint8_t mark, int ta
     }
     return laid;
 }
+// A RAMP to land cut off by cliffs (the player 2026-11-29, of plateaus on which a start may be: every plateau and tier
+// reached - its own ramps can be taken by a range standing on it, the shore, another plateau's rim): the way from the
+// target to what is reached (seen[] = mark) through the fewest tiles, cliffs gone through, deep water not; from the
+// last tile before its first cliff (up) to the tile reached (down) a ramp cut into the ground - 4 tiles wide, its
+// sides rising over 1.5 tiles more, no steeper than 0.7 steps a tile (begun further back on the high ground when the
+// drop needs it). Into the heights only (mg_afoot: the ground is set again). -> 1 if a ramp was cut. queue: n n, from: n n
+internal int mg_ramp_way(struct mg *g, const uint8_t *seen, uint8_t mark, int target, int *queue, int *from) {
+    int n = g->n, head = 0, tail = 0, end = -1;
+    for (int i = 0; i < n * n; i++) from[i] = -2;
+    queue[tail++] = target;
+    from[target] = -1;
+    while (head < tail && end < 0) {
+        int at0 = queue[head++], x = at0 % n, y = at0 / n;
+        for (int k = 0; k < 9 && end < 0; k++) {
+            int tx = x + k % 3 - 1, ty = y + k / 3 - 1, at = ty * n + tx, kind = mg_kind(g, tx, ty);
+            if (kind == MG_K_OFF || kind == MG_K_DEEP || from[at] != -2) continue;
+            from[at] = at0;
+            if (seen[at] == mark && kind != MG_K_CLIFF) end = at;
+            else queue[tail++] = at;
+        }
+    }
+    if (end < 0) return 0;
+    int up = target;   // (the last tile before the first cliff, from the target's side: the way is end .. target)
+    for (int i = end; i >= 0; i = from[i])
+        if (mg_kind(g, i % n, i / n) == MG_K_CLIFF) up = -1;
+        else if (up < 0) up = i;
+    if (up < 0) up = target;
+    float ux = (float)(up % n) + 0.5f, uy = (float)(up / n) + 0.5f, dx = (float)(end % n) + 0.5f, dy = (float)(end / n) + 0.5f;
+    float lx = ux - dx, ly = uy - dy, dist = sqrtf(lx * lx + ly * ly);
+    if (dist < 0.5f) return 0;
+    lx /= dist; ly /= dist;
+    float hu = g->h[(up / n) * g->m + up % n], hd = g->h[(end / n) * g->m + end % n], len = fmaxf(dist, (hu - hd) / 0.7f + 1);
+    float sx = dx + lx * len, sy = dy + ly * len;   // (the ramp's top: back on the high ground)
+    int sxi = (int)sx, syi = (int)sy, x0 = (int)fminf(sx, dx) - 6, x1 = (int)fmaxf(sx, dx) + 6, y0 = (int)fminf(sy, dy) - 6, y1 = (int)fmaxf(sy, dy) + 6;
+    float hs = mg_corner(g, sxi, syi) ? g->h[syi * g->m + sxi] : hu;
+    for (int cy = y0; cy <= y1; cy++)
+        for (int cx = x0; cx <= x1; cx++) {
+            if (!mg_corner(g, cx, cy)) continue;
+            float ex = (float)cx - dx, ey = (float)cy - dy, t = (ex * lx + ey * ly) / len, pd = fabsf(ex * ly - ey * lx);
+            if (t < -0.15f || t > 1.0f || pd > 3.5f) continue;
+            float v = hd + (hs - hd) * fmaxf(t, 0) + 0.8f * mg_step(2.0f, 3.5f, pd) * (hs - hd);
+            if (v < g->h[cy * g->m + cx]) g->h[cy * g->m + cx] = v;
+        }
+    g->ramps++;
+    return 1;
+}
 // The map's promises looked at: the continents apart on foot (g->afoot 0: two continents' starts, or the New World no
 // start's), a continent's starts
 // reached from one another (g->cut 0) - with rivers too deep to walk through they were not always (the first huge
@@ -2200,6 +2251,7 @@ internal int mg_afoot(struct mg *g, int mend) {
         if (seen[at]) { g->afoot = 1; continue; }
         if (i >= g->homes) {
             way = mend ? mg_ford_way(g, seen, mark, at, queue, from, cost) : 0;
+            if (mend && !way) way = mg_ramp_way(g, seen, mark, at, queue, from);   // (behind a cliff: a plateau's top)
             laid += way;
             g->cut += !way;
         }
@@ -2230,7 +2282,10 @@ internal int mg_afoot(struct mg *g, int mend) {
                 queue[tail++] = ty * n + tx;
             }
         }
-        if (tail >= 40) laid += mg_ford_way(g, seen, (uint8_t)(side + 1), i, queue, from, cost);
+        if (tail >= 40) {
+            int w = mg_ford_way(g, seen, (uint8_t)(side + 1), i, queue, from, cost);
+            laid += w ? w : mg_ramp_way(g, seen, (uint8_t)(side + 1), i, queue, from);   // (behind a cliff: a plateau's top)
+        }
     }
     free(lab);
     // a coastal island's land by its bank's end reached from the bank's other end (on the shore): a walk from there is
@@ -3163,8 +3218,8 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     start[2] = ground_at(map, start[0], start[1]);
     if (g_log) {
         EnterCriticalSection(&g_lock);
-        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, %d gullies, the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
-                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->joined, g->short_off, g->gorges, g->deltas, g->fords_ok, g->mended, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->gullies, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
+        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off, %d ramps cut to it), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, %d gullies, the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
+                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->joined, g->short_off, g->gorges, g->deltas, g->fords_ok, g->mended, g->ramps, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->gullies, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
         for (int i = 0; i < g->np; i++) {
             fprintf(g_log, " %d,%d", g->sx[seat[i]], g->sy[seat[i]]);
             if (team[i]) fprintf(g_log, "/%d", team[i]);
