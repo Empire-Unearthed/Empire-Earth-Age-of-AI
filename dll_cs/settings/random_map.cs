@@ -83,6 +83,9 @@ class random_map
         }
         /// How large the plateaus may grow - each drawn from a small mesa up to this; the larger, the more land under them (5, 8, 16, 30%):
         map_plateau_size_choice map_plateau_size = map_plateau_size_choice.normal;
+        enum map_plateau_tiers_choice { one, two, three }
+        /// How many tiers a plateau may stack - a smaller plateau on a large one's top (12 tiles' radius and more), three times in four:
+        map_plateau_tiers_choice map_plateau_tiers = map_plateau_tiers_choice.two;
         enum map_mountain_size_choice
         {
             /// lower and narrower: the highest peaks about 22 in the editor's height numbers

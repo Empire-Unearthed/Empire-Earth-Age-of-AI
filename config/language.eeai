@@ -715,6 +715,16 @@ map_plateau_size = {
     pl = "Wielkość płaskowyżów",
     ru = "Размер плато",
 }
+map_plateau_tiers = {
+    en = "Plateau tiers",
+    de = "Stufen der Hochebenen",
+    fr = "Niveaux des plateaux",
+    es = "Niveles de las mesetas",
+    it = "Livelli degli altopiani",
+    pt_br = "Níveis dos planaltos",
+    pl = "Poziomy płaskowyżów",
+    ru = "Ярусы плато",
+}
 map_mountain_size = {
     en = "Mountain size",
     de = "Berggröße",
