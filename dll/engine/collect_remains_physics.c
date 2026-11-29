@@ -335,7 +335,8 @@ internal int us_crown(uc_corpse *k, const void *mesh);
 // in by their dig, dragged along it. One that comes down on it faster than g_us_gnd_v (tiles/s, straight down) is held
 // that step only and then broken: it goes through the ground from then on - a crash's first touch turns the wreck (a
 // nose in lifts its tail, a wing tip rolls it) before its middle hits; a slow one stays held, the wreck tips onto it and
-// settles - unless one of its floats has broken already: then the others break at any touch. Its middle's hit still ends it; held up on its floats the middle may never get down, so a wreck whose way
+// settles - unless one of its floats has broken already: then the others break at any touch. Between the two a damaged
+// float (A DAMAGED FLOAT). Its middle's hit still ends it; held up on its floats the middle may never get down, so a wreck whose way
 // stayed under US_REST_V for US_REST_S while a float is held ends there too - as a hit, its crash effect on land (the
 // player, the same day: "if a plane comes to rest on its floats it also should explode (on land) also give it some
 // time before you frezze it as resting"; at once and without it before). The pipe's wreck ground sets the limit. 1 (logged, P-51s shot down over land and Apaches killed in the
@@ -343,6 +344,7 @@ internal int us_crown(uc_corpse *k, const void *mesh);
 // 0.35 - 0.55 held, it settled on them in 1 - 2 s; at 0.3 every one broke (no change), at 2 the planes slid on their
 // noses for up to 4 s and lay flatter
 internal float g_us_gnd_v = 1.0f;
+internal float g_us_hurt_v = 0.6f;   // (A DAMAGED FLOAT: the pipe's wreck ground's second value)
 #define US_REST_V 0.1f    // tiles/s: its floats' middle's way
 #define US_REST_S 1.5f    // s under it, a float held all the while
 #define US_FAST 1.5f    // a move between its poses faster than this times its top speed (at least US_JUMP tiles/s)
@@ -437,7 +439,8 @@ internal void us_wings(uc_corpse *k, int32_t serial) {
 // the pipe: wreck plane [<base> <roll> <pitch> <yaw> | random [<base>]] - a falling airplane's controls (degrees,
 // -45 .. 45) for every plane killed from then on, or drawn for each again; without more what they are
 // ...; wreck snap [all | none | random]: which ships long enough break in two (A SHIP BREAKING IN TWO); wreck ground
-// [<tiles/s>]: the speed down over which an aircraft's float breaks on the ground (ITS FLOATS ON THE GROUND TOO)
+// [<break tiles/s> [<damage tiles/s>]]: the speeds down over which an aircraft's float breaks on the ground (ITS FLOATS ON THE
+// GROUND TOO) and is damaged (A DAMAGED FLOAT)
 internal void cmd_wreck(char *out, const char *args) {
     char mode[16] = "", word[16] = "";
     float v[4];
@@ -465,11 +468,13 @@ internal void cmd_wreck(char *out, const char *args) {
         return;
     }
     if (!strcmp(mode, "ground")) {
-        if (n == 2) {
-            if (!(v[0] >= 0.0f && v[0] <= 100.0f)) { REPLY("error: the limit is 0 .. 100 tiles/s\n"); return; }
-            g_us_gnd_v = v[0];
-        } else if (n != 1) { REPLY("error: usage: wreck ground [<tiles/s>]\n"); return; }
-        REPLY("ok: an aircraft's float on the ground breaks when it comes down faster than %.2f tiles/s\n", g_us_gnd_v);
+        if (n > 3) { REPLY("error: usage: wreck ground [<break tiles/s> [<damage tiles/s>]]\n"); return; }
+        if (n >= 2) {
+            float hurt = n >= 3 ? v[1] : fminf(g_us_hurt_v, v[0]);   // (one value: the damage's no more than it)
+            if (!(v[0] >= 0.0f && v[0] <= 100.0f && hurt >= 0.0f && hurt <= v[0])) { REPLY("error: the limits are 0 .. 100 tiles/s, the damage's no more than the break's\n"); return; }
+            g_us_gnd_v = v[0], g_us_hurt_v = hurt;
+        }
+        REPLY("ok: an aircraft's float on the ground breaks when it comes down faster than %.2f tiles/s, is damaged faster than %.2f\n", g_us_gnd_v, g_us_hurt_v);
         return;
     }
     if (n < 1 || strcmp(mode, "plane")) { REPLY("error: usage: wreck plane [<base> <roll> <pitch> <yaw> | random [<base>]] (degrees) | wreck snap [all | none | random] | wreck floor [all | none | random] | wreck ground [<tiles/s>]\n"); return; }
@@ -649,7 +654,7 @@ internal void us_start(uc_corpse *k, const uc_obj *o, const float *t) {
     } else k->thrust_t = 0.0f, k->top = 0.0f;
     k->lift = space ? 0.0f : sub ? US_SUB_FLOAT : k->heli ? US_HELI_FLOAT : US_FLOAT;
     k->wet_at = air ? -1.0f : 0.0f;
-    k->serial = o->serial, k->air = (uint8_t)air, k->fx_done = k->fx_due = k->stuck = k->gnd_off = k->touched = k->floor_on = k->pt_due = k->ballast_on = 0, k->rest_s = 0.0f, k->in_game = 1;
+    k->serial = o->serial, k->air = (uint8_t)air, k->fx_done = k->fx_due = k->stuck = k->gnd_off = k->gnd_hurt = k->touched = k->floor_on = k->pt_due = k->ballast_on = 0, k->rest_s = 0.0f, k->in_game = 1;
     // (a shattering flier's at its foot: raised, its body went a third of its height into the ground before its pieces
     // flew - the player, 2026-11-12: "they still react to slugish when hitting the ground, maybe becaus the ground
     // colidor is abit raised? for helicopter sthis makes sence, the 3 flying cybor unit need it at 0 again i think")
@@ -1006,9 +1011,18 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             if (p[2] >= bottom) continue;
             // once one of its floats has broken the others are fragile: any touch breaks them, slow or not (the player,
             // 2026-11-29: "once any float exploded all other floats become fragile (no save speed)")
-            int fragile = ((k->gnd_off | snap) & ~(1 << i)) != 0;
-            if (!(held & (1 << i)) && (fragile || (q[2] - p[2]) / dt > g_us_gnd_v)) snap |= (uint8_t)(1 << i);   // (its way at its first touch this step)
-            if (snap & (1 << i) || q[2] > p[2]) us_touch(k, i, (snap >> i) & 1, p[0], p[1], g);   // (A FLOAT'S TOUCH)
+            // A DAMAGED FLOAT (the player, the same day: "how about a step betwen fully broken and ok (yellow) ? it
+            // explodes but keeps its collsion, and dosnt turn the wreck fragile"): one that comes down faster than
+            // g_us_hurt_v but not g_us_gnd_v is damaged - its blast (once), held as before, breaking as an undamaged one
+            // would (a second hard touch breaking it too broke an Apache that settled whole: its skid damaged at 0.64,
+            // touching again at 0.62 as the wreck tipped onto it)
+            int fragile = ((k->gnd_off | snap) & ~(1 << i)) != 0, hurt = 0;
+            if (!(held & (1 << i))) {   // (its way at its first touch this step)
+                float v = (q[2] - p[2]) / dt;
+                if (fragile || v > g_us_gnd_v) snap |= (uint8_t)(1 << i);
+                else if (v > g_us_hurt_v && !(k->gnd_hurt & (1 << i))) hurt = 1, k->gnd_hurt |= (uint8_t)(1 << i);
+            }
+            if (snap & (1 << i) || hurt || q[2] > p[2]) us_touch(k, i, (snap >> i & 1) | hurt, p[0], p[1], g);   // (A FLOAT'S TOUCH)
             // a float broken on land: burnt out from then on (the player, the same day: "if the colider breaks switch to
             // the burnt out model"; at its middle's hit only until then) - not a flier that shatters (us_shatter)
             if (snap & (1 << i) && g >= k->zw && !k->shatters) k->burnt = 1;
@@ -1244,7 +1258,7 @@ internal void us_overlay(const uc_corpse *k) {
             r = r < 0.0f ? 0.0f : r > 1.0f ? 1.0f : r * r * (3.0f - 2.0f * r);
             b = k->leak[i][3] + (k->leak[i][0] - k->leak[i][3]) * r;
         }
-        uint32_t c = i < 4 ? (k->air && k->gnd_off & (1 << i) ? 0xFFFF3030u : k->floor_on & (1 << i) ? 0xFF30E040u
+        uint32_t c = i < 4 ? (k->air && k->gnd_off & (1 << i) ? 0xFFFF3030u : k->air && k->gnd_hurt & (1 << i) ? 0xFFFFC020u : k->floor_on & (1 << i) ? 0xFF30E040u
                               : b < 1.0f ? 0xFF1840E0u : b < k->lift - 0.01f ? 0xFF80D0FFu : 0xFFFFFFFFu)
                    : i == 4 ? 0xFF909090u : k->heli || i == 7 ? 0xFF30E0E0u : i == 8 ? 0xFFFF9020u : 0xFFFFE040u;
         int hollow = i == 4 && k->heli && !k->ballast_on ? OVM_HOLLOW : 0;   // (a helicopter's ballast before the water)

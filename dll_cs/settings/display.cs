@@ -178,7 +178,7 @@ class display
             bool territory_fill;
             /// each territory's number, size, borders and resources at its middle, and what each AI makes of it
             bool territory_labels;
-            /// each wreck's simulated points in the air: its floats (green on the ground, red broken, light blue
+            /// each wreck's simulated points in the air: its floats (green on the ground, red broken, yellow damaged, light blue
             /// flooding, deep blue flooded), its weights and tail surfaces, an aircraft's ground collider (a magenta
             /// diamond, hollow once it has hit), its crown (a violet triangle)
             ///
