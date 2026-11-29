@@ -15,11 +15,14 @@
 #define MD_LABEL 230    // + the row: its label
 #define MD_PREVIEW 261
 #define MD_RESEED 262
-#define MD_SEED 263
+#define MD_SEED 263     // the seed: a field to type it in
 #define MD_KEEP 264
 #define MD_SCROLL 265   // the options' scrolling: a window as wide as its bar, as high as the band (md_size)
 #define MD_HEAD 270     // + the group: its heading
 #define MD_MIN_CY 200   // the least height in units the font is fitted to: more rows than the game's window has room for scroll
+#define MD_TAIL 5       // units under the rows' end: the dialog's bottom edge (the buttons right, under the preview)
+#define MD_ROOM 85      // the most of the game's window's height the dialog takes, percent (the player 2026-11-29: "in the
+                        // games menu its taking the whole screen height alredy")
 #define MD_CX 450       // its width in units (the dropdowns 140 wide: "2 Nahrung, 2 Gold & Eisen, 1 Stein")
 #define MD_POINTS 9     // its font's size at the game's picture 1:1; the dialog's height then about 563 pixels with
                         // the title bar to 271 units (13 rows, measured), its width 755 to 428: md_open
@@ -114,13 +117,15 @@ internal RECT md_rect(HWND d, int id) {   // a control's place in the dialog's c
 // too (which would change its choice) -, a row the band's edge cuts hidden. A click on a heading folds its group to the
 // heading alone and opens it again. The dialog keeps its height whatever is folded: nothing moves but what is below.
 //
-// the dialog at its height, the band's place, the buttons and the seed under it, the preview as tall (md_open's
-// template has every row open; a dropdown in the game's look is taller than the template's at a large font:
-// theme_control - md_place in pixels), centred over the game's window again; the seed's label as tall as New seed
+// the dialog at its height, the band's place, OK and Cancel at the bottom (md_open's template has every row open; a
+// dropdown in the game's look is taller than the template's at a large font: theme_control - md_place in pixels),
+// centred over the game's window again; the preview a square as wide as its column where the height lets it, New
+// seed and the seed's field (as tall as the button) right under it
 internal void md_size(HWND d) {
-    RECT unit = { 0, 8, 4, 17 }, one = { 0, 0, 4, 2 }, foot = { 0, 0, 4, 22 }, least = { 0, 0, 4, MD_MIN_CY };
+    RECT unit = { 0, 8, 4, 17 }, tail = { 0, 0, 4, MD_TAIL }, foot = { 0, 0, 4, 22 }, least = { 0, 0, 4, MD_MIN_CY }, gap = { 0, 0, 4, 4 };
+    MapDialogRect(d, &gap);
     MapDialogRect(d, &unit);
-    MapDialogRect(d, &one);
+    MapDialogRect(d, &tail);
     MapDialogRect(d, &foot);
     MapDialogRect(d, &least);
     RECT c0 = md_rect(d, MD_COMBO), cl, w, oc, ow;
@@ -129,24 +134,26 @@ internal void md_size(HWND d) {
     int end = md_place(g_md.top, g_md.pitch, g_md.tight, row_y, head_y, 0);   // every group open
     GetClientRect(d, &cl);
     GetWindowRect(d, &w);
-    int frame = w.bottom - w.top - cl.bottom, high = end + one.bottom + foot.bottom;
+    int frame = w.bottom - w.top - cl.bottom, high = end + tail.bottom;
     HWND o = GetWindow(d, GW_OWNER);
-    if (o && GetClientRect(o, &oc) && high > oc.bottom - frame) high = oc.bottom - frame > least.bottom ? oc.bottom - frame : least.bottom;
-    int by = high - foot.bottom;   // the buttons' top
-    g_md.band = by - one.bottom - g_md.top;
-    int delta = by - md_rect(d, MD_RESEED).top;
-    static const int below[] = { MD_RESEED, MD_SEED, MD_KEEP, IDOK, IDCANCEL };
+    if (o && GetClientRect(o, &oc) && high > oc.bottom * MD_ROOM / 100 - frame)
+        high = oc.bottom * MD_ROOM / 100 - frame > least.bottom ? oc.bottom * MD_ROOM / 100 - frame : least.bottom;
+    int by = high - foot.bottom;   // OK's and Cancel's top
+    g_md.band = high - tail.bottom - g_md.top;
+    int delta = by - md_rect(d, IDOK).top;
+    static const int below[] = { MD_KEEP, IDOK, IDCANCEL };
     for (unsigned k = 0; delta && k < sizeof below / sizeof *below; k++) {
         RECT r = md_rect(d, below[k]);
         SetWindowPos(GetDlgItem(d, below[k]), NULL, r.left, r.top + delta, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
     }
-    RECT p = md_rect(d, MD_PREVIEW);
-    SetWindowPos(GetDlgItem(d, MD_PREVIEW), NULL, 0, 0, p.right - p.left, p.bottom - p.top + delta, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
+    RECT p = md_rect(d, MD_PREVIEW), f = md_rect(d, MD_RESEED), s = md_rect(d, MD_SEED);
+    int fh = f.bottom - f.top, room = by - 2 * gap.bottom - fh - p.top, side = p.right - p.left < room ? p.right - p.left : room;
+    SetWindowPos(GetDlgItem(d, MD_PREVIEW), NULL, 0, 0, p.right - p.left, side, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
+    SetWindowPos(GetDlgItem(d, MD_RESEED), NULL, f.left, p.top + side + gap.bottom, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
+    SetWindowPos(GetDlgItem(d, MD_SEED), NULL, s.left, p.top + side + gap.bottom, p.right - s.left, fh, SWP_NOZORDER | SWP_NOACTIVATE);
     int y = w.top - delta / 2;
     if (o && GetWindowRect(o, &ow)) y = (ow.top + ow.bottom - (frame + high)) / 2;
     SetWindowPos(d, NULL, w.left, y, w.right - w.left, frame + high, SWP_NOZORDER | SWP_NOACTIVATE);
-    RECT f = md_rect(d, MD_RESEED), s = md_rect(d, MD_SEED);
-    SetWindowPos(GetDlgItem(d, MD_SEED), NULL, s.left, f.top, s.right - s.left, f.bottom - f.top, SWP_NOZORDER | SWP_NOACTIVATE);
     HWND bar = GetDlgItem(d, MD_SCROLL);   // in the gap between the dropdowns and the preview
     int bw = g_gl.on ? theme_sb_width(bar) : GetSystemMetrics(SM_CXVSCROLL);
     SetWindowPos(bar, NULL, c0.right + (p.left - c0.right - bw) / 2, g_md.top, bw, g_md.band, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -299,10 +306,6 @@ internal DWORD WINAPI md_work(void *arg) {
 internal void md_render(HWND d) {
     if (g_md.worker || g_md.job.px) { g_md.dirty = 1; return; }   // (one made, not taken yet: its MD_DONE is coming)
     md_read(d);
-    wchar_t t[64];
-    t[0] = L' ';
-    word_fill_w(t + 1, 63, "map_seed", g_md.seed, 0);
-    SetDlgItemTextW(d, MD_SEED, t);
     RECT r;
     GetClientRect(GetDlgItem(d, MD_PREVIEW), &r);
     int side = (r.right < r.bottom ? r.right : r.bottom) - 2 * theme_px(2);
@@ -383,6 +386,9 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         HWND bar = CreateWindowExW(WS_EX_NOPARENTNOTIFY, L"AgeOfAIMapScroll", L"", WS_CHILD | WS_VSCROLL, 0, 0, 0, 0, d,
                                    (HMENU)(INT_PTR)MD_SCROLL, GetModuleHandleW(NULL), NULL);
         if (bar) theme_control(bar, PANEL_CLASS);   // the game's bar (a text panel's)
+        SendDlgItemMessageW(d, MD_SEED, EM_LIMITTEXT, 10, 0);   // (a seed: 0 .. 4294967295)
+        SetDlgItemInt(d, MD_SEED, g_md.seed, FALSE);
+        theme_control(GetDlgItem(d, MD_SEED), WC_EDITA);
         static const int buttons[] = { IDOK, IDCANCEL, MD_RESEED, MD_KEEP };
         for (unsigned k = 0; k < sizeof buttons / sizeof *buttons; k++) theme_control(GetDlgItem(d, buttons[k]), WC_BUTTONA);
         if (!g_md.setup) ShowWindow(GetDlgItem(d, MD_KEEP), SW_HIDE);
@@ -443,7 +449,16 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
             uint32_t s = g_md.seed ^ GetTickCount() ^ 0x9E3779B9u;
             s ^= s << 13; s ^= s >> 17; s ^= s << 5;
             g_md.seed = s % 1000000u;
+            SetDlgItemInt(d, MD_SEED, g_md.seed, FALSE);   // (its EN_CHANGE finds the seed it has)
             md_render(d);
+            return TRUE;
+        }
+        if (LOWORD(w) == MD_SEED && HIWORD(w) == EN_CHANGE) {   // one typed in (the player 2026-11-29: "turn that into a
+            char t[16] = "";                                     // writable textbox"): the preview of it, empty 0
+            GetDlgItemTextA(d, MD_SEED, t, sizeof t);
+            unsigned long long v = strtoull(t, NULL, 10);
+            uint32_t seed = v > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)v;
+            if (seed != g_md.seed) { g_md.seed = seed; md_render(d); }
             return TRUE;
         }
         if (LOWORD(w) == IDOK || LOWORD(w) == IDCANCEL) {
@@ -475,10 +490,12 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     memset(tpl, 0, sizeof tpl);
     DLGTEMPLATE *dt = (DLGTEMPLATE *)tpl;
     // every row open: a row outside a group 17 units from the next, a group's 14 (about a dropdown's height: md_size
-    // makes it its own), the buttons under them (no line of text between since 2026-11-28: the start's own is an
-    // option now) - md_size cuts the height to the game's window, md_layout places the rows for the folds and scroll
+    // makes it its own), the rows down to the bottom; on the right the preview, New seed and the seed's field under it
+    // (the player 2026-11-29: "move the new seed button and it seed view ... under the map preview"), "play this map",
+    // OK and Cancel at the bottom - md_size cuts the height to the game's window, md_layout places the rows for the
+    // folds and scroll
     int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];
-    short by = (short)(md_place(8, 17, 14, row_y, head_y, 0) + 2), cy = (short)(by + 22);
+    short cy = (short)(md_place(8, 17, 14, row_y, head_y, 0) + MD_TAIL), by = (short)(cy - 22);
     // (its size in pixels at MD_POINTS; its height the least it may be - more rows than fit scroll: md_size)
     int points = game_dialog_points(MD_POINTS, MD_CX * 755 / 428, (cy < MD_MIN_CY ? cy : MD_MIN_CY) * 563 / 271), ctx;
     // (WS_EX_COMPOSITED: the dialog and its controls drawn off screen and shown whole - no flicker as rows move: md_layout)
@@ -498,10 +515,10 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
         p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 90, y, 140, 100,
                          (WORD)(MD_COMBO + i), 0x85, L"");
     }
-    p = cpk_tpl_item(p, SS_OWNERDRAW, 244, 8, 198, (short)(by - 15), MD_PREVIEW, 0x82, L"");   // (14 units after the dropdowns: the bar)
-    p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 8, by, 72, 15, MD_RESEED, 0x80, word_w("map_new_seed"));
-    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 84, by, 146, 12, MD_SEED, 0x82, L"");
-    p = cpk_tpl_item(p, BS_AUTOCHECKBOX | WS_TABSTOP, 242, (short)(by + 1), 90, 12, MD_KEEP, 0x80, word_w("map_keep_seed"));
+    p = cpk_tpl_item(p, SS_OWNERDRAW, 244, 8, 198, (short)(by - 33), MD_PREVIEW, 0x82, L"");   // (14 units after the dropdowns: the bar)
+    p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 244, (short)(by - 21), 72, 15, MD_RESEED, 0x80, word_w("map_new_seed"));
+    p = cpk_tpl_item(p, ES_NUMBER | ES_AUTOHSCROLL | WS_TABSTOP, 320, (short)(by - 21), 122, 15, MD_SEED, 0x81, L"");
+    p = cpk_tpl_item(p, BS_AUTOCHECKBOX | WS_TABSTOP, 244, (short)(by + 1), 90, 12, MD_KEEP, 0x80, word_w("map_keep_seed"));
     g_md.result = IDCANCEL;
     g_md.setup = setup; g_md.keep = 0;
     g_md.n = n; g_md.np = np; g_md.seed = *seed;

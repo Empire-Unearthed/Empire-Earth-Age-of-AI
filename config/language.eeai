@@ -1150,16 +1150,6 @@ map_v_lots = {
     pl = "Bardzo dużo",
     ru = "Очень много",
 }
-map_seed = {
-    en = "Seed {1}",
-    de = "Start-Wert {1}",
-    fr = "Modèle {1}",
-    es = "Semilla {1}",
-    it = "Seme {1}",
-    pt_br = "Semente {1}",
-    pl = "Ziarno {1}",
-    ru = "Зерно {1}",
-}
 map_new_seed = {
     en = "New seed",
     de = "Neuer Start-Wert",
