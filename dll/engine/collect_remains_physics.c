@@ -336,8 +336,8 @@ internal void us_crown(uc_corpse *k, const void *mesh, float dt, uint8_t *held, 
 // that step only and then broken: it goes through the ground from then on - a crash's first touch turns the wreck (a
 // nose in lifts its tail, a wing tip rolls it) before its middle hits; a slow one stays held, the wreck tips onto it and
 // settles - unless one of its floats has broken already: then the others break at any touch. Between the two a damaged
-// float (A DAMAGED FLOAT). Its middle's hit still ends it; held up on its floats the middle may never get down, so a wreck whose way
-// stayed under US_REST_V for US_REST_S while a float is held ends there too - as a hit, its crash effect on land (the
+// float (A DAMAGED FLOAT). Its middle's hit still ends it; held up on its floats the middle may never get down, so a wreck none
+// of whose points moved further than US_REST_D for US_REST_S while a float is held ends there too - as a hit, its crash effect on land (the
 // player, the same day: "if a plane comes to rest on its floats it also should explode (on land) also give it some
 // time before you frezze it as resting"; at once and without it before). The pipe's wreck ground sets the limit. 1 (logged, P-51s shot down over land and Apaches killed in the
 // air): a P-51's floats came down at 1 - 2+ and broke - on its nose, its tail up, as before; an Apache's skids at
@@ -345,8 +345,15 @@ internal void us_crown(uc_corpse *k, const void *mesh, float dt, uint8_t *held, 
 // noses for up to 4 s and lay flatter
 internal float g_us_gnd_v = 1.5f;   // (1.5 the player's, 2026-11-29: "increse the max speed to 1.5", with A DAMAGED FLOAT below it)
 internal float g_us_hurt_v = 0.6f;   // (A DAMAGED FLOAT: the pipe's wreck ground's second value)
-#define US_REST_V 0.1f    // tiles/s: its floats' middle's way
-#define US_REST_S 1.5f    // s under it, a float held all the while
+// AT REST BY ITS PLACE (the player, 2026-11-29: "airplanes come to rest quickly after a float hit ground, giving them no
+// opertunithy to fall over"): by how far its points went since the window began, not by their way - a wreck tipping
+// over from where it balanced (a P-51 on its nose) starts slowly, its floats' middle at 0.07 - 0.09 tiles/s for half a
+// second and the window under US_REST_V (0.1 tiles/s, its floats' mean way) counted on; one shaking in place (us_rigid:
+// 0.02 - 0.07 tiles/s each float) goes nowhere. Up and down only: falling over turns it, its points' heights change;
+// held on the ground wrecks crept along it at about 0.03 tiles/s, their heights kept (a P-51 lying on its tail, a wing
+// and its crown, an Apache on its skids: by every way 4 - 33 s later than by their way)
+#define US_REST_D 0.04f   // tiles: the most a point may go up or down from its place at the window's start
+#define US_REST_S 1.5f    // s within it, a float held all the while
 #define US_FAST 1.5f    // a move between its poses faster than this times its top speed (at least US_JUMP tiles/s)
 #define US_JUMP 4.0f    // was no sailing but a jump: a ship of 170 tiles/s stopped dead at a fixed 4 (the player)
 // the ships on the water and the submarines (the player, the same day: "next add subs to the system"): a submarine's
@@ -1061,14 +1068,15 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
                 if (k->shatters && ground >= k->zw && k->shatter_t < 0.0f) k->shatter_t = t;
             }
         }
-        // at rest on its held floats for US_REST_S: it ends there as at a hit - by its floats' mean way (each float's own
-        // way never fell under it: an airplane held on the ground and fitted to its shape again (us_rigid) shook in place,
-        // each float 0.055 - 0.07 tiles/s, logged with P-51s killed standing)
-        float mw[3] = { 0, 0, 0 }, still;
-        for (int i = 0; i < 4; i++)
-            for (int j = 0; j < 3; j++) mw[j] += 0.25f * (k->sp[i][j] - k->sq[i][j]);
-        still = sqrtf(mw[0] * mw[0] + mw[1] * mw[1] + mw[2] * mw[2]) / dt;
-        k->rest_s = !k->stuck && (held & ~k->gnd_off) && still < US_REST_V ? k->rest_s + dt : 0.0f;
+        // at rest on its held floats for US_REST_S: it ends there as at a hit (AT REST BY ITS PLACE)
+        float went = 0.0f;
+        for (int i = 0; i < k->n && k->rest_s > 0.0f; i++) went = fmaxf(went, fabsf(k->sp[i][2] - k->rest_p[i]));
+        if (k->stuck || !(held & ~k->gnd_off)) k->rest_s = 0.0f;
+        else if (k->rest_s > 0.0f && went <= US_REST_D) k->rest_s += dt;
+        else {   // (a window from here)
+            k->rest_s = dt;
+            for (int i = 0; i < k->n; i++) k->rest_p[i] = k->sp[i][2];
+        }
         if (k->rest_s >= US_REST_S) {
             float ground = mesh_z(mesh, fm[0], fm[1]);
             if (ground >= k->zw && !(k->fx_done & US_FX_CRASH)) us_fx(k, US_FX_CRASH, fm[0], fm[1], ground);
