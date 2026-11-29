@@ -91,6 +91,11 @@ internal void *text_bitmap_for(void *ras, void *text, void *surf) {
                            back_ok ? "text as textures" : "GDI text (menus)");
     }
     if (!back_ok) return NULL;
+    // the same back buffer drawn larger for a while (display.c's menu view: the in-game save, load and settings screens
+    // on a 4:3 texture at the screen's height): GDI's text at that size - the characters made for the game's coordinates
+    // came out enlarged, pixelated (the player 2026-11-29); the bitmap fonts stay for the way back
+    float fx, fy;
+    if (rd_text_scale(surface_get_dds(surf), &fx, &fy)) return NULL;
     ee_font *font = text_get_font(text);
     if (!font || font_get_bitmap(font)) return NULL;          // the game's own bitmap font
     void *hf_now = (void *)font_get_hfont(font);
