@@ -387,6 +387,15 @@ internal void cr_scout(ee_player *pl, unsigned idx, struct cr_st *c, uint32_t no
     if (g_log) log_locked("# creep: P%u at %.1f min: no enemy building known - a scout to %d,%d (%s, %u so far)\n", idx, now / 60000.0, to.x, to.y,
                           bago == 0xFFFFFFFFu ? "never looked at" : "looked at long ago", c->scouted);
 }
+// ITS TOWER: the best of the line it may build, its price aside (world.c may_build) - defence.c tower_newest asks the
+// game's can_build, which asks the price too: with its stone under a tower's (175 in the Stone Age) an AI had no tower
+// type, THE MODE counted as off (creep_mode wants one it can build) and THE STONE held none - its citizens never went
+// back to stone for one (a scripted Stone Age game, seed 6: 4-7 citizens, 10 stone, 40 minutes so)
+internal int cr_tower(ee_player *pl) {
+    for (int i = TOWER_LINE_N - 1; i >= 0; i--)
+        if (ut_has(g_ut[k_tower_line[i]]) && may_build(pl, g_ut[k_tower_line[i]])) return g_ut[k_tower_line[i]];
+    return 0;
+}
 internal void creep_tick(ee_player *pl, uint32_t now) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     struct cr_st *c = &g_cr[idx];
@@ -396,13 +405,13 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
     c->t = now ? now : 1;
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    int ttype = tower_newest(pl);
+    int ttype = cr_tower(pl);
     if (!bm) return;
     {   // THE MODE: on after CR_STARVED of the stalemate, off again when a citizen is trained
         // (not by their number: citizens coming out of a Fortress or a transport raised it - the mode ended half a minute after it began)
         int cits = 0, newest = 0, stale = cr_stalemate(pl, &cits, &newest), born = c->cits && newest > c->cits;
         if (newest > c->cits) c->cits = newest;
-        c->can = ttype && can_build(pl, ttype);
+        c->can = ttype != 0;   // ITS TOWER: one it may build, paid or not yet
         c->wood = player_stock_at(pl)[3] >= CR_WOOD || cr_gatherers(cm, 3) > 0;
         c->prophets = c->mode && cr_prophets(pl) > 0;
         if (!c->fed_t || born || (!c->mode && (cr_gatherers(cm, 2) || !stale))) c->fed_t = now ? now : 1;
@@ -628,7 +637,7 @@ internal int creep_mode(unsigned idx) { const struct cr_st *c = &g_cr[idx & 15];
 internal void creep_hold(ee_player *pl, int r[7]) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     const struct cr_st *c = &g_cr[idx];
-    int tt = tower_newest(pl);
+    int tt = cr_tower(pl);
     if (!creep_mode(idx) || !tt) return;
     for (int k = 2; k < 7; k++) r[k] += unit_cost(pl, tt, k) + (c->prophets && can_build(pl, UT(B_TEMPLE)) ? unit_cost(pl, UT(B_TEMPLE), k) : 0);
 }
