@@ -50,6 +50,12 @@ class display
     /// Windowed/borderless only: how the game's picture is brought to the window - its size where the game's
     /// resolution is not the screen's (the control pipe: picture crt on / off):
     scaling_choice scaling = scaling_choice.linear;
+    /// Borderless with renderer = own only: the game's menus (the main menu, a game's setup, the options - its 1024x768
+    /// screens) drawn at the screen's size, their layout and text size kept: the texts and lines sharp, the pictures
+    /// as sharp as the menus' art. 4:3 as the menus are, black at the sides of a wider screen. 0 = the menus' 1024x768
+    /// picture scaled to the screen
+    [advanced]
+    bool menus_sharp = true;
     /// With scaling = crt: how dark the gaps between the scan lines are (0% = no scan lines). A line is 3 pixels of
     /// the screen or more - the game's own lines where its resolution is a third of the screen's or less (the
     /// control pipe: picture crt <scan lines> <stripes> <bulge> <glow>, 1 is 100%):

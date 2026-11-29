@@ -82,11 +82,15 @@ internal void __stdcall hook_editor_resolution(int w, int h, int force, int flag
     InterlockedIncrement(&g_res_switches);
 }
 
-// every other resolution switch (game, menus, test play from the editor): the original minimap factors
+// every other resolution switch (game, menus, test play from the editor): the original minimap factors; the menus
+// drawn at the screen's size ([display] menus_sharp: menus_picture)
+internal int menus_picture(int w, int h, int flag, int *pw, int *ph);
 internal void __stdcall hook_other_resolution(int w, int h, int force, int flag) {
     g_mm_fx = 1.0f / 800.0f;
     g_mm_fy = 1.0f / 600.0f;
-    rd_scale_set(0, 0, 0, 0);
+    int pw = w, ph = h, menus = menus_picture(w, h, flag, &pw, &ph);
+    rd_scale_set(menus ? w : 0, menus ? h : 0, pw, ph);   // before the switch makes the surfaces
+    if (g_log) log_locked("# display: resolution %dx%d (flag %d), drawn at %dx%d\n", w, h, flag, pw, ph);
     set_resolution(w, h, force, flag);
     InterlockedIncrement(&g_res_switches);
 }
@@ -1482,6 +1486,25 @@ internal int install_windowed_input(void) {
 
 internal void player_name_install(void);
 internal void render_install(const char *autotest_ini);
+// THE MENUS AT THE SCREEN'S SIZE ([display] menus_sharp; the player, 2026-11-29: "is it possible tho force the games main
+// menus to run at the windows resolution while kepping layout and text size?"). The menus switch to 1024 x 768 with flag 0
+// (set_resolution's three calls at 0x65F30A - the start -, 0x65FAD4 and 0x661363; a game's and the editor's switches have
+// flag 1). The game is still told that size - its layout, its mouse, its texts' sizes - and the picture is drawn at the
+// largest 4:3 the monitor holds (render.c g_uis, as the editor's editor_uiscale draws it): the texts and the lines sharp,
+// the menus' pictures as sharp as their 1024 x 768 art. Borderless only: a normal window's client is the told size.
+internal int g_other_res;   // hook_other_resolution is in
+internal int menus_picture(int w, int h, int flag, int *pw, int *ph) {
+    if (!g_set.menus_sharp || !g_rd_on || !g_borderless || w != 1024 || h != 768 || flag) return 0;
+    MONITORINFO mi = { .cbSize = sizeof mi };
+    HMONITOR mon = g_subclassed ? MonitorFromWindow(g_subclassed, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint((POINT){ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
+    if (!GetMonitorInfoA(mon, &mi)) return 0;
+    int mw = mi.rcMonitor.right - mi.rcMonitor.left, mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    int ow = (int)((long long)mh * w / h), oh = mh;
+    if (ow > mw) ow = mw, oh = (int)((long long)mw * h / w);
+    if (oh <= h) return 0;   // (a monitor no larger than the menus: their own size)
+    *pw = ow, *ph = oh;
+    return 1;
+}
 internal void display_install(const char *autotest_ini) {
     player_name_install();   // (defined at the end of this file)
     frame_install();
@@ -1544,6 +1567,14 @@ internal void display_install(const char *autotest_ini) {
         if (g_log) fprintf(g_log, "# display: fullscreen, diagnostic hooks %d\n", hooks);
     }
 
+    if (g_set.menus_sharp && g_rd_on) {   // the menus at the screen's size (menus_picture)
+        int other = patch_other_resolution(hook_other_resolution, NULL);
+        g_other_res = other > 0;
+        // the start's menus: the engine makes its first screen at their size itself, through none of those switches
+        int pw = 0, ph = 0, start = g_other_res && menus_picture(1024, 768, 0, &pw, &ph);
+        if (start) rd_scale_set(1024, 768, pw, ph);
+        if (g_log) fprintf(g_log, "# display: menus_sharp, resolution switches %d/7; the start's menus drawn at %dx%d\n", other, start ? pw : 1024, start ? ph : 768);
+    }
     int form = patch_editor_form(hook_editor_form);   // the arrow keys, whatever the resolution
     if (g_log) fprintf(g_log, "# editor: form hook %d/1\n", form);
     const char *mode = g_set.editor_resolution;
@@ -1566,7 +1597,7 @@ internal void display_install(const char *autotest_ini) {
         g_editor_ui = 1;
         if (g_log) fprintf(g_log, "# editor: uiscale=%s, laid out at %dx%d (its height counts)\n", ui, uw, uh);
     }
-    int other = patch_other_resolution(hook_other_resolution, NULL);
+    int other = g_other_res ? 7 : patch_other_resolution(hook_other_resolution, NULL);
     int mm = redirect_minimap_scale();
     if (g_log) fprintf(g_log, "# editor: minimap scale operands %d/6, other resolution switches %d/7\n", mm, other);
 }
