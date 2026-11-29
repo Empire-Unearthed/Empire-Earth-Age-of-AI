@@ -70,6 +70,19 @@ class random_map
         amount_choice map_mountains = amount_choice.normal;
         /// How many plateaus - flat high ground behind cliffs, reached by ramps (a range on one stands on it):
         amount_choice map_plateaus = amount_choice.normal;
+        enum map_plateau_size_choice
+        {
+            /// mesas: the largest some 8% of the map's side across
+            small,
+            /// the largest a fifth of the map's side across
+            normal,
+            /// the largest over a third of it
+            large,
+            /// the largest over half of it: half a continent
+            huge,
+        }
+        /// How large the plateaus may grow - each drawn from a small mesa up to this; the larger, the more land under them (5, 8, 16, 30%):
+        map_plateau_size_choice map_plateau_size = map_plateau_size_choice.normal;
         enum map_mountain_size_choice
         {
             /// lower and narrower: the highest peaks about 22 in the editor's height numbers

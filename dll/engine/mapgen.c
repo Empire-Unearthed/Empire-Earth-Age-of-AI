@@ -133,7 +133,6 @@ enum { MG_GOLD, MG_IRON, MG_STONE, MG_FORAGE, MG_FISH, MG_TREE, MG_ANIMAL, MG_AM
 // tiles, some 44000 of land); the capes, bays and fjords stay by the side: a coast grows with it.
 #define MG_LAND_CREST 120.0f      // land tiles a tile of ranges' crest line (one per 103 on 116 - 440 tiles before -
                                   // 29, 89 - 120, 367 - 548 tiles of it -; the last range goes past it by half of one)
-#define MG_LAND_PLATEAU 11000.0f  // (4)
 #define MG_LAND_LAKE 8800.0f      // (5)
 #define MG_LAND_OASIS 14700.0f    // (3)
 #define MG_LAND_SWAMP 22000.0f    // (2)
@@ -180,7 +179,7 @@ struct mg {
     int tree[MG_BIOMES][6], ntree[MG_BIOMES], grove[MG_BIOMES][6], ngrove[MG_BIOMES], animal[MG_BIOMES][4], nanimal[MG_BIOMES];   // the biomes' types the data has
     int wood[3][6], nwood[3], wood_made[3];   // a by_warmth biome's forests: spruce, mixed, maple; how many of each
     struct { int x, y, r; float size; int nb; struct mg_blob b[4]; } lake[MG_LAKES];   // the lakes: middle, reach (tiles), size and shape (mg_small_shape)
-    struct { int x, y, r; } plateau[MG_PLATEAUS];   // the plateaus
+    struct { int x, y, r, area; float high; } plateau[MG_PLATEAUS];   // the plateaus: middle, radius, tiles on top, height
     int plateaus;
     int islands, bays, capes, fjords;
     struct { int x, y; float r, reach; int nb; struct mg_blob b[4];
@@ -227,7 +226,8 @@ struct mg {
         float biome;          // a factor on the temperature's and the moisture's noise frequency: under 1 larger patches
         float mountains, rivers, lakes, islands, fjords, erosion, forests, mines, forage;   // factors on how many
         float peak, mwide;        // the ranges' height and width: factors (map_mountain_size)
-        float plateaus;           // a factor on how many (map_plateaus)
+        float plateaus;           // a factor on the land under them (map_plateaus)
+        float psize, pshare;      // their largest radius: a share of the map's side, and the land's share under them (map_plateau_size)
         int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
         int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
         int start_own[6];         // what a start gets of its own: forage patches, gold, iron, stone mines, herds,
@@ -409,6 +409,11 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.islands = MG_PICK(amount, s.map_islands);
     g->opt.fjords = MG_PICK(amount, s.map_fjords);
     g->opt.plateaus = MG_PICK(amount, s.map_plateaus);
+    // (small .. huge: the largest a plateau may be, and the land under them - a larger one needs the room: half a
+    // continent is a quarter of the land)
+    static const float psize[4] = { 0.04f, 0.1f, 0.18f, 0.3f }, pshare[4] = { 0.05f, 0.08f, 0.16f, 0.3f };
+    g->opt.psize = (unsigned)s.map_plateau_size < 4 ? psize[s.map_plateau_size] : 0.1f;
+    g->opt.pshare = (unsigned)s.map_plateau_size < 4 ? pshare[s.map_plateau_size] : 0.08f;
     g->opt.erosion = MG_PICK(amount, s.map_erosion);
     g->opt.forests = MG_PICK(amount, s.map_forests);
     const int own[6] = { s.map_start_forage, s.map_start_gold, s.map_start_iron, s.map_start_stone, s.map_start_herds, s.map_start_forests };
@@ -949,42 +954,51 @@ internal int mg_range(struct mg *g, int continent) {
     g->range_cliffs[g->ranges] = mg_temp(g, (int)px[len / 2], (int)py[len / 2]) > 0.3f ? CLIFFS_DEFAULT : CLIFFS_WINTER;
     return 1;
 }
-// A PLATEAU (the player 2026-11-25: "terraces"): flat land 3.2 steps over the plain, 7 - 12 tiles in radius, its
-// outline pushed in and out by a noise, a cliff all round but for two ramps (three from 10 tiles' radius) - 4 tiles
-// wide, 6 long, evenly round it from a direction drawn - so it is always reached: a place for a fortress, a ramp a
-// chokepoint. Well inside the land (14 tiles), one plateau's rim 6 tiles from another's - made before the ranges, a
-// layer of its own (2026-11-29: the ranges kept off them before; the player: "maybe make mountains and platues
-// indpended layer that get mixed with max at the end?", a range's height counted from the plateau: mg_range, mg_heights). Its cliffs are the red rock in the hot south, the winter's in the cold
-// north, the default's between - one type each, as a range's. tight 0 .. 3: a small map's.
-#define MG_PLATEAU 3.2f
-internal int mg_plateau(struct mg *g, int continent, int tight) {
-    int x0 = mg_int(g, 0, g->n), y0 = mg_int(g, 0, g->n), r = mg_int(g, 7, 12), ramps = r >= 10 ? 3 : 2;
-    if (g->plateaus >= MG_PLATEAUS || mg_side(g, x0, y0) != continent || mg_f(g, x0, y0) < (float)(14 - 2 * tight)) return 0;
-    for (int cy = y0 - r - 6; cy <= y0 + r + 6; cy += 3)
-        for (int cx = x0 - r - 6; cx <= x0 + r + 6; cx += 3)
-            if (!mg_corner(g, cx, cy) || g->plat[cy * g->m + cx] > 0 || mg_f(g, cx, cy) < 6) return 0;
-    float rx[3], ry[3], dx = mg_rnd(g) - 0.5f, dy = mg_rnd(g) - 0.5f, dl = sqrtf(dx * dx + dy * dy);
-    if (dl < 0.01f) { dx = 1; dy = 0; dl = 1; }
-    rx[0] = dx / dl; ry[0] = dy / dl;
-    for (int k = 1; k < ramps; k++) {   // turned by half a circle, or by a third each (cos, sin of 120 degrees)
-        float c = ramps == 2 ? -1.0f : -0.5f, sn = ramps == 2 ? 0.0f : 0.8660254f;
-        rx[k] = rx[k - 1] * c - ry[k - 1] * sn; ry[k] = rx[k - 1] * sn + ry[k - 1] * c;
-    }
-    for (int cy = y0 - r - 8; cy <= y0 + r + 8; cy++)
-        for (int cx = x0 - r - 8; cx <= x0 + r + 8; cx++) {
+// A PLATEAU (the player 2026-11-25: "terraces"; 2026-11-29: "platues being ablue to span wieder ranges from a small one
+// to half a continent"): flat high ground 2.5 - 4 steps over the plain behind a cliff - a place for a fortress, its
+// ramps chokepoints. Its size drawn evenly on a log scale from MG_PLATEAU_MIN tiles' radius to map_plateau_size's
+// share of the map's side (no larger than the plateaus' area still owed - mg_steps, by map_plateau_size too - holds), its outline a noise
+// at its own scale (bays, spurs, an outlier now and then: the detail grows with it), 5 tiles off the shore at least.
+// Its ramps - 4 tiles wide, 6 long, from its middle out - evenly round it from a direction drawn, two and one more
+// per 12 tiles of radius (8 at most): a large one is reached from every side. Its middle well inside the land, the
+// land within 0.8 of its radius under no plateau yet (their rims may meet: the higher's cliff stands on the lower).
+// Made before the ranges, a layer of its own (2026-11-29: the ranges kept off them before; the player: "maybe make
+// mountains and platues indpended layer that get mixed with max at the end?" - a range's height counted from the
+// plateau: mg_range, mg_heights). Its cliffs are the red rock in the hot south, the winter's in the cold north, the
+// default's between, by its middle - one type each, as a range's. tight 0 .. 3: a small map's. -> its area (tiles)
+#define MG_PLATEAU_MIN 5.0f
+internal int mg_plateau(struct mg *g, int continent, int tight, float owed) {
+    float hi = fmaxf(MG_PLATEAU_MIN + 2, (float)g->n * g->opt.psize), r = MG_PLATEAU_MIN * powf(hi / MG_PLATEAU_MIN, mg_rnd(g));
+    r = fmaxf(MG_PLATEAU_MIN, fminf(r, sqrtf(fmaxf(owed, 0) * 1.2f / 3.14159f)));
+    int x0 = mg_int(g, 0, g->n), y0 = mg_int(g, 0, g->n), ir = (int)r;
+    if (g->plateaus >= MG_PLATEAUS || mg_side(g, x0, y0) != continent || mg_f(g, x0, y0) < fminf(0.5f * r, 30.0f) + (float)(10 - 2 * tight)) return 0;
+    for (int cy = y0 - ir; cy <= y0 + ir; cy += 3)
+        for (int cx = x0 - ir; cx <= x0 + ir; cx += 3)
+            if (mg_corner(g, cx, cy) && (cx - x0) * (cx - x0) + (cy - y0) * (cy - y0) <= (int)(0.64f * r * r) && g->plat[cy * g->m + cx] > 0) return 0;
+    int ramps = 2 + (int)(r / 12);
+    ramps = ramps > 8 ? 8 : ramps;
+    float rx[8], ry[8], a0 = mg_rnd(g) * 6.2831853f, high = 2.5f + 1.5f * mg_rnd(g), k = 2.2f / r, area = 0;
+    for (int j = 0; j < ramps; j++) { rx[j] = cosf(a0 + 6.2831853f * (float)j / (float)ramps); ry[j] = sinf(a0 + 6.2831853f * (float)j / (float)ramps); }
+    int reach = (int)(r * 1.45f) + 8;
+    uint32_t sd = g->seed + 90 + 7 * (uint32_t)g->plateaus;
+    for (int cy = y0 - reach; cy <= y0 + reach; cy++)
+        for (int cx = x0 - reach; cx <= x0 + reach; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
             float ex = (float)(cx - x0), ey = (float)(cy - y0), w = 0;
-            float in = (float)r * (0.65f + 0.7f * mg_fbm((float)cx * 0.09f, (float)cy * 0.09f, g->seed + 90)) - sqrtf(ex * ex + ey * ey);   // tiles inside its rim
-            for (int k = 0; k < ramps; k++)
-                if (ex * rx[k] + ey * ry[k] > 0) w = fmaxf(w, 1 - mg_step(2.0f, 3.5f, fabsf(ex * ry[k] - ey * rx[k])));
-            float steep = mg_step(0, 0.9f, in), up = MG_PLATEAU * (steep + (mg_step(-3, 3, in) - steep) * w);
+            float in = r * (0.55f + 0.9f * mg_fbm((float)cx * k + 3, (float)cy * k + 11, sd)) - sqrtf(ex * ex + ey * ey);   // tiles inside its rim
+            in = fminf(in, g->f[cy * g->m + cx] - 5);   // (off the shore)
+            if (in < -4) continue;
+            for (int j = 0; j < ramps; j++)
+                if (ex * rx[j] + ey * ry[j] > 0) w = fmaxf(w, 1 - mg_step(2.0f, 3.5f, fabsf(ex * ry[j] - ey * rx[j])));
+            float steep = mg_step(0, 0.9f, in), up = high * (steep + (mg_step(-3, 3, in) - steep) * w);
+            area += in > 0;
             if (up > g->plat[cy * g->m + cx]) { g->plat[cy * g->m + cx] = up; g->pid[cy * g->m + cx] = (uint8_t)(MG_RANGES + 1 + g->plateaus); }
         }
     float temp = mg_temp(g, x0, y0);
     g->range_cliffs[MG_RANGES + g->plateaus] = temp > 0.3f ? CLIFFS_ROCKY : temp < -0.3f ? CLIFFS_WINTER : CLIFFS_DEFAULT;
-    g->plateau[g->plateaus].x = x0; g->plateau[g->plateaus].y = y0; g->plateau[g->plateaus].r = r;
+    g->plateau[g->plateaus].x = x0; g->plateau[g->plateaus].y = y0; g->plateau[g->plateaus].r = ir; g->plateau[g->plateaus].area = (int)area; g->plateau[g->plateaus].high = high;
     g->plateaus++;
-    return 1;
+    return (int)area;
 }
 // FJORDS (the player 2026-11-25: "fjords in the cold north"; 2026-11-29, of them cut wherever it was cold, before the
 // mountains: "does looking a geography feature behind temprature really make sence? they also usual dont look great
@@ -2775,9 +2789,13 @@ internal void mg_objects(struct mg *g) {
     // a plateau's own: a gold mine within half its radius of its middle - a reason to hold it -, a clump every other
     // time, on its top (2 tiles in from its cliffs); those are a plateau's extra, not taken off the land's
     int spare[3] = { 0, 0, 0 };
-    for (int k = 0; k < g->plateaus && g->opt.mines > 0; k++)
-        if (mg_mines_here(g, g->plateau[k].x, g->plateau[k].y) && mg_ring(g, g->plateau[k].x, g->plateau[k].y, 0, g->plateau[k].r / 2, 5, &x, &y) && mg_mine(g, MG_GOLD, x, y))
+    for (int k = 0; k < g->plateaus && g->opt.mines > 0; k++)   // (one and one more per 2500 tiles on top, on the top - not on a rim or a ramp)
+        for (int j = 0, t = 0; j < 1 + g->plateau[k].area / 2500 && t < 30; t++) {
+            if (!mg_ring(g, g->plateau[k].x, g->plateau[k].y, 0, (int)(0.8f * (float)g->plateau[k].r), 5, &x, &y) || !mg_mines_here(g, x, y)) continue;
+            if (g->plat[y * g->m + x] < 0.95f * g->plateau[k].high || g->pid[y * g->m + x] != MG_RANGES + 1 + k || !mg_mine(g, MG_GOLD, x, y)) continue;
+            j++;
             mg_clump(g, MG_GOLD, x, y, 50, g->plateau[k].x, g->plateau[k].y, g->plateau[k].r - 2, spare);
+        }
     // the mountains' own (the player 2026-11-24: "increased chance for mine in mountains"): a gold, iron or stone
     // mine by turns per 360 tiles of the ranges' feet (their lowest 1.4 steps), whatever the biome; a clump 3 times
     // in 10 (a vein where the rock comes up), its mines counted among those of the feet
@@ -2933,7 +2951,8 @@ internal void mg_steps(struct mg *g) {
     float land = 0;
     for (int i = 0; i < g->m * g->m; i++) land += g->f[i] > 0;
     float crest = land / MG_LAND_CREST * g->opt.mountains / g->opt.mwide;
-    for (int want = mg_count(g, land / MG_LAND_PLATEAU * g->opt.plateaus), t = 0; g->plateaus < want && t < 40000; t++) mg_plateau(g, mg_feature_on(g, g->plateaus), t / 10000);
+    float plat_owed = land * g->opt.pshare * g->opt.plateaus;   // (their tops' tiles: until the land's share is under them)
+    for (int t = 0; plat_owed > 0.25f * MG_PLATEAU_MIN * MG_PLATEAU_MIN * 3.14159f && t < 40000; t++) plat_owed -= (float)mg_plateau(g, mg_feature_on(g, g->plateaus), t / 10000, plat_owed);
     for (int t = 0; (float)g->crest < crest && t < 40000; t++) g->ranges += mg_range(g, mg_feature_on(g, g->ranges));
     mg_fjords(g);
     mg_heights(g);
