@@ -237,6 +237,10 @@ internal void md_scrolled(HWND d) {
         GetClientRect(bar, &hc);
         if (hw.left + hc.right != g_md.bar_x)
             SetWindowPos(bar, NULL, g_md.bar_x - hc.right, hw.top, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
+        // and drawn at the new position: SetScrollInfo is no message - the game's bar follows the window's messages
+        // (theme_sb_after), its ball dragged and its knots draw it themselves, the wheel and the Tab key didn't (the
+        // player 2026-11-29: "when scroling with the mouse the scrollbar position dosnt get updated")
+        if (g_gl.on) theme_sb_sync(bar);
     } else ShowWindow(bar, SW_HIDE);
 }
 
