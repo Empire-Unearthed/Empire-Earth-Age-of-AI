@@ -322,12 +322,12 @@ internal int g_us_fixed;   // the pipe's: roll, pitch and yaw g_us_ctl's for eve
 // boyancy or weight) so that fliped over ships dont vanish in the ground, planes and helicopters should use it too"):
 // a point k->crown up its body from its floats' middle - a ship's hull's top (its deck: the masts go in), an
 // aircraft's US_CROWN_AIR of its model's height - that never moves itself: on its ground (no space) the whole wreck is
-// held up by as much as it went in, its way down there gone and dragged along it as a float is (us_crown). A ship on
-// its back lies on it; an aircraft that reaches its ground with it ends there as at its middle's hit (on its back the
-// crown is under its middle's collider: it never got down)
+// held up by as much as it went in, its way down there gone and dragged along it as a float is. A ship on its back lies
+// on it. Since the same day a float of its own (us_crown: ITS CROWN A FLOAT)
 #define US_CROWN_AIR 0.8f
+#define US_CROWN_BIT 4   // its bit among its floats' (gnd_off, gnd_hurt, touched, floor_on; us_touch's i)
 internal int us_crown_at(const uc_corpse *k, float *c);   // below
-internal int us_crown(uc_corpse *k, const void *mesh);
+internal void us_crown(uc_corpse *k, const void *mesh, float dt, uint8_t *held, uint8_t *snap);
 // ITS FLOATS ON THE GROUND TOO (the player, 2026-11-28: "planes have only one ground collider today, what if the floats
 // also had ground collision? but with a speed limit, over it the point is part of the sim for one tick and than
 // breaks/disables. the center point stays as stuck point"): an aircraft's four floats - an airplane's nose, tail and
@@ -654,7 +654,7 @@ internal void us_start(uc_corpse *k, const uc_obj *o, const float *t) {
     } else k->thrust_t = 0.0f, k->top = 0.0f;
     k->lift = space ? 0.0f : sub ? US_SUB_FLOAT : k->heli ? US_HELI_FLOAT : US_FLOAT;
     k->wet_at = air ? -1.0f : 0.0f;
-    k->serial = o->serial, k->air = (uint8_t)air, k->fx_done = k->fx_due = k->stuck = k->gnd_off = k->gnd_hurt = k->touched = k->floor_on = k->pt_due = k->ballast_on = 0, k->rest_s = 0.0f, k->in_game = 1;
+    k->serial = o->serial, k->air = (uint8_t)air, k->fx_done = k->fx_due = k->stuck = k->crown_qok = k->gnd_off = k->gnd_hurt = k->touched = k->floor_on = k->pt_due = k->ballast_on = 0, k->rest_s = 0.0f, k->in_game = 1;
     // (a shattering flier's at its foot: raised, its body went a third of its height into the ground before its pieces
     // flew - the player, 2026-11-12: "they still react to slugish when hitting the ground, maybe becaus the ground
     // colidor is abit raised? for helicopter sthis makes sence, the 3 flying cybor unit need it at 0 again i think")
@@ -761,8 +761,8 @@ internal void us_fx(uc_corpse *k, uint8_t f, float x, float y, float z) {
 // blast as it breaks (once: it goes through the ground from then on) even after a soft first touch
 internal void us_touch(uc_corpse *k, int i, int breaks, float x, float y, float z) {
     if (!breaks && k->touched & (1 << i)) return;
-    int b = breaks ? i : 4 + i;
-    k->touched |= (uint8_t)(1 << i), k->pt_due |= (uint8_t)(1 << b);
+    int b = breaks ? i : 5 + i;   // (i: a float, or US_CROWN_BIT its crown)
+    k->touched |= (uint8_t)(1 << i), k->pt_due |= (uint16_t)(1 << b);
     k->pt_at[b][0] = x, k->pt_at[b][1] = y, k->pt_at[b][2] = z;
 }
 // AN AIRCRAFT'S CRASH (the player, the same day: "the settling on the floor like sunken ships after an crash is silly ...
@@ -862,8 +862,10 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
     lf = sqrtf(lf);
     for (int j = 0; j < 3; j++) fl[j] = lf > 1e-7f ? fl[j] / lf : 0.0f;
     way /= ws * dt;
-    // an airplane's engine still running: pushes along its nose, under its top speed (US_THRUST)
-    float thrust = k->n == US_PTS_AIR && t < k->thrust_t && way < k->top ? US_THRUST * dt * dt : 0.0f;
+    // an airplane's engine still running: pushes along its nose, under its top speed (US_THRUST), until a float or its
+    // crown first touches the ground or the seabed (the player, 2026-11-29: "after any flaot made contact the trust some
+    // planes have should stop"; it pushed on along the ground until its clock ran out)
+    float thrust = k->n == US_PTS_AIR && !k->touched && t < k->thrust_t && way < k->top ? US_THRUST * dt * dt : 0.0f;
     way = fminf(fmaxf(way, -US_RISE_TOP), US_RISE_TOP);
     // an airplane's surfaces' ups: its wings' and tailplane's (length x span), its fin's (its span)
     float sn[3], un[3], ls = 0.0f, lu = 0.0f;
@@ -1031,11 +1033,12 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             if (q[2] < p[2]) q[2] = p[2];
             q[0] = p[0] - (p[0] - q[0]) * 0.8f, q[1] = p[1] - (p[1] - q[1]) * 0.8f;
         }
+        us_crown(k, mesh, dt, &held, &snap);   // (ITS CROWN: a float of its own)
     }
     k->gnd_off |= snap;   // (held this step, through the ground from the next)
     k->floor_on = held & (uint8_t)~k->gnd_off;
     if (k->n == US_PTS_AIR) us_rigid(k);
-    int crowned = us_crown(k, mesh);   // (ITS CROWN)
+    k->crown_qok = (uint8_t)us_crown_at(k, k->crown_q);   // (its way at its next touch)
     if (k->air) {   // its middle on the ground or the seabed: it stays as it hit (on land its crash effect)
         float m[3] = { 0, 0, 0 }, fm[2], a[3], b[3], u[3], lu2 = 0.0f;
         for (int i = 0; i < 4; i++)
@@ -1061,14 +1064,6 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         // at rest on its held floats for US_REST_S: it ends there as at a hit - by its floats' mean way (each float's own
         // way never fell under it: an airplane held on the ground and fitted to its shape again (us_rigid) shook in place,
         // each float 0.055 - 0.07 tiles/s, logged with P-51s killed standing)
-        float cc[3];   // its crown on its ground: as its middle's hit (on its back it reached the ground with it first)
-        if (!k->stuck && crowned && us_crown_at(k, cc)) {
-            float ground = mesh_z(mesh, cc[0], cc[1]);
-            if (ground >= k->zw && !(k->fx_done & US_FX_CRASH)) us_fx(k, US_FX_CRASH, cc[0], cc[1], ground);
-            k->stuck = 1, k->burnt = k->space || (!k->shatters && ground >= k->zw);
-            if (k->space && k->boom_t > t) k->boom_t = t;
-            if (k->shatters && ground >= k->zw && k->shatter_t < 0.0f) k->shatter_t = t;
-        }
         float mw[3] = { 0, 0, 0 }, still;
         for (int i = 0; i < 4; i++)
             for (int j = 0; j < 3; j++) mw[j] += 0.25f * (k->sp[i][j] - k->sq[i][j]);
@@ -1085,31 +1080,54 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
 }
 internal void us_snap(uc_corpse *k, float t, int floor);   // below
 // its crown's place into c (ITS CROWN): k->crown up its body (its floats' bow-ward x port-ward) from their middle; 0 when
-// its floats give no up
-internal int us_crown_at(const uc_corpse *k, float *c) {
+// its floats give no up - by points pts (where they are, sp, or its shape, body)
+internal int us_crown_of(const uc_corpse *k, const float (*pts)[3], float *c) {
     float m[3] = { 0, 0, 0 }, a[3], b[3], u[3], lu = 0.0f;
     for (int i = 0; i < 4; i++)
-        for (int j = 0; j < 3; j++) m[j] += 0.25f * k->sp[i][j];
-    for (int j = 0; j < 3; j++) a[j] = k->sp[0][j] - k->sp[1][j], b[j] = k->sp[2][j] - k->sp[3][j];
+        for (int j = 0; j < 3; j++) m[j] += 0.25f * pts[i][j];
+    for (int j = 0; j < 3; j++) a[j] = pts[0][j] - pts[1][j], b[j] = pts[2][j] - pts[3][j];
     u[0] = a[1] * b[2] - a[2] * b[1], u[1] = a[2] * b[0] - a[0] * b[2], u[2] = a[0] * b[1] - a[1] * b[0];
     for (int j = 0; j < 3; j++) lu += u[j] * u[j];
     if (lu < 1e-12f) return 0;
     for (int j = 0; j < 3; j++) c[j] = m[j] + k->crown / sqrtf(lu) * u[j];
     return 1;
 }
-// ... under its ground: the whole wreck held up by as much, its way down gone, dragged along it as a float; 1 it was
-internal int us_crown(uc_corpse *k, const void *mesh) {
-    float c[3];
-    if (k->crown <= 0.0f || k->shatters || !us_crown_at(k, c) || !us_ground_at(mesh, c[0], c[1])) return 0;   // (a flier that shatters: its middle alone)
-    float in = mesh_z(mesh, c[0], c[1]) - c[2];
-    if (in <= 0.0f) return 0;
-    for (int i = 0; i < k->n; i++) {
-        float *p = k->sp[i], *q = k->sq[i];
-        p[2] += in, q[2] += in;
-        if (q[2] > p[2]) q[2] = p[2];
-        q[0] = p[0] - (p[0] - q[0]) * 0.8f, q[1] = p[1] - (p[1] - q[1]) * 0.8f;
+internal int us_crown_at(const uc_corpse *k, float *c) { return us_crown_of(k, (const float (*)[3])k->sp, c); }
+// ITS CROWN A FLOAT (the player, 2026-11-29: "make the collider above the center a normal float that can break etc, just
+// with no weight or boyancy"): under its ground (no space) it is held there as a float is, its way down at its first
+// touch in a step deciding as a float's does (an aircraft's: broken, damaged, fragile - A DAMAGED FLOAT -, burnt out on
+// land), its touch's dust or blast; broken, it goes through the ground from then on. Weightless it has no place of its
+// own - it is where its floats put it -, and held, each point is put back at its distance in the shape from it: a lever,
+// the points over it pushed up the most, those beside it hardly (the whole wreck pushed straight up until then). A
+// point's way up from that push gone as a float's is, all of them dragged along the ground once a step. An aircraft no
+// longer ends at its touch as at its middle's hit: it lies on it as on a float (at rest its end as on held floats)
+internal void us_crown(uc_corpse *k, const void *mesh, float dt, uint8_t *held, uint8_t *snap) {
+    const int i = US_CROWN_BIT;
+    float c[3], cb[3];
+    if (k->crown <= 0.0f || k->shatters || k->gnd_off & (1 << i) || !us_crown_at(k, c) || !us_ground_at(mesh, c[0], c[1])) return;   // (a flier that shatters: its middle alone)
+    float g = mesh_z(mesh, c[0], c[1]);
+    if (c[2] >= g || !us_crown_of(k, (const float (*)[3])k->body, cb)) return;
+    int first = !(*held & (1 << i)), hurt = 0;   // (its way at its first touch this step)
+    float v = k->crown_qok ? (k->crown_q[2] - c[2]) / dt : 0.0f;
+    if (k->air && first) {
+        int fragile = ((k->gnd_off | *snap) & ~(1 << i)) != 0;
+        if (fragile || v > g_us_gnd_v) *snap |= (uint8_t)(1 << i);
+        else if (v > g_us_hurt_v && !(k->gnd_hurt & (1 << i))) hurt = 1, k->gnd_hurt |= (uint8_t)(1 << i);
     }
-    return 1;
+    if (*snap & (1 << i) || hurt || (first && v > 0.0f)) us_touch(k, i, (*snap >> i & 1) | hurt, c[0], c[1], g);   // (A FLOAT'S TOUCH)
+    if ((*snap & (1 << i) || hurt) && g >= k->zw) k->burnt = 1;
+    *held |= (uint8_t)(1 << i);
+    const float pin[3] = { c[0], c[1], g };
+    for (int n = 0; n < k->n; n++) {
+        float *p = k->sp[n], *q = k->sq[n], d[3], e[3], len = 0.0f, rest = 0.0f;
+        for (int j = 0; j < 3; j++) d[j] = p[j] - pin[j], e[j] = k->body[n][j] - cb[j], len += d[j] * d[j], rest += e[j] * e[j];
+        len = sqrtf(len), rest = sqrtf(rest);
+        if (len < 1e-6f) continue;
+        float f = (rest - len) / len;
+        for (int j = 0; j < 3; j++) p[j] += d[j] * f;
+        if (d[2] * f > 0.0f && q[2] < p[2]) q[2] = p[2];
+        if (first) q[0] = p[0] - (p[0] - q[0]) * 0.8f, q[1] = p[1] - (p[1] - q[1]) * 0.8f;
+    }
 }
 // THE HALVES KEPT APART (the player, 2026-11-13: "one remaining problem is them sliding into each other, maybe a simple
 // sphere collison betwen the two pieces ... the "collison" is only betwen the two halfes"; a capsule each instead of a
@@ -1276,7 +1294,9 @@ internal void us_overlay(const uc_corpse *k) {
         overlay_mark_at((vec3){ m[0], m[1], m[2] }, OVM_DIAMOND | (k->stuck ? OVM_HOLLOW : 0), 13.0f, 0xFFFF40FFu);
     }
     float c[3];
-    if (k->crown > 0.0f && us_crown_at(k, c)) overlay_mark_at((vec3){ c[0], c[1], c[2] }, OVM_TRIANGLE, 11.0f, 0xFF9060FFu);   // (ITS CROWN)
+    const int cr = 1 << US_CROWN_BIT;   // (ITS CROWN A FLOAT: coloured as a float, violet free)
+    if (k->crown > 0.0f && us_crown_at(k, c))
+        overlay_mark_at((vec3){ c[0], c[1], c[2] }, OVM_TRIANGLE, 11.0f, k->gnd_off & cr ? 0xFFFF3030u : k->gnd_hurt & cr ? 0xFFFFC020u : k->floor_on & cr ? 0xFF30E040u : 0xFF9060FFu);
     overlay_end();
 }
 // its pose into t (rows, the place in the fourth column) from its floats p (its own, or where they were a step before):

@@ -116,16 +116,18 @@ typedef struct {
     uint8_t in_game;         // the game still has its unit (the effects' step, by its id): not met by a walk, it is out of
                              // the view by the game's copy, not removed (us_alive_known)
     float fx_at[3][3];       // where: the splash's (on the water), the crash's, a spaceship's piece's blast (US_FX_BOOM)
-    uint8_t touched;         // its floats that have touched the ground or the seabed (a bit each: us_touch)
+    uint8_t touched;         // its floats that have touched the ground or the seabed (a bit each, its crown US_CROWN_BIT: us_touch)
     uint8_t floor_on;        // ... those on it in its last step (the overlay's)
-    uint8_t pt_due;          // ... their effects still to be made: bits 0 - 3 a float's break, 4 - 7 its dust, at pt_at
-    float pt_at[8][3];
+    uint16_t pt_due;         // ... their effects still to be made: bits 0 - 4 a float's break (4 the crown's), 5 - 9 its dust, at pt_at
+    float pt_at[10][3];
     double sim;              // the game time it is simulated to (ms)
     float snap_t;            // a ship that breaks in two (us_snap): when (s after its death; < 0 never)
     float cut, ends[2];      // ... where, along its length (k->along, its own space times its scale), and its hull's ends
                              //     there (the stern's, the bow's)
     float deck;              // ... its hull's top in its model's own space: what reaches under it is the hull (US_HULL_TOP)
     float crown;             // its crown's height over its floats' middle, up its body (tiles: ITS CROWN)
+    float crown_q[3];        // ... where it was at its last step's end (its way down at a touch)
+    uint8_t crown_qok;       // ... that is known (none before its first step)
     uint8_t half;            // ... broken: 1 the bow's half, 2 the stern's (each a model of its own: us_clip_tag); 0 whole
     uint8_t twin;            // ... the stern's half: an entry of its own, never the game's unit's
     float cut2;              // ... the second cut of three pieces (half 3 the middle's between them); cut when two
@@ -549,9 +551,9 @@ internal void __thiscall us_hook_effects_step(ee_effect_mgr *m) {
                 else effect_mgr_add_at(m, k->fx_at[1], fx, NULL);
                 g_us_fx_made++;
             }
-            for (int b = 0; b < 8; b++)   // (ITS FLOATS ON THE GROUND TOO: a break's small blast, a first touch's dust)
+            for (int b = 0; b < 10; b++)   // (ITS FLOATS ON THE GROUND TOO, its crown too: a break's small blast, a first touch's dust)
                 if (k->pt_due & (1 << b)) {
-                    void *fx = gfx_kind(b < 4 ? GFX_EXPLOSION_SMALL : GFX_DUST);
+                    void *fx = gfx_kind(b < 5 ? GFX_EXPLOSION_SMALL : GFX_DUST);
                     if (fx) effect_mgr_add_at(m, k->pt_at[b], fx, NULL), g_us_fx_made++;
                 }
             k->fx_due = k->pt_due = 0;
