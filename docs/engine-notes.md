@@ -826,7 +826,15 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   dug as a creek is (dry: never under the water, never up) deeper the further down to 1.6 steps, fading over the
   foot; the starts' places from the seed's own lattice (mg_lattice), so the map's draws are as without them. About
   250 a 600-tile map at Normal, 10 - 15 tiles each; a hillshade showed the flanks combed with spurs between at
-  Normal, fluted at Lots. The ground's scatter (mg_scatter): a texture of
+  Normal, fluted at Lots. THE MOUNTAINS' SIZE (map_mountain_size, 2026-11-29: "sound like mountain size itself also
+  should become a setting"): the crest's height times 0.7 / 1 / 1.85 / 2.4 and the flanks' and foothills' width times
+  0.85 / 1 / 1.4 / 1.7 (small .. huge), the crest lines' length (the ranges' count) by the width, the fjords' heights
+  and the gullies' depth (^ 0.7) by the height. The ground's heights are floats in the game and in its saves
+  (GETerrainMesh::Save / Load write and read the float); the editor's elevation brush holds its level in a signed
+  byte of half steps (0.204 tiles) and its panel stops at 40 - 20 steps. Measured (600 tiles, seeds 1 and 2): the
+  highest corner 10.6 - 12.6 / 14.1 - 14.4 / 24.4 - 25.4 / 30.9 - 32.8 steps, under mountains 15 - 18 / 15.5 - 17.5 /
+  18 - 21 / 19 - 23 % of the land, the cliff tiles 5000 - 5400 / 7600 - 7800 / 12800 - 13300 / 13000 - 14600; a huge
+  range's 28-step peak in the editor, the camera close over it: drawn, nothing cut. The ground's scatter (mg_scatter): a texture of
   db\dbterrain.dat carries a list of unit types (ee_terrain.objects) and how many of 100 tiles get one
   (ee_terrain.objects_n - a rate, not a count: "Beach" 15 of seagrass and seaweed, "RM Ambients - Forest" 1 of
   ferns and bamboo, "Forest - Maple" 100 of its trees); the game's maker's fill (0x66EA64) lays them, map_reset_tile

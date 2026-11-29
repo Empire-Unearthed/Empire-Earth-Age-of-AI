@@ -695,6 +695,16 @@ map_fjords = {
     pl = "Fiordy",
     ru = "Фьорды",
 }
+map_mountain_size = {
+    en = "Mountain size",
+    de = "Berggröße",
+    fr = "Taille des montagnes",
+    es = "Tamaño de las montañas",
+    it = "Dimensione delle montagne",
+    pt_br = "Tamanho das montanhas",
+    pl = "Wielkość gór",
+    ru = "Размер гор",
+}
 map_erosion = {
     en = "Erosion",
     de = "Erosion",

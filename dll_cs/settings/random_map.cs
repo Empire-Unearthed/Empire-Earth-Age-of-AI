@@ -68,6 +68,19 @@ class random_map
         map_land_choice map_land = map_land_choice.normal;
         /// How many mountain ranges and plateaus:
         amount_choice map_mountains = amount_choice.normal;
+        enum map_mountain_size_choice
+        {
+            /// lower and narrower: the highest peaks about 22 in the editor's height numbers
+            small,
+            /// as made so far: the highest about 28
+            normal,
+            /// higher and wider, fewer ranges: the highest about 50 - past the editor's own brush (40)
+            large,
+            /// the highest about 65, fewer ranges still
+            huge,
+        }
+        /// How large the mountains are - their height and width together, the land they cover about the same:
+        map_mountain_size_choice map_mountain_size = map_mountain_size_choice.normal;
         /// How many rivers (none: no lake has an outflow either):
         amount_choice map_rivers = amount_choice.normal;
         /// How many lakes:

@@ -224,6 +224,7 @@ struct mg {
         int zones;            // where it is cold and where hot: MG_ZONES_*
         float biome;          // a factor on the temperature's and the moisture's noise frequency: under 1 larger patches
         float mountains, rivers, lakes, islands, fjords, erosion, forests, mines, forage;   // factors on how many
+        float peak, mwide;        // the ranges' height and width: factors (map_mountain_size)
         int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
         int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
         int start_own[6];         // what a start gets of its own: forage patches, gold, iron, stone mines, herds,
@@ -392,6 +393,14 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.zones = (unsigned)s.map_climate_zones <= MG_ZONES_MIXED ? s.map_climate_zones : MG_ZONES_NORTH_SOUTH;
     g->opt.biome = MG_PICK(biome, s.map_biome_size);
     g->opt.mountains = MG_PICK(amount, s.map_mountains);
+    // THE MOUNTAINS' SIZE (the player 2026-11-29, of higher mountains - the editor's brush stops at 40 steps, the
+    // ground's heights are floats in the game and its saves: "sound like mountain size itself also should become a
+    // setting"): small, normal (as before), large, huge - the crest's height and the flanks' width by these, so a
+    // larger range is higher and wider, not only steeper (its foot as walkable); fewer of them the wider they are
+    // (mg_steps: their crest lines' length by the width), the land they cover about the same
+    static const float peak[4] = { 0.7f, 1, 1.85f, 2.4f }, mwide[4] = { 0.85f, 1, 1.4f, 1.7f };
+    g->opt.peak = (unsigned)s.map_mountain_size < 4 ? peak[s.map_mountain_size] : 1;
+    g->opt.mwide = (unsigned)s.map_mountain_size < 4 ? mwide[s.map_mountain_size] : 1;
     g->opt.rivers = MG_PICK(amount, s.map_rivers);
     g->opt.lakes = MG_PICK(amount, s.map_lakes);
     g->opt.islands = MG_PICK(amount, s.map_islands);
@@ -916,13 +925,14 @@ internal int mg_range(struct mg *g, int continent) {
     for (int i = 0; i < len; i++) {
         float end = (float)(i < len - 1 - i ? i : len - 1 - i), gap = 99;
         for (int k = 0; k < npass; k++) gap = fminf(gap, fabsf((float)(i - pass[k])));
-        float wide = 10 + 5 * mg_noise(px[i] * 0.08f, py[i] * 0.08f, g->seed + 60);
-        float top = MG_PEAK * (0.4f + 0.6f * mg_step(0, 5, end)) * (0.5f + 0.5f * mg_noise((float)i * 0.2f, (float)g->ranges * 7.3f, g->seed + 63))
+        float wide = (10 + 5 * mg_noise(px[i] * 0.08f, py[i] * 0.08f, g->seed + 60)) * g->opt.mwide, hills = 12 * g->opt.mwide;
+        float top = MG_PEAK * g->opt.peak * (0.4f + 0.6f * mg_step(0, 5, end)) * (0.5f + 0.5f * mg_noise((float)i * 0.2f, (float)g->ranges * 7.3f, g->seed + 63))
                     * (0.2f + 0.8f * mg_step(3, 10, gap));
-        for (int cy = (int)py[i] - 28; cy <= (int)py[i] + 28; cy++)
-            for (int cx = (int)px[i] - 28; cx <= (int)px[i] + 28; cx++) {
+        int reach = (int)(wide + hills) + 1;
+        for (int cy = (int)py[i] - reach; cy <= (int)py[i] + reach; cy++)
+            for (int cx = (int)px[i] - reach; cx <= (int)px[i] + reach; cx++) {
                 if (!mg_corner(g, cx, cy)) continue;
-                float ex = (float)cx - px[i], ey = (float)cy - py[i], d = sqrtf(ex * ex + ey * ey), s = 1 - d / wide, by = 1 - d / (wide + 12);
+                float ex = (float)cx - px[i], ey = (float)cy - py[i], d = sqrtf(ex * ex + ey * ey), s = 1 - d / wide, by = 1 - d / (wide + hills);
                 float v = s > 0 ? top * s * s * sqrtf(sqrtf(s)) : 0;   // (1 - d / wide) ^ 2.25: a sharp crest, a flat foot
                 if (by > g->foot[cy * g->m + cx]) g->foot[cy * g->m + cx] = by;
                 if (v > g->mt[cy * g->m + cx]) { g->mt[cy * g->m + cx] = v; g->range[cy * g->m + cx] = (uint8_t)(g->ranges + 1); }
@@ -984,7 +994,7 @@ internal int mg_plateau(struct mg *g, int continent, int tight) {
 // 10 more): the rocky shore's cliff, a
 // steep slope behind it (first 1 step and 1.1 a tile, and 5 to 2 tiles of water: two cliffs a side and the water
 // between them all but gone, a head a cliff; then the shore's bluff alone: dikes either side). 1 + n/150 of them (by the side: a coast grows with it), times map_fjords; none without a range.
-#define MG_FJORD_HIGH 6.0f   // a range's height inland a fjord needs (steps: a crest is up to MG_PEAK)
+#define MG_FJORD_HIGH 6.0f   // a range's height inland a fjord needs (steps: a crest is up to MG_PEAK; both times the mountains' size)
 #define MG_FJORD_HEAD 4.5f   // the range's height under its head
 #define MG_FJORD_LEN 64      // a fjord's tiles at most
 internal float mg_fjord_low(const struct mg *g, float x, float y) {   // how high the ground will be there (a mountain, a plateau)
@@ -1049,8 +1059,8 @@ internal void mg_fjords(struct mg *g) {
                 float cx = (float)x - ox * (float)a - oy * (float)s, cy = (float)y - oy * (float)a + ox * (float)s, h = mg_fjord_low(g, cx, cy);
                 if (h < 90 && h > top) { top = h; tx = cx; ty = cy; }
             }
-        if (top < MG_FJORD_HIGH) continue;
-        int n0 = mg_fjord_way(g, (float)x + ox * 3, (float)y + oy * 3, -ox, -oy, mg_int(g, 16, 34), 1, tx, ty, MG_FJORD_HEAD, px[0], py[0]);
+        if (top < MG_FJORD_HIGH * g->opt.peak) continue;
+        int n0 = mg_fjord_way(g, (float)x + ox * 3, (float)y + oy * 3, -ox, -oy, mg_int(g, 16, 34), 1, tx, ty, MG_FJORD_HEAD * g->opt.peak, px[0], py[0]);
         if (n0 < 12) continue;
         float hw0 = 3.4f, hw1 = 1.6f;
         mg_fjord_cut(g, px[0], py[0], n0, hw0, hw1);
@@ -1065,7 +1075,7 @@ internal void mg_fjords(struct mg *g) {
             float dx = px[0][at + 1] - px[0][at - 1], dy = py[0][at + 1] - py[0][at - 1], dl = sqrtf(dx * dx + dy * dy);
             dx /= dl; dy /= dl;
             float c = cosf(turn), s = sinf(turn), hw = hw0 + (hw1 - hw0) * (float)at / (float)(n0 - 1);
-            int n1 = mg_fjord_way(g, px[0][at], py[0][at], dx * c - dy * s, dx * s + dy * c, mg_int(g, 6, 12), 0, 0, 0, MG_FJORD_HEAD, px[1], py[1]);
+            int n1 = mg_fjord_way(g, px[0][at], py[0][at], dx * c - dy * s, dx * s + dy * c, mg_int(g, 6, 12), 0, 0, 0, MG_FJORD_HEAD * g->opt.peak, px[1], py[1]);
             if (n1 > 2) mg_fjord_cut(g, px[1], py[1], n1, hw * 0.8f, 0.8f);
         }
         mouth[g->fjords][0] = (float)x; mouth[g->fjords][1] = (float)y;
@@ -1106,7 +1116,7 @@ internal void mg_fjord_tails(struct mg *g) {
 // than the one above it) and never under the water. Two that meet run on as one. None on a plateau (its sheer edges
 // are its own)
 #define MG_GULLY_CELL 5.0f    // a start per cell at Normal
-#define MG_GULLY_DEEP 1.6f    // steps under the ground at most
+#define MG_GULLY_DEEP 1.6f    // steps under the ground at most (times the mountains' height ^ 0.7: a longer flank's deeper)
 #define MG_GULLY_MAX 64       // corners a gully's way at most
 internal void mg_erosion(struct mg *g) {
     if (g->opt.erosion <= 0) return;
@@ -1138,7 +1148,7 @@ internal void mg_erosion(struct mg *g) {
             float bed[MG_GULLY_MAX], way = 0;
             for (int j = 0; j < k; j++) {
                 if (j) way += (px[j] != px[j - 1] && py[j] != py[j - 1]) ? 1.4142f : 1.0f;
-                bed[j] = fmaxf(0.3f, was[j] - fminf(MG_GULLY_DEEP, 0.15f * way) * fade[j]);
+                bed[j] = fmaxf(0.3f, was[j] - fminf(MG_GULLY_DEEP * powf(g->opt.peak, 0.7f), 0.15f * way) * fade[j]);
                 if (j && bed[j] > bed[j - 1]) bed[j] = bed[j - 1];
             }
             for (int j = 0; j + 1 < k; j++)
@@ -2901,7 +2911,7 @@ internal void mg_steps(struct mg *g) {
     // the features by the land's area (MG_LAND_*): the ranges until their crest lines reach theirs, the others a count
     float land = 0;
     for (int i = 0; i < g->m * g->m; i++) land += g->f[i] > 0;
-    float crest = land / MG_LAND_CREST * g->opt.mountains;
+    float crest = land / MG_LAND_CREST * g->opt.mountains / g->opt.mwide;
     for (int t = 0; (float)g->crest < crest && t < 40000; t++) g->ranges += mg_range(g, mg_feature_on(g, g->ranges));
     for (int want = mg_count(g, land / MG_LAND_PLATEAU * g->opt.mountains), t = 0; g->plateaus < want && t < 40000; t++) mg_plateau(g, mg_feature_on(g, g->plateaus), t / 10000);
     mg_fjords(g);
