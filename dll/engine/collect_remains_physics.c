@@ -318,6 +318,16 @@ internal int g_us_fixed;   // the pipe's: roll, pitch and yaw g_us_ctl's for eve
 // its model's foot - an upright one stopped on its skids or belly, untouched, and one on its back went in to its
 // floats, its whole body buried
 #define US_HIT_HIGH 0.35f   // of its model's height over its foot
+// ITS CROWN (the player, 2026-11-29: "add a new contact point a good bit above the center, its a pure collider (no
+// boyancy or weight) so that fliped over ships dont vanish in the ground, planes and helicopters should use it too"):
+// a point k->crown up its body from its floats' middle - a ship's hull's top (its deck: the masts go in), an
+// aircraft's US_CROWN_AIR of its model's height - that never moves itself: on its ground (no space) the whole wreck is
+// held up by as much as it went in, its way down there gone and dragged along it as a float is (us_crown). A ship on
+// its back lies on it; an aircraft that reaches its ground with it ends there as at its middle's hit (on its back the
+// crown is under its middle's collider: it never got down)
+#define US_CROWN_AIR 0.8f
+internal int us_crown_at(const uc_corpse *k, float *c);   // below
+internal int us_crown(uc_corpse *k, const void *mesh);
 // ITS FLOATS ON THE GROUND TOO (the player, 2026-11-28: "planes have only one ground collider today, what if the floats
 // also had ground collision? but with a speed limit, over it the point is part of the sim for one tick and than
 // breaks/disables. the center point stays as stuck point"): an aircraft's four floats - an airplane's nose, tail and
@@ -662,6 +672,7 @@ internal void us_start(uc_corpse *k, const uc_obj *o, const float *t) {
     float len = (x_long ? hi[0] - lo[0] : hi[1] - lo[1]) * s;
     k->ends[0] = (x_long ? lo[0] : lo[1]) * s, k->ends[1] = (x_long ? hi[0] : hi[1]) * s;
     k->half = k->twin = k->floor_snap = k->floor_hit = 0, k->hit_v = 0.0f, k->snap_t = -1.0f, k->deck = fminf(US_HULL_TOP * hi[2], US_HULL_MAX);
+    k->crown = air ? US_CROWN_AIR * fmaxf(hi[2] * s, 0.0f) : fmaxf(k->deck * s - fz, 0.05f);   // (ITS CROWN: over the floats)
     if (!air && !late && len >= US_SNAP_LEN && ud_cuts()) {   // (its halves drawn: the mod's record draw)
         uint32_t ss = us_seed(o->serial, 0xC2B2AE3Du);
         float drawn = us_rnd(&ss);
@@ -991,6 +1002,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
     }
     k->gnd_off |= snap;   // (held this step, through the ground from the next)
     if (k->n == US_PTS_AIR) us_rigid(k);
+    int crowned = us_crown(k, mesh);   // (ITS CROWN)
     if (k->air) {   // its middle on the ground or the seabed: it stays as it hit (on land its crash effect)
         float m[3] = { 0, 0, 0 }, fm[2], a[3], b[3], u[3], lu2 = 0.0f;
         for (int i = 0; i < 4; i++)
@@ -1016,6 +1028,14 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         // at rest on its held floats for US_REST_S: it ends there as at a hit - by its floats' mean way (each float's own
         // way never fell under it: an airplane held on the ground and fitted to its shape again (us_rigid) shook in place,
         // each float 0.055 - 0.07 tiles/s, logged with P-51s killed standing)
+        float cc[3];   // its crown on its ground: as its middle's hit (on its back it reached the ground with it first)
+        if (!k->stuck && crowned && us_crown_at(k, cc)) {
+            float ground = mesh_z(mesh, cc[0], cc[1]);
+            if (ground >= k->zw && !(k->fx_done & US_FX_CRASH)) us_fx(k, US_FX_CRASH, cc[0], cc[1], ground);
+            k->stuck = 1, k->burnt = k->space || (!k->shatters && ground >= k->zw);
+            if (k->space && k->boom_t > t) k->boom_t = t;
+            if (k->shatters && ground >= k->zw && k->shatter_t < 0.0f) k->shatter_t = t;
+        }
         float mw[3] = { 0, 0, 0 }, still;
         for (int i = 0; i < 4; i++)
             for (int j = 0; j < 3; j++) mw[j] += 0.25f * (k->sp[i][j] - k->sq[i][j]);
@@ -1031,6 +1051,33 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
     }
 }
 internal void us_snap(uc_corpse *k, float t, int floor);   // below
+// its crown's place into c (ITS CROWN): k->crown up its body (its floats' bow-ward x port-ward) from their middle; 0 when
+// its floats give no up
+internal int us_crown_at(const uc_corpse *k, float *c) {
+    float m[3] = { 0, 0, 0 }, a[3], b[3], u[3], lu = 0.0f;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 3; j++) m[j] += 0.25f * k->sp[i][j];
+    for (int j = 0; j < 3; j++) a[j] = k->sp[0][j] - k->sp[1][j], b[j] = k->sp[2][j] - k->sp[3][j];
+    u[0] = a[1] * b[2] - a[2] * b[1], u[1] = a[2] * b[0] - a[0] * b[2], u[2] = a[0] * b[1] - a[1] * b[0];
+    for (int j = 0; j < 3; j++) lu += u[j] * u[j];
+    if (lu < 1e-12f) return 0;
+    for (int j = 0; j < 3; j++) c[j] = m[j] + k->crown / sqrtf(lu) * u[j];
+    return 1;
+}
+// ... under its ground: the whole wreck held up by as much, its way down gone, dragged along it as a float; 1 it was
+internal int us_crown(uc_corpse *k, const void *mesh) {
+    float c[3];
+    if (k->crown <= 0.0f || !us_crown_at(k, c) || !us_ground_at(mesh, c[0], c[1])) return 0;
+    float in = mesh_z(mesh, c[0], c[1]) - c[2];
+    if (in <= 0.0f) return 0;
+    for (int i = 0; i < k->n; i++) {
+        float *p = k->sp[i], *q = k->sq[i];
+        p[2] += in, q[2] += in;
+        if (q[2] > p[2]) q[2] = p[2];
+        q[0] = p[0] - (p[0] - q[0]) * 0.8f, q[1] = p[1] - (p[1] - q[1]) * 0.8f;
+    }
+    return 1;
+}
 // THE HALVES KEPT APART (the player, 2026-11-13: "one remaining problem is them sliding into each other, maybe a simple
 // sphere collison betwen the two pieces ... the "collison" is only betwen the two halfes"; a capsule each instead of a
 // sphere - one big enough to keep them apart at the break held their middles apart too, and a V or the two on end side
@@ -1156,8 +1203,8 @@ internal void us_run(uc_corpse *k) {
 // [display] overlay wrecks, the pipe's overlay wrecks): each simulated wreck's points as marks at their places in the
 // air, drawn over everything - its floats (green held on the ground, red broken, white free; a ship's always white),
 // its ballast grey (a helicopter's hollow until it weighs), an airplane's tailplane yellow, its fin cyan, its nose weight orange, a helicopter's rotor hub
-// cyan, and an aircraft's ground collider (its middle, up its body by US_HIT_HIGH) a magenta diamond - hollow once it
-// is stuck. Drawn after its steps each frame it is drawn; gone a second after it no longer is
+// cyan, an aircraft's ground collider (its middle, up its body by US_HIT_HIGH) a magenta diamond - hollow once it
+// is stuck -, its crown (ITS CROWN) a violet triangle. Drawn after its steps each frame it is drawn; gone a second after it no longer is
 internal void us_overlay(const uc_corpse *k) {
     static int layer = -2;
     if (layer == -2) layer = overlay_layer("wrecks");
@@ -1181,6 +1228,8 @@ internal void us_overlay(const uc_corpse *k) {
             for (int j = 0; j < 3; j++) m[j] += k->hit / sqrtf(lu2) * u[j];
         overlay_mark_at((vec3){ m[0], m[1], m[2] }, OVM_DIAMOND | (k->stuck ? OVM_HOLLOW : 0), 13.0f, 0xFFFF40FFu);
     }
+    float c[3];
+    if (k->crown > 0.0f && us_crown_at(k, c)) overlay_mark_at((vec3){ c[0], c[1], c[2] }, OVM_TRIANGLE, 11.0f, 0xFF9060FFu);   // (ITS CROWN)
     overlay_end();
 }
 // its pose into t (rows, the place in the fourth column) from its floats p (its own, or where they were a step before):
