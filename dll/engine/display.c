@@ -82,7 +82,16 @@ internal volatile LONG g_res_switches;
 internal int rd_menu_view(int lw, int lh);   // render.c
 internal void rd_menu_view_off(void);
 internal void *g_mv_orig[4];   // UIManager's Push, SwapForm, PopTo, Pop
+internal int g_mv_on;          // [display] menus_sharp with the own renderer: the menu view (the hooks may be on without it)
 internal int g_mv_active;
+// THE INTERFACE REDRAWN WHOLE AFTER A SCREEN CHANGE ([patches] interface_redraw, hook_dirty_rects below): told the screen
+// keeps its picture, the game redraws only what changed, and a screen change is the old and the new screen's controls -
+// what lies between them stays the old screen's. After a game the setup screen kept the single-player menu's background,
+// undarkened or with that screen's buttons, in a column and a row of the game's pixels between its controls' rectangles
+// (774 and 149: one ends at 774, the next starts at 775), lines through its see-through panel (the player 2026-11-29:
+// "playing a skirmish and than returning to the screen reproduces it"). So for the next few times the game asks, the
+// answer is no: it redraws the whole interface.
+internal volatile LONG g_redraw_whole;
 internal LONG g_mv_entered;
 internal int mv_form(const ee_ui_form *f) {
     if (!f) return 0;
@@ -114,7 +123,7 @@ internal void mv_after(void *uim) {
 // second time, smaller, in the middle of the picture, its menu button moved (2026-11-29).
 // The mouse maps into the menu by window_mouse_to's own test of the menu view.
 internal long mv_form_op(int op, void *uim, void *edx, ee_ui_form *f) {
-    if (op < 2 && mv_form(f)) mv_enter((int)ui_form_get_id(f));
+    if (op < 2 && g_mv_on && mv_form(f)) mv_enter((int)ui_form_get_id(f));
     else if (op < 2 && f && (int)ui_form_get_id(f) >= 0) mv_leave();   // any other of the database's forms: at the game's size
     ee_window *win = g_mv_active && op < 2 ? game_window() : NULL;   // (a menu screen, a dialog the game makes in code over one)
     int w = win ? window_get_width(win) : 0, h = win ? window_get_height(win) : 0;
@@ -122,6 +131,7 @@ internal long mv_form_op(int op, void *uim, void *edx, ee_ui_form *f) {
     long r = op < 3 ? ((ui_form_op_fn)g_mv_orig[op])(uim, edx, f) : ((ui_form_pop_fn)g_mv_orig[3])(uim, edx);
     if (win) window_set_width(win, w), window_set_height(win, h);
     mv_after(uim);
+    InterlockedExchange(&g_redraw_whole, 4);   // (the new screen on: its first frames drawn whole)
     return r;
 }
 internal long __fastcall hook_ui_push(void *uim, void *edx, ee_ui_form *f) { return mv_form_op(0, uim, edx, f); }
@@ -1480,7 +1490,11 @@ internal void tnl_loaded(uintptr_t base) {
 // every frame or never by chance (the 8000-unit save: one game in two to six, 23-33 ms a frame against 18; read in two
 // games: 00 in the one redrawing, 03 in the other). The T&L rasterizer's slot of it answers as DX7Rasterizer does for
 // any other card: yes.
-internal uint8_t __thiscall hook_dirty_rects(void *ras, unsigned long screen) { (void)ras; (void)screen; return 1; }
+internal uint8_t __thiscall hook_dirty_rects(void *ras, unsigned long screen) {
+    (void)ras; (void)screen;
+    if (g_redraw_whole > 0 && InterlockedDecrement(&g_redraw_whole) >= 0) return 0;   // after a screen change (above)
+    return 1;
+}
 internal void dirty_rects_loaded(uintptr_t base) {
     HMODULE m = (HMODULE)base;
     const uintptr_t *vt = (const uintptr_t *)(void *)GetProcAddress(m, "??_7DX7TnLRasterizer@@6B@");
@@ -1635,11 +1649,16 @@ internal void display_install(const char *autotest_ini) {
         if (g_log) fprintf(g_log, "# display: fullscreen, diagnostic hooks %d\n", hooks);
     }
 
-    if (g_set.menus_sharp && g_rd_on) {   // the menus at the screen's size (menus_picture)
+    g_mv_on = g_set.menus_sharp && g_rd_on;
+    if (g_mv_on || g_set.interface_redraw) {   // the screen changes: the menu view, the interface redrawn whole after one
+        int ops = patch_ui_form_ops(hook_ui_push, hook_ui_swap, hook_ui_pop_to, hook_ui_pop, g_mv_orig);
+        if (g_log) fprintf(g_log, "# display: screen changes hooked %d/4 (%s)\n", ops,
+                           g_mv_on && g_set.interface_redraw ? "the menu screens in a game at the menus' size; the interface redrawn whole after one"
+                           : g_mv_on ? "the menu screens in a game at the menus' size" : "the interface redrawn whole after one");
+    }
+    if (g_mv_on) {   // the menus at the screen's size (menus_picture)
         int other = patch_other_resolution(hook_other_resolution, NULL);
         g_other_res = other > 0;
-        int ops = patch_ui_form_ops(hook_ui_push, hook_ui_swap, hook_ui_pop_to, hook_ui_pop, g_mv_orig);
-        if (g_log) fprintf(g_log, "# display: the menu screens in a game at the menus' size, form changes hooked %d/4\n", ops);
         // the start's menus: the engine makes its first screen at their size itself, through none of those switches
         int pw = 0, ph = 0, start = g_other_res && menus_picture(1024, 768, 0, &pw, &ph);
         if (start) rd_scale_set(1024, 768, pw, ph);
