@@ -68,6 +68,10 @@ internal int g_rs_econ_first[16];   // research.c: fewer citizens than min_workf
 internal int g_bd_com[16][7];
 internal int g_rs_epoch[16];        // research.c: the epoch it would buy now (due, its requirements there), 0 none - work.c's needs
 internal int g_farm_hold[16];       // the wood the next silo and its fields still need (econ.c farm_plan)
+// THE ROW "temples" (build.c TEMPLES OVER ITS BUILDINGS; the player 2026-11-29: "the ai still looses lots of buildings
+// to earthquakes ... the issue is that temple covargae is still shit"): a Temple its buildings want that the bank can't
+// pay - its price held from the soldiers and the buildings but the economy's own; the Temple itself (S_RESEARCH) passes
+internal int g_bd_temple_want[16];
 #define PRIO_WANTS 12
 #define PRIO_WAIT 360000           // an entry without progress for this long (no room, no builders): the next one's turn
 internal struct { int type, n; } g_prio_want[16][PRIO_WANTS];
@@ -115,6 +119,10 @@ internal void prio_wants(ee_player *pl, unsigned s, int r[7]) {
     int t = g_prio_cur[PRIO_IDX] - 1;
     for (int k = 2; k < 7 && t >= 0; k++) r[k] += unit_cost(pl, t, k);
 }
+internal void prio_temples(ee_player *pl, unsigned s, int r[7]) {
+    (void)s;
+    for (int k = 2; k < 7 && g_bd_temple_want[PRIO_IDX]; k++) r[k] += unit_cost(pl, UT(B_TEMPLE), k);
+}
 internal void prio_landing(ee_player *pl, unsigned s, int r[7]) { (void)s; landing_reserve(pl, r); }
 internal void prio_outpost(ee_player *pl, unsigned s, int r[7]) {
     if (!(s & S_BUILD)) expand_reserve(pl, r);
@@ -143,6 +151,7 @@ internal const struct prio_row {
     { "epoch",     prio_epoch,    S_BUILD,                                       0,              1 },
     { "farms",     prio_farms,    S_TR_ECON | S_BUILD_ECON,                      0,              0 },
     { "wants",     prio_wants,    S_TR_ECON | S_BUILD_ECON | S_WANTED,           0,              0 },
+    { "temples",   prio_temples,  S_TR_ECON | S_BUILD_ECON | S_RESEARCH | S_CIT, 0,              0 },
     { "landing",   prio_landing,  S_TR_ECON | S_BUILD,                           0,              0 },
     { "outpost",   prio_outpost,  S_TR_ECON | S_PLAN,                            0,              0 },
     { "fortress",  prio_fortress, S_TR_ECON | S_BUILD,                           0,              0 },
@@ -176,7 +185,7 @@ internal int prio_refuses(ee_player *pl, int type) {
     unsigned idx = PRIO_IDX, s = S_BUILD;
     int ferry[7] = { 0 };
     expand_transport_hold(pl, ferry);   // a ferry's transport waited for (the game's computer player off)
-    if (!g_farm_hold[idx] && !g_prio_cur[idx] && !g_aa_urgent[idx] && !g_shelter_urgent[idx] && !prio_research_any(idx) && !ferry[3] && !ferry[5] && !ferry[6]) return 0;
+    if (!g_farm_hold[idx] && !g_prio_cur[idx] && !g_bd_temple_want[idx] && !g_aa_urgent[idx] && !g_shelter_urgent[idx] && !prio_research_any(idx) && !ferry[3] && !ferry[5] && !ferry[6]) return 0;
     if (type == g_prio_cur[idx] - 1) s |= S_WANTED;
     if (prio_air_type(idx, type)) s |= S_AIR;
     if (UT_IN(type, UT_TOWNS, UT_B_GRANARY, UT_B_GRANARY_IMPROVED, UT_B_FARM, UT_B_HOUSE, UT_B_DOCK)) s |= S_BUILD_ECON;
