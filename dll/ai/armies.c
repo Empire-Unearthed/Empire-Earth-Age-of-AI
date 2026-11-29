@@ -1592,6 +1592,16 @@ internal void ar_found_again(struct armies_st *a) {
     a->n = m;
     a->target = a->target_id ? unit_by_id((unsigned)a->target_id) : NULL;
 }
+// every player's force found again at once, on the first AI tick after the load, before anything of the tick reads it
+// (eeaimod.c): army_plan_tick runs before armies_tick, and its look at the force (ar_need_own, ar_side) read the
+// members armies_loaded had left NULL - a campaign save loaded during a fight crashed at once (issue #8, 2026-11-28:
+// AoC, ar_side read NULL+0x3C)
+internal int g_ar_resolved;
+internal void armies_resolve(void) {
+    if (g_ar_load != 2 || g_ar_resolved) return;
+    g_ar_resolved = 1;
+    for (int p = 0; p < 16; p++) ar_found_again(&g_armies[p]);
+}
 // a soldier of the force standing at home handed over (a town's garrison, towns.c): it stays held, out of the force
 // HIT AND RUN: THE RAIDERS (the player 2026-11-08: "trained horses per game should easily reach 100+"). Cavalry at home was short nearly every time a raid had a target (28 of 30 looks a game against the
 // game's AI, 47 of 52 head-to-head, with 78 and 282 horses trained a game: they left with the force). AR_GROUP of them stay out of the force, kept up by ar_det_train once the economy allows it and
@@ -2195,7 +2205,7 @@ internal void armies_tick(ee_player *pl, uint32_t now) {
     if (now < a->t) { memset(a, 0, sizeof *a); memset(&g_ar_lent[idx], 0, sizeof g_ar_lent[idx]); memset(&g_ar_pt[idx], 0, sizeof g_ar_pt[idx]); av_clear_player(idx); }   // a new game
     if (g_ar_load && !(g_ar_loaded & (1u << idx))) {   // the first tick after a load: the force found again, or the held taken in
         g_ar_loaded |= 1u << idx;
-        if (g_ar_load == 2) ar_found_again(a);
+        armies_resolve();
         ar_adopt(pl, idx, a, now);   // the held it doesn't know (a save without the force, or one whose members aren't found again)
     }
     if (!ar_on(pl, idx) || (a->t && now - a->t < AR_TICK)) return;
@@ -2502,13 +2512,14 @@ internal int ar_fill_type(ee_player *pl, unsigned idx, const int *vis, int own, 
     int need = ar_need_pick(pl, idx, vis, own, now, log);
     return need ? need : own;
 }
-internal void armies_new_game(int from_save) { memset(g_armies, 0, sizeof g_armies); memset(g_ar_det, 0, sizeof g_ar_det); memset(g_ar_group, 0, sizeof g_ar_group); memset(g_ar_look, 0, sizeof g_ar_look); memset(g_ar_lent, 0, sizeof g_ar_lent); memset(g_ar_aids, 0, sizeof g_ar_aids); memset(g_ar_pt, 0, sizeof g_ar_pt); memset(g_ar_need, 0, sizeof g_ar_need); av_new_game(); g_ar_load = from_save; g_ar_loaded = 0; }
+internal void armies_new_game(int from_save) { memset(g_armies, 0, sizeof g_armies); memset(g_ar_det, 0, sizeof g_ar_det); memset(g_ar_group, 0, sizeof g_ar_group); memset(g_ar_look, 0, sizeof g_ar_look); memset(g_ar_lent, 0, sizeof g_ar_lent); memset(g_ar_aids, 0, sizeof g_ar_aids); memset(g_ar_pt, 0, sizeof g_ar_pt); memset(g_ar_need, 0, sizeof g_ar_need); av_new_game(); g_ar_load = from_save; g_ar_loaded = 0; g_ar_resolved = 0; }
 // persist.c, after a save's blocks were read: the force came with it - its pointers wait for the first tick
 internal void armies_loaded(void) {
     int any = 0;
     for (int p = 0; p < 16; p++) any |= g_armies[p].n || g_armies[p].t;
     if (!any) return;
     g_ar_load = 2;
+    g_ar_resolved = 0;
     for (int p = 0; p < 16; p++) {
         for (int k = 0; k < g_armies[p].n; k++) g_armies[p].held[k].u = NULL;
         g_armies[p].target = NULL;

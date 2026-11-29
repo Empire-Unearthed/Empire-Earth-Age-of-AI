@@ -106,6 +106,7 @@ internal void stage_tick(ee_player *pl, uint32_t now);   // stage.c: the army's 
 internal void stage_new_game(void);
 internal void stage_install(const char *autotest_ini);
 internal void armies_tick(ee_player *pl, uint32_t now);   // armies.c: the mod's armies in the commander's place
+internal void armies_resolve(void);   // armies.c: a loaded save's forces found again, before the tick's first look at them
 internal void ai_overlay_tick(ee_player *pl, uint32_t now);   // ai/ai_overlay.c: the AI's tactical map
 internal void armies_new_game(int from_save);
 internal void garrison_tick(ee_player *pl, uint32_t now);   // garrison.c: settlement upgrades with spare citizens
@@ -275,6 +276,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
         }
     }
     if (game) resource_mgr_update(rm, now);
+    if (pl) armies_resolve();
     if (pl && is_vanilla(pl)) vanilla_tick(pl, now);   // the game's own AI: only the mod's log lines (attack.c)
     else if (pl) { intel_tick(pl, now); econ_tick(pl, now); attack_tick(pl, now); landing_tick(pl, now); navy_tick(pl, now);
                 wf_tick(pl, now); army_plan_tick(pl, (unsigned)player_get_index(pl) & 15, now); }
