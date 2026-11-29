@@ -568,7 +568,7 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     *p++ = 0, *p++ = 0;               // no menu, the dialog class
     p = cpk_tpl_str(p, L"");          // the title: set at its start
     *p++ = (WORD)points;
-    p = cpk_tpl_str(p, L"Segoe UI");  // ageofai_config.exe's (Windows' message font)
+    p = cpk_tpl_str(p, GAME_DIALOG_FACE);
     p = cpk_tpl_item(p, BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 336, by, 50, 15, IDOK, 0x80, word_w("ok"));
     p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 392, by, 50, 15, IDCANCEL, 0x80, word_w("cancel"));
     for (int k = 0; k < md_groups(); k++)

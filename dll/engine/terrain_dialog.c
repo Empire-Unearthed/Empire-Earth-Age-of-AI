@@ -276,7 +276,7 @@ internal void td_open(int i, int sel) {
     *p++ = 0, *p++ = 0;          // no menu, the dialog class
     p = cpk_tpl_str(p, L"");          // the title: set at its start
     *p++ = (WORD)points;
-    p = cpk_tpl_str(p, L"Segoe UI");  // ageofai_config.exe's (Windows' message font)
+    p = cpk_tpl_str(p, GAME_DIALOG_FACE);
     // the buttons first: the dialog gives its first tab stop the focus when it is activated, and an automatic radio
     // button given the focus is clicked (the kind was one colour whenever the dialog opened). A radio button as tall
     // as the game's picture of one (20 pixels)

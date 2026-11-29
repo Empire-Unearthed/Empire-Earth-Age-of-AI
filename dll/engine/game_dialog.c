@@ -6,6 +6,12 @@
 // much larger as the game's own controls. The terrain colour dialog (terrain_dialog.c) and the map options
 // (mapgen_dialog.c).
 
+// the dialogs' font: the game's menus' - its UI database's fonts (dbuifonts.dat) are Tahoma in most rows (a few Arial,
+// Times New Roman for titles), the setup screen's labels and dropdowns (dbuicontrols' M-SS Map Type, Resources ...)
+// Tahoma 10 and 12 (the player 2026-11-29: "the font is the same the game uses in the menus right?" - it had been
+// Segoe UI, ageofai_config.exe's). At 9 points as wide a dialog unit as Segoe UI (7 pixels), a pixel lower (16, 17)
+#define GAME_DIALOG_FACE L"Tahoma"
+
 // the font's size for a dialog whose font is `points` at the game's picture 1:1 and which is about `wide` x `pixels`
 // then (with its frame and title bar): the scale the game's picture is shown at (windowed or borderless it is enlarged
 // to the window, the bars left out) - the dialog units follow the font, what is drawn in pixels g_theme_zoom (set
