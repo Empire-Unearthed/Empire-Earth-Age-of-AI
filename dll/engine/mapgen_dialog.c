@@ -327,24 +327,37 @@ internal LRESULT CALLBACK md_combo_proc(HWND c, UINT msg, WPARAM wp, LPARAM lp, 
     return DefSubclassProc(c, msg, wp, lp);
 }
 
-// a group's heading: a label across the options' column - the labels' ground (theme_ctlcolor: the band's own,
-// md_size), its word bold
+// a group's heading: a bar across the options' column, its word bold - on the band's darkened panel (md_size)
+// darkened once more as the labels' boxes darken the painting (the player 2026-11-29: "give the sections their
+// darkend background back (to add on it)"). Drawn off screen, as the buttons are (theme_drawn_proc): the shade's
+// blend onto the static's own DC took no effect
 internal void md_draw_head(const DRAWITEMSTRUCT *di, int k) {
-    RECT r = di->rcItem;
+    RECT c;
+    GetClientRect(di->hwndItem, &c);
+    RECT r = { 0, 0, c.right, c.bottom };
+    HDC mem = CreateCompatibleDC(di->hDC);
+    HBITMAP bm = mem ? CreateCompatibleBitmap(di->hDC, r.right, r.bottom) : NULL;
+    HDC dc = bm ? mem : di->hDC;
+    HBITMAP ob = bm ? (HBITMAP)SelectObject(mem, bm) : NULL;
     if (g_gl.on && g_gl.b_dim) {
-        POINT pt = theme_at(di->hwndItem);
-        SetBrushOrgEx(di->hDC, -pt.x, -pt.y, NULL);
-        FillRect(di->hDC, &r, g_gl.b_dim);
-    } else FillRect(di->hDC, &r, g_pal.b_back);
-    HFONT old = (HFONT)SelectObject(di->hDC, g_md.bold ? g_md.bold : (HFONT)SendMessageW(di->hwndItem, WM_GETFONT, 0, 0));
-    SetBkMode(di->hDC, TRANSPARENT);
-    SetTextColor(di->hDC, g_pal.text);
+        theme_under(dc, di->hwndItem, &r);
+        theme_shade(dc, &r, 255 * (100 - g_style->dim) / 100);
+    } else FillRect(dc, &r, g_pal.b_back);
+    HFONT old = (HFONT)SelectObject(dc, g_md.bold ? g_md.bold : (HFONT)SendMessageW(di->hwndItem, WM_GETFONT, 0, 0));
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, g_pal.text);
     char key[64];
     wchar_t t[128] = { L' ', g_md_fold[g_md_group[k]] ? 0x25B8 : 0x25BE, L' ' };   // a triangle right / down: ageofai_config.exe's
     snprintf(key, sizeof key, "map_group_%s", MD_GROUP(k)->name);
     lstrcpynW(t + 3, word_w(key), 125);
-    DrawTextW(di->hDC, t, -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-    SelectObject(di->hDC, old);
+    DrawTextW(dc, t, -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+    SelectObject(dc, old);
+    if (bm) {
+        BitBlt(di->hDC, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
+        SelectObject(mem, ob);
+        DeleteObject(bm);
+    }
+    if (mem) DeleteDC(mem);
 }
 
 // the dropdowns' choices into g_set (mapgen_preview reads them) - never while a worker makes a preview of them
