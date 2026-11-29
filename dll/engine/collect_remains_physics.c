@@ -284,6 +284,13 @@ internal int g_us_fixed;   // the pipe's: roll, pitch and yaw g_us_ctl's for eve
 #define US_HELI_FLOAT 1.6f  // buoyancy, fully under (g's)
 #define US_HELI_LEAK 0.3f   // its leaks' start and length: a share of a ship's (afloat a few seconds)
 #define US_HELI_HIGH 0.6f   // the ballast at this share of its height over its floats
+// ... and only once in the water (the player, 2026-11-29: "the helicopter ballast should only activate once the core
+// collider hit the water surface"): until its ground collider (its middle, up its body) comes down to the water's
+// surface over water its ballast weighs US_HELI_BALLAST_DRY of a float - it rides along, the falling helicopter not
+// top-heavy - then US_BALLAST (ballast_on). Logged (Apaches killed in the air, Continental seed 5): over the water it
+// weighed from 5 - 8 s on and they rolled over sinking as before; over land two of three had rolled onto their backs on
+// hitting, now one landed on its skids and one tipped over; their rotors hold more of them - 1.15 up at 4 s, 0.72 before
+#define US_HELI_BALLAST_DRY 0.1f
 #define US_ROTOR 12.0f      // 1/s, a whole hold
 #define US_ROTOR_SIDE 3.0f  // 1/s, the hub's every way, a whole hold
 #define US_ROTOR_W 2.0f     // the hub's weight, a float's 1
@@ -357,7 +364,7 @@ internal uint32_t us_seed(int32_t serial, uint32_t salt) {
 }
 // a point's weight (a float's 1): the ballast, a helicopter's hub, an airplane's tail points and nose weight
 internal float us_w(const uc_corpse *k, int i) {
-    return i < 4 ? 1.0f : i == 4 ? US_BALLAST : k->heli ? US_ROTOR_W : i == 8 ? US_NOSE : US_FIN_W;
+    return i < 4 ? 1.0f : i == 4 ? (k->heli && !k->ballast_on ? US_HELI_BALLAST_DRY : US_BALLAST) : k->heli ? US_ROTOR_W : i == 8 ? US_NOSE : US_FIN_W;
 }
 // a helicopter's rotor by its serial (a stream of its own, hashed): its hold even 0 .. 1, its disc's tilt any way
 internal void us_rotor(uc_corpse *k, int32_t serial) {
@@ -616,7 +623,7 @@ internal void us_start(uc_corpse *k, const uc_obj *o, const float *t) {
     } else k->thrust_t = 0.0f, k->top = 0.0f;
     k->lift = space ? 0.0f : sub ? US_SUB_FLOAT : k->heli ? US_HELI_FLOAT : US_FLOAT;
     k->wet_at = air ? -1.0f : 0.0f;
-    k->serial = o->serial, k->air = (uint8_t)air, k->fx_done = k->fx_due = k->stuck = k->gnd_off = k->touched = k->pt_due = 0, k->rest_s = 0.0f, k->in_game = 1;
+    k->serial = o->serial, k->air = (uint8_t)air, k->fx_done = k->fx_due = k->stuck = k->gnd_off = k->touched = k->pt_due = k->ballast_on = 0, k->rest_s = 0.0f, k->in_game = 1;
     // (a shattering flier's at its foot: raised, its body went a third of its height into the ground before its pieces
     // flew - the player, 2026-11-12: "they still react to slugish when hitting the ground, maybe becaus the ground
     // colidor is abit raised? for helicopter sthis makes sence, the 3 flying cybor unit need it at 0 again i think")
@@ -987,6 +994,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             float h = k->hit / sqrtf(lu2);
             for (int j = 0; j < 3; j++) m[j] += h * u[j];
         }
+        if (k->heli && !k->ballast_on && m[2] <= k->zw && us_water_at(mesh, m[0], m[1])) k->ballast_on = 1;   // (its ballast weighs from here)
         if (us_ground_at(mesh, m[0], m[1])) {
             float ground = mesh_z(mesh, m[0], m[1]);
             if (m[2] <= ground) {
@@ -1129,7 +1137,7 @@ internal void us_run(uc_corpse *k) {
 // THE WRECKS' POINTS ON THE OVERLAY (the player, 2026-11-29: "could you add an overlay option that display these points?";
 // [display] overlay wrecks, the pipe's overlay wrecks): each simulated wreck's points as marks at their places in the
 // air, drawn over everything - its floats (green held on the ground, red broken, white free; a ship's always white),
-// its ballast grey, an airplane's tailplane yellow, its fin cyan, its nose weight orange, a helicopter's rotor hub
+// its ballast grey (a helicopter's hollow until it weighs), an airplane's tailplane yellow, its fin cyan, its nose weight orange, a helicopter's rotor hub
 // cyan, and an aircraft's ground collider (its middle, up its body by US_HIT_HIGH) a magenta diamond - hollow once it
 // is stuck. Drawn after its steps each frame it is drawn; gone a second after it no longer is
 internal void us_overlay(const uc_corpse *k) {
@@ -1141,7 +1149,8 @@ internal void us_overlay(const uc_corpse *k) {
         const float *p = k->sp[i];
         uint32_t c = i < 4 ? (k->air && k->gnd_off & (1 << i) ? 0xFFFF3030u : k->air && k->touched & (1 << i) ? 0xFF30E040u : 0xFFFFFFFFu)
                    : i == 4 ? 0xFF909090u : k->heli || i == 7 ? 0xFF30E0E0u : i == 8 ? 0xFFFF9020u : 0xFFFFE040u;
-        overlay_mark_at((vec3){ p[0], p[1], p[2] }, i < 4 ? OVM_CIRCLE : OVM_SQUARE, i < 4 ? 9.0f : 7.0f, c);
+        int hollow = i == 4 && k->heli && !k->ballast_on ? OVM_HOLLOW : 0;   // (a helicopter's ballast before the water)
+        overlay_mark_at((vec3){ p[0], p[1], p[2] }, (i < 4 ? OVM_CIRCLE : OVM_SQUARE) | hollow, i < 4 ? 9.0f : 7.0f, c);
     }
     if (k->air) {   // its ground collider, as us_step finds it
         float m[3] = { 0, 0, 0 }, a[3], b[3], u[3], lu2 = 0.0f;

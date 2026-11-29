@@ -1120,6 +1120,8 @@ Every end on land blows up, and the floats' touches show (2026-11-29, the player
 
 The wrecks' points on the overlay (the same day, the player: "could you add an overlay option that display these points?"): the overlay's layer `wrecks` ([display] overlay, the pipe's `overlay wrecks`) marks each simulated wreck's points where they are in the air, drawn over everything: its floats circles (green held on the ground, red broken, white free), its ballast grey, an airplane's tailplane yellow, its fin cyan, its nose weight orange, a helicopter's rotor hub cyan, an aircraft's ground collider a magenta diamond (hollow once it has hit). A mark at a height of its own is base/overlay.c overlay_mark_at (render_overlay.c ro_project_at; the other marks lie on the ground).
 
+A helicopter's ballast weighs only in the water (the same day, the player: "the helicopter ballast should only activate once the core collider hit the water surface"): until its ground collider comes down to the water's surface over water its ballast weighs 0.1 of a float (US_HELI_BALLAST_DRY), then 3 (ballast_on; the overlay draws it hollow until then). Logged, Apaches killed in the air: over the water it weighed from 5 - 8 s on and they rolled over sinking as before; over land two of three had rolled onto their backs on hitting, now one landed on its skids and one tipped over. Their rotors hold more of them as they fall: 1.15 up at 4 s, 0.72 before.
+
 ## The units' draw, the mod's own (2026-11-11 on)
 
 Why (the player, 2026-11-11: "lets make the drawing code ours too, its the bigest gain even ifits work"): fully zoomed

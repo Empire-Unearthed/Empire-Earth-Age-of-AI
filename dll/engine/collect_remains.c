@@ -83,6 +83,7 @@ typedef struct {
     float hit;               // an aircraft's ground collider over its floats' middle, along its up (tiles: US_HIT_HIGH)
     uint8_t gnd_off;         // ... its floats broken on the ground (a bit each: they go through it - US_GND_V)
     float rest_s;            // ... how long it has lain still on held floats (s: US_REST_S)
+    uint8_t ballast_on;      // ... a helicopter's ground collider has come down to the water: its ballast weighs (US_HELI_BALLAST_DRY)
     float rotor[3];          // ... its rotor's hold (0 .. 1) and its disc's tilt (sines, along and across) - us_rotor
     float spin_t;            // ... how long its rotors have turned since its death (s, in the air; held when it hits)
     float turn_rate[3][UC_KC_PARTS];   // ... its turns' rates (radians/s: its parts', its lists' a and b first values),
