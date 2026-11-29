@@ -812,7 +812,8 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   at first, left the high ground cut off at the box's edges: straight walls along the map's axes). 1 + n/150 times
   map_fjords ([random_map] Geography). A CREEK (mg_creek_dig, 2026-11-29: "only one vertex wide ... could aslo
   benefit rivers"): along its way the corner nearest each point 0.45 steps under the water, the corners round it
-  0.15 over it and the ground rising 0.6 a tile from there - one corner wide, so the tiles along it have two corners
+  0.15 over it and the ground rising 4 steps a tile from there (0.6 at first: in a mountain its walls ended 5 tiles
+  out, "very visible squares" - now a ravine the spring vanishes into) - one corner wide, so the tiles along it have two corners
   under the water: the game's water kind (shallows, walked through), a line of water a tile wide where it runs
   diagonally, two where it runs along an axis (a single corner under the water makes no water tile: nothing shows).
   Above each river's spring a creek up the way that brings it the most water, 4 network ways (20 tiles) at most,

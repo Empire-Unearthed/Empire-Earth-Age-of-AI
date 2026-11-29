@@ -1545,15 +1545,19 @@ internal void mg_river_dig(struct mg *g, float qx, float qy, float hw, float dee
 // water too? aswell as only one vertex wide? (could aslo benefit rivers, to let them be creek for a bit before
 // becoming proper rivers"): at a point of its way the corner nearest it down to `bed` steps - under the water a creek
 // one corner wide, the water round that corner alone (a unit steps over it); over the water a dry gully -, the ground
-// round it no higher than `bed` + `bank` and 0.6 steps more a tile from there out to 5 tiles: a narrow valley, a
-// notch in a slope. The tiles round its corner kept free (no tree, no mine in it)
+// round it no higher than `bed` + `bank` and MG_CREEK_WALL steps more a tile from there: a ravine, a notch in a slope
+// (the player 2026-11-29: "right now creeks cut very visible squares into the mountains, could be esialy fixed by
+// increasing the slope to 4 steps / 1 tile, that way creeks can vanish into ravines like a propper spring" - at 0.6 a
+// tile the walls ended in the mountain 5 tiles out, a box; at 4 they are out of it before that). The tiles round its
+// corner kept free (no tree, no mine in it)
+#define MG_CREEK_WALL 4.0f
 internal void mg_creek_dig(struct mg *g, float qx, float qy, float bed, float bank) {
     int ix = (int)floorf(qx + 0.5f), iy = (int)floorf(qy + 0.5f);
     for (int cy = iy - 5; cy <= iy + 5; cy++)
         for (int cx = ix - 5; cx <= ix + 5; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
             float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey);
-            float v = cx == ix && cy == iy ? bed : bed + bank + 0.6f * fmaxf(0, d - 1);
+            float v = cx == ix && cy == iy ? bed : bed + bank + MG_CREEK_WALL * fmaxf(0, d - 1);
             if (v < g->h[cy * g->m + cx]) g->h[cy * g->m + cx] = v;
         }
     for (int t = 0; t < 4; t++)
