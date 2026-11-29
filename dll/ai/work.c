@@ -54,7 +54,7 @@ struct wk_site { ee_unit *u; uint16_t terr; uint8_t res, n, cost, cap; };   // n
 internal struct wk_st {
     uint32_t t, log_t;
     int need_c[7];   // THE POOL: the citizens each resource needs (wk_needs' count and a margin, a mine's no more than its places)
-    int have[7], want[7], places[7], idle, busy, n, food_short, by_need, crowd;   // food_short: citizens wanted on food that found no site at the last look; crowd: of the idle, those beyond an animal's WK_HUNTERS
+    int have[7], want[7], places[7], idle, busy, n, food_short, by_need, crowd, crowd_bush;   // food_short: citizens wanted on food that found no site at the last look; crowd: of the idle, those beyond an animal's WK_HUNTERS; crowd_bush: those beyond a bush's WK_PATCH
     unsigned assigned, moved, pulled, none[7];   // none: no site found for a citizen wanted on that resource; pulled: looks a citizen's site lay under an enemy tower
     unsigned xfers, retreats;   // ITS TERRITORY: citizens given another territory for a site, given one it holds because theirs may not be worked
     unsigned delivering, load_lost;   // ITS LOAD FIRST: moves held while the citizen carries a load; loads lost (idle, none of its resource)
@@ -538,6 +538,7 @@ internal void wk_hunters_check(ee_player *pl, ee_resource_mgr *rm) {
         if (!to && ter >= 0 && g_tv[idx].n && (to = wk_tree(pl, &g_tv[idx], p, 40, ter))) k = 2;
         if (!to) continue;   // nothing to give it: it goes on
         resource_mgr_assign(rm, u, to);
+        if (k == 1) aim_add(idx, to);   // sites.c A BUSH THE SAME: the next search sees it at once
         wk_prey_add(to);
         if (crowd) { prey_n[pk].n--; g_wkh_crowd[1]++; }   // those beyond the places only: the others stay on it
         else { g_wkh_stopped++; g_wkh_to[k]++; }
@@ -783,7 +784,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         }
     }
     int count = 0, nhn = 0;
-    g_wkp_n = 0; w->crowd = 0;
+    g_wkp_n = 0; w->crowd = w->crowd_bush = 0;
     for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {   // its citizens: what each does
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
@@ -821,6 +822,10 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         if (r < 2 || r > 6) { r = 0; site = NULL; }
         if (r == 2 && wk_crowd(site)) { r = 0; site = NULL; w->crowd++; }   // A CROWD ON ONE ANIMAL: one beyond its places is idle
         if (site && wk_danger(idx, unit_get_tile(site))) { r = 0; site = NULL; w->pulled++; }   // its site under an enemy tower it has seen: to another
+        // A BUSH THE SAME (sites.c): one beyond a bush's WK_PATCH is idle - a crowd the other searches made before they
+        // counted those walking (8 on one patch in the player's game, 2026-11-29) goes off again
+        for (int k = 0; r == 2 && site && k < nb; k++)
+            if (bush[k].u == site) { if (bush[k].cap > 1 && bush[k].n >= bush[k].cap) { r = 0; site = NULL; w->crowd_bush++; } break; }
         if (nc >= WK_CITS) { w->busy++; continue; }
         cit[nc].u = u; cit[nc].site = site; cit[nc].home = (short)home; cit[nc].hk = (short)hk; cit[nc++].res = (uint8_t)r;
         if (r) w->have[r]++; else w->idle++;
@@ -948,7 +953,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 int drop = load && lr != r && cg && goal_is_gather(cg);   // ITS LOAD FIRST: sent to unload, moved once empty
                 if (drop && !wk_drop(idx, c->u, site, r, now)) { w->delivering++; break; }   // no drop site for it: held until a look finds it empty
                 if (load && lr != r && !drop) w->load_lost += (unsigned)load;   // idle with a load, none of its resource to be had
-                if (bk >= 0) bush[bk].n++;
+                if (bk >= 0) { bush[bk].n++; if (bush[bk].cap > 1) aim_add(idx, site); }   // a bush, not a field: sites.c A BUSH THE SAME
                 if (!drop) { resource_mgr_assign(rm, c->u, site); wk_prey_add(site); }
                 if (c->res) { w->have[c->res]--; w->moved++; moves++; } else { w->idle--; w->assigned++; }
                 w->have[r]++;
@@ -1021,9 +1026,9 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         int worked = 0;
         for (int r = 0; r < s->n; r++) worked += !g_ter.t[r].water && s->t[r].bld >= 1 && s->t[r].state != TV_UNSAFE;
         log_locked("# work: P%u at %.1f min: %d citizens free for work (%d idle, %d more building or held), shares %s | at food %d wood %d stone %d gold %d iron %d | wanted %d %d %d %d %d | "
-                   "%d mines and %d bushes in reach of %d worked territories (places stone %d gold %d iron %d) | so far %u sent to work, %u moved, %u given another territory, %u back from one not to be worked, no site for food %u wood %u stone %u gold %u iron %u | its load first: %u sent to unload before a move (%u moved once empty, %u still loaded after a minute), %u moves held for a load, %u lost | a crowd on one animal: %d of the idle, so far %u next animals refused, %u hunters taken off\n",
+                   "%d mines and %d bushes in reach of %d worked territories (places stone %d gold %d iron %d) | so far %u sent to work, %u moved, %u given another territory, %u back from one not to be worked, no site for food %u wood %u stone %u gold %u iron %u | its load first: %u sent to unload before a move (%u moved once empty, %u still loaded after a minute), %u moves held for a load, %u lost | a crowd on one animal: %d of the idle, so far %u next animals refused, %u hunters taken off | beyond a bush's places: %d of the idle\n",
                    idx, now / 60000.0, nc, w->idle, w->busy, w->by_need ? "by need" : "by the plain rule", w->have[2], w->have[3], w->have[4], w->have[5], w->have[6], w->want[2], w->want[3], w->want[4], w->want[5], w->want[6],
-                   nm, nb, worked, w->places[4], w->places[5], w->places[6], w->assigned, w->moved, w->xfers, w->retreats, w->none[2], w->none[3], w->none[4], w->none[5], w->none[6], g_wkd_sent[idx], g_wkd_moved[idx], g_wkd_lapsed[idx], w->delivering, w->load_lost, w->crowd, g_wkh_crowd[0], g_wkh_crowd[1]);
+                   nm, nb, worked, w->places[4], w->places[5], w->places[6], w->assigned, w->moved, w->xfers, w->retreats, w->none[2], w->none[3], w->none[4], w->none[5], w->none[6], g_wkd_sent[idx], g_wkd_moved[idx], g_wkd_lapsed[idx], w->delivering, w->load_lost, w->crowd, g_wkh_crowd[0], g_wkh_crowd[1], w->crowd_bush);
         static uint32_t wild_t;
         if (g_autotest && (!wild_t || now < wild_t || now - wild_t >= 60000)) {   // HERDS KEPT's measure: the map's living food animals once a minute
             wild_t = now ? now : 1;

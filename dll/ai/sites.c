@@ -16,6 +16,7 @@ internal void tv_count(unsigned idx, int what);
 #define TV_REACH 30               // a fortress this near takes the citizens of a territory being lost
 internal int site_danger_res(ee_player *pl, ee_unit *site, int food, int res);   // attack.c: res 2 food .. 6 iron
 internal ee_unit *food_near_pick(ee_resource_mgr *rm, int near_base, ee_unit *unit);   // food.c (food_plan NEAR)
+internal ee_unit *food_bush(ee_player *pl, ee_resource_mgr *rm, ee_unit *u, int max_d2);   // food.c: the free bush nearest to a food drop site
 internal unsigned g_site_refused[16];   // dangerous sites the searches refused (logged by attack.c)
 internal unsigned g_site_why[16][3];    // DIAG: why the danger test said so - raiders near, citizens hurt near, the way (ecolog.c)
 
@@ -70,6 +71,14 @@ internal int drop_dist(const struct drop *d, int nd, ivec2 p, int food) {   // w
 // nobody. Here a mine counts as full when its gatherer count or the AI's own citizens aiming at it (their gather goal's
 // site, counted every 2 s, a pick added at once) reach the cap, and every 10 s the citizens beyond the cap at a mine
 // (the farthest from it first, 20 at most) go to the nearest free mine of the same kind.
+// A BUSH THE SAME (the player 2026-11-29, his game: 8 citizens on one forage patch): its gatherers are counted by the
+// game the same way, so the bush searches (food.c food_bush - the hunters' next site, PULL, NEAR -, the game's own
+// food search) handed a patch with 6 citizens out again while some of them walked to unload. The aim counts forage
+// bushes too, a bush counts as full the same way, and those beyond the cap go to the nearest free bush.
+internal int aim_site(ee_unit *s) {   // a site the aim counts: a mine, a forage bush (no animal: the hunters' own crowd, work.c)
+    int r = s ? unit_get_resource(s) : 0;
+    return (r >= 4 && r <= 6) || (r == 2 && unit_get_type_data(s) && unit_type_get_id(unit_get_type_data(s)) == UT(RES_FORAGE_BUSH));
+}
 internal struct aim_st { uint32_t t; int n; ee_unit *s[512]; uint16_t c[512]; } g_aim[16];
 internal void aim_count(ee_player *pl, unsigned pi) {
     struct aim_st *a = &g_aim[pi & 15];
@@ -82,8 +91,7 @@ internal void aim_count(ee_player *pl, unsigned pi) {
         if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_citizen_type(unit_type_get_id(it.td))) continue;
         ee_goal *g = unit_get_goal(u);
         ee_unit *s = g && !strcmp(rtti_name(g), "EEUGGather@@") ? goal_get_site(g) : NULL;
-        int r = s ? unit_get_resource(s) : 0;
-        if (r < 4 || r > 6) continue;
+        if (!aim_site(s)) continue;
         int k;
         for (k = 0; k < a->n && a->s[k] != s; k++) ;
         if (k == a->n) { if (a->n == 512) continue; a->s[k] = s; a->c[k] = 0; a->n++; }
@@ -231,10 +239,13 @@ internal void mine_crowds(ee_resource_mgr *rm) {
         g_aim[pi].t = 0;
         aim_count(pl, pi);
         unsigned cap = table_value(0x16);
-        int over = 0, sites = 0, most = 0;
-        for (int k = 0; k < g_aim[pi].n; k++)
-            if (g_aim[pi].c[k] > cap) { over += (int)(g_aim[pi].c[k] - cap); sites++; if ((int)g_aim[pi].c[k] > most) most = g_aim[pi].c[k]; }
-        fprintf(g_log, "# mine crowds: P%u at %.1f min: %d citizens beyond the cap at %d mines (at most %d at one)\n", pi, now / 60000.0, over, sites, most);
+        int over[2] = { 0 }, sites[2] = { 0 }, most[2] = { 0 };   // [0] mines, [1] bushes
+        for (int k = 0; k < g_aim[pi].n; k++) {
+            int b = unit_get_resource(g_aim[pi].s[k]) == 2;
+            if (g_aim[pi].c[k] > cap) { over[b] += (int)(g_aim[pi].c[k] - cap); sites[b]++; if ((int)g_aim[pi].c[k] > most[b]) most[b] = g_aim[pi].c[k]; }
+        }
+        fprintf(g_log, "# mine crowds: P%u at %.1f min: %d citizens beyond the cap at %d mines (at most %d at one), %d at %d bushes (at most %d at one)\n", pi, now / 60000.0,
+                over[0], sites[0], most[0], over[1], sites[1], most[1]);
     }
     if (last[pi] && now >= last[pi] && now - last[pi] < 10000) return;
     last[pi] = now ? now : 1;
@@ -261,8 +272,9 @@ internal void mine_crowds(ee_resource_mgr *rm) {
             for (int j = 1; j < nv; j++) if (v[j].d > v[bj].d) bj = j;
             ee_unit *u = v[bj].u;
             v[bj] = v[--nv];
-            ee_unit *to = select_mine_near_drop(rm, type, u, -1);
-            if (!to || to == s) break;   // no free mine of the kind: they wait
+            ee_unit *to = type == 2 ? food_bush(pl, rm, u, player_get_dropoff_distance(pl) * player_get_dropoff_distance(pl) * 36) : select_mine_near_drop(rm, type, u, -1);
+            if (!to || to == s) break;   // no free mine of the kind (a bush: no free bush in reach): they wait
+            if (type == 2) aim_add(pi, to);   // select_mine_near_drop adds its own
             resource_mgr_assign(rm, u, to);
             over--; moved++;
         }
@@ -324,7 +336,16 @@ internal void *find_mine_pick(ee_resource_mgr *rm, int type, ee_unit *unit, uint
 internal ee_unit *__thiscall hook_find_food(ee_resource_mgr *rm, uintptr_t need_drop, uintptr_t near_base, ee_unit *unit) {
     if (is_vanilla(resource_mgr_player(rm))) return resource_mgr_find_food(rm, need_drop, near_base, unit);
     ee_unit *s = food_near_pick(rm, (int)(near_base & 0xFF), unit);   // food_plan NEAR: the bush nearest to a drop site
-    return s ? s : refuse_danger(rm, resource_mgr_find_food(rm, need_drop, near_base, unit), 1, 2);
+    if (s) return s;
+    s = refuse_danger(rm, resource_mgr_find_food(rm, need_drop, near_base, unit), 1, 2);
+    if (s && aim_site(s)) {   // A BUSH THE SAME: the game's search knows only the working gatherers
+        ee_player *pl = resource_mgr_player(rm);
+        unsigned pi = (unsigned)player_get_index(pl) & 15;
+        aim_count(pl, pi);
+        if (aim_of(pi, s) >= table_value(0x16)) return NULL;
+        aim_add(pi, s);
+    }
+    return s;
 }
 
 // The assignment's lists (std::vector out: +4 begin, +8 end): finished fields without farmer (0x48BFD0, called at

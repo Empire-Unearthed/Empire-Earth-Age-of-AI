@@ -93,6 +93,7 @@ internal ee_unit *food_bush(ee_player *pl, ee_resource_mgr *rm, ee_unit *u, int 
     if (base.x == -10000 || base.y == -10000) return NULL;
     unsigned pi = (unsigned)player_get_index(pl) & 15;
     drops_cached(pl);
+    aim_count(pl, pi);
     unsigned cap = table_value(0x16);
     short ur = u ? (short)map_area(unit_get_tile(u), 2) : 0;
     ee_unit *best = NULL;
@@ -111,7 +112,7 @@ internal ee_unit *food_bush(ee_player *pl, ee_resource_mgr *rm, ee_unit *u, int 
             int dd = drop_nearest(pi, pos, 1, NULL);   // to the nearest drop site that takes food
             if (dd >= bd) continue;
             if (!explored_by(s, pl)) continue;
-            if (site_gatherers(s) >= cap) continue;
+            if (site_gatherers(s) >= cap || aim_of(pi, s) >= cap) continue;   // the citizens on their way or unloading count (sites.c A BUSH THE SAME)
             if (u && (short)map_area(pos, 2) != ur) continue;
             if (build_mgr_enemy_near(bm, pos.x, pos.y) || site_danger_res(pl, s, 1, 2)) continue;
             best = s; bd = dd;
@@ -127,7 +128,7 @@ internal ee_unit *food_near_pick(ee_resource_mgr *rm, int near_base, ee_unit *un
     if (!(FOOD_PLAN(idx) & 4)) return NULL;
     int r6 = player_get_dropoff_distance(pl);
     ee_unit *s = food_bush(pl, rm, unit, near_base ? r6 * r6 * 4 : r6 * r6 * 36);
-    if (s) g_fd[idx].near_pick++;
+    if (s) { g_fd[idx].near_pick++; aim_add(idx, s); }
     return s;
 }
 // before the assignment (hook_assign_citizens): idle citizens to animals (HUNT, before farms)
@@ -176,6 +177,7 @@ internal void food_pull(ee_resource_mgr *rm) {
         int before = rm_count(rm, 2);
         resource_mgr_assign(rm, u, site);
         if (rm_count(rm, 2) == before) { dry |= 1 << d; continue; }
+        aim_add(idx, site);
         g_fd[idx].pulled++;
         moves++;
     }
