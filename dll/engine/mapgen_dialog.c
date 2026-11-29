@@ -210,7 +210,11 @@ internal void md_size(HWND d) {
         wc.lpszClassName = L"AgeOfAIMapPane";
         registered = RegisterClassW(&wc) != 0;
     }
-    g_md.view = CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_NOPARENTNOTIFY, L"AgeOfAIMapPane", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+    // (the band's pane composited: it and all in it painted off screen, then shown at once - the player 2026-11-29:
+    // "when dragging the scrollbar with my mouse the transparent parts flicker": the ball's drag scrolls a pixel at a
+    // time, and each step showed the pane's ground, then each label's box and its text, one after another. The
+    // dialog itself isn't: composited, Windows' bar showed through the game's and the seed's field flickered)
+    g_md.view = CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_NOPARENTNOTIFY | WS_EX_COMPOSITED, L"AgeOfAIMapPane", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
                                 0, g_md.top, g_md.bar_x, g_md.band, d, NULL, GetModuleHandleW(NULL), NULL);
     g_md.rows = g_md.view ? CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_NOPARENTNOTIFY, L"AgeOfAIMapPane", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
                                             0, 0, g_md.bar_x, g_md.band, g_md.view, NULL, GetModuleHandleW(NULL), NULL) : NULL;
