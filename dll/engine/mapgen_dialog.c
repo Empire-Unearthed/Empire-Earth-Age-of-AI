@@ -92,6 +92,7 @@ internal struct {
     int top, pitch, tight, band;   // the options' band in pixels (md_size): its top, a row's pitch outside a group and in
                                    // one, its height
     int scroll, wheel;  // how far the band is scrolled (pixels: a stop of md_stops); the wheel's turn not yet a row
+    int bar_x;          // where the game's bar goes (md_size): in the gap between the dropdowns and the preview
 } g_md;
 
 // a label's word, a space in: off its box's edge (the caller copies it before the next)
@@ -150,13 +151,22 @@ internal void md_size(HWND d) {
     int fh = f.bottom - f.top, room = by - 2 * gap.bottom - fh - p.top, side = p.right - p.left < room ? p.right - p.left : room;
     SetWindowPos(GetDlgItem(d, MD_PREVIEW), NULL, 0, 0, p.right - p.left, side, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
     SetWindowPos(GetDlgItem(d, MD_RESEED), NULL, f.left, p.top + side + gap.bottom, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
-    SetWindowPos(GetDlgItem(d, MD_SEED), NULL, s.left, p.top + side + gap.bottom, p.right - s.left, fh, SWP_NOZORDER | SWP_NOACTIVATE);
+    HWND e = GetDlgItem(d, MD_SEED);   // the field as high as its text and frame, beside the button's middle: a field's
+    HDC dc = GetDC(e);                 // single line keeps to its top
+    HFONT of = (HFONT)SelectObject(dc, (HFONT)SendMessageW(e, WM_GETFONT, 0, 0));
+    TEXTMETRICW tm;
+    int eh = GetTextMetricsW(dc, &tm) ? tm.tmHeight + 2 * GetSystemMetrics(SM_CYEDGE) + 2 * theme_px(2) : fh;
+    SelectObject(dc, of);
+    ReleaseDC(e, dc);
+    if (eh > fh) eh = fh;
+    SetWindowPos(e, NULL, s.left, p.top + side + gap.bottom + (fh - eh) / 2, p.right - s.left, eh, SWP_NOZORDER | SWP_NOACTIVATE);
     int y = w.top - delta / 2;
     if (o && GetWindowRect(o, &ow)) y = (ow.top + ow.bottom - (frame + high)) / 2;
     SetWindowPos(d, NULL, w.left, y, w.right - w.left, frame + high, SWP_NOZORDER | SWP_NOACTIVATE);
     HWND bar = GetDlgItem(d, MD_SCROLL);   // in the gap between the dropdowns and the preview
     int bw = g_gl.on ? theme_sb_width(bar) : GetSystemMetrics(SM_CXVSCROLL);
-    SetWindowPos(bar, NULL, c0.right + (p.left - c0.right - bw) / 2, g_md.top, bw, g_md.band, SWP_NOZORDER | SWP_NOACTIVATE);
+    g_md.bar_x = c0.right + (p.left - c0.right - bw) / 2;
+    SetWindowPos(bar, NULL, g_md.bar_x, g_md.top, bw, g_md.band, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 // where a scroll may stop: the top of a heading or of a row shown (from the band's top), in their order; last the
@@ -199,17 +209,28 @@ internal void md_layout(HWND d) {
                             SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
     }
     if (dw) EndDeferWindowPos(dw);
-    // moved unpainted, then the options' column painted once (the dialog WS_EX_COMPOSITED: off screen, whole) - the
-    // player 2026-11-29: "it flickers when i scroll or toggle sections": the parchment was painted over each row's old
-    // place, then each row on it, one after the other
+    // moved unpainted, then the options' column painted once - the parchment only where no control lies (the dialog
+    // WS_CLIPCHILDREN), the controls on it each off screen (theme.c) - the player 2026-11-29: "it flickers when i
+    // scroll or toggle sections": the parchment was painted over each row's old place and under the rows, then each
+    // row on it, one after the other. (WS_EX_COMPOSITED, a day: Windows' own bar under the game's showed through it,
+    // and the seed's field flickered with its caret)
     RECT col = { 0, 0, md_rect(d, MD_PREVIEW).left, hi };
     RedrawWindow(d, &col, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
     HWND f = GetFocus(), bar = GetDlgItem(d, MD_SCROLL);
     if (f && GetParent(f) == d && !IsWindowVisible(f) && first >= 0)
         SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(d, MD_COMBO + first), TRUE);
     SCROLLINFO si = { sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, s.stop[s.last] + g_md.band - 1, (UINT)g_md.band, g_md.scroll, 0 };
-    if (s.last > 0) { ShowWindow(bar, SW_SHOWNA); SetScrollInfo(bar, SB_VERT, &si, TRUE); }   // (shown first: the game's bar
-    else ShowWindow(bar, SW_HIDE);                                                             // follows a visible one's range)
+    if (s.last > 0) {   // (shown first: the game's bar follows a visible one's range)
+        ShowWindow(bar, SW_SHOWNA);
+        SetScrollInfo(bar, SB_VERT, &si, TRUE);
+        // the game's bar lies right of the window's client area (theme_sb_place), which is narrower by Windows' bar
+        // and by the game's wider one only where its frame was measured with it (16 points: 18 pixels left, the bar
+        // 18 pixels into the preview): the window moved so that the bar is at bar_x
+        RECT hc, hw = md_rect(d, MD_SCROLL);
+        GetClientRect(bar, &hc);
+        if (hw.left + hc.right != g_md.bar_x)
+            SetWindowPos(bar, NULL, g_md.bar_x - hc.right, hw.top, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
+    } else ShowWindow(bar, SW_HIDE);
 }
 
 // the band scrolled to the stop nearest px / by n stops
@@ -385,7 +406,10 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         }
         HWND bar = CreateWindowExW(WS_EX_NOPARENTNOTIFY, L"AgeOfAIMapScroll", L"", WS_CHILD | WS_VSCROLL, 0, 0, 0, 0, d,
                                    (HMENU)(INT_PTR)MD_SCROLL, GetModuleHandleW(NULL), NULL);
-        if (bar) theme_control(bar, PANEL_CLASS);   // the game's bar (a text panel's)
+        if (bar) {   // the game's bar (a text panel's) over it; the window itself shows nothing - Windows' own bar in it
+            theme_control(bar, PANEL_CLASS);   // is narrower than the game's at a large font: it showed beside it
+            SetWindowRgn(bar, CreateRectRgn(0, 0, 0, 0), FALSE);
+        }
         SendDlgItemMessageW(d, MD_SEED, EM_LIMITTEXT, 10, 0);   // (a seed: 0 .. 4294967295)
         SetDlgItemInt(d, MD_SEED, g_md.seed, FALSE);
         theme_control(GetDlgItem(d, MD_SEED), WC_EDITA);
@@ -498,8 +522,8 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     short cy = (short)(md_place(8, 17, 14, row_y, head_y, 0) + MD_TAIL), by = (short)(cy - 22);
     // (its size in pixels at MD_POINTS; its height the least it may be - more rows than fit scroll: md_size)
     int points = game_dialog_points(MD_POINTS, MD_CX * 755 / 428, (cy < MD_MIN_CY ? cy : MD_MIN_CY) * 563 / 271), ctx;
-    // (WS_EX_COMPOSITED: the dialog and its controls drawn off screen and shown whole - no flicker as rows move: md_layout)
-    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .dwExtendedStyle = WS_EX_COMPOSITED, .cdit = (WORD)(2 * MD_ROWS + md_groups() + 6), .cx = MD_CX, .cy = cy };
+    // (WS_CLIPCHILDREN: the parchment not painted under the controls - no flicker as rows move: md_layout)
+    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN, .cdit = (WORD)(2 * MD_ROWS + md_groups() + 6), .cx = MD_CX, .cy = cy };
     WORD *p = (WORD *)(dt + 1);
     *p++ = 0, *p++ = 0;               // no menu, the dialog class
     p = cpk_tpl_str(p, L"");          // the title: set at its start
@@ -515,10 +539,10 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
         p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 90, y, 140, 100,
                          (WORD)(MD_COMBO + i), 0x85, L"");
     }
-    p = cpk_tpl_item(p, SS_OWNERDRAW, 244, 8, 198, (short)(by - 33), MD_PREVIEW, 0x82, L"");   // (14 units after the dropdowns: the bar)
-    p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 244, (short)(by - 21), 72, 15, MD_RESEED, 0x80, word_w("map_new_seed"));
-    p = cpk_tpl_item(p, ES_NUMBER | ES_AUTOHSCROLL | WS_TABSTOP, 320, (short)(by - 21), 122, 15, MD_SEED, 0x81, L"");
-    p = cpk_tpl_item(p, BS_AUTOCHECKBOX | WS_TABSTOP, 244, (short)(by + 1), 90, 12, MD_KEEP, 0x80, word_w("map_keep_seed"));
+    p = cpk_tpl_item(p, SS_OWNERDRAW, 246, 8, 196, (short)(by - 33), MD_PREVIEW, 0x82, L"");   // (16 units after the dropdowns: the bar)
+    p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 246, (short)(by - 21), 72, 15, MD_RESEED, 0x80, word_w("map_new_seed"));
+    p = cpk_tpl_item(p, ES_NUMBER | ES_AUTOHSCROLL | WS_TABSTOP, 322, (short)(by - 21), 120, 15, MD_SEED, 0x81, L"");
+    p = cpk_tpl_item(p, BS_AUTOCHECKBOX | WS_TABSTOP, 246, (short)(by + 1), 88, 12, MD_KEEP, 0x80, word_w("map_keep_seed"));
     g_md.result = IDCANCEL;
     g_md.setup = setup; g_md.keep = 0;
     g_md.n = n; g_md.np = np; g_md.seed = *seed;
