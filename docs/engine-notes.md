@@ -1070,8 +1070,11 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   ranges', plateaus', lakes' and starts' continent; the weather keeps the map's north, so the northern continent is
   the colder; 2026-11-27, the player's pick of my list: one continent - one ellipse 0.8 of the half wide in the
   middle, no channel, the players round it at 0.6 of the way to its shore by a table of turns, flags 0 as the game's
-  Continental - and old and new world - all players on the Old World, across the channel a New World with 2.5 times
-  the land's mine density and half again its forests, nobody's at the start, two in three of the ranges, plateaus
+  Continental - and old and new world - all players on the Old World, across the channel a New World with all the
+  mines beyond the starts' own - the land's (at the Resources' density on its land), the plateaus' and the ranges'
+  feet's; 2026-11-29: "giving the new worl just what the settings say adn the old one noting except the starting
+  patches ... make the new vs old world only about the mines", 2.5 times the Old World's density before - and half
+  again its forests (forage and herds on both as on any layout), nobody's at the start, two in three of the ranges, plateaus
   and lakes (the Old World's room is the players'). First a third larger than the Old World, "very similar to two
   continents still" (the player): now the Old World a strip 0.2 of the half wide along one side and the New World
   three quarters of the land on every size (116 tiles with four players: two starts in four forced - four starts 16

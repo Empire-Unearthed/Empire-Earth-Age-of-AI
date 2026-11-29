@@ -212,7 +212,7 @@ struct mg {
     float chan;
     int turned;               // the layout's rotation made: quarters clockwise (map_rotation's, or the seed's for random)
     int ring;                 // the players round their continent, not along it (mg_layout)
-    int new_mines, new_forests;   // the New World's own beyond the land's (old_new_world: mg_objects)
+    int new_forests;              // the New World's own beyond the land's (old_new_world: mg_objects)
     struct mg_opt {           // [random_map] as numbers (mg_options); "normal" a factor of exactly 1, a shift of 0: the map as before
         int lay;              // the layout: MG_L_*
         int rot;              // its rotation: quarters clockwise 0 .. 3, -1 random (from the seed: g->turned)
@@ -2612,6 +2612,19 @@ internal void mg_starts_own(struct mg *g) {
             if (mg_near(g, sx, sy, 18, MG_ANIMAL) < 3 * (j + 1) && mg_ring(g, sx, sy, 11, 16, 6, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; }
     }
 }
+// THE MINES OF THE OLD AND NEW WORLD (old_new_world; the player 2026-11-29, of the New World's mines once 2.5 times
+// the Old World's: "giving the new worl just what the settings say adn the old one noting except the starting
+// patches ... make the new vs old world only about the mines"): the land's, the plateaus' and the ranges' feet's mines
+// only on the New World - at the Resources' density on its land -, the Old World its starts' own; forage, herds and
+// forests on both as on any layout. On the other layouts everywhere.
+internal inline int mg_mines_here(const struct mg *g, int x, int y) { return g->nc <= g->homes || mg_side(g, x, y) >= g->homes; }
+// a free tile anywhere where mines are laid (mg_anywhere's 200 tries, each round)
+internal int mg_anywhere_mines(struct mg *g, int away, int apart, int *ox, int *oy) {
+    for (int t = 0; t < 20; t++)
+        if (!mg_anywhere(g, away, apart, ox, oy)) return 0;
+        else if (mg_mines_here(g, *ox, *oy)) return 1;
+    return 0;
+}
 internal void mg_objects(struct mg *g) {
     int x, y;
     // the land's mines and forage (the player 2026-11-25: a quarter of the mines of before - a gold or an iron mine
@@ -2619,12 +2632,13 @@ internal void mg_objects(struct mg *g) {
     // (gold, iron, stone, forage, gold ...), so that a clump's mines of another kind are taken off that kind's draws
     // still to come (owed) - clumps leave the map no richer
     static const struct { int8_t kind; int16_t tiles; } wild[4] = { { MG_GOLD, 2600 }, { MG_IRON, 2600 }, { MG_STONE, 4000 }, { MG_FORAGE, 1100 } };
-    int draws[4], owed[3] = { 0, 0, 0 }, most = 0;
-    for (int k = 0; k < 4; k++) { draws[k] = mg_amount(g->land / wild[k].tiles, wild[k].kind == MG_FORAGE ? g->opt.forage : g->opt.mines); most = draws[k] > most ? draws[k] : most; }
+    int draws[4], owed[3] = { 0, 0, 0 }, most = 0, land_mines = g->land;
+    if (g->nc > g->homes) for (int i = land_mines = 0; i < g->n * g->n; i++) land_mines +=mg_kind(g, i % g->n, i / g->n) == MG_K_LAND && mg_mines_here(g, i % g->n, i / g->n);
+    for (int k = 0; k < 4; k++) { draws[k] = wild[k].kind == MG_FORAGE ? mg_amount(g->land / wild[k].tiles, g->opt.forage) : mg_amount(land_mines / wild[k].tiles, g->opt.mines); most = draws[k] > most ? draws[k] : most; }
     for (int j = 0; j < most; j++)
         for (int k = 0; k < 4; k++) {
             int kind = wild[k].kind;
-            if (j >= draws[k] || !mg_anywhere(g, 10, 9, &x, &y) || !mg_rich(g, x, y, kind)) continue;
+            if (j >= draws[k] || !(kind == MG_FORAGE ? mg_anywhere(g, 10, 9, &x, &y) : mg_anywhere_mines(g, 10, 9, &x, &y)) || !mg_rich(g, x, y, kind)) continue;
             if (kind != MG_FORAGE && owed[kind] > 0) { owed[kind]--; continue; }   // one that would have been laid
             if (mg_mine(g, kind, x, y) && kind != MG_FORAGE) mg_clump(g, kind, x, y, 18, 0, 0, 0, owed);
         }
@@ -2632,25 +2646,15 @@ internal void mg_objects(struct mg *g) {
         if (mg_anywhere(g, 10, 6, &x, &y) && mg_int(g, 0, 999) < (int)(150000 * g->opt.forest_f) / g->opt.forest_tiles[g->clim[y * g->n + x]]) mg_forest(g, x, y, 0);
     for (int j = g->land / 600; j > 0; j--)
         if (mg_anywhere(g, 10, 8, &x, &y) && mg_rich(g, x, y, MG_RICH_HERD)) mg_herd(g, x, y);
-    // THE NEW WORLD's riches (old_new_world): on it one and a half times again the mines its land's share of the
-    // draws gave it - each laid, not only drawn (its biome's richness still says yes or no to a place), a clump twice
-    // as often: veins worth a Settlement - and half again of the forests. The Old World has its players' own (each
-    // start's: mg_starts_own); the New one is to be worth the crossing and the fight for it
+    // THE NEW WORLD's forests (old_new_world): half again of them - worth the crossing beside its mines (above)
     if (g->nc > g->homes) {
-        int land_new = 0, spare_new[3] = { 0, 0, 0 };
-        for (int i = 0; i < g->n * g->n; i++) land_new += mg_kind(g, i % g->n, i / g->n) == MG_K_LAND && mg_side(g, i % g->n, i / g->n) >= g->homes;
-        for (int k = 0; k < 3; k++)
-            for (int j = mg_amount((land_new * 3 / 2 + wild[k].tiles / 2) / wild[k].tiles, g->opt.mines), t = 0; j > 0 && t < 600; t++) {   // (rounded: a small map's New World gets some)
-                if (!mg_anywhere(g, 10, 9, &x, &y) || mg_side(g, x, y) < g->homes || !mg_rich(g, x, y, wild[k].kind) || !mg_mine(g, wild[k].kind, x, y)) continue;
-                j--;
-                g->new_mines += 1 + mg_clump(g, wild[k].kind, x, y, 36, 0, 0, 0, spare_new);
-            }
+        int land_new = land_mines;
         for (int j = mg_amount(land_new / (int)(300 * g->opt.forest_f), g->opt.forests), t = 0; j > 0 && t < 2000; t++) {
             if (!mg_anywhere(g, 10, 6, &x, &y) || mg_side(g, x, y) < g->homes) continue;
             j--;
             if (mg_int(g, 0, 999) < (int)(150000 * g->opt.forest_f) / g->opt.forest_tiles[g->clim[y * g->n + x]]) { mg_forest(g, x, y, 0); g->new_forests++; }
         }
-        if (g->map && g_log) log_locked("# mapgen: the New World's own - %d land tiles, %d mines and %d forests beyond the land's\n", land_new, g->new_mines, g->new_forests);
+        if (g->map && g_log) log_locked("# mapgen: the New World's own - %d land tiles, %d forests beyond the land's\n", land_new, g->new_forests);
     }
     // an oasis' own: two stands of the biome's trees (the deserts' and the savanna's are palms) and a forage patch by
     // its pond; a swamp's: a tree of the biome's on a quarter of its low ground, the rest of that kept free of mines
@@ -2676,18 +2680,18 @@ internal void mg_objects(struct mg *g) {
     // time, on its top (2 tiles in from its cliffs); those are a plateau's extra, not taken off the land's
     int spare[3] = { 0, 0, 0 };
     for (int k = 0; k < g->plateaus && g->opt.mines > 0; k++)
-        if (mg_ring(g, g->plateau[k].x, g->plateau[k].y, 0, g->plateau[k].r / 2, 5, &x, &y) && mg_mine(g, MG_GOLD, x, y))
+        if (mg_mines_here(g, g->plateau[k].x, g->plateau[k].y) && mg_ring(g, g->plateau[k].x, g->plateau[k].y, 0, g->plateau[k].r / 2, 5, &x, &y) && mg_mine(g, MG_GOLD, x, y))
             mg_clump(g, MG_GOLD, x, y, 50, g->plateau[k].x, g->plateau[k].y, g->plateau[k].r - 2, spare);
     // the mountains' own (the player 2026-11-24: "increased chance for mine in mountains"): a gold, iron or stone
     // mine by turns per 360 tiles of the ranges' feet (their lowest 1.4 steps), whatever the biome; a clump 3 times
     // in 10 (a vein where the rock comes up), its mines counted among those of the feet
     int foot = 0, turn = 0;
     for (int ty = 0; ty < g->n; ty++)
-        for (int tx = 0; tx < g->n; tx++) foot += g->mt[ty * g->m + tx] > 0.3f && g->mt[ty * g->m + tx] < 1.4f;
+        for (int tx = 0; tx < g->n; tx++) foot += g->mt[ty * g->m + tx] > 0.3f && g->mt[ty * g->m + tx] < 1.4f && mg_mines_here(g, tx, ty);
     for (int j = mg_amount(foot / 360, g->opt.mines), t = 0; j > 0 && t < 40000; t++) {
         static const int8_t kinds[3] = { MG_GOLD, MG_IRON, MG_STONE };
         x = mg_int(g, 0, g->n - 1); y = mg_int(g, 0, g->n - 1);
-        if (g->mt[y * g->m + x] < 0.3f || !mg_free(g, x, y) || !mg_spot_far(g, x, y, 7)) continue;
+        if (g->mt[y * g->m + x] < 0.3f || !mg_free(g, x, y) || !mg_spot_far(g, x, y, 7) || !mg_mines_here(g, x, y)) continue;
         int kind = kinds[turn++ % 3], more;
         if (!mg_mine(g, kind, x, y)) continue;
         more = mg_clump(g, kind, x, y, 30, 0, 0, 0, spare);
