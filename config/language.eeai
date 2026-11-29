@@ -705,15 +705,15 @@ map_group_climate = {
     pl = "Klimat",
     ru = "Климат",
 }
-map_group_water = {
-    en = "Water",
-    de = "Wasser",
-    fr = "Eau",
-    es = "Agua",
-    it = "Acqua",
-    pt_br = "Água",
-    pl = "Woda",
-    ru = "Вода",
+map_group_geography = {
+    en = "Geography",
+    de = "Geografie",
+    fr = "Géographie",
+    es = "Geografía",
+    it = "Geografia",
+    pt_br = "Geografia",
+    pl = "Geografia",
+    ru = "География",
 }
 map_group_resources = {
     en = "Resources",

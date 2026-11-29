@@ -17,44 +17,62 @@ namespace ageofai.settings;
 [section(45), title("Age of AI maps")]
 class random_map
 {
-    enum map_layout_choice
+    // the amounts' one type, the section's (mapgen.c mg_options: 0, 0.5, 1, 2, 3 times)
+    enum amount_choice { none, few, normal, many, lots }
+    // The land and the water: the layout first, the others what it is made with (the player 2026-11-29: "make a group
+    // ... that contains all the lose keyes, and evrething currently in water. layout is the master key, and the
+    // others basicly modifiers for the layout") - Geography, not Terrain: the game's terrain is the ground's kinds
+    // and colours (the editor's terrain panel)
+    class Geography
     {
-        /// two continents west and east, the sea between them running north to south, the players by turns on either
-        two_continents,
-        /// one continent for all, the sea round it: the players by turns round it
-        one_continent,
-        /// all players on one continent (the Old World, in the west), across the sea a larger and richer one nobody
-        /// starts on
-        old_new_world,
+        enum map_layout_choice
+        {
+            /// two continents west and east, the sea between them running north to south, the players by turns on
+            /// either
+            two_continents,
+            /// one continent for all, the sea round it: the players by turns round it
+            one_continent,
+            /// all players on one continent (the Old World, in the west), across the sea a larger and richer one
+            /// nobody starts on
+            old_new_world,
+        }
+        /// What the map is:
+        map_layout_choice map_layout = map_layout_choice.two_continents;
+        enum map_rotation_choice
+        {
+            /// as said above
+            deg_0,
+            /// the continents north and south (the Old World in the north)
+            deg_90,
+            /// the first continent in the east (the Old World in the east)
+            deg_180,
+            /// the continents south and north (the Old World in the south)
+            deg_270,
+            /// one of those, drawn from the map's seed
+            random,
+        }
+        /// The layout turned clockwise - the land only: the north stays the colder (Climate zones):
+        map_rotation_choice map_rotation = map_rotation_choice.random;
+        enum map_land_choice
+        {
+            /// smaller continents, more sea
+            small,
+            /// as made so far
+            normal,
+            /// larger continents, a narrower sea between them
+            large,
+        }
+        /// How large the land is:
+        map_land_choice map_land = map_land_choice.normal;
+        /// How many mountain ranges and plateaus:
+        amount_choice map_mountains = amount_choice.normal;
+        /// How many rivers (none: no lake has an outflow either):
+        amount_choice map_rivers = amount_choice.normal;
+        /// How many lakes:
+        amount_choice map_lakes = amount_choice.normal;
+        /// How many islands off the coasts:
+        amount_choice map_islands = amount_choice.normal;
     }
-    /// What the map is:
-    map_layout_choice map_layout = map_layout_choice.two_continents;
-    enum map_rotation_choice
-    {
-        /// as said above
-        deg_0,
-        /// the continents north and south (the Old World in the north)
-        deg_90,
-        /// the first continent in the east (the Old World in the east)
-        deg_180,
-        /// the continents south and north (the Old World in the south)
-        deg_270,
-        /// one of those, drawn from the map's seed
-        random,
-    }
-    /// The layout turned clockwise - the land only: the north stays the colder (Climate zones):
-    map_rotation_choice map_rotation = map_rotation_choice.random;
-    enum map_land_choice
-    {
-        /// smaller continents, more sea
-        small,
-        /// as made so far
-        normal,
-        /// larger continents, a narrower sea between them
-        large,
-    }
-    /// How large the land is:
-    map_land_choice map_land = map_land_choice.normal;
     class Climate
     {
         enum map_climate_choice
@@ -127,19 +145,6 @@ class random_map
         }
         /// How large the biomes' patches are (the size of the weather's warm and cold, dry and wet places):
         map_biome_size_choice map_biome_size = map_biome_size_choice.normal;
-    }
-    // the amounts' one type, the section's for the six keys below (mapgen.c mg_options: 0, 0.5, 1, 2, 3 times)
-    enum amount_choice { none, few, normal, many, lots }
-    /// How many mountain ranges and plateaus:
-    amount_choice map_mountains = amount_choice.normal;
-    class Water
-    {
-        /// How many rivers (none: no lake has an outflow either):
-        amount_choice map_rivers = amount_choice.normal;
-        /// How many lakes:
-        amount_choice map_lakes = amount_choice.normal;
-        /// How many islands off the coasts:
-        amount_choice map_islands = amount_choice.normal;
     }
     class Forests
     {
