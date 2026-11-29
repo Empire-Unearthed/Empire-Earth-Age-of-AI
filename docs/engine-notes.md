@@ -1123,7 +1123,12 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   a row the band's edge cuts hidden (the focus off it onto the first shown). A click on a heading folds the group
   (a triangle right / down, as ageofai_config.exe's; kept while the game runs); the dialog keeps its height. The
   game's bar hides itself while its field isn't visible - the dialog in WM_INITDIALOG: synced again when it shows.
-  At 800 x 600 in German the 18 rows needed one stop of scroll (Starting resources under the band). The scenario
+  At 800 x 600 in German the 18 rows needed one stop of scroll (Starting resources under the band). Later that day
+  (the player: "right now the scrollbar only does full step, is it possible to allow smoth scrolling?") by pixels:
+  the ball dragged follows the mouse, the wheel as far as it turned, the knots a row's height; a row the band's
+  edge cuts shown cut (a window region of the part within it, md_cut) - PrintWindow draws a child whole whatever
+  its region, so a capture shows it uncut: GetWindowRgnBox says what the screen shows. The dialog at most 85 % of
+  the game's window high (the player: "in the games menu its taking the whole screen height alredy"). The scenario
   editor's Create Map with the type chosen opens a dialog with them
   first (dll/engine/mapgen_dialog.c, from the hook of EESEACreateRandomMap.run - its map_type +0x10 the type's index):
   OK makes the map and writes the choices into ageofai.ini (a test: its own ini's [autotest]), Cancel makes none. A

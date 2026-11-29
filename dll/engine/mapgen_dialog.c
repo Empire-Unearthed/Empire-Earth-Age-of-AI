@@ -91,8 +91,10 @@ internal struct {
     HFONT bold;         // the headings' (the dialog's font, bold)
     int top, pitch, tight, band;   // the options' band in pixels (md_size): its top, a row's pitch outside a group and in
                                    // one, its height
-    int scroll, wheel;  // how far the band is scrolled (pixels: a stop of md_stops); the wheel's turn not yet a row
+    int scroll, wheel;  // how far the band is scrolled (pixels); the wheel's turn not yet a pixel (x WHEEL_DELTA)
     int bar_x;          // where the game's bar goes (md_size): in the gap between the dropdowns and the preview
+    int most;           // the scroll's most: what lies below the band (md_layout)
+    int cut[2 * MD_ROWS + SETTING_GROUP_N][2];   // a row's dropdown's and label's, a heading's cut (md_cut)
 } g_md;
 
 // a label's word, a space in: off its box's edge (the caller copies it before the next)
@@ -169,46 +171,51 @@ internal void md_size(HWND d) {
     SetWindowPos(bar, NULL, g_md.bar_x, g_md.top, bw, g_md.band, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-// where a scroll may stop: the top of a heading or of a row shown (from the band's top), in their order; last the
-// first whose stop shows the end (0: all fit) - the rows' places in row_y, head_y as md_place gives them
-struct md_stops { int n, last, stop[MD_ROWS + SETTING_GROUP_N + 1]; };
-internal void md_stops(struct md_stops *s, int *row_y, int *head_y) {
-    int end = md_place(g_md.top, g_md.pitch, g_md.tight, row_y, head_y, 1) - g_md.top;
-    s->n = 0;
-    for (int i = 0; i < MD_ROWS; i++) {
-        int k = md_group_of(i);
-        if (k >= 0 && MD_FIRST + i == MD_GROUP(k)->first) s->stop[s->n++] = head_y[k] - g_md.top;
-        if (row_y[i] >= 0) s->stop[s->n++] = row_y[i] - g_md.top;
-    }
-    s->last = s->n - 1;
-    for (int i = 0; i < s->n; i++) if (s->stop[i] >= end - g_md.band) { s->last = i; break; }
+// a control cut by the band's edges: only its part within them shown (a window region - its rows of pixels from
+// lo to hi; lo 0, hi -1: whole), set only when it changes
+internal void md_cut(HWND c, int *was, int lo, int hi) {
+    if (was[0] == lo && was[1] == hi) return;
+    was[0] = lo; was[1] = hi;
+    SetWindowRgn(c, hi < 0 ? NULL : CreateRectRgn(0, lo, 32767, hi), FALSE);
 }
 
-// the rows and headings at their places for the folds and the scroll (the scroll a stop again: the last one at most),
-// those the band doesn't hold whole hidden - the focus off a hidden dropdown onto the first shown; the bar's range
+// the rows and headings at their places for the folds and the scroll (the scroll 0 .. what lies below the band at
+// most) - the player 2026-11-29: "right now the scrollbar only does full step, is it possible to allow smoth
+// scrolling?": by pixels, a row the band's edge cuts shown cut (md_cut; till then hidden, the scroll from a row's
+// top to a row's top); one wholly outside hidden - the focus off a hidden dropdown onto the first shown whole; the
+// bar's range
 internal void md_layout(HWND d) {
     int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];
-    struct md_stops s;
-    md_stops(&s, row_y, head_y);
-    int at = 0;
-    while (at < s.last && s.stop[at + 1] <= g_md.scroll) at++;
-    g_md.scroll = s.stop[at];
+    int content = md_place(g_md.top, g_md.pitch, g_md.tight, row_y, head_y, 1) - g_md.top, most = content - g_md.band;
+    if (most < 0) most = 0;
+    g_md.most = most;
+    if (g_md.scroll > most) g_md.scroll = most;
+    if (g_md.scroll < 0) g_md.scroll = 0;
     RECT c0 = md_rect(d, MD_COMBO), l0 = md_rect(d, MD_LABEL);
     int lo = g_md.top, hi = g_md.top + g_md.band, t = g_md.tight, first = -1;
     HDWP dw = BeginDeferWindowPos(2 * MD_ROWS + md_groups());
     for (int i = 0; i < MD_ROWS && dw; i++) {
-        int y = row_y[i] - g_md.scroll, show = row_y[i] >= 0 && y >= lo && y + t <= hi;
+        int y = row_y[i] - g_md.scroll, show = row_y[i] >= 0 && y < hi && y + t > lo;
         UINT how = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW);
         dw = DeferWindowPos(dw, GetDlgItem(d, MD_COMBO + i), NULL, c0.left, y, 0, 0, how | SWP_NOSIZE);
         if (dw) dw = DeferWindowPos(dw, GetDlgItem(d, MD_LABEL + i), NULL, l0.left, y, l0.right - l0.left, t, how);
-        if (show && first < 0) first = i;
+        if (show && first < 0 && y >= lo && y + t <= hi) first = i;
     }
     for (int k = 0; k < md_groups() && dw; k++) {
-        int y = head_y[k] - g_md.scroll, show = y >= lo && y + t <= hi;
+        int y = head_y[k] - g_md.scroll, show = y < hi && y + t > lo;
         dw = DeferWindowPos(dw, GetDlgItem(d, MD_HEAD + k), NULL, l0.left, y, c0.right - l0.left, t,
                             SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
     }
     if (dw) EndDeferWindowPos(dw);
+    for (int i = 0; i < MD_ROWS + md_groups(); i++) {   // the cut ones' regions: the rows' both, the headings
+        int y = i < MD_ROWS ? row_y[i] - g_md.scroll : head_y[i - MD_ROWS] - g_md.scroll;
+        int a = y < lo ? lo - y : 0, b = y + t > hi ? hi - y : t;
+        if (a == 0 && b == t) b = -1;   // (whole: no region)
+        if (i < MD_ROWS) {
+            md_cut(GetDlgItem(d, MD_COMBO + i), g_md.cut[2 * i], a, b);
+            md_cut(GetDlgItem(d, MD_LABEL + i), g_md.cut[2 * i + 1], a, b);
+        } else md_cut(GetDlgItem(d, MD_HEAD + i - MD_ROWS), g_md.cut[MD_ROWS + i], a, b);
+    }
     // moved unpainted, then the options' column painted once - the parchment only where no control lies (the dialog
     // WS_CLIPCHILDREN), the controls on it each off screen (theme.c) - the player 2026-11-29: "it flickers when i
     // scroll or toggle sections": the parchment was painted over each row's old place and under the rows, then each
@@ -219,8 +226,8 @@ internal void md_layout(HWND d) {
     HWND f = GetFocus(), bar = GetDlgItem(d, MD_SCROLL);
     if (f && GetParent(f) == d && !IsWindowVisible(f) && first >= 0)
         SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(d, MD_COMBO + first), TRUE);
-    SCROLLINFO si = { sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, s.stop[s.last] + g_md.band - 1, (UINT)g_md.band, g_md.scroll, 0 };
-    if (s.last > 0) {   // (shown first: the game's bar follows a visible one's range)
+    SCROLLINFO si = { sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, content - 1, (UINT)g_md.band, g_md.scroll, 0 };
+    if (most > 0) {   // (shown first: the game's bar follows a visible one's range)
         ShowWindow(bar, SW_SHOWNA);
         SetScrollInfo(bar, SB_VERT, &si, TRUE);
         // the game's bar lies right of the window's client area (theme_sb_place), which is narrower by Windows' bar
@@ -233,24 +240,13 @@ internal void md_layout(HWND d) {
     } else ShowWindow(bar, SW_HIDE);
 }
 
-// the band scrolled to the stop nearest px / by n stops
+// the band scrolled to px (md_layout keeps it within) / by n rows
 internal void md_scroll_px(HWND d, int px) {
-    int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1], best = 0;
-    struct md_stops s;
-    md_stops(&s, row_y, head_y);
-    for (int i = 1; i <= s.last; i++) if (abs(s.stop[i] - px) < abs(s.stop[best] - px)) best = i;
-    if (s.stop[best] != g_md.scroll) { g_md.scroll = s.stop[best]; md_layout(d); }
+    if (px > g_md.most) px = g_md.most;
+    if (px < 0) px = 0;
+    if (px != g_md.scroll) { g_md.scroll = px; md_layout(d); }
 }
-internal void md_scroll_by(HWND d, int n) {
-    int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1], at = 0;
-    struct md_stops s;
-    md_stops(&s, row_y, head_y);
-    while (at < s.last && s.stop[at + 1] <= g_md.scroll) at++;
-    at += n;
-    if (at > s.last) at = s.last;
-    if (at < 0) at = 0;
-    if (s.stop[at] != g_md.scroll) { g_md.scroll = s.stop[at]; md_layout(d); }
-}
+internal void md_scroll_by(HWND d, int n) { md_scroll_px(d, g_md.scroll + n * g_md.tight); }
 
 // the scrollbar's window: the game's bar over it (theme_control's text panel's: WM_VSCROLL from its knots and track,
 // EM_LINESCROLL by pixels from its ball), Windows' own without the game's pictures (its thumb's track position)
@@ -420,6 +416,7 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         LOGFONTW lf;
         if (!g_md.bold && GetObjectW((HFONT)SendMessageW(d, WM_GETFONT, 0, 0), sizeof lf, &lf)) { lf.lfWeight = FW_BOLD; g_md.bold = CreateFontIndirectW(&lf); }
         g_md.scroll = g_md.wheel = 0;
+        for (int i = 0; i < 2 * MD_ROWS + SETTING_GROUP_N; i++) g_md.cut[i][0] = 0, g_md.cut[i][1] = -1;   // (none cut)
         md_size(d);
         md_layout(d);
         md_render(d);
@@ -435,14 +432,14 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
     case MD_DONE:
         md_done(d, 1);
         return TRUE;
-    case WM_MOUSEWHEEL: {   // the system's rows a notch (3), a page's at "a screen at a time"
-        UINT lines = 3;
+    case WM_MOUSEWHEEL: {   // the system's rows a notch (3), a page's at "a screen at a time" - by pixels as far as it
+        UINT lines = 3;     // turned (a touchpad's small turns scroll a little)
         SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
-        g_md.wheel += GET_WHEEL_DELTA_WPARAM(w);
-        int n = g_md.wheel / WHEEL_DELTA;
-        g_md.wheel -= n * WHEEL_DELTA;
-        if (n && lines > 20) md_scroll_px(d, g_md.scroll - n * (g_md.band - g_md.tight));
-        else if (n) md_scroll_by(d, -n * (int)lines);
+        int per = lines > 20 ? g_md.band - g_md.tight : (int)lines * g_md.tight;   // pixels a notch
+        g_md.wheel += GET_WHEEL_DELTA_WPARAM(w) * per;
+        int px = g_md.wheel / WHEEL_DELTA;
+        g_md.wheel -= px * WHEEL_DELTA;
+        if (px) md_scroll_px(d, g_md.scroll - px);
         SetWindowLongPtrW(d, DWLP_MSGRESULT, 0);
         return TRUE;
     }
