@@ -180,7 +180,7 @@ class display
             bool territory_labels;
             /// each wreck's simulated points in the air: its floats (green on the ground, red broken, yellow damaged, light blue
             /// flooding, deep blue flooded), its weights and tail surfaces, an aircraft's ground collider (a magenta
-            /// diamond, hollow once it has hit), its crown (a violet triangle)
+            /// diamond, hollow at rest, red once it hit the ground), its crown (a violet triangle)
             ///
             bool wrecks;
         }

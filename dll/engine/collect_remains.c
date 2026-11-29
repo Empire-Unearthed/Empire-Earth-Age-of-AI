@@ -109,7 +109,7 @@ typedef struct {
     uint8_t air;             // an aircraft: it splashes into the water and blows up on the ground (US_FX_*)
     uint8_t fx_done;         // ... the effects it had: US_FX_SPLASH, US_FX_CRASH
     uint8_t fx_due;          // ... the ones still to be made on the simulation's thread, at fx_at
-    uint8_t stuck;           // an aircraft whose middle hit the ground (or the seabed): it stays as it hit
+    uint8_t stuck;           // an aircraft whose middle hit the ground (or the seabed): it stays as it hit (2), or at rest on its floats (1)
     uint8_t burnt;           // ... an aircraft's hit on land: drawn burnt out from then on (us_burnt)
     uint8_t shatters;        // ... a flier that lies shattered (us_shatter): its death animation from its hit on land
     int32_t fly_anim, fly_frame;   // ... its animation and frame at its death, drawn until it shatters

@@ -1063,7 +1063,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             float ground = mesh_z(mesh, m[0], m[1]);
             if (m[2] <= ground) {
                 if (ground >= k->zw && !(k->fx_done & US_FX_CRASH)) us_fx(k, US_FX_CRASH, m[0], m[1], ground);
-                k->stuck = 1, k->burnt = k->space || (!k->shatters && ground >= k->zw);
+                k->stuck = 2, k->burnt = k->space || (!k->shatters && ground >= k->zw);
                 if (k->space && k->boom_t > t) k->boom_t = t;   // (a spaceship's piece on a planet: blown up there)
                 if (k->shatters && ground >= k->zw && k->shatter_t < 0.0f) k->shatter_t = t;
             }
@@ -1079,8 +1079,10 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         }
         if (k->rest_s >= US_REST_S) {
             float ground = mesh_z(mesh, fm[0], fm[1]);
-            if (ground >= k->zw && !(k->fx_done & US_FX_CRASH)) us_fx(k, US_FX_CRASH, fm[0], fm[1], ground);
-            k->stuck = 1, k->burnt = k->space || (!k->shatters && ground >= k->zw);
+            // its crash effect only if no float's blast burnt it out already (the player, 2026-11-29: "when the model is
+            // alredy burnt out than resting shouldnt trigger an explosion again")
+            if (ground >= k->zw && !k->burnt && !(k->fx_done & US_FX_CRASH)) us_fx(k, US_FX_CRASH, fm[0], fm[1], ground);
+            k->stuck = 1, k->burnt = k->space || k->burnt || (!k->shatters && ground >= k->zw);
             if (k->space && k->boom_t > t) k->boom_t = t;
             if (k->shatters && ground >= k->zw && k->shatter_t < 0.0f) k->shatter_t = t;
         }
@@ -1266,7 +1268,8 @@ internal void us_run(uc_corpse *k) {
 // they should be green when resting on floor, also draw them light blue when flooding and deep blue when filled"),
 // its ballast grey (a helicopter's hollow until it weighs), an airplane's tailplane yellow, its fin cyan, its nose weight orange, a helicopter's rotor hub
 // cyan, an aircraft's ground collider (its middle, up its body by US_HIT_HIGH) a magenta diamond - hollow once it
-// is stuck -, its crown (ITS CROWN) a violet triangle. Drawn after its steps each frame it is drawn; gone a second after it no longer is
+// is stuck, red once it hit the ground (magenta at rest on its floats: the player, 2026-11-29, "turn the center point
+// red when it hit ground, so that its esier to diferentiate betwen rest anchor and it having collided") -, its crown (ITS CROWN) a violet triangle. Drawn after its steps each frame it is drawn; gone a second after it no longer is
 internal void us_overlay(const uc_corpse *k) {
     static int layer = -2;
     if (layer == -2) layer = overlay_layer("wrecks");
@@ -1299,7 +1302,7 @@ internal void us_overlay(const uc_corpse *k) {
         for (int j = 0; j < 3; j++) lu2 += u[j] * u[j];
         if (lu2 > 1e-12f)
             for (int j = 0; j < 3; j++) m[j] += k->hit / sqrtf(lu2) * u[j];
-        overlay_mark_at((vec3){ m[0], m[1], m[2] }, OVM_DIAMOND | (k->stuck ? OVM_HOLLOW : 0), 13.0f, 0xFFFF40FFu);
+        overlay_mark_at((vec3){ m[0], m[1], m[2] }, OVM_DIAMOND | (k->stuck ? OVM_HOLLOW : 0), 13.0f, k->stuck == 2 ? 0xFFFF3030u : 0xFFFF40FFu);
     }
     float c[3];
     const int cr = 1 << US_CROWN_BIT;   // (ITS CROWN A FLOAT: coloured as a float, violet free)
