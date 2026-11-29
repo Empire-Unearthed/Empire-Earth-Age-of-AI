@@ -565,6 +565,16 @@ internal const char k_rd3_shader[] =
     " if (wtn.z > 0 && d < 0.99999) { float3 bp = wop.xyz + (i.w - wop.xyz) * ((i.p.z - wfc.w) / (d - wfc.w)), tc = wtint(bp.z, sea.z - bp.z);"
     "  float3 fr = misc.y > 0.5 ? fogc.rgb * (1 - saturate(i.f)) : float3(0, 0, 0); bc = bc * tc + fr * (1 - tc); }"
     " WO o; o.c = float4(lerp(bc, fc, wp * wp * (3 - 2 * wp)), 1); o.o = float2(a.xy - int2(i.p.xy)); return o; }\n"
+    // the camera under the water (render_water.c rw_under): the finished picture, each pixel toward the water's colour by
+    // the way its line of sight runs under the level from the eye - all of it to what lies under the water, to where it
+    // rises over the level for what lies above (nothing behind: the far depth); tinted by its depth as behind the
+    // surface. wui the picture's clip space to the map; wue the eye, 1 / the way that hides all; wuf the level, the
+    // colour; wuv the viewport's first pixel, 1 / its size
+    "cbuffer wuc : register(b8) { row_major float4x4 wui; float4 wue; float4 wuf; float4 wuv; };\n"
+    "float4 wund(float4 p : SV_Position) : SV_Target { int3 a = int3(p.xy, 0); float d = min(wsd.Load(a), 0.99999); float3 c = wsc.Load(a).rgb;"
+    " float2 n = (p.xy - wuv.xy) * wuv.zw * float2(2, -2) + float2(-1, 1); float4 q = mul(float4(n, d, 1), wui); float3 bp = q.xyz / q.w, e = wue.xyz;"
+    " float l = length(bp - e); if (bp.z > wuf.x) l *= saturate((wuf.x - e.z) / max(bp.z - e.z, 1e-5)); else c *= wtint(bp.z, wuf.x - bp.z);"
+    " float w = saturate(l * wue.w); return float4(lerp(c, wuf.yzw, w * w * (3 - 2 * w)), 1); }\n"
     // a unit seen through a building (render_silhouette.c): vs's own, its entry's fourth number the player's colour; the
     // colour lit as the unit is - on a white part the brightest channel of its vertex colour, on a part in the player's
     // colour (the vertex colour the light times it: nearer the player's colour's direction than grey's) the vertex colour

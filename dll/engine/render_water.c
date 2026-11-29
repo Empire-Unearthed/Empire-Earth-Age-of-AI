@@ -619,8 +619,10 @@ internal int rd3_water_late(const rf_cmd *c) {
 }
 // the water's step (render_frame.c rf_replay, each batch before it is drawn): a batch of the surface first over the copy;
 // no depth written, its overlaps come out alike
+internal void rw_tint_cb(ID3D11DeviceContext *x, const rf_cmd *c);
+internal int rw_eye_under(void);
 internal void rw_step(ID3D11DeviceContext *x, const rf_cmd *c) {
-    if (g_wa.ffail || rw_opaque() <= 0) return;
+    if (g_wa.ffail || rw_opaque() <= 0 || rw_eye_under()) return;   // (the eye under the level: rw_under below instead)
     if (!g_wa.fps) {
         ID3DBlob *code = d3d_compile(k_rd3_shader, sizeof k_rd3_shader - 1, "wfog", "ps_4_0");
         HRESULT hr = code ? ID3D11Device_CreatePixelShader(g_d3d.dev, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &g_wa.fps) : E_FAIL;
@@ -649,6 +651,25 @@ internal void rw_step(ID3D11DeviceContext *x, const rf_cmd *c) {
         }
     }
     if (!g_wa.have) return;
+    rw_tint_cb(x, c);
+    ID3D11ShaderResourceView *srv[2] = { g_wa.csrv, g_wa.zsrv };
+    ID3D11DeviceContext_PSSetShaderResources(x, 8, 2, srv);
+    ID3D11DeviceContext_PSSetShader(x, g_wa.fps, NULL, 0);
+    ID3D11DeviceContext_OMSetBlendState(x, NULL, NULL, 0xFFFFFFFF);
+    ID3D11DeviceContext_OMSetDepthStencilState(x, g_wa.fdepth, 0);
+    ID3D11RenderTargetView *rtv[2] = { c->rtv, g_wa.ortv };
+    ID3D11DeviceContext_OMSetRenderTargets(x, 2, rtv, c->dsv);
+    if (c->gvb) rg_replay(x, c);
+    else rf_call(x, c);
+    ID3D11DeviceContext_OMSetRenderTargets(x, 1, &c->rtv, c->dsv);
+    ID3D11DeviceContext_PSSetShader(x, g_rd3.ps, NULL, 0);
+    ID3D11DeviceContext_OMSetBlendState(x, c->blend, NULL, 0xFFFFFFFF);
+    ID3D11DeviceContext_OMSetDepthStencilState(x, c->depth, 0);
+    srv[0] = srv[1] = NULL;
+    ID3D11DeviceContext_PSSetShaderResources(x, 8, 2, srv);
+}
+// the tint by depth's constants (wtc, b7) for a draw in c's viewport, made again when they change
+internal void rw_tint_cb(ID3D11DeviceContext *x, const rf_cmd *c) {
     if (!g_wa.tcb) {
         D3D11_BUFFER_DESC bd = { (3 + RW_STEPS) * 4 * sizeof(float), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
         HRESULT hr = ID3D11Device_CreateBuffer(g_d3d.dev, &bd, NULL, &g_wa.tcb);
@@ -669,21 +690,111 @@ internal void rw_step(ID3D11DeviceContext *x, const rf_cmd *c) {
         g_wa.tdirty = 0;
     }
     ID3D11DeviceContext_PSSetConstantBuffers(x, 7, 1, &g_wa.tcb);
+}
+// THE CAMERA UNDER THE WATER (the player, 2026-11-29: "there is atleast one campaign mission with an underwater cutscene,
+// for that it be nice if a water plane is put before the camera when its below the waterline"). A cinematic's camera may
+// go under the level (the game keeps the eye over the ground only, make_transformation). The surface's step fogs what lies
+// behind the surface by the way from it - from under it what lies over the level -, so with the eye under the level it
+// is left out, and the finished 3D picture (rf_scene_done, before the smoothing) is fogged as a plane before the camera
+// would: each pixel by the way its line of sight runs under the level from the eye (render_3d.c wund) - to what lies
+// under the water all of it, to what lies above (the surface seen from under it, the land, the sky) up to where it rises
+// out -, tinted by its depth as behind the surface. The place behind each pixel from the depth through the inverse of the
+// map ground's view x projection (that draw's space is the map's). The pipe: water under on | off; water under <depth>
+// puts the eye that deep under the level for a test (rf_camera's view, render_frame.c), 0 its own again.
+internal int g_rw_under = 1;
+internal float g_rw_under_test;   // the pipe's water under <depth>, 0 none
+// the eye that deep, the line of sight turned to 0.15 rad under the level (as a cinematic's camera looks across the
+// water; the game's own pitch looks steeply down): the camera's axes turned about the horizontal line across the sight
+internal int rf_screen_ray(const float *m, float mx, float my, float *eye, float *d);
+internal void rw_under_test(float *m) {
+    if (g_rw_under_test <= 0) return;
+    m[11] = g_sh.level - g_rw_under_test;
+    const D3D11_VIEWPORT *port = &g_rd3.scene_port;
+    float eye[3], d[3];
+    if (!rf_screen_ray(m, port->TopLeftX + port->Width / 2, port->TopLeftY + port->Height / 2, eye, d)) return;
+    float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), h = sqrtf(d[0] * d[0] + d[1] * d[1]);
+    if (l <= 0 || h <= 0) return;
+    float k[3] = { d[1] / h, -d[0] / h, 0 }, want = -0.15f, now = asinf(d[2] / l), best = 1e9f, R[3][3];
+    for (int s = -1; s <= 1; s += 2) {   // the turn's sign that brings the sight to the wanted pitch
+        float p = (float)s * (want - now), c = cosf(p), sn = sinf(p), r[3][3], z;
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++)
+            r[i][j] = (i == j ? c : 0) + (1 - c) * k[i] * k[j] + sn * (i == 0 ? (j == 1 ? -k[2] : j == 2 ? k[1] : 0) : i == 1 ? (j == 0 ? k[2] : j == 2 ? -k[0] : 0) : (j == 0 ? -k[1] : j == 1 ? k[0] : 0));
+        z = (r[2][0] * d[0] + r[2][1] * d[1] + r[2][2] * d[2]) / l;
+        if (fabsf(z - sinf(want)) < best) { best = fabsf(z - sinf(want)); memcpy(R, r, sizeof R); }
+    }
+    for (int col = 0; col < 3; col++) {
+        float v[3] = { m[col], m[4 + col], m[8 + col] };
+        for (int i = 0; i < 3; i++) m[i * 4 + col] = R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2];
+    }
+}
+internal int rw_eye_under(void) {
+    float e[3];
+    rw_eye(e);
+    return g_rw_under && e[2] < g_sh.level && g_sh.water_on;
+}
+// a general 4x4 inverted (row vectors); 0: none
+internal int rw_inverse(float *r, const float *m) {
+    float a[4][8];
+    for (int i = 0; i < 4; i++) for (int j = 0; j < 8; j++) a[i][j] = j < 4 ? m[i * 4 + j] : (j - 4 == i ? 1.0f : 0.0f);
+    for (int c = 0; c < 4; c++) {
+        int p = c;
+        for (int i = c + 1; i < 4; i++) if (fabsf(a[i][c]) > fabsf(a[p][c])) p = i;
+        if (fabsf(a[p][c]) < 1e-12f) return 0;
+        if (p != c) for (int j = 0; j < 8; j++) { float t = a[c][j]; a[c][j] = a[p][j]; a[p][j] = t; }
+        float k = 1 / a[c][c];
+        for (int j = 0; j < 8; j++) a[c][j] *= k;
+        for (int i = 0; i < 4; i++) if (i != c) { float f = a[i][c]; for (int j = 0; j < 8; j++) a[i][j] -= f * a[c][j]; }
+    }
+    for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) r[i * 4 + j] = a[i][j + 4];
+    return 1;
+}
+internal struct { ID3D11PixelShader *ps; ID3D11Buffer *cb; int fail; long passes; } g_wu;
+internal void rw_under(ID3D11DeviceContext *x, const rf_cmd *s) {
+    if (g_wu.fail || !s || !s->rtv || !s->dsv || rw_opaque() <= 0 || !rw_eye_under()) return;
+    const rf_cmd *gc = NULL;   // a ground draw from the map: its space the map's
+    for (int i = 0; i < g_rf.n && !gc; i++) if (g_rf.cmd[i].ro == RO_TERRAIN && g_rf.cmd[i].gvb) gc = &g_rf.cmd[i];
+    if (!gc) return;
+    rd3_vcb vc = g_rf.vcs[gc->vc];
+    rd3_shadow_vc(&vc);
+    rf_shift(&vc, gc->ro);
+    float inv[16];
+    if (!rw_inverse(inv, vc.vpm)) return;
+    if (!g_wu.ps) {
+        ID3DBlob *code = d3d_compile(k_rd3_shader, sizeof k_rd3_shader - 1, "wund", "ps_4_0");
+        HRESULT hr = code ? ID3D11Device_CreatePixelShader(g_d3d.dev, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &g_wu.ps) : E_FAIL;
+        D3D_RELEASE(code);
+        D3D11_BUFFER_DESC bd = { 28 * sizeof(float), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
+        if (SUCCEEDED(hr)) hr = ID3D11Device_CreateBuffer(g_d3d.dev, &bd, NULL, &g_wu.cb);
+        if (FAILED(hr)) { g_wu.fail = 1; rd_fail("the water before the camera", hr); return; }
+    }
+    if (!rw_copy(x, s->rtv, s->dsv)) return;
+    g_wa.copied = 0;   // (the step's copy of this list is gone)
+    D3D11_VIEWPORT port = rs_port(&s->vport, s->rtv);
+    float k[28];
+    memcpy(k, inv, sizeof inv);
+    rw_eye(k + 16);
+    k[19] = rw_opaque();
+    k[20] = g_sh.level;
+    for (int a = 0; a < 3; a++) k[21 + a] = rw_colour()[a] * g_wa.tint * g_wa.wl[a];
+    k[24] = port.TopLeftX, k[25] = port.TopLeftY, k[26] = 1 / port.Width, k[27] = 1 / port.Height;
+    ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_wu.cb, 0, NULL, k, 0, 0);
+    rw_tint_cb(x, s);
+    ID3D11DeviceContext_PSSetConstantBuffers(x, 8, 1, &g_wu.cb);
     ID3D11ShaderResourceView *srv[2] = { g_wa.csrv, g_wa.zsrv };
     ID3D11DeviceContext_PSSetShaderResources(x, 8, 2, srv);
-    ID3D11DeviceContext_PSSetShader(x, g_wa.fps, NULL, 0);
+    ID3D11DeviceContext_OMSetRenderTargets(x, 1, (ID3D11RenderTargetView **)&s->rtv, NULL);
+    ID3D11DeviceContext_RSSetViewports(x, 1, &port);
     ID3D11DeviceContext_OMSetBlendState(x, NULL, NULL, 0xFFFFFFFF);
-    ID3D11DeviceContext_OMSetDepthStencilState(x, g_wa.fdepth, 0);
-    ID3D11RenderTargetView *rtv[2] = { c->rtv, g_wa.ortv };
-    ID3D11DeviceContext_OMSetRenderTargets(x, 2, rtv, c->dsv);
-    if (c->gvb) rg_replay(x, c);
-    else rf_call(x, c);
-    ID3D11DeviceContext_OMSetRenderTargets(x, 1, &c->rtv, c->dsv);
-    ID3D11DeviceContext_PSSetShader(x, g_rd3.ps, NULL, 0);
-    ID3D11DeviceContext_OMSetBlendState(x, c->blend, NULL, 0xFFFFFFFF);
-    ID3D11DeviceContext_OMSetDepthStencilState(x, c->depth, 0);
+    ID3D11DeviceContext_OMSetDepthStencilState(x, NULL, 0);
+    ID3D11DeviceContext_RSSetState(x, NULL);
+    ID3D11DeviceContext_IASetInputLayout(x, NULL);
+    ID3D11DeviceContext_IASetPrimitiveTopology(x, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ID3D11DeviceContext_VSSetShader(x, g_d3d.vs, NULL, 0);
+    ID3D11DeviceContext_PSSetShader(x, g_wu.ps, NULL, 0);
+    ID3D11DeviceContext_Draw(x, 3, 0);
     srv[0] = srv[1] = NULL;
     ID3D11DeviceContext_PSSetShaderResources(x, 8, 2, srv);
+    g_wu.passes++;
 }
 // a batch about to be drawn; 1: only its step was wanted
 // A batch's raster state in the mirrored picture: its own culling with the faces' turn reversed, as the mirror reverses
@@ -827,18 +938,19 @@ internal void cmd_water(char *out, const char *args) {
     else if (!strcmp(mode, "edges")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_fe.force = 1; else if (!strcmp(a, "off")) g_fe.force = 0; }
     else if (!strcmp(mode, "still")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_rw_still = 1; else if (!strcmp(a, "off")) g_rw_still = 0; }
     else if (!strcmp(mode, "wall")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_rw_wall = 1; else if (!strcmp(a, "off")) g_rw_wall = 0; }
+    else if (!strcmp(mode, "under")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_rw_under = 1; else if (!strcmp(a, "off")) g_rw_under = 0; else if (n == 2 && v >= 0) g_rw_under_test = v; }
     else if (!strcmp(mode, "blend")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_rw_blend = 1; else if (!strcmp(a, "off")) g_rw_blend = 0; }
     else if (n == 2 && !strcmp(mode, "tintfull") && v > 0) { g_wa.tfull = v; g_wa.tdirty = 1; }
     else if (n == 2 && !strcmp(mode, "tintstart") && v >= 0) { g_wa.tstart = v; g_wa.tdirty = 1; }   // a start at or past the full: the whole tint from there at once
     else if (!strcmp(mode, "depthtint")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_wa.dtint = 1; else if (!strcmp(a, "off")) g_wa.dtint = 0; g_wa.tdirty = 1; }
     else if (!strcmp(mode, "mirror")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_wa.mirror = 1; else if (!strcmp(a, "off")) g_wa.mirror = 0; }
-    else if (n >= 1) { REPLY("error: usage: water [on | off] | fog <depth> | shallow <times> | deep <times> | edge <depth> | sea <0..1> | seadepth <depth> | caustics <0..2> | objects <0..8> | refract <0..4> | ripples <0..4> | haze on | off | late on | off | edges on | off | color <r g b> | map | opaque <editor units> | tint <times> | depthtint on | off | tintfull <editor units> | tintstart <editor units> | mirror on | off | strength <0..1> | wobble <of the picture> | full <depth> | blend on | off | still on | off | wall on | off\n"); return; }
+    else if (n >= 1) { REPLY("error: usage: water [on | off] | fog <depth> | shallow <times> | deep <times> | edge <depth> | sea <0..1> | seadepth <depth> | caustics <0..2> | objects <0..8> | refract <0..4> | ripples <0..4> | haze on | off | late on | off | edges on | off | color <r g b> | map | opaque <editor units> | tint <times> | depthtint on | off | tintfull <editor units> | tintstart <editor units> | mirror on | off | strength <0..1> | wobble <of the picture> | full <depth> | blend on | off | still on | off | wall on | off | under on | off | <depth>\n"); return; }
     const float *wc = rw_colour();
-    REPLY("water: camera %.2f over the level %.2f, the ground down to %.2f; %s, fog %.2f, shallow %.2f, deep %.2f, edge %.2f, sea %.2f by %.2f, fog over the water %s, opaque after %.0f, %u depth colours %06x .. %06x (scale %.3f, the step's tint by them %s, from %.1f to whole %.1f editor units under), under the water %.0f %.0f %.0f (%s), the step %s, depth term %.4f, after it under the level %d see-through batches laid over, %d added, %d multiplied, %d laid over premultiplied; reflections %s, strength %.2f, wobble %.3f, full from %.2f; refraction %.2f, ripples %.2f; the animation's frames %s%s; the side at the map's edge %s; on the graphics card the water's part %.2f ms\n",
+    REPLY("water: camera %.2f over the level %.2f, the ground down to %.2f; %s, fog %.2f, shallow %.2f, deep %.2f, edge %.2f, sea %.2f by %.2f, fog over the water %s, opaque after %.0f, %u depth colours %06x .. %06x (scale %.3f, the step's tint by them %s, from %.1f to whole %.1f editor units under), under the water %.0f %.0f %.0f (%s), the step %s, depth term %.4f, after it under the level %d see-through batches laid over, %d added, %d multiplied, %d laid over premultiplied; reflections %s, strength %.2f, wobble %.3f, full from %.2f; refraction %.2f, ripples %.2f; the animation's frames %s%s; the side at the map's edge %s; the camera under the water %s%s (%ld frames)%s; on the graphics card the water's part %.2f ms\n",
           (double)(g_sh.gw[14] - g_sh.level), (double)g_sh.level, (double)g_sh.glow, (g_wa.on < 0 ? g_set.water_look : g_wa.on) ? "on" : "off", (double)g_wa.fog, (double)g_wa.shallow, (double)g_wa.deep,
           (double)g_wa.edge, (double)g_wa.sea, (double)g_wa.seadepth, g_wa.haze ? "on" : "off", (double)(g_wa.opaque < 0 ? (float)g_set.water_opaque_depth : g_wa.opaque),
           g_wa.tn, g_wa.tfirst & 0xFFFFFF, g_wa.tlast & 0xFFFFFF, (double)g_wa.scale, rw_depth_tint() ? "on" : rw_tint_on() ? "on, no step" : "off", (double)rw_tint_start(), (double)rw_tint_full(), (double)(wc[0] * 255), (double)(wc[1] * 255), (double)(wc[2] * 255), g_wa.owned ? "the setting" : "the map's deepest", g_wa.ffail ? "failed" : g_wa.have ? "drawn" : "not drawn", (double)g_wa.za, g_rf_late[0], g_rf_late[1], g_rf_late[2], g_rf_late[3],
           (g_wa.mirror < 0 ? g_set.water_reflections : g_wa.mirror) ? (g_wa.drawn ? "on" : "on, nothing drawn") : "off", (double)g_wa.strength, (double)g_wa.wobble, (double)g_wa.full,
           (double)(g_rw_refract >= 0 ? g_rw_refract : g_set.water_refraction), (double)(g_rw_ripples >= 0 ? g_rw_ripples : g_set.water_reflection_ripples), g_rw_blend ? "blended" : "stepped",
-          g_rw_still ? "; still: no surface movement, no animation" : "", g_rw_wall ? "on" : "off", (double)g_wgpu.ms[0]);
+          g_rw_still ? "; still: no surface movement, no animation" : "", g_rw_wall ? "on" : "off", g_rw_under ? "on" : "off", rw_eye_under() ? ", the eye under it now" : "", g_wu.passes, g_rw_under_test > 0 ? ", the eye put under it by the pipe" : "", (double)g_wgpu.ms[0]);
 }

@@ -802,6 +802,8 @@ internal float g_cam_now[16];   // the camera's transformation this frame (rf_ca
 internal void quake_shake_frame(float *m);   // quake_shake.c: an earthquake's shake on it
 internal float g_cam_view_now[16];
 internal int g_cam_now_ok;
+internal void rw_under_test(float *m);   // render_water.c THE CAMERA UNDER THE WATER
+internal void rw_under(ID3D11DeviceContext *x, const rf_cmd *s);
 internal float g_cam_blend_seen, g_cam_t;
 internal LONGLONG g_cam_blend_at;
 internal void rf_camera_frame(void) {
@@ -831,6 +833,7 @@ internal void rf_camera_frame(void) {
         camera_anchor_frame(cam, g_cam_now, t);
         quake_shake_frame(g_cam_now);   // an earthquake's shake: the view's offset, not the camera's (quake_shake.c)
     }
+    rw_under_test(g_cam_now);   // the pipe's water under <depth>: the eye that deep (render_water.c)
     g_cam_now_ok = rf_camera_view(g_cam_view_now, g_cam_now);
     if (g_ct_left) {   // camera.c camtrace: when this frame's camera was made, its eye
         LARGE_INTEGER q;
@@ -1185,6 +1188,7 @@ internal void rf_scene_done(ID3D11DeviceContext *x, const rf_cmd *s, rf_cmd *b, 
     float vpm[16];
     memcpy(vpm, g_rf.vcs[s->vc].vpm, sizeof vpm);
     rf_depth_vpm(vpm);   // the depth as the frame's draws wrote it
+    rw_under(x, s);   // the camera under the water: the picture fogged as through it (render_water.c)
     if (more) rd3_fxaa(s->rtv, &port, s->dsv, vpm);
     rf_bind(x);
     *first = 1;
