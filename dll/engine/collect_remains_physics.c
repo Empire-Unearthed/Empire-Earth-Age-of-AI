@@ -369,6 +369,13 @@ internal int uc_is_ship(const ee_unit_type *ty) {
     int k = unit_type_get_class_id(ty);
     return (class_is_ship(k) || k == CLS_SUBMERGED_NAVAL || uc_is_aircraft(k) || uc_is_space(k)) && unit_type_get_family(ty) != KIND_FISH;
 }
+// a float's lift for its buoyancy (us_step): its share of all the weight - its floats carry the ballast too
+internal float us_w(const uc_corpse *k, int i);   // below
+internal float us_carry(const uc_corpse *k) {
+    float carry = 0.0f;
+    for (int i = 0; i < k->n; i++) carry += 0.25f * us_w(k, i);
+    return carry;
+}
 internal float us_rnd(uint32_t *s) { *s = *s * 1664525u + 1013904223u; return (float)(*s >> 8) / 16777216.0f; }
 // a break's place in its range (0 .. 1) by the stream: one of US_CUTS
 internal float us_cut_at(uint32_t *s) { return floorf(us_rnd(s) * (float)US_CUTS) / (float)(US_CUTS - 1); }
@@ -831,8 +838,7 @@ internal void us_rigid(uc_corpse *k) {
 internal void us_step(uc_corpse *k, float t, const void *mesh) {
     if (k->stuck) return;
     const float dt = (float)US_DT;
-    float carry = 0.0f;   // a float's lift: its share of all the weight
-    for (int i = 0; i < k->n; i++) carry += 0.25f * us_w(k, i);
+    float carry = us_carry(k);   // a float's lift: its share of all the weight
     // the hull's length as it lies (from the stern to the bow): the way along it the water's drag spares
     float ln[3], ll = 0.0f;
     for (int j = 0; j < 3; j++) ln[j] = k->sp[0][j] - k->sp[1][j], ll += ln[j] * ln[j];
@@ -1314,12 +1320,20 @@ internal void us_half_go(uc_corpse *k, const float *now, float t, float sign, in
         u = u < 0.0f ? 0.0f : u > 1.0f ? 1.0f : u * u * (3.0f - 2.0f * u);
         cur[i] = k->leak[i][3] + (k->leak[i][0] - k->leak[i][3]) * u;
     }
+    // ... and flooded is under its own weight (the player, the same day: "broken halfes end have a tendency to stand up,
+    // even when the end point is fully flooded", "its when they alredy rest on the floor still"): a float's buoyancy is
+    // its plan's times its share of all the weight (us_carry: 1.75 for a ship, its floats carry its ballast) - an end
+    // flooded to 0.3 - 0.7 still lifted 0.5 - 1.2 of its own weight, and with the half's ballast at its break on the
+    // seabed it rose (logged: the far end up 0.02 - 0.03 tiles/s, a half from level to 11 - 18 degrees in 15 s, one to
+    // 75; the planing, the halves' push, the turning's hold and the ballast's floor ruled out). The aims are of a float's
+    // own weight now: over the carry
+    float lift = 1.0f / us_carry(k);
     k->leak[cut][3] = 0.5f * (cur[2] + cur[3]);
-    k->leak[cut][0] = -0.4f - 0.4f * us_rnd(&s), k->leak[cut][1] = at, k->leak[cut][2] = 0.6f + 0.8f * us_rnd(&s);
+    k->leak[cut][0] = (-0.4f - 0.4f * us_rnd(&s)) * lift, k->leak[cut][1] = at, k->leak[cut][2] = 0.6f + 0.8f * us_rnd(&s);
     k->leak[end][3] = cur[end];
-    k->leak[end][0] = fminf(0.3f + 0.4f * us_rnd(&s), cur[end]), k->leak[end][1] = at + 5.0f + 4.0f * us_rnd(&s), k->leak[end][2] = 10.0f + 6.0f * us_rnd(&s);
+    k->leak[end][0] = fminf((0.3f + 0.4f * us_rnd(&s)) * lift, cur[end]), k->leak[end][1] = at + 5.0f + 4.0f * us_rnd(&s), k->leak[end][2] = 10.0f + 6.0f * us_rnd(&s);
     for (int i = 2; i < 4; i++)
-        k->leak[i][3] = cur[i], k->leak[i][0] = fminf(0.2f + 0.4f * us_rnd(&s), cur[i]), k->leak[i][1] = at + 1.5f + 2.0f * us_rnd(&s), k->leak[i][2] = 6.0f + 5.0f * us_rnd(&s);
+        k->leak[i][3] = cur[i], k->leak[i][0] = fminf((0.2f + 0.4f * us_rnd(&s)) * lift, cur[i]), k->leak[i][1] = at + 1.5f + 2.0f * us_rnd(&s), k->leak[i][2] = 6.0f + 5.0f * us_rnd(&s);
     if (floor) {   // its broken end and one side deeper in the seabed (its leaks as a broken half's on the water)
         // a point of it in the seabed counts as dug in as deep as it lies (the player, the same day: "the pice hitting
         // the ground bounces/ fling up a bit sometimes": its points - new ones over its own stretch until 2026-11-29, now
