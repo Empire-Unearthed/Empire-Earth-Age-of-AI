@@ -11,14 +11,16 @@ namespace ageofai.settings;
 /// The "Age of AI" map type: the mod's own random maps. The scenario editor asks for these when you create such a
 /// map, the game setup's Options button beside the map type too, and keeps what you chose here. In a multiplayer
 /// game every player gets the host's.
-/// The amounts: none, few (half as many as the map's size gives), normal, many (twice as many), lots (three times).
+/// The amounts: none, very_few (a quarter as many as the map's size gives), few (half as many), normal, many (twice
+/// as many), lots (three times).
 /// A start's own (map_start_...): none, one, two, three or four, as many as the land near it lacks - what it has
 /// counts.
 [section(45), title("Age of AI maps")]
 class random_map
 {
-    // the amounts' one type, the section's (mapgen.c mg_options: 0, 0.5, 1, 2, 3 times)
-    enum amount_choice { none, few, normal, many, lots }
+    // the amounts' one type, the section's (mapgen.c mg_options: 0, 0.25, 0.5, 1, 2, 3 times; very_few the player
+    // 2026-11-29: "amounts should get very few betwen few and none")
+    enum amount_choice { none, very_few, few, normal, many, lots }
     // The land and the water: the layout first, the others what it is made with (the player 2026-11-29: "make a group
     // ... that contains all the lose keyes, and evrething currently in water. layout is the master key, and the
     // others basicly modifiers for the layout") - Geography, not Terrain: the game's terrain is the ground's kinds

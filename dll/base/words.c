@@ -22,7 +22,7 @@ internal const char *const k_words[] = {
     "map_group_starting_resources", "map_start_forage", "map_start_gold", "map_start_iron", "map_start_stone", "map_start_herds", "map_start_forests",
     "map_new_seed", "map_keep_seed", "map_options_button",
     "map_v_two_continents", "map_v_deg_0", "map_v_deg_90", "map_v_deg_180", "map_v_deg_270", "map_v_random", "map_v_small", "map_v_normal", "map_v_large", "map_v_cold", "map_v_cool", "map_v_warm",
-    "map_v_hot", "map_v_arid", "map_v_dry", "map_v_wet", "map_v_lush", "map_v_none", "map_v_one", "map_v_two", "map_v_three", "map_v_four", "map_v_strong", "map_v_moderate", "map_v_even", "map_v_wide", "map_v_narrow", "map_v_uniform", "map_v_few", "map_v_many",
+    "map_v_hot", "map_v_arid", "map_v_dry", "map_v_wet", "map_v_lush", "map_v_none", "map_v_one", "map_v_two", "map_v_three", "map_v_four", "map_v_strong", "map_v_moderate", "map_v_even", "map_v_wide", "map_v_narrow", "map_v_uniform", "map_v_very_few", "map_v_few","map_v_many",
     "map_v_lots", "map_v_north_south", "map_v_poles", "map_v_mixed", "map_v_tiny", "map_v_huge", "map_v_one_continent", "map_v_old_new_world",
     "map_size_enormous", "map_size_colossal", "map_size_titanic",          // map_sizes.c: the sizes past Gigantic
     "size",                                                                // shared: others are it (map_forest_size)

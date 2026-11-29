@@ -350,7 +350,7 @@ internal void mg_forest_rain(struct mg *g, int how, float size_f) {
     }
 }
 internal void mg_options(struct mg *g, const ee_setup *setup) {
-    static const float amount[5] = { 0, 0.5f, 1, 2, 3 }, land[3] = { 0.8f, 1, 1.12f };
+    static const float amount[6] = { 0, 0.25f, 0.5f, 1, 2, 3 }, land[3] = { 0.8f, 1, 1.12f };   // (amount: none, very few .. lots)
     // THE CLIMATE'S AND THE RAIN'S RANGE (the player 2026-11-28: "full (what we have now), half (when selecting cold it
     // would only reach temperate), none (basically only the selected climate zone)"): the variation over the map - the
     // zones' gradient and the noise, not a mountain's cold, the water's and the rain shadow's wet - times 1, 0.5, 0,

@@ -1130,6 +1130,16 @@ map_v_uniform = {
     pl = "Jednolity",
     ru = "Однородный",
 }
+map_v_very_few = {
+    en = "Very few",
+    de = "Sehr wenige",
+    fr = "Très peu",
+    es = "Muy pocos",
+    it = "Pochissimi",
+    pt_br = "Muito poucos",
+    pl = "Bardzo mało",
+    ru = "Очень мало",
+}
 map_v_few = {
     en = "Few",
     de = "Wenige",

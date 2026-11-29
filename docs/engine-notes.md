@@ -1111,8 +1111,8 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   normal's; 2026-11-28 the player: "make huge the new normal and keep tiny as it is, extrapolate the remaining 3
   values" - until then normal was twice as fine, the others 2.2, 1.41, 0.71, 0.5 of it, huge the normal of now;
   the zones' bands stay, the textures' mix within a biome too), and how many mountains (ranges and
-  plateaus), rivers (lakes' outflows too), lakes, islands, forests and mines (land, mountain feet, plateaus) - none,
-  few, normal, many, lots: 0, 0.5, 1, 2, 3 times the count the map's size gives. "normal" leaves the map as it is, bit
+  plateaus), rivers (lakes' outflows too), lakes, islands, fjords, forests and mines (land, mountain feet, plateaus) - none,
+  very few (2026-11-29), few, normal, many, lots: 0, 0.25, 0.5, 1, 2, 3 times the count the map's size gives. "normal" leaves the map as it is, bit
   for bit (a factor of exactly 1 leaves a count alone, a shift of 0 a number) - all but the biome size's, the old huge.
   The forests and the rain (2026-11-28, the player: "we should go back on dry having nearly no trees ... or make how
   much rain influences trees another setting"; moderate the default, even with the band's middle trees, his picks):
