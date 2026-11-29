@@ -181,6 +181,8 @@ class random_map
     {
         /// How many gold, iron and stone mines away from the starts (on the land, at the mountains' feet, on plateaus):
         amount_choice map_mines = amount_choice.normal;
+        /// How many forage patches away from the starts (on the land; a start's own are below):
+        amount_choice map_forage = amount_choice.normal;
     }
     // What every start gets of its own, as much as the land near it lacks (what it has counts) - the game's own
     // levels as forage, gold, iron, stone: Nothing 0 0 0 0; 1 Food 1 0 0 0; 2 Food, 1 Gold & Iron 2 1 1 0; 2 Food,

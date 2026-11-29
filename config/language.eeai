@@ -766,6 +766,7 @@ map_mines = {
     pl = "Kopalnie",
     ru = "Рудники",
 }
+map_forage = map_start_forage
 map_group_starting_resources = {
     en = "Starting resources",
     de = "Startressourcen",

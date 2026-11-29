@@ -222,7 +222,7 @@ struct mg {
         float temp_spread, wet_spread;   // a factor on their variation over the map (the zones and the noise): 1 all of it
         int zones;            // where it is cold and where hot: MG_ZONES_*
         float biome;          // a factor on the temperature's and the moisture's noise frequency: under 1 larger patches
-        float mountains, rivers, lakes, islands, fjords, forests, mines;   // factors on how many
+        float mountains, rivers, lakes, islands, fjords, forests, mines, forage;   // factors on how many
         int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
         int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
         int start_own[6];         // what a start gets of its own: forage patches, gold, iron, stone mines, herds,
@@ -403,6 +403,7 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     // the mines half the other amounts' (the player 2026-11-29: "lets shift the mines few as the new normal"): Normal
     // lays what Few laid, Many what Normal did - the land's and the mountains' feet's; a plateau's gold mine stays
     g->opt.mines = 0.5f * MG_PICK(amount, s.map_mines);
+    g->opt.forage = MG_PICK(amount, s.map_forage);
     mg_layout(g);
 #undef MG_PICK
 }
@@ -2619,7 +2620,7 @@ internal void mg_objects(struct mg *g) {
     // still to come (owed) - clumps leave the map no richer
     static const struct { int8_t kind; int16_t tiles; } wild[4] = { { MG_GOLD, 2600 }, { MG_IRON, 2600 }, { MG_STONE, 4000 }, { MG_FORAGE, 1100 } };
     int draws[4], owed[3] = { 0, 0, 0 }, most = 0;
-    for (int k = 0; k < 4; k++) { draws[k] = mg_amount(g->land / wild[k].tiles, wild[k].kind == MG_FORAGE ? 1.0f : g->opt.mines); most = draws[k] > most ? draws[k] : most; }
+    for (int k = 0; k < 4; k++) { draws[k] = mg_amount(g->land / wild[k].tiles, wild[k].kind == MG_FORAGE ? g->opt.forage : g->opt.mines); most = draws[k] > most ? draws[k] : most; }
     for (int j = 0; j < most; j++)
         for (int k = 0; k < 4; k++) {
             int kind = wild[k].kind;
@@ -3095,8 +3096,8 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
                 if (pi >= 0 && pj >= 0 && pi < size && pj < size) px[pj * size + pi] = edge ? 0x101010 : col;
             }
     }
-    snprintf(what, (size_t)cap, "%d land tiles, %d cliff tiles, %d ranges, %d lakes, %d rivers, %d islands (%d coastal), gold %d iron %d stone %d, %d forests",
-             g->land, g->cliffs, g->ranges, g->lakes, g->rivers, g->islands, g->ties, g->made[MG_GOLD], g->made[MG_IRON], g->made[MG_STONE], g->forests);
+    snprintf(what, (size_t)cap, "%d land tiles, %d cliff tiles, %d ranges, %d lakes, %d rivers, %d islands (%d coastal), gold %d iron %d stone %d forage %d, %d forests",
+             g->land, g->cliffs, g->ranges, g->lakes, g->rivers, g->islands, g->ties, g->made[MG_GOLD], g->made[MG_IRON], g->made[MG_STONE], g->made[MG_FORAGE], g->forests);
     mg_delete(g);
     return 1;
 }
