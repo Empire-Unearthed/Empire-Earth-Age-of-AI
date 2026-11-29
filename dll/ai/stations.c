@@ -76,6 +76,11 @@
 #define SN_BACK 0.8f
 #define SN_PUSH_LIGHT 2.5f       // THE LIGHT PUSH: in a stalemate (creep.c THE MODE) a push of the soldiers without a food price starts at this
 #define SN_BACK_LIGHT 1.2f       // ... and is over below this
+#define SN_GUARD_FREE 180000     // THE GUARD SET FREE: no enemy soldier seen this long
+internal uint32_t g_sn_foe_t[16];   // ... the last look that saw one
+internal uint8_t g_sn_alone[16];    // ... none seen so long now: pushes by the rules of before the mode too
+internal int creep_mode(unsigned idx);   // creep.c
+internal int sn_stale(unsigned idx) { return creep_mode(idx) && !g_sn_alone[idx & 15]; }   // THE MODE's limits on pushes
 #define SN_PUSH_WAIT 120000
 #define SN_CALL 240000           // THE CALL: how long the called gather before another call
 #define SN_PUSHES 6
@@ -1512,7 +1517,18 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // share, no push takes them; at the crew's place while a creep is on, else at its base. The mode over, they are
         // the force's again. Those without a food price stay the force's (THE LIGHT PUSH below).
         ivec2 at = iv2(-1, -1);
-        int mode = creep_mode(idx), crew = mode && creep_guard(idx, &at), ng = 0;
+        // THE GUARD SET FREE (the player 2026-11-29: "yes, the guard should join once the enemy has no soldiers" - a
+        // stalemate left undecided: 45 soldiers, most of them the guard, against 2 citizens and their towers, its pushes
+        // of 6-9 Slingers turned back by the towers): no enemy soldier seen for SN_GUARD_FREE - what it sees, not what
+        // there is - and the guard is the force's again, pushes take it, and pushes go by the rules of before the mode
+        // (no wood needed, judged as any: freed, the guard of a side without wood never pushed); one seen, the guard again
+        if (!g_sn_foe_t[idx] || now < g_sn_foe_t[idx]) g_sn_foe_t[idx] = now ? now : 1;   // a new game: from now
+        int alone = now - g_sn_foe_t[idx] >= SN_GUARD_FREE;
+        static uint8_t was_alone[16];
+        if (creep_mode(idx) && alone != was_alone[idx] && g_log)
+            log_locked("# stations: P%u at %.1f min: a stalemate - %s\n", idx, now / 60000.0, alone ? "no enemy soldier seen for 3 minutes: its guard joins the force" : "an enemy soldier seen: the soldiers with a food price guard again");
+        was_alone[idx] = (uint8_t)alone; g_sn_alone[idx] = (uint8_t)alone;
+        int mode = creep_mode(idx) && !alone, crew = mode && creep_guard(idx, &at), ng = 0;
         if (mode && !crew) {
             ee_civ_mgr *cm = player_get_civ_mgr(pl);
             ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
@@ -1545,7 +1561,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         unsigned r = ter_near(p.x, p.y);
         if (r >= (unsigned)n) continue;
         if (fr_building(it.td)) { if (fr_target(it.td) && neb < SN_EB) { eb[neb].p = p; eb[neb].temple = unit_type_get_id(it.td) == UT(B_TEMPLE); eb[neb++].ter = (short)r; } }   // fronts.c fr_target: no wall piece, no gate
-        else if (ms_land_soldier(u, it.td)) { fx[r] += p.x; fy[r] += p.y; fn[r]++; }
+        else if (ms_land_soldier(u, it.td)) { fx[r] += p.x; fy[r] += p.y; fn[r]++; g_sn_foe_t[idx] = now ? now : 1; }   // THE GUARD SET FREE
     }
     // STATIONS: the shares in soldiers
     int np[SNP_N] = { 0, 0, 0 }, scouts = 0, wsum = 0;
@@ -1817,8 +1833,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // THE LIGHT PUSH (creep.c ITS SOLDIERS; the player 2026-11-28: "as long as the ai has access to wood it should be
         // conservative with them still"): in the stalemate only its soldiers without a food price push (its guard is
         // in none), only while it has wood to train more, judged SN_PUSH_LIGHT to one at the start, over below SN_BACK_LIGHT
-        if (!end && creep_mode(idx) && !creep_wood(idx)) end = "a stalemate and no wood: no soldier lost could be trained again (creep.c THE MODE)";
-        if (!end && creep_mode(idx) && ratio > 0 && ratio < SN_BACK_LIGHT) { end = "a stalemate: losing by a light push's measure"; z->lost++; }
+        if (!end && sn_stale(idx) && !creep_wood(idx)) end = "a stalemate and no wood: no soldier lost could be trained again (creep.c THE MODE)";
+        if (!end && sn_stale(idx) && ratio > 0 && ratio < SN_BACK_LIGHT) { end = "a stalemate: losing by a light push's measure"; z->lost++; }
         if (!end) continue;
         p->on = 0; p->end_t = now ? now : 1; p->ncit = 0;   // THE BRIDGEHEAD's citizens work.c's again
         if (p->from >= 0 && p->from < PR_T) z->calm_t[p->from] = p->end_t + (p->wait ? p->wait : SN_PUSH_WAIT);
@@ -1827,7 +1843,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     }
     for (int r = 0; r < n; r++) {
         struct tv_terr *t = &s->t[r];
-        if (g_ter.t[r].water || t->role == TVR_NONE || t->state != TV_QUIET || ac[r] < SN_PUSH_MIN || !player_ai_toggle(pl, SM_AIT_ATTACK) || (creep_mode(idx) && !creep_wood(idx))) continue;
+        if (g_ter.t[r].water || t->role == TVR_NONE || t->state != TV_QUIET || ac[r] < SN_PUSH_MIN || !player_ai_toggle(pl, SM_AIT_ATTACK) || (sn_stale(idx) && !creep_wood(idx))) continue;
         int slot = -1, busy = 0, into = -1, there = 0, cn = 0, bi = -1, bd = 0;
         for (int k = 0; k < SN_PUSHES; k++) {
             struct sn_push *p = &z->push[k];
@@ -1891,7 +1907,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         }
         if (there * 4 < cn * 3) continue;   // still gathering
         float ratio = sn_judge(pl, cand, cn, across, aim, beach);
-        if (creep_mode(idx) && ratio < SN_PUSH_LIGHT) continue;   // THE LIGHT PUSH: far stronger or not at all, no call
+        if (sn_stale(idx) && ratio < SN_PUSH_LIGHT) continue;   // THE LIGHT PUSH: far stronger or not at all, no call (THE GUARD SET FREE: as before the mode)
         // THE CALL (the player 2026-11-16: "yellow just sits there, it has enough soilders to finish red or atleast take
         // the food source it desperratly needs, instead it seems completly dead" - 53 soldiers over 4 territories, 9 to 16
         // each, its enemy beside one of them with 2 soldiers and its buildings; a push weighs only the territory's own,
