@@ -1041,18 +1041,27 @@ internal void us_snap(uc_corpse *k, float t, int floor);   // below
 // come to rest against each other, not bounce. The bow's half does it after each of its steps against the stern's as it
 // lies (stepped in its own run, a step apart at most); nothing else touches them.
 #define US_HALF_R 0.5f
-// a half's line a .. b (along its length u, bow-ward), its radius, its length, its middle
+// a half's line a .. b (along its length u, bow-ward), its radius, its length, its middle - its stretch of the hull
+// (its cuts and end) on the middle line through its side floats, placed by its pose (a half keeps its own points: its
+// floats no longer lie 0.4 of its length from its middle, A HALF KEEPS ITS POINTS)
+internal void us_pose(const uc_corpse *k, float *t);   // below
 internal int us_capsule(const uc_corpse *k, float *a, float *b, float *u, float *r, float *len, float *mid) {
-    float ll = 0.0f, w = 0.0f;
-    for (int j = 0; j < 3; j++) {
-        u[j] = k->sp[0][j] - k->sp[1][j], ll += u[j] * u[j];
-        w += (k->sp[2][j] - k->sp[3][j]) * (k->sp[2][j] - k->sp[3][j]);
-        mid[j] = 0.5f * (k->sp[0][j] + k->sp[1][j]);
+    float t[16], w = 0.0f, base[3], ca = 0.0f, ll = 0.0f;
+    memset(t, 0, sizeof t);   // (left so when its floats give no pose: none, below)
+    us_pose(k, t);
+    for (int j = 0; j < 3; j++) w += (k->sp[2][j] - k->sp[3][j]) * (k->sp[2][j] - k->sp[3][j]);
+    for (int j = 0; j < 3; j++) base[j] = 0.5f * (k->body[2][j] + k->body[3][j]), ca += base[j] * k->along[j];
+    float lo = k->half == 2 ? k->ends[0] : k->half == 1 ? k->cut2 : k->cut, hi = k->half == 1 ? k->ends[1] : k->half == 2 ? k->cut : k->cut2;
+    *len = hi - lo, *r = US_HALF_R * sqrtf(w);
+    if (*len < 1e-6f) return 0;
+    float h = fmaxf(0.5f * *len - *r, 0.0f), at = 0.5f * (lo + hi) - ca, bm[3];
+    for (int j = 0; j < 3; j++) bm[j] = base[j] + at * k->along[j];
+    for (int r2 = 0; r2 < 3; r2++) {
+        mid[r2] = t[r2 * 4 + 3] + t[r2 * 4] * bm[0] + t[r2 * 4 + 1] * bm[1] + t[r2 * 4 + 2] * bm[2];
+        u[r2] = t[r2 * 4] * k->along[0] + t[r2 * 4 + 1] * k->along[1] + t[r2 * 4 + 2] * k->along[2], ll += u[r2] * u[r2];
     }
     ll = sqrtf(ll);
     if (ll < 1e-6f) return 0;
-    *len = ll / 0.8f, *r = US_HALF_R * sqrtf(w);   // (the floats lie 0.4 of its length from its middle: us_body_half)
-    float h = fmaxf(0.5f * *len - *r, 0.0f);
     for (int j = 0; j < 3; j++) u[j] /= ll, a[j] = mid[j] + h * u[j], b[j] = mid[j] - h * u[j];
     return 1;
 }
@@ -1196,8 +1205,9 @@ internal void us_pose_at(const uc_corpse *k, const float (*p)[3], float *t) {
     for (int r = 0; r < 3; r++) t[r * 4 + 3] = mean[r] - (t[r * 4] * body[0] + t[r * 4 + 1] * body[1] + t[r * 4 + 2] * body[2]);
 }
 internal void us_pose(const uc_corpse *k, float *t) { us_pose_at(k, (const float (*)[3])k->sp, t); }
-// a half's points in the hull's own space: four floats and the ballast over its stretch a .. b along its length, as a
-// whole ship's over its hull (the same beam, the ballast as deep)
+// a spaceship's piece's points in the hull's own space: four floats and the ballast over its stretch a .. b along its
+// length, as a whole ship's over its hull (the same beam, the ballast as deep; a ship's half keeps the ship's own:
+// us_half_points)
 internal void us_body_half(uc_corpse *k, float a, float b) {
     float c[3], ca = 0.0f, ha = 0.0f, z4 = k->body[4][2];
     for (int j = 0; j < 3; j++) c[j] = 0.25f * (k->body[0][j] + k->body[1][j] + k->body[2][j] + k->body[3][j]);
@@ -1212,16 +1222,29 @@ internal void us_body_half(uc_corpse *k, float a, float b) {
     k->body[4][2] = z4;
     k->shift = 0.0f, k->shift_to = 0;
 }
-// a half's points placed by the frame's pose now and a step before (now, was), its leaks from now (t s after the death)
-// by its own stream, starting from b - the ship's floats' mean buoyancy then -, its broken end dropping and the half
-// drifting away from the other (sign: + bow-ward); floor: broken on the seabed (BREAKING ON THE SEABED)
-internal void us_half_go(uc_corpse *k, const float *now, const float *was, float t, float b, float sign, int floor) {
-    for (int i = 0; i < US_PTS; i++)
-        for (int r = 0; r < 3; r++) {
-            const float *p = k->body[i];
-            k->sp[i][r] = now[r * 4 + 3] + now[r * 4] * p[0] + now[r * 4 + 1] * p[1] + now[r * 4 + 2] * p[2];
-            k->sq[i][r] = was[r * 4 + 3] + was[r * 4] * p[0] + was[r * 4 + 1] * p[1] + was[r * 4 + 2] * p[2];
-        }
+// A HALF KEEPS ITS POINTS (the player, 2026-11-29: "ships that break up have lots of edge cases ... mostly becaus they
+// are a fresh set of floats. what if a half only copies the points its intrested in at their exact relative position.
+// both halfes get a copy of the two middle floats, and a copy of the edn float on their side"): until then each half got
+// four floats and a ballast of its own over its stretch, placed by the ship's pose - points under their ground flung it,
+// a dig and a leak plan read for one point fell to another. Now the bow's half keeps the ship's bow float, its side
+// floats and its ballast as they are (their places, their way, their digs) and the stern's half its stern float and
+// copies of the same; each half's float at the break (the bow's half's stern float, the stern's half's bow float) is
+// the side floats' middle - their mean place, way and dig - so a half's points keep the ship's frame and its pose the
+// ship's at the break
+internal void us_half_points(uc_corpse *k, int bow) {
+    int m = bow ? 1 : 0;
+    for (int j = 0; j < 3; j++) {
+        k->body[m][j] = 0.5f * (k->body[2][j] + k->body[3][j]);
+        k->sp[m][j] = 0.5f * (k->sp[2][j] + k->sp[3][j]);
+        k->sq[m][j] = 0.5f * (k->sq[2][j] + k->sq[3][j]);
+    }
+    k->dig[m] = 0.5f * (k->dig[2] + k->dig[3]), k->dug[m] = 0.5f * (k->dug[2] + k->dug[3]);
+    k->touched &= (uint8_t)~(1 << m);
+}
+// a half's leaks from now (t s after the death) by its own stream, starting from b - the ship's floats' mean buoyancy
+// then -, its broken end dropping and the half drifting away from the other (sign: + bow-ward; now: the ship's pose);
+// floor: broken on the seabed (BREAKING ON THE SEABED)
+internal void us_half_go(uc_corpse *k, const float *now, float t, float b, float sign, int floor) {
     uint32_t s = us_seed(k->serial, 0x27220A95u + k->half);
     int cut = k->half == 1 ? 1 : 0, end = 1 - cut;   // the bow's half's stern float lies at the break, the stern's half's bow float
     float at = t + US_LEAK_HEAD - k->wet_at;   // the leaks' clock now (us_step's u)
@@ -1231,9 +1254,10 @@ internal void us_half_go(uc_corpse *k, const float *now, const float *was, float
     for (int i = 2; i < 4; i++)
         k->leak[i][0] = 0.2f + 0.4f * us_rnd(&s), k->leak[i][1] = at + 1.5f + 2.0f * us_rnd(&s), k->leak[i][2] = 6.0f + 5.0f * us_rnd(&s);
     if (floor) {   // its broken end and one side deeper in the seabed (its leaks as a broken half's on the water)
-        // a point of it placed into the seabed counts as dug in as deep as it lies (the player, the same day: "the pice
-        // hitting the ground bounces/ fling up a bit sometimes": its new points - over its own stretch, each with its
-        // own dig - could start under their ground, and the push out of it went through the half as a fling)
+        // a point of it in the seabed counts as dug in as deep as it lies (the player, the same day: "the pice hitting
+        // the ground bounces/ fling up a bit sometimes": its points - new ones over its own stretch until 2026-11-29, now
+        // the ship's and the side floats' middle - could start under their ground, and the push out of it went through
+        // the half as a fling)
         const void *mesh = game_map() ? map_mesh_at(game_map()) : NULL;
         float below[US_PTS];
         us_below(k, below);
@@ -1312,17 +1336,18 @@ internal void us_snap(uc_corpse *k, float t, int floor) {
         mid->half = 3;
     }
     k->half = 1;
-    us_body_half(k, k->cut2, k->ends[1]);
-    us_body_half(o, k->ends[0], k->cut);
-    if (mid) us_body_half(mid, k->cut, k->cut2);
-    if (k->space) {
+    if (k->space) {   // (its pieces: points of their own over their stretches, kicked apart)
+        us_body_half(k, k->cut2, k->ends[1]);
+        us_body_half(o, k->ends[0], k->cut);
+        if (mid) us_body_half(mid, k->cut, k->cut2);
         us_space_go(k, now, was, t, 1.0f);
         us_space_go(o, now, was, t, -1.0f);
         if (mid) us_space_go(mid, now, was, t, 0.0f);
         return;
     }
-    us_half_go(k, now, was, t, b, 1.0f, floor);
-    us_half_go(o, now, was, t, b, -1.0f, floor);
+    us_half_points(k, 1), us_half_points(o, 0);   // (A HALF KEEPS ITS POINTS)
+    us_half_go(k, now, t, b, 1.0f, floor);
+    us_half_go(o, now, t, b, -1.0f, floor);
 }
 // a broken half's cut for its record (render_units.c A BROKEN SHIP'S HALF): the break's plane in the world by its pose t,
 // its normal toward the half kept
