@@ -1056,6 +1056,8 @@ internal void rd3_entry(const rd_device *d, rb_world *e) {
     rd3_value(e->emi, &d->material.emissive);
     e->mo[3] = sil_colour();
 }
+internal int rd3_ui_flat(const rd_device *d, D3DPRIMITIVETYPE type, const rd_vb *vb);   // below
+internal void rd3_ui_flat_snap(const rd_device *d, rb_vertex *first, DWORD n);
 // a draw into the batch (rd3_prepare bound its states): nv vertices from start, ni indices (NULL: 0..nv-1) of type
 internal void rd3_append(rd_device *d, D3DPRIMITIVETYPE type, rd_vb *vb, DWORD start, DWORD nv, const WORD *idx, DWORD ni) {
     int line = type == D3DPT_LINELIST || type == D3DPT_LINESTRIP, strip = type == D3DPT_TRIANGLESTRIP || type == D3DPT_LINESTRIP;
@@ -1079,6 +1081,7 @@ internal void rd3_append(rd_device *d, D3DPRIMITIVETYPE type, rd_vb *vb, DWORD s
         v->w = w;
     }
     fsw_rb_tag(base, nv);
+    if (rd3_ui_flat(d, type, vb)) rd3_ui_flat_snap(d, &g_rb.v[base], nv);   // a larger target's interface (below)
     uint32_t *o = g_rb.i + g_rb.ni;
     #define RB_AT(k) (base + (idx ? idx[k] : (k)))
     if (!strip) for (DWORD k = 0; k < n; k++) *o++ = RB_AT(k);
@@ -1099,6 +1102,30 @@ internal void rd3_append(rd_device *d, D3DPRIMITIVETYPE type, rd_vb *vb, DWORD s
 #define RD3_UI_LINES 64
 // the coordinate whose edge falls on the start of the picture's pixel v falls in (a little over: v is the engine's)
 internal float rd3_ui_snap(float v, float s) { return (floorf(v * s + 0.01f) - 0.5f) / s; }
+// The interface's faces on a larger target ([display] menus_sharp, [editor] editor_uiscale). The engine lays a panel's
+// see-through background as quads side by side whose edges lie half a pixel apart - one ending at 699.5, the next
+// starting at 700 - which at its own size cover the same pixels; at 1.875 times the half pixel was a row of the picture
+// covered twice or not at all, darker and lighter lines through the darkened panels (the player, 2026-11-29: "there are
+// spot of the darkend trasnparent background with one pixel gaps or overlaps"). A corner goes to the first of the
+// game's pixels whose middle it covers, as at the game's own size, and so onto the picture's pixel that one starts in,
+// as the lines' strips do. Only flat faces under the interface's projection, world and view moving nothing but places.
+internal int rd3_ui_flat(const rd_device *d, D3DPRIMITIVETYPE type, const rd_vb *vb) {
+    const rd_surface *t = d->target;
+    const D3DMATRIX *w = &d->world, *v = &d->view;
+    return (type == D3DPT_TRIANGLELIST || type == D3DPT_TRIANGLESTRIP || type == D3DPT_TRIANGLEFAN) && t && t->sx > 1 && t->sy > 1
+        && vb->stride == 36 && fabsf(d->proj._11 * (float)t->desc.dwWidth - 2) < 0.001f && fabsf(d->proj._22 * (float)t->desc.dwHeight + 2) < 0.001f
+        && w->_11 == 1 && w->_22 == 1 && w->_12 == 0 && w->_21 == 0 && v->_11 == 1 && v->_22 == 1 && v->_12 == 0 && v->_21 == 0;
+}
+// the batch's last n vertices (rd3_append's copies) onto the picture's pixels
+internal void rd3_ui_flat_snap(const rd_device *d, rb_vertex *first, DWORD n) {
+    float off[2] = { d->world._41 + d->view._41, d->world._42 + d->view._42 }, scale[2] = { d->target->sx, d->target->sy };
+    for (DWORD k = 0; k < n; k++) {
+        float p[2];
+        memcpy(p, first[k].fvf, sizeof p);
+        for (int a = 0; a < 2; a++) p[a] = rd3_ui_snap(ceilf(p[a] + off[a] - 0.01f), scale[a]) - off[a];
+        memcpy(first[k].fvf, p, sizeof p);
+    }
+}
 internal int rd3_ui_line(const rd_device *d, D3DPRIMITIVETYPE type, const rd_vb *vb) {
     const rd_surface *t = d->target;
     return type == D3DPT_LINELIST && t && t->sx > 1 && t->sy > 1 && vb->stride == 36

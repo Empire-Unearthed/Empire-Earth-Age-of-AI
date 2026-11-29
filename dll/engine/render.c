@@ -523,14 +523,24 @@ internal int rd2_init(void) {
 }
 typedef struct { float dst[4], uv[4], col[4], mode[4]; } rd2_consts;   // mode: fill, keyed, depth
 internal void rd2_draw(rd_surface *dst, const rd2_consts *c, ID3D11ShaderResourceView *src, int depth);
+// A rect's edges on the target as drawn. On a larger target (render.c g_uis: [display] menus_sharp, [editor]
+// editor_uiscale) an edge at the game's pixel e starts the picture's pixel e times the scale falls in, as the
+// interface's faces and lines do (render_3d.c rd3_ui_snap) - left to Direct3D's rule (the nearest pixel edge) a
+// redrawn region's copy of the background ended a row of the picture away from the panel drawn over it, where the
+// scaled edge's fraction was over a half: lighter and darker lines through the setup screen's see-through panels
+// (the player, 2026-11-29)
+internal void rd2_dst(const rd_surface *dst, const RECT *r, float *out) {
+    float W = (float)dst->desc.dwWidth, H = (float)dst->desc.dwHeight, sx = (float)dst->tw / W, sy = (float)dst->th / H;
+    float l = floorf((float)r->left * sx + 0.01f), t = floorf((float)r->top * sy + 0.01f);
+    float rr = floorf((float)r->right * sx + 0.01f), b = floorf((float)r->bottom * sy + 0.01f);
+    out[0] = l / (float)dst->tw * 2 - 1, out[1] = 1 - t / (float)dst->th * 2, out[2] = rr / (float)dst->tw * 2 - 1, out[3] = 1 - b / (float)dst->th * 2;
+}
 // src (NULL: fill with col) rect sr into dst's rect dr
 internal void rd2_rect(rd_surface *dst, const RECT *dr, ID3D11ShaderResourceView *src, int sw, int sh, const RECT *sr,
                        const float col[4], int keyed) {
     if (!dst->rtv || !rd2_init()) return;
-    float W = (float)dst->desc.dwWidth, H = (float)dst->desc.dwHeight;
-    rd2_consts c = {
-        { dr->left / W * 2 - 1, 1 - dr->top / H * 2, dr->right / W * 2 - 1, 1 - dr->bottom / H * 2 },
-        { 0, 0, 1, 1 }, { 0, 0, 0, 1 }, { src ? 0.0f : 1.0f, keyed ? 1.0f : 0.0f, 0, 0 } };
+    rd2_consts c = { { 0 }, { 0, 0, 1, 1 }, { 0, 0, 0, 1 }, { src ? 0.0f : 1.0f, keyed ? 1.0f : 0.0f, 0, 0 } };
+    rd2_dst(dst, dr, c.dst);
     if (src && sr) {
         c.uv[0] = (float)sr->left / (float)sw; c.uv[1] = (float)sr->top / (float)sh;
         c.uv[2] = (float)sr->right / (float)sw; c.uv[3] = (float)sr->bottom / (float)sh;
@@ -541,9 +551,8 @@ internal void rd2_rect(rd_surface *dst, const RECT *dr, ID3D11ShaderResourceView
 // z into the rect r of dst's depth buffer (Clear with rects)
 internal void rd2_depth_rect(rd_surface *dst, const RECT *r, float z) {
     if (!dst->rtv || !dst->zbuf || !dst->zbuf->dsv || !rd2_init()) return;
-    float W = (float)dst->desc.dwWidth, H = (float)dst->desc.dwHeight;
-    rd2_consts c = { { r->left / W * 2 - 1, 1 - r->top / H * 2, r->right / W * 2 - 1, 1 - r->bottom / H * 2 },
-                     { 0, 0, 1, 1 }, { 0, 0, 0, 1 }, { 1, 0, z, 0 } };
+    rd2_consts c = { { 0 }, { 0, 0, 1, 1 }, { 0, 0, 0, 1 }, { 1, 0, z, 0 } };
+    rd2_dst(dst, r, c.dst);
     rd2_draw(dst, &c, NULL, 1);
 }
 internal void rd2_draw_with(rd_surface *dst, const rd2_consts *c, ID3D11ShaderResourceView *src, int depth,
