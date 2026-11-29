@@ -400,7 +400,9 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     for (int k = 0; k < 6; k++) g->opt.start_own[k] = own[k] < 0 ? 0 : own[k] > 4 ? 4 : own[k];
     static const float forest_size[3] = { 0.5f, 1, 2 };
     mg_forest_rain(g, (unsigned)s.map_forest_rain < 3 ? s.map_forest_rain : 1, MG_PICK(forest_size, s.map_forest_size));
-    g->opt.mines = MG_PICK(amount, s.map_mines);
+    // the mines half the other amounts' (the player 2026-11-29: "lets shift the mines few as the new normal"): Normal
+    // lays what Few laid, Many what Normal did - the land's and the mountains' feet's; a plateau's gold mine stays
+    g->opt.mines = 0.5f * MG_PICK(amount, s.map_mines);
     mg_layout(g);
 #undef MG_PICK
 }
