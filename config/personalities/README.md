@@ -17,15 +17,16 @@ tells at its start; the log names every linked folder (`# texts: ... is ... (fol
 
 | File | What it is |
 |---|---|
-| `eroberer.eeai`, `haendler.eeai`, ... | One personality each (`register_personality()`): a name, colours, character traits and the lines it says |
+| `eroberer.eeai`, `haendler.eeai`, ... | One personality each (`class eroberer : computer;`): a name, colours, character traits and the lines it says |
 | `_template.eeai` | An empty personality with every key, to copy |
-| `mod/computer.eeai` | No personality but the base of every one: neutral lines for what must not go unsaid (war, peace, offers, capitulation, victory), the `decide` rules, `this_war`, `many_dead`, `big_tribute`. AIs without a personality speak with it |
+| `mod/computer.eeai` | No personality but the base of every one (`abstract class computer : prompt;`): neutral lines for what must not go unsaid (war, peace, offers, capitulation, victory), the `decide` rules, `this_war`, `many_dead`, `big_tribute`. AIs without a personality speak with it |
 | `mod/prompt.eeai` | What the mod tells the language model (`[llm]` in ageofai.ini): who the AI is, the game as it stands, the situations, the tools - for every personality that doesn't say it its own way |
 | `mod/system.eeai` | The system lines the mod shows you (white, from nobody in particular) |
 
-A file of this folder is a personality only when it declares `register_personality()`; any other is a library that
-personalities include. `mod/` holds the mod's own files: every personality builds on `mod/computer.eeai` and
-`mod/prompt.eeai` without naming them (see "Building on other files" below). They are part of the mod like its DLL -
+A file of this folder is a personality when it is a class an AI may get - not `abstract` - whose bases reach
+`computer`: `class seefahrer : computer;`. `mod/` holds the mod's own files: every personality builds on
+`mod/computer.eeai`, the base of every one, and that on `mod/prompt.eeai` (see "Classes: building on other files"
+below). They are part of the mod like its DLL -
 the mod has no texts of its own: a key missing in `mod/system.eeai` or `mod/prompt.eeai` is a mistake, and without
 the `mod/` files the mod says nothing (a message at the start): no personalities, no AI voice, no diplomacy of its
 own - the computer players play on. A folder without any personality is fine: every AI speaks with
@@ -33,14 +34,17 @@ own - the computer players play on. A folder without any personality is fine: ev
 
 ## A new personality
 
-Copy `_template.eeai` to a new name in this folder, for example `seefahrer.eeai`, take the `#` from its
-`#register_personality()` and fill it in. Every AI of a game
+Copy `_template.eeai` to a new name in this folder, for example `seefahrer.eeai`, take the `//` from its
+`namespace`, `using` and `class` lines (the class named as the file: `class seefahrer : computer;`) and fill it in.
+Every AI of a game
 gets a personality at random, each one once before any repeats; on random maps its favoured colour comes first. To
 give a player a particular one, set `personality_P2=seefahrer` (the file name without `.eeai`) in ageofai.ini.
 `ai_lines=0` in ageofai.ini silences all lines, `ai_names=0` keeps the game's own player and civilization names.
 
 ```
-register_personality()
+namespace aoai.personalities;
+using aoai.unitkinds;
+class seefahrer : computer;
 
 personality = {
     name = "Ines",
@@ -55,7 +59,7 @@ personality = {
 // a name of the file's own, for its lines - worked out where it is used (=>)
 friend => opinion > 30% ? "old friend" : "captain"
 
-lines = {
+merge lines = {   // its own lines, computer's for the rest
     greeting => ["Fair winds, {them}.", "The tide is with us today."],
     war_declared => [
         them.betrayals(me) > 0 ? "Again, {them}? I should have known.",
@@ -89,11 +93,12 @@ A file is made of `name = value` lines, one a line:
   used (it changes with the game and with who speaks to whom), `name = ...` is data, the same everywhere (see "Names
   of your own" below). A record of your own takes its entries the same way, `colors.dark`, `colors.light` - and
   `colors` the whole record: `colors = { dark = "black", light = "white" }`.
-- **`include("pack_base.eeai")`** names files whose lines, names and keys the personality builds on (see below);
-  **`register_personality()`** makes the file a personality.
+- **`namespace aoai.personalities;`**, **`using aoai.unitkinds;`** and **`class seefahrer : computer;`** at its top,
+  in that order and before anything else: its namespace, the groups of units it counts with, and its class - the
+  base whose lines, names and keys it builds on (see "Classes" below).
 
-A file sees its own names, its includes' (each one's own includes too), a personality's `mod/computer.eeai` and
-`mod/prompt.eeai`, `mod/system.eeai`'s names, and the names of the namespaces it uses - what its lines find when
+A file sees its own names, its class's bases' (a personality's `mod/computer.eeai` and `mod/prompt.eeai`),
+`mod/system.eeai`'s names, and the names of the namespaces it uses - what its lines find when
 they are worked out. Another personality's names it doesn't see: a name only `fuchs.eeai` has is "an unknown name" in
 `ritter.eeai`, and `mod/computer.eeai` can't use a name only the personalities have (give it one of its own: theirs
 replaces it).
@@ -204,10 +209,10 @@ How a line is chosen:
 2. The value is worked out: conditions leave items out, and of a list the line says one of its items, at random. The same text as
    last time is avoided when there is another.
 3. **Nothing to say** - no key, `[]`, or a list whose conditions all fail - falls back to a more general situation
-   (the fallback column), then to the layers (an included file, `mod/computer.eeai` last) the same way, else the AI
+   (the fallback column), then to the bases (a pack's, `mod/computer.eeai` last) the same way, else the AI
    stays silent.
    A personality must have a line for what must not go unsaid (war, peace, offers, capitulation, victory, defeat),
-   its own or an included file's - else it is a mistake, told when the files are read.
+   its own or a base's - else it is a mistake, told when the files are read.
 4. Only those it is meant for hear it: everyone, the AI's allies, or the player it is said to (`{them}`).
 5. With the AI voice on (`[llm]` in ageofai.ini) a language model says the line in the AI's own words, from its
    `character`, its traits and the game as it stands; the chosen line is its example.
@@ -430,37 +435,46 @@ lines = {
   {lost[them] + 1}. Every one of them is in my book."), and by her title: five lands taken make Princess Livia an
   Empress.
 
-### Includes: building on other files
+### Classes: building on other files
 
-Every personality builds on two files of eeaimod's without naming them: `mod/computer.eeai` (the lines that must
-not go unsaid, the `decide` rules) and then `mod/prompt.eeai` (what the language model is told). A personality names
-the other files it builds on:
+A personality is a class (the player 2026-11-28: "class hedda : computer; ... override lines = { }"), its base the
+class it builds on - eeaimod's `computer` (`mod/computer.eeai`: the lines that must not go unsaid, the `decide`
+rules), whose own base is `prompt` (`mod/prompt.eeai`: what the language model is told). One base a class; a pack
+puts a base of its own between them:
 
 ```
-include("_knights.eeai")
-register_personality()
+namespace aoai.personalities;
+using aoai.unitkinds;
+abstract class knights : computer;   // _knights.eeai: abstract - no AI gets it on its own
+```
 
-personality = {
-    ...
+```
+namespace aoai.personalities;
+using aoai.unitkinds;
+class templar : knights;             // templar.eeai: an AI may get it
+
+merge lines = {                      // its own lines first, the knights' and computer's for the rest
+    greeting => "Deus vult.",
 }
 ```
 
-or several: `include("_knights.eeai", "_castles.eeai")`. The included files are its **layers**, in the order named,
-each one's own includes right after it (4 deep, no circles; a file name of this folder, no path), then
-`mod/computer.eeai` and `mod/prompt.eeai` - unless a file of the chain names them already, which puts them where it
-names them: `include("mod/computer.eeai", "_knights.eeai")` puts the knights after eeaimod's base. Both include
-`mod/units.eeai`, the groups the texts count with (`units`, `army`, `buildings` ... - "Unit types" below).
+A class's names are its **members**; its bases' are its own too. What it writes of a base's:
 
-- **Lines:** a situation's line comes from the personality's own chain first (the situation, then its fallbacks),
-  then from each layer's chain in turn - the first that has something to say now. An included file's line is worked
-  out with its own names first.
-- **Names, `decide`, `personality`, `style` and `prompt` keys:** the personality's own win; a key it doesn't write
-  comes from the first layer that has it (`aggression` from `_knights.eeai` when the knight doesn't set its own;
-  `prompt = { nature = "..." }` in a personality tells the language model its own words, the other prompt texts come
-  from `mod/prompt.eeai`).
+- **A name or function** the base has: `override name => ...` replaces it - everywhere, the base's lines see it too
+  (`many_dead` written so changes what computer's lines count as many). Without `override` it is a mistake, as is
+  `override` where no base has the name.
+- **A record** the base has (`lines`, `decide`, `personality`, `style`, `priorities`, `prompt`, a record of its own):
+  `merge lines = { ... }` - its entries replace the base's by key, the rest stay the base's; a line with nothing to
+  say now falls through to the base's (the situation, then its fallbacks, in each class in turn). `override lines = {
+  ... }` - the base's left out whole: then it needs every line that must not go unsaid itself. Neither is a mistake.
+  `merge priorities` puts its rows first and the base's others after them; `override priorities` (as before: a list
+  of its own replaces the base's) only its own.
+- **A field** (`let`) of a base's name is a mistake: fields aren't replaced.
+- `on_<situation>()` handlers are functions: the first in the chain runs - `override on_war_declared() { ... }`.
 
-A file without `register_personality()` is only a library: no AI gets it. Give a pack of your own its own base (a
-file of its own name, before `mod/computer.eeai`): packs dropped into this folder then never depend on each other.
+A class an AI may get must reach `computer`; `abstract class` is one no AI gets. Give a pack of your own its own base
+(`abstract class knights : computer;` in a file of its own name): packs dropped into this folder then never depend
+on each other.
 
 ## The game's values
 
@@ -639,7 +653,8 @@ line is worked out.
 What `kills` counts - its last argument, after the minutes if any: the same filters, `them.kills(me, 10, kind.tank)`,
 `me.kills(them, kind.towers)` - counted by type for the whole game and any window, however long. Without one it
 counts everything destroyed, units and buildings alike. The groups the mod's own texts count with are lists of these
-in `mod/units.eeai`, a layer of every personality (a name of your own of the same name comes first):
+in `mod/units.eeai`, namespace `aoai.unitkinds` - every personality's `using aoai.unitkinds;` (a name of your own of
+the same name comes first):
 
 | Name | Counts |
 |---|---|
@@ -772,8 +787,8 @@ multiplayer game decides alike. Every PC must have the same files then.
 holds everything the language model is told, `prompt = { ... }`, in English (the model is told which language to
 answer in); its pieces are joined with a space. Both files have every key the mod asks for, with its placeholders
 listed above it. The names in `mod/system.eeai` serve the system lines and
-every personality's lines. `mod/prompt.eeai` is the last layer of every personality: a personality's own `prompt = {
-... }` (or a layer's before it) replaces single texts for its AI - `nature = "You speak in short, proud sentences."` -
+every personality's lines. `mod/prompt.eeai` is the last base of every personality: a personality's own `merge prompt
+= { ... }` (or a base's before it) replaces single texts for its AI - `nature = "You speak in short, proud sentences."` -
 and its names serve the prompts and, after their own, the personalities' lines.
 
 `mod/prompt.eeai` comes with names of its own: the pieces of `game_state_other`, what the AI is told about the one it

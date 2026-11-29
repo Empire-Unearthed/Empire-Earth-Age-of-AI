@@ -635,6 +635,12 @@ using aoai.unitkinds;       // its names here too - names only (no lines, no lay
   a variable named like a name it sees (`let army = 1` after `using aoai.unitkinds;`). Not yet: a namespace's record
   as a whole (`colors.dark` of another namespace) and a qualified function call (`aoai.x.f(1)`) - a using's
   functions are called by their names.
+- **Classes** (the personalities; config/personalities/README.md "Classes"): `class name : base;` after a file's
+  namespace and usings, `abstract class` one no AI gets; its names are the class's members, not its namespace's (the
+  personalities share `aoai.personalities` without seeing each other's names). A base's name written again is
+  `override name => ...`, a base's record `merge lines = { ... }` (its entries over the base's) or `override lines =
+  { ... }` (the base's left out); a field of a base's name is a mistake. One base; `include()` and
+  `register_personality()` are gone.
 
 ## Triggers
 

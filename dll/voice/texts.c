@@ -98,7 +98,7 @@ internal const char *tpl_find(ee_player *pl, const char *key, const struct xvars
     if (!p) p = g_has_computer ? &g_computer : &g_prompt;   // an AI without a personality, a human player
     int i = tpl_key(key);
     if (i < 0) x_error("eeaimod: no prompt key %s", key);
-    for (int l = -1; i >= 0 && l < p->nlayer; l++) {
+    for (int l = -1; i >= 0 && l < p->nlayer && layer_counts(p, l, ST_PROMPT); l++) {
         const struct persona *q = l < 0 ? p : p->layer[l];
         if (q->prompt && q->prompt[i]) { *vars = &q->vars; return q->prompt[i]; }
     }

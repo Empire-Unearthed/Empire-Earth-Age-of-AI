@@ -625,7 +625,7 @@
         },
         {
           "name": "keyword.control.eeaimod",
-          "match": "\\b(?:return|if|else|while|for|in|break|continue|let|struct|interface|ref|this|namespace|using)\\b"
+          "match": "\\b(?:return|if|else|while|for|in|break|continue|let|struct|interface|ref|this|namespace|using|class|abstract|override|merge)\\b"
         },
         {
           "name": "storage.type.function.arrow.eeaimod",
@@ -824,7 +824,7 @@
         },
         {
           "name": "keyword.control.eeaimod",
-          "match": "\\b(?:return|if|else|while|for|in|break|continue|let|struct|interface|ref|this|namespace|using)\\b"
+          "match": "\\b(?:return|if|else|while|for|in|break|continue|let|struct|interface|ref|this|namespace|using|class|abstract|override|merge)\\b"
         },
         {
           "name": "storage.type.function.arrow.eeaimod",

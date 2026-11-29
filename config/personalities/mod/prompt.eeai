@@ -1,7 +1,7 @@
 // mod/prompt.eeai - what eeaimod tells the language model ([llm] in ageofai.ini): who the AI is, the game as
 // it stands, the situations, the tools. English: the model is told which language to answer in. Every key
-// must be here (the mod has no texts of its own); a personality's own prompt = { ... } comes first (this file
-// is the last layer of every personality). In braces: expressions - {me} the AI, {them} the one it talks to,
+// must be here (the mod has no texts of its own); a personality's own merge prompt = { ... } comes first (this
+// file, abstract class prompt, is the last base of every personality: computer's base). In braces: expressions - {me} the AI, {them} the one it talks to,
 // {them.epoch}, {opinion} - and the few texts only the mod has (each key's are listed above it). The pieces
 // are joined with a space between them.
 //
@@ -13,8 +13,11 @@
 // The names here (vars) serve the prompts (English, like them) - and the personalities' lines, after their
 // own: the pieces of game_state_other, tribute_room - change them, or add your own.
 
+namespace aoai.personalities;
 // the groups of units and buildings to count with (army, civilians, buildings ...: mod/units.eeai)
 using aoai.unitkinds;
+// the base of mod/computer.eeai (and so of every personality): no AI's on its own
+abstract class prompt;
 
 // game_state_other: the stances between you
 stance => (

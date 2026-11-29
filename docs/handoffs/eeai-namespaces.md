@@ -123,7 +123,14 @@ shipped file and test script checks; tests/lang .expect; a tests/lang file for e
    (x_ns_put from tfile_parse_at, x_ns_find in xe_ident and calls), a script carries its namespace and usings
    (xcode nsr), --bench reads the config above the script. Not yet: a namespace's record whole, a qualified
    function call, ambiguity between two usings (the first wins), the language server's completion (step 4).
-3. **File-scoped classes** (after the merge question): `class x : base;`, `abstract`, `override` (and `merge`?),
+3. **File-scoped classes.** DONE (2026-11-29, the player: "go with merge, start step 3"): `[abstract] class name :
+   base;` (expr.c CLASSES: the scan's class, base and records with their modifiers; tl_class_line, tl_member_why),
+   `override` for a base's name or function, `merge` / `override` for a base's record, a base's field a mistake;
+   a personality a class not abstract that reaches computer (persona.c: the base the one layer, the records it
+   overrides cut the chain - stop, ST_*); include() and register_personality() gone; the personalities in namespace
+   aoai.personalities (a class file's names are members), computer.eeai abstract class computer : prompt,
+   prompt.eeai abstract class prompt, _template.eeai abstract class _template : computer. Was:
+   **File-scoped classes** (after the merge question): `class x : base;`, `abstract`, `override` (and `merge`?),
    personalities as classes, `include()` and `register_personality()` gone; the shipped personalities and mod\
    rewritten; saves keyed by the new names.
 4. **The language server on the same lookup** (completion offers what the file can reach; go-to across namespaces).

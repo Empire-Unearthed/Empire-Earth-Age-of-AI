@@ -1,6 +1,7 @@
 // AI personality for eeaimod - the format and every key: _template.eeai.
+namespace aoai.personalities;
 using aoai.unitkinds;   // the groups of units and buildings: army, units, buildings ... (mod/units.eeai)
-register_personality()
+class ritter : computer;   // a personality: an AI may get it - mod/computer.eeai its base
 
 personality = {
     name = "Gunther",
@@ -38,7 +39,7 @@ their_fallen => me.kills(them, units) > many_dead
 // a long bond - only where we are allied (nothing otherwise)
 old_bond => me.alliance_minutes(them) > 30
 
-lines = {
+merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)
     greeting => [
         players > 5 && chance(50%) ? "So many banners on one field. May each of them be borne with honour.",
         allied && chance(50%) ? "We stand under one oath, {them}. Mine will hold to the end.",

@@ -83,6 +83,10 @@ internal int decide_key(const char *key) { int k = 0; while (k < D_N && strcmp(k
 #define LAYERS_MAX 8
 struct includes { int n; char name[INCLUDES_MAX][64]; };
 #define PFIELDS 24
+// the records a class may override whole (persona's stop) - merge (or neither, where no base has it) takes the base's
+// entries it doesn't write (expr.c CLASSES)
+enum { ST_PERSONALITY = 1, ST_STYLE = 2, ST_PRIORITIES = 4, ST_DECIDE = 8, ST_LINES = 16, ST_PROMPT = 32 };
+internal const char *const k_st_rec[] = { "personality", "style", "priorities", "decide", "lines", "prompt" };
 struct persona {
     char file[40];
     char *name;   // name=: an expression - a string, or a list in order of preference (persona_name); NULL: none
@@ -98,9 +102,13 @@ struct persona {
     struct xvars vars;   // its names outside the records (vars), its includes' after them
     char *decide[D_N];   // decide: a decision's expression (its own, else its includes'); NULL: the built-in rule
     char **prompt;   // prompt: the language model's texts by k_tpl index, its own only (texts.c tpl_find); NULL: none
-    struct includes inc;   // include(...)
-    struct persona *layer[LAYERS_MAX];   // its includes, each one's own right after it (persona_layers)
-    int nlayer, registered, resolving;   // registered: register_personality() - a personality, else a library
+    struct includes inc;   // its class's base (expr.c CLASSES: the scan's) - one
+    struct persona *layer[LAYERS_MAX];   // its bases, up the chain (persona_layers)
+    int nlayer, registered, resolving;   // registered: a class not abstract that reaches computer - a personality
+    unsigned stop;   // the records it overrides (ST_*): its bases' are left out of them - from it on down the chain
+    int prio_merge;  // merge priorities = { ... }: its rows first, its bases' others after them
+    char ovr_rec[8][40];   // its own records it overrides (override colors = { ... }): its bases' members left out
+    int novr;
     unsigned trait_set;   // the traits it sets itself (bit per trait): the others from its layers, else 50%
     int lean[LN_N];       // its leanings (ai/settings.c THE LEANINGS) 0 to 100, as the traits
     unsigned lean_set;
@@ -257,23 +265,6 @@ internal const enum line_kind k_must[] = {
     L_BETRAY, L_CAPITULATE, L_CAPITULATE_ACCEPTED, L_CAPITULATE_REFUSED, L_BLOCK_REFUSE, L_BLOCK_REFUSE_OWN, L_ASK_LORD,
     L_ALL_SUBMITTED, L_OTHER_VICTORY, L_SURRENDER, L_DEFEATED,
 };
-struct inc_add { struct includes *inc; struct tlex *l; };
-internal void include_add(const char *name, void *arg) {
-    struct inc_add *a = arg;
-    size_t n = strlen(name);
-    int mod = !lstrcmpiA(name, "mod/computer.eeai") || !lstrcmpiA(name, "mod/prompt.eeai") || !lstrcmpiA(name, "mod/units.eeai");
-    if (!mod && (n < 6 || n >= 64 || lstrcmpiA(name + n - 5, ".eeai") || strpbrk(name, "/\\:") || strstr(name, "..")))
-        x_error("%s:%d: include \"%s\": a file name in this folder expected (\"pack_base.eeai\"), or \"mod/computer.eeai\", "
-                "\"mod/prompt.eeai\", \"mod/units.eeai\"", a->l->file, a->l->line, name);
-    else if (a->inc->n < INCLUDES_MAX) lstrcpynA(a->inc->name[a->inc->n++], name, 64);
-    else x_error("%s:%d: include \"%s\": more than %d included files", a->l->file, a->l->line, name, INCLUDES_MAX);
-}
-// the mod's files every personality has as layers, after the ones it names (persona_layers leaves out one it has)
-internal void include_unnamed(struct persona *p, const char *name) {
-    for (int i = 0; i < p->inc.n; i++) if (!lstrcmpiA(p->inc.name[i], name)) return;
-    if (p->inc.n < INCLUDES_MAX) lstrcpynA(p->inc.name[p->inc.n++], name, 64);
-    else x_error("%s.eeai: no room for %s after its %d includes", p->file, name, INCLUDES_MAX);
-}
 internal int tpl_key(const char *key);   // texts.c: a prompt key's index, -1 none
 internal void persona_prompt_key(struct persona *p, const char *key, struct tval *v, struct tlex *l);
 // the records the code reads (the host's code_record): sec's first part one of them - every other record is the
@@ -322,12 +313,6 @@ internal void name_check(const char *name, void *arg) {   // a name as written: 
 }
 internal void persona_key(void *arg, const char *sec, const char *key, struct tval *v, struct tlex *l) {
     struct persona *p = arg;
-    if (!*sec && !strcmp(key, "include")) {   // include("a.eeai", ...) (tfile_parse: the list of its names)
-        struct inc_add a = { &p->inc, l };
-        if (!x_plain_strings(v->src, include_add, &a)) tl_error(l, "include(\"pack_base.eeai\", ...): file names expected");
-        return;
-    }
-    if (!*sec && !strcmp(key, "register_personality")) { p->registered = 1; return; }
     if (!*sec) {   // a name outside the records (vars) - not one of a record's keys, written where it is no key
         const char *rec = record_of_key(key);
         if (rec) { char why[120]; snprintf(why, sizeof why, "%s belongs in %s = { ... }", key, rec); tl_error(l, why); return; }
@@ -496,6 +481,15 @@ internal int persona_parse(const char *file, struct persona *p) {
     persona_view(file);
     tfile_parse_at(path, file, text, persona_key, p);
     x_view_end();
+    char base[MAX_PATH];   // its class's base: its one layer, the base's own after it (expr.c CLASSES)
+    if (x_scan_base_file(file, base) && strlen(base) < sizeof p->inc.name[0]) { lstrcpyA(p->inc.name[0], base); p->inc.n = 1; }
+    p->registered = x_scan_is_personality(file, "mod/computer.eeai");
+    for (int r = 0; r < (int)(sizeof k_st_rec / sizeof *k_st_rec); r++) {
+        char m = x_class_rec_mod(file, k_st_rec[r]);
+        if (m == 'o') p->stop |= 1u << r;
+        if (m == 'm' && r == 2) p->prio_merge = 1;
+    }
+    x_class_own_overrides(file, p->ovr_rec, 8, &p->novr);
     free(text);
     return 1;
 }
@@ -520,7 +514,7 @@ internal struct persona *lib_get(const char *file, const char *by, int depth) {
         if (p != &g_computer && p != &g_prompt) free(p);
         return NULL;
     }
-    if (p == &g_computer) { g_has_computer = 1; include_unnamed(p, "mod/prompt.eeai"); }
+    if (p == &g_computer) g_has_computer = 1;
     if (p == &g_prompt) prompt_check(p);
     g_libs[g_nlibs++] = p;
     persona_layers(p, depth);
@@ -540,32 +534,59 @@ internal void persona_layers(struct persona *p, int depth) {
         }
     }
     p->resolving = 0;
+    unsigned stop = p->stop;   // the records overridden so far down the chain: the layers below leave them out (CLASSES)
+    char ovr[LAYERS_MAX * 8 + 8][40];   // the own records overridden so far: their members from below left out
+    int novr = 0;
+    for (int k = 0; k < p->novr; k++) lstrcpyA(ovr[novr++], p->ovr_rec[k]);
     for (int i = 0; i < p->nlayer; i++) {
         const struct persona *q = p->layer[i];
-        for (int k = 0; k < q->vars.n; k++)   // its names where p has no such name (a function too: p's own wins)
-            if (xvars_find(&p->vars, q->vars.key[k]) < 0) {
-                if (p->vars.n == XVARS_MAX) { x_error("%s: more than %d names (vars) with its includes", p->file, XVARS_MAX); break; }
-                xvars_set_own(&p->vars, q->vars.key[k], q->vars.val[k], xvars_ns_at(&q->vars, k));   // (with its file's usings)
-            }
-        for (int k = 0; k < D_N; k++) if (!p->decide[k] && q->decide[k]) p->decide[k] = _strdup(q->decide[k]);
-        for (int t = 0; t < T_N; t++) if (!(p->trait_set >> t & 1) && (q->trait_set >> t & 1)) { p->trait[t] = q->trait[t]; p->trait_set |= 1u << t; }
-        for (int t = 0; t < LN_N; t++) if (!(p->lean_set >> t & 1) && (q->lean_set >> t & 1)) { p->lean[t] = q->lean[t]; p->lean_set |= 1u << t; }
-        if (!p->name && q->name) p->name = _strdup(q->name);
-        if (!p->title && q->title) p->title = _strdup(q->title);
-        if (!p->civ && q->civ) p->civ = _strdup(q->civ);
-        if (!p->character[0]) lstrcpyA(p->character, q->character);
-        if (!p->color && q->color) p->color = _strdup(q->color);
-        for (int k = 0; k < q->nstyle; k++) {
-            int have = 0;
-            for (int m = 0; m < p->nstyle && !have; m++) have = !strcmp(p->style_key[m], q->style_key[k]);
-            if (!have && p->nstyle < 16) { p->style_key[p->nstyle] = _strdup(q->style_key[k]); p->style_val[p->nstyle++] = _strdup(q->style_val[k]); }
+        for (int k = 0; k < q->vars.n; k++) {   // its names where p has no such name (a function too: p's own wins)
+            if (xvars_find(&p->vars, q->vars.key[k]) >= 0) continue;
+            size_t rn = strcspn(q->vars.key[k], ".(");
+            int left = 0;   // a member of a record overridden above (override colors = { ... })
+            for (int r = 0; r < novr && !left && q->vars.key[k][rn] == '.'; r++) left = strlen(ovr[r]) == rn && !strncmp(ovr[r], q->vars.key[k], rn);
+            if (left) continue;
+            if (p->vars.n == XVARS_MAX) { x_error("%s: more than %d names (vars) with its bases", p->file, XVARS_MAX); break; }
+            xvars_set_own(&p->vars, q->vars.key[k], q->vars.val[k], xvars_ns_at(&q->vars, k));   // (with its file's usings)
         }
-        if (!p->nprio)   // the list as a whole: a file's own replaces the one it builds on
-            for (int k = 0; k < q->nprio && k < 16; k++) { p->prio_key[k] = _strdup(q->prio_key[k]); p->prio_val[k] = _strdup(q->prio_val[k]); p->nprio = k + 1; }
+        if (!(stop & ST_DECIDE)) for (int k = 0; k < D_N; k++) if (!p->decide[k] && q->decide[k]) p->decide[k] = _strdup(q->decide[k]);
+        if (!(stop & ST_PERSONALITY)) {
+            for (int t = 0; t < T_N; t++) if (!(p->trait_set >> t & 1) && (q->trait_set >> t & 1)) { p->trait[t] = q->trait[t]; p->trait_set |= 1u << t; }
+            for (int t = 0; t < LN_N; t++) if (!(p->lean_set >> t & 1) && (q->lean_set >> t & 1)) { p->lean[t] = q->lean[t]; p->lean_set |= 1u << t; }
+            if (!p->name && q->name) p->name = _strdup(q->name);
+            if (!p->title && q->title) p->title = _strdup(q->title);
+            if (!p->civ && q->civ) p->civ = _strdup(q->civ);
+            if (!p->character[0]) lstrcpyA(p->character, q->character);
+            if (!p->color && q->color) p->color = _strdup(q->color);
+        }
+        if (!(stop & ST_STYLE))
+            for (int k = 0; k < q->nstyle; k++) {
+                int have = 0;
+                for (int m = 0; m < p->nstyle && !have; m++) have = !strcmp(p->style_key[m], q->style_key[k]);
+                if (!have && p->nstyle < 16) { p->style_key[p->nstyle] = _strdup(q->style_key[k]); p->style_val[p->nstyle++] = _strdup(q->style_val[k]); }
+            }
+        if (!(stop & ST_PRIORITIES)) {
+            if (!p->nprio)   // none of its own: its base's list as a whole
+                for (int k = 0; k < q->nprio && k < 16; k++) { p->prio_key[k] = _strdup(q->prio_key[k]); p->prio_val[k] = _strdup(q->prio_val[k]); p->nprio = k + 1; }
+            else if (p->prio_merge)   // merge priorities = { ... }: its rows first, the base's others after them
+                for (int k = 0; k < q->nprio && p->nprio < 16; k++) {
+                    int have = 0;
+                    for (int m = 0; m < p->nprio && !have; m++) have = !strcmp(p->prio_key[m], q->prio_key[k]);
+                    if (!have) { p->prio_key[p->nprio] = _strdup(q->prio_key[k]); p->prio_val[p->nprio++] = _strdup(q->prio_val[k]); }
+                }
+        }
+        stop |= q->stop;
+        for (int k = 0; k < q->novr && novr < (int)(sizeof ovr / sizeof *ovr); k++) lstrcpyA(ovr[novr++], q->ovr_rec[k]);
     }
 }
+// THE CHAIN of p for the records worked out by situation (lines, decide, prompt): p, then its layers - up to the first
+// that overrides the record (st: ST_*), its own the last that counts (CLASSES)
+internal int layer_counts(const struct persona *p, int i, unsigned st) {
+    for (int k = -1; k < i; k++) if ((k < 0 ? p : p->layer[k])->stop & st) return 0;
+    return 1;
+}
 internal int layer_has(const struct persona *p, int k) {   // a line for situation k (or a fallback) in p or its layers
-    for (int i = -1; p && i < p->nlayer; i++)
+    for (int i = -1; p && i < p->nlayer && layer_counts(p, i, ST_LINES); i++)
         for (int t = k; t >= 0; t = line_fallback(t)) if ((i < 0 ? p : p->layer[i])->line[t]) return 1;
     return 0;
 }
@@ -599,9 +620,12 @@ internal void personas_load(void) {
     static struct persona p;
     do {
         if (g_personas_only_computer || g_npersonas >= MAX_PERSONAS || !persona_parse(fd.cFileName, &p)) continue;
-        if (!p.registered) continue;   // a library (its mistakes are told when it is read)
-        include_unnamed(&p, "mod/computer.eeai");
-        include_unnamed(&p, "mod/prompt.eeai");
+        if (!p.registered) {   // abstract, no class (a namespace's names), or no personality (told)
+            if (x_scan_is_class(fd.cFileName) == 1 && !x_scan_base_unknown(fd.cFileName))
+                x_error("%s: an AI may get its class (it isn't abstract), but its bases don't reach computer (mod/computer.eeai) - class %.*s : computer;, or abstract class",
+                        fd.cFileName, (int)(strlen(fd.cFileName) - 5), fd.cFileName);
+            continue;
+        }
         g_personas[g_npersonas] = p;
         persona_layers(&g_personas[g_npersonas], 0);
         persona_must_check(&g_personas[g_npersonas]);
@@ -639,17 +663,14 @@ internal void x_fn_scan_dir(void) {
     ai_folder("mod\\", dir);
     x_fn_scan_folder(dir, "mod/");
 }
-// WHAT A FILE OF THE FOLDER SEES while it is checked (expr.c x_view_begin, NAMESPACES): its own names and its
-// includes' (each one's own after it), its namespace's other files and its usings' (x_view_file), a personality's
-// (register_personality()) unnamed layers mod/computer.eeai and mod/prompt.eeai - computer.eeai's prompt.eeai too -
-// and mod/system.eeai's names: what its lines find when they are worked out (persona_layers' names, g_vars_sys) - no
-// other file's. The words by their namespace: aoai.word.vassal (using aoai: word.vassal)
+// WHAT A FILE OF THE FOLDER SEES while it is checked (expr.c x_view_begin, NAMESPACES, CLASSES): its own names, its
+// class's bases' (up the chain: a personality's computer.eeai and prompt.eeai), its namespace's other files and its
+// usings' (x_view_file) and mod/system.eeai's names: what its lines find when they are worked out (persona_layers'
+// names, g_vars_sys) - no other file's. The words by their namespace: aoai.word.vassal (using aoai: word.vassal)
 internal void persona_view(const char *file) {
     x_view_begin();
-    x_view_file(file);
-    if (x_scan_registered(file)) { x_view_add("mod/computer.eeai", 1); x_view_add("mod/prompt.eeai", 1); }
-    if (!lstrcmpiA(file, "mod/computer.eeai")) x_view_add("mod/prompt.eeai", 1);
-    x_view_add("mod/system.eeai", 0);
+    x_view_file(file);   // (its class's bases: computer.eeai's prompt.eeai ...)
+    x_view_add("mod/system.eeai");
 }
 
 internal struct persona *persona_of(ee_player *pl) {
@@ -731,7 +752,7 @@ internal double persona_decide(ee_player *pl, int k, ee_player *them, ee_player 
     const char *tried[LAYERS_MAX + 1];
     int nt = 0;
     texts_load();
-    for (int i = -1; p && i < p->nlayer; i++) {
+    for (int i = -1; p && i < p->nlayer && layer_counts(p, i, ST_DECIDE); i++) {
         const struct persona *q = i < 0 ? p : p->layer[i];
         int seen = !q->decide[k];
         for (int t = 0; t < nt && !seen; t++) seen = !strcmp(tried[t], q->decide[k]);
@@ -783,7 +804,7 @@ internal int line_pick(struct persona *p, int k, struct xctx *c, uint32_t last, 
 internal struct persona *line_source(ee_player *pl, int k, int *kk, struct xctx *c, uint32_t last, char *out, int cap, int *n) {
     struct persona *p = persona_of(pl);
     if (!p && g_has_computer) p = &g_computer;
-    for (int i = -1; p && i < p->nlayer; i++) {
+    for (int i = -1; p && i < p->nlayer && layer_counts(p, i, ST_LINES); i++) {
         struct persona *q = i < 0 ? p : p->layer[i];
         for (int t = k; t >= 0; t = line_fallback(t))
             if (q->line[t] && (*n = line_pick(q, t, c, t == k ? last : 0, out, cap)) > 0) { *kk = t; return q; }

@@ -328,10 +328,11 @@ struct xsfile {
     struct { char name[40]; unsigned char data; } *nm;   // data: name = value (the same everywhere), else name => ...
     struct { char name[40]; int n, blk; } *fn;           // blk: its body is statements (name(a) { ... })
     char (*fld)[40];
-    char (*inc)[64];
     char ns[64];       // namespace a.b; - "" none: one of its own
     char use[8][64];   // using a.b;
-    int nnm, cnm, nfn, cfn, nfld, cfld, ninc, cinc, registered, nuse;
+    char cls[64], base[64];   // class cls : base; (CLASSES) - "" none; base as written
+    struct { char name[40]; char mod, code; } *rec;   // its records at its top: mod 'o' override, 'm' merge; code: one the program reads
+    int nnm, cnm, nfn, cfn, nfld, cfld, nuse, abstract_, nrec, crec;
 };
 internal struct xsfile *g_xsf;
 internal int g_xsf_n, g_xsf_cap, g_xsf_cur = -1, g_xfn_scanned;
@@ -345,7 +346,7 @@ internal void *x_grow(void *p, int *cap, int need, size_t size) {   // room for 
     return q;
 }
 internal void x_scan_clear(struct xsfile *f) {
-    free(f->nm); free(f->fn); free(f->fld); free(f->inc);
+    free(f->nm); free(f->fn); free(f->fld); free(f->rec);
     memset(f, 0, sizeof *f);
 }
 internal void x_scan_reset(void) {   // every file forgotten (the host scans them all again)
@@ -400,37 +401,58 @@ internal void x_scan_field(int fi, const char *b, size_t n) {
     f->fld = q;
     lstrcpynA(f->fld[f->nfld++], b, (int)n + 1);
 }
-internal void x_scan_inc(int fi, const char *b, size_t n) {
+internal void x_scan_rec(int fi, const char *b, size_t n, char mod, int code) {
     struct xsfile *f = fi >= 0 ? &g_xsf[fi] : NULL;
-    if (!f || !n || n >= 64) return;
-    void *q = x_grow(f->inc, &f->cinc, f->ninc + 1, sizeof *f->inc);
+    if (!f || !n || n >= 40) return;
+    void *q = x_grow(f->rec, &f->crec, f->nrec + 1, sizeof *f->rec);
     if (!q) return;
-    f->inc = q;
-    lstrcpynA(f->inc[f->ninc++], b, (int)n + 1);
+    f->rec = q;
+    lstrcpynA(f->rec[f->nrec].name, b, (int)n + 1);
+    f->rec[f->nrec].mod = mod;
+    f->rec[f->nrec++].code = (char)code;
 }
 internal void x_scan_ensure(void) {   // (a host without files - a dry run: none)
     if (!g_xfn_scanned) { g_xfn_scanned = 1; if (g_x_host.scan_functions) g_x_host.scan_functions(); }
 }
-internal int x_scan_registered(const char *id) {   // the file declares register_personality()
+internal int x_scan_is_class(const char *id) {   // the file declares a class (CLASSES: its names are members) - 2 abstract
     x_scan_ensure();
     int i = x_scan_find(id);
-    return i >= 0 && g_xsf[i].registered;
+    return i >= 0 && g_xsf[i].cls[0] ? 1 + g_xsf[i].abstract_ : 0;
+}
+// the file's class's base: the base's file id (out, MAX_PATH) - 0 none
+internal int x_class_base(int fi);
+internal int x_scan_base_file(const char *id, char *out) {
+    x_scan_ensure();
+    int b = x_class_base(x_scan_find(id));
+    if (b < 0) return 0;
+    lstrcpyA(out, g_xsf[b].id);
+    return 1;
+}
+internal int x_scan_base_unknown(const char *id) {   // its class names a base that isn't there (told as that)
+    x_scan_ensure();
+    int i = x_scan_find(id);
+    return i >= 0 && g_xsf[i].base[0] && x_class_base(i) < 0;
+}
+// a personality an AI may get: a class not abstract whose bases reach the class of the file base_id (mod/computer.eeai)
+internal int x_scan_is_personality(const char *id, const char *base_id) {
+    x_scan_ensure();
+    int i = x_scan_find(id), target = x_scan_find(base_id);
+    if (i < 0 || !g_xsf[i].cls[0] || g_xsf[i].abstract_ || target < 0) return 0;
+    for (int b = x_class_base(i), depth = 0; b >= 0 && depth < 16; b = x_class_base(b), depth++) if (b == target) return 1;
+    return 0;
 }
 // THE VIEW of the file being checked: none (all files) until x_view_begin, then only the files added
 internal void x_view_begin(void) { g_x_view_n = 0; g_x_view_on = 1; }   // (no scan yet: x_view_add asks for it)
 internal void x_view_end(void) { g_x_view_on = 0; }
-internal void x_view_add_at(int i, int incs, int depth) {
+internal void x_view_add_at(int i) {
     if (i < 0) return;
     for (int k = 0; k < g_x_view_n; k++) if (g_x_view[k] == i) return;
     void *q = x_grow(g_x_view, &g_x_view_cap, g_x_view_n + 1, sizeof *g_x_view);
     if (!q) return;
     g_x_view = q;
     g_x_view[g_x_view_n++] = i;
-    if (incs && depth < 8)   // its includes, each one's own right after it (as the layers are: persona_layers)
-        for (int k = 0; k < g_xsf[i].ninc; k++) x_view_add_at(x_scan_find(g_xsf[i].inc[k]), 1, depth + 1);
 }
-// the file (by the host's name; not scanned: nothing) - with incs its includes too, each one's own after it
-internal void x_view_add(const char *id, int incs) { x_scan_ensure(); x_view_add_at(x_scan_find(id), incs, 0); }
+internal void x_view_add(const char *id) { x_scan_ensure(); x_view_add_at(x_scan_find(id)); }   // (not scanned: nothing)
 // the files a lookup goes through: the view's in its order, or every file - x_view_at(&pos) the next, -1 the end
 internal int x_view_at(int *pos) {
     if (!g_x_view_on) x_scan_ensure();   // (a view holds only files already scanned)
@@ -511,19 +533,21 @@ internal void x_ns_put(const struct xnsref *def, const char *key, const char *sr
 internal int x_ns_there(const char *ns, int tables) { return tables ? x_ns_table(ns, 0) != NULL : x_ns_declared(ns); }
 // THE CHECKED FILE'S namespace and usings (x_view_file) - its qualified names read from there
 internal struct xnsref g_x_view_self;
-internal void x_view_ns(const char *ns) {   // every file of namespace ns (its own names: not its includes)
-    for (int i = 0; ns[0] && i < g_xsf_n; i++) if (!strcmp(g_xsf[i].ns, ns)) x_view_add_at(i, 0, 0);
+internal void x_view_ns(const char *ns) {   // every file of namespace ns (its own names: not its includes; a class file's are members)
+    for (int i = 0; ns[0] && i < g_xsf_n; i++) if (!strcmp(g_xsf[i].ns, ns) && !g_xsf[i].cls[0]) x_view_add_at(i);
 }
-// what file id sees: itself and its includes (each one's own after it), the other files of its namespace, its usings'
-// files - the host adds what it gives the file besides (a personality's layers)
+// what file id sees: itself, its class's bases (each one's, up the chain), the other files of its namespace, its usings'
+// files - the host adds what it gives the file besides (mod/system.eeai's names)
+internal int x_class_base(int fi);
 internal void x_view_file(const char *id) {
-    x_view_add(id, 1);
+    x_view_add(id);
     int fi = x_scan_find(id);
     memset(&g_x_view_self, 0, sizeof g_x_view_self);
     if (fi < 0) return;
     const struct xsfile *f = &g_xsf[fi];
     lstrcpyA(g_x_view_self.ns, f->ns);
     for (int u = 0; u < f->nuse; u++) lstrcpyA(g_x_view_self.use[g_x_view_self.nuse++], f->use[u]);
+    for (int b = x_class_base(fi), depth = 0; b >= 0 && depth < 16; b = x_class_base(b), depth++) x_view_add_at(b);   // its bases' members
     x_view_ns(f->ns);
     for (int u = 0; u < f->nuse; u++) x_view_ns(f->use[u]);
 }
@@ -533,7 +557,7 @@ internal int x_ns_has_name(const char *ns, const char *name) {
     lstrcpynA(head, name, (int)(strcspn(name, ".") < 39 ? strcspn(name, ".") : 39) + 1);
     for (int i = 0; i < g_xsf_n; i++) {
         const struct xsfile *f = &g_xsf[i];
-        if (strcmp(f->ns, ns)) continue;
+        if (strcmp(f->ns, ns) || f->cls[0]) continue;   // (a class file's names are its members)
         for (int k = 0; k < f->nnm; k++) if (!strcmp(f->nm[k].name, head)) return 1;
         for (int k = 0; k < f->nfn; k++) if (!strcmp(f->fn[k].name, head)) return 1;
     }
@@ -574,6 +598,80 @@ internal int x_ns_resolve(const struct xnsref *r, const char *pre, char cand[64]
     lstrcpynA(cand, pre, 64);   // from the top
     return x_ns_there(cand, tables);
 }
+// CLASSES (the player 2026-11-28: "class hedda : computer; ... override lines = { }", 2026-11-29 "go with merge"): a
+// file declares at its top - after its namespace and usings - class name : base; (abstract class name : base; one no
+// AI gets on its own), one base. Its names are the class's members, no names of its namespace (a namespace's mates
+// see the class, not its members); a base's members are its own too, one of the same name replacing the base's -
+// written override name => ... (override where no base has the name is a mistake, a base's name without it one too).
+// A record a base has: merge rec = { ... } - its entries replace the base's by key, the rest stay the base's (a line
+// with nothing to say now falls through to the base's) - or override rec = { ... }, the base's left out whole. A field
+// (let) of a base's name is a mistake: fields aren't replaced. What a class file sees: its members, its bases' (each
+// one's, up the chain), its namespace's and usings' names
+internal struct xnsref g_x_cls_ref;
+internal const struct xnsref *x_scan_ref(int fi) {   // the file's namespace and usings as the scan has them
+    memset(&g_x_cls_ref, 0, sizeof g_x_cls_ref);
+    if (fi < 0) return &g_x_cls_ref;
+    lstrcpyA(g_x_cls_ref.ns, g_xsf[fi].ns);
+    for (int u = 0; u < g_xsf[fi].nuse; u++) lstrcpyA(g_x_cls_ref.use[g_x_cls_ref.nuse++], g_xsf[fi].use[u]);
+    return &g_x_cls_ref;
+}
+internal int x_cls_in(const char *ns, const char *cls) {   // the file of class cls in namespace ns, -1 none
+    for (int i = 0; i < g_xsf_n; i++) if (g_xsf[i].cls[0] && !strcmp(g_xsf[i].ns, ns) && !strcmp(g_xsf[i].cls, cls)) return i;
+    return -1;
+}
+// the class name names, seen from file fi: its namespace's, a using's - or by its namespace (a.b.name, as a qualified
+// name: x_ns_resolve). Its file, -1 none
+internal int x_class_resolve(int fi, const char *name) {
+    const struct xnsref *r = x_scan_ref(fi);
+    const char *dot = strrchr(name, '.');
+    if (dot) {
+        char pre[64], cand[64];
+        size_t n = (size_t)(dot - name);
+        if (n >= sizeof pre) return -1;
+        memcpy(pre, name, n);
+        pre[n] = 0;
+        struct xnsref keep = *r;
+        return x_ns_resolve(&keep, pre, cand, 0) ? x_cls_in(cand, dot + 1) : -1;
+    }
+    int f = x_cls_in(r->ns, name);
+    for (int u = 0; f < 0 && u < r->nuse; u++) f = x_cls_in(r->use[u], name);
+    return f;
+}
+internal int x_class_base(int fi) {   // its class's base's file, -1 none (no class, no base, not there)
+    return fi >= 0 && g_xsf[fi].cls[0] && g_xsf[fi].base[0] ? x_class_resolve(fi, g_xsf[fi].base) : -1;
+}
+// the first of fi's bases (up the chain, not fi itself) that has name - kind 'n' a name or function, 'f' a field, 'r'
+// a record; -1 none
+internal int x_class_inherits(int fi, int kind, const char *name) {
+    int b = x_class_base(fi);
+    for (int depth = 0; b >= 0 && depth < 16; depth++, b = x_class_base(b)) {
+        const struct xsfile *f = &g_xsf[b];
+        if (kind == 'n') {
+            for (int k = 0; k < f->nnm; k++) if (!strcmp(f->nm[k].name, name)) return b;
+            for (int k = 0; k < f->nfn; k++) if (!strcmp(f->fn[k].name, name)) return b;
+        } else if (kind == 'f') {
+            for (int k = 0; k < f->nfld; k++) if (!strcmp(f->fld[k], name)) return b;
+        } else for (int k = 0; k < f->nrec; k++) if (!strcmp(f->rec[k].name, name)) return b;
+    }
+    return -1;
+}
+// the modifier fi writes a record with: 'o' override, 'm' merge, 0 neither (or no such record)
+internal char x_class_rec_mod(const char *id, const char *rec) {
+    x_scan_ensure();
+    int fi = x_scan_find(id);
+    for (int k = 0; fi >= 0 && k < g_xsf[fi].nrec; k++) if (!strcmp(g_xsf[fi].rec[k].name, rec)) return g_xsf[fi].rec[k].mod;
+    return 0;
+}
+
+// the file's own records (not the program's) it writes with override: their names into out (max of them), *n how many
+internal void x_class_own_overrides(const char *id, char (*out)[40], int max, int *n) {
+    x_scan_ensure();
+    int fi = x_scan_find(id);
+    *n = 0;
+    for (int k = 0; fi >= 0 && k < g_xsf[fi].nrec && *n < max; k++)
+        if (g_xsf[fi].rec[k].mod == 'o' && !g_xsf[fi].rec[k].code) lstrcpyA(out[(*n)++], g_xsf[fi].rec[k].name);
+}
+
 // what is being worked out sees these namespaces: the entry's own (c->nsr), else its tables' file's
 internal const struct xnsref *x_ctx_ns(const struct xctx *c) {
     if (c->nsr) return c->nsr;
@@ -648,23 +746,42 @@ internal void x_scan_file(const char *id, const char *text) {
         const char *b = s;
         while (isalnum((unsigned char)*s) || *s == '_') s++;
         size_t n = (size_t)(s - b);
-        if (!depth && n == 3 && !strncmp(b, "let", 3) && (*s == ' ' || *s == '	')) {   // let name = ...: a field
+        char mod = 0;   // override name ..., merge rec = { (CLASSES) - the name after it
+        if (!depth && ((n == 8 && !strncmp(b, "override", 8)) || (n == 5 && !strncmp(b, "merge", 5))) && (*s == ' ' || *s == '\t')) {
+            mod = *b;
+            while (*s == ' ' || *s == '\t') s++;
+            b = s;
+            while (isalnum((unsigned char)*s) || *s == '_') s++;
+            n = (size_t)(s - b);
+        }
+        int abst = 0;
+        if (!depth && n == 8 && !strncmp(b, "abstract", 8) && (*s == ' ' || *s == '\t')) {   // abstract class x;
+            const char *q = s;
+            while (*q == ' ' || *q == '\t') q++;
+            if (!strncmp(q, "class", 5) && (q[5] == ' ' || q[5] == '\t')) { abst = 1; b = q; s = q + 5; n = 5; }
+        }
+        if (!depth && n == 5 && !strncmp(b, "class", 5) && (*s == ' ' || *s == '\t')) {   // class x : base; (the reader checks it)
+            struct xsfile *f = &g_xsf[fi];
+            const char *q = s;
+            while (*q == ' ' || *q == '\t') q++;
+            size_t k = strspn(q, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+            if (k && k < 64 && !f->cls[0]) {
+                lstrcpynA(f->cls, q, (int)k + 1);
+                f->abstract_ = abst;
+                q += k;
+                while (*q == ' ' || *q == '\t') q++;
+                if (*q == ':') {
+                    for (q++; *q == ' ' || *q == '\t'; q++) {}
+                    size_t m = strspn(q, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.");
+                    if (m && m < 64) lstrcpynA(f->base, q, (int)m + 1);
+                }
+            }
+        } else if (!depth && n == 3 && !strncmp(b, "let", 3) && (*s == ' ' || *s == '	')) {   // let name = ...: a field
             const char *f = s;
             while (*f == ' ' || *f == '	') f++;
             const char *fb = f;
             while (isalnum((unsigned char)*f) || *f == '_') f++;
             x_scan_field(fi, fb, (size_t)(f - fb));
-        } else if (!depth && n == 7 && !strncmp(b, "include", 7) && *s == '(') {   // include("a.eeai", "b.eeai")
-            for (const char *q = s + 1; *q && *q != ')' && *q != '\n'; q++)
-                if (*q == '"') {
-                    const char *e = q + 1;
-                    while (*e && *e != '"' && *e != '\n') e++;
-                    if (*e != '"') break;
-                    x_scan_inc(fi, q + 1, (size_t)(e - q - 1));
-                    q = e;
-                }
-        } else if (!depth && n == 20 && !strncmp(b, "register_personality", 20) && *s == '(') {
-            g_xsf[fi].registered = 1;
         } else if (!depth && ((n == 9 && !strncmp(b, "namespace", 9)) || (n == 5 && !strncmp(b, "using", 5))) && (*s == ' ' || *s == '	')) {
             const char *q = s;   // namespace a.b; / using a.b; (the file reader checks them: tfile_parse_at, scripts)
             while (*q == ' ' || *q == '	') q++;
@@ -678,7 +795,9 @@ internal void x_scan_file(const char *id, const char *text) {
             if (*e == '=' && e[1] != '=') {
                 char nm[40];
                 lstrcpynA(nm, b, (int)(n < 39 ? n : 39) + 1);
-                if (e[1 + strspn(e + 1, " \t")] != '{' || !g_x_host.code_record(nm)) x_scan_name(fi, b, n, e[1] != '>');
+                int rec = e[1] != '>' && e[1 + strspn(e + 1, " \t")] == '{', code = rec && g_x_host.code_record(nm);
+                if (rec) x_scan_rec(fi, b, n, mod, code);   // its records, with override / merge (CLASSES)
+                if (!code) x_scan_name(fi, b, n, e[1] != '>');
             }
         }
         for (const char *q = s; *q && *q != '\n' && !x_comment(q); q++) {   // the line's braces, strings left out
@@ -708,7 +827,7 @@ internal const struct xnsref *x_scan_script(const char *id, const char *text) {
     x_scan_ensure();
     x_scan_file(id, text);
     int fi = x_scan_find(id);
-    if (fi >= 0) { struct xsfile *f = &g_xsf[fi]; f->nnm = f->nfn = f->nfld = f->ninc = 0; f->registered = 0; }
+    if (fi >= 0) { struct xsfile *f = &g_xsf[fi]; f->nnm = f->nfn = f->nfld = 0; }
     return x_nsref_of(id);
 }
 // a function of the files seen: its parameter count, -1 none - the first file of the view that has it (its own first)
@@ -1243,7 +1362,8 @@ internal int xps_op(struct xps *p, const char *op) {
 }
 // the words of the language: no variable's or parameter's name
 internal const char *const k_x_words[] = { "true", "false", "null", "return", "and", "or", "not", "let", "if", "else", "while",
-                                           "for", "in", "break", "continue", "struct", "ref", "this", "interface", "namespace", "using" };
+                                           "for", "in", "break", "continue", "struct", "ref", "this", "interface", "namespace", "using",
+                                           "class", "abstract", "override" };   // (merge: a word only before a record)
 #define N_X_WORDS (int)(sizeof k_x_words / sizeof *k_x_words)
 internal int x_word_reserved(const char *name) {
     for (int i = 0; i < N_X_WORDS; i++) if (x_name_eq(name, k_x_words[i])) return 1;
@@ -7120,7 +7240,7 @@ internal void tl_body(struct tlex *l, const char *key, tfile_fn fn, void *arg, c
         l->line = cur;
     } else {
         fn(arg, "", key, &v, l);
-        if (!l->err) x_ns_put(x_nsref_of(file), key, v.src);   // a function of its namespace (NAMESPACES): its table
+        if (!l->err && !x_scan_is_class(file)) x_ns_put(x_nsref_of(file), key, v.src);   // a function of its namespace (NAMESPACES): its table
     }
     tval_free(&v);
 }
@@ -7210,6 +7330,78 @@ internal int tl_ns_name(const char *s, size_t *n) {   // a.b.c: names, dots betw
     *n = k;
     return k < 64;
 }
+// [abstract] class name : base; at a file's top (CLASSES; key "class" or "abstract", l after it) - after its namespace
+// and usings, before anything else, once; its base a class it reaches, no circle. *seen: 4 a class
+internal int x_class_resolve(int fi, const char *name);
+internal int x_class_base(int fi);
+internal int x_class_inherits(int fi, int kind, const char *name);
+internal void tl_class_line(struct tlex *l, const char *key, const char *file, int *seen) {
+    while (*l->s == ' ' || *l->s == '\t') l->s++;
+    if (key[0] == 'a') {
+        if (strncmp(l->s, "class", 5) || (l->s[5] != ' ' && l->s[5] != '\t')) { tl_error(l, "abstract class name : base; - abstract is said of a class"); return; }
+        for (l->s += 5; *l->s == ' ' || *l->s == '\t'; l->s++) {}
+    }
+    size_t n = 0, m = 0;
+    char name[64], base[64] = "";
+    if (!tl_ns_name(l->s, &n) || memchr(l->s, '.', n)) { tl_error(l, "class name : base; - its name: a name"); return; }
+    lstrcpynA(name, l->s, (int)n + 1);
+    l->s += n;
+    while (*l->s == ' ' || *l->s == '\t') l->s++;
+    if (*l->s == ':') {
+        for (l->s++; *l->s == ' ' || *l->s == '\t'; l->s++) {}
+        if (!tl_ns_name(l->s, &m)) { tl_error(l, "class name : base; - its base: a class's name (a.b.name: by its namespace)"); return; }
+        lstrcpynA(base, l->s, (int)m + 1);
+        l->s += m;
+        while (*l->s == ' ' || *l->s == '\t') l->s++;
+    }
+    if (*l->s != ';') { tl_error(l, "class name : base; - its ; missing"); return; }
+    l->s++;
+    if (!tl_line_end(l, "something after the ;")) return;
+    if (*seen & 4) { tl_error(l, "a second class - a file is one"); return; }
+    if (*seen & 2) { tl_error(l, "the class before anything else of the file (after its namespace and usings)"); return; }
+    *seen |= 4;
+    if (!base[0]) return;
+    x_scan_ensure();
+    int fi = x_scan_find(file), b = x_class_resolve(fi, base);
+    if (b < 0) { tl_error(l, "no such class (of its namespace, of a using's, or by its namespace: a.b.name)"); return; }
+    for (int depth = 0; b >= 0 && depth < 16; b = x_class_base(b), depth++)
+        if (b == fi) { tl_error(l, "a circle of bases - a class is no base of its own"); return; }
+}
+// a member written at a class file's top - key its name (a function's with its parameters), mod 'o' override, 'm'
+// merge, 0 neither; kind 'n' a name or function, 'r' a record, 'f' a field (let) - against its bases (CLASSES): the
+// mistake, NULL none. why: room for it
+internal const char *tl_member_why(const char *file, const char *key, char mod, int kind, char *why, size_t cap) {
+    x_scan_ensure();
+    int fi = x_scan_find(file);
+    const char *word = mod == 'o' ? "override" : "merge";
+    if (fi < 0 || !g_xsf[fi].cls[0]) {
+        if (!mod) return NULL;
+        snprintf(why, cap, "%s: a member of a class - in a class's file (class name : base;)", word);
+        return why;
+    }
+    char name[40];
+    lstrcpynA(name, key, (int)(strcspn(key, "(") < 39 ? strcspn(key, "(") : 39) + 1);
+    if (kind == 'f') {
+        int b = x_class_inherits(fi, 'f', name);
+        if (mod) snprintf(why, cap, "%s let: a field is never replaced - a field of another name", word);
+        else if (b >= 0) snprintf(why, cap, "%s has the field %s already - a field isn't replaced: another name", g_xsf[b].cls, name);
+        else return NULL;
+        return why;
+    }
+    int b = x_class_inherits(fi, kind == 'r' ? 'r' : 'n', name);
+    if (b < 0 && kind == 'n') b = x_class_inherits(fi, 'r', name);   // (a base's record of that name: replaced by a name)
+    if (kind == 'r') {
+        if (b >= 0 && !mod) snprintf(why, cap, "%s has %s = { ... } - merge %s = { ... } adds to its entries, override %s = { ... } replaces it", g_xsf[b].cls, name, name, name);
+        else if (b < 0 && mod) snprintf(why, cap, "%s %s: no base has %s = { ... } - without %s", word, name, name, word);
+        else return NULL;
+        return why;
+    }
+    if (mod == 'm') snprintf(why, cap, "merge is for a record a base has (merge lines = { ... }) - a name a base has: override %s => ...", name);
+    else if (b >= 0 && !mod) snprintf(why, cap, "%s has %s - override %s ... replaces it (or a name of its own)", g_xsf[b].cls, name, name);
+    else if (b < 0 && mod) snprintf(why, cap, "override %s: no base has %s - without override", name, name);
+    else return NULL;
+    return why;
+}
 internal void tl_ns_line(struct tlex *l, const char *key, int *seen, char (*uses)[64], int *nuse) {
     int ns = key[0] == 'n';
     while (*l->s == ' ' || *l->s == '\t') l->s++;
@@ -7222,7 +7414,7 @@ internal void tl_ns_line(struct tlex *l, const char *key, int *seen, char (*uses
     if (*l->s != ';') { tl_error(l, ns ? "namespace a.b; - its ; missing" : "using a.b; - its ; missing"); return; }
     l->s++;
     if (!tl_line_end(l, "something after the ;")) return;
-    if (*seen & 2) { tl_error(l, ns ? "the namespace before anything else of the file" : "using before anything else of the file (after its namespace)"); return; }
+    if (*seen & 6) { tl_error(l, ns ? "the namespace before anything else of the file" : "using before anything else of the file (after its namespace)"); return; }
     if (ns) {
         if (*seen & 1) { tl_error(l, "a second namespace - a file has one"); return; }
         *seen |= 1;
@@ -7238,7 +7430,8 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
     xr_file(path ? path : file, text, 0);   // (the language server's record: the code page's text)
     char record[160] = "";   // the record being read (lines; a record in it: prompt.tools)
     int record_line[TL_DEPTH], depth = 0;   // where each open record starts; how many are open
-    const struct xnsref *nsr = x_nsref_of(file);   // its namespace: its names into its table too (NAMESPACES)
+    const struct xnsref *nsr = x_nsref_of(file);   // its namespace: its names into its table too (NAMESPACES) -
+    if (x_scan_is_class(file)) nsr = NULL;          // a class file's are its members (CLASSES)
     int ns_seen = 0, nuse = 0;
     char uses[8][64];
     for (;;) {
@@ -7272,34 +7465,36 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
                 tl_ns_line(&l, key, &ns_seen, uses, &nuse);   // namespace a.b; using c.d; (NAMESPACES)
                 goto next;
             }
-            if (!depth) ns_seen |= 2;
-            if (n == 3 && !strcmp(key, "let") && (*l.s == ' ' || *l.s == '\t')) {   // let name = value: a field
-                if (depth) tl_error(&l, "let at the file's top only - a record's entries are values");
-                else tl_let(&l, fn, arg, file);
+            if (!depth && ((n == 5 && !strcmp(key, "class")) || (n == 8 && !strcmp(key, "abstract"))) && (*l.s == ' ' || *l.s == '\t')) {
+                tl_class_line(&l, key, file, &ns_seen);   // [abstract] class name : base; (CLASSES)
                 goto next;
             }
-            if (n && *l.s == '(' && !depth && tl_declaration(key)) {   // include("a.eeai", ...): ["a.eeai", ...]
-                struct tval v;
-                memset(&v, 0, sizeof v);
-                v.line = l.line;
-                v.kind = TV_EXPR;
-                const char *b = ++l.s, *e, *why;
-                while (*l.s && *l.s != ')' && *l.s != '\n')
-                    if (x_string_at(l.s)) { if (x_string(l.s, NULL, 0, &e, &why) < 0) break; l.s = e; }
-                    else l.s++;
-                if (*l.s != ')') { tl_error(&l, "a ) missing"); }
+            if (!depth) ns_seen |= 2;
+            char mod = 0;   // override name ..., merge rec = { ... } (CLASSES)
+            if (!depth && ((n == 8 && !strcmp(key, "override")) || (n == 5 && !strcmp(key, "merge"))) && (*l.s == ' ' || *l.s == '\t')) {
+                mod = key[0];
+                while (*l.s == ' ' || *l.s == '\t') l.s++;
+                n = 0;
+                while (*l.s && (isalnum((unsigned char)*l.s) || *l.s == '_') && n < 47) key[n++] = *l.s++;
+                key[n] = 0;
+                if (!n) { tl_error(&l, mod == 'o' ? "override name => ... - the name it replaces" : "merge rec = { ... } - the record it adds to"); goto next; }
+            }
+            if (n == 3 && !strcmp(key, "let") && (*l.s == ' ' || *l.s == '\t')) {   // let name = value: a field
+                if (depth) tl_error(&l, "let at the file's top only - a record's entries are values");
                 else {
-                    size_t k = (size_t)(l.s - b);
-                    v.src = malloc(k + 3);
-                    v.src[0] = '[';
-                    memcpy(v.src + 1, b, k);
-                    v.src[k + 1] = ']';
-                    v.src[k + 2] = 0;
-                    l.s++;
-                    if (key[0] == 'r' && k) tl_error(&l, "register_personality() takes nothing");
-                    else if (tl_line_end(&l, "something after the )")) fn(arg, "", key, &v, &l);
+                    char fname[40], why[200];
+                    const char *q = l.s + strspn(l.s, " \t");
+                    size_t k = strspn(q, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+                    lstrcpynA(fname, q, (int)(k < 39 ? k : 39) + 1);
+                    const char *mw = tl_member_why(file, fname, mod, 'f', why, sizeof why);   // (CLASSES)
+                    if (mw) x_error("%s:%d: %s", file, l.line, mw);
+                    tl_let(&l, fn, arg, file);
                 }
-                tval_free(&v);
+                goto next;
+            }
+            if (n && *l.s == '(' && !depth && tl_declaration(key)) {   // include() and register_personality(): gone (CLASSES)
+                tl_error(&l, key[0] == 'i' ? "include(...) is gone - a class names its base: class knight : pack_base;"
+                                           : "register_personality() is gone - a personality is a class: class fuchs : computer; (abstract class: one no AI gets)");
                 goto next;
             }
             if (n && *l.s == '(') {   // a function: name(a, b) - its parameters into the key as "name(a,b)"
@@ -7332,6 +7527,12 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
             // a record's entry: = or => as the program reads its key (host.h entry_arrow) - a record of the file's own
             // (-1) as outside the records: = data, => worked out where used
             int rule = depth && n > 0 && !isfn ? g_x_host.entry_arrow(file, record, key) : -1;
+            if (!depth && n > 0) {   // a class's member against its bases: override / merge where they belong (CLASSES)
+                char why[240];
+                int rec = !isfn && !arrow && *l.s == '=' && l.s[1 + strspn(l.s + 1, " \t")] == '{';
+                const char *mw = tl_member_why(file, key, mod, rec ? 'r' : 'n', why, sizeof why);
+                if (mw) x_error("%s:%d: %s", file, l.line, mw);
+            } else if (mod) mod = 0;
             if (n < 0) ;   // (its mistake told)
             else if (isfn && *l.s == '{') {   // name(a, b) { ... }: a function of statements
                 if (depth) tl_error(&l, "a function in a record - at the file's top: name(a) { ... }");
