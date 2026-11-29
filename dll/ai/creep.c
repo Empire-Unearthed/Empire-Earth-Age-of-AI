@@ -166,6 +166,7 @@ internal struct cr_st {
     uint32_t fed_t; int crew0;
     ee_unit *temple; int temple_id; uint32_t temple_t;   // THE TEMPLE going up for this creep; temple_t: the last look for its spot
     int cits; uint8_t mode, can, wood, prophets;   // THE MODE: cits the highest serial among its citizens so far, can: a tower it can build, wood: wood to train soldiers with (ITS SOLDIERS), prophets: an enemy prophet known (THE STONE)
+    uint32_t sl_t; unsigned slingers, ranges; ee_unit *range; int range_id;   // THE SLINGERS: the last order, soldiers ordered so far; the building for them laid (so far, the last)
     ee_unit *scout; int scout_id; uint32_t scout_t; ivec2 scout_to; unsigned scouted;   // THE SCOUT: one citizen out to find the enemy's buildings   // fed_t: the last look with a citizen gathering food (0: none yet); crew0: the crew at the start
 } g_cr[16];
 internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building);   // build.c
@@ -396,6 +397,80 @@ internal int cr_tower(ee_player *pl) {
         if (ut_has(g_ut[k_tower_line[i]]) && may_build(pl, g_ut[k_tower_line[i]])) return g_ut[k_tower_line[i]];
     return 0;
 }
+// THE SLINGERS (the player 2026-11-28: "stoneslingers (no need for food, good as support army if wood is still
+// availabe)"; 2026-11-29, the threat build-up shelved and this asked for alone: "yes to both" - in a stalemate one AI sat
+// on 4400 wood and 9700 gold and trained none): in the mode, while it has wood (creep_wood), what the priority list does
+// not hold of its wood, gold and iron (the row "creep": the next tower's stone and a Temple's stay) beyond CR_SL_KEEP
+// goes into the strongest ranged land soldier with neither a food nor a stone price an idle building of its trains (the
+// Slinger, the Simple Bowman ...) - up to CR_SL_N every CR_SL_EVERY, in its population room. They stand with the crew
+// and push only far stronger (stations.c THE LIGHT PUSH). No building of its trains them (none of 16 AIs had an Archery
+// Range at minute 20 of the scripted Stone Age stalemates; 2 of 8 games trained any): it lays that building by its base
+// (build.c bd_spot), paid from what the priority list does not hold; build.c's builders put it up. Measured
+// (stalemate_stone.eeai seeds 4-11): 10 such buildings laid, Slingers trained in 7 of 8 games (3-16 a side; before 2),
+// decided 7 of 8 by minute 50-98 (before 8 of 8, 49-129); the undecided: one side's 45 soldiers, most of them its guard
+// (THE CREEP'S LAST SOLDIERS), against 2 citizens and their towers.
+#define CR_SL_EVERY 10000
+#define CR_SL_KEEP 100
+#define CR_SL_N 5
+internal int cr_light_type(ee_player *pl, const int *vis) {
+    int best = 0;
+    for (int t = 0; t < G_TYPES_N; t++) {
+        ee_unit_type *td = type_data(t);
+        if (!td || !land_soldier(t) || !ap_no_aa(t) || soldier_score(t) <= 0 || unit_type_get_range(td) <= 2.0f) continue;
+        if (unit_cost(pl, t, 2) > 0 || unit_cost(pl, t, 4) > 0 || (best && soldier_score(t) <= soldier_score(best)) || !can_build(pl, t)) continue;
+        int pays = 1, paid = 0;
+        for (int r = 3; r < 7; r++) { int c = unit_cost(pl, t, r); paid |= c > 0; if (vis[r] < c) pays = 0; }
+        if (paid && pays && ap_trains_now(pl, t)) best = t;
+    }
+    return best;
+}
+internal int cr_light_kind(ee_player *pl) {   // the kind, its price and buildings aside (priority.c prio_buildable: may_build asks for a building that makes it)
+    int best = 0;
+    for (int t = 0; t < G_TYPES_N; t++) {
+        ee_unit_type *td = type_data(t);
+        if (!td || !land_soldier(t) || !ap_no_aa(t) || soldier_score(t) <= 0 || unit_type_get_range(td) <= 2.0f) continue;
+        if (unit_cost(pl, t, 2) > 0 || unit_cost(pl, t, 4) > 0 || (best && soldier_score(t) <= soldier_score(best)) || !prio_buildable(pl, t)) continue;
+        if (unit_cost(pl, t, 3) + unit_cost(pl, t, 5) + unit_cost(pl, t, 6) <= 0 || !ap_producer(pl, t)) continue;   // one that is trained (a hero, Grigor II, passed the epoch's test)
+        best = t;
+    }
+    return best;
+}
+internal void cr_sl_building(ee_player *pl, unsigned idx, struct cr_st *c, ee_civ_mgr *cm, ee_unit_mgr *um, uint32_t now) {
+    int kind = cr_light_kind(pl), mk = kind ? ap_producer(pl, kind) : 0, h = 0, busy = 0;
+    if (!mk) return;
+    am_bld(um, mk, &h, &busy);
+    if (h || cr_alive(pl, c->range, c->range_id) || !may_build(pl, mk) || prio_refuses(pl, mk) || !bd_pays(pl, mk, g_bd_com[idx])) return;
+    ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
+    ivec2 at;
+    if (!bm || build_mgr_get_base_x(bm) == -10000 || !bd_spot(pl, idx, mk, iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm)), 3, 12, &at)) return;
+    ee_unit *b = lay_foundation(pl, mk, at.x, at.y);
+    if (!b) return;
+    c->range = b; c->range_id = unit_get_serial(b); c->ranges++;
+    if (g_log) log_locked("# creep: P%u at %.1f min: a building for its Slingers (type %d, for type %d) laid at %d,%d (%u so far)\n", idx, now / 60000.0, mk, kind, at.x, at.y, c->ranges);
+}
+internal void cr_slingers(ee_player *pl, unsigned idx, struct cr_st *c, ee_civ_mgr *cm, uint32_t now) {
+    if (!c->mode || !c->wood || (c->sl_t && now >= c->sl_t && now - c->sl_t < CR_SL_EVERY)) return;
+    c->sl_t = now ? now : 1;
+    ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
+    if (!um) return;
+    cr_sl_building(pl, idx, c, cm, um, now);
+    const int *stock = player_stock_at(pl);
+    int res[7] = { 0 }, vis[7] = { 0 };
+    prio_hold(pl, S_MIL | S_ORDER, res, NULL);
+    for (int r = 3; r < 7; r++) vis[r] = r == 4 ? 0 : stock[r] - res[r] - CR_SL_KEEP;
+    int room = unit_limit(pl) - unit_mgr_get_in_production(um) - player_population(pl, 1, 0) - 2;
+    int t = room > 0 ? cr_light_type(pl, vis) : 0, n = CR_SL_N;
+    for (int r = 3; t && r < 7; r++) { int cst = unit_cost(pl, t, r); if (cst > 0 && vis[r] / cst < n) n = vis[r] / cst; }
+    if (n > room) n = room;
+    if (!t || n <= 0) return;
+    int req[4] = { t, n, 0, 0 };
+    unsigned got = 0;
+    g_priority_mil = 1;   // the stock above what the list holds pays, not the military account's share
+    hook_train_units(um, req, (uintptr_t)&got);
+    g_priority_mil = 0;
+    c->slingers += got;
+    if (g_log && got) log_locked("# creep: P%u at %.1f min: %u of type %d ordered from its wood and gold (%u so far; bank wood %d gold %d iron %d)\n", idx, now / 60000.0, got, t, c->slingers, stock[3], stock[5], stock[6]);
+}
 internal void creep_tick(ee_player *pl, uint32_t now) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     struct cr_st *c = &g_cr[idx];
@@ -425,6 +500,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
                                   c->wood ? "when far stronger" : "not at all (no wood)");
         }
     }
+    cr_slingers(pl, idx, c, cm, now);   // THE SLINGERS
     threat_refresh(pl, now);
     // the creep going on: its target, towers and crew as they are
     if (c->target) {
