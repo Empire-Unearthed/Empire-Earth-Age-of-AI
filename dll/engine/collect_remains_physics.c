@@ -642,7 +642,7 @@ internal void us_start(uc_corpse *k, const uc_obj *o, const float *t) {
     } else k->thrust_t = 0.0f, k->top = 0.0f;
     k->lift = space ? 0.0f : sub ? US_SUB_FLOAT : k->heli ? US_HELI_FLOAT : US_FLOAT;
     k->wet_at = air ? -1.0f : 0.0f;
-    k->serial = o->serial, k->air = (uint8_t)air, k->fx_done = k->fx_due = k->stuck = k->gnd_off = k->touched = k->pt_due = k->ballast_on = 0, k->rest_s = 0.0f, k->in_game = 1;
+    k->serial = o->serial, k->air = (uint8_t)air, k->fx_done = k->fx_due = k->stuck = k->gnd_off = k->touched = k->floor_on = k->pt_due = k->ballast_on = 0, k->rest_s = 0.0f, k->in_game = 1;
     // (a shattering flier's at its foot: raised, its body went a third of its height into the ground before its pieces
     // flew - the player, 2026-11-12: "they still react to slugish when hitting the ground, maybe becaus the ground
     // colidor is abit raised? for helicopter sthis makes sence, the 3 flying cybor unit need it at 0 again i think")
@@ -982,6 +982,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             if (p[2] < bottom) {   // on the bottom: held up, and dragged along it
                 if (!k->floor_hit && (q[2] - p[2]) / dt > US_FLOOR_V) k->floor_hit = 1, k->hit_v = (q[2] - p[2]) / dt;   // (BREAKING ON THE SEABED)
                 if (i < 4 && q[2] > p[2]) us_touch(k, i, 0, p[0], p[1], g);   // (A FLOAT'S TOUCH: coming down)
+                if (i < 4) held |= (uint8_t)(1 << i);   // (a ship's: the overlay's floor_on only)
                 p[2] = bottom;
                 if (q[2] < p[2]) q[2] = p[2];
                 q[0] = p[0] - (p[0] - q[0]) * 0.8f, q[1] = p[1] - (p[1] - q[1]) * 0.8f;
@@ -1001,6 +1002,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         }
     }
     k->gnd_off |= snap;   // (held this step, through the ground from the next)
+    k->floor_on = held & (uint8_t)~k->gnd_off;
     if (k->n == US_PTS_AIR) us_rigid(k);
     int crowned = us_crown(k, mesh);   // (ITS CROWN)
     if (k->air) {   // its middle on the ground or the seabed: it stays as it hit (on land its crash effect)
@@ -1201,7 +1203,9 @@ internal void us_run(uc_corpse *k) {
 }
 // THE WRECKS' POINTS ON THE OVERLAY (the player, 2026-11-29: "could you add an overlay option that display these points?";
 // [display] overlay wrecks, the pipe's overlay wrecks): each simulated wreck's points as marks at their places in the
-// air, drawn over everything - its floats (green held on the ground, red broken, white free; a ship's always white),
+// air, drawn over everything - its floats (red broken, green on the ground or the seabed in its last step, else by its
+// leak: deep blue flooded, light blue flooding, white dry - the player, 2026-11-29: "the ships floats arent colored,
+// they should be green when resting on floor, also draw them light blue when flooding and deep blue when filled"),
 // its ballast grey (a helicopter's hollow until it weighs), an airplane's tailplane yellow, its fin cyan, its nose weight orange, a helicopter's rotor hub
 // cyan, an aircraft's ground collider (its middle, up its body by US_HIT_HIGH) a magenta diamond - hollow once it
 // is stuck -, its crown (ITS CROWN) a violet triangle. Drawn after its steps each frame it is drawn; gone a second after it no longer is
@@ -1210,9 +1214,14 @@ internal void us_overlay(const uc_corpse *k) {
     if (layer == -2) layer = overlay_layer("wrecks");
     if (!overlay_on(layer)) return;
     overlay_begin(layer, (uintptr_t)k, game_time(), 1000);
+    float t = (float)((k->sim - k->died) / 1000.0);
     for (int i = 0; i < k->n; i++) {
         const float *p = k->sp[i];
-        uint32_t c = i < 4 ? (k->air && k->gnd_off & (1 << i) ? 0xFFFF3030u : k->air && k->touched & (1 << i) ? 0xFF30E040u : 0xFFFFFFFFu)
+        // a float's flooding by its leak's plan (us_step's u): under way, done
+        float u = i >= 4 || k->wet_at < 0.0f || k->leak[i & 3][2] <= 0.0f ? -1.0f
+                : (t + (k->air ? 0.0f : US_LEAK_HEAD) - k->wet_at - k->leak[i & 3][1]) / k->leak[i & 3][2];
+        uint32_t c = i < 4 ? (k->air && k->gnd_off & (1 << i) ? 0xFFFF3030u : k->floor_on & (1 << i) ? 0xFF30E040u
+                              : u >= 1.0f ? 0xFF1840E0u : u > 0.0f ? 0xFF80D0FFu : 0xFFFFFFFFu)
                    : i == 4 ? 0xFF909090u : k->heli || i == 7 ? 0xFF30E0E0u : i == 8 ? 0xFFFF9020u : 0xFFFFE040u;
         int hollow = i == 4 && k->heli && !k->ballast_on ? OVM_HOLLOW : 0;   // (a helicopter's ballast before the water)
         overlay_mark_at((vec3){ p[0], p[1], p[2] }, (i < 4 ? OVM_CIRCLE : OVM_SQUARE) | hollow, i < 4 ? 9.0f : 7.0f, c);

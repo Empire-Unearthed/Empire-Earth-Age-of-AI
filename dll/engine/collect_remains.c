@@ -116,6 +116,7 @@ typedef struct {
                              // the view by the game's copy, not removed (us_alive_known)
     float fx_at[3][3];       // where: the splash's (on the water), the crash's, a spaceship's piece's blast (US_FX_BOOM)
     uint8_t touched;         // its floats that have touched the ground or the seabed (a bit each: us_touch)
+    uint8_t floor_on;        // ... those on it in its last step (the overlay's)
     uint8_t pt_due;          // ... their effects still to be made: bits 0 - 3 a float's break, 4 - 7 its dust, at pt_at
     float pt_at[8][3];
     double sim;              // the game time it is simulated to (ms)
