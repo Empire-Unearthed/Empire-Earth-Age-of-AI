@@ -76,6 +76,8 @@ class random_map
         amount_choice map_islands = amount_choice.normal;
         /// How many fjords - the sea up a valley where the mountains come near the coast (none without mountains):
         amount_choice map_fjords = amount_choice.normal;
+        /// How many gullies down the mountains' flanks - the spurs standing between them (none without mountains):
+        amount_choice map_erosion = amount_choice.normal;
     }
     class Climate
     {

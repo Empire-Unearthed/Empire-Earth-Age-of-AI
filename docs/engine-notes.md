@@ -820,7 +820,13 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   diagonally, two where it runs along an axis (a single corner under the water makes no water tile: nothing shows).
   Above each river's spring a creek up the way that brings it the most water, 4 network ways (20 tiles) at most,
   while it gathers 2.5 points' rain (mg_rivers; a creek on every way with a share of a river's flow was a 5-tile stub
-  in the river's own valley). A start's yard levels one within 10 tiles away. The ground's scatter (mg_scatter): a texture of
+  in the river's own valley). A start's yard levels one within 10 tiles away. EROSION (mg_erosion, 2026-11-29: "you
+  know these erosion lines real mountains have?"): gullies down the ranges' flanks - a start per 5-tile cell (narrower
+  by map_erosion, Geography) where a range is 2.5 steps high, the steepest way down corner by corner to its foot,
+  dug as a creek is (dry: never under the water, never up) deeper the further down to 1.6 steps, fading over the
+  foot; the starts' places from the seed's own lattice (mg_lattice), so the map's draws are as without them. About
+  250 a 600-tile map at Normal, 10 - 15 tiles each; a hillshade showed the flanks combed with spurs between at
+  Normal, fluted at Lots. The ground's scatter (mg_scatter): a texture of
   db\dbterrain.dat carries a list of unit types (ee_terrain.objects) and how many of 100 tiles get one
   (ee_terrain.objects_n - a rate, not a count: "Beach" 15 of seagrass and seaweed, "RM Ambients - Forest" 1 of
   ferns and bamboo, "Forest - Maple" 100 of its trees); the game's maker's fill (0x66EA64) lays them, map_reset_tile

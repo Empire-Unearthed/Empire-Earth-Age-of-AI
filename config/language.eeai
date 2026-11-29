@@ -695,6 +695,16 @@ map_fjords = {
     pl = "Fiordy",
     ru = "Фьорды",
 }
+map_erosion = {
+    en = "Erosion",
+    de = "Erosion",
+    fr = "Érosion",
+    es = "Erosión",
+    it = "Erosione",
+    pt_br = "Erosão",
+    pl = "Erozja",
+    ru = "Эрозия",
+}
 map_group_forests = {
     en = "Forests",
     de = "Wälder",

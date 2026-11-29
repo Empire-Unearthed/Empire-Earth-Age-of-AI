@@ -195,6 +195,7 @@ struct mg {
     struct { float x, y, w, ax, ay; } ford[MG_FORDS];   // the rivers' fords, laid once all water is dug (x under 0: not laid), w its river's half-width, ax ay across it (a unit)
     int crest;                // the ranges' crest lines' tiles so far (mg_range)
     int creeks;               // creek ways above the rivers (mg_rivers: of MG_RS tiles each)
+    int gullies;              // mg_erosion's
     struct { float x[24], y[24]; int n; } ftail[16];   // a fjord's way on past its water: a creek, then a gully (mg_fjord_tails)
     int lakes, fords, deltas, joined, short_off, gorges;   // (mg_rivers: rivers turned into a bigger one beside them, short side rivers left out, ways cut through rock)
     int made[MG_KINDS], rivers, land, water, cliffs, forests, ranges, mountain, mountain_mines, types_missing, biome_tiles[MG_BIOMES];
@@ -222,7 +223,7 @@ struct mg {
         float temp_spread, wet_spread;   // a factor on their variation over the map (the zones and the noise): 1 all of it
         int zones;            // where it is cold and where hot: MG_ZONES_*
         float biome;          // a factor on the temperature's and the moisture's noise frequency: under 1 larger patches
-        float mountains, rivers, lakes, islands, fjords, forests, mines, forage;   // factors on how many
+        float mountains, rivers, lakes, islands, fjords, erosion, forests, mines, forage;   // factors on how many
         int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
         int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
         int start_own[6];         // what a start gets of its own: forage patches, gold, iron, stone mines, herds,
@@ -395,6 +396,7 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.lakes = MG_PICK(amount, s.map_lakes);
     g->opt.islands = MG_PICK(amount, s.map_islands);
     g->opt.fjords = MG_PICK(amount, s.map_fjords);
+    g->opt.erosion = MG_PICK(amount, s.map_erosion);
     g->opt.forests = MG_PICK(amount, s.map_forests);
     const int own[6] = { s.map_start_forage, s.map_start_gold, s.map_start_iron, s.map_start_stone, s.map_start_herds, s.map_start_forests };
     for (int k = 0; k < 6; k++) g->opt.start_own[k] = own[k] < 0 ? 0 : own[k] > 4 ? 4 : own[k];
@@ -1093,6 +1095,57 @@ internal void mg_fjord_tails(struct mg *g) {
                 mg_creek_dig(g, tx[i] + (tx[i + 1] - tx[i]) * t, ty[i] + (ty[i + 1] - ty[i]) * t, fl < 0 ? -MG_CREEK_DEEP : fl, fl < 0 ? MG_CREEK_BANK : 0.5f);
             }
     }
+}
+// EROSION (the player 2026-11-29: "you know these erosion lines real mountains have?" - the gullies down a mountain's
+// flanks, the spurs standing between them): from starts on a grid over the map - a cell MG_GULLY_CELL tiles a side
+// (narrower by the option: map_erosion's factor), one corner a cell at a place drawn by the seed (mg_lattice: no
+// draw of the map's own, the rest of the map as without them), where a range is 2.5 steps high or more - the
+// steepest way down, corner by corner, to the range's foot, to low ground or a fjord, or where it goes no lower; dug
+// along it (mg_creek_dig: a corner wide, its walls as steep as the slope round it needs) under the ground as it was,
+// deeper the further down - water gathers - to MG_GULLY_DEEP, fading out over the foot; never up (a bed no higher
+// than the one above it) and never under the water. Two that meet run on as one. None on a plateau (its sheer edges
+// are its own)
+#define MG_GULLY_CELL 5.0f    // a start per cell at Normal
+#define MG_GULLY_DEEP 1.6f    // steps under the ground at most
+#define MG_GULLY_MAX 64       // corners a gully's way at most
+internal void mg_erosion(struct mg *g) {
+    if (g->opt.erosion <= 0) return;
+    float cell = MG_GULLY_CELL / sqrtf(g->opt.erosion);
+    int cells = (int)((float)g->n / cell) + 1;
+    for (int cy = 0; cy < cells; cy++)
+        for (int cx = 0; cx < cells; cx++) {
+            int x = (int)(((float)cx + mg_lattice(cx, cy, g->seed + 140)) * cell), y = (int)(((float)cy + mg_lattice(cx, cy, g->seed + 141)) * cell);
+            if (!mg_corner(g, x, y) || g->mt[y * g->m + x] < 2.5f || g->plat[y * g->m + x] > 0.1f) continue;
+            int px[MG_GULLY_MAX], py[MG_GULLY_MAX], k = 0;
+            float was[MG_GULLY_MAX], fade[MG_GULLY_MAX];
+            for (;;) {   // (the way first, the ground as it was along it: a gully's own digging steers it no further)
+                int i = y * g->m + x;
+                px[k] = x; py[k] = y; was[k] = g->h[i]; fade[k] = mg_step(0.3f, 2.0f, g->mt[i]);
+                if (++k == MG_GULLY_MAX || g->mt[i] < 0.3f || g->h[i] < 0.5f || g->fd[i] < 4 || g->plat[i] > 0.1f) break;
+                int bx = x, by = y;
+                float best = 0;   // (the steepest: the most drop a tile)
+                for (int d = 0; d < 8; d++) {
+                    static const int8_t dx[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, dy[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+                    int ux = x + dx[d], uy = y + dy[d];
+                    if (!mg_corner(g, ux, uy)) continue;
+                    float drop = (g->h[i] - g->h[uy * g->m + ux]) / (d < 4 ? 1.0f : 1.4142f);
+                    if (drop > best) { best = drop; bx = ux; by = uy; }
+                }
+                if (bx == x && by == y) break;
+                x = bx; y = by;
+            }
+            if (k < 4) continue;
+            float bed[MG_GULLY_MAX], way = 0;
+            for (int j = 0; j < k; j++) {
+                if (j) way += (px[j] != px[j - 1] && py[j] != py[j - 1]) ? 1.4142f : 1.0f;
+                bed[j] = fmaxf(0.3f, was[j] - fminf(MG_GULLY_DEEP, 0.15f * way) * fade[j]);
+                if (j && bed[j] > bed[j - 1]) bed[j] = bed[j - 1];
+            }
+            for (int j = 0; j + 1 < k; j++)
+                for (float t = 0; t < 1; t += 0.35f)
+                    mg_creek_dig(g, (float)px[j] + (float)(px[j + 1] - px[j]) * t, (float)py[j] + (float)(py[j + 1] - py[j]) * t, bed[j] + (bed[j + 1] - bed[j]) * t, 0.15f);
+            g->gullies++;
+        }
 }
 // the high ground a fjord cuts through at a corner (steps): up 2.2 from 1 to 4 tiles off the water, held to 3 - 9 tiles
 // off the fjord's (a noise) and down to the plain over 10 more - the shore's bluff alone fell back behind it (a
@@ -2854,6 +2907,7 @@ internal void mg_steps(struct mg *g) {
     mg_fjords(g);
     mg_heights(g);
     mg_fjord_tails(g);
+    mg_erosion(g);
     for (int want = mg_count(g, land / MG_LAND_LAKE * g->opt.lakes), t = 0; g->lakes < want && t < 20000; t++) mg_lake(g, t / 5000);
     for (int want = mg_count(g, land / MG_LAND_OASIS), t = 0; g->oases < want && t < 6000; t++) mg_oasis(g);
     for (int want = mg_count(g, land / MG_LAND_SWAMP), t = 0; g->swamps < want && t < 24000; t++) mg_swamp(g, t / 6000);
@@ -3023,8 +3077,8 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     start[2] = ground_at(map, start[0], start[1]);
     if (g_log) {
         EnterCriticalSection(&g_lock);
-        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
-                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->joined, g->short_off, g->gorges, g->deltas, g->fords_ok, g->mended, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
+        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, %d gullies, the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
+                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->joined, g->short_off, g->gorges, g->deltas, g->fords_ok, g->mended, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->gullies, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
         for (int i = 0; i < g->np; i++) {
             fprintf(g_log, " %d,%d", g->sx[seat[i]], g->sy[seat[i]]);
             if (team[i]) fprintf(g_log, "/%d", team[i]);
@@ -3112,8 +3166,8 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
                 if (pi >= 0 && pj >= 0 && pi < size && pj < size) px[pj * size + pi] = edge ? 0x101010 : col;
             }
     }
-    snprintf(what, (size_t)cap, "%d land tiles, %d cliff tiles, %d ranges, %d lakes, %d rivers, %d islands (%d coastal), gold %d iron %d stone %d forage %d, %d forests",
-             g->land, g->cliffs, g->ranges, g->lakes, g->rivers, g->islands, g->ties, g->made[MG_GOLD], g->made[MG_IRON], g->made[MG_STONE], g->made[MG_FORAGE], g->forests);
+    snprintf(what, (size_t)cap, "%d land tiles, %d cliff tiles, %d ranges, %d lakes, %d rivers, %d islands (%d coastal), gold %d iron %d stone %d forage %d, %d forests, %d gullies",
+             g->land, g->cliffs, g->ranges, g->lakes, g->rivers, g->islands, g->ties, g->made[MG_GOLD], g->made[MG_IRON], g->made[MG_STONE], g->made[MG_FORAGE], g->forests, g->gullies);
     mg_delete(g);
     return 1;
 }
