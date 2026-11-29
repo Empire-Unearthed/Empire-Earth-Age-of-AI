@@ -83,8 +83,8 @@ typedef struct {
     float hit;               // an aircraft's ground collider over its floats' middle, along its up (tiles: US_HIT_HIGH)
     uint8_t gnd_off;         // ... its floats broken on the ground (a bit each: they go through it - US_GND_V)
     uint8_t gnd_hurt;        // ... those damaged on it (a bit each: held still, a blast - A DAMAGED FLOAT)
-    float rest_s;            // ... how long it has lain still on held floats (s: US_REST_S)
-    float rest_p[9];         // ... its points' heights as that began (AT REST BY ITS PLACE)
+    float rest_s;            // how long it has lain still on held floats (s: US_REST_S), an aircraft or a ship
+    float rest_p[9][3];      // ... its points' places as that began (AT REST BY ITS PLACE)
     uint8_t ballast_on;      // ... a helicopter's ground collider has come down to the water: its ballast weighs (US_HELI_BALLAST_DRY)
     float rotor[3];          // ... its rotor's hold (0 .. 1) and its disc's tilt (sines, along and across) - us_rotor
     float spin_t;            // ... how long its rotors have turned since its death (s, in the air; held when it hits)
@@ -109,7 +109,7 @@ typedef struct {
     uint8_t air;             // an aircraft: it splashes into the water and blows up on the ground (US_FX_*)
     uint8_t fx_done;         // ... the effects it had: US_FX_SPLASH, US_FX_CRASH
     uint8_t fx_due;          // ... the ones still to be made on the simulation's thread, at fx_at
-    uint8_t stuck;           // an aircraft whose middle hit the ground (or the seabed): it stays as it hit (2), or at rest on its floats (1)
+    uint8_t stuck;           // an aircraft whose middle hit the ground (or the seabed): it stays as it hit (2), or one at rest on its floats, a ship's wreck too (1)
     uint8_t burnt;           // ... an aircraft's hit on land: drawn burnt out from then on (us_burnt)
     uint8_t shatters;        // ... a flier that lies shattered (us_shatter): its death animation from its hit on land
     int32_t fly_anim, fly_frame;   // ... its animation and frame at its death, drawn until it shatters

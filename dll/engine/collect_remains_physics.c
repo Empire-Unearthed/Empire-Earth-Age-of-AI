@@ -351,9 +351,15 @@ internal float g_us_hurt_v = 0.6f;   // (A DAMAGED FLOAT: the pipe's wreck groun
 // second and the window under US_REST_V (0.1 tiles/s, its floats' mean way) counted on; one shaking in place (us_rigid:
 // 0.02 - 0.07 tiles/s each float) goes nowhere. Up and down only: falling over turns it, its points' heights change;
 // held on the ground wrecks crept along it at about 0.03 tiles/s, their heights kept (a P-51 lying on its tail, a wing
-// and its crown, an Apache on its skids: by every way 4 - 33 s later than by their way)
-#define US_REST_D 0.04f   // tiles: the most a point may go up or down from its place at the window's start
-#define US_REST_S 1.5f    // s within it, a float held all the while
+// and its crown, an Apache on its skids: by every way 4 - 33 s later than by their way). Stricter the same day, for
+// ships too (the player: "for rest to trigger the wreck should not move or rotate much for at least 5 seconds"): by
+// every way again - no point further than US_REST_D from where it was, which a turn moves too -, over 5 s (1.5 before,
+// by the heights alone); a ship's wreck at rest on the seabed is no longer stepped (it was until the game took it
+// away), not while its floats still flood or a break into halves is to come; one half at rest is no longer pushed by
+// the other
+#define US_REST_D 0.04f   // tiles: the most a point may go from its place at the window's start
+#define US_REST_S 5.0f    // s within it, a float held all the while
+#define US_STICK_V 0.05f  // tiles/s: a held float slower sideways than this stops (HELD STILL)
 #define US_FAST 1.5f    // a move between its poses faster than this times its top speed (at least US_JUMP tiles/s)
 #define US_JUMP 4.0f    // was no sailing but a jump: a ship of 170 tiles/s stopped dead at a fixed 4 (the player)
 // the ships on the water and the submarines (the player, the same day: "next add subs to the system"): a submarine's
@@ -847,6 +853,7 @@ internal void us_rigid(uc_corpse *k) {
     for (int i = 0; i < k->n; i++)
         for (int j = 0; j < 3; j++) k->sp[i][j] = c[j] + e[i][0] * x[j] + e[i][1] * y[j] + e[i][2] * u[j];
 }
+internal int us_flooded(const uc_corpse *k, float t);   // below
 internal void us_step(uc_corpse *k, float t, const void *mesh) {
     if (k->stuck) return;
     const float dt = (float)US_DT;
@@ -899,6 +906,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             float st = k->tilt[s] * (s == 2 ? 1.0f : -1.0f), ct = sqrtf(1.0f - k->tilt[s] * k->tilt[s]);
             for (int j = 0; j < 3; j++) nw[s][j] = ct * base[j] + st * ln[j];
         }
+    float was[4][2];   // its floats' places at the step's start (HELD STILL)
     for (int i = 0; i < k->n; i++) {
         float *p = k->sp[i], *q = k->sq[i], b = 0.0f, under = 0.5f + (k->zw - p[2]) / k->range;
         under = k->space || under < 0.0f || !us_water_at(mesh, p[0], p[1]) ? 0.0f : under > 1.0f ? 1.0f : under;
@@ -949,6 +957,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         if (i < 2)   // the leading end up, the other down: in the water only (a helicopter's in the air too until 2026-11-12:
                      // spinning, its drift's way along it turned to and fro and rocked it over)
             v[2] += (i == 0 ? 1.0f : -1.0f) * US_RISE * way * under * dt * dt;
+        if (i < 4) was[i][0] = p[0], was[i][1] = p[1];   // (HELD STILL: where it was)
         for (int j = 0; j < 3; j++) q[j] = p[j], p[j] += v[j];
         if (k->air && i < 4 && !(k->fx_done & US_FX_SPLASH) && q[2] > k->zw && p[2] <= k->zw &&   // into the water
             mesh && us_water_at(mesh, p[0], p[1]))
@@ -1045,12 +1054,23 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
     k->gnd_off |= snap;   // (held this step, through the ground from the next)
     k->floor_on = held & (uint8_t)~k->gnd_off;
     if (k->n == US_PTS_AIR) us_rigid(k);
+    // HELD STILL (AT REST BY ITS PLACE): a float held on the ground or the seabed going sideways slower than US_STICK_V
+    // stops there - the drag alone let wrecks creep on along it (0.01 - 0.04 tiles/s for a minute and more: Apaches on
+    // their skids on land and on the seabed, a long ship's half; the shape's fit and the other points give a little way
+    // back each step), never at rest by every way
+    for (int i = 0; i < 4; i++) {
+        float *p = k->sp[i], *q = k->sq[i];
+        if (!(k->floor_on & (1 << i))) continue;
+        float vx = (p[0] - was[i][0]) / dt, vy = (p[1] - was[i][1]) / dt;
+        // (back where it was at the step's start, its way gone: its way taken alone, the others' pulls moved it on each
+        // step; back to sq, which the drag moves toward it, a part of each move stayed)
+        if (vx * vx + vy * vy < US_STICK_V * US_STICK_V) p[0] = q[0] = was[i][0], p[1] = q[1] = was[i][1];
+    }
     k->crown_qok = (uint8_t)us_crown_at(k, k->crown_q);   // (its way at its next touch)
     if (k->air) {   // its middle on the ground or the seabed: it stays as it hit (on land its crash effect)
-        float m[3] = { 0, 0, 0 }, fm[2], a[3], b[3], u[3], lu2 = 0.0f;
+        float m[3] = { 0, 0, 0 }, a[3], b[3], u[3], lu2 = 0.0f;
         for (int i = 0; i < 4; i++)
             for (int j = 0; j < 3; j++) m[j] += 0.25f * k->sp[i][j];
-        fm[0] = m[0], fm[1] = m[1];   // (its floats' middle: where it rests)
         for (int j = 0; j < 3; j++) a[j] = k->sp[0][j] - k->sp[1][j], b[j] = k->sp[2][j] - k->sp[3][j];
         u[0] = a[1] * b[2] - a[2] * b[1], u[1] = a[2] * b[0] - a[0] * b[2], u[2] = a[0] * b[1] - a[1] * b[0];
         for (int j = 0; j < 3; j++) lu2 += u[j] * u[j];
@@ -1068,25 +1088,43 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
                 if (k->shatters && ground >= k->zw && k->shatter_t < 0.0f) k->shatter_t = t;
             }
         }
-        // at rest on its held floats for US_REST_S: it ends there as at a hit (AT REST BY ITS PLACE)
-        float went = 0.0f;
-        for (int i = 0; i < k->n && k->rest_s > 0.0f; i++) went = fmaxf(went, fabsf(k->sp[i][2] - k->rest_p[i]));
-        if (k->stuck || !(held & ~k->gnd_off)) k->rest_s = 0.0f;
-        else if (k->rest_s > 0.0f && went <= US_REST_D) k->rest_s += dt;
-        else {   // (a window from here)
-            k->rest_s = dt;
-            for (int i = 0; i < k->n; i++) k->rest_p[i] = k->sp[i][2];
-        }
-        if (k->rest_s >= US_REST_S) {
+    }
+    // at rest on its held floats for US_REST_S, an aircraft or a ship: it ends there, an aircraft as at a hit (AT REST
+    // BY ITS PLACE) - not while it still floods or a break is to come (its halves from the wreck as it is then)
+    float went = 0.0f;
+    for (int i = 0; i < k->n && k->rest_s > 0.0f; i++) {
+        float d = 0.0f;
+        for (int j = 0; j < 3; j++) d += (k->sp[i][j] - k->rest_p[i][j]) * (k->sp[i][j] - k->rest_p[i][j]);
+        went = fmaxf(went, d);
+    }
+    if (k->stuck || !(held & ~k->gnd_off) || !us_flooded(k, t) || k->snap_t >= 0.0f || (k->floor_snap && k->floor_hit)) k->rest_s = 0.0f;
+    else if (k->rest_s > 0.0f && went <= US_REST_D * US_REST_D) k->rest_s += dt;
+    else {   // (a window from here)
+        k->rest_s = dt;
+        for (int i = 0; i < k->n; i++)
+            for (int j = 0; j < 3; j++) k->rest_p[i][j] = k->sp[i][j];
+    }
+    if (k->rest_s >= US_REST_S) {
+        k->stuck = 1;
+        if (k->air) {
+            float fm[2] = { 0, 0 };   // (its floats' middle: where it rests)
+            for (int i = 0; i < 4; i++) fm[0] += 0.25f * k->sp[i][0], fm[1] += 0.25f * k->sp[i][1];
             float ground = mesh_z(mesh, fm[0], fm[1]);
             // its crash effect only if no float's blast burnt it out already (the player, 2026-11-29: "when the model is
             // alredy burnt out than resting shouldnt trigger an explosion again")
             if (ground >= k->zw && !k->burnt && !(k->fx_done & US_FX_CRASH)) us_fx(k, US_FX_CRASH, fm[0], fm[1], ground);
-            k->stuck = 1, k->burnt = k->space || k->burnt || (!k->shatters && ground >= k->zw);
+            k->burnt = k->space || k->burnt || (!k->shatters && ground >= k->zw);
             if (k->space && k->boom_t > t) k->boom_t = t;
             if (k->shatters && ground >= k->zw && k->shatter_t < 0.0f) k->shatter_t = t;
         }
     }
+}
+// its floats' flooding over (AT REST BY ITS PLACE): nothing left to sink it further - dry it has none to come
+internal int us_flooded(const uc_corpse *k, float t) {
+    if (k->lift <= 0.0f || k->wet_at < 0.0f) return 1;
+    for (int i = 0; i < 4; i++)
+        if (k->leak[i][2] > 0.0f && t + (k->air ? 0.0f : US_LEAK_HEAD) - k->wet_at - k->leak[i][1] < k->leak[i][2]) return 0;
+    return 1;
 }
 internal void us_snap(uc_corpse *k, float t, int floor);   // below
 // its crown's place into c (ITS CROWN): k->crown up its body (its floats' bow-ward x port-ward) from their middle; 0 when
@@ -1212,14 +1250,15 @@ internal void us_halves_apart(uc_corpse *k, uc_corpse *o) {
     us_closest(a1, b1, a2, b2, c1, c2);
     for (int j = 0; j < 3; j++) n[j] = c1[j] - c2[j], d += n[j] * n[j];
     d = sqrtf(d);
-    if (d >= r1 + r2) return;
+    if (d >= r1 + r2 || (k->stuck && o->stuck)) return;
     if (d > 1e-6f) for (int j = 0; j < 3; j++) n[j] /= d;
     else {   // (their lines cross: apart along the bow's half's length)
         for (int j = 0; j < 3; j++) n[j] = u1[j];
     }
-    float push = 0.5f * (r1 + r2 - d), m[3] = { -n[0], -n[1], -n[2] };
-    us_half_push(k, n, push, c1, u1, l1, m1);
-    us_half_push(o, m, push, c2, u2, l2, m2);
+    // (one at rest - AT REST BY ITS PLACE - stays: the other moved all the way)
+    float push = (k->stuck || o->stuck ? 1.0f : 0.5f) * (r1 + r2 - d), m[3] = { -n[0], -n[1], -n[2] };
+    if (!k->stuck) us_half_push(k, n, push, c1, u1, l1, m1);
+    if (!o->stuck) us_half_push(o, m, push, c2, u2, l2, m2);
 }
 // simulated on to the walk's game time (at most 3 s at once: one long out of the view jumps there); a ship that breaks
 // in two broken as its time comes
