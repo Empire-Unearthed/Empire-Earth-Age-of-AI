@@ -66,8 +66,10 @@ class random_map
         }
         /// How large the land is:
         map_land_choice map_land = map_land_choice.normal;
-        /// How many mountain ranges and plateaus:
+        /// How many mountain ranges:
         amount_choice map_mountains = amount_choice.normal;
+        /// How many plateaus - flat high ground behind cliffs, reached by ramps (a range on one stands on it):
+        amount_choice map_plateaus = amount_choice.normal;
         enum map_mountain_size_choice
         {
             /// lower and narrower: the highest peaks about 22 in the editor's height numbers

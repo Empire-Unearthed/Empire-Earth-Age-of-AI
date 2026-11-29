@@ -695,6 +695,16 @@ map_fjords = {
     pl = "Fiordy",
     ru = "Фьорды",
 }
+map_plateaus = {
+    en = "Plateaus",
+    de = "Hochebenen",
+    fr = "Plateaux",
+    es = "Mesetas",
+    it = "Altopiani",
+    pt_br = "Planaltos",
+    pl = "Płaskowyże",
+    ru = "Плато",
+}
 map_mountain_size = {
     en = "Mountain size",
     de = "Berggröße",
