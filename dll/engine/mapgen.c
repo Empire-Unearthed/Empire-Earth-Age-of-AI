@@ -221,7 +221,8 @@ struct mg {
         float mountains, rivers, lakes, islands, forests, mines;   // factors on how many
         int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
         int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
-        int start_own;            // what a start gets of its own: the level 0 - 4 (map_start_resources, mg_starts_own)
+        int start_own[6];         // what a start gets of its own: forage patches, gold, iron, stone mines, herds,
+                                  // forests (the grove the first) - 0 .. 4 each (map_start_*, mg_starts_own)
         float forest_f;           // the forests' size's factor (map_forest_size): the forests' draws 1 / it as many
         int mp;               // a multiplayer game: the host's options (none came: the defaults)
         int from;             // MG_FROM_*: whose they are
@@ -390,7 +391,8 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.lakes = MG_PICK(amount, s.map_lakes);
     g->opt.islands = MG_PICK(amount, s.map_islands);
     g->opt.forests = MG_PICK(amount, s.map_forests);
-    g->opt.start_own = (unsigned)s.map_start_resources < 5 ? s.map_start_resources : 3;
+    const int own[6] = { s.map_start_forage, s.map_start_gold, s.map_start_iron, s.map_start_stone, s.map_start_herds, s.map_start_forests };
+    for (int k = 0; k < 6; k++) g->opt.start_own[k] = own[k] < 0 ? 0 : own[k] > 4 ? 4 : own[k];
     static const float forest_size[3] = { 0.5f, 1, 2 };
     mg_forest_rain(g, (unsigned)s.map_forest_rain < 3 ? s.map_forest_rain : 1, MG_PICK(forest_size, s.map_forest_size));
     g->opt.mines = MG_PICK(amount, s.map_mines);
@@ -2393,27 +2395,27 @@ internal int mg_near(const struct mg *g, int cx, int cy, int r, int kind) {
 // The land's objects - places drawn by its size, each laid as the biome there gives it, none within 10 tiles of a
 // start (its yard and the ring round it its houses and farms take: forests 8 tiles out walled a start in) -, then
 // each start's own topped up (the player 2026-11-26: "adding the extra resource patches if needed"): what the land
-// already has near it counts. A start has at least its level's forage patches within 12 tiles, its gold, iron and
-// stone mines within 20 (its own laid 13 - 20 out: far enough to want a Settlement), 30 trees within 16 (else a grove of
-// timber, whatever its biome) and two more forests as the biome gives them where it has fewer than 60, a herd within
-// 18 (3 animals). A start on rich land gets less of its own; the map is not even - the player 2026-11-25 on
-// fairness: "this might lean more in a 4x flavour of the game". (With one forage patch where the biome gave no
-// second, a tundra start stood at 23 people after 38 minutes, the others at 91 - 168: the first epoch has no farms,
-// its food is forage, game and fish - so the forage is 2 from the third level up.) THE START'S OWN RESOURCES ([random_map]
-// map_start_resources, the game's own levels - the player 2026-11-28: "one and two is to simple i guess, and dosnt
-// replicate what the game does. "Nothing" "1 Food" "2 Food, 1 Gold & Iron" "2 Food, 2 Gold & Iron, 1 Stone" "2 Food,
-// 3 Gold & Iron, 2 Stone" (island start)"): the forage patches and mines of each level by level[]; the grove, the two
-// more forests and the herd at every level but Nothing (wood the list doesn't name: the game's starts have it).
-// Nothing: nothing of its own (a start without forage near stalls its AI: the player's to choose). Until 2026-11-28
-// every start got 2 of each; the default level (2 Food, 2 Gold & Iron, 1 Stone) has one stone mine less.
+// already has near it counts. A start has at least its forage patches within 12 tiles, its gold, iron and stone mines
+// within 20 (its own laid 13 - 20 out: far enough to want a Settlement), the first of its forests a grove of timber
+// (whatever its biome) where it has fewer than 30 trees within 16, the second and third as the biome gives them where
+// it has fewer than 60, a fourth fewer than 90, its herds 3 animals each within 18. A start on rich land gets less of
+// its own; the map is not even - the player 2026-11-25 on fairness: "this might lean more in a 4x flavour of the
+// game". (With one forage patch where the biome gave no second, a tundra start stood at 23 people after 38 minutes,
+// the others at 91 - 168: the first epoch has no farms, its food is forage, game and fish - the default 2.)
+// THE START'S OWN RESOURCES ([random_map]'s group Starting resources; the player 2026-11-29: "split starting resources
+// into forages, gold, iron and stone rows, herds and starting trees too, it can go into its own group"): each 0 - 4,
+// the default 2 forage, 2 gold, 2 iron, 1 stone, 1 herd, 3 forests (the grove and two more). The game's own levels
+// (the player 2026-11-28: "Nothing" "1 Food" "2 Food, 1 Gold & Iron" "2 Food, 2 Gold & Iron, 1 Stone" "2 Food,
+// 3 Gold & Iron, 2 Stone" (island start), one option map_start_resources for a day) are the first four rows so; a
+// start without forage near stalls its AI: the player's to choose. Until 2026-11-28 every start got 2 of each.
 internal void mg_starts_own(struct mg *g) {
     static const struct { int8_t kind, lo, hi, within; } own[4] = { { MG_FORAGE, 8, 11, 12 }, { MG_GOLD, 13, 16, 20 }, { MG_IRON, 14, 18, 20 }, { MG_STONE, 15, 20, 20 } };
-    static const int8_t level[5][4] = { { 0, 0, 0, 0 }, { 1, 0, 0, 0 }, { 2, 1, 1, 0 }, { 2, 2, 2, 1 }, { 2, 3, 3, 2 } };   // forage, gold, iron, stone
-    int x, y, lv = g->opt.start_own;
-    for (int i = 0; lv && i < g->np; i++) {
+    const int *n = g->opt.start_own;   // forage, gold, iron, stone, herds, forests
+    int x, y;
+    for (int i = 0; i < g->np; i++) {
         int sx = g->sx[i], sy = g->sy[i];
         for (int k = 0; k < 4; k++)
-            for (int j = mg_near(g, sx, sy, own[k].within, own[k].kind); j < level[lv][k]; j++) {
+            for (int j = mg_near(g, sx, sy, own[k].within, own[k].kind); j < n[k]; j++) {
                 // the ring 5 from the forests, mines and herds so far; none free there (the map's forests round the
                 // start - the forests by the rain's moderate left a start of a 116-tile map without forage, its AI
                 // stalled at 11 people): wider and 2 from them, then wider still and anywhere free in it
@@ -2424,15 +2426,16 @@ internal void mg_starts_own(struct mg *g) {
                 else g->short_own[k]++;
             }
         int trees = mg_near(g, sx, sy, 16, MG_TREE);
-        for (int j = 0; j <= 2; j++) {   // (the grove, then two more forests)
-            if (j ? trees >= 60 : trees >= 30) continue;
+        for (int j = 0; j < n[5]; j++) {   // (the grove, then the others)
+            if (trees >= (j == 0 ? 30 : j <= 2 ? 60 : 30 * j)) continue;
             if (mg_ring(g, sx, sy, 10, 15, 6, &x, &y) && (!j || mg_int(g, 0, 99) < 42000 / g->opt.forest_tiles[g->clim[y * g->n + x]])) {
                 mg_forest(g, x, y, !j);
                 g->topped[4]++;
                 trees = mg_near(g, sx, sy, 16, MG_TREE);
             }
         }
-        if (mg_near(g, sx, sy, 18, MG_ANIMAL) < 3 && mg_ring(g, sx, sy, 11, 16, 6, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; }
+        for (int j = 0; j < n[4]; j++)
+            if (mg_near(g, sx, sy, 18, MG_ANIMAL) < 3 * (j + 1) && mg_ring(g, sx, sy, 11, 16, 6, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; }
     }
 }
 internal void mg_objects(struct mg *g) {

@@ -825,7 +825,13 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   forests and the herd at every level but Nothing. On a 220-tile map of 4 starts (seed 5) the map's gold / iron /
   stone mines 4/5/2, 4/5/2, 6/7/2, 10/11/6, 14/15/10, none short. The dropdowns 140 units wide for the German
   "2 Nahrung, 2 Gold & Eisen, 1 Stein" (the dialog 450, 794 pixels at 9 points): game_dialog_points fits the font
-  to the window's width too now (800 x 600). A forest of the grassland or the woodland
+  to the window's width too now (800 x 600). Since 2026-11-29 six rows of a group "Starting resources" instead (the
+  player: "split starting resources into forages, gold, iron and stone rows, herds and starting trees too, it can
+  go into its own group"): map_start_forage, _gold, _iron, _stone, _herds, _forests, each none - four (the values'
+  words the digits, English for every language), default 2 2 2 1 1 3 - the maps of the default level, pixel for pixel
+  at 220 and 600 tiles; 2 3 3 2 the island level's and all none Nothing's, pixel for pixel too. A herd more where
+  fewer than 3 animals a herd are within 18; the fourth forest where fewer than 90 trees are within 16. All four on
+  the 220-tile map: gold / iron / stone 18/19/18, none short. A forest of the grassland or the woodland
   is all spruce, mixed or all maple by the warmth at its seed (the player: the pure kinds too, spruce towards the
   cold): spruce only at the mild band's cold edge, maple only at its warm one, mixed most often between; the
   grassland leans to maple. The log's line counts the three. Mines in clumps (the player: "a low chance of 2 or

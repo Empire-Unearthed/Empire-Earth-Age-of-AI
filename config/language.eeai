@@ -756,7 +756,7 @@ map_mines = {
     pl = "Kopalnie",
     ru = "Рудники",
 }
-map_start_resources = {
+map_group_starting_resources = {
     en = "Starting resources",
     de = "Startressourcen",
     fr = "Ressources de départ",
@@ -765,6 +765,66 @@ map_start_resources = {
     pt_br = "Recursos iniciais",
     pl = "Zasoby startowe",
     ru = "Стартовые ресурсы",
+}
+map_start_forage = {
+    en = "Forage",
+    de = "Beerensträucher",
+    fr = "Fourrage",
+    es = "Forraje",
+    it = "Foraggio",
+    pt_br = "Forragem",
+    pl = "Krzewy owocowe",
+    ru = "Ягодные кусты",
+}
+map_start_gold = {
+    en = "Gold",
+    de = "Gold",
+    fr = "Or",
+    es = "Oro",
+    it = "Oro",
+    pt_br = "Ouro",
+    pl = "Złoto",
+    ru = "Золото",
+}
+map_start_iron = {
+    en = "Iron",
+    de = "Eisen",
+    fr = "Fer",
+    es = "Hierro",
+    it = "Ferro",
+    pt_br = "Ferro",
+    pl = "Żelazo",
+    ru = "Железо",
+}
+map_start_stone = {
+    en = "Stone",
+    de = "Stein",
+    fr = "Pierre",
+    es = "Piedra",
+    it = "Pietra",
+    pt_br = "Pedra",
+    pl = "Kamień",
+    ru = "Камень",
+}
+map_start_herds = {
+    en = "Herds",
+    de = "Herden",
+    fr = "Troupeaux",
+    es = "Manadas",
+    it = "Mandrie",
+    pt_br = "Manadas",
+    pl = "Stada",
+    ru = "Стада",
+}
+map_start_forests = {
+    en = "Forests",
+    de = "Wälder",
+    fr = "Forêts",
+    es = "Bosques",
+    it = "Boschi",
+    pt_br = "Florestas",
+    pl = "Lasy",
+    ru = "Леса",
 }
 map_v_two_continents = {
     en = "Two continents",
@@ -988,55 +1048,17 @@ map_v_none = {
     pl = "Brak",
     ru = "Нет",
 }
-map_v_nothing = {
-    en = "Nothing",
-    de = "Nichts",
-    fr = "Rien",
-    es = "Nada",
-    it = "Niente",
-    pt_br = "Nada",
-    pl = "Nic",
-    ru = "Ничего",
+map_v_one = {
+    en = "1",
 }
-map_v_food = {
-    en = "1 Food",
-    de = "1 Nahrung",
-    fr = "1 Nourriture",
-    es = "1 Alimento",
-    it = "1 Cibo",
-    pt_br = "1 Comida",
-    pl = "1 Żywność",
-    ru = "1 Пища",
+map_v_two = {
+    en = "2",
 }
-map_v_food_metal = {
-    en = "2 Food, 1 Gold & Iron",
-    de = "2 Nahrung, 1 Gold & Eisen",
-    fr = "2 Nourriture, 1 Or & Fer",
-    es = "2 Alimento, 1 Oro & Hierro",
-    it = "2 Cibo, 1 Oro & Ferro",
-    pt_br = "2 Comida, 1 Ouro & Ferro",
-    pl = "2 Żywność, 1 Złoto & Żelazo",
-    ru = "2 Пища, 1 Золото & Железо",
+map_v_three = {
+    en = "3",
 }
-map_v_standard = {
-    en = "2 Food, 2 Gold & Iron, 1 Stone",
-    de = "2 Nahrung, 2 Gold & Eisen, 1 Stein",
-    fr = "2 Nourriture, 2 Or & Fer, 1 Pierre",
-    es = "2 Alimento, 2 Oro & Hierro, 1 Piedra",
-    it = "2 Cibo, 2 Oro & Ferro, 1 Pietra",
-    pt_br = "2 Comida, 2 Ouro & Ferro, 1 Pedra",
-    pl = "2 Żywność, 2 Złoto & Żelazo, 1 Kamień",
-    ru = "2 Пища, 2 Золото & Железо, 1 Камень",
-}
-map_v_island = {
-    en = "2 Food, 3 Gold & Iron, 2 Stone",
-    de = "2 Nahrung, 3 Gold & Eisen, 2 Stein",
-    fr = "2 Nourriture, 3 Or & Fer, 2 Pierre",
-    es = "2 Alimento, 3 Oro & Hierro, 2 Piedra",
-    it = "2 Cibo, 3 Oro & Ferro, 2 Pietra",
-    pt_br = "2 Comida, 3 Ouro & Ferro, 2 Pedra",
-    pl = "2 Żywność, 3 Złoto & Żelazo, 2 Kamień",
-    ru = "2 Пища, 3 Золото & Железо, 2 Камень",
+map_v_four = {
+    en = "4",
 }
 map_v_strong = {
     en = "Strong",

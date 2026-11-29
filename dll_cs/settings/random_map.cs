@@ -12,6 +12,8 @@ namespace ageofai.settings;
 /// map, the game setup's Options button beside the map type too, and keeps what you chose here. In a multiplayer
 /// game every player gets the host's.
 /// The amounts: none, few (half as many as the map's size gives), normal, many (twice as many), lots (three times).
+/// A start's own (map_start_...): none, one, two, three or four, as many as the land near it lacks - what it has
+/// counts.
 [section(45), title("Age of AI maps")]
 class random_map
 {
@@ -170,22 +172,25 @@ class random_map
     {
         /// How many gold, iron and stone mines away from the starts (on the land, at the mountains' feet, on plateaus):
         amount_choice map_mines = amount_choice.normal;
-        // the game's own levels (the player 2026-11-28); food is forage patches, the metal gold and iron mines
-        enum map_start_resources_choice
-        {
-            /// nothing of its own: only what the land has near it (an AI with no forage near stalls)
-            nothing,
-            /// a forage patch
-            food,
-            /// two forage patches, a gold and an iron mine
-            food_metal,
-            /// two forage patches, two gold and two iron mines, a stone mine
-            standard,
-            /// two forage patches, three gold and three iron mines, two stone mines (the game's island start)
-            island,
-        }
-        /// What every start gets of its own where the land has less near it - with all but nothing also a grove, two
-        /// more forests and a herd:
-        map_start_resources_choice map_start_resources = map_start_resources_choice.standard;
+    }
+    // What every start gets of its own, as much as the land near it lacks (what it has counts) - the game's own
+    // levels as forage, gold, iron, stone: Nothing 0 0 0 0; 1 Food 1 0 0 0; 2 Food, 1 Gold & Iron 2 1 1 0; 2 Food,
+    // 2 Gold & Iron, 1 Stone 2 2 2 1 (the default); 2 Food, 3 Gold & Iron, 2 Stone 2 3 3 2 (the game's island start)
+    class StartingResources
+    {
+        // the counts' one type, the group's (mapgen.c mg_starts_own)
+        enum count_choice { none, one, two, three, four }
+        /// A start's forage patches, within 12 tiles (the first epoch's food: an AI with none near stalls):
+        count_choice map_start_forage = count_choice.two;
+        /// A start's gold mines, 13 - 20 tiles out:
+        count_choice map_start_gold = count_choice.two;
+        /// A start's iron mines, 13 - 20 tiles out:
+        count_choice map_start_iron = count_choice.two;
+        /// A start's stone mines, 13 - 20 tiles out:
+        count_choice map_start_stone = count_choice.one;
+        /// A start's herds of 3 - 6 animals, within 18 tiles:
+        count_choice map_start_herds = count_choice.one;
+        /// A start's forests within 16 tiles - the first a grove of timber whatever the biome, the others the biome's:
+        count_choice map_start_forests = count_choice.three;
     }
 }
