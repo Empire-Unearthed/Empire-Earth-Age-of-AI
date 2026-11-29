@@ -170,8 +170,11 @@ class display
             /// the held territories faintly in their holder's colour (contested: every other row)
             bool territory_fill;
             /// each territory's number, size, borders and resources at its middle, and what each AI makes of it
-            ///
             bool territory_labels;
+            /// each wreck's simulated points in the air: its floats (green on the ground, red broken), its weights and
+            /// tail surfaces, an aircraft's ground collider (a magenta diamond, hollow once it has hit)
+            ///
+            bool wrecks;
         }
         /// The own renderer only: the AI's plans drawn on the map, a comma list of layers - or all; empty = none. The control
         /// pipe switches them while playing: overlay routes turns that one on or off (overlay off: none):

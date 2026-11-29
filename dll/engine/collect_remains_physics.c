@@ -1089,6 +1089,7 @@ internal void us_halves_apart(uc_corpse *k, uc_corpse *o) {
 }
 // simulated on to the walk's game time (at most 3 s at once: one long out of the view jumps there); a ship that breaks
 // in two broken as its time comes
+internal void us_overlay(const uc_corpse *k);   // below
 internal void us_run(uc_corpse *k) {
     if (g_uc_now < 0.0) return;
     if (g_uc_now - k->sim > 3000.0) k->sim = g_uc_now - 3000.0;
@@ -1123,6 +1124,37 @@ internal void us_run(uc_corpse *k) {
             }
         }
     }
+    us_overlay(k);
+}
+// THE WRECKS' POINTS ON THE OVERLAY (the player, 2026-11-29: "could you add an overlay option that display these points?";
+// [display] overlay wrecks, the pipe's overlay wrecks): each simulated wreck's points as marks at their places in the
+// air, drawn over everything - its floats (green held on the ground, red broken, white free; a ship's always white),
+// its ballast grey, an airplane's tailplane yellow, its fin cyan, its nose weight orange, a helicopter's rotor hub
+// cyan, and an aircraft's ground collider (its middle, up its body by US_HIT_HIGH) a magenta diamond - hollow once it
+// is stuck. Drawn after its steps each frame it is drawn; gone a second after it no longer is
+internal void us_overlay(const uc_corpse *k) {
+    static int layer = -2;
+    if (layer == -2) layer = overlay_layer("wrecks");
+    if (!overlay_on(layer)) return;
+    overlay_begin(layer, (uintptr_t)k, game_time(), 1000);
+    for (int i = 0; i < k->n; i++) {
+        const float *p = k->sp[i];
+        uint32_t c = i < 4 ? (k->air && k->gnd_off & (1 << i) ? 0xFFFF3030u : k->air && k->touched & (1 << i) ? 0xFF30E040u : 0xFFFFFFFFu)
+                   : i == 4 ? 0xFF909090u : k->heli || i == 7 ? 0xFF30E0E0u : i == 8 ? 0xFFFF9020u : 0xFFFFE040u;
+        overlay_mark_at((vec3){ p[0], p[1], p[2] }, i < 4 ? OVM_CIRCLE : OVM_SQUARE, i < 4 ? 9.0f : 7.0f, c);
+    }
+    if (k->air) {   // its ground collider, as us_step finds it
+        float m[3] = { 0, 0, 0 }, a[3], b[3], u[3], lu2 = 0.0f;
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 3; j++) m[j] += 0.25f * k->sp[i][j];
+        for (int j = 0; j < 3; j++) a[j] = k->sp[0][j] - k->sp[1][j], b[j] = k->sp[2][j] - k->sp[3][j];
+        u[0] = a[1] * b[2] - a[2] * b[1], u[1] = a[2] * b[0] - a[0] * b[2], u[2] = a[0] * b[1] - a[1] * b[0];
+        for (int j = 0; j < 3; j++) lu2 += u[j] * u[j];
+        if (lu2 > 1e-12f)
+            for (int j = 0; j < 3; j++) m[j] += k->hit / sqrtf(lu2) * u[j];
+        overlay_mark_at((vec3){ m[0], m[1], m[2] }, OVM_DIAMOND | (k->stuck ? OVM_HOLLOW : 0), 13.0f, 0xFFFF40FFu);
+    }
+    overlay_end();
 }
 // its pose into t (rows, the place in the fourth column) from its floats p (its own, or where they were a step before):
 // bow-ward from the stern to the bow, port-ward from starboard to port square to it, up square to both - the hull's own

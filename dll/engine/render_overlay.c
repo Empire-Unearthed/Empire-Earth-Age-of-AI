@@ -259,9 +259,8 @@ internal int ro_font(void) {
     g_ro.font_state = ok ? 1 : -1;
     return ok;
 }
-// a place on the map (on the ground) in the view's pixels; 0: behind the camera
-internal int ro_project(const float *vp, float x, float y, float *px, float *py) {
-    float z = ro_height(x, y);
+// a place in the view's pixels, at height z; 0: behind the camera
+internal int ro_project_at(const float *vp, float x, float y, float z, float *px, float *py) {
     float cx = x * vp[0] + y * vp[4] + z * vp[8] + vp[12], cy = x * vp[1] + y * vp[5] + z * vp[9] + vp[13];
     float cw = x * vp[3] + y * vp[7] + z * vp[11] + vp[15];
     if (!(cw > 1e-6f)) return 0;
@@ -269,6 +268,8 @@ internal int ro_project(const float *vp, float x, float y, float *px, float *py)
     *py = (1.0f - cy / cw) * 0.5f * g_ro.sh;
     return 1;
 }
+// ... on the ground
+internal int ro_project(const float *vp, float x, float y, float *px, float *py) { return ro_project_at(vp, x, y, ro_height(x, y), px, py); }
 // a vertex at the view's pixel (px, py): drawn with the identity for the view x projection
 internal void ro_svtx(float px, float py, uint32_t argb, float u, float v) {
     ro_vertex *o = &g_ro.v[g_ro.n++];
@@ -319,7 +320,8 @@ internal void ro_sedge(int shape, float cx, float cy, float r, float w, uint32_t
 internal int ro_off_screen(float px, float py, float m) { return px < -m || py < -m || px > g_ro.sw + m || py > g_ro.sh + m; }
 internal void ro_mark(const float *vp, const ov_shape *s) {
     float px, py;
-    if (!ro_project(vp, s->a[0], s->a[1], &px, &py) || ro_off_screen(px, py, s->a[2] + 8)) return;
+    int on = s->width > 0.0f ? ro_project_at(vp, s->a[0], s->a[1], s->a[3], &px, &py) : ro_project(vp, s->a[0], s->a[1], &px, &py);   // (overlay_mark_at's: its height)
+    if (!on || ro_off_screen(px, py, s->a[2] + 8)) return;
     int shape = s->sub & 0x7F;
     float r = s->a[2] * 0.5f;
     uint32_t edge = (s->argb & 0xFF000000u) | 0x101010;

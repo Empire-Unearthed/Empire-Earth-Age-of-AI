@@ -22,7 +22,7 @@ typedef struct {
     uint32_t until;   // game time it drops out (0: kept)
     float a[4];       // line x0 y0 x1 y1; circle x y radius; tiles x y and their count along the row; mark x y size; arrow
                       // x0 y0 x1 y1; text x y row
-    float width;      // a line's or circle's width in tiles, an arrow's in pixels
+    float width;      // a line's or circle's width in tiles, an arrow's in pixels; a mark's > 0: a[3] its height (overlay_mark_at)
     char t[OV_TEXT_MAX + 1];   // a text's
     uint32_t id;      // its anchor (overlay_anchor; 0: none)
 } ov_shape;
@@ -203,6 +203,11 @@ internal void overlay_tiles(ivec2 t, int n, uint32_t argb) {   // n tiles along 
 internal void overlay_mark(vec2 c, int shape, float px, uint32_t argb) {
     ov_shape *s = ov_add(OV_MARK, argb, 0);
     if (s) { s->sub = (uint8_t)shape; s->a[0] = c.x; s->a[1] = c.y; s->a[2] = px; }
+}
+// ... one at a height of its own (c.z, tiles; overlay_mark's lie on the ground): a wreck's points in the air
+internal void overlay_mark_at(vec3 c, int shape, float px, uint32_t argb) {
+    ov_shape *s = ov_add(OV_MARK, argb, 1.0f);
+    if (s) { s->sub = (uint8_t)shape; s->a[0] = c.x; s->a[1] = c.y; s->a[2] = px; s->a[3] = c.z; }
 }
 // ... an arrow from a to b, px pixels wide, its head at b
 internal void overlay_arrow(vec2 a, vec2 b, float px, uint32_t argb) {
