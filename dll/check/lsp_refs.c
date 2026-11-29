@@ -6,8 +6,9 @@
 // of the text as it is without the dot and the word after it, so that what stands before is whole - in a script,
 // failing that, of its line made "let __lsp_q = <what stands before the dot>" (a script is one tree: a line half
 // typed leaves it none). A name of the files' tops (what 't': a text file's entries, functions, fields) is resolved
-// here, by the files' names as completion knows them (lsp_names_load: the file's own first, then its layers' - the
-// one the game would use for that file).
+// here, by the files' names as completion knows them (lsp_names_load: the file's own first, then the files of its
+// view - its class's bases, its namespace, its usings: the one the game would use for that file; a qualified name by
+// the namespace its head names, lsp_ns_def).
 
 // A USE: path line col len what name type - dpath dline dcol where it is declared (when the check knows: a variable,
 // a struct and its members), decl: this is the declaration. Lines from 0, columns UTF-16 units
@@ -113,7 +114,7 @@ internal int lsp_decl_len(const struct lsp_use *u) {   // its declaration's name
     const char *dot = strrchr(u->name, '.');
     return (int)strlen(dot && u->what == 's' ? dot + 1 : u->name);
 }
-// a name of the files' tops used in file: where it is defined for that file (its own, else its layers')
+// a name of the files' tops used in file: where it is defined for that file (its own, else its view's, else a namespace's)
 struct lsp_def { const char *path; int line, col, len; };
 internal int lsp_t_def(const char *file, const char *name, struct lsp_def *out) {
     static struct { const char *file; char name[96]; int ok; struct lsp_def d; } cache[64];
@@ -131,6 +132,13 @@ internal int lsp_t_def(const char *file, const char *name, struct lsp_def *out) 
         free(text);
         for (int i = 0; i < g_lsp_nnames && !ok; i++)
             if (!strcmp(g_lsp_names[i].name, head)) { out->path = lsp_intern(g_lsp_names[i].path); out->line = g_lsp_names[i].line; out->col = g_lsp_names[i].col; out->len = (int)strlen(head); ok = 1; }
+        char pre[96];   // a qualified name (unitkinds.army, aoai.word.vassal): its longest head that names a namespace
+        lstrcpynA(pre, name, sizeof pre);
+        for (char *dot = strrchr(pre, '.'); !ok && dot; dot = strrchr(pre, '.')) {
+            *dot = 0;
+            int k = lsp_ns_def(pre, dot + 1);
+            if (k >= 0) { out->path = lsp_intern(g_lsp_names[k].path); out->line = g_lsp_names[k].line; out->col = g_lsp_names[k].col; out->len = (int)strcspn(dot + 1, "."); ok = 1; }
+        }
     }
     if (nc < 64) { cache[nc].file = file; lstrcpynA(cache[nc].name, name, sizeof cache[nc].name); cache[nc].ok = ok; if (ok) cache[nc].d = *out; nc++; }
     return ok;
@@ -149,6 +157,21 @@ internal int lsp_same(const struct lsp_use *u, const struct lsp_use *v, const st
     return lsp_t_def(v->path, v->name, &vd) && vd.path == td->path && vd.line == td->line && vd.col == td->col;
 }
 
+// where the record has no use (a script's {placeholder} in a string): the name at the place as the files' tops have
+// it - the word with what stands before it through dots (unitkinds.army: by its namespace), as the hover finds it
+internal int lsp_word_def(int d, int line, int ch, struct lsp_def *out) {
+    size_t len;
+    const char *l = lsp_line(g_lsp_doc[d].text, line, &len);
+    if (!l) return 0;
+    size_t b = lsp_col(l, len, ch), e = b;
+    while (b && (lsp_wc(l[b - 1]) || l[b - 1] == '.')) b--;
+    while (e < len && lsp_wc(l[e])) e++;
+    while (b < e && l[b] == '.') b++;
+    if (b == e || e - b >= 96) return 0;
+    char name[96];
+    snprintf(name, sizeof name, "%.*s", (int)(e - b), l + b);
+    return lsp_t_def(lsp_intern(g_lsp_doc[d].path), name, out);
+}
 // textDocument/definition: where the name at the place is declared - null not known (the game's own, a member of its
 // objects: no file has it)
 internal void lsp_definition(int d, int line, int ch, struct lsb *out) {
@@ -157,6 +180,7 @@ internal void lsp_definition(int d, int line, int ch, struct lsb *out) {
     struct lsp_def td;
     if (u && *u->dpath) { lsb_str(out, "\"result\":"); lsp_loc(out, u->dpath, u->dline, u->dcol, lsp_decl_len(u)); }
     else if (u && u->what == 't' && lsp_t_def(u->path, u->name, &td)) { lsb_str(out, "\"result\":"); lsp_loc(out, td.path, td.line, td.col, td.len); }
+    else if ((!u || u->what != 'v') && lsp_word_def(d, line, ch, &td)) { lsb_str(out, "\"result\":"); lsp_loc(out, td.path, td.line, td.col, td.len); }
     else lsb_str(out, "\"result\":null");
 }
 // textDocument/references: every use of the name at the place in the scope (the declaration too: incl)

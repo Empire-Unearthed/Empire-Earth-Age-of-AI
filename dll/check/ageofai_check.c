@@ -233,7 +233,11 @@ internal void chk_arg(const char *arg, const char *ai) {
 int main(int argc, char **argv) {
     const char *ai = NULL;
     int n = 0;
-    if (argc >= 2 && !strcmp(argv[1], "--lsp")) return lsp_main();
+    if (argc >= 2 && !strcmp(argv[1], "--lsp")) {   // (the host: the server reads the files' tops as the check does - its records)
+        InitializeCriticalSection(&g_x_lock);
+        x_host_install();
+        return lsp_main();
+    }
     if (argc >= 3 && !strcmp(argv[1], LSP_CHECK)) {   // one check of the server's, the editor's texts on stdin
         InitializeCriticalSection(&g_x_lock);
         x_host_install();

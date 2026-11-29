@@ -1,7 +1,8 @@
 // THE SERVER'S KNOWLEDGE (stage 2 of the language server, check/lsp.c): completion and hover - from the tables the
 // game itself goes by (lang.h's members and values with their docs, the situations, every record's keys and how each
-// is written, = or =>, the constants, the functions, a script's commands) and from the files: the names a file and its
-// layers define (with the comment above them), the situations' descriptions in mod\prompt.eeai. What the cursor is in
+// is written, = or =>, the constants, the functions, a script's commands) and from the files: the names a file reaches
+// as the check has them (its view: its class's bases, its namespace, its usings - lsp_reach; with the comment above
+// them), a namespace's after its name and a dot, the situations' descriptions in mod\prompt.eeai. What the cursor is in
 // is read off the text before it (lsp_where) - a record's key at a line's start, a member after a dot, a value
 // anywhere else - with no parse of its own: a half-typed line still gets its answer. Columns are UTF-16 units (LSP's).
 
@@ -55,6 +56,17 @@ internal size_t lsp_col(const char *l, size_t len, int ch) {   // column ch (UTF
     return i < len ? i : len;
 }
 internal int lsp_wc(char c) { return isalnum((unsigned char)c) || c == '_'; }
+// override name ... / merge rec = { at i (expr.c CLASSES): where the name after it starts, *mod 'o' / 'm' - else i, 0
+internal size_t lsp_mod_skip(const char *l, size_t n, size_t i, char *mod) {
+    if (mod) *mod = 0;
+    size_t w = n - i >= 9 && !strncmp(l + i, "override", 8) ? 8 : n - i >= 6 && !strncmp(l + i, "merge", 5) ? 5 : 0;
+    if (!w || (l[i + w] != ' ' && l[i + w] != '\t')) return i;
+    size_t j = i + w;
+    while (j < n && (l[j] == ' ' || l[j] == '\t')) j++;
+    if (j >= n || !lsp_wc(l[j])) return i;
+    if (mod) *mod = l[i];
+    return j;
+}
 
 // THE RECORDS a line is in: read line by line as tfile_parse reads them - name = { opens one at a line's end, } alone
 // closes it, a value's brackets counted (strings and comments left out)
@@ -62,6 +74,7 @@ struct lsp_scan { char stack[8][48]; int ns, depth; char key[48]; };   // depth:
 internal int lsp_key_at(const char *l, size_t n, char *key, size_t *after) {   // "  key =" / "  key =>": 1, its key
     size_t i = 0, k = 0;
     while (i < n && (l[i] == ' ' || l[i] == '\t')) i++;
+    i = lsp_mod_skip(l, n, i, NULL);   // merge lines = { (CLASSES): the record's name after it
     while (i < n && lsp_wc(l[i]) && k < 47) key[k++] = l[i++];
     key[k] = 0;
     if (!k || isdigit((unsigned char)key[0])) return 0;
@@ -112,8 +125,10 @@ internal void lsp_scan_line(struct lsp_scan *s, const char *l, size_t n) {
 }
 
 // WHERE THE CURSOR IS
-enum { LW_NONE, LW_TOP, LW_KEY, LW_MEMBER, LW_VALUE };
-struct lsp_at { int kind; char rec[48], key[48], base[96], word[64]; int script; };   // rec: the record (its outermost), key: the entry's
+// LW_NS: a namespace's name after using / namespace (base: what is typed before its last dot), LW_CLASS: a class's
+// after class name : - LW_TOP after override / merge too (mod: 'o' / 'm')
+enum { LW_NONE, LW_TOP, LW_KEY, LW_MEMBER, LW_VALUE, LW_NS, LW_CLASS };
+struct lsp_at { int kind; char rec[48], key[48], base[96], word[64]; int script; char mod; };   // rec: the record (its outermost), key: the entry's
 internal void lsp_where(const char *text, int line, int ch, struct lsp_at *at) {
     memset(at, 0, sizeof *at);
     struct lsp_scan s;
@@ -151,6 +166,34 @@ internal void lsp_where(const char *text, int line, int ch, struct lsp_at *at) {
     size_t after;
     if (!s.depth && lsp_key_at(l, len, key, &after) && after <= end) lstrcpyA(at->key, key);   // its key on this line
     else lstrcpyA(at->key, s.key);
+    size_t i0 = 0, le;   // the line's first word (using, namespace, class ...) and what follows it up to the cursor
+    while (i0 < end && (l[i0] == ' ' || l[i0] == '\t')) i0++;
+    for (le = i0; le < end && lsp_wc(l[le]); le++) ;
+    if (!in_str && !s.ns && !s.depth && !pd && le < end && (l[le] == ' ' || l[le] == '\t')) {
+        size_t r = le;
+        while (r < end && (l[r] == ' ' || l[r] == '\t')) r++;
+        int dotted = 1;   // only a name with dots after it
+        for (size_t q = r; q < end && dotted; q++) dotted = lsp_wc(l[q]) || l[q] == '.';
+        size_t ln = le - i0;
+        if (dotted && ((ln == 5 && !strncmp(l + i0, "using", 5)) || (ln == 9 && !strncmp(l + i0, "namespace", 9)))) {
+            size_t ld = w;   // the namespace typed so far, to its last dot
+            if (ld > r) lstrcpynA(at->base, l + r, (int)(ld - r < sizeof at->base ? ld - r : sizeof at->base));   // (without the dot)
+            at->kind = LW_NS;
+            return;
+        }
+        if ((ln == 5 && !strncmp(l + i0, "class", 5)) || (ln == 8 && !strncmp(l + i0, "abstract", 8))) {
+            const char *colon = memchr(l + i0, ':', end - i0);
+            if (colon && (size_t)(colon - l) < w) { at->kind = LW_CLASS; return; }
+            at->kind = LW_NONE;   // (the class's own name: nothing to offer)
+            return;
+        }
+        if (r == w && ((ln == 8 && !strncmp(l + i0, "override", 8)) || (ln == 5 && !strncmp(l + i0, "merge", 5)))) {   // override | / merge |
+            at->kind = LW_TOP;
+            at->mod = l[i0];
+            at->key[0] = 0;
+            return;
+        }
+    }
     if (w && l[w - 1] == '.') {   // a member: the chain before the dot
         size_t b = w - 1;
         while (b && (lsp_wc(l[b - 1]) || l[b - 1] == '.')) b--;
@@ -195,6 +238,7 @@ internal void lsp_names_of(const char *text, const char *file, const char *path)
             kind = 5;   // Field
             snprintf(detail, sizeof detail, "a field (each AI its own, saved) - %s", file);
         } else {
+            at = j = lsp_mod_skip(l, len, 0, NULL);   // override many_dead => ... (a base's name: this file's own now)
             while (j < len && lsp_wc(l[j]) && k < 47) name[k++] = l[j++];
             name[k] = 0;
             if (j < len && l[j] == '(') {
@@ -247,36 +291,132 @@ internal void lsp_names_of(const char *text, const char *file, const char *path)
         comment_from = -1;
     }
 }
-// the names of path and of its layers: in a personality folder mod\computer.eeai, mod\prompt.eeai, mod\system.eeai
-// and its own include(...)s; a script its own only
-internal void lsp_names_load(const char *path, const char *text) {
-    lsp_names_clear();
-    char scope[MAX_PATH];
-    lsp_scope(path, scope);
-    lsp_names_of(text, "this file", path);
-    if (!lstrcmpiA(scope, path)) return;
-    static const char *const layers[] = { "mod\\computer.eeai", "mod\\prompt.eeai", "mod\\system.eeai" };
+// THE FILES A FILE REACHES, as the check has them (expr.c THE FILES' NAMES, NAMESPACES, CLASSES): the personality
+// folder's files, mod\'s and language.eeai above them scanned here - each as the editor has it -, then the file's view
+// (x_view_file: itself, its class's bases up the chain, its namespace's files, its usings'; mod\system.eeai's names
+// for a file of the folder, as persona_view gives them). A script finds the folder above it, as the check does
+// (chk_folder_of: config\personalities) - its namespace and usings reach those files too
+internal char g_lsp_pf[MAX_PATH];   // the personality folder, "" none
+internal int g_lsp_self = -1;       // the file's scan (expr.c g_xsf), -1 none
+internal void lsp_id_path(const char *id, char *out) {   // a scanned file's path by its id ("mod/computer.eeai", a script's path)
     char p[MAX_PATH];
-    for (int i = 0; i < 3; i++) {
-        snprintf(p, sizeof p, "%s\\%s", scope, layers[i]);
-        if (!lstrcmpiA(p, path)) continue;
-        char *t = lsp_file_text(p);
-        if (t) { lsp_names_of(t, layers[i], p); free(t); }
-    }
-    for (const char *inc = strstr(text, "include("); inc; inc = strstr(inc + 8, "include(")) {   // include("a.eeai", ...)
-        const char *e = strchr(inc, ')');
-        for (const char *q = strchr(inc, '"'); q && e && q < e; ) {
-            const char *qe = strchr(q + 1, '"');
-            if (!qe || qe > e) break;
-            char f[MAX_PATH];
-            snprintf(f, sizeof f, "%.*s", (int)(qe - q - 1), q + 1);
-            for (char *c = f; *c; c++) if (*c == '/') *c = '\\';
-            snprintf(p, sizeof p, "%s\\%s", scope, f);
-            char *t = lsp_file_text(p);
-            if (t) { lsp_names_of(t, f, p); free(t); }
-            q = strchr(qe + 1, '"');
+    if (strchr(id, ':') || !g_lsp_pf[0]) { lstrcpynA(out, id, MAX_PATH); return; }   // (a script: its path is its id)
+    if (!lstrcmpiA(id, "language.eeai")) snprintf(p, sizeof p, "%s\\..\\language.eeai", g_lsp_pf);
+    else snprintf(p, sizeof p, "%s\\%s", g_lsp_pf, id);
+    for (char *c = p; *c; c++) if (*c == '/') *c = '\\';
+    if (!GetFullPathNameA(p, MAX_PATH, out, NULL)) lstrcpyA(out, p);
+}
+internal void lsp_scan_dir(const char *dir, const char *sub) {   // dir's .eeai files, by their ids (sub: "mod/")
+    char pat[MAX_PATH], path[MAX_PATH], id[MAX_PATH];
+    snprintf(pat, sizeof pat, "%s\\*.eeai", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        snprintf(path, sizeof path, "%s\\%s", dir, fd.cFileName);
+        snprintf(id, sizeof id, "%s%s", sub, fd.cFileName);
+        char *t = lsp_file_text(path);
+        if (t) { x_scan_file(id, t); free(t); }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+}
+// path's id among the scanned files: its name in the folder, "mod/" before one in mod\, "language.eeai", else its path
+internal void lsp_id_of(const char *path, char *id) {
+    char p[MAX_PATH];
+    lstrcpynA(id, path, MAX_PATH);
+    if (!g_lsp_pf[0]) return;
+    lsp_id_path("language.eeai", p);
+    if (!lstrcmpiA(p, path)) { lstrcpyA(id, "language.eeai"); return; }
+    size_t n = strlen(g_lsp_pf);
+    if (_strnicmp(path, g_lsp_pf, n) || path[n] != '\\') return;
+    const char *rest = path + n + 1;
+    if (!strchr(rest, '\\')) lstrcpyA(id, rest);
+    else if (!_strnicmp(rest, "mod\\", 4) && !strchr(rest + 4, '\\')) snprintf(id, MAX_PATH, "mod/%s", rest + 4);
+}
+internal void lsp_reach(const char *path, const char *text, char *id) {
+    char scope[MAX_PATH], p[MAX_PATH];
+    lsp_scope(path, scope);
+    g_lsp_pf[0] = 0;
+    if (lstrcmpiA(scope, path)) lstrcpyA(g_lsp_pf, scope);
+    else {   // a script (or language.eeai): config\personalities in a folder above it
+        char up[MAX_PATH];
+        lstrcpyA(up, path);
+        for (char *s; (s = strrchr(up, '\\')) != NULL && !g_lsp_pf[0]; ) {
+            *s = 0;
+            snprintf(p, sizeof p, "%s\\config\\personalities", up);
+            if (chk_is_folder(p)) lstrcpyA(g_lsp_pf, p);
         }
     }
+    g_xfn_scanned = 1;   // (these are the files: no host's scan of a game's folder)
+    x_scan_reset();
+    if (g_lsp_pf[0]) {
+        lsp_id_path("language.eeai", p);
+        char *t = lsp_file_text(p);
+        if (t) { x_scan_file("language.eeai", t); free(t); }
+        lsp_scan_dir(g_lsp_pf, "");
+        snprintf(p, sizeof p, "%s\\mod", g_lsp_pf);
+        lsp_scan_dir(p, "mod/");
+    }
+    lsp_id_of(path, id);
+    x_scan_file(id, text);   // (as the editor has it - a new file the folder's scan didn't meet too)
+    g_lsp_self = x_scan_find(id);
+    x_view_begin();
+    x_view_file(id);
+    int folder = g_lsp_pf[0] && !strchr(id, ':') && lstrcmpiA(id, "language.eeai") && lstrcmpiA(id, "mod/system.eeai");
+    if (folder) x_view_add("mod/system.eeai");
+}
+// the names path reaches (lsp_reach): its own first, then each file of its view's in the view's order
+internal void lsp_names_load(const char *path, const char *text) {
+    lsp_names_clear();
+    char id[MAX_PATH], p[MAX_PATH], label[MAX_PATH];
+    lsp_reach(path, text, id);
+    lsp_names_of(text, "this file", path);
+    for (int pos = 0, i; (i = x_view_at(&pos)) >= 0; ) {
+        if (i == g_lsp_self) continue;
+        lsp_id_path(g_xsf[i].id, p);
+        lstrcpyA(label, g_xsf[i].id);
+        for (char *c = label; *c; c++) if (*c == '/') *c = '\\';
+        char *t = lsp_file_text(p);
+        if (t) { lsp_names_of(t, label, p); free(t); }
+    }
+    x_view_end();   // (g_x_view_self stays: the file's namespace and usings, for its qualified names)
+}
+// the namespace a qualified name's head (pre: "unitkinds", "aoai.word", "aoai") names from the file - as the check
+// reads it (x_ns_resolve: its own namespace outwards, its usings, the top). 0 none
+internal int lsp_ns_of(const char *pre, char cand[64]) { return pre[0] && x_ns_resolve(&g_x_view_self, pre, cand, 0); }
+// the names of namespace ns's files (not its classes' members: a class file's names are its own) into g_lsp_names
+// from its end on - lsp_ns_names_drop(from) takes them out again
+internal void lsp_ns_names(const char *ns) {
+    char p[MAX_PATH], label[MAX_PATH];
+    for (int i = 0; i < g_xsf_n; i++) {
+        if (strcmp(g_xsf[i].ns, ns) || g_xsf[i].cls[0]) continue;
+        lsp_id_path(g_xsf[i].id, p);
+        lstrcpyA(label, g_xsf[i].id);
+        for (char *c = label; *c; c++) if (*c == '/') *c = '\\';
+        char *t = lsp_file_text(p);
+        if (t) { lsp_names_of(t, label, p); free(t); }
+    }
+}
+internal void lsp_ns_names_drop(int from) {
+    for (int i = from; i < g_lsp_nnames; i++) free(g_lsp_names[i].doc);
+    g_lsp_nnames = from;
+}
+// a qualified name's definition (pre the part before its last dot: "unitkinds", "aoai.word"; name the rest's head):
+// the namespace pre names from the file, then the name among its files' - added as the last of g_lsp_names: its
+// index, -1 none
+internal int lsp_ns_def(const char *pre, const char *name) {
+    char cand[64], head[48];
+    if (!lsp_ns_of(pre, cand)) return -1;
+    lstrcpynA(head, name, (int)(strcspn(name, ".") < 47 ? strcspn(name, ".") : 47) + 1);
+    int from = g_lsp_nnames, hit = -1;
+    lsp_ns_names(cand);
+    for (int i = from; i < g_lsp_nnames && hit < 0; i++) if (g_lsp_names[i].kind != 5 && !strcmp(g_lsp_names[i].name, head)) hit = i;
+    if (hit < 0) { lsp_ns_names_drop(from); return -1; }
+    struct lsp_name t = g_lsp_names[hit];   // it alone stays, at the end
+    g_lsp_names[hit].doc = NULL;
+    lsp_ns_names_drop(from);
+    g_lsp_names[g_lsp_nnames++] = t;
+    return g_lsp_nnames - 1;
 }
 
 // THE ITEMS of an answer
@@ -428,15 +568,123 @@ internal void lsp_keys(struct lsp_items *it, const char *text, const char *path,
         }
     }
 }
-internal void lsp_top(struct lsp_items *it) {   // a personality file's top: its records, let, include, the handlers
+// THE NAMESPACES (expr.c NAMESPACES): the parts of the declared namespaces' names one step inside ns ("" the top) -
+// each once (seen: those offered already, n of them)
+internal int lsp_ns_children(struct lsp_items *it, const char *ns, char (*seen)[48], int *n, int cap) {
+    size_t nl = strlen(ns);
+    int got = 0;
+    for (int i = 0; i < g_xsf_n; i++) {
+        const char *d = g_xsf[i].ns, *part;
+        if (!d[0]) continue;
+        if (!nl) part = d;
+        else if (!strncmp(d, ns, nl) && d[nl] == '.') part = d + nl + 1;
+        else continue;
+        char seg[48];
+        size_t sl = strcspn(part, ".");
+        lstrcpynA(seg, part, (int)(sl < 47 ? sl : 47) + 1);
+        int dup = 0;
+        for (int k = 0; k < *n && !dup; k++) dup = !strcmp(seen[k], seg);
+        if (dup || *n >= cap) continue;
+        lstrcpyA(seen[(*n)++], seg);
+        char det[96];
+        snprintf(det, sizeof det, "a namespace: %s%s%s", ns, nl ? "." : "", seg);
+        lsp_item(it, seg, 9, det, NULL, NULL, 0, "3");   // Module
+        got++;
+    }
+    return got;
+}
+// after a dot: what the namespace before it holds (unitkinds., aoai.word., aoai.) - its files' names and functions
+// (not their fields: each AI's own, not the namespace's) and the namespaces inside it. 0: what stands there names none
+internal int lsp_ns_members(struct lsp_items *it, const char *base) {
+    char cand[64], seen[64][48];
+    int ns = 0;
+    if (!lsp_ns_of(base, cand)) return 0;
+    int from = g_lsp_nnames;
+    lsp_ns_names(cand);
+    for (int i = from; i < g_lsp_nnames; i++)
+        if (g_lsp_names[i].kind != 5) lsp_item(it, g_lsp_names[i].name, g_lsp_names[i].kind, g_lsp_names[i].detail, g_lsp_names[i].doc, NULL, 0, "0");
+    lsp_ns_names_drop(from);
+    lsp_ns_children(it, cand, seen, &ns, 64);
+    return 1;   // (a namespace: no guess by the name)
+}
+// the namespaces a qualified name may start with from this file: inside its own and each one around it, inside its
+// usings, from the top
+internal void lsp_ns_roots(struct lsp_items *it) {
+    char seen[64][48], base[64];
+    int n = 0;
+    lstrcpyA(base, g_x_view_self.ns);
+    while (base[0]) {
+        lsp_ns_children(it, base, seen, &n, 64);
+        char *dot = strrchr(base, '.');
+        if (dot) *dot = 0; else base[0] = 0;
+    }
+    for (int u = 0; u < g_x_view_self.nuse; u++) lsp_ns_children(it, g_x_view_self.use[u], seen, &n, 64);
+    lsp_ns_children(it, "", seen, &n, 64);
+}
+// after using / namespace: the namespaces' names, a part at a time (base: typed before its last dot)
+internal void lsp_ns_names_typed(struct lsp_items *it, const char *base) {
+    char seen[64][48];
+    int n = 0;
+    lsp_ns_children(it, base, seen, &n, 64);
+}
+// after class name : - the classes the file may build on: those of its namespace and its usings by their names, the
+// others by their namespace's (a.b.name)
+internal void lsp_classes(struct lsp_items *it) {
+    for (int i = 0; i < g_xsf_n; i++) {
+        const struct xsfile *f = &g_xsf[i];
+        if (!f->cls[0] || i == g_lsp_self) continue;
+        int seen_here = !strcmp(f->ns, g_x_view_self.ns);
+        for (int u = 0; u < g_x_view_self.nuse && !seen_here; u++) seen_here = !strcmp(f->ns, g_x_view_self.use[u]);
+        char lab[160], det[200];
+        if (seen_here || !f->ns[0]) lstrcpyA(lab, f->cls);
+        else snprintf(lab, sizeof lab, "%s.%s", f->ns, f->cls);
+        snprintf(det, sizeof det, "%sclass %s%s%s - %s", f->abstract_ ? "abstract " : "", f->cls, f->base[0] ? " : " : "", f->base, f->id);
+        lsp_item(it, lab, 7, det, NULL, NULL, 0, f->abstract_ ? "0" : "1");   // Class; the abstract ones (made to build on) first
+    }
+}
+// after override / merge: what the file's bases have (CLASSES) - mod 'm' their records, 'o' their records, names and
+// functions too; the nearest base's first
+internal void lsp_base_members(struct lsp_items *it, char mod) {
+    char seen[256][40];
+    int n = 0;
+    for (int b = x_class_base(g_lsp_self), depth = 0; b >= 0 && depth < 16; b = x_class_base(b), depth++) {
+        const struct xsfile *f = &g_xsf[b];
+        char det[160], ins[96], sort[8];
+        snprintf(sort, sizeof sort, "%d", depth);
+        for (int pass = 0; pass < 3; pass++) {
+            int cnt = pass == 0 ? f->nrec : mod != 'o' ? 0 : pass == 1 ? f->nnm : f->nfn;
+            for (int k = 0; k < cnt; k++) {
+                const char *nm = pass == 0 ? f->rec[k].name : pass == 1 ? f->nm[k].name : f->fn[k].name;
+                int dup = 0;
+                for (int q = 0; q < n && !dup; q++) dup = !strcmp(seen[q], nm);
+                if (dup || n >= 256) continue;
+                lstrcpyA(seen[n++], nm);
+                if (pass == 0) {
+                    snprintf(det, sizeof det, "%s - a record of %s", mod == 'm' ? "its entries over the base's" : "the base's left out", f->id);
+                    snprintf(ins, sizeof ins, "%s = {\n\t$0\n}", nm);
+                } else {
+                    snprintf(det, sizeof det, "%s of %s", pass == 2 ? "a function" : f->nm[k].data ? "data" : "worked out where it is used", f->id);
+                    if (pass == 2) snprintf(ins, sizeof ins, "%s($1) => $0", nm);
+                    else snprintf(ins, sizeof ins, "%s %s $0", nm, f->nm[k].data ? "=" : "=>");
+                }
+                lsp_item(it, nm, pass == 0 ? 22 : pass == 2 ? 3 : f->nm[k].data ? 21 : 6, det, NULL, ins, 1, sort);
+            }
+        }
+    }
+}
+internal void lsp_top(struct lsp_items *it) {   // a personality file's top: its records, let, the file's lines, the handlers
     for (size_t i = 0; i < sizeof k_lsp_rec_doc / sizeof *k_lsp_rec_doc; i++) {
         char ins[64];
         snprintf(ins, sizeof ins, "%s = {\n\t$0\n}", k_lsp_rec_doc[i][0]);
         lsp_item(it, k_lsp_rec_doc[i][0], 22, "a record", k_lsp_rec_doc[i][1], ins, 1, "0");   // Struct
     }
     lsp_item(it, "let", 14, "a field: each AI its own value, saved with the game", "`let slights = dict<player, int>(0)`", "let ${1:name} = ${0:0}", 1, "1");
-    lsp_item(it, "include", 14, "a layer: its lines, names and keys after this file's own", NULL, "include(\"$0\")", 1, "1");
-    lsp_item(it, "register_personality", 14, "this file is a personality (an AI may get it)", NULL, "register_personality()", 0, "1");
+    lsp_item(it, "namespace", 14, "the file's namespace: its files see each other's names (at the file's top)", "`namespace aoai.personalities;`", "namespace $0;", 1, "1");
+    lsp_item(it, "using", 14, "a namespace's names seen from this file, by their own names (after namespace)", "`using aoai.unitkinds;`", "using $0;", 1, "1");
+    lsp_item(it, "class", 14, "the file a class: its names its members, its base's its own too (after the usings)", "`class seefahrer : computer;` - a personality (an AI may get it)", "class ${1:name} : ${0:computer};", 1, "1");
+    lsp_item(it, "abstract", 14, "a class no AI gets on its own: one to build on", "`abstract class knights : computer;`", "abstract class ${1:name} : ${0:computer};", 1, "1");
+    lsp_item(it, "override", 14, "a base's name, function or record written anew (the base's record left out)", "`override many_dead => them.losses > 50`", "override ", 0, "1");
+    lsp_item(it, "merge", 14, "a base's record: its entries over the base's, the rest stay the base's", "`merge lines = { ... }`", "merge ", 0, "1");
     for (int k = 0; k < L_N; k++) {
         char lab[64], ins[96];
         snprintf(lab, sizeof lab, "on_%s", k_lines[k].key);
@@ -501,7 +749,7 @@ internal void lsp_values(struct lsp_items *it, const struct lsp_at *at, const ch
         free(fd.s);
     }
     free(readme);
-    static const char *const prefixes[] = { "epoch.", "color.", "resource.", "kind.", "unit.", "word.", "game." };
+    static const char *const prefixes[] = { "epoch.", "color.", "resource.", "kind.", "unit.", "game." };   // (word.: a namespace's)
     for (size_t i = 0; i < sizeof prefixes / sizeof *prefixes; i++) {
         lsp_item(it, prefixes[i], 9, i == 4 ? "unit.<identifier>: a unit type (docs/units.md; the game's data checks them)" : "constants", NULL, NULL, 0, "3");   // Module
     }
@@ -509,6 +757,7 @@ internal void lsp_values(struct lsp_items *it, const struct lsp_at *at, const ch
     lsp_item(it, "false", 14, NULL, NULL, NULL, 0, "4");
     lsp_item(it, "null", 14, NULL, NULL, NULL, 0, "4");
     for (int i = 0; i < g_lsp_nnames; i++) lsp_item(it, g_lsp_names[i].name, g_lsp_names[i].kind, g_lsp_names[i].detail, g_lsp_names[i].doc, NULL, 0, "0");
+    lsp_ns_roots(it);   // (word, unitkinds, aoai ...: a qualified name's start)
     const char *ph = at->rec[0] ? x_code_placeholders(path, at->rec, at->key) : NULL;   // the key's placeholders (tribute, ally ...)
     for (const char *w = ph; w && *w; ) {
         while (*w == ' ') w++;
@@ -545,7 +794,11 @@ internal void lsp_complete(int d, int line, int ch, struct lsb *out) {
     lsb_str(&it.b, "");
     if (at.kind != LW_NONE) lsp_names_load(g_lsp_doc[d].path, g_lsp_doc[d].text);
     if (at.kind == LW_KEY) lsp_keys(&it, g_lsp_doc[d].text, g_lsp_doc[d].path, at.rec);
+    else if (at.kind == LW_TOP && at.mod) lsp_base_members(&it, at.mod);
     else if (at.kind == LW_TOP && !at.script) lsp_top(&it);
+    else if (at.kind == LW_NS) lsp_ns_names_typed(&it, at.base);
+    else if (at.kind == LW_CLASS) lsp_classes(&it);
+    else if (at.kind == LW_MEMBER && lsp_ns_members(&it, at.base)) ;   // a namespace's (aoai.word., unitkinds.)
     else if (at.kind == LW_MEMBER) {   // by the type of what stands before the dot (check/lsp_refs.c) - in a text file
         int guess = !at.script && (lsp_base_kind(at.base) || !strcmp(at.base, "epoch") || !strcmp(at.base, "color") ||   // only
                     !strcmp(at.base, "resource") || !strcmp(at.base, "kind") || !strcmp(at.base, "word"));              // where
@@ -587,6 +840,11 @@ internal void lsp_hover(int d, int line, int ch, struct lsb *out) {
         if (!strncmp(word, "on_", 3))
             for (int k = 0; k < L_N; k++) if (!strcmp(k_lines[k].key, word + 3)) { snprintf(m, sizeof m, "**%s** - runs each time **%s** is raised\n\n", word, word + 3); lsb_str(&h, m); lsp_sit_doc(scope, k, &h); }
         for (size_t i = 0; i < sizeof k_lsp_rec_doc / sizeof *k_lsp_rec_doc; i++) if (!strcmp(k_lsp_rec_doc[i][0], word)) { snprintf(m, sizeof m, "**%s** - %s", word, k_lsp_rec_doc[i][1]); lsb_str(&h, m); }
+    } else if (at.kind == LW_MEMBER && lsp_ns_def(at.base, word) >= 0) {   // a namespace's name (unitkinds.army)
+        const struct lsp_name *nm = &g_lsp_names[g_lsp_nnames - 1];
+        snprintf(m, sizeof m, "**%s.%s** - %s\n\n", at.base, word, nm->detail);
+        lsb_str(&h, m);
+        lsb_str(&h, nm->doc);
     } else if (at.kind == LW_MEMBER && lsp_base_kind(at.base) == XK_PLAYER) {
         for (int i = 0; i < N_XMEMBERS; i++) if (!strcmp(k_xmembers[i].name, word)) { snprintf(m, sizeof m, "**%s.%s**: %s\n\n%s", at.base, word, lsp_type_text(k_xmembers[i].type, ty, sizeof ty), k_xmembers[i].doc); lsb_str(&h, m); }
     }

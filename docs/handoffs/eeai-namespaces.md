@@ -133,6 +133,15 @@ shipped file and test script checks; tests/lang .expect; a tests/lang file for e
    **File-scoped classes** (after the merge question): `class x : base;`, `abstract`, `override` (and `merge`?),
    personalities as classes, `include()` and `register_personality()` gone; the shipped personalities and mod\
    rewritten; saves keyed by the new names.
-4. **The language server on the same lookup** (completion offers what the file can reach; go-to across namespaces).
+4. **The language server on the same lookup.** DONE (2026-11-29): check/lsp_know.c lsp_reach scans the personality
+   folder, mod\ and language.eeai (a script: the config\personalities above it) as the editor has them and takes the
+   file's view as the check does (x_view_file, mod\system.eeai for a folder's file) - completion offers those names
+   only; after a namespace and a dot its names and inner namespaces (lsp_ns_members), the namespaces a qualified name
+   may start with among the values, the namespaces after using / namespace, the classes after class x :, the bases'
+   records (merge) and names, functions and records (override) after those words; namespace, using, class, abstract,
+   override, merge at the top instead of include / register_personality. Hover and go-to of a qualified name by its
+   namespace (lsp_ns_def); go-to falls back to the word at the cursor where the check's record has no use (a script's
+   {placeholder}). The server installs the host now (the program's records - lines, personality - were listed as
+   data names before).
 5. **Docs and tools:** config/personalities/README.md, docs/scripts.md, gen_persona.py (_template.eeai),
    gen_eeai_readme.py, the VS Code grammar (gen_vscode_grammar.py: namespace, using, class, abstract, override).
