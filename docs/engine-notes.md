@@ -1109,7 +1109,16 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   MG_OPT_LAST, which were map_layout .. a key named by hand). A group ends at its class's } since (before, a key
   after a group was the group's): Mountains stands between Climate and Water outside any, in the dialog and in
   ageofai_config.exe alike; no other section had a key after a group. The dialog drew the same picture as with its
-  own table. The scenario editor's Create Map with the type chosen opens a dialog with them
+  own table. The same day the options scroll and the headings fold (the player: "build it now, with the folding
+  headings too, than we can split stuff like the starting resources up witout worry"): the dialog as high as its
+  rows where the game's window has room, else the window's height at the full font (it shrank to 8 points at 800 x
+  600 before) - the options in a band that scrolls by whole rows (the game's scrollbar in the gap before the
+  preview, 2 units narrower for it; the wheel anywhere, over a closed dropdown too: its own wheel changed the choice),
+  a row the band's edge cuts hidden (the focus off it onto the first shown). A click on a heading folds the group
+  (a triangle right / down, as ageofai_config.exe's; kept while the game runs); the dialog keeps its height. The
+  game's bar hides itself while its field isn't visible - the dialog in WM_INITDIALOG: synced again when it shows.
+  At 800 x 600 in German the 18 rows needed one stop of scroll (Starting resources under the band). The scenario
+  editor's Create Map with the type chosen opens a dialog with them
   first (dll/engine/mapgen_dialog.c, from the hook of EESEACreateRandomMap.run - its map_type +0x10 the type's index):
   OK makes the map and writes the choices into ageofai.ini (a test: its own ini's [autotest]), Cancel makes none. A
   multiplayer game plays the host's (below). The log: `# mapgen: "Age of

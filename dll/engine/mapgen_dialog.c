@@ -17,7 +17,9 @@
 #define MD_RESEED 262
 #define MD_SEED 263
 #define MD_KEEP 264
+#define MD_SCROLL 265   // the options' scrolling: a window as wide as its bar, as high as the band (md_size)
 #define MD_HEAD 270     // + the group: its heading
+#define MD_MIN_CY 200   // the least height in units the font is fitted to: more rows than the game's window has room for scroll
 #define MD_CX 450       // its width in units (the dropdowns 140 wide: "2 Nahrung, 2 Gold & Eisen, 1 Stein")
 #define MD_POINTS 9     // its font's size at the game's picture 1:1; the dialog's height then about 563 pixels with
                         // the title bar to 271 units (13 rows, measured), its width 755 to 428: md_open
@@ -47,15 +49,17 @@ internal int md_group_of(int row) {   // -1: none
         if (MD_FIRST + row >= MD_GROUP(k)->first && MD_FIRST + row <= MD_GROUP(k)->last) return k;
     return -1;
 }
+internal uint8_t g_md_fold[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];   // a group folded (by k_setting_groups' index): kept while the game runs
 // where the rows and the headings go, top down from top: a row outside a group pitch from the next; a group's heading
-// and rows tight apart (a dropdown's height), its last row's gap after it -> where the next would go (the buttons)
-internal int md_place(int top, int pitch, int tight, int *row_y, int *head_y) {
+// and rows tight apart (a dropdown's height), its last row's gap after it -> where the next would go (the buttons).
+// folds: a folded group's heading alone, the gap after it, its rows -1 (not shown)
+internal int md_place(int top, int pitch, int tight, int *row_y, int *head_y, int folds) {
     int y = top;
     for (int i = 0; i < MD_ROWS; i++) {
-        int k = md_group_of(i);
-        if (k >= 0 && MD_FIRST + i == MD_GROUP(k)->first) { head_y[k] = y; y += tight; }
-        row_y[i] = y;
-        y += k >= 0 && MD_FIRST + i != MD_GROUP(k)->last ? tight : pitch;
+        int k = md_group_of(i), folded = folds && k >= 0 && g_md_fold[g_md_group[k]];
+        if (k >= 0 && MD_FIRST + i == MD_GROUP(k)->first) { head_y[k] = y; y += folded ? pitch : tight; }
+        row_y[i] = folded ? -1 : y;
+        if (!folded) y += k >= 0 && MD_FIRST + i != MD_GROUP(k)->last ? tight : pitch;
     }
     return y;
 }
@@ -82,6 +86,9 @@ internal struct {
     int dirty;          // a choice changed meanwhile: made anew once it is done
     struct md_job job;
     HFONT bold;         // the headings' (the dialog's font, bold)
+    int top, pitch, tight, band;   // the options' band in pixels (md_size): its top, a row's pitch outside a group and in
+                                   // one, its height
+    int scroll, wheel;  // how far the band is scrolled (pixels: a stop of md_stops); the wheel's turn not yet a row
 } g_md;
 
 // a label's word, a space in: off its box's edge (the caller copies it before the next)
@@ -99,38 +106,147 @@ internal RECT md_rect(HWND d, int id) {   // a control's place in the dialog's c
     MapWindowPoints(NULL, d, (POINT *)&r, 2);
     return r;
 }
-// the rows laid out again with the dropdowns' real height (a dropdown in the game's look is taller than the
-// template's at a large font: theme_control) - md_place in pixels, a group's rows touching -, the labels and
-// headings as tall as a dropdown; what is under the rows (the buttons, the seed) moved to the rows' end,
-// the preview and the dialog as much shorter or taller; the seed's label as tall as New seed
-internal void md_rows(HWND d) {
-    RECT unit = { 0, 8, 4, 17 }, one = { 0, 0, 4, 2 };
+// THE SCROLLING AND THE FOLDING (the player 2026-11-29: "build it now, with the folding headings too, than we can
+// split stuff like the starting resources up witout worry"): the options lie in a band from the top to the buttons -
+// as high as they are with every group open where the game's window has room, else as high as the window lets the
+// dialog be, the font at its full size (it shrank to fit the height before: 8 points at 800 x 600). The band scrolls
+// by whole rows - the game's scrollbar right of the dropdowns, the wheel anywhere in the dialog, over a closed dropdown
+// too (which would change its choice) -, a row the band's edge cuts hidden. A click on a heading folds its group to the
+// heading alone and opens it again. The dialog keeps its height whatever is folded: nothing moves but what is below.
+//
+// the dialog at its height, the band's place, the buttons and the seed under it, the preview as tall (md_open's
+// template has every row open; a dropdown in the game's look is taller than the template's at a large font:
+// theme_control - md_place in pixels), centred over the game's window again; the seed's label as tall as New seed
+internal void md_size(HWND d) {
+    RECT unit = { 0, 8, 4, 17 }, one = { 0, 0, 4, 2 }, foot = { 0, 0, 4, 22 }, least = { 0, 0, 4, MD_MIN_CY };
     MapDialogRect(d, &unit);
     MapDialogRect(d, &one);
-    RECT c0 = md_rect(d, MD_COMBO), l0 = md_rect(d, MD_LABEL);
-    int tight = c0.bottom - c0.top, row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];
-    int end = md_place(unit.top, unit.bottom, tight, row_y, head_y) + one.bottom;
-    for (int i = 0; i < MD_ROWS; i++) {
-        RECT c = md_rect(d, MD_COMBO + i), l = md_rect(d, MD_LABEL + i);
-        SetWindowPos(GetDlgItem(d, MD_COMBO + i), NULL, c.left, row_y[i], 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
-        SetWindowPos(GetDlgItem(d, MD_LABEL + i), NULL, l.left, row_y[i], l.right - l.left, tight, SWP_NOZORDER | SWP_NOACTIVATE);
-    }
-    for (int k = 0; k < md_groups(); k++)
-        SetWindowPos(GetDlgItem(d, MD_HEAD + k), NULL, l0.left, head_y[k], c0.right - l0.left, tight, SWP_NOZORDER | SWP_NOACTIVATE);
-    int delta = end - md_rect(d, MD_RESEED).top;
+    MapDialogRect(d, &foot);
+    MapDialogRect(d, &least);
+    RECT c0 = md_rect(d, MD_COMBO), cl, w, oc, ow;
+    g_md.top = unit.top; g_md.pitch = unit.bottom; g_md.tight = c0.bottom - c0.top;
+    int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];
+    int end = md_place(g_md.top, g_md.pitch, g_md.tight, row_y, head_y, 0);   // every group open
+    GetClientRect(d, &cl);
+    GetWindowRect(d, &w);
+    int frame = w.bottom - w.top - cl.bottom, high = end + one.bottom + foot.bottom;
+    HWND o = GetWindow(d, GW_OWNER);
+    if (o && GetClientRect(o, &oc) && high > oc.bottom - frame) high = oc.bottom - frame > least.bottom ? oc.bottom - frame : least.bottom;
+    int by = high - foot.bottom;   // the buttons' top
+    g_md.band = by - one.bottom - g_md.top;
+    int delta = by - md_rect(d, MD_RESEED).top;
     static const int below[] = { MD_RESEED, MD_SEED, MD_KEEP, IDOK, IDCANCEL };
     for (unsigned k = 0; delta && k < sizeof below / sizeof *below; k++) {
         RECT r = md_rect(d, below[k]);
         SetWindowPos(GetDlgItem(d, below[k]), NULL, r.left, r.top + delta, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE);
     }
-    if (delta) {
-        RECT p = md_rect(d, MD_PREVIEW), w;
-        SetWindowPos(GetDlgItem(d, MD_PREVIEW), NULL, 0, 0, p.right - p.left, p.bottom - p.top + delta, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
-        GetWindowRect(d, &w);
-        SetWindowPos(d, NULL, w.left, w.top - delta / 2, w.right - w.left, w.bottom - w.top + delta, SWP_NOZORDER | SWP_NOACTIVATE);
-    }
+    RECT p = md_rect(d, MD_PREVIEW);
+    SetWindowPos(GetDlgItem(d, MD_PREVIEW), NULL, 0, 0, p.right - p.left, p.bottom - p.top + delta, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
+    int y = w.top - delta / 2;
+    if (o && GetWindowRect(o, &ow)) y = (ow.top + ow.bottom - (frame + high)) / 2;
+    SetWindowPos(d, NULL, w.left, y, w.right - w.left, frame + high, SWP_NOZORDER | SWP_NOACTIVATE);
     RECT f = md_rect(d, MD_RESEED), s = md_rect(d, MD_SEED);
     SetWindowPos(GetDlgItem(d, MD_SEED), NULL, s.left, f.top, s.right - s.left, f.bottom - f.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    HWND bar = GetDlgItem(d, MD_SCROLL);   // in the gap between the dropdowns and the preview
+    int bw = g_gl.on ? theme_sb_width(bar) : GetSystemMetrics(SM_CXVSCROLL);
+    SetWindowPos(bar, NULL, c0.right + (p.left - c0.right - bw) / 2, g_md.top, bw, g_md.band, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+// where a scroll may stop: the top of a heading or of a row shown (from the band's top), in their order; last the
+// first whose stop shows the end (0: all fit) - the rows' places in row_y, head_y as md_place gives them
+struct md_stops { int n, last, stop[MD_ROWS + SETTING_GROUP_N + 1]; };
+internal void md_stops(struct md_stops *s, int *row_y, int *head_y) {
+    int end = md_place(g_md.top, g_md.pitch, g_md.tight, row_y, head_y, 1) - g_md.top;
+    s->n = 0;
+    for (int i = 0; i < MD_ROWS; i++) {
+        int k = md_group_of(i);
+        if (k >= 0 && MD_FIRST + i == MD_GROUP(k)->first) s->stop[s->n++] = head_y[k] - g_md.top;
+        if (row_y[i] >= 0) s->stop[s->n++] = row_y[i] - g_md.top;
+    }
+    s->last = s->n - 1;
+    for (int i = 0; i < s->n; i++) if (s->stop[i] >= end - g_md.band) { s->last = i; break; }
+}
+
+// the rows and headings at their places for the folds and the scroll (the scroll a stop again: the last one at most),
+// those the band doesn't hold whole hidden - the focus off a hidden dropdown onto the first shown; the bar's range
+internal void md_layout(HWND d) {
+    int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];
+    struct md_stops s;
+    md_stops(&s, row_y, head_y);
+    int at = 0;
+    while (at < s.last && s.stop[at + 1] <= g_md.scroll) at++;
+    g_md.scroll = s.stop[at];
+    RECT c0 = md_rect(d, MD_COMBO), l0 = md_rect(d, MD_LABEL);
+    int lo = g_md.top, hi = g_md.top + g_md.band, t = g_md.tight, first = -1;
+    HDWP dw = BeginDeferWindowPos(2 * MD_ROWS + md_groups());
+    for (int i = 0; i < MD_ROWS && dw; i++) {
+        int y = row_y[i] - g_md.scroll, show = row_y[i] >= 0 && y >= lo && y + t <= hi;
+        UINT how = SWP_NOZORDER | SWP_NOACTIVATE | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW);
+        dw = DeferWindowPos(dw, GetDlgItem(d, MD_COMBO + i), NULL, c0.left, y, 0, 0, how | SWP_NOSIZE);
+        if (dw) dw = DeferWindowPos(dw, GetDlgItem(d, MD_LABEL + i), NULL, l0.left, y, l0.right - l0.left, t, how);
+        if (show && first < 0) first = i;
+    }
+    for (int k = 0; k < md_groups() && dw; k++) {
+        int y = head_y[k] - g_md.scroll, show = y >= lo && y + t <= hi;
+        dw = DeferWindowPos(dw, GetDlgItem(d, MD_HEAD + k), NULL, l0.left, y, c0.right - l0.left, t,
+                            SWP_NOZORDER | SWP_NOACTIVATE | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+    }
+    if (dw) EndDeferWindowPos(dw);
+    HWND f = GetFocus(), bar = GetDlgItem(d, MD_SCROLL);
+    if (f && GetParent(f) == d && !IsWindowVisible(f) && first >= 0)
+        SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(d, MD_COMBO + first), TRUE);
+    SCROLLINFO si = { sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, s.stop[s.last] + g_md.band - 1, (UINT)g_md.band, g_md.scroll, 0 };
+    if (s.last > 0) { ShowWindow(bar, SW_SHOWNA); SetScrollInfo(bar, SB_VERT, &si, TRUE); }   // (shown first: the game's bar
+    else ShowWindow(bar, SW_HIDE);                                                             // follows a visible one's range)
+}
+
+// the band scrolled to the stop nearest px / by n stops
+internal void md_scroll_px(HWND d, int px) {
+    int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1], best = 0;
+    struct md_stops s;
+    md_stops(&s, row_y, head_y);
+    for (int i = 1; i <= s.last; i++) if (abs(s.stop[i] - px) < abs(s.stop[best] - px)) best = i;
+    if (s.stop[best] != g_md.scroll) { g_md.scroll = s.stop[best]; md_layout(d); }
+}
+internal void md_scroll_by(HWND d, int n) {
+    int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1], at = 0;
+    struct md_stops s;
+    md_stops(&s, row_y, head_y);
+    while (at < s.last && s.stop[at + 1] <= g_md.scroll) at++;
+    at += n;
+    if (at > s.last) at = s.last;
+    if (at < 0) at = 0;
+    if (s.stop[at] != g_md.scroll) { g_md.scroll = s.stop[at]; md_layout(d); }
+}
+
+// the scrollbar's window: the game's bar over it (theme_control's text panel's: WM_VSCROLL from its knots and track,
+// EM_LINESCROLL by pixels from its ball), Windows' own without the game's pictures (its thumb's track position)
+internal LRESULT CALLBACK md_scroll_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    HWND d = GetParent(w);
+    switch (msg) {
+    case WM_VSCROLL: {
+        int code = LOWORD(wp);
+        if (code == SB_LINEUP || code == SB_LINEDOWN) md_scroll_by(d, code == SB_LINEUP ? -1 : 1);
+        else if (code == SB_PAGEUP) md_scroll_px(d, g_md.scroll - g_md.band + g_md.tight);
+        else if (code == SB_PAGEDOWN) md_scroll_px(d, g_md.scroll + g_md.band - g_md.tight);
+        else if (code == SB_THUMBTRACK || code == SB_THUMBPOSITION) {
+            SCROLLINFO si = { sizeof si, SIF_TRACKPOS, 0, 0, 0, 0, 0 };
+            GetScrollInfo(w, SB_VERT, &si);
+            md_scroll_px(d, si.nTrackPos);
+        }
+        return 0;
+    }
+    case EM_LINESCROLL: md_scroll_px(d, g_md.scroll + (int)lp); return TRUE;
+    case WM_MOUSEWHEEL: return SendMessageW(d, msg, wp, lp);
+    }
+    return DefWindowProcW(w, msg, wp, lp);
+}
+// a closed dropdown's wheel scrolls the band (its own would change the choice under the mouse); an open one's list
+// scrolls as ever
+internal LRESULT CALLBACK md_combo_proc(HWND c, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data) {
+    (void)id; (void)data;
+    if (msg == WM_MOUSEWHEEL && !SendMessageW(c, CB_GETDROPPEDSTATE, 0, 0)) return SendMessageW(GetParent(c), msg, wp, lp);
+    return DefSubclassProc(c, msg, wp, lp);
 }
 
 // a group's heading: a label across the options' column - the labels' ground (theme_ctlcolor), its word bold
@@ -145,8 +261,10 @@ internal void md_draw_head(const DRAWITEMSTRUCT *di, int k) {
     SetBkMode(di->hDC, TRANSPARENT);
     SetTextColor(di->hDC, g_pal.text);
     char key[64];
+    wchar_t t[128] = { L' ', g_md_fold[g_md_group[k]] ? 0x25B8 : 0x25BE, L' ' };   // a triangle right / down: ageofai_config.exe's
     snprintf(key, sizeof key, "map_group_%s", MD_GROUP(k)->name);
-    DrawTextW(di->hDC, md_lead(key), -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+    lstrcpynW(t + 3, word_w(key), 125);
+    DrawTextW(di->hDC, t, -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
     SelectObject(di->hDC, old);
 }
 
@@ -246,14 +364,29 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
             }
             SendMessageW(c, CB_SETCURSEL, (WPARAM)*md_value(i), 0);
             theme_control(c, WC_COMBOBOXA);
+            SetWindowSubclass(c, md_combo_proc, 2, 0);
         }
+        static int registered;
+        if (!registered) {
+            WNDCLASSW wc = { 0 };
+            wc.lpfnWndProc = md_scroll_proc;
+            wc.hInstance = GetModuleHandleW(NULL);
+            wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+            wc.lpszClassName = L"AgeOfAIMapScroll";
+            registered = RegisterClassW(&wc) != 0;
+        }
+        HWND bar = CreateWindowExW(WS_EX_NOPARENTNOTIFY, L"AgeOfAIMapScroll", L"", WS_CHILD | WS_VSCROLL, 0, 0, 0, 0, d,
+                                   (HMENU)(INT_PTR)MD_SCROLL, GetModuleHandleW(NULL), NULL);
+        if (bar) theme_control(bar, PANEL_CLASS);   // the game's bar (a text panel's)
         static const int buttons[] = { IDOK, IDCANCEL, MD_RESEED, MD_KEEP };
         for (unsigned k = 0; k < sizeof buttons / sizeof *buttons; k++) theme_control(GetDlgItem(d, buttons[k]), WC_BUTTONA);
         if (!g_md.setup) ShowWindow(GetDlgItem(d, MD_KEEP), SW_HIDE);
         if (g_md.setup == 2) EnableWindow(GetDlgItem(d, MD_KEEP), FALSE);
         LOGFONTW lf;
         if (!g_md.bold && GetObjectW((HFONT)SendMessageW(d, WM_GETFONT, 0, 0), sizeof lf, &lf)) { lf.lfWeight = FW_BOLD; g_md.bold = CreateFontIndirectW(&lf); }
-        md_rows(d);
+        g_md.scroll = g_md.wheel = 0;
+        md_size(d);
+        md_layout(d);
         md_render(d);
         SetFocus(GetDlgItem(d, IDOK));
         return FALSE;
@@ -267,6 +400,27 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
     case MD_DONE:
         md_done(d, 1);
         return TRUE;
+    case WM_MOUSEWHEEL: {   // the system's rows a notch (3), a page's at "a screen at a time"
+        UINT lines = 3;
+        SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
+        g_md.wheel += GET_WHEEL_DELTA_WPARAM(w);
+        int n = g_md.wheel / WHEEL_DELTA;
+        g_md.wheel -= n * WHEEL_DELTA;
+        if (n && lines > 20) md_scroll_px(d, g_md.scroll - n * (g_md.band - g_md.tight));
+        else if (n) md_scroll_by(d, -n * (int)lines);
+        SetWindowLongPtrW(d, DWLP_MSGRESULT, 0);
+        return TRUE;
+    }
+    case WM_WINDOWPOSCHANGED:   // shown: the game's bar over the scrolling's window (hidden while the dialog was: md_layout)
+        if (((const WINDOWPOS *)l)->flags & SWP_SHOWWINDOW && g_gl.on) theme_sb_sync(GetDlgItem(d, MD_SCROLL));
+        break;
+    case WM_SETCURSOR:   // a heading: the hand - a click folds it
+        if ((HWND)w && GetDlgCtrlID((HWND)w) >= MD_HEAD && GetDlgCtrlID((HWND)w) < MD_HEAD + md_groups()) {
+            SetCursor(LoadCursor(NULL, IDC_HAND));
+            SetWindowLongPtrW(d, DWLP_MSGRESULT, TRUE);
+            return TRUE;
+        }
+        break;
     case WM_DRAWITEM:
         if (w == MD_PREVIEW) { md_draw((const DRAWITEMSTRUCT *)l); return TRUE; }
         if (w >= MD_HEAD && w < (WPARAM)(MD_HEAD + md_groups())) { md_draw_head((const DRAWITEMSTRUCT *)l, (int)w - MD_HEAD); return TRUE; }
@@ -274,6 +428,12 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         break;
     case WM_COMMAND:
         if (LOWORD(w) >= MD_COMBO && LOWORD(w) < MD_COMBO + MD_ROWS && HIWORD(w) == CBN_SELCHANGE) { md_render(d); return TRUE; }
+        if (LOWORD(w) >= MD_HEAD && LOWORD(w) < MD_HEAD + md_groups() && (HIWORD(w) == STN_CLICKED || HIWORD(w) == STN_DBLCLK)) {
+            g_md_fold[g_md_group[LOWORD(w) - MD_HEAD]] ^= 1;   // (a quick second click a double one: it folds back)
+            md_layout(d);
+            InvalidateRect((HWND)l, NULL, FALSE);
+            return TRUE;
+        }
         if (LOWORD(w) == MD_RESEED && HIWORD(w) == BN_CLICKED) {   // as the panel's Random: 0 .. 999999
             uint32_t s = g_md.seed ^ GetTickCount() ^ 0x9E3779B9u;
             s ^= s << 13; s ^= s >> 17; s ^= s << 5;
@@ -309,11 +469,13 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     static WORD tpl[2048];
     memset(tpl, 0, sizeof tpl);
     DLGTEMPLATE *dt = (DLGTEMPLATE *)tpl;
-    // a row outside a group 17 units from the next, a group's 14 (about a dropdown's height: md_rows makes it its
-    // own), the buttons under them (no line of text between since 2026-11-28: the start's own is an option now)
+    // every row open: a row outside a group 17 units from the next, a group's 14 (about a dropdown's height: md_size
+    // makes it its own), the buttons under them (no line of text between since 2026-11-28: the start's own is an
+    // option now) - md_size cuts the height to the game's window, md_layout places the rows for the folds and scroll
     int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];
-    short by = (short)(md_place(8, 17, 14, row_y, head_y) + 2), cy = (short)(by + 22);
-    int points = game_dialog_points(MD_POINTS, MD_CX * 755 / 428, cy * 563 / 271), ctx;   // (its size in pixels at MD_POINTS)
+    short by = (short)(md_place(8, 17, 14, row_y, head_y, 0) + 2), cy = (short)(by + 22);
+    // (its size in pixels at MD_POINTS; its height the least it may be - more rows than fit scroll: md_size)
+    int points = game_dialog_points(MD_POINTS, MD_CX * 755 / 428, (cy < MD_MIN_CY ? cy : MD_MIN_CY) * 563 / 271), ctx;
     *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .cdit = (WORD)(2 * MD_ROWS + md_groups() + 6), .cx = MD_CX, .cy = cy };
     WORD *p = (WORD *)(dt + 1);
     *p++ = 0, *p++ = 0;               // no menu, the dialog class
@@ -323,14 +485,14 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     p = cpk_tpl_item(p, BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 336, by, 50, 15, IDOK, 0x80, word_w("ok"));
     p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 392, by, 50, 15, IDCANCEL, 0x80, word_w("cancel"));
     for (int k = 0; k < md_groups(); k++)
-        p = cpk_tpl_item(p, SS_OWNERDRAW, 8, (short)head_y[k], 222, 12, (WORD)(MD_HEAD + k), 0x82, L"");
+        p = cpk_tpl_item(p, SS_OWNERDRAW | SS_NOTIFY, 8, (short)head_y[k], 222, 12, (WORD)(MD_HEAD + k), 0x82, L"");
     for (int i = 0; i < MD_ROWS; i++) {
         short y = (short)row_y[i];
         p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, y, 80, 12, (WORD)(MD_LABEL + i), 0x82, md_lead(k_settings[MD_FIRST + i].key));
         p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 90, y, 140, 100,
                          (WORD)(MD_COMBO + i), 0x85, L"");
     }
-    p = cpk_tpl_item(p, SS_OWNERDRAW, 242, 8, 200, (short)(by - 15), MD_PREVIEW, 0x82, L"");
+    p = cpk_tpl_item(p, SS_OWNERDRAW, 244, 8, 198, (short)(by - 15), MD_PREVIEW, 0x82, L"");   // (14 units after the dropdowns: the bar)
     p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 8, by, 72, 15, MD_RESEED, 0x80, word_w("map_new_seed"));
     p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 84, by, 146, 12, MD_SEED, 0x82, L"");
     p = cpk_tpl_item(p, BS_AUTOCHECKBOX | WS_TABSTOP, 242, (short)(by + 1), 90, 12, MD_KEEP, 0x80, word_w("map_keep_seed"));
