@@ -42,10 +42,10 @@ fallback = {a.lower(): b.lower() for a, b in re.findall(r'case L_(\w+): return L
 
 out = []
 w = out.append
-w('# _template.eeai - a template for a new AI personality (eeaimod). Not a personality itself: its')
-w('# register_personality() below is commented out. Copy it to a new name in this folder (e.g. seefahrer.eeai), take')
-w('# the // from register_personality(), fill it in, and the AIs of the next game may get it (picked at random, a')
-w('# matching colour first).')
+w('# _template.eeai - a template for a new AI personality (eeaimod). Not a personality itself: its class below is')
+w('# abstract. Copy it to a new name in this folder (e.g. seefahrer.eeai), make its class line class seefahrer :')
+w('# computer; (the file\'s name, without abstract), fill it in, and the AIs of the next game may get it (picked at')
+w('# random, a matching colour first).')
 w('#')
 w('# Each situation below gets a line: a string, or a list of them (one at random), with conditions if you like:')
 w('#   greeting => [allied ? "Welcome back, {them}.", opinion < -50% ? ["Go away.", "You again?"]] ?? "Greetings, {them}."')

@@ -143,5 +143,10 @@ shipped file and test script checks; tests/lang .expect; a tests/lang file for e
    namespace (lsp_ns_def); go-to falls back to the word at the cursor where the check's record has no use (a script's
    {placeholder}). The server installs the host now (the program's records - lines, personality - were listed as
    data names before).
-5. **Docs and tools:** config/personalities/README.md, docs/scripts.md, gen_persona.py (_template.eeai),
+5. **Docs and tools.** DONE (2026-11-29): README.md and docs/scripts.md through steps 1-4, the rest now - README's
+   "layers" are the bases, docs/diplomacy.md's register_personality() a class of computer, _template.eeai's head
+   (gen_persona.py) the class line to change; the VS Code grammar (gen_vscode_grammar.py) colours merge / override
+   before a record, a name or a function (the records' keys inside merge lines = { were left uncoloured), namespace /
+   using lines and class lines, include / register_personality gone; gen_eeai_readme.py leaves the README as it is.
+   Was: **Docs and tools:** config/personalities/README.md, docs/scripts.md, gen_persona.py (_template.eeai),
    gen_eeai_readme.py, the VS Code grammar (gen_vscode_grammar.py: namespace, using, class, abstract, override).

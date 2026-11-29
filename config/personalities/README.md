@@ -105,7 +105,7 @@ replaces it).
 
 **Namespaces** (docs/scripts.md "Namespaces"): `using aoai.unitkinds;` at a file's top, before anything else, gives
 it the groups of units and buildings (`army`, `units`, `buildings` ... of `mod/units.eeai`) - every shipped
-personality has that line; a using is the file's own, the layers' usings don't count in it. A namespace's name by its
+personality has that line; a using is the file's own, its bases' usings don't count in it. A namespace's name by its
 whole name needs none: `aoai.unitkinds.army`, `aoai.word.vassal` (the words of `language.eeai`); with `using aoai;`,
 `unitkinds.army` and `word.vassal`. A pack may put its files into a namespace of its own (`namespace mypack;`): they
 see each other's names, a file that uses it sees them too.
@@ -176,9 +176,12 @@ situations and `epoch.` names - and shows the mistakes while you type: it starts
 one in a folder above the file, or the setting `eeai.checker`), which checks each open file a moment after the last
 change, unsaved, the way the game will read it - and offers what fits where you type (a record's keys with = or =>
 as each is written, after a dot the members of what stands before it by its type - `them.`, `game.players[1].`, a
-script's variable of a struct -, the values, functions and names of the file and its layers), with what each is when
-you point at it (a situation's description and chance, a member's or name's doc, a variable's type). F12 goes to
-where a name is defined - a name of `mod/computer.eeai` used in a personality there, a script's variable to its
+script's variable of a struct -, the values, functions and names the file reaches - its own, its bases', its
+namespace's and usings' -, after a namespace's name and a dot its names (`unitkinds.`, `word.`), after `using` the
+namespaces, after `class name :` the classes, after `merge` / `override` what the bases have), with what each is
+when you point at it (a situation's description and chance, a member's or name's doc, a variable's type). F12 goes
+to where a name is defined - a name of `mod/computer.eeai` used in a personality there, `unitkinds.army` in
+`mod/units.eeai`, a script's variable to its
 `let`, a struct's field to its line - and Shift+F12 lists its uses: a name of `mod/computer.eeai` in every
 personality that uses it (and doesn't define its own), a member like `them.soldiers` wherever it is read. Any editor
 that speaks the Language Server Protocol can start it the same way.
@@ -349,7 +352,7 @@ A name outside the records holds a value or an expression for the texts, written
   look alike.
 
 A personality's own names come first, then
-those of its layers (`mod/prompt.eeai`'s too: `stance`, `power` ...), then those of `mod/system.eeai`. A prompt text
+those of its bases (`mod/computer.eeai`'s, `mod/prompt.eeai`'s: `stance`, `power` ...), then those of `mod/system.eeai`. A prompt text
 is filled with the names of the file it comes from: `mod/prompt.eeai`'s own `power` in its texts, whatever a
 personality calls `power`. A record's key can't be one (`greeting => ...` outside `lines = { }` is a mistake: it
 belongs in the record).
@@ -382,7 +385,7 @@ lines = {
   when the file is read). Up to 8 parameters; none is fine too: `greeting_line() => ...`.
 - A parameter may have the name of a value - `minutes`, `them` - and then means the parameter inside its function.
 - A function may call others; one that calls itself stops at the nesting limit (a mistake, never a hang).
-- Lookup is as for the other names: the personality's own first, then its layers, then `mod/system.eeai`.
+- Lookup is as for the other names: the personality's own first, then its bases', then `mod/system.eeai`.
 
 ### State: what an AI remembers
 
@@ -421,7 +424,7 @@ lines = {
 - **Handlers** `on_<situation>() { ... }` - any situation of the table above: `on_betrayed`, `on_greeting` ... - with
   `me`, `them`, `enemy` as its lines have them. One runs every time its situation happens, whether a line is said or
   not (none written, its chance, the talk switched off, the language model's words), and after the line - the line
-  sees the state from before. The AI's own file's handler counts, else its layers' first that has one.
+  sees the state from before. The AI's own file's handler counts, else its nearest base's that has one.
 - **Statements** - `let`, `if`, `for`, `while`, `x = ...`, `x += ...`, `return` - only inside a function's `{ }`
   (docs/scripts.md has them all). A line or a `=>` name never changes anything: a function with statements is a
   mistake there (lines are worked out more often than said - to choose one, for the model's prompts), so state

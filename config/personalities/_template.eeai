@@ -1,7 +1,7 @@
-// _template.eeai - a template for a new AI personality (eeaimod). Not a personality itself: its
-// register_personality() below is commented out. Copy it to a new name in this folder (e.g. seefahrer.eeai), take
-// the // from register_personality(), fill it in, and the AIs of the next game may get it (picked at random, a
-// matching colour first).
+// _template.eeai - a template for a new AI personality (eeaimod). Not a personality itself: its class below is
+// abstract. Copy it to a new name in this folder (e.g. seefahrer.eeai), make its class line class seefahrer :
+// computer; (the file's name, without abstract), fill it in, and the AIs of the next game may get it (picked at
+// random, a matching colour first).
 //
 // Each situation below gets a line: a string, or a list of them (one at random), with conditions if you like:
 //   greeting => [allied ? "Welcome back, {them}.", opinion < -50% ? ["Go away.", "You again?"]] ?? "Greetings, {them}."
