@@ -67,7 +67,11 @@
 #define BD_SINK 10000           // wood in the bank from which it builds unasked
 #define BD_SINK_EVERY 20000
 #define BD_STONE_SINK 5000      // stone in the bank from which THE STONE SINK lays the wood sink's kinds that cost stone (territories.c BW_SINK)
-#define BD_SINK_MAX 3           // of a kind in one territory
+#define BD_SINK_MAX 3           // of a kind in one territory (not the Temples: TEMPLES OVER ITS BUILDINGS)
+#define BD_TEMPLE_MIN 30        // TEMPLES OVER ITS BUILDINGS: the weight of a territory's buildings no Temple reaches (tenths) from which it gets one
+#define BD_TW_BLD 10            // ... a building's weight, a field's, a tower's (its citizens, its soldiers)
+#define BD_TW_WALL 1            // ... a wall piece's or a gate's: little, but a long stretch adds up
+#define BD_TB 8192              // ... its buildings looked at (wall pieces each one)
 #define BD_SINK_OPEN 4          // unfinished buildings
 #define BD_SINK_T 4096
 #define BD_AOE 3                // the wood sink's kinds with an area of effect: Hospital, Temple, University (its first three)
@@ -1102,12 +1106,24 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         for (int k = 0; k < PR_NK; k++) kinds[nk++] = g_ut[PR_KINDS[k]];
         static uint8_t have[BD_SINK_T][4 + PR_NK];
         static ivec2 aoe_at[BD_AOE][256], place[BD_SINK_T];   // AREA OF EFFECT: its Hospitals', Temples' and Universities' middles; each territory's place
+        static ivec2 tb_p[BD_TB];   // TEMPLES OVER ITS BUILDINGS: its buildings' middles, their territories, weights, whether a Temple reaches them
+        static short tb_r[BD_TB];
+        static uint8_t tb_out[BD_TB], tb_w[BD_TB];
+        static int tb_ord[BD_TB], tb_start[BD_SINK_T + 1];
+        static int tgt[BD_SINK_T], tgt_n[BD_SINK_T];
+        int ntb = 0;
         int tn = s->n < BD_SINK_T ? s->n : BD_SINK_T, cnt = 0, naoe[BD_AOE] = { 0, 0, 0 }, reach[BD_AOE] = { bd_reach(pl, kinds[0]), bd_reach(pl, kinds[1]), bd_reach(pl, kinds[2]) };
         memset(have, 0, (size_t)tn * sizeof *have);
         for (ee_unit *u = player_get_units(pl); u && cnt < 16384; u = unit_get_next(u), cnt++) {
             ee_unit_type *td = unit_get_type_data(u);
             if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
             unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
+            int ucl = unit_type_get_class_id(td), usz = unit_type_get_size(td);
+            if ((ucl == CLS_BUILDING || ucl == CLS_FORTRESS || ucl == CLS_NAVAL_BUILDING || ucl == CLS_GATE) && r < (unsigned)tn && ntb < BD_TB) {
+                int ut = unit_type_get_id(td), wall = ucl == CLS_GATE || (usz <= 1 && !is_tower_type(ut) && !is_field_type(ut));   // a tile and no tower: a wall piece
+                tb_p[ntb] = iv2(unit_get_x(u) + usz / 2, unit_get_y(u) + usz / 2); tb_r[ntb] = (short)r;
+                tb_w[ntb++] = (uint8_t)(wall ? BD_TW_WALL : BD_TW_BLD);
+            }
             for (int k = 0; r < (unsigned)tn && k < nk; k++) if (kinds[k] >= 0 && unit_type_get_id(td) == kinds[k] && have[r][k] < 255) have[r][k]++;
             for (int k = 0; k < BD_AOE; k++)
                 if (kinds[k] >= 0 && unit_type_get_id(td) == kinds[k] && naoe[k] < 256) {
@@ -1117,26 +1133,68 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         }
         for (int r = 0; r < tn; r++) place[r] = g_ter.t[r].c;
         for (int j = 0; j < ncen; j++) { unsigned r = ter_near(centre[j].p.x, centre[j].p.y); if (r < (unsigned)tn) place[r] = centre[j].p; }
+        // TEMPLES OVER ITS BUILDINGS (the player 2026-11-29: "the ai dosnt cover its building in its territories with
+        // temples properly, it sems stuck with max one temple per territory" - a Temple that reached the territory's
+        // place covered the territory, however many of its buildings stood outside its reach, and BD_SINK_MAX of a kind
+        // a territory, fronts only): a territory gets a Temple while BD_TEMPLE_MIN of the weight of its buildings stands
+        // where none of its Temples reaches - a building, a field (its farmers; the player, the same day: "fields should
+        // be coverd, alone to secure the citezens on it") and a tower BD_TW_BLD, a wall piece or a gate BD_TW_WALL ("wall
+        // should get a very low weight but still be considerd (large streches of wall can be worth securing)") - by the
+        // one of them with the most of that weight within a Temple's reach (each Temple covers what it can, and stands a
+        // reach from the others as AREA OF EFFECT wants); no cap a territory, the backland too
+        int trc = reach[1] * reach[1];
+        for (int i = 0; i < ntb; i++) {
+            tb_out[i] = 1;
+            for (int j = 0; j < naoe[1] && tb_out[i]; j++) tb_out[i] = ivec2_dist2(aoe_at[1][j], tb_p[i]) >= trc;
+        }
+        memset(tb_start, 0, (size_t)(tn + 1) * sizeof *tb_start);   // by territory: the pairs only within one
+        for (int i = 0; i < ntb; i++) tb_start[tb_r[i] + 1]++;
+        for (int r = 0; r < tn; r++) tb_start[r + 1] += tb_start[r];
+        for (int r = 0; r < tn; r++) { tgt[r] = -1; tgt_n[r] = 0; }
+        for (int i = 0; i < ntb; i++) tb_ord[tb_start[tb_r[i]] + tgt_n[tb_r[i]]++] = i;   // tgt_n as the fill count for now
+        for (int r = 0; r < tn; r++) tgt_n[r] = 0;
+        for (int r = 0; r < tn; r++)
+            for (int a = tb_start[r]; a < tb_start[r + 1]; a++) {
+                int i = tb_ord[a];
+                if (!tb_out[i]) continue;
+                int c = 0;
+                for (int b2 = tb_start[r]; b2 < tb_start[r + 1]; b2++) { int j = tb_ord[b2]; if (tb_out[j] && ivec2_dist2(tb_p[i], tb_p[j]) < trc) c += tb_w[j]; }
+                if (c > tgt_n[r]) { tgt_n[r] = c; tgt[r] = i; }
+            }
+        static uint32_t tlog_t[16];
+        if (g_log && g_autotest && (!tlog_t[idx] || now < tlog_t[idx] || now - tlog_t[idx] >= 300000)) {
+            tlog_t[idx] = now ? now : 1;
+            int out_w = 0, all_w = 0, terr = 0;
+            for (int i = 0; i < ntb; i++) { all_w += tb_w[i]; out_w += tb_out[i] ? tb_w[i] : 0; }
+            for (int r = 0; r < tn; r++) terr += tgt_n[r] >= BD_TEMPLE_MIN;
+            log_locked("# temples: P%u at %.1f min: %d Temples (reach %d), %.1f of its %.1f buildings' weight out of their reach (%d pieces), %d territories with %.1f or more of it\n",
+                       idx, now / 60000.0, naoe[1], reach[1], out_w / 10.0, all_w / 10.0, ntb, terr, BD_TEMPLE_MIN / 10.0);
+        }
         // no quiet front territory with room: a University or a production building in a quiet backland (the fronts of
         // the player's P4 were all under attack, 100,000 wood in the bank)
         int br = -1, bk = -1, bn = 0;
         for (int back = 0; back < 2 && br < 0; back++)
         for (int r = 0; r < tn; r++) {
             if (g_ter.t[r].water || s->t[r].role != (back ? TVR_BACK : TVR_FRONT) || s->t[r].state != TV_QUIET) continue;
-            for (int k = back ? 2 : 0; k < nk; k++) {
-                if (kinds[k] < 0 || (back && k == 3) || have[r][k] >= (k == 3 ? 1 : BD_SINK_MAX) ||   // one Airport a territory (18 of one player's in the player's game)
+            for (int k = 0; k < nk; k++) {
+                int temple = k == 1;   // TEMPLES OVER ITS BUILDINGS: by the buildings left out, the backland too, no cap
+                if (back && k < 2 && !temple) continue;
+                if (kinds[k] < 0 || (back && k == 3) || (!temple && have[r][k] >= (k == 3 ? 1 : BD_SINK_MAX)) ||   // one Airport a territory (18 of one player's in the player's game)
                      !ut_has(kinds[k]) || !prio_buildable(pl, kinds[k]) || !bd_pays(pl, kinds[k], com)) continue;
                 if (!wsink && (k >= BD_AOE || unit_cost(pl, kinds[k], 4) <= 0)) continue;   // THE STONE SINK: only those that cost stone
+                if (temple && tgt_n[r] < BD_TEMPLE_MIN) continue;
                 int covered = 0;   // AREA OF EFFECT: one of its kind already reaches the territory's place
-                for (int j = 0; k < BD_AOE && j < naoe[k] && !covered; j++) covered = ivec2_dist2(aoe_at[k][j], place[r]) < reach[k] * reach[k];
+                for (int j = 0; !temple && k < BD_AOE && j < naoe[k] && !covered; j++) covered = ivec2_dist2(aoe_at[k][j], place[r]) < reach[k] * reach[k];
                 if (covered) continue;
-                if (br < 0 || have[r][k] < bn) { br = r; bk = k; bn = have[r][k]; }
+                int hv = temple ? 0 : have[r][k];   // a Temple with buildings left out as one none of yet: by the fewest, it lost to every other kind
+                if (br < 0 || hv < bn) { br = r; bk = k; bn = hv; }
             }
         }
         if (br >= 0) {
-            ivec2 c = place[br];
+            int temple = bk == 1 && tgt[br] >= 0;
+            ivec2 c = temple ? tb_p[tgt[br]] : place[br];   // TEMPLES OVER ITS BUILDINGS: by the building with the most left out round it
             int near_same = 0;
-            if (!raiders_near(pl, c, 12) && !wk_danger(idx, c) && bd_spot(pl, idx, kinds[bk], c, 3, 14, &at)) {
+            if (!raiders_near(pl, c, 12) && !wk_danger(idx, c) && bd_spot(pl, idx, kinds[bk], c, temple ? 2 : 3, temple ? 7 : 14, &at)) {
                 ee_unit_type *ktd = type_data(kinds[bk]);
                 int sz = ktd ? unit_type_get_size(ktd) : 0;
                 ivec2 mid = iv2(at.x + sz / 2, at.y + sz / 2);
