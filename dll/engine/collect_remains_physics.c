@@ -335,7 +335,7 @@ internal int us_crown(uc_corpse *k, const void *mesh);
 // in by their dig, dragged along it. One that comes down on it faster than g_us_gnd_v (tiles/s, straight down) is held
 // that step only and then broken: it goes through the ground from then on - a crash's first touch turns the wreck (a
 // nose in lifts its tail, a wing tip rolls it) before its middle hits; a slow one stays held, the wreck tips onto it and
-// settles. Its middle's hit still ends it; held up on its floats the middle may never get down, so a wreck whose way
+// settles - unless one of its floats has broken already: then the others break at any touch. Its middle's hit still ends it; held up on its floats the middle may never get down, so a wreck whose way
 // stayed under US_REST_V for US_REST_S while a float is held ends there too - as a hit, its crash effect on land (the
 // player, the same day: "if a plane comes to rest on its floats it also should explode (on land) also give it some
 // time before you frezze it as resting"; at once and without it before). The pipe's wreck ground sets the limit. 1 (logged, P-51s shot down over land and Apaches killed in the
@@ -1004,7 +1004,10 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             if (k->gnd_off & (1 << i) || !us_ground_at(mesh, p[0], p[1])) continue;
             float g = mesh_z(mesh, p[0], p[1]), bottom = g - us_dig(k, i, g);
             if (p[2] >= bottom) continue;
-            if (!(held & (1 << i)) && (q[2] - p[2]) / dt > g_us_gnd_v) snap |= (uint8_t)(1 << i);   // (its way at its first touch this step)
+            // once one of its floats has broken the others are fragile: any touch breaks them, slow or not (the player,
+            // 2026-11-29: "once any float exploded all other floats become fragile (no save speed)")
+            int fragile = ((k->gnd_off | snap) & ~(1 << i)) != 0;
+            if (!(held & (1 << i)) && (fragile || (q[2] - p[2]) / dt > g_us_gnd_v)) snap |= (uint8_t)(1 << i);   // (its way at its first touch this step)
             if (snap & (1 << i) || q[2] > p[2]) us_touch(k, i, (snap >> i) & 1, p[0], p[1], g);   // (A FLOAT'S TOUCH)
             // a float broken on land: burnt out from then on (the player, the same day: "if the colider breaks switch to
             // the burnt out model"; at its middle's hit only until then) - not a flier that shatters (us_shatter)
