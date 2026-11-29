@@ -1122,6 +1122,8 @@ The wrecks' points on the overlay (the same day, the player: "could you add an o
 
 A helicopter's ballast weighs only in the water (the same day, the player: "the helicopter ballast should only activate once the core collider hit the water surface"): until its ground collider comes down to the water's surface over water its ballast weighs 0.1 of a float (US_HELI_BALLAST_DRY), then 3 (ballast_on; the overlay draws it hollow until then). Logged, Apaches killed in the air: over the water it weighed from 5 - 8 s on and they rolled over sinking as before; over land two of three had rolled onto their backs on hitting, now one landed on its skids and one tipped over. Their rotors hold more of them as they fall: 1.15 up at 4 s, 0.72 before.
 
+The sinking only under water (the same day, the player: "the ground sinking meses things up a bit, ground sinking only for underwater - start gradualy and let it reach full strength by -4 depth"): a point's drawn dig into its ground (k->dig: a ship's float into the seabed, an aircraft's into the ground, a broken half's sag) counts by its ground's depth - none at 0 and above, all of it from -4 down (us_dig, US_DIG_FULL); how deep a point already lay at its start or as its half broke (k->dug) counts everywhere, so nothing is pushed up out of its ground. Logged: P-51s and Apaches on land lay on the ground and ended as before (the standing P-51s rested at 2 s), a Copper Frigate settled on the seabed at -2.
+
 ## The units' draw, the mod's own (2026-11-11 on)
 
 Why (the player, 2026-11-11: "lets make the drawing code ours too, its the bigest gain even ifits work"): fully zoomed

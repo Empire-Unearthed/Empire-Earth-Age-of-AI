@@ -95,7 +95,8 @@ typedef struct {
     float along[3], across[3];  // the hull's own axes bow-ward and port-ward
     float leak[4][4];        // each float's leak: its buoyancy in the end (g's, fully under), from when, over how long (s),
                              // its buoyancy before (its kind's, a seesaw's sides more)
-    float dig[9];            // how deep each point can go into the seabed (tiles; the floats' and the ballast's)
+    float dig[9];            // how deep each point can go into the seabed (tiles; the floats' and the ballast's), at full depth (us_dig)
+    float dug[9];            // ... how deep it already was: at its start, a half's points as it broke (us_dig: the same everywhere)
     float shift;             // how far its ballast has slid to the low side (0 .. 1), once it heeled past US_SHIFT
     int32_t shift_to;        // ... that side's float (2 port, 3 starboard; 0 not yet)
     float zw, range, keel;   // the water's level; a float's depth from dry to fully under; the keel's under the floats

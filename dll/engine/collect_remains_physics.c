@@ -121,6 +121,15 @@ internal int us_ground_at(const void *mesh, float x, float y) {
     int tx = (int)floorf(x), ty = (int)floorf(y);
     return mesh_has_tile(mesh, tx, ty) && !rg_space_tile(mesh, tx, ty);
 }
+// THE SINKING ONLY UNDER WATER (the player, 2026-11-29: "i noticed that the ground sinking meses things up a bit, ground
+// sinking only for underwater - start gradualy and let it reach full strength by -4 depth"): how deep point i goes into
+// its ground at height ground - its drawn dig (k->dig) by the ground's depth, none at 0 and above (land: an aircraft
+// on it, a ship on a beach), all of it from US_DIG_FULL down, plus how deep it already lay (k->dug: never pushed out)
+#define US_DIG_FULL 4.0f
+internal float us_dig(const uc_corpse *k, int i, float ground) {
+    float f = -ground / US_DIG_FULL;
+    return k->dig[i] * (f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f) + k->dug[i];
+}
 // WATER ONLY OVER A SEABED (the player, the same day: "the water colliders have a similar problem, planes falling into
 // space hit "water" and even bofre they could hit water under flat land. water colliders should only be armed if the
 // terrain height at their current position is bellow 0"): a point was wet by its height alone, under the water's level
@@ -644,7 +653,7 @@ internal void us_start(uc_corpse *k, const uc_obj *o, const float *t) {
     // (a spaceship's wreck never late: nothing has moved it as the game sinks a ship - a Space Dock met already rotting
     // neither broke nor blew up and sank on for good)
     int late = !space && (o->rotting || (!air && (t[10] < 0.98f || (!sub && t[11] < k->zw - 0.05f))));   // (a submarine is under anyway)
-    memset(k->dig, 0, sizeof k->dig);
+    memset(k->dig, 0, sizeof k->dig), memset(k->dug, 0, sizeof k->dug);
     us_leaks(k, o->serial, late, !air && !sub);
     for (int i = 0; i < 4 && k->heli; i++) k->leak[i][1] *= US_HELI_LEAK, k->leak[i][2] *= US_HELI_LEAK;
     for (int i = 0; i < US_PTS; i++) k->dig[i] *= (air ? US_DIG_AIR : US_DIG) * 2.5f * half_across;   // the beam: half_across is 0.4 of it
@@ -684,8 +693,8 @@ internal void us_start(uc_corpse *k, const uc_obj *o, const float *t) {
     for (int i = 0; i < US_PTS && mesh; i++) {
         const float *p = k->sp[i];
         if (!us_ground_at(mesh, p[0], p[1])) continue;
-        float stop = mesh_z(mesh, p[0], p[1]) + (i == 4 ? 1.0f - US_LOW : 1.0f) * k->keel;   // upright: the keel under it
-        if (p[2] < stop - k->dig[i]) k->dig[i] = stop - p[2];
+        float g = mesh_z(mesh, p[0], p[1]), stop = g + (i == 4 ? 1.0f - US_LOW : 1.0f) * k->keel;   // upright: the keel under it
+        if (p[2] < stop - us_dig(k, i, g)) k->dug[i] += stop - us_dig(k, i, g) - p[2];
     }
     float v[3] = { 0.0f, 0.0f, 0.0f };
     int pair = -1;
@@ -958,10 +967,10 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         for (int i = 0; i < US_PTS && !k->air; i++) {   // (an aircraft's ground: its middle, below)
             float *p = k->sp[i], *q = k->sq[i];
             if (!us_ground_at(mesh, p[0], p[1])) continue;
-            float bottom = mesh_z(mesh, p[0], p[1]) + below[i] - k->dig[i];
+            float g = mesh_z(mesh, p[0], p[1]), bottom = g + below[i] - us_dig(k, i, g);
             if (p[2] < bottom) {   // on the bottom: held up, and dragged along it
                 if (!k->floor_hit && (q[2] - p[2]) / dt > US_FLOOR_V) k->floor_hit = 1, k->hit_v = (q[2] - p[2]) / dt;   // (BREAKING ON THE SEABED)
-                if (i < 4 && q[2] > p[2]) us_touch(k, i, 0, p[0], p[1], mesh_z(mesh, p[0], p[1]));   // (A FLOAT'S TOUCH: coming down)
+                if (i < 4 && q[2] > p[2]) us_touch(k, i, 0, p[0], p[1], g);   // (A FLOAT'S TOUCH: coming down)
                 p[2] = bottom;
                 if (q[2] < p[2]) q[2] = p[2];
                 q[0] = p[0] - (p[0] - q[0]) * 0.8f, q[1] = p[1] - (p[1] - q[1]) * 0.8f;
@@ -970,10 +979,10 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         for (int i = 0; i < 4 && k->air; i++) {   // (ITS FLOATS ON THE GROUND TOO)
             float *p = k->sp[i], *q = k->sq[i];
             if (k->gnd_off & (1 << i) || !us_ground_at(mesh, p[0], p[1])) continue;
-            float bottom = mesh_z(mesh, p[0], p[1]) - k->dig[i];
+            float g = mesh_z(mesh, p[0], p[1]), bottom = g - us_dig(k, i, g);
             if (p[2] >= bottom) continue;
             if (!(held & (1 << i)) && (q[2] - p[2]) / dt > g_us_gnd_v) snap |= (uint8_t)(1 << i);   // (its way at its first touch this step)
-            if (snap & (1 << i) || q[2] > p[2]) us_touch(k, i, (snap >> i) & 1, p[0], p[1], bottom + k->dig[i]);   // (A FLOAT'S TOUCH)
+            if (snap & (1 << i) || q[2] > p[2]) us_touch(k, i, (snap >> i) & 1, p[0], p[1], g);   // (A FLOAT'S TOUCH)
             held |= (uint8_t)(1 << i);
             p[2] = bottom;
             if (q[2] < p[2]) q[2] = p[2];
@@ -1231,8 +1240,8 @@ internal void us_half_go(uc_corpse *k, const float *now, const float *was, float
         for (int i = 0; i < US_PTS && mesh; i++) {
             const float *p = k->sp[i];
             if (!us_ground_at(mesh, p[0], p[1])) continue;
-            float under = mesh_z(mesh, p[0], p[1]) + below[i] - k->dig[i] - p[2];
-            if (under > 0.0f) k->dig[i] += under;
+            float g = mesh_z(mesh, p[0], p[1]), under = g + below[i] - us_dig(k, i, g) - p[2];
+            if (under > 0.0f) k->dug[i] += under;
         }
         k->dig[cut] += US_FLOOR_SAG;
         k->dig[2 + (us_rnd(&s) < 0.5f)] += 0.4f * US_FLOOR_SAG * us_rnd(&s);
