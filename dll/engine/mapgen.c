@@ -1560,6 +1560,7 @@ internal float mg_start_dist(const struct mg *g, float x, float y) {   // to the
 #define MG_FORD_APART 40.0f   // tiles between fords at least
 #define MG_CREEK_WAYS 4       // a creek above a river: its ways at most (mg_rivers) ...
 #define MG_CREEK_LEAST 2.5f   // ... and the least water it gathers (its points' rain: 0.5 .. 2 each)
+#define MG_CREEK_OUT 3        // tiles past a creek's or a river's bank its walls reach the ground in (mg_creek_dig, mg_river_dig)
 enum { MG_RN_OFF, MG_RN_SEA, MG_RN_LAND };
 internal float mg_wet0(const struct mg *g, int x, int y);
 internal void mg_heap_push(int *heap, int *len, const float *key, int v) {
@@ -1585,21 +1586,28 @@ internal int mg_heap_pop(int *heap, int *len, const float *key) {
     if (*len) heap[i] = v;
     return top;
 }
-// a river's bed at a point of its way: hw its half-width (tiles), deep its middle's depth (steps). A mountain's flank
-// and a plateau stay, but their rock rises only from 2.9 tiles off the middle (fully at 4): a strip of bank under
-// them. It rose at the bank's first tile until 2026-11-28 - a tile with corners in the water and 1.5 steps up, which
-// mg_cliff_feet raises out of the water: the river past a mountain's flank or through a range's pass filled (the
-// player: "rivers sometimes are cut in half by mountain ranges")
+// a river's bed at a point of its way: hw its half-width (tiles), deep its middle's depth (steps); its bank 0.1 steps
+// over the water rising 0.3 a tile to 2.9 tiles off the middle - a strip of bank under a mountain's flank (the rock
+// rose at the bank's first tile until 2026-11-28: a tile with corners in the water and 1.5 steps up, which
+// mg_cliff_feet raises out of the water - the river past a mountain's flank or through a range's pass filled; the
+// player: "rivers sometimes are cut in half by mountain ranges") -, from there its walls as steep as the ground round
+// it needs to be out of the dig MG_CREEK_OUT tiles further, as a creek's (the player 2026-11-29: "rivers could also
+// use the new slope handeling" - before, a valley 0.3 a tile out to 11.5 tiles, the mountain's own height on it from
+// 2.9 to 4: a sheer wall in a gorge, an edge where the valley ended in high ground)
 internal void mg_river_dig(struct mg *g, float qx, float qy, float hw, float deep) {
-    float core = hw - 1.0f;
+    float core = hw - 1.0f, foot = 0.1f + 0.3f * (2.9f - 1.5f), wall = 0;
     int r = (int)(core + 11.0f);
+    for (int cy = (int)qy - r; cy <= (int)qy + r + 1; cy++)   // (the least slope that leaves every corner from 3 tiles past the strip out as it is)
+        for (int cx = (int)qx - r; cx <= (int)qx + r + 1; cx++) {
+            float ex = (float)cx - qx, ey = (float)cy - qy, dd = fmaxf(0, sqrtf(ex * ex + ey * ey) - core);
+            if (mg_corner(g, cx, cy) && dd >= 2.9f + MG_CREEK_OUT && dd <= 11.5f) wall = fmaxf(wall, (g->h[cy * g->m + cx] - foot) / (dd - 2.9f));
+        }
     for (int cy = (int)qy - r; cy <= (int)qy + r + 1; cy++)
         for (int cx = (int)qx - r; cx <= (int)qx + r + 1; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
             float ex = (float)cx - qx, ey = (float)cy - qy, dd = fmaxf(0, sqrtf(ex * ex + ey * ey) - core);
             if (dd > 11.5f) continue;
-            float rock = (g->mt[cy * g->m + cx] + g->plat[cy * g->m + cx] + mg_fjord_high(g, cx, cy)) * mg_step(2.9f, 4.0f, dd);
-            float bed = dd < 1.4f ? fmaxf(-deep, -1.9f + 1.407f * dd) : 0.1f + 0.3f * (dd - 1.5f) + rock;
+            float bed = dd < 1.4f ? fmaxf(-deep, -1.9f + 1.407f * dd) : dd < 2.9f ? 0.1f + 0.3f * (dd - 1.5f) : foot + wall * (dd - 2.9f);
             if (bed < g->h[cy * g->m + cx]) g->h[cy * g->m + cx] = bed;
             if (dd < 3 && mg_on(g, cx, cy) && !g->used[cy * g->n + cx]) g->used[cy * g->n + cx] = 1;
         }
@@ -1615,7 +1623,6 @@ internal void mg_river_dig(struct mg *g, float qx, float qy, float hw, float dee
 // agressive now, cutting revines into flatland, maybe it takes a look how step it has to go to reach the top in 3
 // step? so it can do a gentle slop over 3 tiles when possible"): a gentle valley in the plain, a ravine in a mountain.
 // The tiles round its corner kept free (no tree, no mine in it)
-#define MG_CREEK_OUT 3
 internal void mg_creek_dig(struct mg *g, float qx, float qy, float bed, float bank) {
     int ix = (int)floorf(qx + 0.5f), iy = (int)floorf(qy + 0.5f);
     float wall = 0;   // (steps a tile: the least that leaves every corner from MG_CREEK_OUT tiles past the bank out as it is)

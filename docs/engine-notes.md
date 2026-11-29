@@ -1059,7 +1059,11 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   bank: a mountain's flank and a plateau rose from the bank's first tile, so a tile with corners in the river was a
   wall 1.5 steps high, and "A cliff's foot out of the water" (below) raised its corners dry - the river filled where
   it passed a flank or went through a range's pass (10 - 38 such tiles inland a map of 440 - 1000 tiles). Their rock
-  rises from 2.9 tiles off a river's middle now (fully at 4): a strip of bank under the wall, 0 - 4 such tiles a map. And
+  rises from 2.9 tiles off a river's middle now (fully at 4): a strip of bank under the wall, 0 - 4 such tiles a map
+  (since 2026-11-29, "rivers could also use the new slope handeling": past that strip the river's walls as steep as
+  the ground round it needs to be out of the dig 3 tiles further, as a creek's - no longer the valley 0.3 a tile out
+  to 11.5 tiles with the mountain's own height on it from 2.9 to 4, a sheer wall in a gorge and an edge where the
+  valley ended in high ground: 52 - 241 corners a map cut over a step 6 tiles or more off the middle, now none). And
   in the flood a mountain or plateau weighs 0.7 of its height more (the ways go round a range or through its passes);
   a river from low ground that still meets one cuts through between walls (a GORGE, 0 - 2 a map), one from a range
   still begins at its foot.
