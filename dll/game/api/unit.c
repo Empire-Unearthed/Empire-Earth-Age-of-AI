@@ -64,13 +64,18 @@ internal inline ee_goal *unit_order_at(ee_unit *u, int i) {
     if (blk >= blocks) blk -= blocks;
     return ((ee_goal ***)*(void **)(q + 4))[blk][pos & 0x3FF];
 }
-// its orders dropped and at rest, as the player's Halt leaves it (without the Halt's next behaviour: the type's vf29) -
-// all of them: the slot emptied first, as EEMStopActiveGroup does (the Halt's drop_goals alone left a hunting citizen
-// its attack and its gathering)
+// its orders dropped and at rest, as the player's Halt leaves it - all of them: the slot emptied first, as
+// EEMStopActiveGroup does (the Halt's drop_goals alone left a hunting citizen its attack and its gathering) - and its
+// next behaviour as the Halt asks it (its idle case: the unit settled as the game's own Halt leaves it). The player's AoC
+// editor test of 2026-11-29 died in the land movement reading a unit's goal object (NULL) right after the editor had
+// halted a test's units this way without it - the likely way there, not reproduced in a game (units halted mid-walk
+// without it played on)
 internal inline void unit_halt(ee_unit *u) {
     unit_clear_goals(u, 0);
     unit_drop_goals(u, 0);
     unit_set_state(u, (int)value_unit_state_idle);
+    ee_unit_type *td = unit_get_type_data(u);
+    if (td) unit_type_next_behaviour(td, u);
 }
 // drops its current waypoint, the next the current (as GetNextMoveWaypoint does on arrival): 0, else it had none
 // the citizens working site (all players)

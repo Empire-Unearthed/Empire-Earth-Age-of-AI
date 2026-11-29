@@ -3835,6 +3835,7 @@ internal uint32_t slot_unit_type_create_on;
 internal uint32_t slot_unit_type_create_at;
 internal uint32_t slot_unit_type_place_drawn;
 internal uint32_t slot_unit_type_is_land_building;
+internal uint32_t slot_unit_type_next_behaviour;
 internal uint32_t vt_eeuc_missile;
 internal uint32_t vt_eeuc_projectile;
 internal uint32_t slot_unit_type_down;

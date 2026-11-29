@@ -392,6 +392,13 @@ internal inline void unit_type_place_drawn(ee_unit_type *unit_type, float *pos) 
 // fades one that comes near the camera's front plane
 typedef uint8_t (__thiscall *unit_type_is_land_building_fn)(ee_unit_type *);
 internal inline uint8_t unit_type_is_land_building(ee_unit_type *unit_type) { return ((unit_type_is_land_building_fn)(*(void ***)unit_type)[slot_unit_type_is_land_building])(unit_type); }
+// vf29 (EEUnitClass's 0x61AD41, its subclasses' their own): thiscall(type, unit) - the unit's next behaviour by its state;
+// the player's Halt (EEMHaltSelectedGroup::vf10 0x4B73C9, AoC 0x4BF8C8) calls it after drop_goals(0) and
+// set_state(5000), which settles the unit as idle (game/api/unit.c unit_halt: the player's AoC editor test of
+// 2026-11-29 died in EEPMLand::vf4 0x55A3C6, its unchecked read of the goal object +0x1F0, after the editor had
+// halted a test's units without it)
+typedef void (__thiscall *unit_type_next_behaviour_fn)(ee_unit_type *, ee_unit *);
+internal inline void unit_type_next_behaviour(ee_unit_type *unit_type, ee_unit *u) { ((unit_type_next_behaviour_fn)(*(void ***)unit_type)[slot_unit_type_next_behaviour])(unit_type, u); }
 
 // class EEUCMissile (ee_unit_type)
 // a missile's type data (EEUCMissile; EEUCTorpedo derives from it and keeps its launch)
@@ -724,6 +731,7 @@ internal int spec_unit_type_select(int build) {
         slot_unit_type_create_at = 15;
         slot_unit_type_place_drawn = 1;
         slot_unit_type_is_land_building = 21;
+        slot_unit_type_next_behaviour = 29;
         vt_eeuc_missile = 0x00832E90;
         fn_eeuc_missile_launch = (unit_type_launch_fn)0x00606109;
         vt_eeuc_projectile = 0x00833060;
@@ -863,6 +871,7 @@ internal int spec_unit_type_select(int build) {
         slot_unit_type_create_at = 15;
         slot_unit_type_place_drawn = 1;
         slot_unit_type_is_land_building = 21;
+        slot_unit_type_next_behaviour = 29;
         vt_eeuc_missile = 0x00848CF8;
         fn_eeuc_missile_launch = (unit_type_launch_fn)0x0061799B;
         vt_eeuc_projectile = 0x00848ED0;

@@ -391,6 +391,14 @@ unsafe struct EEUnitClass
     /// fades one that comes near the camera's front plane
     [slot(21)]
     extern uint8 is_land_building();
+
+    /// vf29 (EEUnitClass's 0x61AD41, its subclasses' their own): thiscall(type, unit) - the unit's next behaviour by its state;
+    /// the player's Halt (EEMHaltSelectedGroup::vf10 0x4B73C9, AoC 0x4BF8C8) calls it after drop_goals(0) and
+    /// set_state(5000), which settles the unit as idle (game/api/unit.c unit_halt: the player's AoC editor test of
+    /// 2026-11-29 died in EEPMLand::vf4 0x55A3C6, its unchecked read of the goal object +0x1F0, after the editor had
+    /// halted a test's units without it)
+    [slot(29)]
+    extern void next_behaviour(EEUnit* u);
 }
 
 /// a missile's type data (EEUCMissile; EEUCTorpedo derives from it and keeps its launch)
