@@ -796,9 +796,15 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   1 + n/120 by turns on the continents where there is room off the ranges, flat land 3.2 steps up, 7 - 12 tiles in radius, a cliff all round but for 2 or 3 ramps
   4 tiles wide; a gold mine on top; its cliffs one type (the red RockyCliff in the hot south, the winter's in the
   cold, the default's between). The coast's own shapes (mg_land, laid into f before the edge's and the channel's
-  water): capes and bays (mg_tongue: 1 + n/200 each, 8 - 18 tiles long), fjords in the cold north (1 + n/150: 3
-  tiles of water 14 - 24 tiles up the land, its shores rocky whatever the coast's noise says - g->fjord), islands
-  (2 + n/80: 3 - 7 tiles in radius, 8 tiles of water to any other land, 6 tiles of shoal round each). The ground's scatter (mg_scatter): a texture of
+  water): capes and bays (mg_tongue: 1 + n/200 each, 8 - 18 tiles long), islands
+  (2 + n/80: 3 - 7 tiles in radius, 8 tiles of water to any other land, 6 tiles of shoal round each). Fjords
+  (mg_fjords, 2026-11-29; until then 3 tiles of water cut into any land where it was cold, before the mountains:
+  a cliff-walled ditch through lowland, and a climate option changed the coast): after the ranges, where one
+  stands 6 steps high within 30 tiles of the shore, the sea up the lowest way towards it (each tile the lowest of
+  three ways 4 tiles ahead, drawn to the range's top) until the range is 4.5 steps under its head, 16 - 34 tiles;
+  7 tiles of water at the mouth to 3 at the head, half with a side arm; the mountains stand up to its walls (their
+  fade by the shore by the land before the fjords, g->f0, rising 0.8 steps a tile off the water) on 2.2 steps of
+  high ground either side. 1 + n/150 times map_fjords ([random_map] Geography). The ground's scatter (mg_scatter): a texture of
   db\dbterrain.dat carries a list of unit types (ee_terrain.objects) and how many of 100 tiles get one
   (ee_terrain.objects_n - a rate, not a count: "Beach" 15 of seagrass and seaweed, "RM Ambients - Forest" 1 of
   ferns and bamboo, "Forest - Maple" 100 of its trees); the game's maker's fill (0x66EA64) lays them, map_reset_tile

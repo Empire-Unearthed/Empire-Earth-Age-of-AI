@@ -148,6 +148,7 @@ struct mg {
     uint32_t rng, seed;
     float *f;                 // [corner] how far inside the land (tiles; below 0: that far out in the water)
     float *fc;                // [corner] f without the islands: the continents' (the sea's bed by them, mg_heights)
+    float *f0;                // [corner] f before the fjords: the mountains' fade by the shore (they stand up to a fjord's walls)
     float *h;                 // [corner] its height in height steps (below 0: under the water)
     float *mt;                // [corner] the mountains' height there (steps; 0: none)
     float *foot;              // [corner] 0 .. 1 how near a range's foot is (its foothills; 0: 12 tiles and more beyond it)
@@ -218,7 +219,7 @@ struct mg {
         float temp_spread, wet_spread;   // a factor on their variation over the map (the zones and the noise): 1 all of it
         int zones;            // where it is cold and where hot: MG_ZONES_*
         float biome;          // a factor on the temperature's and the moisture's noise frequency: under 1 larger patches
-        float mountains, rivers, lakes, islands, forests, mines;   // factors on how many
+        float mountains, rivers, lakes, islands, fjords, forests, mines;   // factors on how many
         int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
         int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
         int start_own[6];         // what a start gets of its own: forage patches, gold, iron, stone mines, herds,
@@ -390,6 +391,7 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.rivers = MG_PICK(amount, s.map_rivers);
     g->opt.lakes = MG_PICK(amount, s.map_lakes);
     g->opt.islands = MG_PICK(amount, s.map_islands);
+    g->opt.fjords = MG_PICK(amount, s.map_fjords);
     g->opt.forests = MG_PICK(amount, s.map_forests);
     const int own[6] = { s.map_start_forage, s.map_start_gold, s.map_start_iron, s.map_start_stone, s.map_start_herds, s.map_start_forests };
     for (int k = 0; k < 6; k++) g->opt.start_own[k] = own[k] < 0 ? 0 : own[k] > 4 ? 4 : own[k];
@@ -748,8 +750,7 @@ internal void mg_shapes(struct mg *g) {
 // noise (features of some 4 tiles) pushing them up to 3 tiles in and out, fading within 9 tiles of the shore: inlets
 // and points, the inland untouched. f is the distance inside the land in tiles. Then the coast's own shapes (the player 2026-11-25 agreed to the list: "small offshore islands, bays and
 // peninsulas, and fjords in the cold north"): capes - tongues of land 10 - 18 tiles out to sea -, bays - as far cut
-// in -, 1 + n/200 of each; fjords in the cold north, 1 + n/150: a narrow cut (3 tiles of water) 14 - 24 tiles up
-// the land's slope, winding a little, its shores rocky (g->fjord: cliffs); islands, one per MG_MAP_ISLE tiles of the map: of 3 - 7 tiles' size, a
+// in -, 1 + n/200 of each (the fjords come after the mountains: mg_fjords); islands, one per MG_MAP_ISLE tiles of the map: of 3 - 7 tiles' size, a
 // shape drawn (mg_small_shape: lumpy, long and bent, a crescent round a bay, a chain of islets),
 // its shore 8 tiles of water from any other land's - an island, no spit: deep water goes round it (mg_heights). A
 // third of them (drawn each; one not placed in 400 tries is made an offshore one) are coastal islands instead: 3 - 8
@@ -772,26 +773,6 @@ internal void mg_land(struct mg *g) {
         if (mg_shore_point(g, 20, &x, &y, &ox, &oy)) { mg_tongue(g, x, y, ox, oy, (float)mg_int(g, 10, 18), (float)mg_int(g, 3, 5), 1); g->capes++; }
     for (int k = 1 + g->n / 200; k > 0; k--)
         if (mg_shore_point(g, 8, &x, &y, &ox, &oy)) { mg_tongue(g, x, y, -ox, -oy, (float)mg_int(g, 8, 14), (float)mg_int(g, 4, 6), -1); g->bays++; }
-    for (int k = 1 + g->n / 150, t = 0; k > 0 && t < 60; t++) {
-        if (!mg_shore_point(g, 8, &x, &y, &ox, &oy) || mg_temp(g, x, y) > -0.3f) continue;
-        // from 3 tiles out at sea (ox, oy: the way out), up the land. Until 2026-11-27 it began 3 tiles inland - the
-        // rocky shore's bluff closed its mouth: a long lake behind a cliff (the player: "the river doesn't break
-        // through into the sea")
-        float fx = (float)x + ox * 3, fy = (float)y + oy * 3, dx = -ox, dy = -oy;
-        for (int i = 0, len = mg_int(g, 17, 27); i < len && mg_f(g, (int)fx, (int)fy) < 16; i++) {
-            for (int cy = (int)fy - 6; cy <= (int)fy + 7; cy++)
-                for (int cx = (int)fx - 6; cx <= (int)fx + 7; cx++) {
-                    if (!mg_corner(g, cx, cy)) continue;
-                    float ex = (float)cx - fx, ey = (float)cy - fy, d = sqrtf(ex * ex + ey * ey), by = 1 - mg_step(3, 6, d);
-                    if (d - 1.6f < g->f[cy * g->m + cx]) g->f[cy * g->m + cx] = d - 1.6f;
-                    if (by > g->fjord[cy * g->m + cx]) g->fjord[cy * g->m + cx] = by;
-                }
-            float turn = (mg_rnd(g) - 0.5f) * 0.5f, nx = dx - dy * turn, ny = dy + dx * turn, nl = sqrtf(nx * nx + ny * ny);
-            dx = nx / nl; dy = ny / nl; fx += dx; fy += dy;
-        }
-        g->fjords++;
-        k--;
-    }
     memcpy(g->fc, g->f, (size_t)(g->m * g->m) * sizeof *g->fc);
     for (int want = mg_count(g, (float)g->n * (float)g->n / MG_MAP_ISLE * g->opt.islands), t = 0, tie = -1, tries = 0; g->islands < want && g->islands < MG_ISLES && t < 1000 * (want + 5); ) {
         if (tie < 0) { tie = mg_rnd(g) < 0.34f; tries = 0; }
@@ -978,6 +959,98 @@ internal int mg_plateau(struct mg *g, int continent, int tight) {
     g->plateaus++;
     return 1;
 }
+// FJORDS (the player 2026-11-25: "fjords in the cold north"; 2026-11-29, of them cut wherever it was cold, before the
+// mountains: "does looking a geography feature behind temprature really make sence? they also usual dont look great
+// right now", then "go ahead, tie them to mountains"): the sea up a valley where a mountain range comes near the coast,
+// as a glacier carved it - after the ranges, before the heights; a climate makes their look only (snow, rock, forest).
+// A shore point (mg_shore_point) with a range MG_FJORD_HIGH steps high within 30 tiles inland, its mouth 24 tiles from
+// another's; from 3 tiles out at sea up the land, at each tile the way of three (straight on, a little to either side)
+// whose ground 4 tiles ahead is the lowest - the valley between the heights -, drawn to the range's highest point it
+// saw, turning half of that; until the range is MG_FJORD_HEAD steps high under it (its head at the mountain's flank)
+// or 16 - 34 tiles; one under 12 none. Its water 7 tiles wide at the mouth narrowing to 3 at the head, its outline
+// wavering a little; half of them with a side arm (6 - 12 tiles from a third to two thirds up, as wide as the fjord
+// there and narrowing). Its shores rock (g->fjord, mg_coast), and the mountains stand up to them (mg_heights: their
+// fade by the shore by the land before the fjords, f0), rising no more than 0.8 steps a tile off its water, on high
+// ground it cuts through (2.2 steps up from 1 to 4 tiles off, down to the plain from 3 - 9 tiles off, by a noise, over
+// 10 more): the rocky shore's cliff, a
+// steep slope behind it (first 1 step and 1.1 a tile, and 5 to 2 tiles of water: two cliffs a side and the water
+// between them all but gone, a head a cliff; then the shore's bluff alone: dikes either side). 1 + n/150 of them (by the side: a coast grows with it), times map_fjords; none without a range.
+#define MG_FJORD_HIGH 6.0f   // a range's height inland a fjord needs (steps: a crest is up to MG_PEAK)
+#define MG_FJORD_HEAD 4.5f   // the range's height under its head
+#define MG_FJORD_LEN 64      // a fjord's tiles at most
+internal float mg_fjord_low(const struct mg *g, float x, float y) {   // how high the ground will be there (a mountain, a plateau)
+    int cx = (int)floorf(x + 0.5f), cy = (int)floorf(y + 0.5f);
+    return mg_corner(g, cx, cy) ? g->mt[cy * g->m + cx] + g->plat[cy * g->m + cx] : 99.0f;
+}
+// its way from (x, y), (dx, dy) on, at most len tiles (aim: drawn to (tx, ty)) into px, py: the points, a tile apart
+internal int mg_fjord_way(struct mg *g, float x, float y, float dx, float dy, int len, int aim, float tx, float ty, float *px, float *py) {
+    int n = 0;
+    for (; n < len && n < MG_FJORD_LEN; n++) {
+        if (!mg_corner(g, (int)x, (int)y) || mg_chan(g, (int)x, (int)y) < 8) break;
+        px[n] = x; py[n] = y;
+        if (mg_fjord_low(g, x, y) >= MG_FJORD_HEAD) { n++; break; }
+        float best = 1e9f, bx = dx, by = dy, ax = tx - x, ay = ty - y, al = sqrtf(ax * ax + ay * ay);
+        if (al > 0.01f) { ax /= al; ay /= al; }
+        for (int k = -1; k <= 1; k++) {
+            float c = k ? 0.9553f : 1, s = 0.2955f * (float)k;   // (cos, sin of 0.3)
+            float nx = dx * c - dy * s, ny = dx * s + dy * c, ex = x + 4 * nx, ey = y + 4 * ny;
+            float score = mg_fjord_low(g, ex, ey) + (aim ? 3 * (1 - (nx * ax + ny * ay)) : 0) + (mg_rnd(g) - 0.5f);
+            if (n > 4 && mg_f(g, (int)ex, (int)ey) < 0) score += 100;   // not out into other water
+            if (score < best) { best = score; bx = nx; by = ny; }
+        }
+        float nx = dx + bx, ny = dy + by, nl = sqrtf(nx * nx + ny * ny);   // half the turn: a gentle bend
+        dx = nx / nl; dy = ny / nl; x += dx; y += dy;
+    }
+    return n;
+}
+// its water cut along the points, half wide hw0 at the first, hw1 at the last
+internal void mg_fjord_cut(struct mg *g, const float *px, const float *py, int n, float hw0, float hw1) {
+    for (int i = 0; i < n; i++) {
+        float hw = hw0 + (hw1 - hw0) * (float)i / (float)(n > 1 ? n - 1 : 1) + 0.6f * (mg_noise((float)i * 0.3f, px[0] * 0.37f + py[0], g->seed + 120) - 0.5f);
+        for (int cy = (int)py[i] - 8; cy <= (int)py[i] + 9; cy++)
+            for (int cx = (int)px[i] - 8; cx <= (int)px[i] + 9; cx++) {
+                if (!mg_corner(g, cx, cy)) continue;
+                int c = cy * g->m + cx;
+                float ex = (float)cx - px[i], ey = (float)cy - py[i], d = sqrtf(ex * ex + ey * ey), by = 1 - mg_step(hw + 1.5f, hw + 4.5f, d);
+                if (d - hw < g->f[c]) g->f[c] = d - hw;
+                if (d - hw < g->fc[c]) g->fc[c] = d - hw;
+                if (by > g->fjord[c]) g->fjord[c] = by;
+            }
+    }
+}
+internal void mg_fjords(struct mg *g) {
+    memcpy(g->f0, g->f, (size_t)(g->m * g->m) * sizeof *g->f0);
+    float px[2][MG_FJORD_LEN], py[2][MG_FJORD_LEN], mouth[16][2];
+    int x, y;
+    for (int want = mg_count(g, (float)(1 + g->n / 150) * g->opt.fjords), t = 0; g->fjords < want && g->fjords < 16 && t < 400 * (want + 1); t++) {
+        float ox, oy, top = 0, tx = 0, ty = 0;
+        if (!mg_shore_point(g, 8, &x, &y, &ox, &oy)) continue;
+        int crowded = 0;
+        for (int k = 0; k < g->fjords; k++) crowded |= fabsf(mouth[k][0] - (float)x) + fabsf(mouth[k][1] - (float)y) < 24;
+        if (crowded) continue;
+        for (int a = 6; a <= 30; a += 2)   // the heights inland: a cone up the land
+            for (int s = -a / 2; s <= a / 2; s += 2) {
+                float cx = (float)x - ox * (float)a - oy * (float)s, cy = (float)y - oy * (float)a + ox * (float)s, h = mg_fjord_low(g, cx, cy);
+                if (h < 90 && h > top) { top = h; tx = cx; ty = cy; }
+            }
+        if (top < MG_FJORD_HIGH) continue;
+        int n0 = mg_fjord_way(g, (float)x + ox * 3, (float)y + oy * 3, -ox, -oy, mg_int(g, 16, 34), 1, tx, ty, px[0], py[0]);
+        if (n0 < 12) continue;
+        float hw0 = 3.4f, hw1 = 1.6f;
+        mg_fjord_cut(g, px[0], py[0], n0, hw0, hw1);
+        if (mg_rnd(g) < 0.5f) {   // a side arm
+            int at = mg_int(g, n0 / 3, 2 * n0 / 3);
+            float side = mg_rnd(g) < 0.5f ? -1.0f : 1.0f, turn = side * (0.6f + 0.4f * mg_rnd(g));
+            float dx = px[0][at + 1] - px[0][at - 1], dy = py[0][at + 1] - py[0][at - 1], dl = sqrtf(dx * dx + dy * dy);
+            dx /= dl; dy /= dl;
+            float c = cosf(turn), s = sinf(turn), hw = hw0 + (hw1 - hw0) * (float)at / (float)(n0 - 1);
+            int n1 = mg_fjord_way(g, px[0][at], py[0][at], dx * c - dy * s, dx * s + dy * c, mg_int(g, 6, 12), 0, 0, 0, px[1], py[1]);
+            if (n1 > 2) mg_fjord_cut(g, px[1], py[1], n1, hw * 0.8f, 0.8f);
+        }
+        mouth[g->fjords][0] = (float)x; mouth[g->fjords][1] = (float)y;
+        g->fjords++;
+    }
+}
 // the sea's bed d tiles out from the shore: a shelf falling s steps a tile to 1.5 steps down, then its slope, `steep`
 // steps a tile (mg_heights joins it to the floor)
 internal float mg_sea_bed(float d, float s, float steep) {
@@ -1044,8 +1117,17 @@ internal void mg_heights(struct mg *g) {
             h += fmaxf(0, hn - 0.5f) * 1.6f * mg_step(5, 14, f);
             h += hilly * mg_step(4, 10, f) * (1 - mg_step(0.2f, 1.0f, g->plat[y * g->m + x])) * 6.0f * fmaxf(0, hn2 - 0.38f);   // a plateau's top is flat
             h += g->plat[y * g->m + x];
-            float m = g->mt[y * g->m + x] * mg_step(5, 10, f);
+            // (by the shore as the land was before the fjords: a fjord's walls the mountain's own, but rising no more
+            // than 0.8 steps a tile off its water - mg_fjords)
+            float f0 = g->f0[y * g->m + x], m = g->mt[y * g->m + x] * mg_step(5, 10, f0);
             m *= 0.75f + 0.5f * mg_fbm((float)x * 0.2f + 31, (float)y * 0.2f + 9, g->seed + 62);
+            float fj = mg_step(0, 2, f0 - f);   // (where the fjord is the nearer water)
+            m += (fminf(m, 0.8f * fmaxf(f, 0)) - m) * fj;
+            // and the high ground it cuts through: up 2.2 steps from 1 to 4 tiles off its water, held to 3 - 9 and
+            // down to the plain 10 tiles further (the shore's bluff alone fell back behind it: a channel between two
+            // dikes; its edge at one distance all round: a rim the fjord's shape)
+            float rim = 3 + 6 * mg_fbm((float)x * 0.08f + 300, (float)y * 0.08f + 12, g->seed + 121);
+            h += fj * 2.2f * mg_step(1, 4, f) * (1 - mg_step(rim, rim + 10, f));
             g->mt[y * g->m + x] = m;
             g->h[y * g->m + x] = h + m;
         }
@@ -2628,7 +2710,7 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // preview); NULL: no memory
 internal void mg_delete(struct mg *g) {
     if (!g) return;
-    free(g->f); free(g->fc); free(g->h); free(g->mt); free(g->range); free(g->foot); free(g->plat); free(g->fjord); free(g->used); free(g->clim);
+    free(g->f); free(g->fc); free(g->f0); free(g->h); free(g->mt); free(g->range); free(g->foot); free(g->plat); free(g->fjord); free(g->used); free(g->clim);
     free(g->marsh); free(g->kind); free(g->tex); free(g->obj); free(g->rock); free(g->z); free(g);
 }
 internal struct mg *mg_new(ee_map *map, int n, int np, uint32_t seed, const ee_setup *setup) {
@@ -2639,11 +2721,11 @@ internal struct mg *mg_new(ee_map *map, int n, int np, uint32_t seed, const ee_s
     g->np = np > MG_PLAYERS ? MG_PLAYERS : np;
     mg_options(g, setup);
     size_t c = (size_t)(g->m * g->m), t = (size_t)(n * n);
-    g->f = calloc(c, sizeof *g->f); g->fc = calloc(c, sizeof *g->fc); g->h = calloc(c, sizeof *g->h); g->mt = calloc(c, sizeof *g->mt); g->range = calloc(c, 1);
+    g->f = calloc(c, sizeof *g->f); g->fc = calloc(c, sizeof *g->fc); g->f0 = calloc(c, sizeof *g->f0); g->h = calloc(c, sizeof *g->h); g->mt = calloc(c, sizeof *g->mt); g->range = calloc(c, 1);
     g->foot = calloc(c, sizeof *g->foot); g->plat = calloc(c, sizeof *g->plat); g->fjord = calloc(c, sizeof *g->fjord);
     g->used = calloc(t, 1); g->clim = calloc(t, 1); g->marsh = calloc(t, 1); g->tex = calloc(t, sizeof *g->tex);
     g->kind = map ? NULL : calloc(t, 1); g->obj = calloc(t, 1); g->rock = map ? NULL : calloc(t, 1); g->z = map ? calloc(c, sizeof *g->z) : NULL;
-    if (!g->f || !g->fc || !g->h ||!g->mt || !g->range || !g->foot || !g->plat || !g->fjord || !g->used || !g->clim || !g->marsh || !g->tex || !g->obj
+    if (!g->f || !g->fc || !g->f0 || !g->h ||!g->mt || !g->range || !g->foot || !g->plat || !g->fjord || !g->used || !g->clim || !g->marsh || !g->tex || !g->obj
         || (map ? !g->z : !g->kind || !g->rock)) { mg_delete(g); return NULL; }
     return g;
 }
@@ -2661,6 +2743,7 @@ internal void mg_steps(struct mg *g) {
     float crest = land / MG_LAND_CREST * g->opt.mountains;
     for (int t = 0; (float)g->crest < crest && t < 40000; t++) g->ranges += mg_range(g, mg_feature_on(g, g->ranges));
     for (int want = mg_count(g, land / MG_LAND_PLATEAU * g->opt.mountains), t = 0; g->plateaus < want && t < 40000; t++) mg_plateau(g, mg_feature_on(g, g->plateaus), t / 10000);
+    mg_fjords(g);
     mg_heights(g);
     for (int want = mg_count(g, land / MG_LAND_LAKE * g->opt.lakes), t = 0; g->lakes < want && t < 20000; t++) mg_lake(g, t / 5000);
     for (int want = mg_count(g, land / MG_LAND_OASIS), t = 0; g->oases < want && t < 6000; t++) mg_oasis(g);

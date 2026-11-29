@@ -685,6 +685,16 @@ map_islands = {
     pl = "Wyspy",
     ru = "Острова",
 }
+map_fjords = {
+    en = "Fjords",
+    de = "Fjorde",
+    fr = "Fjords",
+    es = "Fiordos",
+    it = "Fiordi",
+    pt_br = "Fiordes",
+    pl = "Fiordy",
+    ru = "Фьорды",
+}
 map_group_forests = {
     en = "Forests",
     de = "Wälder",
