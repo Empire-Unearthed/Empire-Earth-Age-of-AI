@@ -1545,19 +1545,27 @@ internal void mg_river_dig(struct mg *g, float qx, float qy, float hw, float dee
 // water too? aswell as only one vertex wide? (could aslo benefit rivers, to let them be creek for a bit before
 // becoming proper rivers"): at a point of its way the corner nearest it down to `bed` steps - under the water a creek
 // one corner wide, the water round that corner alone (a unit steps over it); over the water a dry gully -, the ground
-// round it no higher than `bed` + `bank` and MG_CREEK_WALL steps more a tile from there: a ravine, a notch in a slope
-// (the player 2026-11-29: "right now creeks cut very visible squares into the mountains, could be esialy fixed by
-// increasing the slope to 4 steps / 1 tile, that way creeks can vanish into ravines like a propper spring" - at 0.6 a
-// tile the walls ended in the mountain 5 tiles out, a box; at 4 they are out of it before that). The tiles round its
-// corner kept free (no tree, no mine in it)
-#define MG_CREEK_WALL 4.0f
+// round it no higher than `bed` + `bank` and its walls rising from there as steeply as the ground round it needs to be
+// out of the dig MG_CREEK_OUT tiles further (the player 2026-11-29: "right now creeks cut very visible squares into
+// the mountains ... increasing the slope to 4 steps / 1 tile, that way creeks can vanish into ravines like a propper
+// spring" - at 0.6 a tile the walls ended in the mountain 5 tiles out, a box -, and of 4 a tile everywhere: "a bit to
+// agressive now, cutting revines into flatland, maybe it takes a look how step it has to go to reach the top in 3
+// step? so it can do a gentle slop over 3 tiles when possible"): a gentle valley in the plain, a ravine in a mountain.
+// The tiles round its corner kept free (no tree, no mine in it)
+#define MG_CREEK_OUT 3
 internal void mg_creek_dig(struct mg *g, float qx, float qy, float bed, float bank) {
     int ix = (int)floorf(qx + 0.5f), iy = (int)floorf(qy + 0.5f);
+    float wall = 0;   // (steps a tile: the least that leaves every corner from MG_CREEK_OUT tiles past the bank out as it is)
+    for (int cy = iy - 5; cy <= iy + 5; cy++)
+        for (int cx = ix - 5; cx <= ix + 5; cx++) {
+            float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey);
+            if (mg_corner(g, cx, cy) && d >= 1 + MG_CREEK_OUT) wall = fmaxf(wall, (g->h[cy * g->m + cx] - bed - bank) / (d - 1));
+        }
     for (int cy = iy - 5; cy <= iy + 5; cy++)
         for (int cx = ix - 5; cx <= ix + 5; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
             float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey);
-            float v = cx == ix && cy == iy ? bed : bed + bank + MG_CREEK_WALL * fmaxf(0, d - 1);
+            float v = cx == ix && cy == iy ? bed : bed + bank + wall * fmaxf(0, d - 1);
             if (v < g->h[cy * g->m + cx]) g->h[cy * g->m + cx] = v;
         }
     for (int t = 0; t < 4; t++)
