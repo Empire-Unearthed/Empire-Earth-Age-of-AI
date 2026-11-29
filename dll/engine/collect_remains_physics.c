@@ -997,7 +997,9 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
                 q[0] = p[0] - (p[0] - q[0]) * 0.8f, q[1] = p[1] - (p[1] - q[1]) * 0.8f;
             }
         }
-        for (int i = 0; i < 4 && k->air; i++) {   // (ITS FLOATS ON THE GROUND TOO)
+        // (ITS FLOATS ON THE GROUND TOO; not a flier that shatters: its middle alone meets the ground - the player,
+        // 2026-11-29: "disable ground collsion for shattering fliers completly, they just collide with their center")
+        for (int i = 0; i < 4 && k->air && !k->shatters; i++) {
             float *p = k->sp[i], *q = k->sq[i];
             if (k->gnd_off & (1 << i) || !us_ground_at(mesh, p[0], p[1])) continue;
             float g = mesh_z(mesh, p[0], p[1]), bottom = g - us_dig(k, i, g);
@@ -1081,7 +1083,7 @@ internal int us_crown_at(const uc_corpse *k, float *c) {
 // ... under its ground: the whole wreck held up by as much, its way down gone, dragged along it as a float; 1 it was
 internal int us_crown(uc_corpse *k, const void *mesh) {
     float c[3];
-    if (k->crown <= 0.0f || !us_crown_at(k, c) || !us_ground_at(mesh, c[0], c[1])) return 0;
+    if (k->crown <= 0.0f || k->shatters || !us_crown_at(k, c) || !us_ground_at(mesh, c[0], c[1])) return 0;   // (a flier that shatters: its middle alone)
     float in = mesh_z(mesh, c[0], c[1]) - c[2];
     if (in <= 0.0f) return 0;
     for (int i = 0; i < k->n; i++) {
