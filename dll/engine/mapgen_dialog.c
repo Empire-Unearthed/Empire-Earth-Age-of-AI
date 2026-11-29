@@ -94,7 +94,8 @@ internal struct {
     int scroll, wheel;  // how far the band is scrolled (pixels); the wheel's turn not yet a pixel (x WHEEL_DELTA)
     int bar_x;          // where the game's bar goes (md_size): in the gap between the dropdowns and the preview
     int most;           // the scroll's most: what lies below the band (md_layout)
-    int cut[2 * MD_ROWS + SETTING_GROUP_N][2];   // a row's dropdown's and label's, a heading's cut (md_cut)
+    HWND view, rows;    // the band's pane (it clips) and the rows' pane in it (the scroll moves it): md_size
+    int lx, lw, cx, hw; // in them: the labels' left and width, the dropdowns' left, the headings' width
 } g_md;
 
 // a label's word, a space in: off its box's edge (the caller copies it before the next)
@@ -106,12 +107,33 @@ internal const wchar_t *md_lead(const char *key) {
 }
 internal int *md_value(int row) { return (int *)((uint8_t *)&g_set + k_settings[MD_FIRST + row].off); }
 
+internal HWND md_ctl(HWND d, int id) {   // a control: the dialog's, else the rows' pane's (a row, a heading)
+    HWND c = GetDlgItem(d, id);
+    return c || !g_md.rows ? c : GetDlgItem(g_md.rows, id);
+}
 internal RECT md_rect(HWND d, int id) {   // a control's place in the dialog's client area
     RECT r;
-    GetWindowRect(GetDlgItem(d, id), &r);
+    GetWindowRect(md_ctl(d, id), &r);
     MapWindowPoints(NULL, d, (POINT *)&r, 2);
     return r;
 }
+// a pane (the band's, the rows'): the painting under it as under the dialog's controls (theme_under: a THEME_PANE),
+// what its children tell their parent the dialog's
+internal LRESULT CALLBACK md_pane_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_ERASEBKGND: {
+        RECT r;
+        GetClientRect(w, &r);
+        theme_under((HDC)wp, w, &r);
+        return 1;
+    }
+    case WM_COMMAND: case WM_DRAWITEM: case WM_MEASUREITEM: case WM_NOTIFY: case WM_MOUSEWHEEL:
+    case WM_CTLCOLORSTATIC: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORBTN:
+        return SendMessageW(GetAncestor(w, GA_ROOT), msg, wp, lp);
+    }
+    return DefWindowProcW(w, msg, wp, lp);
+}
+
 // THE SCROLLING AND THE FOLDING (the player 2026-11-29: "build it now, with the folding headings too, than we can
 // split stuff like the starting resources up witout worry"): the options lie in a band from the top to the buttons -
 // as high as they are with every group open where the game's window has room, else as high as the window lets the
@@ -169,65 +191,43 @@ internal void md_size(HWND d) {
     int bw = g_gl.on ? theme_sb_width(bar) : GetSystemMetrics(SM_CXVSCROLL);
     g_md.bar_x = c0.right + (p.left - c0.right - bw) / 2;
     SetWindowPos(bar, NULL, g_md.bar_x, g_md.top, bw, g_md.band, SWP_NOZORDER | SWP_NOACTIVATE);
+    // the panes: the band's (it clips the rows at its edges) and the rows' in it, as wide as the column to the bar;
+    // the rows, labels and headings into the rows' pane (their x as in the dialog: the panes start at its left)
+    RECT l0 = md_rect(d, MD_LABEL);
+    g_md.lx = l0.left; g_md.lw = l0.right - l0.left; g_md.cx = c0.left; g_md.hw = c0.right - l0.left;
+    static int registered;
+    if (!registered) {
+        WNDCLASSW wc = { 0 };
+        wc.lpfnWndProc = md_pane_proc;
+        wc.hInstance = GetModuleHandleW(NULL);
+        wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        wc.lpszClassName = L"AgeOfAIMapPane";
+        registered = RegisterClassW(&wc) != 0;
+    }
+    g_md.view = CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_NOPARENTNOTIFY, L"AgeOfAIMapPane", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+                                0, g_md.top, g_md.bar_x, g_md.band, d, NULL, GetModuleHandleW(NULL), NULL);
+    g_md.rows = g_md.view ? CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_NOPARENTNOTIFY, L"AgeOfAIMapPane", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+                                            0, 0, g_md.bar_x, g_md.band, g_md.view, NULL, GetModuleHandleW(NULL), NULL) : NULL;
+    if (!g_md.rows) return;   // (no window: the rows stay the dialog's, unscrolled)
+    SetPropA(g_md.view, THEME_PANE, (HANDLE)1);
+    SetPropA(g_md.rows, THEME_PANE, (HANDLE)1);
+    for (int i = 0; i < MD_ROWS; i++) {
+        SetParent(GetDlgItem(d, MD_COMBO + i), g_md.rows);
+        SetParent(GetDlgItem(d, MD_LABEL + i), g_md.rows);
+    }
+    for (int k = 0; k < md_groups(); k++) SetParent(GetDlgItem(d, MD_HEAD + k), g_md.rows);
 }
 
-// a control cut by the band's edges: only its part within them shown (a window region - its rows of pixels from
-// lo to hi; lo 0, hi -1: whole), set only when it changes
-internal void md_cut(HWND c, int *was, int lo, int hi) {
-    if (was[0] == lo && was[1] == hi) return;
-    was[0] = lo; was[1] = hi;
-    SetWindowRgn(c, hi < 0 ? NULL : CreateRectRgn(0, lo, 32767, hi), FALSE);
-}
-
-// the rows and headings at their places for the folds and the scroll (the scroll 0 .. what lies below the band at
-// most) - the player 2026-11-29: "right now the scrollbar only does full step, is it possible to allow smoth
-// scrolling?": by pixels, a row the band's edge cuts shown cut (md_cut; till then hidden, the scroll from a row's
-// top to a row's top); one wholly outside hidden - the focus off a hidden dropdown onto the first shown whole; the
-// bar's range
-internal void md_layout(HWND d) {
-    int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];
-    int content = md_place(g_md.top, g_md.pitch, g_md.tight, row_y, head_y, 1) - g_md.top, most = content - g_md.band;
-    if (most < 0) most = 0;
-    g_md.most = most;
-    if (g_md.scroll > most) g_md.scroll = most;
-    if (g_md.scroll < 0) g_md.scroll = 0;
-    RECT c0 = md_rect(d, MD_COMBO), l0 = md_rect(d, MD_LABEL);
-    int lo = g_md.top, hi = g_md.top + g_md.band, t = g_md.tight, first = -1;
-    HDWP dw = BeginDeferWindowPos(2 * MD_ROWS + md_groups());
-    for (int i = 0; i < MD_ROWS && dw; i++) {
-        int y = row_y[i] - g_md.scroll, show = row_y[i] >= 0 && y < hi && y + t > lo;
-        UINT how = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW);
-        dw = DeferWindowPos(dw, GetDlgItem(d, MD_COMBO + i), NULL, c0.left, y, 0, 0, how | SWP_NOSIZE);
-        if (dw) dw = DeferWindowPos(dw, GetDlgItem(d, MD_LABEL + i), NULL, l0.left, y, l0.right - l0.left, t, how);
-        if (show && first < 0 && y >= lo && y + t <= hi) first = i;
+// the rows' pane at the scroll and painted now (whole: its pixels not copied - the painting under the rows stays
+// where it is, the rows move over it), the bar's range and place
+internal void md_scrolled(HWND d) {
+    if (g_md.rows) {
+        SetWindowPos(g_md.rows, NULL, 0, -g_md.scroll, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOCOPYBITS);
+        RedrawWindow(g_md.view, NULL, NULL, RDW_UPDATENOW | RDW_ALLCHILDREN);
     }
-    for (int k = 0; k < md_groups() && dw; k++) {
-        int y = head_y[k] - g_md.scroll, show = y < hi && y + t > lo;
-        dw = DeferWindowPos(dw, GetDlgItem(d, MD_HEAD + k), NULL, l0.left, y, c0.right - l0.left, t,
-                            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
-    }
-    if (dw) EndDeferWindowPos(dw);
-    for (int i = 0; i < MD_ROWS + md_groups(); i++) {   // the cut ones' regions: the rows' both, the headings
-        int y = i < MD_ROWS ? row_y[i] - g_md.scroll : head_y[i - MD_ROWS] - g_md.scroll;
-        int a = y < lo ? lo - y : 0, b = y + t > hi ? hi - y : t;
-        if (a == 0 && b == t) b = -1;   // (whole: no region)
-        if (i < MD_ROWS) {
-            md_cut(GetDlgItem(d, MD_COMBO + i), g_md.cut[2 * i], a, b);
-            md_cut(GetDlgItem(d, MD_LABEL + i), g_md.cut[2 * i + 1], a, b);
-        } else md_cut(GetDlgItem(d, MD_HEAD + i - MD_ROWS), g_md.cut[MD_ROWS + i], a, b);
-    }
-    // moved unpainted, then the options' column painted once - the parchment only where no control lies (the dialog
-    // WS_CLIPCHILDREN), the controls on it each off screen (theme.c) - the player 2026-11-29: "it flickers when i
-    // scroll or toggle sections": the parchment was painted over each row's old place and under the rows, then each
-    // row on it, one after the other. (WS_EX_COMPOSITED, a day: Windows' own bar under the game's showed through it,
-    // and the seed's field flickered with its caret)
-    RECT col = { 0, 0, md_rect(d, MD_PREVIEW).left, hi };
-    RedrawWindow(d, &col, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
-    HWND f = GetFocus(), bar = GetDlgItem(d, MD_SCROLL);
-    if (f && GetParent(f) == d && !IsWindowVisible(f) && first >= 0)
-        SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(d, MD_COMBO + first), TRUE);
-    SCROLLINFO si = { sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, content - 1, (UINT)g_md.band, g_md.scroll, 0 };
-    if (most > 0) {   // (shown first: the game's bar follows a visible one's range)
+    HWND bar = GetDlgItem(d, MD_SCROLL);
+    SCROLLINFO si = { sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, g_md.most + g_md.band - 1, (UINT)g_md.band, g_md.scroll, 0 };
+    if (g_md.most > 0) {   // (shown first: the game's bar follows a visible one's range)
         ShowWindow(bar, SW_SHOWNA);
         SetScrollInfo(bar, SB_VERT, &si, TRUE);
         // the game's bar lies right of the window's client area (theme_sb_place), which is narrower by Windows' bar
@@ -240,11 +240,50 @@ internal void md_layout(HWND d) {
     } else ShowWindow(bar, SW_HIDE);
 }
 
-// the band scrolled to px (md_layout keeps it within) / by n rows
+// the rows and headings at their places in the rows' pane for the folds, the pane as high as they are (the scroll
+// 0 .. what lies below the band at most) - a folded group's rows hidden, the focus off a hidden dropdown onto the
+// first shown. The player 2026-11-29: "right now the scrollbar only does full step, is it possible to allow smoth
+// scrolling?" - by pixels, a row the band's edge cuts cut; then "its laggy, and the top and bottom arent fully cut
+// off, cauing dirty draws and flicker": the rows had been the dialog's, each moved and cut (a window region) at each
+// step and the column painted again - now they are a pane's that the band's pane clips, a step moves that one window
+internal void md_layout(HWND d) {
+    int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1], first = -1;
+    int base = g_md.rows ? 0 : g_md.top, content = md_place(base, g_md.pitch, g_md.tight, row_y, head_y, 1) - base;
+    g_md.most = g_md.rows && content > g_md.band ? content - g_md.band : 0;
+    if (g_md.scroll > g_md.most) g_md.scroll = g_md.most;
+    if (g_md.scroll < 0) g_md.scroll = 0;
+    int t = g_md.tight;
+    HDWP dw = BeginDeferWindowPos(2 * MD_ROWS + md_groups());
+    for (int i = 0; i < MD_ROWS && dw; i++) {
+        int show = row_y[i] >= 0, y = show ? row_y[i] : 0;
+        UINT how = SWP_NOZORDER | SWP_NOACTIVATE | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW);
+        dw = DeferWindowPos(dw, md_ctl(d, MD_COMBO + i), NULL, g_md.cx, y, 0, 0, how | SWP_NOSIZE);
+        if (dw) dw = DeferWindowPos(dw, md_ctl(d, MD_LABEL + i), NULL, g_md.lx, y, g_md.lw, t, how);
+        if (show && first < 0) first = i;
+    }
+    for (int k = 0; k < md_groups() && dw; k++)
+        dw = DeferWindowPos(dw, md_ctl(d, MD_HEAD + k), NULL, g_md.lx, head_y[k], g_md.hw, t, SWP_NOZORDER | SWP_NOACTIVATE);
+    if (dw) EndDeferWindowPos(dw);
+    if (g_md.rows) SetWindowPos(g_md.rows, NULL, 0, 0, g_md.bar_x, content > g_md.band ? content : g_md.band, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
+    HWND f = GetFocus();
+    if (f && !IsWindowVisible(f) && first >= 0 && (GetParent(f) == d || GetParent(f) == g_md.rows))
+        SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)md_ctl(d, MD_COMBO + first), TRUE);
+    if (g_md.rows) RedrawWindow(g_md.view, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+    md_scrolled(d);
+}
+
+// the band scrolled to px (0 .. most) / by n rows; a row's dropdown brought into it (the focus came to it: the Tab key)
 internal void md_scroll_px(HWND d, int px) {
     if (px > g_md.most) px = g_md.most;
     if (px < 0) px = 0;
-    if (px != g_md.scroll) { g_md.scroll = px; md_layout(d); }
+    if (px != g_md.scroll) { g_md.scroll = px; md_scrolled(d); }
+}
+internal void md_scroll_to_row(HWND d, int i) {
+    int row_y[MD_ROWS], head_y[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];
+    md_place(0, g_md.pitch, g_md.tight, row_y, head_y, 1);
+    if (!g_md.rows || row_y[i] < 0) return;
+    if (row_y[i] < g_md.scroll) md_scroll_px(d, row_y[i]);
+    else if (row_y[i] + g_md.tight > g_md.scroll + g_md.band) md_scroll_px(d, row_y[i] + g_md.tight - g_md.band);
 }
 internal void md_scroll_by(HWND d, int n) { md_scroll_px(d, g_md.scroll + n * g_md.tight); }
 
@@ -300,7 +339,7 @@ internal void md_draw_head(const DRAWITEMSTRUCT *di, int k) {
 // the dropdowns' choices into g_set (mapgen_preview reads them) - never while a worker makes a preview of them
 internal void md_read(HWND d) {
     for (int i = 0; i < MD_ROWS; i++) {
-        LRESULT k = SendDlgItemMessageW(d, MD_COMBO + i, CB_GETCURSEL, 0, 0);
+        LRESULT k = SendMessageW(md_ctl(d, MD_COMBO + i), CB_GETCURSEL, 0, 0);
         if (k >= 0) *md_value(i) = (int)k;
     }
 }
@@ -379,7 +418,7 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         game_dialog_init(d);
         for (int i = 0; i < MD_ROWS; i++) {
             const struct setting_row *r = &k_settings[MD_FIRST + i];
-            HWND c = GetDlgItem(d, MD_COMBO + i);
+            HWND c = md_ctl(d, MD_COMBO + i);
             for (int k = 0; ; k++) {
                 char name[40], key[48];
                 setting_choice_name(r->choices, k, name, sizeof name);
@@ -416,7 +455,6 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         LOGFONTW lf;
         if (!g_md.bold && GetObjectW((HFONT)SendMessageW(d, WM_GETFONT, 0, 0), sizeof lf, &lf)) { lf.lfWeight = FW_BOLD; g_md.bold = CreateFontIndirectW(&lf); }
         g_md.scroll = g_md.wheel = 0;
-        for (int i = 0; i < 2 * MD_ROWS + SETTING_GROUP_N; i++) g_md.cut[i][0] = 0, g_md.cut[i][1] = -1;   // (none cut)
         md_size(d);
         md_layout(d);
         md_render(d);
@@ -460,6 +498,7 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         break;
     case WM_COMMAND:
         if (LOWORD(w) >= MD_COMBO && LOWORD(w) < MD_COMBO + MD_ROWS && HIWORD(w) == CBN_SELCHANGE) { md_render(d); return TRUE; }
+        if (LOWORD(w) >= MD_COMBO && LOWORD(w) < MD_COMBO + MD_ROWS && HIWORD(w) == CBN_SETFOCUS) { md_scroll_to_row(d, LOWORD(w) - MD_COMBO); return TRUE; }
         if (LOWORD(w) >= MD_HEAD && LOWORD(w) < MD_HEAD + md_groups() && (HIWORD(w) == STN_CLICKED || HIWORD(w) == STN_DBLCLK)) {
             g_md_fold[g_md_group[LOWORD(w) - MD_HEAD]] ^= 1;   // (a quick second click a double one: it folds back)
             md_layout(d);
@@ -543,9 +582,11 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     g_md.result = IDCANCEL;
     g_md.setup = setup; g_md.keep = 0;
     g_md.n = n; g_md.np = np; g_md.seed = *seed;
+    g_md.view = g_md.rows = NULL;   // (md_size makes them, the dialog's end takes them)
     for (int i = 0; i < MD_ROWS; i++) g_md.was[i] = *md_value(i);
     INT_PTR r = game_dialog_show(dt, md_proc, &ctx);
     md_done(NULL, 0);   // (closed some other way with a preview being made)
+    g_md.view = g_md.rows = NULL;   // (gone with the dialog)
     g_md.dirty = 0;
     if (g_md.bold) { DeleteObject(g_md.bold); g_md.bold = NULL; }
     free(g_md.px);

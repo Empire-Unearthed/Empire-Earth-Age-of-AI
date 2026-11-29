@@ -230,14 +230,23 @@ internal int theme_erase(HWND w, HDC dc) {   // the window's background: 1 drawn
     return 1;
 }
 
-internal POINT theme_at(HWND c) {   // a child's place in its parent's client area
+// A PANE: a child window marked so (a property) whose own children lie on the painting as its parent's do - the
+// map options' scrolling rows (mapgen_dialog.c: a window clipping them, one moving them). theme_ground: the window
+// the painting under a child is the one of - through panes to g_gl.main, else the child's parent
+#define THEME_PANE "ageofai_pane"
+internal HWND theme_ground(HWND c) {
+    HWND p = GetParent(c);
+    while (p && p != g_gl.main && GetPropA(p, THEME_PANE)) p = GetParent(p);
+    return p;
+}
+internal POINT theme_at(HWND c) {   // a child's place in the client area of the window whose painting is under it
     POINT pt = { 0, 0 };
-    MapWindowPoints(c, GetParent(c), &pt, 1);
+    MapWindowPoints(c, theme_ground(c), &pt, 1);
     return pt;
 }
 
 internal void theme_under(HDC dc, HWND c, const RECT *r) {   // what lies under a child: the background's part, else back
-    if (g_gl.on && GetParent(c) && GetParent(c) == g_gl.main) {
+    if (g_gl.on && GetParent(c) && theme_ground(c) == g_gl.main) {
         POINT pt = theme_at(c);
         BitBlt(dc, r->left, r->top, r->right - r->left, r->bottom - r->top, g_gl.bg_dc, pt.x + r->left, pt.y + r->top, SRCCOPY);
     } else FillRect(dc, r, g_pal.b_back);
@@ -308,7 +317,7 @@ internal void theme_paint_button(HWND c, HDC dc) {
     LONG type = GetWindowLongA(c, GWL_STYLE) & BS_TYPEMASK;
     if (type == BS_AUTOCHECKBOX || type == BS_AUTORADIOBUTTON) {
         int size = theme_cell_px(dc), y = (r.bottom - size) / 2;
-        if (g_gl.on && g_gl.b_dim && GetParent(c) == g_gl.main) {   // its text a label's: on the painting's darkened copy, the box or round on the painting itself (the game's)
+        if (g_gl.on && g_gl.b_dim && theme_ground(c) == g_gl.main) {   // its text a label's: on the painting's darkened copy, the box or round on the painting itself (the game's)
             RECT l = { size + size / 8, 0, r.right, r.bottom };
             POINT pt = theme_at(c);
             SetBrushOrgEx(dc, -pt.x, -pt.y, NULL);
@@ -976,7 +985,7 @@ internal LRESULT theme_ctlcolor(UINT msg, WPARAM wp, LPARAM lp) {
     SetTextColor((HDC)wp, g_pal.text);
     SetBkColor((HDC)wp, field ? g_pal.field : g_pal.back);
     if (field) return (LRESULT)g_pal.b_field;
-    if (g_gl.on && g_gl.b_dim && GetParent((HWND)lp) == g_gl.main) {
+    if (g_gl.on && g_gl.b_dim && theme_ground((HWND)lp) == g_gl.main) {
         POINT pt = theme_at((HWND)lp);
         SetBkMode((HDC)wp, TRANSPARENT);
         SetBrushOrgEx((HDC)wp, -pt.x, -pt.y, NULL);
