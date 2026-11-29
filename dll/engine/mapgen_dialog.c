@@ -195,11 +195,11 @@ internal void md_size(HWND d) {
     // the rows, labels and headings into the rows' pane (their x as in the dialog: the panes start at its left)
     RECT l0 = md_rect(d, MD_LABEL);
     g_md.lx = l0.left; g_md.lw = l0.right - l0.left; g_md.cx = c0.left; g_md.hw = c0.right - l0.left;
-    // the band and the bar on the painting darkened, a margin round them (right: at most halfway to the preview) - the
-    // player 2026-11-29: "make the label fully transparent and give the whole scrollable area an half transparent
-    // dark backround like the labels had": the labels' ground is the same darkened copy, no box of theirs to see
-    int pad = theme_px(6), right = p.left - (g_md.bar_x + bw);
-    RECT area = { g_md.lx - pad, g_md.top - pad, g_md.bar_x + bw + (pad < right / 2 ? pad : right / 2), g_md.top + g_md.band + pad };
+    // the band and the bar on the painting darkened, a margin left of the labels only (the player, of one round them
+    // all: "remove the margin except to the left") - the player 2026-11-29: "make the label fully transparent and give
+    // the whole scrollable area an half transparent dark backround like the labels had": the labels' ground is the
+    // same darkened copy, no box of theirs to see
+    RECT area = { g_md.lx - theme_px(6), g_md.top, g_md.bar_x + bw, g_md.top + g_md.band };
     theme_dim_area(d, &area);
     static int registered;
     if (!registered) {
