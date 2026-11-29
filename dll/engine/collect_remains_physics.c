@@ -1241,18 +1241,27 @@ internal void us_half_points(uc_corpse *k, int bow) {
     k->dig[m] = 0.5f * (k->dig[2] + k->dig[3]), k->dug[m] = 0.5f * (k->dug[2] + k->dug[3]);
     k->touched &= (uint8_t)~(1 << m);
 }
-// a half's leaks from now (t s after the death) by its own stream, starting from b - the ship's floats' mean buoyancy
-// then -, its broken end dropping and the half drifting away from the other (sign: + bow-ward; now: the ship's pose);
-// floor: broken on the seabed (BREAKING ON THE SEABED)
-internal void us_half_go(uc_corpse *k, const float *now, float t, float b, float sign, int floor) {
+// a half's leaks from now (t s after the death) by its own stream, its broken end dropping and the half drifting away
+// from the other (sign: + bow-ward; now: the ship's pose); floor: broken on the seabed (BREAKING ON THE SEABED).
+// ITS FLOODING GOES ON (the player, 2026-11-29: "is the flooding sim still going after the break?", then "yes, build
+// that"): its floats kept from the ship (A HALF KEEPS ITS POINTS) start from their own buoyancy now and never gain any
+// (their aims the half's plan's, at most what they have), the one at the break from its side floats' mean - all of
+// them from the ship's floats' mean until then: a flooded end rose again, a dry one dropped, at the break
+internal void us_half_go(uc_corpse *k, const float *now, float t, float sign, int floor) {
     uint32_t s = us_seed(k->serial, 0x27220A95u + k->half);
     int cut = k->half == 1 ? 1 : 0, end = 1 - cut;   // the bow's half's stern float lies at the break, the stern's half's bow float
-    float at = t + US_LEAK_HEAD - k->wet_at;   // the leaks' clock now (us_step's u)
-    for (int i = 0; i < 4; i++) k->leak[i][3] = b;
+    float at = t + US_LEAK_HEAD - k->wet_at, cur[4];   // the leaks' clock now (us_step's u), each float's buoyancy now
+    for (int i = 0; i < 4; i++) {
+        float u = (at - k->leak[i][1]) / k->leak[i][2];
+        u = u < 0.0f ? 0.0f : u > 1.0f ? 1.0f : u * u * (3.0f - 2.0f * u);
+        cur[i] = k->leak[i][3] + (k->leak[i][0] - k->leak[i][3]) * u;
+    }
+    k->leak[cut][3] = 0.5f * (cur[2] + cur[3]);
     k->leak[cut][0] = -0.4f - 0.4f * us_rnd(&s), k->leak[cut][1] = at, k->leak[cut][2] = 0.6f + 0.8f * us_rnd(&s);
-    k->leak[end][0] = 0.3f + 0.4f * us_rnd(&s), k->leak[end][1] = at + 5.0f + 4.0f * us_rnd(&s), k->leak[end][2] = 10.0f + 6.0f * us_rnd(&s);
+    k->leak[end][3] = cur[end];
+    k->leak[end][0] = fminf(0.3f + 0.4f * us_rnd(&s), cur[end]), k->leak[end][1] = at + 5.0f + 4.0f * us_rnd(&s), k->leak[end][2] = 10.0f + 6.0f * us_rnd(&s);
     for (int i = 2; i < 4; i++)
-        k->leak[i][0] = 0.2f + 0.4f * us_rnd(&s), k->leak[i][1] = at + 1.5f + 2.0f * us_rnd(&s), k->leak[i][2] = 6.0f + 5.0f * us_rnd(&s);
+        k->leak[i][3] = cur[i], k->leak[i][0] = fminf(0.2f + 0.4f * us_rnd(&s), cur[i]), k->leak[i][1] = at + 1.5f + 2.0f * us_rnd(&s), k->leak[i][2] = 6.0f + 5.0f * us_rnd(&s);
     if (floor) {   // its broken end and one side deeper in the seabed (its leaks as a broken half's on the water)
         // a point of it in the seabed counts as dug in as deep as it lies (the player, the same day: "the pice hitting
         // the ground bounces/ fling up a bit sometimes": its points - new ones over its own stretch until 2026-11-29, now
@@ -1316,13 +1325,8 @@ internal void us_snap(uc_corpse *k, float t, int floor) {
         log_locked("# wrecks: a ship (serial %d) broke on the seabed %.1f s after its death, going down at %.2f tiles/s\n", (int)k->serial, (double)t, (double)k->hit_v);
     int three = k->cut2 > k->cut;
     if (g_kc_n + (three ? 2u : 1u) > UC_CORPSES) return;
-    float now[16], was[16], b = 0.0f;
+    float now[16], was[16];
     us_pose_at(k, (const float (*)[3])k->sp, now), us_pose_at(k, (const float (*)[3])k->sq, was);
-    for (int i = 0; i < 4; i++) {   // the floats' buoyancy now (us_step's), their mean
-        float u = (t + US_LEAK_HEAD - k->wet_at - k->leak[i][1]) / k->leak[i][2];
-        u = u < 0.0f ? 0.0f : u > 1.0f ? 1.0f : u * u * (3.0f - 2.0f * u);
-        b += 0.25f * (k->leak[i][3] + (k->leak[i][0] - k->leak[i][3]) * u);
-    }
     uc_corpse *o = &g_kc[g_kc_n++];
     *o = *k;
     graphics_acquire(o->gfx);
@@ -1346,8 +1350,8 @@ internal void us_snap(uc_corpse *k, float t, int floor) {
         return;
     }
     us_half_points(k, 1), us_half_points(o, 0);   // (A HALF KEEPS ITS POINTS)
-    us_half_go(k, now, t, b, 1.0f, floor);
-    us_half_go(o, now, t, b, -1.0f, floor);
+    us_half_go(k, now, t, 1.0f, floor);
+    us_half_go(o, now, t, -1.0f, floor);
 }
 // a broken half's cut for its record (render_units.c A BROKEN SHIP'S HALF): the break's plane in the world by its pose t,
 // its normal toward the half kept
