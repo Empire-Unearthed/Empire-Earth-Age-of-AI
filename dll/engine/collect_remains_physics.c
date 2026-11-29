@@ -1209,8 +1209,9 @@ internal void us_run(uc_corpse *k) {
 }
 // THE WRECKS' POINTS ON THE OVERLAY (the player, 2026-11-29: "could you add an overlay option that display these points?";
 // [display] overlay wrecks, the pipe's overlay wrecks): each simulated wreck's points as marks at their places in the
-// air, drawn over everything - its floats (red broken, green on the ground or the seabed in its last step, else by its
-// leak: deep blue flooded, light blue flooding, white dry - the player, 2026-11-29: "the ships floats arent colored,
+// air, drawn over everything - its floats (red broken, green on the ground or the seabed in its last step, else by what
+// it lifts: deep blue less than its share of the weight, light blue less than at first, white as at first - the
+// player, 2026-11-29: "the ships floats arent colored,
 // they should be green when resting on floor, also draw them light blue when flooding and deep blue when filled"),
 // its ballast grey (a helicopter's hollow until it weighs), an airplane's tailplane yellow, its fin cyan, its nose weight orange, a helicopter's rotor hub
 // cyan, an aircraft's ground collider (its middle, up its body by US_HIT_HIGH) a magenta diamond - hollow once it
@@ -1223,11 +1224,17 @@ internal void us_overlay(const uc_corpse *k) {
     float t = (float)((k->sim - k->died) / 1000.0);
     for (int i = 0; i < k->n; i++) {
         const float *p = k->sp[i];
-        // a float's flooding by its leak's plan (us_step's u): under way, done
-        float u = i >= 4 || k->wet_at < 0.0f || k->leak[i & 3][2] <= 0.0f ? -1.0f
-                : (t + (k->air ? 0.0f : US_LEAK_HEAD) - k->wet_at - k->leak[i & 3][1]) / k->leak[i & 3][2];
+        // a float's flooding by its buoyancy now (us_step's b, of its share of the weight): under its share flooded,
+        // under its first flooding, else dry - by what it lifts, which a break carries over (by its plan's progress
+        // until ITS FLOOD CARRIED OVER: a half's float that had to flood further showed as begun again)
+        float b = k->lift;
+        if (i < 4 && k->wet_at >= 0.0f && k->leak[i][2] > 0.0f) {
+            float r = (t + (k->air ? 0.0f : US_LEAK_HEAD) - k->wet_at - k->leak[i][1]) / k->leak[i][2];
+            r = r < 0.0f ? 0.0f : r > 1.0f ? 1.0f : r * r * (3.0f - 2.0f * r);
+            b = k->leak[i][3] + (k->leak[i][0] - k->leak[i][3]) * r;
+        }
         uint32_t c = i < 4 ? (k->air && k->gnd_off & (1 << i) ? 0xFFFF3030u : k->floor_on & (1 << i) ? 0xFF30E040u
-                              : u >= 1.0f ? 0xFF1840E0u : u > 0.0f ? 0xFF80D0FFu : 0xFFFFFFFFu)
+                              : b < 1.0f ? 0xFF1840E0u : b < k->lift - 0.01f ? 0xFF80D0FFu : 0xFFFFFFFFu)
                    : i == 4 ? 0xFF909090u : k->heli || i == 7 ? 0xFF30E0E0u : i == 8 ? 0xFFFF9020u : 0xFFFFE040u;
         int hollow = i == 4 && k->heli && !k->ballast_on ? OVM_HOLLOW : 0;   // (a helicopter's ballast before the water)
         overlay_mark_at((vec3){ p[0], p[1], p[2] }, (i < 4 ? OVM_CIRCLE : OVM_SQUARE) | hollow, i < 4 ? 9.0f : 7.0f, c);
@@ -1305,12 +1312,26 @@ internal void us_half_points(uc_corpse *k, int bow) {
     k->dig[m] = 0.5f * (k->dig[2] + k->dig[3]), k->dug[m] = 0.5f * (k->dug[2] + k->dug[3]);
     k->touched &= (uint8_t)~(1 << m);
 }
+// ITS FLOOD CARRIED OVER (the player, 2026-11-29: "the flood level isnt carried over on a break"): float i kept from the
+// ship at a break (at: the leaks' clock), its plan's aim aim (no more than it has), the half's own start from now and
+// length - its buoyancy carried over and, since then, how far it had flooded too: until then each one began a plan of
+// the half's from where it was, 1.5 - 9 s on (a float flooding paused and the overlay showed it dry again). One under
+// way goes on on its own clock, its start moved so that it is where it was now; one not begun yet takes the half's
+// start; one done stays done, unless it lifts more than the aim (a ship's own aims are over a half's): from now on
+// toward it
+internal void us_flood_on(uc_corpse *k, int i, float at, float aim, float from, float len) {
+    float *l = k->leak[i], r = (at - l[1]) / l[2], u = r < 0.0f ? 0.0f : r > 1.0f ? 1.0f : r * r * (3.0f - 2.0f * r);
+    float cur = l[3] + (l[0] - l[3]) * u, to = fminf(aim, cur);
+    if (r <= 0.0f) l[3] = cur, l[0] = to, l[1] = at + from, l[2] = len;
+    else if (u < 0.95f) l[3] = (cur - to * u) / (1.0f - u), l[0] = to;   // (on its own clock: cur at u now)
+    else if (cur > aim) l[3] = cur, l[0] = aim, l[1] = at, l[2] = len;
+}
 // a half's leaks from now (t s after the death) by its own stream, its broken end dropping and the half drifting away
 // from the other (sign: + bow-ward; now: the ship's pose); floor: broken on the seabed (BREAKING ON THE SEABED).
 // ITS FLOODING GOES ON (the player, 2026-11-29: "is the flooding sim still going after the break?", then "yes, build
-// that"): its floats kept from the ship (A HALF KEEPS ITS POINTS) start from their own buoyancy now and never gain any
-// (their aims the half's plan's, at most what they have), the one at the break from its side floats' mean - all of
-// them from the ship's floats' mean until then: a flooded end rose again, a dry one dropped, at the break
+// that"): its floats kept from the ship (A HALF KEEPS ITS POINTS) go on from their own flooding and never gain any
+// (their aims the half's plan's, at most what they have: ITS FLOOD CARRIED OVER), the one at the break from its side
+// floats' mean - all of them from the ship's floats' mean until then: a flooded end rose again, a dry one dropped
 internal void us_half_go(uc_corpse *k, const float *now, float t, float sign, int floor) {
     uint32_t s = us_seed(k->serial, 0x27220A95u + k->half);
     int cut = k->half == 1 ? 1 : 0, end = 1 - cut;   // the bow's half's stern float lies at the break, the stern's half's bow float
@@ -1330,10 +1351,12 @@ internal void us_half_go(uc_corpse *k, const float *now, float t, float sign, in
     float lift = 1.0f / us_carry(k);
     k->leak[cut][3] = 0.5f * (cur[2] + cur[3]);
     k->leak[cut][0] = (-0.4f - 0.4f * us_rnd(&s)) * lift, k->leak[cut][1] = at, k->leak[cut][2] = 0.6f + 0.8f * us_rnd(&s);
-    k->leak[end][3] = cur[end];
-    k->leak[end][0] = fminf((0.3f + 0.4f * us_rnd(&s)) * lift, cur[end]), k->leak[end][1] = at + 5.0f + 4.0f * us_rnd(&s), k->leak[end][2] = 10.0f + 6.0f * us_rnd(&s);
-    for (int i = 2; i < 4; i++)
-        k->leak[i][3] = cur[i], k->leak[i][0] = fminf((0.2f + 0.4f * us_rnd(&s)) * lift, cur[i]), k->leak[i][1] = at + 1.5f + 2.0f * us_rnd(&s), k->leak[i][2] = 6.0f + 5.0f * us_rnd(&s);
+    float aim = (0.3f + 0.4f * us_rnd(&s)) * lift, from = 5.0f + 4.0f * us_rnd(&s);
+    us_flood_on(k, end, at, aim, from, 10.0f + 6.0f * us_rnd(&s));
+    for (int i = 2; i < 4; i++) {
+        aim = (0.2f + 0.4f * us_rnd(&s)) * lift, from = 1.5f + 2.0f * us_rnd(&s);
+        us_flood_on(k, i, at, aim, from, 6.0f + 5.0f * us_rnd(&s));
+    }
     if (floor) {   // its broken end and one side deeper in the seabed (its leaks as a broken half's on the water)
         // a point of it in the seabed counts as dug in as deep as it lies (the player, the same day: "the pice hitting
         // the ground bounces/ fling up a bit sometimes": its points - new ones over its own stretch until 2026-11-29, now
