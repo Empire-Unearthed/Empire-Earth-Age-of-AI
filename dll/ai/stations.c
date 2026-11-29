@@ -48,7 +48,7 @@
 //               main force and siege stationed there at the piece nearest its place, one after the other (the player
 //               2026-11-15: "after taking a territory the ai should "deconstruct" enemy walls in it as a low priorethy
 //               task"). A fight there or a push from there takes them first.
-//   COAST BATTERIES - its siege at rest at posts along the coasts of its front seas (below, [ai_base] coast_siege).
+//   COAST BATTERIES - its siege at rest at posts along the coasts of its front seas (below).
 // Not here yet: anti-air, aircraft and ships by role (the player: "do it by role").
 // "# stations:" a minute.
 #define SN_EVERY 5000
@@ -462,7 +462,8 @@ internal int sn_order(struct sn_st *z, struct sn_unit *m, int k, ivec2 d, int fi
     z->orders++;
     return 1;
 }
-// COAST BATTERIES ([ai_base] coast_siege, off until measured; [autotest] v_coast_siege; the player 2026-11-20: "front
+// COAST BATTERIES ([ai_base] coast_siege until 2026-11-29, on since - a head-to-head on Small Islands level, the player's
+// call; the player 2026-11-20: "front
 // sea giving territoeries bordering it an coast modifer? (slightly incresed demand for siege, and siege gets placed on
 // the coats if idle, idealy behind a wall if it can shot over one)", and "Frigates are still vulnurble, a group can take
 // out a single siege, but 5 haubitze for example will cost any fleet greatly to clear"). A siege weapon of the AI's
@@ -486,8 +487,6 @@ internal int sn_order(struct sn_st *z, struct sn_unit *m, int k, ivec2 d, int fi
 //     Nothing that makes it (the sea opponent's games: no Siege Factory, no siege all game): the building laid out by
 //     itself by its base, 3 builders kept on it, 5 minutes at most - as the strong anti-air's maker (defence.c).
 // "# stations: ... coast" in the minute's line; "# stations: P<n> ... battery" lines.
-internal int g_sn_coast = 0, g_v_sn_coast = -1;
-#define SN_COAST(idx) PV(idx, g_v_sn_coast, g_sn_coast)
 #define SN_COAST_N 5
 #define SN_COAST_MAX 2
 #define SN_COAST_IN 3
@@ -1668,7 +1667,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     int budget = SN_MOVES;
     sn_give(z, SNP_MAIN, n, tc, ac, s, &budget);
     sn_lands(idx, SNP_MAIN, n, tc, s, rally, now);   // THE FERRY SERVICE: by land
-    if (SN_COAST(idx)) sn_coast_plan(idx, s, n, tc, rally, now); else g_snc[idx].n = 0;   // COAST BATTERIES
+    sn_coast_plan(idx, s, n, tc, rally, now);   // COAST BATTERIES
     if (wsum > 0) {
         for (int r = 0; r < n; r++) tcs[r] = (tcs[r] * np[SNP_SIEGE] + wsum / 2) / wsum;
         sn_give(z, SNP_SIEGE, n, tcs, acs, s, &budget);
@@ -2481,7 +2480,5 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
 internal void stations_install(const char *autotest_ini) {
     if (autotest_ini) g_v_sn_rams = ini_int("autotest", "v_ram_towers", -1, autotest_ini);   // RAMS AT THE TOWERS
     if (autotest_ini) g_v_cl = ini_int("autotest", "v_claims", -1, autotest_ini);   // claims.c ORDERS BY PRIORITY
-    g_sn_coast = g_set_ai[1].coast_siege;   // COAST BATTERIES
-    if (autotest_ini) g_v_sn_coast = ini_int("autotest", "v_coast_siege", -1, autotest_ini);
 }
 internal void stations_new_game(void) { memset(g_sns, 0, sizeof g_sns); memset(g_sn_rt, 0, sizeof g_sn_rt); memset(g_snc, 0, sizeof g_snc); memset(g_sn, 0, sizeof g_sn); memset(g_sn_seen, 0, sizeof g_sn_seen); memset(g_sn_look, 0, sizeof g_sn_look); memset(g_sn_dark_t, 0, sizeof g_sn_dark_t); memset(g_sn_sx, 0, sizeof g_sn_sx); memset(g_sn_rest, 0, sizeof g_sn_rest); }

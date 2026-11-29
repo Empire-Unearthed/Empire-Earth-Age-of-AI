@@ -202,11 +202,14 @@ internal void def_refresh(ee_player *pl, unsigned idx, uint32_t now) {
     }
 }
 
-// ENCLOSE ([ai_base] enclose, default 0 until measured; the player 2026-11-06: "the tower line with a wall is silly
+// ENCLOSE (the coast ring of the town ring, base_ring - [ai_base] enclose until 2026-11-29; the player 2026-11-06: "the tower line with a wall is silly
 // anyways, even on land you just go around it, the ai should try to enclose itself fully" - and on an island the wall
 // stands at the water's edge, which makes landings impossible instead of keeping the landed troops out; towers packed
 // tightly along the coast keep the ships away). Against the cheating base AI on Small Islands (docs/testing.md
-// 2026-11-06) 86% of the mod's dead citizens were killed by troops that had landed, the first at 17-40 min.
+// 2026-11-06) 86% of the mod's dead citizens were killed by troops that had landed, the first at 17-40 min. On since
+// 2026-11-29 with its dock pockets, the ships not stopping its runs and enclose_safe_tiles 200: a head-to-head on Small
+// Islands from epoch 5 (4 AIs, 60 min, 10 games) soldiers +19 (7), units lost -43 (18), citizens +6 (7); on large
+// islands (1100 tiles, 300-380 of them safe) the coast walled cost citizens -7 (3.5) for nothing seen - the town ring there.
 // A plan per AI every minute (encl_plan): its home continent flood-filled from the base point - at most ENCL_ISLAND
 // tiles and no enemy building seen on it: an island, its ring the coast (its land tiles beside the ocean); else a ring
 // around the town, an octagon (its sides along the tiles and exactly diagonal, as the game lays a straight wall) 3
@@ -224,8 +227,8 @@ internal void def_refresh(ee_player *pl, unsigned idx, uint32_t now) {
 #define ENCL_ISLAND 8000
 #define ENCL_SAFE 9
 internal int g_encl_safe = 0;
-internal int g_encl = 0, g_encl_from = 40, g_encl_runs = 1, g_encl_flight = 0, g_encl_ships = 0, g_encl_docks = 0;
-// DOCK POCKETS (enclose_dock_gates; the player 2026-11-07: "a small open section with a gate that has space for docks and
+internal int g_encl_from = 40, g_encl_runs = 1, g_encl_flight = 0;
+// DOCK POCKETS (enclose_dock_gates until 2026-11-29; the player 2026-11-07: "a small open section with a gate that has space for docks and
 // boarding, or several on larger islands"): the coast within 2 tiles of an own dock stays open for its builders and the
 // ships; with this the opening is ENCL_POCKET - 1 tiles each way - room beside the dock for the landings' boarding (the
 // dock filled the 2 tiles: on a walled Small Islands coast 28 of 56 boardings found no meeting point, every free tile by
@@ -320,7 +323,7 @@ internal int encl_key_cmp(const void *a, const void *b) {
     const struct encl_key *p = a, *q = b;
     return p->key != q->key ? (p->key < q->key ? -1 : 1) : p->x != q->x ? p->x - q->x : p->y - q->y;
 }
-internal int encl_on(unsigned idx) { return g_encl || PV(idx, g_v_ring, g_ring); }   // a ring of either kind
+internal int encl_on(unsigned idx) { return PV(idx, g_v_ring, g_ring); }   // a ring of either kind
 internal int ring_own_gate(ee_player *pl, int x, int y) {   // a gate piece of pl's on the tile
     ee_map *map = game_map();
     int n = map ? (int)map_get_size(map) : 0;
@@ -444,12 +447,11 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
         }
         e->sheltered = e->island && g_encl_safe > 0 && e->safe >= g_encl_safe;
         if (e->sheltered) e->island = 0, nk = 0;   // no coast ring: enough room out of the ships' reach
-        if (!g_encl) e->island = 0;   // base_ring alone: its land is a town's like any other
         for (int h = 0; e->island && h < qn && nk < ENCL_RING; h++) {   // the coast
             ivec2 q = iv2(qx[h], qy[h]);
             if (encl_land(q, hc, n) && encl_coast(q)) { k[nk].x = (int16_t)q.x; k[nk++].y = (int16_t)q.y; }
         }
-        for (int d = 0; e->island && g_encl_docks && d < s.nd && d < 4; d++) {   // the dock pockets' walls and gates
+        for (int d = 0; e->island && d < s.nd && d < 4; d++) {   // the dock pockets' walls and gates
             ivec2 o = s.d[d];
             for (int dx = -ENCL_POCKET; dx <= ENCL_POCKET; dx++)
                 for (int dy = -ENCL_POCKET; dy <= ENCL_POCKET && nk < ENCL_RING; dy++) {
@@ -471,7 +473,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
     int m = 0;   // open at the docks; the rest by distance to the nearest own building
     for (int i = 0; i < nk; i++) {
         int open = 0, best = 0x7FFFFFFF;
-        int wide = e->island && g_encl_docks ? ENCL_POCKET - 1 : 2;
+        int wide = e->island ? ENCL_POCKET - 1 : 2;
         for (int d = 0; d < s.nd && !open; d++) open = abs(s.d[d].x - k[i].x) <= wide && abs(s.d[d].y - k[i].y) <= wide;
         if (open) continue;
         for (int j = 0; j < s.nb; j++) {
@@ -731,7 +733,7 @@ internal int gate_fits(ee_player *pl, int x, int y, int dir) {
     return 1;
 }
 
-// econ.c: the stone the ring still needs - its open walls, and once there is a ring 200 for repairs (0: enclose off).
+// econ.c: the stone the ring still needs - its open walls, and once there is a ring 200 for repairs (0: no ring).
 // Without it nobody mined stone on a finished ring (the walls owed nothing, few towers asked) and the pieces the
 // enemy broke from minute 35 stayed open: its soldiers, stranded on the beach since minute 20, walked in.
 internal int sf_stone(ee_player *pl);   // site forts: the stone the fort being built still needs
@@ -1015,7 +1017,7 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
     // MP's way (the player 2026-11-07: "the wall is the meta in mp games, and the only way to have peace on an own island
     // from ships"): the coast ring never closed - at 30-50 min a third of a Small Islands ring still open, its runs
     // skipped for the ships off the coast. enclose_in_flight: a new run only while fewer than that many stand unfinished
-    // (a few builders at a time, from the start); enclose_under_ships: on an island only enemy land units near stop a run
+    // (a few builders at a time, from the start); on an island only enemy land units near stop a run (enclose_under_ships until 2026-11-29)
     // (a piece that stands stops the ships' fire)
     if (flight > 0 && encl_in_flight(e, now) >= flight) { e->skip_pend++; return; }
     if (!rf_setup(pl, e, base, now)) { e->skip_shut++; return; }   // nothing ordered that can't be checked
@@ -1052,8 +1054,8 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
             if (!encl_free(pl, e, wtype, x, y, now)) { e->skip_pend += !encl_walled(x, y) && encl_pending(e, x, y, now); continue; }
             if (route_covered(pl, base.x, base.y, x, y)) { e->skip_fire++; continue; }   // the builders would walk into enemy fire
             int foes = 0;
-            if (g_encl_ships && e->island ? (raiders_scan(pl, iv2(x, y), 10, &foes), foes & 1) : raiders_near(pl, iv2(x, y), 10)) {
-                e->skip_raid++;   // or an enemy army, ships off the coast (enclose_under_ships on an island: land units only)
+            if (e->island ? (raiders_scan(pl, iv2(x, y), 10, &foes), foes & 1) : raiders_near(pl, iv2(x, y), 10)) {
+                e->skip_raid++;   // or an enemy army, ships off the coast (on an island: land units only)
                 continue;
             }
             static const int axis[4][2] = { { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, -1 } };
@@ -2165,7 +2167,6 @@ internal void defence_install(const char *autotest_ini) {
     g_game_walls = g_set_ai[1].game_walls;
     if (!patch_wall_update(hook_wall_update) && g_log) fprintf(g_log, "# defence: the wall manager's update not hooked - the game's walls stay\n");
     g_def_dist = g_set_ai[1].defence_distance;
-    g_encl = g_set_ai[1].enclose;
     g_ring = g_set_ai[1].base_ring;
     if (autotest_ini) g_v_ring = ini_int("autotest", "v_base_ring", -1, autotest_ini);
     g_coast_towers = g_set_ai[1].coast_towers;
@@ -2175,8 +2176,6 @@ internal void defence_install(const char *autotest_ini) {
     g_encl_from = g_set_ai[1].enclose_citizens;
     g_encl_runs = g_set_ai[1].enclose_runs;
     g_encl_flight = g_set_ai[1].enclose_in_flight;
-    g_encl_ships = g_set_ai[1].enclose_under_ships;
-    g_encl_docks = g_set_ai[1].enclose_dock_gates;
     g_encl_safe = g_set_ai[1].enclose_safe_tiles;
     g_raid_held = g_set_ai[1].raid_held;
     g_militia_share = g_set_ai[1].militia_caught_share;
@@ -2188,7 +2187,7 @@ internal void defence_install(const char *autotest_ini) {
     g_aa_ahead_b = g_set_ai[1].aa_ahead_buildings;
     BOOL guard = patch_damage_points(damage_points_thunk);
     if (g_log) fprintf(g_log, "# engine guard: damage points %s\n", guard ? "ok" : "FAILED");
-    if (g_log) fprintf(g_log, "# defence: distance=%d enclose=%d walls (base_ring)=%d/%d home guard=%d/epoch, %.2f of the military room\n", g_def_dist, g_encl, g_ring, g_v_ring, g_home_guard, g_home_share);
+    if (g_log) fprintf(g_log, "# defence: distance=%d walls (base_ring)=%d/%d home guard=%d/epoch, %.2f of the military room\n", g_def_dist, g_ring, g_v_ring, g_home_guard, g_home_share);
 }
 
 // ANTI-AIR (no switch since 2026-11-27; it was [ai_base] anti_air). The game's unit choice hardly asks for anti-air: the user's planes overran

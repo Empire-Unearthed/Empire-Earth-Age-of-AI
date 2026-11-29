@@ -181,12 +181,6 @@ class ai_base
         /// 0 = off (default until measured)
         [advanced]
         bool behind_walls = false;
-        /// Ships at their own reach: an enemy ship keeps citizens off their work only within its range and a tile, round -
-        /// not its range and 3 tiles in a square, which on a small island covered nearly all of it (most citizens sent
-        /// home on the island maps were sent for ships alone, while ships killed a quarter of the dead). 0 = off
-        /// (default until measured)
-        [advanced]
-        bool ship_reach_exact = false;
         /// ... and a reserve outside the population limit (units in a fortress don't count): with the map full, idle soldiers
         /// at home go in so training goes on; they come out after losses or when enemies come near. A mask of players
         /// (65535 = all, 0 = off)
@@ -207,12 +201,6 @@ class ai_base
         /// 0 = none.
         [advanced]
         bool carriers = true;
-        /// Coast batteries (the game's computer player off): with no attack planned the AI's siege stands at posts a few
-        /// tiles inland of the coasts along its front seas, 5 together, holding its ground - siege outreaches the
-        /// battleships of its epoch by a tile or two; where enemy warships were seen it trains up to 5 siege per battery
-        /// for it, 2 batteries at most. 0 = off
-        [advanced]
-        bool coast_siege = false;
         /// The fleet by the sea territory: the fleet's size comes from the AI's waters instead
         /// of from how many enemies live across the water - a warship per this many tiles of every sea territory along
         /// land it holds that borders land or water not its own (a lake inside its own land wants none, a pond two), up
@@ -539,13 +527,6 @@ class ai_base
         int expand_trips = 4;
         [advanced, commented]
         int expand_max = 3;
-        /// The ferry service (the game's computer player off: soldiers and citizens between its lands by its transports) sparing with transports: a new one only at a dock on a sea both lands of a waiting
-        /// trip touch (without it: that dock first, elsewhere only while fewer than 4 stand free); a land's citizens
-        /// fill the free places at its own mines before any is taken across; a citizens' trip takes 4 at least, fewer only when
-        /// the land they go to wants no more; and the transports parked (transport_park) spread over a sea's docks in
-        /// even shares. 0 = off
-        [advanced]
-        bool ferry_thrift = false;
         /// A push across the water has at most this many transports trained for one wave while it waits for room for
         /// its soldiers; then it sets out with what has come, the rest in later waves - the transports trained for a big
         /// wave stood idle after it (the game's computer player off). 0 = no limit
@@ -657,11 +638,6 @@ class ai_base
         /// ships' flat shots and a landing, the catapults and trebuchets fire over them; the coast by a dock stays open. 0 = no wall (default until measured)
         [advanced]
         bool shore_walls = false;
-        /// Enclose its island fully (a tower line with a wall is walked around): on an island of its own a
-        /// wall along the whole coast at the water's edge, so transports find nowhere to unload, and towers packed along
-        /// it; open by the docks. 0 = off (default until measured)
-        [advanced]
-        bool enclose = false;
         /// With enclose or base_ring: the ring only once the AI has this many citizens, the usual towers before (with
         /// enclose the front walls too) - the economy first (the ring from the start took most of the citizens off
         /// gathering: every Small Islands game lost)
@@ -674,20 +650,11 @@ class ai_base
         /// time, so the ring can start early (0 = no limit)
         [advanced, range(0, 8)]
         int enclose_in_flight = 0;
-        /// With enclose, on an island: only enemy land units near keep the builders off a part of the coast wall, not ships
-        /// (the coast is where the ships are; a piece that stands stops their fire). 0 = ships too
-        [advanced]
-        bool enclose_under_ships = false;
-        /// With enclose, on an island: the coast by each own dock is left open 4 tiles each way (the dock's ships and room to
-        /// board beside it) and gets a short wall of its own on the land side with a gate towards the town - a landing there
-        /// meets the gate. 0 = 2 tiles open, no wall
-        [advanced]
-        bool enclose_dock_gates = false;
         /// With enclose, on its own land in the sea: no wall round the coast when at least this many of its tiles lie
         /// beyond a ship's reach of the sea (9 tiles) - room enough to build and work safe without walling itself in
         /// (a small island needs the wall, a large one has safe space inland). 0 = the coast always
         [advanced, range(0, 5000)]
-        int enclose_safe_tiles = 0;
+        int enclose_safe_tiles = 200;
         /// tiles from the base centre to the tower line
         [advanced, commented]
         int defence_distance = 10;

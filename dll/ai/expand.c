@@ -380,8 +380,6 @@ internal struct fy_trip *fy_trip_of(unsigned pi, ee_unit *u, int pass) {
 }
 internal void ferry_act(ee_player *pl, unsigned idx, uint32_t now);   // ferry.c
 // convoy.c THE CONVOYS: its settings, what the managers ask of it
-internal int g_fy_thrift = 0, g_v_fy_thrift = -1;   // ferry.c THRIFT: [ai_base] ferry_thrift, [autotest] v_ferry_thrift
-#define FERRY_THRIFT(idx) PV(idx, g_v_fy_thrift, g_fy_thrift)
 internal int g_fy_pcap = 0, g_v_fy_pcap = -1;   // ferry.c ONE WAVE AT A TIME: [ai_base] push_transport_orders, [autotest] v_push_transport_orders
 #define PUSH_ORDERS(idx) PV(idx, g_v_fy_pcap, g_fy_pcap)
 #define CY_WISHES 4
@@ -1929,8 +1927,6 @@ internal void expand_tick(ee_player *pl, uint32_t now) {
 }
 internal void expand_install(const char *autotest_ini) {
     g_expand = SETTING_BITS(g_set_ai[1].expand_islands);
-    g_fy_thrift = g_set_ai[1].ferry_thrift;
-    if (autotest_ini) g_v_fy_thrift = ini_int("autotest", "v_ferry_thrift", -1, autotest_ini);
     g_fy_pcap = g_set_ai[1].push_transport_orders;
     if (autotest_ini) g_v_fy_pcap = ini_int("autotest", "v_push_transport_orders", -1, autotest_ini);
     towns_install(autotest_ini);

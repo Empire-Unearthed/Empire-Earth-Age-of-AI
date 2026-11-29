@@ -543,7 +543,7 @@ internal void fy_order(ee_player *pl, unsigned idx, struct fy_st *f, int wanted,
             for (int k = 0; k < ns && !sea; k++)
                 if (fy_shore(wt[i].a, (int)seas[k], wt[i].from, &o, &w) && fy_shore(wt[i].b, (int)seas[k], wt[i].to, &o, &w) &&
                     fl_sea_docks(um, seas[k], &area, NULL, NULL) && area) { sea = seas[k]; req[3] = (int)area; }
-        if (!sea && FERRY_THRIFT(idx)) { f->no_dock++; return; }
+        if (!sea) { f->no_dock++; return; }   // THRIFT
         // SPACE AS A SEA (forces.c): with no dock of its on the trip's sea, where the game puts it only for a trip
         // across water - a ship can't serve one over space, and a Space Transport comes from a Space Dock only
         int water = 0;
@@ -575,7 +575,8 @@ internal void fy_order(ee_player *pl, unsigned idx, struct fy_st *f, int wanted,
 // no rescue's, no trip's) goes to the water by its nearest finished dock on its sea that is out of danger (no enemy
 // tower it has seen in reach, no territory being lost), FY_PARK tiles off it at most; it stays free for the next trip.
 #define FY_PARK 8
-// THRIFT ([ai_base] ferry_thrift; the player 2026-11-19, his P2 at 187 minutes with 28 transports, 14 of them idle at
+// THRIFT (ferry_thrift until 2026-11-29, on since: a head-to-head on Small Islands, 10 games, units lost -27 (15), the
+// rest level; the player 2026-11-19, his P2 at 187 minutes with 28 transports, 14 of them idle at
 // one dock: "does p2 in my game really need all these transports? it looks like it just never stops producing them"):
 // it had trained 65 - 18 of them from minute 120 to 154 while 7 to 13 stood free, for trips that found the free ones on
 // a sea not between the two lands (a new one comes from a dock the game picks, as likely on that same sea) - and 1463
@@ -608,7 +609,7 @@ internal void fy_park(ee_player *pl, unsigned idx, struct fy_st *f) {
     // its free transports with no order: the dock they lie by (-1 none) - and those on their way to one, counted there and
     // left be (SPREAD: uncounted, the shares came out too small and ships went to and fro, 728 sent a game against 53)
     static struct { ee_unit *u; ivec2 at; unsigned oc; int dock, going; } sh[64];
-    int nsh = 0, spread = FERRY_THRIFT(idx);
+    int nsh = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && nsh < 64; ) {
         if (!fy_free_ship(pl, it.u, it.td)) continue;
         ee_goal *g = unit_get_goal(it.u);
@@ -633,10 +634,10 @@ internal void fy_park(ee_player *pl, unsigned idx, struct fy_st *f) {
         for (int k = 0; k < nd; k++) if (dk[k].oc == sh[i].oc) { docks++; ships += dk[k].n; }
         for (int j = 0; j < nsh; j++) ships += sh[j].dock < 0 && sh[j].oc == sh[i].oc;
         int share = docks ? (ships + docks - 1) / docks : 0;   // SPREAD: even shares, rounded up
-        if (sh[i].dock >= 0 && (!spread || dk[sh[i].dock].n <= share)) continue;   // parked, and not one too many there
+        if (sh[i].dock >= 0 && dk[sh[i].dock].n <= share) continue;   // parked, and not one too many there
         for (int k = 0; k < nd; k++) {
-            if (dk[k].oc != sh[i].oc || k == sh[i].dock || (spread && sh[i].dock >= 0 && dk[k].n + 1 > share)) continue;
-            int d = ivec2_dist2(sh[i].at, dk[k].w) + (spread ? dk[k].n * 400 : 0);   // SPREAD: a ship there counts as 20 tiles further
+            if (dk[k].oc != sh[i].oc || k == sh[i].dock || (sh[i].dock >= 0 && dk[k].n + 1 > share)) continue;
+            int d = ivec2_dist2(sh[i].at, dk[k].w) + dk[k].n * 400;   // SPREAD: a ship there counts as 20 tiles further
             if (b < 0 || d < bd) { b = k; bd = d; }
         }
         if (b < 0) continue;
@@ -749,14 +750,13 @@ internal void fy_look(ee_player *pl, unsigned idx, struct fy_st *f, uint32_t now
         int bc = -1, ac = -1, cn = 0;
         #define FY_CPLACES(k) ((cfree[k] > 0 ? cfree[k] : 0) + (cwood[k] > 0 ? cwood[k] : 0))
         for (int k = 0; !blocked[2] && k < W->n; k++) if (FY_CPLACES(k) >= 1 && (rs_drop_land(idx, W->l[k].land) || bd_waits(idx, W->l[k].land, NULL)) && (bc < 0 || FY_CPLACES(k) > FY_CPLACES(bc))) bc = k;   // ACROSS THE WATER: a foundation waiting for builders there (build.c)
-        int thrift = FERRY_THRIFT(idx);
         for (int k = 0; bc >= 0 && k < W->n; k++) {
-            int sp = cspare[k] - (thrift && cfree[k] > 0 ? cfree[k] : 0), si = thrift && cidle[k] > sp ? sp : cidle[k];   // THRIFT: its own free places first
+            int sp = cspare[k] - (cfree[k] > 0 ? cfree[k] : 0), si = cidle[k] > sp ? sp : cidle[k];   // THRIFT: its own free places first
             if (k == bc || sp < 1) continue;
             int mines = cfree[bc] > 0 ? (cfree[bc] < sp ? cfree[bc] : sp) : 0, idl = si - mines, wood = cwood[bc] > 0 && idl > 0 ? (cwood[bc] < idl ? cwood[bc] : idl) : 0;
             if (mines + wood > cn || (ac >= 0 && mines + wood == cn && cspare[k] > cspare[ac])) { cn = mines + wood; ac = k; }   // as many as it can, then the most to spare
         }
-        if (thrift && ac >= 0 && cn < FY_CIT_MIN && cn < FY_CPLACES(bc)) { ac = -1; f->small++; }   // THRIFT: a transport for a few only where no more are wanted
+        if (ac >= 0 && cn < FY_CIT_MIN && cn < FY_CPLACES(bc)) { ac = -1; f->small++; }   // THRIFT: a transport for a few only where no more are wanted
         #undef FY_CPLACES
         int can[3] = { 0, bs >= 0, bc >= 0 && ac >= 0 };
         if (!can[1] && !can[2]) break;

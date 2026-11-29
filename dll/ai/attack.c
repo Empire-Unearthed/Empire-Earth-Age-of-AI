@@ -817,17 +817,17 @@ internal int route_danger(ee_player *pl, int fx, int fy, int tx, int ty) {
 #define RAID_MARGIN 3
 #define RAID_MAX    15
 #define RAID_FAR    27   // citizen_threats: artillery (12-14), mortars (10-11), ships (24) at their own reach
-// SHIPS AT THEIR REACH ([ai_base] ship_reach_exact, default 0 until measured; the player 2026-11-07: on the islands the
+// SHIPS AT THEIR REACH (ship_reach_exact until 2026-11-29, on since; the player 2026-11-07: on the islands the
 // citizens are surrounded by ships that reach deep into the island). A ship counted within its range + RAID_MARGIN in a
 // square - a frigate of range 7 up to 10 tiles off, 14 at a corner: on Small Islands 4615 of 8168 citizens sent back
 // in 40 long games were sent for ships alone (land units alone 1566) while ships killed a quarter of the dead
-// (2026-11-07, docs/testing.md). With it a ship (and a remembered one, and its disc on the danger map) counts within
-// its range + SHIP_SLACK, round; land units as before.
+// (2026-11-07, docs/testing.md). Now a ship (and a remembered one, and its disc on the danger map) counts within
+// its range + SHIP_SLACK, round; land units as before (a head-to-head on Small Islands, 10 games: level - losses
+// -18 (13), citizens +10 (11) - on as the rule that is right, 2026-11-29).
 #define SHIP_SLACK 1.0f
-internal int g_ship_exact = 0;
-internal int ship_out_of_reach(ee_unit_type *td, float rng, int dx, int dy) {   // ship_reach_exact: beyond a ship's own reach
+internal int ship_out_of_reach(ee_unit_type *td, float rng, int dx, int dy) {   // beyond a ship's own reach
     int fam = td ? unit_type_get_class_id(td) : 0;
-    if (!g_ship_exact || (fam != CLS_NAVAL && fam != CLS_SUBMERGED_NAVAL)) return 0;
+    if (fam != CLS_NAVAL && fam != CLS_SUBMERGED_NAVAL) return 0;
     float r = rng + SHIP_SLACK;
     return (float)(dx * dx + dy * dy) > r * r;
 }
@@ -1082,7 +1082,7 @@ internal void danger_refresh(ee_player *pl, uint32_t now) {
         float rng = st ? unit_stats_get_range(st) : unit_type_get_range(td);
         float reach = rng > 0.0f && rng < 30.0f ? rng + RAID_MARGIN : RAID_MARGIN;
         if (reach > RAID_FAR) reach = RAID_FAR;
-        if (g_ship_exact && fam != CLS_LAND && rng > 0.0f && rng < 30.0f) reach = rng + SHIP_SLACK;
+        if (fam != CLS_LAND && rng > 0.0f && rng < 30.0f) reach = rng + SHIP_SLACK;   // SHIPS AT THEIR REACH
         vec3 q = unit_get_pos(u);
         danger_disc(pi, DANGER_THREATS, q.x, q.y, reach);
     }
@@ -2048,7 +2048,6 @@ internal void attack_install(void) {
     g_wonder_reactions = g_set_ai[1].wonder_reactions;
     if (!patch_wonder(hook_wonder) && g_log) fprintf(g_log, "# wonder: the combat manager's Wonder answer not hooked - the game's stays\n");
     g_behind_walls = g_set_ai[1].behind_walls;
-    g_ship_exact = g_set_ai[1].ship_reach_exact;
     g_bk_res = g_set_ai[1].bunker_reserve;
     town_guards_install();   // bunker.c
     BOOL repair = patch_repair_goal(hook_repair_goal);

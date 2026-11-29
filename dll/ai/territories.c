@@ -609,7 +609,7 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
 // piece that would shut something in. Where no gate can be (none it can build yet, no straight five tiles, a border
 // shorter than five): THE GAP below. A border nothing was laid on for BWL_STUCK (no stone, no room, enemies by it) waits 10 minutes and the
 // next one has its turn. When the land behind becomes its own the wall stays as an inner one, its gate in it.
-// Shores: not here - [ai_base] enclose walls a coast (its docks left open), on its home island only so far.
+// Shores: not here - defence.c ENCLOSE walls a coast (its docks left open), on its home island only so far.
 #define BWL_EVERY 20000
 #define BWL_STONE 1500
 #define BWL_KEEP 1000

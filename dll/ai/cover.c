@@ -211,7 +211,7 @@ internal void cv_mem_threats(ee_player *pl, unsigned pi) {
         float rng = st ? unit_stats_get_range(st) : unit_type_get_range(td);
         float reach = rng > 0.0f && rng < 30.0f ? rng + RAID_MARGIN : RAID_MARGIN;
         if (reach > RAID_FAR) reach = RAID_FAR;
-        if (g_ship_exact && unit_type_get_class_id(td) != CLS_LAND && rng > 0.0f && rng < 30.0f) reach = rng + SHIP_SLACK;
+        if (unit_type_get_class_id(td) != CLS_LAND && rng > 0.0f && rng < 30.0f) reach = rng + SHIP_SLACK;   // attack.c SHIPS AT THEIR REACH
         danger_disc(pi, DANGER_THREATS, (float)e->x + 0.5f, (float)e->y + 0.5f, reach);
     }
 }
