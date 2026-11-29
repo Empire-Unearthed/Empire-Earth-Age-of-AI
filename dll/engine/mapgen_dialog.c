@@ -181,7 +181,7 @@ internal void md_layout(HWND d) {
     HDWP dw = BeginDeferWindowPos(2 * MD_ROWS + md_groups());
     for (int i = 0; i < MD_ROWS && dw; i++) {
         int y = row_y[i] - g_md.scroll, show = row_y[i] >= 0 && y >= lo && y + t <= hi;
-        UINT how = SWP_NOZORDER | SWP_NOACTIVATE | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW);
+        UINT how = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW);
         dw = DeferWindowPos(dw, GetDlgItem(d, MD_COMBO + i), NULL, c0.left, y, 0, 0, how | SWP_NOSIZE);
         if (dw) dw = DeferWindowPos(dw, GetDlgItem(d, MD_LABEL + i), NULL, l0.left, y, l0.right - l0.left, t, how);
         if (show && first < 0) first = i;
@@ -189,9 +189,14 @@ internal void md_layout(HWND d) {
     for (int k = 0; k < md_groups() && dw; k++) {
         int y = head_y[k] - g_md.scroll, show = y >= lo && y + t <= hi;
         dw = DeferWindowPos(dw, GetDlgItem(d, MD_HEAD + k), NULL, l0.left, y, c0.right - l0.left, t,
-                            SWP_NOZORDER | SWP_NOACTIVATE | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+                            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
     }
     if (dw) EndDeferWindowPos(dw);
+    // moved unpainted, then the options' column painted once (the dialog WS_EX_COMPOSITED: off screen, whole) - the
+    // player 2026-11-29: "it flickers when i scroll or toggle sections": the parchment was painted over each row's old
+    // place, then each row on it, one after the other
+    RECT col = { 0, 0, md_rect(d, MD_PREVIEW).left, hi };
+    RedrawWindow(d, &col, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
     HWND f = GetFocus(), bar = GetDlgItem(d, MD_SCROLL);
     if (f && GetParent(f) == d && !IsWindowVisible(f) && first >= 0)
         SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(d, MD_COMBO + first), TRUE);
@@ -476,7 +481,8 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     short by = (short)(md_place(8, 17, 14, row_y, head_y, 0) + 2), cy = (short)(by + 22);
     // (its size in pixels at MD_POINTS; its height the least it may be - more rows than fit scroll: md_size)
     int points = game_dialog_points(MD_POINTS, MD_CX * 755 / 428, (cy < MD_MIN_CY ? cy : MD_MIN_CY) * 563 / 271), ctx;
-    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .cdit = (WORD)(2 * MD_ROWS + md_groups() + 6), .cx = MD_CX, .cy = cy };
+    // (WS_EX_COMPOSITED: the dialog and its controls drawn off screen and shown whole - no flicker as rows move: md_layout)
+    *dt = (DLGTEMPLATE){ .style = DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU, .dwExtendedStyle = WS_EX_COMPOSITED, .cdit = (WORD)(2 * MD_ROWS + md_groups() + 6), .cx = MD_CX, .cy = cy };
     WORD *p = (WORD *)(dt + 1);
     *p++ = 0, *p++ = 0;               // no menu, the dialog class
     p = cpk_tpl_str(p, L"");          // the title: set at its start
