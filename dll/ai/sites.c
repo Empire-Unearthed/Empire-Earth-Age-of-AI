@@ -175,22 +175,6 @@ internal void cmd_minecheck(char *out, const char *args) {
               k >= 0 ? d[k].p.y : 0, k >= 0 ? sqrtf((float)dd) : 0.0f, why);
     }
 }
-// LOCAL MINES ([ai_base] local_mines; the player 2026-10-28: "my citizens very rarely get far from their birthplace,
-// citizen travel between settlements is zero"): the mine nearest to any drop site is often another town's - the
-// rebalance, the crowds and the game's assignment sent citizens 200 tiles across the map and back (the player's
-// autosave at minute 750: 656 citizens on gather trips of 60+ tiles in 4 minutes, 74% of the citizens' route search
-// work, some sent on again before they got there). With a citizen given, a mine whose drop site lies within
-// LOCAL_MINE_TILES of it - its own town - goes first. Preferring it changed nothing (1209 vs 1207 long trips): of 448
-// picks 357 found its own town's mines full. So another town's mine - its drop site beyond LOCAL_MINE_FAR - is
-// refused outright, the game's search's too: the citizen gets local work from the assignment's other passes, and the
-// crowds' extras wait at their own town's mine (docs/economy.md "citizens stay in their town").
-#define LOCAL_MINE_TILES 40
-#define LOCAL_MINE_FAR 60
-internal int g_local_mines;
-internal int g_town_work, g_v_town_work = -1, g_town_hooked;   // TOWN WORK below: local only too; v_: h2h variant B
-internal unsigned g_var_mask;   // econ.c: the players of variant B
-internal ivec2 *g_town_home;   // TOWN WORK: a mine search measuring from a citizen's home, not where it stands
-internal int town_on(unsigned pi) { return (g_var_mask >> (pi & 15) & 1) && g_v_town_work >= 0 ? g_v_town_work : g_town_work; }
 // not_region: a continent (region class 2) whose mines don't count, -1 none (overseas_mines)
 internal ee_unit *select_mine_near_drop(ee_resource_mgr *rm, int type, ee_unit *unit, int not_region) {
     ee_player *pl = resource_mgr_player(rm);
@@ -204,9 +188,8 @@ internal ee_unit *select_mine_near_drop(ee_resource_mgr *rm, int type, ee_unit *
     unsigned cap = table_value(0x16);
     short ref_region = unit ? (short)map_area(unit_get_tile(unit), 2) : 0;
     ee_unit *best = NULL;
-    int best_d = 0x7FFFFFFF, best_local = 0;
-    int local = (g_local_mines || town_on(pi)) && unit && !is_vanilla(pl);
-    ivec2 at = g_town_home ? *g_town_home : unit ? unit_get_tile(unit) : (ivec2){ 0, 0 };
+    int best_d = 0x7FFFFFFF;
+    ivec2 at = unit ? unit_get_tile(unit) : (ivec2){ 0, 0 };
     ee_zone **zb = player_get_zones_begin(pl); ee_zone **ze = player_get_zones_end(pl);
     for (int z = 0; zb && zb + z < ze; z++) {
         ee_zone *zone = zb[z];
@@ -216,9 +199,7 @@ internal ee_unit *select_mine_near_drop(ee_resource_mgr *rm, int type, ee_unit *
         ivec2 pos = unit_get_tile(s);
         int k = -1, dd = drop_nearest(pi, pos, 0, &k);   // nearest drop site for all resources (squared distance)
         if (k < 0) continue;
-        if (local && ivec2_dist2(d[k].p, at) > LOCAL_MINE_FAR * LOCAL_MINE_FAR) continue;   // another town's
-        int is_local = local && ivec2_dist2(d[k].p, at) <= LOCAL_MINE_TILES * LOCAL_MINE_TILES;
-        if (is_local < best_local || (is_local == best_local && dd >= best_d)) continue;   // its own town's first
+        if (dd >= best_d) continue;
         if (!explored_by(s, pl)) continue;
         if (site_gatherers(s) >= cap) continue;
         if (aim_of(pi, s) >= cap) continue;   // the citizens on their way or waiting there count
@@ -228,13 +209,12 @@ internal ee_unit *select_mine_near_drop(ee_resource_mgr *rm, int type, ee_unit *
         if (!route_safe(bm, d[k].p, pos) || site_danger_res(pl, s, 0, type)) continue;
         best = s;
         best_d = dd;
-        best_local = is_local;
     }
     if (best) aim_add(pi, best);
-    if (g_set.order_log && g_log && best) {   // tests: each pick - from where, local or not, how far
+    if (g_set.order_log && g_log && best) {   // tests: each pick - from where, how far
         ivec2 bp = unit_get_tile(best);
-        log_locked("# mine pick: P%u res %d %s %d,%d -> %d,%d%s, caller %06x\n", pi, type, unit ? "citizen at" : "no citizen,", at.x, at.y,
-                   bp.x, bp.y, best_local ? " (its town's)" : "", (unsigned)(CALLER() & 0xFFFFFF));
+        log_locked("# mine pick: P%u res %d %s %d,%d -> %d,%d, caller %06x\n", pi, type, unit ? "citizen at" : "no citizen,", at.x, at.y,
+                   bp.x, bp.y, (unsigned)(CALLER() & 0xFFFFFF));
     }
     return best;
 }
@@ -331,14 +311,6 @@ internal void *find_mine_pick(ee_resource_mgr *rm, int type, ee_unit *unit, uint
     ee_unit *r = type >= 4 && type < 7 ? select_mine_near_drop(rm, type, unit, -1) : NULL;
     if (r) return r;
     r = refuse_danger(rm, resource_mgr_find_mine(rm, (uintptr_t)type, unit, rev), type == 2, type);
-    if (r && unit && type >= 4 && type < 7 && (g_local_mines || town_on((unsigned)player_get_index(resource_mgr_player(rm))))) {   // local_mines: the game's pick another town's - refused
-        ee_player *pl = resource_mgr_player(rm);
-        unsigned pi = (unsigned)player_get_index(pl) & 15;
-        drops_cached(pl);
-        int k = -1;
-        if (drop_nearest(pi, unit_get_tile(r), 0, &k) == 0x7FFFFFFF ||
-            ivec2_dist2(g_drops[pi].d[k].p, unit_get_tile(unit)) > LOCAL_MINE_FAR * LOCAL_MINE_FAR) return NULL;
-    }
     if (r && type >= 4 && type < 7) {   // the game's search knows only the working gatherers: a full mine refused
         ee_player *pl = resource_mgr_player(rm);
         unsigned pi = (unsigned)player_get_index(pl) & 15;
@@ -388,207 +360,14 @@ internal ee_unit *__thiscall hook_find_wood(ee_resource_mgr *rm, uintptr_t flag,
     return refuse_danger(rm, resource_mgr_find_wood(rm, flag, unit), 0, 3);
 }
 
-// TOWN WORK ([ai_base] town_work, off; docs/economy.md "citizens stay in their town"): the game's assignment
-// (0x48A554) fills each resource's empire-wide shortfall with whichever citizen and site it finds - citizens walked
-// 200 tiles to another town's mine and back. Refusing those sites alone (local_mines) left the citizens idle: the
-// assignment only fills shortfalls, asks again and gets refused again. Here the mod decides the site at every one
-// of the assignment's sends (calls_gather): a site whose nearest drop site lies beyond TOWN_FAR of the citizen's
-// home is swapped for work there - the same resource, else the shortest one, else wood, else food; another town's
-// only when its home has no work at all. After the assignment the idle citizens get local work the same way
-// (town_idle), and every mine search is local only (select_mine_near_drop, find_mine_pick).
-// HOMES (the player: "if I need new citizens in a town fast I train from several neighbouring town centers - a
-// longer way once, but faster than waiting on the town's own"): the citizens' order (train_citizens 0x48EE84) shares
-// its citizens out evenly over all town centers, wherever the work is. Here each one goes to the town whose mines
-// have the most free places (TOWN_MINE_TILES round its drop site, the citizens promised to it counted) - queued at
-// the town center that gets it there first: its queue (TOWN_QUEUE_TILES of walking each) plus the walk. The center
-// keeps the town as the home of its next citizen out; the first job given to a citizen within TOWN_BORN_TILES of
-// it takes that home (no hook sees a unit trained). A citizen without a home is at home where it stands.
-#define TOWN_FAR LOCAL_MINE_FAR
-#define TOWN_MINE_TILES 16
-#define TOWN_QUEUE_TILES 25
-#define TOWN_BORN_TILES 8
-internal int rm_count(ee_resource_mgr *rm, int t);   // econ.c: citizens on resource t
-internal int citizen_free(ee_unit *u, int idle);     // econ.c
-internal resource_mgr_assign_to_site_fn g_gather_next;   // NULL the original, else trace.c's logging hook before it
-internal struct { unsigned swapped, away, idle, sent, homed; uint32_t logged; } g_town[16];
-// homes: per player an open table by unit (its id against a reused address), the home's tile
-#define HOMES 2048
-internal struct town_home { ee_unit *u; int id; ivec2 at; } g_town_homes[16][HOMES];
-// promised homes: per player and town center, the homes of its next citizens out (oldest first)
-#define PROMISE_TC 32
-#define PROMISE_N 16
-internal struct promise { ee_unit *tc; int n; ivec2 at[PROMISE_N]; } g_tc_promise[16][PROMISE_TC];
-internal struct town_home *home_slot(unsigned pi, ee_unit *u) {
-    unsigned h = ((uintptr_t)u >> 4) * 2654435761u % HOMES;
-    for (int k = 0; k < 16; k++, h = (h + 1) % HOMES)
-        if (g_town_homes[pi][h].u == u || !g_town_homes[pi][h].u) return &g_town_homes[pi][h];
-    return &g_town_homes[pi][((uintptr_t)u >> 4) * 2654435761u % HOMES];   // full run: the first slot taken over
-}
-// u's home: its own, or a promise of a town center beside it (taken now), else where it stands
-internal ivec2 home_of(unsigned pi, ee_unit *u) {
-    struct town_home *h = home_slot(pi, u);
-    if (h->u == u && h->id == unit_get_serial(u)) return h->at;
-    ivec2 at = unit_get_tile(u);
-    for (int i = 0; i < PROMISE_TC; i++) {
-        struct promise *p = &g_tc_promise[pi][i];
-        if (!p->tc || !p->n || ivec2_dist2(unit_get_tile(p->tc), at) > TOWN_BORN_TILES * TOWN_BORN_TILES) continue;
-        h->u = u; h->id = unit_get_serial(u); h->at = p->at[0];
-        memmove(p->at, p->at + 1, (size_t)--p->n * sizeof *p->at);
-        g_town[pi].homed++;
-        return h->at;
-    }
-    return at;
-}
-// site's nearest drop site (food: granaries too) within TOWN_FAR of the home
-internal int town_local(unsigned pi, ivec2 home, ee_unit *site, int food) {
-    int k = -1;
-    if (drop_nearest(pi, unit_get_tile(site), food, &k) == 0x7FFFFFFF || k < 0) return 0;
-    return ivec2_dist2(g_drops[pi].d[k].p, home) <= TOWN_FAR * TOWN_FAR;
-}
-// a site of resource r (2 food .. 6 iron) for citizen u at its home, NULL none
-internal ee_unit *town_site(ee_resource_mgr *rm, int r, ee_unit *u, ivec2 home) {
-    ee_player *pl = resource_mgr_player(rm);
-    unsigned pi = (unsigned)player_get_index(pl) & 15;
-    drops_cached(pl);
-    g_town_home = &home;   // the mine search measures from the home
-    ee_unit *s = r >= 4 ? select_mine_near_drop(rm, r, u, -1)
-               : r == 3 ? hook_find_wood(rm, 1, u) : hook_find_food(rm, 1, 1, u);
-    g_town_home = NULL;
-    return s && town_local(pi, home, s, r == 2) ? s : NULL;
-}
-// work at its home for u: resource first (-1 none), then the resources by shortfall, then wood, then food
-internal ee_unit *town_work_for(ee_resource_mgr *rm, ee_unit *u, ivec2 home, int first) {
-    ee_unit *s = first >= 2 && first < 7 ? town_site(rm, first, u, home) : NULL;
-    if (s) return s;
-    uint32_t *target = resource_mgr_target_at(rm);
-    int tried = first >= 2 && first < 7 ? 1 << first : 0;
-    for (;;) {
-        int r = -1, most = 0;
-        for (int t = 2; t < 7; t++) {
-            int short_by = (int)target[t] - rm_count(rm, t);
-            if (!(tried >> t & 1) && short_by > most) { most = short_by; r = t; }
-        }
-        if (r < 0) break;
-        tried |= 1 << r;
-        if ((s = town_site(rm, r, u, home))) return s;
-    }
-    if (!(tried & 8) && (s = town_site(rm, 3, u, home))) return s;
-    if (!(tried & 4) && (s = town_site(rm, 2, u, home))) return s;
-    return NULL;
-}
-internal void __thiscall hook_town_gather(ee_resource_mgr *rm, ee_unit *u, ee_unit *site, int c) {
-    ee_player *pl = resource_mgr_player(rm);
-    unsigned pi = pl ? (unsigned)player_get_index(pl) & 15 : 0;
-    if (pl && town_on(pi) && !is_vanilla(pl) && u && site && is_citizen_type(unit_type_get_id(unit_get_type_data(u)))) {
-        int r = unit_get_resource(site);
-        drops_cached(pl);
-        ivec2 home = home_of(pi, u);
-        if (!town_local(pi, home, site, r == 2)) {
-            ee_unit *s = town_work_for(rm, u, home, r);
-            if (s) { site = s; g_town[pi].swapped++; }
-            else g_town[pi].away++;   // its home has no work: it goes
-        }
-    }
-    if (g_gather_next) g_gather_next(rm, u, site, c); else resource_mgr_assign_as(rm, u, site, c);
-}
-// after the assignment: the idle citizens to work at their homes (40 at most a pass)
-internal void town_idle(ee_resource_mgr *rm) {
-    ee_player *pl = resource_mgr_player(rm);
-    if (!pl || is_vanilla(pl)) return;
-    unsigned pi = (unsigned)player_get_index(pl) & 15;
-    if (!town_on(pi)) return;
-    int given = 0;
-    drops_cached(pl);
-    for (int r = 0; r < 7 && given < 40; r++) {
-        uint8_t *list = resource_mgr_list_at(rm, r);
-        for (unsigned k = 0, first = deque_front(list), cnt = deque_count(list); k < cnt && given < 40; k++) {
-            ee_unit *u = deque_at(list, first + k);
-            if (!citizen_free(u, 1)) continue;
-            ee_unit *s = town_work_for(rm, u, home_of(pi, u), -1);
-            if (!s) continue;
-            resource_mgr_assign(rm, u, s);
-            given++;
-        }
-    }
-    g_town[pi].idle += (unsigned)given;
-    uint32_t now = game_time();
-    if (g_log && (!g_town[pi].logged || now < g_town[pi].logged || now - g_town[pi].logged >= 60000)) {
-        g_town[pi].logged = now ? now : 1;
-        fprintf(g_log, "# town work: P%u at %.1f min: %u far sites swapped for work at home, %u sent far (no work at home), %u idle "
-                "citizens given work, %u citizens trained for a town with free mines, %u took that home\n",
-                pi, now / 60000.0, g_town[pi].swapped, g_town[pi].away, g_town[pi].idle, g_town[pi].sent, g_town[pi].homed);
-    }
-}
-// the town (index into g_drops) whose mines have the most free places beyond the citizens promised to it, -1 none
-internal int town_needing(ee_player *pl, unsigned pi) {
-    unsigned cap = table_value(0x16);
-    int free_at[64] = { 0 };
-    aim_count(pl, pi);
-    ee_zone **zb = player_get_zones_begin(pl); ee_zone **ze = player_get_zones_end(pl);
-    for (int z = 0; zb && zb + z < ze; z++) {
-        ee_zone *zone = zb[z];
-        if (!zone || !zone_get_active(zone)) continue;
-        for (int r = 4; r < 7; r++) {
-            ee_unit *s = zone_site(zone, r);
-            if (!s || unit_get_amount(s) <= 0 || !explored_by(s, pl)) continue;
-            int k = -1;
-            if (drop_nearest(pi, unit_get_tile(s), 0, &k) > TOWN_MINE_TILES * TOWN_MINE_TILES || k < 0 || k >= 64) continue;
-            unsigned n = site_gatherers(s), a = aim_of(pi, s);
-            if (a > n) n = a;
-            if (n < cap) free_at[k] += (int)(cap - n);
-        }
-    }
-    for (int i = 0; i < PROMISE_TC; i++)   // the citizens already on their way
-        for (int j = 0; j < g_tc_promise[pi][i].n; j++)
-            for (int k = 0; k < g_drops[pi].n && k < 64; k++)
-                if (ivec2_eq(g_drops[pi].d[k].p, g_tc_promise[pi][i].at[j])) free_at[k]--;
-    int best = -1, most = 0;
-    for (int k = 0; k < g_drops[pi].n && k < 64; k++)
-        if (free_at[k] > most) { most = free_at[k]; best = k; }
-    return best;
-}
-// the citizens' order: each citizen queued for the town needing it most, at the town center that gets it there first
-internal void __thiscall hook_train_citizen_at(ee_unit *tc, int tech, char now) {
-    ee_player *pl = tc ? unit_get_owner(tc) : NULL;
-    unsigned pi = pl ? (unsigned)player_get_index(pl) & 15 : 0;
-    if (!pl || is_vanilla(pl) || !town_on(pi)) { unit_enqueue(tc, tech, now); return; }
-    drops_cached(pl);
-    int k = town_needing(pl, pi);
-    if (k < 0) { unit_enqueue(tc, tech, now); return; }   // no town short of miners: the game's even share
-    ivec2 to = g_drops[pi].d[k].p;
-    int tct = unit_type_get_id(unit_get_type_data(tc));
-    ee_unit *best = tc;
-    int best_cost = 0x7FFFFFFF;
-    for (int i = 0; i < g_drops[pi].n; i++) {   // the town centers that train what tc trains
-        ee_unit *c = g_drops[pi].d[i].u;
-        if (!c || g_drops[pi].d[i].food || unit_get_hp(c) <= 0 || unit_type_get_id(unit_get_type_data(c)) != tct) continue;
-        int *qb = unit_get_queue_begin(c), *qe = unit_get_queue_end(c);
-        int queued = qb && qe > qb ? (int)(qe - qb) : 0;
-        int cost = queued * TOWN_QUEUE_TILES + (int)sqrtf((float)ivec2_dist2(g_drops[pi].d[i].p, to));
-        if (cost < best_cost) { best_cost = cost; best = c; }
-    }
-    unit_enqueue(best, tech, now);
-    struct promise *p = NULL;
-    for (int i = 0; i < PROMISE_TC && !p; i++) if (g_tc_promise[pi][i].tc == best) p = &g_tc_promise[pi][i];
-    for (int i = 0; i < PROMISE_TC && !p; i++) if (!g_tc_promise[pi][i].tc || !g_tc_promise[pi][i].n) p = &g_tc_promise[pi][i];
-    if (!p) return;
-    if (p->tc != best) { p->tc = best; p->n = 0; }
-    if (p->n == PROMISE_N) memmove(p->at, p->at + 1, (size_t)--p->n * sizeof *p->at);   // the oldest dropped
-    p->at[p->n++] = to;
-    g_town[pi].sent++;
-}
 
 internal void sites_install(void) {
     g_site_max_dist = g_set_ai[1].site_max_distance;
-    g_local_mines = g_set_ai[1].local_mines;
-    g_town_work = g_set_ai[1].town_work;
-    if (g_autotest) g_v_town_work = ini_int("autotest", "v_town_work", -1, g_ini);
     g_overseas_mines = g_set.overseas_mines;
     int ok = 0, total = 0;
     // always: the searches refuse sites behind known enemy towers (avoid_towers_citizens, attack.c)
     ok += patch_find_mine(hook_find_mine, &total) + patch_find_food(hook_find_food, &total) + patch_find_wood(hook_find_wood, &total) +
           patch_farms(hook_farms, hook_unbuilt_farms, &total) + patch_hunt(hook_hunt, &total);
-    if (g_town_work || g_v_town_work > 0) { ok += patch_gather(hook_town_gather, &total) + patch_train_citizen_at(hook_train_citizen_at, &total); g_town_hooked = 1; }
     if (g_log) fprintf(g_log, "# site hooks: %d/%d, max distance %d; overseas_mines=%d\n", ok, total, g_site_max_dist, g_overseas_mines);
 }
 
@@ -598,7 +377,4 @@ internal void sites_new_game(void) {
     memset(g_site_refused, 0, sizeof g_site_refused);
     memset(g_site_why, 0, sizeof g_site_why);
     memset(g_oversea, 0, sizeof g_oversea);
-    memset(g_town, 0, sizeof g_town);
-    memset(g_town_homes, 0, sizeof g_town_homes);
-    memset(g_tc_promise, 0, sizeof g_tc_promise);
 }

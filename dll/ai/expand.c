@@ -703,7 +703,7 @@ internal void ex_ferry_ship(ee_player *pl, unsigned idx, struct ex_st *x, uint32
             x->ftrain_t = now + 30000;
             int req[4] = { tt, 1, 0, 0 };
             unsigned got = 0;
-            g_priority_mil = 1; g_landing_order = 1; g_expand_order = (EXPAND(idx) & 8) != 0 || g_spend_tiers;   // the top tier: the whole stock
+            g_priority_mil = 1; g_landing_order = 1; g_expand_order = (EXPAND(idx) & 8) != 0;   // the top tier: the whole stock
             // Behind every wood saving its own transport never came (311 "can't train" and 24 "no transport - given
             // up" in 12 games without EARLY and without the game's transports to borrow; with them 21-25 given up and
             // 1-3 outposts ashore in 12 games - the game's are busy with its own crossings) - paid as the economy's

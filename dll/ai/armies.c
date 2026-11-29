@@ -240,8 +240,8 @@
 #endif
 internal int g_v_ar_judge = -1, g_v_ar_far_pct = -1;
 internal float g_ar_raid_answer = 1.0f;   // [ai_base] raid_answer: a raid answered when the force beats it by this
-internal int g_ar_leash = 0;               // [ai_base] raid_leash: tiles past a raid's spot a member is called home (0 off)
-internal int g_ar_aid = 0;                 // [ai_base] ally_aid: ALLY AID's reach from home (0 off)
+               // [ai_base] raid_leash: tiles past a raid's spot a member is called home (0 off)
+                 // [ai_base] ally_aid: ALLY AID's reach from home (0 off)
 internal unsigned g_ar_aids[16];           // ALLY AID: raids on an ally answered (the log's; not saved)
 internal int g_v_ar_raid_band = -1, g_v_ar_press = -1, g_v_ar_fort = -1, g_v_ar_assume = -1, g_v_ar_back_pct = -1, g_v_ar_back_fight = -1, g_v_ar_way = -1, g_v_ar_form = -1;   // [autotest] v_ar_way: AR_WAY, v_ar_form: AR_FORM; v_ar_raid_band, v_ar_press, v_ar_fort, v_ar_assume, v_ar_back_pct, v_ar_back_fight: the variant players' AR_RAID_BAND, AR_PRESS, AR_FORT, AR_ASSUME, AR_BACK_PCT, AR_BACK_FIGHT
 internal struct armies_st {
@@ -1229,21 +1229,6 @@ internal void ar_out(ee_player *pl, unsigned idx, struct armies_st *a, uint32_t 
         }
         return;
     }
-    // THE RAID'S LEASH ([ai_base] raid_leash, default 0 until measured; the player 2026-11-07: "i dont blindly run after
-    // leaving raiders, i even call the soldiers back that automatically followed"): the force attack-moves at a raid
-    // and the game's attack-move follows its target wherever it rides - on a raid a member raid_leash tiles past the
-    // raid's spot is no longer out: home (a plain move: it stops chasing), where it waits for the force.
-    if (a->out == 2 && g_ar_leash > 0) {
-        int lim = AR_DONE + g_ar_leash, called = 0;
-        for (int k = 0; k < a->n; k++) {
-            ee_unit *u = a->held[k].u;
-            if (!a->held[k].out || !cv_alive(u) || ivec2_dist2(unit_get_tile(u), a->dest) <= lim * lim) continue;
-            a->held[k].out = 0;
-            ar_order(a, k, ar_goal_at(a->home, k, 0), now);
-            called++;
-        }
-        if (called) { a->leashed += (unsigned)called; ar_log(idx, now, "the raid at %d,%d: %d chasing past %d tiles called home", a->dest.x, a->dest.y, called, lim); }
-    }
     if (a->out == 1 && AR_CREW_MAIN(idx)) tn_crew_follow(pl, idx, mid, a->home, now);
     // the leg done: the building down (or gone from the tile with a member there), the raid cleared
     int there = 0;
@@ -1448,7 +1433,7 @@ internal void ar_parts_tick(ee_player *pl, unsigned idx, struct armies_st *a, ui
 internal int ar_answers_for(ee_player *pl, ee_player *o, int far_out) {
     if (!o) return 0;
     if (o == pl) return !far_out;
-    return g_ar_aid > 0 && player_get_index(o) > 0 && !is_enemy(pl, o) && !is_out(o);
+    return 0;   // ALLY AID ([ai_base] ally_aid, off; gone 2026-11-29: the force runs only with the game's computer player on, never measured)
 }
 // the force at home: its members gather there; a raid near answered; the attack time's push
 internal void ar_at_home(ee_player *pl, unsigned idx, struct armies_st *a, uint32_t now) {
@@ -1469,7 +1454,7 @@ internal void ar_at_home(ee_player *pl, unsigned idx, struct armies_st *a, uint3
         ee_unit *raider = NULL;
         ee_player *raided = NULL;
         long bd = 0;
-        int band = 0, reach = g_ar_aid > AR_RAID_REACH ? g_ar_aid : AR_RAID_REACH;
+        int band = 0, reach = AR_RAID_REACH;
         int rfar = 0;   // HELD GROUND: the whole map looked at
         unsigned hland = area_id(a->home, 2);
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
@@ -2283,7 +2268,6 @@ internal void armies_tick(ee_player *pl, uint32_t now) {
         }
         if (g_ar_lent[idx].lent || g_ar_lent[idx].asked)
             ar_log(idx, now, "over the sea: landings asked %u, soldiers lent %u, back %u, still away %d", g_ar_lent[idx].asked, g_ar_lent[idx].lent, g_ar_lent[idx].back, av_of(idx, AV_LANDING) ? av_of(idx, AV_LANDING)->n : 0);
-        if (g_ar_aid > 0) ar_log(idx, now, "ally aid: raids on an ally answered %u", g_ar_aids[idx]);
         ar_log(idx, now, "raid parties: sent %u (%d soldiers), back with the raid over %u, losing %u, lost whole %u, soldiers lost %d", g_ar_pt[idx].sent, g_ar_pt[idx].men, g_ar_pt[idx].cleared, g_ar_pt[idx].losing, g_ar_pt[idx].wiped, g_ar_pt[idx].lost);
         static struct av_sum sum;   // ARMY VIEW (army_view.c): the force as one, for the log only so far
         static char line[1600];
@@ -2532,12 +2516,9 @@ internal void armies_loaded(void) {
 }
 internal void armies_install(const char *autotest_ini) {
     g_ar_raid_answer = g_set_ai[1].raid_answer;
-    g_ar_leash = g_set_ai[1].raid_leash;
-    g_ar_aid = g_set_ai[1].ally_aid;
     g_fln_on = g_set_ai[1].fleet_by_need;   // army_view.c THE FLEET BY NEED
     if (autotest_ini) {
         g_v_fln = ini_int("autotest", "v_fleet_by_need", -1, autotest_ini);
-        g_v_aa_exp = ini_int("autotest", "v_aa_expected", -1, autotest_ini);   // defence.c anti_air
         g_v_aa_strong = ini_int("autotest", "v_aa_strong", -1, autotest_ini);
         g_v_ar_siege_cap = ini_int("autotest", "v_siege_cap", -1, autotest_ini);
         g_v_ar_raid_band = ini_int("autotest", "v_ar_raid_band", -1, autotest_ini);

@@ -67,7 +67,6 @@ internal int g_rs_econ_first[16];   // research.c: fewer citizens than min_workf
 // has not shown yet - taken when the builder gets there; nobody spends it meanwhile.
 internal int g_bd_com[16][7];
 internal int g_rs_epoch[16];        // research.c: the epoch it would buy now (due, its requirements there), 0 none - work.c's needs
-internal int g_spend_tiers = 0;     // [ai_base] spend_tiers: buildings wait for an outpost too (expand_hold)
 internal int g_farm_hold[16];       // the wood the next silo and its fields still need (econ.c farm_plan)
 #define PRIO_WANTS 12
 #define PRIO_WAIT 360000           // an entry without progress for this long (no room, no builders): the next one's turn
@@ -119,7 +118,6 @@ internal void prio_wants(ee_player *pl, unsigned s, int r[7]) {
 internal void prio_landing(ee_player *pl, unsigned s, int r[7]) { (void)s; landing_reserve(pl, r); }
 internal void prio_outpost(ee_player *pl, unsigned s, int r[7]) {
     if (!(s & S_BUILD)) expand_reserve(pl, r);
-    else if (g_spend_tiers) expand_hold(pl, r);
     else expand_transport_hold(pl, r);   // the game's computer player off: its ferry's transport (expand.c)
 }
 internal void prio_fortress(ee_player *pl, unsigned s, int r[7]) { (void)s; bunker_reserve(pl, r); }
@@ -178,7 +176,7 @@ internal int prio_refuses(ee_player *pl, int type) {
     unsigned idx = PRIO_IDX, s = S_BUILD;
     int ferry[7] = { 0 };
     expand_transport_hold(pl, ferry);   // a ferry's transport waited for (the game's computer player off)
-    if (!g_spend_tiers && !g_farm_hold[idx] && !g_prio_cur[idx] && !g_aa_urgent[idx] && !g_shelter_urgent[idx] && !prio_research_any(idx) && !ferry[3] && !ferry[5] && !ferry[6]) return 0;
+    if (!g_farm_hold[idx] && !g_prio_cur[idx] && !g_aa_urgent[idx] && !g_shelter_urgent[idx] && !prio_research_any(idx) && !ferry[3] && !ferry[5] && !ferry[6]) return 0;
     if (type == g_prio_cur[idx] - 1) s |= S_WANTED;
     if (prio_air_type(idx, type)) s |= S_AIR;
     if (UT_IN(type, UT_TOWNS, UT_B_GRANARY, UT_B_GRANARY_IMPROVED, UT_B_FARM, UT_B_HOUSE, UT_B_DOCK)) s |= S_BUILD_ECON;

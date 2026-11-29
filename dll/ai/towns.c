@@ -129,7 +129,7 @@ internal struct tn_st {
     int open;         // FORT: its continent isn't fully claimed (tn_plan)
     const char *why;
 } g_tn[16];
-internal int g_towns = 0, g_v_towns = -1, g_tn_max = 3, g_tn_cits = 6, g_tn_towers = 2, g_tn_remove = 0;
+internal int g_towns = 0, g_v_towns = -1, g_tn_max = 3, g_tn_cits = 6, g_tn_towers = 2;
 #define TOWNS(idx) PV(idx, g_v_towns, g_towns)
 #define TN_FORT(idx) (TOWNS(idx) & 128)
 #define TN_TAKE(idx) (TOWNS(idx) & 256)
@@ -1003,14 +1003,6 @@ internal void tn_run(ee_player *pl, unsigned idx, struct tn_st *s, struct tn_tow
             t->hurt_t = now ? now : 1;
         }
     if (!any && !t->ncit && now - t->t > 60000) { tn_lost(idx, s, t, now); return; }
-    // towns_remove_unbuilt: going up with all its citizens dead - nobody plans or builds it any more, and its
-    // foundations (1 hp: damaged) drew the game's repair round's citizens to them (attack.c ONE AT A TIME); removed
-    // as econ.c removes stacked ones (vf24 (0, 0, 0): refunded) and the town lost
-    if (g_tn_remove && t->state == 1 && any && !t->ncit && now - t->t > 60000) {
-        tn_say(idx, now, "the town at %d,%d: its citizens dead, %d unfinished buildings removed", t->c.x, t->c.y, tn_remove_unbuilt(t));
-        tn_lost(idx, s, t, now);
-        return;
-    }
     // towns_care: enemy soldiers in sight at a resource town (not remembered ones: those stalled towns for good) - it
     // lays nothing again and sends no builder while they are there; before its drop site stands and hurt by them (a
     // building destroyed or a citizen killed in the last 30 s) it is given up (its foundations removed, its citizens
@@ -1506,7 +1498,6 @@ internal void towns_install(const char *autotest_ini) {
     g_tn_max = g_set_ai[1].towns_max;
     g_tn_cits = g_set_ai[1].towns_citizens;
     g_tn_towers = g_set_ai[1].towers_per_town;
-    g_tn_remove = g_set_ai[1].towns_remove_unbuilt;
     if (g_tn_max > TN_MAX) g_tn_max = TN_MAX;
     if (g_tn_cits > 12) g_tn_cits = 12;
     if (g_tn_towers > TN_PROJ - 1) g_tn_towers = TN_PROJ - 1;

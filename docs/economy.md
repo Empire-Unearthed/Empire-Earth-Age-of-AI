@@ -25,7 +25,7 @@ and baiting enemy troops under the towers with my citizens."
 | `tower_bait` (A) | Up to epoch 3: a citizen with an enemy soldier within 5 tiles (or one attacking it), and outside its towers' reach, walks to 1.5 tiles behind its nearest finished tower or other shooting building within 25 tiles. Raiders that follow come under fire. The citizen goes back to work through the normal assignment (raided sites are refused). |
 | `early_militia` (A) | Citizens fight soldiers only when own soldiers are within 12 tiles or an own tower reaches the spot, and only when the estimate (dll/ai/stats.c) says they win before losing one citizen. |
 | `early_army` (B) | No army in epoch 0. Before farms the military account belongs to the army: it pays out whatever the epoch reserve is, and citizens never spend its food. The army gets 10% of food income (`early_army_food_share`, at most 300 held). From epoch 1, while the economy grows (before farms, or under `early_army_workers`=60 workers), a soldier with a food price is replaced by the best food-free one the account can pay for (score x2 for a ranged unit, x0.25 for one that costs food: Slinger, Simple Bowman, Javelin, Composite Bow, Long Bow ...). In epochs 1-3 an Archery Range is requested when there is none. |
-| `early_soldiers=N` (alternative to A) | With `early_army`: the home guard keeps N soldiers in epoch 0, from minute 2. |
+| `early_soldiers=N` (gone 2026-11-29: dead with the game's computer player off) (alternative to A) | With `early_army`: the home guard keeps N soldiers in epoch 0, from minute 2. |
 | `copper_plan=next_epoch` (C) | Only the next epoch's cost is held, not the cost of both epochs. Below `min_workforce` the citizens get the whole stock, as before. Above it they are no longer stopped: `epoch_share` (40%) of the income goes into an epoch account until it holds the cost, and the citizens spend the rest. When the map's wild food can no longer pay for the epoch, the epoch gets the food first. Before farms food gets at least half the workers, up to `food_floor` (18). |
 
 Head-to-head keys: `v_early_towers`, `v_tower_bait`, `v_early_militia`, `v_early_army`, `v_early_soldiers`, `v_copper_plan`.
@@ -1123,7 +1123,7 @@ Measured on the player's autosave (minute 750, 3 AIs, 4 minutes, `ship_route_log
   mine of the kind, anywhere) and the assignment / rebalance (econ.c econ_rebalance, the game's AssignCitizens).
 - Root: the worker targets for gold, iron and stone count all towns together; a town's mines full, the extra miners
   spill over to whichever town still has a free one.
-- `local_mines` ([ai_base], off; sites.c select_mine_near_drop: a mine of the citizen's own town - drop site within
+- `local_mines` (gone 2026-11-29: dead with the game's computer player off) ([ai_base], off; sites.c select_mine_near_drop: a mine of the citizen's own town - drop site within
   40 tiles - first) measured no change (1209 vs 1207 long gather trips): there is rarely a local one to prefer.
 
 The plan (the player agreed, for later):
@@ -1140,7 +1140,7 @@ assignment fills each resource's shortfall only, so a refused citizen stands whi
 be left to the game: it needs per-town targets (a town's shortfall from its own citizens), i.e. step 3. Remaining
 long trips: mines 499 (paths not covered yet - find them with order_log's mine ask/pick lines), food 144, wood 130.
 
-2026-10-31: steps 2+3 built as town_work (off, sites.c TOWN WORK): the mod picks the site at all 11 of the assignment's
+2026-10-31: steps 2+3 built as town_work (gone 2026-11-29: dead with the game's computer player off) (off, sites.c TOWN WORK): the mod picks the site at all 11 of the assignment's
 sends (a site 60+ tiles from the citizen's home swapped for work at home), citizens trained for the town with free
 mines at the town center that gets them there first (neighbours help), a home per citizen. The player's save: long
 gather trips 1266 -> 727-764. 1v1 huge Continental, towns=1, 120 min, mirrored, 24 games (2685 swaps, 966 trained

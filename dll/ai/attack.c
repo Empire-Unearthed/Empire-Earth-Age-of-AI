@@ -418,7 +418,6 @@ internal void __thiscall hook_asg_route(ee_attack_subgroup *self, int *start, in
 internal struct { unsigned skipped, logged; } g_leash_stats[16];
 
 internal unsigned g_ram_waits, g_air_skips, g_lost_skips;   // g_lost_skips: enemies in a lost fight not chosen (danger_routes)
-internal int g_attack_retarget = 0;     // ageofai.ini [ai_base] attack_retarget (wave_retarget below; the siege leaves a beaten player alone)
 
 // Enemy soldiers (no citizens, no siege) of player pl's enemies within r tiles of (x, y)?
 internal int guarded(ee_player *pl, int x, int y, int r) {
@@ -1349,7 +1348,6 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
 // P2's farmers and miners: builders 64 -> 166 in four minutes, 218 citizens -> 57. Refused when another of its
 // citizens already holds a build goal on the building. SAFE WAY (repair_safe_way): refused when enemy soldiers it
 // knows stand on the straight way or known enemy towers cover it (path_raided, route_covered).
-internal int g_repair_way = 0;
 internal int repair_walker(ee_player *pl, ee_unit *b, ee_unit *self) {   // one of its units on its way to build b
     int n = 0;
     for (ee_unit *w = player_get_units(pl); w && n < 100000; w = unit_get_next(w), n++) {
@@ -1368,8 +1366,6 @@ internal void __thiscall hook_repair_goal(ee_unit *u, ee_goal *goal, int8_t appe
         ivec2 bt = unit_get_tile(b);
         if (raiders_known(pl, bt, 8) && !build_held(pl, bt)) { g_repair_refused[pi]++; refuse = 1; }
         else if (repair_walker(pl, b, u)) { g_repair_walking[pi]++; refuse = 1; }
-        else if (g_repair_way && (path_raided(pl, unit_get_x(u), unit_get_y(u), bt.x, bt.y) ||
-                                  route_covered(pl, unit_get_x(u), unit_get_y(u), bt.x, bt.y))) { g_repair_unsafe[pi]++; refuse = 1; }
     }
     if (refuse) {
         ((void (__thiscall *)(void *, int))(*(void ***)goal)[0])(goal, 1);
@@ -1570,7 +1566,6 @@ internal void siege_tick(ee_player *pl, uint32_t now) {
         for (int k = 0; k < g_threat[pi].n; k++) {
             struct defence *d = &g_threat[pi].d[k];
             if (d->range + 0.5f >= srange) continue;
-            if (g_attack_retarget && is_out(game_players()[d->owner & 15])) continue;   // a beaten player's towers (wave_retarget)
             float dd = vec2_dist2(v2((float)d->x, (float)d->y), v2(sx, sy));
             if (dd < best) { best = dd; t = unit_at(d->x, d->y, d->type); }
         }
@@ -1753,68 +1748,9 @@ internal void cmd_asgtrace(char *out, const char *args) {
     REPLY("attack subgroup trace: mask %x\n", g_trace_mask);
 }
 
-// A NEW TARGET FOR A WAVE ON A PLAYER WHO IS OUT ([ai_base] attack_retarget): a group's target player (+0x48, its
-// subgroups' +0x11C) is chosen once at the launch and never again - on the player's game (2026-10-28, minute 642) P6's
-// main wave, 400 soldiers in some 40 subgroups of 10, still attacked P4, out by then: with no building of P4 left its
-// subgroups walked the game's legs for a player (home, coast points, a wait of 1-3 minutes at each), the ones past the
-// player's town held at the staging point a few at a time, and the wave never pushed. Every 10 s a group whose target
-// is out or no enemy any more gets the living enemy with the known building (walls aside) nearest the group's middle;
-// the subgroups plan their next legs for it. "# retarget:" lines. Measured on a copy of that save (638-670 min; runs
-// from a save are exact): P6's routes went to P1 (468, before 6; to P4 0, before 463), its pushes sent 103 soldiers
-// (before 45), but it lost 214 units (before 149) for 141 kills (125) and 15 buildings (17) - so off. With wave_focus
-// too: 253 buildings, 4151 kills (wave_focus alone razed P4's leftover buildings: 298). The wave still reaches the
-// stage a subgroup at a time (10-60 marches a minute pass it), so the pushes stay small.
-struct rt_pick { ee_player *pl; ivec2 at; ee_unit *best; long bd; };
-internal void rt_pick_unit(ee_unit *u, void *ctx) {
-    struct rt_pick *s = ctx;
-    ee_unit_type *td = unit_get_type_data(u);
-    ee_player *o = unit_get_owner(u);
-    if (!td || !o || player_get_index(o) <= 0 || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_enemy(s->pl, o) || is_out(o)) return;
-    int fam = unit_type_get_class_id(td);
-    if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(unit_type_get_id(td)) || !seen_by(u, s->pl)) return;
-    long d = ivec2_dist2(unit_get_tile(u), s->at);
-    if (!s->best || d < s->bd) { s->best = u; s->bd = d; }
-}
-internal void wave_retarget(ee_player *pl, uint32_t now) {
-    static uint32_t last[16];
-    unsigned idx = (unsigned)player_get_index(pl) & 15;
-    if (!g_attack_retarget) return;
-    if (now < last[idx]) last[idx] = 0;   // a new game
-    if (last[idx] && now - last[idx] < 10000) return;
-    last[idx] = now ? now : 1;
-    ee_combat_mgr *cbm = player_get_combat_mgr(pl); ee_attack_cmd *cmd = cbm ? combat_mgr_get_commander(cbm) : NULL;
-    if (!cmd) return;
-    uint8_t *dq = attack_cmd_groups_at(cmd);
-    for (unsigned k = 0, first = deque_front(dq), cnt = deque_count(dq); k < cnt && k < 64; k++) {
-        ee_attack_group *g = deque_at(dq, first + k);
-        ee_player *old = g ? attack_group_get_target(g) : NULL;
-        if (!old || (!is_out(old) && is_enemy(pl, old))) continue;
-        long sx = 0, sy = 0;
-        int n = 0, nsg = 0;
-        for (ee_attack_subgroup **sp = attack_group_get_subgroups_begin(g); sp && sp < attack_group_get_subgroups_end(g); sp++)
-            for (ee_asg_unit **r = *sp ? attack_subgroup_get_units_begin(*sp) : NULL; r && r < attack_subgroup_get_units_end(*sp); r++) {
-                ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-                if (!u || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
-                sx += unit_get_x(u); sy += unit_get_y(u); n++;
-            }
-        if (!n) continue;
-        struct rt_pick s = { pl, iv2((int)(sx / n), (int)(sy / n)), NULL, 0 };
-        grid_each(rt_pick_unit, &s);
-        if (!s.best) continue;
-        ee_player *nt = game_players()[player_get_index(unit_get_owner(s.best)) & 15];
-        attack_group_set_target(g, nt);
-        for (ee_attack_subgroup **sp = attack_group_get_subgroups_begin(g); sp && sp < attack_group_get_subgroups_end(g); sp++)
-            if (*sp && attack_subgroup_get_target(*sp) == old) { attack_subgroup_set_target(*sp, nt); nsg++; }
-        if (g_log) fprintf(g_log, "# retarget: P%u at %.1f min: group %p on P%d (%s) -> P%d, its type %d at %d,%d nearest to the group's middle %d,%d - %d "
-                           "members, %d subgroups\n", idx, now / 60000.0, (void *)g, player_get_index(old), is_out(old) ? "out" : "no enemy",
-                           player_get_index(nt), unit_type_get_id(unit_get_type_data(s.best)), unit_get_x(s.best), unit_get_y(s.best),
-                           s.at.x, s.at.y, n, nsg);
-    }
-}
 
 internal void attack_log(ee_player *pl, uint32_t now);
 internal void attack_tick(ee_player *pl, uint32_t now) {
-    wave_retarget(pl, now);
     asg_trace_tick(pl, now);
     charge_tick(now);
     threat_refresh(pl, now);   // also with avoid_towers=0: the route log compares both
@@ -2113,7 +2049,6 @@ internal void attack_install(void) {
     if (!patch_wonder(hook_wonder) && g_log) fprintf(g_log, "# wonder: the combat manager's Wonder answer not hooked - the game's stays\n");
     g_behind_walls = g_set_ai[1].behind_walls;
     g_ship_exact = g_set_ai[1].ship_reach_exact;
-    g_repair_way = g_set_ai[1].repair_safe_way;
     g_bk_res = g_set_ai[1].bunker_reserve;
     town_guards_install();   // bunker.c
     BOOL repair = patch_repair_goal(hook_repair_goal);
@@ -2122,7 +2057,6 @@ internal void attack_install(void) {
     g_avoid_margin = g_set_ai[1].avoid_towers_margin;
     g_weak_radius = g_set_ai[1].attack_weak_spot_radius;
     g_citizen_attacks = g_set_ai[1].citizen_attacks;
-    g_attack_retarget = g_set_ai[1].attack_retarget;
     int a = patch_route_cost(hook_route_cost);
     int b = patch_asg_route(hook_asg_route);
     int c = patch_asg_route_done(hook_asg_route_done);

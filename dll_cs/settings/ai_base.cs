@@ -121,9 +121,6 @@ class ai_base
         /// the game's answer to a Wonder: its groups sent at an enemy's Wonder, or to defend its own or an ally's (only with
         /// Wonders for victory). Off: it only baited the AI's armies to their death; the mod has no answer of its own yet
         bool wonder_reactions = false;
-        /// An attack whose target player is out (or no enemy any more) turns on the living enemy whose known building is
-        /// nearest to it - the game keeps a wave on a beaten player, walking its legs about the map. 1 = on
-        bool attack_retarget = false;
     }
 
     class WhatTheAISees
@@ -165,9 +162,6 @@ class ai_base
         share early_army_food_share = 0.1;
         [advanced, commented]
         int early_army_workers = 60;
-        /// the alternative to the towers: this many soldiers at home in the first age (with early_army). 0 = none
-        [advanced]
-        bool early_soldiers = false;
     }
 
     [advanced]
@@ -278,27 +272,11 @@ class ai_base
         /// (navy_fleet=big) the navy's share of the income while the fleet is below that size
         [advanced, range(0, 1)]
         share navy_share_max = 0.5;
-        /// The game's own transports (the crossings that take citizens to mines on other islands) are economy orders like the
-        /// fishing boats, not soldiers' - the soldiers' account kept the AI from ever taking another island. 0 = military
-        /// (default until measured)
-        [advanced]
-        bool transports_economy = false;
     }
 
     [advanced]
     class WorkersAndResources
     {
-        /// Mines of the citizen's own town: a citizen sent to a mine gets one near its own town (a drop site within 40
-        /// tiles of it) first - the mine nearest to any drop site was often another town's, and citizens walked 200 tiles
-        /// across the map and back. Another town's mine only when its own has no free one. 0 = off
-        [advanced]
-        bool local_mines = false;
-        /// Citizens work in their own town: the mod decides where the AI's citizens gather. A site whose drop site is more
-        /// than 60 tiles from the citizen is swapped for work in its own town (the same resource, else the one shortest of
-        /// workers, else wood or food), idle citizens get their town's work, mines are searched in the own town only.
-        /// Another town's site only when its own has no work at all. 0 = off
-        [advanced]
-        bool town_work = false;
         [advanced, commented]
         int food_hunt_range = 15;
         /// Herds kept: before the Copper Age's farms (or all game, when the game ends before them) the hunters take only
@@ -637,10 +615,6 @@ class ai_base
         int towns_citizens = 6;
         [advanced, range(0, 7), commented]
         int towers_per_town = 2;
-        /// A town still going up whose citizens are all dead is given up and its unfinished buildings are removed
-        /// (refunded) - left standing, the game's repair round kept sending citizens to them. 0 = off (default)
-        [advanced]
-        bool towns_remove_unbuilt = false;
     }
 
     [advanced]
@@ -719,11 +693,6 @@ class ai_base
         int defence_distance = 10;
         [advanced]
         int aa_ahead_buildings = 3;
-        /// ... and by the air force it expects: half the aircraft it has seen each enemy field (the most at once, fading) and
-        /// of those that enemy will train against what it saw of the AI's units count as aircraft seen (default off: not
-        /// measured where aircraft fly yet)
-        [advanced]
-        bool aa_expected = false;
         /// Strong anti-air, in place of the counts above: the threat weighed (a bomber counts as 2-3 fighters, an atomic
         /// bomber as 6) from the aircraft seen, the air force it expects of its enemies and, before any are seen, an enemy
         /// in World War I or with an airport; blocks of AA buildings - 2, or 4 in a 2x2 when the threat is real - at its
@@ -752,12 +721,6 @@ class ai_base
         /// until measured)
         [advanced]
         bool special_orders = false;
-        /// Spending tiers, step 1 (a lower tier only gets produced if the resources can pay for the higher tiers): what an
-        /// outpost on another island waits for - its transport, its drop site and first tower - is the top
-        /// tier: its transport sees the whole stock, and no building and no warship with a target spends what it needs. Without
-        /// expand_islands nothing is held. 0 = buildings spend what comes in, first come first served (default until measured)
-        [advanced]
-        bool spend_tiers = false;
         /// Catch-up after AIs: the game lets an AI behind in the epochs catch up only when a human reaches a new epoch;
         /// with this an AI reaching one does the same for the AIs behind it (their next attempt a few minutes from now,
         /// none with epoch_pacing = timer). 1 = on
@@ -897,10 +860,6 @@ class ai_base
         /// minutes). 0 = never, -1 = the game's own (9)
         [range(-1, 999), game("the buildings left under which the AI's citizens make a last all-out attack", "9", -1)]
         int last_stand_buildings = 0;
-        /// The repair round's citizens go only by a safe way: no order whose way passes enemy soldiers the AI sees or
-        /// remembers, or known enemy towers. 0 = off (default)
-        [advanced]
-        bool repair_safe_way = false;
         /// Idle transports: the game's own order for one more transport ship trains none while this many of the AI's
         /// transports stand empty with nothing to do (seen: an AI with 40 idle transports at minute 176, 250 wood and a
         /// place under the population cap each). The mod's landings and outposts order their own as before. 0 = off
@@ -990,14 +949,6 @@ class ai_base
         /// to spare; 100% = an even fight)
         [advanced, range(1, 5), commented]
         share raid_answer = 1;
-        /// ... on a raid, a member this many tiles past the raid's spot is called home instead of chasing raiders that ride
-        /// off (as a player calls back the soldiers that followed on their own). 0 = off (default until measured)
-        [advanced, range(0, 60), commented]
-        int raid_leash = 0;
-        /// ... a raid on an ally's buildings within this many tiles of the force's home is answered as one on its own, by the
-        /// same rules (the game's aid to allies finds no land soldiers: the force holds them). 0 = off (default until measured)
-        [advanced, range(0, 1000), commented]
-        int ally_aid = 0;
         [advanced, range(0, 10), commented]
         share army_stage_go = 1.3;
         /// One target a wave: an attack on a player has no target, so the game splits the wave into squads of about 10 that

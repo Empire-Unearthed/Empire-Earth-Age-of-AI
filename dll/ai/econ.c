@@ -30,9 +30,9 @@ internal int g_v_late = -1, g_v_hoard_mineral = -1, g_v_sub_wait = -1;
 #define PV(idx, v, g) ((g_var_mask >> ((idx) & 15) & 1) && (v) >= 0 ? (v) : (g))
 internal struct { uint32_t last_t; int init; float mil[7]; int income[7], mil_spent[7], cit_blocked, mil_limited; } g_bud[16];
 // EARLY GAME (dll/ai/early.c, docs/economy.md - the playtester's opening): [ai_base] early_towers (gone 2026-11-27: always on), tower_bait, early_militia,
-// early_army, early_soldiers; copper_plan=next_epoch. Head-to-head: v_early_towers ... v_copper_plan for the variant players.
-internal int g_early_army = 0, g_early_soldiers = 0;
-internal int g_v_early_army = -1, g_v_early_soldiers = -1;
+// early_army; copper_plan=next_epoch. Head-to-head: v_early_towers ... v_copper_plan for the variant players.
+internal int g_early_army = 0;
+internal int g_v_early_army = -1;
 internal int g_v_copper = -1;
 internal float g_early_food_share = 0.10f;   // [ai_base] early_army_food_share: of the food income for the army before farms
 internal int g_min_workforce = 40;          // [ai_base] min_workforce (COPPER PLAN below)
@@ -878,11 +878,11 @@ internal void __thiscall hook_add_resource(ee_player *pl, int type, int amount) 
         int ep = current_epoch(pl);
         float sh = (ep >= FARM_EPOCH ? c->mil_income_share_farms : c->mil_income_share) * plan_f(idx, LN_PRESSURE);   // plans.c: its plan's army
         if (sh > 1.0f) sh = 1.0f;
-        // early_army: no army in the first epoch (towers and citizens; with early_soldiers a few soldiers after all),
+        // early_army: no army in the first epoch (towers and citizens),
         // then food-free ranged soldiers - the army's food share small and at most 300 held, so the citizens keep
         // their food (the account held 500-780 food the army never spent while the citizens' stock was empty)
         if (EARLY(idx, early_army) && ep < FARM_EPOCH) {
-            if (ep == 0 && !EARLY(idx, early_soldiers)) sh = 0;
+            if (ep == 0) sh = 0;
             else if (type == 2) sh = g_bud[idx].mil[2] >= 300 ? 0 : g_early_food_share;
         }
         g_bud[idx].mil[type] += amount * sh;
@@ -2188,7 +2188,6 @@ internal int mt_choose(ee_player *pl, unsigned idx, int asked, const int *vis, c
                      int blocked, int trainable, int *got);   // metal.c metal_plan VALUE
 internal int mt_nowait(ee_player *pl, unsigned idx, int type, const int *vis, int wait);   // NOWAIT
 internal void mt_saving(unsigned idx);
-internal int g_hg_call;          // set by the home guard (defence.c) around its order: early_soldiers in the first epoch
 internal int substitute_soldier(ee_player *pl, unsigned idx, const int *vis, int want, int *got) {
     uint32_t now = game_time();
     ee_tech_tree *tt = player_get_tech_tree(pl);
@@ -2238,7 +2237,6 @@ internal int substitute_soldier(ee_player *pl, unsigned idx, const int *vis, int
 // +0x13C) even when the building queue 0x5E8908 then refuses it for lack of resources, and that counter is
 // subtracted from the population cap - after a while the AI could train nothing at all.)
 internal int g_priority_mil;   // set by the siege controller around its own requests
-internal int g_tr_econ = 0;    // [ai_base] transports_economy (navy.c THE GAME'S CROSSINGS)
 // SPECIAL ORDERS ([ai_base] special_orders, default 0 until measured; the player 2026-11-07: "in the game you should
 // never have resources just laying around, but sometimes you have special orders that need saving up - right now
 // common soldiers and special requests like siege share the same budget, what can be afforded first gets built").
@@ -2344,7 +2342,7 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
     // saving stood above it - the fields', the landing's transports', the fortress's, the navy's (reserve W258-1171 at
     // a stock of 35-300): the game's standing request, tried every tick, got a boat through only when the stock topped
     // them all (4008 tries for 50 boats in a 40-minute island game from epoch 9, the first at minute 28.7)
-    int tr_econ = (g_tr_econ && !military && is_transport(req[0])) || (!military && is_fishing_boat(req[0])) ||
+    int tr_econ = (!military && is_fishing_boat(req[0])) ||
                   (g_expand_econ && !military && is_transport(req[0]));   // the outpost's (expand.c ex_ferry_ship)
     int sp[7] = { 0 };   // a special order saving up: held from warships too (they see the whole stock otherwise - an epoch 9
                          // start: wood at 50-220 all game, the navy taking half the income, no artillery ever paid)
@@ -2356,8 +2354,6 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
     for (int r = 2; r < 7; r++) reserve[r] += sp[r];
     int svh[7] = { 0 };   // THE SAVINGS: its pool's saving's cost, held from the pool's account too (not from the saved type itself)
     if (military && !g_priority_mil && !req_unit) sv_held(pl, idx, ship ? SV_NAVY : SV_ARMY, req[0], svh);
-    int t3[7] = { 0 };   // spend_tiers: the top tier's, held from the warships that see the whole stock too
-    if (g_spend_tiers && !g_landing_order) expand_hold(pl, t3);
     if (!g_bud[idx].init) {
         memset(&g_bud[idx], 0, sizeof g_bud[idx]);
         g_bud[idx].init = 1;
@@ -2385,13 +2381,12 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
     // military account is the army's own money - it spends the account whatever the epoch's reserve (that comes out
     // of the rest), and the citizens never spend the account's food (they emptied the stock first: the account held
     // 500-780 food, 0 soldiers until minute 22). No army in the first epoch (requirement units, siege and ships
-    // aside; early_soldiers: the home guard's few).
+    // aside).
     int early = EARLY(idx, early_army) && ep < FARM_EPOCH;
-    int no_army = early && military && !ship && !req_unit && !g_priority_mil && ep == 0 &&
-                  !(EARLY(idx, early_soldiers) && g_hg_call);
+    int no_army = early && military && !ship && !req_unit && !g_priority_mil && ep == 0;
     int recover = recovering(pl);
     for (int r = 2; r < 7; r++) {
-        int visible = req_unit ? stock[r] : ship && navy_earmarked(idx) ? stock[r] - sp[r] - t3[r] : stock[r] - reserve[r];   // a requirement unit: the epoch waits for it
+        int visible = req_unit ? stock[r] : ship && navy_earmarked(idx) ? stock[r] - sp[r] : stock[r] - reserve[r];   // a requirement unit: the epoch waits for it
         // citizens before farms: they pay only food, and only what the food budget (stock + reachable wild
         // food) doesn't need for the epochs; a tiny workforce always grows
         if (cit && cmode == 1 && ep < FARM_EPOCH) {
@@ -2703,7 +2698,6 @@ internal void econ_install(const char *autotest_ini) {
     g_mineral_margin = g_set_ai[1].mineral_worker_margin;
     g_train_room = g_set_ai[1].train_room;
     g_special_orders = g_set_ai[1].special_orders;
-    g_spend_tiers = g_set_ai[1].spend_tiers;
     g_idle_transports = g_set_ai[1].idle_transports;
     if (autotest_ini) {
         g_v_own_transports = ini_int("autotest", "v_own_transports", -1, autotest_ini);
@@ -2721,7 +2715,6 @@ internal void econ_install(const char *autotest_ini) {
     }
     g_sub_wait = g_set_ai[1].substitute_wait;
     g_early_army = g_set_ai[1].early_army;
-    g_early_soldiers = g_set_ai[1].early_soldiers;
     g_early_food_share = g_set_ai[1].early_army_food_share;
     g_early_workers = g_set_ai[1].early_army_workers;
     g_cit_queue = g_set.citizen_queue;
@@ -2732,7 +2725,6 @@ internal void econ_install(const char *autotest_ini) {
         GetPrivateProfileStringA("autotest", "variant_players", "", vp, sizeof vp, autotest_ini);
         for (char *c = vp; *c; c++) if (*c >= '0' && *c <= '9') g_var_mask |= 1u << (*c - '0');
         g_v_early_army = ini_int("autotest", "v_early_army", -1, autotest_ini);
-        g_v_early_soldiers = ini_int("autotest", "v_early_soldiers", -1, autotest_ini);
         g_v_copper = ini_int("autotest", "v_copper_plan", -1, autotest_ini);
         g_v_late = ini_int("autotest", "v_late_targets", -1, autotest_ini);
         g_v_hoard_mineral = ini_int("autotest", "v_hoard_cap_mineral", -1, autotest_ini);

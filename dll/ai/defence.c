@@ -25,7 +25,7 @@
 // point); a run into the water or off the map crashed the game's placement (0x497C3F -> 0x636E30, a null tile).
 internal int g_def_dist = 10;
 internal int g_aa_ahead_b = 3;   // [ai_base] anti_air (gone 2026-11-27: always on), aa_ahead, aa_ahead_buildings (below)
-internal int g_aa_exp = 0, g_v_aa_exp = -1;                 // [ai_base] aa_expected, [autotest] v_aa_expected (ANTI-AIR, BY THE AIR FORCE IT EXPECTS)
+                 // [ai_base] aa_expected, [autotest] v_aa_expected (ANTI-AIR, BY THE AIR FORCE IT EXPECTS)
 #define AAS_SCALE 50   // STRONG, THE SIZE FOR A THREAT: percent
 internal int g_aa_strong = 0, g_v_aa_strong = -1;           // [ai_base] aa_strong, [autotest] v_aa_strong (ANTI-AIR, STRONG)
 internal int g_v_aa_bound = -1;                             // [autotest] v_aa_bound (STRONG: WHAT IT HAS SEEN BOUNDS WHAT IT EXPECTS)
@@ -1726,12 +1726,9 @@ internal void home_guard(ee_player *pl, unsigned idx, uint32_t now) {
     float share = cfg_of(pl)->home_guard_share;   // the difficulty's (its section, else [ai_base]) or the personality's
     int room = (int)((float)cap * (1.0f - player_get_citizen_share(pl)) * share);
     if (room > target) target = room;
-    // early_army (econ.c train_budget): no soldiers in the first epoch - towers and citizens; early_soldiers=N (the
-    // alternative to the towers): N soldiers there from minute 2
-    if (EARLY(idx, early_army) && e == 0) {
-        target = now >= 120000 ? EARLY(idx, early_soldiers) : 0;
-        if (!target) return;
-    }
+    // early_army (econ.c train_budget): no soldiers in the first epoch - towers and citizens ([ai_base] early_soldiers,
+    // a few after all, until 2026-11-29: the home guard runs only with the game's computer player on, never measured)
+    if (EARLY(idx, early_army) && e == 0) return;
     int home = home_soldiers(pl, build_mgr_get_base_x(bm), build_mgr_get_base_y(bm));
     if (home >= target) return;
     int big[7] = { 0, 0, 1 << 20, 1 << 20, 1 << 20, 1 << 20, 1 << 20 }, got = 0;
@@ -1739,9 +1736,7 @@ internal void home_guard(ee_player *pl, unsigned idx, uint32_t now) {
     if (!type) return;
     int req[4] = { type, target - home < 5 ? target - home : 5, 0, 0 };
     unsigned n = 0;
-    g_hg_call = 1;
     hook_train_units(um, req, (uintptr_t)&n);
-    g_hg_call = 0;
     g_home_trained[idx] += n;
     if (n) ai_say(pl, CHAT_GUARD, "[ai] home guard %d of %d, training %u more", home, target, n);
     if (n && g_log) fprintf(g_log, "# home guard: P%u at %.1f min: %d of %d soldiers at home, %u more (type %d asked)\n",
@@ -2187,7 +2182,6 @@ internal void defence_install(const char *autotest_ini) {
     g_militia_share = g_set_ai[1].militia_caught_share;
     g_home_guard = g_set_ai[1].home_guard;
     g_home_share = g_set_ai[1].home_guard_share;
-    g_aa_exp = g_set_ai[1].aa_expected;
     g_aa_strong = g_set_ai[1].aa_strong;
     if (autotest_ini) g_v_aa_bound = ini_int("autotest", "v_aa_bound", -1, autotest_ini);   // WHAT IT HAS SEEN BOUNDS WHAT IT EXPECTS
     if (autotest_ini) { g_aa_scale = ini_int("autotest", "aa_scale", AAS_SCALE, autotest_ini); g_v_aa_scale = ini_int("autotest", "v_aa_scale", -1, autotest_ini); }   // THE SIZE FOR A THREAT
@@ -2573,13 +2567,9 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
     (void)epoch;
 }
 internal struct { uint32_t last, seen_t, train_t, build_t, all_t, exp_log_t; int air, ax, ay, all; unsigned trained, queued; } g_aa_st[16];
-// BY THE AIR FORCE IT EXPECTS ([ai_base] aa_expected, off until measured; [autotest] v_aa_expected; army view step 7):
-// half the aircraft it expects of its enemies (army_view.c avx_air_expected: what each fields, and of its counters to what
-// it saw of the AI's) count as aircraft seen - as aa_ahead's aircraft seen anywhere, half of them. Measured (Continental
-// from WWI, 75 min, 10 games each) without a result: the AIs flew next to nothing (expected 0.1-1.3 aircraft at the end,
-// the AA orders as without it); h2h B on - A razed +2.5 (se 9.3), against the game AI off / on razed 33.5 / 23.8 (7.2,
-// 7.8) - noise. Off; to be measured where aircraft fly (tests/scenarios/bombing_late.eeai).
-#define AA_EXP(idx) PV(idx, g_v_aa_exp, g_aa_exp)
+// BY THE AIR FORCE IT EXPECTS ([ai_base] aa_expected until 2026-11-29: half the aircraft it expects of its enemies
+// counted as seen; with the game's computer player off never read - aa_strong returns first -, measured without a
+// result: Continental from WWI, 75 min, 10 games, razed +2.5 (se 9.3)): the expected air force only logged (tests)
 internal float avx_air_expected(ee_player *pl, unsigned idx, uint32_t now);   // army_view.c
 internal void anti_air(ee_player *pl, unsigned idx, uint32_t now) {
     if (!pl) return;
@@ -2604,14 +2594,10 @@ internal void anti_air(ee_player *pl, unsigned idx, uint32_t now) {
         g_aa_st[idx].ax = (int)(axs / (float)nair); g_aa_st[idx].ay = (int)(ays / (float)nair);
     } else if (g_aa_st[idx].seen_t && now - g_aa_st[idx].seen_t > 600000u) g_aa_st[idx].air = 0;
     int ahead = 0, air = g_aa_st[idx].air;
-    if (AA_EXP(idx) || (g_log && g_autotest && (!g_aa_st[idx].exp_log_t || now - g_aa_st[idx].exp_log_t >= 60000))) {
+    if (g_log && g_autotest && (!g_aa_st[idx].exp_log_t || now - g_aa_st[idx].exp_log_t >= 60000)) {
         float ex = avx_air_expected(pl, idx, now);
-        if (g_log && g_autotest && (!g_aa_st[idx].exp_log_t || now - g_aa_st[idx].exp_log_t >= 60000)) {
-            g_aa_st[idx].exp_log_t = now ? now : 1;
-            fprintf(g_log, "# anti-air: P%u at %.1f min: enemy aircraft near its towns %d, anywhere %d, expected %.1f%s\n", idx, now / 60000.0, air, g_aa_st[idx].all, ex,
-                    AA_EXP(idx) ? " - counted" : "");
-        }
-        if (AA_EXP(idx) && (int)(ex / 2.0f + 0.5f) > air) air = (int)(ex / 2.0f + 0.5f);
+        g_aa_st[idx].exp_log_t = now ? now : 1;
+        fprintf(g_log, "# anti-air: P%u at %.1f min: enemy aircraft near its towns %d, anywhere %d, expected %.1f\n", idx, now / 60000.0, air, g_aa_st[idx].all, ex);
     }
     if (nall >= g_aa_st[idx].all || now - g_aa_st[idx].all_t > 600000) { g_aa_st[idx].all = nall; g_aa_st[idx].all_t = now ? now : 1; }
     if (g_aa_st[idx].all / 2 > air) air = g_aa_st[idx].all / 2;
