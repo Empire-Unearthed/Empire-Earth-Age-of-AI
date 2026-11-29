@@ -66,8 +66,8 @@
 //
 // SURRENDER ([ai_base] surrender, default 1; not in scenarios/campaigns): an AI without citizens can't rebuild - instead
 // of leaving its last buildings for the player to hunt down, it resigns: no citizens for 60 s and no way to train one
-// (no Town Center/Capitol, or not enough to pay a citizen), or no citizens for 3 minutes at all - unless its army
-// still has half the power of its strongest enemy (at peace with everyone: only when it can't train a citizen). It
+// (no Town Center/Capitol, or not enough to pay a citizen), or no citizens for 3 minutes at all - after THE LAST ATTACK
+// (at peace with everyone: at once, and only when it can't train a citizen). It
 // gives up to whoever destroyed the most of it in the last 20 minutes (else its strongest enemy) - not to whoever
 // happens to be at war with it. Beyond saving (no citizens and no way to train one) it doesn't capitulate either,
 // and in a block split it resigns rather than take a side: Hedda, a shell since 118.8 min, capitulated to the
@@ -1285,15 +1285,78 @@ internal void prop_do(int ai, int h, int kind, int third, uint32_t now) {
     else rebel_now(pl, ai, now);
 }
 
+// THE LAST ATTACK (the player 2026-11-29: "fully drop the ods check, if it has no way to continue the game it commits
+// evrething it has into a final attack and resigns after"). Before, an AI without citizens stayed in while its army had
+// half the power of its strongest enemy's - in three scripted Stone Age stalemates two shells of 2-3 soldiers and 3-9
+// boats kept each other in for 50 to 90 minutes, their soldiers guarding nothing (creep.c THE MODE) and the boats unable
+// to reach a building. Now every unit of it that fights - land soldiers, siege, warships - is claimed (claims.c, the
+// highest rank: nothing calls it back) and attack-moves at the nearest enemy building or unit it knows (seen or
+// remembered; a land unit on its own land, a warship the nearest warship first), again every look while it is idle;
+// it resigns when none is left, none has anything left to go for, or LA_MAX after the start. A citizen of its again
+// (trained, or out of a building) ends it. "# surrender:" lines.
+#define LA_MAX 600000
+#define LA_FOES 2048
+internal ee_goal *ar_goal_at(ivec2 d, int k, int fight);   // armies.c
+internal int land_soldier(int type);
+internal uint32_t g_last_attack[16];
+internal unsigned g_la_orders[16];
+internal int last_attack(ee_player *pl, int ai, uint32_t now) {   // 1: fighting on
+    static struct { ivec2 p; unsigned land; uint8_t ship; } foe[LA_FOES];
+    int nf = 0, left = 0, sent = 0, count = 0;
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && nf < LA_FOES; ) {
+        ee_player *o = unit_get_owner(it.u);
+        int fam = unit_type_get_class_id(it.td);
+        if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0 || !seen_by(it.u, pl)) continue;
+        if (fam != CLS_BUILDING && fam != CLS_FORTRESS && fam != CLS_LAND && fam != CLS_NAVAL) continue;
+        foe[nf].p = unit_get_tile(it.u); foe[nf].land = area_id(foe[nf].p, 2); foe[nf++].ship = fam == CLS_NAVAL;
+    }
+    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        ee_unit_type *td = unit_get_type_data(u);
+        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
+        int ship = fam == CLS_NAVAL && !is_transport(t) && !is_fishing_boat(t) && unit_type_get_attack(td) > 0;
+        if (!ship && !(fam == CLS_LAND && (land_soldier(t) || is_siege(t) || is_ram(t)))) continue;
+        ivec2 p = unit_get_tile(u);
+        unsigned land = ship ? 0 : area_id(p, 2);
+        int b = -1, bd = 0x7FFFFFFF, bs = 0;
+        for (int k = 0; k < nf; k++) {
+            if (!ship && land && foe[k].land != land) continue;
+            int d = ivec2_dist2(p, foe[k].p), s = ship && foe[k].ship;
+            if (s > bs || (s == bs && d < bd)) { b = k; bd = d; bs = s; }
+        }
+        if (b < 0) continue;   // nothing for it to go for
+        left++;
+        if (!cl_take(u, CLP_SURVIVE, CLW_LAST, 15000)) continue;
+        ee_goal *g = unit_get_goal(u);
+        if (g && goal_is_attack(g)) continue;   // at it
+        ee_goal *ng = ar_goal_at(foe[b].p, 0, 1);
+        if (ng && unit_goal(u, ng, 0, 0x1F40)) sent++;
+    }
+    g_la_orders[ai] += (unsigned)sent;
+    if (g_log && sent) fprintf(g_log, "# surrender: P%d at %.1f min: the last attack - %d units at the enemy, %d ordered now (%u so far)\n", ai, now / 60000.0, left, sent, g_la_orders[ai]);
+    return left > 0 && now - g_last_attack[ai] < LA_MAX;
+}
 internal void check_surrender(ee_player *pl, int ai, uint32_t now) {
     if (!g_surrender || scenario_game() || (g_resign_queue & (1 << ai))) return;
     int stranded = 0;
-    if (g_ws.citizens[ai] > 0 && citizens_useful(pl, (unsigned)ai, &stranded) > 0) { g_no_citizens_since[ai] = 0; return; }
-    if (!g_no_citizens_since[ai]) { g_no_citizens_since[ai] = now ? now : 1; return; }
+    if (g_ws.citizens[ai] > 0 && citizens_useful(pl, (unsigned)ai, &stranded) > 0) {
+        if (g_last_attack[ai] && g_log) fprintf(g_log, "# surrender: P%d at %.1f min: a citizen again - the last attack is over, it plays on\n", ai, now / 60000.0);
+        g_no_citizens_since[ai] = 0; g_last_attack[ai] = 0;
+        return;
+    }
+    if (!g_no_citizens_since[ai] || now < g_no_citizens_since[ai]) { g_no_citizens_since[ai] = now ? now : 1; g_last_attack[ai] = 0; return; }
     int can_train = citizen_trainable(pl, ai);
     if (now - g_no_citizens_since[ai] < (can_train ? 180000u : 60000u)) return;
     int lead = strongest_enemy(pl, ai);
-    if (lead ? power_of(ai) * 2.0f >= power_of(lead) : can_train) return;   // its army can still win / at peace: rebuilds
+    if (!lead && can_train) return;   // at peace: rebuilds
+    if (lead) {
+        if (!g_last_attack[ai]) {
+            g_last_attack[ai] = now ? now : 1; g_la_orders[ai] = 0;
+            if (g_log) fprintf(g_log, "# surrender: P%d at %.1f min: no citizens that can work for %.1f min, %s - the last attack (power %.0f vs P%d %.0f)\n", ai, now / 60000.0,
+                               (now - g_no_citizens_since[ai]) / 60000.0, can_train ? "could still train" : g_ws.centers[ai] ? "can't pay a citizen" : "no Town Center", g_ws.power[ai], lead, g_ws.power[lead]);
+        }
+        if (last_attack(pl, ai, now)) return;
+    }
     if (g_log) fprintf(g_log, "# surrender: P%d at %.1f min: no citizens that can work for %.1f min (%d stranded), %s, power %.0f vs P%d %.0f\n", ai,
                        now / 60000.0, (now - g_no_citizens_since[ai]) / 60000.0, stranded,
                        can_train ? "could still train" : g_ws.centers[ai] ? "can't pay a citizen" : "no Town Center",
@@ -1589,6 +1652,7 @@ internal void diplo_new_game(void) {
     memset(&g_sit, 0, sizeof g_sit);
     g_sit_looked = 0;
     memset(g_no_citizens_since, 0, sizeof g_no_citizens_since);
+    memset(g_last_attack, 0, sizeof g_last_attack);
     memset(g_pressure, 0, sizeof g_pressure);
     memset(g_offer_kind, 0, sizeof g_offer_kind);
     memset(g_offer_vs, 0, sizeof g_offer_vs);

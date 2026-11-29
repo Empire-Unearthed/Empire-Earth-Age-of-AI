@@ -96,6 +96,8 @@ internal void prio_air(ee_player *pl, unsigned s, int r[7]) {
     if (g_aa_urgent[PRIO_IDX]) for (int k = 2; k < 7; k++) r[k] += g_aa_hold[PRIO_IDX][k];
     if (g_shelter_urgent[PRIO_IDX]) r[3] += g_shelter_wood[PRIO_IDX];
 }
+internal void creep_hold(ee_player *pl, int r[7]);   // creep.c THE STONE: in a stalemate, the next tower's price (a Temple's too)
+internal void prio_creep(ee_player *pl, unsigned s, int r[7]) { (void)s; creep_hold(pl, r); }
 internal void prio_laid(ee_player *pl, unsigned s, int r[7]) { (void)s; for (int k = 2; k < 7; k++) r[k] += g_bd_com[PRIO_IDX][k]; }
 internal void prio_research(ee_player *pl, unsigned s, int r[7]) {
     (void)s;
@@ -134,6 +136,8 @@ internal const struct prio_row {
 } g_prio[] = {
     { "air",       prio_air,      S_AIR | S_FOOD,                                0,              0 },
     { "laid",      prio_laid,     S_AIR,                                         0,              0 },
+    // the tower creep's next tower in a stalemate (creep.c THE STONE): what work.c sends citizens to stone for; buildings may use it
+    { "creep",     prio_creep,    S_TR_ECON | S_BUILD,                           0,              0 },
     { "research",  prio_research, S_TR_ECON | S_FOOD | S_RESEARCH | S_CIT,       0,              0 },
     // apart: a warship with a target sees the stock but the rows marked so - the epoch is one (the player 2026-11-16: "p2 spends
     // all its iron it would need for aging up on ships right now": Islands from epoch 1, P2 due the Copper Age from minute

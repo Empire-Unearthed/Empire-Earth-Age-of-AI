@@ -94,6 +94,11 @@
 // fished out kept an AI from the mode for good). 6 normal games (Continental from epoch 0, 1 twice and 3, Small Islands
 // large from 1 and 5, 90 min): no creep; the mode 3 times - two AIs down to 2 and 5 citizens, one Stone Age map's food
 // gone at minute 80 (57 citizens) - against 2 with HEAD's build (1 and 4 citizens).
+// With THE STONE, the crew down to 1 (CR_CREW_LOW), no food needed in the mode (work.c) and diplo.c THE LAST ATTACK
+// (2026-11-29, stalemate_stone.eeai seeds 4-11): decided 7 of 8 by minute 58-96 (before 5 of 8, the last at 137), 105
+// creeps, 23 targets down (67, 16); in the mode stone the largest share of its citizens (18 of 44 wanted, food 0 - before
+// 24 of 30 on food, which had no site). Undecided: seed 6, two shells of 2 citizens each with 398 and 518 stone and no
+// creep for 75 minutes (one's citizens building, the other's targets guarded by 2 soldiers and 4 Sampsons).
 // Before that, off by default: 8 games of 4 AIs from the first epoch on Continental small, seeds 3-10, on against off (the same
 // DLL): at minute 60 citizens 325 against 342, soldiers 54 against 64, citizens killed 83 against 59, buildings 194
 // against 195; 10.8 creeps a game, 29 of 86 against a tower, 1.1 targets down (drops: soldiers 25, the owner's
@@ -143,7 +148,9 @@
 #define CR_STARVED 180000   // THE STALEMATE: this long without a citizen gathering food, in a stalemate all the while (cr_stalemate)
 #define CR_ARMY_PCT 25      // ... which it is not with this many soldiers to 100 citizens
 #define CR_WOOD 100         // ITS SOLDIERS: wood to train more with - this much in stock, or a citizen gathering it
-#define CR_CREW_LOW 3       // THE LAST CITIZENS: a crew this small against a building when no more are left
+#define CR_CREW_LOW 1       // THE LAST CITIZENS: a crew this small against a building when no more are left (3 until 2026-11-29 - the
+                            // player: "do the remaining citezens atleast go back to stone until they have enough for a tower?" -
+                            // an AI's last citizen beside 518 stone never laid one)
 #define CR_CREW_EXPOSED 6   // ... and in a tower's reach (the last enemy buildings under its towers: 9 citizens left and 9000 stone never went for them)
 #define CR_SCOUT_WAIT 180000   // a scout's walk to one place at most
 #define CR_SCOUT_AGAIN 300000  // a place looked at this recently is not scouted
@@ -158,7 +165,7 @@ internal struct cr_st {
     unsigned started, laid, down, dropped, sends;
     uint32_t fed_t; int crew0;
     ee_unit *temple; int temple_id; uint32_t temple_t;   // THE TEMPLE going up for this creep; temple_t: the last look for its spot
-    int cits; uint8_t mode, can, wood;   // THE MODE: cits the highest serial among its citizens so far, can: a tower it can build, wood: wood to train soldiers with (ITS SOLDIERS)
+    int cits; uint8_t mode, can, wood, prophets;   // THE MODE: cits the highest serial among its citizens so far, can: a tower it can build, wood: wood to train soldiers with (ITS SOLDIERS), prophets: an enemy prophet known (THE STONE)
     ee_unit *scout; int scout_id; uint32_t scout_t; ivec2 scout_to; unsigned scouted;   // THE SCOUT: one citizen out to find the enemy's buildings   // fed_t: the last look with a citizen gathering food (0: none yet); crew0: the crew at the start
 } g_cr[16];
 internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building);   // build.c
@@ -397,6 +404,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         if (newest > c->cits) c->cits = newest;
         c->can = ttype && can_build(pl, ttype);
         c->wood = player_stock_at(pl)[3] >= CR_WOOD || cr_gatherers(cm, 3) > 0;
+        c->prophets = c->mode && cr_prophets(pl) > 0;
         if (!c->fed_t || born || (!c->mode && (cr_gatherers(cm, 2) || !stale))) c->fed_t = now ? now : 1;
         if (c->mode && born) {
             c->mode = 0;
@@ -424,7 +432,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         // it at full hp for a minute with 9 of the owner's units about) - the minute for the target starts again
         if (c->stood_t && cr_cits(pl, c->spot, (int)cr_reach(pl, ttype) + 2)) { c->stood_t = now ? now : 1; c->hp_stood = unit_get_hp(c->target); }
         if (!to || unit_get_hp(c->target) <= 0 || !is_enemy(pl, to)) { cr_end(idx, c, now, NULL); return; }
-        const char *why = c->ncrew < CR_CREW_MIN && !stood ? "its crew is gone" :
+        const char *why = c->ncrew < (c->crew0 < CR_CREW_MIN ? c->crew0 : CR_CREW_MIN) && !stood ? "its crew is gone" :
                           !stood && cr_soldiers(pl, c->spot, CR_FOE_R) > CR_FOES ? "enemy soldiers came before a tower stood" :
                           !stood && c->ncrew < c->crew0 && cr_cits(pl, c->spot, CR_FOE_R) >= c->ncrew ? "the owner's citizens there outnumber its crew" :
                           !c->ntow && !c->temple && c->lays >= CR_RELAY ? "its foundations were destroyed" :
@@ -612,6 +620,18 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
 }
 // stations.c: THE MODE is on and a tower can be built - no push; a creep on - its crew's place, for its soldiers
 internal int creep_mode(unsigned idx) { const struct cr_st *c = &g_cr[idx & 15]; return c->mode && c->can && !GAME_AI(idx & 15); }
+// THE STONE (the player 2026-11-29: "do the remaining citezens atleast go back to stone until they have enough for a
+// tower?" - they did not: work.c shares its citizens by what it needs, and a creep's price was none of that; an AI with
+// 5 citizens and 75 stone kept them on wood and gold, one with 3 ended 12 short of a tower): in the mode the priority
+// list's row "creep" holds the next tower's price, and a Temple's while an enemy prophet is known - work.c needs what
+// the bank has not got of it, so its citizens go to stone for it. Buildings may use it (the creep's own tower is one)
+internal void creep_hold(ee_player *pl, int r[7]) {
+    unsigned idx = (unsigned)player_get_index(pl) & 15;
+    const struct cr_st *c = &g_cr[idx];
+    int tt = tower_newest(pl);
+    if (!creep_mode(idx) || !tt) return;
+    for (int k = 2; k < 7; k++) r[k] += unit_cost(pl, tt, k) + (c->prophets && can_build(pl, UT(B_TEMPLE)) ? unit_cost(pl, UT(B_TEMPLE), k) : 0);
+}
 internal int creep_wood(unsigned idx) { const struct cr_st *c = &g_cr[idx & 15]; return creep_mode(idx) && c->wood; }
 internal int creep_guard(unsigned idx, ivec2 *at) { const struct cr_st *c = &g_cr[idx & 15]; if (!creep_mode(idx) || !c->target) return 0; *at = c->behind; return 1; }
 internal void creep_new_game(void) { memset(g_cr, 0, sizeof g_cr); }

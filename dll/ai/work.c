@@ -211,6 +211,7 @@ internal struct wk_need {
     int in[WK_WIN][7], out[WK_WIN][7], inc0[7], stock0[7], acc[7], sum_in[7], sum_out[7];
     float cm[WK_WIN][7], per_cit[7], need[7];
 } g_wn[16];
+internal int creep_mode(unsigned idx);   // creep.c THE MODE: a stalemate
 internal int wk_needs(ee_player *pl, unsigned idx, struct wk_st *w, uint32_t now, float cits[7]) {
     struct wk_need *q = &g_wn[idx];
     const int *stock = player_stock_at(pl);
@@ -238,6 +239,7 @@ internal int wk_needs(ee_player *pl, unsigned idx, struct wk_st *w, uint32_t now
     if (g_rs_epoch[idx])   // research.c: the epoch it would buy now - budget_reserve knows it only by the game's time for it (epoch_pacing = rush: Bronze 26 minutes after it was due, 3 citizens on gold and iron)
         for (int r = 2; r < 7; r++) if (epoch_cost(pl, g_rs_epoch[idx], r) > reserve[r]) reserve[r] = epoch_cost(pl, g_rs_epoch[idx], r);
     prio_research(pl, 0, reserve);   // priority.c: what the research's ranks 1 and 2 wait for, the research building it saves for
+    prio_creep(pl, 0, reserve);      // ... the tower creep's next tower in a stalemate (creep.c THE STONE)
     // THE ARMY'S APPETITE (the player 2026-11-15: "the ai just barely order units right now, even with full bank it just
     // sits on it" - his game at minute 70: 5 to 13 of 120-300 citizens each on gold and iron, the epoch's saving held
     // all of it, 34 soldiers): what was spent says nothing of what the army would spend - a soldier costs gold or
@@ -274,8 +276,13 @@ internal int wk_needs(ee_player *pl, unsigned idx, struct wk_st *w, uint32_t now
         else if ((float)stock[r] > 1500.0f + 5.0f * spend) need *= 0.5f;
         q->need[r] = need; total += need;
     }
+    // IN A STALEMATE (creep.c THE MODE: no food anywhere it could gather, none for 3 minutes): no food is needed - wanted
+    // there, most citizens found no site and stood about or went anywhere (24 of 30 wanted on food), the tower creep's
+    // stone (the priority list's row "creep") a share as small as the gold's
+    int stale = creep_mode(idx);
+    if (stale) { total -= q->need[2]; q->need[2] = 0; }
     for (int r = 2; r < 7; r++) {
-        if (q->need[r] < 0.04f * total) q->need[r] = 0.04f * total;
+        if (q->need[r] < 0.04f * total && !(stale && r == 2)) q->need[r] = 0.04f * total;
         cits[r] = q->need[r] / q->per_cit[r];
     }
     if (g_log && (!q->log_t || now - q->log_t >= 300000)) {
