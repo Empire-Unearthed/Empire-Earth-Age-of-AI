@@ -108,8 +108,8 @@ internal struct {
     ID3D11Texture2D *fow;
     ID3D11ShaderResourceView *fow_srv;
     uint8_t *fow_was, *fow_now;
-    ID3D11Buffer *cb, *cbw, *skirt;
-    int nskirt;
+    ID3D11Buffer *cb, *cbw, *skirt, *wall;
+    int nskirt, nwall;
     uint32_t wcol;
     double phase;
     double wms;   // the water's time (ms) for the frames of its animation (rg_water_frame)
@@ -177,7 +177,8 @@ internal void rg_free(void) {
         g_rg.c = NULL;
     }
     D3D_RELEASE(g_rg.skirt);
-    g_rg.nskirt = 0;
+    D3D_RELEASE(g_rg.wall);
+    g_rg.nskirt = g_rg.nwall = 0;
     free(g_rg_edge_at);
     g_rg_edge_at = NULL, g_rg_edge_n = 0;
     D3D_RELEASE(g_rg.fow_srv);
@@ -771,15 +772,59 @@ internal int rg_black_wall(rb_vertex *v, int n, const float *p, const float *q) 
     n = rg_black_tri(v, n, p, q, q1);
     return rg_black_tri(v, n, p, q1, p1);
 }
+// THE WATER'S SIDE AT THE MAP'S EDGE (the player, 2026-11-29: "what do you think on conecting the surface and the floor tiles
+// with a quad, it would be fully transparent and untextured, just appling the water shader"). The surface ends at the map's
+// edge at the level, the seabed under it lower: from a camera in front of the edge, the seabed between the two was seen
+// through nothing - a pale band below the sea, clear as on land, the black round the map under it. Along each edge tile of
+// water a face from the surface's edge straight down to the seabed's (where the ground rises over the level on the way, to
+// the point it crosses it), drawn in the water's step alone (render_water.c rw_wall): what lies behind it fogged and tinted by
+// the way through the water from it, as behind the surface - at the top the same way as the surface's pixels beside it,
+// none at the seabed's edge; deep water at the edge a deep blue side, a shallow one the seabed close behind it tinted. Not
+// the surface's own see-through layer and reflections (the player: "untextured"), not the refraction (rw_wall). Seen in
+// the editor (an Age of AI map, its edge 2 tiles deep; a low camera). Its top corners hold the ground's height as the surface's vertices do (the vertex shader puts
+// them where the surface moves to), its bottom ones RG_WALL_KEEP: their height kept, moved as the seabed under them is. Each
+// face turned outward, the inside never drawn: a line of sight that leaves the water through it entered by the surface.
+#define RG_WALL_KEEP (1u << 25)
+typedef struct { float x, y, z; int keep; } rg_wall_pt;
+internal void rg_wall_vertex(rb_vertex *o, const rg_wall_pt *p) {
+    float *f = (float *)o->fvf;
+    f[0] = p->x; f[1] = p->y; f[2] = p->z;
+    f[3] = f[4] = 0; f[5] = 1;   // level: the surface's light
+    *(uint32_t *)(f + 6) = g_rg.wcol | 128u << 24;
+    f[7] = f[8] = 0;
+    o->w = p->keep ? RG_WALL_KEEP : 0;
+}
+internal int rg_wall_tri(rb_vertex *v, int n, const rg_wall_pt *a, const rg_wall_pt *b, const rg_wall_pt *c, float dx, float dy) {
+    float az = a->keep ? a->z : 0, bz = b->keep ? b->z : 0, cz = c->keep ? c->z : 0;   // (a top corner lies at the level)
+    float nx = (b->y - a->y) * (cz - az) - (bz - az) * (c->y - a->y), ny = (bz - az) * (c->x - a->x) - (b->x - a->x) * (cz - az);
+    if (nx * dx + ny * dy < 0) { const rg_wall_pt *t = b; b = c; c = t; }
+    rg_wall_vertex(&v[n], a); rg_wall_vertex(&v[n + 1], b); rg_wall_vertex(&v[n + 2], c);
+    return n + 3;
+}
+internal int rg_wall_side(rb_vertex *v, int n, const float *p, const float *q, float dx, float dy, int x, int y) {
+    if (!rg_water_bits((unsigned long)x, (unsigned long)y) || (p[2] >= 0 && q[2] >= 0)) return n;
+    rg_wall_pt pt = { p[0], p[1], p[2], 0 }, pb = { p[0], p[1], p[2], 1 }, qt = { q[0], q[1], q[2], 0 }, qb = { q[0], q[1], q[2], 1 };
+    if (p[2] < 0 && q[2] < 0) { n = rg_wall_tri(v, n, &pt, &qt, &qb, dx, dy); return rg_wall_tri(v, n, &pt, &qb, &pb, dx, dy); }
+    const rg_wall_pt *ut = p[2] < 0 ? &pt : &qt, *ub = p[2] < 0 ? &pb : &qb, *o = p[2] < 0 ? &qb : &pb;
+    float t = ub->z / (ub->z - o->z);
+    rg_wall_pt m = { ub->x + (o->x - ub->x) * t, ub->y + (o->y - ub->y) * t, 0, 1 };
+    return rg_wall_tri(v, n, ut, &m, ub, dx, dy);
+}
+// the water's side faces for the water's step (render_water.c rw_wall); 0 none
+internal int rg_wall(ID3D11Buffer **vb, int *n) {
+    *vb = g_rg.built ? g_rg.wall : NULL, *n = g_rg.nwall;
+    return *vb && *n > 0;
+}
 internal void rg_skirt_build(int full) {
     static const float dirs[4][2] = { { 1, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 } };   // the game's back, right, front, left
-    size_t cap = (size_t)g_rg.size * 4 * 4 * 6 + 4 * 3 * 6;
-    rb_vertex *v = malloc(cap * sizeof *v);
-    if (!v) return;
-    int n = 0, have = 0;
+    size_t cap = (size_t)g_rg.size * 4 * 4 * 6 + 4 * 3 * 6, wcap = (size_t)g_rg.size * 4 * 2 * 6;
+    rb_vertex *v = malloc(cap * sizeof *v), *wv = malloc(wcap * sizeof *wv);
+    if (!v || !wv) { free(v); free(wv); return; }
+    int n = 0, nw = 0, have = 0;
     float corner[4][3];   // the boundary's point furthest along +x, +y, -x, -y: where one side turns into the next
     #define RG_POINT(P, X, Y) float P[3] = { (float)(X), (float)(Y), g_rg.z(g_rg.mesh, (unsigned long)(X), (unsigned long)(Y)) }
     #define RG_SIDE(P, Q, D) do { n = rg_black_side(v, n, P, Q, dirs[D][0], dirs[D][1]); \
+        if ((size_t)nw + 6 <= wcap) nw = rg_wall_side(wv, nw, P, Q, dirs[D][0], dirs[D][1], x, y); \
         const float *e_[2] = { P, Q }; for (int k_ = 0; k_ < 2; k_++) { \
             float s_[4] = { e_[k_][0], e_[k_][1], -e_[k_][0], -e_[k_][1] }; \
             for (int c_ = 0; c_ < 4; c_++) { float t_[4] = { corner[c_][0], corner[c_][1], -corner[c_][0], -corner[c_][1] }; \
@@ -845,6 +890,10 @@ internal void rg_skirt_build(int full) {
     D3D11_SUBRESOURCE_DATA sd = { v, 0, 0 };
     if (n && SUCCEEDED(ID3D11Device_CreateBuffer(g_d3d.dev, &bd, &sd, &g_rg.skirt))) g_rg.nskirt = n;
     free(v);
+    D3D11_BUFFER_DESC wd = { (UINT)nw * sizeof *wv, D3D11_USAGE_DEFAULT, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0 };
+    D3D11_SUBRESOURCE_DATA wsd = { wv, 0, 0 };
+    if (nw && SUCCEEDED(ID3D11Device_CreateBuffer(g_d3d.dev, &wd, &wsd, &g_rg.wall))) g_rg.nwall = nw;
+    free(wv);
 }
 // the scenario editor: what it looks at again some times a second, the rest a chunk at a time (no game's time: it is the
 // editor). One chunk a turn, the nine round the camera and then one of the sweep's in ten turns of RG_ED_EVERY ms - all ten
@@ -905,7 +954,8 @@ internal void rg_rebuild(void) {
     // still has that jerk"; camtrace: a 25 ms frame in every 30-40, profile render slow: rg_skirt_build)
     if (made && edge) {
         D3D_RELEASE(g_rg.skirt);
-        g_rg.nskirt = 0;
+        D3D_RELEASE(g_rg.wall);
+        g_rg.nskirt = g_rg.nwall = 0;
         rg_skirt_build(0);
     }
     g_rg.remade += made;
@@ -1477,6 +1527,7 @@ internal void rg_draw_now(int water, int again) {
     if (!water && rgb_wanted() && g_rgb.nrm_srv) { cb[80] = rgb_relief() * RGB_RELIEF; cb[81] = RGB_SIDE; }
     if (!water) cb[82] = rw_depth_tint() ? 1.0f : 0.0f;   // grl.z: the corners of the water's colours white (render_water.c THE TINT BY DEPTH)
     if (water) cb[73] = wblend;   // the water's: its frames' blend (gbl.y; its borders' gbl.x stays 0)
+    if (water) cb[83] = g_set.seabed_wobble ? ws[2] : 0.0f;   // grl.w: the seabed's wobble, for the water's side's bottom (THE WATER'S SIDE AT THE MAP'S EDGE)
     if (water) {   // the surface's colour lit on level ground, for what is drawn under the water after its step (render_water.c)
         float L[3];
         for (int a = 0; a < 3; a++) {

@@ -221,8 +221,10 @@ internal const char k_rd3_shader[] =
     // gt, gl for the borders (render_ground.c): the table's colour of the corners that are this texture's, how much of it is; the light;
     // a space map's edge and faces (w 2: rg_space_quad) none, gt.a -1 - its texture's own alpha is the edge's shape; a face (its
     // normal level: rg_space_quad) -2, lit by its own normal, fo the way it looks (the hills' shadows taken out in front of it)
-    "void ground(inout I i, out float4 gt, out float3 gl, out float2 fo, out uint gm, out float3 gnn) { gm = (i.w >> 2) & 0x3FFFFF; gnn = i.n; if (grl.z > 0 && ((i.w >> 24) & 1)) i.c.rgb = 1; i.w &= 3; int X = (int)i.p.x, Y = (int)i.p.y; float wv = sin(i.p.x * i.p.y + gnd.y); if (gnd.x > 1.5) i.p.z = i.p.z < 0 ? wv * gnd.z : (wv - 1) * gnd.z * 0.5;"
-    " else if (i.p.z < -0.5) i.p.z -= wv * gnd.z; float l = 1;"
+    // (the water's side at the map's edge: its bottom corners, bit 25, keep their height and move as the seabed - grl.w, the
+    // seabed's strength in the water's constants - render_ground.c THE WATER'S SIDE AT THE MAP'S EDGE)
+    "void ground(inout I i, out float4 gt, out float3 gl, out float2 fo, out uint gm, out float3 gnn) { gm = (i.w >> 2) & 0x3FFFFF; gnn = i.n; if (grl.z > 0 && ((i.w >> 24) & 1)) i.c.rgb = 1; bool wk = (i.w >> 25) & 1; i.w &= 3; int X = (int)i.p.x, Y = (int)i.p.y; float wv = sin(i.p.x * i.p.y + gnd.y); if (gnd.x > 1.5 && !wk) i.p.z = i.p.z < 0 ? wv * gnd.z : (wv - 1) * gnd.z * 0.5;"
+    " else if (i.p.z < -0.5) i.p.z -= wv * (gnd.x > 1.5 ? grl.w : gnd.z); float l = 1;"
     " if (gnd.w == 0) { l = 0; for (int j = 0; j < 4; j++) { int2 a = int2(X - (j & 1), Y - (j >> 1)); if (a.x >= 0 && a.y >= 0) l += round(gf.Load(int3(a, 0)) * 2) * 0.125; } }"
     " float3 L = gla.rgb; for (int k = 0; k < (int)gla.w; k++) L += glc[k].rgb * max(0, dot(i.n, gld[k].xyz)); fo = i.w > 1 && abs(i.n.z) < 0.5 ? i.n.xy : float2(0, 0); gt = i.w > 1 ? float4(0, 0, 0, any(fo != 0) ? -2 : -1) : float4(i.c.zyx * i.w, i.w); gl = saturate(L) * l; i.w = 0; i.c.rgb *= saturate(L).bgr * l; i.n = 0; }\n"
     "float2 wslope(float2 w);\n"   // (below)
