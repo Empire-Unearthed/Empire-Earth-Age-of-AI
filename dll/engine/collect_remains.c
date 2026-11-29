@@ -250,7 +250,7 @@ internal void uc_corpse_saw(const uc_copy *c, const uc_obj *o, uint8_t *rec, flo
             for (int32_t i = 0; i < na; i++) k->la[i][0] = c->pool[o->a_at + 2 * i], k->la[i][1] = c->pool[o->a_at + 2 * i + 1];
             for (int32_t i = 0; i < nb; i++) k->lb[i][0] = c->pool[o->b_at + 2 * i], k->lb[i][1] = c->pool[o->b_at + 2 * i + 1];
         }
-        if (k->ship && k->heli && !k->stuck && k->wet_at < 0.0f) {   // falling dry: its turns the game's, their rates measured
+        if (k->ship && k->heli && !k->stuck && k->wet_at < 0.0f && !k->touched) {   // falling dry and untouched: its turns the game's, their rates measured
             // (by the copy's game time: frames between two steps see the same turns, the same time)
             double dms = k->turn_ms > 0.0 ? g_uc_clock - k->turn_ms : -1.0;
             for (int32_t i = 0; i < np; i++) us_turn_seen(&k->turn_rate[0][i], &k->part[i], c->pool[o->parts_at + i], dms);

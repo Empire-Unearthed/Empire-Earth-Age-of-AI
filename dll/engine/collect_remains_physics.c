@@ -940,8 +940,11 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             mesh && us_water_at(mesh, p[0], p[1]))
             us_fx(k, US_FX_SPLASH, p[0], p[1], k->zw);
     }
-    if (k->heli) {   // its rotors turn while it is dry; the disc's tilt drifts the whole by the rotor's push, sideways
-        k->spin_t += dt * (1.0f - fminf(2.0f * wet, 1.0f));
+    if (k->heli) {   // its rotors turn while it is dry and untouched; the disc's tilt drifts the whole by the rotor's push, sideways
+        // (held from a float's first touch of its ground too, as from its first wet - the player, 2026-11-29: "once a
+        // collider hits the floor stop the objects animations", "it alredy frezes on sea contact"; they turned on as it
+        // lay on its skids until its middle hit)
+        if (!k->touched) k->spin_t += dt * (1.0f - fminf(2.0f * wet, 1.0f));
         float dr = hub * US_ROTOR_W / cw;
         for (int i = 0; i < k->n; i++)
             for (int j = 0; j < 3; j++) k->sp[i][j] += dr * (k->rotor[1] * ln[j] + k->rotor[2] * sn[j]);
@@ -1001,6 +1004,9 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             if (p[2] >= bottom) continue;
             if (!(held & (1 << i)) && (q[2] - p[2]) / dt > g_us_gnd_v) snap |= (uint8_t)(1 << i);   // (its way at its first touch this step)
             if (snap & (1 << i) || q[2] > p[2]) us_touch(k, i, (snap >> i) & 1, p[0], p[1], g);   // (A FLOAT'S TOUCH)
+            // a float broken on land: burnt out from then on (the player, the same day: "if the colider breaks switch to
+            // the burnt out model"; at its middle's hit only until then) - not a flier that shatters (us_shatter)
+            if (snap & (1 << i) && g >= k->zw && !k->shatters) k->burnt = 1;
             held |= (uint8_t)(1 << i);
             p[2] = bottom;
             if (q[2] < p[2]) q[2] = p[2];
