@@ -44,8 +44,10 @@ internal struct game_look g_gl;
 // the look's style: the picture under the window (data.ssa's <picture>_<row>_<column> tiles, w x h of them shown), a
 // label's ground (the picture darkened to dim percent), the text, the keyboard's focus, a field and a control that is
 // off. The settings screen's for ageofai_config.exe; the scenario editor's pages' for the DLL's editor dialogs (their
-// parchment, Scenfull - in a 1920x1080 editor the parchment (242,218,176), its label and list boxes (135,121,96): 56
-// percent of it -, the text (254,247,32))
+// parchment, Scenfull - in a 1920x1080 editor the parchment (242,218,176) -, the text (254,247,32)), its labels,
+// fields and scrollbars' track black as the game's menus' (the player 2026-11-29: "text and dropboxes aswell as the
+// scollbar should have a black background" - they had been the parchment at 56 percent, the editor's label and list
+// boxes (135,121,96)), a control that is off grey enough to read on it
 struct theme_style { const char *picture; int rows, cols, w, h, dim; COLORREF text, focus, field, grey; };
 internal const struct theme_style *g_style;
 internal const struct theme_style *theme_style_settings(void) {
@@ -53,7 +55,7 @@ internal const struct theme_style *theme_style_settings(void) {
     return &s;
 }
 internal const struct theme_style *theme_style_editor(void) {
-    static const struct theme_style s = { "scenfull", 3, 4, 800, 600, 56, RGB(255, 248, 32), RGB(255, 255, 255), RGB(135, 121, 96), RGB(72, 64, 50) };
+    static const struct theme_style s = { "scenfull", 3, 4, 800, 600, 0, RGB(255, 248, 32), RGB(255, 255, 255), RGB(0, 0, 0), RGB(130, 130, 130) };
     return &s;
 }
 

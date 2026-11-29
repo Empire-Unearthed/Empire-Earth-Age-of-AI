@@ -193,12 +193,14 @@ internal void cpk_swatch(const DRAWITEMSTRUCT *di) {
 internal void cpk_recents(const DRAWITEMSTRUCT *di) {
     RECT r = cpk_sunken(di);
     LONG w = r.right - r.left;
-    for (unsigned k = 0; k < CPK_RECENTS; k++) {
+    HBRUSH empty = CreateSolidBrush(RGB(89, 101, 100));   // an empty one framed in the bevel's dark: on a black field
+    for (unsigned k = 0; k < CPK_RECENTS; k++) {          // a black frame would leave the slots one bar
         RECT c = { r.left + (LONG)k * w / CPK_RECENTS, r.top, r.left + (LONG)(k + 1) * w / CPK_RECENTS, r.bottom };
         if (k < g_cpk_recents) cpk_fill(di->hDC, &c, g_cpk_recent[k]);
         else FillRect(di->hDC, &c, g_pal.b_field);
-        cpk_frame(di->hDC, &c, (HBRUSH)GetStockObject(BLACK_BRUSH), theme_px(1));
+        cpk_frame(di->hDC, &c, k < g_cpk_recents ? (HBRUSH)GetStockObject(BLACK_BRUSH) : empty, theme_px(1));
     }
+    DeleteObject(empty);
 }
 
 // WM_DRAWITEM of one of the picker's drawn controls: 1 drawn
