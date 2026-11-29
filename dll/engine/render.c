@@ -293,12 +293,14 @@ internal void rd_mv_drop_menu(void) {
     D3D_RELEASE(g_mvw.mdsv); D3D_RELEASE(g_mvw.mztex);
     g_mvw.mw = g_mvw.mh = 0;
 }
-// on: the shown target at the menus' size lw x lh; 1 done, 0 not (no target, a larger one already, none larger to gain)
+// on: the shown target at the menus' size lw x lh; 1 done, 0 not (no target, none larger to gain). A target drawn larger
+// already (the scenario editor's, at the picture's size: display.c editor_size) gets the menu's textures all the same -
+// its own scale is kept with the rest and put back.
 internal int rd_menu_view(int lw, int lh) {
     RD_LOCK();
     rd_surface *s = g_rd_shown, *z = s ? s->zbuf : NULL;
     int ok = 0;
-    if (g_mvw.on || !s || s->kind != RK_TARGET || !s->rtv || lw <= 0 || lh <= 0 || s->tw != s->desc.dwWidth || s->th != s->desc.dwHeight) goto out;
+    if (g_mvw.on || !s || s->kind != RK_TARGET || !s->rtv || lw <= 0 || lh <= 0) goto out;
     UINT rh = s->th, rw = (UINT)((unsigned long long)rh * (unsigned)lw / (unsigned)lh);
     if (rw > s->tw) rw = s->tw, rh = (UINT)((unsigned long long)rw * (unsigned)lh / (unsigned)lw);
     if (rw <= (UINT)lw) goto out;   // (a target no larger than the menus: as the game draws it)

@@ -1434,6 +1434,22 @@ internal inline float *eeuif_error_mouse_y_at(const eeuif_error *o) { return (fl
 internal inline ee_ui_control *eeuif_error_get_mouse_over(const eeuif_error *o) { return *(ee_ui_control **)((uint8_t *)o + of_ui_form_mouse_over); }
 internal inline void eeuif_error_set_mouse_over(eeuif_error *o, ee_ui_control *v) { *(ee_ui_control **)((uint8_t *)o + of_ui_form_mouse_over) = v; }
 internal inline ee_ui_control **eeuif_error_mouse_over_at(const eeuif_error *o) { return (ee_ui_control **)((uint8_t *)o + of_ui_form_mouse_over); }
+// its place on the screen, a GERectangle (bottom, left, right, top - pixels, y down), set as it opens (the window's
+// size for a screen): UIManager::SwapForm compares the new form's with the old one's and redraws what the new one
+// leaves uncovered (AddClippedForms, AddDirtyRectangle with it - 0x10078EE0 in the engine), UIManager::AddDirtyRectangle
+// takes it for a form's whole redraw
+internal inline float eeuif_error_get_bottom(const eeuif_error *o) { return *(float *)((uint8_t *)o + of_ui_form_bottom); }
+internal inline void eeuif_error_set_bottom(eeuif_error *o, float v) { *(float *)((uint8_t *)o + of_ui_form_bottom) = v; }
+internal inline float *eeuif_error_bottom_at(const eeuif_error *o) { return (float *)((uint8_t *)o + of_ui_form_bottom); }
+internal inline float eeuif_error_get_left(const eeuif_error *o) { return *(float *)((uint8_t *)o + of_ui_form_left); }
+internal inline void eeuif_error_set_left(eeuif_error *o, float v) { *(float *)((uint8_t *)o + of_ui_form_left) = v; }
+internal inline float *eeuif_error_left_at(const eeuif_error *o) { return (float *)((uint8_t *)o + of_ui_form_left); }
+internal inline float eeuif_error_get_right(const eeuif_error *o) { return *(float *)((uint8_t *)o + of_ui_form_right); }
+internal inline void eeuif_error_set_right(eeuif_error *o, float v) { *(float *)((uint8_t *)o + of_ui_form_right) = v; }
+internal inline float *eeuif_error_right_at(const eeuif_error *o) { return (float *)((uint8_t *)o + of_ui_form_right); }
+internal inline float eeuif_error_get_top(const eeuif_error *o) { return *(float *)((uint8_t *)o + of_ui_form_top); }
+internal inline void eeuif_error_set_top(eeuif_error *o, float v) { *(float *)((uint8_t *)o + of_ui_form_top) = v; }
+internal inline float *eeuif_error_top_at(const eeuif_error *o) { return (float *)((uint8_t *)o + of_ui_form_top); }
 // its row in the UI database (dbuiforms.dat; the menus' forms are plain UIForms, told apart only by it):
 // GetFormID, both builds' engines
 internal inline enum ui_form_id eeuif_error_get_id(const eeuif_error *o) { return *(enum ui_form_id *)((uint8_t *)o + of_ui_form_id); }
@@ -1904,6 +1920,22 @@ internal inline float *main_form_mouse_y_at(const ee_main_form *o) { return (flo
 internal inline ee_ui_control *main_form_get_mouse_over(const ee_main_form *o) { return *(ee_ui_control **)((uint8_t *)o + of_ui_form_mouse_over); }
 internal inline void main_form_set_mouse_over(ee_main_form *o, ee_ui_control *v) { *(ee_ui_control **)((uint8_t *)o + of_ui_form_mouse_over) = v; }
 internal inline ee_ui_control **main_form_mouse_over_at(const ee_main_form *o) { return (ee_ui_control **)((uint8_t *)o + of_ui_form_mouse_over); }
+// its place on the screen, a GERectangle (bottom, left, right, top - pixels, y down), set as it opens (the window's
+// size for a screen): UIManager::SwapForm compares the new form's with the old one's and redraws what the new one
+// leaves uncovered (AddClippedForms, AddDirtyRectangle with it - 0x10078EE0 in the engine), UIManager::AddDirtyRectangle
+// takes it for a form's whole redraw
+internal inline float main_form_get_bottom(const ee_main_form *o) { return *(float *)((uint8_t *)o + of_ui_form_bottom); }
+internal inline void main_form_set_bottom(ee_main_form *o, float v) { *(float *)((uint8_t *)o + of_ui_form_bottom) = v; }
+internal inline float *main_form_bottom_at(const ee_main_form *o) { return (float *)((uint8_t *)o + of_ui_form_bottom); }
+internal inline float main_form_get_left(const ee_main_form *o) { return *(float *)((uint8_t *)o + of_ui_form_left); }
+internal inline void main_form_set_left(ee_main_form *o, float v) { *(float *)((uint8_t *)o + of_ui_form_left) = v; }
+internal inline float *main_form_left_at(const ee_main_form *o) { return (float *)((uint8_t *)o + of_ui_form_left); }
+internal inline float main_form_get_right(const ee_main_form *o) { return *(float *)((uint8_t *)o + of_ui_form_right); }
+internal inline void main_form_set_right(ee_main_form *o, float v) { *(float *)((uint8_t *)o + of_ui_form_right) = v; }
+internal inline float *main_form_right_at(const ee_main_form *o) { return (float *)((uint8_t *)o + of_ui_form_right); }
+internal inline float main_form_get_top(const ee_main_form *o) { return *(float *)((uint8_t *)o + of_ui_form_top); }
+internal inline void main_form_set_top(ee_main_form *o, float v) { *(float *)((uint8_t *)o + of_ui_form_top) = v; }
+internal inline float *main_form_top_at(const ee_main_form *o) { return (float *)((uint8_t *)o + of_ui_form_top); }
 // its row in the UI database (dbuiforms.dat; the menus' forms are plain UIForms, told apart only by it):
 // GetFormID, both builds' engines
 internal inline enum ui_form_id main_form_get_id(const ee_main_form *o) { return *(enum ui_form_id *)((uint8_t *)o + of_ui_form_id); }

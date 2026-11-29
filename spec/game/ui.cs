@@ -488,6 +488,22 @@ unsafe struct UIForm
     [offset(0x118), found(c)]
     UIControl* mouse_over;
 
+    /// its place on the screen, a GERectangle (bottom, left, right, top - pixels, y down), set as it opens (the window's
+    /// size for a screen): UIManager::SwapForm compares the new form's with the old one's and redraws what the new one
+    /// leaves uncovered (AddClippedForms, AddDirtyRectangle with it - 0x10078EE0 in the engine), UIManager::AddDirtyRectangle
+    /// takes it for a form's whole redraw
+    [offset(0xC0), found(c)]
+    float32 bottom;
+
+    [offset(0xC4), found(c)]
+    float32 left;
+
+    [offset(0xC8), found(c)]
+    float32 right;
+
+    [offset(0xCC), found(c)]
+    float32 top;
+
     /// its row in the UI database (dbuiforms.dat; the menus' forms are plain UIForms, told apart only by it):
     /// GetFormID, both builds' engines
     [offset(0x180), found(c)]

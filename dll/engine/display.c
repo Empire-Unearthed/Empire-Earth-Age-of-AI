@@ -67,8 +67,8 @@ internal volatile LONG g_res_switches;
 // THE MENU SCREENS IN A GAME AT THE MENUS' SIZE ([display] menus_sharp; the player, 2026-11-29: "the games ingame save
 // browser and setting menu now look worse than what we have, handle them the same way you handle the main menu screens",
 // then: "if done clean not even the framebuffers would have to be redone ... all the stuff where the game breaks down its
-// whole pipeline can be thrown out"). In a game its save, load and settings screens (forms 3, 4, 5, from its options)
-// were laid out for the game's resolution: a form lays itself out against the window's size (GEWindow +0xC/+0x10) in
+// whole pipeline can be thrown out"). In a game its save, load and settings screens (forms 3, 4, 5, 20: mv_form; from its
+// options, and the scenario editor's Save and Load) were laid out for the game's resolution: a form lays itself out against the window's size (GEWindow +0xC/+0x10) in
 // UIForm::Open, which UIManager's Push and SwapForm call. The game's own resolution change in a game saves it, builds
 // the world anew and loads it (FUN_0065f6cd), its switch alone (set_resolution: the display DLL's device made again)
 // loses the textures - none of that: before such a screen goes on, the window says the menus' size, so the screen lays
@@ -93,11 +93,18 @@ internal int g_mv_active;
 // answer is no: it redraws the whole interface.
 internal volatile LONG g_redraw_whole;
 internal LONG g_mv_entered;
+// the screens shown that way: the save and load screens (also the scenario editor's: its Save and Load are forms 3 and 4
+// over its own screen), the settings, and the options' Load Scenario (form 20 - the player 2026-11-29: "you missed the
+// play scenario screen (similar to load game) also the load and save windows in the editor have the same problem")
 internal int mv_form(const ee_ui_form *f) {
     if (!f) return 0;
     int id = (int)ui_form_get_id(f);
-    return id == FORM_SAVE_GAME || id == FORM_LOAD_GAME || id == FORM_GAME_SETTINGS;
+    return id == FORM_SAVE_GAME || id == FORM_LOAD_GAME || id == FORM_GAME_SETTINGS || id == FORM_SCENARIO_LOAD;
 }
+// the screen a menu went on over or in place of: the view ends when it is the current one again - the scenario editor's
+// own screen is made in code (id -1) like a message box over a menu, which keeps the view; its Save and Load swap it for
+// theirs (UIManager::SwapForm) and back
+internal ee_ui_form *g_mv_below;
 internal void mv_enter(int id) {
     ee_window *win = game_window();
     if (g_mv_active || !win) return;
@@ -111,24 +118,43 @@ internal void mv_leave(void) {
     if (!g_mv_active) return;
     rd_menu_view_off();
     g_mv_active = 0;
+    g_mv_below = NULL;
 }
 internal void mv_after(void *uim) {
     if (!g_mv_active) return;
     ee_ui_form *f = ui_current_form(uim);
-    if (!f || ((int)ui_form_get_id(f) >= 0 && !mv_form(f))) mv_leave();
+    if (!f || f == g_mv_below || ((int)ui_form_get_id(f) >= 0 && !mv_form(f))) mv_leave();
 }
 // The window says the menus' size only while a form goes on in the menu view (UIForm::Open lays it out then: the screen,
 // a dialog over it), and the view ends before any other of the database's forms goes on: the way back from the load
 // screen swaps the game's own screen in, which laid itself out for the menus' size then - its minimap and top bar a
 // second time, smaller, in the middle of the picture, its menu button moved (2026-11-29).
 // The mouse maps into the menu by window_mouse_to's own test of the menu view.
+// A menu swapped in for a screen (the editor's Save and Load) is laid out smaller than the screen it replaces, and SwapForm
+// redraws what the new form leaves uncovered of the old one - the scenario editor's own screen, whose redraw went through
+// a group it never filled (UIForm::RedrawIntersectControls read a null: its second Load crashed in the engine). The view
+// shows nothing of the old screen: its rectangle is none while the swap compares them, and its own again after.
 internal long mv_form_op(int op, void *uim, void *edx, ee_ui_form *f) {
-    if (op < 2 && g_mv_on && mv_form(f)) mv_enter((int)ui_form_get_id(f));
-    else if (op < 2 && f && (int)ui_form_get_id(f) >= 0) mv_leave();   // any other of the database's forms: at the game's size
+    ee_ui_form *out = NULL;   // a swap into the view: the screen it replaces
+    if (op < 2 && g_mv_on && mv_form(f)) {
+        if (!g_mv_active) {
+            ee_ui_form *below = ui_current_form(uim);
+            mv_enter((int)ui_form_get_id(f));
+            if (g_mv_active) g_mv_below = below, out = op == 1 ? below : NULL;
+        }
+    }
+    else if (op < 2 && f && ((int)ui_form_get_id(f) >= 0 || f == g_mv_below)) mv_leave();   // any other of the database's forms, the
+    // screen the menu came from (the editor's: else laid out at the menus' size): the game's size
     ee_window *win = g_mv_active && op < 2 ? game_window() : NULL;   // (a menu screen, a dialog the game makes in code over one)
     int w = win ? window_get_width(win) : 0, h = win ? window_get_height(win) : 0;
     if (win) window_set_width(win, MV_W), window_set_height(win, MV_H);
+    float ob = 0, ol = 0, orr = 0, ot = 0;
+    if (out) {
+        ob = ui_form_get_bottom(out), ol = ui_form_get_left(out), orr = ui_form_get_right(out), ot = ui_form_get_top(out);
+        ui_form_set_bottom(out, 0), ui_form_set_left(out, 0), ui_form_set_right(out, 0), ui_form_set_top(out, 0);
+    }
     long r = op < 3 ? ((ui_form_op_fn)g_mv_orig[op])(uim, edx, f) : ((ui_form_pop_fn)g_mv_orig[3])(uim, edx);
+    if (out) ui_form_set_bottom(out, ob), ui_form_set_left(out, ol), ui_form_set_right(out, orr), ui_form_set_top(out, ot);
     if (win) window_set_width(win, w), window_set_height(win, h);
     mv_after(uim);
     InterlockedExchange(&g_redraw_whole, 4);   // (the new screen on: its first frames drawn whole)
