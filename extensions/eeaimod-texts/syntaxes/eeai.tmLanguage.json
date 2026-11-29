@@ -157,7 +157,7 @@
           "include": "#comment"
         },
         {
-          "begin": "^\\s*((?:research|fortress|upgrades|landing|outpost|special|forest|epoch|farms|wants|b_\\w+|laid|navy|air))\\s*(=>|=(?!=))",
+          "begin": "^\\s*((?:research|fortress|upgrades|landing|outpost|special|forest|creep|epoch|farms|wants|b_\\w+|laid|navy|air))\\s*(=>|=(?!=))",
           "beginCaptures": {
             "1": {
               "name": "support.type.property-name.eeaimod"
@@ -625,7 +625,7 @@
         },
         {
           "name": "keyword.control.eeaimod",
-          "match": "\\b(?:return|if|else|while|for|in|break|continue|let|struct|interface|ref|this)\\b"
+          "match": "\\b(?:return|if|else|while|for|in|break|continue|let|struct|interface|ref|this|namespace|using)\\b"
         },
         {
           "name": "storage.type.function.arrow.eeaimod",
@@ -637,7 +637,7 @@
         },
         {
           "name": "support.function.command.eeaimod",
-          "match": "\\b(?:territories|nullmember|scentarget|scrolltest|sightcount|transports|attacknow|continent|drawcount|foodcheck|gridcheck|huntcheck|minecheck|sitecheck|spawnline|textstate|wallghost|wallplace|watchtech|watchtype|aitoggle|asgtrace|camtrace|canbuild|daynight|explored|firerate|fogwatch|handover|sndstate|stepload|vistrack|aigroup|airraid|attacks|basemap|calloff|defence|epochup|godmode|godview|landing|overlay|palette|persona|picture|ringmap|seltest|shadows|sndchan|targets|terrain|textlog|wallfit|wmclose|behind|bqueue|bunker|camera|charge|chatme|ddinfo|ddpoke|lineup|modmsg|offmap|playas|record|resume|rprobe|script|status|threat|topbar|board|bqadd|build|costs|count|diplo|drops|fmove|found|herds|intel|pause|rlist|seaop|sites|spawn|speed|stats|techs|texts|tinfo|train|turbo|uinfo|units|watch|water|wreck|army|cast|chat|form|gate|give|hurt|move|navy|objs|ping|plan|quit|save|tech|trig|wall|wave|aim|llm|lob|say|vis)\\b(?=\\s*\\()"
+          "match": "\\b(?:territories|mapoptions|nullmember|scentarget|scrolltest|sightcount|transports|attacknow|continent|drawcount|foodcheck|gridcheck|huntcheck|minecheck|sitecheck|spawnline|textstate|wallghost|wallplace|watchtech|watchtype|aitoggle|asgtrace|camtrace|canbuild|controls|daynight|explored|firerate|fogwatch|handover|placemap|sndstate|stepload|vistrack|aigroup|airraid|attacks|basemap|calloff|defence|enqueue|epochup|godmode|godview|landing|mapkeep|overlay|palette|persona|picture|ringmap|seltest|shadows|sndchan|targets|terrain|textlog|wallfit|wmclose|arrows|behind|bqueue|bunker|camera|charge|chatme|ddinfo|ddpoke|lineup|modmsg|offmap|playas|record|resume|rprobe|script|status|threat|topbar|uifire|board|bqadd|build|costs|count|diplo|drops|edmap|fmove|found|herds|intel|pause|rlist|seaop|sites|spawn|speed|stats|techs|texts|tinfo|train|turbo|uinfo|units|watch|water|wreck|army|cast|chat|form|gate|give|hurt|move|navy|objs|ping|plan|quit|save|tech|trig|wall|wave|aim|llm|lob|say|vis)\\b(?=\\s*\\()"
         },
         {
           "name": "constant.language.script.eeaimod",
@@ -824,7 +824,7 @@
         },
         {
           "name": "keyword.control.eeaimod",
-          "match": "\\b(?:return|if|else|while|for|in|break|continue|let|struct|interface|ref|this)\\b"
+          "match": "\\b(?:return|if|else|while|for|in|break|continue|let|struct|interface|ref|this|namespace|using)\\b"
         },
         {
           "name": "storage.type.function.arrow.eeaimod",
@@ -836,7 +836,7 @@
         },
         {
           "name": "support.function.command.eeaimod",
-          "match": "\\b(?:territories|nullmember|scentarget|scrolltest|sightcount|transports|attacknow|continent|drawcount|foodcheck|gridcheck|huntcheck|minecheck|sitecheck|spawnline|textstate|wallghost|wallplace|watchtech|watchtype|aitoggle|asgtrace|camtrace|canbuild|daynight|explored|firerate|fogwatch|handover|sndstate|stepload|vistrack|aigroup|airraid|attacks|basemap|calloff|defence|epochup|godmode|godview|landing|overlay|palette|persona|picture|ringmap|seltest|shadows|sndchan|targets|terrain|textlog|wallfit|wmclose|behind|bqueue|bunker|camera|charge|chatme|ddinfo|ddpoke|lineup|modmsg|offmap|playas|record|resume|rprobe|script|status|threat|topbar|board|bqadd|build|costs|count|diplo|drops|fmove|found|herds|intel|pause|rlist|seaop|sites|spawn|speed|stats|techs|texts|tinfo|train|turbo|uinfo|units|watch|water|wreck|army|cast|chat|form|gate|give|hurt|move|navy|objs|ping|plan|quit|save|tech|trig|wall|wave|aim|llm|lob|say|vis)\\b(?=\\s*\\()"
+          "match": "\\b(?:territories|mapoptions|nullmember|scentarget|scrolltest|sightcount|transports|attacknow|continent|drawcount|foodcheck|gridcheck|huntcheck|minecheck|sitecheck|spawnline|textstate|wallghost|wallplace|watchtech|watchtype|aitoggle|asgtrace|camtrace|canbuild|controls|daynight|explored|firerate|fogwatch|handover|placemap|sndstate|stepload|vistrack|aigroup|airraid|attacks|basemap|calloff|defence|enqueue|epochup|godmode|godview|landing|mapkeep|overlay|palette|persona|picture|ringmap|seltest|shadows|sndchan|targets|terrain|textlog|wallfit|wmclose|arrows|behind|bqueue|bunker|camera|charge|chatme|ddinfo|ddpoke|lineup|modmsg|offmap|playas|record|resume|rprobe|script|status|threat|topbar|uifire|board|bqadd|build|costs|count|diplo|drops|edmap|fmove|found|herds|intel|pause|rlist|seaop|sites|spawn|speed|stats|techs|texts|tinfo|train|turbo|uinfo|units|watch|water|wreck|army|cast|chat|form|gate|give|hurt|move|navy|objs|ping|plan|quit|save|tech|trig|wall|wave|aim|llm|lob|say|vis)\\b(?=\\s*\\()"
         },
         {
           "name": "constant.language.script.eeaimod",

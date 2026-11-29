@@ -69,9 +69,9 @@ internal void texts_file(void) {
     lstrcatA(path, "system.eeai");
     char *text = read_text_acp(path);
     if (!text) { x_error("mod/system.eeai: no such file - the mod says nothing"); g_texts_missing = 1; return; }
-    x_view_begin();   // its own names and the words: what the system lines find (g_vars_sys)
-    x_view_add("mod/system.eeai", 0);
-    x_view_add("<word>", 0);
+    g_vars_sys.ns = x_nsref_of("mod/system.eeai");   // its namespace (aoai.system): word.vassal is aoai.word's
+    x_view_begin();   // what the system lines find: its own names (g_vars_sys), its namespace's, its usings'
+    x_view_file("mod/system.eeai");
     tfile_parse_at(path, "mod/system.eeai", text, texts_key, NULL);
     x_view_end();
     free(text);
@@ -158,6 +158,7 @@ internal uint8_t g_word_told[N_WORDS];   // a mistake told in its line already: 
 internal int16_t g_word_alias[N_WORDS];   // the word this one is, +1 (0: none)
 internal int g_word_alias_line[N_WORDS];
 internal char *g_word_src[N_WORDS];       // the chosen text's source, for word.<name> (a word another one is)
+internal const struct xnsref *g_word_ns;   // language.eeai's: namespace aoai.word
 internal void words_alias(int i, const char *to, struct tlex *l) {
     int j = word_index(to);
     g_word_told[i] = 1;   // (set again below where it is one)
@@ -196,16 +197,15 @@ internal void words_key(void *arg, const char *sec, const char *key, struct tval
     int en = !strcmp(tag, "en"), own = lang_matches(tag);
     g_word_en[i] |= (uint8_t)en;
     if (own || (en && !g_word_own[i])) {
-        char name[64];
-        snprintf(name, sizeof name, "word.%s", k_words[i]);
         word_set(i, v->text);
-        xvars_set(&g_vars_sys, name, v->src);
+        x_ns_put(g_word_ns, k_words[i], v->src);   // aoai.word.<name>: the other files' word.vassal (expr.c NAMESPACES)
         free(g_word_src[i]);
         g_word_src[i] = _strdup(v->src);
         g_word_own[i] = (uint8_t)own;
     }
 }
 internal void words_read_file(const char *path, const char *shown) {
+    lstrcpynA(g_words_path, path, sizeof g_words_path);
     char *text = read_text_acp(path);
     if (!text) { x_error("%s: no such file - the mod's words on the game's screens are their keys", shown); return; }
     memset(g_word_alias, 0, sizeof g_word_alias);
@@ -213,9 +213,10 @@ internal void words_read_file(const char *path, const char *shown) {
     memset(g_word_told, 0, sizeof g_word_told);
     x_scan_ensure();   // (the other files scanned first: a later first scan would forget this one)
     x_scan_file("language.eeai", text);
+    g_word_ns = x_nsref_of("language.eeai");
+    if (strcmp(g_word_ns->ns, "aoai.word")) x_error("%s: namespace aoai.word; at its top - the words are aoai.word's (word.vassal)", shown);
     x_view_begin();   // what the file sees: its own words, by their names (map_forest_size = size) - no other file's
-    x_view_add("language.eeai", 0);
-    x_view_add("<word>", 0);   // (word.x passes the names check: words_key tells it as the outside's name)
+    x_view_file("language.eeai");
     tfile_parse_at(path, shown, text, words_key, NULL);
     x_view_end();
     free(text);
@@ -228,10 +229,8 @@ internal void words_read_file(const char *path, const char *shown) {
         else if (g_word_alias[t]) x_error("%s:%d: %s: words that are each other, round in a circle", shown, g_word_alias_line[i], k_words[i]);
         else if (!g_word_en[t]) x_error("%s:%d: %s is %s, which has no English (en)", shown, g_word_alias_line[i], k_words[i], k_words[t]);
         else {
-            char name[64];
-            snprintf(name, sizeof name, "word.%s", k_words[i]);
             word_set(i, g_word[t]);
-            if (g_word_src[t]) xvars_set(&g_vars_sys, name, g_word_src[t]);
+            if (g_word_src[t]) x_ns_put(g_word_ns, k_words[i], g_word_src[t]);
             g_word_en[i] = 1;
             g_word_own[i] = g_word_own[t];
             shared++;
@@ -494,6 +493,14 @@ internal void texts_corpus(char *out, const char *path) {
                 if (strchr(g_vars_sys.key[k], '(')) continue;
                 snprintf(tag, sizeof tag, "mod/system P%d>P%d vars %s", a, b, g_vars_sys.key[k]);
                 corpus_eval(tag, g_vars_sys.val[k], pls[a], pls[b], third, NULL, 0, 0);
+            }
+            const struct xvars *wt = x_ns_table("aoai.word", 0);   // the words, as the system lines name them (the rows of
+            for (int k = 0; wt && k < wt->n; k++) {                // before 2026-11-29, when they were mod/system's)
+                if (strchr(wt->key[k], '(') || strchr(wt->key[k], '.')) continue;
+                char src[64];
+                snprintf(src, sizeof src, "word.%s", wt->key[k]);
+                snprintf(tag, sizeof tag, "mod/system P%d>P%d vars word.%s", a, b, wt->key[k]);
+                corpus_eval(tag, src, pls[a], pls[b], third, NULL, 0, 0);
             }
             for (int i = 0; i < N_SYS; i++) { snprintf(tag, sizeof tag, "mod/system P%d>P%d %s", a, b, k_sys[i].key); corpus_fill(tag, sys_text(k_sys[i].key), pls[a], pls[b], third, &g_vars_sys); }
             for (int i = 0; i < N_TPL; i++) {   // as P<a>'s model is told it (its personality's, its layers', mod/prompt.eeai's)

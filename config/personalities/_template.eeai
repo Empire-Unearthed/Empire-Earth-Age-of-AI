@@ -21,6 +21,9 @@
 // personality without being named: the lines that must not go unsaid, the names this_war, many_dead, big_tribute,
 // the decide rules, the prompts - each counts where this file has none of its own. A pack's own base comes before
 // them: include("pack_base.eeai").
+// the groups of units and buildings to count with - army, units, buildings ... (mod/units.eeai): their namespace,
+// named before anything else of the file (a using is the file's own: the layers' don't count here)
+//using aoai.unitkinds;
 // this file is a personality (an AI may get it) - without it, a file is only included by others
 //register_personality()
 

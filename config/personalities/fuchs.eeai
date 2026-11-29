@@ -3,6 +3,7 @@
 // her own (README.md "State: what an AI remembers"), each AI that plays her with its own books, saved with the game.
 // The handlers at the bottom write them when something happens; her lines read them (a line sees the books as they
 // stood before the handler wrote what just happened - hence the "+ 1" where a line counts what is happening now).
+using aoai.unitkinds;   // the groups of units and buildings: army, units, buildings ... (mod/units.eeai)
 register_personality()
 
 personality = {

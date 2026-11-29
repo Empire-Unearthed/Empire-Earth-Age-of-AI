@@ -65,13 +65,12 @@ internal void chk_folder(const char *dir) {   // the personality folder dir as t
     texts_load();
     if (g_texts_missing) chk_told("mod\\computer.eeai, mod\\prompt.eeai, mod\\units.eeai: not all there - not a personality folder");
 }
-internal void chk_script(const char *path, const char *ai) {   // a script, after the personalities it may name (persona.fuchs)
-    char dir[MAX_PATH], p[MAX_PATH] = "";
-    lstrcpyA(dir, path);
-    char *slash = strrchr(dir, '\\');
-    if (slash) *slash = 0;
+// the personality folder of a script in dir - ai, or config\personalities in a folder above it - read (once a run):
+// the names it may reach (persona.fuchs, its usings' namespaces)
+internal void chk_folder_of(const char *dir, const char *ai) {
+    char p[MAX_PATH] = "";
     if (ai) GetFullPathNameA(ai, MAX_PATH, p, NULL);
-    else for (char up[MAX_PATH] = ""; !g_chk_ai[0];) {   // config\personalities in a folder above it
+    else for (char up[MAX_PATH] = ""; !g_chk_ai[0];) {
         if (!up[0]) lstrcpyA(up, dir);
         snprintf(p, sizeof p, "%s\\config\\personalities", up);
         if (chk_is_folder(p)) break;
@@ -81,6 +80,13 @@ internal void chk_script(const char *path, const char *ai) {   // a script, afte
         *s = 0;
     }
     if (p[0]) chk_folder(p);
+}
+internal void chk_script(const char *path, const char *ai) {   // a script, after the personalities it may name (persona.fuchs)
+    char dir[MAX_PATH];
+    lstrcpyA(dir, path);
+    char *slash = strrchr(dir, '\\');
+    if (slash) *slash = 0;
+    chk_folder_of(dir, ai);
     snprintf(g_chk_dir, sizeof g_chk_dir, "%s\\", dir);   // a script's mistakes name it without its folder
     char *text = script_read(path);   // read, checked and compiled as the game does it (test/scripts.c)
     struct xunit u;
@@ -126,7 +132,10 @@ internal double chk_ms(void) {
     return (double)t.QuadPart * 1000.0 / (double)f.QuadPart;
 }
 internal int chk_bench(const char *path, int runs) {
-    char out[MAX_PATH];
+    char out[MAX_PATH], dir[MAX_PATH];
+    lstrcpyA(dir, path);
+    if (strrchr(dir, '\\')) *strrchr(dir, '\\') = 0;
+    chk_folder_of(dir, NULL);   // the namespaces it may use (using aoai.unitkinds;), as in a game
     char *text = script_read(path);
     struct xunit u;
     struct xcode *code;

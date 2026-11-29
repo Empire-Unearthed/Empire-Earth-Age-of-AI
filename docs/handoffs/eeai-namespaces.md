@@ -111,9 +111,18 @@ shipped file and test script checks; tests/lang .expect; a tests/lang file for e
    bare, `map_forest_size = size`; a script, texfix.eeai: none). No view (run time): every file, as before. Checked:
    a personality using another's name, computer.eeai using a personality's, a library's name in a file that doesn't
    include it - each "an unknown name"; the corpus row for row the same (both outcomes of its game).
-2. **Namespaces:** `namespace` / `using`, the loader over everything under the root, the scan per namespace (no
-   fixed tables), private namespaces, the lookup as above for check and run - the check then fails exactly what the
-   run fails. language.eeai `namespace word;` (the alias bare: `map_forest_size = size`), mod/system.eeai `system`.
+2b. **Namespaces.** DONE (2026-11-29). The player's answers: a using brings names only ("1. yes, only names");
+   qualified names yes; scripts too, now ("everything inside config thats eeai is available at runtime and can be
+   accesed by namespace"); the mod's root aoai, mod/units.eeai `aoai.unitkinds` ("make it aoai.unitkinds" - game.
+   is the game's value), language.eeai `aoai.word`, mod/system.eeai `aoai.system`. Rules set on the way: `namespace
+   a.b;` / `using a.b;` with the ;, before anything else of the file; a using is the file's own (a personality's
+   own `using aoai.unitkinds;` - computer.eeai's doesn't count in it); a qualified name from the file's namespace
+   outwards, then within each using, then from the top; a namespace's name worked out with its own file's namespace
+   and usings (expr.c x_ns_find, xvars own[]); using and namespace words of the language. Built: the scan reads
+   them (xsfile ns, use), the view adds a file's namespace and usings (x_view_file), the run has a table a namespace
+   (x_ns_put from tfile_parse_at, x_ns_find in xe_ident and calls), a script carries its namespace and usings
+   (xcode nsr), --bench reads the config above the script. Not yet: a namespace's record whole, a qualified
+   function call, ambiguity between two usings (the first wins), the language server's completion (step 4).
 3. **File-scoped classes** (after the merge question): `class x : base;`, `abstract`, `override` (and `merge`?),
    personalities as classes, `include()` and `register_personality()` gone; the shipped personalities and mod\
    rewritten; saves keyed by the new names.

@@ -1,0 +1,9 @@
+// NAMESPACES in a game (expr.c, docs/scripts.md "Namespaces"): a script's using of aoai.unitkinds (mod/units.eeai) -
+// its groups worked out with the game's unit types; a group of groups (military: army ...) worked out in its own
+// namespace when it is named whole (aoai.unitkinds.military, no using needed). The log's # setup: ping lines:
+// groups 1 0 1 1, qualified 1 1 (the reply pong)
+using aoai.unitkinds;
+
+wait_until(0.05min)
+cmd("ping groups {contains(army, kind.tank)} {contains(marine, kind.tank)} {contains(military, kind.tank)} {contains(units, kind.citizen)}")
+cmd("ping qualified {contains(aoai.unitkinds.military, kind.tank)} {contains(aoai.unitkinds.marine, kind.battleship)}")

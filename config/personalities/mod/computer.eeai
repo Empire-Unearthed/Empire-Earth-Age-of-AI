@@ -10,8 +10,8 @@
 // {tribute} what a capitulation pays or a tribute brought, by resource ("200 gold, 800 iron").
 // A pack of your own may bring a base of its own (another name): its personalities include it, this one comes after it.
 
-// the groups of units and buildings to count with (units, army, civilians, buildings ...)
-include("mod/units.eeai")
+// the groups of units and buildings to count with (units, army, civilians, buildings ...: mod/units.eeai)
+using aoai.unitkinds;
 
 // the war now going on (in peace_accept: the one just ended) - a window for "this war": them.kills(me, this_war, units)
 this_war => me.war_minutes(them)

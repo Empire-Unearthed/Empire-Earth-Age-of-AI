@@ -610,6 +610,32 @@ struct tally {
   (`let g = wave`) is called with all its arguments - its type, a `func<vec2, int, unit_type, R>`, holds no defaults.
 - A call with too few or too many: `wave takes 1 to 3 arguments (the last 2 with a default)`.
 
+## Namespaces
+
+Every .eeai the mod reads (the personalities and `mod\`, `language.eeai`) is there for every script and file by its
+namespace (the player 2026-11-28/29: "namespace ns; (filescoped) and using like in c#", "everything inside config
+thats eeai is available at runtime and can be accesed by namespace"). A file names its namespace and the ones it
+uses at its top, before anything else:
+
+```
+namespace aoai.unitkinds;   // (mod/units.eeai) - a file of no namespace has one of its own: nobody else sees its names
+using aoai.unitkinds;       // its names here too - names only (no lines, no layers); each file its own usings
+```
+
+- A name is found in the script (or the file: its own names, a personality's includes and layers), then in its
+  namespace's other files, then in its usings', then among the game's - `army` after `using aoai.unitkinds;`.
+- A qualified name names its namespace: from the file's own outwards (inside `aoai.system`, `word.vassal` is
+  `aoai.word.vassal`), then within each using (`using aoai;`: `word.vassal`, `unitkinds.army`), then from the top
+  (`aoai.unitkinds.army` anywhere, without a using).
+- A namespace's name is worked out with its own file's namespace and usings: `aoai.unitkinds.military` (a group of
+  groups) finds its `army` wherever it is named from.
+- The mod's: `aoai.unitkinds` (mod/units.eeai: the groups of units and buildings), `aoai.word` (language.eeai: the
+  words on the game's screens, in the game's language), `aoai.system` (mod/system.eeai). Names are case-sensitive.
+- Mistakes: a using of a namespace no file declares (nor one in it), one twice, after a statement, a second namespace;
+  a variable named like a name it sees (`let army = 1` after `using aoai.unitkinds;`). Not yet: a namespace's record
+  as a whole (`colors.dark` of another namespace) and a qualified function call (`aoai.x.f(1)`) - a using's
+  functions are called by their names.
+
 ## Triggers
 
 What the scenario editor's triggers do, in the language - checked every 500 ms of game time like the game's own,
@@ -772,8 +798,8 @@ A script is checked when it is read: its syntax, a name or a function nobody has
 variable of the code around changed in a function - in its texts' `{placeholders}` too, which see the same names as
 the code around them (`"{row(3)}"` calls the script's function `row`). Names are case-sensitive (`count` and `Count`
 are two variables; `TRUE` is no `true`): one in another case than its own is told with the one there is
-("an unknown name: TRUE - true is one"). A script sees its own names and the game's, no file's: the personalities'
-names (`army` of mod/units.eeai) are unknown in it, as they are when it runs. Then it doesn't run at all:
+("an unknown name: TRUE - true is one"). A script sees its own names, the game's and its namespace's and usings' ("Namespaces"
+above): mod/units.eeai's `army` after `using aoai.unitkinds;` - no other file's, as when it runs. Then it doesn't run at all:
 `# setup: <file>:<line>: <what> - not run`. A mistake while it runs (a command's error, `"a" * 2`, a player that isn't
 there) ends it: `# setup: <file>:<line>: stopped - <what>`. A script that ends logs `# setup: <file>: done`.
 

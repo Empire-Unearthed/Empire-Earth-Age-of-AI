@@ -1,12 +1,15 @@
 // mod/units.eeai - the groups of units and buildings the texts count with: them.kills(me, units),
-// me.kills(them, 20, buildings), them.count(military). A layer of mod/computer.eeai and mod/prompt.eeai, so every
-// personality has these names (its own of the same name come first: a personality may count its army otherwise).
+// me.kills(them, 20, buildings), them.count(military). The namespace aoai.unitkinds: a file counts with them after
+// using aoai.unitkinds; (every personality, mod/computer.eeai, mod/prompt.eeai), or names one whole -
+// aoai.unitkinds.army. A personality's own name of the same name comes first: it may count its army otherwise.
 //
 // A group is a list of kind.<kind> (one of the game's families, every epoch's types: kind.towers),
 // unit.<identifier> (one type) and other groups - any of them counts. The identifiers and kinds: docs/units.md
 // (the retail game's; a data mod's types are read from the game) and README.md in this folder. Where a family
 // mixes what a group means to tell apart - kind.ship has the warships, the transports and the fishing boats -
 // the group names the types one by one.
+
+namespace aoai.unitkinds;
 
 // soldiers on land: infantry, cavalry, archers, siege, tanks, mechs, priests and prophets, heroes
 army = [kind.tank, kind.tank_strong, kind.anti_tank, kind.land_aa, kind.artillery, kind.siege, kind.ram, kind.machines,

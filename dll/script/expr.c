@@ -68,15 +68,26 @@
 // own, the texts all on one - xvm_eval); the file check (x_syntax) is the same parser with the checks the files get when they are read, in
 // the order they appear. The values' texts and lists live in a region (x_alloc) that the outermost evaluation starts
 // afresh. Included by eeaimod.c before persona.c.
-// a file's names (and its records' members) - mod/system.eeai's hold every word of language.eeai (word.vassal: 51 in
-// 2026-11), so well above them; at most 254 (first, next: an index + 1 in a byte)
-#define XVARS_MAX 128
+// a file's names (and its records' members) or a namespace's - aoai.word holds every word of language.eeai (125 in
+// 2026-11-29); at most 254 (first, next: an index + 1 in a byte)
+#define XVARS_MAX 254
+#define XREC_MEMBERS 64   // a file's record's members looked at as a whole (x_vars_members: on the stack, nested)
+// A FILE'S NAMESPACE AND USINGS (namespace aoai.system; using aoai.unitkinds;) as its names are worked out - "" ns:
+// a namespace of its own (a file that declares none). Each file's lives as long as the program (x_nsref_of)
+struct xnsref { char ns[64]; char use[8][64]; int nuse; };
 #define XVAL_CAP 512   // the callers' text buffers (xto_text cuts there); a value's own text has no limit
 // val: an expression's source; dotted: a file record's member among the keys (colors.dark) - else no name is
 // looked up as one (x_vars_group, a member path's head: what every dotted name would pay for)
 // first, next: the keys by their name's hash (an index + 1, 0 none) - every name worked out looks itself up here
 #define XVARS_HASH 64
-struct xvars { int n, dotted; char *key[XVARS_MAX], *val[XVARS_MAX]; unsigned char first[XVARS_HASH], next[XVARS_MAX]; };
+// ns: the namespace and usings its names are worked out with (its file's: x_nsref_of), own[i] an entry's that came
+// from another file (a layer's name copied in: xvars_set_own) - NULL: ns
+struct xvars {
+    int n, dotted;
+    char *key[XVARS_MAX], *val[XVARS_MAX];
+    unsigned char first[XVARS_HASH], next[XVARS_MAX];
+    const struct xnsref *ns, *own[XVARS_MAX];
+};
 struct xval;
 struct xview;
 struct xctx {
@@ -99,6 +110,8 @@ struct xctx {
     int calls;                              // functions called inside each other now
     const struct xview *view;               // a compiled function's names (THE VIEW), NULL: none runs
     const char *top;                        // the source being worked out (for the mistakes' messages)
+    const struct xnsref *nsr;               // the namespace and usings of the entry being worked out (NAMESPACES) -
+                                            // NULL: its tables' file's (vars[k]->ns)
 };
 // a number, a text or both - or nothing (w 0); w: how many items it was chosen from (a list's weight in a list);
 // obj: an object of the host's, okind its kind (host.h; a player: its index + 1; its text is its name) - equal only to
@@ -282,8 +295,17 @@ internal void xvars_set(struct xvars *v, const char *key, const char *val) {
     }
     v->key[i] = _strdup(key);
     v->val[i] = _strdup(val);
+    v->own[i] = NULL;
     if (strchr(key, '.')) v->dotted = 1;
 }
+// the same for an entry another file wrote (own: its namespace and usings - a layer's name in a personality's table)
+internal void xvars_set_own(struct xvars *v, const char *key, const char *val, const struct xnsref *own) {
+    xvars_set(v, key, val);
+    int i = xvars_find(v, key);
+    if (i >= 0) v->own[i] = own;
+}
+// the namespace and usings an entry is worked out with: its own file's
+internal const struct xnsref *xvars_ns_at(const struct xvars *v, int i) { return v->own[i] ? v->own[i] : v->ns; }
 internal const char *xvars_get(const struct xvars *v, const char *key) {   // a variable (no function)
     int i = xvars_find(v, key);
     return i >= 0 && !strchr(v->key[i], '(') ? v->val[i] : NULL;
@@ -302,12 +324,14 @@ internal const char *xvars_fn(const struct xvars *v, const char *name, const cha
 // player 2026-11-28: "not dumping evrething in the same scope"). Without a view - at run time - all the files. Each
 // file's tables grow as it needs: no name is left out
 struct xsfile {
-    char id[64];   // the file as the host names it: "fuchs.eeai", "mod/computer.eeai", "<word>"
+    char id[MAX_PATH];   // the file as the host names it: "fuchs.eeai", "mod/computer.eeai", "language.eeai", a script by its path
     struct { char name[40]; unsigned char data; } *nm;   // data: name = value (the same everywhere), else name => ...
     struct { char name[40]; int n, blk; } *fn;           // blk: its body is statements (name(a) { ... })
     char (*fld)[40];
     char (*inc)[64];
-    int nnm, cnm, nfn, cfn, nfld, cfld, ninc, cinc, registered;
+    char ns[64];       // namespace a.b; - "" none: one of its own
+    char use[8][64];   // using a.b;
+    int nnm, cnm, nfn, cfn, nfld, cfld, ninc, cinc, registered, nuse;
 };
 internal struct xsfile *g_xsf;
 internal int g_xsf_n, g_xsf_cap, g_xsf_cur = -1, g_xfn_scanned;
@@ -414,6 +438,180 @@ internal int x_view_at(int *pos) {
     if (g_x_view_on) return p < g_x_view_n ? g_x_view[p] : -1;
     return p < g_xsf_n ? p : -1;
 }
+
+// NAMESPACES (the player 2026-11-28/29: "namespace ns; (filescoped) and using like in c#", "everything inside config
+// thats eeai is available at runtime and can be accesed by namespace", the mod's own aoai.unitkinds ...). A file
+// declares namespace a.b; - the files of one namespace see each other's names - and using c.d; (their names too,
+// names only: no lines, no layers); a file without a namespace has one of its own. A name is found in the file (and
+// what the host gives it: a personality's includes and layers), then its namespace's other files, then its usings',
+// then the game's. A qualified name a.b.name reads its namespace from the file's own outwards (inside aoai.system,
+// word.vassal is aoai.word.vassal), then from its usings (using aoai: word.vassal), then from the top (aoai.word.vassal).
+// What a file sees while it is checked is that (x_view_file); at run time each namespace's names are a table
+// (x_ns_put, x_ns_find) - its entries worked out with their own file's namespace and usings.
+internal int x_ns_declared(const char *ns) {   // a namespace some file declares, or the parent of one (aoai)
+    size_t n = strlen(ns);
+    if (!n) return 0;
+    x_scan_ensure();
+    for (int i = 0; i < g_xsf_n; i++) {
+        const char *d = g_xsf[i].ns;
+        if (!strncmp(d, ns, n) && (!d[n] || d[n] == '.')) return 1;
+    }
+    return 0;
+}
+// a file's namespace and usings as its names are worked out (from the scan) - one record a file, kept for good
+internal struct xnsref **g_nsrefs;
+internal char (*g_nsref_ids)[MAX_PATH];
+internal int g_nsref_n, g_nsref_cap, g_nsref_cap2;
+internal const struct xnsref *x_nsref_of(const char *id) {
+    x_scan_ensure();
+    int fi = x_scan_find(id), k = 0;
+    while (k < g_nsref_n && lstrcmpiA(g_nsref_ids[k], id)) k++;
+    if (k == g_nsref_n) {
+        void *a = x_grow(g_nsrefs, &g_nsref_cap, k + 1, sizeof *g_nsrefs);
+        if (a) g_nsrefs = a;
+        void *b = x_grow(g_nsref_ids, &g_nsref_cap2, k + 1, sizeof *g_nsref_ids);
+        if (b) g_nsref_ids = b;
+        struct xnsref *r = a && b ? calloc(1, sizeof *r) : NULL;
+        if (!r) return NULL;
+        g_nsrefs[k] = r;
+        lstrcpynA(g_nsref_ids[k], id, sizeof g_nsref_ids[k]);
+        g_nsref_n++;
+    }
+    struct xnsref *r = g_nsrefs[k];
+    memset(r, 0, sizeof *r);
+    if (fi >= 0) {
+        lstrcpyA(r->ns, g_xsf[fi].ns);
+        for (int u = 0; u < g_xsf[fi].nuse; u++) lstrcpyA(r->use[r->nuse++], g_xsf[fi].use[u]);
+    }
+    return r;
+}
+// THE NAMESPACES' TABLES at run time: each one's names (name = ..., name => ..., name(a) = ...) as its files put them
+internal struct xns { char name[64]; struct xvars v; } **g_xns;
+internal int g_xns_n, g_xns_cap;
+internal struct xvars *x_ns_table(const char *ns, int make) {
+    for (int i = 0; i < g_xns_n; i++) if (!strcmp(g_xns[i]->name, ns)) return &g_xns[i]->v;
+    if (!make || !ns[0]) return NULL;
+    void *q = x_grow(g_xns, &g_xns_cap, g_xns_n + 1, sizeof *g_xns);
+    struct xns *t = q ? calloc(1, sizeof *t) : NULL;
+    if (!t) return NULL;
+    g_xns = q;
+    lstrcpynA(t->name, ns, sizeof t->name);
+    g_xns[g_xns_n++] = t;
+    return &t->v;
+}
+// a name of the file def into its namespace's table (none: a namespace of its own - nobody else sees it)
+internal void x_ns_put(const struct xnsref *def, const char *key, const char *src) {
+    if (!def || !def->ns[0]) return;
+    struct xvars *t = x_ns_table(def->ns, 1);
+    if (t) xvars_set_own(t, key, src, def);
+}
+// the namespace a qualified name's head part (pre: "word", "aoai.word") names, seen from r - cand gets the whole
+// name; 0: none. Its own namespace outwards, its usings, the top - the first that some file declares (check) or that
+// has a table (run: tables)
+internal int x_ns_there(const char *ns, int tables) { return tables ? x_ns_table(ns, 0) != NULL : x_ns_declared(ns); }
+// THE CHECKED FILE'S namespace and usings (x_view_file) - its qualified names read from there
+internal struct xnsref g_x_view_self;
+internal void x_view_ns(const char *ns) {   // every file of namespace ns (its own names: not its includes)
+    for (int i = 0; ns[0] && i < g_xsf_n; i++) if (!strcmp(g_xsf[i].ns, ns)) x_view_add_at(i, 0, 0);
+}
+// what file id sees: itself and its includes (each one's own after it), the other files of its namespace, its usings'
+// files - the host adds what it gives the file besides (a personality's layers)
+internal void x_view_file(const char *id) {
+    x_view_add(id, 1);
+    int fi = x_scan_find(id);
+    memset(&g_x_view_self, 0, sizeof g_x_view_self);
+    if (fi < 0) return;
+    const struct xsfile *f = &g_xsf[fi];
+    lstrcpyA(g_x_view_self.ns, f->ns);
+    for (int u = 0; u < f->nuse; u++) lstrcpyA(g_x_view_self.use[g_x_view_self.nuse++], f->use[u]);
+    x_view_ns(f->ns);
+    for (int u = 0; u < f->nuse; u++) x_view_ns(f->use[u]);
+}
+// a name of namespace ns's files (its head: a record's member path's first part)
+internal int x_ns_has_name(const char *ns, const char *name) {
+    char head[40];
+    lstrcpynA(head, name, (int)(strcspn(name, ".") < 39 ? strcspn(name, ".") : 39) + 1);
+    for (int i = 0; i < g_xsf_n; i++) {
+        const struct xsfile *f = &g_xsf[i];
+        if (strcmp(f->ns, ns)) continue;
+        for (int k = 0; k < f->nnm; k++) if (!strcmp(f->nm[k].name, head)) return 1;
+        for (int k = 0; k < f->nfn; k++) if (!strcmp(f->fn[k].name, head)) return 1;
+    }
+    return 0;
+}
+internal int x_ns_resolve(const struct xnsref *r, const char *pre, char cand[64], int tables);
+// a qualified name (aoai.word.vassal, word.vassal, unitkinds.army) the checked file reaches: its longest head that
+// names a namespace from where it stands, the rest a name of that namespace
+internal int x_ns_name_known(const char *name) {
+    if (!g_x_view_on) return 0;
+    char pre[64], cand[64];
+    for (const char *dot = strrchr(name, '.'); dot; ) {
+        size_t n = (size_t)(dot - name);
+        if (n < sizeof pre) {
+            memcpy(pre, name, n);
+            pre[n] = 0;
+            if (x_ns_resolve(&g_x_view_self, pre, cand, 0) && x_ns_has_name(cand, dot + 1)) return 1;
+        }
+        const char *p = dot - 1;   // the next shorter head
+        while (p > name && *p != '.') p--;
+        dot = p > name ? p : NULL;
+    }
+    return 0;
+}
+internal int x_ns_resolve(const struct xnsref *r, const char *pre, char cand[64], int tables) {
+    char base[64];
+    lstrcpynA(base, r ? r->ns : "", sizeof base);
+    while (base[0]) {   // its own namespace, then each parent
+        snprintf(cand, 64, "%s.%s", base, pre);
+        if (x_ns_there(cand, tables)) return 1;
+        char *dot = strrchr(base, '.');
+        if (dot) *dot = 0; else base[0] = 0;
+    }
+    for (int u = 0; r && u < r->nuse; u++) {   // within each using
+        snprintf(cand, 64, "%s.%s", r->use[u], pre);
+        if (x_ns_there(cand, tables)) return 1;
+    }
+    lstrcpynA(cand, pre, 64);   // from the top
+    return x_ns_there(cand, tables);
+}
+// what is being worked out sees these namespaces: the entry's own (c->nsr), else its tables' file's
+internal const struct xnsref *x_ctx_ns(const struct xctx *c) {
+    if (c->nsr) return c->nsr;
+    for (int k = 0; k < 3; k++) if (c->vars[k] && c->vars[k]->ns) return c->vars[k]->ns;
+    return NULL;
+}
+internal const char *x_ns_entry(const struct xvars *t, const char *name, int fn, const char **par, const struct xnsref **own) {
+    int i = t ? xvars_find(t, name) : -1;
+    if (i < 0 || (strchr(t->key[i], '(') != NULL) != fn) return NULL;
+    if (par) *par = fn ? strchr(t->key[i], '(') + 1 : NULL;
+    *own = xvars_ns_at(t, i);
+    return t->val[i];
+}
+// a name from the namespaces at run time, seen from r: unqualified its namespace's table, then each using's; qualified
+// (a.b.name) the namespace its head names (x_ns_resolve). Its source; *own the namespace and usings it is worked out
+// with (its file's), *par a function's parameters ("a,b)"); NULL none
+internal const char *x_ns_find(const struct xnsref *r, const char *name, int fn, const char **par, const struct xnsref **own) {
+    if (!r) return NULL;
+    const char *def;
+    if (!strchr(name, '.')) {
+        if ((def = x_ns_entry(x_ns_table(r->ns, 0), name, fn, par, own)) != NULL) return def;
+        for (int u = 0; u < r->nuse; u++) if ((def = x_ns_entry(x_ns_table(r->use[u], 0), name, fn, par, own)) != NULL) return def;
+        return NULL;
+    }
+    char pre[64], cand[64];
+    for (const char *dot = strrchr(name, '.'); dot; ) {
+        size_t n = (size_t)(dot - name);
+        if (n < sizeof pre) {
+            memcpy(pre, name, n);
+            pre[n] = 0;
+            if (x_ns_resolve(r, pre, cand, 1) && (def = x_ns_entry(x_ns_table(cand, 0), dot + 1, fn, par, own)) != NULL) return def;
+        }
+        const char *p = dot - 1;
+        while (p > name && *p != '.') p--;
+        dot = p > name ? p : NULL;
+    }
+    return NULL;
+}
 // the parameters ("a,b)") of the function whose definition is being read: its body's syntax check takes them for
 // players where a path starts with one (by.kills(of)) - at run time the context has them (c->fpn)
 internal const char *g_x_check_par;
@@ -467,6 +665,13 @@ internal void x_scan_file(const char *id, const char *text) {
                 }
         } else if (!depth && n == 20 && !strncmp(b, "register_personality", 20) && *s == '(') {
             g_xsf[fi].registered = 1;
+        } else if (!depth && ((n == 9 && !strncmp(b, "namespace", 9)) || (n == 5 && !strncmp(b, "using", 5))) && (*s == ' ' || *s == '	')) {
+            const char *q = s;   // namespace a.b; / using a.b; (the file reader checks them: tfile_parse_at, scripts)
+            while (*q == ' ' || *q == '	') q++;
+            size_t k = strspn(q, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.");
+            struct xsfile *f = &g_xsf[fi];
+            if (k && k < 64 && n == 9) lstrcpynA(f->ns, q, (int)k + 1);
+            else if (k && k < 64 && f->nuse < 8) lstrcpynA(f->use[f->nuse++], q, (int)k + 1);
         } else if (!depth && n && *s != '(') {
             const char *e = s;
             while (*e == ' ' || *e == '\t') e++;
@@ -496,6 +701,15 @@ internal void x_scan_file(const char *id, const char *text) {
         while (*s && *s != '\n') s++;
         if (*s) s++;
     }
+}
+// a script's namespace and usings into the scan (id: its path) - its names are its own variables, no file's: left out.
+// Its namespace and usings for the run (x_nsref_of)
+internal const struct xnsref *x_scan_script(const char *id, const char *text) {
+    x_scan_ensure();
+    x_scan_file(id, text);
+    int fi = x_scan_find(id);
+    if (fi >= 0) { struct xsfile *f = &g_xsf[fi]; f->nnm = f->nfn = f->nfld = f->ninc = 0; f->registered = 0; }
+    return x_nsref_of(id);
 }
 // a function of the files seen: its parameter count, -1 none - the first file of the view that has it (its own first)
 internal int x_fn_known(const char *name) {
@@ -537,7 +751,7 @@ internal int x_name_known(const char *name) {   // a parameter, constant, vars e
     }
     wsprintfA(w, " %s ", name);
     return x_check_par_has(name, (int)strlen(name)) || g_x_host.constant(name, &t) || x_var_known(name) || x_field_known(name) || g_x_host.name_valid(name) ||
-           (g_x_check_ph && strstr(g_x_check_ph, w));
+           (g_x_check_ph && strstr(g_x_check_ph, w)) || x_ns_name_known(name);   // (aoai.word.vassal: NAMESPACES)
 }
 internal const char *x_case_twin(const char *name);
 internal void x_name_check(const char *name) {
@@ -1029,7 +1243,7 @@ internal int xps_op(struct xps *p, const char *op) {
 }
 // the words of the language: no variable's or parameter's name
 internal const char *const k_x_words[] = { "true", "false", "null", "return", "and", "or", "not", "let", "if", "else", "while",
-                                           "for", "in", "break", "continue", "struct", "ref", "this", "interface" };
+                                           "for", "in", "break", "continue", "struct", "ref", "this", "interface", "namespace", "using" };
 #define N_X_WORDS (int)(sizeof k_x_words / sizeof *k_x_words)
 internal int x_word_reserved(const char *name) {
     for (int i = 0; i < N_X_WORDS; i++) if (x_name_eq(name, k_x_words[i])) return 1;
@@ -2162,18 +2376,50 @@ internal void xps_struct(struct xps *p, struct xnode **out, const char *at, int 
     g_xps_in_iface = keep;
 }
 // statements, one a line, up to the block's } (brace) or the source's end (a script)
+// a script's namespace a.b; / using a.b; (NAMESPACES: the scan has them, x_scan_file) - at its top before its
+// statements, a namespace once, a using of a namespace some file declares, each once
+internal int tl_ns_name(const char *s, size_t *n);
+internal int x_ns_declared(const char *ns);
+internal void xps_ns_line(struct xps *p, int ns, int stmts, int *seen, char (*uses)[64], int *nuse) {
+    xps_space(p);
+    size_t k = 0;
+    char name[64];
+    if (!tl_ns_name(p->s, &k)) { p->err = 1; p->why = ns ? "namespace a.b; - its name: names with dots between" : "using a.b; - a namespace's name: names with dots between"; return; }
+    const char *at = p->s;   // (a mistake told at the name: its line)
+    lstrcpynA(name, p->s, (int)k + 1);
+    p->s += k;
+    while (*p->s == ' ' || *p->s == '\t') p->s++;
+    if (*p->s != ';') { p->err = 1; p->why = ns ? "namespace a.b; - its ; missing" : "using a.b; - its ; missing"; return; }
+    p->s++;
+    if (stmts) { p->s = at; p->err = 1; p->why = ns ? "the namespace at the script's top, before its statements" : "using at the script's top, before its statements"; return; }
+    if (ns) {
+        if (*seen) { p->s = at; p->err = 1; p->why = "a second namespace - a script has one"; }
+        *seen = 1;
+        return;
+    }
+    for (int i = 0; i < *nuse; i++) if (!strcmp(uses[i], name)) { p->s = at; p->err = 1; p->why = "using this namespace twice"; return; }
+    if (!x_ns_declared(name)) { p->s = at; p->err = 1; p->why = "no such namespace (none of the files declares it, nor one in it)"; return; }
+    if (*nuse < 8) lstrcpyA(uses[(*nuse)++], name);
+}
 internal void xps_stmts(struct xps *p, struct xnode **out, int brace, const char *at) {
     uintptr_t *it = NULL;
-    int n = 0, cap = 0;
+    int n = 0, cap = 0, ns_seen = 0, nuse = 0, nsdecl = 0;
+    char uses[8][64];
     *out = NULL;
     for (;;) {
         xps_space(p);
         if (brace && *p->s == '}') { p->s++; break; }
         if (!*p->s) { if (brace) { p->err = 1; p->why = "a { without its }"; free(it); return; } break; }
-        if (n && !xps_newline_before(p)) { p->err = 1; p->why = "one statement a line"; free(it); return; }
+        if ((n || nsdecl) && !xps_newline_before(p)) { p->err = 1; p->why = "one statement a line"; free(it); return; }
         struct xnode *x;
         const char *st = p->s;
-        int iface = 0;
+        int iface = 0, nsw = 0;
+        if (!brace && p->src0 == at && ((nsw = xps_word(p, "namespace")) != 0 || xps_word(p, "using"))) {
+            xps_ns_line(p, nsw, n, &ns_seen, uses, &nuse);
+            if (p->err) { free(it); return; }
+            nsdecl++;
+            continue;
+        }
         if (xps_word(p, "struct") || (iface = xps_word(p, "interface")) != 0) {
             if (brace || p->src0 != at) { p->s = st; p->err = 1; p->why = iface ? "an interface is declared at the script's top" : "a struct is declared at the script's top"; free(it); return; }
             xps_struct(p, &x, st, iface);
@@ -2931,6 +3177,8 @@ internal int x_check_new_name(struct xcheck *k, const struct xnode *n, const cha
     if (xsc_find(sc, name, strlen(name), &own))
         snprintf(k->whybuf, sizeof k->whybuf, own ? "%s is a name here already (one let a name)" :
                  "%s is a name of the code around this function already - give this one another", name);
+    else if (k->script && (x_var_known(name) || x_fn_known(name) >= 0))   // a name of a namespace it sees (NAMESPACES)
+        snprintf(k->whybuf, sizeof k->whybuf, "%s is a name of a namespace the script sees (its own, a using's) - give the variable another", name);
     else if (k->script && (x_name_known(name) || !strcmp(name, "time") || !strcmp(name, "stop") || x_script_fn(name) >= 0))
         snprintf(k->whybuf, sizeof k->whybuf, "%s is a name the language or the game has - give the variable another", name);
     else if (k->script && xst_find(name) >= 0) snprintf(k->whybuf, sizeof k->whybuf, "%s is a struct of this script - give the variable another name", name);
@@ -5378,11 +5626,11 @@ internal void x_member_of(struct xe *e, const char *name, struct xval *v, const 
 internal void xe_ident(struct xe *e, const char *name, struct xval *v);
 // a file's record as a whole - colors of "colors = { dark = ..., light = ... }", whose members are the vars entries
 // colors.dark, colors.light: each member worked out now (a record in it a record again); 0: vs has none of that name
-internal int x_vars_members(const struct xvars *vs, const char *name, char child[XVARS_MAX][40]) {   // its members' names
+internal int x_vars_members(const struct xvars *vs, const char *name, char child[XREC_MEMBERS][40]) {   // its members' names (the first XREC_MEMBERS)
     if (!vs || !vs->dotted) return 0;
     size_t n = strlen(name);
     int nc = 0;
-    for (int i = 0; i < vs->n; i++) {   // in the order written, each once
+    for (int i = 0; i < vs->n && nc < XREC_MEMBERS; i++) {   // in the order written, each once
         const char *k = vs->key[i];
         if (strncmp(k, name, n) || k[n] != '.' || strchr(k, '(')) continue;
         size_t m = strcspn(k + n + 1, ".");
@@ -5396,7 +5644,7 @@ internal int x_vars_members(const struct xvars *vs, const char *name, char child
 internal int x_vars_no_member(struct xe *e, const char *name) {
     const char *last = strrchr(name, '.');
     if (!last || last - name >= 120) return 0;
-    char parent[128], child[XVARS_MAX][40];
+    char parent[128], child[XREC_MEMBERS][40];
     lstrcpynA(parent, name, (int)(last - name) + 1);
     for (int k = 0; k < 3; k++) {
         int nc = x_vars_members(e->c->vars[k], parent, child);
@@ -5410,7 +5658,7 @@ internal int x_vars_no_member(struct xe *e, const char *name) {
     return 0;
 }
 internal int x_vars_group(struct xe *e, const struct xvars *vs, const char *name, struct xval *v) {
-    char child[XVARS_MAX][40];
+    char child[XREC_MEMBERS][40];
     int nc = x_vars_members(vs, name, child);
     if (!nc) return 0;
     struct xrec *r = x_alloc(sizeof *r);
@@ -5486,18 +5734,30 @@ internal void xe_ident(struct xe *e, const char *name, struct xval *v) {
     for (int i = 0; i < c->np; i++)
         if (!strcmp(c->pn[i], name)) { xstr_or_num(v, c->pv[i]); return; }
     if (g_x_host.field_get(c, name, v)) return;   // a field of the speaker's personality (let at a file's top)
-    for (int k = 0; k < 3; k++) {
-        const char *def = xvars_get(c->vars[k], name);
+    for (int k = 0; k < 4; k++) {
+        const struct xnsref *own = NULL;
+        const char *def = NULL;
+        if (k < 3) {
+            int i = c->vars[k] ? xvars_find(c->vars[k], name) : -1;
+            def = i >= 0 ? xvars_get(c->vars[k], name) : NULL;
+            if (def) own = xvars_ns_at(c->vars[k], i);
+        } else def = x_ns_find(x_ctx_ns(c), name, 0, NULL, &own);   // the namespaces (NAMESPACES)
         if (!def) continue;
         if (c->depth >= X_NEST) { c->circle = 1; e->err = 1; return; }   // vars naming each other in a circle
         const char *const *fpn = c->fpn;   // a variable sees no parameters (only its own function's body does)
         const struct xval *fpv = c->fpv;
         int fnp = c->fnp;
+        const struct xnsref *nsr = c->nsr;   // worked out with its own file's namespace and usings
+        const struct xvars *vs[3] = { c->vars[0], c->vars[1], c->vars[2] };
+        if (k == 3) c->vars[0] = c->vars[1] = c->vars[2] = NULL;   // a namespace's name sees its namespace's, not the asker's
+        c->nsr = own;
         c->fnp = 0;
         c->depth++;
         if (!x_body(e, def, v) || c->circle) e->err = 1;
         c->depth--;
         c->fpn = fpn; c->fpv = fpv; c->fnp = fnp;
+        c->nsr = nsr;
+        c->vars[0] = vs[0]; c->vars[1] = vs[1]; c->vars[2] = vs[2];
         return;
     }
     for (int k = 0; k < 3; k++) if (x_vars_group(e, c->vars[k], name, v)) return;   // a file's record whole
@@ -6001,13 +6261,22 @@ internal void x_call_apply(struct xe *e, const char *name, struct xval *a, int n
     }
     if (!f && !strchr(name, '.')) {   // a function of vars: name(a, b) = ...
         const char *par = NULL, *def = NULL;
+        const struct xnsref *own = NULL;
+        int nsfn = 0;
         for (int k = 0; k < 3 && !def; k++) def = xvars_fn(e->c->vars[k], name, &par);
+        if (!def && (def = x_ns_find(x_ctx_ns(e->c), name, 1, &par, &own)) != NULL) nsfn = 1;   // a namespace's (NAMESPACES)
         int want = def ? x_par_count(par) : x_fn_known(name);
         if (want >= 0) {
             static char why[80];
             if (want != na) { snprintf(why, sizeof why, "%s takes %d argument%s", name, want, want == 1 ? "" : "s"); e->err = 1; e->why = why; return; }
             if (!def) { snprintf(why, sizeof why, "%s: a function of another file's vars", name); e->err = 1; e->why = why; return; }
+            struct xctx *c = e->c;
+            const struct xnsref *nsr = c->nsr;
+            const struct xvars *vs[3] = { c->vars[0], c->vars[1], c->vars[2] };
+            if (nsfn) { c->vars[0] = c->vars[1] = c->vars[2] = NULL; c->nsr = own; }   // its namespace's names, not the caller's
             x_call(e, def, par, a, na, v);
+            c->nsr = nsr;
+            c->vars[0] = vs[0]; c->vars[1] = vs[1]; c->vars[2] = vs[2];
             return;
         }
         if (e->c->script) {   // a script's own functions and the pipe's commands
@@ -6849,7 +7118,10 @@ internal void tl_body(struct tlex *l, const char *key, tfile_fn fn, void *arg, c
         l->line = line + (!u->ok && u->line > 1 ? u->line - 1 : 0);
         tl_error(l, why);
         l->line = cur;
-    } else fn(arg, "", key, &v, l);
+    } else {
+        fn(arg, "", key, &v, l);
+        if (!l->err) x_ns_put(x_nsref_of(file), key, v.src);   // a function of its namespace (NAMESPACES): its table
+    }
     tval_free(&v);
 }
 // let name = value, let name: type = value at a file's top: a field - one per AI (the host's: persona.c PERSONALITY
@@ -6919,11 +7191,56 @@ internal void tl_let(struct tlex *l, tfile_fn fn, void *arg, const char *file) {
 }
 #define TL_DEPTH 8
 // (path: where file - its name in the messages - is; the language server's record says it, NULL the name is the path)
+// namespace a.b; / using a.b; at a file's top (key the word, l after it): before anything else of the file, a namespace
+// once, a using of a namespace there is, each once - its namespace and usings are the scan's (x_scan_file), this the
+// check of how they are written. *seen: 1 a namespace, 2 something else of the file read already
+internal int tl_ns_name(const char *s, size_t *n) {   // a.b.c: names, dots between - its length, 0 none
+    size_t k = 0;
+    for (;;) {
+        size_t m = 0;
+        while (isalnum((unsigned char)s[k + m]) || s[k + m] == '_') m++;
+        if (!m || isdigit((unsigned char)s[k])) return 0;
+        char w[64];
+        lstrcpynA(w, s + k, (int)(m < 63 ? m : 63) + 1);
+        if (x_word_reserved(w)) return 0;
+        k += m;
+        if (s[k] != '.') break;
+        k++;
+    }
+    *n = k;
+    return k < 64;
+}
+internal void tl_ns_line(struct tlex *l, const char *key, int *seen, char (*uses)[64], int *nuse) {
+    int ns = key[0] == 'n';
+    while (*l->s == ' ' || *l->s == '\t') l->s++;
+    size_t n = 0;
+    char name[64];
+    if (!tl_ns_name(l->s, &n)) { tl_error(l, ns ? "namespace a.b; - its name: names with dots between" : "using a.b; - a namespace's name: names with dots between"); return; }
+    lstrcpynA(name, l->s, (int)n + 1);
+    l->s += n;
+    while (*l->s == ' ' || *l->s == '\t') l->s++;
+    if (*l->s != ';') { tl_error(l, ns ? "namespace a.b; - its ; missing" : "using a.b; - its ; missing"); return; }
+    l->s++;
+    if (!tl_line_end(l, "something after the ;")) return;
+    if (*seen & 2) { tl_error(l, ns ? "the namespace before anything else of the file" : "using before anything else of the file (after its namespace)"); return; }
+    if (ns) {
+        if (*seen & 1) { tl_error(l, "a second namespace - a file has one"); return; }
+        *seen |= 1;
+        return;
+    }
+    for (int i = 0; i < *nuse; i++) if (!strcmp(uses[i], name)) { tl_error(l, "using this namespace twice"); return; }
+    if (!x_ns_declared(name)) { tl_error(l, "no such namespace (none of the files declares it, nor one in it)"); return; }
+    if (*nuse >= 8) { tl_error(l, "more than 8 usings"); return; }
+    lstrcpyA(uses[(*nuse)++], name);
+}
 internal void tfile_parse_at(const char *path, const char *file, const char *text, tfile_fn fn, void *arg) {
     struct tlex l = { text, file, 1, 0 };
     xr_file(path ? path : file, text, 0);   // (the language server's record: the code page's text)
     char record[160] = "";   // the record being read (lines; a record in it: prompt.tools)
     int record_line[TL_DEPTH], depth = 0;   // where each open record starts; how many are open
+    const struct xnsref *nsr = x_nsref_of(file);   // its namespace: its names into its table too (NAMESPACES)
+    int ns_seen = 0, nuse = 0;
+    char uses[8][64];
     for (;;) {
         tl_blank(&l, 1);
         if (!*l.s) {
@@ -6951,6 +7268,11 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
             int n = 0;
             while (*l.s && (isalnum((unsigned char)*l.s) || *l.s == '_') && n < 47) key[n++] = *l.s++;
             key[n] = 0;
+            if (!depth && ((n == 9 && !strcmp(key, "namespace")) || (n == 5 && !strcmp(key, "using"))) && (*l.s == ' ' || *l.s == '\t')) {
+                tl_ns_line(&l, key, &ns_seen, uses, &nuse);   // namespace a.b; using c.d; (NAMESPACES)
+                goto next;
+            }
+            if (!depth) ns_seen |= 2;
             if (n == 3 && !strcmp(key, "let") && (*l.s == ' ' || *l.s == '\t')) {   // let name = value: a field
                 if (depth) tl_error(&l, "let at the file's top only - a record's entries are values");
                 else tl_let(&l, fn, arg, file);
@@ -7065,6 +7387,7 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
                 if (told) l.err = 0;
                 else if (!l.err) {
                     fn(arg, record, key, &v, &l);
+                    if (!l.err && !record[0]) x_ns_put(nsr, key, v.src);   // a name of its namespace (NAMESPACES): its table
                     l.err = 0;   // a mistake the reader's user told (an unknown key): the value is read whole - on after it
                 }
                 tval_free(&v);
@@ -7146,6 +7469,7 @@ struct xcode {
     int nsetup;
     struct xstype *st;        // its structs (STRUCTS AND REFS), each at its type's number
     int nst;
+    const struct xnsref *nsr; // a script's namespace and usings (NAMESPACES: its file's), its names worked out with them
 };
 #define XC_LOOPS 256
 struct xcomp {
@@ -8392,6 +8716,7 @@ internal struct xvm *xvm_new(struct xcode *code, int hooks) {
     if (!m) return NULL;
     m->code = code; m->hooks = hooks;
     m->c.found = 1; m->c.script = 1;
+    m->c.nsr = code->nsr;
     struct xvframe *fr = &m->fr[m->nfr++];
     const struct xfunc *f = &code->fn[0];
     fr->code = code; fr->fn = 0; fr->base = 0;
@@ -8998,6 +9323,7 @@ internal int x_state_load(struct pread *r, const char *const *src, struct xregio
         vm[i] = m;
         m->code = code[i];
         m->c.found = 1; m->c.script = 1;
+        m->c.nsr = code[i]->nsr;
         for (int j = 0; j < nfr && !r->bad; j++) {
             struct xvframe *f = &m->fr[j];
             f->fn = pr_int(r); f->ret_pc = pr_int(r); f->base = pr_int(r);

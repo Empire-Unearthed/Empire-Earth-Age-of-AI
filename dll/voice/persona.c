@@ -492,6 +492,7 @@ internal int persona_parse(const char *file, struct persona *p) {
     if (dot) *dot = 0;
     for (int t = 0; t < T_N; t++) p->trait[t] = 50;
     for (int t = 0; t < LN_N; t++) p->lean[t] = 50;
+    p->vars.ns = x_nsref_of(file);   // its namespace and usings: its names are worked out with them (expr.c NAMESPACES)
     persona_view(file);
     tfile_parse_at(path, file, text, persona_key, p);
     x_view_end();
@@ -544,7 +545,7 @@ internal void persona_layers(struct persona *p, int depth) {
         for (int k = 0; k < q->vars.n; k++)   // its names where p has no such name (a function too: p's own wins)
             if (xvars_find(&p->vars, q->vars.key[k]) < 0) {
                 if (p->vars.n == XVARS_MAX) { x_error("%s: more than %d names (vars) with its includes", p->file, XVARS_MAX); break; }
-                xvars_set(&p->vars, q->vars.key[k], q->vars.val[k]);
+                xvars_set_own(&p->vars, q->vars.key[k], q->vars.val[k], xvars_ns_at(&q->vars, k));   // (with its file's usings)
             }
         for (int k = 0; k < D_N; k++) if (!p->decide[k] && q->decide[k]) p->decide[k] = _strdup(q->decide[k]);
         for (int t = 0; t < T_N; t++) if (!(p->trait_set >> t & 1) && (q->trait_set >> t & 1)) { p->trait[t] = q->trait[t]; p->trait_set |= 1u << t; }
@@ -625,26 +626,30 @@ internal void x_fn_scan_folder(const char *dir, const char *sub) {
     } while (FindNextFileA(h, &fd));
     FindClose(h);
 }
+internal char g_words_path[MAX_PATH];   // language.eeai as read (texts.c words_read_file): scanned with the rest
 internal void x_fn_scan_dir(void) {
     char dir[MAX_PATH];
     x_scan_reset();
-    x_scan_file("<word>", "word = 1\n");   // language.eeai's words, from outside it: word.vassal (the folder above these)
+    if (g_words_path[0]) {   // language.eeai (the folder above these, texts.c words_read_file): namespace aoai.word
+        char *text = read_text_acp(g_words_path);
+        if (text) { x_scan_file("language.eeai", text); free(text); }
+    }
     ai_folder("", dir);   // <game>\ageofai\personalities\, [general] ai_dir or [autotest] ai_dir - through its links
     x_fn_scan_folder(dir, "");
     ai_folder("mod\\", dir);
     x_fn_scan_folder(dir, "mod/");
 }
-// WHAT A FILE OF THE FOLDER SEES while it is checked (expr.c x_view_begin): its own names and its includes' (each one's
-// own after it), a personality's (register_personality()) unnamed layers mod/computer.eeai and mod/prompt.eeai -
-// computer.eeai's prompt.eeai too -, mod/system.eeai's names and the words (word.x): what its lines find when they
-// are worked out (persona_layers' names, g_vars_sys) - no other file's
+// WHAT A FILE OF THE FOLDER SEES while it is checked (expr.c x_view_begin, NAMESPACES): its own names and its
+// includes' (each one's own after it), its namespace's other files and its usings' (x_view_file), a personality's
+// (register_personality()) unnamed layers mod/computer.eeai and mod/prompt.eeai - computer.eeai's prompt.eeai too -
+// and mod/system.eeai's names: what its lines find when they are worked out (persona_layers' names, g_vars_sys) - no
+// other file's. The words by their namespace: aoai.word.vassal (using aoai: word.vassal)
 internal void persona_view(const char *file) {
     x_view_begin();
-    x_view_add(file, 1);
+    x_view_file(file);
     if (x_scan_registered(file)) { x_view_add("mod/computer.eeai", 1); x_view_add("mod/prompt.eeai", 1); }
     if (!lstrcmpiA(file, "mod/computer.eeai")) x_view_add("mod/prompt.eeai", 1);
     x_view_add("mod/system.eeai", 0);
-    x_view_add("<word>", 0);
 }
 
 internal struct persona *persona_of(ee_player *pl) {

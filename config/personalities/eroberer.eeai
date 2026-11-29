@@ -1,4 +1,5 @@
 // AI personality for eeaimod - the format and every key: _template.eeai.
+using aoai.unitkinds;   // the groups of units and buildings: army, units, buildings ... (mod/units.eeai)
 register_personality()
 
 personality = {

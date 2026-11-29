@@ -132,7 +132,10 @@ internal int script_compile(const char *path, const char *text, struct xunit *u,
     g_x_check_file = base; g_x_check_ph = NULL; g_x_check_par = NULL;
     struct xr_ctx xf = { XR_FILE, text, strlen(text), NULL, 0, 0, NULL, NULL, NULL };   // (the language server's record: the
     if (g_xr_out) { xr_file(path, text, 1); xr_push(&xf); }                            // tree points into the file, UTF-8)
-    x_view_begin();   // a script sees no file's names (expr.c THE FILES' NAMES): it runs without them - its own only
+    // what a script sees of the files: its namespace's and its usings' names (expr.c NAMESPACES) - as it runs
+    const struct xnsref *nsr = x_scan_script(path, text);
+    x_view_begin();
+    x_view_file(path);
     int ok = x_check(&k, u->root, &sc);
     x_view_end();
     if (g_xrc == &xf) g_xrc = xf.up;
@@ -140,6 +143,7 @@ internal int script_compile(const char *path, const char *text, struct xunit *u,
     if (!ok) { lstrcpynA(msg, k.why ? k.why : "a mistake", sizeof msg); *why = msg; *line = k.line; return 0; }
     if (own && !setup_hooks(u, &have, why, line)) return 0;   // (the checker reads it so too)
     *code = xc_compile(u->root, text, own ? k_setup_hooks : NULL, own ? HOOK_N : 0);
+    if (*code) (*code)->nsr = nsr;
     if (*code && (*code)->ok) return 1;
     *why = *code ? (*code)->why : "no memory";
     *line = *code ? (*code)->why_line : 0;
@@ -212,6 +216,7 @@ internal void script_setup_blocks(struct script *s) {
     struct xctx c = { 0 };
     c.found = 1;
     c.script = 1;
+    c.nsr = s->code ? s->code->nsr : NULL;   // its namespace and usings (expr.c NAMESPACES)
     struct xregion *r0 = g_xr;
     g_xr = &s->reg;
     g_x_last_fail[0] = 0;

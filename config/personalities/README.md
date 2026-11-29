@@ -93,9 +93,17 @@ A file is made of `name = value` lines, one a line:
   **`register_personality()`** makes the file a personality.
 
 A file sees its own names, its includes' (each one's own includes too), a personality's `mod/computer.eeai` and
-`mod/prompt.eeai`, `mod/system.eeai`'s names and the words (`word.vassal`) - what its lines find when they are worked
-out. Another personality's names it doesn't see: a name only `fuchs.eeai` has is "an unknown name" in `ritter.eeai`,
-and `mod/computer.eeai` can't use a name only the personalities have (give it one of its own: theirs replaces it).
+`mod/prompt.eeai`, `mod/system.eeai`'s names, and the names of the namespaces it uses - what its lines find when
+they are worked out. Another personality's names it doesn't see: a name only `fuchs.eeai` has is "an unknown name" in
+`ritter.eeai`, and `mod/computer.eeai` can't use a name only the personalities have (give it one of its own: theirs
+replaces it).
+
+**Namespaces** (docs/scripts.md "Namespaces"): `using aoai.unitkinds;` at a file's top, before anything else, gives
+it the groups of units and buildings (`army`, `units`, `buildings` ... of `mod/units.eeai`) - every shipped
+personality has that line; a using is the file's own, the layers' usings don't count in it. A namespace's name by its
+whole name needs none: `aoai.unitkinds.army`, `aoai.word.vassal` (the words of `language.eeai`); with `using aoai;`,
+`unitkinds.army` and `word.vassal`. A pack may put its files into a namespace of its own (`namespace mypack;`): they
+see each other's names, a file that uses it sees them too.
 
 Names are case-sensitive - every name: the file's own, the keys and situations, the language's words (`true`,
 `if`), the game's (`kind.towers`, `color.red`): `Army` is not `army`, and a name written in another case than its
