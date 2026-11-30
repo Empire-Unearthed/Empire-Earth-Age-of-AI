@@ -32,7 +32,7 @@
 //               (no enemy soldier in it, not being lost) builds, and none before it is fed (below).
 //   WHAT      - the first building of a hub: the first of PR_KINDS the game offers (a Barracks). A kind it has
 //               nowhere yet follows, in the hub that wants the most - but past its first production building
-//               nothing before it is FED (the player 2026-11-08: one production building until 2 farms).   
+//               nothing before it is FED (the player 2026-11-08: one production building until 2 farms; or its food in the bank).   
 //               And one more of a kind the army plan found busy (army.c BUILD, which asked the game's build manager
 //               for it): in the hub that wants the most too. So a far hub starts as one Barracks and grows by what
 //               is used (every hub with every kind at first: one AI at 10 production buildings in 4 territories
@@ -46,6 +46,7 @@
 #define PR_HOLD 60000     // an attack's size holds this long
 #define PR_MARGIN 5 / 4   // against an attack: this many times the enemy soldiers there
 #define PR_BLD 3
+#define PR_FED_BANK 3.0f   // FED by THE BANK: minutes of its citizen producers' food without a pause (10 flickered at 12500 food: P2 with its many towns)
 #define PR_ATTACK 10
 #define PR_ATTACK_MAX 30
 internal const enum ut_name PR_KINDS[] = { UT_B_BARRACKS, UT_B_ARCHERY_RANGE, UT_B_STABLE, UT_B_SIEGE_FACTORY, UT_B_TANK_FACTORY, UT_B_CYBER_FACTORY };
@@ -55,7 +56,7 @@ internal struct pr_st {
     int type, ter, first;    // what it asks build.c for: the building (0: nothing now), the territory; first: it has no production building yet
     ivec2 at;                // ... by this building of its there
     const char *why;
-    int hubs, buildings, force, attack, over, shortn, claims;   // the last look: territories with production, production buildings; its land soldiers; the share an attack takes, what the attacks ask beyond the whole force, the share missing where no neighbour gives (thousandths); territories whose claim reaches PR_LOCAL
+    int hubs, buildings, force, attack, over, shortn, claims, fed, nonstop, rate;   // fed: FED; its citizen producers' food a minute, the food coming in a minute   // the last look: territories with production, production buildings; its land soldiers; the share an attack takes, what the attacks ask beyond the whole force, the share missing where no neighbour gives (thousandths); territories whose claim reaches PR_LOCAL
 } g_pr[16];
 // the shares of the last look, by territory (thousandths of the force): what it should have, what stands there
 internal uint16_t g_pr_share[16][PR_T], g_pr_has[16][PR_T];
@@ -174,7 +175,13 @@ internal void produce_look(ee_player *pl, unsigned idx, uint32_t now) {
     }
     // FED: 2 granaries, or the food coming in is what its citizen producers use without a pause (the patches feed it:
     // with them filled first the second granary came at minute 30, and one Barracks trained all its soldiers)
-    int fed = granaries >= 2 || g_rate[idx].rate[2] >= cz_nonstop_food(pl);
+    // ... or THE BANK (the player 2026-11-30: "the ai clearly want to produce units (and has the resources) but it only
+    // ever build one baracks" - P2 at 103 minutes with 12215 food in stock, 1 granary and its food on bushes and herds
+    // below the rate: a Barracks and one other building all game): food in stock for PR_FED_BANK minutes of its
+    // citizen producers without a pause
+    float nonstop = cz_nonstop_food(pl);
+    int fed = granaries >= 2 || g_rate[idx].rate[2] >= nonstop || (float)player_stock_at(pl)[2] >= PR_FED_BANK * nonstop;
+    z->fed = fed; z->nonstop = (int)nonstop; z->rate = (int)g_rate[idx].rate[2];
     int ter = -1, type = 0;
     const char *why = NULL;
     if (!total && first >= 0) { ter = first; why = "its first production"; }
@@ -200,8 +207,8 @@ internal void produce_look(ee_player *pl, unsigned idx, uint32_t now) {
         int o = 0;
         for (int r = 0; r < n && o < 330; r++)
             if (want[r] || have[r]) o += snprintf(buf + o, sizeof buf - (size_t)o, " %d:%d/%d%s%s", r, (have[r] + 5) / 10, (want[r] + 5) / 10, hard[r] ? "!" : "", dist[r] == 0 ? "*" : "");
-        log_locked("# produce: P%u at %.1f min: the force %d soldiers | an attack takes %d%% of it%s, missing where no neighbour gives %d%% | production buildings %d (%d finished) in %d territories, granaries %d | claims %d | asks for %d in territory %d (%s) | territory:has%%/share%% (! under attack, * production):%s\n",
-                   idx, now / 60000.0, z->force, (z->attack + 5) / 10, z->over ? " - the force is too small for it" : "", (z->shortn + 5) / 10, total, done, z->hubs, granaries, z->claims, z->type, z->type ? z->ter : -1, z->type ? z->why : "nothing", buf);
+        log_locked("# produce: P%u at %.1f min: the force %d soldiers | an attack takes %d%% of it%s, missing where no neighbour gives %d%% | production buildings %d (%d finished) in %d territories, granaries %d, %s (food a minute %d in, %d for its citizens) | claims %d | asks for %d in territory %d (%s) | territory:has%%/share%% (! under attack, * production):%s\n",
+                   idx, now / 60000.0, z->force, (z->attack + 5) / 10, z->over ? " - the force is too small for it" : "", (z->shortn + 5) / 10, total, done, z->hubs, granaries, z->fed ? "fed" : "not fed", z->rate, z->nonstop, z->claims, z->type, z->type ? z->ter : -1, z->type ? z->why : "nothing", buf);
     }
 }
 internal void produce_new_game(void) { memset(g_pr, 0, sizeof g_pr); memset(g_fp_n, 0, sizeof g_fp_n); memset(g_pr_more, 0, sizeof g_pr_more); memset(g_pr_share, 0, sizeof g_pr_share); memset(g_pr_has, 0, sizeof g_pr_has); memset(g_pr_foe, 0, sizeof g_pr_foe); memset(g_pr_foe_t, 0, sizeof g_pr_foe_t); }
