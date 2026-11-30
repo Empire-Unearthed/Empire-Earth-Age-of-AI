@@ -53,6 +53,15 @@
 //                 12 and two foundations shot at 1 hp; 5.0 off (range + 1 still hits a tower) none - all 12 at full hp,
 //                 the enemy tower down in 2.9 minutes by 4 towers. A tower's reach on a citizen is about a tile more
 //                 than on a House (range 5: a House 5 off hit, 6 off not; builders 5.0 off a range 4 tower hit).
+//                 QUICKLY (the player 2026-11-30: "placing inside the towers range is ok, and often needed, but the ai has
+//                 to do it right, bring the tower up quickly, its citezens behind"): the foundation laid only when the
+//                 whole crew but one stands within CR_THERE_EXPOSED of its place (half of it within 5 before: the
+//                 foundation was shot down while the rest walked in), and a tower of it lost there - standing or going up -
+//                 drops the creep at once (RETREAT) instead of laying the next one into the same fire. Measured with
+//                 tests/probes/creep_tower.eeai (a Primitive tower of P3's 40% of the way to P2, both towers range 5,
+//                 seeds 2, 3, 6, 7, 11, 12, 12 minutes): P2's citizens lost 30 against 41, foundations on the tower 9
+//                 against 16, the tower down in 1 game either way - against an equal tower the foundation still dies in
+//                 seconds, 5 or 15 builders (out-repairing works only against a tower it outranges).
 //   BEHIND      - the crew's place: CR_BEHIND tiles past the spot's far edge, straight away from the target, out of
 //                 the reach of every enemy defence it knows (by CR_MARGIN). Before, the crew built from wherever it
 //                 came: the tower shot it, 65 hp in two shots - a crew of 8 was gone with the tower half up.
@@ -139,6 +148,7 @@
 #define CR_SECOND 90000
 #define CR_LAY_WAIT 120000   // from the start: the walk, then the foundation
 #define CR_THERE 5
+#define CR_THERE_EXPOSED 3   // ... in a tower's reach: this near its place (its place is out of that tower's reach by CR_MARGIN only)
 #define CR_GIVEUP 900000
 #define CR_HIT_WAIT 60000   // a tower of it standing this long and the target no worse: dropped (a Dock, ordered on, stayed at 3000 for minutes)
 #define CR_BAD 16
@@ -471,6 +481,20 @@ internal void cr_slingers(ee_player *pl, unsigned idx, struct cr_st *c, ee_civ_m
     c->slingers += got;
     if (g_log && got) log_locked("# creep: P%u at %.1f min: %u of type %d ordered from its wood and gold (%u so far; bank wood %d gold %d iron %d)\n", idx, now / 60000.0, got, t, c->slingers, stock[3], stock[5], stock[6]);
 }
+// RETREAT (the player 2026-11-30: "if the tower fails, they should retreat imediatly, not just stand around confused
+// until the are killed"): a creep dropped sends its crew home to its base - before, a dropped creep let its crew go
+// with the order it had, and builders of a foundation shot down stood beside it in the enemy tower's reach until work.c
+// or citizens_safety came for them (P3 at 137.5 min in his Prehistoric game: three foundations 5.8 tiles off a range 6
+// tower, destroyed in 20 s, laid again each time)
+internal void cr_retreat(ee_player *pl, struct cr_st *c, ee_build_mgr *bm) {
+    if (!bm || build_mgr_get_base_x(bm) == -10000) return;
+    float bx = (float)build_mgr_get_base_x(bm) + 0.5f, by = (float)build_mgr_get_base_y(bm) + 0.5f;
+    for (int k = 0; k < c->ncrew; k++) {
+        ee_unit *u = c->crew[k];
+        if (!cr_alive(pl, u, c->crew_id[k]) || unit_get_frozen(u) || unit_get_ai_held(u) || ivec2_dist2(unit_get_tile(u), c->spot) > CR_FOE_R * CR_FOE_R) continue;   // one gone back to work between two towers stays at it
+        unit_goal(u, goal_move(bx, by), 0, 0x1F40);
+    }
+}
 internal void creep_tick(ee_player *pl, uint32_t now) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     struct cr_st *c = &g_cr[idx];
@@ -506,6 +530,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
     if (c->target) {
         int m = 0;
         for (int k = 0; k < c->ntow; k++) if (cr_alive(pl, c->tow[k], c->tow_id[k])) { c->tow[m] = c->tow[k]; c->tow_id[m++] = c->tow_id[k]; }
+        int lost = m < c->ntow;   // a tower of it, standing or going up, destroyed since the last look
         c->ntow = m; m = 0;
         for (int k = 0; k < c->ncrew; k++) if (cr_alive(pl, c->crew[k], c->crew_id[k])) { c->crew[m] = c->crew[k]; c->crew_id[m++] = c->crew_id[k]; }
         c->ncrew = m;
@@ -517,19 +542,21 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         // it at full hp for a minute with 9 of the owner's units about) - the minute for the target starts again
         if (c->stood_t && cr_cits(pl, c->spot, (int)cr_reach(pl, ttype) + 2)) { c->stood_t = now ? now : 1; c->hp_stood = unit_get_hp(c->target); }
         if (!to || unit_get_hp(c->target) <= 0 || !is_enemy(pl, to)) { cr_end(idx, c, now, NULL); return; }
-        const char *why = c->ncrew < (c->crew0 < CR_CREW_MIN ? c->crew0 : CR_CREW_MIN) && !stood ? "its crew is gone" :
+        const char *why = c->exposed && lost ? "its tower in the enemy tower's reach was destroyed" :   // RETREAT
+                          c->ncrew < (c->crew0 < CR_CREW_MIN ? c->crew0 : CR_CREW_MIN) && !stood ? "its crew is gone" :
                           !stood && cr_soldiers(pl, c->spot, CR_FOE_R) > CR_FOES ? "enemy soldiers came before a tower stood" :
                           !stood && c->ncrew < c->crew0 && cr_cits(pl, c->spot, CR_FOE_R) >= c->ncrew ? "the owner's citizens there outnumber its crew" :
                           !c->ntow && !c->temple && c->lays >= CR_RELAY ? "its foundations were destroyed" :
                           !c->ntow && !c->temple && c->laid_t && now - c->laid_t >= CR_LAY_WAIT ? (c->lays ? "its towers were destroyed" : "no tower laid") :
                           stood && c->stood_t && now - c->stood_t >= CR_HIT_WAIT && unit_get_hp(c->target) >= c->hp_stood ? "its towers don't hurt it" :
                           now - c->start_t >= CR_GIVEUP ? "it took too long" : NULL;
-        if (why) { cr_end(idx, c, now, why); return; }
-        // THE WALK: to the spot, before the first foundation
+        if (why) { cr_retreat(pl, c, bm); cr_end(idx, c, now, why); return; }
+        // THE WALK: to the spot, before the first foundation - in a tower's reach the whole crew (but one straggler)
+        // at its place first, so all of it builds from the start (QUICKLY)
         if (!c->lays) {
             int there = 0;
-            for (int k = 0; k < c->ncrew; k++) there += ivec2_dist2(unit_get_tile(c->crew[k]), c->behind) <= CR_THERE * CR_THERE;
-            if (2 * there < c->ncrew) {
+            for (int k = 0; k < c->ncrew; k++) there += ivec2_dist2(unit_get_tile(c->crew[k]), c->behind) <= (c->exposed ? CR_THERE_EXPOSED * CR_THERE_EXPOSED : CR_THERE * CR_THERE);
+            if (c->exposed ? there < c->ncrew - (c->ncrew >= 4) : 2 * there < c->ncrew) {
                 for (int k = 0; k < c->ncrew; k++) cr_to_place(c, c->crew[k]);
                 return;
             }

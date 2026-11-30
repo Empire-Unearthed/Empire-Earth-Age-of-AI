@@ -1,0 +1,76 @@
+// creep_tower.eeai: tower creep against a tower of the same range (dll/ai/creep.c IN A TOWER'S REACH, QUICKLY, RETREAT)
+// - the player 2026-11-30: "placing inside the towers range is ok, and often needed, but the ai has to do it right,
+// bring the tower up quickly, its citezens behind so they are protected by the tower and idealy out of range, and if the
+// tower fails, they should retreat imediatly, not just stand around confused until the are killed".
+// Base ini: random_map=Continental,map_scale=small,ai_count=2,start_epoch=0,end_epoch=0 (Prehistoric, as his game), 30
+// minutes. At 0.5 min the map's food is gone and so is every soldier; P2 has no food and 3000 stone (THE MODE after
+// 3 minutes), P3 food enough never to be in it. P2 16 citizens more (a crew of 12, CR_CREW_EXPOSED) and the
+// map revealed (it knows the outpost). Between the two Capitols, 40% of the way from P2's, P3 gets an
+// outpost: a Primitive tower with a House behind it (the House under the tower's cover: the creep has to go for the
+// tower from inside its reach). Every 5 s: P2's citizens within 12 tiles of the tower, their distance to it, the
+// tower's hp and P2's towers there. Score: "# creep:" lines and "# setup: ping" lines (creep_probe).
+
+let food_types = [unit.res_deer, unit.res_goat, unit.res_horse, unit.res_ostrich, unit.res_giraffe, unit.res_elephant,
+                  unit.res_hippopotamus, unit.res_tiger, unit.res_walrus, unit.res_wolf, unit.res_chicken, unit.res_fish,
+                  unit.res_shark, unit.res_dolphin, unit.res_forage_bush]
+
+strip() {
+    for t in food_types {
+        for x in 0..7 {
+            for y in 0..7 {
+                hurt(-1, t, x * 40 + 20, y * 40 + 20, 20, 0)
+                hurt(-1, t, x * 40 + 20, y * 40 + 20, 20, 0)
+            }
+        }
+    }
+}
+
+soldiers_off() {
+    for p in [2, 3] {
+        for u in player(p).units([kind.human, kind.human_archer, kind.human_spear, kind.ram, kind.siege]) { u.remove() }
+    }
+}
+
+wait_until(0.5min)
+strip()
+soldiers_off()
+player(2).food = 0
+player(2).stone = 3000
+player(3).food = 20000
+let a = player(2).units([unit.b_capitol, unit.b_town_center])[1].pos
+let b = player(3).units([unit.b_capitol, unit.b_town_center])[1].pos
+let dir = (b - a) * (1.0 / distance(a, b))
+let o = a + (b - a) * 0.4
+player(2).spawn(unit.citizen, a - dir * 7, 16)
+player(2).map_revealed = true
+let tower = player(3).spawn(unit.b_guard_tower_paleo, o, 1)[1]
+player(3).spawn(unit.b_house, o + dir * 2.5, 1)
+ping("creep_probe: outpost tower at {o.x},{o.y} ({distance(a, o)} from P2's Town Center), tower {tower.id}")
+game.timer(1min, () => {
+    strip()
+    soldiers_off()
+    player(2).food = 0
+})
+wait_until(3min)
+game.timer(5s, () => {
+    let near = 0
+    let ds = ""
+    if !tower.alive {
+        ping("creep_probe: the outpost tower is down")
+        return stop
+    }
+    for u in player(2).units(kind.citizen) {
+        let d = distance(u.pos, tower.pos)
+        if d < 12 {
+            near += 1
+            ds = "{ds} {round(d * 10) / 10.0}"
+        }
+    }
+    let mine = 0
+    for u in player(2).units(kind.towers) {
+        if distance(u.pos, tower.pos) < 9 { mine += 1 }
+    }
+    if near > 0 || mine > 0 {
+        ping("creep_probe: {game.minutes} min P2 citizens {len(player(2).units(kind.citizen))}, near {near}:{ds} | its towers there {mine} | the outpost tower hp {tower.hp}")
+    }
+})
