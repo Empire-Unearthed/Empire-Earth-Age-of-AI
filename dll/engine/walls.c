@@ -555,6 +555,7 @@ struct wj_at { int kind, sx, sy; ee_unit *u; };
 internal const int k_wj_dir[8][2] = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } };
 struct wj_jog_fit { float ox, oy, fx, fy, ea, eb; int diag, la, lb; };   // off its tile's middle, its facing, how far its ends reach on, a diagonal piece beside it, its links at its ends
 internal struct wj_at wj_at(const ee_map *map, int x, int y, const ee_player *pl);
+internal void wj_axis(const ee_unit *u, int *sx, int *sy);
 internal int wj_jog_place(const ee_map *map, int x, int y, const ee_player *pl, struct wj_jog_fit *j);
 internal void wj_upright_m(const ee_map *map, float *m, int tx, int ty, float fx, float fy);
 internal int g_wj_on;
@@ -588,8 +589,19 @@ internal int ws_post_at(const ee_map *map, int x, int y, const ee_player *pl) {
 // meets it - a wall laid across a tower narrower than itself (the Copper Age's, on four poles) had a gap there, the
 // ends showing (the player, 2026-11-12: "the wall should stay closed here ignoring the tower"). A gate's beyond is
 // its own next piece
+// whether a wall from x, y may run into the hub (a tower, a gate) at x + dx, y + dy: a tower from any side, a gate only
+// along its own line, at its ends - from aside a wall ran into its doors, the part that opens (the player, 2026-11-30:
+// "the wall auto tile should not connect to the openable part of a gate")
+internal int wj_hub_takes(const ee_map *map, int x, int y, int dx, int dy, const ee_player *pl) {
+    struct wj_at h = wj_at(map, x + dx, y + dy, pl);
+    if (h.kind != WJ_HUB || !h.u || !ut_role(unit_type_get_id(unit_get_type_data(h.u)), UTR_GATE)) return h.kind == WJ_HUB;
+    int gx, gy;
+    wj_axis(h.u, &gx, &gy);
+    return (gx == dx && gy == dy) || (gx == -dx && gy == -dy);
+}
 internal float ws_end(const ee_map *map, int x, int y, int sx, int sy, const ee_player *pl, float d) {
     if (!ws_post_at(map, x + sx, y + sy, pl)) return 0;
+    if (g_wj_on && wj_at(map, x + sx, y + sy, pl).kind == WJ_HUB && !wj_hub_takes(map, x, y, sx, sy, pl)) return 0;
     if (g_wj_on && wj_at(map, x + sx, y + sy, pl).kind == WJ_HUB) {
         int k = wj_at(map, x + 2 * sx, y + 2 * sy, pl).kind;
         if (k == WJ_PIECE || k == WJ_POST || k == WJ_JOG) return d;
@@ -1042,7 +1054,7 @@ internal struct wj_at wj_want(const ee_map *map, int x, int y, struct wj_at self
     // posts about it: which way the wall runs there is the line's
     int cand = -1, nc = 0;
     for (int j = 0; j < 8; j++)
-        if ((nb[j].kind == WJ_HUB || (nb[j].kind == WJ_POST && wj_pointed(map, x + dir[j][0], y + dir[j][1], pl))) &&
+        if (((nb[j].kind == WJ_HUB && wj_hub_takes(map, x, y, dir[j][0], dir[j][1], pl)) || (nb[j].kind == WJ_POST && wj_pointed(map, x + dir[j][0], y + dir[j][1], pl))) &&
             nb[(j + 4) % 8].kind == WJ_NONE) { cand = j; nc++; }
     if (nc == 1 && posts <= (nb[cand].kind == WJ_POST)) { w.kind = WJ_PIECE; w.sx = dir[cand][0]; w.sy = dir[cand][1]; }
     return w;
