@@ -155,7 +155,7 @@ struct mg {
     float *foot;              // [corner] 0 .. 1 how near a range's foot is (its foothills; 0: 12 tiles and more beyond it)
     float *plat;              // [corner] a plateau's height there (steps; 0: none)
     float *hl;                // [corner] a hill land's height there (steps; 0: none) - a layer of its own (mg_hill_lands)
-    float *hcut;              // [corner] what of the hills there a river's or a creek's valley took away (steps: mg_hill_valley)
+    float *bare;              // [corner] its height without what the hill lands add (mg_heights; a valley lowers the ground towards it: mg_hill_cut)
     float *fjord;             // [corner] 0 .. 1 a fjord's shore: rocky whatever the coast's noise says
     uint8_t *range;           // [corner] which range's that is, from 1, or MG_RANGES + 1 + which plateau's - the one on top (mg_heights; 0: none)
     uint8_t *pid;             // [corner] which plateau's, MG_RANGES + 1 + which (0: none) - the layer's own
@@ -1413,6 +1413,7 @@ internal void mg_heights(struct mg *g) {
             // (mg_hill_lands), no cliffs of their own
             float pl = g->plat[y * g->m + x], on = g->mb[y * g->m + x] + m;
             if (pl > on && g->pid[y * g->m + x]) g->range[y * g->m + x] = g->pid[y * g->m + x];
+            g->bare[y * g->m + x] = h + fmaxf(pl, on);
             g->h[y * g->m + x] = h + fmaxf(fmaxf(pl, on), g->hl[y * g->m + x]);
         }
 }
@@ -1775,21 +1776,25 @@ internal int mg_heap_pop(int *heap, int *len, const float *key) {
 // walls the dig as before (a canyon) -, all of it at the dig, none `over` 1.5 / MG_HILL_SLOPE further: a smooth
 // valley, no steeper than the hills. Before it the walls were fitted to the hills as to a range: 85 - 90 % of the
 // cliffs in hill land by water; then a V at MG_HILL_SLOPE out from the dig made the hillsides planes, the hills
-// pyramids (2026-11-30). hcut: what of a corner's hills is taken away so far - the dig nearest a corner takes the most
+// pyramids (2026-11-30). The ground no higher than its height without the hills (bare) and what is left of them - the
+// dig nearest a corner the lowest; what dug it deeper meanwhile stays (taking the hills' part off the ground as it was
+// let a river's valley sink a lake's bed by the hills' height: a round pit 5 steps deep, 2026-11-30). A lake and a pond
+// the same round their shore (mg_lake, mg_basin)
+#define MG_HILL_REACH(g) ((int)(1.5f * MG_HILL_HIGH * (g)->opt.hhigh / MG_HILL_SLOPE) + 1)   // (tiles: how far out a valley takes some)
+internal void mg_hill_cut(struct mg *g, int c, float d) {   // corner c, d tiles off the dig
+    float over = g->hl[c] - fmaxf(g->plat[c], g->mb[c] + g->mt[c]);
+    if (over <= 0) return;
+    float to = g->bare[c] + over * mg_step(0, 1.5f * over / MG_HILL_SLOPE, d);
+    if (to < g->h[c]) g->h[c] = to;
+}
 internal void mg_hill_valley(struct mg *g, float qx, float qy, float core) {
     if (g->opt.hills <= 0) return;
-    int r = (int)(core + 1.5f * MG_HILL_HIGH * g->opt.hhigh / MG_HILL_SLOPE) + 1;
+    int r = (int)core + MG_HILL_REACH(g);
     for (int cy = (int)qy - r; cy <= (int)qy + r + 1; cy++)
         for (int cx = (int)qx - r; cx <= (int)qx + r + 1; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
-            int c = cy * g->m + cx;
-            float over = g->hl[c] - fmaxf(g->plat[c], g->mb[c] + g->mt[c]);
-            if (over <= 0) continue;
-            float ex = (float)cx - qx, ey = (float)cy - qy, d = fmaxf(0, sqrtf(ex * ex + ey * ey) - core);
-            float cut = over * (1 - mg_step(0, 1.5f * over / MG_HILL_SLOPE, d));
-            if (cut <= g->hcut[c]) continue;
-            g->h[c] -= cut - g->hcut[c];
-            g->hcut[c] = cut;
+            float ex = (float)cx - qx, ey = (float)cy - qy;
+            mg_hill_cut(g, cy * g->m + cx, fmaxf(0, sqrtf(ex * ex + ey * ey) - core));
         }
 }
 internal void mg_river_dig(struct mg *g, float qx, float qy, float hw, float deep) {
@@ -2096,10 +2101,21 @@ done:
     free(tl); free(main_up); free(rain); free(drop); free(low); free(creek); free(top_up);
 }
 // a basin dug: r tiles in radius, a noise in its outline, `deep` steps deep in the middle, the ground rising 0.5 a
-// tile from its rim; its shore (a tile and a half) kept free
+// tile from its rim - out to 10 tiles past it, the hills round it taken away first (mg_hill_cut: all within those 10
+// tiles, the bank's - else they rose past its end as steeply as it does): 6 tiles were the
+// plain's 3 steps, in a hill land the square's edge stood as a wall (the player 2026-11-30, a lake's: "any idea what
+// happend here?"); its shore (a tile and a half) kept free
 internal void mg_basin(struct mg *g, int x0, int y0, int r, float deep) {
-    for (int cy = y0 - r - 6; cy <= y0 + r + 6; cy++)
-        for (int cx = x0 - r - 6; cx <= x0 + r + 6; cx++) {
+    int out = g->opt.hills > 0 ? 10 + MG_HILL_REACH(g) : 0;
+    for (int cy = y0 - r - out; out && cy <= y0 + r + out; cy++)
+        for (int cx = x0 - r - out; cx <= x0 + r + out; cx++) {
+            if (!mg_corner(g, cx, cy)) continue;
+            float d = sqrtf((float)((cx - x0) * (cx - x0) + (cy - y0) * (cy - y0)));
+            float s = 1 - d * (0.75f + 0.5f * mg_fbm((float)cx * 0.15f, (float)cy * 0.15f, g->seed + 80)) / (float)r;
+            mg_hill_cut(g, cy * g->m + cx, fmaxf(0, -s * (float)r - 10));   // (all within the bank's 10 tiles)
+        }
+    for (int cy = y0 - r - 10; cy <= y0 + r + 10; cy++)
+        for (int cx = x0 - r - 10; cx <= x0 + r + 10; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
             float d = sqrtf((float)((cx - x0) * (cx - x0) + (cy - y0) * (cy - y0)));
             float s = 1 - d * (0.75f + 0.5f * mg_fbm((float)cx * 0.15f, (float)cy * 0.15f, g->seed + 80)) / (float)r;
@@ -2180,8 +2196,17 @@ internal int mg_lake(struct mg *g, int tight) {
             if (mg_blobs_in(g->lake[i].b, g->lake[i].nb, (float)(cx - x0), (float)(cy - y0), 0.4f * size, 0.25f * size) < -3 - 0.25f * size) continue;
             if (!mg_corner(g, cx, cy) || g->mt[cy * g->m + cx] > 0.2f || g->foot[cy * g->m + cx] > 0.45f || g->plat[cy * g->m + cx] > 0 || g->h[cy * g->m + cx] < 0.8f || mg_f(g, cx, cy) < 5) return 0;
         }
-    for (int cy = y0 - r - 6; cy <= y0 + r + 6; cy++)
-        for (int cx = x0 - r - 6; cx <= x0 + r + 6; cx++) {
+    // (the hills round it taken away first, its bank out to 10 tiles: mg_basin's)
+    int out = g->opt.hills > 0 ? 10 + MG_HILL_REACH(g) : 0;
+    for (int cy = y0 - r - out; out && cy <= y0 + r + out; cy++)
+        for (int cx = x0 - r - out; cx <= x0 + r + out; cx++) {
+            if (!mg_corner(g, cx, cy)) continue;
+            float in = mg_blobs_in(g->lake[i].b, g->lake[i].nb, (float)(cx - x0), (float)(cy - y0), 0.4f * size, 0.25f * size)
+                       + (mg_fbm((float)cx * 0.15f, (float)cy * 0.15f, g->seed + 80) - 0.5f) * 0.5f * size;
+            mg_hill_cut(g, cy * g->m + cx, fmaxf(0, -in - 10));
+        }
+    for (int cy = y0 - r - 10; cy <= y0 + r + 10; cy++)
+        for (int cx = x0 - r - 10; cx <= x0 + r + 10; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
             float in = mg_blobs_in(g->lake[i].b, g->lake[i].nb, (float)(cx - x0), (float)(cy - y0), 0.4f * size, 0.25f * size)
                        + (mg_fbm((float)cx * 0.15f, (float)cy * 0.15f, g->seed + 80) - 0.5f) * 0.5f * size;
@@ -3187,7 +3212,7 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // preview); NULL: no memory
 internal void mg_delete(struct mg *g) {
     if (!g) return;
-    free(g->f); free(g->fc); free(g->f0); free(g->fd); free(g->h); free(g->mt); free(g->mb); free(g->range); free(g->pid); free(g->foot); free(g->plat); free(g->hl); free(g->hcut); free(g->fjord); free(g->used); free(g->clim);
+    free(g->f); free(g->fc); free(g->f0); free(g->fd); free(g->h); free(g->mt); free(g->mb); free(g->range); free(g->pid); free(g->foot); free(g->plat); free(g->hl); free(g->bare); free(g->fjord); free(g->used); free(g->clim);
     free(g->marsh); free(g->kind); free(g->tex); free(g->obj); free(g->rock); free(g->z); free(g);
 }
 internal struct mg *mg_new(ee_map *map, int n, int np, uint32_t seed, const ee_setup *setup) {
@@ -3199,10 +3224,10 @@ internal struct mg *mg_new(ee_map *map, int n, int np, uint32_t seed, const ee_s
     mg_options(g, setup);
     size_t c = (size_t)(g->m * g->m), t = (size_t)(n * n);
     g->f = calloc(c, sizeof *g->f); g->fc = calloc(c, sizeof *g->fc); g->f0 = calloc(c, sizeof *g->f0); g->fd = calloc(c, sizeof *g->fd); g->h = calloc(c, sizeof *g->h); g->mt = calloc(c, sizeof *g->mt); g->mb = calloc(c, sizeof *g->mb); g->range = calloc(c, 1); g->pid = calloc(c, 1);
-    g->foot = calloc(c, sizeof *g->foot); g->plat = calloc(c, sizeof *g->plat); g->hl = calloc(c, sizeof *g->hl); g->hcut = calloc(c, sizeof *g->hcut); g->fjord = calloc(c, sizeof *g->fjord);
+    g->foot = calloc(c, sizeof *g->foot); g->plat = calloc(c, sizeof *g->plat); g->hl = calloc(c, sizeof *g->hl); g->bare = calloc(c, sizeof *g->bare); g->fjord = calloc(c, sizeof *g->fjord);
     g->used = calloc(t, 1); g->clim = calloc(t, 1); g->marsh = calloc(t, 1); g->tex = calloc(t, sizeof *g->tex);
     g->kind = map ? NULL : calloc(t, 1); g->obj = calloc(t, 1); g->rock = map ? NULL : calloc(t, 1); g->z = map ? calloc(c, sizeof *g->z) : NULL;
-    if (!g->f || !g->fc || !g->f0 || !g->fd || !g->h ||!g->mt || !g->mb || !g->range || !g->pid || !g->foot || !g->plat || !g->hl || !g->hcut || !g->fjord || !g->used || !g->clim || !g->marsh || !g->tex || !g->obj
+    if (!g->f || !g->fc || !g->f0 || !g->fd || !g->h ||!g->mt || !g->mb || !g->range || !g->pid || !g->foot || !g->plat || !g->hl || !g->bare || !g->fjord || !g->used || !g->clim || !g->marsh || !g->tex || !g->obj
         || (map ? !g->z : !g->kind || !g->rock)) { mg_delete(g); return NULL; }
     return g;
 }
