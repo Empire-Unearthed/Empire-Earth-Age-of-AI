@@ -101,3 +101,16 @@ static unsafe class engine_sound
     [value(0x1262)]
     static uint32 rva_mix_rate;
 }
+
+/// the game's functions engine_sound.c wraps, by the names the C side gives them
+[c_prefix("")]
+static unsafe class engine_sound_functions
+{
+    /// cdecl(volume, point, out volume, out pan, out pitch, range): a sound's volume, pan and pitch at a point of the map
+    /// (x, y, z) as the local player hears it - 0 on a tile the player hasn't explored or off the map, fainter by its
+    /// place on the screen (0x53C193) - for the sound manager's Play after it; a unit's sounds (EEUnitClass vf11
+    /// 0x61E737, the animations' 0x53BFA4) pass a range of 4, the rain (EEE3DRain vf29 0x4EE494, AoC 0x4F80E8) its
+    /// size x 5
+    [address((ee)0x0062ECD1, (aoc)0x006449CA), cdecl]
+    static extern void sound_at(float32 vol, float32* pos, float32* out_vol, float32* out_pan, float32* out_pitch, float32 range);
+}

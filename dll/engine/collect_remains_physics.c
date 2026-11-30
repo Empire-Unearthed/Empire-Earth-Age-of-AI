@@ -815,7 +815,12 @@ internal void us_fx(uc_corpse *k, uint8_t f, float x, float y, float z) {
 // hits ground for the first time and dosnt break it should span a dust effect, this could aslo work nicely for ships"):
 // float i's first touch of the ground or the seabed - an aircraft's float that breaks there the data's small explosion
 // (GFX_EXPLOSION_SMALL), any other a puff of dust (GFX_DUST), at the point on the ground; the dust once a float, the
-// blast as it breaks (once: it goes through the ground from then on) even after a soft first touch
+// blast as it breaks (once: it goes through the ground from then on) even after a soft first touch. The blast's bang
+// (2026-11-30) the data's "Explosion" (dbsounds.dat id 43, explosion5-8.wav; "Explosion 3" 558, "tankexplode" 307 and
+// "Air Explosion" 562 the others of its kind) at the blast as the game places a unit's sound, a little softer than a
+// whole wreck's
+#define US_BLAST_SOUND 43u
+#define US_BLAST_VOL 0.7f
 internal void us_touch(uc_corpse *k, int i, int breaks, float x, float y, float z) {
     if (!breaks && k->touched & (1 << i)) return;
     int b = breaks ? i : 5 + i;   // (i: a float, or US_CROWN_BIT its crown)

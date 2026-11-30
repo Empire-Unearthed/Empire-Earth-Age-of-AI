@@ -70,6 +70,17 @@ internal inline uint8_t *engine_sound_call_set_music_folder_at(void) { return (u
 // the output rate its startup opens the driver with: AIL_open_digital_driver(22050, 16 bits, 2 channels, 1)'s
 // push imm32 (6A 01 6A 02 6A 10 68 22 56 00 00 at 0x125B - both builds' mixers)
 
+// static class engine_sound_functions
+// the game's functions engine_sound.c wraps, by the names the C side gives them
+// cdecl(volume, point, out volume, out pan, out pitch, range): a sound's volume, pan and pitch at a point of the map
+// (x, y, z) as the local player hears it - 0 on a tile the player hasn't explored or off the map, fainter by its
+// place on the screen (0x53C193) - for the sound manager's Play after it; a unit's sounds (EEUnitClass vf11
+// 0x61E737, the animations' 0x53BFA4) pass a range of 4, the rain (EEE3DRain vf29 0x4EE494, AoC 0x4F80E8) its
+// size x 5
+typedef void (__cdecl *sound_at_fn)(float, float *, float *, float *, float *, float);
+internal sound_at_fn fn_sound_at;
+internal inline void sound_at(float vol, float *pos, float *out_vol, float *out_pan, float *out_pitch, float range) { fn_sound_at(vol, pos, out_vol, out_pan, out_pitch, range); }
+
 // the running build's values (spec_select, with addr_select): how many it hasn't got
 internal int spec_engine_sound_select(int build) {
     switch (build) {
@@ -96,6 +107,7 @@ internal int spec_engine_sound_select(int build) {
         value_engine_sound_rva_mix_channels = 21164;
         value_engine_sound_rva_mix_max_channels = 21280;
         value_engine_sound_rva_mix_rate = 4706;
+        fn_sound_at = (sound_at_fn)0x0062ECD1;
         return 0;
     case 1:   // aoc
         of_se_mixer_spim = 0xB0;
@@ -120,6 +132,7 @@ internal int spec_engine_sound_select(int build) {
         value_engine_sound_rva_mix_channels = 21164;
         value_engine_sound_rva_mix_max_channels = 21280;
         value_engine_sound_rva_mix_rate = 4706;
+        fn_sound_at = (sound_at_fn)0x006449CA;
         return 0;
     }
     return 0;
@@ -134,5 +147,6 @@ internal int spec_engine_sound_check(void) {
     bad += spec_data(data_engine_sound_iat_snd_setmaxch, "engine_sound.iat_snd_setmaxch");
     bad += spec_data(data_engine_sound_iat_set_music_folder, "engine_sound.iat_set_music_folder");
     bad += spec_code(data_engine_sound_call_set_music_folder, "engine_sound.call_set_music_folder");
+    bad += spec_code((uintptr_t)fn_sound_at, "engine_sound_functions.sound_at");
     return bad;
 }

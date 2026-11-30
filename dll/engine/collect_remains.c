@@ -556,6 +556,9 @@ internal void __thiscall us_hook_effects_step(ee_effect_mgr *m) {
                 if (k->pt_due & (1 << b)) {
                     void *fx = gfx_kind(b < 5 ? GFX_EXPLOSION_SMALL : GFX_DUST);
                     if (fx) effect_mgr_add_at(m, k->pt_at[b], fx, NULL), g_us_fx_made++;
+                    // its bang (the player, 2026-11-30: "the small demaged explosion has no sound effect" - the
+                    // data's effects have none of their own, a unit's model's animation plays its crash's)
+                    if (b < 5) sound_play_at(US_BLAST_SOUND, k->pt_at[b], US_BLAST_VOL);
                 }
             k->fx_due = k->pt_due = 0;
         }
