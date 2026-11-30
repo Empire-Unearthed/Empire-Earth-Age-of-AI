@@ -817,11 +817,12 @@ internal void us_fx(uc_corpse *k, uint8_t f, float x, float y, float z) {
 // (GFX_EXPLOSION_SMALL), any other a puff of dust (GFX_DUST), at the point on the ground; the dust once a float, the
 // blast as it breaks (once: it goes through the ground from then on) even after a soft first touch. The blast's bang
 // (2026-11-30) the data's "Explosion" (its sound 37, explosion5-8.wav; "Explosion 3" 484, "tankexplode" 235 and "Air
-// Explosion" 485 the others of its kind) at the blast as the game places an animation's sound, a little softer than
-// its own loudness. (Its record's first number, 43, played as the sound manager's sample, was a miner's pickaxe - the
-// player: "lol, you picked the pickaxe sound from miners": Play takes the sample the sound object holds)
+// Explosion" 485 the others of its kind) at the blast as the game places an animation's sound, at half its own
+// loudness (0.5): 0.25 (the player, the same day: "its good, but reduce it to 0.25" - 0.35 at 0.7 before). (Its
+// record's first number, 43, played as the sound manager's sample, was a miner's pickaxe - the player: "lol, you picked
+// the pickaxe sound from miners": Play takes the sample the sound object holds)
 #define US_BLAST_SOUND 37u
-#define US_BLAST_VOL 0.7f
+#define US_BLAST_VOL 0.5f
 internal void us_touch(uc_corpse *k, int i, int breaks, float x, float y, float z) {
     if (!breaks && k->touched & (1 << i)) return;
     int b = breaks ? i : 5 + i;   // (i: a float, or US_CROWN_BIT its crown)
