@@ -1428,6 +1428,7 @@ internal void bl_ground_all(const char *what, int editor) {
 #define BL_BEND_MAX 8192    // vertices of a frame bent at most
 #define BL_SPAN 0.25f       // a bent vertex's bulge: the ground this far around it (a tile, by the model's scale)
 #define BL_CLIFF 0.15f      // past its own tiles a vertex follows the ground only this far (tiles) off their slope carried on (OWN TILES)
+#define BL_BULGE 0.08f      // a bent vertex lifted over a bulge by this much at most (tiles): a cliff's corner is no bulge
 struct bl_model { ee_model *m; int decal, wall; float half; };   // decal: debris - casts no shadow; wall: a wall's piece, its ends cut (END CUTS); half: its tiles' half width (OWN TILES)
 internal struct bl_model g_bl_models[BL_MODELS];
 internal void *g_bl_gfx[BL_GFX];
@@ -1541,10 +1542,12 @@ internal int bl_bend_at(ee_model *m, uint32_t f, const float *t, float *out) {
         // around as OWN TILES has it too: at a cliff's edge the drop beside it was a bulge, the rocks over the edge rose
         // in an arc before they went down (the player, 2026-11-30: "it jumps in a small arc instead of just going down"); now
         // by half the band at most. (Their plane alone around: a vertex on a valley's rising side, its band over the plane,
-        // went up by as much again.)
+        // went up by as much again.) And BL_BULGE at most: on its own tiles a cliff's corner - the ground falling away on
+        // three sides - lifted the rocks there by a good part of the drop (the player, 2026-11-30: "on the vertex point it
+        // arc up"); a rounded hill's bulge under a big triangle is a few hundredths
         float g = bl_fit(map, t, h, px, py), around = 0;
         for (int q = 0; q < 4; q++) around += 0.25f * bl_fit(map, t, h, px + (q & 1 ? span : -span), py + (q & 2 ? span : -span));
-        float d = g + fmaxf(0, g - around) - g0;
+        float d = g + fminf(fmaxf(0, g - around), BL_BULGE) - g0;
         if (out) {
             memcpy(out + k * 8, v, 8 * sizeof(float));
             if (d == d) out[k * 8 + 2] += d / t[10];
