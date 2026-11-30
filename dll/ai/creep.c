@@ -642,15 +642,18 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         // ITS TOWERS ON THE TARGET: one standing idle or on another building is ordered onto it (a tower 4.5 tiles from
         // a Dock it reached stood idle beside it for minutes: towers take on units, not every building, by themselves;
         // others took a House or a Town Center beside the target and stayed on it); one on a unit is left on it (the
-        // enemy's citizens and soldiers at its crew)
+        // enemy's citizens and soldiers at its crew). The order is the player's attack message (stations.c sn_attack_msg,
+        // as a click gives it): an attack goal made by the mod on a target at THE OUTER BORDER stayed in state 0 - the
+        // tower never fired (creep_tower.eeai seed 12: three towers 5.7-6.4 off a range 5 tower, ordered, 1500 hp for
+        // minutes); one in state 0 on the target is ordered again
         for (int k = 0; k < c->ntow; k++) {
             if (!cr_done(c->tow[k])) continue;
             ee_goal *g = unit_get_goal(c->tow[k]);
             ee_unit *on = g && goal_is_attack(g) ? attack_goal_get_target((ee_attack_goal *)g) : NULL;
             ee_unit_type *od = on ? unit_get_type_data(on) : NULL;
             int fam = od ? unit_type_get_class_id(od) : -1;
-            if (!g || (on != c->target && (fam == CLS_BUILDING || fam == CLS_FORTRESS || fam == CLS_NAVAL_BUILDING || fam == CLS_GATE)))
-                unit_goal(c->tow[k], goal_attack(c->tow[k], c->target), 0, 0x1F40);
+            if (!g || (on == c->target && !unit_ai_state_id(c->tow[k])) || (on != c->target && (fam == CLS_BUILDING || fam == CLS_FORTRESS || fam == CLS_NAVAL_BUILDING || fam == CLS_GATE)))
+                sn_attack_msg(pl, (uint32_t)unit_get_serial(c->tow[k]), c->target);
         }
         // the crew: onto a tower of its standing under CR_REPAIR of its hp, else the tower going up, else the most
         // damaged one (a crew on the second tower let the first go from 1500 to 450 under the enemy tower's fire)
