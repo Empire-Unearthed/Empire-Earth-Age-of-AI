@@ -241,8 +241,8 @@ internal int g_encl_from = 40, g_encl_runs = 1, g_encl_flight = 0;
 // the AIs. The player 2026-11-13: "right now its open lines and messy, is it possible to plan a propper ring with
 // gates and towers around the base? extending it once the base grew enough with stuff worth protecting" - and his
 // choices: the town and the mines worked near it inside, an outgrown side moved out with the old stretch left standing
-// as an inner wall, the ring only once the economy stands). Round the town - its buildings within RING_TOWN of the
-// base point joined by gaps of RING_LINK at most (ring_town; not its towers: they stand on the ring's inside) - and
+// as an inner wall, the ring only once the economy stands). Round a town - its buildings within RING_TOWN of its
+// anchor joined by gaps of RING_LINK at most (TOWNS BY WORTH below; not its towers: they stand on the ring's inside) - and
 // every mine its citizens work within RING_MINE of one of them. Its line, its gates and its tower spots: ringfit.c
 // THE FITTED RING. The ring's tiles and those beside it are kept free of new buildings (the packing asks ring_blocks).
 // Until 2026-11-27 the line was an octagon - eight straight sides 4 tiles beyond what it held, a side moved out 8
@@ -253,8 +253,23 @@ internal int g_encl_from = 40, g_encl_runs = 1, g_encl_flight = 0;
 #define RING_LINK 8
 #define RING_BOX 128
 internal int g_ring = 0, g_v_ring = -1;
-internal void fit_ordered(unsigned idx, uint32_t now);   // ringfit.c
-internal int fit_begun(unsigned idx);
+// TOWNS BY WORTH (the player 2026-11-30: "is it just the ai's starting town or would it wall other valuable centers an
+// territories? id like to get away from threating the starting point as special, games like a new world are expected
+// to more or less abandon it" - the ring went round the build manager's base point, the start, whatever became of
+// it): its buildings (not towers) joined by gaps of RING_LINK at most are a town, worth its buildings' (a house or a
+// field 1, another building 3, a Town Center or Settlement 9); the [ai_base] ring_towns most valuable of at least
+// RING_WORTH get a ring each, in a slot of their own (struct encl and ringfit.c's plan) kept by the town it went to -
+// the town with a building nearest the slot's anchor; a town under it, or gone, loses its slot and no piece more is
+// laid there. A town's anchor: its Town Center or Settlement nearest its middle, else its building nearest it. A
+// ring's line keeps halfway to its other ringed towns (as to the enemy's buildings). The most valuable is the main
+// town: the coast ring's island is its (ring_main).
+#define RING_N 4
+#define RING_WORTH 30
+internal int g_ring_towns = 1, g_v_ring_towns = -1;
+#define RING_TOWNS(idx) PV(idx, g_v_ring_towns, g_ring_towns)
+internal void fit_ordered(unsigned idx, int slot, uint32_t now);   // ringfit.c
+internal int fit_begun(unsigned idx, int slot);
+internal void fit_clear(unsigned idx, int slot);
 internal struct encl {
     ee_player *pl; uint32_t t, log_t; int island, tiles, walled;
     int nring; int16_t rx[ENCL_RING], ry[ENCL_RING];   // in build order
@@ -269,7 +284,10 @@ internal struct encl {
     int ready;   // citizens enough for the walls (enclose_citizens), at the last tick
     int safe, mines, safe_mines, sheltered;   // safe space: land and mines beyond ENCL_SAFE of the sea; enough of it
     unsigned skip_pend, skip_fire, skip_raid, skip_stone, skip_econ, skip_shut, skip_lay;   // DIAG: why the scans since the last log ordered nothing
-} g_encs[16];
+    int slot, worth, cl; int16_t ax, ay;   // TOWNS BY WORTH: its slot; its town's worth (0: no town), its town in the scan (g_tn_cl), its anchor
+} g_encs[16][RING_N];   // [0] the coast ring on an island, else the town rings
+internal ivec2 g_tn_main[16];   // TOWNS BY WORTH: the main town's anchor (the base point while there is none)
+internal int16_t g_tn_cl[2048];   // the last scan's building i: its town (-1: a tower)
 
 struct encl_scan { ee_player *pl; unsigned hc; int nb, enemy; ivec2 b[2048]; uint8_t bs[2048], btower[2048], bw[2048]; int nd; ivec2 d[16]; int nfoe; ivec2 foe[8]; int neb; ivec2 eb[512]; };
 internal void encl_scan_unit(ee_unit *u, void *ctx) {   // own buildings and docks, an enemy building on the continent
@@ -290,7 +308,7 @@ internal void encl_scan_unit(ee_unit *u, void *ctx) {   // own buildings and doc
             int sz = unit_type_get_size(td);
             s->bs[s->nb] = (uint8_t)(sz < 1 ? 1 : sz > 16 ? 16 : sz);
             s->btower[s->nb] = (uint8_t)is_tower_type(t);
-            s->bw[s->nb] = (uint8_t)(t == UT(B_HOUSE) || is_field_type(t) ? 1 : 3);   // the town ring: what a side moves out for
+            s->bw[s->nb] = (uint8_t)(t == UT(B_HOUSE) || is_field_type(t) ? 1 : UT_IN(t, UT_TOWNS) ? 9 : 3);   // TOWNS BY WORTH
             s->b[s->nb++] = p;
         }
     } else if (player_get_index(o) > 0 && is_enemy(s->pl, o) && seen_by(u, s->pl)) {
@@ -338,49 +356,114 @@ internal int ring_own_gate(ee_player *pl, int x, int y) {   // a gate piece of p
     }
     return 0;
 }
-// the town: the buildings (not towers) joined to the base point by gaps of at most RING_LINK tiles - an outlying
-// settlement or a camp by a far mine is not its part. in[i]: building i of the scan is the town's
-internal void ring_town(struct encl_scan *s, ivec2 b, uint8_t *in) {
-    static int16_t town_q[2048];
-    int nq = 0;
-    for (int i = 0; i < s->nb; i++) {
-        int x0 = s->b[i].x, y0 = s->b[i].y, x1 = x0 + s->bs[i] - 1, y1 = y0 + s->bs[i] - 1;
-        int gx = b.x < x0 ? x0 - b.x : b.x > x1 ? b.x - x1 : 0, gy = b.y < y0 ? y0 - b.y : b.y > y1 ? b.y - y1 : 0;
-        in[i] = 0;
-        if (s->btower[i] || abs(x0 - b.x) > RING_TOWN || abs(y0 - b.y) > RING_TOWN || gx > RING_LINK || gy > RING_LINK) continue;
-        in[i] = 1; town_q[nq++] = (int16_t)i;
-    }
-    for (int h = 0; h < nq; h++) {
-        int a = town_q[h], ax1 = s->b[a].x + s->bs[a] - 1, ay1 = s->b[a].y + s->bs[a] - 1;
-        for (int i = 0; i < s->nb; i++) {
-            if (in[i] || s->btower[i] || abs(s->b[i].x - b.x) > RING_TOWN || abs(s->b[i].y - b.y) > RING_TOWN) continue;
-            int x0 = s->b[i].x, y0 = s->b[i].y, x1 = x0 + s->bs[i] - 1, y1 = y0 + s->bs[i] - 1;
-            int gx = x0 > ax1 ? x0 - ax1 : s->b[a].x > x1 ? s->b[a].x - x1 : 0, gy = y0 > ay1 ? y0 - ay1 : s->b[a].y > y1 ? s->b[a].y - y1 : 0;
+internal int tn_find(int16_t *par, int i) { while (par[i] != i) { par[i] = par[par[i]]; i = par[i]; } return i; }
+// TOWNS BY WORTH: the towns of the scan (g_tn_cl), the slots given to the most valuable; the main town's anchor
+internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
+    static int16_t par[2048];
+    static int worth[2048], sx[2048], sy[2048], cnt[2048];
+    struct { int cl, worth; ivec2 at; int slot; } cand[RING_N];
+    int nb = s->nb, nc = 0, want = RING_TOWNS(idx);
+    want = want < 1 ? 1 : want > RING_N ? RING_N : want;
+    for (int i = 0; i < nb; i++) { par[i] = (int16_t)i; worth[i] = sx[i] = sy[i] = cnt[i] = 0; }
+    for (int i = 0; i < nb; i++) {   // joined by gaps of RING_LINK at most
+        if (s->btower[i]) continue;
+        int ax1 = s->b[i].x + s->bs[i] - 1, ay1 = s->b[i].y + s->bs[i] - 1;
+        for (int j = i + 1; j < nb; j++) {
+            if (s->btower[j]) continue;
+            int x0 = s->b[j].x, y0 = s->b[j].y, x1 = x0 + s->bs[j] - 1, y1 = y0 + s->bs[j] - 1;
+            int gx = x0 > ax1 ? x0 - ax1 : s->b[i].x > x1 ? s->b[i].x - x1 : 0, gy = y0 > ay1 ? y0 - ay1 : s->b[i].y > y1 ? s->b[i].y - y1 : 0;
             if (gx > RING_LINK || gy > RING_LINK) continue;
-            in[i] = 1; town_q[nq++] = (int16_t)i;
+            int a = tn_find(par, i), c = tn_find(par, j);
+            if (a != c) par[c] = (int16_t)a;
         }
     }
+    for (int i = 0; i < nb; i++) {
+        if (s->btower[i]) { g_tn_cl[i] = -1; continue; }
+        int r = tn_find(par, i);
+        g_tn_cl[i] = (int16_t)r;
+        worth[r] += s->bw[i]; sx[r] += s->b[i].x * 2 + s->bs[i]; sy[r] += s->b[i].y * 2 + s->bs[i]; cnt[r]++;
+    }
+    for (int k = 0; k < want; k++) {   // the most valuable of RING_WORTH or more
+        int best = -1;
+        for (int r = 0; r < nb; r++) {
+            if (par[r] != r || s->btower[r] || worth[r] < RING_WORTH || (best >= 0 && worth[r] <= worth[best])) continue;
+            int taken = 0;
+            for (int c = 0; c < nc && !taken; c++) taken = cand[c].cl == r;
+            if (!taken) best = r;
+        }
+        if (best < 0) break;
+        int mx = sx[best] / (2 * cnt[best]), my = sy[best] / (2 * cnt[best]), at = -1, ad = 0;
+        for (int pass = 0; pass < 2 && at < 0; pass++)   // its Town Center or Settlement nearest its middle, else its building
+            for (int i = 0; i < nb; i++) {
+                if (g_tn_cl[i] != best || (!pass && s->bw[i] != 9)) continue;
+                int cx = s->b[i].x + s->bs[i] / 2, cy = s->b[i].y + s->bs[i] / 2, d = (cx - mx) * (cx - mx) + (cy - my) * (cy - my);
+                if (at < 0 || d < ad) { at = i; ad = d; }
+            }
+        cand[nc].cl = best; cand[nc].worth = worth[best]; cand[nc].slot = -1;
+        cand[nc++].at = iv2(s->b[at].x + s->bs[at] / 2, s->b[at].y + s->bs[at] / 2);
+    }
+    for (int r = 0; r < RING_N; r++) {   // a slot kept by its town: the one with a building nearest its anchor
+        struct encl *e = &g_encs[idx][r];
+        int best = -1, bd = 12 * 12 + 1;
+        for (int i = 0; e->worth && i < nb; i++) {
+            if (g_tn_cl[i] < 0) continue;
+            int c = 0, d = ivec2_dist2(s->b[i], iv2(e->ax, e->ay));
+            while (c < nc && cand[c].cl != g_tn_cl[i]) c++;
+            if (c < nc && cand[c].slot < 0 && d < bd) { bd = d; best = c; }
+        }
+        e->worth = 0;
+        if (best >= 0) cand[best].slot = r;
+    }
+    for (int c = 0; c < nc; c++) {
+        for (int r = 0; r < RING_N && cand[c].slot < 0; r++) {
+            int used = 0;
+            for (int o = 0; o < nc && !used; o++) used = cand[o].slot == r;
+            if (!used) cand[c].slot = r;
+        }
+        struct encl *e = &g_encs[idx][cand[c].slot];
+        e->worth = cand[c].worth; e->cl = cand[c].cl; e->ax = (int16_t)cand[c].at.x; e->ay = (int16_t)cand[c].at.y;
+    }
+    g_tn_main[idx] = nc ? cand[0].at : base;
+    return g_tn_main[idx];
 }
+// TOWNS BY WORTH: the main town's anchor - its most valuable town (the base point while it has none; other systems may
+// ask this instead of the start)
+internal ivec2 ring_main(unsigned idx) { return g_tn_main[idx & 15]; }
 // packing.c: footprint (x, y, s) on the town ring or a tile beside it
 internal int ring_blocks(ee_player *pl, int x, int y, int s) {
-    struct encl *e = pl ? &g_encs[(unsigned)player_get_index(pl) & 15] : NULL;
-    if (!e || e->pl != pl || !e->town || !e->nring) return 0;
-    for (int ty = y; ty < y + s; ty++)
-        for (int tx = x; tx < x + s; tx++) {
-            int bx = tx - e->box_x, by = ty - e->box_y;
-            if (bx >= 0 && by >= 0 && bx < RING_BOX && by < RING_BOX && (e->box[(by * RING_BOX + bx) >> 3] >> (bx & 7) & 1)) return 1;
-        }
+    for (int r = 0; pl && r < RING_N; r++) {
+        struct encl *e = &g_encs[(unsigned)player_get_index(pl) & 15][r];
+        if (e->pl != pl || !e->town || !e->nring) continue;
+        for (int ty = y; ty < y + s; ty++)
+            for (int tx = x; tx < x + s; tx++) {
+                int bx = tx - e->box_x, by = ty - e->box_y;
+                if (bx >= 0 && by >= 0 && bx < RING_BOX && by < RING_BOX && (e->box[(by * RING_BOX + bx) >> 3] >> (bx & 7) & 1)) return 1;
+            }
+    }
     return 0;
+}
+internal int ring_order(unsigned idx, int *ord) {   // the slots with a ring, the most valuable town first
+    int n = 0;
+    for (int r = 0; r < RING_N; r++) {
+        if (!g_encs[idx][r].nring) continue;
+        int k = n++;
+        while (k > 0 && g_encs[idx][ord[k - 1]].worth < g_encs[idx][r].worth) { ord[k] = ord[k - 1]; k--; }
+        ord[k] = r;
+    }
+    return n;
 }
 internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_scan *s, ivec2 b, int n, struct encl_key *k, int *pnk, uint32_t now);   // ringfit.c
 internal void fit_slots(struct encl *e, unsigned idx);
 internal int fit_on_line(unsigned idx, int x, int y);
 internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_t now) {
-    struct encl *e = &g_encs[idx];
+    struct encl *e = &g_encs[idx][0];
     if (e->pl == pl && now >= e->t && now - e->t < 60000) return;
-    if (e->pl != pl) memset(e, 0, sizeof *e);
-    e->pl = pl; e->t = now ? now : 1;
-    e->nring = e->nslot = e->ngate = 0;
+    if (e->pl != pl) { memset(g_encs[idx], 0, sizeof g_encs[idx]); for (int r = 0; r < RING_N; r++) fit_clear(idx, r); }
+    for (int r = 0; r < RING_N; r++) {
+        struct encl *er = &g_encs[idx][r];
+        er->pl = pl; er->t = now ? now : 1; er->slot = r;
+        er->nring = er->nslot = er->ngate = 0; er->town = 0;
+    }
     ee_map *map = game_map();
     int n = map ? (int)map_get_size(map) : 0;
     ivec2 b = iv2(p->bx, p->by);
@@ -390,6 +473,13 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
     memset(&s, 0, sizeof s);
     s.pl = pl; s.hc = hc;
     grid_each(encl_scan_unit, &s);
+    ivec2 mt = ring_assign(&s, idx, b);   // TOWNS BY WORTH: the main town's land, not the start's
+    if (area_id(mt, 2) && area_id(mt, 2) != hc) {   // scanned again for its land's enemies (the buildings the same)
+        hc = area_id(mt, 2);
+        s.hc = hc; s.enemy = 0; s.nfoe = 0; s.nb = 0; s.nd = 0; s.neb = 0;
+        grid_each(encl_scan_unit, &s);
+    }
+    b = mt;
     static struct encl_key k[ENCL_RING];
     int nk = 0;
     e->island = 0; e->tiles = 0;
@@ -470,106 +560,122 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             e->gate[e->ngate].dir = (uint8_t)(abs(gx) >= abs(gy) ? 2 : 1); e->gate[e->ngate++].tries = 0;
         }
     }
-    e->town = !e->island && PV(idx, g_v_ring, g_ring);   // the town ring (base_ring): where no coast ring is built
-    if (e->town) fit_plan(pl, idx, e, &s, b, n, k, &nk, now);
-    int m = 0;   // open at the docks; the rest by distance to the nearest own building
-    for (int i = 0; i < nk; i++) {
-        int open = 0, best = 0x7FFFFFFF;
-        int wide = e->island ? ENCL_POCKET - 1 : 2;
-        for (int d = 0; d < s.nd && !open; d++) open = abs(s.d[d].x - k[i].x) <= wide && abs(s.d[d].y - k[i].y) <= wide;
-        if (open) continue;
-        for (int j = 0; j < s.nb; j++) {
-            int d2 = ivec2_dist2(s.b[j], iv2(k[i].x, k[i].y));
-            if (d2 < best) best = d2;
+    struct encl *e0 = e;
+    int towns = !e0->island && PV(idx, g_v_ring, g_ring);   // the town rings (base_ring): where no coast ring is built
+    for (int r = 0; r < RING_N; r++) {   // the coast ring in slot 0, else a town ring a slot
+        e = &g_encs[idx][r];
+        if (r && !towns) break;
+        if (towns) {
+            if (!e->worth) { fit_clear(idx, r); continue; }   // no town of its: nothing more laid there
+            e->town = 1; b = iv2(e->ax, e->ay); nk = 0;
+            if (r) { e->island = 0; e->tiles = e0->tiles; e->sheltered = e0->sheltered; e->safe = e0->safe; e->mines = e0->mines; e->safe_mines = e0->safe_mines; }
+            fit_plan(pl, idx, e, &s, b, n, k, &nk, now);
         }
-        k[m] = k[i]; k[m++].key = e->town ? i : best;   // the town ring: in ringfit.c's order along the line
-    }
-    qsort(k, (size_t)m, sizeof k[0], encl_key_cmp);
-    int walled = 0, gap = e->island ? 5 : 6, in = e->island ? 1 : 2;
-    for (int i = 0; i < m; i++) {
-        e->rx[i] = k[i].x; e->ry[i] = k[i].y;
-        walled += encl_walled(k[i].x, k[i].y);
-        if (e->nslot >= 96 || e->town) continue;   // the town ring's spots: ringfit.c fit_slots, below
-        // a tower spot: inward towards the base point (on the coast 1 or 2 tiles, the first off the ring - asking for a
-        // tile without water beside it left 1-2 spots on a small island's 40-tile coast)
-        int sx = 0, sy = 0, ok = 0;
-        for (int d = in; d <= in + 1 && !ok; d++) {
-            sx = k[i].x + d * (b.x > k[i].x ? 1 : b.x < k[i].x ? -1 : 0); sy = k[i].y + d * (b.y > k[i].y ? 1 : b.y < k[i].y ? -1 : 0);
-            ok = encl_land(iv2(sx, sy), hc, n) && !encl_walled(sx, sy);
-            for (int j = 0; j < m && ok; j++) ok = k[j].x != sx || k[j].y != sy;
-        }
-        for (int j = 0; j < e->nslot && ok; j++) ok = abs(e->sx[j] - sx) >= gap || abs(e->sy[j] - sy) >= gap;
-        if (ok) { e->sx[e->nslot] = (int16_t)sx; e->sy[e->nslot++] = (int16_t)sy; }
-    }
-    e->nring = m; e->walled = walled;
-    if (e->town) fit_slots(e, idx);
-    {
-        static const enum ut_name wl[] = { UT_WALL_LINE };
-        int wt = 0;
-        for (int i = (int)(sizeof wl / sizeof *wl) - 1; i >= 0 && !wt; i--) if (ut_has(g_ut[wl[i]]) && can_build(pl, g_ut[wl[i]])) wt = g_ut[wl[i]];
-        e->stone = wt ? (m - walled) * unit_cost(pl, wt, 4) : 0;
-    }
-    if (g_log && s.nfoe) {   // DIAG: enemy soldiers on the island, the open ring tiles
-        char buf[512];
-        int len = snprintf(buf, sizeof buf, "# enclose diag: P%u at %.1f min: %d enemy soldiers on the continent (", idx, now / 60000.0, s.nfoe);
-        for (int i = 0; i < s.nfoe && i < 8 && len < 400; i++) len += snprintf(buf + len, sizeof buf - (size_t)len, "%s%d,%d", i ? " " : "", s.foe[i].x, s.foe[i].y);
-        len += snprintf(buf + len, sizeof buf - (size_t)len, "), open ring:");
-        for (int i = 0, shown = 0; i < m && shown < 16 && len < 480; i++)
-            if (!encl_walled(k[i].x, k[i].y)) { len += snprintf(buf + len, sizeof buf - (size_t)len, " %d,%d", k[i].x, k[i].y); shown++; }
-        fprintf(g_log, "%s\n", buf);
-    }
-    if (g_log && (!e->log_t || now - e->log_t >= 300000)) {
-        e->log_t = now ? now : 1;
-        // DIAG: what the open ring tiles hold, and what the island's land borders on
-        static const enum ut_name wline[] = { UT_WALL_LINE };
-        int wtype = 0, place = 0, obj = 0, bare = 0, nb_ocean = 0, nb_none = 0, nb_other = 0;
-        for (int i = (int)(sizeof wline / sizeof *wline) - 1; i >= 0 && !wtype; i--) if (ut_has(g_ut[wline[i]]) && can_build(pl, g_ut[wline[i]])) wtype = g_ut[wline[i]];
-        for (int i = 0; i < m && wtype; i++) {
-            int x = e->rx[i], y = e->ry[i];
-            if (encl_walled(x, y)) continue;
-            if (can_place(pl, wtype, iv2(x, y))) { place++; continue; }
-            ee_tile *tile = map_get_tiles(map)[y * n + x];
-            int any = 0;
-            for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
-                ee_unit *o = tilenode_get_object(node);
-                ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
-                if (td && !any) {
-                    any = 1;
-                    if (obj < 6) fprintf(g_log, "# enclose diag: P%u ring %d,%d holds type %d class %d\n", idx, x, y, unit_type_get_id(td), unit_type_get_class_id(td));
-                }
+        int m = 0;   // open at the docks; the rest by distance to the nearest own building
+        for (int i = 0; i < nk; i++) {
+            int open = 0, best = 0x7FFFFFFF;
+            int wide = e->island ? ENCL_POCKET - 1 : 2;
+            for (int d = 0; d < s.nd && !open; d++) open = abs(s.d[d].x - k[i].x) <= wide && abs(s.d[d].y - k[i].y) <= wide;
+            if (open) continue;
+            for (int j = 0; j < s.nb; j++) {
+                int d2 = ivec2_dist2(s.b[j], iv2(k[i].x, k[i].y));
+                if (d2 < best) best = d2;
             }
-            if (any) obj++; else bare++;
+            k[m] = k[i]; k[m++].key = e->town ? i : best;   // the town ring: in ringfit.c's order along the line
         }
-        for (int dx = -40; e->island && dx <= 40; dx++)
-            for (int dy = -40; dy <= 40; dy++) {
-                ivec2 q = iv2(b.x + dx, b.y + dy);
-                if (q.x < 1 || q.y < 1 || q.x >= n - 1 || q.y >= n - 1 || area_id(q, 2) != hc || area_id(q, 1)) continue;
-                static const int nb4[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-                for (int d = 0; d < 4; d++) {
-                    ivec2 r2 = iv2(q.x + nb4[d][0], q.y + nb4[d][1]);
-                    unsigned c = area_id(r2, 2), o = area_id(r2, 1);
-                    if (c == hc && !o) continue;
-                    if (o) nb_ocean++; else if (!c) nb_none++; else nb_other++;
-                }
+        qsort(k, (size_t)m, sizeof k[0], encl_key_cmp);
+        int walled = 0, gap = e->island ? 5 : 6, in = e->island ? 1 : 2;
+        for (int i = 0; i < m; i++) {
+            e->rx[i] = k[i].x; e->ry[i] = k[i].y;
+            walled += encl_walled(k[i].x, k[i].y);
+            if (e->nslot >= 96 || e->town) continue;   // the town ring's spots: ringfit.c fit_slots, below
+            // a tower spot: inward towards the base point (on the coast 1 or 2 tiles, the first off the ring - asking for a
+            // tile without water beside it left 1-2 spots on a small island's 40-tile coast)
+            int sx = 0, sy = 0, ok = 0;
+            for (int d = in; d <= in + 1 && !ok; d++) {
+                sx = k[i].x + d * (b.x > k[i].x ? 1 : b.x < k[i].x ? -1 : 0); sy = k[i].y + d * (b.y > k[i].y ? 1 : b.y < k[i].y ? -1 : 0);
+                ok = encl_land(iv2(sx, sy), hc, n) && !encl_walled(sx, sy);
+                for (int j = 0; j < m && ok; j++) ok = k[j].x != sx || k[j].y != sy;
             }
-        fprintf(g_log, "# enclose diag: P%u open ring tiles: %d placeable, %d hold an object, %d bare but refused; the land's edges: %d ocean, %d no area, %d another land\n",
-                idx, place, obj, bare, nb_ocean, nb_none, nb_other);
-        fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u, refused by the game %u; safe space %d of %d tiles, mines %d of %d%s\n",
-                idx, now / 60000.0, e->sheltered ? "island, safe room enough" : e->island ? "island" : "town ring", e->tiles,
-                e->island || e->sheltered ? "" : s.enemy ? ", an enemy on it" : " or more",
-                m, walled, e->nslot, e->ngate, s.nd, e->runs, e->pieces, e->gates, e->skip_pend, e->skip_fire, e->skip_raid, e->skip_stone, e->skip_econ, e->skip_shut, e->skip_lay,
-                e->safe, e->tiles, e->safe_mines, e->mines, e->sheltered ? " - no ring" : "");
-        e->skip_pend = e->skip_fire = e->skip_raid = e->skip_stone = e->skip_econ = e->skip_shut = e->skip_lay = 0;
+            for (int j = 0; j < e->nslot && ok; j++) ok = abs(e->sx[j] - sx) >= gap || abs(e->sy[j] - sy) >= gap;
+            if (ok) { e->sx[e->nslot] = (int16_t)sx; e->sy[e->nslot++] = (int16_t)sy; }
+        }
+        e->nring = m; e->walled = walled;
+        if (e->town) fit_slots(e, idx);
+        {
+            static const enum ut_name wl[] = { UT_WALL_LINE };
+            int wt = 0;
+            for (int i = (int)(sizeof wl / sizeof *wl) - 1; i >= 0 && !wt; i--) if (ut_has(g_ut[wl[i]]) && can_build(pl, g_ut[wl[i]])) wt = g_ut[wl[i]];
+            e->stone = wt ? (m - walled) * unit_cost(pl, wt, 4) : 0;
+        }
+        if (g_log && s.nfoe) {   // DIAG: enemy soldiers on the island, the open ring tiles
+            char buf[512];
+            int len = snprintf(buf, sizeof buf, "# enclose diag: P%u at %.1f min: %d enemy soldiers on the continent (", idx, now / 60000.0, s.nfoe);
+            for (int i = 0; i < s.nfoe && i < 8 && len < 400; i++) len += snprintf(buf + len, sizeof buf - (size_t)len, "%s%d,%d", i ? " " : "", s.foe[i].x, s.foe[i].y);
+            len += snprintf(buf + len, sizeof buf - (size_t)len, "), open ring:");
+            for (int i = 0, shown = 0; i < m && shown < 16 && len < 480; i++)
+                if (!encl_walled(k[i].x, k[i].y)) { len += snprintf(buf + len, sizeof buf - (size_t)len, " %d,%d", k[i].x, k[i].y); shown++; }
+            fprintf(g_log, "%s\n", buf);
+        }
+        if (g_log && (!e->log_t || now - e->log_t >= 300000)) {
+            e->log_t = now ? now : 1;
+            // DIAG: what the open ring tiles hold, and what the island's land borders on
+            static const enum ut_name wline[] = { UT_WALL_LINE };
+            int wtype = 0, place = 0, obj = 0, bare = 0, nb_ocean = 0, nb_none = 0, nb_other = 0;
+            for (int i = (int)(sizeof wline / sizeof *wline) - 1; i >= 0 && !wtype; i--) if (ut_has(g_ut[wline[i]]) && can_build(pl, g_ut[wline[i]])) wtype = g_ut[wline[i]];
+            for (int i = 0; i < m && wtype; i++) {
+                int x = e->rx[i], y = e->ry[i];
+                if (encl_walled(x, y)) continue;
+                if (can_place(pl, wtype, iv2(x, y))) { place++; continue; }
+                ee_tile *tile = map_get_tiles(map)[y * n + x];
+                int any = 0;
+                for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
+                    ee_unit *o = tilenode_get_object(node);
+                    ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
+                    if (td && !any) {
+                        any = 1;
+                        if (obj < 6) fprintf(g_log, "# enclose diag: P%u ring %d,%d holds type %d class %d\n", idx, x, y, unit_type_get_id(td), unit_type_get_class_id(td));
+                    }
+                }
+                if (any) obj++; else bare++;
+            }
+            for (int dx = -40; e->island && dx <= 40; dx++)
+                for (int dy = -40; dy <= 40; dy++) {
+                    ivec2 q = iv2(b.x + dx, b.y + dy);
+                    if (q.x < 1 || q.y < 1 || q.x >= n - 1 || q.y >= n - 1 || area_id(q, 2) != hc || area_id(q, 1)) continue;
+                    static const int nb4[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+                    for (int d = 0; d < 4; d++) {
+                        ivec2 r2 = iv2(q.x + nb4[d][0], q.y + nb4[d][1]);
+                        unsigned c = area_id(r2, 2), o = area_id(r2, 1);
+                        if (c == hc && !o) continue;
+                        if (o) nb_ocean++; else if (!c) nb_none++; else nb_other++;
+                    }
+                }
+            fprintf(g_log, "# enclose diag: P%u open ring tiles: %d placeable, %d hold an object, %d bare but refused; the land's edges: %d ocean, %d no area, %d another land\n",
+                    idx, place, obj, bare, nb_ocean, nb_none, nb_other);
+            fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), town %d at %d,%d worth %d, ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u, refused by the game %u; safe space %d of %d tiles, mines %d of %d%s\n",
+                    idx, now / 60000.0, e->sheltered ? "island, safe room enough" : e->island ? "island" : "town ring", e->tiles,
+                    e->island || e->sheltered ? "" : s.enemy ? ", an enemy on it" : " or more", e->slot, e->ax, e->ay, e->worth,
+                    m, walled, e->nslot, e->ngate, s.nd, e->runs, e->pieces, e->gates, e->skip_pend, e->skip_fire, e->skip_raid, e->skip_stone, e->skip_econ, e->skip_shut, e->skip_lay,
+                    e->safe, e->tiles, e->safe_mines, e->mines, e->sheltered ? " - no ring" : "");
+            e->skip_pend = e->skip_fire = e->skip_raid = e->skip_stone = e->skip_econ = e->skip_shut = e->skip_lay = 0;
+        }
     }
 }
 
 // Slot i of the plan in build order, 0 when there is none.
 internal int def_slot(struct def_plan *p, int i, int *x, int *y) {
     static const int first[3] = { 0, -1, 1 }, more[2] = { -2, 2 };
-    struct encl *e = &g_encs[(p - g_plan) & 15];
-    if (encl_on((unsigned)(p - g_plan) & 15) && e->pl == p->pl && e->nslot && e->ready) {
+    unsigned di = (unsigned)(p - g_plan) & 15;
+    int ord[RING_N], no = encl_on(di) ? ring_order(di, ord) : 0, any = 0;
+    for (int o = 0; o < no; o++) {
+        struct encl *e = &g_encs[di][ord[o]];
+        if (e->pl != p->pl || !e->nslot || !e->ready) continue;
+        any = 1;
         if (i < e->nslot) { *x = e->sx[i]; *y = e->sy[i]; return 1; }
         i -= e->nslot;
+    }
+    if (any) {
         if (i < p->nout) { *x = p->out[i][0]; *y = p->out[i][1]; return 1; }
         return 0;
     }
@@ -742,13 +848,17 @@ internal int gate_fits(ee_player *pl, int x, int y, int dir) {
 // Without it nobody mined stone on a finished ring (the walls owed nothing, few towers asked) and the pieces the
 // enemy broke from minute 35 stayed open: its soldiers, stranded on the beach since minute 20, walked in.
 internal int sf_stone(ee_player *pl);   // site forts: the stone the fort being built still needs
-internal int encl_stone(ee_player *pl) {   // with the site forts' (econ.c staffs stone for it)
-    struct encl *e = pl ? &g_encs[(unsigned)player_get_index(pl) & 15] : NULL;
-    return (e && encl_on((unsigned)player_get_index(pl) & 15) && e->pl == pl && e->nring && e->ready ? e->stone + 200 : 0) + sf_stone(pl);   // the ring not before its walls start
-}
 internal int encl_owed(ee_player *pl) {   // the open walls' stone alone: the extra towers wait for it
-    struct encl *e = pl ? &g_encs[(unsigned)player_get_index(pl) & 15] : NULL;
-    return e && encl_on((unsigned)player_get_index(pl) & 15) && e->pl == pl ? e->stone : 0;
+    int sum = 0;
+    for (int r = 0; pl && encl_on((unsigned)player_get_index(pl) & 15) && r < RING_N; r++) {
+        struct encl *e = &g_encs[(unsigned)player_get_index(pl) & 15][r];
+        if (e->pl == pl && e->nring) sum += e->stone;
+    }
+    return sum;
+}
+internal int encl_stone(ee_player *pl) {   // with the site forts' (econ.c staffs stone for it)
+    struct encl *e = pl ? &g_encs[(unsigned)player_get_index(pl) & 15][0] : NULL;
+    return (e && e->pl == pl && e->ready && encl_owed(pl) ? encl_owed(pl) + 200 : 0) + sf_stone(pl);   // the rings not before their walls start
 }
 internal int encl_ring_has(struct encl *e, int x, int y) {
     for (int i = 0; i < e->nring; i++) if (e->rx[i] == x && e->ry[i] == y) return 1;
@@ -989,11 +1099,12 @@ internal int encl_gate_tile(struct encl *e, int x, int y) {   // the planned gat
 // The ring's walls and gates (defence_tick): up to two runs a tick, the stone above a tower's 100 kept back.
 internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, void *wm, int *stock, uint32_t now, int flight, int runs, const char *what);
 internal void encl_walls(ee_player *pl, unsigned idx, struct def_plan *p, void *wm, const int *have_stock, uint32_t now) {
-    struct encl *e = &g_encs[idx];
+    struct encl *e = &g_encs[idx][0];
     int stock[7];   // what this tick's runs leave (the game takes it as they are built)
     memcpy(stock, have_stock, sizeof stock);
     encl_plan(pl, idx, p, now);
-    if (e->pl != pl || !e->nring) { e->ready = 0; return; }
+    int ord[RING_N], no = ring_order(idx, ord);
+    if (e->pl != pl || !no) { for (int r = 0; r < RING_N; r++) g_encs[idx][r].ready = 0; return; }
     // the economy first (2026-11-07, 40 long games against the cheating AI: the ring from the start had 10 of a Small
     // Islands start's 12 citizens building walls at 5 min, 19 gathering at 15 min against 33 - every game lost by
     // minute 39 on average): until enclose_citizens citizens the defence layout's towers and front walls as without
@@ -1002,21 +1113,28 @@ internal void encl_walls(ee_player *pl, unsigned idx, struct def_plan *p, void *
     ee_resource_mgr *rm = cmr ? civ_mgr_get_resource_mgr(cmr) : NULL;
     int cit = 0;
     for (int r = 0; rm && r < 7; r++) cit += (int)deque_count(resource_mgr_list_at(rm, r));
-    e->ready = cit >= g_encl_from;
+    for (int r = 0; r < RING_N; r++) g_encs[idx][r].ready = cit >= g_encl_from;
     if (!e->ready) { e->skip_econ++; return; }
-    if (e->town && e->nring > e->walled) {   // ringfit.c COMMITTED: the open pieces' price held (priority.c the row "ring")
-        static const enum ut_name wl[] = { UT_WALL_LINE };
-        int wt = 0, open = e->nring - e->walled, short_of = 0;
-        for (int i = (int)(sizeof wl / sizeof *wl) - 1; i >= 0 && !wt; i--) if (ut_has(g_ut[wl[i]]) && can_build(pl, g_ut[wl[i]])) wt = g_ut[wl[i]];
-        memset(g_rg_hold[idx], 0, sizeof g_rg_hold[idx]);
-        for (int r = 2; wt && r < 7; r++) {
-            g_rg_hold[idx][r] = open * unit_cost(pl, wt, r) + (r == 4 ? 100 : 0);
-            short_of |= stock[r] < g_rg_hold[idx][r];
+    static const enum ut_name wl[] = { UT_WALL_LINE };
+    int wt = 0, waits = 0, held = 0;
+    for (int i = (int)(sizeof wl / sizeof *wl) - 1; i >= 0 && !wt; i--) if (ut_has(g_ut[wl[i]]) && can_build(pl, g_ut[wl[i]])) wt = g_ut[wl[i]];
+    memset(g_rg_hold[idx], 0, sizeof g_rg_hold[idx]);
+    for (int o = 0; o < no; o++) {   // the most valuable town's first
+        e = &g_encs[idx][ord[o]];
+        if (e->town && e->nring > e->walled && wt) {   // ringfit.c COMMITTED: the open pieces' price held (priority.c the row "ring")
+            int open = e->nring - e->walled, short_of = 0, begun = fit_begun(idx, e->slot);
+            if (!begun && waits) continue;   // one ring at a time waits for its stone
+            for (int r = 2; r < 7; r++) {
+                int price = open * unit_cost(pl, wt, r) + (r == 4 && !held ? 100 : 0);
+                g_rg_hold[idx][r] += price;
+                short_of |= stock[r] < price;
+            }
+            held = 1;
+            if (short_of && !begun) { e->skip_stone++; waits = 1; continue; }   // no piece before the stone for all of them is there
         }
-        g_rg_hold_t[idx] = now ? now : 1;
-        if (short_of && !fit_begun(idx)) { e->skip_stone++; return; }   // no piece before the stone for all of them is there
+        encl_lay(pl, idx, e, e->town ? iv2(e->ax, e->ay) : g_tn_main[idx], wm, stock, now, g_encl_flight, g_encl_runs, "enclose");
     }
-    encl_lay(pl, idx, e, iv2(p->bx, p->by), wm, stock, now, g_encl_flight, g_encl_runs, "enclose");
+    if (held) g_rg_hold_t[idx] = now ? now : 1;
 }
 // A ring's gates and walls laid (the ring's own, and territories.c BORDER WALLS with a ring of its own round `base`):
 // a planned gate once its five pieces stand, else up to `runs` runs of wall - none while `flight` runs stand unfinished
@@ -1112,7 +1230,7 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
         e->pend[o].ax = (int16_t)ax; e->pend[o].ay = (int16_t)ay; e->pend[o].bx = (int16_t)bx; e->pend[o].by = (int16_t)by;
         e->pend[o].t = now ? now : 1;
         e->runs++; e->pieces += (unsigned)len + 1;
-        if (along) fit_ordered(idx, now);   // its plan kept until laid
+        if (along) fit_ordered(idx, e->slot, now);   // its plan kept until laid
         for (int r = 2; r < 7; r++) stock[r] -= (len + 1) * unit_cost(pl, wtype, r);
         if (g_log) fprintf(g_log, "# %s: P%u wall %d from %d,%d to %d,%d (%d pieces; ring %d, %d walled)\n",
                            what, idx, wtype, ax, ay, bx, by, len + 1, e->nring, e->walled);
@@ -2080,10 +2198,11 @@ internal void cmd_basemap(char *out, const char *args) {
         }
     grid_each(basemap_unit, &m);
     unsigned pi = (unsigned)p & 15;   // planned tower slots of the defence layout: o; the enclosing ring: ,
-    for (int i = 0; encl_on(pi) && g_encs[pi].pl == pl && i < g_encs[pi].nring; i++) {
-        int gx = g_encs[pi].rx[i] - m.x0 + r, gy = g_encs[pi].ry[i] - m.y0 + r;
-        if (gx >= 0 && gy >= 0 && gx < w && gy < w && g[gy * w + gx] == '.') g[gy * w + gx] = ',';
-    }
+    for (int q = 0; encl_on(pi) && q < RING_N; q++)
+        for (int i = 0; g_encs[pi][q].pl == pl && i < g_encs[pi][q].nring; i++) {
+            int gx = g_encs[pi][q].rx[i] - m.x0 + r, gy = g_encs[pi][q].ry[i] - m.y0 + r;
+            if (gx >= 0 && gy >= 0 && gx < w && gy < w && g[gy * w + gx] == '.') g[gy * w + gx] = ',';
+        }
     if (g_plan[pi].pl == pl) {
         int sx, sy;
         for (int i = 0; def_slot(&g_plan[pi], i, &sx, &sy); i++) {
@@ -2116,9 +2235,10 @@ internal void cmd_ringmap(char *out, const char *args) {
     ee_map *map = game_map();
     int n = map ? (int)map_get_size(map) : 0;
     if (!bm || !n || build_mgr_get_base_x(bm) == -10000) { REPLY("error: no AI player %d with a base\n", p); return; }
-    int x0 = (cx >= 0 ? cx : build_mgr_get_base_x(bm)) - r, y0 = (cy >= 0 ? cy : build_mgr_get_base_y(bm)) - r, w = 2 * r + 1;
-    struct encl *e = &g_encs[(unsigned)p & 15];
-    int ring = encl_on((unsigned)p & 15) && e->pl == pl;
+    unsigned pi = (unsigned)p & 15;
+    ivec2 mt = g_encs[pi][0].pl == pl ? ring_main(pi) : iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm));   // round its main town
+    int x0 = (cx >= 0 ? cx : mt.x) - r, y0 = (cy >= 0 ? cy : mt.y) - r, w = 2 * r + 1;
+    int ring = encl_on(pi) && g_encs[pi][0].pl == pl;
     int nx = 0, xt[8], xc[8];   // what the x tiles hold
     REPLY("P%d ringmap %d,%d %d (x right, y down)\n", p, x0, y0, w);
     for (int y = y0; y < y0 + w; y++) {
@@ -2148,16 +2268,21 @@ internal void cmd_ringmap(char *out, const char *args) {
                     }
                 }
             }
-            if (ring && c == '.' && encl_ring_has(e, x, y)) c = ',';
-            if (ring && e->town && c == 't' && fit_on_line((unsigned)p & 15, x, y)) c = 'f';
+            for (int q = 0; ring && q < RING_N && c == '.'; q++) if (encl_ring_has(&g_encs[pi][q], x, y)) c = ',';
+            if (ring && c == 't' && fit_on_line(pi, x, y)) c = 'f';
             line[x - x0] = c;
         }
         line[w] = 0;
         REPLY("%s\n", line);
     }
-    for (int i = 0; ring && i < e->nslot; i++) REPLY("slot %d,%d\n", e->sx[i], e->sy[i]);
-    for (int i = 0; ring && i < e->ngate; i++) REPLY("gate %d,%d dir %d\n", e->gate[i].x, e->gate[i].y, e->gate[i].dir);
+    for (int q = 0; ring && q < RING_N; q++) {
+        struct encl *e = &g_encs[pi][q];
+        for (int i = 0; i < e->nslot; i++) REPLY("slot %d,%d\n", e->sx[i], e->sy[i]);
+        for (int i = 0; i < e->ngate; i++) REPLY("gate %d,%d dir %d\n", e->gate[i].x, e->gate[i].y, e->gate[i].dir);
+    }
     for (int i = 0; i < nx; i++) REPLY("x type %d class %d\n", xt[i], xc[i]);
+    for (int q = 0; ring && q < RING_N; q++)   // after the rest: ringmap.py's picture ends at the first other line
+        if (g_encs[pi][q].worth) REPLY("town %d at %d,%d worth %d, ring %d tiles\n", q, g_encs[pi][q].ax, g_encs[pi][q].ay, g_encs[pi][q].worth, g_encs[pi][q].nring);
 }
 
 
@@ -2227,7 +2352,8 @@ internal void defence_install(const char *autotest_ini) {
     if (!patch_wall_update(hook_wall_update) && g_log) fprintf(g_log, "# defence: the wall manager's update not hooked - the game's walls stay\n");
     g_def_dist = g_set_ai[1].defence_distance;
     g_ring = g_set_ai[1].base_ring;
-    if (autotest_ini) g_v_ring = ini_int("autotest", "v_base_ring", -1, autotest_ini);
+    g_ring_towns = g_set_ai[1].ring_towns;
+    if (autotest_ini) g_v_ring = ini_int("autotest", "v_base_ring", -1, autotest_ini), g_v_ring_towns = ini_int("autotest", "v_ring_towns", -1, autotest_ini);
     g_coast_towers = g_set_ai[1].coast_towers;
     g_site_forts = g_set_ai[1].site_forts;
     g_encl_from = g_set_ai[1].enclose_citizens;

@@ -1,0 +1,38 @@
+// new_town.eeai: a second town, then the start given up - the town rings by worth (defence.c TOWNS BY WORTH; the
+// player 2026-11-30: "id like to get away from threating the starting point as special, games like a new world are
+// expected to more or less abandon it"). Base ini random_map=Continental,ai_count=3,seed=101,start_epoch=3: at minute
+// 15 P2 gets a town of its own south-west of its start (a Town Center, a Settlement, three Barracks, six houses - worth
+// 33 - and 15 citizens); at minute 40 everything of P2's within 20 tiles of its start's Town Center dies. The ground
+// round P2's main town, and round the new town, at 12, 30, 45, 60 and 88 into the log; the log's "# ring: P2 ... town"
+// lines say which towns had a ring. scripts/results/ringmap.py <log> <folder> makes the pictures.
+let p = player(2)
+let at = vec(57, 98)
+wait_until(12min)
+ringmap(2, 56)
+wait_until(15min)
+let start = p.units(unit.b_town_center)[1].pos
+p.spawn(unit.b_town_center, at)
+p.spawn(unit.b_settlement, at + vec(0, 7))
+p.spawn(unit.b_barracks, at + vec(-6, 0))
+p.spawn(unit.b_barracks, at + vec(6, 0))
+p.spawn(unit.b_barracks, at + vec(-6, 7))
+for d in [vec(-4, -5), vec(0, -5), vec(4, -5), vec(6, 7), vec(-3, 12), vec(3, 12)] { p.spawn(unit.b_house, at + d) }
+p.spawn(unit.citizen, at + vec(0, -9), 15)
+ping("P2's new town at {at}, its start's Town Center at {start}")
+wait_until(30min)
+ringmap(2, 56)
+ringmap(2, 40, 57, 98)
+wait_until(40min)
+let gone = 0
+for u in p.units() {
+    if distance(u.pos, start) < 20 {
+        u.kill()
+        gone += 1
+    }
+}
+ping("P2's start given up: {gone} of its units killed")
+for m in [45, 60, 88] {
+    wait_until(m * 1min)
+    ringmap(2, 56)
+    ringmap(2, 40, 57, 98)
+}
