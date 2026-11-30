@@ -119,6 +119,7 @@ internal void cmd_lob(char *out, const char *args);     // lob.c
 internal void cmd_behind(char *out, const char *args);  // attack.c
 internal void cmd_uinfo(char *out, const char *args);
 internal void cmd_camera_follow(char *out, int x, int y);   // testcmd.c
+internal int rf_follow_cmd(char *out, const char *args);   // render_frame.c
 internal void cmd_move(char *out, const char *args);
 internal void cmd_fmove(char *out, const char *args);    // fleetmove.c
 internal void aim_tick(void);
@@ -297,6 +298,7 @@ internal void cmd_camera(char *out, const char *args) {
         return;
     }
     if (sscanf(args, "follow %d %d", &x, &y) == 2) { cmd_camera_follow(out, x, y); return; }   // testcmd.c
+    if (rf_follow_cmd(out, args)) return;   // render_frame.c: followsmooth, followtrace
     if (sscanf(args, "view %d", &x) == 1 && x >= 0 && x <= 2) {   // the perspective key's views (F2: 0 -> 1 -> 2), as it sets them
         camera_view_to(game_camera(), x);
         REPLY("ok: camera view %d\n", x);

@@ -36,8 +36,7 @@ internal transform_ctor_fn g_uc_transform_ctor;            // GETransformation's
 internal double g_uc_show = -1.0;   // the walk's game time (< 0: drawn as the game has them)
 typedef struct { const float *t; int32_t anim, frame, next; float fraction; int which; } uc_pose_v;   // a pose and its animation; which: 0 now, 1 was, 2 was2
 // the two poses of an object round g_uc_show and the way between them: 0 none to blend (drawn as it is)
-internal int uc_between(const uc_obj *o, uc_pose_v *f, uc_pose_v *to, float *a) {
-    double d = g_uc_show;
+internal int uc_between_at(const uc_obj *o, double d, uc_pose_v *f, uc_pose_v *to, float *a) {
     if (!o->has_was || g_cp_smooth != 1 || d < 0.0 || d >= o->ms[0]) return 0;
     uc_pose_v now = { (const float *)o->pm, o->anim, o->anim_frame, o->next_frame, o->fraction, 0 },
               was = { o->was, o->was_anim, o->was_frame, o->was_next, o->was_fraction, 1 },
@@ -46,6 +45,20 @@ internal int uc_between(const uc_obj *o, uc_pose_v *f, uc_pose_v *to, float *a) 
     else if (o->has_was2 && d >= o->ms[2]) *f = was2, *to = was, *a = (float)((d - o->ms[2]) / (o->ms[1] - o->ms[2]));
     else *f = *to = o->has_was2 ? was2 : was, *a = 0.0f;   // further back than its poses: its oldest
     return 1;
+}
+internal int uc_between(const uc_obj *o, uc_pose_v *f, uc_pose_v *to, float *a) { return uc_between_at(o, g_uc_show, f, to, a); }
+// the pose t (the newest's numbers in it) between f and to by a
+internal void uc_blend_pose(const uc_pose_v *f, const uc_pose_v *to, float a, float *t) {
+    const float *p = f->t, *q = to->t;
+    float dx = q[3] - p[3], dy = q[7] - p[7], dz = q[11] - p[11];
+    if (q != t) memcpy(t, q, 12 * sizeof *t);   // a pose before its newest: from there
+    if (dx * dx + dy * dy + dz * dz <= UC_SMOOTH_FAR) {
+        float len = q[0] * q[0] + q[4] * q[4] + q[8] * q[8], dot = q[0] * p[0] + q[4] * p[4] + q[8] * p[8];
+        if (dot >= 0.9f * len)
+            for (int i = 0; i < 12; i++) { if (q[i] != p[i]) t[i] = p[i] + (q[i] - p[i]) * a; }   // (an unchanged -0 stays -0: a still unit byte for byte)
+        else
+            for (int i = 3; i < 12; i += 4) { if (q[i] != p[i]) t[i] = p[i] + (q[i] - p[i]) * a; }
+    }
 }
 internal ee_unit *g_cs_u;     // the probe: the moving object it follows, its last drawn place
 internal float g_cs_x, g_cs_y, g_cs_now_x, g_cs_now_y;
@@ -87,19 +100,12 @@ internal void uc_smooth(ee_unit *u, float *t, const uc_obj *o) {
     uc_pose_v f, to;
     float a;
     int moved = o->has_was && (t[3] != o->was[3] || t[7] != o->was[7] || t[11] != o->was[11]);
-    if (uc_between(o, &f, &to, &a)) {
-        const float *p = f.t, *q = to.t;
-        float dx = q[3] - p[3], dy = q[7] - p[7], dz = q[11] - p[11];
-        if (q != t) memcpy(t, q, 12 * sizeof *t);   // a pose before its newest: from there
-        if (dx * dx + dy * dy + dz * dz <= UC_SMOOTH_FAR) {
-            float len = q[0] * q[0] + q[4] * q[4] + q[8] * q[8], dot = q[0] * p[0] + q[4] * p[4] + q[8] * p[8];
-            if (dot >= 0.9f * len)
-                for (int i = 0; i < 12; i++) { if (q[i] != p[i]) t[i] = p[i] + (q[i] - p[i]) * a; }   // (an unchanged -0 stays -0: a still unit byte for byte)
-            else
-                for (int i = 3; i < 12; i += 4) { if (q[i] != p[i]) t[i] = p[i] + (q[i] - p[i]) * a; }
-        }
-    }
+    if (uc_between(o, &f, &to, &a)) uc_blend_pose(&f, &to, a, t);
     if (!g_cp_smooth) return;
+    if (u == g_cf_unit) {   // render_frame.c: the camera on it goes with the pose drawn; the pipe's measure
+        rf_follow_walked(t);
+        memcpy(g_cf_walked, t, sizeof g_cf_walked), g_cf_walked_ok = 1;
+    }
     if (!g_cs_u && moved) g_cs_u = u, g_cs_have = 0, g_cs_still = 0;
     if (u == g_cs_u) g_cs_seen = 1, g_cs_now_x = t[3], g_cs_now_y = t[7], g_cs_moving = moved;
 }
@@ -295,6 +301,37 @@ internal void pt_clock(void) {   // once a frame
     }
     if (t > newest) t = newest;
     g_pt_show_ms = t, g_pt_show_at = now;
+}
+// The camera on a unit (render_frame.c rf_follow): the unit's pose as this frame's walk will draw it - at the pieces'
+// time (pt_clock: once a frame, the walk takes the same) between its poses in the steps' newest copy, found on the tiles
+// round its tile. 0: no smoothing, or not in the copy there.
+internal int uc_follow_pose(ee_unit *u, float *drawn) {
+    if (g_cp_smooth != 1 || !g_cp_cs_ok || !u) return 0;
+    pt_clock();
+    double d = g_pt_show_ms;
+    if (d < 0.0) return 0;
+    int x = unit_get_x(u), y = unit_get_y(u), found = 0;
+    uc_obj ob;
+    EnterCriticalSection(&g_cp_cs);   // the newest copy is never the one the simulation writes into
+    if (g_cp_new >= 0 && g_cp[g_cp_new].ok) {
+        const uc_copy *c = &g_cp[g_cp_new];
+        for (int ty = y - 1; ty <= y + 1 && !found; ty++)
+            for (int tx = x - 1; tx <= x + 1 && !found; tx++) {
+                if (tx < c->x0 || ty < c->y0 || tx >= c->x0 + c->w || ty >= c->y0 + c->h) continue;
+                const uc_ctile *ct = &c->tiles[(uint32_t)((ty - c->y0) * c->w + (tx - c->x0))];
+                for (uint32_t k = 0; k < ct->n_obj && !found; k++) {
+                    const uc_obj *o = &c->objs[c->seq[ct->obj_at + k]];
+                    if (o->u == u) ob = *o, found = 1;
+                }
+            }
+    }
+    LeaveCriticalSection(&g_cp_cs);
+    if (!found) return 0;
+    memcpy(drawn, ob.pm, 12 * sizeof *drawn);
+    uc_pose_v f, to;
+    float a;
+    if (uc_between_at(&ob, d, &f, &to, &a)) uc_blend_pose(&f, &to, a, drawn);
+    return 1;
 }
 // the entry of piece o: its own, else one free (or the longest unseen of the probed), emptied
 internal pt_e *pt_entry(void *o, LONGLONG now) {

@@ -102,6 +102,14 @@ typedef void (__thiscall *camera_turn_fn)(ee_camera *, float *);
 internal camera_turn_fn fn_camera_turn;
 internal inline void camera_turn(ee_camera *camera, float *d) { fn_camera_turn(camera, d); }
 internal inline int patch_free_turn(camera_turn_fn h) { return patch_call(call_free_turn, (uintptr_t)fn_camera_turn, (void *)h); }
+// thiscall on game.camera (dt: the step's seconds): the camera's step - drops a follow_unit / lock_unit that died
+// or left the map, rides to a followed unit anew (0x51DDD7: the look-at on its place now), moves blend on and makes
+// the transformation and the device's view. The simulation's step (EEPhysics::step, AoC its vf8) calls it first,
+// before the units move: the look-at follows the unit a step behind. Both builds the same code
+typedef void (__thiscall *camera_step_fn)(ee_camera *, float);
+internal camera_step_fn fn_camera_step;
+internal inline void camera_step(ee_camera *camera, float dt) { fn_camera_step(camera, dt); }
+internal inline int patch_camera_step(camera_step_fn h) { return patch_call(call_camera_step, (uintptr_t)fn_camera_step, (void *)h); }
 // A GUESS (the spec's [guess]): its name and type, from what the code does with it -
 // 0x51EE75 advances it by dt x blend_rate up to 1.0 (snap: at once) and passes it as t to the lerps 0x51D46C /
 // 0x51D56A and to make_transformation (the view matrix +0x84); 0x51E79C sets it 0 for a new move
@@ -960,6 +968,8 @@ internal int spec_ui_select(int build) {
         fn_camera_follow = (camera_follow_fn)0x0051F23F;
         fn_camera_turn = (camera_turn_fn)0x0051DCBE;
         call_free_turn = 0x005D5F0F;
+        fn_camera_step = (camera_step_fn)0x0051EE75;
+        call_camera_step = 0x00546CBA;
         of_camera_blend = 0xD8;
         of_camera_blend_rate = 0xDC;
         of_camera_snap = 0xFC;
@@ -1244,6 +1254,8 @@ internal int spec_ui_select(int build) {
         fn_camera_follow = (camera_follow_fn)0x00529DFE;
         fn_camera_turn = (camera_turn_fn)0x0052887D;
         call_free_turn = 0x005E687B;
+        fn_camera_step = (camera_step_fn)0x00529A34;
+        call_camera_step = 0x005530DA;
         of_camera_blend = 0xD8;
         of_camera_blend_rate = 0xDC;
         of_camera_snap = 0xFC;
@@ -1522,6 +1534,8 @@ internal int spec_ui_check(void) {
     bad += spec_code((uintptr_t)fn_camera_follow, "EECameraControl.follow");
     bad += spec_code((uintptr_t)fn_camera_turn, "EECameraControl.turn");
     bad += spec_call(call_free_turn, (uintptr_t)fn_camera_turn, "EECameraControl.turn [call_site free_turn]");
+    bad += spec_code((uintptr_t)fn_camera_step, "EECameraControl.step");
+    bad += spec_call(call_camera_step, (uintptr_t)fn_camera_step, "EECameraControl.step [call_site camera_step]");
     bad += spec_code((uintptr_t)fn_camera_make_transformation, "EECameraControl.make_transformation");
     bad += spec_code((uintptr_t)fn_camera_view_to, "EECameraControl.view_to");
     bad += spec_code((uintptr_t)fn_camera_move, "EECameraControl.move");

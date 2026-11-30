@@ -2153,6 +2153,7 @@ internal uint32_t of_camera_transformation;
 internal uint32_t of_camera_follow_unit;
 internal uint32_t of_camera_lock_unit;
 internal uint32_t call_free_turn;
+internal uint32_t call_camera_step;
 internal uint32_t of_camera_blend;
 internal uint32_t of_camera_blend_rate;
 internal uint32_t of_camera_snap;

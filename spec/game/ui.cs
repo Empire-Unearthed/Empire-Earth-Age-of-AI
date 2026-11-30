@@ -106,6 +106,14 @@ unsafe struct EECameraControl
     [call_site("free_turn", (ee)0x005D5F0F, (aoc)0x005E687B)]
     extern void turn(float32* d);
 
+    /// thiscall on game.camera (dt: the step's seconds): the camera's step - drops a follow_unit / lock_unit that died
+    /// or left the map, rides to a followed unit anew (0x51DDD7: the look-at on its place now), moves blend on and makes
+    /// the transformation and the device's view. The simulation's step (EEPhysics::step, AoC its vf8) calls it first,
+    /// before the units move: the look-at follows the unit a step behind. Both builds the same code
+    [address((ee)0x0051EE75, (aoc)0x00529A34)]
+    [call_site("camera_step", (ee)0x00546CBA, (aoc)0x005530DA)]
+    extern void step(float32 dt);
+
     /// 0x51EE75 advances it by dt x blend_rate up to 1.0 (snap: at once) and passes it as t to the lerps 0x51D46C /
     /// 0x51D56A and to make_transformation (the view matrix +0x84); 0x51E79C sets it 0 for a new move
     /// (the AoC decompilation: mFraction)

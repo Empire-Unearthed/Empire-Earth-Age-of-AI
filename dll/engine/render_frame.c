@@ -817,12 +817,225 @@ internal void rw_under_test(float *m);   // render_water.c THE CAMERA UNDER THE 
 internal void rw_under(ID3D11DeviceContext *x, const rf_cmd *s);
 internal float g_cam_blend_seen, g_cam_t;
 internal LONGLONG g_cam_blend_at;
+// THE CAMERA ON A UNIT, ON THE FRAME'S TIME (the player 2026-11-30: "units in focus view jitter, the follow probably happen
+// on the sim thread, not the render one yet?"). It did: the camera's step (0x51EE75, at the start of the simulation's
+// step, before the units move) puts the look-at on the followed unit's place and rides there anew at every step
+// (0x51DDD7, a ride of 1 s from where the step's camera stood) - while the frame draws the unit between its poses a step
+// and a half behind (collect.c STEP 4) and the ride by its own clock: the unit shook on the screen by up to a step's way
+// (a U-boat at 8x, headless: 0.02 tiles a frame on average, 0.1 at most). So while the camera is on a unit
+// (follow_unit; the lock on the same unit too, the view turned with it) its step goes there at once (snap), the frame
+// draws the camera at the ride's end, and that camera is moved from its look-at onto the same point of the unit in the
+// pose this frame draws it in (collect.c uc_follow_pose: the time and poses the walk takes) - with the lock also turned
+// about the upright to the unit's heading there. The unit stands still in the picture. The point - the look-at in the
+// unit's own space - and the camera's heading less the unit's are taken right after the camera's step from the pose
+// the step read (rf_hook_camera_step): learnt in the frame from the copy's poses or the world's, the camera a step
+// behind its unit and the copy one or several steps off both (one a frame at most), the point drifted with the unit's
+// speed and the picture jumped. Going on a unit the camera's jump there is eased out over RF_FOLLOW_EASE_S. Not in a
+// cinematic, view 3 (a camera object's), without units_smooth (the unit drawn as the step has it). The pipe: camera
+// followtrace (the unit's drift and shake in the picture frame to frame, by the walk's own pose of it), camera
+// followsmooth 0 | 1.
+#define RF_FOLLOW_EASE_S 0.25f
+internal ee_unit *g_cf_unit;      // the unit the camera is on this frame (collect.c uc_smooth notes the walk's pose of it)
+internal float g_cf_walked[12];
+internal int g_cf_walked_ok;
+internal struct {
+    int off;                      // the pipe: camera followsmooth 0 (the game's follow)
+    ee_unit *was;                 // the last frame's unit
+    float ease[3];                // the jump onto the unit still left
+    LONGLONG at;
+    float cam[16];                // the last frame's camera (the trace)
+    int cam_ok;
+    float last[3], vel[3];        // the unit in the last traced frame's camera, its move from the one before
+    int have;
+    long frames, shakes, applied, unrecorded;
+    double sum, max, shake, shake_max, way;   // the drift frame to frame (summed, the largest), its change, the unit's way
+    float at_to[3], pt[3];        // this frame's: the point the camera was put on, the unit's own point (rf_follow_walked)
+    int at_ok;
+    long walked_moved;            // frames whose walk drew the unit elsewhere than the camera was put
+    float wlast[3], wlast2[3];    // the unit in the world in the last two traced frames
+    double wshake, wshake_max;    // the change of its way frame to frame
+} g_rff;
+// the camera's step's record (the simulation's thread writes it, the frame reads it: seq odd while it is written)
+internal struct { volatile LONG seq; ee_unit *u; float pt[3], turn; int ok; } g_rfs;
+internal int uc_follow_pose(ee_unit *u, float *drawn);   // collect.c
+internal void rf_view_now(void);
+// collect.c uc_smooth: the walk's pose t of the unit the camera is on. The walk may read another copy than the camera
+// did (a newer one made meanwhile, or the frame's own when the newest isn't for its view: the unit then up to a step's
+// way elsewhere - headless at 5 frames a second 0.6 tiles); the frame's camera, drawn only at the list's end, goes with
+// it, and the units' draw's projection (rf_view_now)
+internal void rf_follow_walked(const float *t) {
+    if (!g_rff.at_ok || !g_cam_now_ok) return;
+    g_rff.at_ok = 0;
+    float sh[3];
+    for (int r = 0; r < 3; r++)
+        sh[r] = t[r * 4] * g_rff.pt[0] + t[r * 4 + 1] * g_rff.pt[1] + t[r * 4 + 2] * g_rff.pt[2] + t[r * 4 + 3] - g_rff.at_to[r];
+    if (!(sh[0] * sh[0] + sh[1] * sh[1] + sh[2] * sh[2] > 1e-8f) || !(sh[0] * sh[0] + sh[1] * sh[1] < 16.0f)) return;
+    for (int r = 0; r < 3; r++) g_cam_now[r * 4 + 3] += sh[r], g_rff.cam[r * 4 + 3] += sh[r];
+    g_cam_now_ok = rf_camera_view(g_cam_view_now, g_cam_now);
+    rf_view_now();
+    g_rff.walked_moved++;
+}
+// the unit's place in the camera's space of transformation m (rows, the eye in the fourth column)
+internal void rf_follow_local(const float *m, const float *p, float *o) {
+    float d[3] = { p[0] - m[3], p[1] - m[7], p[2] - m[11] };
+    for (int c = 0; c < 3; c++) o[c] = m[c] * d[0] + m[4 + c] * d[1] + m[8 + c] * d[2];
+}
+// the trace: the walk's pose of the unit in the last frame against that frame's camera
+internal void rf_follow_trace(void) {
+    if (g_rff.cam_ok && g_cf_walked_ok) {
+        float p[3] = { g_cf_walked[3], g_cf_walked[7], g_cf_walked[11] }, o[3], v[3];
+        rf_follow_local(g_rff.cam, p, o);
+        for (int k = 0; k < 3; k++) v[k] = o[k] - g_rff.last[k];
+        if (g_rff.have) {
+            float d = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            g_rff.frames++;
+            g_rff.sum += d;
+            if (d > g_rff.max) g_rff.max = d;
+            if (g_rff.have > 1) {
+                float a[3] = { v[0] - g_rff.vel[0], v[1] - g_rff.vel[1], v[2] - g_rff.vel[2] };
+                float e = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+                g_rff.shakes++;
+                g_rff.shake += e;
+                if (e > g_rff.shake_max) g_rff.shake_max = e;
+            }
+            memcpy(g_rff.vel, v, sizeof v);
+        }
+        if (g_rff.have > 1) {   // the unit's own way in the world: its change frame to frame
+            float a[3] = { p[0] - 2 * g_rff.wlast[0] + g_rff.wlast2[0], p[1] - 2 * g_rff.wlast[1] + g_rff.wlast2[1], p[2] - 2 * g_rff.wlast[2] + g_rff.wlast2[2] };
+            float e = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+            g_rff.wshake += e;
+            if (e > g_rff.wshake_max) g_rff.wshake_max = e;
+        }
+        memcpy(g_rff.wlast2, g_rff.wlast, sizeof p), memcpy(g_rff.wlast, p, sizeof p);
+        memcpy(g_rff.last, o, sizeof o);
+        g_rff.have = g_rff.have ? 2 : 1;
+    } else g_rff.have = 0;
+    g_cf_walked_ok = 0;
+}
+internal ee_unit *rf_follow_unit(ee_camera *cam, int *lock) {
+    ee_unit *u = camera_get_follow_unit(cam), *l = camera_get_lock_unit(cam);
+    if (!u || (l && l != u) || *game_cinematic_at() || camera_get_view(cam) == 3) return NULL;
+    *lock = l == u;
+    return u;
+}
+// p in the space of pose t (rows, its place in the fourth column; scaled perhaps): 0 when it can't be undone
+internal int rf_follow_unpose(const float *t, const float *p, float *o) {
+    float a = t[0], b = t[1], c = t[2], d = t[4], e = t[5], f = t[6], g = t[8], h = t[9], i = t[10];
+    float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    if (!(fabsf(det) > 1e-9f)) return 0;
+    float x = p[0] - t[3], y = p[1] - t[7], z = p[2] - t[11], k = 1.0f / det;
+    o[0] = ((e * i - f * h) * x - (b * i - c * h) * y + (b * f - c * e) * z) * k;
+    o[1] = (-(d * i - f * g) * x + (a * i - c * g) * y - (a * f - c * d) * z) * k;
+    o[2] = ((d * h - e * g) * x - (a * h - b * g) * y + (a * e - b * d) * z) * k;
+    return 1;
+}
+internal float rf_wrap(float a) {
+    while (a > 3.14159265f) a -= 6.2831853f;
+    while (a < -3.14159265f) a += 6.2831853f;
+    return a;
+}
+// the camera's step (the simulation's thread, under the world's lock): the point it looked at, in the unit's pose it read
+internal void __thiscall rf_hook_camera_step(ee_camera *cam, float dt) {
+    camera_step(cam, dt);
+    int lock = 0;
+    ee_unit *u = rf_follow_unit(cam, &lock), *cu = u ? unit_get_physics(u) : NULL;
+    float pt[3];
+    int ok = cu && rf_follow_unpose(unit_matrix_at(cu), camera_look_at(cam), pt);
+    InterlockedIncrement(&g_rfs.seq);
+    g_rfs.u = u, g_rfs.ok = ok;
+    if (ok) {
+        const float *n = unit_matrix_at(cu), *m = (const float *)camera_transformation_at(cam);
+        memcpy(g_rfs.pt, pt, sizeof pt);
+        g_rfs.turn = rf_wrap(atan2f(m[4], m[0]) - atan2f(n[4], n[0]));
+    }
+    InterlockedIncrement(&g_rfs.seq);
+}
+internal int rf_follow_record(ee_unit *u, float *pt, float *turn) {
+    for (int k = 0; k < 8; k++) {
+        LONG s = g_rfs.seq;
+        if (s & 1) { YieldProcessor(); continue; }
+        int ok = g_rfs.ok && g_rfs.u == u;
+        memcpy(pt, g_rfs.pt, 3 * sizeof *pt);
+        *turn = g_rfs.turn;
+        MemoryBarrier();
+        if (g_rfs.seq == s) return ok;
+    }
+    return 0;
+}
+internal int g_rfs_hooked;
+internal void rf_follow_install(void) {
+    g_rfs_hooked = g_set.units_smooth && patch_camera_step(rf_hook_camera_step);
+    if (g_log) fprintf(g_log, "# render: the camera on a unit %s\n", g_rfs_hooked ? "on the frame's time" : g_set.units_smooth ? "the game's (its step NOT hooked)" : "the game's (no units_smooth)");
+}
+// m: the camera at its ride's end (the step's look-at on the unit), moved onto the unit as it is drawn
+internal void rf_follow(ee_camera *cam, ee_unit *u, int lock, float *m, const float *before, int before_ok) {
+    float d[12], pt[3], turn;
+    const float *at = camera_look_at(cam);
+    LONGLONG now = rd_qpc();
+    if (!rf_follow_record(u, pt, &turn)) g_rff.unrecorded++;
+    else if (uc_follow_pose(u, d)) {
+        float to[3];   // the point in the pose drawn
+        for (int r = 0; r < 3; r++) to[r] = d[r * 4] * pt[0] + d[r * 4 + 1] * pt[1] + d[r * 4 + 2] * pt[2] + d[r * 4 + 3];
+        if (lock) {   // the camera's heading the unit's drawn one's and the step's turn from it, round the look-at
+            float a = rf_wrap(atan2f(d[4], d[0]) + turn - atan2f(m[4], m[0])), c = cosf(a), s = sinf(a);
+            if (a != 0)
+                for (int k = 0; k < 4; k++) {
+                    float ox = k == 3 ? at[0] : 0, oy = k == 3 ? at[1] : 0, x = m[k] - ox, y = m[4 + k] - oy;
+                    m[k] = c * x - s * y + ox;
+                    m[4 + k] = s * x + c * y + oy;
+                }
+        }
+        for (int r = 0; r < 3; r++) m[r * 4 + 3] += to[r] - at[r];
+        memcpy(g_rff.at_to, to, sizeof to), memcpy(g_rff.pt, pt, sizeof pt), g_rff.at_ok = 1;
+        g_rff.applied++;
+        g_rff.way += sqrtf((to[0] - at[0]) * (to[0] - at[0]) + (to[1] - at[1]) * (to[1] - at[1]));
+    }
+    if (u != g_rff.was) {   // onto the unit: from where the last frame's camera stood
+        for (int k = 0; k < 3; k++) g_rff.ease[k] = before_ok ? before[k * 4 + 3] - m[k * 4 + 3] : 0;
+        if (!(g_rff.ease[0] * g_rff.ease[0] + g_rff.ease[1] * g_rff.ease[1] + g_rff.ease[2] * g_rff.ease[2] < 400.0f))
+            g_rff.ease[0] = g_rff.ease[1] = g_rff.ease[2] = 0;   // from far off (or none): there at once
+    } else {
+        float k = expf(-(float)((double)(now - g_rff.at) / (double)rd_qpc_ms(1000)) / RF_FOLLOW_EASE_S);
+        for (int i = 0; i < 3; i++) g_rff.ease[i] *= k;
+    }
+    g_rff.at = now;
+    for (int k = 0; k < 3; k++) m[k * 4 + 3] += g_rff.ease[k];
+}
+// the pipe's camera followsmooth 0 | 1, camera followtrace (since the last call); 0: not one of them
+internal int rf_follow_cmd(char *out, const char *args) {
+    int x;
+    if (sscanf(args, "followsmooth %d", &x) == 1) {   // 0 the game's follow, 1 the frame's (rf_follow)
+        g_rff.off = !x;
+        REPLY("ok: the camera on a unit %s\n", x ? "on the frame's time" : "the game's (its step's)");
+        return 1;
+    }
+    if (!strcmp(args, "followtrace")) {   // rf_follow_trace
+        REPLY("followtrace: %ld frames, the unit's drift in the picture %.4f a frame on average, %.4f the largest; its shake (the drift's"
+              " change) %.4f, %.4f the largest; the unit's way in the world changed by %.4f, %.4f the largest; %ld frames moved by %.4f"
+              " tiles on average, %ld without the camera's step's record, %ld moved with the walk's pose (%s)\n",
+              g_rff.frames, g_rff.frames ? g_rff.sum / (double)g_rff.frames : 0.0, g_rff.max, g_rff.shakes ? g_rff.shake / (double)g_rff.shakes : 0.0,
+              g_rff.shake_max, g_rff.shakes ? g_rff.wshake / (double)g_rff.shakes : 0.0, g_rff.wshake_max, g_rff.applied,
+              g_rff.applied ? g_rff.way / (double)g_rff.applied : 0.0, g_rff.unrecorded, g_rff.walked_moved, g_rff.off ? "the game's follow" : "the frame's");
+        g_rff.frames = g_rff.shakes = g_rff.applied = g_rff.unrecorded = g_rff.walked_moved = 0;
+        g_rff.sum = g_rff.max = g_rff.shake = g_rff.shake_max = g_rff.way = g_rff.wshake = g_rff.wshake_max = 0;
+        return 1;
+    }
+    return 0;
+}
 internal void rf_camera_frame(void) {
     camera_input_frame();   // camera.c: the input's scrolling up to now, for this frame's camera
     ee_camera *cam = game_camera();
+    rf_follow_trace();
+    g_rff.at_ok = 0;
+    int before_ok = g_cam_now_ok;
     g_cam_now_ok = 0;
-    if (!cam || !game_map()) return;
+    g_cf_unit = NULL;
+    if (!cam || !game_map()) { g_rff.was = NULL, g_rff.cam_ok = 0; return; }
     const float *m = (const float *)camera_transformation_at(cam);
+    int lock = 0;
+    ee_unit *fu = camera_fixed_view() ? NULL : rf_follow_unit(cam, &lock);
+    g_cf_unit = fu;
+    if (g_rff.off || !g_rfs_hooked) fu = NULL;
     if (camera_fixed_view()) memcpy(g_cam_now, m, sizeof g_cam_now);
     else {
         LONGLONG now = rd_qpc();
@@ -832,7 +1045,8 @@ internal void rf_camera_frame(void) {
             g_cam_blend_seen = b;
             g_cam_blend_at = now;
         }
-        if (camera_get_snap(cam)) t = 1;
+        if (fu) camera_set_snap(cam, 1), t = 1;   // on a unit: its step there at once (rf_follow)
+        else if (camera_get_snap(cam)) t = 1;
         else {
             t = b + camera_get_blend_rate(cam) * (float)((double)(now - g_cam_blend_at) / (double)rd_qpc_ms(1000));
             if (!(t <= 1)) t = 1;   // NaN too
@@ -840,10 +1054,16 @@ internal void rf_camera_frame(void) {
             if (t < 0) t = 0;
         }
         g_cam_t = t;
+        float before[16];
+        memcpy(before, g_cam_now, sizeof before);
         camera_make_transformation(cam, g_cam_now, t);
         camera_anchor_frame(cam, g_cam_now, t);
+        if (fu) rf_follow(cam, fu, lock, g_cam_now, before, before_ok);
         quake_shake_frame(g_cam_now);   // an earthquake's shake: the view's offset, not the camera's (quake_shake.c)
     }
+    g_rff.was = fu;
+    memcpy(g_rff.cam, g_cam_now, sizeof g_rff.cam);
+    g_rff.cam_ok = g_cf_unit != NULL;
     rw_under_test(g_cam_now);   // the pipe's water under <depth>: the eye that deep (render_water.c)
     g_cam_now_ok = rf_camera_view(g_cam_view_now, g_cam_now);
     if (g_ct_left) {   // camera.c camtrace: when this frame's camera was made, its eye
