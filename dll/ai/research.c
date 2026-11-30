@@ -47,7 +47,9 @@
 // 4 AIs from epoch 5, 60 min, seeds 1-5 mirrored; v_unit_improvements=1 against 0; still with the citizens' and
 // without the towers'): about 50 bought an AI, its citizens' first (cheap: their own price); B - A soldiers -25 (se 12), kills +5 (10), losses -16 (16), razed -7.9
 // (4.4), workers -13 (8.6), alive -0.05 - better trades, fewer soldiers. On by the player's call.
-// Never: a hero's upgrade (his list; the AI uses no heroes).
+// A hero's line upgrade (the "Hero 1/2 Upgrade" of each epoch, at a Town Center or Capitol: the next epoch's hero of
+// the line, the one there turned into it) as a soldiers' line: rank 2 with one of the line there, else rank 4 - his
+// list left them out while the AI used no heroes; heroes.c trains them since 2026-11-30.
 // A rank buys only with what the ranks above it don't still wait for: the price of the next RS_HOLD1 of rank 1 and
 // RS_HOLD2 of rank 2 it could not buy this look (no money, no free building) is held back - from its own lower
 // ranks here, from everybody else by the row "research" of the priority list (priority.c; the epoch has its own
@@ -267,7 +269,7 @@ internal void research_tick(ee_player *pl, uint32_t now) {
             else { c.rank = RS_REST; c.score = sum; }   // a temple's other techs
         } else {
             int line = rs_line(idx, d, cnt, &units, &ordered);
-            if (line == 3) continue;   // a hero's
+            if (line == 3) line = 1;   // a hero's: as a soldiers' line (heroes.c trains them; the upgrade makes the next one)
             if (line == 2) { c.rank = RS_ECON; c.score = 100000 + sum; }
             else if (line == 1 && (units >= RS_FIELDED || ordered)) { c.rank = RS_LINE; c.score = -units; }
             else { c.rank = RS_REST; c.score = sum; }

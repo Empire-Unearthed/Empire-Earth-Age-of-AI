@@ -1,0 +1,357 @@
+// THE HEROES - strategists and warriors while the game's computer player is off (the player 2026-11-30: "the ai never
+// trains the hero units, wich is a huge disatavantage, but it also need to be able to use them"). The data has two a
+// epoch, trained at a Town Center or Capitol, each line one upgrade a epoch ("Hero 1/2 Upgrade", research.c ranks 2
+// and 4: it turns the hero of the line into the next one): the STRATEGIST (h1_*_heal, class Land Priest of family
+// Hero) heals the units round it while it stands (the priests' heal search, unit.cs heal_search_s) and has a Battle
+// Cry (a power of its own tech, calamity 20..22: battlecry_7/8/9 by its reach - the game's own AI cast it with its
+// "negative morale" analyser on enemy units); the WARRIOR (h2_*_morale, class Land Military Hero) is a strong fighter
+// whose morale (EEAEMoraleFromMilitaryHeroes) strengthens its soldiers round it. Neither is one of stations.c's
+// soldiers (econ.c land_soldier: class Land only): they are this file's alone. Every HR_EVERY for each AI:
+//   TRAINING  - ONE HERO (HR_ONE): the newest strategist it can train (the most hit points: the line's upgrade makes
+//               the next), a warrior only where it can train no strategist; none ordered while one is in a queue of
+//               its; WITH AN ARMY of HR_ARMY land soldiers at least - then its price is held by the priority list's row
+//               "hero" (priority.c) and it is ordered when the bank holds it; HR_LOSS_MAX of a kind lost within
+//               HR_LOSS_WINDOW: none of that kind trained meanwhile (the other kind then).
+//   THE GROUPS - its land soldiers (stations.c's main force: no siege, ram, anti-air) in groups, each within
+//               HR_GROUP_R of its first: HR_GROUP soldiers at least; a group fighting (enemy soldiers it sees within
+//               HR_FIGHT_R of its middle) counts twice. A kind's first hero goes with the biggest group on its land,
+//               its second with the next and so on (fewer groups: the biggest again); none on its land: home.
+//   WARRIORS  - an attack-move to their group's middle (they fight what they meet) unless fighting already within
+//               HR_NEAR of it.
+//   STRATEGISTS - HR_BEHIND tiles behind their group's middle (away from the enemy soldiers by it, else from where
+//               the force meets the enemy: stations.c sn_need_at), standing - they heal there. A BATTLE CRY: the
+//               enemy soldiers it sees within HR_CRY_LOOK, the place with the most of them within HR_CRY_R - HR_CRY_N
+//               at least and HR_CRY_OWN of its own soldiers within HR_CRY_OWN_R of it (its own finish them) - gets the
+//               cry on the enemy soldier nearest that place, with the power for it (the power's own check first).
+//   HURT      - under HR_HURT of its hit points a hero goes back (a warrior to a strategist of its own within
+//               HR_HEALER_R that isn't back itself, else home; a strategist home) until it has HR_WELL of them again.
+// "# heroes:" at every cry and training, and once a minute in tests.
+#define HR_EVERY 2000
+#define HR_TRAIN_EVERY 20000
+#define HR_ONE 1
+#define HR_ARMY 20
+#define HR_BANK 1
+#define HR_LOSSES 8
+#define HR_LOSS_WINDOW 600000
+#define HR_LOSS_MAX 2
+#define HR_GROUP 5
+#define HR_GROUP_R 10
+#define HR_GROUPS 64
+#define HR_FIGHT_R 12
+#define HR_NEAR 5
+#define HR_BEHIND 3
+#define HR_CRY_LOOK 12
+#define HR_CRY_R 5
+#define HR_CRY_N 5
+#define HR_CRY_OWN 3
+#define HR_CRY_OWN_R 10
+#define HR_CRY_WAIT 15000    // a cry ordered: none ordered again for this while the hero has a goal (holy.c A GIVEN ORDER)
+#define HR_HURT 0.4f
+#define HR_WELL 0.8f
+#define HR_HEALER_R 40
+#define HR_UNITS 32
+#define HR_SOLDIERS 2048
+#define HR_SEEN 512
+enum { HRK_WARRIOR, HRK_STRATEGIST, HRK_N };
+internal const char *const k_hr_name[HRK_N] = { "warrior", "strategist" };
+internal struct hr_st {
+    uint32_t t, log_t, train_t;
+    struct { int id; uint8_t back; uint32_t cry_t; int pw; } h[HR_UNITS]; int nh;   // its heroes: going back (HURT), its last cry ordered, its power then
+    int last[HRK_N]; uint32_t lost[HRK_N][HR_LOSSES]; unsigned nlost[HRK_N];
+    unsigned trained[HRK_N], cries, refused, backs, poor, small, groups;
+} g_hr[16];
+internal void heroes_new_game(void) { memset(g_hr, 0, sizeof g_hr); memset(g_hr_want, 0, sizeof g_hr_want); }
+// a hero the mod plays: of family Hero, of a kind, trained at a Town Center or Capitol (a scenario's heroes - the Pope,
+// Tariq, the campaigns' - are no one's to train: tech 14xx and none of those makers; they stay the scenario's); -1 not
+internal int hr_kind(ee_tech_tree *tt, int type) {   // the data's, the same in every player's tree
+    static int8_t known[G_TYPES_N];   // + 2: 1 not a hero, 2 warrior, 3 strategist (0 not looked at yet)
+    if (type < 0 || type >= G_TYPES_N) return -1;
+    if (known[type]) return known[type] - 2;
+    if (!tt) return -1;
+    ee_unit_type *td = type_data(type);
+    int k = -1;
+    if (td && unit_type_get_id(td) == type && unit_type_get_family(td) == KIND_HERO && unit_type_get_tech(td) >= 2000) {
+        int cls = unit_type_get_class_id(td);
+        k = cls == CLS_LAND_MILITARY_HERO ? HRK_WARRIOR : cls == CLS_LAND_PRIEST ? HRK_STRATEGIST : -1;
+        ee_tech *t = k >= 0 ? tech_tree_lookup(tt, unit_type_get_tech(td)) : NULL;
+        ee_tech_data *d = t ? tech_get_data(t) : NULL;
+        int *mb = d ? tech_data_get_makers_begin(d) : NULL, *me = d ? tech_data_get_makers_end(d) : NULL, made = 0;
+        for (int *m = mb; mb && me > mb && me - mb < 16 && m < me; m++) made |= *m == UT(B_TOWN_CENTER) || *m == UT(B_CAPITOL);
+        if (!made) k = -1;
+    }
+    known[type] = (int8_t)(k + 2);
+    return k;
+}
+// a strategist type's Battle Cry: the power tech it alone makes (dbtechtree "Sargon - Battlecry" 1906 ...: tech type
+// 5, its maker the hero), 0 none
+internal int hr_cry_tech(ee_tech_tree *tt, int type) {
+    static int known[G_TYPES_N];   // the tech + 1, -1 none (0 not looked at yet)
+    if (type < 0 || type >= G_TYPES_N) return 0;
+    if (known[type]) return known[type] > 0 ? known[type] - 1 : 0;
+    if (!tt) return 0;
+    known[type] = -1;
+    for (int id = 14; id < G_TECH_IDS; id++) {
+        ee_tech *t = tech_tree_lookup(tt, id);
+        ee_tech_data *d = t ? tech_get_data(t) : NULL;
+        if (!d || tech_data_get_is_object(d) || tech_data_get_calamity(d) <= 0) continue;
+        int *mb = tech_data_get_makers_begin(d), *me = tech_data_get_makers_end(d), made = 0;
+        for (int *m = mb; mb && me > mb && me - mb < 16 && m < me; m++) made |= *m == type;
+        if (made) { known[type] = id + 1; break; }
+    }
+    return known[type] > 0 ? known[type] - 1 : 0;
+}
+internal int hr_lost(struct hr_st *h, int k, uint32_t now) {
+    int n = 0;
+    for (unsigned j = 0; j < HR_LOSSES && j < h->nlost[k]; j++) n += h->lost[k][j] && now >= h->lost[k][j] && now - h->lost[k][j] < HR_LOSS_WINDOW;
+    return n;
+}
+// to tile to - an attack-move (it fights on the way) or a plain move -, not when within by of it or on its way there
+internal int hr_go(ee_unit *u, ivec2 to, int attack, int by) {
+    ivec2 p = unit_get_tile(u);
+    if (ivec2_dist2(p, to) <= by * by) return 0;
+    ee_goal *g = unit_get_goal(u);
+    if (g && goal_is_location(g) && fabsf(goal_get_dest_x(g) - (float)to.x) < 3.0f && fabsf(goal_get_dest_y(g) - (float)to.y) < 3.0f) return 0;
+    if (!attack) return as_order(u, goal_move((float)to.x + 0.5f, (float)to.y + 0.5f));
+    float xy[2] = { (float)to.x + 0.5f, (float)to.y + 0.5f };
+    void *mem = goal_move_alloc();
+    ee_goal *ga = mem ? goal_attack_move_init(mem, xy) : NULL;
+    return as_order(u, ga);
+}
+internal int hr_foe_soldier(ee_player *pl, ee_unit *u, ee_unit_type *td) {   // an enemy land fighter it sees
+    ee_player *o = unit_get_owner(u);
+    int f = unit_type_get_class_id(td);
+    return o && hl_foe(pl, o) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && (f == CLS_LAND || f == CLS_LAND_MILITARY_HERO) &&
+           is_soldier(td) && seen_by(u, pl);
+}
+internal void hr_log(struct hr_st *h, unsigned idx, uint32_t now, const int *have, const int *making) {
+    if (!g_log || !g_autotest || (h->log_t && now - h->log_t < 60000)) return;
+    h->log_t = now ? now : 1;
+    log_locked("# heroes: P%u at %.1f min: %d warriors, %d strategists, %d in training | so far trained %u warriors, %u strategists, %u battle cries, %u refused by the power's check, %u gone back hurt, %u looks the bank couldn't pay it, %u with too small an army, lost in 10 minutes %d warriors %d strategists | %u groups of soldiers\n",
+               idx, now / 60000.0, have[0], have[1], making[0] + making[1], h->trained[0], h->trained[1], h->cries, h->refused, h->backs, h->poor, h->small,
+               hr_lost(h, 0, now), hr_lost(h, 1, now), h->groups);
+}
+internal void heroes_tick(ee_player *pl, uint32_t now) {
+    unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
+    struct hr_st *h = &g_hr[idx];
+    if (!pl || GAME_AI(idx)) return;
+    if (now < h->t) memset(h, 0, sizeof *h);
+    if (h->t && now - h->t < HR_EVERY) return;
+    h->t = now ? now : 1;
+    static ee_unit *hero[HR_UNITS];
+    static int hk[HR_UNITS];
+    static ivec2 sol[HR_SOLDIERS], town[64];
+    int nhero = 0, nsol = 0, ntown = 0, count = 0, have[HRK_N] = { 0, 0 }, making[HRK_N] = { 0, 0 }, centre = 0;
+    ee_tech_tree *tt = player_get_tech_tree(pl);
+    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        ee_unit_type *td = unit_get_type_data(u);
+        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        int t = unit_type_get_id(td), k = hr_kind(tt, t);
+        if (k >= 0) {
+            have[k]++;
+            if (nhero < HR_UNITS) { hk[nhero] = k; hero[nhero++] = u; }
+        } else if (land_soldier(t) && !is_aa(u)) {
+            if (nsol < HR_SOLDIERS) sol[nsol++] = unit_get_tile(u);
+        } else if (t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL) || t == UT(B_SETTLEMENT)) {
+            ee_unit *st = unit_get_physics(u);
+            if (!st || !unit_get_finished(st)) continue;
+            if (ntown < 64) town[ntown++] = unit_get_tile(u);
+            if (t == UT(B_SETTLEMENT)) continue;
+            centre = 1;
+            int *qb = unit_get_queue_begin(u), *qe = unit_get_queue_end(u), nq = qb && qe > qb ? (int)(qe - qb) : 0;
+            for (int j = -1; j < nq && tt; j++) {   // ONE AT A TIME: a hero in its queue (econ.c units_queued reads them so)
+                int id = j < 0 ? unit_get_producing(u) : qb[j];
+                ee_tech *tc = id > 13 && id != 100000 ? tech_tree_lookup(tt, id) : NULL;
+                ee_tech_data *d = tc ? tech_get_data(tc) : NULL;
+                int kq = d && tech_data_get_is_object(d) ? hr_kind(tt, tech_data_get_unit_type(d)) : -1;
+                if (kq >= 0) making[kq]++;
+            }
+        }
+    }
+    for (int k = 0; k < HRK_N; k++) {   // the lost: a fall in the count (killed or converted)
+        for (int j = have[k]; j < h->last[k]; j++) h->lost[k][h->nlost[k]++ % HR_LOSSES] = now ? now : 1;
+        h->last[k] = have[k];
+    }
+    // TRAINING
+    if (centre && tt && (!h->train_t || now < h->train_t || now - h->train_t >= HR_TRAIN_EVERY)) {
+        h->train_t = now ? now : 1;
+        int want = HR_ONE;
+        int best[HRK_N] = { -1, -1 }, bhp[HRK_N] = { 0, 0 };
+        for (int t = 0; t < G_TYPES_N; t++) {
+            int k = hr_kind(tt, t);
+            if (k < 0) continue;
+            ee_unit_type *td = type_data(t);
+            ee_tech *tc = tech_tree_lookup(tt, unit_type_get_tech(td));
+            if (!tc || !tech_get_available(tc) || tech_get_disabled(tc) || unit_type_get_hp(td) <= bhp[k]) continue;   // a unit's tech is available, never researched
+            int sum = 0;
+            for (int r = 2; r < 7; r++) sum += unit_cost(pl, t, r);
+            if (sum <= 0) continue;
+            best[k] = t; bhp[k] = unit_type_get_hp(td);
+        }
+        // ONE HERO (the player 2026-11-30: "it has to chosse betwen them, only ever one hero, the strategist is usualy
+        // more usefull"): the strategist, a warrior only where it can train no strategist
+        int type = -1, k = -1;
+        if (best[HRK_STRATEGIST] >= 0 && hr_lost(h, HRK_STRATEGIST, now) < HR_LOSS_MAX) { type = best[HRK_STRATEGIST]; k = HRK_STRATEGIST; }
+        else if (best[HRK_WARRIOR] >= 0 && hr_lost(h, HRK_WARRIOR, now) < HR_LOSS_MAX) { type = best[HRK_WARRIOR]; k = HRK_WARRIOR; }
+        int due = type >= 0 && !making[0] && !making[1] && have[0] + have[1] < want;
+        // WITH AN ARMY (the player 2026-11-30: "espacial the strategist is a force multiplier, if the ai dosnt have an army
+        // alredy it wont do much good, but it can make existing units way more effective and durable"): due only with
+        // HR_ARMY land soldiers of its on the map - then its price is the priority list's row "hero" until it is ordered
+        if (due && nsol < HR_ARMY) { due = 0; h->small++; }
+        for (int r = 0; r < 7; r++) g_hr_want[idx][r] = due && r >= 2 ? unit_cost(pl, type, r) : 0;
+        const int *stock = player_stock_at(pl);
+        for (int r = 2; r < 7 && due; r++) if (stock[r] < HR_BANK * unit_cost(pl, type, r)) { due = 0; h->poor++; }
+        ee_civ_mgr *cm = player_get_civ_mgr(pl);
+        ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
+        if (due && um && can_build(pl, type)) {
+            int req[4] = { type, 1, 0, 0 };
+            unsigned got = 0;
+            g_priority_mil = 1;   // its own order: no substitute, and the row "hero" leaves it its price (S_ORDER)
+            hook_train_units(um, req, (uintptr_t)&got);
+            g_priority_mil = 0;
+            h->trained[k] += got;
+            if (got) memset(g_hr_want[idx], 0, sizeof g_hr_want[idx]);
+            if (g_log) log_locked("# heroes: P%u at %.1f min: trains a %s, type %d (%u ordered; %d land soldiers)\n",
+                                  idx, now / 60000.0, k_hr_name[k], type, got, nsol);
+        }
+    }
+    if (!nhero) { hr_log(h, idx, now, have, making); return; }
+    // THE GROUPS
+    struct { ivec2 seed; long sx, sy; int n, score; unsigned land; ivec2 at; } grp[HR_GROUPS];
+    int ng = 0;
+    for (int i = 0; i < nsol; i++) {
+        int g = 0;
+        while (g < ng && ivec2_dist2(grp[g].seed, sol[i]) > HR_GROUP_R * HR_GROUP_R) g++;
+        if (g == ng) {
+            if (ng == HR_GROUPS) continue;
+            grp[ng].seed = sol[i]; grp[ng].sx = grp[ng].sy = 0; grp[ng].n = 0; ng++;
+        }
+        grp[g].sx += sol[i].x; grp[g].sy += sol[i].y; grp[g].n++;
+    }
+    int nb = 0;
+    for (int g = 0; g < ng; g++) {
+        if (grp[g].n < HR_GROUP) continue;
+        grp[nb] = grp[g];
+        grp[nb].at = iv2((int)(grp[g].sx / grp[g].n), (int)(grp[g].sy / grp[g].n));
+        grp[nb].land = bk_land_of(grp[nb].at);
+        grp[nb].score = grp[g].n * (raiders_near(pl, grp[nb].at, HR_FIGHT_R) > 0 ? 2 : 1);
+        nb++;
+    }
+    for (int a = 1; a < nb; a++)   // the biggest first
+        for (int b = a; b > 0 && grp[b].score > grp[b - 1].score; b--) { __typeof__(grp[0]) x = grp[b]; grp[b] = grp[b - 1]; grp[b - 1] = x; }
+    h->groups = (unsigned)nb;
+    ivec2 front;
+    int fight = sn_need_at(idx, &front);
+    // the heroes' notes: those still there kept
+    int nk = 0;
+    for (int k = 0; k < h->nh; k++) {
+        int there = 0;
+        for (int i = 0; i < nhero && !there; i++) there = unit_get_serial(hero[i]) == h->h[k].id;
+        if (there) h->h[nk++] = h->h[k];
+    }
+    h->nh = nk;
+    int nth[HRK_N] = { 0, 0 };
+    for (int i = 0; i < nhero; i++) {
+        ee_unit *u = hero[i];
+        int k = hk[i], id = unit_get_serial(u), hi = 0;
+        while (hi < h->nh && h->h[hi].id != id) hi++;
+        if (hi == h->nh) {
+            if (h->nh == HR_UNITS) continue;
+            memset(&h->h[hi], 0, sizeof h->h[hi]); h->h[hi].id = id; h->nh++;
+        }
+        ivec2 p = unit_get_tile(u);
+        unsigned land = bk_land_of(p);
+        ivec2 home = p;
+        for (int t = 0, bd = -1, bs = 0; t < ntown; t++) {
+            int d = ivec2_dist2(town[t], p), same = land && bk_land_of(town[t]) == land;
+            if (bd < 0 || same > bs || (same == bs && d < bd)) { bd = d; bs = same; home = town[t]; }
+        }
+        float hp = (float)unit_get_hp(u), full = (float)unit_type_get_hp(unit_get_type_data(u));
+        if (!h->h[hi].back && hp < HR_HURT * full) { h->h[hi].back = 1; h->backs++; }
+        else if (h->h[hi].back && hp >= HR_WELL * full) h->h[hi].back = 0;
+        ee_goal *g = unit_get_goal(u);
+        int pw = unit_get_power(u);
+        if (h->h[hi].cry_t && (pw < h->h[hi].pw || now < h->h[hi].cry_t || now - h->h[hi].cry_t >= HR_CRY_WAIT || !g)) h->h[hi].cry_t = 0;   // the cry spent, or let go
+        if (h->h[hi].cry_t) continue;   // on its way to cry
+        if (h->h[hi].back) {   // HURT
+            ivec2 to = home;
+            if (k == HRK_WARRIOR) {
+                int bd = -1;
+                for (int j = 0; j < nhero; j++) {
+                    if (hk[j] != HRK_STRATEGIST) continue;
+                    int sj = unit_get_serial(hero[j]), back = 0;
+                    for (int m = 0; m < h->nh; m++) if (h->h[m].id == sj) back = h->h[m].back;
+                    ivec2 q = unit_get_tile(hero[j]);
+                    int d = ivec2_dist2(q, p);
+                    if (back || d > HR_HEALER_R * HR_HEALER_R || (land && bk_land_of(q) != land) || (bd >= 0 && d >= bd)) continue;
+                    bd = d; to = q;
+                }
+            }
+            hr_go(u, to, 0, k == HRK_WARRIOR && (to.x != home.x || to.y != home.y) ? 2 : 4);
+            continue;
+        }
+        // its group: the kind's n-th hero the n-th group on its land
+        int gi = -1, nl = 0;
+        for (int g2 = 0; g2 < nb; g2++) if (!land || grp[g2].land == land) nl++;
+        if (nl) {
+            int want = nth[k]++ % nl;
+            for (int g2 = 0; g2 < nb && gi < 0; g2++) if ((!land || grp[g2].land == land) && want-- == 0) gi = g2;
+        }
+        if (gi < 0) { hr_go(u, home, 0, 6); continue; }
+        ivec2 at = grp[gi].at;
+        if (k == HRK_WARRIOR) {
+            if (g && goal_is_attack(g) && ivec2_dist2(p, at) <= (HR_GROUP_R + HR_NEAR) * (HR_GROUP_R + HR_NEAR)) continue;   // fighting by its group
+            hr_go(u, at, 1, HR_NEAR);
+            continue;
+        }
+        // STRATEGISTS: A BATTLE CRY
+        int tech = hr_cry_tech(tt, unit_type_get_id(unit_get_type_data(u)));
+        ee_tech *ct = tech && tt ? tech_tree_lookup(tt, tech) : NULL;
+        ee_tech_data *cd = ct ? tech_get_data(ct) : NULL;
+        int cal = cd ? tech_data_get_calamity(cd) : -1, cost = cal >= 0 ? calamity_cost(cal) : -1;
+        static ee_unit *seen[HR_SEEN];
+        int nseen = 0; long ex = 0, ey = 0;
+        for (struct grid_it it = grid_it_box(p.x, p.y, HR_CRY_LOOK, 1); grid_it_next(&it) && nseen < HR_SEEN; ) {
+            if (!hr_foe_soldier(pl, it.u, it.td)) continue;
+            ivec2 q = unit_get_tile(it.u);
+            if (ivec2_dist2(q, p) > HR_CRY_LOOK * HR_CRY_LOOK || (land && bk_land_of(q) != land)) continue;
+            seen[nseen++] = it.u; ex += q.x; ey += q.y;
+        }
+        if (cost > 0 && pw >= cost && nseen >= HR_CRY_N) {
+            int bn = 0; ivec2 bat = p;
+            for (int a = 0; a < nseen; a++) {
+                ivec2 q = unit_get_tile(seen[a]);
+                int c = 0;
+                for (int b = 0; b < nseen; b++) c += ivec2_dist2(unit_get_tile(seen[b]), q) <= HR_CRY_R * HR_CRY_R;
+                if (c > bn) { bn = c; bat = q; }
+            }
+            if (bn >= HR_CRY_N && hl_own_near(pl, bat, HR_CRY_OWN_R) >= HR_CRY_OWN) {
+                ee_unit *tg = NULL;
+                int td2 = 0;
+                for (int a = 0; a < nseen; a++) {
+                    int d = ivec2_dist2(unit_get_tile(seen[a]), bat);
+                    if (!tg || d < td2) { tg = seen[a]; td2 = d; }
+                }
+                ivec2 tp = unit_get_tile(tg);
+                if (calamity_check(cal, u, tg, tp.x, tp.y) != 0) h->refused++;
+                else {
+                    void *mem = goal_cast_alloc();
+                    ee_goal *gc = mem ? goal_cast_init(mem, u, tg, tp.x, tp.y, tech) : NULL;
+                    if (gc && unit_goal(u, gc, 0, 0x1F40)) {
+                        h->h[hi].cry_t = now ? now : 1; h->h[hi].pw = pw; h->cries++;
+                        if (g_log) log_locked("# heroes: P%u at %.1f min: a strategist at %d,%d gives its battle cry at %d,%d - %d enemy soldiers there, %d seen (power %d, cost %d)\n",
+                                              idx, now / 60000.0, p.x, p.y, tp.x, tp.y, bn, nseen, pw, cost);
+                        continue;
+                    }
+                }
+            }
+        }
+        // behind its group: away from the enemy soldiers by it, else from where the force meets the enemy
+        ivec2 from = nseen ? iv2((int)(ex / nseen), (int)(ey / nseen)) : fight ? front : home;
+        if (!nseen && !fight) from = iv2(2 * at.x - home.x, 2 * at.y - home.y);
+        float dx = (float)(at.x - from.x), dy = (float)(at.y - from.y), dl = sqrtf(dx * dx + dy * dy);
+        ivec2 bt = dl < 1.0f ? at : iv2(at.x + (int)(dx / dl * HR_BEHIND), at.y + (int)(dy / dl * HR_BEHIND));
+        if (land && bk_land_of(bt) != land) bt = at;
+        hr_go(u, bt, 0, HR_NEAR - 2);
+    }
+    hr_log(h, idx, now, have, making);
+}
