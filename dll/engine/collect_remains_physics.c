@@ -356,10 +356,12 @@ internal float g_us_hurt_v = 0.6f;   // (A DAMAGED FLOAT: the pipe's wreck groun
 // every way again - no point further than US_REST_D from where it was, which a turn moves too -, over 5 s (1.5 before,
 // by the heights alone); a ship's wreck at rest on the seabed is no longer stepped (it was until the game took it
 // away), not while its floats still flood or a break into halves is to come; one half at rest is no longer pushed by
-// the other
+// the other. Wrecks crept along the ground at 0.01 - 0.04 tiles/s for a minute and more, never at rest so: not the
+// ground or the links (they keep the middle's place by the weights) - the crown's lever (THE CROWN PUSHES NO WAY), a
+// helicopter's rotor and an airplane's surfaces on the ground (A WRECK ON THE GROUND GLIDES NOT); without them a lying
+// wreck's last way dies out in a second or two (the drag of its held floats), 0.001 - 0.007 tiles/s left
 #define US_REST_D 0.04f   // tiles: the most a point may go from its place at the window's start
 #define US_REST_S 5.0f    // s within it, a float held all the while
-#define US_STICK_V 0.05f  // tiles/s: a held float slower sideways than this stops (HELD STILL)
 #define US_FAST 1.5f    // a move between its poses faster than this times its top speed (at least US_JUMP tiles/s)
 #define US_JUMP 4.0f    // was no sailing but a jump: a ship of 170 tiles/s stopped dead at a fixed 4 (the player)
 // the ships on the water and the submarines (the player, the same day: "next add subs to the system"): a submarine's
@@ -906,7 +908,6 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             float st = k->tilt[s] * (s == 2 ? 1.0f : -1.0f), ct = sqrtf(1.0f - k->tilt[s] * k->tilt[s]);
             for (int j = 0; j < 3; j++) nw[s][j] = ct * base[j] + st * ln[j];
         }
-    float was[4][2];   // its floats' places at the step's start (HELD STILL)
     for (int i = 0; i < k->n; i++) {
         float *p = k->sp[i], *q = k->sq[i], b = 0.0f, under = 0.5f + (k->zw - p[2]) / k->range;
         under = k->space || under < 0.0f || !us_water_at(mesh, p[0], p[1]) ? 0.0f : under > 1.0f ? 1.0f : under;
@@ -927,7 +928,14 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             float in_water = a * ln[j] * f_along + (v[j] - a * ln[j]) * f_across, in_air = v[j] * f_air;
             v[j] = in_air + (in_water - in_air) * wd;
         }
-        float surf = k->heli ? (i == 5 ? US_ROTOR * k->rotor[0] : 0.0f)
+        // A WRECK ON THE GROUND GLIDES NOT (the player, 2026-11-30: "most ships and aircraft slide a lot on the floor ...
+        // they should come tho rest naturaly if the simulation is corect right?"): a helicopter's rotor - its brake, its
+        // disc's drift, its torque - is done at its first touch, as an airplane's engine (on its skids it was still
+        // braking each step's fall under the gravity and the tilted disc turned that into a push sideways, the torque
+        // turning it); an airplane's surfaces act only while none of its floats is held (last step's floor_on): lying
+        // still, each step's fall under the gravity cancelled through a wing tilted on a slope went along it - standing
+        // P-51s crept on at 0.006 - 0.01 tiles/s, 0.002 without
+        float surf = k->heli ? (i == 5 && !k->touched ? US_ROTOR * k->rotor[0] : 0.0f)
                    : k->n != US_PTS_AIR ? 0.0f : i == 2 || i == 3 ? US_WING : i == 5 || i == 6 ? US_TAILPLANE : i == 7 ? US_FIN : 0.0f;
         if (surf > 0.0f && k->heli) {   // the rotor: its hub's way along its up slowed, a little every way (it hangs
             // under its rotor as under a shuttlecock's feathers: upright); the disc's tilt only drifts the whole (below) -
@@ -936,7 +944,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
             for (int j = 0; j < 3; j++) c += v[j] * un[j];
             for (int j = 0; j < 3; j++) v[j] = (v[j] - (1.0f - f) * c * un[j]) * fs;
             hub = -(1.0f - f) * c;
-        } else if (surf > 0.0f)   // its way through its surface cancelled, as far as it is dry (the fin: straight, then
+        } else if (surf > 0.0f && !k->floor_on)   // its way through its surface cancelled, as far as it is dry (the fin: straight, then
                                   // its rudder turned by the yaw - A FIN AND A RUDDER)
             for (int pass = 0; pass < (i == 7 ? 2 : 1); pass++) {
                 const float *nv = i == 7 ? (pass ? nw[3] : sn) : nw[i == 2 ? 0 : i == 3 ? 1 : 2];
@@ -949,7 +957,7 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         float g = k->space ? US_SPACE_G : k->air ? US_G_AIR : US_G;
         v[2] += (-g + b * g * under) * dt * dt;
         if (thrust > 0.0f) for (int j = 0; j < 3; j++) v[j] += thrust * (1.0f - wd) * ln[j];
-        if (k->heli) {   // the main rotor's torque about its up through its middle, as far as it is dry
+        if (k->heli && !k->touched) {   // the main rotor's torque about its up through its middle, as far as it is dry
             float r[3], tw = US_HELI_TWIST * (1.0f - wd) * dt * dt;
             for (int j = 0; j < 3; j++) r[j] = p[j] - cm[j];
             v[0] += tw * (un[1] * r[2] - un[2] * r[1]), v[1] += tw * (un[2] * r[0] - un[0] * r[2]), v[2] += tw * (un[0] * r[1] - un[1] * r[0]);
@@ -957,7 +965,6 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
         if (i < 2)   // the leading end up, the other down: in the water only (a helicopter's in the air too until 2026-11-12:
                      // spinning, its drift's way along it turned to and fro and rocked it over)
             v[2] += (i == 0 ? 1.0f : -1.0f) * US_RISE * way * under * dt * dt;
-        if (i < 4) was[i][0] = p[0], was[i][1] = p[1];   // (HELD STILL: where it was)
         for (int j = 0; j < 3; j++) q[j] = p[j], p[j] += v[j];
         if (k->air && i < 4 && !(k->fx_done & US_FX_SPLASH) && q[2] > k->zw && p[2] <= k->zw &&   // into the water
             mesh && us_water_at(mesh, p[0], p[1]))
@@ -1054,18 +1061,6 @@ internal void us_step(uc_corpse *k, float t, const void *mesh) {
     k->gnd_off |= snap;   // (held this step, through the ground from the next)
     k->floor_on = held & (uint8_t)~k->gnd_off;
     if (k->n == US_PTS_AIR) us_rigid(k);
-    // HELD STILL (AT REST BY ITS PLACE): a float held on the ground or the seabed going sideways slower than US_STICK_V
-    // stops there - the drag alone let wrecks creep on along it (0.01 - 0.04 tiles/s for a minute and more: Apaches on
-    // their skids on land and on the seabed, a long ship's half; the shape's fit and the other points give a little way
-    // back each step), never at rest by every way
-    for (int i = 0; i < 4; i++) {
-        float *p = k->sp[i], *q = k->sq[i];
-        if (!(k->floor_on & (1 << i))) continue;
-        float vx = (p[0] - was[i][0]) / dt, vy = (p[1] - was[i][1]) / dt;
-        // (back where it was at the step's start, its way gone: its way taken alone, the others' pulls moved it on each
-        // step; back to sq, which the drag moves toward it, a part of each move stayed)
-        if (vx * vx + vy * vy < US_STICK_V * US_STICK_V) p[0] = q[0] = was[i][0], p[1] = q[1] = was[i][1];
-    }
     k->crown_qok = (uint8_t)us_crown_at(k, k->crown_q);   // (its way at its next touch)
     if (k->air) {   // its middle on the ground or the seabed: it stays as it hit (on land its crash effect)
         float m[3] = { 0, 0, 0 }, a[3], b[3], u[3], lu2 = 0.0f;
@@ -1166,13 +1161,20 @@ internal void us_crown(uc_corpse *k, const void *mesh, float dt, uint8_t *held, 
     if ((*snap & (1 << i) || hurt) && g >= k->zw) k->burnt = 1;
     *held |= (uint8_t)(1 << i);
     const float pin[3] = { c[0], c[1], g };
+    // THE CROWN PUSHES NO WAY (the player, 2026-11-30: "most ships and aircraft slide a lot on the floor ... on terrain
+    // slopes ... the wreck even speed up and slides 1 whole tile after alredy having slowed down"): the lever only
+    // raises and lowers - the ground holds the crown up, it pushes nothing sideways. Put back along the line from the
+    // pin, the points went sideways each round with nothing against it, a way the next step kept: a transport
+    // helicopter lying on a skid and its crown on a slope slid on at 0.04 - 0.054 tiles/s for 20 s and more (1.5
+    // tiles), the crown's shifts a quarter of it, the way they gave the rest; their mean taken back, they still turned
+    // the wreck about its up (its nose and tail 0.008 tiles/s round its middle, never at rest)
     for (int n = 0; n < k->n; n++) {
         float *p = k->sp[n], *q = k->sq[n], d[3], e[3], len = 0.0f, rest = 0.0f;
         for (int j = 0; j < 3; j++) d[j] = p[j] - pin[j], e[j] = k->body[n][j] - cb[j], len += d[j] * d[j], rest += e[j] * e[j];
         len = sqrtf(len), rest = sqrtf(rest);
         if (len < 1e-6f) continue;
         float f = (rest - len) / len;
-        for (int j = 0; j < 3; j++) p[j] += d[j] * f;
+        p[2] += d[2] * f;
         if (d[2] * f > 0.0f && q[2] < p[2]) q[2] = p[2];
         if (first) q[0] = p[0] - (p[0] - q[0]) * 0.8f, q[1] = p[1] - (p[1] - q[1]) * 0.8f;
     }
