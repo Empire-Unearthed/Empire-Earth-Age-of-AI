@@ -855,7 +855,17 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   at Normal by map_erosion - per 5 tiles they ran together and the rim was a slope all round). Canyons: a plateau
   weighs 0.2 of its height in the rivers' flood (a range 0.7) and is no rock to them - a river on its way over one
   digs down through it with a river's walls (water or low ground under a plateau 7 - 225 -> 70 - 1016 corners a map
-  of 600 tiles). The ground's scatter (mg_scatter): a texture of
+  of 600 tiles). THE HILL LANDS (2026-11-30, the player: "the last feature needed woul be hilllands ... they would
+  also mix with the 2 other terrain feature via max"; the plain's rolling hills stay as they were): a third layer
+  (g->hl, mg_hill_lands), where a slow noise of its own is over the level that puts map_hills' share of the land under
+  it (15 % at normal, 45 % at lots, by a histogram of the land 6 tiles in); raised a fifth of its height, the hills on
+  it the rest - up to 8 steps, some 22 tiles apart, map_hill_size times 0.6 / 1 / 1.5 / 2 in height and width. No
+  steeper than 0.65 a tile: a sweep each way lowers the layer where it is (the fade by the shore reads f, steep in
+  places). A river or a creek through it takes the hills away smoothly (mg_hill_valley: all at the dig, none over
+  1.5 / 0.65 of their height out - fitted walls made them canyons, 85 - 90 % of the cliffs in hill land by water; a
+  V at 0.65 made the hillsides planes). Previews of 400 tiles, seeds 3 5 7: cliff tiles +1.5 - 5.5 % at normal, the
+  rest of the cliffs in hill land rivers' banks and plateau rims half buried by hills as high. Found with it: a bay
+  cut f off 6 tiles from its water (mg_tongue), a step in the ranges' fade there. The ground's scatter (mg_scatter): a texture of
   db\dbterrain.dat carries a list of unit types (ee_terrain.objects) and how many of 100 tiles get one
   (ee_terrain.objects_n - a rate, not a count: "Beach" 15 of seagrass and seaweed, "RM Ambients - Forest" 1 of
   ferns and bamboo, "Forest - Maple" 100 of its trees); the game's maker's fill (0x66EA64) lays them, map_reset_tile

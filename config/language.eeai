@@ -725,6 +725,26 @@ map_plateau_tiers = {
     pl = "Poziomy płaskowyżów",
     ru = "Ярусы плато",
 }
+map_hills = {
+    en = "Hill lands",
+    de = "Hügelland",
+    fr = "Collines",
+    es = "Colinas",
+    it = "Colline",
+    pt_br = "Colinas",
+    pl = "Pagórki",
+    ru = "Холмистые земли",
+}
+map_hill_size = {
+    en = "Hill size",
+    de = "Hügelgröße",
+    fr = "Taille des collines",
+    es = "Tamaño de las colinas",
+    it = "Dimensione delle colline",
+    pt_br = "Tamanho das colinas",
+    pl = "Wielkość pagórków",
+    ru = "Размер холмов",
+}
 map_mountain_size = {
     en = "Mountain size",
     de = "Berggröße",

@@ -154,6 +154,8 @@ struct mg {
     float *mb;                // [corner] the ground that range stands on: the plateau's height under its crest (steps; mg_range)
     float *foot;              // [corner] 0 .. 1 how near a range's foot is (its foothills; 0: 12 tiles and more beyond it)
     float *plat;              // [corner] a plateau's height there (steps; 0: none)
+    float *hl;                // [corner] a hill land's height there (steps; 0: none) - a layer of its own (mg_hill_lands)
+    float *hcut;              // [corner] what of the hills there a river's or a creek's valley took away (steps: mg_hill_valley)
     float *fjord;             // [corner] 0 .. 1 a fjord's shore: rocky whatever the coast's noise says
     uint8_t *range;           // [corner] which range's that is, from 1, or MG_RANGES + 1 + which plateau's - the one on top (mg_heights; 0: none)
     uint8_t *pid;             // [corner] which plateau's, MG_RANGES + 1 + which (0: none) - the layer's own
@@ -182,6 +184,7 @@ struct mg {
     struct { int x, y, r, area, parent; float rr, high, base; uint32_t sd; } plateau[MG_PLATEAUS];   // the plateaus and their tiers: middle, radius, tiles on top,
                                                      // the one it stands on (-1: the plain), height over its base (that one's top), its outline's seed
     int plateaus;
+    int hill_share;           // the land's percent under hill lands (mg_hill_lands: of the land 6 tiles inside the shore)
     int islands, bays, capes, fjords;
     struct { int x, y; float r, reach; int nb; struct mg_blob b[4];
              int tie; float ax, ay, bx, by, w; } isle[MG_ISLES];   // the islands: middle, size, reach (tiles) and shape (mg_small_shape); a coastal one's bank (mg_bank)
@@ -231,6 +234,8 @@ struct mg {
         float plateaus;           // a factor on the land under them (map_plateaus)
         float psize, pshare;      // their largest radius: a share of the map's side, and the land's share under them (map_plateau_size)
         int tiers;                // a plateau's tiers at most (map_plateau_tiers)
+        float hills;              // a factor on the land under hill lands (map_hills)
+        float hhigh, hwide;       // the hills' height and width: factors (map_hill_size)
         int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
         int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
         int start_own[6];         // what a start gets of its own: forage patches, gold, iron, stone mines, herds,
@@ -418,6 +423,13 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.psize = (unsigned)s.map_plateau_size < 4 ? psize[s.map_plateau_size] : 0.1f;
     g->opt.pshare = (unsigned)s.map_plateau_size < 4 ? pshare[s.map_plateau_size] : 0.08f;
     g->opt.tiers = (unsigned)s.map_plateau_tiers < 3 ? 1 + s.map_plateau_tiers : 2;
+    // THE HILL LANDS (the player 2026-11-30: "the last feature needed woul be hilllands ... they would also mix with the
+    // 2 other terrain feature via max"): the land's share under them, and the hills' height and width together - as
+    // steep at every size, only higher and wider (mg_hill_lands)
+    g->opt.hills = MG_PICK(amount, s.map_hills);
+    static const float hhigh[4] = { 0.6f, 1, 1.5f, 2 }, hwide[4] = { 0.7f, 1, 1.5f, 2 };
+    g->opt.hhigh = (unsigned)s.map_hill_size < 4 ? hhigh[s.map_hill_size] : 1;
+    g->opt.hwide = (unsigned)s.map_hill_size < 4 ? hwide[s.map_hill_size] : 1;
     g->opt.erosion = MG_PICK(amount, s.map_erosion);
     g->opt.forests = MG_PICK(amount, s.map_forests);
     const int own[6] = { s.map_start_forage, s.map_start_gold, s.map_start_iron, s.map_start_stone, s.map_start_herds, s.map_start_forests };
@@ -1277,6 +1289,68 @@ internal float mg_sea_floor(const struct mg *g, int x, int y, float d) {
     float down = 3.5f + 3.5f * out + 4.0f * basin + 2.5f * out * trench + 0.8f * (mg_fbm(fx * 0.12f + 5, fy * 0.12f + 61, g->seed + 112) - 0.5f);
     return mg_smax(-down, -11.75f, 1.5f);
 }
+// THE HILL LANDS (the player 2026-11-30: "the last feature needed woul be hilllands i think (seperate from the general
+// terrain sloping and elevation) they would also mix with the 2 other terrain feature via max"; the plain's rolling
+// hills stay as they were - "they also function as a moidier fro plateus etc, hilland would be a feature on top"): a
+// country raised over the plain with big hills on it, where a slow noise of its own (its patches some 80 tiles
+// across) is over the level that puts map_hills' share of the land under it (15 % at normal, 45 % at lots: of the
+// land 6 tiles inside the shore), fading in over 16 tiles from 4 tiles off the shore. It is raised by a fifth of its
+// height, the hills on it the rest - up to 8 steps (16 in the editor's numbers), some 22 tiles apart, smaller ones on
+// their flanks - and never a cliff: no steeper than MG_HILL_SLOPE (a third of its height on the hills' rim were
+// round mounds, a low plateau rather than hill country; the edge's ramp as wide as the noise's spread left most of
+// it on the ramp, its hills half as high). map_hill_size their height and width together, as steep at every size.
+// A layer of its own (g->hl), mixed with the ranges and the plateaus by max (mg_heights): a range rises out of a
+// hill land, a hill higher than a plateau through its top; a river through it a valley (mg_hill_valley)
+#define MG_HILL_SHARE 0.15f
+#define MG_HILL_HIGH 8.0f
+#define MG_HILL_SLOPE 0.65f
+internal float mg_hill_region(const struct mg *g, int x, int y) {
+    float q = 0.012f / g->opt.hwide;
+    return mg_fbm((float)x * q + 611, (float)y * q + 87, g->seed + 150);
+}
+internal void mg_hill_lands(struct mg *g) {
+    if (g->opt.hills <= 0) return;
+    int hist[256] = { 0 }, all = 0, under = 0;
+    for (int y = 0; y <= g->n; y++)
+        for (int x = 0; x <= g->n; x++)
+            if (mg_corner(g, x, y) && g->f[y * g->m + x] >= 6) {
+                float r = mg_hill_region(g, x, y);
+                hist[r <= 0 ? 0 : r >= 1 ? 255 : (int)(r * 256)]++;
+                all++;
+            }
+    float want = fminf(0.9f, MG_HILL_SHARE * g->opt.hills) * (float)all, got = 0;
+    int b = 255;
+    for (; b > 0 && got + (float)hist[b] < want; b--) got += (float)hist[b];
+    float mid = (float)b / 256, lo = mid - 0.05f, hi = mid + 0.05f;   // (the land over mid: the share)
+    float high = MG_HILL_HIGH * g->opt.hhigh, wide = g->opt.hwide, q = 0.045f / wide;
+    for (int y = 0; y <= g->n; y++)
+        for (int x = 0; x <= g->n; x++) {
+            int i = y * g->m + x;
+            float f = g->f[i], r;
+            if (!mg_corner(g, x, y) || f <= 0 || (r = mg_hill_region(g, x, y)) <= lo) continue;
+            under += f >= 6 && r > mid;
+            float in = mg_step(lo, hi, r) * mg_step(4, 4 + 16 * wide, f);
+            float hn = 0.58f * mg_noise((float)x * q + 51, (float)y * q + 13, g->seed + 151) + 0.3f * mg_noise((float)x * 2 * q + 9, (float)y * 2 * q + 77, g->seed + 152)
+                       + 0.12f * mg_noise((float)x * 4 * q + 5, (float)y * 4 * q + 3, g->seed + 153);
+            g->hl[i] = high * in * (0.2f + 0.8f * mg_step(0.3f, 0.8f, hn));
+        }
+    // no steeper than MG_HILL_SLOPE a tile anywhere, 1.41 times that across one (the cliffs' 1.2 off): the layer
+    // lowered where it is, a sweep each way. The fade by the shore reads f, which is steep in places (2 a tile where
+    // a lobe's shore bends) - unswept, 20 - 50 tiles a map were cliffs at normal, some hundred at huge
+    for (int pass = 0; pass < 2; pass++)
+        for (int k = 0; k <= g->n; k++)
+            for (int j = 0; j <= g->n; j++) {
+                int y = pass ? g->n - k : k, x = pass ? g->n - j : j, dy = pass ? 1 : -1;
+                float *v = &g->hl[y * g->m + x];
+                if (*v <= 0) continue;
+                for (int e = 0; e < 4; e++) {   // (the corners swept before this one: beside it, and the row before's three)
+                    int nx = x + (e == 0 ? dy : e - 2), ny = y + (e == 0 ? 0 : dy);
+                    if (nx < 0 || ny < 0 || nx > g->n || ny > g->n) continue;
+                    *v = fminf(*v, g->hl[ny * g->m + nx] + MG_HILL_SLOPE * (e == 1 || e == 3 ? 1.414f : 1));
+                }
+            }
+    g->hill_share = all ? 100 * under / all : 0;
+}
 // THE HEIGHTS. The plain shore rises 0.3 steps a tile to the plain at 1 step, the sea falls as gently to 1.5 steps
 // down and on more steeply to its floor (mg_sea_floor); a wide beach lies nearly flat for its width (0.08 a tile, the sea before it shallow twice as far), a rocky
 // coast and a beach's bluff are cliffs. Inland the plain swells by up to 0.8 steps; HILL COUNTRY (the player
@@ -1335,10 +1409,11 @@ internal void mg_heights(struct mg *g) {
             // THE LAYERS MIXED (the player 2026-11-29: "make mountains and platues indpended layer that get mixed with max
             // at the end", "count range height from the plateau"): the plateau or the range on the plateau under its
             // crest, the higher - a range rises out of a plateau, buries its rim where it is the higher (a ridge up onto
-            // it); the corner's range or plateau the one on top (its cliffs' type)
+            // it); the corner's range or plateau the one on top (its cliffs' type). The hill lands a third layer
+            // (mg_hill_lands), no cliffs of their own
             float pl = g->plat[y * g->m + x], on = g->mb[y * g->m + x] + m;
             if (pl > on && g->pid[y * g->m + x]) g->range[y * g->m + x] = g->pid[y * g->m + x];
-            g->h[y * g->m + x] = h + fmaxf(pl, on);
+            g->h[y * g->m + x] = h + fmaxf(fmaxf(pl, on), g->hl[y * g->m + x]);
         }
 }
 // THE STARTS, on the land made (the player 2026-11-26: "instead of deciding them first the map gets generated first
@@ -1695,9 +1770,32 @@ internal int mg_heap_pop(int *heap, int *len, const float *key) {
 // it needs to be out of the dig MG_CREEK_OUT tiles further, as a creek's (the player 2026-11-29: "rivers could also
 // use the new slope handeling" - before, a valley 0.3 a tile out to 11.5 tiles, the mountain's own height on it from
 // 2.9 to 4: a sheer wall in a gorge, an edge where the valley ended in high ground)
+// A VALLEY THROUGH HILL LAND: round a river's or a creek's dig (core: how far off its line it digs) the hills taken
+// away - what the hill layer adds over the ranges and plateaus there (`over`), a range's flank or a plateau's rim
+// walls the dig as before (a canyon) -, all of it at the dig, none `over` 1.5 / MG_HILL_SLOPE further: a smooth
+// valley, no steeper than the hills. Before it the walls were fitted to the hills as to a range: 85 - 90 % of the
+// cliffs in hill land by water; then a V at MG_HILL_SLOPE out from the dig made the hillsides planes, the hills
+// pyramids (2026-11-30). hcut: what of a corner's hills is taken away so far - the dig nearest a corner takes the most
+internal void mg_hill_valley(struct mg *g, float qx, float qy, float core) {
+    if (g->opt.hills <= 0) return;
+    int r = (int)(core + 1.5f * MG_HILL_HIGH * g->opt.hhigh / MG_HILL_SLOPE) + 1;
+    for (int cy = (int)qy - r; cy <= (int)qy + r + 1; cy++)
+        for (int cx = (int)qx - r; cx <= (int)qx + r + 1; cx++) {
+            if (!mg_corner(g, cx, cy)) continue;
+            int c = cy * g->m + cx;
+            float over = g->hl[c] - fmaxf(g->plat[c], g->mb[c] + g->mt[c]);
+            if (over <= 0) continue;
+            float ex = (float)cx - qx, ey = (float)cy - qy, d = fmaxf(0, sqrtf(ex * ex + ey * ey) - core);
+            float cut = over * (1 - mg_step(0, 1.5f * over / MG_HILL_SLOPE, d));
+            if (cut <= g->hcut[c]) continue;
+            g->h[c] -= cut - g->hcut[c];
+            g->hcut[c] = cut;
+        }
+}
 internal void mg_river_dig(struct mg *g, float qx, float qy, float hw, float deep) {
     float core = hw - 1.0f, foot = 0.1f + 0.3f * (2.9f - 1.5f), wall = 0;
     int r = (int)(core + 11.0f);
+    mg_hill_valley(g, qx, qy, core + 2.9f);
     for (int cy = (int)qy - r; cy <= (int)qy + r + 1; cy++)   // (the least slope that leaves every corner from 3 tiles past the strip out as it is)
         for (int cx = (int)qx - r; cx <= (int)qx + r + 1; cx++) {
             float ex = (float)cx - qx, ey = (float)cy - qy, dd = fmaxf(0, sqrtf(ex * ex + ey * ey) - core);
@@ -1727,6 +1825,7 @@ internal void mg_river_dig(struct mg *g, float qx, float qy, float hw, float dee
 internal void mg_creek_dig(struct mg *g, float qx, float qy, float bed, float bank) {
     int ix = (int)floorf(qx + 0.5f), iy = (int)floorf(qy + 0.5f);
     float wall = 0;   // (steps a tile: the least that leaves every corner from MG_CREEK_OUT tiles past the bank out as it is)
+    mg_hill_valley(g, qx, qy, 1);
     for (int cy = iy - 5; cy <= iy + 5; cy++)
         for (int cx = ix - 5; cx <= ix + 5; cx++) {
             float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey);
@@ -3088,7 +3187,7 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // preview); NULL: no memory
 internal void mg_delete(struct mg *g) {
     if (!g) return;
-    free(g->f); free(g->fc); free(g->f0); free(g->fd); free(g->h); free(g->mt); free(g->mb); free(g->range); free(g->pid); free(g->foot); free(g->plat); free(g->fjord); free(g->used); free(g->clim);
+    free(g->f); free(g->fc); free(g->f0); free(g->fd); free(g->h); free(g->mt); free(g->mb); free(g->range); free(g->pid); free(g->foot); free(g->plat); free(g->hl); free(g->hcut); free(g->fjord); free(g->used); free(g->clim);
     free(g->marsh); free(g->kind); free(g->tex); free(g->obj); free(g->rock); free(g->z); free(g);
 }
 internal struct mg *mg_new(ee_map *map, int n, int np, uint32_t seed, const ee_setup *setup) {
@@ -3100,10 +3199,10 @@ internal struct mg *mg_new(ee_map *map, int n, int np, uint32_t seed, const ee_s
     mg_options(g, setup);
     size_t c = (size_t)(g->m * g->m), t = (size_t)(n * n);
     g->f = calloc(c, sizeof *g->f); g->fc = calloc(c, sizeof *g->fc); g->f0 = calloc(c, sizeof *g->f0); g->fd = calloc(c, sizeof *g->fd); g->h = calloc(c, sizeof *g->h); g->mt = calloc(c, sizeof *g->mt); g->mb = calloc(c, sizeof *g->mb); g->range = calloc(c, 1); g->pid = calloc(c, 1);
-    g->foot = calloc(c, sizeof *g->foot); g->plat = calloc(c, sizeof *g->plat); g->fjord = calloc(c, sizeof *g->fjord);
+    g->foot = calloc(c, sizeof *g->foot); g->plat = calloc(c, sizeof *g->plat); g->hl = calloc(c, sizeof *g->hl); g->hcut = calloc(c, sizeof *g->hcut); g->fjord = calloc(c, sizeof *g->fjord);
     g->used = calloc(t, 1); g->clim = calloc(t, 1); g->marsh = calloc(t, 1); g->tex = calloc(t, sizeof *g->tex);
     g->kind = map ? NULL : calloc(t, 1); g->obj = calloc(t, 1); g->rock = map ? NULL : calloc(t, 1); g->z = map ? calloc(c, sizeof *g->z) : NULL;
-    if (!g->f || !g->fc || !g->f0 || !g->fd || !g->h ||!g->mt || !g->mb || !g->range || !g->pid || !g->foot || !g->plat || !g->fjord || !g->used || !g->clim || !g->marsh || !g->tex || !g->obj
+    if (!g->f || !g->fc || !g->f0 || !g->fd || !g->h ||!g->mt || !g->mb || !g->range || !g->pid || !g->foot || !g->plat || !g->hl || !g->hcut || !g->fjord || !g->used || !g->clim || !g->marsh || !g->tex || !g->obj
         || (map ? !g->z : !g->kind || !g->rock)) { mg_delete(g); return NULL; }
     return g;
 }
@@ -3123,6 +3222,7 @@ internal void mg_steps(struct mg *g) {
     for (int t = 0; plat_owed > 0.25f * MG_PLATEAU_MIN * MG_PLATEAU_MIN * 3.14159f && t < 40000; t++) plat_owed -= (float)mg_plateau(g, mg_feature_on(g, g->plateaus), t / 10000, plat_owed);
     for (int t = 0; (float)g->crest < crest && t < 40000; t++) g->ranges += mg_range(g, mg_feature_on(g, g->ranges));
     mg_fjords(g);
+    mg_hill_lands(g);
     mg_heights(g);
     mg_fjord_tails(g);
     mg_erosion(g);
@@ -3295,8 +3395,8 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     start[2] = ground_at(map, start[0], start[1]);
     if (g_log) {
         EnterCriticalSection(&g_lock);
-        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off, %d ramps cut to it), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, %d gullies (%d more in the plateaus' rims), the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
-                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->joined, g->short_off, g->gorges, g->deltas, g->fords_ok, g->mended, g->ramps, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->gullies, g->rim_gullies, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
+        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d%% of the land hill land, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off, %d ramps cut to it), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, %d gullies (%d more in the plateaus' rims), the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
+                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->hill_share, g->lakes, g->rivers, g->joined, g->short_off, g->gorges, g->deltas, g->fords_ok, g->mended, g->ramps, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->gullies, g->rim_gullies, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
         for (int i = 0; i < g->np; i++) {
             fprintf(g_log, " %d,%d", g->sx[seat[i]], g->sy[seat[i]]);
             if (team[i]) fprintf(g_log, "/%d", team[i]);
@@ -3384,8 +3484,8 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
                 if (pi >= 0 && pj >= 0 && pi < size && pj < size) px[pj * size + pi] = edge ? 0x101010 : col;
             }
     }
-    snprintf(what, (size_t)cap, "%d land tiles, %d cliff tiles, %d ranges, %d lakes, %d rivers, %d islands (%d coastal), gold %d iron %d stone %d forage %d, %d forests, %d gullies",
-             g->land, g->cliffs, g->ranges, g->lakes, g->rivers, g->islands, g->ties, g->made[MG_GOLD], g->made[MG_IRON], g->made[MG_STONE], g->made[MG_FORAGE], g->forests, g->gullies);
+    snprintf(what, (size_t)cap, "%d land tiles, %d cliff tiles, %d ranges, %d lakes, %d rivers, %d islands (%d coastal), gold %d iron %d stone %d forage %d, %d forests, %d gullies, hill land %d%%",
+             g->land, g->cliffs, g->ranges, g->lakes, g->rivers, g->islands, g->ties, g->made[MG_GOLD], g->made[MG_IRON], g->made[MG_STONE], g->made[MG_FORAGE], g->forests, g->gullies, g->hill_share);
     mg_delete(g);
     return 1;
 }

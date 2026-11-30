@@ -86,6 +86,21 @@ class random_map
         enum map_plateau_tiers_choice { one, two, three }
         /// How many tiers a plateau may stack - a smaller plateau on a large one's top (12 tiles' radius and more), three times in four:
         map_plateau_tiers_choice map_plateau_tiers = map_plateau_tiers_choice.two;
+        /// How much of the land is hill land - a country raised over the plain with big hills on it, never a cliff (15% of the land at normal, 45% at lots; the plain's own gentle hills whatever this says):
+        amount_choice map_hills = amount_choice.normal;
+        enum map_hill_size_choice
+        {
+            /// lower and closer together: the highest about 10 in the editor's height numbers
+            small,
+            /// the highest about 16, some 22 tiles apart
+            normal,
+            /// the highest about 24
+            large,
+            /// the highest about 32, some 44 tiles apart
+            huge,
+        }
+        /// How large the hill lands' hills are - their height and width together, as steep at every size:
+        map_hill_size_choice map_hill_size = map_hill_size_choice.normal;
         enum map_mountain_size_choice
         {
             /// lower and narrower: the highest peaks about 22 in the editor's height numbers
