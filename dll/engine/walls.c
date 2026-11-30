@@ -1419,15 +1419,15 @@ internal void bl_ground_all(const char *what, int editor) {
 // down the cliff's face, stretched (the player, 2026-11-30: "mines near cliffs can look very bugged"; "limit the the
 // fitting to the tile the mine sits on, and exterpolate from that where in hang over its tile"). A vertex follows the
 // ground only over the object's own tiles (its type's size, around its middle); past them it takes the ground at the
-// nearest point of those tiles carried on by the plane of their four corners - and the ground under it, as before, as
-// far as it lies within BL_CLIFF of that: a mine is one tile, its rocks lie over two or three, and the plane alone sank
+// nearest point of those tiles carried on by their slope toward it (bl_fit) - and the ground under it, as before, as
+// far as it lies within BL_CLIFF of that: a mine is one tile, its rocks lie over two or three, and the slope alone sank
 // the outer ones into a valley's rising sides
 #define BL_MODELS 512       // models bent (the plain sheared kinds': ambient objects, resources)
 #define BL_GFX 1024         // graphics objects seen (a power of two)
 #define BL_ANIMS 71         // EEGraphicObject's models, one per animation (+0x234 .. +0x350)
 #define BL_BEND_MAX 8192    // vertices of a frame bent at most
 #define BL_SPAN 0.25f       // a bent vertex's bulge: the ground this far around it (a tile, by the model's scale)
-#define BL_CLIFF 0.15f      // past its own tiles a vertex follows the ground only this far (tiles) off their plane carried on (OWN TILES)
+#define BL_CLIFF 0.15f      // past its own tiles a vertex follows the ground only this far (tiles) off their slope carried on (OWN TILES)
 struct bl_model { ee_model *m; int decal, wall; float half; };   // decal: debris - casts no shadow; wall: a wall's piece, its ends cut (END CUTS); half: its tiles' half width (OWN TILES)
 internal struct bl_model g_bl_models[BL_MODELS];
 internal void *g_bl_gfx[BL_GFX];
@@ -1502,11 +1502,16 @@ internal int wc_bend_at(ee_model *m, uint32_t f, const float *t, float *out) {
     return 1;
 }
 // OWN TILES: the ground a bent vertex at x, y follows - on the object's tiles (half width h around t's middle) the
-// ground's, past them the ground's within BL_CLIFF of their plane (slope gx, gy) carried on from the nearest point on them
-internal float bl_fit(ee_map *map, const float *t, float h, float gx, float gy, float x, float y) {
+// ground's, past them the ground's within BL_CLIFF of the slope carried on from the nearest point q on them: the slope
+// toward the vertex over the last half tile (h at most) inside them. Tried first: the plane of the tiles' four
+// corners - one corner down in the cliff tilted it up on the far side, and the rocks past a corner rose with it (the
+// player, 2026-11-30: "it good now to the sides, but the corners still produce the arc")
+internal float bl_fit(ee_map *map, const float *t, float h, float x, float y) {
     float qx = fminf(fmaxf(x, t[3] - h), t[3] + h), qy = fminf(fmaxf(y, t[7] - h), t[7] + h), g = ground_at(map, qx, qy);
-    if (qx == x && qy == y) return g;
-    float plane = g + gx * (x - qx) + gy * (y - qy), real = ground_at(map, x, y);
+    float dx = x - qx, dy = y - qy, l = sqrtf(dx * dx + dy * dy);
+    if (!(l > 1e-6f)) return g;
+    float e = fminf(h, 0.5f), back = ground_at(map, qx - dx / l * e, qy - dy / l * e);
+    float plane = back == back ? g + (g - back) / e * l : g, real = ground_at(map, x, y);
     return real == real ? fminf(fmaxf(real, plane - BL_CLIFF), plane + BL_CLIFF) : plane;
 }
 // frame f of a model bent onto the ground under its transformation t: its vertices in place (their heights kept in
@@ -1527,14 +1532,7 @@ internal int bl_bend_at(ee_model *m, uint32_t f, const float *t, float *out) {
     float g0 = ground_at(map, t[3], t[7]);
     if (g0 != g0 || fabsf(t[11] - g0) > BL_ON_GROUND) return 0;
     float span = BL_SPAN * sqrtf(t[0] * t[0] + t[4] * t[4]);
-    // OWN TILES: the ground followed on the object's own tiles only, past them the plane of those tiles' corners
-    float h = w >= 0 ? g_bl_models[w].half : 0.5f, gx = 0, gy = 0;
-    {
-        float c00 = ground_at(map, t[3] - h, t[7] - h), c10 = ground_at(map, t[3] + h, t[7] - h);
-        float c01 = ground_at(map, t[3] - h, t[7] + h), c11 = ground_at(map, t[3] + h, t[7] + h);
-        gx = (c10 + c11 - c00 - c01) / (4 * h), gy = (c01 + c11 - c00 - c10) / (4 * h);
-        if (gx != gx || gy != gy) gx = gy = 0;
-    }
+    float h = w >= 0 ? g_bl_models[w].half : 0.5f;   // OWN TILES: the ground followed on the object's own tiles only
     for (uint32_t k = 0; k < cnt; k++) {
         float *v = (float *)vertex_at(data, k);
         float px = t[0] * v[0] + t[1] * v[1] + t[2] * v[2] + t[3], py = t[4] * v[0] + t[5] * v[1] + t[6] * v[2] + t[7];
@@ -1544,8 +1542,8 @@ internal int bl_bend_at(ee_model *m, uint32_t f, const float *t, float *out) {
         // in an arc before they went down (the player, 2026-11-30: "it jumps in a small arc instead of just going down"); now
         // by half the band at most. (Their plane alone around: a vertex on a valley's rising side, its band over the plane,
         // went up by as much again.)
-        float g = bl_fit(map, t, h, gx, gy, px, py), around = 0;
-        for (int q = 0; q < 4; q++) around += 0.25f * bl_fit(map, t, h, gx, gy, px + (q & 1 ? span : -span), py + (q & 2 ? span : -span));
+        float g = bl_fit(map, t, h, px, py), around = 0;
+        for (int q = 0; q < 4; q++) around += 0.25f * bl_fit(map, t, h, px + (q & 1 ? span : -span), py + (q & 2 ? span : -span));
         float d = g + fmaxf(0, g - around) - g0;
         if (out) {
             memcpy(out + k * 8, v, 8 * sizeof(float));
