@@ -3448,6 +3448,109 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     return 0;
 }
 
+// THE PREVIEW'S GROUND COLOURS (the player 2026-11-30: "could it take a textures avrage multipled with the used color
+// the get closer how the map will look?"): the game draws a tile's ground as its texture times its corners' colours,
+// a corner's a slot of textures\ColorPalette.tga (16 x 16, its rows bottom up) drawn by a noise from its terrain's
+// colour type's slots. db\dbterraintype.dat: a count, then 128 bytes a type - its id at +104, its first and last slot
+// at +108, +112. db\dbterrain.dat: a count, then per terrain its textures' name's length and the name (textures\
+// BaseGrass_1: the files basegrass_1_1 .. _1_<w h>.sst), then 0xCC bytes - its name at 0, its set w x h at +0x7C,
+// +0x80, its colour type's id at +0x88 (the reset 0x512D13 colours the corners by it: +0x68 in memory). A terrain is
+// shown by the mean of its files' pixels times the mean of its type's slots - read once, from data.ssa (the game
+// folder's, the ini's folder's, the original game's: Art of Conquest's holds only what it changed), matched to the
+// game's list by name (terrain_named's). Grass about 115 129 62 where the biomes' table had 120 165 80. Any part
+// missing: the biome's colour as before.
+#define MG_TERRAINS 256
+internal uint8_t g_mg_ground[MG_TERRAINS][4];   // [terrain] r, g, b, and 1: known
+internal int g_mg_ground_done;
+// a TGA of the archive's (type 2, 24 or 32 bits) -> the colour table's 256 slots, 1 (0: not that)
+internal int mg_palette(const uint8_t *t, uint32_t n, float pal[256][3]) {
+    if (n < 18 || t[2] != 2 || (t[16] != 24 && t[16] != 32)) return 0;
+    int w = t[12] | t[13] << 8, h = t[14] | t[15] << 8, k = t[16] / 8, top = t[17] & 0x20;
+    const uint8_t *px = t + 18 + t[0];
+    if (w * h < 256 || (size_t)(px - t) + (size_t)w * h * k > n) return 0;
+    for (int i = 0; i < 256; i++) {
+        int r = i / w, c = i % w;
+        const uint8_t *p = px + ((size_t)(top ? r : h - 1 - r) * w + c) * k;
+        pal[i][0] = p[2]; pal[i][1] = p[1]; pal[i][2] = p[0];
+    }
+    return 1;
+}
+// the mean of a set's files' pixels (base: textures\X, the files X_1 .. X_<count>): 1, 0 none read
+internal int mg_texels(const char *base, int count, float *rgb) {
+    double s[3] = { 0, 0, 0 };
+    long long got = 0;
+    const char *name = strrchr(base, '\\') ? strrchr(base, '\\') + 1 : base;
+    for (int k = 1; k <= count && k <= 16; k++) {
+        char file[96];
+        int w, h;
+        snprintf(file, sizeof file, "%s_%d", name, k);
+        uint32_t *px = art_texture(file, &w, &h);
+        for (int i = 0; px && i < w * h; i++) {
+            s[0] += (double)(px[i] >> 16 & 255); s[1] += (double)(px[i] >> 8 & 255); s[2] += (double)(px[i] & 255);
+            got++;
+        }
+        free(px);
+    }
+    for (int j = 0; got && j < 3; j++) rgb[j] = (float)(s[j] / (double)got);
+    return got > 0;
+}
+internal void mg_ground_load(void) {
+    if (g_mg_ground_done) return;
+    g_mg_ground_done = 1;
+    char dir[3][MAX_PATH], *s;
+    GetModuleFileNameA(NULL, dir[0], MAX_PATH);
+    if ((s = strrchr(dir[0], '\\'))) *s = 0;
+    lstrcpynA(dir[1], g_aimod_ini, MAX_PATH);
+    for (int up = 0; up < 2; up++) if ((s = strrchr(dir[1], '\\'))) *s = 0;
+    int dirs = theme_original_dir(g_aimod_ini, dir[2], MAX_PATH) ? 3 : 2, pal_ok = 0, left = 0;
+    static float pal[256][3];
+    uint8_t *db = NULL, *ty = NULL;
+    uint32_t ndb = 0, nty = 0;
+    for (int i = 0; i < MG_TERRAINS; i++) left += terrain_at((uint32_t)i) && terrain_get_name(terrain_at((uint32_t)i));
+    for (int d = 0; d < dirs && left; d++) {
+        if (!art_open(dir[d])) { art_close(); continue; }
+        if (!db) db = art_load("db\\dbterrain.dat", &ndb);
+        if (!ty) ty = art_load("db\\dbterraintype.dat", &nty);
+        if (!pal_ok) {
+            uint32_t n;
+            uint8_t *t = art_load("textures\\colorpalette.tga", &n);
+            pal_ok = t && mg_palette(t, n, pal);
+            free(t);
+        }
+        for (uint32_t at = 4, k = 0, count = db && ndb >= 4 ? *(const uint32_t *)db : 0; pal_ok && ty && k < count && at + 4 <= ndb; k++) {
+            uint32_t len = *(const uint32_t *)(db + at);
+            if (len > 80 || at + 4 + len + 0xCC > ndb) break;
+            char base[96] = "", name[100];
+            memcpy(base, db + at + 4, len);
+            base[len] = 0;
+            const uint8_t *r = db + at + 4 + len;
+            at += 4 + len + 0xCC;
+            lstrcpynA(name, (const char *)r, sizeof name);
+            int t = name[0] && base[0] ? terrain_named(name) : -1, type = *(const int32_t *)(r + 0x88);
+            int w = *(const int32_t *)(r + 0x7C), h = *(const int32_t *)(r + 0x80);
+            if (t < 0 || t >= MG_TERRAINS || g_mg_ground[t][3] || w < 1 || h < 1) continue;
+            int lo = -1, hi = -1;   // (its type's slots)
+            for (uint32_t q = 0, types = nty >= 4 ? *(const uint32_t *)ty : 0; q < types && 4 + (q + 1) * 128 <= nty; q++) {
+                const uint8_t *tr = ty + 4 + q * 128;
+                if (*(const int32_t *)(tr + 104) == type) { lo = *(const int32_t *)(tr + 108); hi = *(const int32_t *)(tr + 112); break; }
+            }
+            float c[3], m[3] = { 0, 0, 0 };
+            if (lo < 0 || hi < lo || hi > 255 || !mg_texels(base, w * h, c)) continue;
+            for (int i = lo; i <= hi; i++) for (int j = 0; j < 3; j++) m[j] += pal[i][j] / (float)(hi - lo + 1);
+            for (int j = 0; j < 3; j++) g_mg_ground[t][j] = (uint8_t)fminf(255, c[j] * m[j] / 255.0f + 0.5f);
+            g_mg_ground[t][3] = 1;
+            left--;
+        }
+        art_close();
+    }
+    free(db); free(ty);
+    if (g_log) {
+        int known = 0;
+        for (int i = 0; i < MG_TERRAINS; i++) known += g_mg_ground[i][3];
+        log_locked("# mapgen: the preview's ground colours - %d terrains' from their textures and colour types%s\n", known,
+                   known ? "" : " (none: data.ssa not read - the biomes' colours)");
+    }
+}
 // THE PREVIEW (the player 2026-11-25: the options' dialog shows what they make): the map of n tiles a side for np
 // players from seed, by the same steps into the generator's own arrays - no game's map, no units: in the editor the
 // map OK makes (its seed is drawn before), on the setup screen the map of a game started with "play this map": the
@@ -3456,8 +3559,9 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
 // river, mine and forest where the preview had it (until the diamond was one corner wider, 2026-11-26, a game's map
 // parted from its preview now and then) - painted top down into px, size x size (a 32-bit DIB's 0x00RRGGBB,
 // the top row first): the far end, the north, up, the continents left and right as the game's minimap shows them. A
-// tile's colour: its biome's ground (a forest darker), the sea deeper darker, shallows and inland water lighter, a
-// mountain toward rock, a cliff dark, lit from the north-west by its corners' heights; the mines as dots (gold
+// tile's colour: its texture's as the game colours it (mg_ground_load; else its biome's, a mountain toward rock) - a
+// forest darker -, the sea deeper darker, shallows and inland water lighter, a cliff its cliff texture's a little
+// darker, lit from the north-west by its corners' heights; the mines as dots (gold
 // yellow, iron red, stone grey, forage purple), the starts as white squares. -> what was made (log line), 0 no memory
 internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size, char *what, int cap) {
     static const uint8_t land[MG_BIOMES][3] = { { 236, 240, 244 }, { 214, 222, 218 }, { 196, 208, 200 }, { 190, 178, 120 }, { 120, 165, 80 },
@@ -3466,6 +3570,8 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
     struct mg *g = mg_new(NULL, n, np, seed, NULL);
     if (!g) return 0;
     mg_steps(g);
+    mg_ground_load();
+    int cliff_tex[3] = { terrain_named("Cliff \\"), terrain_named("Cliffwinter \\"), terrain_named("CliffRock \\") };   // (CLIFFS_*)
     float half = g->half, scale = (float)n / (float)size;
     for (int j = 0; j < size; j++)
         for (int i = 0; i < size; i++) {
@@ -3482,13 +3588,24 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
                 static const float sea[2][3] = { { 70, 128, 178 }, { 22, 50, 104 } }, inland[3] = { 72, 122, 150 };
                 for (int k = 0; k < 3; k++) c[k] = g->marsh[t] == 2 || kind == MG_K_DEEP ? sea[0][k] + (sea[1][k] - sea[0][k]) * d : inland[k];
             } else if (kind == MG_K_CLIFF) {
-                c[0] = 96; c[1] = 86; c[2] = 76;
+                int ct = g->rock[t] >= 1 && g->rock[t] <= 3 ? cliff_tex[g->rock[t] - 1] : cliff_tex[0];   // (its cliff type's texture, a little darker: steep)
+                if (ct >= 0 && ct < MG_TERRAINS && g_mg_ground[ct][3]) {
+                    // (lit as the ground, less by the step: a cliff's corners are steps apart - flat, a range of them was
+                    // one grey patch)
+                    float shade = 1 - 0.06f * ((hc[g->m] - hc[1]) + (hc[0] - hc[g->m + 1]));
+                    shade = shade < 0.45f ? 0.45f : shade > 1.4f ? 1.4f : shade;
+                    for (int k = 0; k < 3; k++) c[k] = 0.8f * g_mg_ground[ct][k] * shade;
+                } else { c[0] = 96; c[1] = 86; c[2] = 76; }
             } else {
-                if (g->tex[t] == g->tex_shore[b] && g->tex_shore[b] >= 0) { c[0] = 222; c[1] = 206; c[2] = 160; }
-                else if (g->tex[t] == g->tex_pebbles && g->tex_pebbles >= 0) { c[0] = 160; c[1] = 150; c[2] = 130; }
+                int tx = g->tex[t];
+                if (tx >= 0 && tx < MG_TERRAINS && g_mg_ground[tx][3]) for (int k = 0; k < 3; k++) c[k] = g_mg_ground[tx][k];   // (its texture's: mg_ground_load)
+                else {
+                    if (g->tex[t] == g->tex_shore[b] && g->tex_shore[b] >= 0) { c[0] = 222; c[1] = 206; c[2] = 160; }
+                    else if (g->tex[t] == g->tex_pebbles && g->tex_pebbles >= 0) { c[0] = 160; c[1] = 150; c[2] = 130; }
+                    float rock = 0.7f * mg_step(2, 7, g->mt[y * g->m + x]);
+                    if (b >= 3) for (int k = 0; k < 3; k++) c[k] += (125 - c[k]) * rock;
+                }
                 if (g->obj[t] == MG_TREE + 1) { c[0] *= 0.45f; c[1] *= 0.62f; c[2] *= 0.45f; }
-                float rock = 0.7f * mg_step(2, 7, g->mt[y * g->m + x]);
-                if (b >= 3) for (int k = 0; k < 3; k++) c[k] += (125 - c[k]) * rock;
                 float shade = 1 - 0.16f * ((hc[g->m] - hc[1]) + (hc[0] - hc[g->m + 1]));   // the north corner minus the south one, the west minus the east
                 shade = shade < 0.55f ? 0.55f : shade > 1.35f ? 1.35f : shade;
                 for (int k = 0; k < 3; k++) c[k] *= shade;
