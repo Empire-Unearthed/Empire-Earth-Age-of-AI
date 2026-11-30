@@ -752,22 +752,35 @@ internal void console_run(void) {
     }
 }
 
+// The world's turns only while the simulation runs: the loop (RTSPhysics::Main 0x5532FB) calls Receive on every pass,
+// a game or not - on the statistics screen and in the menus it idles round it (Sleep(1)) - so at a game's end its
+// players and units were read here while the main thread freed them (a tester's crash 2026-11-29, quitting a
+// 52-minute skirmish: spoils_tick's player_get_out on a freed EEPlayer). running is the game's own test for its step,
+// which follows in the same pass, and only this thread writes it (vf6 0x5534F8 handles the 0x402 / 0x403 / 0x404
+// messages after Receive; the main thread posts the stop and waits for it before it changes the world, as
+// EEGraphics::vf1 0x4FEEC9 does): what runs here while it is set has the world the step has - freed under it, the
+// step would fault too. A pause is the lockstep server's (game.paused) and keeps it set. Not the world's, so always:
+// the pipe's commands and the chat's console (menus too), the scenario editor's walls (its own test), the notices on
+// the screen, the sound log
+internal int sim_started(void);
 internal long __thiscall hook_sim_receive(void *thread, void *a, void *b, void *c) {
-    diplo_safe_point();
-    upgrade_stragglers();
-    aim_tick();
-    ff_linger_tick();
-    build_retry_tick();
+    if (sim_started()) {
+        diplo_safe_point();
+        upgrade_stragglers();
+        aim_tick();
+        ff_linger_tick();
+        build_retry_tick();
+        units_first_tick();
+        answer_fire_tick();
+        spoils_tick();
+        fm_tick();
+        llm_tick();
+        if (!g_rm_seen && game_time() > 0) autotest_tick(game_time());   // games without AI (scenarios)
+        script_triggers(game_time());
+    }
     walls_safe_point();
-    units_first_tick();
-    answer_fire_tick();
-    spoils_tick();
-    fm_tick();
     sound_tick(game_time());
     notices_show();
-    llm_tick();
-    if (!g_rm_seen && game_time() > 0) autotest_tick(game_time());   // games without AI (scenarios)
-    script_triggers(game_time());
     if (g_req.state == 1 && InterlockedCompareExchange(&g_req.state, 2, 1) == 1) {
         execute(g_req.cmd, g_req.out);
         g_req.state = 3;
