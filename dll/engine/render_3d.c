@@ -569,9 +569,11 @@ internal const char k_rd3_shader[] =
     // the way its line of sight runs under the level from the eye - all of it to what lies under the water, to where it
     // rises over the level for what lies above (nothing behind: the far depth); tinted by its depth as behind the
     // surface. wui the picture's clip space to the map; wue the eye, 1 / the way that hides all; wuf the level, the
-    // colour; wuv the viewport's first pixel, 1 / its size
+    // colour; wuv the viewport's first pixel, 1 / its size. A pixel of depth 0 is the panels' (the unit's and the
+    // minimap's, kept from frame to frame: tinted at each, the unit's turned black - the player, 2026-11-30: "in the
+    // underwater vie wthe unit stats get blacked out (or blue sometime)"): left alone, as the smoothing leaves it
     "cbuffer wuc : register(b8) { row_major float4x4 wui; float4 wue; float4 wuf; float4 wuv; };\n"
-    "float4 wund(float4 p : SV_Position) : SV_Target { int3 a = int3(p.xy, 0); float d = min(wsd.Load(a), 0.99999); float3 c = wsc.Load(a).rgb;"
+    "float4 wund(float4 p : SV_Position) : SV_Target { int3 a = int3(p.xy, 0); float d = wsd.Load(a); if (d <= 0) discard; d = min(d, 0.99999); float3 c = wsc.Load(a).rgb;"
     " float2 n = (p.xy - wuv.xy) * wuv.zw * float2(2, -2) + float2(-1, 1); float4 q = mul(float4(n, d, 1), wui); float3 bp = q.xyz / q.w, e = wue.xyz;"
     " float l = length(bp - e); if (bp.z > wuf.x) l *= saturate((wuf.x - e.z) / max(bp.z - e.z, 1e-5)); else c *= wtint(bp.z, wuf.x - bp.z);"
     " float w = saturate(l * wue.w); return float4(lerp(c, wuf.yzw, w * w * (3 - 2 * w)), 1); }\n"
