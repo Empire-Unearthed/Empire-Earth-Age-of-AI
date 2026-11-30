@@ -212,7 +212,8 @@ internal struct wk_need {
     float cm[WK_WIN][7], per_cit[7], need[7];
 } g_wn[16];
 internal int creep_mode(unsigned idx);   // creep.c THE MODE: a stalemate
-internal int wk_needs(ee_player *pl, unsigned idx, struct wk_st *w, uint32_t now, float cits[7]) {
+internal int wk_food_places(ee_player *pl, ee_resource_mgr *rm);   // IN A STALEMATE, below
+internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct wk_st *w, uint32_t now, float cits[7]) {
     struct wk_need *q = &g_wn[idx];
     const int *stock = player_stock_at(pl);
     if (!q->t || now < q->t) {
@@ -278,9 +279,18 @@ internal int wk_needs(ee_player *pl, unsigned idx, struct wk_st *w, uint32_t now
     }
     // IN A STALEMATE (creep.c THE MODE: no food anywhere it could gather, none for 3 minutes): no food is needed - wanted
     // there, most citizens found no site and stood about or went anywhere (24 of 30 wanted on food), the tower creep's
-    // stone (the priority list's row "creep") a share as small as the gold's
-    int stale = creep_mode(idx);
-    if (stale) { total -= q->need[2]; q->need[2] = 0; }
+    // stone (the priority list's row "creep") a share as small as the gold's.
+    // But only while there is nothing to gather: the mode ends only when a citizen is trained, and with no food wanted
+    // none came in - the player 2026-11-30, a Prehistoric game at minute 183: "why is the ai not farming the animals it
+    // has? instead its stuck in tower creep" (P2: herds by its drop sites, out of danger, 0 citizens on food for two
+    // hours). With animals or bushes in reach food keeps its need, no more than their places take.
+    int stale = creep_mode(idx), fplaces = stale ? wk_food_places(pl, rm) : 0;
+    if (stale) {
+        float cap = (float)fplaces * q->per_cit[2], was = q->need[2];
+        q->need[2] = was < cap ? was : cap;
+        total -= was - q->need[2];
+        if (fplaces) stale = 0;   // the 4% floor below as in any game
+    }
     for (int r = 2; r < 7; r++) {
         if (q->need[r] < 0.04f * total && !(stale && r == 2)) q->need[r] = 0.04f * total;
         cits[r] = q->need[r] / q->per_cit[r];
@@ -585,6 +595,14 @@ internal ee_unit *wk_animal(ee_player *pl, ee_resource_mgr *rm, ee_unit *cu, int
         if (g_wka.e[k].area == ur && wk_prey_n(g_wka.e[k].u) < 3) return g_wka.e[k].u;
     return NULL;
 }
+// IN A STALEMATE (wk_needs): the food places the look offers - the bushes' and fields' (as THE PATCHES FIRST counts
+// them) and 3 a listed animal (wk_animal's hunters), the hunt list built anew for this player
+internal int wk_food_places(ee_player *pl, ee_resource_mgr *rm) {
+    int n = 0;
+    for (int k = 0; k < g_wks.nb; k++) n += g_wks.bush[k].cap > 1 ? (unit_get_amount(g_wks.bush[k].u) > 0 ? g_wks.bush[k].cap : 0) : 1;
+    wk_animals(pl, rm);
+    return n + 3 * g_wka.n;
+}
 // a site of resource r in territory ter for the citizen cu at p (land: its land): the nearest mine with a place, a
 // field or bush with one, a tree, an animal; *mk, *bk: the mine's, the bush's entry
 internal ee_unit *wk_find(ee_player *pl, ee_resource_mgr *rm, struct tv_st *s, ee_unit *cu, ivec2 p, unsigned land, int r, int ter, int home, int *mk, int *bk) {
@@ -840,7 +858,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     {   // the shares: by what it needs - at first the plain rule, pushed towards what the bank lacks -, the mines' cut to their places
         const int *stock = player_stock_at(pl);
         float wt[7] = { 0 }, sum = 0, cut = 0;
-        w->by_need = wk_needs(pl, idx, w, now, wt);
+        w->by_need = wk_needs(pl, rm, idx, w, now, wt);
         for (int r = 2; r < 7; r++) {
             float k = 600.0f / ((float)(stock[r] > 0 ? stock[r] : 0) + 300.0f);
             if (!w->by_need) wt[r] = WK_SHARE[r] * (k < 0.5f ? 0.5f : k);
