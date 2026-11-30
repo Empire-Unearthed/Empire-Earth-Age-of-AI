@@ -189,7 +189,7 @@ changes the simulation: in a lockstep game different values make the PCs' games 
   sheared by the ground under them (a farm), so it holds in the editor, in saved scenarios and in every game alike.
   A plane leaves a big object on a curved slope (4-tile debris over a ridge) floating at its ends, and a skewed
   matrix lights it darker: so an ambient object's or a mine's model is bent onto the ground as it is drawn instead -
-  each vertex up or down to the ground under it (the highest within a quarter tile of the model's scale, so a big
+  each vertex up or down to the ground under it on its own tiles (past them only near their slope carried on: a mine's rocks over a cliff's edge no longer hang down its face; the highest within a quarter tile of the model's scale, so a big
   base triangle stays over a bulge), as the game lays a farm's ground mesh corner by corner (the renderer copies the
   vertices at every draw: they are put back after, the shared model unchanged). The smallest plants (a short draw record of their own) stay level. In multiplayer every player needs the same setting. `0` = the original.
 

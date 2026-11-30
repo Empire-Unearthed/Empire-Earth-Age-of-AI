@@ -1415,18 +1415,26 @@ internal void bl_ground_all(const char *what, int editor) {
 // highest ground around tried first lifted everything on a slope ("the mines now seem to float a bit"). A debris draw
 // is a decal to the shadows (g_sh_decal): bent, its vertices no longer lie flat. Its models: every animation's of its type's graphics
 // (BL_ANIMS), noted when its record is filled (a hash of the graphics objects seen: a lookup a frame)
+// OWN TILES: a mine by a cliff has rocks hanging out over the edge, and each pulled down to the ground under it hung them
+// down the cliff's face, stretched (the player, 2026-11-30: "mines near cliffs can look very bugged"; "limit the the
+// fitting to the tile the mine sits on, and exterpolate from that where in hang over its tile"). A vertex follows the
+// ground only over the object's own tiles (its type's size, around its middle); past them it takes the ground at the
+// nearest point of those tiles carried on by the plane of their four corners - and the ground under it, as before, as
+// far as it lies within BL_CLIFF of that: a mine is one tile, its rocks lie over two or three, and the plane alone sank
+// the outer ones into a valley's rising sides
 #define BL_MODELS 512       // models bent (the plain sheared kinds': ambient objects, resources)
 #define BL_GFX 1024         // graphics objects seen (a power of two)
 #define BL_ANIMS 71         // EEGraphicObject's models, one per animation (+0x234 .. +0x350)
 #define BL_BEND_MAX 8192    // vertices of a frame bent at most
 #define BL_SPAN 0.25f       // a bent vertex's bulge: the ground this far around it (a tile, by the model's scale)
-struct bl_model { ee_model *m; int decal, wall; };   // decal: debris - casts no shadow; wall: a wall's piece, its ends cut (END CUTS)
+#define BL_CLIFF 0.15f      // past its own tiles a vertex follows the ground only this far (tiles) off their plane carried on (OWN TILES)
+struct bl_model { ee_model *m; int decal, wall; float half; };   // decal: debris - casts no shadow; wall: a wall's piece, its ends cut (END CUTS); half: its tiles' half width (OWN TILES)
 internal struct bl_model g_bl_models[BL_MODELS];
 internal void *g_bl_gfx[BL_GFX];
 internal float g_bl_z[BL_BEND_MAX];   // the bent vertices' own z (a wall's: y), put back after the draw (the graphics thread's)
 internal int g_bl_axis;               // which: 2 z, 1 y
 
-internal void bl_mark(ee_unit_stats *st, int decal, int wall) {
+internal void bl_mark(ee_unit_stats *st, int decal, int wall, int size) {
     ee_dmg_model *gfx = st ? unit_stats_get_gfx(st) : NULL;
     if (!gfx) return;
     unsigned h = (unsigned)((uintptr_t)gfx >> 4) & (BL_GFX - 1);
@@ -1438,7 +1446,7 @@ internal void bl_mark(ee_unit_stats *st, int decal, int wall) {
         int n = g_bl_n, dup = 0;
         for (int i = 0; i < n && !dup; i++) dup = g_bl_models[i].m == m;
         if (!m || dup || n >= BL_MODELS) continue;
-        g_bl_models[n] = (struct bl_model){ m, decal, wall };
+        g_bl_models[n] = (struct bl_model){ m, decal, wall, 0.5f * (float)(size > 0 ? size : 1) };
         InterlockedIncrement(&g_bl_n);   // after the entry: the graphics thread reads up to the count
     }
 }
@@ -1511,14 +1519,28 @@ internal int bl_bend_at(ee_model *m, uint32_t f, const float *t, float *out) {
     float g0 = ground_at(map, t[3], t[7]);
     if (g0 != g0 || fabsf(t[11] - g0) > BL_ON_GROUND) return 0;
     float span = BL_SPAN * sqrtf(t[0] * t[0] + t[4] * t[4]);
+    // OWN TILES: the ground followed on the object's own tiles only, past them the plane of those tiles' corners
+    float h = w >= 0 ? g_bl_models[w].half : 0.5f, gx = 0, gy = 0;
+    {
+        float c00 = ground_at(map, t[3] - h, t[7] - h), c10 = ground_at(map, t[3] + h, t[7] - h);
+        float c01 = ground_at(map, t[3] - h, t[7] + h), c11 = ground_at(map, t[3] + h, t[7] + h);
+        gx = (c10 + c11 - c00 - c01) / (4 * h), gy = (c01 + c11 - c00 - c10) / (4 * h);
+        if (gx != gx || gy != gy) gx = gy = 0;
+    }
     for (uint32_t k = 0; k < cnt; k++) {
         float *v = (float *)vertex_at(data, k);
         float px = t[0] * v[0] + t[1] * v[1] + t[2] * v[2] + t[3], py = t[4] * v[0] + t[5] * v[1] + t[6] * v[2] + t[7];
+        float qx = fminf(fmaxf(px, t[3] - h), t[3] + h), qy = fminf(fmaxf(py, t[7] - h), t[7] + h);
         // and over a bulge by as much as it stands above the ground around it (BL_SPAN of the model's scale): a big
         // triangle between bent corners stays over the ground under its middle - nothing on an even slope
-        float g = ground_at(map, px, py), around = 0;
-        for (int q = 0; q < 4; q++) around += 0.25f * ground_at(map, px + (q & 1 ? span : -span), py + (q & 2 ? span : -span));
-        float d = g + fmaxf(0, g - around) - g0;
+        float g = ground_at(map, qx, qy), around = 0;
+        for (int q = 0; q < 4; q++) around += 0.25f * ground_at(map, qx + (q & 1 ? span : -span), qy + (q & 2 ? span : -span));
+        float bulge = fmaxf(0, g - around);
+        if (qx != px || qy != py) {   // past its tiles: the ground under it, within BL_CLIFF of their plane carried on
+            float plane = g + gx * (px - qx) + gy * (py - qy), real = ground_at(map, px, py);
+            g = real == real ? fminf(fmaxf(real, plane - BL_CLIFF), plane + BL_CLIFF) : plane;
+        }
+        float d = g + bulge - g0;
         if (out) {
             memcpy(out + k * 8, v, 8 * sizeof(float));
             if (d == d) out[k * 8 + 2] += d / t[10];
@@ -1555,10 +1577,10 @@ internal void bl_unbend(ee_vertices *a) {
 internal void walls_after_fill(ee_unit_type *td, int has_physics, ee_unit_stats *st, float *rec) {
     ee_map *map = game_map();
     int t = td ? unit_type_get_id(td) : -1;
-    if (g_wj_on && st && is_wall(t) && !ut_role(t, UTR_GATE)) bl_mark(st, 0, 1);
+    if (g_wj_on && st && is_wall(t) && !ut_role(t, UTR_GATE)) bl_mark(st, 0, 1, 0);
     if (!g_bl_on || !td || !map || !rec || !bl_sheared(td)) return;
     if (has_physics) bl_shear(map, rec, unit_type_get_size(td), unit_type_get_class_id(td) != CLS_BUILDING);
-    else if (st) bl_mark(st, UT_IN(t, UT_AMB_DEBRIS_1X, UT_AMB_DEBRIS_2X, UT_AMB_DEBRIS_3X, UT_AMB_DEBRIS_4X), 0);
+    else if (st) bl_mark(st, UT_IN(t, UT_AMB_DEBRIS_1X, UT_AMB_DEBRIS_2X, UT_AMB_DEBRIS_3X, UT_AMB_DEBRIS_4X), 0, unit_type_get_size(td));
 }
 internal void __thiscall hook_draw_record_fill(void *c, ee_unit *u, float *rec, void *p3, void *p4) {
     collect_fill(c, u, rec, p3, p4);   // the game's fill, or collect.c's port of it
