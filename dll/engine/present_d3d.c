@@ -147,14 +147,77 @@ internal int crt_pipe(char *out, const char *mode, const char *args) {
     return 1;
 }
 
-// a shader of src's entry point for target (vs_4_0, ps_4_0); NULL after logging the compiler's message
+// THE SHADERS KEPT (the player, 2026-11-30: "when starting a game, the 3d view apears witout shadows, it than hangs for
+// a second and than the shadows apear"; his log: no frame for 1.8 s and 0.8 s at the first 3D frames, the compiler 55%
+// and 95% of the samples). Each shader was compiled from its source at its first use, every start again - the big one
+// (render_3d.c's, 20 entry points) parsed whole for each. A compiled shader is kept in <game>\ageofai\shaders\, named by
+// a hash of its source, entry point, target and the compiler DLL's size: a start reads it back (a changed source is
+// another name, compiled once). And while the menus show, a thread compiles what the renderer will ask for
+// (rd_shaders_warm, render.c: its list) into that folder, so a build with changed shaders doesn't stall its first game
+// either; it removes the folder's files no shader of the list names once a week old. A test game shares the folder (a file written
+// under a name of its own, then moved into place).
+typedef HRESULT (WINAPI *D3DCreateBlobFn)(SIZE_T, ID3DBlob **);
+internal volatile DWORD g_shc_warm_thread;   // the warming thread's id (its compiles aren't late)
+internal void rd_shaders_warm_start(void);   // render.c
+internal struct { D3DCreateBlobFn blob; DWORD dll_size; char dir[MAX_PATH]; volatile LONG read, made; } g_shc;
+internal uint64_t shc_key(const char *src, size_t n, const char *entry, const char *target) {
+    uint64_t h = 1469598103934665603ULL;
+    const char *parts[3] = { src, entry, target };
+    size_t lens[3] = { n, strlen(entry), strlen(target) };
+    for (int p = 0; p < 3; p++) {
+        for (size_t i = 0; i < lens[p]; i++) h = (h ^ (uint8_t)parts[p][i]) * 1099511628211ULL;
+        h = (h ^ 0xFF) * 1099511628211ULL;
+    }
+    return (h ^ g_shc.dll_size) * 1099511628211ULL;
+}
+internal void shc_path(char *path, uint64_t key) { wsprintfA(path, "%s%08lx%08lx.cso", g_shc.dir, (unsigned long)(key >> 32), (unsigned long)key); }
+internal ID3DBlob *shc_read(uint64_t key) {
+    char path[MAX_PATH];
+    if (!g_shc.blob || !g_shc.dir[0]) return NULL;
+    shc_path(path, key);
+    HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return NULL;
+    DWORD size = GetFileSize(f, NULL), got = 0;
+    ID3DBlob *b = NULL;
+    if (size > 0 && size < (16u << 20) && SUCCEEDED(g_shc.blob(size, &b))) {
+        if (!ReadFile(f, ID3D10Blob_GetBufferPointer(b), size, &got, NULL) || got != size) D3D_RELEASE(b);
+    }
+    CloseHandle(f);
+    if (b) InterlockedIncrement(&g_shc.read);
+    return b;
+}
+internal void shc_write(uint64_t key, ID3DBlob *b) {
+    char path[MAX_PATH], tmp[MAX_PATH + 32];
+    if (!g_shc.dir[0]) return;
+    shc_path(path, key);
+    wsprintfA(tmp, "%s.%lu.%lu.tmp", path, GetCurrentProcessId(), GetCurrentThreadId());
+    HANDLE f = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    DWORD n = (DWORD)ID3D10Blob_GetBufferSize(b), put = 0;
+    BOOL ok = WriteFile(f, ID3D10Blob_GetBufferPointer(b), n, &put, NULL) && put == n;
+    CloseHandle(f);
+    if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) DeleteFileA(tmp);
+}
+// a shader of src's entry point for target (vs_4_0, ps_4_0): the kept one, else compiled (and kept); NULL after logging
+// the compiler's message. Any thread (D3DCompile is free-threaded)
 internal ID3DBlob *d3d_compile(const char *src, size_t n, const char *entry, const char *target) {
-    ID3DBlob *code = NULL, *errs = NULL;
+    uint64_t key = shc_key(src, n, entry, target);
+    ID3DBlob *code = shc_read(key), *errs = NULL;
+    if (code) return code;
+    LARGE_INTEGER t0, t1, fq;
+    QueryPerformanceCounter(&t0);
     HRESULT hr = g_d3d.compile(src, n, "aimod", NULL, NULL, entry, target, 0, 0, &code, &errs);
+    QueryPerformanceCounter(&t1);
+    QueryPerformanceFrequency(&fq);
     if (FAILED(hr) && g_log)
         log_locked("# display: shader %s: %s\n", entry, errs ? (const char *)ID3D10Blob_GetBufferPointer(errs) : "failed");
     D3D_RELEASE(errs);
-    return SUCCEEDED(hr) ? code : NULL;
+    if (FAILED(hr)) return NULL;
+    shc_write(key, code);
+    InterlockedIncrement(&g_shc.made);
+    if (g_log) log_locked("# display: shader %s (%s) compiled in %.0f ms%s\n", entry, target, (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)fq.QuadPart,
+                          GetCurrentThreadId() == g_shc_warm_thread ? "" : " - at its use, not kept or warmed before");
+    return code;
 }
 
 internal int d3d_rtv(void) {
@@ -180,6 +243,13 @@ internal int d3d_device(void) {
     D3D11CreateDeviceFn create = m ? (D3D11CreateDeviceFn)(void *)GetProcAddress(m, "D3D11CreateDevice") : NULL;
     g_d3d.compile = mc ? (D3DCompileFn)(void *)GetProcAddress(mc, "D3DCompile") : NULL;
     if (!create || !g_d3d.compile) return d3d_fail("loading d3d11.dll / d3dcompiler_47.dll", 0);
+    g_shc.blob = (D3DCreateBlobFn)(void *)GetProcAddress(mc, "D3DCreateBlob");   // THE SHADERS KEPT: none without it
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (GetFileAttributesExA(path, GetFileExInfoStandard, &fa)) g_shc.dll_size = fa.nFileSizeLow;
+    if (g_shc.blob && g_game_dir[0]) {
+        wsprintfA(g_shc.dir, "%sageofai\\shaders\\", g_game_dir);
+        if (!CreateDirectoryA(g_shc.dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) g_shc.dir[0] = 0;
+    }
     static const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
     HRESULT hr = create(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 3, D3D11_SDK_VERSION,
                         &g_d3d.dev, &g_d3d.fl, &g_d3d.ctx);
@@ -205,6 +275,7 @@ internal int d3d_device(void) {
     smp.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
     if (SUCCEEDED(hr)) hr = ID3D11Device_CreateSamplerState(g_d3d.dev, &smp, &g_d3d.point);
     if (FAILED(hr)) return d3d_fail("CreateSamplerState", hr);
+    rd_shaders_warm_start();   // THE SHADERS KEPT: the renderer's compiled meanwhile
     return 1;
 }
 

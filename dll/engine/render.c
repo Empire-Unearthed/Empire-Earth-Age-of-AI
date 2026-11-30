@@ -1494,3 +1494,66 @@ internal void render_install(const char *autotest_ini) {
                        " render object hooks %d/5, the ground's polygon pools %d/2; shadows %s\n", g_rd_trace > 0 ? ", calls traced" : "",
                        locks, parts, pools, g_sh.on ? "dynamic" : "the game's");
 }
+
+// THE SHADERS KEPT (present_d3d.c): every shader the renderer compiles, warmed by a thread of its own at the device's
+// start - each read from the folder or compiled into it, then the folder's other files not written for a week removed
+// (a source changed since; test games share the folder, their builds' shaders are others').
+// A shader not listed here is compiled at its first use, and the log says so ("at its use")
+struct rd_warm { const char *src; size_t n; const char *entry, *target; };
+#define RD_WARM(s, e, t) { s, sizeof s - 1, e, t }
+internal const struct rd_warm k_rd_warm[] = {
+    RD_WARM(k_shader, "vs", "vs_4_0"), RD_WARM(k_shader, "ps", "ps_4_0"), RD_WARM(k_crt_shader, "ps", "ps_4_0"),
+    RD_WARM(k_rd2_shader, "vs", "vs_4_0"), RD_WARM(k_rd2_shader, "ps", "ps_4_0"), RD_WARM(k_rtl_shader, "ps", "ps_4_0"),
+    RD_WARM(k_rd3_shader, "vs", "vs_4_0"), RD_WARM(k_rd3_shader, "ps", "ps_4_0"),
+    RD_WARM(k_sh_shader, "vs", "vs_4_0"), RD_WARM(k_sh_shader, "ps", "ps_4_0"),
+    RD_WARM(k_rd3_shader, "wfog", "ps_4_0"), RD_WARM(k_rd3_shader, "wund", "ps_4_0"), RD_WARM(k_rd3_shader, "gsq", "gs_4_0"),
+    RD_WARM(k_rd3_shader, "pwel", "ps_4_0"), RD_WARM(k_rd3_shader, "pswel", "ps_4_0"),
+    RD_WARM(k_rd3_shader, "psoit", "ps_4_0"), RD_WARM(k_rd3_shader, "poitc", "ps_4_0"),
+    RD_WARM(k_rd3_shader, "vsil", "vs_4_0"), RD_WARM(k_rd3_shader, "psil", "ps_4_0"), RD_WARM(k_rd3_shader, "pslc", "ps_4_0"),
+    RD_WARM(k_fx_shader, "ps", "ps_4_0"), RD_WARM(k_fx_shader, "fxd", "ps_4_0"),
+    RD_WARM(k_ao_shader, "ao", "ps_4_0"), RD_WARM(k_ao_shader, "bx", "ps_4_0"), RD_WARM(k_ao_shader, "by", "ps_4_0"), RD_WARM(k_ao_shader, "bv", "ps_4_0"),
+    RD_WARM(k_ro_shader, "vs", "vs_4_0"), RD_WARM(k_ro_shader, "ps", "ps_4_0"), RD_WARM(k_ro_shader, "pst", "ps_4_0"),
+};
+#define RD_WARM_N ((int)(sizeof k_rd_warm / sizeof k_rd_warm[0]))
+internal DWORD WINAPI rd_shaders_warm(void *arg) {
+    (void)arg;
+    g_shc_warm_thread = GetCurrentThreadId();
+    LARGE_INTEGER t0, t1, fq;
+    QueryPerformanceCounter(&t0);
+    LONG read0 = g_shc.read, made0 = g_shc.made;
+    uint64_t keys[RD_WARM_N];
+    for (int i = 0; i < RD_WARM_N; i++) {
+        const struct rd_warm *w = &k_rd_warm[i];
+        keys[i] = shc_key(w->src, w->n, w->entry, w->target);
+        ID3DBlob *b = d3d_compile(w->src, w->n, w->entry, w->target);
+        D3D_RELEASE(b);
+    }
+    int gone = 0;   // the folder's files of no listed shader, a week old
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    uint64_t old = (((uint64_t)now.dwHighDateTime << 32) | now.dwLowDateTime) - 7ULL * 24 * 3600 * 10000000;
+    char pat[MAX_PATH], name[MAX_PATH];
+    wsprintfA(pat, "%s*.cso", g_shc.dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = g_shc.dir[0] ? FindFirstFileA(pat, &fd) : INVALID_HANDLE_VALUE;
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            int ours = 0;
+            for (int i = 0; i < RD_WARM_N && !ours; i++) { shc_path(name, keys[i]); ours = !lstrcmpiA(name + lstrlenA(g_shc.dir), fd.cFileName); }
+            if (!ours && (((uint64_t)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime) < old) { wsprintfA(name, "%s%s", g_shc.dir, fd.cFileName); gone += DeleteFileA(name) != 0; }
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    QueryPerformanceCounter(&t1);
+    QueryPerformanceFrequency(&fq);
+    if (g_log) log_locked("# display: shaders warmed in %.0f ms: %ld read back, %ld compiled, %d old ones removed (%s)\n",
+                          (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)fq.QuadPart, g_shc.read - read0, g_shc.made - made0, gone,
+                          g_shc.dir[0] ? g_shc.dir : "no folder: compiled, not kept");
+    g_shc_warm_thread = 0;
+    return 0;
+}
+internal void rd_shaders_warm_start(void) {
+    if (!g_rd_on) return;   // the present's own three only (compiled at the device's start)
+    HANDLE t = CreateThread(NULL, 0, rd_shaders_warm, NULL, 0, NULL);
+    if (t) { SetThreadPriority(t, THREAD_PRIORITY_BELOW_NORMAL); CloseHandle(t); }
+}
