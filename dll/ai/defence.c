@@ -7,9 +7,9 @@
 // player masses towers where the attacks come from and guards his outlying mines. Here the AI's own tower requests
 // (build queue entries without a position) are placed instead:
 //   front: towards the nearest enemy building this AI has seen (up to 2 enemies; nothing seen yet -> the map centre),
-//          defence_distance (10) tiles from the base centre, slots 3 tiles apart across that direction - close
+//          defence_distance (10) tiles from the centre - its main town (TOWNS BY WORTH), the start until it is known -, slots 3 tiles apart across that direction - close
 //          enough that the towers cover each other (range 5+);
-//   outposts: one slot on the enemy side of every own drop site 12+ tiles from the base (settlements at mines).
+//   outposts: one slot on the enemy side of every own drop site 12+ tiles from the centre (settlements at mines).
 //   Order: 3 at the first front, 3 at the second, the outposts, then 2 more per front.
 // Each slot is checked with the game's own placement test (0x62E940, every tile of the footprint) within 2 tiles.
 // WALLS: not here any more. Until 2026-11-27 an 11-tile wall went up 3 tiles in front of a front's towers once two
@@ -158,6 +158,7 @@ internal void def_scan_unit(ee_unit *u, void *ctx) {
 }
 
 internal struct def_scan g_scan;   // last scan (own towers), sim thread only
+internal ivec2 ring_main_of(ee_player *pl, unsigned idx, ivec2 base);   // TOWNS BY WORTH (below): the main town
 internal void def_refresh(ee_player *pl, unsigned idx, uint32_t now) {
     struct def_plan *p = &g_plan[idx];
     if (p->pl == pl && now >= p->t && now - p->t < 30000) return;
@@ -167,7 +168,11 @@ internal void def_refresh(ee_player *pl, unsigned idx, uint32_t now) {
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     p->nf = p->nout = 0;
     if (!bm || build_mgr_get_base_x(bm) == -10000) return;
-    p->bx = build_mgr_get_base_x(bm); p->by = build_mgr_get_base_y(bm);
+    // the layout's centre: the main town (TOWNS BY WORTH - the player 2026-11-30, "id like to get away from threating
+    // the starting point as special": "yes, continue with the devense layout"), the build manager's base point - the
+    // start - until the towns are known
+    ivec2 c = ring_main_of(pl, idx, iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm)));
+    p->bx = c.x; p->by = c.y;
     struct def_scan *s = &g_scan;
     memset(s, 0, sizeof *s);
     s->pl = pl; s->bx = p->bx; s->by = p->by;
@@ -448,6 +453,7 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
 // TOWNS BY WORTH: the main town's anchor - its most valuable town (the base point while it has none; other systems may
 // ask this instead of the start)
 internal ivec2 ring_main(unsigned idx) { return g_tn_main[idx & 15]; }
+internal ivec2 ring_main_of(ee_player *pl, unsigned idx, ivec2 base) { return g_encs[idx & 15][0].pl == pl ? g_tn_main[idx & 15] : base; }
 // packing.c: footprint (x, y, s) on the town ring or a tile beside it
 internal int ring_blocks(ee_player *pl, int x, int y, int s) {
     for (int r = 0; pl && r < RING_N; r++) {

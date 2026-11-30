@@ -10,7 +10,7 @@ let at = vec(57, 98)
 wait_until(12min)
 ringmap(2, 56)
 wait_until(15min)
-let start = p.units(unit.b_town_center)[1].pos
+let start = vec(78, 76)   // its start's Town Center (seed 101; looked up, a game without one at minute 15 stopped the script)
 p.spawn(unit.b_town_center, at)
 p.spawn(unit.b_settlement, at + vec(0, 7))
 p.spawn(unit.b_barracks, at + vec(-6, 0))
@@ -25,9 +25,11 @@ ringmap(2, 40, 57, 98)
 wait_until(40min)
 let gone = 0
 for u in p.units() {
-    if distance(u.pos, start) < 20 {
-        u.kill()
-        gone += 1
+    if u.alive {   // one killed before (a gate's pieces go with it) is gone: its place no member
+        if distance(u.pos, start) < 20 {
+            u.kill()
+            gone += 1
+        }
     }
 }
 ping("P2's start given up: {gone} of its units killed")
