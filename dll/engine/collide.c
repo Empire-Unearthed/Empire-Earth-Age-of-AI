@@ -219,10 +219,17 @@ internal int uc_separate(int kind, ee_unit *u, int resting) {
         float dist = sqrtf(d2);
         if (dist > 0.0001f) d = vec2_scale(d, 1.0f / dist);
         else {   // the axes cross: off sideways from the other's heading, to the side u's centre is on
+            // - level with it (one line) along the line between the centres, on one point by the serials, one each way:
+            // to the side "u's centre is on" was the same side for both, and two ships on one spot with one heading went
+            // off together (the player 2026-11-30, zz_stuck_fleet.ees: six Copper battleships at exactly 71.000, 90.000,
+            // parting a moment and falling back onto it - "units shouldt be able to collapse like that")
             vec2 side = v2(o.b.y - o.a.y, o.a.x - o.b.x), rel = v2(p.x - q.x, p.y - q.y);
-            float sl = vec2_len(side);
+            float sl = vec2_len(side), across, rl = vec2_len(rel);
             if (sl <= 0.0001f) side = v2(1, 0), sl = 1;
-            d = vec2_scale(side, (vec2_dot(side, rel) < 0 ? -1.0f : 1.0f) / sl);
+            across = vec2_dot(side, rel) / sl;
+            if (fabsf(across) > 0.0001f) d = vec2_scale(side, (across < 0 ? -1.0f : 1.0f) / sl);
+            else if (rl > 0.0001f) d = vec2_scale(rel, 1.0f / rl);
+            else d = vec2_scale(side, ((uint32_t)unit_get_serial(u) < (uint32_t)unit_get_serial(c) ? -1.0f : 1.0f) / sl);
         }
         float k = -vec2_dot(h.dir, d);
         if (k > 0 && !resting && kind != MODEL_LAND) slide = vec2_add(slide, d);   // it heads into this one: its aim slides along it (collide_slide; ships only)
