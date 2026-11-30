@@ -568,9 +568,12 @@ internal int mg_shore_point(struct mg *g, float clear, int *px, int *py, float *
     return 0;
 }
 // a tongue along a line from (x0, y0), `len` tiles the way (dx, dy), its half width `wide` at the root and 0.4 of it
-// at the tip, a noise in its outline: land laid into the sea (sign 1: a cape) or sea cut into the land (-1: a bay)
+// at the tip, a noise in its outline: land laid into the sea (sign 1: a cape) or sea cut into the land (-1: a bay).
+// A bay's land the distance to its water however far within 20 tiles more: the heights read f 14 tiles inland - cut
+// off at 6 tiles, as a cape's shoal still is, f jumped from 6 back to the land's 16 there and the ranges' fade by the
+// shore and the hill lands with it (steps of 5 - 8 heights across one tile, 2026-11-30)
 internal void mg_tongue(struct mg *g, int x0, int y0, float dx, float dy, float len, float wide, int sign) {
-    int reach = (int)(len + wide) + 3;
+    int reach = (int)(len + wide) + 3 + (sign < 0 ? 20 : 0);
     for (int cy = y0 - reach; cy <= y0 + reach; cy++)
         for (int cx = x0 - reach; cx <= x0 + reach; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
@@ -579,7 +582,7 @@ internal void mg_tongue(struct mg *g, int x0, int y0, float dx, float dy, float 
             float ax = ex - dx * t, ay = ey - dy * t, r = wide * (1 - 0.6f * fmaxf(0, t) / len) + (mg_fbm((float)cx * 0.15f, (float)cy * 0.15f, g->seed + 95) - 0.5f) * 3.0f;
             float in = r - sqrtf(ax * ax + ay * ay);   // tiles inside the tongue
             float *f = &g->f[cy * g->m + cx];
-            if (in > -6 && (sign > 0 ? in > *f : -in < *f)) *f = sign > 0 ? in : -in;   // 6 tiles of shoal (of shore) round it, no further
+            if (sign > 0 ? in > -6 && in > *f : -in < *f) *f = sign > 0 ? in : -in;   // 6 tiles of shoal round a cape, no further
         }
 }
 // THE CONTINENTS' SHAPES (the player 2026-11-27: "the continents are quite obviously using a circle as a base, any
