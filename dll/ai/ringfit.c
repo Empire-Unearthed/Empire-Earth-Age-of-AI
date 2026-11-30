@@ -77,6 +77,11 @@
 // NOTHING SHUT IN cut a gate into it or took a piece down once something was shut in.
 #define FIT_GROW 5
 #define FIT_GROWS 3
+// ROOM TO GROW (defence.c ONE RING AN AREA; the main ring of one AI planned 8 times in 85 minutes as its town grew from
+// worth 12 to 337, each old line left standing inside): the margin FIT_MARGIN + a step for each FIT_ROOM_PER of the
+// town's worth and FIT_GROW for each time the town walked out past the line, FIT_ROOM_MAX more at most
+#define FIT_ROOM_PER 25
+#define FIT_ROOM_MAX 15
 internal int g_fit_margin = FIT_MARGIN;   // the plan's margin (ITS GATES FROM THE START)
 #define FIT_PRESS 2
 #define FIT_WALL 8
@@ -120,6 +125,7 @@ internal struct fit_plan {
     unsigned ng_line, ng_level, ng_sides;   // THE GATES, why the runs of five nearest a crossing were none: not five of the line in a row, not level, no open ground on both sides
     uint32_t run_t;   // COMMITTED: when a run of this plan was last ordered (0: none yet - it waits for its stone)
     uint32_t wait_t;  // COMMITTED: since it was chosen to be laid and waits for its stone (0: not chosen)
+    int outgrown, plan_worth;   // ROOM TO GROW: plans the town walked out of; the town's worth at the last plan
     int margin, ungated;   // ITS GATES FROM THE START: the margin it was planned with; ways left without a gate at the last look (not laid)
     unsigned stalled, closed;   // COMMITTED: plans given up after FIT_STALL; plans laid to their last piece
     int nmine; int16_t mx[32], my[32];   // ONE PLAN (defence.c): the mines' tiles it holds in, at the last look - one a mine, about
@@ -681,8 +687,8 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
     fit_walk(g_fitw.start, 0, g_fitw.d1);
     static uint8_t in[2048];
     int held = 0, mines = 0;
-    for (int i = 0; i < s->nb; i++)   // the town: its town of the scan (TOWNS BY WORTH), within RING_TOWN of its anchor
-        in[i] = g_tn_cl[i] == e->cl && abs(s->b[i].x - b.x) <= RING_TOWN && abs(s->b[i].y - b.y) <= RING_TOWN;
+    for (int i = 0; i < s->nb; i++)   // the town: its town of the scan (TOWNS BY WORTH), within RING_SPAN of its anchor
+        in[i] = g_tn_cl[i] == e->cl && abs(s->b[i].x - b.x) <= RING_SPAN && abs(s->b[i].y - b.y) <= RING_SPAN;   // ONE RING AN AREA: the whole joined town
     g_fitw.f[g_fitw.start] |= FF_STREET;
     for (int i = 0; i < s->nb; i++) if (in[i]) { fit_protect(s->b[i].x, s->b[i].y, s->bs[i], 0); held++; }
     void *cm = player_get_civ_mgr(pl);
@@ -786,13 +792,18 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
     if (fp->pl != pl) { memset(fp, 0, sizeof *fp); fp->pl = pl; }
     if (!map || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || !fit_window(pl, fp, e, s, b, map, n, now, &held, &mines)) return;
     int why = !fp->plans ? 1 : fit_valid(fp);
+    // ROOM TO GROW: a town past its line planned for again once it grew (by a twentieth of its worth) - a town of 104
+    // buildings that no plan could hold was planned anew every look, 15-25 plans in the last 20 minutes
+    if (why == 2 && fp->plans && e->worth < fp->plan_worth + fp->plan_worth / 20 + 2) why = 0;
+    if (why == 2 && fp->n && (fp->run_t || fp->wait_t)) fp->outgrown++;   // ROOM TO GROW: a line chosen to be laid (not one only planned - an empty plan "outgrown" each look grew 5 a look)
+    int room = e->worth / FIT_ROOM_PER + FIT_GROW * fp->outgrown, base = FIT_MARGIN + (room < FIT_ROOM_MAX ? room : FIT_ROOM_MAX);
     if (why && fp->open && (fp->run_t || fp->wait_t)) {   // COMMITTED: being laid - to its end first, while runs get ordered; chosen and waiting for its stone - its space kept
         if (now - (fp->run_t ? fp->run_t : fp->wait_t) < FIT_STALL) { fp->held++; why = 0; }
         else fp->stalled++;
     }
     if (why && fp->run_t && !fp->open) fp->closed++;
     int chosen = !why && (fp->run_t || fp->wait_t), planned = 0;   // kept being laid or waited for (else planned anew below)
-    if (why || fp->margin < FIT_MARGIN) fp->margin = FIT_MARGIN;
+    if (why || fp->margin < base) fp->margin = base;
     for (int grow = 0; grow <= FIT_GROWS; grow++) {   // ITS GATES FROM THE START: larger while a way has no gate
         g_fit_margin = fp->margin;
         for (int round = 0; round < 3; round++) {   // planned again for A GATE'S PLACE, twice at most a look
@@ -803,6 +814,7 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
                 int flow = fit_flow();
                 fp->n = 0; fp->cost = flow; fp->why = (uint8_t)why; fp->run_t = fp->wait_t = 0;
                 if (!planned++) fp->plans++;
+                fp->plan_worth = e->worth;
                 if (flow < 0) { fp->fails++; for (int i = 0; i < FIT_N; i++) g_fitw.f[i] &= (uint16_t)~FF_CUT; }
                 for (int i = 0; i < FIT_N && fp->n < ENCL_RING; i++)
                     if (g_fitw.f[i] & FF_CUT) { fp->x[fp->n] = (int16_t)(g_fitw.x0 + i % FIT_W); fp->y[fp->n++] = (int16_t)(g_fitw.y0 + i / FIT_W); }
@@ -812,7 +824,7 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
             if (!why) why = 4;
         }
         // a line kept as it was is not grown again (planned 0): it grew each look while it stayed ungated, 150 steps out
-        if (!fp->nogate || chosen || !planned || fp->cost < 0 || !fp->n || fp->margin >= FIT_MARGIN + FIT_GROWS * FIT_GROW) break;
+        if (!fp->nogate || chosen || !planned || fp->cost < 0 || !fp->n || fp->margin >= base + FIT_GROWS * FIT_GROW) break;
         fp->margin += FIT_GROW; why = 5;   // ITS GATES FROM THE START: further out
     }
     fp->ungated = chosen ? 0 : fp->nogate;
@@ -879,6 +891,7 @@ internal void fit_slots(struct encl *e, unsigned idx) {
                 if (g_fitw.cls[j] != FC_FREE || !(g_fitw.f[j] & FF_IN) || (g_fitw.f[j] & (FF_CUT | FF_PROT))) continue;
                 for (int m = 0; m < 9; m++) by_line |= g_fitw.f[j + (m / 3 - 1) * FIT_W + m % 3 - 1] & FF_CUT;
                 if (by_line) continue;
+                if (tower_crowds(fp->pl, cx + dx, cy + dy)) continue;   // ONE RING AN AREA: not beside a tower that stands
                 sx = cx + dx; sy = cy + dy; found = 1;
             }
         for (int j = 0; j < e->nslot && found; j++) found = abs(e->sx[j] - sx) >= FIT_TOWER_GAP || abs(e->sy[j] - sy) >= FIT_TOWER_GAP;

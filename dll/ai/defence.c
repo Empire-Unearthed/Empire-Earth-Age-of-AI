@@ -242,14 +242,13 @@ internal int g_encl_from = 40, g_encl_runs = 1, g_encl_flight = 0;
 // the AIs. The player 2026-11-13: "right now its open lines and messy, is it possible to plan a propper ring with
 // gates and towers around the base? extending it once the base grew enough with stuff worth protecting" - and his
 // choices: the town and the mines worked near it inside, an outgrown side moved out with the old stretch left standing
-// as an inner wall, the ring only once the economy stands). Round a town - its buildings within RING_TOWN of its
+// as an inner wall, the ring only once the economy stands). Round a town - its buildings within RING_SPAN of its
 // anchor joined by gaps of RING_LINK at most (TOWNS BY WORTH below; not its towers: they stand on the ring's inside) - and
 // every mine its citizens work within RING_MINE of one of them. Its line, its gates and its tower spots: ringfit.c
 // THE FITTED RING. The ring's tiles and those beside it are kept free of new buildings (the packing asks ring_blocks).
 // Until 2026-11-27 the line was an octagon - eight straight sides 4 tiles beyond what it held, a side moved out 8
 // further when the town pressed on it, a gate in the middle of each ([ai_base] ring_fitted = 0 for a day): it walled
 // the sea's side too and stood open as long (shut off at none of 188 looks against 7 of 268, docs/testing.md).
-#define RING_TOWN 30
 #define RING_MINE 8
 #define RING_LINK 8
 #define RING_BOX 128
@@ -273,8 +272,24 @@ internal int g_ring = 0, g_v_ring = -1;
 // low and itself unpaid (the main town's ring started at 16-87 minutes against about 15, the weight at its cap of 4). A ring that doesn't pay is planned and nothing more: no
 // stone held, no tower spots, no ground kept free; one being laid is laid to its end; the coast ring of an island
 // always pays (the player's: the island's wall, [[island-wall-timing]]).
+// ONE RING AN AREA (the player 2026-11-30, of three screenshots - walls beside walls, pockets, towers in clumps: "it
+// aint winning no architecture contest with these..."; one AI's log: six towns, four of them camps of worth 12-18 - a
+// Settlement and a few houses by a mine - 20-40 tiles apart, each with its own ring keeping halfway to the others, its
+// main ring planned 8 times as the town grew out of it, 19 towers by mines beside the rings' own):
+// - towns whose buildings come within RING_JOIN of each other are one town for the ring - one line round them all, not
+//   one between them -, while the whole fits in RING_SPAN (the window's reach round its anchor); RING_JOIN 40, as two
+//   rings' margins and more: at 24 towns 25-60 tiles apart kept their own rings, each keeping halfway to the other -
+//   by its own buildings, so the plan never held and was planned anew every look (25 plans in 40 minutes);
+// - RING_WORTH 40, not 12: a camp gets no ring of its own (its mine its tower), it joins a near town's or grows into one;
+// - ringfit.c ROOM TO GROW: the line's margin grows with its town's worth and with each time the town walked out of it;
+// - towers keep TOWER_GAP tiles from each other (tower_crowds: the ring's spots, the defence slots, a fort's corners - a
+//   tower there is its corner - and a mine's tower), and a mine a laid ring holds gets no tower of its own.
 #define RING_N 8
-#define RING_WORTH 12
+#define RING_WORTH 40
+#define RING_JOIN 40
+#define RING_SPAN 60
+#define RING_MID 10
+#define TOWER_GAP 3
 #define RING_SHARE 50   // percent
 internal void fit_ordered(unsigned idx, int slot, uint32_t now);   // ringfit.c
 internal int fit_begun(unsigned idx, int slot);
@@ -322,6 +337,21 @@ internal int ring_holds(unsigned idx, int x, int y) {   // ONE PLAN: a mine at x
         struct encl *e = &g_encs[idx & 15][r];
         if (e->town && e->pays && e->nring && fit_mine_in(idx, r, x, y)) return 1;
     }
+    return 0;
+}
+internal int tower_crowds(ee_player *pl, int x, int y) {   // ONE RING AN AREA: a tower of pl's (any state) within TOWER_GAP tiles of x, y
+    ee_map *map = game_map();
+    int n = map ? (int)map_get_size(map) : 0;
+    for (int ty = y - TOWER_GAP; ty <= y + TOWER_GAP; ty++)
+        for (int tx = x - TOWER_GAP; tx <= x + TOWER_GAP; tx++) {
+            if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
+            ee_tile *tile = map_get_tiles(map)[ty * n + tx];
+            for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
+                ee_unit *o = tilenode_get_object(node);
+                ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
+                if (td && unit_get_owner(o) == pl && unit_get_hp(o) > 0 && is_tower_type(unit_type_get_id(td))) return 1;
+            }
+        }
     return 0;
 }
 internal ivec2 g_tn_main[16];   // TOWNS BY WORTH: the main town's anchor (the base point while there is none)
@@ -423,6 +453,35 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
             if (a != c) par[c] = (int16_t)a;
         }
     }
+    {   // ONE RING AN AREA: towns within RING_JOIN of each other joined while the whole spans RING_SPAN at most
+        static int16_t bx0[2048], by0[2048], bx1[2048], by1[2048];
+        for (int i = 0; i < nb; i++) bx0[i] = by0[i] = 0x7FFF, bx1[i] = by1[i] = -1;
+        for (int i = 0; i < nb; i++) {
+            if (s->btower[i]) continue;
+            int r = tn_find(par, i), x1 = s->b[i].x + s->bs[i] - 1, y1 = s->b[i].y + s->bs[i] - 1;
+            if (s->b[i].x < bx0[r]) bx0[r] = (int16_t)s->b[i].x;
+            if (s->b[i].y < by0[r]) by0[r] = (int16_t)s->b[i].y;
+            if (x1 > bx1[r]) bx1[r] = (int16_t)x1;
+            if (y1 > by1[r]) by1[r] = (int16_t)y1;
+        }
+        for (int joined = 1; joined; ) {
+            joined = 0;
+            for (int a = 0; a < nb; a++) {
+                if (par[a] != a || bx1[a] < 0) continue;
+                for (int c = a + 1; c < nb; c++) {
+                    if (par[c] != c || bx1[c] < 0) continue;
+                    int gx = bx0[c] > bx1[a] ? bx0[c] - bx1[a] : bx0[a] > bx1[c] ? bx0[a] - bx1[c] : 0;
+                    int gy = by0[c] > by1[a] ? by0[c] - by1[a] : by0[a] > by1[c] ? by0[a] - by1[c] : 0;
+                    int x0 = bx0[a] < bx0[c] ? bx0[a] : bx0[c], x1 = bx1[a] > bx1[c] ? bx1[a] : bx1[c];
+                    int y0 = by0[a] < by0[c] ? by0[a] : by0[c], y1 = by1[a] > by1[c] ? by1[a] : by1[c];
+                    if (gx > RING_JOIN || gy > RING_JOIN || x1 - x0 > RING_SPAN || y1 - y0 > RING_SPAN) continue;
+                    par[c] = (int16_t)a; bx1[c] = -1;
+                    bx0[a] = (int16_t)x0; by0[a] = (int16_t)y0; bx1[a] = (int16_t)x1; by1[a] = (int16_t)y1;
+                    joined = 1;
+                }
+            }
+        }
+    }
     for (int i = 0; i < nb; i++) {
         if (s->btower[i]) { g_tn_cl[i] = -1; continue; }
         int r = tn_find(par, i);
@@ -441,10 +500,11 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
         }
         if (best < 0) break;
         int mx = sx[best] / (2 * cnt[best]), my = sy[best] / (2 * cnt[best]), at = -1, ad = 0;
-        for (int pass = 0; pass < 2 && at < 0; pass++)   // its Town Center or Settlement nearest its middle, else its building
+        for (int pass = 0; pass < 2 && at < 0; pass++)   // its Town Center or Settlement nearest its middle (within RING_MID), else its building
             for (int i = 0; i < nb; i++) {
                 if (g_tn_cl[i] != best || (!pass && s->bw[i] != 9)) continue;
                 int cx = s->b[i].x + s->bs[i] / 2, cy = s->b[i].y + s->bs[i] / 2, d = (cx - mx) * (cx - mx) + (cy - my) * (cy - my);
+                if (!pass && d > RING_MID * RING_MID) continue;   // ONE RING AN AREA: one at a joined town's edge left its far side out of the plan's reach
                 if (at < 0 || d < ad) { at = i; ad = d; }
             }
         cand[nc].cl = best; cand[nc].worth = worth[best]; cand[nc].value = value[best]; cand[nc].slot = -1;
@@ -853,7 +913,7 @@ internal int defence_spot(ee_player *pl, int type, int *ox, int *oy) {
     if (g_coast_towers && navy_islands(idx) && coast_spot(pl, idx, p, s, type, now, ox, oy)) return 1;
     for (int i = 0; def_slot(p, i, &x, &y); i++) {
         int taken = 0;
-        for (int t = 0; t < s->towers && !taken; t++) taken = abs(s->tx[t] - x) <= 2 && abs(s->ty[t] - y) <= 2;
+        for (int t = 0; t < s->towers && !taken; t++) taken = abs(s->tx[t] - x) <= TOWER_GAP && abs(s->ty[t] - y) <= TOWER_GAP;   // ONE RING AN AREA: not beside another
         for (int t = 0; t < 8 && !taken; t++)
             taken = p->pend[t].t && now - p->pend[t].t < 90000 && abs(p->pend[t].x - x) <= 2 && abs(p->pend[t].y - y) <= 2;
         if (taken) continue;
@@ -1408,6 +1468,7 @@ internal int sf_build(ee_player *pl, unsigned idx, struct sfort *f, ee_build_mgr
         }
         int cx, cy;
         sf_corner(f, f->towers, &cx, &cy);
+        if (tower_crowds(pl, cx, cy)) { f->towers++; return 1; }   // ONE RING AN AREA: a tower there is its corner
         for (int r = 0; r <= 1; r++)
             for (int ax = -r; ax <= r; ax++)
                 for (int ay = -r; ay <= r; ay++) {

@@ -386,6 +386,7 @@ internal int bd_spot(ee_player *pl, unsigned idx, int type, ivec2 p, int r0, int
             for (int ay = -r; ay <= r; ay++) {
                 ivec2 q = iv2(p.x + ax, p.y + ay);
                 if ((abs(ax) != r && abs(ay) != r) || (compact && bd_on_field_place(idx, q, sz)) || !can_place_open(pl, type, q) || tv_unsafe(idx, q.x, q.y) || wk_danger(idx, q)) continue;
+                if (is_tower_type(type) && tower_crowds(pl, q.x, q.y)) continue;   // defence.c ONE RING AN AREA: towers apart
                 if (!compact) { *out = q; return 1; }
                 int h = bd_hug(map, size, q, sz);
                 if (h > best) { best = h; *out = q; }
@@ -915,7 +916,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             // imediatly start building a tower ... than a towncenter"): its mine gets its tower before its Settlement
             if ((c == 5 || c == 10) && !guard) { if (score < tbest) { tbest = score; tp = p; } }
             else if (!has_drop) { if (score < sbest) { sbest = score; sp = p; smetal = r >= 5; } }
-            else if (!guard && score < tbest) { tbest = score; tp = p; }
+            else if (!guard && score < tbest && !ring_holds(idx, p.x, p.y)) { tbest = score; tp = p; }   // defence.c ONE RING AN AREA: a laid ring holds it
         }
         if (!type && !placed && sbest < 0x7FFFFFFF && !open_settle && !wait[1] && ut_has(UT(B_SETTLEMENT)) && can_build(pl, UT(B_SETTLEMENT)) && bd_pays(pl, UT(B_SETTLEMENT), com)) {
             if (bd_spot(pl, idx, UT(B_SETTLEMENT), sp, 2, smetal ? BD_DROP_METAL : 6, &at)) { type = UT(B_SETTLEMENT); what = "a Settlement by a mine"; } else b->no_spot++;
