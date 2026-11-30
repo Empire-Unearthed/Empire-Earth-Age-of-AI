@@ -378,11 +378,6 @@ class ai_base
         /// without a gain over the mix)
         [advanced]
         bool fleet_by_need = false;
-        /// The front army: between attacks the idle soldiers stand at the AI's heaviest front (and a second one weighing at
-        /// least half of it), at its tower nearest the front, instead of idling at home; the attacks take them from there.
-        /// 1 = on, being measured
-        [advanced]
-        bool front_army = false;
         /// While the place where its army meets the enemy lies beyond its bombers' reach - their flight time at their
         /// speed - from every Airport of its: one more Airport by the Town Center, Capitol or Settlement of its nearest
         /// that place, in a territory that has no Airport of its yet, and its aircraft move their base there. 0 =

@@ -1887,7 +1887,6 @@ internal void towns_act(ee_player *pl, unsigned idx, uint32_t now);   // towns.c
 internal void towns_new_game(void);
 internal void towns_install(const char *autotest_ini);
 internal void fronts_tick(ee_player *pl, unsigned idx, uint32_t now);   // fronts.c
-internal void fronts_install(const char *autotest_ini);                 // fronts.c
 internal void fronts_new_game(void);
 // bunker.c: b is a building of AI idx's outpost in the making
 internal int expand_building(unsigned idx, ee_unit *b) {
@@ -1930,7 +1929,6 @@ internal void expand_install(const char *autotest_ini) {
     g_fy_pcap = g_set_ai[1].push_transport_orders;
     if (autotest_ini) g_v_fy_pcap = ini_int("autotest", "v_push_transport_orders", -1, autotest_ini);
     towns_install(autotest_ini);
-    fronts_install(autotest_ini);
     if (autotest_ini) g_v_expand = ini_int("autotest", "v_expand_islands", -1, autotest_ini);
     if (autotest_ini) g_v_landing = ini_int("autotest", "v_landing", -1, autotest_ini);   // landing.c, the same
     g_ex_cits = g_set_ai[1].expand_citizens;

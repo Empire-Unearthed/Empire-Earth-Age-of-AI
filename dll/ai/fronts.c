@@ -238,62 +238,20 @@ internal void fronts_look(ee_player *pl, unsigned idx, uint32_t now) {
     }
     #undef FR_IDX
 }
-// THE FRONT ARMY ([ai_base] front_army; [autotest] v_front_army for the variant players): the AI's soldiers stand at its
-// front between attacks instead of idling at home (the player: 1 or 2 standing front armies that hold the front, push
-// in and fall back into fortified positions). Every 10 s: its armies - the heaviest front, and a second one weighing at
-// least FA_SECOND of the heaviest; each army's station its own tower nearest the front's middle (within FR_REACH; none:
-// its building nearest), FA_BEHIND tiles back towards its base - the fortified position the army holds and falls back
-// to (fall_back's cover is there). Its idle land soldiers that are no attack subgroup's member and stand more than
-// FA_NEAR tiles from every station walk to the station whose army is the furthest under its share of the weights; a
-// unit sent at most once in FA_AGAIN. The pushes stay the game's: its attacks take their soldiers from the stations.
-// Measured 2026-10-31 (head-to-head, Continental huge 1v1 late, 60 min, 24 mirrored games; ~260 soldiers sent a game):
-// B - A soldiers -13.0 (se 5.9), kills -1.7 (14.2), losses +11.5 (16.3), razed +0.5 (0.5) - fewer soldiers: off. Its
-// extra dead (# cvd / # mass) were the trickle: +13 died away from the base, +10 alone, +14 outnumbered, +12 in lost
-// fights, +2 under towers. So now they go in groups of FA_GROUP or more, all to one station, and none while the
-// station lies where the AI's fight is lost (game/danger.c DANGER_LOST, within FA_SAFE tiles of it).
-// Measured again (the same test, ~230 soldiers sent a game): soldiers +0.3 (se 6.0), kills +6.1 (13.8), losses -12.5
-// (20.5), razed +0.6 (0.5); its dead -8 away, -8 outnumbered, -10 in lost fights - within the noise. 48 more (seeds
-// 13-36): soldiers +3.2 (5.3), kills +3.4 (13.0), losses -2.9 (11.3), razed -0.8 (0.6); Mediterranean huge (24 games, ~200
-// sent): soldiers -0.8 (3.9), kills -1.9 (15.4), losses -3.1 (15.4), razed -0.4 (0.6). No gain shown: off. Where the
-// soldiers wait between attacks matters little while the game sends nearly all of them on attacks at once.
+// THE FRONT STATIONS: every 10 s its armies' places - the heaviest front, and a second one weighing at least FA_SECOND
+// of the heaviest; each station its own tower nearest the front's middle (within FR_REACH; none: its building nearest),
+// FA_BEHIND tiles back towards its base (fronts_station: armies.c's force waits there). (THE FRONT ARMY - front_army,
+// its idle soldiers walked to the stations in groups of 5, and stage.c's stage put at one: gone 2026-11-30, measured
+// level four times since 2026-10-31 - last Continental from epoch 5, 4 AIs, 60 min, 10 games: soldiers +2.7 (4.7),
+// units lost -1.8 (12.6), citizens +8.7 (12.3) - where the soldiers wait between attacks mattered little.)
 #define FA_SECOND 0.5f
 #define FA_BEHIND 4
 #define FA_NEAR 10
-#define FA_AGAIN 60000
 #define FA_ARMIES 2
-#define FA_SAFE 6
-#define FA_GROUP 5               // soldiers that go together at least (one by one they were caught: the measurement below)
-internal int g_front_army = 0, g_v_front_army = -1;
-#define FRONT_ARMY(idx) PV(idx, g_v_front_army, g_front_army)
 internal struct fa_st {
     int n; ivec2 at[FA_ARMIES]; float share[FA_ARMIES]; int have[FA_ARMIES];
-    unsigned sent, idle, members, unsafe;  // the log's: soldiers sent, idle ones seen, attack members left alone, passes the station was in a lost fight
-    uint32_t log_t;
-    struct { int serial; uint32_t t; } sent_at[512];
 } g_fa[16];
-internal ee_unit *g_fa_member[1024];   // this pass's attack subgroup members (fa_member)
-internal int g_fa_nmember;
-internal unsigned g_fa_forming;   // the log's: forming subgroups seen
-internal unsigned g_fa_stage[16];   // the log's: staging points put at a front station (stage.c)
-internal int fa_member(ee_unit *u) { for (int i = 0; i < g_fa_nmember; i++) if (g_fa_member[i] == u) return 1; return 0; }
-internal void fa_members(ee_player *pl) {
-    g_fa_nmember = 0;
-    ee_combat_mgr *cbm = player_get_combat_mgr(pl); ee_attack_cmd *cmd = cbm ? combat_mgr_get_commander(cbm) : NULL;
-    if (!cmd) return;
-    uint8_t *dq = attack_cmd_groups_at(cmd);
-    unsigned first = deque_front(dq), cnt = deque_count(dq);
-    for (unsigned k = 0; k < cnt && k < 64; k++) {
-        ee_attack_group *g = deque_at(dq, first + k);
-        for (ee_attack_subgroup **sp = g ? attack_group_get_subgroups_begin(g) : NULL; sp && sp < attack_group_get_subgroups_end(g); sp++) {
-            if (*sp && ms_cls(attack_subgroup_get_state(*sp)) == 0) { g_fa_forming++; continue; }   // forming: its idle members wait at the front
-            for (ee_asg_unit **r = *sp ? attack_subgroup_get_units_begin(*sp) : NULL; r && r < attack_subgroup_get_units_end(*sp); r++) {
-                ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-                if (u && g_fa_nmember < (int)(sizeof g_fa_member / sizeof *g_fa_member)) g_fa_member[g_fa_nmember++] = u;
-            }
-        }
-    }
-}
-// the armies' stations (front_army's, the town guards' fortresses in bunker.c): every look
+// the armies' stations: every look
 internal void fa_stations(ee_player *pl, unsigned idx) {
     struct fronts_st *s = &g_fronts[idx];
     struct fa_st *a = &g_fa[idx];
@@ -343,60 +301,6 @@ internal int fronts_station(unsigned idx, int k, ivec2 *at) {
     *at = a->at[k];
     return 1;
 }
-internal void front_army(ee_player *pl, unsigned idx, uint32_t now) {
-    struct fa_st *a = &g_fa[idx];
-    if (!a->n) return;
-    fa_members(pl);
-    static ee_unit *free_u[1024];
-    int nfree = 0, total = 0;
-    for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
-        ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || !ms_land_soldier(u, it.td)) continue;
-        if (fa_member(u)) { a->members++; continue; }
-        if (unit_ai_state_id(u) != 5000) continue;   // idle only: what has an order keeps it
-        a->idle++;
-        int at = -1;
-        for (int k = 0; k < a->n && at < 0; k++) if (ivec2_dist2(unit_get_tile(u), a->at[k]) <= FA_NEAR * FA_NEAR) at = k;
-        total++;
-        if (at >= 0) { a->have[at]++; continue; }
-        if (nfree < (int)(sizeof free_u / sizeof *free_u)) free_u[nfree++] = u;
-    }
-    int go = 0;   // the free ones not sent lately: they go together, or not at all
-    for (int i = 0; i < nfree; i++) {
-        int serial = unit_get_serial(free_u[i]), slot = (int)((unsigned)serial % 512u);
-        if (a->sent_at[slot].serial == serial && now >= a->sent_at[slot].t && now - a->sent_at[slot].t < FA_AGAIN) continue;
-        free_u[go++] = free_u[i];
-    }
-    int k = 0;   // the station furthest under its share
-    float most = -1e9f;
-    for (int q = 0; q < a->n; q++) { float under = a->share[q] * (float)total - (float)a->have[q]; if (under > most) { most = under; k = q; } }
-    ee_map *map = game_map();
-    int size = map ? (int)map_get_size(map) : 0, safe = 1;
-    const uint8_t *lost = size ? danger_map(idx, DANGER_LOST, size) : NULL;
-    for (int dy = -FA_SAFE; dy <= FA_SAFE && lost && safe; dy++)
-        for (int dx = -FA_SAFE; dx <= FA_SAFE && safe; dx++) {
-            int x = a->at[k].x + dx, y = a->at[k].y + dy;
-            if (x >= 0 && y >= 0 && x < size && y < size && lost[y * size + x]) safe = 0;
-        }
-    if (!safe) a->unsafe++;
-    if (go < FA_GROUP || !safe) go = 0;
-    for (int i = 0; i < go; i++) {
-        ee_unit *u = free_u[i];
-        int serial = unit_get_serial(u), slot = (int)((unsigned)serial % 512u);
-        float jx = (float)((serial * 7) % 5) - 2.0f, jy = (float)((serial * 13) % 5) - 2.0f;   // spread over a few tiles
-        if (!unit_goal(u, goal_move((float)a->at[k].x + 0.5f + jx, (float)a->at[k].y + 0.5f + jy), 0, 0x1F40)) continue;
-        a->sent_at[slot].serial = serial; a->sent_at[slot].t = now ? now : 1;
-        a->have[k]++; a->sent++;
-    }
-    if (g_log && g_autotest && (!a->log_t || now < a->log_t || now - a->log_t >= 60000)) {
-        a->log_t = now ? now : 1;
-        EnterCriticalSection(&g_lock);
-        fprintf(g_log, "# front army: P%u at %.1f min: %d armies", idx, now / 60000.0, a->n);
-        for (int q = 0; q < a->n; q++) fprintf(g_log, " | at %d,%d share %.0f%% has %d", a->at[q].x, a->at[q].y, 100 * a->share[q], a->have[q]);
-        fprintf(g_log, " | sent %u, idle seen %u, attack members %u, forming subgroups %u, station unsafe %u, stage at a station %u\n", a->sent, a->idle, a->members, g_fa_forming, a->unsafe, g_fa_stage[idx]);
-        LeaveCriticalSection(&g_lock);
-    }
-}
 internal void fronts_tick(ee_player *pl, unsigned idx, uint32_t now) {
     struct fronts_st *s = &g_fronts[idx];
     if (now < s->t) { memset(s, 0, sizeof *s); memset(&g_fa[idx], 0, sizeof g_fa[idx]); }   // a new game
@@ -404,11 +308,5 @@ internal void fronts_tick(ee_player *pl, unsigned idx, uint32_t now) {
     s->t = now ? now : 1;
     fronts_look(pl, idx, now);
     fa_stations(pl, idx);
-    if (FRONT_ARMY(idx)) front_army(pl, idx, now);
-}
-internal void fronts_install(const char *autotest_ini) {
-    g_front_army = g_set_ai[1].front_army;
-    if (autotest_ini) g_v_front_army = ini_int("autotest", "v_front_army", -1, autotest_ini);
-    if (g_log) fprintf(g_log, "# front army: %d (variant %d)\n", g_front_army, g_v_front_army);
 }
 internal void fronts_new_game(void) { rm_new_game(); memset(g_fronts, 0, sizeof g_fronts); memset(g_fa, 0, sizeof g_fa); memset(g_fr_land, 0, sizeof g_fr_land); g_fr_land_map = NULL; }
