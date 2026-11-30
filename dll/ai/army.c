@@ -207,30 +207,78 @@ internal int ap_training_pays(ee_player *pl, unsigned idx) {
     int t = g_ap[idx].last_type;
     return t > 0 && can_build(pl, t) && ap_pays_more(pl, idx, t);
 }
-// the game's computer player off - FILL's own type: the strongest land soldier vis pays that an idle building of its
-// trains (the strongest of all came from the Barracks every time: it trained without a pause, the Archery Range and
-// the Stable beside it stood idle and 3 of 4 orders trained nothing). No AA units: how many it has is defence.c's
-// anti-air (the player 2026-11-20, half of its AA wanted - with it halved the factory it lays for them stood idle and
-// was filled with them here: 14 standing of 7 wanted)
+// the game's computer player off - FILL's own type: A BALANCED ARMY's, a type an idle building of its trains (the
+// strongest of all came from the Barracks every time: it trained without a pause, the Archery Range and the Stable
+// beside it stood idle and 3 of 4 orders trained nothing). No AA units: how many it has is defence.c's anti-air (the
+// player 2026-11-20, half of its AA wanted - with it halved the factory it lays for them stood idle and was filled with
+// them here: 14 standing of 7 wanted)
 internal int ap_no_aa(int t) { ee_unit_type *td = type_data(t); return td && unit_type_get_family(td) != KIND_LAND_AA; }
-internal int ap_idle_type(ee_player *pl, const int *vis) {
+// A BALANCED ARMY (the player 2026-11-30, P2 at minute 127
+// with 9197 wood, 8399 food, 2437 gold and 258 iron training Macemen (30 food, 30 iron) - 334 of them beside 80 Simple
+// Bowmen: "i would expect it to go for bowmen", "the 'strongest' units is a trap anayways, since its all rock paper
+// sicors... maceman arent automaticly better or even the savest bet rather than spearman or bowman. against spearman or
+// horses the ais army would be a bust", "the ai not knowing the enemy yet is fine, but than it shoudl default to a
+// balanced army"). hp x attack knows no range nor counter: the Simple Bowman (855) lost to every other kind, the
+// Maceman (1950) to the Horseman (4080). The counters to the enemy it knows are armies.c's TRAINING BY NEED, which
+// overrides this; without one FILL trains the family of soldiers (the data's: sword, spear, archer, lancer ...) it has
+// the fewest of among those it can train now - first among the types the bank pays AP_MORE_UNITS of (a nearly empty
+// resource no longer decides: the iron's 258 bought the Macemen while 9000 wood lay idle), the strongest of a family
+// only between its own (the newest of a line). Not a soldier: a hero (heroes.c), a priest, a family of citizens (the
+// Diplomat, 250 food and 100 gold: picked as the strongest in tests).
+// Measured against the strongest (h2h mirrored, Continental 4 AIs from the Copper Age, 60 minutes, seeds 1-5): B (the
+// strongest) - A (this) kills +0.25 (se 10.8), losses +2.45 (7.7), soldiers +2.15 (2.6), all alive - even; on by the
+// player's call. The strongest's armies there: Macemen and Diplomats; this: Macemen, Spearmen, Bowmen ... by turns.
+#define AP_FAMS 64
+internal int ap_mix_ok(int t) {
+    ee_unit_type *td = type_data(t);
+    if (!td || !land_soldier(t) || !ap_no_aa(t) || unit_type_get_attack(td) <= 0) return 0;
+    int f = unit_type_get_family(td);
+    return f != KIND_HERO && f != KIND_PRIEST && f != KIND_CITIZEN && f > 0 && f < AP_FAMS;
+}
+// its land soldiers by family, counted once a look (a game time)
+internal const int *ap_family_counts(ee_player *pl, unsigned idx) {
+    static int n[16][AP_FAMS];
+    static uint32_t t[16];
+    idx &= 15;
+    uint32_t now = game_time();
+    if (t[idx] == now + 1) return n[idx];
+    t[idx] = now + 1;
+    memset(n[idx], 0, sizeof n[idx]);
+    int count = 0;
+    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        ee_unit_type *td = unit_get_type_data(u);
+        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !ap_mix_ok(unit_type_get_id(td))) continue;
+        n[idx][unit_type_get_family(td)]++;
+    }
+    return n[idx];
+}
+// is t a better pick than b for A BALANCED ARMY: the bank's tier first, then the family it has fewer of, then the stronger
+internal int ap_mix_better(ee_player *pl, unsigned idx, const int *fn, int t, int b) {
+    if (!b) return 1;
+    int pt = ap_pays_more(pl, idx, t), pb = ap_pays_more(pl, idx, b);
+    if (pt != pb) return pt > pb;
+    int nt = fn[unit_type_get_family(type_data(t))], nb = fn[unit_type_get_family(type_data(b))];
+    if (nt != nb) return nt < nb;
+    return soldier_score(t) > soldier_score(b);
+}
+// FILL's own type: vis pays it (NULL: anything), idle: an idle building of its trains it now
+internal int ap_mix_type(ee_player *pl, unsigned idx, const int *vis, int idle) {
+    const int *fn = ap_family_counts(pl, idx);
     int best = 0;
     for (int t = 0; t < G_TYPES_N; t++) {
-        if (!land_soldier(t) || !ap_no_aa(t) || soldier_score(t) <= 0 || (best && soldier_score(t) <= soldier_score(best)) || !can_build(pl, t)) continue;
+        if (!ap_mix_ok(t) || !can_build(pl, t)) continue;
         int pays = 1, paid = 0;
-        for (int r = 2; r < 7; r++) { int c = unit_cost(pl, t, r); paid |= c > 0; if (vis[r] < c) pays = 0; }
-        if (pays && paid && ap_trains_now(pl, t)) best = t;
+        for (int r = 2; r < 7; r++) { int c = unit_cost(pl, t, r); paid |= c > 0; if (vis && vis[r] < c) pays = 0; }
+        if (!pays || !paid || (idle && !ap_trains_now(pl, t)) || !ap_mix_better(pl, idx, fn, t, best)) continue;
+        best = t;
     }
-    // nothing it pays (the citizens' orders take the food as it comes in): the cheapest all the same - the order is
-    // refused and saved for (econ.c train_budget), which is what gets the army its turn
-    int cheap = 0, cc = 0;
-    for (int t = 0; !best && t < G_TYPES_N; t++) {
-        if (!land_soldier(t) || !ap_no_aa(t) || soldier_score(t) <= 0 || !can_build(pl, t)) continue;
-        int c = 0;
-        for (int r = 2; r < 7; r++) c += unit_cost(pl, t, r);
-        if (c > 0 && (!cheap || c < cc) && ap_trains_now(pl, t)) { cheap = t; cc = c; }
-    }
-    return best ? best : cheap;
+    return best;
+}
+// nothing it pays (the citizens' orders take the food as it comes in): the family it lacks all the same - the order is
+// refused and saved for (econ.c train_budget), which is what gets the army its turn
+internal int ap_idle_type(ee_player *pl, unsigned idx, const int *vis) {
+    int t = ap_mix_type(pl, idx, vis, 1);
+    return t ? t : ap_mix_type(pl, idx, NULL, 1);
 }
 // the production building of a unit type (its tech's building list, data +0x10..+0x14) among the land kinds
 internal int ap_producer(ee_player *pl, int type) {
@@ -430,7 +478,7 @@ internal void army_plan_tick(ee_player *pl, unsigned idx, uint32_t now) {
             if (vis[2] > stock[2] - hold) vis[2] = stock[2] - hold > 0 ? stock[2] - hold : 0;
         }
         int free = room - (miss > 0 ? miss : 0) - landing_room_reserve(pl) - navy_room_reserve(pl) - 2;
-        int ft = free <= 0 ? 0 : off ? ap_idle_type(pl, vis) : ap_type(pl, idx, um, vis);
+        int ft = free <= 0 ? 0 : off ? ap_idle_type(pl, idx, vis) : ap_type(pl, idx, um, vis);
         if (free > 0) ft = ar_fill_type(pl, idx, vis, ft, now);   // armies.c TRAINING BY NEED
         {   // the room once a minute: what holds its orders back
             static uint32_t room_t[16];
@@ -466,16 +514,18 @@ internal void army_plan_tick(ee_player *pl, unsigned idx, uint32_t now) {
         // for it???" - 100,000 wood too, 369 citizens, 160 soldiers and 7 land production buildings: its one Tank
         // Factory and its 2 Barracks trained what food and iron pay (Gladiators, Sentinels: no gold) one order at a time,
         // and one more was asked for the type FILL picked last - a mech, for gold it had none of - or not at all):
-        // with the game's computer player off the building asked for is the kind of the strongest soldier the bank
-        // pays AP_MORE_UNITS of, among the kinds that are busy.
+        // with the game's computer player off the building asked for is the kind of A BALANCED ARMY's pick among the
+        // soldiers the bank pays AP_MORE_UNITS of whose kinds are busy (the strongest of them before: the Horseman's
+        // Stables, 8 of them beside 2 Archery Ranges).
         if (off && now - a->look >= 30000) {
-            int bs = 0, mt = 0;
+            int mt = 0;
+            const int *fn = ap_family_counts(pl, idx);
             for (int t = 0; t < G_TYPES_N; t++) {
-                if (!land_soldier(t) || soldier_score(t) <= bs || !can_build(pl, t) || !ap_pays_more(pl, idx, t)) continue;
+                if (!ap_mix_ok(t) || !can_build(pl, t) || !ap_pays_more(pl, idx, t)) continue;
                 int pb = ap_producer(pl, t), k = 0;
                 while (k < 5 && g_ut[k_ap_land[k]] != pb) k++;
                 if (!pb || k == 5 || !a->have[k] || a->busy[k] * 10 < a->have[k] * 7) continue;
-                bs = soldier_score(t); mt = t;
+                if (ap_mix_better(pl, idx, fn, t, mt)) mt = t;
             }
             a->last_type = mt ? mt : a->last_type;
             a->more_ok = mt != 0;
@@ -630,8 +680,7 @@ internal void ap_install(const char *autotest_ini) {
     g_army_keep[4] = g_army_keep[5] = g_army_keep[6] = g_set_ai[1].army_float_keep_mineral;
     g_army_mix_food = g_set_ai[1].army_mix_food;
     g_army_epoch = g_set_ai[1].army_plan_epoch;
-    if (autotest_ini) g_v_army_plan = ini_int("autotest", "v_army_plan", -1, autotest_ini);
-    if (g_log) fprintf(g_log, "# army plan: %d (variant %d), keep %d/%d\n", g_army_plan, g_v_army_plan, g_army_keep[2], g_army_keep[4]);
+    if (autotest_ini) g_v_army_plan = ini_int("autotest", "v_army_plan", -1, autotest_ini);    if (g_log) fprintf(g_log, "# army plan: %d (variant %d), keep %d/%d\n", g_army_plan, g_v_army_plan, g_army_keep[2], g_army_keep[4]);
 }
 
 // "# pool:" (autotest, minutes 30 and 50): the research manager's candidate techs (rs +8 vector) - id, researched /
