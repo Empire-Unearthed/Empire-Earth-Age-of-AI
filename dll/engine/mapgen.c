@@ -198,7 +198,7 @@ struct mg {
     struct { float x, y, w, ax, ay; } ford[MG_FORDS];   // the rivers' fords, laid once all water is dug (x under 0: not laid), w its river's half-width, ax ay across it (a unit)
     int crest;                // the ranges' crest lines' tiles so far (mg_range)
     int creeks;               // creek ways above the rivers (mg_rivers: of MG_RS tiles each)
-    int gullies;              // mg_erosion's
+    int gullies, rim_gullies; // mg_erosion's: the ranges', the plateaus' rims'
     struct { float x[24], y[24]; int n; } ftail[16];   // a fjord's way on past its water: a creek, then a gully (mg_fjord_tails)
     int lakes, fords, deltas, joined, short_off, gorges;   // (mg_rivers: rivers turned into a bigger one beside them, short side rivers left out, ways cut through rock)
     int made[MG_KINDS], rivers, land, water, cliffs, forests, ranges, mountain, mountain_mines, types_missing, biome_tiles[MG_BIOMES];
@@ -1173,11 +1173,16 @@ internal void mg_fjord_tails(struct mg *g) {
 // steepest way down, corner by corner, to the range's foot, to low ground or a fjord, or where it goes no lower; dug
 // along it (mg_creek_dig: a corner wide, its walls as steep as the slope round it needs) under the ground as it was,
 // deeper the further down - water gathers - to MG_GULLY_DEEP, fading out over the foot; never up (a bed no higher
-// than the one above it) and never under the water. Two that meet run on as one. None on a plateau (its sheer edges
-// are its own)
+// than the one above it) and never under the water. Two that meet run on as one. A PLATEAU'S RIM (2026-11-30, step 5
+// of the plateaus' overhaul) has its own: from starts on a grid of their own (cells MG_RIM_CELL a side - closer, they ran
+// together: the rim a slope all round), on a plateau or tier of 8 tiles' radius
+// and more where it is the top, 2 - 7 tiles inside its rim, straight out across it (against the rim's distance's rise)
+// to 5 tiles past it - deeper to the rim, half its height there, then down the cliff with the ground to its foot:
+// notches in the escarpment, its lip still a cliff (a ramp is the plateau's own, or mg_ramp_way's)
 #define MG_GULLY_CELL 5.0f    // a start per cell at Normal
 #define MG_GULLY_DEEP 1.6f    // steps under the ground at most (times the mountains' height ^ 0.7: a longer flank's deeper)
 #define MG_GULLY_MAX 64       // corners a gully's way at most
+#define MG_RIM_CELL 8.0f      // a rim's start per cell at Normal
 internal void mg_erosion(struct mg *g) {
     if (g->opt.erosion <= 0) return;
     float cell = MG_GULLY_CELL / sqrtf(g->opt.erosion);
@@ -1215,6 +1220,30 @@ internal void mg_erosion(struct mg *g) {
                 for (float t = 0; t < 1; t += 0.35f)
                     mg_creek_dig(g, (float)px[j] + (float)(px[j + 1] - px[j]) * t, (float)py[j] + (float)(py[j + 1] - py[j]) * t, bed[j] + (bed[j + 1] - bed[j]) * t, 0.15f);
             g->gullies++;
+        }
+    float rcell = MG_RIM_CELL / sqrtf(g->opt.erosion);
+    int rcells = (int)((float)g->n / rcell) + 1;
+    for (int cy = 0; cy < rcells; cy++)   // (the rims')
+        for (int cx = 0; cx < rcells; cx++) {
+            int x = (int)(((float)cx + mg_lattice(cx, cy, g->seed + 142)) * rcell), y = (int)(((float)cy + mg_lattice(cx, cy, g->seed + 143)) * rcell);
+            if (!mg_corner(g, x, y) || !mg_corner(g, x - 1, y - 1) || !mg_corner(g, x + 1, y + 1)) continue;
+            int i = y * g->m + x, k = (int)g->pid[i] - MG_RANGES - 1;
+            if (k < 0 || k >= g->plateaus || g->plateau[k].rr < 8 || g->plat[i] < g->mb[i] + g->mt[i]) continue;
+            float in = mg_plateau_in(g, k, x, y);
+            if (in < 2 || in > 7) continue;
+            float gx = mg_plateau_in(g, k, x + 1, y) - mg_plateau_in(g, k, x - 1, y), gy = mg_plateau_in(g, k, x, y + 1) - mg_plateau_in(g, k, x, y - 1), gl = sqrtf(gx * gx + gy * gy);
+            if (gl < 0.01f) continue;
+            gx /= -gl; gy /= -gl;
+            float len = in + 5, top = g->h[i], bed = top, floor = g->plateau[k].base + 0.3f;
+            for (float t = 0; t <= len; t += 0.35f) {
+                float qx = (float)x + gx * t, qy = (float)y + gy * t;
+                int ix = (int)floorf(qx + 0.5f), iy = (int)floorf(qy + 0.5f);
+                if (!mg_corner(g, ix, iy)) break;
+                float ground = g->h[iy * g->m + ix], want = t <= in ? top - 0.5f * g->plateau[k].high * t / in : ground;
+                bed = fmaxf(floor, fminf(bed, want));
+                mg_creek_dig(g, qx, qy, bed, 0.15f);
+            }
+            g->rim_gullies++;
         }
 }
 // the high ground a fjord cuts through at a corner (steps): up 2.2 from 1 to 4 tiles off the water, held to 3 - 9 tiles
@@ -3258,8 +3287,8 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     start[2] = ground_at(map, start[0], start[1]);
     if (g_log) {
         EnterCriticalSection(&g_lock);
-        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off, %d ramps cut to it), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, %d gullies, the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
-                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->joined, g->short_off, g->gorges, g->deltas, g->fords_ok, g->mended, g->ramps, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->gullies, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
+        fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off, %d ramps cut to it), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, %d gullies (%d more in the plateaus' rims), the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
+                MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->lakes, g->rivers, g->joined, g->short_off, g->gorges, g->deltas, g->fords_ok, g->mended, g->ramps, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->gullies, g->rim_gullies, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
         for (int i = 0; i < g->np; i++) {
             fprintf(g_log, " %d,%d", g->sx[seat[i]], g->sy[seat[i]]);
             if (team[i]) fprintf(g_log, "/%d", team[i]);
