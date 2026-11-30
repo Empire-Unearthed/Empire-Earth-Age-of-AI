@@ -280,6 +280,7 @@ internal void fit_ordered(unsigned idx, int slot, uint32_t now);   // ringfit.c
 internal int fit_begun(unsigned idx, int slot);
 internal void fit_waits(unsigned idx, int slot, uint32_t now);
 internal int fit_chosen(unsigned idx, int slot);
+internal int fit_ungated(unsigned idx, int slot);
 internal void fit_clear(unsigned idx, int slot);
 internal struct encl {
     ee_player *pl; uint32_t t, log_t; int island, tiles, walled;
@@ -646,7 +647,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             e->scarce = (int)(ring_work(idx, 4) * 100.0f);
             e->price = 0;
             for (int q = 2; wt && q < 7; q++) e->price += (int)((float)(m * unit_cost(pl, wt, q)) * ring_work(idx, q));
-            e->pays = !e->town || fit_chosen(idx, e->slot) || (m && (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE);
+            e->pays = !e->town || fit_chosen(idx, e->slot) || (m && !fit_ungated(idx, e->slot) && (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE);
         }
         if (g_log && s.nfoe) {   // DIAG: enemy soldiers on the island, the open ring tiles
             char buf[512];
@@ -695,7 +696,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
                     idx, place, obj, bare, nb_ocean, nb_none, nb_other);
             fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), town %d at %d,%d worth %d - value %d, the ring's price %d (stone weighed %d%%): %s; ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u, refused by the game %u; safe space %d of %d tiles, mines %d of %d%s\n",
                     idx, now / 60000.0, e->sheltered ? "island, safe room enough" : e->island ? "island" : "town ring", e->tiles,
-                    e->island || e->sheltered ? "" : s.enemy ? ", an enemy on it" : " or more", e->slot, e->ax, e->ay, e->worth, e->value, e->price, e->scarce, e->pays ? "pays" : "not worth its stone",
+                    e->island || e->sheltered ? "" : s.enemy ? ", an enemy on it" : " or more", e->slot, e->ax, e->ay, e->worth, e->value, e->price, e->scarce, e->pays ? "pays" : e->town && fit_ungated(idx, e->slot) ? "ways without a gate" : "not worth its stone",
                     m, walled, e->nslot, e->ngate, s.nd, e->runs, e->pieces, e->gates, e->skip_pend, e->skip_fire, e->skip_raid, e->skip_stone, e->skip_econ, e->skip_shut, e->skip_lay,
                     e->safe, e->tiles, e->safe_mines, e->mines, e->sheltered ? " - no ring" : "");
             e->skip_pend = e->skip_fire = e->skip_raid = e->skip_stone = e->skip_econ = e->skip_shut = e->skip_lay = 0;
