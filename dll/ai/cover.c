@@ -50,6 +50,18 @@ internal int g_fb_ratio = 50, g_fb_hp = 40, g_fb_value = 100, g_fb_dist = 60, g_
 #define CV_MIL 2048
 #define CV_CELL 8
 #define CV_CELLS 64
+// IN ITS REACH (the player 2026-11-30: "i belive the curently selected unit is suposed to heal, but its standing outside
+// the hospitals range" - a Copper Age rider at 56 of 310 hit points, held 3.9 tiles from the Hospital's centre: HEAL
+// sent it 2 tiles from the centre and counted it there anywhere within 5 tiles of that). The Hospital heals by an area
+// effect of its stats (EEComplexUnit::MakeAreaEffects, the AoC decompilation; dbareaeffect.dat "Hospital Rate 2/3/4/5/7":
+// radius 2, 3, 5, 7, 9, an epoch's upgrade the next - the player: "the healing range upgrades with epochs"), from its
+// centre: tests/probes/heal_reach.eeai, Copper Age (rate 2), riders at 1.4-2.1 tiles healed 2 a second, one at 2.23
+// and one at 2.95 not at all for 5 minutes. A unit to heal walks to CV_HEAL_GO from the centre on its side (the
+// Hospital is 2 x 2 tiles: right at its wall) and is there within CV_HEAL_R - inside the smallest reach, right in every
+// epoch; a larger reach only leaves more room round it. (The Hospital's tile is its centre: a 2 x 2 building's lies on
+// a tile's corner.)
+#define CV_HEAL_GO 1.3f
+#define CV_HEAL_R 1.9f
 struct cv_rec { ee_unit *u; int id, hp; uint32_t seen, low_t, eng_t, att_t; int16_t eng; uint8_t quiet, etower; };
 internal struct cv_rec g_cvr[CV_N], g_cvr_tmp[CV_N];
 internal unsigned g_cvr_n;
@@ -654,7 +666,7 @@ internal void cv_behave(ee_player *pl, unsigned idx, struct cv_pl *c, uint32_t n
         if (!cv_alive(u) || unit_get_serial(u) != h->id || unit_get_owner(u) != pl) go = 1;
         else {
             int d2 = ivec2_dist2(unit_get_tile(u), h->t);
-            if (d2 <= 9 && !h->at) h->at = now ? now : 1;
+            if (h->kind != 1 && d2 <= 9 && !h->at) h->at = now ? now : 1;   // a Hospital's: IN ITS REACH, below
             if (h->kind == 1) {
                 int hp = unit_get_hp(u), mx = cv_hpmax(u), nb = 0;
                 for (int j = 0; j < c->nhs; j++) nb |= ivec2_dist2(c->h[j], h->t) <= 9;
@@ -670,6 +682,19 @@ internal void cv_behave(ee_player *pl, unsigned idx, struct cv_pl *c, uint32_t n
         if (h->kind == 3 && h->home && h->at) {   // no cover: on toward home from where it got to
             ivec2 t;
             if (cv_home_pt(c, p, area_id(p, 2), &t)) { h->t = t; h->at = 0; }
+        }
+        if (h->kind == 1) {   // IN ITS REACH: the Hospital it was sent to (its tile within 3 of h->t), the reach measured from its centre
+            int j = -1, bd = 10;
+            for (int i = 0; i < c->nhs; i++) { int e = ivec2_dist2(c->h[i], h->t); if (e < bd) { bd = e; j = i; } }
+            if (j >= 0) {
+                vec3 up = unit_get_pos(u);
+                float hx = (float)c->h[j].x, hy = (float)c->h[j].y, dx = up.x - hx, dy = up.y - hy, l = sqrtf(dx * dx + dy * dy);
+                if (l <= CV_HEAL_R) { if (!h->at) h->at = now ? now : 1; continue; }
+                if (l < 0.01f) { dx = 0.0f; dy = 1.0f; l = 1.0f; }
+                float tx = hx + CV_HEAL_GO * dx / l, ty = hy + CV_HEAL_GO * dy / l;
+                if (!goal_near(u, tx, ty, 0.5f)) unit_goal(u, goal_move(tx, ty), 0, 0x1F40);
+                continue;
+            }
         }
         if (ivec2_dist2(p, h->t) <= (h->at ? 25 : 4) || goal_near(u, (float)h->t.x + 0.5f, (float)h->t.y + 0.5f, 2.5f)) continue;
         if (h->at && fl_attacking(u)) continue;   // at the cover: it fights what comes in reach

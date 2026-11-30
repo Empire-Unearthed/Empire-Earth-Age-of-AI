@@ -1,0 +1,19 @@
+// heal_reach.eeai: the AI's damaged units heal at its Hospital (cover.c 1 HEAL, IN ITS REACH) - the player 2026-11-30:
+// "i belive the curently selected unit is suposed to heal, but its standing outside the hospitals range" (a Copper Age
+// rider held 3.9 tiles from the Hospital's centre; its reach then ~3).
+// Base ini: random_map=Continental,map_scale=small,ai_count=2,start_epoch=2,end_epoch=2, 8 minutes. At minute 2 a
+// Hospital for P2 beside its Capitol or Town Center and 4 Horsemen 14 tiles off, at 60 of 240 hit points (HEAL: below 40%, worth
+// 100 or more). Every 20 s: each rider's distance to the Hospital's centre and its hit points ("# setup: heal:").
+
+wait_until(2min)
+let tc = player(2).units([unit.b_capitol, unit.b_town_center])[1].pos
+let at = tc + vec(0, -7)
+let hs = player(2).spawn(unit.b_hospital, at, 1)
+let riders = player(2).spawn(unit.cav03_horseman, at + vec(14, 0), 4)
+for u in riders { u.hp = 60 }
+for k in 1..18 {
+    wait_until(2min + k * 20s)
+    let s = ""
+    for u in riders { if u.alive { s = "{s} | {distance(hs[1].pos, u.pos)} tiles, hp {u.hp}" } else { s = "{s} | dead" } }
+    ping("heal: {game.time}{s}")
+}
