@@ -356,6 +356,7 @@ internal int uc_fill_corpse(uc_corpse *k, uint8_t *rec, uint8_t *maps, double d,
     float fraction = 0.0f;
     us_shatter(k, pose, &anim, &frame, &next, &fraction);
     if (!uc_corpse_on_map(k, pose)) return 0;
+    if (!k->twin) rf_wreck_walked(k->u, k->serial, pose);   // render_frame.c: the camera on its wreck
     ee_model *m = ((ee_model **)dmg_model_anim_model_at(k->gfx))[anim];
     if (!m) return 0;
     __attribute__((aligned(8))) uint8_t pm[0x60];

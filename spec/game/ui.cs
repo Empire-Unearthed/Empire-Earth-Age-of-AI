@@ -60,7 +60,9 @@ unsafe struct EECameraControl
     float32 last_y;
 
     /// the camera's position, +0x34 its last one: 0x51D46C lerps last to it by t; AoC's setter writes it with the
-    /// look-at +0x78 and snaps +0x34 when its length is at most 0.001
+    /// look-at +0x78 and snaps +0x34 when its length is at most 0.001. Read in a game (2026-11-30): 0, -7.36, 0 before
+    /// and after a scroll of the look-at by 2 tiles - no place but a turn (angles?); the camera's place goes with the
+    /// look-at alone (render_frame.c rf_wreck_frame moves only that)
     [offset(0x6C), found(c), guess]
     vec3 eye;
 
@@ -119,6 +121,9 @@ unsafe struct EECameraControl
     /// at every click. Both builds the same code
     [address((ee)0x0051EE2E, (aoc)0x005299ED)]
     [call_site("click_unfollow", (ee)0x006596CE, (aoc)0x00670DEF)]
+    /// the unit's death (EEUnit::vf24, EE 0x616C31: its hit points set 0, the death sound) drops it when the camera
+    /// follows that unit - not the camera's step, which drops one dead only if it missed that
+    [call_site("death_unfollow", (ee)0x00616D85, (aoc)0x006298AB)]
     extern void unfollow();
 
     /// thiscall on game.camera: drops lock_unit (its count given back) - the left click's too (unfollow)

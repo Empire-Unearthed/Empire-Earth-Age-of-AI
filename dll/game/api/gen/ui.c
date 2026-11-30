@@ -58,7 +58,9 @@ internal inline void camera_set_last_y(ee_camera *o, float v) { *(float *)((uint
 internal inline float *camera_last_y_at(const ee_camera *o) { return (float *)((uint8_t *)o + of_camera_last_y); }
 // A GUESS (the spec's [guess]): its name and type, from what the code does with it -
 // the camera's position, +0x34 its last one: 0x51D46C lerps last to it by t; AoC's setter writes it with the
-// look-at +0x78 and snaps +0x34 when its length is at most 0.001
+// look-at +0x78 and snaps +0x34 when its length is at most 0.001. Read in a game (2026-11-30): 0, -7.36, 0 before
+// and after a scroll of the look-at by 2 tiles - no place but a turn (angles?); the camera's place goes with the
+// look-at alone (render_frame.c rf_wreck_frame moves only that)
 internal inline vec3 camera_get_eye(const ee_camera *o) { return *(vec3 *)((uint8_t *)o + of_camera_eye); }
 internal inline void camera_set_eye(ee_camera *o, vec3 v) { *(vec3 *)((uint8_t *)o + of_camera_eye) = v; }
 internal inline vec3 *camera_eye_at(const ee_camera *o) { return (vec3 *)((uint8_t *)o + of_camera_eye); }
@@ -113,10 +115,13 @@ internal inline int patch_camera_step(camera_step_fn h) { return patch_call(call
 // thiscall on game.camera: drops follow_unit (its count given back). The game form's left click on the map (EE
 // 0x659656, AoC 0x670D77: no command mode on - a selection) drops it and the lock, so the focus key's follow ended
 // at every click. Both builds the same code
+// the unit's death (EEUnit::vf24, EE 0x616C31: its hit points set 0, the death sound) drops it when the camera
+// follows that unit - not the camera's step, which drops one dead only if it missed that
 typedef void (__thiscall *camera_unfollow_fn)(ee_camera *);
 internal camera_unfollow_fn fn_camera_unfollow;
 internal inline void camera_unfollow(ee_camera *camera) { fn_camera_unfollow(camera); }
 internal inline int patch_click_unfollow(camera_unfollow_fn h) { return patch_call(call_click_unfollow, (uintptr_t)fn_camera_unfollow, (void *)h); }
+internal inline int patch_death_unfollow(camera_unfollow_fn h) { return patch_call(call_death_unfollow, (uintptr_t)fn_camera_unfollow, (void *)h); }
 // thiscall on game.camera: drops lock_unit (its count given back) - the left click's too (unfollow)
 typedef void (__thiscall *camera_unlock_fn)(ee_camera *);
 internal camera_unlock_fn fn_camera_unlock;
@@ -984,6 +989,7 @@ internal int spec_ui_select(int build) {
         call_camera_step = 0x00546CBA;
         fn_camera_unfollow = (camera_unfollow_fn)0x0051EE2E;
         call_click_unfollow = 0x006596CE;
+        call_death_unfollow = 0x00616D85;
         fn_camera_unlock = (camera_unlock_fn)0x0051EE45;
         call_click_unlock = 0x006596D5;
         of_camera_blend = 0xD8;
@@ -1274,6 +1280,7 @@ internal int spec_ui_select(int build) {
         call_camera_step = 0x005530DA;
         fn_camera_unfollow = (camera_unfollow_fn)0x005299ED;
         call_click_unfollow = 0x00670DEF;
+        call_death_unfollow = 0x006298AB;
         fn_camera_unlock = (camera_unlock_fn)0x00529A04;
         call_click_unlock = 0x00670DF6;
         of_camera_blend = 0xD8;
@@ -1558,6 +1565,7 @@ internal int spec_ui_check(void) {
     bad += spec_call(call_camera_step, (uintptr_t)fn_camera_step, "EECameraControl.step [call_site camera_step]");
     bad += spec_code((uintptr_t)fn_camera_unfollow, "EECameraControl.unfollow");
     bad += spec_call(call_click_unfollow, (uintptr_t)fn_camera_unfollow, "EECameraControl.unfollow [call_site click_unfollow]");
+    bad += spec_call(call_death_unfollow, (uintptr_t)fn_camera_unfollow, "EECameraControl.unfollow [call_site death_unfollow]");
     bad += spec_code((uintptr_t)fn_camera_unlock, "EECameraControl.unlock");
     bad += spec_call(call_click_unlock, (uintptr_t)fn_camera_unlock, "EECameraControl.unlock [call_site click_unlock]");
     bad += spec_code((uintptr_t)fn_camera_make_transformation, "EECameraControl.make_transformation");

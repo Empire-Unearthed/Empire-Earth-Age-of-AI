@@ -935,7 +935,113 @@ internal float rf_wrap(float a) {
     return a;
 }
 // the camera's step (the simulation's thread, under the world's lock): the point it looked at, in the unit's pose it read
+// THE CAMERA ON A UNIT'S WRECK ([camera] camera_focus_stays; the player 2026-11-30: "could you make it even follow the
+// wreck on death?"): the camera's step drops a followed unit at its death (hit points under 1) and the camera stood
+// where it died while the wreck sank, fell or burnt beside it. Its last record (the point on it, rf_hook_camera_step) is
+// taken over before that step: each frame the camera's look-at - its place, the eye goes with it (+0x6C is its turn) -
+// is put on that point of the wreck as the walk drew it last (collect.c: the dead unit's record after its sinking, a
+// ship's or an aircraft's floats; a kept corpse's after the game let it go), and the frame's picture moved on to the
+// walk's own pose of it (rf_follow_walked); not turned with it (a rolling wreck would roll the view). The eye stays over
+// the water (the game's 0.4 over its level, for no unit is followed now) and is turned to the wreck (rf_wreck_aim):
+// down with it the eye saw a wreck on the seabed 7 tiles off as the water's haze, nothing else. It ends when
+// anything else moves the look-at (a scroll, the minimap, a jump elsewhere: the camera's move), a unit is followed
+// again, or the wreck isn't drawn for RF_WRECK_LOST_MS (gone, or out of the walk's view).
+#define RF_WRECK_LOST_MS 1500
+internal struct {
+    ee_unit *u;          // the dead unit (never read through: the identity the walk's objects and corpses have)
+    int32_t serial;
+    float pt[3];         // the point the camera was on, in its own space
+    float pose[12];      // the wreck as the walk drew it last
+    int have;
+    float set[3];        // the look-at as this put it (another than it there: the camera was moved)
+    int set_ok;
+    LONGLONG seen;       // when the walk drew it last
+    long frames, poses, starts;   // the pipe's (followtrace)
+} g_rwk;
+internal volatile LONG g_rwk_start;   // the camera's step took over the dead unit (the frame begins)
+// the walk (collect.c): the wreck of the unit the camera is on drawn at pose t
+internal void rf_wreck_walked(ee_unit *u, int32_t serial, const float *t) {
+    if (!g_rwk.u || u != g_rwk.u || serial != g_rwk.serial) return;
+    memcpy(g_rwk.pose, t, sizeof g_rwk.pose);
+    g_rwk.have = 1;
+    g_rwk.poses++;
+    g_rwk.seen = rd_qpc();
+    rf_follow_walked(t);
+}
+// The camera made (its eye kept 0.4 over the water's level by the game, 0x51CC45 - the eye under the water saw a wreck
+// on the seabed 7 tiles off as the water's haze), turned about its eye so the wreck's point is in the picture's middle
+internal void rf_wreck_aim(float *m, const float *to) {
+    const D3D11_VIEWPORT *port = &g_rd3.scene_port;
+    float eye[3], d[3];
+    if (!rf_screen_ray(m, port->TopLeftX + port->Width / 2, port->TopLeftY + port->Height / 2, eye, d)) return;
+    float v[3] = { to[0] - eye[0], to[1] - eye[1], to[2] - eye[2] };
+    float dl = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), vl = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (!(dl > 0) || !(vl > 0.01f)) return;
+    for (int k = 0; k < 3; k++) d[k] /= dl, v[k] /= vl;
+    float ax[3] = { d[1] * v[2] - d[2] * v[1], d[2] * v[0] - d[0] * v[2], d[0] * v[1] - d[1] * v[0] };
+    float s = sqrtf(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]), c = d[0] * v[0] + d[1] * v[1] + d[2] * v[2];
+    if (!(s > 1e-6f) || c < 0) return;   // (already on it, or behind the eye)
+    for (int k = 0; k < 3; k++) ax[k] /= s;
+    float t = 1 - c, q[9] = {   // the turn from d to v about ax (Rodrigues)
+        c + ax[0] * ax[0] * t, ax[0] * ax[1] * t - ax[2] * s, ax[0] * ax[2] * t + ax[1] * s,
+        ax[1] * ax[0] * t + ax[2] * s, c + ax[1] * ax[1] * t, ax[1] * ax[2] * t - ax[0] * s,
+        ax[2] * ax[0] * t - ax[1] * s, ax[2] * ax[1] * t + ax[0] * s, c + ax[2] * ax[2] * t };
+    for (int col = 0; col < 3; col++) {   // its axes (the rotation's columns) turned, its eye where it is
+        float x = m[col], y = m[4 + col], z = m[8 + col];
+        m[col] = q[0] * x + q[1] * y + q[2] * z;
+        m[4 + col] = q[3] * x + q[4] * y + q[5] * z;
+        m[8 + col] = q[6] * x + q[7] * y + q[8] * z;
+    }
+}
+// the frame: the look-at onto the wreck as last drawn (before the frame's camera is made); 0 when it isn't on one
+internal int rf_wreck_frame(ee_camera *cam) {
+    if (g_rwk_start) {
+        g_rwk_start = 0;
+        g_rwk.have = g_rwk.set_ok = 0;
+        g_rwk.seen = rd_qpc();
+    }
+    if (!g_rwk.u) return 0;
+    float *at = camera_look_at(cam);
+    int moved = g_rwk.set_ok && (fabsf(at[0] - g_rwk.set[0]) > 1e-3f || fabsf(at[1] - g_rwk.set[1]) > 1e-3f);
+    if (moved || camera_get_follow_unit(cam) || camera_get_lock_unit(cam) || *game_cinematic_at() || !game_map()
+        || rd_qpc() - g_rwk.seen > rd_qpc_ms(RF_WRECK_LOST_MS)) {
+        g_rwk.u = NULL, g_cam_on_wreck = 0;
+        return 0;
+    }
+    g_cam_on_wreck = 1;
+    if (g_rwk.have) {
+        const float *p = g_rwk.pose, *q = g_rwk.pt;
+        float to[3];
+        for (int r = 0; r < 3; r++) to[r] = p[r * 4] * q[0] + p[r * 4 + 1] * q[1] + p[r * 4 + 2] * q[2] + p[r * 4 + 3];
+        float n = (float)map_get_size(game_map()), dx = to[0] - at[0], dy = to[1] - at[1];
+        if (to[0] >= 0 && to[1] >= 0 && to[0] <= n && to[1] <= n && dx * dx + dy * dy < 400.0f) {
+            camera_set_last_x(cam, camera_get_last_x(cam) + dx);
+            camera_set_last_y(cam, camera_get_last_y(cam) + dy);
+            at[0] = to[0], at[1] = to[1], at[2] = to[2];
+            memcpy(g_rff.at_to, to, sizeof to), memcpy(g_rff.pt, q, sizeof g_rff.pt), g_rff.at_ok = 1;
+        }
+    }
+    memcpy(g_rwk.set, at, sizeof g_rwk.set);
+    g_rwk.set_ok = 1;
+    g_rwk.frames++;
+    return 1;
+}
+internal int g_rfs_hooked;   // the camera's step hooked (rf_follow_install)
+// the followed unit dead (the simulation's thread): the camera goes on with its wreck
+internal void rf_wreck_take(ee_camera *cam) {
+    ee_unit *dead = camera_get_follow_unit(cam);
+    if (!g_set.camera_focus_stays || !g_rfs_hooked || !dead || unit_get_hp(dead) >= 1 || !g_rfs.ok || g_rfs.u != dead || *game_cinematic_at()) return;
+    g_rwk.u = dead, g_rwk.serial = unit_get_serial(dead);
+    memcpy(g_rwk.pt, g_rfs.pt, sizeof g_rwk.pt);
+    InterlockedExchange(&g_rwk_start, 1);
+    g_rwk.starts++;
+}
+internal void __thiscall rf_hook_death_unfollow(ee_camera *cam) {   // the unit's death drops the follow (spec ui.death_unfollow)
+    rf_wreck_take(cam);
+    camera_unfollow(cam);
+}
 internal void __thiscall rf_hook_camera_step(ee_camera *cam, float dt) {
+    rf_wreck_take(cam);   // (one dead the death didn't drop: the step drops it)
     camera_step(cam, dt);
     int lock = 0;
     ee_unit *u = rf_follow_unit(cam, &lock), *cu = u ? unit_get_physics(u) : NULL;
@@ -962,9 +1068,10 @@ internal int rf_follow_record(ee_unit *u, float *pt, float *turn) {
     }
     return 0;
 }
-internal int g_rfs_hooked;
 internal void rf_follow_install(void) {
     g_rfs_hooked = g_set.units_smooth && patch_camera_step(rf_hook_camera_step);
+    int wreck = g_rfs_hooked && g_set.camera_focus_stays ? patch_death_unfollow(rf_hook_death_unfollow) : -1;
+    if (g_log) fprintf(g_log, "# render: the camera on a dead unit's wreck %s\n", wreck < 0 ? "off" : wreck ? "on" : "NOT on (patch failed)");
     if (g_log) fprintf(g_log, "# render: the camera on a unit %s\n", g_rfs_hooked ? "on the frame's time" : g_set.units_smooth ? "the game's (its step NOT hooked)" : "the game's (no units_smooth)");
 }
 // m: the camera at its ride's end (the step's look-at on the unit), moved onto the unit as it is drawn
@@ -1016,6 +1123,10 @@ internal int rf_follow_cmd(char *out, const char *args) {
               g_rff.frames, g_rff.frames ? g_rff.sum / (double)g_rff.frames : 0.0, g_rff.max, g_rff.shakes ? g_rff.shake / (double)g_rff.shakes : 0.0,
               g_rff.shake_max, g_rff.shakes ? g_rff.wshake / (double)g_rff.shakes : 0.0, g_rff.wshake_max, g_rff.applied,
               g_rff.applied ? g_rff.way / (double)g_rff.applied : 0.0, g_rff.unrecorded, g_rff.walked_moved, g_rff.off ? "the game's follow" : "the frame's");
+        REPLY("followtrace: on a wreck %s, %ld frames, %ld of its poses drawn%s; the wrecks taken over %ld\n", g_rwk.u ? "yes" : "no",
+              g_rwk.frames, g_rwk.poses, g_rwk.have ? ", the last at " : "", g_rwk.starts);
+        if (g_rwk.have) REPLY("  %.2f %.2f %.2f\n", (double)g_rwk.pose[3], (double)g_rwk.pose[7], (double)g_rwk.pose[11]);
+        g_rwk.frames = g_rwk.poses = 0;
         g_rff.frames = g_rff.shakes = g_rff.applied = g_rff.unrecorded = g_rff.walked_moved = 0;
         g_rff.sum = g_rff.max = g_rff.shake = g_rff.shake_max = g_rff.way = g_rff.wshake = g_rff.wshake_max = 0;
         return 1;
@@ -1036,6 +1147,8 @@ internal void rf_camera_frame(void) {
     ee_unit *fu = camera_fixed_view() ? NULL : rf_follow_unit(cam, &lock);
     g_cf_unit = fu;
     if (g_rff.off || !g_rfs_hooked) fu = NULL;
+    if (fu || !g_rfs_hooked || camera_fixed_view()) g_rwk.u = NULL, g_cam_on_wreck = 0;
+    else rf_wreck_frame(cam);   // on a dead unit's wreck: its look-at put there
     if (camera_fixed_view()) memcpy(g_cam_now, m, sizeof g_cam_now);
     else {
         LONGLONG now = rd_qpc();
@@ -1059,6 +1172,7 @@ internal void rf_camera_frame(void) {
         camera_make_transformation(cam, g_cam_now, t);
         camera_anchor_frame(cam, g_cam_now, t);
         if (fu) rf_follow(cam, fu, lock, g_cam_now, before, before_ok);
+        else if (g_cam_on_wreck && g_rff.at_ok) rf_wreck_aim(g_cam_now, g_rff.at_to);
         quake_shake_frame(g_cam_now);   // an earthquake's shake: the view's offset, not the camera's (quake_shake.c)
     }
     g_rff.was = fu;

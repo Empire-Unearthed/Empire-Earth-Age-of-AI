@@ -422,7 +422,8 @@ internal float camera_anchor_share(const float *d) {
 // zoom about the middle, nothing moved - the anchor's and the ride's end's move dropped the unit, the wheel ended the
 // focus at its first notch (the player 2026-11-30: "the game has a focus unit mode with, when in it mouse zoom should be
 // disabled since it kicks you out imediatly"). The game's own zoom (zoom_to) keeps the unit.
-internal int camera_on_unit(ee_camera *cam) { return cam && (camera_get_follow_unit(cam) || camera_get_lock_unit(cam)); }
+internal int g_cam_on_wreck;   // render_frame.c rf_wreck_frame: the camera on a dead unit's wreck
+internal int camera_on_unit(ee_camera *cam) { return cam && (camera_get_follow_unit(cam) || camera_get_lock_unit(cam) || g_cam_on_wreck); }
 internal void camera_zoom_at_mouse(float z) {
     ee_camera *cam = game_camera();
     ee_mouse *m = game_mouse();

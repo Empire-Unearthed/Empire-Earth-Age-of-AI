@@ -1133,6 +1133,7 @@ internal void uc_fill(ee_ro_units *ro, const uc_copy *c, uc_obj *o, uint8_t *rec
         if (o->rot_t > 0 || ship) uc_corpse_saw(c, o, rec, t, d, ship);
         if (!ship) uc_sink_at(t, o->gfx, o->anim, o->anim_frame, o->cu_height, d);
     }
+    if (o->cu_hp <= 0) rf_wreck_walked(u, o->serial, t);   // render_frame.c: the camera on its wreck
     uc_pick_add(u, rec, draw_record_get_opacity(rec));
     void *pair[2] = { (void *)(uintptr_t)graphics_anim_key(draw_record_get_gfx(rec), draw_record_get_anim(rec)), rec };
     uc_map_insert(sort_map, pair);
