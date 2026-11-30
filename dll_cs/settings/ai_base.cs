@@ -572,7 +572,9 @@ class ai_base
         /// piece with a gate) - its builders walk to the front one by one. 0 = off (the mod's AIs build none), 1 = as the game
         [advanced]
         bool game_walls = false;
-        /// Walls: does the AI build any. 1 = a closed ring round its town and the mines worked by it - the shortest wall
+        /// Walls: does the AI build any. 1 = a closed ring round each of its valuable towns (wherever they stand, the start
+        /// not for being the start; only where the wall's price - its stone weighed by how scarce stone is to it - stays
+        /// within half of what the town's buildings cost) and the mines worked by it - the shortest wall
         /// that shuts them off from the land around: cliffs, water and the walls that stand close it where they are (a
         /// forest only where walling past it would be much dearer - some units walk through trees), no piece nearer
         /// than 15 steps to its buildings, gates where the ways of its citizens and soldiers cross the line, towers just
@@ -585,11 +587,6 @@ class ai_base
         /// leaned a little against it, within their noise)
         [advanced]
         bool base_ring = true;
-        /// With base_ring: how many of its towns get a ring of their own - its most valuable ones (their buildings
-        /// counted, a Town Center or Settlement most), wherever they stand, not the starting town for being the start;
-        /// a town that loses its worth or is given up gets no more pieces. 1 = the most valuable town alone
-        [advanced, range(1, 4, error: true)]
-        int ring_towns = 1;
         /// Towers first where the citizens work by the sea (towers defend the resources inland and sink ships on the
         /// coast): on an island map each tower goes to the busiest place of work within a ship's reach of the sea
         /// that has fewer than this many towers by it, near the shore; the usual tower line after those. 0 = off (2 since

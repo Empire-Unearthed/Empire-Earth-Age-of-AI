@@ -257,16 +257,24 @@ internal int g_ring = 0, g_v_ring = -1;
 // territories? id like to get away from threating the starting point as special, games like a new world are expected
 // to more or less abandon it" - the ring went round the build manager's base point, the start, whatever became of
 // it): its buildings (not towers) joined by gaps of RING_LINK at most are a town, worth its buildings' (a house or a
-// field 1, another building 3, a Town Center or Settlement 9); the [ai_base] ring_towns most valuable of at least
-// RING_WORTH get a ring each, in a slot of their own (struct encl and ringfit.c's plan) kept by the town it went to -
-// the town with a building nearest the slot's anchor; a town under it, or gone, loses its slot and no piece more is
-// laid there. A town's anchor: its Town Center or Settlement nearest its middle, else its building nearest it. A
-// ring's line keeps halfway to its other ringed towns (as to the enemy's buildings). The most valuable is the main
-// town: the coast ring's island is its (ring_main).
-#define RING_N 4
-#define RING_WORTH 30
-internal int g_ring_towns = 1, g_v_ring_towns = -1;
-#define RING_TOWNS(idx) PV(idx, g_v_ring_towns, g_ring_towns)
+// field 1, another building 3, a Town Center or Settlement 9); the RING_N most valuable of at least RING_WORTH get a
+// slot each (struct encl and ringfit.c's plan) kept by the town it went to - the town with a building nearest the
+// slot's anchor; a town under it, or gone, loses its slot and no piece more is laid there. A town's anchor: its Town
+// Center or Settlement nearest its middle, else its building nearest it. A ring's line keeps halfway to its other
+// ringed towns (as to the enemy's buildings). The most valuable is the main town: the coast ring's island is its
+// (ring_main). ([ai_base] ring_towns, how many, for an hour: the player, "would it do harm to just set it unlimited?
+// than the ai simply rings any valuable towns if it has them" - and:)
+// WORTH ITS STONE (the player 2026-11-30: "maaybe scale town worth against stone icome? aka how valuable is the stone
+// cinvestment compared to the town its suposed to protect"): a ring is started only where its price - all its pieces -
+// is at most RING_SHARE of what its town's buildings cost, both in work: each resource weighed by what a citizen
+// gathers of it a minute against the average (ring_work - stone dear where it is slow to get). Weighed by the stone
+// income first: the AI's stone workers are staffed for the rings that pay, so a ring that didn't pay kept the income
+// low and itself unpaid (the main town's ring started at 16-87 minutes against about 15, the weight at its cap of 4). A ring that doesn't pay is planned and nothing more: no
+// stone held, no tower spots, no ground kept free; one being laid is laid to its end; the coast ring of an island
+// always pays (the player's: the island's wall, [[island-wall-timing]]).
+#define RING_N 8
+#define RING_WORTH 12
+#define RING_SHARE 50   // percent
 internal void fit_ordered(unsigned idx, int slot, uint32_t now);   // ringfit.c
 internal int fit_begun(unsigned idx, int slot);
 internal void fit_clear(unsigned idx, int slot);
@@ -285,11 +293,12 @@ internal struct encl {
     int safe, mines, safe_mines, sheltered;   // safe space: land and mines beyond ENCL_SAFE of the sea; enough of it
     unsigned skip_pend, skip_fire, skip_raid, skip_stone, skip_econ, skip_shut, skip_lay;   // DIAG: why the scans since the last log ordered nothing
     int slot, worth, cl; int16_t ax, ay;   // TOWNS BY WORTH: its slot; its town's worth (0: no town), its town in the scan (g_tn_cl), its anchor
+    int value, price, pays, scarce;   // WORTH ITS STONE: what its town's buildings cost, the ring's price (stone weighed), it pays; stone's weight in percent
 } g_encs[16][RING_N];   // [0] the coast ring on an island, else the town rings
 internal ivec2 g_tn_main[16];   // TOWNS BY WORTH: the main town's anchor (the base point while there is none)
 internal int16_t g_tn_cl[2048];   // the last scan's building i: its town (-1: a tower)
 
-struct encl_scan { ee_player *pl; unsigned hc; int nb, enemy; ivec2 b[2048]; uint8_t bs[2048], btower[2048], bw[2048]; int nd; ivec2 d[16]; int nfoe; ivec2 foe[8]; int neb; ivec2 eb[512]; };
+struct encl_scan { ee_player *pl; unsigned hc; int nb, enemy; ivec2 b[2048]; uint8_t bs[2048], btower[2048], bw[2048]; int16_t bt[2048]; int nd; ivec2 d[16]; int nfoe; ivec2 foe[8]; int neb; ivec2 eb[512]; };
 internal void encl_scan_unit(ee_unit *u, void *ctx) {   // own buildings and docks, an enemy building on the continent
     struct encl_scan *s = ctx;
     ee_unit_type *td = unit_get_type_data(u);
@@ -308,6 +317,7 @@ internal void encl_scan_unit(ee_unit *u, void *ctx) {   // own buildings and doc
             int sz = unit_type_get_size(td);
             s->bs[s->nb] = (uint8_t)(sz < 1 ? 1 : sz > 16 ? 16 : sz);
             s->btower[s->nb] = (uint8_t)is_tower_type(t);
+            s->bt[s->nb] = (int16_t)t;
             s->bw[s->nb] = (uint8_t)(t == UT(B_HOUSE) || is_field_type(t) ? 1 : UT_IN(t, UT_TOWNS) ? 9 : 3);   // TOWNS BY WORTH
             s->b[s->nb++] = p;
         }
@@ -356,15 +366,22 @@ internal int ring_own_gate(ee_player *pl, int x, int y) {   // a gate piece of p
     }
     return 0;
 }
+// WORTH ITS STONE: a unit of resource r in units of the average one's work - what a citizen gathers of each a minute
+// (econ.c g_rate: the walk and the epoch's gathering in it), 0.5 to 4 times: stone's price as dear as it is to get
+internal float ring_work(unsigned idx, int r) {
+    float avg = 0, pw = g_rate[idx].per_worker[r];
+    for (int q = 2; q < 7; q++) avg += g_rate[idx].per_worker[q] / 5.0f;
+    float w = pw > 0.1f ? avg / pw : 4.0f;
+    return w < 0.5f ? 0.5f : w > 4.0f ? 4.0f : w;
+}
 internal int tn_find(int16_t *par, int i) { while (par[i] != i) { par[i] = par[par[i]]; i = par[i]; } return i; }
 // TOWNS BY WORTH: the towns of the scan (g_tn_cl), the slots given to the most valuable; the main town's anchor
 internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
     static int16_t par[2048];
-    static int worth[2048], sx[2048], sy[2048], cnt[2048];
-    struct { int cl, worth; ivec2 at; int slot; } cand[RING_N];
-    int nb = s->nb, nc = 0, want = RING_TOWNS(idx);
-    want = want < 1 ? 1 : want > RING_N ? RING_N : want;
-    for (int i = 0; i < nb; i++) { par[i] = (int16_t)i; worth[i] = sx[i] = sy[i] = cnt[i] = 0; }
+    static int worth[2048], value[2048], sx[2048], sy[2048], cnt[2048];
+    struct { int cl, worth, value; ivec2 at; int slot; } cand[RING_N];
+    int nb = s->nb, nc = 0, want = RING_N;
+    for (int i = 0; i < nb; i++) { par[i] = (int16_t)i; worth[i] = value[i] = sx[i] = sy[i] = cnt[i] = 0; }
     for (int i = 0; i < nb; i++) {   // joined by gaps of RING_LINK at most
         if (s->btower[i]) continue;
         int ax1 = s->b[i].x + s->bs[i] - 1, ay1 = s->b[i].y + s->bs[i] - 1;
@@ -381,7 +398,9 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
         if (s->btower[i]) { g_tn_cl[i] = -1; continue; }
         int r = tn_find(par, i);
         g_tn_cl[i] = (int16_t)r;
-        worth[r] += s->bw[i]; sx[r] += s->b[i].x * 2 + s->bs[i]; sy[r] += s->b[i].y * 2 + s->bs[i]; cnt[r]++;
+        worth[r] += s->bw[i];
+        for (int q = 2; q < 7; q++) value[r] += (int)((float)unit_cost(s->pl, s->bt[i], q) * ring_work(idx, q));
+        sx[r] += s->b[i].x * 2 + s->bs[i]; sy[r] += s->b[i].y * 2 + s->bs[i]; cnt[r]++;
     }
     for (int k = 0; k < want; k++) {   // the most valuable of RING_WORTH or more
         int best = -1;
@@ -399,7 +418,7 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
                 int cx = s->b[i].x + s->bs[i] / 2, cy = s->b[i].y + s->bs[i] / 2, d = (cx - mx) * (cx - mx) + (cy - my) * (cy - my);
                 if (at < 0 || d < ad) { at = i; ad = d; }
             }
-        cand[nc].cl = best; cand[nc].worth = worth[best]; cand[nc].slot = -1;
+        cand[nc].cl = best; cand[nc].worth = worth[best]; cand[nc].value = value[best]; cand[nc].slot = -1;
         cand[nc++].at = iv2(s->b[at].x + s->bs[at] / 2, s->b[at].y + s->bs[at] / 2);
     }
     for (int r = 0; r < RING_N; r++) {   // a slot kept by its town: the one with a building nearest its anchor
@@ -421,7 +440,7 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
             if (!used) cand[c].slot = r;
         }
         struct encl *e = &g_encs[idx][cand[c].slot];
-        e->worth = cand[c].worth; e->cl = cand[c].cl; e->ax = (int16_t)cand[c].at.x; e->ay = (int16_t)cand[c].at.y;
+        e->worth = cand[c].worth; e->value = cand[c].value; e->cl = cand[c].cl; e->ax = (int16_t)cand[c].at.x; e->ay = (int16_t)cand[c].at.y;
     }
     g_tn_main[idx] = nc ? cand[0].at : base;
     return g_tn_main[idx];
@@ -433,7 +452,7 @@ internal ivec2 ring_main(unsigned idx) { return g_tn_main[idx & 15]; }
 internal int ring_blocks(ee_player *pl, int x, int y, int s) {
     for (int r = 0; pl && r < RING_N; r++) {
         struct encl *e = &g_encs[(unsigned)player_get_index(pl) & 15][r];
-        if (e->pl != pl || !e->town || !e->nring) continue;
+        if (e->pl != pl || !e->town || !e->nring || !e->pays) continue;
         for (int ty = y; ty < y + s; ty++)
             for (int tx = x; tx < x + s; tx++) {
                 int bx = tx - e->box_x, by = ty - e->box_y;
@@ -445,7 +464,7 @@ internal int ring_blocks(ee_player *pl, int x, int y, int s) {
 internal int ring_order(unsigned idx, int *ord) {   // the slots with a ring, the most valuable town first
     int n = 0;
     for (int r = 0; r < RING_N; r++) {
-        if (!g_encs[idx][r].nring) continue;
+        if (!g_encs[idx][r].nring || !g_encs[idx][r].pays) continue;   // WORTH ITS STONE: only what pays is laid, owed, guarded
         int k = n++;
         while (k > 0 && g_encs[idx][ord[k - 1]].worth < g_encs[idx][r].worth) { ord[k] = ord[k - 1]; k--; }
         ord[k] = r;
@@ -607,6 +626,11 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             int wt = 0;
             for (int i = (int)(sizeof wl / sizeof *wl) - 1; i >= 0 && !wt; i--) if (ut_has(g_ut[wl[i]]) && can_build(pl, g_ut[wl[i]])) wt = g_ut[wl[i]];
             e->stone = wt ? (m - walled) * unit_cost(pl, wt, 4) : 0;
+            // WORTH ITS STONE: the whole line's price in work, as the town's value
+            e->scarce = (int)(ring_work(idx, 4) * 100.0f);
+            e->price = 0;
+            for (int q = 2; wt && q < 7; q++) e->price += (int)((float)(m * unit_cost(pl, wt, q)) * ring_work(idx, q));
+            e->pays = !e->town || fit_begun(idx, e->slot) || (m && (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE);
         }
         if (g_log && s.nfoe) {   // DIAG: enemy soldiers on the island, the open ring tiles
             char buf[512];
@@ -653,9 +677,9 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
                 }
             fprintf(g_log, "# enclose diag: P%u open ring tiles: %d placeable, %d hold an object, %d bare but refused; the land's edges: %d ocean, %d no area, %d another land\n",
                     idx, place, obj, bare, nb_ocean, nb_none, nb_other);
-            fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), town %d at %d,%d worth %d, ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u, refused by the game %u; safe space %d of %d tiles, mines %d of %d%s\n",
+            fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), town %d at %d,%d worth %d - value %d, the ring's price %d (stone weighed %d%%): %s; ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u, refused by the game %u; safe space %d of %d tiles, mines %d of %d%s\n",
                     idx, now / 60000.0, e->sheltered ? "island, safe room enough" : e->island ? "island" : "town ring", e->tiles,
-                    e->island || e->sheltered ? "" : s.enemy ? ", an enemy on it" : " or more", e->slot, e->ax, e->ay, e->worth,
+                    e->island || e->sheltered ? "" : s.enemy ? ", an enemy on it" : " or more", e->slot, e->ax, e->ay, e->worth, e->value, e->price, e->scarce, e->pays ? "pays" : "not worth its stone",
                     m, walled, e->nslot, e->ngate, s.nd, e->runs, e->pieces, e->gates, e->skip_pend, e->skip_fire, e->skip_raid, e->skip_stone, e->skip_econ, e->skip_shut, e->skip_lay,
                     e->safe, e->tiles, e->safe_mines, e->mines, e->sheltered ? " - no ring" : "");
             e->skip_pend = e->skip_fire = e->skip_raid = e->skip_stone = e->skip_econ = e->skip_shut = e->skip_lay = 0;
@@ -852,7 +876,7 @@ internal int encl_owed(ee_player *pl) {   // the open walls' stone alone: the ex
     int sum = 0;
     for (int r = 0; pl && encl_on((unsigned)player_get_index(pl) & 15) && r < RING_N; r++) {
         struct encl *e = &g_encs[(unsigned)player_get_index(pl) & 15][r];
-        if (e->pl == pl && e->nring) sum += e->stone;
+        if (e->pl == pl && e->nring && e->pays) sum += e->stone;
     }
     return sum;
 }
@@ -2352,8 +2376,7 @@ internal void defence_install(const char *autotest_ini) {
     if (!patch_wall_update(hook_wall_update) && g_log) fprintf(g_log, "# defence: the wall manager's update not hooked - the game's walls stay\n");
     g_def_dist = g_set_ai[1].defence_distance;
     g_ring = g_set_ai[1].base_ring;
-    g_ring_towns = g_set_ai[1].ring_towns;
-    if (autotest_ini) g_v_ring = ini_int("autotest", "v_base_ring", -1, autotest_ini), g_v_ring_towns = ini_int("autotest", "v_ring_towns", -1, autotest_ini);
+    if (autotest_ini) g_v_ring = ini_int("autotest", "v_base_ring", -1, autotest_ini);
     g_coast_towers = g_set_ai[1].coast_towers;
     g_site_forts = g_set_ai[1].site_forts;
     g_encl_from = g_set_ai[1].enclose_citizens;
