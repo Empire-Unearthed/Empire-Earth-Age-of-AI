@@ -11,14 +11,18 @@
 // its look (game_dialog.c). The game setup screen's options button opens it too (mapgen_button.c md_open_setup).
 #define MD_FIRST MG_OPT_FIRST
 #define MD_ROWS MG_OPTS
+// the controls' ids: a row's and a group's ranges 200 apart. The labels were at 230 until 2026-11-30: the hill lands'
+// rows made 33, the last three dropdowns took the first labels' ids, the last labels the preview's and New seed's,
+// and the layout moved the wrong controls (the player: "the map creation dialog is completly broken")
+#define MD_PREVIEW 101
+#define MD_RESEED 102
+#define MD_SEED 103     // the seed: a field to type it in
+#define MD_KEEP 104
+#define MD_SCROLL 105   // the options' scrolling: a window as wide as its bar, as high as the band (md_size)
 #define MD_COMBO 200    // + the row: its dropdown
-#define MD_LABEL 230    // + the row: its label
-#define MD_PREVIEW 261
-#define MD_RESEED 262
-#define MD_SEED 263     // the seed: a field to type it in
-#define MD_KEEP 264
-#define MD_SCROLL 265   // the options' scrolling: a window as wide as its bar, as high as the band (md_size)
-#define MD_HEAD 270     // + the group: its heading
+#define MD_LABEL 400    // + the row: its label
+#define MD_HEAD 600     // + the group: its heading
+_Static_assert(MD_ROWS <= MD_LABEL - MD_COMBO && MD_ROWS <= MD_HEAD - MD_LABEL && SETTING_GROUP_N <= 200, "the map options' control ids overlap");
 #define MD_MIN_CY 200   // the least height in units the font is fitted to: more rows than the game's window has room for scroll
 #define MD_TAIL 5       // units under the rows' end: the dialog's bottom edge (the buttons right, under the preview)
 #define MD_ROOM 85      // the most of the game's window's height the dialog takes, percent (the player 2026-11-29: "in the
