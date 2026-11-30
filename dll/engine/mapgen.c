@@ -3636,7 +3636,7 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
                 if (o < MG_GOLD || o >= MG_AMBIENT || o == MG_TREE || small != !pass) continue;
                 x = t % n; y = t / n; col = dot[o];
                 if (small) { r = rad / 2; frame = 0; }
-            } else if (pass) { x = g->sx[t - n * n]; y = g->sy[t - n * n]; col = 0xFFFFFF; r = rad + 2; }
+            } else if (pass) { x = g->sx[t - n * n]; y = g->sy[t - n * n]; col = 0xFF0000; r = rad + 2; }   // (the table's Player 2 red: white was the stone's)
             else continue;
             float u = (float)(x - y), v = (float)(x + y + 1 - n);
             int ci = (int)((v + half) / scale), cj = (int)((u + half) / scale);
