@@ -676,14 +676,14 @@ map_lakes = {
     ru = "Озёра",
 }
 map_islands = {
-    en = "Islands",
-    de = "Inseln",
-    fr = "Îles",
-    es = "Islas",
-    it = "Isole",
-    pt_br = "Ilhas",
-    pl = "Wyspy",
-    ru = "Острова",
+    en = "Islets",
+    de = "Inselchen",
+    fr = "Îlots",
+    es = "Islotes",
+    it = "Isolotti",
+    pt_br = "Ilhotas",
+    pl = "Wysepki",
+    ru = "Островки",
 }
 map_fjords = {
     en = "Fjords",
