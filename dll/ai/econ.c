@@ -393,8 +393,10 @@ internal char __thiscall hook_place(ee_build_mgr *bm, int type, int x, int y) {
 // 0: not now - asked again on the caller's next look. Head-to-heads (10 games each, mirrored, B - A per game): Small
 // Islands from epoch 5 soldiers +1.6 (3.4), units lost +1.5 (6.8), citizens -2.2 (2.1); Continental from the
 // Prehistoric age citizens -27 (12.5), epoch -0.35 (0.13) - the first tower by the Town Center the only building it
-// laid there (early.c: none with the game's computer player off since). Few orders get through: the stone the defence
-// layout waits for goes to the towers by the mines and the borders first (a row of the priority list is what they lack).
+// laid there (early.c: none with the game's computer player off since). Few orders got through in those games: a tower
+// stood in the queue from the start, so tower_queued held the defence layout's, the forts' and the fleet's (ignored on
+// the own orders since), and the stone they wait for went to the towers by the mines and the borders first (defence.c
+// THE TOWERS DUE: a row of the priority list).
 #define OWN_BUILDERS 3
 internal unsigned g_own_laid[16], g_own_not[16];   // the minute line's counts (place_log)
 internal int own_orders(unsigned idx) { return !GAME_AI(idx); }
@@ -428,7 +430,7 @@ internal void place_log(unsigned idx, uint32_t now) {
     fprintf(g_log, "# place: P%u at %u min (type tries/failed/dropped):", idx, now / 60000);
     for (int k = 0; k < 64 && g_place[idx][k].tries; k++)
         fprintf(g_log, " %d %u/%u/%u", g_place[idx][k].type, g_place[idx][k].tries, g_place[idx][k].fails, g_place[idx][k].dropped);
-    if (own_orders(idx)) fprintf(g_log, "; own orders laid %u, not now %u", g_own_laid[idx], g_own_not[idx]);   // THE OWN ORDER
+    if (own_orders(idx)) fprintf(g_log, "; own orders laid %u, not now %u; towers due %u", g_own_laid[idx], g_own_not[idx], g_tw_asked[idx]);   // THE OWN ORDER
     fputc('\n', g_log);
     fflush(g_log);
     LeaveCriticalSection(&g_lock);

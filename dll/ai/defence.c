@@ -592,6 +592,7 @@ internal int def_slot(struct def_plan *p, int i, int *x, int *y) {
 #define CT_CELL 6
 #define CT_COVER 6
 #define CT_IN 2
+internal int g_def_dry;   // THE TOWERS DUE (defence_tick): defence_spot only looks - nothing noted, nothing logged
 internal int g_coast_towers = 0, g_v_coast_towers = -1;   // [autotest] v_coast_towers (head-to-head)
 #define COAST_TOWERS(idx) PV(idx, g_v_coast_towers, g_coast_towers)
 internal int navy_islands(unsigned idx);   // navy.c: the map known, every enemy across the water
@@ -650,6 +651,7 @@ internal int coast_spot(ee_player *pl, unsigned idx, struct def_plan *p, struct 
                     if ((abs(ax) != r && abs(ay) != r) || raiders_near(pl, iv2(tx + ax, ty + ay), 10) ||
                         !can_place_open(pl, type, iv2(tx + ax, ty + ay))) continue;
                     *ox = tx + ax; *oy = ty + ay;
+                    if (g_def_dry) return 1;   // THE TOWERS DUE: only whether there is one
                     int o = 0;
                     for (int t = 1; t < 8; t++) if (p->pend[t].t < p->pend[o].t) o = t;
                     p->pend[o].x = *ox; p->pend[o].y = *oy; p->pend[o].t = now ? now : 1;
@@ -665,7 +667,7 @@ internal int defence_spot(ee_player *pl, int type, int *ox, int *oy) {
     if (!pl || !is_tower_type(type)) return 0;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     if (g_def_off[idx]) return 0;
-    if (early_core_spot(pl, type, ox, oy)) return 1;   // early.c: the town's first towers by the Town Center
+    if (GAME_AI(idx) && early_core_spot(pl, type, ox, oy)) return 1;   // early.c: the town's first towers by the Town Center (with the game's computer player off none: early.c)
     uint32_t now = game_time();
     def_refresh(pl, idx, now);
     struct def_plan *p = &g_plan[idx];
@@ -688,6 +690,7 @@ internal int defence_spot(ee_player *pl, int type, int *ox, int *oy) {
                         raiders_near(pl, iv2(x + ax, y + ay), 10) ||   // an enemy army there: its builders would walk into it
                         !can_place_open(pl, type, iv2(x + ax, y + ay))) continue;   // the builders' way too
                     *ox = x + ax; *oy = y + ay;
+                    if (g_def_dry) return 1;   // THE TOWERS DUE: only whether there is one
                     int o = 0;
                     for (int t = 1; t < 8; t++) if (p->pend[t].t < p->pend[o].t) o = t;
                     p->pend[o].x = *ox; p->pend[o].y = *oy; p->pend[o].t = now ? now : 1;
@@ -1162,10 +1165,29 @@ internal int sf_pick(ee_player *pl, unsigned idx, uint32_t now) {   // a new for
 }
 // the fort's towers and walls, one order a tick: 1 ordered or waiting
 internal int sf_walls(ee_player *pl, unsigned idx, struct sfort *f, void *wm, const int *stock, uint32_t now);
+// THE TOWERS DUE (the player 2026-11-30, after the own order measured: "yes, continue" - the towers as a row of the
+// priority list): with the game's computer player off, a tower of the defence layout (a free slot, or the coast's spot
+// with coast_towers) or a fort's next corner that waits for its stone asks priority.c's row "towers" to hold it - the
+// stone it waits for (its price + 100, the ring's open walls before it), for 60 s from each ask (defence_tick every
+// 20 s) - and work.c gathers for it. From the Copper Age (the economy first; the first towers by the Town Center cost
+// citizens, early.c). Its own order passes the row (g_def_ordering: S_DEF). Head-to-heads 2026-11-30 (10 games each,
+// mirrored, `late`, 4 AIs, hard, 60 min, B - A per game): Small Islands from epoch 5 soldiers -3.3 (4.0), units lost -6.9
+// (6.2), citizens +3.4 (1.8); Continental from the Copper Age soldiers +0.8 (3.5), units lost -4.6 (11.4), epoch +0.20
+// (0.13) - level; with it towers of these get laid at all (a diagnostic game: 15 in 40 min, none before).
+// ... and with it the build queue's towers are nobody's: one stood in it from the start (a twdbg game, Small Islands from
+// epoch 5: queued from minute 1) and tower_queued held every tower of the defence layout, the forts and the fleet's sea
+internal void towers_due(ee_player *pl, unsigned idx, int type, int stone, uint32_t now) {
+    if (!own_orders(idx)) return;
+    memset(g_tw_hold[idx], 0, sizeof g_tw_hold[idx]);
+    for (int r = 2; r < 7; r++) g_tw_hold[idx][r] = r == 4 ? stone : unit_cost(pl, type, r);
+    g_tw_hold_t[idx] = now ? now : 1;
+    g_tw_asked[idx]++;
+}
 internal int sf_build(ee_player *pl, unsigned idx, struct sfort *f, ee_build_mgr *bm, void *wm, const int *stock, uint32_t now) {
     int ttype = tower_newest(pl), e = current_epoch(pl);
     if (f->towers < 4) {   // the corner towers
-        if (!ttype || tower_queued(bm) || stock[4] < unit_cost(pl, ttype, 4) + 100 || e < 0 || e >= epoch_lists()) {
+        if (!ttype || (!own_orders(idx) && tower_queued(bm)) || stock[4] < unit_cost(pl, ttype, 4) + 100 || e < 0 || e >= epoch_lists()) {
+            if (ttype && (own_orders(idx) || !tower_queued(bm)) && e >= 0 && e < epoch_lists()) towers_due(pl, idx, ttype, unit_cost(pl, ttype, 4) + 100, now);   // THE TOWERS DUE
             static uint32_t logged[16];
             if (g_log && (!logged[idx] || now - logged[idx] >= 120000)) {
                 logged[idx] = now ? now : 1;
@@ -1180,7 +1202,10 @@ internal int sf_build(ee_player *pl, unsigned idx, struct sfort *f, ee_build_mgr
             for (int ax = -r; ax <= r; ax++)
                 for (int ay = -r; ay <= r; ay++) {
                     if ((abs(ax) != r && abs(ay) != r) || !can_place(pl, ttype, iv2(cx + ax, cy + ay))) continue;
-                    if (!mod_order(pl, bm, e, ttype, cx + ax, cy + ay)) return 1;   // econ.c THE OWN ORDER (not now: the next tick)
+                    g_def_ordering = 1;   // priority.c S_DEF
+                    int ok = mod_order(pl, bm, e, ttype, cx + ax, cy + ay);   // econ.c THE OWN ORDER (not now: the next tick)
+                    g_def_ordering = 0;
+                    if (!ok) return 1;
                     g_sf_towers[idx]++;
                     if (g_log) fprintf(g_log, "# fort: P%u tower %d at %d,%d (corner %d of the fort at %d,%d)\n", idx, ttype, cx + ax, cy + ay, f->towers, f->x, f->y);
                     f->towers++;
@@ -1274,17 +1299,25 @@ internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
     // back), one tower per minute goes into the build queue with its position; nothing while one is still queued.
     static uint32_t last_tower[16];
     if (!(SITE_FORTS(idx) && sf_busy(idx, now)) && (!last_tower[idx] || now < last_tower[idx] || now - last_tower[idx] >= 60000)) {   // a fort's towers first
-        int queued = tower_queued(bm), ttype = tower_newest(pl);
+        int queued = (!own_orders(idx) && tower_queued(bm)), ttype = tower_newest(pl);   // own orders: the queue is nobody's (a tower stood in it from the start)
         int x, y, e = current_epoch(pl);
         int owed = encl_owed(pl);   // enclose: the open ring's walls first
         owed = owed > 400 ? 400 : owed;
-        if (!queued && ttype && stock[4] >= unit_cost(pl, ttype, 4) + 100 + owed && e >= 0 && e < 14 &&
-            defence_spot(pl, ttype, &x, &y)) {
+        int need = ttype ? unit_cost(pl, ttype, 4) + 100 + owed : 0;
+        if (!queued && ttype && stock[4] >= need && e >= 0 && e < 14 && defence_spot(pl, ttype, &x, &y)) {
             last_tower[idx] = now ? now : 1;
-            if (mod_order(pl, bm, e, ttype, x, y)) {   // econ.c THE OWN ORDER
+            g_def_ordering = 1;   // priority.c S_DEF: the row "towers" held this stone for it
+            int ok = mod_order(pl, bm, e, ttype, x, y);   // econ.c THE OWN ORDER
+            g_def_ordering = 0;
+            if (ok) {
                 if (g_log) fprintf(g_log, "# defence: P%u %s tower %d at %d,%d (stone %d)\n", idx, own_orders(idx) ? "lays" : "queues", ttype, x, y, stock[4]);
                 ai_say(pl, CHAT_TOWER, "[ai] extra tower (type %d) at %d,%d, stone %d", ttype, x, y, stock[4]);
             }
+        } else if (!queued && ttype && stock[4] < need && e >= FARM_EPOCH && e < 14) {
+            g_def_dry = 1;   // THE TOWERS DUE: a spot there - its stone held (priority.c the row "towers")
+            int due = defence_spot(pl, ttype, &x, &y);
+            g_def_dry = 0;
+            if (due) towers_due(pl, idx, ttype, need, now);
         }
     }
     site_forts_tick(pl, idx, bm, wm, stock, now);

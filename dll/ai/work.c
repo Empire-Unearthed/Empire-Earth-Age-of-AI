@@ -241,6 +241,7 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
         for (int r = 2; r < 7; r++) if (epoch_cost(pl, g_rs_epoch[idx], r) > reserve[r]) reserve[r] = epoch_cost(pl, g_rs_epoch[idx], r);
     prio_research(pl, 0, reserve);   // priority.c: what the research's ranks 1 and 2 wait for, the research building it saves for
     prio_creep(pl, 0, reserve);      // ... the tower creep's next tower in a stalemate (creep.c THE STONE)
+    prio_towers(pl, 0, reserve);     // ... the defence tower due (defence.c THE TOWERS DUE)
     // THE ARMY'S APPETITE (the player 2026-11-15: "the ai just barely order units right now, even with full bank it just
     // sits on it" - his game at minute 70: 5 to 13 of 120-300 citizens each on gold and iron, the epoch's saving held
     // all of it, 34 soldiers): what was spent says nothing of what the army would spend - a soldier costs gold or

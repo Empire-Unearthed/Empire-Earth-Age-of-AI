@@ -826,7 +826,7 @@ internal int bwl_gap_towers(ee_player *pl, unsigned idx, struct encl *e, unsigne
         if (have >= 2 || g_bwl[idx].gap[g].tries >= BWL_GAP_TRIES) continue;
         waits = 1;
         if (have + coming >= 2) continue;
-        if (!bm || !ttype || ep < 0 || ep >= 14 || tower_queued(bm) || !can_build(pl, ttype) || raiders_near(pl, iv2(gx, gy), 10)) continue;
+        if (!bm || !ttype || ep < 0 || ep >= 14 || (!own_orders(idx) && tower_queued(bm)) || !can_build(pl, ttype) || raiders_near(pl, iv2(gx, gy), 10)) continue;
         g_bwl[idx].gap[g].tries++;
         ivec2 best = iv2(-1, -1);
         int bd = 0x7FFFFFFF;

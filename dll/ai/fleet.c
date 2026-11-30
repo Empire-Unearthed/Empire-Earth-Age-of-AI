@@ -1059,7 +1059,7 @@ internal void fl_rally_tower(ee_player *pl, unsigned idx, struct fleet *m, uint3
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     if (!bm) return;
-    if (tower_queued(bm)) return;
+    if (!own_orders(idx) && tower_queued(bm)) return;   // own orders: the queue is nobody's
     int ttype = tower_newest(pl);
     int e = current_epoch(pl);
     if (!ttype || e < 0 || e >= epoch_lists()) return;
