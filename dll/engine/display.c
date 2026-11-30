@@ -1366,6 +1366,28 @@ internal void focus_click(ee_input_mouse *ms) {
     InterlockedIncrement(&g_focus_clicks);
 }
 
+// The releases missed while the mouse was suspended (the player 2026-11-30, in the scenario editor: the cursor stood in
+// the middle of the screen, the wheel still zoomed, until a middle click): Resume's RecomputeCurrentButtonState sets
+// a button's counter and the frame before's alike, so a button let go meanwhile is up without ever being released -
+// and the game's middle drag (EEUIEGrabScroll, its released event) keeps the mouse frozen and the form's move event
+// away. A button down at the last update with the mouse on and up now, the frame before alike: the frame before made
+// down, so the game's input sees the release this frame and runs its own (as focus_click does for a press).
+internal uint8_t g_btn_seen[3];
+internal int g_btn_seen_ok;
+internal volatile LONG g_missed_releases;
+internal void missed_releases(ee_input_mouse *ms) {
+    uint8_t *st = input_mouse_buttons_at(ms), *before = input_mouse_buttons_before_at(ms);
+    for (int b = 0; b < 3; b++) {
+        if (g_btn_seen_ok && (g_btn_seen[b] & 1) && !(st[b] & 1) && before[b] == st[b]) {
+            before[b] = (uint8_t)(st[b] - 1);
+            InterlockedIncrement(&g_missed_releases);
+            if (g_log) log_locked("# focus: button %d let go while the mouse was suspended - its release given to the game\n", b);
+        }
+        g_btn_seen[b] = st[b];
+    }
+    g_btn_seen_ok = 1;
+}
+
 // the window under the cursor is one of the game's (its own, DDrawCompat's presentation window over it)
 internal int cursor_over_game(POINT pt) {
     HWND w = WindowFromPoint(pt);
@@ -1464,6 +1486,7 @@ internal void window_mouse_in(ee_mouse *m, int frozen, ee_window *win, HWND hwnd
         if (hover) g_hover_at = GetTickCount();
     }
     ee_input_mouse *ms = input_mouse();
+    if (ms && !input_mouse_get_suspended(ms)) missed_releases(ms);   // (the counters while it was on only)
     if (fg && ms && !input_mouse_get_suspended(ms)) focus_click(ms);   // after the position: the click lands where it was
 }
 
