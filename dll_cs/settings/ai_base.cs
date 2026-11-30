@@ -575,22 +575,16 @@ class ai_base
         /// Walls: does the AI build any. 1 = a closed ring round its town and the mines worked by it - the shortest wall
         /// that shuts them off from the land around: cliffs, water and the walls that stand close it where they are (a
         /// forest only where walling past it would be much dearer - some units walk through trees), no piece nearer
-        /// than 10 steps to its buildings, gates where the ways of its citizens and soldiers cross the line, towers just
-        /// inside; the town grown past it, the line moves out and the old stretch stays an inner wall. Built once
-        /// enclose_citizens work. And, while 1500 stone lie in the bank, a wall along the border between a territory
+        /// than 15 steps to its buildings, gates where the ways of its citizens and soldiers cross the line, towers just
+        /// inside. Started once enclose_citizens work and the stone for all of it is in the bank, then laid in one go
+        /// along the line and kept until its last piece stands; the town grown past a closed ring, a new line further
+        /// out and the old ring an inner wall. And, while 1500 stone lie in the bank, a wall along the border between a territory
         /// it holds and land nobody of its side holds, the shortest such border first, a gate in its middle (where none
         /// can stand: one tile left open, two towers beside it). 0 = no walls at all. On since 2026-11-27 (the player's
         /// call: against the AIs the ring rarely closes before the town has grown past it, and the games with it
         /// leaned a little against it, within their noise)
         [advanced]
         bool base_ring = true;
-        /// With base_ring: the town ring planned with more room to grow (15 steps from the town, not 10), no piece of it
-        /// before the stone for all of it is in the bank, then laid in one go along the line - its gates as the line
-        /// reaches them - and kept until its last piece stands (a building put up outside it meanwhile stays outside).
-        /// 0 = planned anew whenever the town has grown past the line, 15 minutes after its first piece at the latest (the
-        /// lines rarely closed: stretches of each plan and lone gates left standing)
-        [advanced]
-        bool ring_commit = false;
         /// Towers first where the citizens work by the sea (towers defend the resources inland and sink ships on the
         /// coast): on an island map each tower goes to the busiest place of work within a ship's reach of the sea
         /// that has fewer than this many towers by it, near the shore; the usual tower line after those. 0 = off (2 since

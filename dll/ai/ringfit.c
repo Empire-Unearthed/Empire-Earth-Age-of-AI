@@ -27,11 +27,10 @@
 // the window's 16000 tiles: 1-9 ms a plan.
 // The plan is kept while it holds: every look (encl_plan's, a minute) asks only whether the town still cannot walk
 // out past its line (2: a building of the town beyond it) and whether something of the town has come within
-// FIT_PRESS steps of a piece not laid yet (3). Planned anew then, the walls that stand free: the line moves out round
-// what was added and the stretch behind stays an inner wall (the player's choice of 2026-11-13). Once a piece of the
-// plan stands it is kept until it is all laid, FIT_LOCK at most (the first try planned anew each time a building
-// went up outside: 15 plans in 38 minutes, each leaving its fragments). A piece the enemy broke is the plan's still -
-// its own walls on the line are its tiles too - and is laid again without a new plan.
+// FIT_PRESS steps of a piece not laid yet (3). Planned anew then - but not while it is being laid (COMMITTED below) -,
+// the walls that stand free: a closed ring outgrown stays an inner wall (the player's choice of 2026-11-13). A piece
+// the enemy broke is the plan's still - its own walls on the line are its tiles too - and is laid again without a new
+// plan.
 // THE GATES: where its own ways cross the line. The ways: from the base point to each of its buildings, to each
 // site its citizens work, and - through the window's edge - to its buildings further off, the land territories
 // beside its own and the nearest enemy buildings it has seen. With the line shut but for the gates so far, the
@@ -49,26 +48,25 @@
 // for certain. Its side towards the base point is inside for certain from then on, its other side outside, its five
 // tiles free: the smallest cut then runs along exactly those five and on from their ends to whatever closes it
 // there. Planned anew at once for it (the walls that stand free, as ever), FIT_GATES such places a town.
-// COMMITTED ([ai_base] ring_commit; the player 2026-11-30, of the pictures of a test game - every AI's line planned
-// anew 7-10 times in 88 minutes, none ever closed, the stretches of each plan left standing as crossing lines and lone
-// gates: "plan a bit larger, and than commit and reserve the space, having a wall with a few buildings outside is
-// better than no closed wall at all ... idealy an unfisnished wall should happen anymore in the first place"). The
-// line keeps FIT_MARGIN_C steps from the town instead of FIT_MARGIN (room to grow into); no piece is ordered before the
-// stone for all of it is there - priority.c's row "ring" holds the open pieces' price, work.c and econ.c gather for it
+// COMMITTED (the player 2026-11-30, of the pictures of a test game - every AI's line planned anew 7-10 times in 88
+// minutes, a plan kept 15 minutes at most once a piece of it stood: none ever closed, the stretches of each plan left
+// standing as crossing lines and lone gates: "plan a bit larger, and than commit and reserve the space, having a wall
+// with a few buildings outside is better than no closed wall at all ... idealy an unfisnished wall should happen
+// anymore in the first place"; [ai_base] ring_commit for a day, level in a head-to-head - docs/testing.md -, on by his
+// call and the old way gone with it). The line keeps FIT_MARGIN steps from the town (10 before: room to grow into);
+// no piece is ordered before the stone for all of it is there - priority.c's row "ring" holds the open pieces' price, work.c and econ.c gather for it
 // -; once a run of it is ordered the plan is kept until every piece is laid (a building outside it then stays outside;
 // FIT_STALL without a run ordered gives it up - an enemy camped on the line), no new gate's place re-plans it
 // meanwhile; and its pieces are laid in order along the line from one end, a gate's five when the line gets there
 // (defence.c encl_lay), so what stands is always one stretch.
-#define FIT_MARGIN_C 15
 #define FIT_STALL 1200000
 #define FIT_W 125
 #define FIT_H (FIT_W / 2)
 #define FIT_R 60               // further from the base point (the greater of |dx|, |dy|): outside whatever else
 #define FIT_N (FIT_W * FIT_W)
 #define FIT_FAR 28
-#define FIT_MARGIN 10
+#define FIT_MARGIN 15
 #define FIT_PRESS 2
-#define FIT_LOCK 900000
 #define FIT_WALL 8
 #define FIT_TREE 150
 #define FIT_OBJ 2
@@ -90,12 +88,11 @@ internal struct fit_plan {
     unsigned pins, pins_lost, pins_done;   // such places made; given up (their ground taken, the town grown onto them); their gate stands
     unsigned looks, shut;   // SHUT OFF: looks since its walls began; those at which no walk led from the town to the outside
     int cost, nogate, open, trees, objs, stand;   // the last look's: the cut's price, destinations no gate could be found for, pieces to lay, the line's tiles under trees, under something else, walled
-    unsigned plans, fails, held; uint32_t us, us_max, log_t, laid_t; uint8_t why;   // held: looks that kept a plan that no longer holds (FIT_LOCK); laid_t: since a piece of it stands
+    unsigned plans, fails, held; uint32_t us, us_max, log_t; uint8_t why;   // held: looks that kept a plan that no longer holds (COMMITTED)
     unsigned ng_line, ng_level, ng_sides;   // THE GATES, why the runs of five nearest a crossing were none: not five of the line in a row, not level, no open ground on both sides
     uint32_t run_t;   // COMMITTED: when a run of this plan was last ordered (0: none yet - it waits for its stone)
     unsigned stalled, closed;   // COMMITTED: plans given up after FIT_STALL; plans laid to their last piece
 } g_fit[16];
-internal int g_fit_margin = FIT_MARGIN;   // the look's: FIT_MARGIN, or FIT_MARGIN_C for a committed ring
 internal void fit_ordered(unsigned idx, uint32_t now) { g_fit[idx & 15].run_t = now ? now : 1; }   // defence.c encl_lay: a run of the town ring
 internal int fit_begun(unsigned idx) { return g_fit[idx & 15].run_t != 0; }
 internal struct {
@@ -571,7 +568,7 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
             int pc = -1, pdir = 0, pin = 0, pd = FIT_PIN_REACH * FIT_PIN_REACH + 1;
             dst[worst].live = 0;
             if (pins && X >= 0 && fp->ngate + made < FIT_GATES && fp->npin < FIT_GATES) {
-                if (!margin) { fit_sources(g_fit_margin); margin = 1; }   // the walk d1 is its scratch: walked again at the loop's top
+                if (!margin) { fit_sources(FIT_MARGIN); margin = 1; }   // the walk d1 is its scratch: walked again at the loop's top
                 for (int i = 0; i < FIT_N; i++) {
                     int dx = i % FIT_W - X % FIT_W, dy = i / FIT_W - X / FIT_W, d2 = dx * dx + dy * dy, taken = 0;
                     if (d2 >= pd || g_fitw.d0[i] < 0) continue;
@@ -638,7 +635,7 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
     fit_spread(0, s->eb, s->neb, g_fitw.de);
     for (int i = 0; i < FIT_N; i++)   // outside: far from the town, nearer an enemy building than it, by the window's edge
         if (g_fitw.cls[i] != FC_NONE && (g_fitw.dt[i] > FIT_FAR || g_fitw.de[i] < g_fitw.dt[i] || fit_cheb(i) > FIT_R)) g_fitw.f[i] |= FF_SNK;
-    if (RING_COMMIT(player_get_index(pl))) {   // COMMITTED: in an enemy tower's reach outside too - no builder goes there (encl_lay
+    {   // COMMITTED: in an enemy tower's reach outside too - no builder goes there (encl_lay
         // skips it: an AI's line under a neighbour's tower waited 510-690 looks a game for its last pieces, then gave up)
         unsigned pi = (unsigned)player_get_index(pl) & 15;
         threat_refresh(pl, now);
@@ -697,28 +694,26 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
     QueryPerformanceFrequency(&hz); QueryPerformanceCounter(&t0);
     if (fp->pl != pl) { memset(fp, 0, sizeof *fp); fp->pl = pl; }
     if (!map || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || !fit_window(pl, fp, e, s, b, map, n, now, &held, &mines)) return;
-    int why = !fp->plans ? 1 : fit_valid(fp), commit = RING_COMMIT(idx);
-    g_fit_margin = commit ? FIT_MARGIN_C : FIT_MARGIN;
-    if (why && fp->open) {   // a piece of it stands: laid to its end first (COMMITTED: whatever the time, while runs get ordered)
-        int locked = commit ? fp->run_t && now - fp->run_t < FIT_STALL : fp->laid_t && now - fp->laid_t < FIT_LOCK;
-        if (locked) { fp->held++; why = 0; }
-        else if (commit && fp->run_t) fp->stalled++;
+    int why = !fp->plans ? 1 : fit_valid(fp);
+    if (why && fp->open && fp->run_t) {   // COMMITTED: being laid - to its end first, while runs get ordered
+        if (now - fp->run_t < FIT_STALL) { fp->held++; why = 0; }
+        else fp->stalled++;
     }
-    if (why && commit && fp->run_t && !fp->open) fp->closed++;
+    if (why && fp->run_t && !fp->open) fp->closed++;
     for (int round = 0, planned = 0; round < 3; round++) {   // planned again for A GATE'S PLACE, twice at most a look
         if (why) {
             for (int i = 0; i < FIT_N; i++) g_fitw.f[i] &= (uint16_t)~FF_PIN;
-            fit_sources(g_fit_margin);
+            fit_sources(FIT_MARGIN);
             fit_pins(fp, map);
             int flow = fit_flow();
-            fp->n = 0; fp->cost = flow; fp->why = (uint8_t)why; fp->laid_t = 0; fp->run_t = 0;
+            fp->n = 0; fp->cost = flow; fp->why = (uint8_t)why; fp->run_t = 0;
             if (!planned++) fp->plans++;
             if (flow < 0) { fp->fails++; for (int i = 0; i < FIT_N; i++) g_fitw.f[i] &= (uint16_t)~FF_CUT; }
             for (int i = 0; i < FIT_N && fp->n < ENCL_RING; i++)
                 if (g_fitw.f[i] & FF_CUT) { fp->x[fp->n] = (int16_t)(g_fitw.x0 + i % FIT_W); fp->y[fp->n++] = (int16_t)(g_fitw.y0 + i / FIT_W); }
             if (fit_inside() && flow >= 0) { fp->fails++; fp->n = 0; for (int i = 0; i < FIT_N; i++) g_fitw.f[i] &= (uint16_t)~FF_CUT; }   // never: a cut that leaks is no plan
         }
-        if (!fit_gates(pl, fp, s, b, map, round < 2 && !(commit && fp->run_t))) break;   // COMMITTED: no new gate's place re-plans a line being laid
+        if (!fit_gates(pl, fp, s, b, map, round < 2 && !fp->run_t)) break;   // COMMITTED: no new gate's place re-plans a line being laid
         if (!why) why = 4;
     }
     int nk = *pnk;
@@ -737,9 +732,8 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
         if (c == FC_TREE) fp->trees++; else if (c == FC_OBJ) fp->objs++; else if (c == FC_OWN) fp->stand++; else fp->open++;
         if ((c == FC_FREE || c == FC_OWN) && nk < ENCL_RING) { k[nk].x = (int16_t)x; k[nk++].y = (int16_t)y; }   // to lay, or laid: a tree's tile once it is cut
     }
-    if (commit) fit_order(k + *pnk, nk - *pnk, b);
+    fit_order(k + *pnk, nk - *pnk, b);
     *pnk = nk;
-    if (fp->stand && !fp->laid_t) fp->laid_t = now ? now : 1;
     fit_shut_off(fp, e);
     for (int g = 0; g < fp->ngate && e->ngate < 16; g++) {
         if (ring_own_gate(pl, fp->gate[g].x, fp->gate[g].y)) continue;   // it stands
@@ -757,7 +751,7 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
                 "price %d; %d gates, %d of them at the %d places chosen for one (%u such made, %u with their gate standing, %u given up), %d ways left without one (so far no run of five on the line %u, not level %u, no open ground on both sides %u); the town shut off from the land around at %u of %u looks since its walls began; %d open tiles of the window under shallow water, a wall can stand on %d; %u us (the longest %u)\n",
                 idx, now / 60000.0, whys[why < 5 ? why : 0], fp->plans, fp->fails, fp->held, held, mines, fp->n, fp->open, fp->stand, fp->trees, fp->objs, fp->cost, fp->ngate, pin_gates, fp->npin, fp->pins, fp->pins_done, fp->pins_lost, fp->nogate,
                 fp->ng_line, fp->ng_level, fp->ng_sides, fp->shut, fp->looks, g_fitw.wade, g_fitw.wade_wall, fp->us, fp->us_max);
-        if (commit) fprintf(g_log, "# ring: P%u committed: %s; plans laid to their last piece %u, given up after %u min without a run %u\n", idx,
+        fprintf(g_log, "# ring: P%u committed: %s; plans laid to their last piece %u, given up after %u min without a run %u\n", idx,
                             !fp->open ? "laid" : fp->run_t ? "being laid" : "waits for its stone", fp->closed, FIT_STALL / 60000, fp->stalled);
     }
 }

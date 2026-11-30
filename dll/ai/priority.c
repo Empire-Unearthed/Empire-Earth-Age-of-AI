@@ -75,7 +75,7 @@ internal int g_tw_hold[16][7];
 internal uint32_t g_tw_hold_t[16];    // when it was last asked for: held 60 s from then
 internal int g_def_ordering;          // set by defence.c around its own order: the spender is S_DEF
 internal unsigned g_tw_asked[16];     // the log's: asks (econ.c place_log)
-// THE ROW "ring" (ringfit.c COMMITTED, [ai_base] ring_commit): the price of the town ring's open pieces (and 100 stone
+// THE ROW "ring" (ringfit.c COMMITTED): the price of the town ring's open pieces (and 100 stone
 // it keeps back) - none is ordered before all of it is there, so a line is laid at once and not overtaken by the town
 // half built. Above the towers: the economy's buildings and training may use it; work.c gathers for it.
 internal int g_rg_hold[16][7];
