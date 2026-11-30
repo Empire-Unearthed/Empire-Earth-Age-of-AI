@@ -278,6 +278,8 @@ internal int g_ring = 0, g_v_ring = -1;
 #define RING_SHARE 50   // percent
 internal void fit_ordered(unsigned idx, int slot, uint32_t now);   // ringfit.c
 internal int fit_begun(unsigned idx, int slot);
+internal void fit_waits(unsigned idx, int slot, uint32_t now);
+internal int fit_chosen(unsigned idx, int slot);
 internal void fit_clear(unsigned idx, int slot);
 internal struct encl {
     ee_player *pl; uint32_t t, log_t; int island, tiles, walled;
@@ -644,7 +646,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             e->scarce = (int)(ring_work(idx, 4) * 100.0f);
             e->price = 0;
             for (int q = 2; wt && q < 7; q++) e->price += (int)((float)(m * unit_cost(pl, wt, q)) * ring_work(idx, q));
-            e->pays = !e->town || fit_begun(idx, e->slot) || (m && (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE);
+            e->pays = !e->town || fit_chosen(idx, e->slot) || (m && (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE);
         }
         if (g_log && s.nfoe) {   // DIAG: enemy soldiers on the island, the open ring tiles
             char buf[512];
@@ -1162,6 +1164,7 @@ internal void encl_walls(ee_player *pl, unsigned idx, struct def_plan *p, void *
         if (e->town && e->nring > e->walled && wt) {   // ringfit.c COMMITTED: the open pieces' price held (priority.c the row "ring")
             int open = e->nring - e->walled, short_of = 0, begun = fit_begun(idx, e->slot);
             if (!begun && waits) continue;   // one ring at a time waits for its stone
+            if (!begun) fit_waits(idx, e->slot, now);   // chosen: its line kept from now (ringfit.c COMMITTED)
             for (int r = 2; r < 7; r++) {
                 int price = open * unit_cost(pl, wt, r) + (r == 4 && !held ? 100 : 0);
                 g_rg_hold[idx][r] += price;
