@@ -28,12 +28,16 @@ internal inline int ai_may_lay(ee_player *pl, int type) { return pl && player_ai
 // towers stood level on a hill, half in it (the player, 2026-11-20: "la rocket towers arent fittet to terrain like the 88
 // guns are")
 internal void (*g_foundation_laid)(ee_unit *b, int type);
+// NOT UNDER AN ENEMY'S GUNS (ai/creep.c lay_in_reach): a foundation of type at x, y for pl refused where a defence
+// of an enemy it knows takes it on by itself; NULL: none asked
+internal int (*g_lay_refused)(ee_player *pl, int type, int x, int y);
 // a foundation of type laid out at x, y for pl when its AI may lay one (ai_may_lay) - every building the mod's AI lays
 // itself goes through here; NULL: none. An Airport only where its whole strip fits (game/api/player.c airport_fits:
 // the game's own placing tests its hangar alone, the player's preview every runway piece too - the player
 // 2026-11-24: "placing that foundation should be a hard refusal like the player gets")
 internal inline ee_unit *lay_foundation(ee_player *pl, int type, int x, int y) {
     if (is_airport_type(type) && !airport_fits(pl, x, y)) return NULL;
+    if (g_lay_refused && g_lay_refused(pl, type, x, y)) return NULL;
     ee_unit *b = ai_may_lay(pl, type) ? place_foundation(pl, type, x, y) : NULL;
     if (b && g_foundation_laid) g_foundation_laid(b, type);
     return b;
@@ -45,6 +49,7 @@ internal inline ee_unit *lay_foundation(ee_player *pl, int type, int x, int y) {
 internal inline char lay_queued(ee_build_mgr *bm, int type, int x, int y) {
     ee_player *pl = build_mgr_get_player(bm);
     if ((x || y) && is_airport_type(type) && !airport_fits(pl, x, y)) return 0;
+    if ((x || y) && g_lay_refused && g_lay_refused(pl, type, x, y)) return 0;
     return ai_may_lay(pl, type) ? build_mgr_place(bm, type, x, y) : 0;
 }
 // a wall of type from a to b ordered from pl's wall manager when its AI may lay one (ai_may_lay) - every wall the mod's

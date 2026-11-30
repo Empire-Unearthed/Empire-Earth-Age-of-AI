@@ -151,7 +151,7 @@
 #define CR_MARGIN 1.0f      // ... and this far outside every other enemy defence's reach
 #define CR_BEHIND 2.0f      // the crew's place: this far past the spot's far edge
 #define CR_REPAIR 0.6f      // a standing tower of the creep under this share of its hp is repaired before the next is built
-#define CR_EDGE 1.0f        // in a tower's reach: the spot this far past its own range at most (IN A TOWER'S REACH; 1.25 laid range 6 towers 7.07 and 7.2 off an enemy tower: they never fired)
+#define CR_EDGE 0.75f       // in a tower's reach: the spot this far past its own range at most (IN A TOWER'S REACH; 1.25 laid range 6 towers 7.07 and 7.2 off an enemy tower: they never fired; 1.0 a range 5 one 6.0 off a tower, ordered by the message: no hurt in a minute, creep_tower.eeai seed 3)
 #define CR_OUT 0.5f         // THE OUTER BORDER: a spot in a tower's reach this far past that tower's range at least
 #define CR_AT 2             // a crew member this near its place is there
 #define CR_CREW 4
@@ -523,6 +523,7 @@ internal void cr_retreat(ee_player *pl, struct cr_st *c, ee_build_mgr *bm) {
         unit_goal(u, goal_move(bx, by), 0, 0x1F40);
     }
 }
+internal void reach_unbuilt(ee_player *pl, unsigned idx, struct cr_st *c);   // below
 internal void creep_tick(ee_player *pl, uint32_t now) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     struct cr_st *c = &g_cr[idx];
@@ -558,6 +559,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
     }
     cr_slingers(pl, idx, c, cm, now);   // THE SLINGERS
     threat_refresh(pl, now);
+    reach_unbuilt(pl, idx, c);   // NOT UNDER AN ENEMY'S GUNS: its foundations in a known defence's reach taken up
     // the creep going on: its target, towers and crew as they are
     if (c->target) {
         int m = 0;
@@ -781,4 +783,64 @@ internal void creep_hold(ee_player *pl, int r[7]) {
 }
 internal int creep_wood(unsigned idx) { const struct cr_st *c = &g_cr[idx & 15]; return creep_mode(idx) && c->wood; }
 internal int creep_guard(unsigned idx, ivec2 *at) { const struct cr_st *c = &g_cr[idx & 15]; if (!creep_mode(idx) || !c->target) return 0; *at = c->behind; return 1; }
-internal void creep_new_game(void) { memset(g_cr, 0, sizeof g_cr); }
+// NOT UNDER AN ENEMY'S GUNS: no building of the AI where a defence of an enemy it knows (threat_refresh: seen, or
+// remembered) takes it on by itself - within that defence's range + CR_OUT middle to middle (THE OUTER BORDER), a
+// building larger than a tower by its half more. Before, build.c laid a Settlement by a mine 3 tiles from an enemy
+// tower and sent builder after builder into its fire (creep_tower.eeai seed 2: most of the citizens lost there died
+// so, the danger map's routes round its reach no help - the place was in it). The creep's own spots lie at that border
+// or beyond. Asked twice: a foundation is not laid there (game/world.c g_lay_refused, asked by lay_foundation and
+// lay_queued - every building the AI lays), and one going up that turns out to be there - laid before the defence
+// was seen, the AI's spots are picked on a map it is handed whole - is taken up again, refunded (reach_unbuilt)
+internal const struct defence *in_reach(unsigned idx, int type, int x, int y) {
+    ee_unit_type *td = type_data(type);
+    if (!td || is_wall(type)) return NULL;   // a wall's piece: walls.c's own business (a ring closes across reach too)
+    float half = (float)(unit_type_get_size(td) - 2) * 0.5f;
+    for (int i = 0; i < TOWER_LINE_N; i++) if (ut_has(g_ut[k_tower_line[i]]) && g_ut[k_tower_line[i]] == type) half = 0.0f;   // a tower middle to middle, as the creep measures its spot
+    if (half < 0.0f) half = 0.0f;
+    for (int k = 0; k < g_threat[idx & 15].n; k++) {
+        const struct defence *d = &g_threat[idx & 15].d[k];
+        float r = d->range + CR_OUT + half, dx = (float)(x - d->x), dy = (float)(y - d->y);
+        if (dx * dx + dy * dy < r * r) return d;
+    }
+    return NULL;
+}
+internal unsigned g_reach_refused[16], g_reach_removed[16];
+internal uint32_t g_reach_logged[16];
+internal void reach_log(unsigned idx, const char *what, int type, int x, int y, const struct defence *d) {
+    uint32_t now = game_time();
+    if (!g_log || (g_reach_logged[idx] && now >= g_reach_logged[idx] && now - g_reach_logged[idx] < 60000)) return;   // the first a minute
+    g_reach_logged[idx] = now ? now : 1;
+    log_locked("# lay: P%u at %.1f min: type %d at %d,%d %s - in the reach of an enemy defence (type %d at %d,%d, range %.1f); so far refused %u, taken up %u\n",
+               idx, now / 60000.0, type, x, y, what, d->type, d->x, d->y, (double)d->range, g_reach_refused[idx], g_reach_removed[idx]);
+}
+internal int lay_in_reach(ee_player *pl, int type, int x, int y) {
+    unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
+    if (!pl || GAME_AI(idx)) return 0;
+    threat_refresh(pl, game_time());
+    const struct defence *d = in_reach(idx, type, x, y);
+    if (!d) return 0;
+    g_reach_refused[idx]++;
+    reach_log(idx, "refused", type, x, y, d);
+    return 1;
+}
+internal void reach_unbuilt(ee_player *pl, unsigned idx, struct cr_st *c) {
+    static ee_unit *hit[64];
+    int n = 0, count = 0;
+    for (ee_unit *u = player_get_units(pl); u && count < 16384 && n < 64; u = unit_get_next(u), count++) {
+        ee_unit_type *td = unit_get_type_data(u);
+        int fam = td ? unit_type_get_class_id(td) : -1;
+        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || cr_done(u)) continue;
+        int mine = 0;
+        for (int k = 0; k < c->ntow; k++) mine |= c->tow[k] == u;
+        if (!mine && in_reach(idx, unit_type_get_id(td), unit_get_x(u), unit_get_y(u))) hit[n++] = u;
+    }
+    for (int k = 0; k < n; k++) {   // collected first: taking one up changes the list
+        ee_unit_type *td = unit_get_type_data(hit[k]);
+        int type = unit_type_get_id(td), x = unit_get_x(hit[k]), y = unit_get_y(hit[k]);
+        const struct defence *d = in_reach(idx, type, x, y);
+        unit_destroy(hit[k], 0, 0, 0);   // refunded (vf24 (0, 0, 0), as towns.c takes up a town's unbuilt)
+        g_reach_removed[idx]++;
+        if (d) reach_log(idx, "taken up again", type, x, y, d);
+    }
+}
+internal void creep_new_game(void) { memset(g_cr, 0, sizeof g_cr); g_lay_refused = lay_in_reach; }
