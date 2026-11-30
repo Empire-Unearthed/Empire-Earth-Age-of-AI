@@ -1102,7 +1102,9 @@ internal int mg_range(struct mg *g, int continent) {
         for (int cy = (int)py[i] - reach; cy <= (int)py[i] + reach; cy++)
             for (int cx = (int)px[i] - reach; cx <= (int)px[i] + reach; cx++) {
                 if (!mg_corner(g, cx, cy)) continue;
-                float ex = (float)cx - px[i], ey = (float)cy - py[i], d = sqrtf(ex * ex + ey * ey), s = 1 - d / wide, by = 1 - d / (wide + hills);
+                // (its width wobbles by a quarter at 7 tiles' scale: its flanks' cliffs run straight along the line else)
+                float wob = wide * (0.85f + 0.3f * mg_fbm((float)cx * 0.14f + 1, (float)cy * 0.14f + 9, g->seed + 64));
+                float ex = (float)cx - px[i], ey = (float)cy - py[i], d = sqrtf(ex * ex + ey * ey), s = 1 - d / wob, by = 1 - d / (wide + hills);
                 float v = s > 0 ? top * s * s * sqrtf(sqrtf(s)) : 0;   // (1 - d / wide) ^ 2.25: a sharp crest, a flat foot
                 if (by > g->foot[cy * g->m + cx]) g->foot[cy * g->m + cx] = by;
                 if (v > 0 && on + v > g->mb[cy * g->m + cx] + g->mt[cy * g->m + cx]) { g->mt[cy * g->m + cx] = v; g->mb[cy * g->m + cx] = on; g->range[cy * g->m + cx] = (uint8_t)(g->ranges + 1); }
@@ -1132,7 +1134,10 @@ internal int mg_range(struct mg *g, int continent) {
 // tiles inside plateau k's rim at a corner (below 0: outside) - a tier's held 6 inside the one it stands on
 internal float mg_plateau_in(const struct mg *g, int k, int cx, int cy) {
     float ex = (float)(cx - g->plateau[k].x), ey = (float)(cy - g->plateau[k].y), r = g->plateau[k].rr, q = 2.2f / r;
-    float in = r * (0.55f + 0.9f * mg_fbm((float)cx * q + 3, (float)cy * q + 11, g->plateau[k].sd)) - sqrtf(ex * ex + ey * ey);
+    // (and a wobble of 3 tiles either way at 8 tiles' scale, whatever its size - the player 2026-11-30, of a large
+    // one's rim: "such a clean strigh cliff looks weired": its own noise at its radius' scale runs straight for long)
+    float in = r * (0.55f + 0.9f * mg_fbm((float)cx * q + 3, (float)cy * q + 11, g->plateau[k].sd)) - sqrtf(ex * ex + ey * ey)
+               + 6 * (mg_fbm((float)cx * 0.125f + 7, (float)cy * 0.125f + 5, g->plateau[k].sd + 3) - 0.5f);
     return g->plateau[k].parent >= 0 ? fminf(in, mg_plateau_in(g, g->plateau[k].parent, cx, cy) - 6) : fminf(in, g->f[cy * g->m + cx] - 5);   // (off the shore)
 }
 // plateau k laid: its height raised over its base inside its rim, but for its ramps - 4 tiles wide, 6 long, from its
