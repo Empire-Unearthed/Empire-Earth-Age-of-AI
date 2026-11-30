@@ -583,6 +583,14 @@ internal void upgrade_reserve(ee_player *pl, int reserve[7]) {
 // no enemy soldiers it sees within 12 tiles (none safe: it stays) - not one a landing, an outpost's ferry or a new
 // town (towns.c) holds; (3) of the AI's unfinished buildings of one type on one tile all but one are removed (vf24
 // (0, 0, 0), as the round above). "# base:", "# home:" lines.
+// THE BASE AT THE MAIN TOWN (the player 2026-11-30: "id like to get away from threating the starting point as special,
+// games like a new world are expected to more or less abandon it" - "carry on until all systems that need to are moved
+// over"): the base point was the start's until it had no town - and every system that asks it (the build manager's
+// building, the packing, the defence layout, the home guard, the expansion, the tower creep, towns.c, the landings,
+// the stations ...) the start's with it. Also (1): the base moves to the main town (defence.c TOWNS BY WORTH: its most
+// valuable) once that is over 20 tiles away and worth half as much again as the town by the base - to its finished
+// Town Center, Capitol or Settlement there (by the anchor: within 3 tiles of it; the base needs a town by it, above).
+internal int ring_main_away(ee_player *pl, unsigned idx, ivec2 base, ivec2 *mt, int *mw, int *bw);   // defence.c
 internal int landing_has_unit(ee_player *pl, ee_unit *u);   // landing.c
 internal int expand_has(ee_player *pl, ee_unit *u);         // expand.c
 internal int tn_has_cit(unsigned idx, ee_unit *u);          // towns.c
@@ -624,6 +632,17 @@ internal void citizens_home(ee_player *pl, unsigned idx, uint32_t now) {
         build_mgr_set_base_y(bm, town[best].y);
         if (g_log) fprintf(g_log, "# base: P%u at %.1f min: base %d,%d %s - moved to the town at %d,%d (%d finished buildings within 20 tiles)\n",
                            idx, now / 60000.0, base.x, base.y, sea ? "at sea" : "with no town within 20 tiles", town[best].x, town[best].y, count[best]);
+    } else {   // THE BASE AT THE MAIN TOWN
+        ivec2 mt;
+        int mw = 0, bw = 0, at = -1;
+        if (ring_main_away(pl, idx, base, &mt, &mw, &bw))
+            for (int i = 0; i < nt; i++) if (ivec2_dist2(town[i], mt) <= 3 * 3 && (at < 0 || ivec2_dist2(town[i], mt) < ivec2_dist2(town[at], mt))) at = i;
+        if (at >= 0) {
+            build_mgr_set_base_x(bm, town[at].x);
+            build_mgr_set_base_y(bm, town[at].y);
+            if (g_log) fprintf(g_log, "# base: P%u at %.1f min: base %d,%d - moved to its main town at %d,%d (worth %d, the town by the base %d)\n",
+                               idx, now / 60000.0, base.x, base.y, town[at].x, town[at].y, mw, bw);
+        }
     }
     // (2) the citizens
     for (int i = 0; i < nt; i++) { land[i] = map_area(town[i], 2); safe[i] = -1; }

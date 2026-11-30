@@ -158,7 +158,6 @@ internal void def_scan_unit(ee_unit *u, void *ctx) {
 }
 
 internal struct def_scan g_scan;   // last scan (own towers), sim thread only
-internal ivec2 ring_main_of(ee_player *pl, unsigned idx, ivec2 base);   // TOWNS BY WORTH (below): the main town
 internal void def_refresh(ee_player *pl, unsigned idx, uint32_t now) {
     struct def_plan *p = &g_plan[idx];
     if (p->pl == pl && now >= p->t && now - p->t < 30000) return;
@@ -168,11 +167,8 @@ internal void def_refresh(ee_player *pl, unsigned idx, uint32_t now) {
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     p->nf = p->nout = 0;
     if (!bm || build_mgr_get_base_x(bm) == -10000) return;
-    // the layout's centre: the main town (TOWNS BY WORTH - the player 2026-11-30, "id like to get away from threating
-    // the starting point as special": "yes, continue with the devense layout"), the build manager's base point - the
-    // start - until the towns are known
-    ivec2 c = ring_main_of(pl, idx, iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm)));
-    p->bx = c.x; p->by = c.y;
+    // the layout's centre: the base point - its main town (econ.c citizens_home moves it there, TOWNS BY WORTH)
+    p->bx = build_mgr_get_base_x(bm); p->by = build_mgr_get_base_y(bm);
     struct def_scan *s = &g_scan;
     memset(s, 0, sizeof *s);
     s->pl = pl; s->bx = p->bx; s->by = p->by;
@@ -267,7 +263,7 @@ internal int g_ring = 0, g_v_ring = -1;
 // slot's anchor; a town under it, or gone, loses its slot and no piece more is laid there. A town's anchor: its Town
 // Center or Settlement nearest its middle, else its building nearest it. A ring's line keeps halfway to its other
 // ringed towns (as to the enemy's buildings). The most valuable is the main town: the coast ring's island is its
-// (ring_main). ([ai_base] ring_towns, how many, for an hour: the player, "would it do harm to just set it unlimited?
+// (g_tn_main; the base point moves there - econ.c THE BASE AT THE MAIN TOWN). ([ai_base] ring_towns, how many, for an hour: the player, "would it do harm to just set it unlimited?
 // than the ai simply rings any valuable towns if it has them" - and:)
 // WORTH ITS STONE (the player 2026-11-30: "maaybe scale town worth against stone icome? aka how valuable is the stone
 // cinvestment compared to the town its suposed to protect"): a ring is started only where its price - all its pieces -
@@ -450,10 +446,22 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
     g_tn_main[idx] = nc ? cand[0].at : base;
     return g_tn_main[idx];
 }
-// TOWNS BY WORTH: the main town's anchor - its most valuable town (the base point while it has none; other systems may
-// ask this instead of the start)
-internal ivec2 ring_main(unsigned idx) { return g_tn_main[idx & 15]; }
-internal ivec2 ring_main_of(ee_player *pl, unsigned idx, ivec2 base) { return g_encs[idx & 15][0].pl == pl ? g_tn_main[idx & 15] : base; }
+// THE BASE AT THE MAIN TOWN (econ.c citizens_home): 1 when the main town is away from the base point (over 20 tiles) and
+// worth half as much again as the most valuable ringed town by the base - its anchor into *mt (none by the base: 0)
+internal int ring_main_away(ee_player *pl, unsigned idx, ivec2 base, ivec2 *mt, int *mw, int *bw) {
+    int best = -1, at_base = 0;
+    for (int r = 0; r < RING_N; r++) {
+        struct encl *e = &g_encs[idx & 15][r];
+        if (e->pl != pl || !e->worth) continue;
+        if (best < 0 || e->worth > g_encs[idx & 15][best].worth) best = r;
+        if (ivec2_dist2(iv2(e->ax, e->ay), base) <= 20 * 20 && e->worth > at_base) at_base = e->worth;
+    }
+    if (best < 0) return 0;
+    struct encl *e = &g_encs[idx & 15][best];
+    if (ivec2_dist2(iv2(e->ax, e->ay), base) <= 20 * 20) return 0;   // the base is by it
+    *mt = iv2(e->ax, e->ay); *mw = e->worth; *bw = at_base;
+    return e->worth * 2 > at_base * 3;
+}
 // packing.c: footprint (x, y, s) on the town ring or a tile beside it
 internal int ring_blocks(ee_player *pl, int x, int y, int s) {
     for (int r = 0; pl && r < RING_N; r++) {
@@ -2266,7 +2274,7 @@ internal void cmd_ringmap(char *out, const char *args) {
     int n = map ? (int)map_get_size(map) : 0;
     if (!bm || !n || build_mgr_get_base_x(bm) == -10000) { REPLY("error: no AI player %d with a base\n", p); return; }
     unsigned pi = (unsigned)p & 15;
-    ivec2 mt = g_encs[pi][0].pl == pl ? ring_main(pi) : iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm));   // round its main town
+    ivec2 mt = iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm));   // round its base point: its main town
     int x0 = (cx >= 0 ? cx : mt.x) - r, y0 = (cy >= 0 ? cy : mt.y) - r, w = 2 * r + 1;
     int ring = encl_on(pi) && g_encs[pi][0].pl == pl;
     int nx = 0, xt[8], xc[8];   // what the x tiles hold
