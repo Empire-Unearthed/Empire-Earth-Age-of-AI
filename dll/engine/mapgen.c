@@ -3566,8 +3566,10 @@ internal void mg_ground_load(void) {
 internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size, char *what, int cap) {
     static const uint8_t land[MG_BIOMES][3] = { { 236, 240, 244 }, { 214, 222, 218 }, { 196, 208, 200 }, { 190, 178, 120 }, { 120, 165, 80 },
                                                 { 95, 150, 70 }, { 226, 204, 150 }, { 196, 176, 100 }, { 70, 155, 70 } };
-    // the game's minimap colours (db\dbcolortable.dat's Gold, Iron, Stone, Berries, Fish, Animals): gold, iron, stone,
-    // forage, fish, -, animals
+    // the game's minimap colours (db\dbcolortable.dat; a unit type's entry its +0x5AC, dbobjects.dat's field the DB editor
+    // calls "Interaction type", read by 0x5169F5): gold, iron, stone, forage, fish, -, animals. The game's forage bush
+    // takes the Animals entry like the game; the table's Berries entry, unused by it, here - the player 2026-11-30: "on
+    // the minimap they are the same color as animals and fish (i dont mind the green tough)"
     static const uint32_t dot[MG_AMBIENT] = { 0xFFBE00, 0xFF91CF, 0xFFFFFF, 0x64E60A, 0xA5C46C, 0, 0xA5C46C };
     struct mg *g = mg_new(NULL, n, np, seed, NULL);
     if (!g) return 0;
