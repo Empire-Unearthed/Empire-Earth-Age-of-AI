@@ -466,10 +466,6 @@ class ai_base
             /// three, 8 at least with enemies seen in the last 5 minutes, 12 at most) brought by boats of soldiers only, and an
             /// outpost lost is tried again after 15 minutes, once
             bool fort;
-            /// with shore_guns: enemy warships near an outpost make its landing shore a battery like a dock's - a Hospital by it
-            /// and the guns, trained at home and brought by a boat of their own (the warships killed half the citizens lost at the
-            /// outposts where the mod had no guns there)
-            bool fort_guns;
             /// the landing as a player does it: a tower by the landing first, every citizen on it, the guard on to the mines;
             /// the site's tower and the Settlement once it has looked there and found nobody; the transport waits by the shore
             /// and takes them off again when enemies there win before a tower stands (24 games on island maps: level with
@@ -600,15 +596,6 @@ class ai_base
         /// the side towards the town stays open. 0 = off (2 since 2026-11-30: level in a head-to-head, the player's call)
         [advanced, range(0, 6)]
         int site_forts = 2;
-        /// Siege weapons or artillery by each dock enemy warships came near (they reach further than the towers and have a
-        /// bonus against ships): this many a dock, the longest reach it can
-        /// train, posted on the shore on the ships' side. 0 = off (default until measured)
-        [advanced, range(0, 8)]
-        int shore_guns = 0;
-        /// With shore_guns: wall pieces on the coast in front of each battery once its Hospital stands - they stop the
-        /// ships' flat shots and a landing, the catapults and trebuchets fire over them; the coast by a dock stays open. 0 = no wall (default until measured)
-        [advanced]
-        bool shore_walls = false;
         /// With enclose or base_ring: the ring only once the AI has this many citizens, the usual towers before (with
         /// enclose the front walls too) - the economy first (the ring from the start took most of the citizens off
         /// gathering: every Small Islands game lost)

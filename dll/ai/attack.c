@@ -644,16 +644,15 @@ internal ee_unit *unit_at(int x, int y, int type) {
 
 // 0 = refused (dead, off the map, or +0x33B): the goal is deleted then (its vf0, as the game's callers do) - the
 // caller must not touch it any more (a load goal: no parts from it)
-internal int shore_gun(unsigned idx, ee_unit *u);   // defence.c: a gun posted by a dock (shore_guns)
 internal int tn_garrison(unsigned idx, ee_unit *u);   // towns.c: a soldier of a town's garrison (towns fort)
-internal int g_sg_order;   // set by the shore guns around their own orders (defence.c)
+internal int g_sg_order;   // set around the orders of those a held unit belongs to (towns.c a garrison, armies.c)
 internal int unit_goal(ee_unit *u, ee_goal *goal, int append, unsigned state) {
     if (!goal) return 0;
     ee_player *uo = unit_get_owner(u);
-    // a shore gun takes orders from the shore guns only (the player: "in a line beside a hospital in hold position mode,
-    // they should not try to chase or get attack commands")
+    // a town's garrison takes orders from its town only (as the shore guns did until 2026-11-30, the player: "in a line
+    // beside a hospital in hold position mode, they should not try to chase or get attack commands")
     if (unit_get_hp(u) <= 0 || unit_get_x(u) == -10000 || ((char)unit_get_frozen(u)) || pc_held(u) ||   // pc_held: the player's order stands (messages.c)
-        (!g_sg_order && uo && (shore_gun((unsigned)player_get_index(uo) & 15, u) || tn_garrison((unsigned)player_get_index(uo) & 15, u)))) {
+        (!g_sg_order && uo && tn_garrison((unsigned)player_get_index(uo) & 15, u))) {
         ((void (__thiscall *)(void *, int))(*(void ***)goal)[0])(goal, 1);
         return 0;
     }
@@ -1491,7 +1490,7 @@ internal void siege_tick(ee_player *pl, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); ns < MAXS && grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_owner(u) != pl || !is_siege(unit_type_get_id(td)) || unit_get_hp(u) <= 0 || shore_gun(pi, u)) continue;
+        if (!td || unit_get_owner(u) != pl || !is_siege(unit_type_get_id(td)) || unit_get_hp(u) <= 0) continue;
         ee_unit_stats *st = unit_get_stats(u);
         float r = st ? unit_stats_get_range(st) : unit_type_get_range(td);
         if (r < srange) srange = r;

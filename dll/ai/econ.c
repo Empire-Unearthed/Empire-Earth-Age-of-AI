@@ -103,7 +103,6 @@ internal int can_place(ee_player *pl, int type, ivec2 p);   // defence.c: the ga
 internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now);
 internal int encl_stone(ee_player *pl);   // defence.c (enclose): the stone the open ring still needs
 internal void anti_air(ee_player *pl, unsigned idx, uint32_t now);   // defence.c
-internal void shore_guns(ee_player *pl, unsigned idx, uint32_t now);   // defence.c
 internal void bunker_reserve(ee_player *pl, int *reserve);   // bunker.c
 internal void prod_sync(ee_player *pl, unsigned idx, uint32_t now);   // below
 internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now);
@@ -1201,7 +1200,6 @@ internal void econ_tick(ee_player *pl, uint32_t now) {
     defence_tick(pl, ai, now);
     counter_siege(pl, ai, now);
     anti_air(pl, ai, now);
-    shore_guns(pl, ai, now);
     tech_log_tick(pl, ai, now);
     home_guard(pl, ai, now);
     muster(pl, ai, now);
@@ -2262,7 +2260,7 @@ internal int g_priority_mil;   // set by the siege controller around its own req
 // SPECIAL ORDERS (special_orders until 2026-11-30, on since; the player 2026-11-07: "in the game you should
 // never have resources just laying around, but sometimes you have special orders that need saving up - right now
 // common soldiers and special requests like siege share the same budget, what can be afforded first gets built").
-// The special orders (shore guns, anti-air, the attack's siege) spend the stock above the reserve, but nothing was
+// The special orders (anti-air, the attack's siege; the shore guns until 2026-11-30) spend the stock above the reserve, but nothing was
 // held for them: the game's soldier orders come many a second, theirs once a minute or half, so the soldiers took
 // each coin as it came (shore guns against the cheating game AI: 1.4 held of 6-8 wanted, the stock at wood 0-110 and
 // iron 15-130 against a Bombard's 200 / 200). Now a part that wants one names it (special_want: the type, how many
@@ -2271,7 +2269,7 @@ internal int g_priority_mil;   // set by the siege controller around its own req
 // order itself (g_priority_mil) spends it. A head-to-head (Continental map_size 3 from epoch 5, 4 AIs, 60 min, 10
 // games, mirrored): soldiers +13.4 (10.5), citizens +16.8 (13.4), alive +0.10 (0.07) - leaning better, on.
 #define SP_KEEP 120000
-enum { SP_SHORE, SP_AA, SP_SIEGE, SP_N };
+enum { SP_AA, SP_SIEGE, SP_N };   // (SP_SHORE, the shore guns: gone 2026-11-30)
 internal struct { int type, n; uint32_t t; } g_sp_want[16][SP_N];
 internal void special_want(unsigned idx, int slot, int type, int n) {
     uint32_t now = game_time();

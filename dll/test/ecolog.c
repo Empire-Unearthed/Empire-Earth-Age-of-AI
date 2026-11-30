@@ -282,7 +282,7 @@ internal void ecolog_tick(ee_player *pl, uint32_t now) {
 // "# boat death: P<v> ..." for every fishing boat sunk: what sank it, and how far the cover was - the owner's nearest
 // tower and dock, the nearest land, its warships and the killer's near (the player: "without navy or strong coastal
 // defences the fishing will be impossible")
-internal void eco_boat_death(ee_unit *dead, int k, int v, const char *what) {   // also the shore guns (defence.c)
+internal void eco_boat_death(ee_unit *dead, int k, int v, const char *what) {
     ee_player *pl = unit_get_owner(dead);
     void *kp = player_at(k);
     int x = unit_get_x(dead), y = unit_get_y(dead), tower = -1, dock = -1, hosp = -1, land = -1, own = 0, foe = 0, best = 0x7FFFFFFF;
@@ -318,7 +318,6 @@ internal void eco_death(ee_unit *dead, int k, int v) {
     ee_unit_type *td = unit_get_type_data(dead);
     ee_player *pl = unit_get_owner(dead);
     if (td && pl && is_fishing_boat(unit_type_get_id(td))) { eco_boat_death(dead, k, v, "boat"); return; }
-    if (td && pl && shore_gun((unsigned)v & 15, dead)) { eco_boat_death(dead, k, v, "gun"); return; }
     if (!td || !pl || !is_citizen_type(unit_type_get_id(td))) return;
     int x = unit_get_x(dead), y = unit_get_y(dead), dist = -1;
     ivec2 dd;
