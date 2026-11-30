@@ -343,9 +343,10 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
             if (ivec2_dist2(q, p) > HR_CRY_LOOK * HR_CRY_LOOK || (land && bk_land_of(q) != land)) continue;
             seen[nseen++] = it.u; ex += q.x; ey += q.y;
         }
-        // a cry over one heal at most (the cast takes its place and ends, its attack-move under it goes on - with
-        // hr_free alone it cried 3 times a game against 50, healing nearly all the time); never over a cast
-        if (cost > 0 && pw >= cost && nseen >= HR_CRY_N && unit_orders(u) <= 2 && !(g && goal_is_cast(g))) {
+        // A CRY BREAKS OFF A HEAL (the player 2026-11-30: "yes, allow an interupt there" - waiting for one heal at
+        // most it cried 7 times in 18 minutes against about 25): the cast takes the front goal's place and ends, the
+        // attack-move under it goes on; never over a cast
+        if (cost > 0 && pw >= cost && nseen >= HR_CRY_N && !(g && goal_is_cast(g))) {
             int bn = 0; ivec2 bat = p;
             for (int a = 0; a < nseen; a++) {
                 ivec2 q = unit_get_tile(seen[a]);
