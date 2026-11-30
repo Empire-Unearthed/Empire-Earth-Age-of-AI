@@ -40,6 +40,31 @@ unsafe struct SESMInstanceNode
     SESample* sample;
 }
 
+/// a sound of the data (a dbsounds.dat record; vtable AoC 0x43F7C0 in the reconstruction): its loudness, the sound
+/// manager's sample it plays (Play's id - not the record's number), whether it loops. The animations' sounds
+/// (0x53BFA4) play the sample at their loudness, queued as it loops
+[c_type("ee_sound_obj")]
+unsafe struct EESoundObject
+{
+    [offset(0x14), found(c)]
+    float32 volume;
+
+    [offset(0x18), found(c)]
+    uint32 sample;
+
+    /// its uses (load_media's count): 0 its sample not loaded yet - sample then 0, another sound's
+    [offset(0x28), found(c)]
+    uint32 uses;
+
+    [offset(0x2C), found(c)]
+    uint8 looping;
+
+    /// EEMedia's LoadMedia (the reconstruction's vf1): under the media's lock, at its first use its sample loaded into
+    /// the sound manager (sample), every use counted; 0, or 9 when there is no such sample
+    [address((ee)0x004D49A6, (aoc)0x004DA7E6)]
+    extern int32 load_media();
+}
+
 [c_type("ee_sound_mgr")]
 unsafe struct SESoundManager
 {
@@ -87,6 +112,13 @@ static unsafe class engine_sound
     /// upper-cased) and "Data\Music\" - a stale install path there stopped AoC at its start
     [address((ee)0x00538594, (aoc)0x005436F1)]
     static code call_set_music_folder;
+
+    /// the data's sounds (EESoundObject *), a vector - its first and past-the-last element (+4): dbsounds.dat's records
+    /// in the file's order, a record's index its second number (the data's "Sound ID" the units name: 37 "Explosion",
+    /// 8 "Flare"); read by the game's Get (0x405A58, AoC 0x40525D: NULL past the end) - the reconstruction's
+    /// gSoundObjects
+    [address((ee)0x008D1F7C, (aoc)0x008E867C)]
+    static block sound_objects;
 
     /// Miles Sound System Mixer.dll: its channels, a vector of 8 bytes each
     [value(0x52AC)]

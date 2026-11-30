@@ -46,17 +46,25 @@ internal inline int patch_snd_playref(snd_play_fn h, snd_play_fn *orig) {
     return iat_hook(data_engine_sound_iat_snd_playref, "Low-Level Engine.dll", "?PlayAndReturnReferencedNode@SESoundManager@@QAEPAVSESMInstanceNode@@KMMM_NPAD@Z",
                     (void *)h, (void **)orig);
 }
-// a sound of the data (its dbsounds.dat id) played at a point of the map as the game plays a unit's there: its volume,
-// pan and pitch for the local player by the game's reckoning (sound_at: unheard on a tile the player hasn't explored),
-// vol its loudness (1 the data's), then the sound manager's Play through its import (sound.c's hook there counts it);
-// 0 when it isn't heard
-internal inline int sound_play_at(uint32_t id, const float *pos, float vol) {
+// a sound of the data by its index (the data's "Sound ID": a dbsounds.dat record's second number), NULL past the end -
+// as the game's Get
+internal inline ee_sound_obj *sound_object(uint32_t index) {
+    ee_sound_obj **v = *(ee_sound_obj ***)data_engine_sound_sound_objects, **e = *(ee_sound_obj ***)(data_engine_sound_sound_objects + 4);
+    return v && index < (uint32_t)(e - v) ? v[index] : NULL;
+}
+// a sound of the data (its index) played at a point of the map as the game plays an animation's there: its volume,
+// pan and pitch for the local player by the game's reckoning (sound_at: unheard on a tile the player hasn't explored)
+// from its own loudness times vol, then the sound manager's Play of its sample through its import (sound.c's hook
+// there counts it); 0 when it isn't heard
+internal inline int sound_play_at(uint32_t index, const float *pos, float vol) {
     ee_sound_mgr *sm = sound_manager();
+    ee_sound_obj *so = sound_object(index);
     float p[3] = { pos[0], pos[1], pos[2] }, v = 0.0f, pan = 0.0f, pitch = 1.0f;
-    if (!sm) return 0;
-    sound_at(vol, p, &v, &pan, &pitch, 4.0f);
+    if (!sm || !so) return 0;
+    if (!sound_obj_get_uses(so) && sound_obj_load_media(so)) return 0;   // (its sample loaded once: unused it is 0, another sound's)
+    sound_at(sound_obj_get_volume(so) * vol, p, &v, &pan, &pitch, 4.0f);
     if (!(v > 0.0f)) return 0;
-    return (*(snd_play_fn *)data_engine_sound_iat_snd_play)(sm, id, v, pan, pitch, 0, NULL) != 0xFFFFFFFFu;
+    return (*(snd_play_fn *)data_engine_sound_iat_snd_play)(sm, sound_obj_get_sample(so), v, pan, pitch, sound_obj_get_looping(so), NULL) != 0xFFFFFFFFu;
 }
 // the sound manager's channel limit (sound.c: the exe's import of SetMaxChannels) - the original into *orig
 typedef int (__thiscall *set_max_ch_fn)(ee_sound_mgr *sm, uint32_t n);

@@ -34,6 +34,29 @@ internal inline ee_sample *sound_node_get_sample(const ee_sound_node *o) { retur
 internal inline void sound_node_set_sample(ee_sound_node *o, ee_sample *v) { *(ee_sample **)((uint8_t *)o + of_sound_node_sample) = v; }
 internal inline ee_sample **sound_node_sample_at(const ee_sound_node *o) { return (ee_sample **)((uint8_t *)o + of_sound_node_sample); }
 
+// class EESoundObject (ee_sound_obj)
+// a sound of the data (a dbsounds.dat record; vtable AoC 0x43F7C0 in the reconstruction): its loudness, the sound
+// manager's sample it plays (Play's id - not the record's number), whether it loops. The animations' sounds
+// (0x53BFA4) play the sample at their loudness, queued as it loops
+internal inline float sound_obj_get_volume(const ee_sound_obj *o) { return *(float *)((uint8_t *)o + of_sound_obj_volume); }
+internal inline void sound_obj_set_volume(ee_sound_obj *o, float v) { *(float *)((uint8_t *)o + of_sound_obj_volume) = v; }
+internal inline float *sound_obj_volume_at(const ee_sound_obj *o) { return (float *)((uint8_t *)o + of_sound_obj_volume); }
+internal inline uint32_t sound_obj_get_sample(const ee_sound_obj *o) { return *(uint32_t *)((uint8_t *)o + of_sound_obj_sample); }
+internal inline void sound_obj_set_sample(ee_sound_obj *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_sound_obj_sample) = v; }
+internal inline uint32_t *sound_obj_sample_at(const ee_sound_obj *o) { return (uint32_t *)((uint8_t *)o + of_sound_obj_sample); }
+// its uses (load_media's count): 0 its sample not loaded yet - sample then 0, another sound's
+internal inline uint32_t sound_obj_get_uses(const ee_sound_obj *o) { return *(uint32_t *)((uint8_t *)o + of_sound_obj_uses); }
+internal inline void sound_obj_set_uses(ee_sound_obj *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_sound_obj_uses) = v; }
+internal inline uint32_t *sound_obj_uses_at(const ee_sound_obj *o) { return (uint32_t *)((uint8_t *)o + of_sound_obj_uses); }
+internal inline uint8_t sound_obj_get_looping(const ee_sound_obj *o) { return *(uint8_t *)((uint8_t *)o + of_sound_obj_looping); }
+internal inline void sound_obj_set_looping(ee_sound_obj *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_sound_obj_looping) = v; }
+internal inline uint8_t *sound_obj_looping_at(const ee_sound_obj *o) { return (uint8_t *)((uint8_t *)o + of_sound_obj_looping); }
+// EEMedia's LoadMedia (the reconstruction's vf1): under the media's lock, at its first use its sample loaded into
+// the sound manager (sample), every use counted; 0, or 9 when there is no such sample
+typedef int (__thiscall *sound_obj_load_media_fn)(ee_sound_obj *);
+internal sound_obj_load_media_fn fn_sound_obj_load_media;
+internal inline int sound_obj_load_media(ee_sound_obj *sound_obj) { return fn_sound_obj_load_media(sound_obj); }
+
 // class SESoundManager (ee_sound_mgr)
 internal inline ee_sound_node **sound_mgr_get_slots(const ee_sound_mgr *o) { return *(ee_sound_node ***)((uint8_t *)o + of_sound_mgr_slots); }
 internal inline void sound_mgr_set_slots(ee_sound_mgr *o, ee_sound_node **v) { *(ee_sound_node ***)((uint8_t *)o + of_sound_mgr_slots) = v; }
@@ -65,6 +88,11 @@ internal inline uint8_t *engine_sound_iat_set_music_folder_at(void) { return (ui
 // the original game's registry values (HKCU\Software\SSSI\Empire Earth "Installed From Volume", "... Directory",
 // upper-cased) and "Data\Music\" - a stale install path there stopped AoC at its start
 internal inline uint8_t *engine_sound_call_set_music_folder_at(void) { return (uint8_t *)(uintptr_t)data_engine_sound_call_set_music_folder; }
+// the data's sounds (EESoundObject *), a vector - its first and past-the-last element (+4): dbsounds.dat's records
+// in the file's order, a record's index its second number (the data's "Sound ID" the units name: 37 "Explosion",
+// 8 "Flare"); read by the game's Get (0x405A58, AoC 0x40525D: NULL past the end) - the reconstruction's
+// gSoundObjects
+internal inline uint8_t *engine_sound_sound_objects_at(void) { return (uint8_t *)(uintptr_t)data_engine_sound_sound_objects; }
 // Miles Sound System Mixer.dll: its channels, a vector of 8 bytes each
 // int: the most channels it gives
 // the output rate its startup opens the driver with: AIL_open_digital_driver(22050, 16 bits, 2 channels, 1)'s
@@ -94,6 +122,11 @@ internal int spec_engine_sound_select(int build) {
         of_sound_node_id = 0xC;
         of_sound_node_channel = 0x1C;
         of_sound_node_sample = 0x20;
+        of_sound_obj_volume = 0x14;
+        of_sound_obj_sample = 0x18;
+        of_sound_obj_uses = 0x28;
+        of_sound_obj_looping = 0x2C;
+        fn_sound_obj_load_media = (sound_obj_load_media_fn)0x004D49A6;
         of_sound_mgr_slots = 0x24;
         of_sound_mgr_paused_begin = 0x34;
         of_sound_mgr_cats_begin = 0x54;
@@ -104,6 +137,7 @@ internal int spec_engine_sound_select(int build) {
         data_engine_sound_iat_snd_setmaxch = 0x00823AD4;
         data_engine_sound_iat_set_music_folder = 0x00823ADC;
         data_engine_sound_call_set_music_folder = 0x00538594;
+        data_engine_sound_sound_objects = 0x008D1F7C;
         value_engine_sound_rva_mix_channels = 21164;
         value_engine_sound_rva_mix_max_channels = 21280;
         value_engine_sound_rva_mix_rate = 4706;
@@ -119,6 +153,11 @@ internal int spec_engine_sound_select(int build) {
         of_sound_node_id = 0xC;
         of_sound_node_channel = 0x1C;
         of_sound_node_sample = 0x20;
+        of_sound_obj_volume = 0x14;
+        of_sound_obj_sample = 0x18;
+        of_sound_obj_uses = 0x28;
+        of_sound_obj_looping = 0x2C;
+        fn_sound_obj_load_media = (sound_obj_load_media_fn)0x004DA7E6;
         of_sound_mgr_slots = 0x24;
         of_sound_mgr_paused_begin = 0x34;
         of_sound_mgr_cats_begin = 0x54;
@@ -129,6 +168,7 @@ internal int spec_engine_sound_select(int build) {
         data_engine_sound_iat_snd_setmaxch = 0x00837AC4;
         data_engine_sound_iat_set_music_folder = 0x00837ACC;
         data_engine_sound_call_set_music_folder = 0x005436F1;
+        data_engine_sound_sound_objects = 0x008E867C;
         value_engine_sound_rva_mix_channels = 21164;
         value_engine_sound_rva_mix_max_channels = 21280;
         value_engine_sound_rva_mix_rate = 4706;
@@ -142,11 +182,13 @@ internal const char *const k_spec_engine_sound_missing[ADDR_BUILDS] = { "", "" }
 // the load-time check: what the spec says of the running build's exe (spec_check): the failures
 internal int spec_engine_sound_check(void) {
     int bad = 0;
+    bad += spec_code((uintptr_t)fn_sound_obj_load_media, "EESoundObject.load_media");
     bad += spec_data(data_engine_sound_iat_snd_play, "engine_sound.iat_snd_play");
     bad += spec_data(data_engine_sound_iat_snd_playref, "engine_sound.iat_snd_playref");
     bad += spec_data(data_engine_sound_iat_snd_setmaxch, "engine_sound.iat_snd_setmaxch");
     bad += spec_data(data_engine_sound_iat_set_music_folder, "engine_sound.iat_set_music_folder");
     bad += spec_code(data_engine_sound_call_set_music_folder, "engine_sound.call_set_music_folder");
+    bad += spec_data(data_engine_sound_sound_objects, "engine_sound.sound_objects");
     bad += spec_code((uintptr_t)fn_sound_at, "engine_sound_functions.sound_at");
     return bad;
 }
