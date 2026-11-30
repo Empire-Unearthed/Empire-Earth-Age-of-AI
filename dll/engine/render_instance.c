@@ -533,6 +533,7 @@ internal ee_material *g_in_cap_mat;
 typedef struct { float box[6], q[24]; int ok; } in_corners;
 internal in_corners *g_in_corners;          // the part being drawn's (two: one frame's box, two frames')
 internal const D3DMATRIX *g_in_corners_w;   // ... its world
+internal int rd3_face_up_below(rd_device *d, const float *v, uint32_t stride, DWORD nv);   // render_3d.c: a flat part face up, seen from below
 internal void in_draw(const in_ctx *c, void *tex, vec3 col, float alpha, const D3DMATRIX *world, const float *pa, const float *pb, float frac,
                       uint32_t n, const WORD *idx, DWORD ni, DWORD cap_at) {
     rd_device *d = c->d;
@@ -578,7 +579,7 @@ internal void in_draw(const in_ctx *c, void *tex, vec3 col, float alpha, const D
             cap_at = ni;
             if (g_sl.ship && d->sh_role != SH_BLOB) ci = in_capped(g_in_cap_m, g_in_cap_mat, idx, ni, pa, n, &cn);   // a ship's: its open bottom filled
         }
-        if (d->sh_role != SH_BLOB && rd3_prepare(d, 0)) in_append(d, a, b, frac, ci, cn, cap_at);
+        if (d->sh_role != SH_BLOB && !rd3_face_up_below(d, pa, 8, n) && rd3_prepare(d, 0)) in_append(d, a, b, frac, ci, cn, cap_at);
         if (d->sh_card && n <= SH_CARD_MAX) in_card_queue(d, pa, pb, frac, n, idx, ni);
         InterlockedIncrement(&g_in_parts);
     }

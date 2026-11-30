@@ -700,11 +700,11 @@ internal void rw_tint_cb(ID3D11DeviceContext *x, const rf_cmd *c) {
 // under the water all of it, to what lies above (the surface seen from under it, the land, the sky) up to where it rises
 // out -, tinted by its depth as behind the surface. The place behind each pixel from the depth through the inverse of the
 // map ground's view x projection (that draw's space is the map's). The pipe: water under on | off; water under <depth>
-// puts the eye that deep under the level for a test (rf_camera's view, render_frame.c), 0 its own again.
+// [pitch] puts the eye that deep under the level for a test (rf_camera's view, render_frame.c), 0 its own again.
 internal int g_rw_under = 1;
-internal float g_rw_under_test;   // the pipe's water under <depth>, 0 none
+internal float g_rw_under_test, g_rw_under_pitch = -0.15f;   // the pipe's water under <depth> [pitch], 0 none
 // the eye that deep, the line of sight turned to 0.15 rad under the level (as a cinematic's camera looks across the
-// water; the game's own pitch looks steeply down): the camera's axes turned about the horizontal line across the sight
+// water; the game's own pitch looks steeply down) or to the pipe's pitch (over 0: up, at the surface from under it): the camera's axes turned about the horizontal line across the sight
 internal int rf_screen_ray(const float *m, float mx, float my, float *eye, float *d);
 internal void rw_under_test(float *m) {
     if (g_rw_under_test <= 0) return;
@@ -714,7 +714,7 @@ internal void rw_under_test(float *m) {
     if (!rf_screen_ray(m, port->TopLeftX + port->Width / 2, port->TopLeftY + port->Height / 2, eye, d)) return;
     float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), h = sqrtf(d[0] * d[0] + d[1] * d[1]);
     if (l <= 0 || h <= 0) return;
-    float k[3] = { d[1] / h, -d[0] / h, 0 }, want = -0.15f, now = asinf(d[2] / l), best = 1e9f, R[3][3];
+    float k[3] = { d[1] / h, -d[0] / h, 0 }, want = g_rw_under_pitch, now = asinf(d[2] / l), best = 1e9f, R[3][3];
     for (int s = -1; s <= 1; s += 2) {   // the turn's sign that brings the sight to the wanted pitch
         float p = (float)s * (want - now), c = cosf(p), sn = sinf(p), r[3][3], z;
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++)
@@ -938,13 +938,13 @@ internal void cmd_water(char *out, const char *args) {
     else if (!strcmp(mode, "edges")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_fe.force = 1; else if (!strcmp(a, "off")) g_fe.force = 0; }
     else if (!strcmp(mode, "still")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_rw_still = 1; else if (!strcmp(a, "off")) g_rw_still = 0; }
     else if (!strcmp(mode, "wall")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_rw_wall = 1; else if (!strcmp(a, "off")) g_rw_wall = 0; }
-    else if (!strcmp(mode, "under")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_rw_under = 1; else if (!strcmp(a, "off")) g_rw_under = 0; else if (n == 2 && v >= 0) g_rw_under_test = v; }
+    else if (!strcmp(mode, "under")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_rw_under = 1; else if (!strcmp(a, "off")) g_rw_under = 0; else if (n >= 2 && v >= 0) { float pt = -0.15f; sscanf(args, "%*s %*f %f", &pt); g_rw_under_test = v; g_rw_under_pitch = pt < -1.4f ? -1.4f : pt > 1.4f ? 1.4f : pt; } }
     else if (!strcmp(mode, "blend")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_rw_blend = 1; else if (!strcmp(a, "off")) g_rw_blend = 0; }
     else if (n == 2 && !strcmp(mode, "tintfull") && v > 0) { g_wa.tfull = v; g_wa.tdirty = 1; }
     else if (n == 2 && !strcmp(mode, "tintstart") && v >= 0) { g_wa.tstart = v; g_wa.tdirty = 1; }   // a start at or past the full: the whole tint from there at once
     else if (!strcmp(mode, "depthtint")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_wa.dtint = 1; else if (!strcmp(a, "off")) g_wa.dtint = 0; g_wa.tdirty = 1; }
     else if (!strcmp(mode, "mirror")) { char a[8] = ""; sscanf(args, "%*s %7s", a); if (!strcmp(a, "on")) g_wa.mirror = 1; else if (!strcmp(a, "off")) g_wa.mirror = 0; }
-    else if (n >= 1) { REPLY("error: usage: water [on | off] | fog <depth> | shallow <times> | deep <times> | edge <depth> | sea <0..1> | seadepth <depth> | caustics <0..2> | objects <0..8> | refract <0..4> | ripples <0..4> | haze on | off | late on | off | edges on | off | color <r g b> | map | opaque <editor units> | tint <times> | depthtint on | off | tintfull <editor units> | tintstart <editor units> | mirror on | off | strength <0..1> | wobble <of the picture> | full <depth> | blend on | off | still on | off | wall on | off | under on | off | <depth>\n"); return; }
+    else if (n >= 1) { REPLY("error: usage: water [on | off] | fog <depth> | shallow <times> | deep <times> | edge <depth> | sea <0..1> | seadepth <depth> | caustics <0..2> | objects <0..8> | refract <0..4> | ripples <0..4> | haze on | off | late on | off | edges on | off | color <r g b> | map | opaque <editor units> | tint <times> | depthtint on | off | tintfull <editor units> | tintstart <editor units> | mirror on | off | strength <0..1> | wobble <of the picture> | full <depth> | blend on | off | still on | off | wall on | off | under on | off | <depth> [pitch]\n"); return; }
     const float *wc = rw_colour();
     REPLY("water: camera %.2f over the level %.2f, the ground down to %.2f; %s, fog %.2f, shallow %.2f, deep %.2f, edge %.2f, sea %.2f by %.2f, fog over the water %s, opaque after %.0f, %u depth colours %06x .. %06x (scale %.3f, the step's tint by them %s, from %.1f to whole %.1f editor units under), under the water %.0f %.0f %.0f (%s), the step %s, depth term %.4f, after it under the level %d see-through batches laid over, %d added, %d multiplied, %d laid over premultiplied; reflections %s, strength %.2f, wobble %.3f, full from %.2f; refraction %.2f, ripples %.2f; the animation's frames %s%s; the side at the map's edge %s; the camera under the water %s%s (%ld frames)%s; on the graphics card the water's part %.2f ms\n",
           (double)(g_sh.gw[14] - g_sh.level), (double)g_sh.level, (double)g_sh.glow, (g_wa.on < 0 ? g_set.water_look : g_wa.on) ? "on" : "off", (double)g_wa.fog, (double)g_wa.shallow, (double)g_wa.deep,

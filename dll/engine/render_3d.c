@@ -1953,6 +1953,28 @@ internal HRESULT __stdcall rd_dev_get_tss(rd_device *d, DWORD stage, D3DTEXTURES
     return D3D_OK;
 }
 internal HRESULT __stdcall rd_dev_validate(rd_device *d, DWORD *passes) { (void)d; *passes = 1; return D3D_OK; }
+// A unit's flat part lying face up - a few vertices at one height, their normals up -, the eye below it: not drawn. The
+// game never looks at one from there, and every fish has one (a quad of 1.6 tiles 0.62 under the level, its face on the
+// fish's texture, depth written: rprobe 2026-11-30) that showed from under it as a black square over the fish (the
+// player, 2026-11-30: "it every fish, if you look at it from below") - from a cinematic's camera under the water, or the
+// free camera turned up at the fish. Its place through the draw's world and view and the units' camera back (as rprobe).
+// v: the vertices (a position, a normal: the FVF 0x152's or a model's own), stride floats apart
+internal int rd3_face_up_below(rd_device *d, const float *v, uint32_t stride, DWORD nv) {
+    if (g_ro_cur != RO_UNITS || nv < 3 || nv > 8 || !g_cam_now_ok) return 0;
+    float iv[16], wv[16], wm[16], e[3], lo = 1e30f, hi = -1e30f;
+    rw_eye(e);
+    rd3_rigid_inverse(iv, g_sh.view);
+    rd3_mul(wv, &d->world._11, &d->view._11);
+    rd3_mul(wm, wv, iv);
+    for (DWORD k = 0; k < nv; k++) {
+        const float *p = v + (size_t)k * stride;
+        float z = p[0] * wm[2] + p[1] * wm[6] + p[2] * wm[10] + wm[14], nz = p[3] * wm[2] + p[4] * wm[6] + p[5] * wm[10];
+        if (nz < 0.9f) return 0;
+        if (z < lo) lo = z;
+        if (z > hi) hi = z;
+    }
+    return hi - lo < 0.01f && e[2] < lo;
+}
 internal HRESULT __stdcall rd_dev_draw_vb(rd_device *d, D3DPRIMITIVETYPE type, rd_vb *vb, DWORD start, DWORD n, DWORD flags) {
     (void)flags;
     InterlockedIncrement(&g_rd_draws);
@@ -1962,7 +1984,8 @@ internal HRESULT __stdcall rd_dev_draw_vb(rd_device *d, D3DPRIMITIVETYPE type, r
     rd3_overlay_before(d);
     rd3_probe(d, type, vb, start, n, NULL, 0);
     rd3_shadow_classify(d, vb, start, n);
-    if (d->sh_role != SH_BLOB && rd3_prepare(d, rd3_flat_picture(d, vb, start, n))) {
+    if (d->sh_role != SH_BLOB && !(vb->fvf == 0x152 && rd3_face_up_below(d, (const float *)(vb->mem + (size_t)start * vb->stride), vb->stride / 4, n))
+        && rd3_prepare(d, rd3_flat_picture(d, vb, start, n))) {
         if (rd3_ui_line(d, type, vb)) rd3_append_ui_lines(d, vb, start, n);
         else rd3_append(d, type, vb, start, n, NULL, 0);
     }
@@ -1991,7 +2014,8 @@ internal HRESULT __stdcall rd_dev_draw_indexed_vb(rd_device *d, D3DPRIMITIVETYPE
     if (morph && d->sh_card) { g_mo.why[2]++; mo_copy_now(); }   // a tree's card is made of its vertices (the tree the GPU's)
     g_mo_note.dst = NULL;
     if (morph) { if (d->sh_role != SH_BLOB && rd3_prepare(d, 0)) rd3_append_morph(d, ma, mb, f, idx, ni); }
-    else if (d->sh_role != SH_BLOB && rd3_prepare(d, rd3_flat_picture(d, vb, start, nv))) rd3_append(d, type, vb, start, nv, idx, ni);
+    else if (d->sh_role != SH_BLOB && !(vb->fvf == 0x152 && rd3_face_up_below(d, (const float *)(vb->mem + (size_t)start * vb->stride), vb->stride / 4, nv))
+             && rd3_prepare(d, rd3_flat_picture(d, vb, start, nv))) rd3_append(d, type, vb, start, nv, idx, ni);
     if (d->sh_card) rd3_shadow_card(d, type, vb, start, nv, idx, ni);
     g_rd_draw_cyc += rd_cyc() - t0;
     RD_UNLOCK();
