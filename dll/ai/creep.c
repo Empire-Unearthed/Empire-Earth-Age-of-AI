@@ -355,6 +355,15 @@ internal int cr_gatherers(ee_civ_mgr *cm, int res) {   // res: the stock's index
 #define CR_RANK_MINE 3   // ... from this rank on: gold, stone
 struct cr_free { ee_unit *u; ivec2 p; int rank; };
 internal int cr_free_cmp(const void *a, const void *b) { uintptr_t x = (uintptr_t)*(ee_unit *const *)a, y = (uintptr_t)*(ee_unit *const *)b; return x < y ? -1 : x > y; }
+// A CITIZEN ON FOOD stays at it (the player 2026-11-30: "in creep mode it can pulls citezens from any task, since it
+// asumes that further resources gathering is useless anyways, a citezens that can gather food should be the critical
+// exception"): the food is what ends the stalemate, and cr_ranks knew no food list - a hunter ranked as an idle
+// citizen, taken first. Gathering at a site of food: an animal, its carcass, a bush, a field.
+internal int cr_on_food(ee_unit *u) {
+    ee_goal *g = unit_get_goal(u);
+    ee_unit *site = g && !strcmp(rtti_name(g), "EEUGGather@@") ? goal_get_site(g) : NULL;
+    return site && unit_get_resource(site) == 2;
+}
 internal void cr_ranks(ee_civ_mgr *cm, struct cr_free *f, int n) {
     static const int rank[7] = { 0, 0, 0, 2, 4, 3, 1 };   // by the stock's index: food 0, wood 2, stone 4, gold 3, iron 1
     static ee_unit *on[7][1024];
@@ -416,7 +425,7 @@ internal void cr_scout(ee_player *pl, unsigned idx, struct cr_st *c, uint32_t no
     ee_unit *sc = NULL; int sd = 0x7FFFFFFF, count = 0;
     for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || !is_citizen_type(unit_type_get_id(td)) || !(citizen_free(u, 0) || citizen_free(u, 1)) || (land && area_id(unit_get_tile(u), 2) != land)) continue;
+        if (!td || !is_citizen_type(unit_type_get_id(td)) || !(citizen_free(u, 0) || citizen_free(u, 1)) || cr_on_food(u) || (land && area_id(unit_get_tile(u), 2) != land)) continue;   // A CITIZEN ON FOOD stays
         int d = ivec2_dist2(unit_get_tile(u), to);
         if (d < sd) { sd = d; sc = u; }
     }
@@ -715,7 +724,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
     count = 0;
     for (ee_unit *u = player_get_units(pl); u && count < 16384 && nfree < 2048; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || !is_citizen_type(unit_type_get_id(td)) || !(citizen_free(u, 0) || citizen_free(u, 1))) continue;
+        if (!td || !is_citizen_type(unit_type_get_id(td)) || !(citizen_free(u, 0) || citizen_free(u, 1)) || cr_on_food(u)) continue;   // A CITIZEN ON FOOD stays
         free_[nfree].u = u; free_[nfree].p = unit_get_tile(u); free_[nfree++].rank = 0;
     }
     cr_ranks(cm, free_, nfree);
