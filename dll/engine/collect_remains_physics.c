@@ -369,6 +369,45 @@ internal float g_us_hurt_v = 0.6f;   // (A DAMAGED FLOAT: the pipe's wreck groun
 internal int uc_is_aircraft(int k) {
     return k == CLS_AIRPLANE || k == CLS_HELICOPTER || k == CLS_HELICOPTER_TRANSPORT || k == CLS_HELICOPTER_PRIEST;
 }
+// ITS LAST POSE ALIVE (the player, 2026-11-30, of a jet stuck nose first in the ground by its airport: "planes that
+// start from the ground and are killed turn horizontal downwards, thats game behavior that shoudl be disabled"): the
+// game's crash step (EEPMAirplane's vf12) turns a dead airplane's nose down each tick - in the air toward 72 degrees
+// under the horizon, on the ground (its height 0 or less) at once to 90 -, and its wreck took the game's pose as the
+// walk first met it dead: after a tick of that step it started pointing down (it lay level when the walk came first, as
+// in the tests: killed taking off it started at the climb's 30 degrees up, the game's own corpse 72 down). The walk
+// keeps each living aircraft's turn here (its serial's slot, the last of its frames), and the wreck starts with it -
+// at its place now: the step moves it little in a tick
+#define UC_AIR_POSES 512
+typedef struct { int32_t serial; double at; float r[9]; } uc_air_pose;
+internal uc_air_pose g_uc_air[UC_AIR_POSES];
+internal void uc_air_alive(int32_t serial, const float *t) {
+    uc_air_pose *a = &g_uc_air[(uint32_t)serial % UC_AIR_POSES];
+    a->serial = serial, a->at = g_uc_now;
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) a->r[i * 3 + j] = t[i * 4 + j];
+}
+// its turn put into t (rows; its axes the columns: across, forward, up) if the walk saw it alive within the last
+// second; else, met first in the crash step's dive (its nose more than US_DIVE under the horizon - a living aircraft's
+// never is: the step's own limit is 72), levelled on its heading (its nose's way, its up's for a nose straight down)
+#define US_DIVE 0.94f   // the sine: about 70 degrees
+internal void uc_air_last(int32_t serial, float *t) {
+    const uc_air_pose *a = &g_uc_air[(uint32_t)serial % UC_AIR_POSES];
+    if (a->serial == serial && g_uc_now - a->at >= 0.0 && g_uc_now - a->at <= 1000.0) {   // (not an earlier game's)
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) t[i * 4 + j] = a->r[i * 3 + j];
+        return;
+    }
+    float len[3], f[3], u[3];
+    for (int c = 0; c < 3; c++) len[c] = sqrtf(t[c] * t[c] + t[4 + c] * t[4 + c] + t[8 + c] * t[8 + c]);
+    if (len[1] < 1e-6f || len[2] < 1e-6f || t[9] / len[1] > -US_DIVE) return;
+    for (int j = 0; j < 3; j++) f[j] = t[j * 4 + 1] / len[1], u[j] = t[j * 4 + 2] / len[2];
+    float h[2] = { f[0], f[1] }, lh = sqrtf(h[0] * h[0] + h[1] * h[1]);
+    if (lh < 0.2f) h[0] = u[0], h[1] = u[1], lh = sqrtf(h[0] * h[0] + h[1] * h[1]);
+    if (lh < 1e-6f) return;
+    h[0] /= lh, h[1] /= lh;
+    const float fw[3] = { h[0], h[1], 0.0f }, up[3] = { 0.0f, 0.0f, 1.0f }, ac[3] = { h[1], -h[0], 0.0f };   // (across: forward x up)
+    for (int j = 0; j < 3; j++) t[j * 4] = ac[j] * len[0], t[j * 4 + 1] = fw[j] * len[1], t[j * 4 + 2] = up[j] * len[2];
+}
 // ... and the aircraft (the player: "i want helicopters and airplanes to use the same system, with the difrence betwen
 // water and air being just the drag. aiplanes mayb could also have boyancy that only drains once they hit water, so
 // they raise up a bit before sinking"). The game glides a plane shot down to the ground over about 3.5 s (its dying
@@ -614,7 +653,10 @@ internal void us_kick(uc_corpse *k, int32_t serial) {
     }
 }
 // its floats set up from the game's pose t (rows; the model's scale apart) and its model's frame
-internal void us_start(uc_corpse *k, const uc_obj *o, const float *t) {
+internal void us_start(uc_corpse *k, const uc_obj *o, const float *game_t) {
+    float t[12];   // (an aircraft's turn its last alive: ITS LAST POSE ALIVE)
+    memcpy(t, game_t, sizeof t);
+    if (uc_is_aircraft(unit_type_get_class_id(o->ty))) uc_air_last(o->serial, t);
     ee_model *m = ((ee_model **)dmg_model_anim_model_at(o->gfx))[o->anim];
     ee_box *box = m ? model_box(m, (uint32_t)o->anim_frame) : NULL;
     float r = m ? model_get_radii(m)[o->anim_frame] : 1.0f, s = o->cu_height;
