@@ -4,10 +4,10 @@
 # tests/probes/render_compare.eeai pauses both at the same simulation steps; part 2 shoots and compares:
 #   sh scripts/test/render_compare.sh <stamp>   (the stamp this prints)
 # usage: powershell -File scripts/test/render_compare.ps1 [-Keys "a=1,b=2"] [-Dll path] [-Wrapper path]
-#        [-Map "random_map=Continental,map_size=0,ai_count=3,seed=101"] [-GameSeed 1] [-Epoch 0]
+#        [-Map "random_map=Continental,ai_count=3,seed=101"] [-GameSeed 1] [-Epoch 0]
 #        [-OwnOnly]: only B - the same game's wrapper shots taken from an earlier run (part 2: REF=<its dir>)
 param([string]$Keys = "", [string]$Dll = $env:DLL, [string]$Wrapper = "local\work\ddraw.dll.ddrawcompat",
-      [string]$Map = "random_map=Continental,map_size=0,ai_count=3,seed=101", [int]$GameSeed = 1, [int]$Epoch = 0, [switch]$OwnOnly)
+      [string]$Map = "random_map=Continental,ai_count=3,seed=101", [int]$GameSeed = 1, [int]$Epoch = 0, [switch]$OwnOnly)
 $repo = Resolve-Path "$PSScriptRoot\..\.."
 Set-Location $repo
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"

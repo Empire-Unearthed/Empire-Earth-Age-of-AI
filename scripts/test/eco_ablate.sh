@@ -14,9 +14,9 @@ while IFS='|' read -r name keys; do
     for ch in $CHEATS; do
         for map in $MAPS; do
             case $map in
-                cont) base="random_map=Continental,map_size=0,seed=101,start_epoch=0,difficulty=hard";;
-                si5) base="random_map=Small Islands,map_size=0,seed=101,start_epoch=5,difficulty=hard";;
-                li5) base="random_map=Large Islands,map_size=0,seed=101,start_epoch=5,difficulty=hard";;
+                cont) base="random_map=Continental,seed=101,start_epoch=0,difficulty=hard";;
+                si5) base="random_map=Small Islands,seed=101,start_epoch=5,difficulty=hard";;
+                li5) base="random_map=Large Islands,seed=101,start_epoch=5,difficulty=hard";;
             esac
             v="vanilla_cheat=$ch"; [ -n "$keys" ] && v="$v,$keys"
             echo "== $name c$ch $map ($v)"

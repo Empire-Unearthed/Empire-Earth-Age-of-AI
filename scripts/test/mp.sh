@@ -7,7 +7,7 @@
 #   STEPS=n (default 20000) the sync trace's steps; GAME_SEED=n (default 777); DUMP=<from ms>-<to ms> (default 1-1000,
 #   the first step is at 34; from 0 is none) the steps whose stock and units the traces list. Ends "MP DONE <stamp>" or
 #   "MP FAIL <crash+desync+nosteps> <stamp>" (crash: a PC that didn't end with exit code 0). Every PC plays the same random map:
-#   MAP (default "random_map=Continental,map_size=0,ai_count=2,seed=101") - without one the lobby's own (no AIs).
+#   MAP (default "random_map=Continental,ai_count=2,seed=101") - without one the lobby's own (no AIs).
 # The joiners start once the host's lobby is open (one that asks before the host listens stays alone). The traces are
 # kept as local/work/mp_<stamp>_pc<n>.txt (0 the host); the PCs' own lines (the messages each hands its server: a joiner's
 # differ from the host's) are left out of the diff, which compares the steps by game time (a PC waiting for a turn
@@ -16,7 +16,7 @@ cd "$(dirname "$0")/../.."
 MIN=${1:?minutes}; KEYS=${2:-}
 HUMANS=${HUMANS:-2}; STEPS=${STEPS:-20000}
 STAMP=$(date +%Y%m%d_%H%M%S)
-MAP=${MAP:-random_map=Continental,map_size=0,ai_count=2,seed=101}
+MAP=${MAP:-random_map=Continental,ai_count=2,seed=101}
 # sync_dump: the first second's stock and units always - a difference at the very first steps was seen twice and never
 # again on a rerun, so its details have to be in the trace that shows it
 base="$MAP,quit_minutes=$MIN,game_seed=${GAME_SEED:-777},sync_trace=$STEPS,sync_dump=${DUMP:-1-1000},mp_humans=$HUMANS"

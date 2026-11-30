@@ -9,7 +9,7 @@
 // skirmishers (skirmish.c, v_skirmish 1: the party of the long-range units and field guns at the shooters' spot)
 // against the force alone; P2 is told to attack (attacknow) four times. Score: the "hold:" pings - P1's towers,
 // ballistae, archers, pikemen and P2's force left -, "# battle" lines, the "# armies: ... skirmish" lines.
-// sh scripts/test/scen.sh 17 hold_gap_medieval "random_map=Continental,map_size=0,ai_count=2,seed=101,start_epoch=5,
+// sh scripts/test/scen.sh 17 hold_gap_medieval "random_map=Continental,ai_count=2,seed=101,start_epoch=5,
 // variant_players=2" "off:v_skirmish=0" "on:v_skirmish=1" (the v_ knobs reach only the variant_players).
 // 2026-11-05, 20 game seeds each: the position holds in every run - at 12.5 min P1 keeps 1.4 towers, 3 of 6
 // ballistae, P2's force of 36 is at 11-12, whatever the party does (skirmish.c: level). Before the stances were set

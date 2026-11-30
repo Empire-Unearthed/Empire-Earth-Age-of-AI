@@ -1,4 +1,4 @@
-// base "random_map=Continental,map_size=0,ai_count=1,seed=101", 70 min (defence.c MUSTER beside the stations).
+// base "random_map=Continental,ai_count=1,seed=101", 70 min (defence.c MUSTER beside the stations).
 // A hopeless fight at home for an AI with soldiers there: P2 builds for 40 minutes in peace, then the idle P1 gets
 // five times P2's army by type (wave) 12 tiles from P2's Town Center - inside the muster's 22 tiles at once, not
 // trickling in from afar as in waves - and it charges P2's town (every 10 s); again at 50 and 60 minutes. The

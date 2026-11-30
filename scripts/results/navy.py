@@ -85,7 +85,7 @@ def runs(paths, verbose):
     groups = defaultdict(list)
     for p in paths:
         txt = open_log(p, encoding='utf-8').read()
-        m = re.search(r'# random map: "([^"]+)" size \d+, \d+ AIs \(\w+\), start epoch (\d+)', txt)
+        m = re.search(r'# random map: "([^"]+)" (?:size \d+|\w+ mode, map scale \w+), \d+ AIs \(\w+\), start epoch (\d+)', txt)
         grp = '%s e%s' % (m.group(1), m.group(2)) if m else os.path.basename(p)
         per = defaultdict(dict)   # P -> minute -> fields
         for m in re.finditer(r'# navy: P(\d+) at (\d+) min: (.*)', txt):

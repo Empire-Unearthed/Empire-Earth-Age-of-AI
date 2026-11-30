@@ -3,7 +3,7 @@
 # usage: sh scripts/test/scen.sh <minutes> <scenario> "<base ini keys>" <variant>...   (variant = name:ini,keys)
 #   scenario = tests/scenarios/<scenario>.txt; REPEAT=n (default 5) runs with game_seed 1..n per variant; JOBS=n: n games
 #   at a time (scripts/test/jobs.sh).
-# e.g. sh scripts/test/scen.sh 30 towers_on_path "random_map=Continental,map_size=0,ai_count=2,seed=101,start_epoch=3" \
+# e.g. sh scripts/test/scen.sh 30 towers_on_path "random_map=Continental,ai_count=2,seed=101,start_epoch=3" \
 #          "old:attack_weak_spot_radius=25,avoid_towers_margin=3" "new:"
 cd "$(dirname "$0")/../.."
 . scripts/test/jobs.sh

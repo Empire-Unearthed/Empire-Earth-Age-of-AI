@@ -6,12 +6,16 @@
 //   +0x3A8 UString map script name ("Continental"), +0x3D8 mode (0 random map), +0x3DC map size (0 Tiny, 1 Small,
 //   2 Medium, 3 Large, 4 Huge, 5 Gigantic (6 - 8 the mod's: engine/map_sizes.c) - the setup copy 0x524B.. clamps it below 6, default 1; 0x524E1F turns it into
 //   42/58/75/105/160/220 and the map script's IsLargeMap etc. pick "<map> Large.rmv"), +0x3E0 start epoch (14 = random),
-//   +0x3E4 end epoch (13 = Nano), +0x3E8 the game variant (the registry's Game Variant, checked against the list at 0x8CF52C - NOT the map size: until
-//   2026-10-20 map_size wrote it and every test map was Small), +0x3F0 unit limit, +0x3F4 wonders for victory, +0x3F8
+//   +0x3E4 end epoch (13 = Nano), +0x3E8 the game mode (the registry's Game Variant, an index into the list at 0x8CF52C,
+//   dbgamevariant.dat's records in their order - 0 Scenarios, 1 Tournament, 2 Standard, in both builds; read in a
+//   running game 2026-11-30: entry 1 the only one with Tournament's negative factors, entry 2 Standard's), +0x3F0 unit limit, +0x3F4 wonders for victory, +0x3F8
 //   difficulty (1 medium), +0x400 option bytes.
 //   Map seed: world (0x91977C) +0x54.
 // Ini keys: random_map=<script name>, map_scale (tiny|small|medium|large|huge|gigantic|enormous|colossal|titanic or 0..8, default small - the
-//   real map size), map_size (the old key: the +0x3E8 index, kept so old test commands play the same maps), ai_count (1..7), start_epoch, end_epoch (default 13), seed, teams=ffa|pairs,
+//   real map size), game_mode (standard|tournament|scenarios, default standard - what a skirmish is played in; the
+//   player 2026-11-30, finding the hero tests in Tournament mode: "that you didnt know is a red flag for the test
+//   setup". Until then the key map_size wrote the mode, its name a leftover of a misread field: a test without it
+//   played Scenarios, map_size=1 Tournament - the test server refuses map_size now), ai_count (1..7), start_epoch, end_epoch (default 13), seed, teams=ffa|pairs,
 //   citizens, unit_limit (shared by all players, the idle human too; default pop_per_player (300) x the players - the
 //   player 2026-10-27: 200-400 a player is what to expect, some go to 1000, under 100 is rare; until then 500, a cap of
 //   105 an AI with 4 of them), reveal_map (0/1, default 1: the setup's reveal map), difficulty (easy|medium|hard or 0..2: the setup's +0x3F8 and 0x918C14, every AI's +0xBA4 - the
@@ -28,14 +32,15 @@
 
 internal struct {
     char map[64];
-    int size, scale, ais, start_epoch, end_epoch, seed, pairs, citizens, unit_limit;
+    int mode, scale, ais, start_epoch, end_epoch, seed, pairs, citizens, unit_limit;
     int ai_cheat, ai_ignore;   // -1 = leave as the game sets them
     int epoch_min, epoch_max;  // test-only epoch timer in minutes (0 = game setting)
     int difficulty;            // the setup's (every AI), 0..2
     int v_difficulty, v_cheat; // the vanilla players' own (-1: as the others)
     int reveal;                // the setup's reveal map (+0x403: every player starts with the map explored; fog stays)
     int humans;                // the idle humans, players 1 .. humans (a multiplayer test's every PC's, alike on each)
-} g_rm = { "", 0, 1, 3, 0, 13, 0, 0, 5, 500, -1, -1, 0, 0, 1, -1, -1, 1, 1 };
+} g_rm = { "", 2, 1, 3, 0, 13, 0, 0, 5, 500, -1, -1, 0, 0, 1, -1, -1, 1, 1 };
+internal const char *const k_rm_mode[3] = { "scenarios", "tournament", "standard" };   // the game mode's index (+0x3E8)
 internal const char *const k_rm_scale[9] = { "tiny", "small", "medium", "large", "huge", "gigantic", "enormous", "colossal", "titanic" };
 
 internal int difficulty_key(const char *ini, const char *key, int def) {   // easy|medium|hard or 0..2
@@ -52,7 +57,14 @@ internal int difficulty_key(const char *ini, const char *key, int def) {   // ea
 
 internal void randmap_load(const char *ini) {
     GetPrivateProfileStringA("autotest", "random_map", "", g_rm.map, sizeof g_rm.map, ini);
-    g_rm.size = ini_int("autotest", "map_size", 0, ini);
+    char gm[16];
+    GetPrivateProfileStringA("autotest", "game_mode", "standard", gm, sizeof gm, ini);
+    g_rm.mode = -1;
+    for (int k = 0; k < 3; k++) if (!lstrcmpiA(gm, k_rm_mode[k])) g_rm.mode = k;
+    if (g_rm.mode < 0) {   // the test server refuses it first (testd.py); a hand-written ini: told, and Standard
+        if (g_log) log_locked("# random map: game_mode '%s' is none of standard, tournament, scenarios - Standard played\n", gm);
+        g_rm.mode = 2;
+    }
     char sc[16];
     GetPrivateProfileStringA("autotest", "map_scale", "", sc, sizeof sc, ini);
     g_rm.scale = 1;
@@ -119,7 +131,7 @@ internal void randmap_rewrite(ee_setup *setup) {
     setup_set_map_scale(setup, g_rm.scale);   // the map size (1 Small: what every test map was before map_scale)
     setup_set_start_epoch(setup, g_rm.start_epoch);
     setup_set_end_epoch(setup, g_rm.end_epoch);
-    setup_set_variant(setup, g_rm.size);
+    setup_set_variant(setup, g_rm.mode);
     setup_set_resources(setup, 3);
     // the game's most (the world table's: 1200 in both builds' archives) raised to the limit asked for - above it the
     // game took its default, 50: AoC's tests had run on the player's loose 2017 update dbworld.dat (13208) until
@@ -139,9 +151,8 @@ internal void randmap_rewrite(ee_setup *setup) {
     if (world && g_rm.seed) ui_set_seed(world, (unsigned)g_rm.seed);
     if (g_log) {
         ee_game_data *lim = game_data();   // the game's unit limits: default +0x2E8, the most +0x2EC (more: the default)
-        fprintf(g_log, "# random map: \"%s\" size %d, %d AIs (%s), start epoch %d, end epoch %d, seed %d, difficulty %d%s%s, unit limit %d (game default %d, max %d)\n",
-                g_rm.map, g_rm.size, g_rm.ais, g_rm.pairs ? "pairs" : "ffa", g_rm.start_epoch, g_rm.end_epoch, world ? (int)ui_get_seed(world) : -1, g_rm.difficulty,
-                g_rm.scale != 1 ? ", map scale " : "", g_rm.scale != 1 ? k_rm_scale[g_rm.scale] : "", g_rm.unit_limit,
+        fprintf(g_log, "# random map: \"%s\" %s mode, map scale %s, %d AIs (%s), start epoch %d, end epoch %d, seed %d, difficulty %d, unit limit %d (game default %d, max %d)\n",
+                g_rm.map, k_rm_mode[g_rm.mode], k_rm_scale[g_rm.scale], g_rm.ais, g_rm.pairs ? "pairs" : "ffa", g_rm.start_epoch, g_rm.end_epoch, world ? (int)ui_get_seed(world) : -1, g_rm.difficulty, g_rm.unit_limit,
                 lim ? game_data_get_unit_limit(lim) : -1, lim ? game_data_get_unit_limit_max(lim) : -1);
         fflush(g_log);
     }

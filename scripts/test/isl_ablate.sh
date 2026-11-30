@@ -31,14 +31,14 @@ while IFS='|' read -r name keys; do
                 liH) base="random_map=Large Islands,map_scale=huge,unit_limit=1500,$e";;
                 siH) base="random_map=Small Islands,map_scale=huge,unit_limit=1500,$e";;
                 siL2) base="random_map=Small Islands,map_scale=large,unit_limit=2500,$e"; ais=4; teams=pairs; seats="45 23";;
-                si5) base="random_map=Small Islands,map_size=0,$e"; min=60;;
-                ti5) base="random_map=Tournament Islands,map_size=0,$e"; min=60;;
-                li5) base="random_map=Large Islands,map_size=0,$e"; min=60;;
+                si5) base="random_map=Small Islands,$e"; min=60;;
+                ti5) base="random_map=Tournament Islands,$e"; min=60;;
+                li5) base="random_map=Large Islands,$e"; min=60;;
                 coL) base="random_map=Continental,map_scale=large,unit_limit=1500,$e";;
-                cont) base="random_map=Continental,map_size=0,seed=101,start_epoch=0,difficulty=hard"; min=60;;
-                co9) base="random_map=Continental,map_size=0,seed=101,start_epoch=9,difficulty=hard"; min=60;;
-                si9) base="random_map=Small Islands,map_size=0,seed=101,start_epoch=9,difficulty=hard"; min=60;;
-                li9) base="random_map=Large Islands,map_size=0,seed=101,start_epoch=9,difficulty=hard"; min=60;;
+                cont) base="random_map=Continental,seed=101,start_epoch=0,difficulty=hard"; min=60;;
+                co9) base="random_map=Continental,seed=101,start_epoch=9,difficulty=hard"; min=60;;
+                si9) base="random_map=Small Islands,seed=101,start_epoch=9,difficulty=hard"; min=60;;
+                li9) base="random_map=Large Islands,seed=101,start_epoch=9,difficulty=hard"; min=60;;
                 *) echo "unknown map $map"; continue;;
             esac
             v="vanilla_cheat=$ch"; [ -n "$keys" ] && v="$v,$keys"

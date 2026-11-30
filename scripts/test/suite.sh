@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../.."
 . scripts/test/jobs.sh
 MIN=$1; shift
 EPOCHS=${EPOCHS-",epoch_min=15,epoch_max=20"}   # test epoch timer; EPOCHS="" uses the game setting
-MAPS="Continental:0:3:101:ffa Plains:0:2:202:ffa Highlands:1:4:303:ffa Mediterranean:0:3:404:pairs"
+MAPS="Continental:3:101:ffa Plains:2:202:ffa Highlands:4:303:ffa Mediterranean:3:404:pairs"   # map:AIs:seed:teams (Standard mode, small: the game_mode and map_scale defaults)
 sed -i "s/^quit_minutes=.*/quit_minutes=$MIN/" tests/config/autotest.ini
 STAMP=$(date +%Y%m%d_%H%M)
 REPEAT=${REPEAT:-1}
@@ -16,12 +16,12 @@ for v in "$@"; do
     name=${v%%:*}; extra=${v#*:}
     for r in $(seq 1 $REPEAT); do
     for m in $MAPS; do
-        IFS=: read map size ais seed teams <<EOF2
+        IFS=: read map ais seed teams <<EOF2
 $m
 EOF2
         tag="_suite${STAMP}_${name}_${map}"
         [ "$REPEAT" -gt 1 ] && tag="$tag-r$r"
-        ini="random_map=$map,map_size=$size,ai_count=$ais,seed=$seed,teams=$teams,start_epoch=0,ai_cheat=0,ai_ignore=1,headless=1,turbo=1,game_seed=$r${EPOCHS}"
+        ini="random_map=$map,ai_count=$ais,seed=$seed,teams=$teams,start_epoch=0,ai_cheat=0,ai_ignore=1,headless=1,turbo=1,game_seed=$r${EPOCHS}"
         [ -n "$extra" ] && ini="$ini,$extra"
         job -Save newgame.ees -TimeoutSec $((MIN * 12 + 120)) -Tag "$tag" -IniExtra "$ini"
     done
