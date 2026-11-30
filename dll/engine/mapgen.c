@@ -324,7 +324,15 @@ internal void mg_layout(struct mg *g) {
         g->nc = all; g->homes = np; g->chan_on = 2; g->chan = 0;
         for (int t = 0, empty = np; t < all; t++) {
             int i = t % (1 + e) ? empty++ : t / (1 + e);   // (the players' islands 0 .. np - 1, every (1 + e)-th round the ring)
-            g->cont[i].at = 0.55f * c; g->cont[i].al = 0.55f * sn; g->cont[i].wide = g->cont[i].len = rad;
+            // each pushed in or out off the ring by a draw of the seed's (the player 2026-11-30: "push the empty island
+            // randomly in or outwads ... look more natural and give the island more space ... maybe even not jsut
+            // empty islands"): an empty one up to 0.15 of the half, a player's 0.07 (their starts as fair as before),
+            // kept 0.08 inside the map's side
+            uint32_t h = (g->seed + 0x9E3779B9u * (uint32_t)(t + 1)) * 0x85EBCA6Bu;
+            h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;
+            float push = ((float)(h >> 8) * (1.0f / 8388608.0f) - 1) * (i < np ? 0.07f : 0.15f);
+            float ring = fminf(0.55f + push, 0.92f - rad);
+            g->cont[i].at = ring * c; g->cont[i].al = ring * sn; g->cont[i].wide = g->cont[i].len = rad;
             float nc = c * cs1 - sn * sn1; sn = sn * cs1 + c * sn1; c = nc;
         }
         g->ring = 0;
