@@ -1010,6 +1010,23 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   forests - only on A New World). Up to 64 islands (MG_CONTS); their places by a series' sine (mg_turn_of: the same on
   every PC). 2 players at 210 tiles: 8 islands; 1 at 116: 3; 8 at 400: 16. 6 games: apart on foot, none cut off, one
   start forced in 2.
+- **A start's ground made sure of** (2026-11-30, the player's archipelago at 150 tiles, large hills and mountains:
+  "one player has no trees and cant reach most mines on its island, the other is stuck on a plateu with no acces to
+  the coast"; and, of keeping ranges off small islands: "its important that we can ensure playabilethy first ...
+  elsewise such bug could reaper on larger islands"). Measured per start (mg_start_ground, a log line `# mapgen; the
+  starts' ground: <reached> of <its continent's land> shore | NO SHORE`): 9 starts of 28 maps without a shore (an
+  island's coast all cliff over deep water - rocky, bluffs), some reaching half their land; Twin Continents seed 3 at
+  150 tiles 63 % (an inlet across its north). The repairs (mg_afoot's rounds, 5 now):
+  a start without a shore - a landing dug from its ground's nearest point (10 tiles off it where it can) to the sea,
+  its floor a ramp's (the highest rising 0.7 a tile, nowhere over the ground: only dug), a beach's slope on into the
+  water; land cut off - ford, ramp, then a wading bank across deep water (mg_bank_way: its own continent's, 8 off a
+  channel, strait or the donut's sea, 10 tiles of deep water at most), cliffs crossed (a ramp joins them the round
+  after). The repairs' ways are valleys (mg_pass_dig: sides 0.6 a corner - steeper ones met the ground 8 out as cliffs
+  and cut off what they were to join, 216 tiles of one island). A forced start: its continent's mainland tile nearest
+  where it looked (it stood on a range's top, cliffs all round). A start's own resources only where its walk reaches
+  (g->reach: mg_near, mg_ring - forests behind a plateau's cliff had counted as near). After: 28 maps, every start a
+  shore, 87 - 100 % of its land; the player's seed 527 of 543 and 383 of 442 (306 of 357 and 279 of 338, no shore,
+  before); 8 games of all layouts: the same, apart on foot.
   The islands and lakes the same way (the player, next: "they are all just the same round uninteresting things"):
   mg_small_shape draws a kind - lumpy, long and bent, an island a crescent round a sheltered bay or a chain of three
   islets, a lake two basins joined by a waist or a middle with two arms -, up to 4 blobs turned any way (an island's

@@ -221,6 +221,8 @@ struct mg {
     float chan;
     int turned;               // the layout's rotation made: quarters clockwise (map_rotation's, or the seed's for random)
     int ring;                 // the players round their continent, not along it (mg_layout)
+    int shore_ramps;          // ramps cut from a start's ground down to the sea (mg_afoot)
+    const uint8_t *reach;     // while a start's own are laid: the tiles its walk reaches (mg_starts_own) - mg_near counts, mg_ring picks only those
     float hole;               // the donut's inner sea: its radius, a share of the continent's (0: none; mg_hole)
     int new_forests;              // the New World's own beyond the land's (old_new_world: mg_objects)
     struct mg_opt {           // [random_map] as numbers (mg_options); "normal" a factor of exactly 1, a shift of 0: the map as before
@@ -1812,7 +1814,18 @@ internal void mg_starts(struct mg *g) {
                 }
             if (bx >= 0) g->start_how[level]++;
         }
-        if (bx < 0) { bx = (int)ax; by = (int)ay; g->start_how[4]++; }   // (no memory for the fields, or no land: where it looked first)
+        // forced: the tile of its continent's mainland nearest where it looked first, as far as it takes (the player
+        // 2026-11-30: "the other is stuck on a plateu" - forced where it looked, a small island's middle a range, the
+        // start stood on cliffs all round); none (no memory, no land): where it looked
+        if (bx < 0) {
+            g->start_how[4]++;
+            bx = (int)ax; by = (int)ay;
+            for (int t = 0, bd = 1 << 30; piece && main[k] >= 0 && t < n * n; t++) {
+                int dx = t % n - (int)ax, dy = t / n - (int)ay;
+                if (piece[t] != main[k] || dx * dx + dy * dy >= bd || mg_kind(g, t % n, t / n) != MG_K_LAND) continue;
+                bd = dx * dx + dy * dy; bx = t % n; by = t / n;
+            }
+        }
         g->sx[i] = bx; g->sy[i] = by;
     }
     g->placed = g->np;
@@ -2404,6 +2417,36 @@ internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *qu
         }
     }
 }
+// A START'S GROUND (the player 2026-11-30: "it should stay playable ... one player has no trees and cant reach most
+// mines on its island, the other is stuck on a plateu with no acces to the coast"): of its continent's land the tiles
+// its walk reaches (*own all of them), and whether it reaches the shore (a tile beside the sea: its docks) -> reached
+internal int mg_start_ground(const struct mg *g, int i, uint8_t *seen, int *queue, int *own, int *shore) {
+    int n = g->n, k = mg_side(g, g->sx[i], g->sy[i]), got = 0;
+    memset(seen, 0, (size_t)(n * n));
+    mg_walk(g, g->sx[i], g->sy[i], seen, queue, 1);
+    *own = 0; *shore = 0;
+    for (int t = 0; t < n * n; t++) {
+        int x = t % n, y = t / n;
+        if (mg_kind(g, x, y) != MG_K_LAND || mg_side(g, x, y) != k) continue;
+        (*own)++;
+        if (!seen[t]) continue;
+        got++;
+        for (int d = 0, kd; d < 9 && !*shore; d++) *shore = ((kd = mg_kind(g, x + d % 3 - 1, y + d / 3 - 1)) == MG_K_DEEP || kd == MG_K_SHALLOWS) && g->marsh[(y + d / 3 - 1) * n + x + d % 3 - 1] == 2;
+    }
+    return got;
+}
+// the starts' ground appended to a line: "; the starts' ground: 1210 of 1388 shore, ..." (each start's reached of its
+// continent's land, and whether it reaches the shore)
+internal void mg_ground_report(const struct mg *g, char *out, int cap) {
+    int n = g->n, *queue = malloc((size_t)(n * n) * sizeof *queue), at = (int)strlen(out);
+    uint8_t *seen = malloc((size_t)(n * n));
+    if (queue && seen && at < cap - 40) at += snprintf(out + at, (size_t)(cap - at), "; the starts' ground:");
+    for (int i = 0; queue && seen && i < g->np && at < cap - 40; i++) {
+        int own, shore, got = mg_start_ground(g, i, seen, queue, &own, &shore);
+        at += snprintf(out + at, (size_t)(cap - at), " %d of %d%s", got, own, shore ? " shore" : " NO SHORE");
+    }
+    free(queue); free(seen);
+}
 // the piece of land tile i is on, as a walk goes (mg_walk), labelled id in piece[] (queue: n n)
 internal void mg_piece(const struct mg *g, int i, int *piece, int *queue, int id) {
     int n = g->n, head = 0, tail = 0;
@@ -2427,6 +2470,40 @@ internal void mg_piece(const struct mg *g, int i, int *piece, int *queue, int id
 // goes through some (as wide as the run of deep tiles). Only a river's water is gone through: inland, no deeper than a big river's bed (1.7) - not the sea's, a lake's
 // middle, a cliff. target: the tile to reach (a start's, a tile of land cut off). -> the fords laid (0: no such way).
 // queue: 2 n n, from: n n, cost: n n.
+// A WADING BANK to land cut off by the sea (the player 2026-11-30: "it should stay playable" - a fjord across a
+// continent's north left 37 % of its land beyond deep water, no ford there (a river's only) and no ramp (land to land)):
+// the way from the target to the land reached that crosses the fewest tiles of deep water, on its own continent and 8
+// off the channel or a strait (never two continents or islands joined), its deep water's corners raised to 0.4 under
+// the level, 1.5 corners about the way - waded, as a coastal island's bank. -> 1 laid, 0 none
+internal int mg_bank_way(struct mg *g, const uint8_t *seen, uint8_t mark, int target, int *queue, int *from) {
+    int n = g->n, side = mg_side(g, target % n, target / n), *dist = malloc((size_t)(n * n) * sizeof *dist), head = n * n, tail = n * n, end = -1;
+    if (!dist) return 0;
+    for (int i = 0; i < n * n; i++) { dist[i] = 1 << 30; from[i] = -2; }
+    dist[target] = 0; from[target] = -1; queue[head] = target; tail = head + 1;
+    while (head < tail && end < 0) {   // (0-1: land 0, deep water 1 - a deque in queue's 2 n n)
+        int at0 = queue[head++], x = at0 % n, y = at0 / n;
+        if (seen[at0] == mark) { end = at0; break; }
+        for (int k = 0; k < 9; k++) {
+            int tx = x + k % 3 - 1, ty = y + k / 3 - 1, at = ty * n + tx, kind = mg_kind(g, tx, ty);
+            if (k == 4 || kind == MG_K_OFF || mg_side(g, tx, ty) != side || mg_chan(g, tx, ty) < 8 || mg_hole(g, tx, ty) < 8) continue;   // (over cliffs too: a ramp joins them next round)
+            int c = kind == MG_K_DEEP, d = dist[at0] + c;
+            if (d >= dist[at]) continue;
+            dist[at] = d; from[at] = at0;
+            if (c) { if (tail < 2 * n * n) queue[tail++] = at; }
+            else if (head > 0) queue[--head] = at;
+        }
+    }
+    int deep = end >= 0 ? dist[end] : 0;
+    free(dist);
+    if (end < 0 || deep > 10) return 0;   // (more than 10 tiles of deep water: an island of its own, not land cut off)
+    for (int i = end; i >= 0; i = from[i]) {
+        if (mg_kind(g, i % n, i / n) != MG_K_DEEP) continue;
+        for (int cy = i / n - 1; cy <= i / n + 2; cy++)
+            for (int cx = i % n - 1; cx <= i % n + 2; cx++)
+                if (mg_corner(g, cx, cy) && g->h[cy * g->m + cx] < -0.4f) g->h[cy * g->m + cx] = -0.4f;
+    }
+    return 1;
+}
 internal int mg_ford_way(struct mg *g, const uint8_t *seen, uint8_t mark, int target, int *queue, int *from, uint8_t *cost) {
     int n = g->n, *next = queue + n * n, head = 0, tail = 0, more = 0, laid = 0, way = 0;
     // a way at all? A flood from the target through what the search below goes through, until a tile beside one
@@ -2501,18 +2578,16 @@ internal int mg_ford_way(struct mg *g, const uint8_t *seen, uint8_t mark, int ta
 // floor 3 corners wide, its sides as steep as the ground round them needs to be met MG_CREEK_OUT tiles further. Into
 // the heights only (mg_afoot: the ground is set again). -> 1 if a ramp was cut. queue: n n, from: n n
 #define MG_RAMP_SLOPE 0.7f
+// a repair's way dug (a ramp, a landing): the floor v within 1.6 corners of the point, its sides rising 0.6 a corner
+// from there - a valley, no cliff (the player 2026-11-30, a small island cut up: "it should stay playable"; the sides
+// as steep as it took to meet the ground 8 corners out were cliffs - a way 6 steps down a plateau walled off the land
+// beside it, 216 tiles of an island, and the next round dug again)
 internal void mg_pass_dig(struct mg *g, float qx, float qy, float v) {
     int ix = (int)floorf(qx + 0.5f), iy = (int)floorf(qy + 0.5f);
-    float wall = 0;
-    for (int cy = iy - 8; cy <= iy + 8; cy++)
-        for (int cx = ix - 8; cx <= ix + 8; cx++) {
-            float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey);
-            if (mg_corner(g, cx, cy) && d >= 1.6f + MG_CREEK_OUT && d <= 8) wall = fmaxf(wall, (g->h[cy * g->m + cx] - v) / (d - 1.6f));
-        }
-    for (int cy = iy - 8; cy <= iy + 8; cy++)
-        for (int cx = ix - 8; cx <= ix + 8; cx++) {
+    for (int cy = iy - 16; cy <= iy + 16; cy++)
+        for (int cx = ix - 16; cx <= ix + 16; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
-            float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey), w = v + wall * fmaxf(0, d - 1.6f);
+            float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey), w = v + 0.6f * fmaxf(0, d - 1.6f);
             if (w < g->h[cy * g->m + cx]) g->h[cy * g->m + cx] = w;
         }
 }
@@ -2597,6 +2672,76 @@ internal int mg_afoot(struct mg *g, int mend) {
         }
         mg_walk(g, g->sx[i], g->sy[i], seen, queue, mark);
     }
+    // A START'S WAY TO THE SEA (the player 2026-11-30: "the other is stuck on a plateu with no acces to the coast" - a
+    // small island's coast all rocky or bluffs, a plateau between): none from its walk's land - a landing dug down to its
+    // continent's sea nearest it (below: through a rocky coast's cliff, off a plateau)
+    for (int i = 0; mend && seen && queue && from && i < g->np; i++) {
+        uint8_t mark = (uint8_t)(1 + i % g->homes);
+        int side = mg_side(g, g->sx[i], g->sy[i]), shore = 0, best = -1, bd = 1 << 30;
+        for (int t = 0; t < n * n && !shore; t++) {
+            if (seen[t] != mark || mg_kind(g, t % n, t / n) != MG_K_LAND) continue;
+            for (int d = 0, kd; d < 9 && !shore; d++) {
+                int tx = t % n + d % 3 - 1, ty = t / n + d / 3 - 1;
+                shore = ((kd = mg_kind(g, tx, ty)) == MG_K_DEEP || kd == MG_K_SHALLOWS) && g->marsh[ty * n + tx] == 2;
+            }
+        }
+        if (shore) continue;
+        for (int t = 0; t < n * n; t++) {   // the sea nearest the start, by its continent
+            int x = t % n, y = t / n, dx = x - g->sx[i], dy = y - g->sy[i], kt = mg_kind(g, x, y);
+            if (dx * dx + dy * dy >= bd || (kt != MG_K_DEEP && kt != MG_K_SHALLOWS) || g->marsh[t] != 2 || mg_side(g, x, y) != side) continue;
+            bd = dx * dx + dy * dy; best = t;
+        }
+        int from_at = -1, fd = 1 << 30;   // its walk's land nearest that sea - 10 tiles off the start where it has any (the dig's walls round a yard walled it in)
+        for (int pass = 0; pass < 2 && from_at < 0; pass++)
+            for (int t = 0; best >= 0 && t < n * n; t++) {
+                int dx = t % n - best % n, dy = t / n - best / n, sx = t % n - g->sx[i], sy = t / n - g->sy[i];
+                if (!pass && sx * sx + sy * sy < 100) continue;
+                if (seen[t] == mark && mg_kind(g, t % n, t / n) == MG_K_LAND && dx * dx + dy * dy < fd) { fd = dx * dx + dy * dy; from_at = t; }
+            }
+        if (from_at < 0) continue;
+        // A LANDING: a way dug from that land down to the sea - its floor falling MG_RAMP_SLOPE a tile at most to just
+        // over the water, begun back on the high ground as far as that takes (a ramp, mg_ramp_way, joins land to land:
+        // a small island's coast all cliff over deep water has no land below to join; one the other way round, from
+        // the coast up, dug a pit where it ended under the plateau's top)
+        float ax = (float)(from_at % n) + 0.5f, ay = (float)(from_at / n) + 0.5f, wx = (float)(best % n) + 0.5f, wy = (float)(best / n) + 0.5f;
+        float dx = wx - ax, dy = wy - ay, len = sqrtf(dx * dx + dy * dy), top = mg_tile_mean(g, from_at % n, from_at / n);
+        if (len < 0.5f) continue;
+        dx /= len; dy /= len;
+        float back = fmaxf(0, (top - 0.2f) / MG_RAMP_SLOPE - len) + 1, all = back + len;
+        // the floor as a ramp's (mg_ramp_way): the highest that rises no more than MG_RAMP_SLOPE a tile and is nowhere
+        // over the ground, the water's end 0.2 - only dug, never filled (a floor straight down from the top left the
+        // drop of a plateau's rim below it standing: still a cliff)
+        int np2 = (int)(all / 0.4f) + 2;
+        float *gr = malloc((size_t)np2 * 2 * sizeof *gr), *fl = gr ? gr + np2 : NULL;
+        if (!gr) continue;
+        for (int q = 0; q < np2; q++) {
+            float s = fminf(all, (float)q * 0.4f), x = ax - dx * back + dx * s, y = ay - dy * back + dy * s, lo, hi;
+            int tx = (int)floorf(x), ty = (int)floorf(y);
+            gr[q] = mg_tile_span(g, tx, ty, &lo, &hi) ? mg_tile_mean(g, tx, ty) : 0.2f;
+            if (q == np2 - 1 || gr[q] < 0.2f) gr[q] = fminf(gr[q], 0.2f);
+        }
+        for (int a = 0; a < np2; a++) {
+            fl[a] = gr[a];
+            for (int b = 0; b < np2; b++) fl[a] = fminf(fl[a], gr[b] + MG_RAMP_SLOPE * 0.4f * (float)abs(a - b));
+        }
+        for (int q = 0; q < np2; q++) {
+            float s = fminf(all, (float)q * 0.4f);
+            mg_pass_dig(g, ax - dx * back + dx * s, ay - dy * back + dy * s, fl[q]);
+        }
+        free(gr);
+        // on into the water a beach's slope, 0.5 a step a tile from 0.2 to the seabed, 3 tiles wide (a rocky coast's
+        // deep water at the foot of the dig left its last tile a cliff)
+        for (float s = 0; s <= 6; s += 0.5f) {
+            float x = wx + dx * s, y = wy + dy * s, bed = 0.2f - 0.5f * s;
+            for (int cy = (int)y - 3; cy <= (int)y + 3; cy++)
+                for (int cx = (int)x - 3; cx <= (int)x + 3; cx++) {
+                    float ex = (float)cx - x, ey = (float)cy - y;
+                    if (mg_corner(g, cx, cy) && ex * ex + ey * ey <= 6.25f && g->h[cy * g->m + cx] < bed) g->h[cy * g->m + cx] = bed;
+                }
+        }
+        laid++;
+        g->shore_ramps++;
+    }
     for (int i = 0; seen && i < n * n; i++) {
         int land = mg_kind(g, i % n, i / n) == MG_K_LAND;
         g->walkable += land;
@@ -2624,7 +2769,9 @@ internal int mg_afoot(struct mg *g, int mend) {
         }
         if (tail >= 40) {
             int w = mg_ford_way(g, seen, (uint8_t)(side + 1), i, queue, from, cost);
-            laid += w ? w : mg_ramp_way(g, seen, (uint8_t)(side + 1), i, queue, from);   // (behind a cliff: a plateau's top)
+            if (!w) w = mg_ramp_way(g, seen, (uint8_t)(side + 1), i, queue, from);   // (behind a cliff: a plateau's top)
+            if (!w) w = mg_bank_way(g, seen, (uint8_t)(side + 1), i, queue, from);   // (beyond the sea: an inlet across)
+            laid += w;
         }
     }
     free(lab);
@@ -3003,6 +3150,7 @@ internal int mg_ring(struct mg *g, int cx, int cy, int lo, int hi, int apart, in
     for (int t = 0; t < 80; t++) {
         int dx = mg_int(g, -hi, hi), dy = mg_int(g, -hi, hi), d2 = dx * dx + dy * dy;
         if (d2 < lo * lo || d2 > hi * hi || !mg_free(g, cx + dx, cy + dy) || !mg_spot_far(g, cx + dx, cy + dy, apart)) continue;
+        if (g->reach && !g->reach[(cy + dy) * g->n + cx + dx]) continue;
         *ox = cx + dx; *oy = cy + dy;
         return 1;
     }
@@ -3099,12 +3247,21 @@ internal void mg_herd(struct mg *g, int x, int y) {
     mg_spot_add(g, x, y);
 }
 internal int mg_rich(struct mg *g, int x, int y, int what) { return mg_int(g, 0, 99) < k_mg_biome[g->clim[y * g->n + x]].rich[what]; }
-// the objects of a kind within r tiles of (cx, cy)
+// a tile g->reach has, or one beside it (a mine, a tree stands on its own tile: the walk goes round it)
+internal int mg_reached(const struct mg *g, int x, int y) {
+    for (int k = 0; k < 9; k++) {
+        int tx = x + k % 3 - 1, ty = y + k / 3 - 1;
+        if (tx >= 0 && ty >= 0 && tx < g->n && ty < g->n && g->reach[ty * g->n + tx]) return 1;
+    }
+    return 0;
+}
+// the objects of a kind within r tiles of (cx, cy) - while a start's own are laid only those its walk reaches
 internal int mg_near(const struct mg *g, int cx, int cy, int r, int kind) {
     int c = 0;
     for (int y = cy - r; y <= cy + r; y++)
         for (int x = cx - r; x <= cx + r; x++)
-            c += x >= 0 && y >= 0 && x < g->n && y < g->n && (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r && g->obj[y * g->n + x] == kind + 1;
+            c += x >= 0 && y >= 0 && x < g->n && y < g->n && (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r && g->obj[y * g->n + x] == kind + 1
+                 && (!g->reach || mg_reached(g, x, y));
     return c;
 }
 // The land's objects - places drawn by its size, each laid as the biome there gives it, none within 10 tiles of a
@@ -3126,9 +3283,14 @@ internal int mg_near(const struct mg *g, int cx, int cy, int r, int kind) {
 internal void mg_starts_own(struct mg *g) {
     static const struct { int8_t kind, lo, hi, within; } own[4] = { { MG_FORAGE, 8, 11, 12 }, { MG_GOLD, 13, 16, 20 }, { MG_IRON, 14, 18, 20 }, { MG_STONE, 15, 20, 20 } };
     const int *n = g->opt.start_own;   // forage, gold, iron, stone, herds, forests
-    int x, y;
+    int x, y, *queue = malloc((size_t)(g->n * g->n) * sizeof *queue);
+    uint8_t *seen = calloc((size_t)(g->n * g->n), 1);
     for (int i = 0; i < g->np; i++) {
         int sx = g->sx[i], sy = g->sy[i];
+        // only what it walks to counts and is laid (the player 2026-11-30, an archipelago's small island: "one player
+        // has no trees and cant reach most mines on its island" - the forests behind a plateau's cliff counted as
+        // near, its own mines laid up there)
+        if (seen && queue) { memset(seen, 0, (size_t)(g->n * g->n)); mg_walk(g, sx, sy, seen, queue, 1); g->reach = seen; }
         for (int k = 0; k < 4; k++)
             for (int j = mg_near(g, sx, sy, own[k].within, own[k].kind); j < n[k]; j++) {
                 // the ring 5 from the forests, mines and herds so far; none free there (the map's forests round the
@@ -3152,6 +3314,8 @@ internal void mg_starts_own(struct mg *g) {
         for (int j = 0; j < n[4]; j++)
             if (mg_near(g, sx, sy, 18, MG_ANIMAL) < 3 * (j + 1) && mg_ring(g, sx, sy, 11, 16, 6, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; }
     }
+    g->reach = NULL;
+    free(seen); free(queue);
 }
 // THE MINES OF THE OLD AND NEW WORLD (old_new_world; the player 2026-11-29, of the New World's mines once 2.5 times
 // the Old World's: "giving the new worl just what the settings say adn the old one noting except the starting
@@ -3427,8 +3591,8 @@ internal void mg_steps(struct mg *g) {
         else mg_kinds_loaded(g);
         // (the first look for land cut off before the yards: its fords go into the heights with them - a third making
         // of the ground for them was 0.8 s of a map 1000 tiles a side)
-        if (!g->placed) { mg_starts(g); g->mended += mg_afoot(g, mends++ < 3); mg_yards(g); continue; }
-        int laid = mg_afoot(g, mends++ < 3);
+        if (!g->placed) { mg_starts(g); g->mended += mg_afoot(g, mends++ < 5); mg_yards(g); continue; }
+        int laid = mg_afoot(g, mends++ < 5);
         if (!laid) break;
         g->mended += laid;
     }
@@ -3582,6 +3746,9 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
                 g->start_how[0], g->start_how[1], g->start_how[2], g->start_how[3], g->start_how[4],
                 g->topped[0], g->topped[1], g->topped[2], g->topped[3], g->topped[4], g->topped[5], g->short_own[0], g->short_own[1], g->short_own[2], g->short_own[3]);
         LeaveCriticalSection(&g_lock);
+        char ground[600] = "# mapgen";
+        mg_ground_report(g, ground, (int)sizeof ground - 2);
+        log_locked("%s (%d ramps cut down to the sea)\n", ground, g->shore_ramps);
     }
     mg_delete(g);
     return 0;
@@ -3787,6 +3954,7 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
         }
     snprintf(what, (size_t)cap, "%d land tiles, %d cliff tiles, %d ranges, %d lakes, %d rivers, %d islands (%d coastal), gold %d iron %d stone %d forage %d, %d forests, %d gullies, hill land %d%%",
              g->land, g->cliffs, g->ranges, g->lakes, g->rivers, g->islands, g->ties, g->made[MG_GOLD], g->made[MG_IRON], g->made[MG_STONE], g->made[MG_FORAGE], g->forests, g->gullies, g->hill_share);
+    mg_ground_report(g, what, cap);
     mg_delete(g);
     return 1;
 }
