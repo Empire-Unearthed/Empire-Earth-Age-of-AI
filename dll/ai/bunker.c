@@ -7,21 +7,12 @@
 // after landing.c (the load goal as the transports': EEUGLoadTransport 0x61487F on the holder, its part for each unit).
 
 #define FORTRESS_TYPE UT(B_FORTRESS)
-// TOWN GUARDS ([ai_base] town_guards; [autotest] v_town_guards; with the reserve; the player 2026-10-31: smaller
-// defence forces in the backland, "often stored in fortresses if only needed as a rare fallback for smaller
-// breakthroughs" - out of the population while not needed): a fortress also at each front station (fronts.c - its
-// tower nearest the front, 4 tiles back) without one within TG_NEAR tiles, and the reserve fills each fortress from the
-// free soldiers within 25 tiles of it, not only those at the base. Each lets its guard out when enemies come near it.
-#define TG_NEAR 12
-internal int g_town_guards = 0, g_v_town_guards = -1;
+// (TOWN GUARDS - town_guards, a fortress at each front station filled from the soldiers round it: gone 2026-11-30, the
+// reserve that fills fortresses runs only with the game's computer player on; the player: "we can rebuild them later if
+// the need arises")
 internal int g_bk_shelter = 0, g_v_bk_shelter = -1;   // [autotest] shelter_build, v_shelter_build: the shelter's Fortress with the game's computer player off (shelf_off_tick THE SHELTER'S TOO; off)
-#define TOWN_GUARDS(idx) PV(idx, g_v_town_guards, g_town_guards)
-internal int fronts_station(unsigned idx, int k, ivec2 *at);   // fronts.c
-internal void town_guards_install(void) {
-    g_town_guards = g_set_ai[1].town_guards;
-    if (g_autotest) g_v_town_guards = ini_int("autotest", "v_town_guards", -1, g_ini);
+internal void bunker_install(void) {
     if (g_autotest) { g_bk_shelter = ini_int("autotest", "shelter_build", 0, g_ini); g_v_bk_shelter = ini_int("autotest", "v_shelter_build", -1, g_ini); }
-    if (g_log) fprintf(g_log, "# town guards: %d (variant %d)\n", g_town_guards, g_v_town_guards);
 }
 internal int bk_capacity(ee_unit *u) {   // what a building holds as a transport does, 0 = none
     ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
@@ -370,16 +361,6 @@ internal void bk_build(ee_player *pl, unsigned pi, uint32_t now) {
         int more = g_bk_more[pi] > 1 ? g_bk_more[pi] : 1;
         if ((g_shelf[pi].want || g_bk_more[pi]) && want < g_bk[pi].nall + more) want = g_bk[pi].nall + more < BK_MAX ? g_bk[pi].nall + more : BK_MAX;
     }
-    ivec2 guard_at = iv2(-1, -1);   // town guards: a front station without a fortress near
-    if (TOWN_GUARDS(pi) && g_bk_res >> pi & 1 && g_bk[pi].nall < BK_MAX) {
-        ivec2 st;
-        for (int k = 0; fronts_station(pi, k, &st) && guard_at.x < 0; k++) {
-            int has = 0;
-            for (int q = 0; q < g_bk[pi].nall && !has; q++) has = ivec2_dist2(unit_get_tile(g_bk[pi].all[q]), st) <= TG_NEAR * TG_NEAR;
-            if (!has) guard_at = st;
-        }
-        if (guard_at.x >= 0 && want < g_bk[pi].nall + 1) want = g_bk[pi].nall + 1;
-    }
     g_bk[pi].need_wood = 0;
     // shelter_first: its citizens being hurt and a fortress still wanted - the fortress joins the priority list's first
     // row (priority.c g_shelter_urgent: its wood held from every other spender, its foundation refused by no row)
@@ -410,29 +391,26 @@ internal void bk_build(ee_player *pl, unsigned pi, uint32_t now) {
     // BY TERRITORY (stations.c THE RESERVE BY TERRITORY): the reserve's Fortress goes into the territory whose stash
     // capacity its Fortresses fall shortest of - its drop sites by its town building first, then that building and the
     // territory's middle themselves; every spot inside that territory
-    int tr = guard_at.x < 0 && g_bk_more[pi] && g_bk_ter[pi] >= 0 && (unsigned)g_bk_ter[pi] < (unsigned)g_ter.n ? g_bk_ter[pi] : -1;
+    int tr = g_bk_more[pi] && g_bk_ter[pi] >= 0 && (unsigned)g_bk_ter[pi] < (unsigned)g_ter.n ? g_bk_ter[pi] : -1;
     if (tr >= 0) base = g_bk_ter_at[pi];
     drops_cached(pl);
-    if (guard_at.x >= 0) { cand[0] = guard_at; rmax[0] = 9; nc = 1; }   // the town guard's fortress at its station
-    else {
-        for (int i = 0; i < g_drops[pi].n; i++) {
-            const struct drop *p = &g_drops[pi].d[i];
-            int dd = ivec2_dist2(p->p, base), held_near = 0;
-            if (tr >= 0 && ter_near(p->p.x, p->p.y) != (unsigned)tr) continue;
-            for (int k = 0; k < g_bk[pi].nall && !held_near; k++)
-                held_near = abs(unit_get_x(g_bk[pi].all[k]) - p->p.x) <= 10 && abs(unit_get_y(g_bk[pi].all[k]) - p->p.y) <= 10;
-            if (p->food || held_near) continue;
-            if (nc == 16 && dd >= cd[15]) continue;   // insertion by distance, the 16 nearest kept
-            int j = nc < 16 ? nc++ : 15;
-            while (j > 0 && cd[j - 1] > dd) { cand[j] = cand[j - 1]; cd[j] = cd[j - 1]; j--; }
-            cand[j] = p->p; cd[j] = dd;
-        }
-        for (int i = 0; i < nc; i++) rmax[i] = 9;
-        if (g_bk_more[pi] || g_shelf[pi].want) { cand[nc] = base; rmax[nc++] = 20; }
-        if (tr >= 0) { cand[nc] = g_ter.t[tr].c; rmax[nc++] = 20; }
+    for (int i = 0; i < g_drops[pi].n; i++) {
+        const struct drop *p = &g_drops[pi].d[i];
+        int dd = ivec2_dist2(p->p, base), held_near = 0;
+        if (tr >= 0 && ter_near(p->p.x, p->p.y) != (unsigned)tr) continue;
+        for (int k = 0; k < g_bk[pi].nall && !held_near; k++)
+            held_near = abs(unit_get_x(g_bk[pi].all[k]) - p->p.x) <= 10 && abs(unit_get_y(g_bk[pi].all[k]) - p->p.y) <= 10;
+        if (p->food || held_near) continue;
+        if (nc == 16 && dd >= cd[15]) continue;   // insertion by distance, the 16 nearest kept
+        int j = nc < 16 ? nc++ : 15;
+        while (j > 0 && cd[j - 1] > dd) { cand[j] = cand[j - 1]; cd[j] = cd[j - 1]; j--; }
+        cand[j] = p->p; cd[j] = dd;
     }
+    for (int i = 0; i < nc; i++) rmax[i] = 9;
+    if (g_bk_more[pi] || g_shelf[pi].want) { cand[nc] = base; rmax[nc++] = 20; }
+    if (tr >= 0) { cand[nc] = g_ter.t[tr].c; rmax[nc++] = 20; }
     if (!nc || prio_refuses(pl, FORTRESS_TYPE)) return;
-    const char *why = guard_at.x >= 0 ? "a town guard at the front" : air ? "aircraft possible" : g_bk_more[pi] ? "the reserve" : g_shelf[pi].want ? "the shelf" : "citizens hurt";
+    const char *why = air ? "aircraft possible" : g_bk_more[pi] ? "the reserve" : g_shelf[pi].want ? "the shelf" : "citizens hurt";
     char whyt[48];
     if (tr >= 0) { snprintf(whyt, sizeof whyt, "the reserve of territory %d", tr); why = whyt; }
     unsigned tland = tr >= 0 ? bk_land_of(g_ter.t[tr].c) : 0;
@@ -573,23 +551,10 @@ internal void bk_reserve_tick(ee_player *pl, unsigned pi, uint32_t now) {
         g_bk_nmem = ou_members(pl, g_bk_mem, 4096);
         qsort(g_bk_mem, (size_t)g_bk_nmem, sizeof *g_bk_mem, bk_ptr_cmp);
         int best = -1, space = 0;
-        if (TOWN_GUARDS(pi)) {   // town guards: the fortress with the most free soldiers round it (and room)
-            static struct bk_free tf;
-            int most = 0;
-            for (int k = 0; k < g_bk[pi].nf; k++) {
-                int s = bk_capacity(g_bk[pi].f[k]) - bk_held(g_bk[pi].f[k]) - g_bk[pi].walk[k];
-                if (s <= 0 || g_bk[pi].store[k] || g_bk[pi].shelter[k]) continue;
-                tf = f; tf.b = unit_get_tile(g_bk[pi].f[k]); tf.n = 0;
-                grid_each(bk_free_unit, &tf);
-                if (tf.n > most) { most = tf.n; best = k; space = s; }
-            }
-            if (best >= 0) { f.b = unit_get_tile(g_bk[pi].f[best]); grid_each(bk_free_unit, &f); }
-        } else {
-            grid_each(bk_free_unit, &f);
-            for (int k = 0; k < g_bk[pi].nf; k++) {
-                int s = bk_capacity(g_bk[pi].f[k]) - bk_held(g_bk[pi].f[k]) - g_bk[pi].walk[k];
-                if (s > space && !g_bk[pi].store[k]) { space = s; best = k; }
-            }
+        grid_each(bk_free_unit, &f);
+        for (int k = 0; k < g_bk[pi].nf; k++) {
+            int s = bk_capacity(g_bk[pi].f[k]) - bk_held(g_bk[pi].f[k]) - g_bk[pi].walk[k];
+            if (s > space && !g_bk[pi].store[k]) { space = s; best = k; }
         }
         int n = f.n - 4;
         if (n > 10) n = 10;

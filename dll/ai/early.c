@@ -20,14 +20,15 @@
 // follow come under the tower. Once it is there the order ends and the assignment sends it back to work (the searches
 // refuse raided sites - sites.c - so work elsewhere until the raiders are gone). Citizens the militia sent at the enemy
 // are left alone.
-// The first army (early_army), the militia (early_militia) and the economy (copper_plan=next_epoch): econ.c
-// train_budget / substitute_soldier / econ_targets, defence.c home_guard / militia_answer.
+// The militia (early_militia) and the economy (copper_plan=next_epoch): econ.c train_budget / econ_targets, defence.c
+// militia_answer (the first army, early_army - none in the first epoch, then food-free ranged soldiers and an Archery
+// Range asked of the game's build list: gone 2026-11-30, measured level with the game's computer player off).
 #define EARLY_CORE 2
 #define EARLY_DIST 4
 internal struct early_st {
-    uint32_t tower_t, bait_t, log_t, range_t;
+    uint32_t tower_t, bait_t, log_t;
     struct { int x, y; uint32_t t; } pend[EARLY_CORE];   // core spots handed out recently (the foundation may not show yet)
-    unsigned queued, placed, builders, baits, ranges;
+    unsigned queued, placed, builders, baits;
     float range;   // the first tower type's range (log)
 } g_early[16];
 
@@ -225,34 +226,10 @@ internal void early_bait(ee_player *pl, unsigned idx, uint32_t now) {
     st->baits += (unsigned)sent;
 }
 
-// THE RANGE (early_army): the food-free soldiers of the second epoch (Slinger) come from the Archery Range (54), which the
-// game's build list brought late or not at all - the army asked for Rock Throwers and Clubmen (food) and got 0-3
-// soldiers in the Stone Age. From epoch 1 to 3, every 60 s: none standing or going up and none in the build manager's
-// lists (0x465640) -> one requested (0x46802D(bm, Archery Range, 1, 0), as the building plan's entries do).
-internal void early_range(ee_player *pl, unsigned idx, uint32_t now) {
-    struct early_st *st = &g_early[idx];
-    int e = current_epoch(pl);
-    if (!EARLY(idx, early_army) || e < 1 || e > 3 || (st->range_t && now >= st->range_t && now - st->range_t < 60000)) return;
-    st->range_t = now ? now : 1;
-    void *cm = player_get_civ_mgr(pl), *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
-    ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    if (!um || !bm) return;
-    uint8_t *q = type_list(um, UT(B_ARCHERY_RANGE));
-    for (unsigned k = 0, f = q ? deque_front(q) : 0, n = q ? deque_count(q) : 0; k < n; k++) {
-        ee_unit *b = deque_at(q, f + k);
-        if (b && unit_get_hp(b) > 0) return;
-    }
-    if (!ut_has(UT(B_ARCHERY_RANGE)) || build_mgr_queued(bm, UT(B_ARCHERY_RANGE))) return;
-    build_mgr_request_one(bm, UT(B_ARCHERY_RANGE));
-    st->ranges++;
-    if (g_log) fprintf(g_log, "# early: P%u at %.1f min: no Archery Range - one requested\n", idx, now / 60000.0);
-}
-
 internal void early_tick(ee_player *pl, unsigned idx, uint32_t now) {
     if (is_vanilla(pl)) return;
     early_towers_tick(pl, idx, now);
     early_bait(pl, idx, now);
-    early_range(pl, idx, now);
     struct early_st *st = &g_early[idx];
     if (!g_autotest || !g_log || (st->log_t && now >= st->log_t && now / 60000 == st->log_t / 60000)) return;
     st->log_t = now ? now : 1;

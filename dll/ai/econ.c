@@ -30,19 +30,14 @@ internal int g_v_late = -1, g_v_hoard_mineral = -1, g_v_sub_wait = -1;
 #define PV(idx, v, g) ((g_var_mask >> ((idx) & 15) & 1) && (v) >= 0 ? (v) : (g))
 internal struct { uint32_t last_t; int init; float mil[7]; int income[7], mil_spent[7], cit_blocked, mil_limited; } g_bud[16];
 // EARLY GAME (dll/ai/early.c, docs/economy.md - the playtester's opening): [ai_base] early_towers (gone 2026-11-27: always on), tower_bait, early_militia,
-// early_army; copper_plan=next_epoch. Head-to-head: v_early_towers ... v_copper_plan for the variant players.
-internal int g_early_army = 0;
-internal int g_v_early_army = -1;
+// copper_plan=next_epoch (early_army: gone 2026-11-30). Head-to-head: v_early_towers ... v_copper_plan for the variant players.
 internal int g_v_copper = -1;
-internal float g_early_food_share = 0.10f;   // [ai_base] early_army_food_share: of the food income for the army before farms
 internal int g_min_workforce = 40;          // [ai_base] min_workforce (COPPER PLAN below)
 internal int g_food_floor = 18;             // [ai_base] food_floor: copper_plan=next_epoch, food workers wanted before farms (half the workers up to this)
 internal int g_cit_queue = 0;                // [ai_base] citizen_queue: copper_plan=next_epoch, citizens paid ahead while saving (0 = any)
 internal float g_epoch_share = 0.40f;        // [ai_base] epoch_share: copper_plan=next_epoch, of the income into the epoch account
 internal float g_epoch_acc[16][7];           // copper_plan=next_epoch: the next epoch's money, out of the citizens' reach
 internal int g_epoch_acc_ep[16];             // the epoch it was saved in (+1; 0 = none yet)
-internal int g_early_workers = 60;           // [ai_base] early_army_workers: below, the army still spares food (substitution)
-#define EARLY(idx, which) PV(idx, g_v_##which, g_##which)
 internal int copper_mode(ee_player *pl);          // below: copper_plan (per difficulty) or the variant's v_copper_plan
 internal void early_tick(ee_player *pl, unsigned idx, uint32_t now);   // early.c
 internal int early_tower_stone(ee_player *pl);
@@ -878,13 +873,6 @@ internal void __thiscall hook_add_resource(ee_player *pl, int type, int amount) 
         int ep = current_epoch(pl);
         float sh = (ep >= FARM_EPOCH ? c->mil_income_share_farms : c->mil_income_share) * plan_f(idx, LN_PRESSURE);   // plans.c: its plan's army
         if (sh > 1.0f) sh = 1.0f;
-        // early_army: no army in the first epoch (towers and citizens),
-        // then food-free ranged soldiers - the army's food share small and at most 300 held, so the citizens keep
-        // their food (the account held 500-780 food the army never spent while the citizens' stock was empty)
-        if (EARLY(idx, early_army) && ep < FARM_EPOCH) {
-            if (ep == 0) sh = 0;
-            else if (type == 2) sh = g_bud[idx].mil[2] >= 300 ? 0 : g_early_food_share;
-        }
         g_bud[idx].mil[type] += amount * sh;
         // copper_plan=next_epoch: epoch_share of the income goes into the epoch account until it holds the next epoch's cost
         // (the citizens train with the rest and never wait for the epoch; the plan's attempt comes once it is paid)
@@ -2180,7 +2168,6 @@ internal int soldier_score(int type) {
     ee_unit_type *td = type_data(type);
     return unit_type_get_hp(td) * unit_type_get_attack(td);
 }
-internal int g_sub_spare_food;   // train_budget's early_army substitution (below)
 internal int g_sub_thrift;       // train_budget's workforce_plan THRIFT substitution: the most score per gold + iron
 internal int wf_thrift(ee_player *pl, unsigned idx, int type, const int *vis);   // citizens.c
 internal void wf_thrift_note(unsigned idx, int type, int n);
@@ -2221,12 +2208,7 @@ internal int substitute_soldier(ee_player *pl, unsigned idx, const int *vis, int
             if (s > bs) { bs = s; best = t; bn = n; }
             continue;
         }
-        if (!g_sub_spare_food) { *got = n; return t; }
-        // early_army: the food-free ranged soldiers first (Slinger, Simple Bowman, Javelin, Composite Bow, Long Bow ...)
-        // - score x2 with a range, a quarter with a food price: the citizens keep the food while the economy grows
-        float s = (float)soldier_score(t) * (unit_type_get_range(type_data(t)) > 2.0f ? 2.0f : 1.0f) *
-                  (unit_cost(pl, t, 2) > 0 ? 0.25f : 1.0f);
-        if (s > bs) { bs = s; best = t; bn = n; }
+        *got = n; return t;
     }
     if (best) *got = bn;
     return best;
@@ -2237,7 +2219,7 @@ internal int substitute_soldier(ee_player *pl, unsigned idx, const int *vis, int
 // +0x13C) even when the building queue 0x5E8908 then refuses it for lack of resources, and that counter is
 // subtracted from the population cap - after a while the AI could train nothing at all.)
 internal int g_priority_mil;   // set by the siege controller around its own requests
-// SPECIAL ORDERS ([ai_base] special_orders, default 0 until measured; the player 2026-11-07: "in the game you should
+// SPECIAL ORDERS (special_orders until 2026-11-30, on since; the player 2026-11-07: "in the game you should
 // never have resources just laying around, but sometimes you have special orders that need saving up - right now
 // common soldiers and special requests like siege share the same budget, what can be afforded first gets built").
 // The special orders (shore guns, anti-air, the attack's siege) spend the stock above the reserve, but nothing was
@@ -2246,17 +2228,17 @@ internal int g_priority_mil;   // set by the siege controller around its own req
 // iron 15-130 against a Bombard's 200 / 200). Now a part that wants one names it (special_want: the type, how many
 // short); while it asks (within SP_KEEP) the cost of one of it - the next, not all: nothing piles up - is held from
 // the ordinary orders (soldiers, warships) and counts in the gathering's reserve, so the stock grows to it; the special
-// order itself (g_priority_mil) spends it.
+// order itself (g_priority_mil) spends it. A head-to-head (Continental map_size 3 from epoch 5, 4 AIs, 60 min, 10
+// games, mirrored): soldiers +13.4 (10.5), citizens +16.8 (13.4), alive +0.10 (0.07) - leaning better, on.
 #define SP_KEEP 120000
 enum { SP_SHORE, SP_AA, SP_SIEGE, SP_N };
-internal int g_special_orders = 0;
 internal struct { int type, n; uint32_t t; } g_sp_want[16][SP_N];
 internal void special_want(unsigned idx, int slot, int type, int n) {
     uint32_t now = game_time();
     g_sp_want[idx & 15][slot].type = type; g_sp_want[idx & 15][slot].n = type ? n : 0; g_sp_want[idx & 15][slot].t = now ? now : 1;
 }
 internal void special_reserve(ee_player *pl, int reserve[7]) {
-    if (!g_special_orders || !pl) return;
+    if (!pl) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     uint32_t now = game_time();
     for (int s = 0; s < SP_N; s++) {
@@ -2376,14 +2358,6 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
     // the Canine Scout paid as a citizen is (explore.c: the start's search for food - behind the epoch's reserve its
     // orders were refused 24-37 times in a row, 1 of 12 AIs had one by minute 20)
     int ep = current_epoch(pl), cmode = copper_mode(pl), cit = is_citizen_type(req[0]) || req[0] == UT(DOMESTIC_WOLF);
-    // EARLY ARMY (early_army, docs/economy.md; the playtester: "I don't train military in the first epoch and rely on
-    // towers and citizens, but I go heavy on bowmen/rock slingers from the second epoch on"): before farms the
-    // military account is the army's own money - it spends the account whatever the epoch's reserve (that comes out
-    // of the rest), and the citizens never spend the account's food (they emptied the stock first: the account held
-    // 500-780 food, 0 soldiers until minute 22). No army in the first epoch (requirement units, siege and ships
-    // aside).
-    int early = EARLY(idx, early_army) && ep < FARM_EPOCH;
-    int no_army = early && military && !ship && !req_unit && !g_priority_mil && ep == 0;
     int recover = recovering(pl);
     for (int r = 2; r < 7; r++) {
         int visible = req_unit ? stock[r] : ship && navy_earmarked(idx) ? stock[r] - sp[r] : stock[r] - reserve[r];   // a requirement unit: the epoch waits for it
@@ -2406,20 +2380,17 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
                 visible = stock[2] - epoch_cost(pl, ep + 1, 2);
         }
         if (cit && r == 2) visible = cz_visible_food(pl, idx, stock, visible);   // citizen_plan FIRST (citizens.c)
-        if (cit && early && g_bud[idx].mil[r] > 0) visible -= (int)g_bud[idx].mil[r];   // not the army's food
         if (military && !g_priority_mil && !req_unit) {   // priority requests (siege) and requirement units spend
                                                            // the stock above the reserve
             int allowed = ship ? navy_account(idx, r) : (int)g_bud[idx].mil[r];   // a warship: the navy account
             allowed -= ship ? svh[3] + svh[5] + svh[6] : svh[r];   // THE SAVINGS (the navy's account is one pool)
             int excess = stock[r] - reserve[r] - (r >= 4 ? PV(idx, g_v_hoard_mineral, g_hoard_cap_mineral) : g_hoard_cap);   // never hoard beyond the cap
             if (excess > allowed) allowed = excess;
-            if (early && !ship) visible = stock[r];   // the account is the army's own
             if (visible > allowed) visible = allowed;
         }
         if (g_expand_order) visible = stock[r];
         if (recover && cit) visible = stock[r];   // RECOVERY: the whole stock for citizens
         if (recover && military && !req_unit && !g_priority_mil && !base_threatened(idx)) visible = 0;   // and no soldiers
-        if (no_army) visible = 0;
         if (no_work) visible = 0;
         if (visible < 0) visible = 0;
         if (visible > stock[r]) visible = stock[r];
@@ -2441,24 +2412,18 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
         if (*afford > room) *afford = room < 0 ? 0 : room;
     }
     *blocked = *afford <= 0;
-    if (no_army) return;
     int trainable = military && !g_priority_mil && substitutable(req[0]) &&
                     can_build(pl, req[0]);
     int sub = military && !g_priority_mil && substitutable(req[0]) && (*blocked || !trainable);
-    // early_army: from the second epoch, while the economy grows, a soldier with a food price is replaced by the best
-    // food-free (ranged first) one the account pays for (substitute_soldier's weighting) - at once, no saving first
-    g_sub_spare_food = EARLY(idx, early_army) && ep >= 1 && (ep < FARM_EPOCH || workforce(pl) < g_early_workers) &&
-                       military && !ship && !req_unit && !g_priority_mil && substitutable(req[0]);
-    if (g_sub_spare_food && unit_cost(pl, req[0], 2) > 0) sub = 2;
     // workforce_plan THRIFT (citizens.c): food and wood pile while the refused soldier waits for gold or iron - the
     // soldier that does most per gold and iron at once, no saving (the gold went to the warships and techs meanwhile)
     g_sub_thrift = sub == 1 && *blocked && !ship && !req_unit && wf_thrift(pl, idx, req[0], visibles);
     // metal_plan VALUE (metal.c): a land soldier the budget pays is trained as the one that does most against the
     // enemy it knows per gold + iron, when that one is 25% better
-    int value = sub != 2 && !g_sub_thrift && military && !ship && !req_unit && !g_priority_mil && land_soldier(req[0]);
+    int value = !g_sub_thrift && military && !ship && !req_unit && !g_priority_mil && land_soldier(req[0]);
     if (value && !sub) {
         int got = 0, alt = mt_choose(pl, idx, req[0], visibles, stock, reserve, want, 0, trainable, &got);
-        if (alt) { *sub_type = alt; *afford = got; g_mil[idx].subs++; g_sub_spare_food = 0; return; }
+        if (alt) { *sub_type = alt; *afford = got; g_mil[idx].subs++; return; }
     }
     if (sub == 1 && trainable && !g_sub_thrift && !ship) {   // THE SAVINGS (savings.c): saved for while the money for it grows
         float have = 1.0f;
@@ -2477,7 +2442,7 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
         if (!alt) alt = substitute_soldier(pl, idx, visibles, want, &got);
         if (alt) { *sub_type = alt; *afford = got; *blocked = 0; g_mil[idx].subs++; if (g_sub_thrift) wf_thrift_note(idx, alt, got); }
     }
-    g_sub_spare_food = g_sub_thrift = 0;
+    g_sub_thrift = 0;
 }
 // QUEUE DEPTH ([ai_base] train_queue; the player 2026-10-27: 80 queued is resources committed for 40 minutes - a long
 // queue is a convenience for a human, for the AI it only ties up what it has): the game hands a request round-robin
@@ -2697,7 +2662,6 @@ internal void econ_install(const char *autotest_ini) {
     g_late_targets = SETTING_BITS(g_set_ai[1].late_targets);
     g_mineral_margin = g_set_ai[1].mineral_worker_margin;
     g_train_room = g_set_ai[1].train_room;
-    g_special_orders = g_set_ai[1].special_orders;
     g_idle_transports = g_set_ai[1].idle_transports;
     if (autotest_ini) {
         g_v_own_transports = ini_int("autotest", "v_own_transports", -1, autotest_ini);
@@ -2714,9 +2678,6 @@ internal void econ_install(const char *autotest_ini) {
         patch_tech_grant(hook_tech_grant);
     }
     g_sub_wait = g_set_ai[1].substitute_wait;
-    g_early_army = g_set_ai[1].early_army;
-    g_early_food_share = g_set_ai[1].early_army_food_share;
-    g_early_workers = g_set_ai[1].early_army_workers;
     g_cit_queue = g_set.citizen_queue;
     g_epoch_share = g_set_ai[1].epoch_share;
     g_food_floor = g_set_ai[1].food_floor;
@@ -2724,7 +2685,6 @@ internal void econ_install(const char *autotest_ini) {
         char vp[32];
         GetPrivateProfileStringA("autotest", "variant_players", "", vp, sizeof vp, autotest_ini);
         for (char *c = vp; *c; c++) if (*c >= '0' && *c <= '9') g_var_mask |= 1u << (*c - '0');
-        g_v_early_army = ini_int("autotest", "v_early_army", -1, autotest_ini);
         g_v_copper = ini_int("autotest", "v_copper_plan", -1, autotest_ini);
         g_v_late = ini_int("autotest", "v_late_targets", -1, autotest_ini);
         g_v_hoard_mineral = ini_int("autotest", "v_hoard_cap_mineral", -1, autotest_ini);

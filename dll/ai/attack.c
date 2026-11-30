@@ -833,7 +833,7 @@ internal int ship_out_of_reach(ee_unit_type *td, float rng, int dx, int dy) {   
 }
 internal int cv_mem_raider(ee_player *pl, ivec2 p, int r0, int rmax);   // cover.c threat_memory: a remembered one
 internal void cv_mem_threats(ee_player *pl, unsigned pi);
-// BEHIND THE WALLS ([ai_base] behind_walls, default 0 until measured; the player 2026-11-07: a few riders passing must
+// BEHIND THE WALLS (behind_walls until 2026-11-30, on since; the player 2026-11-07: a few riders passing must
 // not stop the economy, and walls are what keeps them out - some units fire over one, ships don't). An enemy soldier
 // in reach of a place doesn't count when it can't get at it: it can't walk there - the reach map (game/reachmap.c:
 // walls, buildings, trees and water between, its own and its allies' gates open to it, an AI's shut) puts its tile and
@@ -841,11 +841,12 @@ internal void cv_mem_threats(ee_player *pl, unsigned pi);
 // can't fire over a wall (the type's high_arc, the stats' lob: docs/engine-notes.md "Walls and fire") and a wall
 // stands on its line of fire (line_of_fire_at_game, the game's own from a tile: only objects with is_wall block it).
 // A wall broken open joins the regions again (the reach map's scan, every tile within 2 s). No reach map (a map over
-// 1024 tiles) or a tile off walkable land: it counts as before.
-internal int g_behind_walls = 0;
+// 1024 tiles) or a tile off walkable land: it counts as before. A head-to-head (Continental map_size 3 from epoch 5,
+// 4 AIs, 60 min, 10 games, mirrored): 5293 enemies walled out on the B side, level - soldiers +3.6 (11.3), units lost
+// +10 (19), citizens +9 (19) - on as the rule asked for.
 internal unsigned g_bw_out[16];   // enemies within reach taken for walled out (the # citizens log)
 internal int walled_out(ee_player *pl, ivec2 from, ee_unit_type *td, ee_unit_stats *st, int owner, ivec2 p) {
-    if (!g_behind_walls || !pl || !td || owner <= 0 || owner >= RM_PLAYERS) return 0;
+    if (!pl || !td || owner <= 0 || owner >= RM_PLAYERS) return 0;
     if (unit_type_get_high_arc(td) || (st && unit_stats_get_lob(st))) return 0;   // fires over a wall
     int fam = unit_type_get_class_id(td);
     if (fam == CLS_LAND) {   // it walks: not to p
@@ -866,10 +867,9 @@ internal void cmd_behind(char *out, const char *args) {
     sscanf(args, "%d %d %d %d", &p, &x, &y, &r);
     ee_player *pl = p > 0 && p < 16 ? st_player(p) : NULL;
     if (!pl || x < 0 || y < 0) { REPLY("error: behind P x y [r]\n"); return; }
-    int on = g_behind_walls, seen = 0, out_n = 0;
+    int seen = 0, out_n = 0;
     unsigned before = g_bw_out[p];
-    g_behind_walls = 1;
-    REPLY("behind_walls=%d P%d at %d,%d (region %d for P%d):", on, p, x, y, rm_node_region_of(p, rm_node_near(x, y)), p);
+    REPLY("P%d at %d,%d (region %d for P%d):", p, x, y, rm_node_region_of(p, rm_node_near(x, y)), p);
     for (struct grid_it it = grid_it_box(x, y, r, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u; ee_unit_type *td = it.td; ee_player *o = unit_get_owner(u);
         if (!td || unit_get_hp(u) <= 0 || unit_type_get_attack(td) <= 0 || is_citizen_type(unit_type_get_id(td))) continue;
@@ -882,7 +882,6 @@ internal void cmd_behind(char *out, const char *args) {
             REPLY(" [type %d P%d at %d,%d region %d: %s]", unit_type_get_id(td), oi, unit_get_x(u), unit_get_y(u),
                   rm_node_region_of(oi, rm_node_near(unit_get_x(u), unit_get_y(u))), out1 ? "walled out" : "counts");
     }
-    g_behind_walls = on;
     g_bw_out[p] = before;
     REPLY(" - seen %d, walled out %d\n", seen, out_n);
 }
@@ -1119,7 +1118,7 @@ internal void bk_flush(ee_player *pl, unsigned pi, uint32_t now);
 internal int bk_shelter_in(ee_player *pl, ee_unit *u, int force, int reach);
 internal void bk_build(ee_player *pl, unsigned pi, uint32_t now);
 internal void bk_reserve_tick(ee_player *pl, unsigned pi, uint32_t now);
-internal void town_guards_install(void);
+internal void bunker_install(void);
 internal void shelf_tick(ee_player *pl, unsigned pi, uint32_t now);   // bunker.c
 internal int g_bk_res;
 // game: 1 from the game's citizen assignment (its resource lists walked); 0 the game's computer player off (rm_tick,
@@ -2047,9 +2046,8 @@ internal void attack_install(void) {
     if (g_log) fprintf(g_log, "# engine guard: no unit offered to attack groups during a call-off %d/2\n", add_guard);
     g_wonder_reactions = g_set_ai[1].wonder_reactions;
     if (!patch_wonder(hook_wonder) && g_log) fprintf(g_log, "# wonder: the combat manager's Wonder answer not hooked - the game's stays\n");
-    g_behind_walls = g_set_ai[1].behind_walls;
     g_bk_res = g_set_ai[1].bunker_reserve;
-    town_guards_install();   // bunker.c
+    bunker_install();   // bunker.c
     BOOL repair = patch_repair_goal(hook_repair_goal);
     if (g_log) fprintf(g_log, "# repairs under attack: refused (hook %s)\n", repair ? "ok" : "FAILED");
     g_avoid_weight = g_set_ai[1].avoid_towers_weight;

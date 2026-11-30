@@ -1728,9 +1728,6 @@ internal void home_guard(ee_player *pl, unsigned idx, uint32_t now) {
     float share = cfg_of(pl)->home_guard_share;   // the difficulty's (its section, else [ai_base]) or the personality's
     int room = (int)((float)cap * (1.0f - player_get_citizen_share(pl)) * share);
     if (room > target) target = room;
-    // early_army (econ.c train_budget): no soldiers in the first epoch - towers and citizens ([ai_base] early_soldiers,
-    // a few after all, until 2026-11-29: the home guard runs only with the game's computer player on, never measured)
-    if (EARLY(idx, early_army) && e == 0) return;
     int home = home_soldiers(pl, build_mgr_get_base_x(bm), build_mgr_get_base_y(bm));
     if (home >= target) return;
     int big[7] = { 0, 0, 1 << 20, 1 << 20, 1 << 20, 1 << 20, 1 << 20 }, got = 0;

@@ -152,19 +152,6 @@ class ai_base
     }
 
     [advanced]
-    class TheEarlyGame
-    {
-        /// no army in the first age, then food-free ranged soldiers (Slinger, Simple Bowman, Javelin, Composite Bow,
-        /// Long Bow ...) while the economy grows; the army's account is its own money before farms. 0 = off (default)
-        [advanced]
-        bool early_army = false;
-        [advanced, range(0, 1), commented]
-        share early_army_food_share = 0.1;
-        [advanced, commented]
-        int early_army_workers = 60;
-    }
-
-    [advanced]
     class SafetyAndFortresses
     {
         /// Raids the town holds (as a player keeps his citizens working under attack while his towers and soldiers there
@@ -174,22 +161,11 @@ class ai_base
         /// won 0 -> 2, lost 36 -> 29, the worker gap -116 -> -62; Large Islands won 11 -> 16; Continental the same). 0 = off
         [advanced, range(0, 5), commented]
         share raid_held = 1.5;
-        /// Enemies behind its walls: where its own walls close off the land around its town (or its island's coast), an
-        /// enemy outside them no longer keeps the citizens inside from their work if it can't get at them - one that
-        /// fights hand to hand, or a shooter whose line of fire a wall blocks (crossbows, guns, ships). Bowmen, slingers,
-        /// trebuchets and catapults fire over a wall and still count; a wall broken open lets them all in again.
-        /// 0 = off (default until measured)
-        [advanced]
-        bool behind_walls = false;
         /// ... and a reserve outside the population limit (units in a fortress don't count): with the map full, idle soldiers
         /// at home go in so training goes on; they come out after losses or when enemies come near. A mask of players
         /// (65535 = all, 0 = off)
         [advanced]
         int bunker_reserve = 65535;
-        /// ... and town guards (with the reserve): a fortress also at each front (by the AI's tower nearest it), each filled
-        /// from the idle soldiers round it, letting them out when enemies come near it. 1 = on, being measured
-        [advanced]
-        bool town_guards = false;
         [advanced, range(500, 1000000)]
         int shelve_stock = 5000;
         /// Carriers (the game's computer player off): the fleets get carriers - the Aircraft Carrier from the Navy
@@ -682,12 +658,6 @@ class ai_base
         /// (65535 = all, 0 = off)
         [advanced]
         int train_room = 65535;
-        /// Special orders (shore guns, anti-air, the attack's siege) are saved up for: while one waits, the cost of its next
-        /// unit is held from the ordinary soldiers' and warships' orders and counted in what the citizens gather (the
-        /// player: "sometimes you have special orders that need saving up"). 0 = they take what is left over (default
-        /// until measured)
-        [advanced]
-        bool special_orders = false;
         /// Catch-up after AIs: the game lets an AI behind in the epochs catch up only when a human reaches a new epoch;
         /// with this an AI reaching one does the same for the AIs behind it (their next attempt a few minutes from now,
         /// none with epoch_pacing = timer). 1 = on

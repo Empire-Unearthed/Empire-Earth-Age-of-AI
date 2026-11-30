@@ -217,7 +217,7 @@ no-cheat wins fell. B was measured before food_plan=count_trained|back_to_food (
 fall_back (BREAK applies to cheap units too; HEAL needs a value of 100). early_soldiers: soldiers in epoch 0 eat the
 food the citizens need - clearly worse.
 
-**Verdict:** early_army **RETEST** (5th, cont both cheats with A + food_plan 3 + fall_back). early_soldiers **REMOVE** - removed 2026-11-29 (the home guard it fed runs only with the game's computer player on).
+**Verdict:** early_army **RETEST** - removed 2026-11-30 (level with the game's computer player off, docs/economy.md) (5th, cont both cheats with A + food_plan 3 + fall_back). early_soldiers **REMOVE** - removed 2026-11-29 (the home guard it fed runs only with the game's computer player on).
 
 ### copper_plan=next_epoch (other off-by-default)
 
