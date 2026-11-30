@@ -20,7 +20,11 @@
 //                 off the town and its range techs are of rank 1), each as soon as the game offers it: by a Town Center or Capitol
 //                 in the territory work.c likes best, 4 to 10 tiles out. Before the mines' buildings; one it can't
 //                 pay is what the row "research" of the priority list saves for (g_rs_want: Settlements and
-//                 towers wait, the granary and the fields go on).
+//                 towers wait, the granary and the fields go on). THE TEMPLE FIRST: the University, its first
+//                 production building, the Temple, then the Hospital (the player 2026-11-30: "the ai is still to
+//                 reluctant with its temples ... all lost alredy to save on the small price of a temple" - behind the
+//                 Hospital, 350 wood and stone saved for 10-20 minutes, 4 of 6 AIs had no Temple at minute 60 from
+//                 epoch 3, and TEMPLES OVER ITS BUILDINGS begins with the first).
 //   PRODUCTION  - the building produce.c asks for (a territory's first production, a hub's next kind, one more of a
 //                 busy kind), 3 to 10 tiles from a Town Center, Capitol or Settlement of its in that territory;
 //                 after the research buildings, before the mines' (one it can't pay yet waits, the mines' go on).
@@ -68,11 +72,8 @@
 #define BD_SINK_EVERY 20000
 #define BD_STONE_SINK 5000      // stone in the bank from which THE STONE SINK lays the wood sink's kinds that cost stone (territories.c BW_SINK)
 #define BD_SINK_MAX 3           // of a kind in one territory (not the Temples: TEMPLES OVER ITS BUILDINGS)
-#define BD_TEMPLE_MIN 30        // TEMPLES OVER ITS BUILDINGS: the weight of a territory's buildings no Temple reaches (tenths) from which it gets one
-#define BD_TEMPLE_EVERY 20000   // ... a look this often
+#define BD_TEMPLE_EVERY 20000   // TEMPLES OVER ITS BUILDINGS: a look this often
 #define BD_TEMPLE_OPEN 2        // ... Temples going up at a time
-#define BD_TW_BLD 10            // ... a building's weight, a field's, a tower's (its citizens, its soldiers)
-#define BD_TW_WALL 1            // ... a wall piece's or a gate's: little, but a long stretch adds up
 #define BD_TB 8192              // ... its buildings looked at (wall pieces each one)
 #define BD_SINK_OPEN 4          // unfinished buildings
 #define BD_SINK_T 4096
@@ -401,21 +402,38 @@ internal int bd_field_type(ee_player *pl) {
 }
 // TEMPLES OVER ITS BUILDINGS (the player 2026-11-29: "the ai dosnt cover its building in its territories with temples
 // properly, it sems stuck with max one temple per territory" - a Temple that reached the territory's place covered the
-// territory, however many of its buildings stood outside its reach): a territory wants a Temple while BD_TEMPLE_MIN of
-// the weight of its buildings stands where none of its Temples (going up too) reaches - a building, a field (its
-// farmers; the player, the same day: "fields should be coverd, alone to secure the citezens on it") and a tower
-// BD_TW_BLD, a wall piece or a gate BD_TW_WALL ("wall should get a very low weight but still be considerd (large
-// streches of wall can be worth securing)") - by the one of them with the most of that weight within a Temple's reach
-// (each Temple covers what it can, and stands a reach from the others). No cap a territory, the backland too. A
-// Temple's protection keeps the enemy prophets' powers off what it reaches (holy.c THE REFUSED: the game drops a cast
-// there). Returns the territory with the most left out (not one being lost; -1 none) and in *at the building to lay
-// its Temple by; *out_w the weight left out in it (tenths).
+// territory, however many of its buildings stood outside its reach): a territory wants a Temple while what stands
+// where none of its Temples (going up too) reaches is worth a Temple - by the one of them with the most of that worth
+// within a Temple's reach (each Temple covers what it can, and stands a reach from the others). No cap a territory,
+// the backland too. A Temple's protection keeps the enemy prophets' powers off what it reaches (holy.c THE REFUSED:
+// the game drops a cast there). Returns the territory with the most left out (not one being lost; -1 none) and in *at
+// the building to lay its Temple by; *out_w the worth left out in it.
+// BY THEIR WORTH (the player 2026-11-30: "the ai is still to reluctant with its temples, a single tower is alredy 3
+// temples worth of stone, a towncenter 100 wood and 250 food, a full farm hounderd's of wood. all lost alredy to save
+// on the small price of a temple"): each building weighs its price to this player now (unit_cost: F+W+S+G+I), a field
+// its farmer's too (the player 2026-11-29: "fields should be coverd, alone to secure the citezens on it"), a wall piece
+// or a gate its own small price ("wall should get a very low weight but still be considerd (large streches of wall can
+// be worth securing)"); a Temple is due from a Temple's own price left out. (Until then every building weighed the
+// same, 3 of them wanted: a tower, or a Town Center and a field, left out for good.)
+internal int bd_worth(ee_player *pl, int type) {
+    static int cache[1024];
+    static ee_player *cpl;
+    static uint32_t ct;
+    if (cpl != pl || ct != game_time()) { memset(cache, 0xFF, sizeof cache); cpl = pl; ct = game_time(); }   // a look's prices
+    if (type >= 0 && type < 1024 && cache[type] >= 0) return cache[type];
+    int w = 0;
+    for (int r = 2; r < 7; r++) w += unit_cost(pl, type, r);
+    if (type >= 0 && type < 1024) cache[type] = w;
+    return w;
+}
 internal int bd_temples(ee_player *pl, unsigned idx, const struct tv_st *s, uint32_t now, ivec2 *at, int *out_w) {
     static ivec2 tb_p[BD_TB], tat[256];   // its buildings' middles, its Temples'
     static short tb_r[BD_TB];
-    static uint8_t tb_out[BD_TB], tb_w[BD_TB];
-    static int tb_ord[BD_TB], tb_start[BD_SINK_T + 1], tgt[BD_SINK_T], tgt_n[BD_SINK_T];
+    static uint8_t tb_out[BD_TB];
+    static int tb_w[BD_TB], tb_ord[BD_TB], tb_start[BD_SINK_T + 1], tgt[BD_SINK_T], tgt_n[BD_SINK_T];
     int ntb = 0, nt = 0, cnt = 0, tn = s->n < BD_SINK_T ? s->n : BD_SINK_T, reach = bd_reach(pl, UT(B_TEMPLE)), trc = reach * reach;
+    int due = bd_worth(pl, UT(B_TEMPLE)), farmer = bd_worth(pl, UT(CITIZEN));
+    if (due < 1) due = 1;
     for (ee_unit *u = player_get_units(pl); u && cnt < 16384; u = unit_get_next(u), cnt++) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
@@ -423,9 +441,9 @@ internal int bd_temples(ee_player *pl, unsigned idx, const struct tv_st *s, uint
         if (ut == UT(B_TEMPLE) && nt < 256) tat[nt++] = iv2(unit_get_x(u) + usz / 2, unit_get_y(u) + usz / 2);
         unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
         if ((ucl == CLS_BUILDING || ucl == CLS_FORTRESS || ucl == CLS_NAVAL_BUILDING || ucl == CLS_GATE) && r < (unsigned)tn && ntb < BD_TB) {
-            int wall = ucl == CLS_GATE || (usz <= 1 && !is_tower_type(ut) && !is_field_type(ut));   // a tile and no tower: a wall piece
+            int w = bd_worth(pl, ut) + (is_field_type(ut) ? farmer : 0);
             tb_p[ntb] = iv2(unit_get_x(u) + usz / 2, unit_get_y(u) + usz / 2); tb_r[ntb] = (short)r;
-            tb_w[ntb++] = (uint8_t)(wall ? BD_TW_WALL : BD_TW_BLD);
+            tb_w[ntb++] = w > 0 ? w : 1;   // BY THEIR WORTH
         }
     }
     for (int i = 0; i < ntb; i++) {
@@ -451,13 +469,13 @@ internal int bd_temples(ee_player *pl, unsigned idx, const struct tv_st *s, uint
         tlog_t[idx] = now ? now : 1;
         int ow = 0, all_w = 0, terr = 0;
         for (int i = 0; i < ntb; i++) { all_w += tb_w[i]; ow += tb_out[i] ? tb_w[i] : 0; }
-        for (int r = 0; r < tn; r++) terr += tgt_n[r] >= BD_TEMPLE_MIN;
-        log_locked("# temples: P%u at %.1f min: %d Temples (reach %d), %.1f of its %.1f buildings' weight out of their reach (%d pieces), %d territories with %.1f or more of it\n",
-                   idx, now / 60000.0, nt, reach, ow / 10.0, all_w / 10.0, ntb, terr, BD_TEMPLE_MIN / 10.0);
+        for (int r = 0; r < tn; r++) terr += tgt_n[r] >= due;
+        log_locked("# temples: P%u at %.1f min: %d Temples (reach %d), %d of its buildings' worth %d out of their reach (%d pieces), %d territories with a Temple's price (%d) or more of it\n",
+                   idx, now / 60000.0, nt, reach, ow, all_w, ntb, terr, due);
     }
     int br = -1;
     for (int r = 0; r < tn; r++)
-        if (tgt[r] >= 0 && tgt_n[r] >= BD_TEMPLE_MIN && !g_ter.t[r].water && s->t[r].state != TV_UNSAFE && (br < 0 || tgt_n[r] > tgt_n[br])) br = r;
+        if (tgt[r] >= 0 && tgt_n[r] >= due && !g_ter.t[r].water && s->t[r].state != TV_UNSAFE && (br < 0 || tgt_n[r] > tgt_n[br])) br = r;
     if (br >= 0) { *at = tb_p[tgt[br]]; *out_w = tgt_n[br]; }
     return br;
 }
@@ -838,7 +856,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             if (bd_spot(pl, idx, g_pr[idx].type, g_pr[idx].at, 3, 10, &at)) { type = g_pr[idx].type; what = g_pr[idx].why; } else { b->no_spot++; cg_want(idx, g_pr[idx].type, g_pr[idx].at, 3, 10, 0, 1, now); }
             continue;
         }
-        int j = k ? k - 1 : 0;
+        int j = k == 0 ? 0 : k == 2 ? 2 : 1;   // the Temple before the Hospital (THE TEMPLE FIRST)
         if (wait[3] || have_rb[j] || !ut_has(rb[j]) || !prio_buildable(pl, rb[j])) continue;
         if (!bd_pays(pl, rb[j], com)) { g_rs_want[idx] = rb[j] + 1; saving = 1; continue; }
         // THE PAIR (the player 2026-11-16: "some asurance that atleast one hospital overlaps with a temple would be
