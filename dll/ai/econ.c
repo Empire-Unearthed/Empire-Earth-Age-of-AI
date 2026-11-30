@@ -383,6 +383,43 @@ internal char __thiscall hook_place(ee_build_mgr *bm, int type, int x, int y) {
     }
     return ok;
 }
+// THE OWN ORDER (the player 2026-11-30: "yes, do the full pass"): a building the mod orders at a spot - into the build
+// manager's queue of epoch e while the game's computer player plays it (its round lays the entries and finds the
+// builder), else laid at once as fleet.c's harbour does (hb_lay): with it off nobody works that queue, and every entry
+// put there stood for good (a tower queued kept tower_queued true: no tower of the defence layout, the coast, the
+// forts, the first two by the Town Center, the gaps of the border walls or the fleet's sea was laid). Laid: paid beside
+// what the building plan holds (g_bd_com), not refused by the priority list, a spot (0,0: the defence plan's for a
+// tower, else packed with its own), OWN_BUILDERS of the nearest gathering citizens on it (bunker.c bk_builders).
+// 0: not now - asked again on the caller's next look. Head-to-heads (10 games each, mirrored, B - A per game): Small
+// Islands from epoch 5 soldiers +1.6 (3.4), units lost +1.5 (6.8), citizens -2.2 (2.1); Continental from the
+// Prehistoric age citizens -27 (12.5), epoch -0.35 (0.13) - the first tower by the Town Center the only building it
+// laid there (early.c: none with the game's computer player off since). Few orders get through: the stone the defence
+// layout waits for goes to the towers by the mines and the borders first (a row of the priority list is what they lack).
+#define OWN_BUILDERS 3
+internal unsigned g_own_laid[16], g_own_not[16];   // the minute line's counts (place_log)
+internal int own_orders(unsigned idx) { return !GAME_AI(idx); }
+internal int bk_builders(ee_player *pl, ee_unit *b, int n);   // bunker.c
+internal int mod_order(ee_player *pl, ee_build_mgr *bm, int e, int type, int x, int y) {
+    unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
+    if (!pl || !bm) return 0;
+    if (!own_orders(idx)) {
+        int entry[3] = { type, x, y };
+        build_mgr_queue_add(bm, e, entry);
+        return 1;
+    }
+    const int *stock = player_stock_at(pl);
+    for (int r = 2; r < 7; r++) if (stock[r] - g_bd_com[idx][r] < unit_cost(pl, type, r)) { g_own_not[idx]++; return 0; }
+    if (prio_refuses(pl, type) || !ai_may_lay(pl, type)) { g_own_not[idx]++; return 0; }
+    if ((x || y) && !can_place(pl, type, iv2(x, y))) x = y = 0;   // taken meanwhile: another spot
+    if (!x && !y && is_tower_type(type)) defence_spot(pl, type, &x, &y);
+    if (!x && !y) tb_spot(bm, pl, type, &x, &y);
+    ee_unit *b = x || y ? lay_foundation(pl, type, x, y) : NULL;
+    if (!b) { g_own_not[idx]++; return 0; }
+    census_build_ask(bm, type); census_placed(pl, type);
+    bk_builders(pl, b, OWN_BUILDERS);
+    g_own_laid[idx]++;
+    return 1;
+}
 internal void place_log(unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (!g_log || now / 300000 == last[idx] / 300000) return;
@@ -391,6 +428,7 @@ internal void place_log(unsigned idx, uint32_t now) {
     fprintf(g_log, "# place: P%u at %u min (type tries/failed/dropped):", idx, now / 60000);
     for (int k = 0; k < 64 && g_place[idx][k].tries; k++)
         fprintf(g_log, " %d %u/%u/%u", g_place[idx][k].type, g_place[idx][k].tries, g_place[idx][k].fails, g_place[idx][k].dropped);
+    if (own_orders(idx)) fprintf(g_log, "; own orders laid %u, not now %u", g_own_laid[idx], g_own_not[idx]);   // THE OWN ORDER
     fputc('\n', g_log);
     fflush(g_log);
     LeaveCriticalSection(&g_lock);

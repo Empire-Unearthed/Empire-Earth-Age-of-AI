@@ -840,8 +840,7 @@ internal int bwl_gap_towers(ee_player *pl, unsigned idx, struct encl *e, unsigne
                 bd = d; best = q;
             }
         if (best.x < 0) continue;
-        int entry[3] = { ttype, best.x, best.y };
-        build_mgr_queue_add(bm, ep, entry);
+        if (!mod_order(pl, bm, ep, ttype, best.x, best.y)) return 1;   // econ.c THE OWN ORDER (not now: waits)
         g_bwl[idx].gap_towers++;
         g_bwl[idx].progress_t = now;
         g_bwl[idx].gap[g].q_t[g_bwl[idx].gap[g].q_t[0] && now - g_bwl[idx].gap[g].q_t[0] < 300000 ? 1 : 0] = now ? now : 1;

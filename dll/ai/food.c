@@ -213,7 +213,7 @@ internal void food_plan_needs(ee_player *pl, ee_resource_mgr *rm, int *need, con
 //   gatherers (HUNT, PULL) the food gathered by minute 20 rose 5%.
 internal struct { uint32_t t; int n; } g_camp[16];
 internal void food_camp(ee_player *pl, unsigned idx, uint32_t now) {
-    if (!(FOOD_PLAN(idx) & 32) || current_epoch(pl) >= FARM_EPOCH) return;
+    if (!(FOOD_PLAN(idx) & 32) || current_epoch(pl) >= FARM_EPOCH || own_orders(idx)) return;   // own orders: build.c lays the drop sites
     if (now < g_camp[idx].t) memset(&g_camp[idx], 0, sizeof g_camp[idx]);
     if (g_camp[idx].n >= 2 || (g_camp[idx].t && now - g_camp[idx].t < 120000)) return;
     g_camp[idx].t = now ? now : 1;

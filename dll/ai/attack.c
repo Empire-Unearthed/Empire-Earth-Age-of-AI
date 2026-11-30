@@ -1445,7 +1445,7 @@ internal void siege_train(ee_player *pl, unsigned pi, int have, uint32_t now) {
         void *cm = player_get_civ_mgr(pl);
         ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
         int e = current_epoch(pl);
-        if (bm && e >= 0 && e < 14 && ut_has(UT(B_SIEGE_FACTORY)) && !bq_has(bm, UT(B_SIEGE_FACTORY)) &&
+        if (bm && e >= 0 && e < 14 && !own_orders(pi) && ut_has(UT(B_SIEGE_FACTORY)) && !bq_has(bm, UT(B_SIEGE_FACTORY)) &&   // own orders: produce.c's
             (!g_siege_train[pi].factory_req || now - g_siege_train[pi].factory_req >= 300000)) {
             g_siege_train[pi].factory_req = now ? now : 1;
             int entry[3] = { UT(B_SIEGE_FACTORY), 0, 0 };

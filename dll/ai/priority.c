@@ -242,6 +242,8 @@ internal int prio_buildable(ee_player *pl, int t) {   // the game offers it to t
     return x && tech_available(x) && tech_get_epoch(x) <= current_epoch(pl);   // not can_build: it tests the cost too, nothing would be saved for
 }
 internal void air_wants(ee_player *pl, unsigned idx);   // landing.c
+internal int mod_order(ee_player *pl, ee_build_mgr *bm, int e, int type, int x, int y);   // econ.c THE OWN ORDER
+internal int own_orders(unsigned idx);
 internal void prio_wants_tick(ee_player *pl, unsigned idx, uint32_t now) {
     static struct { uint32_t next, asked; int cur; struct { int have, type; uint32_t since; } w[PRIO_WANTS]; } st[16];
     if (now < st[idx].next && st[idx].next - now <= 10000) return;
@@ -277,7 +279,8 @@ internal void prio_wants_tick(ee_player *pl, unsigned idx, uint32_t now) {
     st[idx].cur = cur + 1;
     if (cur >= 0 && bm && !build_mgr_queued(bm, cur) && (!st[idx].asked || now < st[idx].asked || now - st[idx].asked >= 30000)) {
         st[idx].asked = now ? now : 1;
-        build_mgr_request_one(bm, cur);
+        if (own_orders(idx)) mod_order(pl, bm, current_epoch(pl), cur, 0, 0);   // econ.c THE OWN ORDER: packed with its own
+        else build_mgr_request_one(bm, cur);
     }
 }
 internal void prio_new_game(void) {

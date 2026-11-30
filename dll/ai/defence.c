@@ -592,7 +592,8 @@ internal int def_slot(struct def_plan *p, int i, int *x, int *y) {
 #define CT_CELL 6
 #define CT_COVER 6
 #define CT_IN 2
-internal int g_coast_towers = 0;
+internal int g_coast_towers = 0, g_v_coast_towers = -1;   // [autotest] v_coast_towers (head-to-head)
+#define COAST_TOWERS(idx) PV(idx, g_v_coast_towers, g_coast_towers)
 internal int navy_islands(unsigned idx);   // navy.c: the map known, every enemy across the water
 internal int coast_spot(ee_player *pl, unsigned idx, struct def_plan *p, struct def_scan *s, int type, uint32_t now, int *ox, int *oy) {
     void *cm = player_get_civ_mgr(pl);
@@ -633,7 +634,7 @@ internal int coast_spot(ee_player *pl, unsigned idx, struct def_plan *p, struct 
         for (int t = 0; t < s->towers; t++) covered += abs(s->tx[t] - cx) <= CT_COVER && abs(s->ty[t] - cy) <= CT_COVER;
         for (int t = 0; t < 8; t++)
             covered += p->pend[t].t && now - p->pend[t].t < 90000 && abs(p->pend[t].x - cx) <= CT_COVER && abs(p->pend[t].y - cy) <= CT_COVER;
-        if (covered >= g_coast_towers) { n_cov++; continue; }
+        if (covered >= COAST_TOWERS(idx)) { n_cov++; continue; }
         int wx = 0, wy = 0, wd = 0x7FFFFFFF;   // the nearest sea
         for (int dx = -CT_SEA; dx <= CT_SEA; dx++)
             for (int dy = -CT_SEA; dy <= CT_SEA; dy++) {
@@ -673,7 +674,7 @@ internal int defence_spot(ee_player *pl, int type, int *ox, int *oy) {
     if (encl_on(idx)) encl_plan(pl, idx, p, now);
     int x, y;
     threat_refresh(pl, now);   // slots inside known enemy defences would cost the builders (attack.c)
-    if (g_coast_towers && navy_islands(idx) && coast_spot(pl, idx, p, s, type, now, ox, oy)) return 1;
+    if (COAST_TOWERS(idx) && navy_islands(idx) && coast_spot(pl, idx, p, s, type, now, ox, oy)) return 1;
     for (int i = 0; def_slot(p, i, &x, &y); i++) {
         int taken = 0;
         for (int t = 0; t < s->towers && !taken; t++) taken = abs(s->tx[t] - x) <= 2 && abs(s->ty[t] - y) <= 2;
@@ -1102,6 +1103,10 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
 #define SF_MIN 2
 #define SF_EXPOSED 4
 internal int g_site_forts = 0, g_shore_guns = 0, g_shore_walls = 0;   // [ai_base] site_forts, shore_guns, shore_walls (SHORE GUNS below)
+internal int g_v_site_forts = -1, g_v_shore_guns = -1, g_v_shore_walls = -1;   // [autotest] v_site_forts, v_shore_guns, v_shore_walls (head-to-head)
+#define SITE_FORTS(idx) PV(idx, g_v_site_forts, g_site_forts)
+#define SHORE_GUNS(idx) PV(idx, g_v_shore_guns, g_shore_guns)
+#define SHORE_WALLS(idx) PV(idx, g_v_shore_walls, g_shore_walls)
 internal struct sfort { int x, y, open, towers, tries; uint32_t t; } g_sf[16][SF_MAX];
 internal int g_sf_n[16];
 internal unsigned g_sf_towers[16], g_sf_runs[16];
@@ -1175,8 +1180,7 @@ internal int sf_build(ee_player *pl, unsigned idx, struct sfort *f, ee_build_mgr
             for (int ax = -r; ax <= r; ax++)
                 for (int ay = -r; ay <= r; ay++) {
                     if ((abs(ax) != r && abs(ay) != r) || !can_place(pl, ttype, iv2(cx + ax, cy + ay))) continue;
-                    int entry[3] = { ttype, cx + ax, cy + ay };
-                    build_mgr_queue_add(bm, e, entry);
+                    if (!mod_order(pl, bm, e, ttype, cx + ax, cy + ay)) return 1;   // econ.c THE OWN ORDER (not now: the next tick)
                     g_sf_towers[idx]++;
                     if (g_log) fprintf(g_log, "# fort: P%u tower %d at %d,%d (corner %d of the fort at %d,%d)\n", idx, ttype, cx + ax, cy + ay, f->towers, f->x, f->y);
                     f->towers++;
@@ -1225,11 +1229,11 @@ internal int sf_walls(ee_player *pl, unsigned idx, struct sfort *f, void *wm, co
     return 0;   // its walls stand (or can't)
 }
 internal void site_forts_tick(ee_player *pl, unsigned idx, ee_build_mgr *bm, void *wm, const int *stock, uint32_t now) {
-    if (!g_site_forts) return;
+    if (!SITE_FORTS(idx)) return;
     int busy = 0;
     for (int f = 0; f < g_sf_n[idx] && !busy; f++)
         if (now - g_sf[idx][f].t < 1800000) busy = sf_build(pl, idx, &g_sf[idx][f], bm, wm, stock, now);   // 30 minutes a fort
-    if (!busy && g_sf_n[idx] < g_site_forts && g_sf_n[idx] < SF_MAX) sf_pick(pl, idx, now);
+    if (!busy && g_sf_n[idx] < SITE_FORTS(idx) && g_sf_n[idx] < SF_MAX) sf_pick(pl, idx, now);
 }
 internal void site_forts_new_game(void) { memset(g_sf_n, 0, sizeof g_sf_n); }
 internal int sf_busy(unsigned idx, uint32_t now) {   // a fort being built (its towers or walls not all ordered)
@@ -1238,8 +1242,9 @@ internal int sf_busy(unsigned idx, uint32_t now) {   // a fort being built (its 
     return 0;
 }
 internal int sf_stone(ee_player *pl) {   // the towers still to order and three sides of walls, about
-    if (!g_site_forts || !pl) return 0;
+    if (!pl) return 0;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
+    if (!SITE_FORTS(idx)) return 0;
     uint32_t now = game_time();
     int ttype = tower_newest(pl), need = 0;
     for (int f = 0; f < g_sf_n[idx]; f++) {
@@ -1268,18 +1273,18 @@ internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
     // stone in stock - stone has hardly another use). While a slot of the plan is free and the stone allows (100 kept
     // back), one tower per minute goes into the build queue with its position; nothing while one is still queued.
     static uint32_t last_tower[16];
-    if (!(g_site_forts && sf_busy(idx, now)) && (!last_tower[idx] || now < last_tower[idx] || now - last_tower[idx] >= 60000)) {   // a fort's towers first
+    if (!(SITE_FORTS(idx) && sf_busy(idx, now)) && (!last_tower[idx] || now < last_tower[idx] || now - last_tower[idx] >= 60000)) {   // a fort's towers first
         int queued = tower_queued(bm), ttype = tower_newest(pl);
         int x, y, e = current_epoch(pl);
         int owed = encl_owed(pl);   // enclose: the open ring's walls first
         owed = owed > 400 ? 400 : owed;
         if (!queued && ttype && stock[4] >= unit_cost(pl, ttype, 4) + 100 + owed && e >= 0 && e < 14 &&
             defence_spot(pl, ttype, &x, &y)) {
-            int entry[3] = { ttype, x, y };
-            build_mgr_queue_add(bm, e, entry);
             last_tower[idx] = now ? now : 1;
-            if (g_log) fprintf(g_log, "# defence: P%u queues tower %d at %d,%d (stone %d)\n", idx, ttype, x, y, stock[4]);
-            ai_say(pl, CHAT_TOWER, "[ai] extra tower (type %d) at %d,%d, stone %d", ttype, x, y, stock[4]);
+            if (mod_order(pl, bm, e, ttype, x, y)) {   // econ.c THE OWN ORDER
+                if (g_log) fprintf(g_log, "# defence: P%u %s tower %d at %d,%d (stone %d)\n", idx, own_orders(idx) ? "lays" : "queues", ttype, x, y, stock[4]);
+                ai_say(pl, CHAT_TOWER, "[ai] extra tower (type %d) at %d,%d, stone %d", ttype, x, y, stock[4]);
+            }
         }
     }
     site_forts_tick(pl, idx, bm, wm, stock, now);
@@ -2170,6 +2175,10 @@ internal void defence_install(const char *autotest_ini) {
     g_site_forts = g_set_ai[1].site_forts;
     g_shore_guns = g_set_ai[1].shore_guns;
     g_shore_walls = g_set_ai[1].shore_walls;
+    if (autotest_ini) {
+        g_v_coast_towers = ini_int("autotest", "v_coast_towers", -1, autotest_ini); g_v_site_forts = ini_int("autotest", "v_site_forts", -1, autotest_ini);
+        g_v_shore_guns = ini_int("autotest", "v_shore_guns", -1, autotest_ini); g_v_shore_walls = ini_int("autotest", "v_shore_walls", -1, autotest_ini);
+    }
     g_encl_from = g_set_ai[1].enclose_citizens;
     g_encl_runs = g_set_ai[1].enclose_runs;
     g_encl_flight = g_set_ai[1].enclose_in_flight;
@@ -2755,7 +2764,7 @@ internal struct {
     unsigned trained, orders, adopted, failed, stuck, hosp_queued, walls, stances, no_post;
 } g_sg[16];
 internal int shore_gun(unsigned idx, ee_unit *u) {
-    if (!g_shore_guns || !u) return 0;
+    if (!SHORE_GUNS(idx) || !u) return 0;
     int id = unit_get_serial(u);
     for (int k = 0; k < g_sg[idx & 15].ng; k++) if (g_sg[idx & 15].g[k].id == id) return 1;
     return 0;
@@ -2824,7 +2833,7 @@ internal void sg_ferry_failed(unsigned idx, ee_unit *u) {
     for (int k = 0; k < g_sg[idx].ng; k++) if (g_sg[idx].g[k].id == unit_get_serial(u)) g_sg[idx].g[k].tries++;
 }
 internal void shore_guns(ee_player *pl, unsigned idx, uint32_t now) {
-    if (!g_shore_guns || !pl) return;
+    if (!SHORE_GUNS(idx) || !pl) return;
     if (now < g_sg[idx].last) memset(&g_sg[idx], 0, sizeof g_sg[idx]);   // a new game
     if (g_sg[idx].last && now - g_sg[idx].last < SG_EVERY) return;
     g_sg[idx].last = now ? now : 1;
@@ -2864,9 +2873,9 @@ internal void shore_guns(ee_player *pl, unsigned idx, uint32_t now) {
     for (int d = 0; d < g_sg[idx].nd; d++) {
         int n = 0;
         for (int q = 0; q < g_sg[idx].ng; q++) n += g_sg[idx].g[q].dock == d;
-        full += n >= g_shore_guns;
+        full += n >= SHORE_GUNS(idx);
     }
-    int want = g_shore_guns * (full + 1 < g_sg[idx].nd ? full + 1 : g_sg[idx].nd);
+    int want = SHORE_GUNS(idx) * (full + 1 < g_sg[idx].nd ? full + 1 : g_sg[idx].nd);
     if (want > SG_MAX) want = SG_MAX;
     void *cm = player_get_civ_mgr(pl), *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
@@ -2892,8 +2901,7 @@ internal void shore_guns(ee_player *pl, unsigned idx, uint32_t now) {
             }
         g_sg[idx].hq_t = now ? now : 1;
         if (best.x < 0) continue;
-        int entry[3] = { UT(B_HOSPITAL), best.x, best.y };
-        build_mgr_queue_add(bm, e, entry);
+        if (!mod_order(pl, bm, e, UT(B_HOSPITAL), best.x, best.y)) continue;   // econ.c THE OWN ORDER
         g_sg[idx].hosp_queued++;
         if (g_log) fprintf(g_log, "# shore guns: P%u at %.1f min queues a Hospital at %d,%d for the battery at the dock %d,%d\n", idx, now / 60000.0,
                            best.x, best.y, d.x, d.y);
@@ -2902,7 +2910,7 @@ internal void shore_guns(ee_player *pl, unsigned idx, uint32_t now) {
     void *wm = cm ? civ_mgr_get_wall_mgr(cm) : NULL;
     int wtype = 0, *stock = player_stock_at(pl);
     static const enum ut_name wline[] = { UT_WALL_LINE };
-    for (int i = (int)(sizeof wline / sizeof *wline) - 1; g_shore_walls && wm && i >= 0 && !wtype; i--) if (ut_has(g_ut[wline[i]]) && can_build(pl, g_ut[wline[i]])) wtype = g_ut[wline[i]];
+    for (int i = (int)(sizeof wline / sizeof *wline) - 1; SHORE_WALLS(idx) && wm && i >= 0 && !wtype; i--) if (ut_has(g_ut[wline[i]]) && can_build(pl, g_ut[wline[i]])) wtype = g_ut[wline[i]];
     for (int k = 0; wtype && k < g_sg[idx].nd; k++) {
         if (!g_sg[idx].d[k].has_h) continue;
         int enough = 1;
@@ -2955,9 +2963,8 @@ internal void shore_guns(ee_player *pl, unsigned idx, uint32_t now) {
             if (bm && e >= 0 && e < 14 && ut_has(UT(B_SIEGE_FACTORY)) && !bq_has(bm, UT(B_SIEGE_FACTORY)) &&
                 (!g_sg[idx].fac_t || now - g_sg[idx].fac_t >= 300000)) {
                 g_sg[idx].fac_t = now ? now : 1;
-                int entry[3] = { UT(B_SIEGE_FACTORY), 0, 0 };
-                build_mgr_queue_add(bm, e, entry);
-                if (g_log) fprintf(g_log, "# shore guns: P%u at %.1f min queues a Siege Factory (guns %d of %d)\n", idx, now / 60000.0, g_sg[idx].ng, want);
+                if (mod_order(pl, bm, e, UT(B_SIEGE_FACTORY), 0, 0) && g_log)   // econ.c THE OWN ORDER (0,0: packed with its own)
+                    fprintf(g_log, "# shore guns: P%u at %.1f min orders a Siege Factory (guns %d of %d)\n", idx, now / 60000.0, g_sg[idx].ng, want);
             }
         } else if (um) {
             unsigned trained0 = g_sg[idx].trained;
@@ -3013,7 +3020,7 @@ internal void shore_guns(ee_player *pl, unsigned idx, uint32_t now) {
             for (int d = 0; d < g_sg[idx].nd && bd < 0; d++) {
                 int n = 0;
                 for (int q = 0; q < g_sg[idx].ng; q++) n += g_sg[idx].g[q].dock == d;
-                if (n < g_shore_guns) bd = d;
+                if (n < SHORE_GUNS(idx)) bd = d;
             }
             ivec2 p;
             if (bd >= 0 && g_sg[idx].d[bd].isle && g_sg[idx].d[bd].isle != gc) { g_sg[idx].g[k].dock = bd; g_sg[idx].g[k].post = iv2(-1, -1); continue; }   // waits for the boat

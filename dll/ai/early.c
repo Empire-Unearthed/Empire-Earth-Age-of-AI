@@ -139,8 +139,11 @@ internal void early_towers_tick(ee_player *pl, unsigned idx, uint32_t now) {
     int fin, all, x, y;
     early_towers_at(pl, bx, by, EARLY_DIST + 3, &fin, &all);
     if (!bm) return;
+    // the game's computer player on: the first towers queued (its round lays them). Off: none of its own (2026-11-30, a
+    // head-to-head of econ.c THE OWN ORDER, Continental from the Prehistoric age, 10 games: this tower the only building
+    // laid by it - citizens -27 (12.5), epoch -0.35 (0.13); the entry before stood in a queue nobody works)
     int queued = tower_queued(bm);
-    if (bm && type && all < EARLY_CORE && !queued && stock[4] >= unit_cost(pl, type, 4) && e >= 0 && e < 14 &&
+    if (GAME_AI(idx) && type && all < EARLY_CORE && !queued && stock[4] >= unit_cost(pl, type, 4) && e >= 0 && e < 14 &&
         early_core_spot(pl, type, &x, &y)) {
         int entry[3] = { type, x, y };
         build_mgr_queue_add(bm, e, entry);

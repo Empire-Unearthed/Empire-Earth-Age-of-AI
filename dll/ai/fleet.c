@@ -1075,8 +1075,7 @@ internal void fl_rally_tower(ee_player *pl, unsigned idx, struct fleet *m, uint3
             for (int ay = -r; ay <= r; ay++) {
                 ivec2 q = ivec2_add(dk, iv2(ax, ay));
                 if ((abs(ax) != r && abs(ay) != r) || !fl_coast(q, m->ocean) || raiders_near(pl, q, 10) || !can_place(pl, ttype, q)) continue;
-                int entry[3] = { ttype, q.x, q.y };
-                build_mgr_queue_add(bm, e, entry);
+                if (!mod_order(pl, bm, e, ttype, q.x, q.y)) return;   // econ.c THE OWN ORDER
                 m->rally_towers++;
                 if (g_log) fprintf(g_log, "# navy: P%u at %.1f min: no tower covers the fleet's sea - tower %d queued at %d,%d by the dock %d,%d\n",
                                    idx, now / 60000.0, ttype, q.x, q.y, dk.x, dk.y);
