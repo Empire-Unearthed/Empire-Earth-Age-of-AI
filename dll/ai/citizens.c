@@ -182,6 +182,12 @@ internal int wf_cap_wanted(unsigned idx, int n);         // below: workforce_pla
 // mines: 324 against the game's 1172) soldiers -16.0 (se 22.5), razed -3.7 (12.8), kills +3.9 (36.7), losses +5.0
 // (18.4); at the default 300 a player (half the cap the limit) workers +11.2 (13.3), razed +8.4 (10.3), kills +26.5
 // (28.4), losses +17.0 (15.0) - noise both. On: the player's rule, and his kind of game gains.
+// THE CITIZENS WANTED (2026-11-30, the player: "its a crude rule ... the ai should be able to actualy figure out how much
+// wood and food income it needs and the resonable amount of citezens to train for it on top of miners"): with work.c
+// running (the game's computer player off) the cap is work.c's target - every place at the mines it works, the
+// citizens food and wood need, the builders (work.c THE CITIZENS WANTED) -, half the cap at most as before; the mines x
+// 6 x 1.5 only while the needs are not known yet (their first 3 minutes) or work.c doesn't run.
+internal int wk_citizen_target(unsigned idx, int *mines, int *fw);   // work.c
 internal struct { uint32_t t; int mines, cap, logged; } g_czm[16];
 internal int cz_mine_cap(ee_player *pl, unsigned idx, int n) {
     if (current_epoch(pl) < FARM_EPOCH) return n;
@@ -201,12 +207,18 @@ internal int cz_mine_cap(ee_player *pl, unsigned idx, int n) {
                 if (j == ns && ns < 4096) seen[ns++] = s;
             }
         }
-        int half = unit_limit(pl) / 2, cap = ns * (int)table_value(0x16) * 3 / 2;
+        int half = unit_limit(pl) / 2, cap = ns * (int)table_value(0x16) * 3 / 2, tm = 0, tfw = 0;
+        int tg = wk_citizen_target(idx, &tm, &tfw);   // work.c THE CITIZENS WANTED: the miners and what food and wood need
+        if (tg >= 0) cap = tg;
         if (cap > half) cap = half;
-        if (g_log && cap != g_czm[idx].logged)
-            fprintf(g_log, "# citizens: P%u at %.1f min: mine cap %d (%d mines x %u x 1.5, half the cap %d), citizens %d, the game wants %d\n", idx,
-                    now / 60000.0, cap, ns, table_value(0x16), half, workforce(pl), n);
-        g_czm[idx].mines = ns; g_czm[idx].cap = g_czm[idx].logged = cap;
+        if (g_log && abs(cap - g_czm[idx].logged) >= 5) {
+            if (tg >= 0) fprintf(g_log, "# citizens: P%u at %.1f min: wanted %d (%d at the mines, %d on food and wood, the builders; half the cap %d), citizens %d, the game wants %d\n", idx,
+                                 now / 60000.0, cap, tm, tfw, half, workforce(pl), n);
+            else fprintf(g_log, "# citizens: P%u at %.1f min: mine cap %d (%d mines x %u x 1.5, half the cap %d: the needs not known yet), citizens %d, the game wants %d\n", idx,
+                         now / 60000.0, cap, ns, table_value(0x16), half, workforce(pl), n);
+            g_czm[idx].logged = cap;
+        }
+        g_czm[idx].mines = ns; g_czm[idx].cap = cap;
     }
     return n > g_czm[idx].cap ? g_czm[idx].cap : n;
 }

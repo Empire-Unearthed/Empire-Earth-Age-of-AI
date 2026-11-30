@@ -54,6 +54,7 @@ struct wk_site { ee_unit *u; uint16_t terr; uint8_t res, n, cost, cap; };   // n
 internal struct wk_st {
     uint32_t t, log_t;
     int need_c[7];   // THE POOL: the citizens each resource needs (wk_needs' count and a margin, a mine's no more than its places)
+    int target, t_mines, t_fw; uint32_t target_t;   // THE CITIZENS WANTED: the target, its miners and its food and wood citizens, when
     int have[7], want[7], places[7], idle, busy, n, food_short, by_need, crowd, crowd_bush;   // food_short: citizens wanted on food that found no site at the last look; crowd: of the idle, those beyond an animal's WK_HUNTERS; crowd_bush: those beyond a bush's WK_PATCH
     unsigned assigned, moved, pulled, none[7];   // none: no site found for a citizen wanted on that resource; pulled: looks a citizen's site lay under an enemy tower
     unsigned xfers, retreats;   // ITS TERRITORY: citizens given another territory for a site, given one it holds because theirs may not be worked
@@ -209,8 +210,18 @@ internal struct wk_need {
     uint32_t t, log_t;
     int n, cur, samples;
     int in[WK_WIN][7], out[WK_WIN][7], inc0[7], stock0[7], acc[7], sum_in[7], sum_out[7];
-    float cm[WK_WIN][7], per_cit[7], need[7];
+    int cit[WK_WIN], cit0;   // THE CITIZENS WANTED: the citizens ordered by the minute (their food is no steady need)
+    float cm[WK_WIN][7], per_cit[7], need[7], steady[7];   // steady: the need without the food of the citizens still to come (THE CITIZENS WANTED)
 } g_wn[16];
+#define WK_BUILDERS 4      // THE CITIZENS WANTED: builders beyond the twentieth
+// THE CITIZENS WANTED for citizens.c: the target of a look within the last 15 s, -1 none (the needs not known yet)
+internal int wk_citizen_target(unsigned idx, int *mines, int *fw) {
+    struct wk_st *w = &g_wk[idx & 15];
+    uint32_t now = game_time();
+    if (!w->target_t || now < w->target_t || now - w->target_t > 15000) return -1;
+    *mines = w->t_mines; *fw = w->t_fw;
+    return w->target;
+}
 internal int creep_mode(unsigned idx);   // creep.c THE MODE: a stalemate
 internal int wk_food_places(ee_player *pl, ee_resource_mgr *rm);   // IN A STALEMATE, below
 internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct wk_st *w, uint32_t now, float cits[7]) {
@@ -220,6 +231,7 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
         memset(q, 0, sizeof *q);
         q->t = now ? now : 1;
         for (int r = 2; r < 7; r++) { q->inc0[r] = g_bud[idx].income[r]; q->stock0[r] = stock[r]; }
+        q->cit0 = (int)g_czo[idx].ordered;
     }
     for (int r = 2; r < 7; r++) q->acc[r] += w->have[r];
     q->samples++;
@@ -231,6 +243,7 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
             q->cm[k][r] = q->samples ? (float)q->acc[r] / (float)q->samples : 0;
             q->inc0[r] = g_bud[idx].income[r]; q->stock0[r] = stock[r]; q->acc[r] = 0;
         }
+        q->cit[k] = (int)g_czo[idx].ordered - q->cit0; if (q->cit[k] < 0) q->cit[k] = 0; q->cit0 = (int)g_czo[idx].ordered;   // the citizens ordered that minute (citizens.c cz_own)
         q->samples = 0; q->cur = (k + 1) % WK_WIN; q->t = now;
         if (q->n < WK_WIN) q->n++;
     }
@@ -270,12 +283,17 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
         float spend = (float)q->sum_out[r] / (float)q->n, need = spend;
         if (reserve[r] > stock[r]) need += (float)(reserve[r] - stock[r]) / 5.0f;
         if (r == 2 && stock[r] - reserve[r] > WK_ARMY_BANK) army[r] = 0;
+        // THE CITIZENS WANTED (below): without the food of the citizens still to come - nor of those ordered in the window
+        // (spent while it grew, it would hold the target up that keeps it growing)
+        float steady = need;
+        if (r == 2) { int c = 0; for (int j = 0; j < q->n; j++) c += q->cit[j]; steady -= (float)c * (float)unit_cost(pl, UT(CITIZEN), 2) / (float)q->n; if (steady < 0) steady = 0; }
+        if (steady < army[r]) steady = army[r];
         if (r == 2 && need < cz_feed_food(pl) + army[2]) need = cz_feed_food(pl) + army[2];   // the citizens still wanted (citizens.c cz_feed_food: at its cap none)
         if (stock[r] - reserve[r] > WK_ARMY_BANK) army[r] = 0;   // enough of it lies there: another resource is what its soldiers wait for
         if (r > 2 && need < army[r]) need = army[r];
-        if (stock[r] < 150) need *= 1.5f;
-        if ((float)stock[r] > 4000.0f + 15.0f * spend) need *= 0.2f;
-        else if ((float)stock[r] > 1500.0f + 5.0f * spend) need *= 0.5f;
+        float k = stock[r] < 150 ? 1.5f : (float)stock[r] > 4000.0f + 15.0f * spend ? 0.2f : (float)stock[r] > 1500.0f + 5.0f * spend ? 0.5f : 1.0f;
+        need *= k;
+        q->steady[r] = steady * k;
         q->need[r] = need; total += need;
     }
     // IN A STALEMATE (creep.c THE MODE: no food anywhere it could gather, none for 3 minutes): no food is needed - wanted
@@ -875,6 +893,19 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         for (int r = 2; r < 7; r++) {
             int c = w->by_need ? (int)(wt[r] * 1.25f) + 2 : nc;
             w->need_c[r] = r >= 4 && c > w->places[r] ? w->places[r] : c;
+        }
+        // THE CITIZENS WANTED (the player 2026-11-30, of the mine cap's mines x 6 x 1.5: "its a crude rule. on a map with
+        // very few mines but much wood it could heavaly restrain the economy. the ai should be able to actualy figure out
+        // how much wood and food income it needs and the resonable amount of citezens to train for it on top of
+        // miners"): every place at the mines of the territories it works, the citizens food and wood need as the pool
+        // counts them (a quarter more, 2 more) - but without the food of the citizens still to come (wk_needs' steady:
+        // with it the target fed itself, each citizen wanted wanting the food of more) - and WK_BUILDERS and a twentieth
+        // more for the builders; citizens.c cz_mine_cap takes it from the Copper Age, half the population cap at most
+        if (w->by_need) {
+            int mines = w->places[4] + w->places[5] + w->places[6], fw = 0;
+            for (int r = 2; r < 4; r++) fw += (int)(g_wn[idx].steady[r] / g_wn[idx].per_cit[r] * 1.25f) + 2;
+            w->target = mines + fw + WK_BUILDERS + (mines + fw) / 20;
+            w->t_mines = mines; w->t_fw = fw; w->target_t = now ? now : 1;
         }
         int left = nc;
         for (int r = 4; r < 7; r++) {
