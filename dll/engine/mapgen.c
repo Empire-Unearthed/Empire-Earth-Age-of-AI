@@ -315,13 +315,13 @@ internal void mg_layout(struct mg *g) {
     memset(g->cont, 0, sizeof g->cont);
     if (l == MG_L_ARCHIPELAGO) {
         // empty islands between every two players' (the player 2026-11-30: "every 1, 2, 3 etc empty islands sit
-        // between each player ... atleast 3 islands"): as many as keep an island 12 tiles in radius at least - by the
+        // between each player ... atleast 3 islands"): as many as keep an island 18 tiles in radius at least - by the
         // map's size, the land's and the players' -, 3 at most between two, at least so many that there are 3 islands
         int np = g->np < 1 ? 1 : g->np, e = np >= 3 ? 0 : np == 2 ? 1 : 2, all = np * (1 + e);
         for (int t = e + 1; t <= 3 && np * (1 + t) <= MG_CONTS; t++) {
             float x = 6.2831853f / (float)(np * (1 + t)), cs = mg_turn_of(x, NULL);
             float rad = fminf(0.42f, 0.46f * 2 * 0.55f * sqrtf(fmaxf(0, (1 - cs) * 0.5f)));   // (the gap: 2 r sin of half the turn)
-            if (rad * g->half * g->opt.land / 1.41f < 12) break;
+            if (rad * g->half * g->opt.land / 1.41f < 18) break;   // (12 crammed them: gigantic with 4 players got 3 between two - the player 2026-11-30: "for 4 player it should alredy drop to 2, to allow the islands to brethe")
             e = t;
         }
         all = np * (1 + e);
