@@ -727,10 +727,19 @@ internal void rw_under_test(float *m) {
         for (int i = 0; i < 3; i++) m[i * 4 + col] = R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2];
     }
 }
+// Water on the screen (g_sh.water_on: the frame's list drew the surface) or, without it, the map's water under the
+// eye: from under the level looking down at the seabed the surface lies behind the camera, the list draws none of it,
+// and the fog before the camera went off with it - the seabed bare, the hull as if in air, back with another angle
+// (the player, 2026-11-30: "the underwater view still disables on certan angles"; measured: a sunk cruiser followed,
+// the eye 2.4 under the level looking down, the pass not run until a turn brought the surface into the view)
 internal int rw_eye_under(void) {
     float e[3];
     rw_eye(e);
-    return g_rw_under && e[2] < g_sh.level && g_sh.water_on;
+    if (!g_rw_under || !(e[2] < g_sh.level)) return 0;
+    if (g_sh.water_on) return 1;
+    void *mesh = game_map() ? map_mesh_at(game_map()) : NULL;
+    if (!mesh || !(fabsf(e[0]) < 65536.0f && fabsf(e[1]) < 65536.0f) || !mesh_has_tile(mesh, (int)floorf(e[0]), (int)floorf(e[1]))) return 0;
+    return mesh_surface_z(mesh, e[0], e[1]) > mesh_z(mesh, e[0], e[1]);   // over the seabed there, the surface
 }
 // a general 4x4 inverted (row vectors); 0: none
 internal int rw_inverse(float *r, const float *m) {
