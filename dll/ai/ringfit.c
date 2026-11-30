@@ -805,7 +805,8 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
             if (!fit_gates(pl, fp, s, b, map, round < 2 && !fp->run_t && !fp->wait_t)) break;   // COMMITTED: no new gate's place re-plans a line being laid or waited for
             if (!why) why = 4;
         }
-        if (!fp->nogate || chosen || fp->cost < 0 || !fp->n || grow == FIT_GROWS) break;
+        // a line kept as it was is not grown again (planned 0): it grew each look while it stayed ungated, 150 steps out
+        if (!fp->nogate || chosen || !planned || fp->cost < 0 || !fp->n || fp->margin >= FIT_MARGIN + FIT_GROWS * FIT_GROW) break;
         fp->margin += FIT_GROW; why = 5;   // ITS GATES FROM THE START: further out
     }
     fp->ungated = chosen ? 0 : fp->nogate;
