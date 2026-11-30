@@ -432,8 +432,13 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.hwide = (unsigned)s.map_hill_size < 4 ? hwide[s.map_hill_size] : 1;
     g->opt.erosion = MG_PICK(amount, s.map_erosion);
     g->opt.forests = MG_PICK(amount, s.map_forests);
+    // a start's own: map_start_resources' preset - the game's levels, all but nothing with a grove, two more forests and
+    // a herd (as before the rows, 2026-11-29) -, custom the rows (the player 2026-11-30: "id like it back with an added
+    // custom option")
+    static const int preset[5][6] = { { 0, 0, 0, 0, 0, 0 }, { 1, 0, 0, 0, 1, 3 }, { 2, 1, 1, 0, 1, 3 }, { 2, 2, 2, 1, 1, 3 }, { 2, 3, 3, 2, 1, 3 } };
     const int own[6] = { s.map_start_forage, s.map_start_gold, s.map_start_iron, s.map_start_stone, s.map_start_herds, s.map_start_forests };
-    for (int k = 0; k < 6; k++) g->opt.start_own[k] = own[k] < 0 ? 0 : own[k] > 4 ? 4 : own[k];
+    const int *from = (unsigned)s.map_start_resources < 5 ? preset[s.map_start_resources] : own;
+    for (int k = 0; k < 6; k++) g->opt.start_own[k] = from[k] < 0 ? 0 : from[k] > 4 ? 4 : from[k];
     static const float forest_size[3] = { 0.5f, 1, 2 };
     mg_forest_rain(g, (unsigned)s.map_forest_rain < 3 ? s.map_forest_rain : 1, MG_PICK(forest_size, s.map_forest_size));
     // the mines half the other amounts' (the player 2026-11-29: "lets shift the mines few as the new normal"): Normal

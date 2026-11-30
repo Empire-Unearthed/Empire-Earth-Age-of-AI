@@ -237,9 +237,30 @@ class random_map
     // 2 Gold & Iron, 1 Stone 2 2 2 1 (the default); 2 Food, 3 Gold & Iron, 2 Stone 2 3 3 2 (the game's island start)
     class StartingResources
     {
+        // the game's own levels as presets again, and custom: the rows below (the player 2026-11-30: "id like it back
+        // with an added custom option, the other fields only apear when custom is selected" - the map options' dialog
+        // shows them only then; mapgen.c mg_options)
+        enum map_start_resources_choice
+        {
+            /// nothing of its own: only what the land has near it (an AI with no forage near stalls)
+            nothing,
+            /// a forage patch, a grove, two more forests and a herd
+            food,
+            /// two forage patches, a gold and an iron mine, a grove, two more forests and a herd
+            food_metal,
+            /// two forage patches, two gold and two iron mines, a stone mine, a grove, two more forests and a herd
+            standard,
+            /// two forage patches, three gold and three iron mines, two stone mines, a grove, two more forests and a
+            /// herd (the game's island start)
+            island,
+            /// as the rows below say
+            custom,
+        }
+        /// What every start gets of its own where the land has less near it:
+        map_start_resources_choice map_start_resources = map_start_resources_choice.standard;
         // the counts' one type, the group's (mapgen.c mg_starts_own)
         enum count_choice { none, one, two, three, four }
-        /// A start's forage patches, within 12 tiles (the first epoch's food: an AI with none near stalls):
+        /// With custom above - a start's forage patches, within 12 tiles (the first epoch's food: an AI with none near stalls):
         count_choice map_start_forage = count_choice.two;
         /// A start's gold mines, 13 - 20 tiles out:
         count_choice map_start_gold = count_choice.two;

@@ -57,16 +57,31 @@ internal int md_group_of(int row) {   // -1: none
     return -1;
 }
 internal uint8_t g_md_fold[SETTING_GROUP_N > 0 ? SETTING_GROUP_N : 1];   // a group folded (by k_setting_groups' index): kept while the game runs
+// THE STARTING RESOURCES' PRESET (the player 2026-11-30: "id like it back with an added custom option, the other
+// fields only apear when custom is selected"): a start's own rows (map_start_forage ...) shown only while
+// map_start_resources is custom - its dropdown's choice (md_proc)
+internal int g_md_custom;
+internal int md_is_custom(int v) {
+    char name[40];
+    setting_choice_name(k_settings[SETTING_map_start_resources].choices, v, name, sizeof name);
+    return !strcmp(name, "custom");
+}
+internal int md_hidden(int row) {
+    const char *key = k_settings[MD_FIRST + row].key;
+    return !g_md_custom && !strncmp(key, "map_start_", 10) && MD_FIRST + row != SETTING_map_start_resources;
+}
 // where the rows and the headings go, top down from top: a row outside a group pitch from the next; a group's heading
 // and rows tight apart (a dropdown's height), its last row's gap after it -> where the next would go (the buttons).
-// folds: a folded group's heading alone, the gap after it, its rows -1 (not shown)
+// folds: a folded group's heading alone, the gap after it, its rows -1 (not shown); a row hidden (md_hidden) -1 too
 internal int md_place(int top, int pitch, int tight, int *row_y, int *head_y, int folds) {
     int y = top;
     for (int i = 0; i < MD_ROWS; i++) {
-        int k = md_group_of(i), folded = folds && k >= 0 && g_md_fold[g_md_group[k]];
+        int k = md_group_of(i), folded = folds && k >= 0 && g_md_fold[g_md_group[k]], gone = folded || (folds && md_hidden(i));
+        int last = k < 0 || MD_FIRST + i == MD_GROUP(k)->last;
         if (k >= 0 && MD_FIRST + i == MD_GROUP(k)->first) { head_y[k] = y; y += folded ? pitch : tight; }
-        row_y[i] = folded ? -1 : y;
-        if (!folded) y += k >= 0 && MD_FIRST + i != MD_GROUP(k)->last ? tight : pitch;
+        row_y[i] = gone ? -1 : y;
+        if (!gone) y += last ? pitch : tight;
+        else if (!folded && last) y += pitch - tight;   // (the group's gap after it all the same)
     }
     return y;
 }
@@ -487,6 +502,7 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         LOGFONTW lf;
         if (!g_md.bold && GetObjectW((HFONT)SendMessageW(d, WM_GETFONT, 0, 0), sizeof lf, &lf)) { lf.lfWeight = FW_BOLD; g_md.bold = CreateFontIndirectW(&lf); }
         g_md.scroll = g_md.wheel = 0;
+        g_md_custom = md_is_custom(*md_value(SETTING_map_start_resources - MD_FIRST));
         md_size(d);
         md_layout(d);
         md_render(d);
@@ -529,7 +545,14 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         if (theme_draw_item((const DRAWITEMSTRUCT *)l)) return TRUE;   // the dropdowns' lists
         break;
     case WM_COMMAND:
-        if (LOWORD(w) >= MD_COMBO && LOWORD(w) < MD_COMBO + MD_ROWS && HIWORD(w) == CBN_SELCHANGE) { md_render(d); return TRUE; }
+        if (LOWORD(w) >= MD_COMBO && LOWORD(w) < MD_COMBO + MD_ROWS && HIWORD(w) == CBN_SELCHANGE) {
+            if (LOWORD(w) - MD_COMBO == SETTING_map_start_resources - MD_FIRST) {   // (the preset: its rows shown or hidden)
+                int custom = md_is_custom((int)SendMessageW((HWND)l, CB_GETCURSEL, 0, 0));
+                if (custom != g_md_custom) { g_md_custom = custom; md_layout(d); }
+            }
+            md_render(d);
+            return TRUE;
+        }
         if (LOWORD(w) >= MD_COMBO && LOWORD(w) < MD_COMBO + MD_ROWS && HIWORD(w) == CBN_SETFOCUS) { md_scroll_to_row(d, LOWORD(w) - MD_COMBO); return TRUE; }
         if (LOWORD(w) >= MD_HEAD && LOWORD(w) < MD_HEAD + md_groups() && (HIWORD(w) == STN_CLICKED || HIWORD(w) == STN_DBLCLK)) {
             g_md_fold[g_md_group[LOWORD(w) - MD_HEAD]] ^= 1;   // (a quick second click a double one: it folds back)
