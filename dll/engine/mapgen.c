@@ -118,6 +118,7 @@ enum { MG_GOLD, MG_IRON, MG_STONE, MG_FORAGE, MG_FISH, MG_TREE, MG_ANIMAL, MG_AM
 #define MG_SPOTS 1024
 #define MG_FORDS 256
 #define MG_BLOBS 16
+#define MG_CONTS 64        // continents at most: the archipelago's islands, the players' and the empty ones between
 #define MG_RANGES 120             // mountain ranges at most (g->range: 1 .. MG_RANGES; the plateaus' after)
 #define MG_PLATEAUS 64            // plateaus at most (MG_RANGES + 1 + which)
 #define MG_LAKES 64
@@ -212,10 +213,10 @@ struct mg {
     // (seat s on continent s % homes), the others nobody's. The sea's channel between two runs along at `chan` across
     // (tiles; chan_on 0: one continent, none)
     // (al: its middle along, the archipelago's islands' - the continents' 0)
-    struct { float at, wide, len, al; } cont[MG_PLAYERS];
-    struct mg_blob blob[MG_PLAYERS][MG_BLOBS];   // a continent's shape (mg_shapes)
-    int blobs[MG_PLAYERS];
-    float lift[MG_PLAYERS];   // added to a continent's shape: its land nine tenths of its ellipse's (mg_shapes)
+    struct { float at, wide, len, al; } cont[MG_CONTS];
+    struct mg_blob blob[MG_CONTS][MG_BLOBS];   // a continent's shape (mg_shapes)
+    int blobs[MG_CONTS];
+    float lift[MG_CONTS];   // added to a continent's shape: its land nine tenths of its ellipse's (mg_shapes)
     int nc, homes, chan_on;   // (chan_on 2: the archipelago's straits between every two islands - mg_isle_of)
     float chan;
     int turned;               // the layout's rotation made: quarters clockwise (map_rotation's, or the seed's for random)
@@ -283,11 +284,21 @@ enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO };   // 
 // THE DONUT (the player 2026-11-30: "expanding on what we have, how about a donut layout?"): one continent as round as
 // it is long, 0.85 of the half each way, round an inner sea of 0.45 of its radius (mg_hole) - the players round the
 // ring between the two seas, the inner sea for whoever holds its shores (islands may come up in it as in any sea)
-// THE ARCHIPELAGO (the player 2026-11-30: "lest do Archipelago"): an island for each player, round a ring of 0.55 of
-// the half (one player: the middle), each a warped ellipse (mg_shape) of 0.46 of the way to its neighbour's middle,
+// THE ARCHIPELAGO (the player 2026-11-30: "lest do Archipelago"): an island for each player and 0 - 3 empty ones
+// between every two, round a ring of 0.55 of the half, each a warped ellipse (mg_shape) of 0.46 of the way to its neighbour's middle,
 // 0.42 of the half at most; a strait between every two (mg_isle_of: deep in its middle as the channel - apart on
 // foot), the small islands (map_islands) about them as on any map. Teams on neighbouring islands (mg_seats).
-internal const float k_mg_turn[MG_PLAYERS][2];
+// the cosine (and *sn the sine) of a turn x (0 .. 2.1) by their series: the same on every PC (a multiplayer game's
+// maps), no run time library's sine
+internal float mg_turn_of(float x, float *sn) {
+    float c = 1, s = x, tc = 1, ts = x, xx = x * x;
+    for (int k = 1; k <= 10; k++) {
+        tc *= -xx / (float)((2 * k - 1) * (2 * k)); c += tc;
+        ts *= -xx / (float)((2 * k) * (2 * k + 1)); s += ts;
+    }
+    if (sn) *sn = s;
+    return c;
+}
 internal void mg_layout(struct mg *g) {
     int l = (unsigned)g->opt.lay <= MG_L_ARCHIPELAGO ? g->opt.lay : MG_L_TWO;
     int r = g->opt.rot >= 0 && g->opt.rot < 4 ? g->opt.rot : (int)((g->seed >> 5) & 3);
@@ -297,15 +308,27 @@ internal void mg_layout(struct mg *g) {
     g->hole = 0;
     memset(g->cont, 0, sizeof g->cont);
     if (l == MG_L_ARCHIPELAGO) {
-        int k = g->np < 1 ? 1 : g->np;
-        const float *turn = k_mg_turn[k - 1];
-        float ring = k > 1 ? 0.55f : 0, c = s, sn = 0;   // (cos, sin of the i-th island's way from the middle: the table's turns, no sine at run time)
-        float gap = k > 1 ? 2 * ring * sqrtf(fmaxf(0, (1 - turn[0]) * 0.5f)) : 2, rad = fminf(0.42f, 0.46f * gap);
-        g->nc = g->homes = k; g->chan_on = 2; g->chan = 0;
-        for (int i = 0; i < k; i++) {
-            g->cont[i].at = ring * c; g->cont[i].al = ring * sn; g->cont[i].wide = g->cont[i].len = rad;
-            float nc = c * turn[0] - sn * turn[1]; sn = sn * turn[0] + c * turn[1]; c = nc;
+        // empty islands between every two players' (the player 2026-11-30: "every 1, 2, 3 etc empty islands sit
+        // between each player ... atleast 3 islands"): as many as keep an island 12 tiles in radius at least - by the
+        // map's size, the land's and the players' -, 3 at most between two, at least so many that there are 3 islands
+        int np = g->np < 1 ? 1 : g->np, e = np >= 3 ? 0 : np == 2 ? 1 : 2, all = np * (1 + e);
+        for (int t = e + 1; t <= 3 && np * (1 + t) <= MG_CONTS; t++) {
+            float x = 6.2831853f / (float)(np * (1 + t)), cs = mg_turn_of(x, NULL);
+            float rad = fminf(0.42f, 0.46f * 2 * 0.55f * sqrtf(fmaxf(0, (1 - cs) * 0.5f)));   // (the gap: 2 r sin of half the turn)
+            if (rad * g->half * g->opt.land / 1.41f < 12) break;
+            e = t;
         }
+        all = np * (1 + e);
+        float sn1, cs1 = mg_turn_of(6.2831853f / (float)all, &sn1), c = s, sn = 0;   // (cos, sin of the way from the middle: turned by the one turn)
+        float gap = 2 * 0.55f * sqrtf(fmaxf(0, (1 - cs1) * 0.5f)), rad = fminf(0.42f, 0.46f * gap);
+        g->nc = all; g->homes = np; g->chan_on = 2; g->chan = 0;
+        for (int t = 0, empty = np; t < all; t++) {
+            int i = t % (1 + e) ? empty++ : t / (1 + e);   // (the players' islands 0 .. np - 1, every (1 + e)-th round the ring)
+            g->cont[i].at = 0.55f * c; g->cont[i].al = 0.55f * sn; g->cont[i].wide = g->cont[i].len = rad;
+            float nc = c * cs1 - sn * sn1; sn = sn * cs1 + c * sn1; c = nc;
+        }
+        g->ring = 0;
+        return;
     } else if (l == MG_L_ONE || l == MG_L_DONUT) {
         g->nc = g->homes = 1; g->chan_on = 0; g->chan = 0;
         g->cont[0].at = 0; g->cont[0].wide = l == MG_L_DONUT ? 0.85f : 0.8f; g->cont[0].len = 0.85f;
@@ -602,7 +625,10 @@ internal inline float mg_chan(const struct mg *g, int x, int y) {
 // the continent the i-th range, plateau or lake goes to: by turns - but the New World gets two in three, the Old World
 // all the players' room (on 116 tiles with four players it is some 30 tiles across: with half the mountains and lakes
 // four games in five had a start forced, one cut off - 2026-11-27); the New World the wild one
-internal inline int mg_feature_on(const struct mg *g, int i) { return g->nc > g->homes ? i % 3 != 2 : i % g->nc; }
+// the New World: a continent nobody starts on, its own rules (the mines, the features, the forests) - the archipelago's
+// empty islands are islands as the players' are
+internal inline int mg_wild(const struct mg *g) { return g->nc > g->homes && g->chan_on != 2; }
+internal inline int mg_feature_on(const struct mg *g, int i) { return mg_wild(g) ? i % 3 != 2 : i % g->nc; }
 internal void mg_from(const struct mg *g, float along, float across, float *x, float *y) {
     float u = g->opt.ns ? across : along, v = g->opt.ns ? along : across;
     *x = (u + v + (float)g->n) * 0.5f; *y = (v + (float)g->n - u) * 0.5f;
@@ -1658,9 +1684,9 @@ internal void mg_ring_place(const struct mg *g, int j, int count, float *u, floa
 // A start goes on it, never on a piece the ellipse's tip or the noise left apart (2026-11-27: the Old World's strip on
 // a small map ended in one, and a start went there). -> the pieces' ids per tile (-1 none), main[c] continent c's
 // (-1 none); NULL no memory
-internal int *mg_mainland(const struct mg *g, int main[MG_PLAYERS]) {
-    int n = g->n, *comp = malloc((size_t)(n * n) * sizeof *comp), *queue = malloc((size_t)(n * n) * sizeof *queue), size[MG_PLAYERS] = { 0 }, id = 0;
-    for (int c = 0; c < MG_PLAYERS; c++) main[c] = -1;
+internal int *mg_mainland(const struct mg *g, int main[MG_CONTS]) {
+    int n = g->n, *comp = malloc((size_t)(n * n) * sizeof *comp), *queue = malloc((size_t)(n * n) * sizeof *queue), size[MG_CONTS] = { 0 }, id = 0;
+    for (int c = 0; c < MG_CONTS; c++) main[c] = -1;
     if (!comp || !queue) { free(comp); free(queue); return NULL; }
     for (int i = 0; i < n * n; i++) comp[i] = -1;
     for (int i0 = 0; i0 < n * n; i0++) {
@@ -1681,7 +1707,7 @@ internal int *mg_mainland(const struct mg *g, int main[MG_PLAYERS]) {
             }
         }
         int c = mg_side(g, i0 % n, i0 / n);
-        if (c < MG_PLAYERS && land > size[c]) { size[c] = land; main[c] = id; }
+        if (c < MG_CONTS && land > size[c]) { size[c] = land; main[c] = id; }
         id++;
     }
     free(queue);
@@ -1689,9 +1715,9 @@ internal int *mg_mainland(const struct mg *g, int main[MG_PLAYERS]) {
 }
 internal void mg_starts(struct mg *g) {
     struct mg_fields f = { 0 };
-    int main[MG_PLAYERS], *piece = mg_mainland(g, main);
-    int n = g->n, homes = g->homes, count[MG_PLAYERS], ok = mg_starts_fields(g, &f);
-    for (int k = 0; k < MG_PLAYERS; k++) count[k] = (g->np + homes - 1 - k) / homes;   // (continent k's seats: k, k + homes ...)
+    int main[MG_CONTS], *piece = mg_mainland(g, main);
+    int n = g->n, homes = g->homes, count[MG_CONTS], ok = mg_starts_fields(g, &f);
+    for (int k = 0; k < MG_CONTS; k++) count[k] = (g->np + homes - 1 - k) / homes;   // (continent k's seats: k, k + homes ...)
     float closest = 1e9f;
     for (int a = 0; g->ring && a < count[0]; a++)
         for (int b = a + 1; b < count[0]; b++) {
@@ -3097,7 +3123,7 @@ internal void mg_starts_own(struct mg *g) {
 // patches ... make the new vs old world only about the mines"): the land's, the plateaus' and the ranges' feet's mines
 // only on the New World - at the Resources' density on its land -, the Old World its starts' own; forage, herds and
 // forests on both as on any layout. On the other layouts everywhere.
-internal inline int mg_mines_here(const struct mg *g, int x, int y) { return g->nc <= g->homes || mg_side(g, x, y) >= g->homes; }
+internal inline int mg_mines_here(const struct mg *g, int x, int y) { return !mg_wild(g) || mg_side(g, x, y) >= g->homes; }
 // a free tile anywhere where mines are laid (mg_anywhere's 200 tries, each round)
 internal int mg_anywhere_mines(struct mg *g, int away, int apart, int *ox, int *oy) {
     for (int t = 0; t < 20; t++)
@@ -3113,7 +3139,7 @@ internal void mg_objects(struct mg *g) {
     // still to come (owed) - clumps leave the map no richer
     static const struct { int8_t kind; int16_t tiles; } wild[4] = { { MG_GOLD, 2600 }, { MG_IRON, 2600 }, { MG_STONE, 4000 }, { MG_FORAGE, 1100 } };
     int draws[4], owed[3] = { 0, 0, 0 }, most = 0, land_mines = g->land;
-    if (g->nc > g->homes) for (int i = land_mines = 0; i < g->n * g->n; i++) land_mines +=mg_kind(g, i % g->n, i / g->n) == MG_K_LAND && mg_mines_here(g, i % g->n, i / g->n);
+    if (mg_wild(g)) for (int i = land_mines = 0; i < g->n * g->n; i++) land_mines +=mg_kind(g, i % g->n, i / g->n) == MG_K_LAND && mg_mines_here(g, i % g->n, i / g->n);
     for (int k = 0; k < 4; k++) { draws[k] = wild[k].kind == MG_FORAGE ? mg_amount(g->land / wild[k].tiles, g->opt.forage) : mg_amount(land_mines / wild[k].tiles, g->opt.mines); most = draws[k] > most ? draws[k] : most; }
     for (int j = 0; j < most; j++)
         for (int k = 0; k < 4; k++) {
@@ -3127,7 +3153,7 @@ internal void mg_objects(struct mg *g) {
     for (int j = g->land / 600; j > 0; j--)
         if (mg_anywhere(g, 10, 8, &x, &y) && mg_rich(g, x, y, MG_RICH_HERD)) mg_herd(g, x, y);
     // THE NEW WORLD's forests (old_new_world): half again of them - worth the crossing beside its mines (above)
-    if (g->nc > g->homes) {
+    if (mg_wild(g)) {
         int land_new = land_mines;
         for (int j = mg_amount(land_new / (int)(300 * g->opt.forest_f), g->opt.forests), t = 0; j > 0 && t < 2000; t++) {
             if (!mg_anywhere(g, 10, 6, &x, &y) || mg_side(g, x, y) < g->homes) continue;

@@ -1003,7 +1003,13 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   on foot; teams on neighbouring islands (mg_seats). The other layouts' sums unchanged (al 0). 12 previews 116 - 400
   tiles 1 - 12 players; 6 games of 8 minutes (116 - 320 tiles, 2 - 8 players): apart on foot, none cut off, 98 - 100 %
   of the land reached, one start forced in 3 of them (an island of some 20 tiles across holds one start's yard
-  tightly).
+  tightly). Then empty islands between the players' (the player: "every 1, 2, 3 etc empty islands sit between each
+  player ... atleast 3 islands"; with two players it was "twin continents 2.0"): 0 - 3 between every two, as many as
+  keep an island 12 tiles in radius by the map's size, the land's and the players' - and so many that there are 3
+  islands at least. The empty islands are land as any (mg_wild: the New World's own rules - its mines, features,
+  forests - only on A New World). Up to 64 islands (MG_CONTS); their places by a series' sine (mg_turn_of: the same on
+  every PC). 2 players at 210 tiles: 8 islands; 1 at 116: 3; 8 at 400: 16. 6 games: apart on foot, none cut off, one
+  start forced in 2.
   The islands and lakes the same way (the player, next: "they are all just the same round uninteresting things"):
   mg_small_shape draws a kind - lumpy, long and bent, an island a crescent round a sheltered bay or a chain of three
   islets, a lake two basins joined by a waist or a middle with two arms -, up to 4 blobs turned any way (an island's
