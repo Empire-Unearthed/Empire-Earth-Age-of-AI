@@ -3583,10 +3583,17 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
             int t = y * n + x, b = g->clim[t], kind = g->kind[t];
             float c[3], *hc = g->h + y * g->m + x;
             for (int k = 0; k < 3; k++) c[k] = land[b][k];
-            if (kind == MG_K_DEEP || kind == MG_K_SHALLOWS) {
+            if (kind == MG_K_DEEP) {
                 float d = mg_step(-0.75f, -11.75f, lo);
-                static const float sea[2][3] = { { 70, 128, 178 }, { 22, 50, 104 } }, inland[3] = { 72, 122, 150 };
-                for (int k = 0; k < 3; k++) c[k] = g->marsh[t] == 2 || kind == MG_K_DEEP ? sea[0][k] + (sea[1][k] - sea[0][k]) * d : inland[k];
+                static const float sea[2][3] = { { 70, 128, 178 }, { 22, 50, 104 } };
+                for (int k = 0; k < 3; k++) c[k] = sea[0][k] + (sea[1][k] - sea[0][k]) * d;
+            } else if (kind == MG_K_SHALLOWS) {
+                // the water one walks through, sea or inland: teal as the game's own water colours begin (Ocean Water's
+                // first slots, 22 234 210 and 61 254 255, toned down to the preview's) - in the sea's blue a ford, a
+                // shelf or a shallow strait was hard to tell from the water the ships need
+                float d = mg_step(0, -0.75f, lo);
+                static const float wade[2][3] = { { 108, 202, 172 }, { 72, 174, 160 } };
+                for (int k = 0; k < 3; k++) c[k] = wade[0][k] + (wade[1][k] - wade[0][k]) * d;
             } else if (kind == MG_K_CLIFF) {
                 int ct = g->rock[t] >= 1 && g->rock[t] <= 3 ? cliff_tex[g->rock[t] - 1] : cliff_tex[0];   // (its cliff type's texture, a little darker: steep)
                 if (ct >= 0 && ct < MG_TERRAINS && g_mg_ground[ct][3]) {
