@@ -363,6 +363,23 @@ internal void cz_own(ee_player *pl, unsigned idx, uint32_t now) {
 }
 // the food a minute that keeps every finished producer training citizens without a pause
 internal float cz_nonstop_food(ee_player *pl) { return (float)cz_producers(pl) * (float)unit_cost(pl, UT(CITIZEN), 2) * 60000.0f / (float)g_cit_train_ms; }
+// ... the food a minute the citizens still wanted take: the producers they keep busy (one for each 10 missing, as
+// FEED counts them), none once it has them all. The player 2026-11-30, his game ("the ai clearly want to produce units
+// (and has the resources) but it only ever build one baracks"): P2 at its mine cap (108 citizens from minute 44) had
+// 12 producers - every Settlement trains citizens - and cz_nonstop_food's 1285 food a minute was the floor of its food
+// need: 62-87 of its 110 citizens on food while its wood stood at 2-85 (the fields waited for it 204 times), its food
+// bank grew to 12000, and produce.c's FED (that rate coming in) never held - 2 production buildings for 60 minutes
+internal float cz_feed_food(ee_player *pl) {
+    ee_civ_mgr *cm = player_get_civ_mgr(pl);
+    ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
+    if (!um) return cz_nonstop_food(pl);
+    unsigned idx = (unsigned)player_get_index(pl) & 15;
+    int missing = cz_wanted(pl, idx, um, unit_mgr_citizens_wanted(um)) - unit_mgr_citizens(um);
+    if (missing <= 0) return 0.0f;
+    int np = cz_producers(pl), need = (missing + 9) / 10;
+    if (np > need) np = need;
+    return (float)np * (float)unit_cost(pl, UT(CITIZEN), 2) * 60000.0f / (float)g_cit_train_ms;
+}
 // FIRST (train_budget, a citizen's food): the stock without the epoch reserve while the income pays both
 internal int cz_visible_food(ee_player *pl, unsigned idx, const int *stock, int visible) {
     if (!(CIT_PLAN(idx) & 8) || current_epoch(pl) < 1) return visible;

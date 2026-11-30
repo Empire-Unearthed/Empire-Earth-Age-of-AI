@@ -195,7 +195,7 @@ internal int wk_beside(ivec2 a, ivec2 b) {   // garrison.c: the same territory, 
 //   a citizen brings  - in / citizen-minutes (WK_PER_CIT until 3 citizen-minutes are there),
 //   needed a minute   - what was spent a minute, and what the priority list holds back and the bank has not got, over
 //                       5 minutes (budget_reserve: the epoch, what is saved for); food at least what keeps its citizen
-//                       producers training without a pause; half as much again while the bank has under 150 of it (it
+//                       producers training the citizens still wanted (none at its cap); half as much again while the bank has under 150 of it (it
 //                       would have spent more: spending follows income); half of it with more than 5 minutes of it and
 //                       1500 in the bank, a fifth with 15 minutes and 4000; and never under 4% of all that is needed
 //                       (what it never had it never spent),
@@ -270,7 +270,7 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
         float spend = (float)q->sum_out[r] / (float)q->n, need = spend;
         if (reserve[r] > stock[r]) need += (float)(reserve[r] - stock[r]) / 5.0f;
         if (r == 2 && stock[r] - reserve[r] > WK_ARMY_BANK) army[r] = 0;
-        if (r == 2 && need < cz_nonstop_food(pl) + army[2]) need = cz_nonstop_food(pl) + army[2];
+        if (r == 2 && need < cz_feed_food(pl) + army[2]) need = cz_feed_food(pl) + army[2];   // the citizens still wanted (citizens.c cz_feed_food: at its cap none)
         if (stock[r] - reserve[r] > WK_ARMY_BANK) army[r] = 0;   // enough of it lies there: another resource is what its soldiers wait for
         if (r > 2 && need < army[r]) need = army[r];
         if (stock[r] < 150) need *= 1.5f;

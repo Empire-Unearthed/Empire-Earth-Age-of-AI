@@ -46,7 +46,7 @@
 #define PR_HOLD 60000     // an attack's size holds this long
 #define PR_MARGIN 5 / 4   // against an attack: this many times the enemy soldiers there
 #define PR_BLD 3
-#define PR_FED_BANK 3.0f   // FED by THE BANK: minutes of its citizen producers' food without a pause (10 flickered at 12500 food: P2 with its many towns)
+#define PR_FED_BANK 3.0f   // FED by THE BANK: minutes of its citizen producers' food for the citizens still wanted
 #define PR_ATTACK 10
 #define PR_ATTACK_MAX 30
 internal const enum ut_name PR_KINDS[] = { UT_B_BARRACKS, UT_B_ARCHERY_RANGE, UT_B_STABLE, UT_B_SIEGE_FACTORY, UT_B_TANK_FACTORY, UT_B_CYBER_FACTORY };
@@ -56,7 +56,7 @@ internal struct pr_st {
     int type, ter, first;    // what it asks build.c for: the building (0: nothing now), the territory; first: it has no production building yet
     ivec2 at;                // ... by this building of its there
     const char *why;
-    int hubs, buildings, force, attack, over, shortn, claims, fed, nonstop, rate;   // fed: FED; its citizen producers' food a minute, the food coming in a minute   // the last look: territories with production, production buildings; its land soldiers; the share an attack takes, what the attacks ask beyond the whole force, the share missing where no neighbour gives (thousandths); territories whose claim reaches PR_LOCAL
+    int hubs, buildings, force, attack, over, shortn, claims, fed, nonstop, rate;   // fed: FED; its citizen producers' food a minute (for the citizens still wanted), the food coming in a minute   // the last look: territories with production, production buildings; its land soldiers; the share an attack takes, what the attacks ask beyond the whole force, the share missing where no neighbour gives (thousandths); territories whose claim reaches PR_LOCAL
 } g_pr[16];
 // the shares of the last look, by territory (thousandths of the force): what it should have, what stands there
 internal uint16_t g_pr_share[16][PR_T], g_pr_has[16][PR_T];
@@ -173,13 +173,14 @@ internal void produce_look(ee_player *pl, unsigned idx, uint32_t now) {
         z->claims++;
         if (score > bscore) { bscore = score; best = r; }
     }
-    // FED: 2 granaries, or the food coming in is what its citizen producers use without a pause (the patches feed it:
-    // with them filled first the second granary came at minute 30, and one Barracks trained all its soldiers)
-    // ... or THE BANK (the player 2026-11-30: "the ai clearly want to produce units (and has the resources) but it only
-    // ever build one baracks" - P2 at 103 minutes with 12215 food in stock, 1 granary and its food on bushes and herds
-    // below the rate: a Barracks and one other building all game): food in stock for PR_FED_BANK minutes of its
-    // citizen producers without a pause
-    float nonstop = cz_nonstop_food(pl);
+    // FED: 2 granaries, or the food coming in is what its citizen producers use for the citizens still wanted
+    // (citizens.c cz_feed_food: none at its cap) (the patches feed it: with them filled first the second granary came at
+    // minute 30, and one Barracks trained all its soldiers), or THE BANK: food in stock for PR_FED_BANK minutes of it.
+    // The player 2026-11-30: "the ai clearly want to produce units (and has the resources) but it only ever build one
+    // baracks" - P2 at 103 minutes at its mine cap, 12215 food in stock, 1 granary (the bushes kept the next one away):
+    // measured against all its 12 producers training without a pause (1285 food a minute) it was never fed, a Barracks
+    // and one other building all game
+    float nonstop = cz_feed_food(pl);
     int fed = granaries >= 2 || g_rate[idx].rate[2] >= nonstop || (float)player_stock_at(pl)[2] >= PR_FED_BANK * nonstop;
     z->fed = fed; z->nonstop = (int)nonstop; z->rate = (int)g_rate[idx].rate[2];
     int ter = -1, type = 0;
