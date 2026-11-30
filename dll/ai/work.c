@@ -280,10 +280,11 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
     // IN A STALEMATE (creep.c THE MODE: no food anywhere it could gather, none for 3 minutes): no food is needed - wanted
     // there, most citizens found no site and stood about or went anywhere (24 of 30 wanted on food), the tower creep's
     // stone (the priority list's row "creep") a share as small as the gold's.
-    // But only while there is nothing to gather: the mode ends only when a citizen is trained, and with no food wanted
-    // none came in - the player 2026-11-30, a Prehistoric game at minute 183: "why is the ai not farming the animals it
-    // has? instead its stuck in tower creep" (P2: herds by its drop sites, out of danger, 0 citizens on food for two
-    // hours). With animals or bushes in reach food keeps its need, no more than their places take.
+    // But only while there is nothing to gather: with no food wanted none came in, and the mode held for good - the
+    // player 2026-11-30, a Prehistoric game at minute 183: "why is the ai not farming the animals it has? instead its
+    // stuck in tower creep" (P2: herds by its drop sites, out of danger, 0 citizens on food for two hours). With
+    // animals or bushes in reach food keeps its need, no more than their places take; the mode stays on until the
+    // food comes in at about what training citizens takes (creep.c CR_FOOD_BACK), the citizens it pays go to work.
     int stale = creep_mode(idx), fplaces = stale ? wk_food_places(pl, rm) : 0;
     if (stale) {
         float cap = (float)fplaces * q->per_cit[2], was = q->need[2];

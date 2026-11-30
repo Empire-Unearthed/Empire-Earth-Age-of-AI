@@ -1,11 +1,11 @@
 // stalemate_herd.eeai: food comes back in a stalemate (creep.c THE MODE; work.c wk_needs IN A STALEMATE) - the player
 // 2026-11-30, a Prehistoric game at minute 183: "why is the ai not farming the animals it has? instead its stuck in tower
-// creep" (herds by its drop sites, 0 citizens on food for two hours: the mode wanted no food, and only a citizen trained
-// ends it).
-// Base ini: random_map=Continental,map_scale=small,ai_count=2,start_epoch=0,end_epoch=0, 45 minutes. At minute 20 the
+// creep" (herds by its drop sites, 0 citizens on food for two hours: the mode wanted no food), and then: the mode should
+// end on the food income only, "that way it stays in creep mode and a citezens trainable every few minutes goes to help".
+// Base ini: random_map=Continental,map_scale=small,ai_count=2,start_epoch=0,end_epoch=0, 60 minutes. At minute 20 the
 // map's food is gone (forage patches, animals, fish), so is every AI's food stock: the mode begins 3 minutes later. At
-// minute 32 a herd of 8 deer 8 tiles from each AI's Town Center. Score: "# creep: P<n> at .. min: a citizen trained -
-// the stalemate is over" after minute 32, and "# needs:" food in.
+// minute 32 a herd of 8 deer 8 tiles from each AI's Town Center - hunted, the mode stays on; at minute 44 four forage
+// patches and 16 deer by it - the mode ends. Score: "# creep:" ("a stalemate", "food comes in again"), "# needs:" food in.
 
 let food_types = [unit.res_deer, unit.res_goat, unit.res_horse, unit.res_ostrich, unit.res_giraffe, unit.res_elephant,
                   unit.res_hippopotamus, unit.res_tiger, unit.res_walrus, unit.res_wolf, unit.res_chicken, unit.res_fish,
@@ -29,5 +29,15 @@ for p in [2, 3] {
     if len(tc) > 0 { spawn(0, unit.res_deer, tc[1].pos + vec(8, 0), 8) }
 }
 wait_until(44min)
+count(2)
+count(3)
+for p in [2, 3] {
+    let tc = player(p).units(unit.b_town_center)
+    if len(tc) > 0 {
+        spawn(0, unit.res_deer, tc[1].pos + vec(-10, 0), 16)
+        spawn(0, unit.res_forage_bush, tc[1].pos + vec(0, 8), 4)
+    }
+}
+wait_until(59min)
 count(2)
 count(3)

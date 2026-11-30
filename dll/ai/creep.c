@@ -11,9 +11,16 @@
 // THE STALEMATE (the player 2026-11-16: "its a tiebreaker for no food but lots of stone games. (Epoch 0 and 1 only
 // skirmish or special scenarios)"): a creep begins only after CR_STARVED without a citizen of its gathering food
 // (cr_gatherers: the food list's gatherers) and in a stalemate all that while (cr_stalemate, 2026-11-28: no food
-// to pay a citizen, no fishing boat at work, hardly a soldier left): THE MODE. It ends when a citizen is trained (the
-// player 2026-11-28: "it should also be able to turn of again, maybe the ai finds a food patch while exploring ...
-// training a citezen sucesfully stops the creep mode again") - the creep going on is dropped, its soldiers push again.
+// to pay a citizen, no fishing boat at work, hardly a soldier left): THE MODE. (Begun on a low income instead - under
+// a quarter of what training citizens nonstop takes - it began at minute 5 of a normal game: 12 citizens, 17 food a
+// minute.) It ends when the food comes in at CR_FOOD_BACK of what training citizens nonstop takes (econ.c's income
+// rate against cz_nonstop_food), no more than CR_FOOD_MIN, for CR_FED - the creep going on is dropped, its soldiers
+// push again. The player 2026-11-28 wanted it to end ("maybe the ai finds a food patch while exploring"), first by a
+// citizen trained; 2026-11-30, once work.c had its citizens hunt in the mode (herds bred back by its drop sites had
+// gone unhunted for two hours): "instead of available food or if it could train a citezen, it should be based on food
+// income (only significantly lower than wanted) - that way it stays in creep mode and a citezens trainable every few
+// minutes goes to help instead of calling it of falsly signaling the situation changed much" (a test game had left
+// the mode on a few deer and was back in it 6 minutes later).
 // ITS SOLDIERS (the player: "that why it still needs a few, their job is to protects the citezens (and towers against
 // rams), and sicne they are ireplacable attacking with them becomes to great a risk"): in the mode its land soldiers
 // with a food price are the guard (stations.c THE CREEP'S LAST SOLDIERS: no push takes them) - at the crew's place while
@@ -62,6 +69,15 @@
 //                 seeds 2, 3, 6, 7, 11, 12, 12 minutes): P2's citizens lost 30 against 41, foundations on the tower 9
 //                 against 16, the tower down in 1 game either way - against an equal tower the foundation still dies in
 //                 seconds, 5 or 15 builders (out-repairing works only against a tower it outranges).
+//   THE OUTER BORDER (the player 2026-11-30: "towers and units in general dont auto attck in the outher border of their
+//                 range, even if an manual attack order would work"): a unit's own search (unit_functions.find_target)
+//                 takes what is within its range middle to middle, an attack reaches the target's edge - a tower hits
+//                 another one at its range + 1 (the probe above: 5.0 off a range 4 tower). So the spot in a tower's
+//                 reach lies past that tower's range by CR_OUT and within its own range + CR_EDGE and its sight, the
+//                 farthest first; its tower ordered onto the target (ITS TOWERS ON THE TARGET), the other never takes
+//                 on the foundation by itself. Before, the spot was capped by its own range (cr_reach): exactly the
+//                 other's range when both were alike - creep_tower.eeai: a foundation 5.00 off a range 5 tower picked
+//                 by its own search (its goal not ordered) the moment building began, gone at 15-20 hp.
 //   BEHIND      - the crew's place: CR_BEHIND tiles past the spot's far edge, straight away from the target, out of
 //                 the reach of every enemy defence it knows (by CR_MARGIN). Before, the crew built from wherever it
 //                 came: the tower shot it, 65 hp in two shots - a crew of 8 was gone with the tower half up.
@@ -136,6 +152,7 @@
 #define CR_BEHIND 2.0f      // the crew's place: this far past the spot's far edge
 #define CR_REPAIR 0.6f      // a standing tower of the creep under this share of its hp is repaired before the next is built
 #define CR_EDGE 1.0f        // in a tower's reach: the spot this far past its own range at most (IN A TOWER'S REACH; 1.25 laid range 6 towers 7.07 and 7.2 off an enemy tower: they never fired)
+#define CR_OUT 0.5f         // THE OUTER BORDER: a spot in a tower's reach this far past that tower's range at least
 #define CR_AT 2             // a crew member this near its place is there
 #define CR_CREW 4
 #define CR_CREW_TOWER 12
@@ -156,6 +173,10 @@
 #define CR_AGAIN 20000      // after a creep ends or is dropped, the next look for a target
 #define CR_TRIES 12         // targets tried for a spot a look
 #define CR_STARVED 180000   // THE STALEMATE: this long without a citizen gathering food, in a stalemate all the while (cr_stalemate)
+#define CR_FOOD_BACK 0.5f   // THE MODE off again: the food coming in at this share of what training citizens nonstop takes ...
+#define CR_FOOD_MIN 100.0f  // ... or this much a minute (about a Town Center's nonstop: 50 food each 28 s; with 2 and 3 of them
+                            // 16 deer and 4 forage patches brought 100-120, 8 deer 40-65) ...
+#define CR_FED 120000       // ... this long (the income rate is smoothed over about 2 minutes: a hunt's first loads are a spike)
 #define CR_ARMY_PCT 25      // ... which it is not with this many soldiers to 100 citizens
 #define CR_WOOD 100         // ITS SOLDIERS: wood to train more with - this much in stock, or a citizen gathering it
 #define CR_CREW_LOW 1       // THE LAST CITIZENS: a crew this small against a building when no more are left (3 until 2026-11-29 - the
@@ -175,9 +196,9 @@ internal struct cr_st {
     unsigned started, laid, down, dropped, sends;
     uint32_t fed_t; int crew0;
     ee_unit *temple; int temple_id; uint32_t temple_t;   // THE TEMPLE going up for this creep; temple_t: the last look for its spot
-    int cits; uint8_t mode, can, wood, prophets;   // THE MODE: cits the highest serial among its citizens so far, can: a tower it can build, wood: wood to train soldiers with (ITS SOLDIERS), prophets: an enemy prophet known (THE STONE)
+    uint32_t rich_t; uint8_t mode, can, wood, prophets;   // THE MODE: rich_t since when the food comes in at CR_FOOD_BACK (0: it doesn't), can: a tower it can build, wood: wood to train soldiers with (ITS SOLDIERS), prophets: an enemy prophet known (THE STONE)
     uint32_t sl_t; unsigned slingers, ranges; ee_unit *range; int range_id;   // THE SLINGERS: the last order, soldiers ordered so far; the building for them laid (so far, the last)
-    ee_unit *scout; int scout_id; uint32_t scout_t; ivec2 scout_to; unsigned scouted;   // THE SCOUT: one citizen out to find the enemy's buildings   // fed_t: the last look with a citizen gathering food (0: none yet); crew0: the crew at the start
+    ee_unit *scout; int scout_id; uint32_t scout_t; ivec2 scout_to; unsigned scouted;   // THE SCOUT: one citizen out to find the enemy's buildings   // fed_t: the last look with the food at CR_FOOD_LOW or no stalemate (0: none yet); crew0: the crew at the start
 } g_cr[16];
 internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building);   // build.c
 internal int bd_pays(ee_player *pl, int type, const int *com);
@@ -279,7 +300,14 @@ internal int cr_spot(ee_player *pl, unsigned idx, int ttype, ee_unit *target, ee
     float rng = cr_range(pl, ttype), sight = cr_reach(pl, ttype), half = (float)(unit_type_get_size(gd) - 2) * 0.5f, own_half = (float)unit_type_get_size(td) * 0.5f;
     if (!(rng > 2.0f) || rng > 30.0f) return 0;
     float r1 = sight + (half > 0.0f ? half : 0.0f) - CR_IN, r0 = r1 - 1.5f;   // a ring at the edge of its reach (a building larger than a House: its half beyond)
-    if (skip) { r1 = rng + CR_EDGE < sight ? rng + CR_EDGE : sight; r0 = r1 - 1.5f; }   // in the target tower's reach: as far out as its own reaches, its builders beside it on the far side out of the other's
+    if (skip) {   // in the target tower's reach: THE OUTER BORDER - past the other's range, within its own range + CR_EDGE and its sight
+        ee_unit_stats *st = player_stats_of(pl, ttype);
+        float own_sight = st ? unit_stats_get_sight(st) : rng, er, ea;
+        if (!defence_stats(skip, &er, &ea)) return 0;
+        r1 = rng + CR_EDGE < own_sight ? rng + CR_EDGE : own_sight;
+        r0 = er + CR_OUT;
+        if (r0 > r1) return 0;   // no border: its own reach ends where the other's own search does
+    }
     ivec2 t = unit_get_tile(target);
     int box = (int)r1 + 1, best = 0x7FFFFFFF;
     for (int ax = -box; ax <= box; ax++)
@@ -353,14 +381,14 @@ internal void cr_ranks(ee_civ_mgr *cm, struct cr_free *f, int n) {
 // - by what it can do, not by its epoch): its food comes back. Every land soldier counts, those without a food price
 // too (the Slinger, the Sampson, the bowmen: wood and gold) - counted only with one, the mode came on 7 times in 4 of 6
 // normal games (Continental from epoch 0, 1 and 3; an army of bowmen and 45 to 87 citizens)
-internal int cr_stalemate(ee_player *pl, int *ncit, int *newest) {   // newest: the highest serial among its citizens - a higher one at the next look is one trained since
+internal int cr_stalemate(ee_player *pl, int *ncit) {
     int cits = 0, sold = 0, ctype = 0, count = 0, boats = 0;
     for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0) continue;
         int type = unit_type_get_id(td);
         if (is_fishing_boat(type)) { ee_goal *g = unit_get_goal(u); boats += g && goal_is_gather(g); continue; }   // gathering: with any order, 25 rafts with the sea fished out kept an AI from the mode for good
-        if (is_citizen_type(type)) { cits++; ctype = type; if (unit_get_serial(u) > *newest) *newest = unit_get_serial(u); }
+        if (is_citizen_type(type)) { cits++; ctype = type; }
         else if (unit_type_get_class_id(td) == CLS_LAND) sold++;   // land soldiers: ships and aircraft end no stalemate on land
     }
     *ncit = cits;
@@ -506,18 +534,22 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     int ttype = cr_tower(pl);
     if (!bm) return;
-    {   // THE MODE: on after CR_STARVED of the stalemate, off again when a citizen is trained
-        // (not by their number: citizens coming out of a Fortress or a transport raised it - the mode ended half a minute after it began)
-        int cits = 0, newest = 0, stale = cr_stalemate(pl, &cits, &newest), born = c->cits && newest > c->cits;
-        if (newest > c->cits) c->cits = newest;
+    {   // THE MODE: on after CR_STARVED of the stalemate, off again at CR_FOOD_BACK (CR_FOOD_MIN at most) for CR_FED
+        // (not by a citizen trained: a few deer paid one, the mode ended and was back 6 minutes later)
+        int cits = 0, stale = cr_stalemate(pl, &cits);
+        float want = cz_nonstop_food(pl), rate = g_rate[idx].rate[2], back = CR_FOOD_BACK * want;
+        if (back > CR_FOOD_MIN) back = CR_FOOD_MIN;
         c->can = ttype != 0;   // ITS TOWER: one it may build, paid or not yet
         c->wood = player_stock_at(pl)[3] >= CR_WOOD || cr_gatherers(cm, 3) > 0;
         c->prophets = c->mode && cr_prophets(pl) > 0;
-        if (!c->fed_t || born || (!c->mode && (cr_gatherers(cm, 2) || !stale))) c->fed_t = now ? now : 1;
-        if (c->mode && born) {
-            c->mode = 0;
-            if (g_log) log_locked("# creep: P%u at %.1f min: a citizen trained - the stalemate is over, no creep, its soldiers push again\n", idx, now / 60000.0);
-            if (c->target) cr_end(idx, c, now, "a citizen trained: no stalemate any more");
+        if (!c->fed_t || (!c->mode && (cr_gatherers(cm, 2) || !stale))) c->fed_t = now ? now : 1;
+        if (!c->mode || rate < back || back <= 0) c->rich_t = 0;
+        else if (!c->rich_t) c->rich_t = now ? now : 1;
+        if (c->mode && c->rich_t && now - c->rich_t >= CR_FED) {
+            c->mode = 0; c->rich_t = 0; c->fed_t = now ? now : 1;   // CR_STARVED anew (from the mode's start: back in it at the next look, its hunters between two animals)
+            if (g_log) log_locked("# creep: P%u at %.1f min: food comes in again (%.0f a minute, %.0f or more for %d s; training citizens nonstop takes %.0f) - the stalemate is over, no creep, its soldiers push again\n",
+                                  idx, now / 60000.0, (double)rate, (double)back, CR_FED / 1000, (double)want);
+            if (c->target) cr_end(idx, c, now, "food comes in again: no stalemate any more");
         } else if (!c->mode && now - c->fed_t >= CR_STARVED) {
             c->mode = 1;
             if (g_log) log_locked("# creep: P%u at %.1f min: a stalemate - %d citizens, no food and none gathered for %d s: tower creep, its soldiers with a food price guard it, the others push only %s\n", idx, now / 60000.0, cits, CR_STARVED / 1000,
@@ -702,7 +734,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         unsigned land = area_id(free_[nk].p, 2);
         ivec2 bh;
         if (!cr_spot(pl, idx, ttype, tg, NULL, land, own, nown, &at, &bh)) {   // in the target tower's reach: only as far as its own reaches (both with their upgrades)
-            if (!tower || cr_range(pl, ttype) + 0.5f < r || nfree < CR_CREW_EXPOSED || !cr_spot(pl, idx, ttype, tg, tg, land, own, nown, &at, &bh)) continue;
+            if (!tower || nfree < CR_CREW_EXPOSED || !cr_spot(pl, idx, ttype, tg, tg, land, own, nown, &at, &bh)) continue;
             exposed = 1;
         }
         int want = nfree < CR_CREW_TOWER ? nfree : CR_CREW_TOWER;   // the stalemate's crew: every creep with the large one (its citizens have nothing else to do) - fewer only when no more are left
@@ -723,9 +755,9 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
             free_[bk] = free_[--nfree];
         }
         c->started++;
-        if (g_log) log_locked("# creep: P%u at %.1f min: a creep on %d at %d,%d (%s of P%d, %.0f tiles from its nearest building) from %d,%d, its crew behind at %d,%d, %d citizens (%d off stone and gold), tower %d (range %.1f)\n",
+        if (g_log) log_locked("# creep: P%u at %.1f min: a creep on %d at %d,%d (%s of P%d, %.0f tiles from its nearest building) from %d,%d, its crew behind at %d,%d, %d citizens (%d off stone and gold), tower %d (range %.1f, sight %.1f; the target's range %.1f, %.1f off)\n",
                               idx, now / 60000.0, c->ttype, tp.x, tp.y, !tower ? "a building" : exposed ? "a defence, in its reach" : "a defence, from beyond its reach", player_get_index(unit_get_owner(tg)), sqrtf((float)tdist),
-                              at.x, at.y, bh.x, bh.y, c->ncrew, miners, ttype, (double)cr_range(pl, ttype));
+                              at.x, at.y, bh.x, bh.y, c->ncrew, miners, ttype, (double)cr_range(pl, ttype), (double)(player_stats_of(pl, ttype) ? unit_stats_get_sight(player_stats_of(pl, ttype)) : 0.0f), (double)(tower ? r : 0.0f), (double)sqrtf((float)ivec2_dist2(at, tp)));
         c->t = now > CR_EVERY ? now - CR_EVERY : 1;   // its first tower at the next look
         return;
     }
