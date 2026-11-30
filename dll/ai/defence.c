@@ -253,6 +253,10 @@ internal int g_encl_from = 40, g_encl_runs = 1, g_encl_flight = 0;
 #define RING_LINK 8
 #define RING_BOX 128
 internal int g_ring = 0, g_v_ring = -1;
+internal int g_ring_commit = 0, g_v_ring_commit = -1;   // [ai_base] ring_commit (ringfit.c COMMITTED)
+#define RING_COMMIT(idx) PV(idx, g_v_ring_commit, g_ring_commit)
+internal void fit_ordered(unsigned idx, uint32_t now);   // ringfit.c
+internal int fit_begun(unsigned idx);
 internal struct encl {
     ee_player *pl; uint32_t t, log_t; int island, tiles, walled;
     int nring; int16_t rx[ENCL_RING], ry[ENCL_RING];   // in build order
@@ -266,7 +270,7 @@ internal struct encl {
     int stone;   // the open ring's walls (the wall it builds now)
     int ready;   // citizens enough for the walls (enclose_citizens), at the last tick
     int safe, mines, safe_mines, sheltered;   // safe space: land and mines beyond ENCL_SAFE of the sea; enough of it
-    unsigned skip_pend, skip_fire, skip_raid, skip_stone, skip_econ, skip_shut;   // DIAG: why the scans since the last log ordered nothing
+    unsigned skip_pend, skip_fire, skip_raid, skip_stone, skip_econ, skip_shut, skip_lay;   // DIAG: why the scans since the last log ordered nothing
 } g_encs[16];
 
 struct encl_scan { ee_player *pl; unsigned hc; int nb, enemy; ivec2 b[2048]; uint8_t bs[2048], btower[2048], bw[2048]; int nd; ivec2 d[16]; int nfoe; ivec2 foe[8]; int neb; ivec2 eb[512]; };
@@ -480,7 +484,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             int d2 = ivec2_dist2(s.b[j], iv2(k[i].x, k[i].y));
             if (d2 < best) best = d2;
         }
-        k[m] = k[i]; k[m++].key = best;
+        k[m] = k[i]; k[m++].key = e->town && RING_COMMIT(idx) ? i : best;   // committed: in ringfit.c's order along the line
     }
     qsort(k, (size_t)m, sizeof k[0], encl_key_cmp);
     int walled = 0, gap = e->island ? 5 : 6, in = e->island ? 1 : 2;
@@ -552,12 +556,12 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             }
         fprintf(g_log, "# enclose diag: P%u open ring tiles: %d placeable, %d hold an object, %d bare but refused; the land's edges: %d ocean, %d no area, %d another land\n",
                 idx, place, obj, bare, nb_ocean, nb_none, nb_other);
-        fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u; safe space %d of %d tiles, mines %d of %d%s\n",
+        fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u, refused by the game %u; safe space %d of %d tiles, mines %d of %d%s\n",
                 idx, now / 60000.0, e->sheltered ? "island, safe room enough" : e->island ? "island" : "town ring", e->tiles,
                 e->island || e->sheltered ? "" : s.enemy ? ", an enemy on it" : " or more",
-                m, walled, e->nslot, e->ngate, s.nd, e->runs, e->pieces, e->gates, e->skip_pend, e->skip_fire, e->skip_raid, e->skip_stone, e->skip_econ, e->skip_shut,
+                m, walled, e->nslot, e->ngate, s.nd, e->runs, e->pieces, e->gates, e->skip_pend, e->skip_fire, e->skip_raid, e->skip_stone, e->skip_econ, e->skip_shut, e->skip_lay,
                 e->safe, e->tiles, e->safe_mines, e->mines, e->sheltered ? " - no ring" : "");
-        e->skip_pend = e->skip_fire = e->skip_raid = e->skip_stone = e->skip_econ = e->skip_shut = 0;
+        e->skip_pend = e->skip_fire = e->skip_raid = e->skip_stone = e->skip_econ = e->skip_shut = e->skip_lay = 0;
     }
 }
 
@@ -975,6 +979,15 @@ internal int rf_free_pocket(ee_player *pl, unsigned idx, struct encl *e, uint32_
     }
     return 0;
 }
+internal int encl_gate_tile(struct encl *e, int x, int y) {   // the planned gate whose five pieces hold the tile, -2 none
+    for (int g = 0; g < e->ngate; g++) {
+        int dir = e->gate[g].dir;
+        if (dir < 1 || dir > 4) continue;
+        for (int j = -2; j <= 2; j++)
+            if (e->gate[g].x + k_gate_step[dir][0] * j == x && e->gate[g].y + k_gate_step[dir][1] * j == y) return g;
+    }
+    return -2;
+}
 // The ring's walls and gates (defence_tick): up to two runs a tick, the stone above a tower's 100 kept back.
 internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, void *wm, int *stock, uint32_t now, int flight, int runs, const char *what);
 internal void encl_walls(ee_player *pl, unsigned idx, struct def_plan *p, void *wm, const int *have_stock, uint32_t now) {
@@ -993,6 +1006,18 @@ internal void encl_walls(ee_player *pl, unsigned idx, struct def_plan *p, void *
     for (int r = 0; rm && r < 7; r++) cit += (int)deque_count(resource_mgr_list_at(rm, r));
     e->ready = cit >= g_encl_from;
     if (!e->ready) { e->skip_econ++; return; }
+    if (e->town && RING_COMMIT(idx) && e->nring > e->walled) {   // ringfit.c COMMITTED: the open pieces' price held (priority.c the row "ring")
+        static const enum ut_name wl[] = { UT_WALL_LINE };
+        int wt = 0, open = e->nring - e->walled, short_of = 0;
+        for (int i = (int)(sizeof wl / sizeof *wl) - 1; i >= 0 && !wt; i--) if (ut_has(g_ut[wl[i]]) && can_build(pl, g_ut[wl[i]])) wt = g_ut[wl[i]];
+        memset(g_rg_hold[idx], 0, sizeof g_rg_hold[idx]);
+        for (int r = 2; wt && r < 7; r++) {
+            g_rg_hold[idx][r] = open * unit_cost(pl, wt, r) + (r == 4 ? 100 : 0);
+            short_of |= stock[r] < g_rg_hold[idx][r];
+        }
+        g_rg_hold_t[idx] = now ? now : 1;
+        if (short_of && !fit_begun(idx)) { e->skip_stone++; return; }   // no piece before the stone for all of them is there
+    }
     encl_lay(pl, idx, e, iv2(p->bx, p->by), wm, stock, now, g_encl_flight, g_encl_runs, "enclose");
 }
 // A ring's gates and walls laid (the ring's own, and territories.c BORDER WALLS with a ring of its own round `base`):
@@ -1025,7 +1050,7 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
     if (flight > 0 && encl_in_flight(e, now) >= flight) { e->skip_pend++; return; }
     if (!rf_setup(pl, e, base, now)) { e->skip_shut++; return; }   // nothing ordered that can't be checked
     if (rf_free_pocket(pl, idx, e, now)) return;
-    int gtype = encl_gate_type(pl);
+    int gtype = encl_gate_type(pl), commit = e->town && RING_COMMIT(idx);   // ringfit.c COMMITTED: along the line, a gate's five where it gets there
     for (int order = 0; order < runs; order++) {
         int most = 12;   // the pieces the stock pays for
         for (int r = 2; r < 7; r++) {
@@ -1035,9 +1060,12 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
         if (most < 1) { e->skip_stone++; return; }
         int ax = -1, ay = -1, bx = -1, by = -1;
         // the planned gates' pieces first (only those: a run along the gate's line within its five), then the ring
+        int gate_at = -1;   // committed: the gate whose five the line's next free tile is one of (-2: a wall's tile, the run below)
+        for (int i = 0; commit && i < e->nring && gate_at == -1; i++)
+            if (encl_free(pl, e, wtype, e->rx[i], e->ry[i], now)) gate_at = encl_gate_tile(e, e->rx[i], e->ry[i]);
         for (int g = 0; g < e->ngate && ax < 0; g++) {
             int dir = e->gate[g].dir, ux = k_gate_step[dir][0], uy = k_gate_step[dir][1], f = -3, l = -3;
-            if (dir < 1 || dir > 4 || !gtype) continue;
+            if (dir < 1 || dir > 4 || !gtype || (commit && g != gate_at)) continue;
             for (int i = -2; i <= 2; i++) {
                 int x = e->gate[g].x + ux * i, y = e->gate[g].y + uy * i;
                 if (!encl_free(pl, e, wtype, x, y, now)) { if (f > -3) break; continue; }
@@ -1045,7 +1073,9 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
                 l = i;
                 if (l - f + 1 >= most) break;
             }
-            if (f == -3 || route_covered(pl, base.x, base.y, e->gate[g].x, e->gate[g].y) || raiders_near(pl, iv2(e->gate[g].x, e->gate[g].y), 10)) continue;
+            if (f == -3) continue;
+            if (route_covered(pl, base.x, base.y, e->gate[g].x, e->gate[g].y)) { e->skip_fire++; continue; }
+            if (raiders_near(pl, iv2(e->gate[g].x, e->gate[g].y), 10)) { e->skip_raid++; continue; }
             ax = e->gate[g].x + ux * f; ay = e->gate[g].y + uy * f; bx = e->gate[g].x + ux * l; by = e->gate[g].y + uy * l;   // exempt: its gate opens it
         }
         static int16_t skip[64][2];
@@ -1053,7 +1083,7 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
         for (int i = 0; i < e->nring && ax < 0; i++) {
             int x = e->rx[i], y = e->ry[i], skipped = 0;
             for (int k = 0; k < nskip && !skipped; k++) skipped = skip[k][0] == x && skip[k][1] == y;
-            if (skipped) continue;
+            if (skipped || (commit && encl_gate_tile(e, x, y) >= 0)) continue;   // committed: a gate's five by its own run above
             if (!encl_free(pl, e, wtype, x, y, now)) { e->skip_pend += !encl_walled(x, y) && encl_pending(e, x, y, now); continue; }
             if (route_covered(pl, base.x, base.y, x, y)) { e->skip_fire++; continue; }   // the builders would walk into enemy fire
             int foes = 0;
@@ -1065,8 +1095,8 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
             int best = 0;
             for (int a = 0; a < 4; a++) {
                 int f = 0, bk = 0, dx = axis[a][0], dy = axis[a][1];
-                while (f + 1 < most && encl_free(pl, e, wtype, x + dx * (f + 1), y + dy * (f + 1), now)) f++;
-                while (f + bk + 1 < most && encl_free(pl, e, wtype, x - dx * (bk + 1), y - dy * (bk + 1), now)) bk++;
+                while (f + 1 < most && encl_free(pl, e, wtype, x + dx * (f + 1), y + dy * (f + 1), now) && !(commit && encl_gate_tile(e, x + dx * (f + 1), y + dy * (f + 1)) >= 0)) f++;
+                while (f + bk + 1 < most && encl_free(pl, e, wtype, x - dx * (bk + 1), y - dy * (bk + 1), now) && !(commit && encl_gate_tile(e, x - dx * (bk + 1), y - dy * (bk + 1)) >= 0)) bk++;
                 if (f + bk + 1 > best) { best = f + bk + 1; ax = x - dx * bk; ay = y - dy * bk; bx = x + dx * f; by = y + dy * f; }
             }
             if (rf_run_ok(ax, ay, bx, by)) break;
@@ -1078,12 +1108,13 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
         if (ax < 0) return;
         rf_ordered(ax, ay, bx, by);
         int a[2] = { ax, ay }, bb[2] = { bx, by }, len = abs(bx - ax) > abs(by - ay) ? abs(bx - ax) : abs(by - ay);
-        if (!lay_wall(pl, wm, a, bb, wtype)) return;   // world.c: refused (the scenario, a disabled wall)
+        if (!lay_wall(pl, wm, a, bb, wtype)) { e->skip_lay++; return; }   // world.c: refused (the scenario, a disabled wall)
         int o = 0;
         for (int i = 1; i < 24; i++) if (e->pend[i].t < e->pend[o].t) o = i;
         e->pend[o].ax = (int16_t)ax; e->pend[o].ay = (int16_t)ay; e->pend[o].bx = (int16_t)bx; e->pend[o].by = (int16_t)by;
         e->pend[o].t = now ? now : 1;
         e->runs++; e->pieces += (unsigned)len + 1;
+        if (commit) fit_ordered(idx, now);   // its plan kept until laid
         for (int r = 2; r < 7; r++) stock[r] -= (len + 1) * unit_cost(pl, wtype, r);
         if (g_log) fprintf(g_log, "# %s: P%u wall %d from %d,%d to %d,%d (%d pieces; ring %d, %d walled)\n",
                            what, idx, wtype, ax, ay, bx, by, len + 1, e->nring, e->walled);
@@ -2198,7 +2229,8 @@ internal void defence_install(const char *autotest_ini) {
     if (!patch_wall_update(hook_wall_update) && g_log) fprintf(g_log, "# defence: the wall manager's update not hooked - the game's walls stay\n");
     g_def_dist = g_set_ai[1].defence_distance;
     g_ring = g_set_ai[1].base_ring;
-    if (autotest_ini) g_v_ring = ini_int("autotest", "v_base_ring", -1, autotest_ini);
+    g_ring_commit = g_set_ai[1].ring_commit;
+    if (autotest_ini) g_v_ring = ini_int("autotest", "v_base_ring", -1, autotest_ini), g_v_ring_commit = ini_int("autotest", "v_ring_commit", -1, autotest_ini);
     g_coast_towers = g_set_ai[1].coast_towers;
     g_site_forts = g_set_ai[1].site_forts;
     g_encl_from = g_set_ai[1].enclose_citizens;

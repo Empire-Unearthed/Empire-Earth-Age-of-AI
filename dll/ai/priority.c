@@ -75,6 +75,11 @@ internal int g_tw_hold[16][7];
 internal uint32_t g_tw_hold_t[16];    // when it was last asked for: held 60 s from then
 internal int g_def_ordering;          // set by defence.c around its own order: the spender is S_DEF
 internal unsigned g_tw_asked[16];     // the log's: asks (econ.c place_log)
+// THE ROW "ring" (ringfit.c COMMITTED, [ai_base] ring_commit): the price of the town ring's open pieces (and 100 stone
+// it keeps back) - none is ordered before all of it is there, so a line is laid at once and not overtaken by the town
+// half built. Above the towers: the economy's buildings and training may use it; work.c gathers for it.
+internal int g_rg_hold[16][7];
+internal uint32_t g_rg_hold_t[16];    // when defence.c last asked for it: held 60 s from then
 internal int g_rs_epoch[16];        // research.c: the epoch it would buy now (due, its requirements there), 0 none - work.c's needs
 internal int g_farm_hold[16];       // the wood the next silo and its fields still need (econ.c farm_plan)
 // THE ROW "temples" (build.c TEMPLES OVER ITS BUILDINGS; the player 2026-11-29: "the ai still looses lots of buildings
@@ -116,6 +121,8 @@ internal void creep_hold(ee_player *pl, int r[7]);   // creep.c THE STONE: in a 
 internal void prio_creep(ee_player *pl, unsigned s, int r[7]) { (void)s; creep_hold(pl, r); }
 internal void prio_laid(ee_player *pl, unsigned s, int r[7]) { (void)s; for (int k = 2; k < 7; k++) r[k] += g_bd_com[PRIO_IDX][k]; }
 internal int prio_towers_any(unsigned idx) { uint32_t now = game_time(); return g_tw_hold_t[idx] && now >= g_tw_hold_t[idx] && now - g_tw_hold_t[idx] < 60000; }
+internal int prio_ring_any(unsigned idx) { uint32_t now = game_time(); return g_rg_hold_t[idx] && now >= g_rg_hold_t[idx] && now - g_rg_hold_t[idx] < 60000; }
+internal void prio_ring(ee_player *pl, unsigned s, int r[7]) { (void)s; if (prio_ring_any(PRIO_IDX)) for (int k = 2; k < 7; k++) r[k] += g_rg_hold[PRIO_IDX][k]; }
 internal void prio_towers(ee_player *pl, unsigned s, int r[7]) { (void)s; if (prio_towers_any(PRIO_IDX)) for (int k = 2; k < 7; k++) r[k] += g_tw_hold[PRIO_IDX][k]; }
 internal void prio_research(ee_player *pl, unsigned s, int r[7]) {
     (void)s;
@@ -173,6 +180,7 @@ internal const struct prio_row {
     { "landing",   prio_landing,  S_TR_ECON | S_BUILD,                           0,              0 },
     { "outpost",   prio_outpost,  S_TR_ECON | S_PLAN,                            0,              0 },
     { "fortress",  prio_fortress, S_TR_ECON | S_BUILD,                           0,              0 },
+    { "ring",      prio_ring,     S_TR_ECON | S_BUILD_ECON,                      0,              0 },
     { "towers",    prio_towers,   S_TR_ECON | S_BUILD_ECON | S_DEF,              0,              0 },
     { "forest",    prio_forest,   S_TR_ECON | S_PLAN | S_BUILD,                  0,              0 },
     { "upgrades",  prio_upgrades, S_BUILD,                                       S_MIL | S_PLAN, 0 },
@@ -204,7 +212,7 @@ internal int prio_refuses(ee_player *pl, int type) {
     unsigned idx = PRIO_IDX, s = S_BUILD;
     int ferry[7] = { 0 };
     expand_transport_hold(pl, ferry);   // a ferry's transport waited for (the game's computer player off)
-    if (!g_farm_hold[idx] && !g_prio_cur[idx] && !g_bd_temple_want[idx] && !prio_hero_any(idx) && !g_aa_urgent[idx] && !g_shelter_urgent[idx] && !prio_research_any(idx) && !prio_towers_any(idx) && !ferry[3] && !ferry[5] && !ferry[6]) return 0;
+    if (!g_farm_hold[idx] && !g_prio_cur[idx] && !g_bd_temple_want[idx] && !prio_hero_any(idx) && !g_aa_urgent[idx] && !g_shelter_urgent[idx] && !prio_research_any(idx) && !prio_towers_any(idx) && !prio_ring_any(idx) && !ferry[3] && !ferry[5] && !ferry[6]) return 0;
     if (type == g_prio_cur[idx] - 1) s |= S_WANTED;
     if (g_def_ordering) s |= S_DEF;
     if (prio_air_type(idx, type)) s |= S_AIR;
