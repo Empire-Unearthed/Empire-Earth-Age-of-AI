@@ -990,6 +990,12 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   tiles with 1 - 12 players, 6 games of 8 minutes (116 - 320 tiles, 2 - 6 players): no start forced or cut off, 98 -
   99.7 % of the land reached from the starts; the smaller maps' starts often with a smaller yard (the ring some 20
   tiles across on 116).
+  The land's size (map_land, 2026-11-30, the player: "add tiny and huge options"): the continents' radii times 0.6,
+  0.8, 1, 1.12, 1.3. At 210 tiles 4 players (seed 5) tiny 31 - 37 % of normal's land, huge 131 - 145 % (two
+  continents, one, Old and New World) - the map's side and the channel cut the rest. The donut's sea keeps normal's
+  size above normal and shrinks by the factor's square (grown with the ring, huge gave 5 % more land): large 136 %,
+  huge 142 % - from large on the ring's outside is at the map's side. 4 games of 8 minutes: tiny on 116 tiles with 4
+  players one start forced each (two continents, donut: some 1000 - 1300 land tiles for four), huge none; none cut off.
   The islands and lakes the same way (the player, next: "they are all just the same round uninteresting things"):
   mg_small_shape draws a kind - lumpy, long and bent, an island a crescent round a sheltered bay or a chain of three
   islets, a lake two basins joined by a waist or a middle with two arms -, up to 4 blobs turned any way (an island's

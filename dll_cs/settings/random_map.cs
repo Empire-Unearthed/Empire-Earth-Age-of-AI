@@ -59,12 +59,16 @@ class random_map
         map_rotation_choice map_rotation = map_rotation_choice.random;
         enum map_land_choice
         {
+            /// the continents some a third of normal's land, much sea
+            tiny,
             /// smaller continents, more sea
             small,
             /// as made so far
             normal,
             /// larger continents, a narrower sea between them
             large,
+            /// the continents as large as the map's side and the sea between allow
+            huge,
         }
         /// How large the land is:
         map_land_choice map_land = map_land_choice.normal;

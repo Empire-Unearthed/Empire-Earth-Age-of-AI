@@ -369,7 +369,7 @@ internal void mg_forest_rain(struct mg *g, int how, float size_f) {
     }
 }
 internal void mg_options(struct mg *g, const ee_setup *setup) {
-    static const float amount[6] = { 0, 0.25f, 0.5f, 1, 2, 3 }, land[3] = { 0.8f, 1, 1.12f };   // (amount: none, very few .. lots)
+    static const float amount[6] = { 0, 0.25f, 0.5f, 1, 2, 3 }, land[5] = { 0.6f, 0.8f, 1, 1.12f, 1.3f };   // (amount: none, very few .. lots)
     // THE CLIMATE'S AND THE RAIN'S RANGE (the player 2026-11-28: "full (what we have now), half (when selecting cold it
     // would only reach temperate), none (basically only the selected climate zone)"): the variation over the map - the
     // zones' gradient and the noise, not a mountain's cold, the water's and the rain shadow's wet - times 1, 0.5, 0,
@@ -724,9 +724,13 @@ internal float mg_bank(const struct mg *g, int x, int y, float *depth) {
 internal float mg_hole(const struct mg *g, int x, int y) {
     if (g->hole <= 0) return 1e6f;
     float ra = g->cont[0].wide * g->half * g->opt.land, rb = g->cont[0].len * g->half * g->opt.land, kw = 1.41f / ra;
+    // (larger land: the sea smaller, the ring grown inwards - grown with it, the ring met the map's side and the land
+    // option's huge gave 5 % more land, not 40; the sea at normal's size, large and huge alike: the ring's outside at
+    // the side from large on - by the factor's square)
+    float hole = g->opt.land > 1 ? g->hole / (g->opt.land * g->opt.land) : g->hole;
     float du = (float)mg_along(g, x, y) / rb, dv = ((float)mg_across(g, x, y) - g->cont[0].at * g->half) / ra;
-    float d = sqrtf(du * du + dv * dv) + (mg_fbm((float)x * kw + 900, (float)y * kw + 300, g->seed + 96) - 0.5f) * 0.5f * g->hole;
-    return (d - g->hole) * fminf(ra, rb);
+    float d = sqrtf(du * du + dv * dv) + (mg_fbm((float)x * kw + 900, (float)y * kw + 300, g->seed + 96) - 0.5f) * 0.5f * hole;
+    return (d - hole) * fminf(ra, rb);
 }
 // how far inside the map's side, off the channel and outside the donut's inner sea (u/v units): no land beyond (the
 // side and the channel: mg_land's last cut; the inner sea only the continent's shape - islands may come up in it)
