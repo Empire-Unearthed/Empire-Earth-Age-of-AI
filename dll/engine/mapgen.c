@@ -299,6 +299,12 @@ internal float mg_turn_of(float x, float *sn) {
     if (sn) *sn = s;
     return c;
 }
+// a draw 0 .. 1 of the seed's for a place k: a hash, the map's other draws (g->rng) untouched
+internal float mg_hash01(uint32_t seed, int k) {
+    uint32_t h = (seed + 0x9E3779B9u * (uint32_t)(k + 1)) * 0x85EBCA6Bu;
+    h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;
+    return (float)(h >> 8) * (1.0f / 16777216.0f);
+}
 internal void mg_layout(struct mg *g) {
     int l = (unsigned)g->opt.lay <= MG_L_ARCHIPELAGO ? g->opt.lay : MG_L_TWO;
     int r = g->opt.rot >= 0 && g->opt.rot < 4 ? g->opt.rot : (int)((g->seed >> 5) & 3);
@@ -328,12 +334,33 @@ internal void mg_layout(struct mg *g) {
             // randomly in or outwads ... look more natural and give the island more space ... maybe even not jsut
             // empty islands"): an empty one up to 0.15 of the half, a player's 0.07 (their starts as fair as before),
             // kept 0.08 inside the map's side
-            uint32_t h = (g->seed + 0x9E3779B9u * (uint32_t)(t + 1)) * 0x85EBCA6Bu;
-            h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;
-            float push = ((float)(h >> 8) * (1.0f / 8388608.0f) - 1) * (i < np ? 0.07f : 0.15f);
+            float push = (2 * mg_hash01(g->seed, t) - 1) * (i < np ? 0.07f : 0.15f);
             float ring = fminf(0.55f + push, 0.92f - rad);
             g->cont[i].at = ring * c; g->cont[i].al = ring * sn; g->cont[i].wide = g->cont[i].len = rad;
             float nc = c * cs1 - sn * sn1; sn = sn * cs1 + c * sn1; c = nc;
+        }
+        // THE OPEN SEA's islands (the player 2026-11-30: "lots of emty water, maybe inner and outer rings with a low
+        // island densithy?"): empty ones 0.6 of the ring's size (0.14 of the half at most) - an inner ring in the
+        // middle, one for each 6 of the ring's (one at least, 4 at most) at 0.22 of the half, turned by a draw; and the
+        // map's four corners, each by a draw of 6 in 10
+        float small = fminf(0.6f * rad, 0.14f);
+        int inner = all / 6 < 1 ? 1 : all / 6 > 4 ? 4 : all / 6;
+        float isn, ics = mg_turn_of(6.2831853f / (float)inner > 2.1f ? 2.1f : 6.2831853f / (float)inner, &isn), a0 = 2.1f * mg_hash01(g->seed, 100);
+        float ac0, as0;
+        ac0 = mg_turn_of(a0, &as0);
+        if (inner == 2) { ics = -1; isn = 0; }   // (half a turn: past the series' 2.1)
+        if (inner == 1) { ics = 1; isn = 0; }
+        for (int q = 0; q < inner && g->nc < MG_CONTS; q++, g->nc++) {
+            g->cont[g->nc].at = (0.22f - (inner == 1 ? 0.22f : 0)) * ac0; g->cont[g->nc].al = (0.22f - (inner == 1 ? 0.22f : 0)) * as0;
+            g->cont[g->nc].wide = g->cont[g->nc].len = small;
+            float nc = ac0 * ics - as0 * isn; as0 = as0 * ics + ac0 * isn; ac0 = nc;
+        }
+        for (int q = 0; q < 4 && g->nc < MG_CONTS; q++) {
+            if (mg_hash01(g->seed, 200 + q) >= 0.6f) continue;
+            float cu = q & 1 ? 0.8f : -0.8f, cv = q & 2 ? 0.8f : -0.8f, j = 0.06f * (2 * mg_hash01(g->seed, 300 + q) - 1);
+            g->cont[g->nc].at = cv - (cv > 0 ? 1 : -1) * (fabsf(j) + small * 0.5f); g->cont[g->nc].al = cu - (cu > 0 ? 1 : -1) * (j + 0.06f + small * 0.5f);
+            g->cont[g->nc].wide = g->cont[g->nc].len = small;
+            g->nc++;
         }
         g->ring = 0;
         return;
