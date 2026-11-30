@@ -590,16 +590,16 @@ class ai_base
         bool base_ring = true;
         /// Towers first where the citizens work by the sea (towers defend the resources inland and sink ships on the
         /// coast): on an island map each tower goes to the busiest place of work within a ship's reach of the sea
-        /// that has fewer than this many towers by it, near the shore; the usual tower line after those. 0 = off (default
-        /// until measured)
+        /// that has fewer than this many towers by it, near the shore; the usual tower line after those. 0 = off (2 since
+        /// 2026-11-30: level in a head-to-head, the player's call)
         [advanced, range(0, 4)]
-        int coast_towers = 0;
+        int coast_towers = 2;
         /// Forts round the mines (a mine in a small square, a tower at each corner, walls between them, one side open for
         /// the citizens): up to this many, the busiest mines first - those in a ship's reach of the sea or
         /// where citizens were hurt before the others. Towers first, then the walls of the three sides away from the town;
-        /// the side towards the town stays open. 0 = off (default until measured)
+        /// the side towards the town stays open. 0 = off (2 since 2026-11-30: level in a head-to-head, the player's call)
         [advanced, range(0, 6)]
-        int site_forts = 0;
+        int site_forts = 2;
         /// Siege weapons or artillery by each dock enemy warships came near (they reach further than the towers and have a
         /// bonus against ships): this many a dock, the longest reach it can
         /// train, posted on the shore on the ships' side. 0 = off (default until measured)

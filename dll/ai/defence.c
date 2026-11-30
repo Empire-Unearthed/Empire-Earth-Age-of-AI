@@ -581,7 +581,7 @@ internal int def_slot(struct def_plan *p, int i, int *x, int *y) {
 }
 
 // From the build manager's placement (econ.c hook_place): a position for a tower request without one.
-// TOWERS BY THE COAST'S WORK ([ai_base] coast_towers, default 0 until measured; the player 2026-11-07: "before walling
+// TOWERS BY THE COAST'S WORK ([ai_base] coast_towers, 2 since 2026-11-30 - level with the towers row, the player's call; the player 2026-11-07: "before walling
 // towers are the first priority, they can defend resources inland and sink ships on the coast"). On an island map
 // (navy_islands) the towers go first where the citizens work within a ship's reach of the sea: the sites of the
 // gatherers (resource lists 2-6) with ocean within CT_SEA tiles, in CT_CELL-tile cells; the cell with the most of them
@@ -593,8 +593,7 @@ internal int def_slot(struct def_plan *p, int i, int *x, int *y) {
 #define CT_COVER 6
 #define CT_IN 2
 internal int g_def_dry;   // THE TOWERS DUE (defence_tick): defence_spot only looks - nothing noted, nothing logged
-internal int g_coast_towers = 0, g_v_coast_towers = -1;   // [autotest] v_coast_towers (head-to-head)
-#define COAST_TOWERS(idx) PV(idx, g_v_coast_towers, g_coast_towers)
+internal int g_coast_towers = 2;   // [ai_base] coast_towers
 internal int navy_islands(unsigned idx);   // navy.c: the map known, every enemy across the water
 internal int coast_spot(ee_player *pl, unsigned idx, struct def_plan *p, struct def_scan *s, int type, uint32_t now, int *ox, int *oy) {
     void *cm = player_get_civ_mgr(pl);
@@ -635,7 +634,7 @@ internal int coast_spot(ee_player *pl, unsigned idx, struct def_plan *p, struct 
         for (int t = 0; t < s->towers; t++) covered += abs(s->tx[t] - cx) <= CT_COVER && abs(s->ty[t] - cy) <= CT_COVER;
         for (int t = 0; t < 8; t++)
             covered += p->pend[t].t && now - p->pend[t].t < 90000 && abs(p->pend[t].x - cx) <= CT_COVER && abs(p->pend[t].y - cy) <= CT_COVER;
-        if (covered >= COAST_TOWERS(idx)) { n_cov++; continue; }
+        if (covered >= g_coast_towers) { n_cov++; continue; }
         int wx = 0, wy = 0, wd = 0x7FFFFFFF;   // the nearest sea
         for (int dx = -CT_SEA; dx <= CT_SEA; dx++)
             for (int dy = -CT_SEA; dy <= CT_SEA; dy++) {
@@ -676,7 +675,7 @@ internal int defence_spot(ee_player *pl, int type, int *ox, int *oy) {
     if (encl_on(idx)) encl_plan(pl, idx, p, now);
     int x, y;
     threat_refresh(pl, now);   // slots inside known enemy defences would cost the builders (attack.c)
-    if (COAST_TOWERS(idx) && navy_islands(idx) && coast_spot(pl, idx, p, s, type, now, ox, oy)) return 1;
+    if (g_coast_towers && navy_islands(idx) && coast_spot(pl, idx, p, s, type, now, ox, oy)) return 1;
     for (int i = 0; def_slot(p, i, &x, &y); i++) {
         int taken = 0;
         for (int t = 0; t < s->towers && !taken; t++) taken = abs(s->tx[t] - x) <= 2 && abs(s->ty[t] - y) <= 2;
@@ -1091,7 +1090,7 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
     }
 }
 
-// SITE FORTS ([ai_base] site_forts, forts per AI, default 0 until measured; the player 2026-11-07 with a picture: a mine
+// SITE FORTS ([ai_base] site_forts, forts per AI, 2 since 2026-11-30 - level with the towers row, the player's call; the player 2026-11-07 with a picture: a mine
 // in a small square, a tower at each corner, walls between them, one side closed by a building with a gap - "walling
 // the whole island is hard ... could also be useful on land maps", decided by the place, not the map's kind). Every 20 s
 // (defence_tick): while it has fewer forts than site_forts and none is being built, the mine (stone, gold, iron) the
@@ -1105,9 +1104,8 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
 #define SF_R 4
 #define SF_MIN 2
 #define SF_EXPOSED 4
-internal int g_site_forts = 0, g_shore_guns = 0, g_shore_walls = 0;   // [ai_base] site_forts, shore_guns, shore_walls (SHORE GUNS below)
-internal int g_v_site_forts = -1, g_v_shore_guns = -1, g_v_shore_walls = -1;   // [autotest] v_site_forts, v_shore_guns, v_shore_walls (head-to-head)
-#define SITE_FORTS(idx) PV(idx, g_v_site_forts, g_site_forts)
+internal int g_site_forts = 2, g_shore_guns = 0, g_shore_walls = 0;   // [ai_base] site_forts, shore_guns, shore_walls (SHORE GUNS below)
+internal int g_v_shore_guns = -1, g_v_shore_walls = -1;   // [autotest] v_shore_guns, v_shore_walls (head-to-head)
 #define SHORE_GUNS(idx) PV(idx, g_v_shore_guns, g_shore_guns)
 #define SHORE_WALLS(idx) PV(idx, g_v_shore_walls, g_shore_walls)
 internal struct sfort { int x, y, open, towers, tries; uint32_t t; } g_sf[16][SF_MAX];
@@ -1254,11 +1252,11 @@ internal int sf_walls(ee_player *pl, unsigned idx, struct sfort *f, void *wm, co
     return 0;   // its walls stand (or can't)
 }
 internal void site_forts_tick(ee_player *pl, unsigned idx, ee_build_mgr *bm, void *wm, const int *stock, uint32_t now) {
-    if (!SITE_FORTS(idx)) return;
+    if (!g_site_forts) return;
     int busy = 0;
     for (int f = 0; f < g_sf_n[idx] && !busy; f++)
         if (now - g_sf[idx][f].t < 1800000) busy = sf_build(pl, idx, &g_sf[idx][f], bm, wm, stock, now);   // 30 minutes a fort
-    if (!busy && g_sf_n[idx] < SITE_FORTS(idx) && g_sf_n[idx] < SF_MAX) sf_pick(pl, idx, now);
+    if (!busy && g_sf_n[idx] < g_site_forts && g_sf_n[idx] < SF_MAX) sf_pick(pl, idx, now);
 }
 internal void site_forts_new_game(void) { memset(g_sf_n, 0, sizeof g_sf_n); }
 internal int sf_busy(unsigned idx, uint32_t now) {   // a fort being built (its towers or walls not all ordered)
@@ -1269,7 +1267,7 @@ internal int sf_busy(unsigned idx, uint32_t now) {   // a fort being built (its 
 internal int sf_stone(ee_player *pl) {   // the towers still to order and three sides of walls, about
     if (!pl) return 0;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
-    if (!SITE_FORTS(idx)) return 0;
+    if (!g_site_forts) return 0;
     uint32_t now = game_time();
     int ttype = tower_newest(pl), need = 0;
     for (int f = 0; f < g_sf_n[idx]; f++) {
@@ -1298,7 +1296,7 @@ internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
     // stone in stock - stone has hardly another use). While a slot of the plan is free and the stone allows (100 kept
     // back), one tower per minute goes into the build queue with its position; nothing while one is still queued.
     static uint32_t last_tower[16];
-    if (!(SITE_FORTS(idx) && sf_busy(idx, now)) && (!last_tower[idx] || now < last_tower[idx] || now - last_tower[idx] >= 60000)) {   // a fort's towers first
+    if (!(g_site_forts && sf_busy(idx, now)) && (!last_tower[idx] || now < last_tower[idx] || now - last_tower[idx] >= 60000)) {   // a fort's towers first
         int queued = (!own_orders(idx) && tower_queued(bm)), ttype = tower_newest(pl);   // own orders: the queue is nobody's (a tower stood in it from the start)
         int x, y, e = current_epoch(pl);
         int owed = encl_owed(pl);   // enclose: the open ring's walls first
@@ -2209,7 +2207,6 @@ internal void defence_install(const char *autotest_ini) {
     g_shore_guns = g_set_ai[1].shore_guns;
     g_shore_walls = g_set_ai[1].shore_walls;
     if (autotest_ini) {
-        g_v_coast_towers = ini_int("autotest", "v_coast_towers", -1, autotest_ini); g_v_site_forts = ini_int("autotest", "v_site_forts", -1, autotest_ini);
         g_v_shore_guns = ini_int("autotest", "v_shore_guns", -1, autotest_ini); g_v_shore_walls = ini_int("autotest", "v_shore_walls", -1, autotest_ini);
     }
     g_encl_from = g_set_ai[1].enclose_citizens;
