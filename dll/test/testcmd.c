@@ -1283,6 +1283,23 @@ internal void cmd_offmap(char *out, const char *args) {
     REPLY("the unit at %d,%d sent to %d,%d: now at %d,%d (map %d)\n", x, y, size + 3, unit_get_y(best), unit_get_x(best), unit_get_y(best), size);
 }
 
+// camera follow <x> <y>: the camera on the unit nearest the tile's middle within 4 tiles and locked on it - the focus
+// key's follow mode (EEUIEMGFollowUnit: camera_follow with the lock), which the headless game's keys can't reach
+internal void cmd_camera_follow(char *out, int x, int y) {
+    ee_unit *best = NULL;
+    float bd = 1e30f;
+    for (struct grid_it it = grid_it_box(x, y, 4, 1); grid_it_next(&it); ) {
+        vec3 p = unit_get_pos(it.u);
+        float dx = p.x - (float)x - 0.5f, dy = p.y - (float)y - 0.5f;
+        if (dx * dx + dy * dy < bd) bd = dx * dx + dy * dy, best = it.u;
+    }
+    ee_camera *cam = game_camera();
+    if (!best || !cam) { REPLY("error: no unit within 4 tiles of %d %d\n", x, y); return; }
+    camera_follow(cam, best, 1, 1.0f, 0, 0);
+    REPLY("ok: the camera follows %p (%s, locked %s)\n", (void *)best, camera_get_follow_unit(cam) ? "on it" : "NOT on it",
+          camera_get_lock_unit(cam) ? "yes" : "no");
+}
+
 // ---- from aim.c ----
 // uinfo x y [r]: units within r tiles: position, speed, facing, hit points, goal
 internal void cmd_uinfo(char *out, const char *args) {

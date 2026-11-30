@@ -418,10 +418,16 @@ internal float camera_anchor_share(const float *d) {
     float t = fmaxf(0, fminf(1.0f, (-d[2] / len - CAM_ANCHOR_SIN_NONE) / (CAM_ANCHOR_SIN_FULL - CAM_ANCHOR_SIN_NONE)));
     return t * t * (3.0f - 2.0f * t);
 }
+// The camera on a unit (the focus key's follow, a centre on a unit: camera_get_follow_unit, camera_get_lock_unit): the
+// zoom about the middle, nothing moved - the anchor's and the ride's end's move dropped the unit, the wheel ended the
+// focus at its first notch (the player 2026-11-30: "the game has a focus unit mode with, when in it mouse zoom should be
+// disabled since it kicks you out imediatly"). The game's own zoom (zoom_to) keeps the unit.
+internal int camera_on_unit(ee_camera *cam) { return cam && (camera_get_follow_unit(cam) || camera_get_lock_unit(cam)); }
 internal void camera_zoom_at_mouse(float z) {
     ee_camera *cam = game_camera();
     ee_mouse *m = game_mouse();
-    int ok = g_set.camera_zoom_at_mouse && g_cam_now_ok && cam && m && game_map() && !mouse_get_frozen(m);
+    if (camera_on_unit(cam)) g_cam_anchor.on = 0;
+    int ok = g_set.camera_zoom_at_mouse && g_cam_now_ok && cam && m && game_map() && !mouse_get_frozen(m) && !camera_on_unit(cam);
     if (!ok && g_cam_anchor.on) {   // the ride ended where it is now, as at its end below
         g_cam_anchor.on = 0;
         if (cam) camera_pan(0.001f, 0);

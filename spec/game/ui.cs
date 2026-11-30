@@ -81,6 +81,23 @@ unsafe struct EECameraControl
     [offset(0x84), found(c)]
     block transformation;
 
+    /// the unit the camera goes to and stays with (0x51DDD7, AoC 0x528996: set with its count +0x4 raised when the
+    /// move's flag asks; the focus key's EEUIEMGFollowUnit through 0x51F23F); 0x51EE2E drops it, and the camera's move
+    /// (move, 0x51E2E6) does at its start - a scroll ends it
+    [offset(0xD0), found(c)]
+    EEUnit* follow_unit;
+
+    /// the unit the camera's view is locked on (the focus key's follow mode: 0x51DDD7 sets it with +0xFD 1, AoC the
+    /// same); 0x51EE45 drops it, the camera's move too
+    [offset(0xD4), found(c)]
+    EEUnit* lock_unit;
+
+    /// thiscall on game.camera: the camera moved to the unit and with it (follow_unit), locked on it too when lock
+    /// (lock_unit: the focus key's follow mode) - the focus key (EEUIEMGFollowUnit: its +0xC the lock) with f 1.0 and
+    /// a, b 0 (kept at +0xEC, +0xF0); another player's unit only if 0x51F96F lets it. Both builds the same code
+    [address((ee)0x0051F23F, (aoc)0x00529DFE)]
+    extern void follow(EEUnit* u, char8 lock, float32 f, float32 a, float32 b);
+
     /// 0x51EE75 advances it by dt x blend_rate up to 1.0 (snap: at once) and passes it as t to the lerps 0x51D46C /
     /// 0x51D56A and to make_transformation (the view matrix +0x84); 0x51E79C sets it 0 for a new move
     /// (the AoC decompilation: mFraction)

@@ -111,10 +111,12 @@ internal void cmd_camtrace(char *out, const char *args);
 internal void cmd_arrows(char *out, const char *args);
 internal float camera_zoom_max(void), camera_zoom_now(void);
 internal void camera_zoom_pipe(float z);
+internal void camera_zoom_at_mouse(float z);   // engine/camera.c
 internal void cmd_aim(char *out, const char *args);     // aim.c
 internal void cmd_lob(char *out, const char *args);     // lob.c
 internal void cmd_behind(char *out, const char *args);  // attack.c
 internal void cmd_uinfo(char *out, const char *args);
+internal void cmd_camera_follow(char *out, int x, int y);   // testcmd.c
 internal void cmd_move(char *out, const char *args);
 internal void cmd_fmove(char *out, const char *args);    // fleetmove.c
 internal void aim_tick(void);
@@ -286,6 +288,13 @@ internal void cmd_camera(char *out, const char *args) {
         REPLY("ok: camera zoomed to %.2f\n", (double)dx);
         return;
     }
+    if (sscanf(args, "zoomat %f", &dx) == 1) {   // as the wheel with the own renderer: at the mouse (camera.c camera_zoom_at_mouse)
+        if (!(dx >= 0 && dx <= camera_zoom_max())) { REPLY("error: zoom %.2f outside 0 .. %.2f, the wheel's range\n", (double)dx, (double)camera_zoom_max()); return; }
+        camera_zoom_at_mouse(dx);
+        REPLY("ok: camera zoomed to %.2f at the mouse\n", (double)dx);
+        return;
+    }
+    if (sscanf(args, "follow %d %d", &x, &y) == 2) { cmd_camera_follow(out, x, y); return; }   // testcmd.c
     if (sscanf(args, "%d %d", &x, &y) == 2) {
         uint32_t size = map_get_size(game_map());
         if (x < 0 || y < 0 || (uint32_t)x >= size || (uint32_t)y >= size) { REPLY("error: tile outside map (size %u)\n", size); return; }
@@ -297,8 +306,9 @@ internal void cmd_camera(char *out, const char *args) {
         REPLY("ok: camera queued to tile %d %d\n", x, y);
         return;
     }
-    REPLY("x=%.2f y=%.2f z=%.2f zoom=%.3f map_size=%u\n", cam[0], cam[1], cam[2],
-        camera_zoom_now(), map_get_size(game_map()));
+    ee_camera *c = game_camera();
+    REPLY("x=%.2f y=%.2f z=%.2f zoom=%.3f map_size=%u%s%s\n", cam[0], cam[1], cam[2],
+        camera_zoom_now(), map_get_size(game_map()), camera_get_follow_unit(c) ? " following a unit" : "", camera_get_lock_unit(c) ? ", locked on it" : "");
 }
 
 // daynight [on | off] [hour <0..24>]: the game's day/night cycle (EEPhysics.day_cycle, as the scenario effect Day/Night

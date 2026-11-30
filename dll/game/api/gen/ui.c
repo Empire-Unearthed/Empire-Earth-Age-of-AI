@@ -77,6 +77,23 @@ internal inline float *camera_y_at(const ee_camera *o) { return (float *)((uint8
 // it set it at once; in the player's 8000-unit save it stood for up to six frames of 120 (the pipe's picture
 // camtrace, 2026-11-05). AoC's offset by its other fields' (not looked at)
 internal inline uint8_t *camera_transformation_at(const ee_camera *o) { return (uint8_t *)o + of_camera_transformation; }
+// the unit the camera goes to and stays with (0x51DDD7, AoC 0x528996: set with its count +0x4 raised when the
+// move's flag asks; the focus key's EEUIEMGFollowUnit through 0x51F23F); 0x51EE2E drops it, and the camera's move
+// (move, 0x51E2E6) does at its start - a scroll ends it
+internal inline ee_unit *camera_get_follow_unit(const ee_camera *o) { return *(ee_unit **)((uint8_t *)o + of_camera_follow_unit); }
+internal inline void camera_set_follow_unit(ee_camera *o, ee_unit *v) { *(ee_unit **)((uint8_t *)o + of_camera_follow_unit) = v; }
+internal inline ee_unit **camera_follow_unit_at(const ee_camera *o) { return (ee_unit **)((uint8_t *)o + of_camera_follow_unit); }
+// the unit the camera's view is locked on (the focus key's follow mode: 0x51DDD7 sets it with +0xFD 1, AoC the
+// same); 0x51EE45 drops it, the camera's move too
+internal inline ee_unit *camera_get_lock_unit(const ee_camera *o) { return *(ee_unit **)((uint8_t *)o + of_camera_lock_unit); }
+internal inline void camera_set_lock_unit(ee_camera *o, ee_unit *v) { *(ee_unit **)((uint8_t *)o + of_camera_lock_unit) = v; }
+internal inline ee_unit **camera_lock_unit_at(const ee_camera *o) { return (ee_unit **)((uint8_t *)o + of_camera_lock_unit); }
+// thiscall on game.camera: the camera moved to the unit and with it (follow_unit), locked on it too when lock
+// (lock_unit: the focus key's follow mode) - the focus key (EEUIEMGFollowUnit: its +0xC the lock) with f 1.0 and
+// a, b 0 (kept at +0xEC, +0xF0); another player's unit only if 0x51F96F lets it. Both builds the same code
+typedef void (__thiscall *camera_follow_fn)(ee_camera *, ee_unit *, char, float, float, float);
+internal camera_follow_fn fn_camera_follow;
+internal inline void camera_follow(ee_camera *camera, ee_unit *u, char lock, float f, float a, float b) { fn_camera_follow(camera, u, lock, f, a, b); }
 // A GUESS (the spec's [guess]): its name and type, from what the code does with it -
 // 0x51EE75 advances it by dt x blend_rate up to 1.0 (snap: at once) and passes it as t to the lerps 0x51D46C /
 // 0x51D56A and to make_transformation (the view matrix +0x84); 0x51E79C sets it 0 for a new move
@@ -930,6 +947,9 @@ internal int spec_ui_select(int build) {
         of_camera_x = 0x78;
         of_camera_y = 0x7C;
         of_camera_transformation = 0x84;
+        of_camera_follow_unit = 0xD0;
+        of_camera_lock_unit = 0xD4;
+        fn_camera_follow = (camera_follow_fn)0x0051F23F;
         of_camera_blend = 0xD8;
         of_camera_blend_rate = 0xDC;
         of_camera_snap = 0xFC;
@@ -1209,6 +1229,9 @@ internal int spec_ui_select(int build) {
         of_camera_x = 0x78;
         of_camera_y = 0x7C;
         of_camera_transformation = 0x84;
+        of_camera_follow_unit = 0xD0;
+        of_camera_lock_unit = 0xD4;
+        fn_camera_follow = (camera_follow_fn)0x00529DFE;
         of_camera_blend = 0xD8;
         of_camera_blend_rate = 0xDC;
         of_camera_snap = 0xFC;
@@ -1484,6 +1507,7 @@ internal int spec_ui_check(void) {
     bad += spec_code((uintptr_t)fn_ui_line, "EEUserInterface.line");
     bad += spec_code((uintptr_t)fn_ui_pop, "EEUserInterface.pop");
     bad += spec_call(call_save_done_pop, (uintptr_t)fn_ui_pop, "EEUserInterface.pop [call_site save_done_pop]");
+    bad += spec_code((uintptr_t)fn_camera_follow, "EECameraControl.follow");
     bad += spec_code((uintptr_t)fn_camera_make_transformation, "EECameraControl.make_transformation");
     bad += spec_code((uintptr_t)fn_camera_view_to, "EECameraControl.view_to");
     bad += spec_code((uintptr_t)fn_camera_move, "EECameraControl.move");
