@@ -42,8 +42,76 @@ internal float g_nv_acc[16][7];
 struct nv_orders { unsigned paid, refused, spent[7], held_room, docks_asked; int want, last, nt; uint32_t want_t, dock_t; struct { int type; unsigned paid, refused; } t[8]; };
 internal struct nv_orders g_nv_ord[16];
 // own ships and docks, counted for every player every 10 s (navy_count)
-struct nv_own { int war, docks, docks_built, fish, role[8]; };   // role: warships by the fleet mix's roles (NR_*)
+struct nv_own { int war, docks, docks_built, fish, role[8], pocket; };   // role: warships by the fleet mix's roles (NR_*); pocket: those in a pocket (below)
 internal struct nv_own g_nv_own[16];
+// SHIPS IN A POCKET (the player 2026-11-30, zz_stuck_fleet.ees: six Copper battleships of an AI trained at the docks of
+// a bay whose deep water reaches the sea only across a tile's corner stood on that corner 53 minutes, the fleet counting
+// them as afloat): each warship of an AI with the fleet is looked at when it is first counted (navy_count), one found in
+// a pocket again every NV_POCKET_LOOK: the water it can sail (game/territory.c ship_water) under NV_POCKET_CAP tiles is
+// a pocket it can't leave. It is no part of the fleet - not counted towards its target, not among its ships (fleet.c
+// fl_scan): it stays where it is, its pocket's guard - and the dock nearest it (within NV_POCKET_DOCK tiles) is a pocket
+// dock for its type: the fleet trains that type at its other docks only (fleet.c fl_build), while ships found there
+// renew the mark (NV_POCKET_KEEP). Such docks are for fishing and light defences (the player: "a few frigates as river
+// or lake guard ... only if enemy territory touches the water and the water is big enough that bowman cant do the
+// job") - not built yet.
+#define NV_POCKET_CAP 400        // tiles: a ship that can reach fewer is in a pocket
+#define NV_POCKET_LOOK 60000     // ms: a ship in a pocket looked at again (it may have got out: a gate, a building gone)
+#define NV_POCKET_KEEP 600000    // ms: a pocket dock's mark without a ship found there again
+#define NV_POCKET_DOCK 12        // tiles: the dock a ship in a pocket came from - the nearest within this
+#define NV_LOOKED 4096           // ships looked at, by serial (a slot taken by another: looked at again)
+internal struct { uint32_t serial, at; uint8_t pocket; } g_nv_looked[NV_LOOKED];
+internal struct { uint32_t dock, at; int type; } g_nv_pocket[16][16];
+internal unsigned g_nv_pocket_found;
+internal unsigned nv_looked_slot(uint32_t serial) { return (serial * 2654435761u) >> 20 & (NV_LOOKED - 1); }
+// a pocket dock of player pi for type (a mark renewed within NV_POCKET_KEEP)
+internal int nv_pocket_dock(unsigned pi, ee_unit *dock, int type, uint32_t now) {
+    uint32_t ds = (uint32_t)unit_get_serial(dock);
+    for (int k = 0; k < 16; k++) {
+        if (g_nv_pocket[pi & 15][k].dock != ds || g_nv_pocket[pi & 15][k].type != type) continue;
+        return now >= g_nv_pocket[pi & 15][k].at && now - g_nv_pocket[pi & 15][k].at < NV_POCKET_KEEP;
+    }
+    return 0;
+}
+internal void nv_pocket_mark(unsigned pi, ee_unit *u, ee_unit_type *td, uint32_t now, int tiles) {
+    ee_player *pl = unit_get_owner(u);
+    int x = unit_get_x(u), y = unit_get_y(u), best = 0x7FFFFFFF, type = unit_type_get_id(td);
+    ee_unit *dock = NULL;
+    for (struct grid_it it = grid_it_box(x, y, NV_POCKET_DOCK, 1); grid_it_next(&it); ) {
+        ee_unit *st = unit_get_physics(it.u);
+        if (unit_get_owner(it.u) != pl || unit_type_get_id(it.td) != UT(B_DOCK) || unit_get_hp(it.u) <= 0 || !st || !unit_get_finished(st)) continue;
+        int d = ivec2_dist2(unit_get_tile(it.u), iv2(x, y));
+        if (d < best) { best = d; dock = it.u; }
+    }
+    if (!dock) return;
+    uint32_t ds = (uint32_t)unit_get_serial(dock);
+    int slot = -1, old = 0;
+    for (int k = 0; k < 16; k++) {
+        if (g_nv_pocket[pi & 15][k].dock == ds && g_nv_pocket[pi & 15][k].type == type) { slot = k; break; }
+        if (g_nv_pocket[pi & 15][k].at < g_nv_pocket[pi & 15][old].at) old = k;   // (an empty slot: at 0, the oldest)
+    }
+    int fresh = slot < 0 || now < g_nv_pocket[pi & 15][slot].at || now - g_nv_pocket[pi & 15][slot].at >= NV_POCKET_KEEP;
+    if (slot < 0) slot = old;
+    g_nv_pocket[pi & 15][slot].dock = ds; g_nv_pocket[pi & 15][slot].type = type; g_nv_pocket[pi & 15][slot].at = now ? now : 1;
+    if (fresh) {
+        g_nv_pocket_found++;
+        ivec2 dp = unit_get_tile(dock);
+        if (g_log) log_locked("# navy: P%u at %.1f min: a warship (type %d) at %d,%d can sail %d tiles only - a pocket: the dock at %d,%d trains no more of its type for the fleet\n",
+                              pi, now / 60000.0, type, x, y, tiles, dp.x, dp.y);
+    }
+}
+// u in a pocket: looked at now if not yet (or a pocket's ship due again); cached only (look 0): what is known
+internal int nv_in_pocket(unsigned pi, ee_unit *u, ee_unit_type *td, uint32_t now, int look) {
+    uint32_t serial = (uint32_t)unit_get_serial(u);
+    unsigned k = nv_looked_slot(serial);
+    int known = g_nv_looked[k].serial == serial && g_nv_looked[k].at;
+    if (!look) return known && g_nv_looked[k].pocket;
+    if (known && (!g_nv_looked[k].pocket || (now >= g_nv_looked[k].at && now - g_nv_looked[k].at < NV_POCKET_LOOK))) return g_nv_looked[k].pocket;
+    if (unit_get_x(u) < 0) return 0;   // aboard, off the map
+    int n = ship_water(u, NV_POCKET_CAP);
+    g_nv_looked[k].serial = serial; g_nv_looked[k].at = now ? now : 1; g_nv_looked[k].pocket = n < NV_POCKET_CAP;
+    if (n < NV_POCKET_CAP) nv_pocket_mark(pi, u, td, now, n);
+    return n < NV_POCKET_CAP;
+}
 internal uint32_t g_nv_count_t;
 
 internal void nv_mix_reset(void);   // the fleet mix (below)
@@ -523,6 +591,7 @@ internal void navy_count(void) {
             continue;
         }
         int k = navy_kind(it.td);
+        if ((k == NV_WAR || k == NV_SUB) && fleet_builds((unsigned)pi) && nv_in_pocket((unsigned)pi, it.u, it.td, game_time(), 1)) { g_nv_own[pi].pocket++; continue; }   // SHIPS IN A POCKET: no part of the fleet
         if (k == NV_WAR || k == NV_SUB || k == NV_CARRIER) { g_nv_own[pi].war++; g_nv_own[pi].role[nv_role(it.td)]++; }
         else if (k == NV_FISH) g_nv_own[pi].fish++;
     }

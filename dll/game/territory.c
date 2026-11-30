@@ -999,3 +999,61 @@ internal void cmd_territories(char *out, const char *args) {
         REPLY("written: %s\n", path);
     }
 }
+
+// A SHIP'S WATER (the player 2026-11-30, zz_stuck_fleet.ees: six Copper battleships trained at the docks of a bay whose
+// deep water reaches the sea only across a tile's corner - shallows on both sides of it - stood on that corner 53
+// minutes, every route the game gave them the centre of their own tile): the tiles a ship can sail to from where it
+// is, as the naval movement lets it (EEPMNaval::vf21, the tile under its centre: its type's terrain, the water's depth
+// class against the ship's mode - TILE_SEA_CLASS, UNIT_SEA_MODE -, the map's diamond, the standing objects; no step
+// across a corner whose two sides it can't enter - the route planner's rule, and the movement stops on such a corner).
+// Counted up to cap: under cap the ship is in a pocket of that many tiles, cap or more open water. The ship's mode as
+// it is (the game sets it again on each tile by the depth there: for a deep-water ship the same throughout)
+internal uint16_t *g_sw_seen, g_sw_gen;
+internal int *g_sw_queue, g_sw_n;
+internal int ship_water_tile(ee_map *map, ee_unit *u, ee_unit_type *td, int size, int x, int y) {
+    if (x < 0 || y < 0 || x >= size || y >= size) return 0;
+    if (x + y == map_get_edge_sum(map) || x + y == map_get_edge_sum_2(map) || y - x == map_get_edge_diff(map) || x - y == map_get_edge_diff(map)) return 0;
+    ee_tile *tile = map_get_tiles(map)[y * size + x];
+    if (!tile || !unit_type_terrain_ok(td, tile_get_kind(tile))) return 0;
+    int sea = tile_get_sea_class(tile), mode = unit_get_sea_mode(u);
+    if ((sea < 0 && mode != 0) || (sea > 0 && mode == 3)) return 0;
+    for (void *node = tile_get_objects(tile); node; node = tilenode_get_next(node)) {
+        ee_unit *o = tilenode_get_object(node);   // units that move are left out (they won't stay there)
+        ee_unit_stats *st = o && o != u ? unit_get_stats(o) : NULL;
+        if (o && o != u && !(st && unit_stats_get_speed(st) > 0) && !unit_lets_pass(o, u)) return 0;
+    }
+    return 1;
+}
+internal int ship_water(ee_unit *u, int cap) {
+    ee_map *map = game_map();
+    ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
+    int size = map ? (int)map_get_size(map) : 0;
+    if (!td || size <= 0 || cap <= 0) return cap;
+    if (g_sw_n != size * size) {   // the map's size: the stamps anew
+        free(g_sw_seen); free(g_sw_queue);
+        g_sw_seen = calloc((size_t)size * size, sizeof *g_sw_seen);
+        g_sw_queue = malloc((size_t)size * size * sizeof *g_sw_queue);
+        g_sw_n = g_sw_seen && g_sw_queue ? size * size : 0;
+        g_sw_gen = 0;
+        if (!g_sw_n) return cap;   // (no memory: taken for open)
+    }
+    if (!++g_sw_gen) { memset(g_sw_seen, 0, (size_t)g_sw_n * sizeof *g_sw_seen); g_sw_gen = 1; }
+    int sx = unit_get_x(u), sy = unit_get_y(u);
+    if (sx < 0 || sy < 0 || sx >= size || sy >= size) return cap;
+    static const int dx[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, dy[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+    int head = 0, tail = 0;
+    g_sw_seen[sy * size + sx] = g_sw_gen;
+    g_sw_queue[tail++] = sy * size + sx;   // its own tile counts, whatever it is (it stands there)
+    while (head < tail && tail < cap) {
+        int i = g_sw_queue[head++], x = i % size, y = i / size;
+        for (int d = 0; d < 8 && tail < cap; d++) {
+            int nx = x + dx[d], ny = y + dy[d];
+            if (nx < 0 || ny < 0 || nx >= size || ny >= size || g_sw_seen[ny * size + nx] == g_sw_gen) continue;
+            if (!ship_water_tile(map, u, td, size, nx, ny)) continue;
+            if (d >= 4 && (!ship_water_tile(map, u, td, size, nx, y) || !ship_water_tile(map, u, td, size, x, ny))) continue;   // no corner cutting
+            g_sw_seen[ny * size + nx] = g_sw_gen;
+            g_sw_queue[tail++] = ny * size + nx;
+        }
+    }
+    return tail;
+}

@@ -295,7 +295,7 @@ internal void fl_scan(ee_player *pl, unsigned idx) {
         }
         int k = navy_kind(td);
         if (o == pl) {
-            if ((k == NV_WAR || k == NV_SUB) && f->n < FL_MAX && !landing_has_unit(pl, u)) {
+            if ((k == NV_WAR || k == NV_SUB) && f->n < FL_MAX && !landing_has_unit(pl, u) && !nv_in_pocket(idx, u, td, 0, 0)) {   // (navy.c SHIPS IN A POCKET: not the fleet's)
                 f->u[f->n++] = u;
                 if (!unit_get_ai_held(u) && fleet_own(idx)) { player_hold_unit(pl, u); f->held++; }   // EVERY WARSHIP THE MOD'S: out of the game's groups
             }
@@ -1557,6 +1557,45 @@ internal int fl_sea_docks(ee_unit_mgr *um, unsigned ocean, unsigned *area, unsig
     for (int k = 0; k < na; k++) if (cnt[k] > best) { best = cnt[k]; if (area) *area = ar[k]; }
     return all;
 }
+// THE POCKET DOCKS (navy.c SHIPS IN A POCKET): with a finished dock on its sea a pocket dock for the type, the fleet's
+// warship is queued at one that isn't - the nearest to the rally -, as a player's click (EEUnit::enqueue pays it): the
+// game's order hands it to a dock of a region it picks itself, and a pocket dock stands by the others. Out of the navy
+// account, charged to it (navy_paid), as carriers.c's planes. 1: this way taken (*got: queued or not), 0: no pocket
+// dock for the type - the game's order as before
+internal int fl_build_off_pockets(ee_player *pl, unsigned idx, struct fleet *m, ee_unit_mgr *um, int type, uint32_t now, unsigned *got) {
+    ee_unit *open = NULL;
+    int pockets = 0, best = 0x7FFFFFFF;
+    uint8_t *q = ut_has(UT(B_DOCK)) ? unit_mgr_type_list(um, UT(B_DOCK)) : NULL;
+    for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 64; j++) {
+        ee_unit *b = deque_at(q, f + j);
+        if (!b || unit_get_hp(b) <= 0 || !cz_finished(b)) continue;
+        ivec2 p = unit_get_tile(b);
+        if (SEA_FLEET(idx)) {   // THE SEAS: its sea's docks only
+            unsigned oc = area_id(p, 1);
+            if (!oc) oc = ocean_near(p, 4, NULL);
+            if (oc != (unsigned)m->ocean) continue;
+        }
+        if (nv_pocket_dock(idx, b, type, now)) { pockets++; continue; }
+        int d = ivec2_dist2(p, m->rally);
+        if (d < best) { best = d; open = b; }
+    }
+    *got = 0;
+    if (!pockets) return 0;
+    ee_unit_type *td = type_data(type);
+    if (!open || !td) { m->no_dock++; return 1; }
+    const int *stock = player_stock_at(pl);
+    int acc = 0, before[7], spent[7] = { 0 }, any = 0;
+    for (int r = 2; r < 7; r++) {
+        if (stock[r] - g_bd_com[idx][r] < unit_cost(pl, type, r)) return 1;   // not payable now
+        before[r] = stock[r];
+        if (r != 2 && r != 4) acc += unit_cost(pl, type, r);
+    }
+    if (navy_share(idx) > 0 && navy_account(idx, 3) < acc) return 1;
+    unit_enqueue(open, unit_type_get_tech(td), 0);
+    for (int r = 2; r < 7; r++) { spent[r] = before[r] - stock[r]; any |= spent[r] > 0; }
+    if (any) { *got = 1; if (navy_share(idx) > 0) navy_paid(idx, type, spent, 1); }
+    return 1;
+}
 // THE FLEET'S OWN ORDERS (stage 4): every 10 s, while the warships afloat and those ordered in the last 90 s are below
 // the target (navy.c g_nv_target) and the population has room, one warship of the type the mix wants (navy.c
 // navy_fleet_type: the role furthest below its share, payable now) through the game's training (econ.c
@@ -1579,7 +1618,7 @@ internal void fl_build(ee_player *pl, unsigned idx, struct fleet *m, uint32_t no
     if (SEA_FLEET(idx) && !fl_sea_docks(um, (unsigned)m->ocean, &area, NULL, NULL)) { m->no_dock++; return; }   // THE SEAS: at a dock on its sea, or not at all
     int req[4] = { type, 1, 0, (int)area };
     unsigned got = 0;
-    hook_train_units(um, req, (uintptr_t)&got);
+    if (!fl_build_off_pockets(pl, idx, m, um, type, now, &got)) hook_train_units(um, req, (uintptr_t)&got);
     // ONLY WHAT WAS PAID: the game's count says yes to an order no producer queued (econ.c THE COUNTER'S LEAK) - a
     // space fleet's Capital Ships (500 gold, 500 iron) at 20-200 gold were "trained" every 10 s, none made, the next
     // order held back for them and nothing saved (AoC Small Planets 2026-11-24: 155 orders, 20 ships afloat)
