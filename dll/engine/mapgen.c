@@ -1760,7 +1760,7 @@ internal int mg_river_way(struct mg *g, const float *p0, const float *p1, const 
         float qx = c[0] - d[1] / dl * bend, qy = c[1] + d[0] / dl * bend;
         int ix = (int)floorf(qx + 0.5f), iy = (int)floorf(qy + 0.5f);
         if (!mg_corner(g, ix, iy)) continue;
-        int rock = g->mt[iy * g->m + ix] > 1.8f || g->plat[iy * g->m + ix] > 0.3f;
+        int i = iy * g->m + ix, rock = g->mt[i] > 1.8f && g->mb[i] + g->mt[i] > g->plat[i];   // (a range's flank; a plateau's top is no rock: a canyon)
         if (rock && !gorge) continue;
         cut |= rock;
         if (hw > 0) mg_river_dig(g, qx, qy, hw, deep);
@@ -1842,7 +1842,9 @@ internal void mg_rivers(struct mg *g) {
             float h = g->h[iy * g->m + ix];
             if (mg_f(g, ix, iy) < -1.0f && h < 0) { kind[v] = MG_RN_SEA; key[v] = -100; seen[v] = 1; mg_heap_push(heap, &hl, key, v); continue; }
             kind[v] = MG_RN_LAND;
-            key[v] = 0.3f * h + 0.7f * fmaxf(g->plat[iy * g->m + ix], g->mb[iy * g->m + ix] + g->mt[iy * g->m + ix]) + 3.0f * (mg_fbm(px[v] * wide + 31, py[v] * wide + 77, g->seed + 122) - 0.5f) + 0.8f * (mg_fbm(px[v] * 0.05f + 5, py[v] * 0.05f + 9, g->seed + 126) - 0.5f);
+            int c = iy * g->m + ix;
+            float top = g->mb[c] + g->mt[c] > g->plat[c] ? 0.7f * (g->mb[c] + g->mt[c]) : 0.2f * g->plat[c];   // (a range's top as before, a plateau's less: canyons)
+            key[v] = 0.3f * h + top + 3.0f * (mg_fbm(px[v] * wide + 31, py[v] * wide + 77, g->seed + 122) - 0.5f) + 0.8f * (mg_fbm(px[v] * 0.05f + 5, py[v] * 0.05f + 9, g->seed + 126) - 0.5f);
             flow[v] = 0.5f + fminf(1.0f, fmaxf(0, mg_wet0(g, ix, iy))) + (g->mt[iy * g->m + ix] > 1.0f ? 0.5f : 0);
             for (int k = 0; k < g->lakes; k++)   // a lake: its outflow a river
                 if ((ix - g->lake[k].x) * (ix - g->lake[k].x) + (iy - g->lake[k].y) * (iy - g->lake[k].y) < g->lake[k].r * g->lake[k].r && h < 0) { flow[v] += one; break; }
@@ -1913,13 +1915,16 @@ internal void mg_rivers(struct mg *g) {
     // A GORGE (the player 2026-11-28: "rivers sometimes are cut in half by mountain ranges, unable to cutt trough"):
     // the ground's height alone (0.3 of it, beside 3 steps of the valleys' noise) let the flood take a way over a range
     // now and then, and nothing was dug in the mountain - the river ended at one flank and began again at the other.
-    // A mountain or a plateau weighs 0.7 of its height more in the flood now (the ways go round a range or through
-    // its passes), and where a river that has run over low ground (low: a point of it so far off the rock) still meets
-    // one, it cuts through (mg_river_way). A river from a range still begins at its foot.
+    // A mountain weighs 0.7 of its height more in the flood now (the ways go round a range or through its passes),
+    // and where a river that has run over low ground (low: a point of it so far off the rock) still meets one, it
+    // cuts through (mg_river_way). A river from a range still begins at its foot. A PLATEAU (2026-11-30, step 5 of
+    // their overhaul: canyons) weighs 0.2 of its height and is no rock: a river on its way over one digs down
+    // through it, its walls as a river's are (mg_river_dig) - a canyon; a range on a plateau is a range.
     for (int k = 0; k < nord; k++) {
         int v = order[k], d = down[v], ix = (int)floorf(px[v] + 0.5f), iy = (int)floorf(py[v] + 0.5f);
         if (d < 0 || flow[v] < one || drop[v]) continue;
-        low[v] |= g->mt[iy * g->m + ix] <= 1.8f && g->plat[iy * g->m + ix] <= 0.3f;
+        int i = iy * g->m + ix;
+        low[v] |= !(g->mt[i] > 1.8f && g->mb[i] + g->mt[i] > g->plat[i]);
         if (kind[d] == MG_RN_LAND) low[d] |= low[v];
     }
     // the rivers' ways, point by point down the tree from the sea; upstream of a point the river with the most flow into it

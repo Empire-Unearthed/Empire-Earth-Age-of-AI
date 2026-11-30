@@ -852,7 +852,10 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   straight through a range: "pathfinding where it has to cut down the least ... also let it slope the terrain") - at huge with three tiers 5 - 13 a map of 600 tiles, the land not reached
   1614 -> 691 tiles. Their rims erode (2026-11-30, step 5): notches from 2 - 7 tiles inside the rim straight out
   across it, half the plateau's height deep at the lip, down the cliff to its foot (mg_erosion; a start per 8-tile cell
-  at Normal by map_erosion - per 5 tiles they ran together and the rim was a slope all round). The ground's scatter (mg_scatter): a texture of
+  at Normal by map_erosion - per 5 tiles they ran together and the rim was a slope all round). Canyons: a plateau
+  weighs 0.2 of its height in the rivers' flood (a range 0.7) and is no rock to them - a river on its way over one
+  digs down through it with a river's walls (water or low ground under a plateau 7 - 225 -> 70 - 1016 corners a map
+  of 600 tiles). The ground's scatter (mg_scatter): a texture of
   db\dbterrain.dat carries a list of unit types (ee_terrain.objects) and how many of 100 tiles get one
   (ee_terrain.objects_n - a rate, not a count: "Beach" 15 of seagrass and seaweed, "RM Ambients - Forest" 1 of
   ferns and bamboo, "Forest - Maple" 100 of its trees); the game's maker's fill (0x66EA64) lays them, map_reset_tile
