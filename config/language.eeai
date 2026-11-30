@@ -918,14 +918,14 @@ map_start_forests = {
     ru = "Леса",
 }
 map_v_two_continents = {
-    en = "Two continents",
-    de = "Zwei Kontinente",
-    fr = "Deux continents",
-    es = "Dos continentes",
-    it = "Due continenti",
-    pt_br = "Dois continentes",
-    pl = "Dwa kontynenty",
-    ru = "Два континента",
+    en = "Twin Continents",
+    de = "Zwillingskontinente",
+    fr = "Continents jumeaux",
+    es = "Continentes gemelos",
+    it = "Continenti gemelli",
+    pt_br = "Continentes gêmeos",
+    pl = "Bliźniacze kontynenty",
+    ru = "Континенты-близнецы",
 }
 map_v_deg_0 = {
     en = "0°",
