@@ -582,6 +582,23 @@ internal int x_ns_name_known(const char *name) {
     }
     return 0;
 }
+// a namespace's function written whole (aoai.test.left.twice) the checked file reaches - its head a namespace from where
+// it stands (x_ns_resolve), the last part a function of that namespace's files: its parameter count (*blk whether its
+// body is statements), -1 none
+internal int x_ns_fn_known(const char *name, int *blk) {
+    const char *dot = strrchr(name, '.');
+    char pre[64], cand[64];
+    if (!g_x_view_on || !dot || (size_t)(dot - name) >= sizeof pre) return -1;
+    memcpy(pre, name, (size_t)(dot - name));
+    pre[dot - name] = 0;
+    if (!x_ns_resolve(&g_x_view_self, pre, cand, 0)) return -1;
+    for (int i = 0; i < g_xsf_n; i++) {
+        const struct xsfile *f = &g_xsf[i];
+        if (strcmp(f->ns, cand) || f->cls[0]) continue;   // (a class file's functions are its members)
+        for (int k = 0; k < f->nfn; k++) if (!strcmp(f->fn[k].name, dot + 1)) { *blk = f->fn[k].blk; return f->fn[k].n; }
+    }
+    return -1;
+}
 internal int x_ns_resolve(const struct xnsref *r, const char *pre, char cand[64], int tables) {
     char base[64];
     lstrcpynA(base, r ? r->ns : "", sizeof base);
@@ -693,8 +710,18 @@ internal const char *x_ns_find(const struct xnsref *r, const char *name, int fn,
     const char *def;
     if (!strchr(name, '.')) {
         if ((def = x_ns_entry(x_ns_table(r->ns, 0), name, fn, par, own)) != NULL) return def;
-        for (int u = 0; u < r->nuse; u++) if ((def = x_ns_entry(x_ns_table(r->use[u], 0), name, fn, par, own)) != NULL) return def;
-        return NULL;
+        const char *got = NULL, *got_par = NULL;   // two usings' namespaces that have it: neither (x_ambiguous, the check's mistake)
+        const struct xnsref *got_own = NULL;
+        for (int u = 0; u < r->nuse; u++) {
+            if ((def = x_ns_entry(x_ns_table(r->use[u], 0), name, fn, par, own)) == NULL) continue;
+            int same = 0;   // (a using written twice is one namespace)
+            for (int w = 0; w < u && !same; w++) same = !strcmp(r->use[w], r->use[u]);
+            if (same) continue;
+            if (got) return NULL;
+            got = def; got_par = par ? *par : NULL; got_own = *own;
+        }
+        if (got) { if (par) *par = got_par; *own = got_own; }
+        return got;
     }
     char pre[64], cand[64];
     for (const char *dot = strrchr(name, '.'); dot; ) {
@@ -728,6 +755,42 @@ internal int x_field_known(const char *name) {
         for (int k = 0; k < g_xsf[i].nfld; k++) if (x_name_eq(g_xsf[i].fld[k], name)) return 1;
     return 0;
 }
+// A NAME TWO USINGS GIVE (the player 2026-11-30: "should be handled like c# i think, demanding fully qualified use of
+// that name"): a name - a path's head - that the checked file, its bases, its namespace and what the host gives it
+// don't have, but the files of two of its usings do, is a mistake where it is used, as C#'s CS0104: neither is meant
+// until the name is written whole (a.b.name). Declaring it is no mistake - a using brings a namespace's names, not one
+// of them. At run time such a name is neither (x_ns_find). why gets the mistake; 0: not ambiguous
+internal int x_file_has(const struct xsfile *f, const char *head) {   // a name, function or field of the file's
+    for (int k = 0; k < f->nnm; k++) if (!strcmp(f->nm[k].name, head)) return 1;
+    for (int k = 0; k < f->nfn; k++) if (!strcmp(f->fn[k].name, head)) return 1;
+    for (int k = 0; k < f->nfld; k++) if (!strcmp(f->fld[k], head)) return 1;
+    return 0;
+}
+internal int x_ambiguous(const char *name, char *why, size_t cap) {
+    if (!g_x_view_on || g_x_view_self.nuse < 2) return 0;
+    char head[40];
+    size_t n = strcspn(name, ".");
+    if (n >= sizeof head) return 0;
+    memcpy(head, name, n);
+    head[n] = 0;
+    if (x_check_par_has(head, (int)n)) return 0;   // a parameter's (its function's body)
+    const struct xnsref *r = &g_x_view_self;
+    int first = -1, second = -1;   // the usings that have it
+    for (int pos = 0, i; (i = x_view_at(&pos)) >= 0; ) {
+        const struct xsfile *f = &g_xsf[i];
+        if (!x_file_has(f, head)) continue;
+        int u = -1;   // the using whose file it is - none: one of the file's own side, which wins
+        for (int k = 0; k < r->nuse && u < 0 && !f->cls[0] && strcmp(f->ns, r->ns); k++) if (!strcmp(f->ns, r->use[k])) u = k;
+        if (u < 0) return 0;
+        if (first < 0) first = u;
+        else if (strcmp(r->use[u], r->use[first])) second = u;
+    }
+    if (second < 0) return 0;
+    snprintf(why, cap, "an ambiguous name: %s - %s and %s both have it (using): write %s.%s or %s.%s", head, r->use[first], r->use[second],
+             r->use[first], head, r->use[second], head);
+    return 1;
+}
+
 // a comment: // to the line's end, as in the game's own scripts (.rmv, .tai) - a # is a mistake (the game's # is a
 // preprocessor's: #define, #include)
 internal int x_comment(const char *s) { return s[0] == '/' && s[1] == '/'; }
@@ -4497,6 +4560,7 @@ internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc)
         }
         if (f) return 1;   // a parameter or a variable (its members: diplo.c)
         if (k->script && (!strcmp(n->s, "stop") || !strcmp(n->s, "time"))) return 1;
+        if (x_ambiguous(n->s, k->whybuf, sizeof k->whybuf)) return xc_fail(k, n, k->whybuf);   // two usings have it
         if (k->script) {
             if (x_name_known(n->s)) return 1;
             const char *twin = NULL;   // one in another case: the script's own (a variable, a parameter) or the files'
@@ -4982,6 +5046,7 @@ internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc)
                 return 1;
             }
             if (k->script && g_x_host.command(name)) return 1;
+            if (x_ambiguous(name, k->whybuf, sizeof k->whybuf)) return xc_fail(k, n, k->whybuf);   // two usings have it
             int want = x_fn_known(name);
             if (want >= 0 && !k->script && !k->body && x_fn_blk(name)) {   // statements change state: never from a line
                 snprintf(k->whybuf, sizeof k->whybuf, "%s(...) has statements - it runs from an on_... handler or another such function, not from a line or a name", name);
@@ -4993,6 +5058,15 @@ internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc)
             }
         }
         const char *dot = strrchr(name, '.');
+        int qblk, qn = dot ? x_ns_fn_known(name, &qblk) : -1;   // a namespace's function written whole (x_ambiguous)
+        if (qn >= 0) {
+            if (!k->script && !k->body && qblk) {
+                snprintf(k->whybuf, sizeof k->whybuf, "%s(...) has statements - it runs from an on_... handler or another such function, not from a line or a name", name);
+                return xc_fail(k, n, k->whybuf);
+            }
+            if (qn != nk) { snprintf(k->whybuf, sizeof k->whybuf, "%s takes %d argument%s", name, qn, qn == 1 ? "" : "s"); return xc_fail(k, n, k->whybuf); }
+            return 1;
+        }
         if (k->script && !strcmp(name, "game.setup"))   // (one at the script's top is checked there, not here)
             return xc_fail(k, n, "game.setup(() => { ... }): a statement at the script's top (its function runs before the game starts)");
         if ((k->script || k->texts) && dot) {   // p.opinion(q), game.player(2): a method of its kind (a variable of no kind known: when it runs)
@@ -6417,6 +6491,28 @@ internal void x_call_apply(struct xe *e, const char *name, struct xval *a, int n
                 x_command(e, cmd, v);
                 return;
             }
+        }
+    }
+    if (!f && strchr(name, '.')) {   // a namespace's function written whole: aoai.test.left.twice(2) (NAMESPACES, x_ambiguous)
+        size_t hn = strcspn(name, ".");
+        int local = 0;   // (p.method(...) of a parameter or a variable: below)
+        for (int i = 0; i < e->c->fnp && !local; i++) local = strlen(e->c->fpn[i]) == hn && !strncmp(e->c->fpn[i], name, hn);
+        if (!local) local = x_view_find(e->c, name, hn) != NULL;
+        const char *par = NULL;
+        const struct xnsref *own = NULL;
+        const char *def = local ? NULL : x_ns_find(x_ctx_ns(e->c), name, 1, &par, &own);
+        if (def) {
+            int want = x_par_count(par);
+            if (want != na) { x_fail(e, "%s takes %d argument%s", name, want, want == 1 ? "" : "s"); return; }
+            struct xctx *c = e->c;
+            const struct xnsref *nsr = c->nsr;
+            const struct xvars *vs[3] = { c->vars[0], c->vars[1], c->vars[2] };
+            c->vars[0] = c->vars[1] = c->vars[2] = NULL;   // its namespace's names, not the caller's
+            c->nsr = own;
+            x_call(e, def, par, a, na, v);
+            c->nsr = nsr;
+            c->vars[0] = vs[0]; c->vars[1] = vs[1]; c->vars[2] = vs[2];
+            return;
         }
     }
     if (!f) {   // a relation: them.opinion(me) - the host's own way; p.method(...) of a variable that is an object

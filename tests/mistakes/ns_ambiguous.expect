@@ -1,0 +1,2 @@
+ns_ambiguous.eeai:7: an ambiguous name: same - aoai.test.left and aoai.test.right both have it (using): write aoai.test.left.same or aoai.test.right.same
+ageofai_check: 1 mistake(s)

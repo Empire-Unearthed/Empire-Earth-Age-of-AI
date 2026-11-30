@@ -1,0 +1,2 @@
+ns_ambiguous_call.eeai:5: an ambiguous name: twice - aoai.test.left and aoai.test.right both have it (using): write aoai.test.left.twice or aoai.test.right.twice
+ageofai_check: 1 mistake(s)

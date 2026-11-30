@@ -150,3 +150,13 @@ shipped file and test script checks; tests/lang .expect; a tests/lang file for e
    using lines and class lines, include / register_personality gone; gen_eeai_readme.py leaves the README as it is.
    Was: **Docs and tools:** config/personalities/README.md, docs/scripts.md, gen_persona.py (_template.eeai),
    gen_eeai_readme.py, the VS Code grammar (gen_vscode_grammar.py: namespace, using, class, abstract, override).
+6. **Two usings with one name; qualified calls.** DONE (2026-11-30, the player: "two using containing the same name
+   should be handled like c# i think, demanding fully qualified use of that name"): expr.c x_ambiguous - a name or
+   function the file's own side (itself, its bases, its namespace, what the host gives it) doesn't have but two
+   usings' files do is a mistake where it is used, naming both written whole; at run time x_ns_find gives neither. A
+   namespace's function written whole (`aoai.test.left.twice(2)`): the check (x_ns_fn_known) and the run (xe's call,
+   before a relation). tests/mistakes/ns_ambiguous, ns_ambiguous_call with their namespaces in ns_ambiguous.files/
+   (build.sh: a copy of the shipped personality folder with them in it). Corpus the same (7966 lines at 5 and 15 min).
+   Seen on the way: the run reads only mod\'s named files (computer, prompt, units, system) while the check scans
+   every file of mod\ - a file of one's own there checks but isn't there at run time (the personality folder's own
+   files are). Still open: a namespace's record as a whole, `class name { }` blocks.

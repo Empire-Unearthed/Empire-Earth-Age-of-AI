@@ -108,7 +108,9 @@ it the groups of units and buildings (`army`, `units`, `buildings` ... of `mod/u
 personality has that line; a using is the file's own, its bases' usings don't count in it. A namespace's name by its
 whole name needs none: `aoai.unitkinds.army`, `aoai.word.vassal` (the words of `language.eeai`); with `using aoai;`,
 `unitkinds.army` and `word.vassal`. A pack may put its files into a namespace of its own (`namespace mypack;`): they
-see each other's names, a file that uses it sees them too.
+see each other's names, a file that uses it sees them too. A name two of a file's usings have is a mistake where it
+is used, as in C#: write it whole (`mypack.strong`), a function too (`mypack.twice(2)`) - a name of the file's own
+wins over both.
 
 Names are case-sensitive - every name: the file's own, the keys and situations, the language's words (`true`,
 `if`), the game's (`kind.towers`, `color.red`): `Army` is not `army`, and a name written in another case than its
