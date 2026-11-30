@@ -39,6 +39,8 @@ class random_map
             old_new_world,
             /// one round continent, a ring round an inner sea, the ocean outside: the players round the ring
             donut,
+            /// an island for each player round the map's middle, straits between them, small islands about
+            archipelago,
         }
         /// What the map is:
         map_layout_choice map_layout = map_layout_choice.two_continents;

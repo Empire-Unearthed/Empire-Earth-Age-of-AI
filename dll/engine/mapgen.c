@@ -211,11 +211,12 @@ struct mg {
     // widths across and along in halves of the map (times the land option); the first `homes` of them the players'
     // (seat s on continent s % homes), the others nobody's. The sea's channel between two runs along at `chan` across
     // (tiles; chan_on 0: one continent, none)
-    struct { float at, wide, len; } cont[2];
-    struct mg_blob blob[2][MG_BLOBS];   // a continent's shape (mg_shapes)
-    int blobs[2];
-    float lift[2];            // added to a continent's shape: its land nine tenths of its ellipse's (mg_shapes)
-    int nc, homes, chan_on;
+    // (al: its middle along, the archipelago's islands' - the continents' 0)
+    struct { float at, wide, len, al; } cont[MG_PLAYERS];
+    struct mg_blob blob[MG_PLAYERS][MG_BLOBS];   // a continent's shape (mg_shapes)
+    int blobs[MG_PLAYERS];
+    float lift[MG_PLAYERS];   // added to a continent's shape: its land nine tenths of its ellipse's (mg_shapes)
+    int nc, homes, chan_on;   // (chan_on 2: the archipelago's straits between every two islands - mg_isle_of)
     float chan;
     int turned;               // the layout's rotation made: quarters clockwise (map_rotation's, or the seed's for random)
     int ring;                 // the players round their continent, not along it (mg_layout)
@@ -267,7 +268,7 @@ internal int mg_count(struct mg *g, float amount) {
 // otherwise than by the lobby's list): the defaults, as on every other PC then.
 enum { MG_FROM_OWN, MG_FROM_HOST, MG_FROM_DEFAULTS };
 enum { MG_ZONES_NORTH_SOUTH, MG_ZONES_POLES, MG_ZONES_MIXED };   // [random_map] map_climate_zones (mg_temp)
-enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT };   // [random_map] map_layout (mg_layout)
+enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO };   // [random_map] map_layout (mg_layout)
 // THE LAYOUTS (the player 2026-11-26: "Two Continents WE ... and Two Continents NS"; 2026-11-27 of the ones I proposed:
 // "do one continent first, then old and new world"). Two continents: 0.42 of the half wide, 0.85 long, their middles
 // half the half off the map's middle, the channel between. One continent: 0.8 wide, 0.85 long in the middle (as much
@@ -282,14 +283,30 @@ enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT };   // [random_map] map_l
 // THE DONUT (the player 2026-11-30: "expanding on what we have, how about a donut layout?"): one continent as round as
 // it is long, 0.85 of the half each way, round an inner sea of 0.45 of its radius (mg_hole) - the players round the
 // ring between the two seas, the inner sea for whoever holds its shores (islands may come up in it as in any sea)
+// THE ARCHIPELAGO (the player 2026-11-30: "lest do Archipelago"): an island for each player, round a ring of 0.55 of
+// the half (one player: the middle), each a warped ellipse (mg_shape) of 0.46 of the way to its neighbour's middle,
+// 0.42 of the half at most; a strait between every two (mg_isle_of: deep in its middle as the channel - apart on
+// foot), the small islands (map_islands) about them as on any map. Teams on neighbouring islands (mg_seats).
+internal const float k_mg_turn[MG_PLAYERS][2];
 internal void mg_layout(struct mg *g) {
-    int l = (unsigned)g->opt.lay <= MG_L_DONUT ? g->opt.lay : MG_L_TWO;
+    int l = (unsigned)g->opt.lay <= MG_L_ARCHIPELAGO ? g->opt.lay : MG_L_TWO;
     int r = g->opt.rot >= 0 && g->opt.rot < 4 ? g->opt.rot : (int)((g->seed >> 5) & 3);
     float s = r >= 2 ? -1.0f : 1.0f;   // (a sign on the continents' places across: 1 the first west or north)
     g->opt.ns = r & 1;
     g->turned = r;
     g->hole = 0;
-    if (l == MG_L_ONE || l == MG_L_DONUT) {
+    memset(g->cont, 0, sizeof g->cont);
+    if (l == MG_L_ARCHIPELAGO) {
+        int k = g->np < 1 ? 1 : g->np;
+        const float *turn = k_mg_turn[k - 1];
+        float ring = k > 1 ? 0.55f : 0, c = s, sn = 0;   // (cos, sin of the i-th island's way from the middle: the table's turns, no sine at run time)
+        float gap = k > 1 ? 2 * ring * sqrtf(fmaxf(0, (1 - turn[0]) * 0.5f)) : 2, rad = fminf(0.42f, 0.46f * gap);
+        g->nc = g->homes = k; g->chan_on = 2; g->chan = 0;
+        for (int i = 0; i < k; i++) {
+            g->cont[i].at = ring * c; g->cont[i].al = ring * sn; g->cont[i].wide = g->cont[i].len = rad;
+            float nc = c * turn[0] - sn * turn[1]; sn = sn * turn[0] + c * turn[1]; c = nc;
+        }
+    } else if (l == MG_L_ONE || l == MG_L_DONUT) {
         g->nc = g->homes = 1; g->chan_on = 0; g->chan = 0;
         g->cont[0].at = 0; g->cont[0].wide = l == MG_L_DONUT ? 0.85f : 0.8f; g->cont[0].len = 0.85f;
         if (l == MG_L_DONUT) g->hole = 0.45f;
@@ -556,8 +573,32 @@ internal inline float mg_f(const struct mg *g, int x, int y) { return mg_corner(
 // a place's x, y from along and across
 internal inline int mg_along(const struct mg *g, int x, int y) { return g->opt.ns ? x + y - g->n : x - y; }
 internal inline int mg_across(const struct mg *g, int x, int y) { return g->opt.ns ? x - y : x + y - g->n; }
-internal inline int mg_side(const struct mg *g, int x, int y) { return g->nc < 2 ? 0 : ((float)mg_across(g, x, y) > g->chan) != (g->cont[0].at > 0); }
-internal inline float mg_chan(const struct mg *g, int x, int y) { return g->chan_on ? fabsf((float)mg_across(g, x, y) - g->chan) : 1e6f; }
+// the archipelago's island a place is on: the nearest middle; *gap how far from the strait to the next nearest
+// (the line half way between the two middles, u/v units)
+internal int mg_isle_of(const struct mg *g, int x, int y, float *gap) {
+    float u = (float)mg_along(g, x, y), v = (float)mg_across(g, x, y), d1 = 1e30f, d2 = 1e30f;
+    int a = 0, b = -1;
+    for (int k = 0; k < g->nc; k++) {
+        float du = u - g->cont[k].al * g->half, dv = v - g->cont[k].at * g->half, d = du * du + dv * dv;
+        if (d < d1) { d2 = d1; b = a; d1 = d; a = k; }
+        else if (d < d2) { d2 = d; b = k; }
+    }
+    if (b < 0 || b == a) { *gap = 1e6f; return a; }
+    float cu = (g->cont[a].al - g->cont[b].al) * g->half, cv = (g->cont[a].at - g->cont[b].at) * g->half;
+    *gap = (d2 - d1) / (2 * sqrtf(cu * cu + cv * cv));
+    return a;
+}
+internal inline int mg_side(const struct mg *g, int x, int y) {
+    float gap;
+    if (g->chan_on == 2) return mg_isle_of(g, x, y, &gap);
+    return g->nc < 2 ? 0 : ((float)mg_across(g, x, y) > g->chan) != (g->cont[0].at > 0);
+}
+internal inline float mg_chan(const struct mg *g, int x, int y) {
+    float gap = 1e6f;
+    if (g->chan_on == 2) mg_isle_of(g, x, y, &gap);
+    else if (g->chan_on) gap = fabsf((float)mg_across(g, x, y) - g->chan);
+    return gap;
+}
 // the continent the i-th range, plateau or lake goes to: by turns - but the New World gets two in three, the Old World
 // all the players' room (on 116 tiles with four players it is some 30 tiles across: with half the mountains and lakes
 // four games in five had a start forced, one cut off - 2026-11-27); the New World the wild one
@@ -751,11 +792,12 @@ internal inline int mg_thin(const struct mg *g, int k) { return g->cont[k].wide 
 // how far inside continent k a corner is (u/v units), its lift left out
 internal float mg_shape(const struct mg *g, int k, int x, int y) {
     float ra = g->cont[k].wide * g->half * g->opt.land, kw = 1.41f / ra, w = (mg_thin(g, k) ? 0.7f : 1.4f) * ra, s = (float)k * 37.0f;
-    if (g->hole > 0) {
-        // the donut: its ellipse, its rim pushed in and out by a tenth of its radius (the spine's blobs filled a
-        // circle unevenly - the ring a thick arc on one side, broken on the other: 2 of 3 maps open to the ocean)
-        float rb = g->cont[k].len * g->half * g->opt.land, du = (float)mg_along(g, x, y) / rb, dv = ((float)mg_across(g, x, y) - g->cont[k].at * g->half) / ra;
-        float d = sqrtf(du * du + dv * dv) + (mg_fbm((float)x * kw + 300, (float)y * kw + 700, g->seed + 97) - 0.5f) * 0.2f;
+    if (g->hole > 0 || g->chan_on == 2) {
+        // the donut and the archipelago's islands: an ellipse, its rim pushed in and out by a tenth of its radius (the
+        // spine's blobs filled a circle unevenly - the ring a thick arc on one side, broken on the other: 2 of 3 maps
+        // open to the ocean)
+        float rb = g->cont[k].len * g->half * g->opt.land, du = ((float)mg_along(g, x, y) - g->cont[k].al * g->half) / rb, dv = ((float)mg_across(g, x, y) - g->cont[k].at * g->half) / ra;
+        float d = sqrtf(du * du + dv * dv) + (mg_fbm((float)x * kw + 300 + s, (float)y * kw + 700, g->seed + 97) - 0.5f) * 0.2f;
         return (1 - d) * fminf(ra, rb);
     }
     float u = (float)mg_along(g, x, y) + (mg_fbm((float)x * kw + 300 + s, (float)y * kw + 700, g->seed + 97) - 0.5f) * w;
@@ -808,7 +850,7 @@ internal void mg_shapes(struct mg *g) {
         if (!in || !bound) continue;
         for (int y = 0; y <= g->n; y += 2)
             for (int x = 0; x <= g->n; x += 2, c++) {
-                float da = ((float)mg_across(g, x, y) - at) / ra, db = (float)mg_along(g, x, y) / rb;
+                float da = ((float)mg_across(g, x, y) - at) / ra, db = ((float)mg_along(g, x, y) - g->cont[k].al * g->half) / rb;
                 bound[c] = mg_bounds(g, x, y);
                 in[c] = mg_shape(g, k, x, y);
                 want += fminf((1 - sqrtf(da * da + db * db)) * ra, bound[c]) > 0;
@@ -1616,9 +1658,9 @@ internal void mg_ring_place(const struct mg *g, int j, int count, float *u, floa
 // A start goes on it, never on a piece the ellipse's tip or the noise left apart (2026-11-27: the Old World's strip on
 // a small map ended in one, and a start went there). -> the pieces' ids per tile (-1 none), main[c] continent c's
 // (-1 none); NULL no memory
-internal int *mg_mainland(const struct mg *g, int main[2]) {
-    int n = g->n, *comp = malloc((size_t)(n * n) * sizeof *comp), *queue = malloc((size_t)(n * n) * sizeof *queue), size[2] = { 0, 0 }, id = 0;
-    main[0] = main[1] = -1;
+internal int *mg_mainland(const struct mg *g, int main[MG_PLAYERS]) {
+    int n = g->n, *comp = malloc((size_t)(n * n) * sizeof *comp), *queue = malloc((size_t)(n * n) * sizeof *queue), size[MG_PLAYERS] = { 0 }, id = 0;
+    for (int c = 0; c < MG_PLAYERS; c++) main[c] = -1;
     if (!comp || !queue) { free(comp); free(queue); return NULL; }
     for (int i = 0; i < n * n; i++) comp[i] = -1;
     for (int i0 = 0; i0 < n * n; i0++) {
@@ -1639,7 +1681,7 @@ internal int *mg_mainland(const struct mg *g, int main[2]) {
             }
         }
         int c = mg_side(g, i0 % n, i0 / n);
-        if (c < 2 && land > size[c]) { size[c] = land; main[c] = id; }
+        if (c < MG_PLAYERS && land > size[c]) { size[c] = land; main[c] = id; }
         id++;
     }
     free(queue);
@@ -1647,8 +1689,9 @@ internal int *mg_mainland(const struct mg *g, int main[2]) {
 }
 internal void mg_starts(struct mg *g) {
     struct mg_fields f = { 0 };
-    int main[2], *piece = mg_mainland(g, main);
-    int n = g->n, homes = g->homes, count[2] = { (g->np + homes - 1) / homes, (g->np + homes - 2) / homes }, ok = mg_starts_fields(g, &f);
+    int main[MG_PLAYERS], *piece = mg_mainland(g, main);
+    int n = g->n, homes = g->homes, count[MG_PLAYERS], ok = mg_starts_fields(g, &f);
+    for (int k = 0; k < MG_PLAYERS; k++) count[k] = (g->np + homes - 1 - k) / homes;   // (continent k's seats: k, k + homes ...)
     float closest = 1e9f;
     for (int a = 0; g->ring && a < count[0]; a++)
         for (int b = a + 1; b < count[0]; b++) {
@@ -1666,9 +1709,10 @@ internal void mg_starts(struct mg *g) {
             // where it looks first: its share's middle along the continent, and by turns on either side of the
             // land's middle there, 0.6 of the way to its shore - the longest stretch of land across it there (mg_shapes;
             // none: the ellipse's) - a continent's one start in the middle
-            u = (((float)j + 0.5f) / (float)count[k] - 0.5f) * length;
+            float off = (((float)j + 0.5f) / (float)count[k] - 0.5f) * length;   // (from its middle along: an island's own)
+            u = g->cont[k].al * g->half + off;
             float ra = g->cont[k].wide * g->half * g->opt.land, rb = g->cont[k].len * g->half * g->opt.land, a, b;
-            float mid = g->cont[k].at * g->half, wide = ra * sqrtf(fmaxf(0, 1 - u * u / (rb * rb)));
+            float mid = g->cont[k].at * g->half, wide = ra * sqrtf(fmaxf(0, 1 - off * off / (rb * rb)));
             if (mg_land_run(g, k, u, 0, 0, 1, mid - 1.2f * ra, mid + 1.2f * ra, &a, &b)) { mid = (a + b) * 0.5f; wide = (b - a) * 0.5f; }
             v = mid + (count[k] > 1 ? (j & 1 ? 0.6f : -0.6f) * wide : 0);
         } else {
@@ -3381,6 +3425,11 @@ internal void mg_seats(const struct mg *g, const ee_setup *setup, int *seat, int
     for (int i = nt - 1; i > 0; i--) { int j = mg_draw(&r, i + 1), t = order[i]; order[i] = order[j]; order[j] = t; }
     for (int i = 1; i < nt; i++)   // the largest first (stable: the drawn order among those of a size)
         for (int j = i; j > 0 && size[order[j]] > size[order[j - 1]]; j--) { int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
+    if (g->homes > 2) {   // the archipelago: an island each, the islands round the ring in turn - a team's neighbours
+        for (int o = 0, at = 0; o < nt; o++)
+            for (int i = 0; i < np; i++) if (key[i] == id[order[o]]) seat[i] = at++;
+        return;
+    }
     int homes = g->homes, left[2] = { (np + homes - 1) / homes, (np + homes - 2) / homes }, nb = 0;   // (one continent: all its seats)
     struct { int team, k, n; } block[2 * MG_PLAYERS];
     for (int o = 0; o < nt; o++)

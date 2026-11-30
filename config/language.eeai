@@ -979,6 +979,16 @@ map_v_donut = {
     pl = "Pierścień",
     ru = "Кольцо",
 }
+map_v_archipelago = {
+    en = "Archipelago",
+    de = "Archipel",
+    fr = "Archipel",
+    es = "Archipiélago",
+    it = "Arcipelago",
+    pt_br = "Arquipélago",
+    pl = "Archipelag",
+    ru = "Архипелаг",
+}
 map_v_nothing = {
     en = "Nothing",
     de = "Nichts",

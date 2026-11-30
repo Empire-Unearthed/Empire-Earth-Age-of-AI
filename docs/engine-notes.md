@@ -996,6 +996,14 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   size above normal and shrinks by the factor's square (grown with the ring, huge gave 5 % more land): large 136 %,
   huge 142 % - from large on the ring's outside is at the map's side. 4 games of 8 minutes: tiny on 116 tiles with 4
   players one start forced each (two continents, donut: some 1000 - 1300 land tiles for four), huge none; none cut off.
+  The archipelago (map_layout archipelago, 2026-11-30, the player: "lest do Archipelago"): an island a player round a
+  ring of 0.55 of the half (one: the middle), each a warped ellipse 0.46 of the way to its neighbour (0.42 of the half
+  at most); a continent each - up to 16 (cont[], their middle along `al` too), the island a place is on its nearest
+  middle and the strait half way between two the channel (mg_isle_of: mg_side, mg_chan) - deep in its middle, apart
+  on foot; teams on neighbouring islands (mg_seats). The other layouts' sums unchanged (al 0). 12 previews 116 - 400
+  tiles 1 - 12 players; 6 games of 8 minutes (116 - 320 tiles, 2 - 8 players): apart on foot, none cut off, 98 - 100 %
+  of the land reached, one start forced in 3 of them (an island of some 20 tiles across holds one start's yard
+  tightly).
   The islands and lakes the same way (the player, next: "they are all just the same round uninteresting things"):
   mg_small_shape draws a kind - lumpy, long and bent, an island a crescent round a sheltered bay or a chain of three
   islets, a lake two basins joined by a waist or a middle with two arms -, up to 4 blobs turned any way (an island's
