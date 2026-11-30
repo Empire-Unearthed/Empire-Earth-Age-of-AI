@@ -219,6 +219,7 @@ struct mg {
     float chan;
     int turned;               // the layout's rotation made: quarters clockwise (map_rotation's, or the seed's for random)
     int ring;                 // the players round their continent, not along it (mg_layout)
+    float hole;               // the donut's inner sea: its radius, a share of the continent's (0: none; mg_hole)
     int new_forests;              // the New World's own beyond the land's (old_new_world: mg_objects)
     struct mg_opt {           // [random_map] as numbers (mg_options); "normal" a factor of exactly 1, a shift of 0: the map as before
         int lay;              // the layout: MG_L_*
@@ -266,7 +267,7 @@ internal int mg_count(struct mg *g, float amount) {
 // otherwise than by the lobby's list): the defaults, as on every other PC then.
 enum { MG_FROM_OWN, MG_FROM_HOST, MG_FROM_DEFAULTS };
 enum { MG_ZONES_NORTH_SOUTH, MG_ZONES_POLES, MG_ZONES_MIXED };   // [random_map] map_climate_zones (mg_temp)
-enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD };   // [random_map] map_layout (mg_layout)
+enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT };   // [random_map] map_layout (mg_layout)
 // THE LAYOUTS (the player 2026-11-26: "Two Continents WE ... and Two Continents NS"; 2026-11-27 of the ones I proposed:
 // "do one continent first, then old and new world"). Two continents: 0.42 of the half wide, 0.85 long, their middles
 // half the half off the map's middle, the channel between. One continent: 0.8 wide, 0.85 long in the middle (as much
@@ -278,15 +279,20 @@ enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD };   // [random_map] map_layout (mg_la
 // quarters clockwise, the first continent (seat 0's, the Old World) west, north, east, south - the frame north and
 // south for 90 and 270 degrees (mg_along, mg_across), the continents on the other side of the middle for 180 and 270;
 // random: a quarter from two bits of the seed (the map's draws stay as they are). The weather keeps the map's north.
+// THE DONUT (the player 2026-11-30: "expanding on what we have, how about a donut layout?"): one continent as round as
+// it is long, 0.85 of the half each way, round an inner sea of 0.45 of its radius (mg_hole) - the players round the
+// ring between the two seas, the inner sea for whoever holds its shores (islands may come up in it as in any sea)
 internal void mg_layout(struct mg *g) {
-    int l = (unsigned)g->opt.lay <= MG_L_NEW_WORLD ? g->opt.lay : MG_L_TWO;
+    int l = (unsigned)g->opt.lay <= MG_L_DONUT ? g->opt.lay : MG_L_TWO;
     int r = g->opt.rot >= 0 && g->opt.rot < 4 ? g->opt.rot : (int)((g->seed >> 5) & 3);
     float s = r >= 2 ? -1.0f : 1.0f;   // (a sign on the continents' places across: 1 the first west or north)
     g->opt.ns = r & 1;
     g->turned = r;
-    if (l == MG_L_ONE) {
+    g->hole = 0;
+    if (l == MG_L_ONE || l == MG_L_DONUT) {
         g->nc = g->homes = 1; g->chan_on = 0; g->chan = 0;
-        g->cont[0].at = 0; g->cont[0].wide = 0.8f; g->cont[0].len = 0.85f;
+        g->cont[0].at = 0; g->cont[0].wide = l == MG_L_DONUT ? 0.85f : 0.8f; g->cont[0].len = 0.85f;
+        if (l == MG_L_DONUT) g->hole = 0.45f;
     } else if (l == MG_L_NEW_WORLD) {
         // the Old World a strip along the map's side, 0.2 of the half wide, from 0.88 of the half out; 0.16 of
         // channel; the New World the rest to the far side's 0.88 - three quarters of the land (the player 2026-11-27:
@@ -712,10 +718,21 @@ internal float mg_bank(const struct mg *g, int x, int y, float *depth) {
     if (on <= 0) *depth = 0;
     return on;
 }
-// how far inside the map's side and off the channel (u/v units): no land beyond (mg_land's last cut)
+// how far outside the donut's inner sea (u/v units; none: far): an ellipse of `hole` of the continent's radii, its
+// rim pushed in and out by a noise of the continent's scale (a quarter of the hole's radius) - no circle drawn with a
+// compass
+internal float mg_hole(const struct mg *g, int x, int y) {
+    if (g->hole <= 0) return 1e6f;
+    float ra = g->cont[0].wide * g->half * g->opt.land, rb = g->cont[0].len * g->half * g->opt.land, kw = 1.41f / ra;
+    float du = (float)mg_along(g, x, y) / rb, dv = ((float)mg_across(g, x, y) - g->cont[0].at * g->half) / ra;
+    float d = sqrtf(du * du + dv * dv) + (mg_fbm((float)x * kw + 900, (float)y * kw + 300, g->seed + 96) - 0.5f) * 0.5f * g->hole;
+    return (d - g->hole) * fminf(ra, rb);
+}
+// how far inside the map's side, off the channel and outside the donut's inner sea (u/v units): no land beyond (the
+// side and the channel: mg_land's last cut; the inner sea only the continent's shape - islands may come up in it)
 internal float mg_bounds(const struct mg *g, int x, int y) {
     float u = (float)(x - y), v = (float)(x + y - g->n);
-    return fminf(fminf(g->half - fabsf(u), g->half - fabsf(v)), mg_chan(g, x, y)) - 4;
+    return fminf(fminf(fminf(g->half - fabsf(u), g->half - fabsf(v)), mg_chan(g, x, y)), mg_hole(g, x, y)) - 4;
 }
 // a continent's shape lifted, kept off the map's side and the channel by a tenth of its width - smoothly: a lobe or a
 // lift that came up to them bends away instead of being cut straight there
@@ -730,6 +747,13 @@ internal inline int mg_thin(const struct mg *g, int k) { return g->cont[k].wide 
 // how far inside continent k a corner is (u/v units), its lift left out
 internal float mg_shape(const struct mg *g, int k, int x, int y) {
     float ra = g->cont[k].wide * g->half * g->opt.land, kw = 1.41f / ra, w = (mg_thin(g, k) ? 0.7f : 1.4f) * ra, s = (float)k * 37.0f;
+    if (g->hole > 0) {
+        // the donut: its ellipse, its rim pushed in and out by a tenth of its radius (the spine's blobs filled a
+        // circle unevenly - the ring a thick arc on one side, broken on the other: 2 of 3 maps open to the ocean)
+        float rb = g->cont[k].len * g->half * g->opt.land, du = (float)mg_along(g, x, y) / rb, dv = ((float)mg_across(g, x, y) - g->cont[k].at * g->half) / ra;
+        float d = sqrtf(du * du + dv * dv) + (mg_fbm((float)x * kw + 300, (float)y * kw + 700, g->seed + 97) - 0.5f) * 0.2f;
+        return (1 - d) * fminf(ra, rb);
+    }
     float u = (float)mg_along(g, x, y) + (mg_fbm((float)x * kw + 300 + s, (float)y * kw + 700, g->seed + 97) - 0.5f) * w;
     float v = (float)mg_across(g, x, y) + (mg_fbm((float)x * kw + 500, (float)y * kw + 100 + s, g->seed + 98) - 0.5f) * w;
     return mg_blobs_in(g->blob[k], g->blobs[k], u, v, 0.25f * ra, 0.15f * ra);
@@ -1573,9 +1597,10 @@ internal void mg_ring_place(const struct mg *g, int j, int count, float *u, floa
     const float *turn = k_mg_turn[count - 1];
     for (int t = 0; t < j; t++) { float nc = c * turn[0] - s * turn[1]; s = s * turn[0] + c * turn[1]; c = nc; }
     float mid = g->cont[0].at * g->half, du = 0.6f * rb * s, dv = 0.6f * ra * c, l = sqrtf(du * du + dv * dv), a, b;
-    *u = count > 1 ? du : 0;
-    *v = mid + (count > 1 ? dv : 0);
-    if (count < 2 || l <= 0 || !mg_land_run(g, 0, 0, mid, du / l, dv / l, 0, l / 0.6f * 1.3f, &a, &b)) return;
+    int round = count > 1 || g->hole > 0;   // (a single player in the middle - on the ring when the middle is the donut's sea)
+    *u = round ? du : 0;
+    *v = mid + (round ? dv : 0);
+    if (!round || l <= 0 || !mg_land_run(g, 0, 0, mid, du / l, dv / l, 0, l / 0.6f * 1.3f, &a, &b)) return;
     float t = a + 0.6f * (b - a);
     *u = du / l * t; *v = mid + dv / l * t;
 }

@@ -969,6 +969,16 @@ map_v_old_new_world = {
     pl = "Stary i Nowy Świat",
     ru = "Старый и Новый Свет",
 }
+map_v_donut = {
+    en = "Donut",
+    de = "Donut",
+    fr = "Anneau",
+    es = "Anillo",
+    it = "Anello",
+    pt_br = "Anel",
+    pl = "Pierścień",
+    ru = "Кольцо",
+}
 map_v_nothing = {
     en = "Nothing",
     de = "Nichts",

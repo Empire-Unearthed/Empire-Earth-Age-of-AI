@@ -37,6 +37,8 @@ class random_map
             /// all players on one continent (the Old World, in the west), across the sea a larger and richer one
             /// nobody starts on
             old_new_world,
+            /// one round continent, a ring round an inner sea, the ocean outside: the players round the ring
+            donut,
         }
         /// What the map is:
         map_layout_choice map_layout = map_layout_choice.two_continents;

@@ -981,6 +981,15 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   off. 40 games of 8 minutes (EE large 5 players, AoC normal 4): no notice, the continents apart on foot; two
   continents no forced start, one continent one; Old and New World EE none, AoC (116 tiles, four on the strip) 7 and
   one start cut off - its player resigned at 3 minutes, the small map's cramped strip as before.
+  The donut (map_layout donut, 2026-11-30, the player: "how about a donut layout?"): one continent 0.85 of the half
+  each way round an inner sea of 0.45 of its radius (mg_hole, its rim warped by a quarter of that), the players round
+  the ring (mg_ring_place, one player too: the middle is sea). The sea is a bound as the map's side is (mg_bounds:
+  the shape bends away from it, the lift's land counted outside it), islands may come up in it. Its continent is a
+  warped ellipse of its own, no spine of blobs: with the one continent's, the ring was a thick arc on one side and
+  broken on the other (2 of 3 maps at 210 tiles open to the ocean); now now and then a strait. 12 previews 116 - 600
+  tiles with 1 - 12 players, 6 games of 8 minutes (116 - 320 tiles, 2 - 6 players): no start forced or cut off, 98 -
+  99.7 % of the land reached from the starts; the smaller maps' starts often with a smaller yard (the ring some 20
+  tiles across on 116).
   The islands and lakes the same way (the player, next: "they are all just the same round uninteresting things"):
   mg_small_shape draws a kind - lumpy, long and bent, an island a crescent round a sheltered bay or a chain of three
   islets, a lake two basins joined by a waist or a middle with two arms -, up to 4 blobs turned any way (an island's
