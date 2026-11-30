@@ -2190,48 +2190,88 @@ internal int mg_ford_way(struct mg *g, const uint8_t *seen, uint8_t mark, int ta
     return laid;
 }
 // A RAMP to land cut off by cliffs (the player 2026-11-29, of plateaus on which a start may be: every plateau and tier
-// reached - its own ramps can be taken by a range standing on it, the shore, another plateau's rim): the way from the
-// target to what is reached (seen[] = mark) through the fewest tiles, cliffs gone through, deep water not; from the
-// last tile before its first cliff (up) to the tile reached (down) a ramp cut into the ground - 4 tiles wide, its
-// sides rising over 1.5 tiles more, no steeper than 0.7 steps a tile (begun further back on the high ground when the
-// drop needs it). Into the heights only (mg_afoot: the ground is set again). -> 1 if a ramp was cut. queue: n n, from: n n
+// reached - its own ramps can be taken by a range standing on it, the shore, another plateau's rim; 2026-11-30, of the
+// first ones - the fewest tiles' way, a flat floor cut straight through a range: "give it pathfinding where it has to cut
+// down the least abount of terrain, than it could have turned the gap to the left into a passage, also let it slope the
+// terrain, not just cut trough with a flat path"): the cheapest way from the target to what is reached (seen[] = mark)
+// - a tile a step (1.41 across), a cliff 2 more and 2 a step of its corners' spread, the ground over the target's 0.4
+// a step: a gap before a wall, low ground before a ridge; deep water not gone through. Along it the floor as low as it
+// must be to rise no more than MG_RAMP_SLOPE steps a tile anywhere - the ground where it is no steeper, lowered where it
+// is, and on back onto the high ground behind the target as far as the drop needs -, dug as a pass (mg_pass_dig): a
+// floor 3 corners wide, its sides as steep as the ground round them needs to be met MG_CREEK_OUT tiles further. Into
+// the heights only (mg_afoot: the ground is set again). -> 1 if a ramp was cut. queue: n n, from: n n
+#define MG_RAMP_SLOPE 0.7f
+internal void mg_pass_dig(struct mg *g, float qx, float qy, float v) {
+    int ix = (int)floorf(qx + 0.5f), iy = (int)floorf(qy + 0.5f);
+    float wall = 0;
+    for (int cy = iy - 8; cy <= iy + 8; cy++)
+        for (int cx = ix - 8; cx <= ix + 8; cx++) {
+            float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey);
+            if (mg_corner(g, cx, cy) && d >= 1.6f + MG_CREEK_OUT && d <= 8) wall = fmaxf(wall, (g->h[cy * g->m + cx] - v) / (d - 1.6f));
+        }
+    for (int cy = iy - 8; cy <= iy + 8; cy++)
+        for (int cx = ix - 8; cx <= ix + 8; cx++) {
+            if (!mg_corner(g, cx, cy)) continue;
+            float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey), w = v + wall * fmaxf(0, d - 1.6f);
+            if (w < g->h[cy * g->m + cx]) g->h[cy * g->m + cx] = w;
+        }
+}
+internal float mg_tile_mean(const struct mg *g, int x, int y) {
+    const float *h = g->h + y * g->m + x;
+    return 0.25f * (h[0] + h[1] + h[g->m] + h[g->m + 1]);
+}
 internal int mg_ramp_way(struct mg *g, const uint8_t *seen, uint8_t mark, int target, int *queue, int *from) {
-    int n = g->n, head = 0, tail = 0, end = -1;
-    for (int i = 0; i < n * n; i++) from[i] = -2;
-    queue[tail++] = target;
-    from[target] = -1;
-    while (head < tail && end < 0) {
-        int at0 = queue[head++], x = at0 % n, y = at0 / n;
-        for (int k = 0; k < 9 && end < 0; k++) {
+    // (the heap's entries keep their own cost - a tile's cost lowered later is a new entry, the old one passed over)
+    int n = g->n, cap = 2 * n * n, len = 0, ne = 0, end = -1;
+    float *key = malloc((size_t)(n * n) * sizeof *key), *ekey = malloc((size_t)cap * sizeof *ekey);
+    int *heap = malloc((size_t)cap * sizeof *heap), *enode = malloc((size_t)cap * sizeof *enode);
+    uint8_t *done = calloc((size_t)(n * n), 1);
+    (void)queue;
+    if (!key || !ekey || !heap || !enode || !done) { free(key); free(ekey); free(heap); free(enode); free(done); return 0; }
+    for (int i = 0; i < n * n; i++) { key[i] = 1e30f; from[i] = -2; }
+    float href = mg_tile_mean(g, target % n, target / n);
+    key[target] = 0; from[target] = -1;
+    ekey[ne] = 0; enode[ne] = target; mg_heap_push(heap, &len, ekey, ne++);
+    while (len && end < 0) {
+        int at0 = enode[mg_heap_pop(heap, &len, ekey)], x = at0 % n, y = at0 / n;
+        if (done[at0]) continue;
+        done[at0] = 1;
+        if (seen[at0] == mark && mg_kind(g, x, y) != MG_K_CLIFF) { end = at0; break; }
+        for (int k = 0; k < 9; k++) {
             int tx = x + k % 3 - 1, ty = y + k / 3 - 1, at = ty * n + tx, kind = mg_kind(g, tx, ty);
-            if (kind == MG_K_OFF || kind == MG_K_DEEP || from[at] != -2) continue;
-            from[at] = at0;
-            if (seen[at] == mark && kind != MG_K_CLIFF) end = at;
-            else queue[tail++] = at;
+            float lo, hi;
+            if (k == 4 || kind == MG_K_OFF || kind == MG_K_DEEP || done[at] || !mg_tile_span(g, tx, ty, &lo, &hi)) continue;
+            float c = key[at0] + ((k & 1) ? 1.0f : 1.4142f) * (1 + (kind == MG_K_CLIFF ? 2 + 2 * (hi - lo) : 0) + 0.4f * fmaxf(0, mg_tile_mean(g, tx, ty) - href));
+            if (c < key[at] && ne < cap) { key[at] = c; from[at] = at0; ekey[ne] = c; enode[ne] = at; mg_heap_push(heap, &len, ekey, ne++); }
         }
     }
+    free(key); free(ekey); free(heap); free(enode); free(done);
     if (end < 0) return 0;
-    int up = target;   // (the last tile before the first cliff, from the target's side: the way is end .. target)
-    for (int i = end; i >= 0; i = from[i])
-        if (mg_kind(g, i % n, i / n) == MG_K_CLIFF) up = -1;
-        else if (up < 0) up = i;
-    if (up < 0) up = target;
-    float ux = (float)(up % n) + 0.5f, uy = (float)(up / n) + 0.5f, dx = (float)(end % n) + 0.5f, dy = (float)(end / n) + 0.5f;
-    float lx = ux - dx, ly = uy - dy, dist = sqrtf(lx * lx + ly * ly);
-    if (dist < 0.5f) return 0;
-    lx /= dist; ly /= dist;
-    float hu = g->h[(up / n) * g->m + up % n], hd = g->h[(end / n) * g->m + end % n], len = fmaxf(dist, (hu - hd) / 0.7f + 1);
-    float sx = dx + lx * len, sy = dy + ly * len;   // (the ramp's top: back on the high ground)
-    int sxi = (int)sx, syi = (int)sy, x0 = (int)fminf(sx, dx) - 6, x1 = (int)fmaxf(sx, dx) + 6, y0 = (int)fminf(sy, dy) - 6, y1 = (int)fmaxf(sy, dy) + 6;
-    float hs = mg_corner(g, sxi, syi) ? g->h[syi * g->m + sxi] : hu;
-    for (int cy = y0; cy <= y1; cy++)
-        for (int cx = x0; cx <= x1; cx++) {
-            if (!mg_corner(g, cx, cy)) continue;
-            float ex = (float)cx - dx, ey = (float)cy - dy, t = (ex * lx + ey * ly) / len, pd = fabsf(ex * ly - ey * lx);
-            if (t < -0.15f || t > 1.0f || pd > 3.5f) continue;
-            float v = hd + (hs - hd) * fmaxf(t, 0) + 0.8f * mg_step(2.0f, 3.5f, pd) * (hs - hd);
-            if (v < g->h[cy * g->m + cx]) g->h[cy * g->m + cx] = v;
-        }
+    int steps = 0;
+    for (int i = end; i >= 0; i = from[i]) steps++;
+    float g0 = mg_tile_mean(g, target % n, target / n), ge = mg_tile_mean(g, end % n, end / n);
+    int back = g0 > ge ? (int)ceilf((g0 - ge) / MG_RAMP_SLOPE) + 2 : 0, np = steps + back;
+    float *px = malloc((size_t)np * 5 * sizeof *px), *py = px + np, *gr = py + np, *s = gr + np, *v = s + np;
+    if (!px) return 0;
+    for (int i = end, q = np - 1; i >= 0; i = from[i], q--) { px[q] = (float)(i % n) + 0.5f; py[q] = (float)(i / n) + 0.5f; gr[q] = mg_tile_mean(g, i % n, i / n); }
+    float bx = steps > 1 ? px[back] - px[back + 1] : 0, by = steps > 1 ? py[back] - py[back + 1] : 0, bl = sqrtf(bx * bx + by * by);
+    if (bl > 0) { bx /= bl; by /= bl; }
+    for (int q = 1; q <= back; q++) {   // (on back onto the high ground behind the target: the way's own direction there)
+        float x = px[back] + bx * (float)q, y = py[back] + by * (float)q, lo, hi;
+        int tx = (int)floorf(x), ty = (int)floorf(y);
+        px[back - q] = x; py[back - q] = y;
+        gr[back - q] = mg_tile_span(g, tx, ty, &lo, &hi) ? mg_tile_mean(g, tx, ty) : gr[back - q + 1];
+    }
+    s[0] = 0;
+    for (int q = 1; q < np; q++) s[q] = s[q - 1] + sqrtf((px[q] - px[q - 1]) * (px[q] - px[q - 1]) + (py[q] - py[q - 1]) * (py[q] - py[q - 1]));
+    for (int a = 0; a < np; a++) {   // (the floor: the highest that rises no more than MG_RAMP_SLOPE a tile and is nowhere over the ground)
+        v[a] = gr[a];
+        for (int b = 0; b < np; b++) v[a] = fminf(v[a], gr[b] + MG_RAMP_SLOPE * fabsf(s[a] - s[b]));
+    }
+    for (int a = 0; a + 1 < np; a++)
+        for (float t = 0; t < 1; t += 0.4f)
+            mg_pass_dig(g, px[a] + (px[a + 1] - px[a]) * t, py[a] + (py[a + 1] - py[a]) * t, v[a] + (v[a + 1] - v[a]) * t);
+    free(px);
     g->ramps++;
     return 1;
 }

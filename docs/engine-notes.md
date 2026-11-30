@@ -845,8 +845,11 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   them. Tiers (map_plateau_tiers, two by default): one from 12 tiles' radius three times in four, 0.4 - 0.65 of it, 6
   tiles inside the rim, 2 - 3.5 steps over it. Gold: one and one per 2500 tiles on a top. Starts may stand on a top
   (a range is no place, a plateau's top is); a start or land of 40 tiles and more cut off by cliffs (a range on a
-  ramp, the shore, another plateau's rim) gets a ramp cut from the nearest reached land (mg_ramp_way, after the
-  fords: 0.7 steps a tile at most) - at huge with three tiers 5 - 13 a map of 600 tiles, the land not reached
+  ramp, the shore, another plateau's rim) gets a ramp cut from the reached land (mg_ramp_way, after the fords: since
+  2026-11-30 the cheapest way - a cliff by its corners' spread, ground over the target's by its height, so a gap is
+  taken before a wall; the floor the ground where it rises no more than 0.7 a tile, lowered only where it does, on
+  back onto the high ground as the drop needs; its sides as a creek's: the player, of the first ones' flat slot
+  straight through a range: "pathfinding where it has to cut down the least ... also let it slope the terrain") - at huge with three tiers 5 - 13 a map of 600 tiles, the land not reached
   1614 -> 691 tiles. The ground's scatter (mg_scatter): a texture of
   db\dbterrain.dat carries a list of unit types (ee_terrain.objects) and how many of 100 tiles get one
   (ee_terrain.objects_n - a rate, not a count: "Beach" 15 of seagrass and seaweed, "RM Ambients - Forest" 1 of
