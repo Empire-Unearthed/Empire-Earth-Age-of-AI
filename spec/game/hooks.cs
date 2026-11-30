@@ -406,6 +406,15 @@ static unsafe class hooks
     [value((ee)0x55DF5, (aoc)0x49DDA)]
     static uint32 rva_lle_send_wait;
 
+    /// SEConductor::EventHandler (the music thread), a segment's notification: push edx; push eax; call [ecx+0x10] -
+    /// IDirectMusicSegmentState::GetSegment on the state its punkUser gave (engine/music_guard.c)
+    [value((ee)0x580BC, (aoc)0x4CA92)]
+    static uint32 rva_lle_music_get_segment;
+
+    /// the same handler after the lookup: mov ecx,[eax]; push eax; call [ecx+8] - that segment state's Release
+    [value((ee)0x58118, (aoc)0x4CAEE)]
+    static uint32 rva_lle_music_release;
+
     /// je over the CloseWindow call on WM_ACTIVATEAPP(0)
     [address((ee)0x00662666, (aoc)0x00679C57)]
     static code site_close_window_je;

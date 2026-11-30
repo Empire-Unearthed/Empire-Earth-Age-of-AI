@@ -611,6 +611,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "engine/hold_profile.c"
 #include "engine/playername.c"
 #include "engine/sound.c"
+#include "engine/music_guard.c"   // the music thread's segment lookup checked: a freed segment state is left alone
 #include "engine/stat_graphs.c"
 #include "engine/select.c"
 #include "engine/cards.c"
@@ -945,6 +946,7 @@ internal void install(HMODULE self) {
     camera_install();   // after it: the own renderer or not (g_rd_on)
     quake_shake_install();
     sound_install();
+    music_guard_install();
     stat_graphs_install();
     select_install();   // the selection message's packer (big_selection off: the game's) - with vanilla_compatible
                         // too: the game's own select and add messages, unpacked by an unmodded game without a limit

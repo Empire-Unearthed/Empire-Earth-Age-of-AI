@@ -1307,6 +1307,8 @@ internal uint32_t value_hooks_rva_lle_iat_wfmo;
 internal uint32_t value_hooks_rva_lle_input_coop;
 internal uint32_t value_hooks_rva_lle_mouse_coop;
 internal uint32_t value_hooks_rva_lle_send_wait;
+internal uint32_t value_hooks_rva_lle_music_get_segment;
+internal uint32_t value_hooks_rva_lle_music_release;
 internal uint32_t data_hooks_site_close_window_je;
 internal uint32_t data_hooks_site_order_marks_filter;
 internal uint32_t data_hooks_site_order_marks_max;

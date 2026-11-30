@@ -188,6 +188,17 @@ internal inline int patch_send_wait(send_wait_hook h) {
     uintptr_t base = (uintptr_t)GetModuleHandleA("low-level engine.dll");
     return base && patch_import_call(base + value_hooks_rva_lle_send_wait, base + value_hooks_rva_lle_iat_wfmo, (void *)h);
 }
+// the music thread's lookup of a segment's notification (Low-Level Engine: SEConductor::EventHandler): its GetSegment
+// call and the segment state's Release, each 5 / 6 bytes of whole instructions replaced by a call of a thunk - both or
+// neither (the bytes of both checked first)
+internal inline int patch_music_guard(void *get_segment_thunk, void *release_thunk) {
+    static const uint8_t seg[5] = { 0x52, 0x50, 0xFF, 0x51, 0x10 }, rel[6] = { 0x8B, 0x08, 0x50, 0xFF, 0x51, 0x08 };
+    uintptr_t base = (uintptr_t)GetModuleHandleA("low-level engine.dll");
+    if (!base || memcmp((void *)(base + value_hooks_rva_lle_music_get_segment), seg, 5)
+        || memcmp((void *)(base + value_hooks_rva_lle_music_release), rel, 6)) return 0;
+    return patch_insns_call(base + value_hooks_rva_lle_music_get_segment, seg, 5, get_segment_thunk)
+         + patch_insns_call(base + value_hooks_rva_lle_music_release, rel, 6, release_thunk) == 2;
+}
 // the game's srand (its msvcrt import): the previous function into *orig
 typedef void (__cdecl *srand_hook)(unsigned seed);
 internal inline int patch_srand(srand_hook h, srand_hook *orig) { return iat_hook(data_hooks_iat_srand, "msvcrt.dll", "srand", (void *)h, (void **)orig); }

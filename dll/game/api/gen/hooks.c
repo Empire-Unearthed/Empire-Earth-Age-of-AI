@@ -289,6 +289,9 @@ internal inline uint8_t *hooks_damage_table_choice_at(void) { return (uint8_t *)
 // ISInitialize's, setting up the device
 // Low-Level Engine, ISMouse::Resume: the 5 of push 5 (DISCL_ flags)
 // NESynchronousServer::Send: call [WaitForMultipleObjects] (turbo)
+// SEConductor::EventHandler (the music thread), a segment's notification: push edx; push eax; call [ecx+0x10] -
+// IDirectMusicSegmentState::GetSegment on the state its punkUser gave (engine/music_guard.c)
+// the same handler after the lookup: mov ecx,[eax]; push eax; call [ecx+8] - that segment state's Release
 // je over the CloseWindow call on WM_ACTIVATEAPP(0)
 internal inline uint8_t *hooks_site_close_window_je_at(void) { return (uint8_t *)(uintptr_t)data_hooks_site_close_window_je; }
 // order_marks (0x4B12A2): jne past the first of its filters - a unit of the group gets its circle only while its
@@ -450,6 +453,8 @@ internal int spec_hooks_select(int build) {
         value_hooks_rva_lle_input_coop = 305007;
         value_hooks_rva_lle_mouse_coop = 313400;
         value_hooks_rva_lle_send_wait = 351733;
+        value_hooks_rva_lle_music_get_segment = 360636;
+        value_hooks_rva_lle_music_release = 360728;
         data_hooks_site_close_window_je = 0x00662666;
         data_hooks_site_order_marks_filter = 0x004B139C;
         data_hooks_site_order_marks_max = 0x004B1681;
@@ -591,6 +596,8 @@ internal int spec_hooks_select(int build) {
         value_hooks_rva_lle_input_coop = 235015;
         value_hooks_rva_lle_mouse_coop = 244229;
         value_hooks_rva_lle_send_wait = 302554;
+        value_hooks_rva_lle_music_get_segment = 314002;
+        value_hooks_rva_lle_music_release = 314094;
         data_hooks_site_close_window_je = 0x00679C57;
         data_hooks_site_order_marks_filter = 0x004B87C7;
         data_hooks_site_order_marks_max = 0x004B8AB3;
