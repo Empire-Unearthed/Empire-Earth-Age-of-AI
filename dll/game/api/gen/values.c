@@ -886,6 +886,7 @@ internal uint32_t value_engine_display_tinted_type;
 internal uint32_t data_engine_display_cloaked_range;
 internal uint32_t data_engine_display_opacity_viewport;
 internal uint32_t value_engine_display_of_viewport_inverse;
+internal uint32_t value_engine_display_of_viewport_look;
 internal uint32_t data_engine_display_iat_transform_apply;
 internal uint32_t data_engine_display_iat_mesh_z;
 internal uint32_t data_engine_display_call_camera_lift_z;

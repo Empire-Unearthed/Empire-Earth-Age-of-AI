@@ -197,6 +197,11 @@ internal inline opacity_consts opacity_consts_now(void) {
     return c;
 }
 internal inline void *opacity_viewport(void) { return (void *)(uintptr_t)data_engine_display_opacity_viewport; }
+// the map's GEViewport (viewport_view is its +0xF0); a viewport's camera, its inverse and its look along (SetCamera's)
+internal inline void *map_viewport(void) { return (void *)((uintptr_t)data_engine_display_viewport_view - value_engine_display_of_viewport_inverse); }
+internal inline float *viewport_camera_at(void *viewport) { return (float *)((uint8_t *)viewport + value_engine_display_of_viewport_camera); }
+internal inline float *viewport_inverse_at(void *viewport) { return (float *)((uint8_t *)viewport + value_engine_display_of_viewport_inverse); }
+internal inline float *viewport_look_at(void *viewport) { return (float *)((uint8_t *)viewport + value_engine_display_of_viewport_look); }
 internal inline const void *opacity_view_inverse(void) {
     return (const uint8_t *)(uintptr_t)data_engine_display_opacity_viewport + value_engine_display_of_viewport_inverse;
 }

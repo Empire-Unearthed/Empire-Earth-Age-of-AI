@@ -1018,6 +1018,12 @@ internal int rf_wreck_frame(ee_camera *cam) {
             camera_set_last_x(cam, camera_get_last_x(cam) + dx);
             camera_set_last_y(cam, camera_get_last_y(cam) + dy);
             at[0] = to[0], at[1] = to[1], at[2] = to[2];
+            // the step makes its transformation and the viewport's camera (what the models are tested against) only
+            // for a move (blend under 1, or snap): without, the culling stood at the death's camera while the picture
+            // went down with the wreck - its guns, then the whole of it left out until a turn (^) moved the camera
+            // (the player 2026-11-30: "when i change the view with ^ the culling updated and the mesh becam visible
+            // again"). A follow's step snaps the same (rf_camera_frame)
+            camera_set_snap(cam, 1);
             memcpy(g_rff.at_to, to, sizeof to), memcpy(g_rff.pt, q, sizeof g_rff.pt), g_rff.at_ok = 1;
         }
     }
@@ -1040,9 +1046,39 @@ internal void __thiscall rf_hook_death_unfollow(ee_camera *cam) {   // the unit'
     rf_wreck_take(cam);
     camera_unfollow(cam);
 }
+// The step's viewports turned to the wreck as the frame's camera is (rf_wreck_aim), after the step set them: the models are
+// tested against a viewport's camera (GEViewport +0xB0 - its inverse, its look along: SetCamera's), the step's with its eye
+// lifted over the water and still looking where the eye stood under it - zoomed in 63 degrees off the picture's (logged),
+// the wreck under the step's view and left out, its guns first (the player 2026-11-30: "zoomed in closly, just staying in
+// the view, when i change the view with ^ the culling updated and the mesh becam visible again"). Both the map's viewport
+// (the display DLLs' test) and the one the walk tests by (opacity_viewport)
+internal void rf_wreck_aim_viewport(void *vp, const float *to) {
+    float m[16], *c = viewport_camera_at(vp), *inv = viewport_inverse_at(vp), *look = viewport_look_at(vp);
+    memcpy(m, c, sizeof m);
+    int axis = 1;   // the camera's axis the look lies along (its depth's: y)
+    float best = 0, sign = 1;
+    for (int k = 0; k < 3; k++) {
+        float d = m[k] * look[0] + m[4 + k] * look[1] + m[8 + k] * look[2];
+        if (fabsf(d) > best) best = fabsf(d), axis = k, sign = d < 0 ? -1.0f : 1.0f;
+    }
+    rf_wreck_aim(m, to);
+    memcpy(c, m, 12 * sizeof(float));
+    for (int r = 0; r < 3; r++) {   // the inverse: rotated back, the eye through it
+        for (int k = 0; k < 3; k++) inv[r * 4 + k] = m[k * 4 + r];
+        inv[r * 4 + 3] = -(m[r] * m[3] + m[4 + r] * m[7] + m[8 + r] * m[11]);
+    }
+    look[0] = sign * m[axis], look[1] = sign * m[4 + axis], look[2] = sign * m[8 + axis];
+}
 internal void __thiscall rf_hook_camera_step(ee_camera *cam, float dt) {
     rf_wreck_take(cam);   // (one dead the death didn't drop: the step drops it)
     camera_step(cam, dt);
+    if (g_cam_on_wreck && g_rwk.set_ok && !camera_fixed_view()) {
+        float to[3];
+        memcpy(to, camera_look_at(cam), sizeof to);
+        void *a = map_viewport(), *b = opacity_viewport();
+        rf_wreck_aim_viewport(a, to);
+        if (b != a) rf_wreck_aim_viewport(b, to);
+    }
     int lock = 0;
     ee_unit *u = rf_follow_unit(cam, &lock), *cu = u ? unit_get_physics(u) : NULL;
     float pt[3];

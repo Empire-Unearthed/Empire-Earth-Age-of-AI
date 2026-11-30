@@ -1515,6 +1515,11 @@ static unsafe class engine_display
     [value((ee)0xF0, (aoc)0xF0)]
     static uint32 of_viewport_inverse;
 
+    /// GEViewport: the direction its camera looks along (3 floats; SetCamera writes it after the transformation and its
+    /// inverse - the camera's axis the side planes' depth runs along)
+    [value((ee)0x230, (aoc)0x230)]
+    static uint32 of_viewport_look;
+
     /// the exe's import slots of GETransformation::Apply (thiscall on the transformation: a GE3DPoint in, one out) and
     /// GETerrainMesh::GetMeshZ (thiscall on the mesh: x, y; the ground's height, a float on the FPU's stack)
     [import_slot("Low-Level Engine.dll", "?Apply@GETransformation@@QBEXABVGE3DPoint@@AAV2@@Z")]

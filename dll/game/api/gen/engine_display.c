@@ -1149,6 +1149,8 @@ internal inline uint8_t *engine_display_cloaked_range_at(void) { return (uint8_t
 // its camera's inverse at +0xF0 (opacity_view_inverse), its front and rear clipping distances at +0x264 / +0x270
 // (of_viewport_near, of_viewport_far)
 internal inline uint8_t *engine_display_opacity_viewport_at(void) { return (uint8_t *)(uintptr_t)data_engine_display_opacity_viewport; }
+// GEViewport: the direction its camera looks along (3 floats; SetCamera writes it after the transformation and its
+// inverse - the camera's axis the side planes' depth runs along)
 // the exe's import slots of GETransformation::Apply (thiscall on the transformation: a GE3DPoint in, one out) and
 // GETerrainMesh::GetMeshZ (thiscall on the mesh: x, y; the ground's height, a float on the FPU's stack)
 internal inline uint8_t *engine_display_iat_transform_apply_at(void) { return (uint8_t *)(uintptr_t)data_engine_display_iat_transform_apply; }
@@ -1766,6 +1768,7 @@ internal int spec_engine_display_select(int build) {
         data_engine_display_cloaked_range = 0x009128C0;
         data_engine_display_opacity_viewport = 0x00919470;
         value_engine_display_of_viewport_inverse = 240;
+        value_engine_display_of_viewport_look = 560;
         data_engine_display_iat_transform_apply = 0x008231C4;
         data_engine_display_iat_mesh_z = 0x0082327C;
         data_engine_display_call_camera_lift_z = 0x0051D6E9;
@@ -2233,6 +2236,7 @@ internal int spec_engine_display_select(int build) {
         data_engine_display_cloaked_range = 0x00964498;
         data_engine_display_opacity_viewport = 0x009308F0;
         value_engine_display_of_viewport_inverse = 240;
+        value_engine_display_of_viewport_look = 560;
         data_engine_display_iat_transform_apply = 0x008371C0;
         data_engine_display_iat_mesh_z = 0x00837278;
         data_engine_display_call_camera_lift_z = 0x005282A8;
