@@ -1501,6 +1501,14 @@ internal int wc_bend_at(ee_model *m, uint32_t f, const float *t, float *out) {
     if (!out) g_bl_axis = 1;
     return 1;
 }
+// OWN TILES: the ground a bent vertex at x, y follows - on the object's tiles (half width h around t's middle) the
+// ground's, past them the ground's within BL_CLIFF of their plane (slope gx, gy) carried on from the nearest point on them
+internal float bl_fit(ee_map *map, const float *t, float h, float gx, float gy, float x, float y) {
+    float qx = fminf(fmaxf(x, t[3] - h), t[3] + h), qy = fminf(fmaxf(y, t[7] - h), t[7] + h), g = ground_at(map, qx, qy);
+    if (qx == x && qy == y) return g;
+    float plane = g + gx * (x - qx) + gy * (y - qy), real = ground_at(map, x, y);
+    return real == real ? fminf(fmaxf(real, plane - BL_CLIFF), plane + BL_CLIFF) : plane;
+}
 // frame f of a model bent onto the ground under its transformation t: its vertices in place (their heights kept in
 // g_bl_z, to be put back), or into out (a copy, D3DVERTEX each: render_units.c keeps a standing object's); 0 when it
 // isn't bent (no such frame, too many vertices, not standing on the ground)
@@ -1530,17 +1538,15 @@ internal int bl_bend_at(ee_model *m, uint32_t f, const float *t, float *out) {
     for (uint32_t k = 0; k < cnt; k++) {
         float *v = (float *)vertex_at(data, k);
         float px = t[0] * v[0] + t[1] * v[1] + t[2] * v[2] + t[3], py = t[4] * v[0] + t[5] * v[1] + t[6] * v[2] + t[7];
-        float qx = fminf(fmaxf(px, t[3] - h), t[3] + h), qy = fminf(fmaxf(py, t[7] - h), t[7] + h);
         // and over a bulge by as much as it stands above the ground around it (BL_SPAN of the model's scale): a big
-        // triangle between bent corners stays over the ground under its middle - nothing on an even slope
-        float g = ground_at(map, qx, qy), around = 0;
-        for (int q = 0; q < 4; q++) around += 0.25f * ground_at(map, qx + (q & 1 ? span : -span), qy + (q & 2 ? span : -span));
-        float bulge = fmaxf(0, g - around);
-        if (qx != px || qy != py) {   // past its tiles: the ground under it, within BL_CLIFF of their plane carried on
-            float plane = g + gx * (px - qx) + gy * (py - qy), real = ground_at(map, px, py);
-            g = real == real ? fminf(fmaxf(real, plane - BL_CLIFF), plane + BL_CLIFF) : plane;
-        }
-        float d = g + bulge - g0;
+        // triangle between bent corners stays over the ground under its middle - nothing on an even slope. The ground
+        // around as OWN TILES has it too: at a cliff's edge the drop beside it was a bulge, the rocks over the edge rose
+        // in an arc before they went down (the player, 2026-11-30: "it jumps in a small arc instead of just going down"); now
+        // by half the band at most. (Their plane alone around: a vertex on a valley's rising side, its band over the plane,
+        // went up by as much again.)
+        float g = bl_fit(map, t, h, gx, gy, px, py), around = 0;
+        for (int q = 0; q < 4; q++) around += 0.25f * bl_fit(map, t, h, gx, gy, px + (q & 1 ? span : -span), py + (q & 2 ? span : -span));
+        float d = g + fmaxf(0, g - around) - g0;
         if (out) {
             memcpy(out + k * 8, v, 8 * sizeof(float));
             if (d == d) out[k * 8 + 2] += d / t[10];
