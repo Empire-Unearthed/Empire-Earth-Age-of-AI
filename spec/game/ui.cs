@@ -98,6 +98,14 @@ unsafe struct EECameraControl
     [address((ee)0x0051F23F, (aoc)0x00529DFE)]
     extern void follow(EEUnit* u, char8 lock, float32 f, float32 a, float32 b);
 
+    /// thiscall on game.camera (d: 3 floats, the turn about the vertical and about the camera's own sideways axis, 0):
+    /// the free turn (EEUIERotateCamera, the ` key held, in view 2 with the free camera: the mouse's counts x 0x831130) -
+    /// a new move (0x51E79C) to the turned transformation, the eye (+0x6C) and the look-at (+0x78) where they are; not
+    /// while a cinematic's path rides (+0xFE)
+    [address((ee)0x0051DCBE, (aoc)0x0052887D)]
+    [call_site("free_turn", (ee)0x005D5F0F, (aoc)0x005E687B)]
+    extern void turn(float32* d);
+
     /// 0x51EE75 advances it by dt x blend_rate up to 1.0 (snap: at once) and passes it as t to the lerps 0x51D46C /
     /// 0x51D56A and to make_transformation (the view matrix +0x84); 0x51E79C sets it 0 for a new move
     /// (the AoC decompilation: mFraction)

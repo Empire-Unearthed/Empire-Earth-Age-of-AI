@@ -211,6 +211,12 @@ internal inline int patch_camera_lift_z(mesh_z_fn h) {
     return patch_import_call(data_engine_display_call_camera_lift_z, data_engine_display_iat_mesh_z, (void *)h)
          + patch_import_call(data_engine_display_call_camera_goto_z, data_engine_display_iat_mesh_z, (void *)h);
 }
+// the ground's height under the eye for its floor in the camera's transformation (its two calls of GetMeshZ) -> a hook
+// of GetMeshZ's type
+internal inline int patch_camera_eye_z(mesh_z_fn h) {
+    return patch_import_call(data_engine_display_call_camera_eye_z, data_engine_display_iat_mesh_z, (void *)h)
+         + patch_import_call(data_engine_display_call_camera_eye_z_2, data_engine_display_iat_mesh_z, (void *)h);
+}
 // the ground's height under the cursor's point (its call of GetMeshZ) -> a hook of GetMeshZ's type
 internal inline int patch_cursor_ground_z(mesh_z_fn h) {
     return patch_import_call(data_engine_display_call_cursor_ground_z, data_engine_display_iat_mesh_z, (void *)h);

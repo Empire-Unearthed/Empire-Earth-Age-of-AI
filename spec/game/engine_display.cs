@@ -1535,6 +1535,16 @@ static unsafe class engine_display
     [address((ee)0x0051ED59, (aoc)0x00529918)]
     static code call_camera_goto_z;
 
+    /// the eye's floor in the camera's transformation (0x51CC45, AoC 0x527804): call [GetMeshZ] under the eye, the eye
+    /// put 0.4 (0x82C6D4) over it when lower - then over 0.4 too unless the camera is on a unit (EECameraControl
+    /// follow_unit, lock_unit), the free camera or a cinematic's path; over the sea the seabed's height
+    [address((ee)0x0051CD1B, (aoc)0x005278DA)]
+    static code call_camera_eye_z;
+
+    /// ... its second call there, under the eye again after the transformation is made: the eye put on that height
+    [address((ee)0x0051CDCD, (aoc)0x0052798C)]
+    static code call_camera_eye_z_2;
+
     /// the point on the map under the cursor (0x66326E, AoC 0x67A77A - the placement ghosts' preview 0x5F4DDA, the right
     /// button's press): the cursor's ray met with the ground, else the middle of the tile its ray meets the plane in,
     /// and call [GetMeshZ] there - a tile past the map's edge as well, which the engine reads outside its mesh

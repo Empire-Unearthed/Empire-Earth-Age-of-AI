@@ -112,6 +112,8 @@ internal void cmd_arrows(char *out, const char *args);
 internal float camera_zoom_max(void), camera_zoom_now(void);
 internal void camera_zoom_pipe(float z);
 internal void camera_zoom_at_mouse(float z);   // engine/camera.c
+internal void rw_eye(float *e);   // engine/render_water.c: the eye drawn this frame
+internal void __thiscall hook_ec_free_turn(ee_camera *cam, float *d);   // engine/editor_camera.c
 internal void cmd_aim(char *out, const char *args);     // aim.c
 internal void cmd_lob(char *out, const char *args);     // lob.c
 internal void cmd_behind(char *out, const char *args);  // attack.c
@@ -295,6 +297,14 @@ internal void cmd_camera(char *out, const char *args) {
         return;
     }
     if (sscanf(args, "follow %d %d", &x, &y) == 2) { cmd_camera_follow(out, x, y); return; }   // testcmd.c
+    if (sscanf(args, "turn %f %f", &dx, &dy) == 2) {   // the free turn (the ` key and the mouse): view 2 as the key puts it, turned
+        ee_camera *c = game_camera();
+        if (camera_get_view(c) != 2) camera_view_to(c, 2);
+        float d[3] = { dx, dy, 0 };
+        hook_ec_free_turn(c, d);   // as the key's turn: its stop at the eye's floor (editor_camera.c)
+        REPLY("ok: camera turned by %.3f %.3f\n", (double)dx, (double)dy);
+        return;
+    }
     if (sscanf(args, "%d %d", &x, &y) == 2) {
         uint32_t size = map_get_size(game_map());
         if (x < 0 || y < 0 || (uint32_t)x >= size || (uint32_t)y >= size) { REPLY("error: tile outside map (size %u)\n", size); return; }
@@ -307,8 +317,11 @@ internal void cmd_camera(char *out, const char *args) {
         return;
     }
     ee_camera *c = game_camera();
-    REPLY("x=%.2f y=%.2f z=%.2f zoom=%.3f map_size=%u%s%s\n", cam[0], cam[1], cam[2],
-        camera_zoom_now(), map_get_size(game_map()), camera_get_follow_unit(c) ? " following a unit" : "", camera_get_lock_unit(c) ? ", locked on it" : "");
+    float e[3];
+    rw_eye(e);
+    REPLY("x=%.2f y=%.2f z=%.2f zoom=%.3f map_size=%u view %d, the eye drawn at %.2f %.2f %.2f%s%s\n", cam[0], cam[1], cam[2],
+        camera_zoom_now(), map_get_size(game_map()), camera_get_view(c), (double)e[0], (double)e[1], (double)e[2],
+        camera_get_follow_unit(c) ? " following a unit" : "", camera_get_lock_unit(c) ? ", locked on it" : "");
 }
 
 // daynight [on | off] [hour <0..24>]: the game's day/night cycle (EEPhysics.day_cycle, as the scenario effect Day/Night

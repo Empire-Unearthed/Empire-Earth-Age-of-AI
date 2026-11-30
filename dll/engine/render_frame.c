@@ -790,6 +790,17 @@ internal int rf_screen_ray(const float *m, float mx, float my, float *eye, float
     }
     return 1;
 }
+// how far the point at lies off the line of sight through the middle of the picture of the camera at m: 0 while the eye
+// is on its way round the look-at, more once the game lifted it over the ground's or the water's height (0x51CC45:
+// the eye 0.4 over the ground under it, and over 0.4) - editor_camera.c's free turn; -1 none known
+internal float rf_look_at_off(const float *m, const float *at) {
+    const D3D11_VIEWPORT *port = &g_rd3.scene_port;
+    float eye[3], d[3];
+    if (!rf_screen_ray(m, port->TopLeftX + port->Width / 2, port->TopLeftY + port->Height / 2, eye, d)) return -1;
+    float v[3] = { at[0] - eye[0], at[1] - eye[1], at[2] - eye[2] }, dl = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    float c[3] = { v[1] * d[2] - v[2] * d[1], v[2] * d[0] - v[0] * d[2], v[0] * d[1] - v[1] * d[0] };
+    return dl > 0 ? sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) / dl : -1;
+}
 // The camera's transformation itself is made only in the camera's step (0x51EE75), which runs in the simulation
 // thread's loop between its steps: the move (scrolling, on this thread: camera.c) sets where it goes, the step makes
 // the transformation and the device's view from it. In a light game the step comes every few ms; in the player's

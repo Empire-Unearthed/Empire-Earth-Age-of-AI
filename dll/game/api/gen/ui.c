@@ -94,6 +94,14 @@ internal inline ee_unit **camera_lock_unit_at(const ee_camera *o) { return (ee_u
 typedef void (__thiscall *camera_follow_fn)(ee_camera *, ee_unit *, char, float, float, float);
 internal camera_follow_fn fn_camera_follow;
 internal inline void camera_follow(ee_camera *camera, ee_unit *u, char lock, float f, float a, float b) { fn_camera_follow(camera, u, lock, f, a, b); }
+// thiscall on game.camera (d: 3 floats, the turn about the vertical and about the camera's own sideways axis, 0):
+// the free turn (EEUIERotateCamera, the ` key held, in view 2 with the free camera: the mouse's counts x 0x831130) -
+// a new move (0x51E79C) to the turned transformation, the eye (+0x6C) and the look-at (+0x78) where they are; not
+// while a cinematic's path rides (+0xFE)
+typedef void (__thiscall *camera_turn_fn)(ee_camera *, float *);
+internal camera_turn_fn fn_camera_turn;
+internal inline void camera_turn(ee_camera *camera, float *d) { fn_camera_turn(camera, d); }
+internal inline int patch_free_turn(camera_turn_fn h) { return patch_call(call_free_turn, (uintptr_t)fn_camera_turn, (void *)h); }
 // A GUESS (the spec's [guess]): its name and type, from what the code does with it -
 // 0x51EE75 advances it by dt x blend_rate up to 1.0 (snap: at once) and passes it as t to the lerps 0x51D46C /
 // 0x51D56A and to make_transformation (the view matrix +0x84); 0x51E79C sets it 0 for a new move
@@ -950,6 +958,8 @@ internal int spec_ui_select(int build) {
         of_camera_follow_unit = 0xD0;
         of_camera_lock_unit = 0xD4;
         fn_camera_follow = (camera_follow_fn)0x0051F23F;
+        fn_camera_turn = (camera_turn_fn)0x0051DCBE;
+        call_free_turn = 0x005D5F0F;
         of_camera_blend = 0xD8;
         of_camera_blend_rate = 0xDC;
         of_camera_snap = 0xFC;
@@ -1232,6 +1242,8 @@ internal int spec_ui_select(int build) {
         of_camera_follow_unit = 0xD0;
         of_camera_lock_unit = 0xD4;
         fn_camera_follow = (camera_follow_fn)0x00529DFE;
+        fn_camera_turn = (camera_turn_fn)0x0052887D;
+        call_free_turn = 0x005E687B;
         of_camera_blend = 0xD8;
         of_camera_blend_rate = 0xDC;
         of_camera_snap = 0xFC;
@@ -1508,6 +1520,8 @@ internal int spec_ui_check(void) {
     bad += spec_code((uintptr_t)fn_ui_pop, "EEUserInterface.pop");
     bad += spec_call(call_save_done_pop, (uintptr_t)fn_ui_pop, "EEUserInterface.pop [call_site save_done_pop]");
     bad += spec_code((uintptr_t)fn_camera_follow, "EECameraControl.follow");
+    bad += spec_code((uintptr_t)fn_camera_turn, "EECameraControl.turn");
+    bad += spec_call(call_free_turn, (uintptr_t)fn_camera_turn, "EECameraControl.turn [call_site free_turn]");
     bad += spec_code((uintptr_t)fn_camera_make_transformation, "EECameraControl.make_transformation");
     bad += spec_code((uintptr_t)fn_camera_view_to, "EECameraControl.view_to");
     bad += spec_code((uintptr_t)fn_camera_move, "EECameraControl.move");
