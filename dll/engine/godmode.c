@@ -179,17 +179,44 @@ internal char __thiscall hook_dropoff_check(void *self, ee_unit *u) {
 // a click on a unit, carried out for its sender's player: in godmode, another player's unit makes its owner this PC's
 // player, and the click is sent again from it - the server's executor fills the selection panel (its buttons, the
 // building's queue) from the sender's selection after the Execute (0x4B0000's executor: FUN_005F92FF(selected group),
-// the UI's unit): a selection made here for the owner left the panel the old player's, empty
+// the UI's unit): a selection made here for the owner left the panel the old player's, empty.
+// THE CLICK SENT AGAIN SWITCHES NOTHING (the player 2026-11-30: "it repetatly reselects an unit", 1400 switches P2 <->
+// P3 in his log, ended by godmode off): a click sent from the simulation's thread is carried out twice - at once,
+// inside the send, and again 1-2.5 s of game time later (checked headless: the same id at the hook, 004BCF9B both
+// times) - for whoever holds this PC's slot by then. Two clicks on different players' units waiting together: each
+// one's second run switched and sent it again - for ever (40 switches in 48 s from two pipe clicks). A click this
+// sends is noted for its two runs (for GOD_RESENT_MS of game time) and carried out as a plain click: no switch, no
+// send, no deselect (shown only, if this PC is another player by then).
+#define GOD_RESENT_N 16
+#define GOD_RESENT_MS 10000
+internal struct { uint32_t id, at; int left; } g_god_resent[GOD_RESENT_N];
+internal unsigned g_god_resent_next;
+internal void god_resent_note(uint32_t id, int runs) {
+    unsigned k = g_god_resent_next++ % GOD_RESENT_N;
+    g_god_resent[k].id = id;
+    g_god_resent[k].at = pc_now();
+    g_god_resent[k].left = runs;
+}
+internal int god_resent_take(uint32_t id) {
+    uint32_t now = pc_now();
+    for (int i = 0; i < GOD_RESENT_N; i++)
+        if (g_god_resent[i].left > 0 && g_god_resent[i].id == id && now - g_god_resent[i].at <= GOD_RESENT_MS) {
+            g_god_resent[i].left--;
+            return 1;
+        }
+    return 0;
+}
 internal void __thiscall hook_select_unit(ee_player *pl, uint32_t id, uint8_t fog_check, uint8_t clear) {
     g_god_sim_tid = GetCurrentThreadId();
+    if (god_resent_take(id)) { player_select_unit(pl, id, fog_check, clear); return; }
     if (g_god && god_on() && !g_mp && pl && pl == game_players()[local_player_index()]) {
         ee_unit *u = object_by_id(id);
         ee_player *o = u ? unit_get_owner(u) : NULL;
         int p = o ? player_get_index(o) : 0;
-        if (o && o != pl && p > 0 && (unsigned)p < game_player_count() && game_players()[p] == o && !playas_to(p) &&
-            select_unit_msg_send(id)) {
-            ui_panel_again();
-            return;
+        if (o && o != pl && p > 0 && (unsigned)p < game_player_count() && game_players()[p] == o && !playas_to(p)) {
+            god_resent_note(id, 2);   // before the send: its first run is inside it
+            if (select_unit_msg_send(id)) { ui_panel_again(); return; }
+            god_resent_take(id), god_resent_take(id);
         }
     }
     player_select_unit(pl, id, fog_check, clear);
@@ -242,6 +269,7 @@ internal void god_click(char *out, int p) {
     ee_unit *u = player_get_units(game_players()[p]);
     while (u && i < want) u = unit_get_next(u), i++;
     if (!u || !select_unit_msg_send((unsigned)unit_get_serial(u))) { REPLY("error: godmode click: not sent\n"); return; }
+    god_resent_note((uint32_t)unit_get_serial(u), 1);   // its first run (inside the send) was the click; the second not (as the UI's, once)
     REPLY("clicked unit %08X of P%d (%u of %u)\n", (unsigned)unit_get_serial(u), p, want + 1, n);
 }
 
