@@ -31,46 +31,44 @@ internal uint32_t __thiscall hook_ec_turn(eeuie_rotate_camera *self, ee_ui_form 
     return r;
 }
 
-// The turn stops where the eye would go under the water or the ground (the player 2026-11-30: "in ^ mode the water
-// surface should block the camera swing to go below the surface", "the focus point should stay on the water surface, it
-// get messy elswise"): the turn swings the eye round the look-at (0.4 over the water's surface or the ground), and the
-// game lifts an eye that comes under 0.4 over the ground's height and the level's 0 (0x51CC45) off its way round - turned on,
-// the picture went up into the sky with the look-at sliding out of its middle. A turn that leaves the eye lifted
-// further than before is taken back (the camera's fields as they were) and only its part about the vertical made.
+// The turn stops where the eye would go into the ground, or the water with camera_above_water (the player 2026-11-30:
+// "in ^ mode the water surface should block the camera swing to go below the surface", "the focus point should stay on
+// the water surface, it get messy elswise"): the turn swings the eye round the look-at (0.4 over the water's surface
+// or the ground), and the game lifts an eye that comes under its floor (0x51CC45, below) off its way round -
+// turned on, the picture went up into the sky with the look-at sliding out of its middle. A turn that leaves the eye
+// lifted further than before is taken back (the camera's fields as they were) and only its part about the vertical made.
 #define EC_LIFT 0.02f   // tiles the look-at may lie off the line of sight before the eye counts as lifted
 #define EC_CAM_BYTES 0x100   // the camera's fields up to its last known (+0xFE)
-// Focused on a unit (the camera following it: camera_get_follow_unit) the game leaves out the 0.4 over the level, and
-// over the sea the eye went under the surface, the seabed the only floor (the player, the same day: "when focused on a
-// unit it alredy work, the camera goes under the water"): an eye under 0.4 over the water's surface under it counts too.
-#define EC_EYE_OVER 0.4f   // the game's (0x82C6D4)
 internal float rf_look_at_off(const float *m, const float *at);   // render_frame.c
-// how far the turn's eye is lifted off its way round (rf_look_at_off), *under how far it lies under its floor
-internal float ec_lift(ee_camera *cam, float *under) {
+internal float ec_lift(ee_camera *cam) {
     float m[16];
     camera_make_transformation(cam, m, 1.0f);   // where the turn's move goes
-    *under = 0;
-    ee_map *map = game_map();
-    const void *mesh = map ? map_mesh_at(map) : NULL;
-    if (mesh && m[3] >= 0 && m[7] >= 0 && mesh_has_tile(mesh, (int)m[3], (int)m[7]))
-        *under = fmaxf(0, mesh_surface_z(mesh, m[3], m[7]) + EC_EYE_OVER - m[11]);
     return rf_look_at_off(m, camera_look_at(cam));
 }
-// The eye's floor is the water's surface, not the seabed (camera_eye_z: the game's floor under the eye in the camera's
-// transformation, 0x51CC45) - the camera on a unit has no other over the sea; not in a cinematic, whose camera may go
-// under on purpose (render_water.c THE CAMERA UNDER THE WATER)
+// The eye's floor (camera_eye_z: the game's height under the eye in the camera's transformation, 0x51CC45, the eye kept
+// 0.4 over it - over the sea the seabed's; and over 0.4 above the level unless the camera is free or on a unit). By
+// default under the water allowed (the player 2026-11-30: "id like ^^mode to be able to go under the water surface
+// tough", "in unit follow mode, let the focus stay on the unit if its underwater"): in the free turn (view 2) the 0.4
+// over the level left out too (its read of the free camera's byte: g_ec_floor_free), and focused on a unit the game's
+// own - the eye swings round a submarine under the water, the submarine in the middle. [camera] camera_above_water
+// ("keep the evrething stays above water mode as an option, could feel cleaner to some people"): the water's surface
+// the floor - focused on a unit the game has no other over the sea, the eye went under the surface ("when focused on a
+// unit it alredy work, the camera goes under the water"). In a cinematic the game's own either way: its camera may go
+// under on purpose (render_water.c THE CAMERA UNDER THE WATER).
+internal uint8_t g_ec_floor_free;   // 1 in the free turn with the water no floor
 internal float __thiscall hook_ec_eye_z(const void *mesh, float x, float y) {
     ee_camera *cam = game_camera();
-    if (*game_cinematic_at() || (cam && camera_get_view(cam) == 3)) return mesh_z(mesh, x, y);
-    return mesh_surface_z(mesh, x, y);
+    int cine = *game_cinematic_at() || (cam && camera_get_view(cam) == 3);
+    g_ec_floor_free = (uint8_t)(!cine && !g_set.camera_above_water && cam && camera_get_view(cam) == 2);
+    return cine || !g_set.camera_above_water ? mesh_z(mesh, x, y) : mesh_surface_z(mesh, x, y);
 }
 internal void __thiscall hook_ec_free_turn(ee_camera *cam, float *d) {
     static uint8_t was[EC_CAM_BYTES];
-    float u0, u1, before = ec_lift(cam, &u0);
+    float before = ec_lift(cam);
     memcpy(was, cam, sizeof was);
     camera_turn(cam, d);
-    float after = ec_lift(cam, &u1);
-    int lifted = before >= 0 && after > EC_LIFT && after > before + 1e-4f, sunk = u1 > 0.01f && u1 > u0 + 1e-4f;
-    if (!lifted && !sunk) return;
+    float after = ec_lift(cam);
+    if (!(before >= 0 && after > EC_LIFT && after > before + 1e-4f)) return;
     memcpy(cam, was, sizeof was);
     float about[3] = { d[0], 0, 0 };
     if (d[0] != 0) camera_turn(cam, about);
@@ -103,7 +101,7 @@ internal void editor_camera_hotkeys(ee_editor_form *form) {
 }
 
 internal void editor_camera_install(void) {
-    int n = patch_editor_camera(&g_ec_not_free),
+    int n = patch_editor_camera(&g_ec_not_free, &g_ec_floor_free),
         t = patch_disable_mouse_move_execute(hook_ec_turn_key) + patch_home_rotation_execute(hook_ec_home)
           + patch_rotate_camera_execute(hook_ec_turn);
     int p = g_set.camera_free_turn ? patch_rotate_free(&g_ec_turn_ok) : 0;

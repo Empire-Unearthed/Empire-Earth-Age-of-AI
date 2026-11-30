@@ -83,11 +83,13 @@ internal inline int patch_camera_tilt(void) {
 }
 // the camera's code reads this byte instead of the free camera's and the editor starts in the normal view: the game's
 // camera in the editor (engine/editor_camera.c); the number of places changed
-internal inline int editor_camera_patches(void) { return (int)(sizeof data_game_free_camera_reads / sizeof *data_game_free_camera_reads) + 1; }
-internal inline int patch_editor_camera(const uint8_t *not_free) {
+// (the eye's floor over 0.4 reads floor_free instead)
+internal inline int editor_camera_patches(void) { return (int)(sizeof data_game_free_camera_reads / sizeof *data_game_free_camera_reads) + 2; }
+internal inline int patch_editor_camera(const uint8_t *not_free, const uint8_t *floor_free) {
     int n = 0;
-    for (int i = 0; i < editor_camera_patches() - 1; i++)
+    for (int i = 0; i < editor_camera_patches() - 2; i++)
         n += patch_code32(data_game_free_camera_reads[i], data_game_free_camera, (uint32_t)(uintptr_t)not_free);
+    n += patch_code32(data_game_site_eye_floor_free_camera, data_game_free_camera, (uint32_t)(uintptr_t)floor_free);
     return n + patch_byte(data_game_site_editor_view + 1, 2, 0);
 }
 // the ` key's turn (EEUIERotateCamera) reads this byte instead of the free camera's: 1 done

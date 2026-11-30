@@ -109,10 +109,15 @@ static unsafe class game
     [address((ee)0x0091986C, (aoc)0x009319E8), guess]
     static block free_camera;
 
-    /// the address operands of its reads in the camera's code (0x51CC45, 0x51CE31 twice, 0x51DDD7 three times, 0x51EC85):
-    /// the editor's own camera - the near plane, the far depth, the eye's distance, the look-at (engine/editor_camera.c
-    /// points them at a byte that stays 0)
+    /// the address operand of its read in the eye's floor (0x51CC45: the eye kept over 0.4 unless the camera is free or
+    /// on a unit - engine_display.call_camera_eye_z): engine/editor_camera.c points it at a byte of its own, 1 in the
+    /// ` key's free turn (view 2), whose eye may go under the water
     [address((ee)0x0051CE04, (aoc)0x005279C3)]
+    static code site_eye_floor_free_camera;
+
+    /// the address operands of its reads in the camera's code (0x51CE31 twice, 0x51DDD7 three times, 0x51EC85): the
+    /// editor's own camera - the near plane, the far depth, the eye's distance, the look-at (engine/editor_camera.c
+    /// points them at a byte that stays 0)
     [address((ee)0x0051CFCD, (aoc)0x00527B8C)]
     [address((ee)0x0051CFF8, (aoc)0x00527BB7)]
     [address((ee)0x0051DEBB, (aoc)0x00528A7A)]

@@ -297,6 +297,11 @@ internal void cmd_camera(char *out, const char *args) {
         return;
     }
     if (sscanf(args, "follow %d %d", &x, &y) == 2) { cmd_camera_follow(out, x, y); return; }   // testcmd.c
+    if (sscanf(args, "view %d", &x) == 1 && x >= 0 && x <= 2) {   // the perspective key's views (F2: 0 -> 1 -> 2), as it sets them
+        camera_view_to(game_camera(), x);
+        REPLY("ok: camera view %d\n", x);
+        return;
+    }
     if (sscanf(args, "turn %f %f", &dx, &dy) == 2) {   // the free turn (the ` key and the mouse): view 2 as the key puts it, turned
         ee_camera *c = game_camera();
         if (camera_get_view(c) != 2) camera_view_to(c, 2);
