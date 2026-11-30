@@ -114,6 +114,18 @@ unsafe struct EECameraControl
     [call_site("camera_step", (ee)0x00546CBA, (aoc)0x005530DA)]
     extern void step(float32 dt);
 
+    /// thiscall on game.camera: drops follow_unit (its count given back). The game form's left click on the map (EE
+    /// 0x659656, AoC 0x670D77: no command mode on - a selection) drops it and the lock, so the focus key's follow ended
+    /// at every click. Both builds the same code
+    [address((ee)0x0051EE2E, (aoc)0x005299ED)]
+    [call_site("click_unfollow", (ee)0x006596CE, (aoc)0x00670DEF)]
+    extern void unfollow();
+
+    /// thiscall on game.camera: drops lock_unit (its count given back) - the left click's too (unfollow)
+    [address((ee)0x0051EE45, (aoc)0x00529A04)]
+    [call_site("click_unlock", (ee)0x006596D5, (aoc)0x00670DF6)]
+    extern void unlock();
+
     /// 0x51EE75 advances it by dt x blend_rate up to 1.0 (snap: at once) and passes it as t to the lerps 0x51D46C /
     /// 0x51D56A and to make_transformation (the view matrix +0x84); 0x51E79C sets it 0 for a new move
     /// (the AoC decompilation: mFraction)

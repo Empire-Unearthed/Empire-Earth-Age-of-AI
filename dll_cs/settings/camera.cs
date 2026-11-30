@@ -51,6 +51,9 @@ class camera
     /// on a unit (the focus key) the camera stays on it under the water too, a submarine in the middle of the view.
     /// 1 = never under the surface: the free turn stops at it, and focused on a unit the camera stays over it
     bool camera_above_water = false;
+    /// The focus key's follow over clicks: the game ended it at every left click on the map (a selection). 1 = the
+    /// camera stays on the unit until it is moved away (scrolled, the minimap, a jump to another place), 0 = the game's
+    bool camera_focus_stays = true;
     /// The epic view (F2 once): the game's turns it 12 degrees further down at the last notch before the furthest zoom,
     /// to the normal view's 35. 1 = its angle runs on evenly and ends at the one a notch before (23 degrees down), further
     /// out it stays at that. 0 = the game's

@@ -804,8 +804,19 @@ internal void camera_frame(int own) {   // the render thread, every presented fr
     scroll_move(ms, k);
 }
 
+// The focus over clicks ([camera] camera_focus_stays; the player 2026-11-30: "the unit focus is lost as soon as i click
+// away or select another unit, can you make it that the unit stays in focus unless i activly move the camera away?"):
+// the game form's left click on the map (a selection, no command mode) dropped the followed and the locked unit
+// (spec ui.click_unfollow, click_unlock) - those two calls do nothing. Every move of the camera still ends it: the
+// scrolling (edge, keys, the middle mouse: the camera's move drops both), the minimap, a jump to a place or a unit.
+internal void __thiscall hook_click_unfollow(ee_camera *cam) { (void)cam; }
+internal void camera_focus_install(void) {
+    int n = g_set.camera_focus_stays ? patch_click_unfollow(hook_click_unfollow) + patch_click_unlock(hook_click_unfollow) : -1;
+    if (g_log) fprintf(g_log, "# camera: the focus over a click %s\n", n < 0 ? "the game's (ends)" : n == 2 ? "kept" : "NOT kept (patches failed)");
+}
 internal void camera_install(void) {
     int build_aoc = build_is("aoc");
+    camera_focus_install();
     enum { SCROLL_GAME, SCROLL_EE, SCROLL_AOC };   // [camera] scroll's names (rows.h)
     g_scroll_aoc = g_set.scroll == SCROLL_GAME ? build_aoc : g_set.scroll == SCROLL_AOC;
     g_scroll_native = g_scroll_aoc == build_aoc;

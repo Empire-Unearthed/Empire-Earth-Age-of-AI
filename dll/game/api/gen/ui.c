@@ -110,6 +110,18 @@ typedef void (__thiscall *camera_step_fn)(ee_camera *, float);
 internal camera_step_fn fn_camera_step;
 internal inline void camera_step(ee_camera *camera, float dt) { fn_camera_step(camera, dt); }
 internal inline int patch_camera_step(camera_step_fn h) { return patch_call(call_camera_step, (uintptr_t)fn_camera_step, (void *)h); }
+// thiscall on game.camera: drops follow_unit (its count given back). The game form's left click on the map (EE
+// 0x659656, AoC 0x670D77: no command mode on - a selection) drops it and the lock, so the focus key's follow ended
+// at every click. Both builds the same code
+typedef void (__thiscall *camera_unfollow_fn)(ee_camera *);
+internal camera_unfollow_fn fn_camera_unfollow;
+internal inline void camera_unfollow(ee_camera *camera) { fn_camera_unfollow(camera); }
+internal inline int patch_click_unfollow(camera_unfollow_fn h) { return patch_call(call_click_unfollow, (uintptr_t)fn_camera_unfollow, (void *)h); }
+// thiscall on game.camera: drops lock_unit (its count given back) - the left click's too (unfollow)
+typedef void (__thiscall *camera_unlock_fn)(ee_camera *);
+internal camera_unlock_fn fn_camera_unlock;
+internal inline void camera_unlock(ee_camera *camera) { fn_camera_unlock(camera); }
+internal inline int patch_click_unlock(camera_unlock_fn h) { return patch_call(call_click_unlock, (uintptr_t)fn_camera_unlock, (void *)h); }
 // A GUESS (the spec's [guess]): its name and type, from what the code does with it -
 // 0x51EE75 advances it by dt x blend_rate up to 1.0 (snap: at once) and passes it as t to the lerps 0x51D46C /
 // 0x51D56A and to make_transformation (the view matrix +0x84); 0x51E79C sets it 0 for a new move
@@ -970,6 +982,10 @@ internal int spec_ui_select(int build) {
         call_free_turn = 0x005D5F0F;
         fn_camera_step = (camera_step_fn)0x0051EE75;
         call_camera_step = 0x00546CBA;
+        fn_camera_unfollow = (camera_unfollow_fn)0x0051EE2E;
+        call_click_unfollow = 0x006596CE;
+        fn_camera_unlock = (camera_unlock_fn)0x0051EE45;
+        call_click_unlock = 0x006596D5;
         of_camera_blend = 0xD8;
         of_camera_blend_rate = 0xDC;
         of_camera_snap = 0xFC;
@@ -1256,6 +1272,10 @@ internal int spec_ui_select(int build) {
         call_free_turn = 0x005E687B;
         fn_camera_step = (camera_step_fn)0x00529A34;
         call_camera_step = 0x005530DA;
+        fn_camera_unfollow = (camera_unfollow_fn)0x005299ED;
+        call_click_unfollow = 0x00670DEF;
+        fn_camera_unlock = (camera_unlock_fn)0x00529A04;
+        call_click_unlock = 0x00670DF6;
         of_camera_blend = 0xD8;
         of_camera_blend_rate = 0xDC;
         of_camera_snap = 0xFC;
@@ -1536,6 +1556,10 @@ internal int spec_ui_check(void) {
     bad += spec_call(call_free_turn, (uintptr_t)fn_camera_turn, "EECameraControl.turn [call_site free_turn]");
     bad += spec_code((uintptr_t)fn_camera_step, "EECameraControl.step");
     bad += spec_call(call_camera_step, (uintptr_t)fn_camera_step, "EECameraControl.step [call_site camera_step]");
+    bad += spec_code((uintptr_t)fn_camera_unfollow, "EECameraControl.unfollow");
+    bad += spec_call(call_click_unfollow, (uintptr_t)fn_camera_unfollow, "EECameraControl.unfollow [call_site click_unfollow]");
+    bad += spec_code((uintptr_t)fn_camera_unlock, "EECameraControl.unlock");
+    bad += spec_call(call_click_unlock, (uintptr_t)fn_camera_unlock, "EECameraControl.unlock [call_site click_unlock]");
     bad += spec_code((uintptr_t)fn_camera_make_transformation, "EECameraControl.make_transformation");
     bad += spec_code((uintptr_t)fn_camera_view_to, "EECameraControl.view_to");
     bad += spec_code((uintptr_t)fn_camera_move, "EECameraControl.move");
