@@ -1,0 +1,24 @@
+// A SCOUT COMES OVER (the player 2026-11-23: "it mostly happens in copper age, the ai dosnt has much army of its own, a
+// scout comes over, and the citezens run away but than just stand around since there is nothing else to do yet";
+// "small maps also make it likelier"): at 8 min P2 gets one Maceman 16 tiles from P3's Town Center or Capitol on the way to its
+// own; it walks through P3's town without stopping (a forced move), to the far side, back past the town and out, and
+// is taken off at 11 min. How long P3's gathering is down against scout_none.eeai, the same games without it: the
+// log's "# doing: P3" lines (attack.c: its citizens gathering, a line a minute) from 8 min on, the two runs side by side.
+// base: "random_map=Plains,map_scale=small,ai_count=2,seed=N,start_epoch=2", 20 min
+let p2 = player(2)
+let p3 = player(3)
+wait_until(8min)
+let home = p3.units([unit.b_town_center, unit.b_capitol])[1].pos
+let away = p2.units([unit.b_town_center, unit.b_capitol])[1].pos
+let dir = (away - home) * (1.0 / distance(home, away))
+let at = home + dir * 16.0
+let far = home - dir * 10.0
+let scouts = p2.spawn(unit.inf03_maceman, at, 1)
+ping("scout: P2's Maceman at {at}, P3's Town Center at {home}; P3 {p3.soldiers} soldiers, {p3.citizens} citizens")
+wait_until(8.05min)
+move(2, round(at.x), round(at.y), 3, round(far.x), round(far.y))
+wait_until(9.5min)
+move(2, round(far.x), round(far.y), 6, round(at.x), round(at.y))
+wait_until(11min)
+for s in scouts { if s.alive { s.remove() } }
+ping("scout: taken off at 11 min; P3 {p3.soldiers} soldiers, {p3.citizens} citizens")
