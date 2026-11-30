@@ -3566,7 +3566,9 @@ internal void mg_ground_load(void) {
 internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size, char *what, int cap) {
     static const uint8_t land[MG_BIOMES][3] = { { 236, 240, 244 }, { 214, 222, 218 }, { 196, 208, 200 }, { 190, 178, 120 }, { 120, 165, 80 },
                                                 { 95, 150, 70 }, { 226, 204, 150 }, { 196, 176, 100 }, { 70, 155, 70 } };
-    static const uint32_t dot[4] = { 0xFFD400, 0xC84828, 0xB4B4B4, 0xB040B0 };   // gold, iron, stone, forage
+    // the game's minimap colours (db\dbcolortable.dat's Gold, Iron, Stone, Berries, Fish, Animals): gold, iron, stone,
+    // forage, fish, -, animals
+    static const uint32_t dot[MG_AMBIENT] = { 0xFFBE00, 0xFF91CF, 0xFFFFFF, 0x64E60A, 0xA5C46C, 0, 0xA5C46C };
     struct mg *g = mg_new(NULL, n, np, seed, NULL);
     if (!g) return 0;
     mg_steps(g);
@@ -3620,24 +3622,28 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
             uint32_t r = (uint32_t)fminf(255, c[0]), gg = (uint32_t)fminf(255, c[1]), bb = (uint32_t)fminf(255, c[2]);
             *o = r << 16 | gg << 8 | bb;
         }
-    // the mines and the starts over it: at their tiles' middles
+    // the fish and animals, then the mines and the starts over them: at their tiles' middles - fish and animals small and
+    // unframed (as the minimap's, and many: at the mines' size they buried the map)
     int rad = size / 220 > 0 ? size / 220 : 1;
-    for (int t = 0; t < n * n + g->np; t++) {
-        int x, y, r = rad;
-        uint32_t col;
-        if (t < n * n) {
-            int o = g->obj[t] - 1;
-            if (o < MG_GOLD || o > MG_FORAGE) continue;
-            x = t % n; y = t / n; col = dot[o];
-        } else { x = g->sx[t - n * n]; y = g->sy[t - n * n]; col = 0xFFFFFF; r = rad + 2; }
-        float u = (float)(x - y), v = (float)(x + y + 1 - n);
-        int ci = (int)((v + half) / scale), cj = (int)((u + half) / scale);
-        for (int dj = -r - 1; dj <= r + 1; dj++)
-            for (int di = -r - 1; di <= r + 1; di++) {
-                int pi = ci + di, pj = cj + dj, edge = abs(di) > r || abs(dj) > r;
-                if (pi >= 0 && pj >= 0 && pi < size && pj < size) px[pj * size + pi] = edge ? 0x101010 : col;
-            }
-    }
+    for (int pass = 0; pass < 2; pass++)
+        for (int t = 0; t < n * n + g->np; t++) {
+            int x, y, r = rad, frame = 1;
+            uint32_t col;
+            if (t < n * n) {
+                int o = g->obj[t] - 1, small = o == MG_FISH || o == MG_ANIMAL;
+                if (o < MG_GOLD || o >= MG_AMBIENT || o == MG_TREE || small != !pass) continue;
+                x = t % n; y = t / n; col = dot[o];
+                if (small) { r = rad / 2; frame = 0; }
+            } else if (pass) { x = g->sx[t - n * n]; y = g->sy[t - n * n]; col = 0xFFFFFF; r = rad + 2; }
+            else continue;
+            float u = (float)(x - y), v = (float)(x + y + 1 - n);
+            int ci = (int)((v + half) / scale), cj = (int)((u + half) / scale);
+            for (int dj = -r - frame; dj <= r + frame; dj++)
+                for (int di = -r - frame; di <= r + frame; di++) {
+                    int pi = ci + di, pj = cj + dj, edge = abs(di) > r || abs(dj) > r;
+                    if (pi >= 0 && pj >= 0 && pi < size && pj < size) px[pj * size + pi] = edge ? 0x101010 : col;
+                }
+        }
     snprintf(what, (size_t)cap, "%d land tiles, %d cliff tiles, %d ranges, %d lakes, %d rivers, %d islands (%d coastal), gold %d iron %d stone %d forage %d, %d forests, %d gullies, hill land %d%%",
              g->land, g->cliffs, g->ranges, g->lakes, g->rivers, g->islands, g->ties, g->made[MG_GOLD], g->made[MG_IRON], g->made[MG_STONE], g->made[MG_FORAGE], g->forests, g->gullies, g->hill_share);
     mg_delete(g);
