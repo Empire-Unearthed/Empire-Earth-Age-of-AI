@@ -122,9 +122,15 @@ internal struct fit_plan {
     uint32_t wait_t;  // COMMITTED: since it was chosen to be laid and waits for its stone (0: not chosen)
     int margin, ungated;   // ITS GATES FROM THE START: the margin it was planned with; ways left without a gate at the last look (not laid)
     unsigned stalled, closed;   // COMMITTED: plans given up after FIT_STALL; plans laid to their last piece
+    int nmine; int16_t mx[32], my[32];   // ONE PLAN (defence.c): the mines' tiles it holds in, at the last look - one a mine, about
 } g_fit[16][RING_N];   // a town ring's slot each (defence.c TOWNS BY WORTH)
 internal void fit_ordered(unsigned idx, int slot, uint32_t now) { g_fit[idx & 15][slot].run_t = now ? now : 1; }   // defence.c encl_lay: a run of the town ring
 internal int fit_begun(unsigned idx, int slot) { return g_fit[idx & 15][slot].run_t != 0; }
+internal int fit_mine_in(unsigned idx, int slot, int x, int y) {   // ONE PLAN: a mine by x, y (its middle) held in by the plan
+    const struct fit_plan *fp = &g_fit[idx & 15][slot];
+    for (int i = 0; fp->n && i < fp->nmine; i++) if (abs(fp->mx[i] - x) <= 3 && abs(fp->my[i] - y) <= 3) return 1;
+    return 0;
+}
 internal int fit_ungated(unsigned idx, int slot) { return g_fit[idx & 15][slot].ungated; }   // ITS GATES FROM THE START: ways without a gate - not laid
 internal int fit_chosen(unsigned idx, int slot) { return g_fit[idx & 15][slot].run_t || g_fit[idx & 15][slot].wait_t; }
 internal void fit_waits(unsigned idx, int slot, uint32_t now) { if (!g_fit[idx & 15][slot].wait_t) g_fit[idx & 15][slot].wait_t = now ? now : 1; }   // defence.c encl_walls: the ring that waits for its stone
@@ -810,6 +816,13 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
         fp->margin += FIT_GROW; why = 5;   // ITS GATES FROM THE START: further out
     }
     fp->ungated = chosen ? 0 : fp->nogate;
+    fp->nmine = 0;   // ONE PLAN: the mines it holds in (protected - inside for certain)
+    for (int i = 0; i < FIT_N && fp->nmine < 32; i++) {
+        if ((g_fitw.f[i] & (FF_MSRC | FF_STREET)) != FF_MSRC) continue;   // its tiles fit_protect'ed, not its way (FF_MINE: the rock as the tiles hold it - 2 of 8 such mines)
+        int x = g_fitw.x0 + i % FIT_W, y = g_fitw.y0 + i / FIT_W, dup = 0;
+        for (int j = 0; j < fp->nmine && !dup; j++) dup = abs(fp->mx[j] - x) <= 3 && abs(fp->my[j] - y) <= 3;
+        if (!dup) { fp->mx[fp->nmine] = (int16_t)x; fp->my[fp->nmine++] = (int16_t)y; }
+    }
     int nk = *pnk;
     fp->open = fp->trees = fp->objs = fp->stand = 0;
     e->box_x = g_fitw.x0 - 1; e->box_y = g_fitw.y0 - 1;

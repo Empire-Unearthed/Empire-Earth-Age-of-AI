@@ -281,6 +281,7 @@ internal int fit_begun(unsigned idx, int slot);
 internal void fit_waits(unsigned idx, int slot, uint32_t now);
 internal int fit_chosen(unsigned idx, int slot);
 internal int fit_ungated(unsigned idx, int slot);
+internal int fit_mine_in(unsigned idx, int slot, int x, int y);
 internal void fit_clear(unsigned idx, int slot);
 internal struct encl {
     ee_player *pl; uint32_t t, log_t; int island, tiles, walled;
@@ -299,6 +300,30 @@ internal struct encl {
     int slot, worth, cl; int16_t ax, ay;   // TOWNS BY WORTH: its slot; its town's worth (0: no town), its town in the scan (g_tn_cl), its anchor
     int value, price, pays, scarce;   // WORTH ITS STONE: what its town's buildings cost, the ring's price (stone weighed), it pays; stone's weight in percent
 } g_encs[16][RING_N];   // [0] the coast ring on an island, else the town rings
+// ONE PLAN (the player 2026-11-30, of a screenshot - stubs of wall all over a town's shore: "has the ai any idea what it
+// want to archive with its walls? its a completyl wild mess"). Three things had each laid a part of a different line:
+// - the coast ring or the town rings was decided each look by an enemy building seen on the land right then - one AI
+//   laid 42 pieces of its 288-tile coast ring between minutes 33 and 47, the town rings had their turn before and
+//   after: a land an enemy building was ever seen on is shared from then on (g_encl_shared), town rings only;
+// - a ring begun was weighed again as worth its stone or not - one stood at 27 of its 85 pieces, given up after 20
+//   minutes without stone (one ring at a time waits for it) and planned anew, then "not worth its stone": a ring with
+//   pieces of its line standing pays, its price the pieces still open, and waits in no line for its stone;
+// - SITE FORTS put their square round a mine a ring holds in (ringfit.c fit_mine_in): none there.
+internal unsigned g_encl_shared[16][8];   // ONE PLAN: the lands (area_id 2) an enemy building was seen on, this game
+internal int encl_shared(unsigned idx, unsigned hc, int seen) {   // seen: one is now - remembered
+    for (int i = 0; i < 8; i++) {
+        if (g_encl_shared[idx][i] == hc) return 1;
+        if (!g_encl_shared[idx][i] && seen) { g_encl_shared[idx][i] = hc; return 1; }
+    }
+    return seen;
+}
+internal int ring_holds(unsigned idx, int x, int y) {   // ONE PLAN: a mine at x, y inside a town ring that is laid
+    for (int r = 0; r < RING_N; r++) {
+        struct encl *e = &g_encs[idx & 15][r];
+        if (e->town && e->pays && e->nring && fit_mine_in(idx, r, x, y)) return 1;
+    }
+    return 0;
+}
 internal ivec2 g_tn_main[16];   // TOWNS BY WORTH: the main town's anchor (the base point while there is none)
 internal int16_t g_tn_cl[2048];   // the last scan's building i: its town (-1: a tower)
 
@@ -494,7 +519,7 @@ internal int fit_on_line(unsigned idx, int x, int y);
 internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_t now) {
     struct encl *e = &g_encs[idx][0];
     if (e->pl == pl && now >= e->t && now - e->t < 60000) return;
-    if (e->pl != pl) { memset(g_encs[idx], 0, sizeof g_encs[idx]); for (int r = 0; r < RING_N; r++) fit_clear(idx, r); }
+    if (e->pl != pl) { memset(g_encs[idx], 0, sizeof g_encs[idx]); memset(g_encl_shared[idx], 0, sizeof g_encl_shared[idx]); for (int r = 0; r < RING_N; r++) fit_clear(idx, r); }
     for (int r = 0; r < RING_N; r++) {
         struct encl *er = &g_encs[idx][r];
         er->pl = pl; er->t = now ? now : 1; er->slot = r;
@@ -518,7 +543,8 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
     b = mt;
     static struct encl_key k[ENCL_RING];
     int nk = 0;
-    e->island = 0; e->tiles = 0;
+    e->island = 0; e->tiles = 0; e->sheltered = 0;   // (sheltered was left from before an enemy was seen: "island, safe room enough" on a shared land)
+    s.enemy = encl_shared(idx, hc, s.enemy);   // ONE PLAN: once seen, shared
     if (!s.enemy) {   // the continent, flood-filled over its land
         static int16_t qx[ENCL_ISLAND], qy[ENCL_ISLAND];
         uint8_t *mark = calloc((size_t)n * (size_t)n, 1);
@@ -646,8 +672,8 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             // WORTH ITS STONE: the whole line's price in work, as the town's value
             e->scarce = (int)(ring_work(idx, 4) * 100.0f);
             e->price = 0;
-            for (int q = 2; wt && q < 7; q++) e->price += (int)((float)(m * unit_cost(pl, wt, q)) * ring_work(idx, q));
-            e->pays = !e->town || fit_chosen(idx, e->slot) || (m && !fit_ungated(idx, e->slot) && (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE);
+            for (int q = 2; wt && q < 7; q++) e->price += (int)((float)((m - walled) * unit_cost(pl, wt, q)) * ring_work(idx, q));   // ONE PLAN: what is still to lay
+            e->pays = !e->town || fit_chosen(idx, e->slot) || walled > 0 || (m && !fit_ungated(idx, e->slot) && (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE);   // ONE PLAN: begun, finished
         }
         if (g_log && s.nfoe) {   // DIAG: enemy soldiers on the island, the open ring tiles
             char buf[512];
@@ -1163,7 +1189,7 @@ internal void encl_walls(ee_player *pl, unsigned idx, struct def_plan *p, void *
     for (int o = 0; o < no; o++) {   // the most valuable town's first
         e = &g_encs[idx][ord[o]];
         if (e->town && e->nring > e->walled && wt) {   // ringfit.c COMMITTED: the open pieces' price held (priority.c the row "ring")
-            int open = e->nring - e->walled, short_of = 0, begun = fit_begun(idx, e->slot);
+            int open = e->nring - e->walled, short_of = 0, begun = fit_begun(idx, e->slot) || e->walled > 0;   // ONE PLAN: pieces stand - no line to wait in
             if (!begun && waits) continue;   // one ring at a time waits for its stone
             if (!begun) fit_waits(idx, e->slot, now);   // chosen: its line kept from now (ringfit.c COMMITTED)
             for (int r = 2; r < 7; r++) {
@@ -1327,7 +1353,7 @@ internal int sf_pick(ee_player *pl, unsigned idx, uint32_t now) {   // a new for
         if (c[j].n < SF_MIN) continue;
         ee_unit_type *td = unit_get_type_data(c[j].s);
         int sz = td ? unit_type_get_size(td) : 0, x = unit_get_x(c[j].s) + (sz > 1 && sz < 8 ? sz / 2 : 0), y = unit_get_y(c[j].s) + (sz > 1 && sz < 8 ? sz / 2 : 0);
-        int taken = 0;
+        int taken = ring_holds(idx, x, y);   // ONE PLAN: a ring holds it in
         for (int f = 0; f < g_sf_n[idx] && !taken; f++) taken = abs(g_sf[idx][f].x - x) < 2 * SF_R && abs(g_sf[idx][f].y - y) < 2 * SF_R;
         if (taken) continue;
         int sea = 0;
