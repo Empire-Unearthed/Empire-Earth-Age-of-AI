@@ -1457,12 +1457,17 @@ internal int allied_both(int x, int y) {   // allied both ways, both still in
 // where alredy allied for a while in the current game, and betrayls (even to other players) should also lower their
 // trust to these players, casuning their territories neigboring them to still threat them as front"): ai trusts j while
 // allied both ways - from the start of the game (the history's first look) and j never betrayed anyone, or for
-// TRUST_MIN and TRUST_MIN more for each betrayal j committed in this game (of anyone; of ai itself counting twice),
-// counted from the alliance or j's last betrayal, the later. An ally not trusted is still an ally - nobody fights it -
+// a wait set by its caution and that long again for each betrayal j committed in this game, set by its forgiveness (of
+// anyone; of ai itself counting twice), counted from the alliance or j's last betrayal, the later. BY ITS PERSONALITY
+// (the player, the same day: "it shoudl scale with personality, but im not sure loyalty is the right value" - loyalty
+// is keeping its own alliances; his choice of caution and forgiveness): the wait TRUST_LO + caution x (TRUST_HI -
+// TRUST_LO) - 5 minutes at 0%, 15 at 50%, 25 at 100% -, a betrayal TRUST_HI - forgiveness x (TRUST_HI - TRUST_LO) -
+// 25 minutes unforgiving, 5 at 100%. An ally not trusted is still an ally - nobody fights it -
 // but the AI's ground does not take it for its own side: territories.c counts its buildings as an enemy's (a front
 // beside them, no friendly land), the town ring keeps halfway to them and takes no wall of its (defence.c, ringfit.c).
 // Kept a few seconds a pair (asked for every unit of a pass); a change in the log.
-#define TRUST_MIN 900000
+#define TRUST_LO 300000
+#define TRUST_HI 1500000
 #define TRUST_KEEP 5000
 internal uint8_t g_trust[16][16], g_trust_ok[16][16];   // [ai][j]: trusted; worked out at all this game
 internal uint32_t g_trust_t[16][16];
@@ -1472,16 +1477,21 @@ internal int trusts(int ai, int j) {
     if (g_trust_ok[ai][j] && now >= g_trust_t[ai][j] && now - g_trust_t[ai][j] < TRUST_KEEP) return g_trust[ai][j];
     int t = 0, n = 0;
     uint32_t last = 0;
+    ee_player *pa = player_at(ai);   // BY ITS PERSONALITY
+    uint32_t wait = TRUST_LO + (uint32_t)(TRUST_HI - TRUST_LO) / 100u * (uint32_t)trait(pa, T_CAUTION);
+    uint32_t each = TRUST_HI - (uint32_t)(TRUST_HI - TRUST_LO) / 100u * (uint32_t)trait(pa, T_FORGIVENESS);
     if (allied_both(ai, j)) {
         for (int y = 1; y < 16; y++) n += g_hist.betrayals[j][y] + (y == ai ? g_hist.betrayals[j][y] : 0);
         for (int i = 0; i < HLOG_N; i++)
             if (g_hlog.e[i].kind == HE_BETRAYAL && g_hlog.e[i].a == j && g_hlog.e[i].t > last) last = g_hlog.e[i].t;
         uint32_t since = g_hist.since[ai][j], from = since > last ? since : last;
-        t = (!since && !n) || (now >= from && now - from >= (uint32_t)TRUST_MIN * (uint32_t)(1 + n));
+        // from the start: allied within the game's first 15 s, as hist_scan takes them (the teams, a test's alliances
+        // are set up then - an alliance of second 2 waited out its caution, 8-23 minutes)
+        t = (since < 15000 && !n) || (now >= from && now - from >= wait + each * (uint32_t)n);
     }
     if (g_log && g_trust_ok[ai][j] && g_trust[ai][j] != t && mod_ai(ai))
-        fprintf(g_log, "# diplomacy: P%d at %.1f min %s P%d (allied since %.1f min, %d betrayals of its counted)\n", ai, now / 60000.0,
-                t ? "trusts" : "no longer trusts", j, g_hist.since[ai][j] / 60000.0, n);
+        fprintf(g_log, "# diplomacy: P%d at %.1f min %s P%d (allied since %.1f min, %d betrayals of its counted; it waits %.1f min and %.1f more a betrayal)\n", ai,
+                now / 60000.0, t ? "trusts" : "no longer trusts", j, g_hist.since[ai][j] / 60000.0, n, wait / 60000.0, each / 60000.0);
     g_trust[ai][j] = (uint8_t)t; g_trust_ok[ai][j] = 1; g_trust_t[ai][j] = now ? now : 1;
     return t;
 }

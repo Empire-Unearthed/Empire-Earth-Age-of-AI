@@ -47,8 +47,9 @@ personality = {
     // traits 0% to 100% (50% when left out). aggression: betrays, refuses peace; loyalty: keeps its alliances (a vassal
     // under 50% rebels against a clearly weaker lord, the sooner the prouder); pride: how long it holds a grudge and
     // refuses peace after a declaration of war (pride x 5 minutes), how long it fights on before it capitulates, how
-    // weak a lord it serves; greed: what a tribute is worth to it; forgiveness: how fast a grudge fades;
-    // caution: capitulates earlier, pays more; talk: how often it says the lines that are not always said
+    // weak a lord it serves; greed: what a tribute is worth to it; forgiveness: how fast a grudge fades, how little
+    // a betrayal costs a player its trust; caution: capitulates earlier, pays more, trusts a new ally later; talk: how
+    // often it says the lines that are not always said
     aggression = 50%,
     loyalty = 50%,
     pride = 50%,

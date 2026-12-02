@@ -511,7 +511,7 @@ internal const char *const k_lsp_pers_doc[][2] = {
     { "color", "Favoured colours on random maps, the first free one wins: `[\"blue\", \"cyan\"]`, `color.red`, `rgb(128, 64, 0)`." },
     { "aggression", "0% to 100%: betrays, refuses peace" }, { "loyalty", "0% to 100%: keeps its alliances; a vassal under 50% rebels" },
     { "pride", "0% to 100%: how long it holds a grudge, fights on, serves" }, { "greed", "0% to 100%: what a tribute is worth to it" },
-    { "forgiveness", "0% to 100%: how fast a grudge fades" }, { "caution", "0% to 100%: capitulates earlier, pays more" },
+    { "forgiveness", "0% to 100%: how fast a grudge fades, how little a betrayal costs a player its trust" }, { "caution", "0% to 100%: capitulates earlier, pays more, trusts a new ally later" },
     { "talk", "0% to 100%: how often it says the lines that are not always said" },
 };
 internal const char *const k_lsp_rec_doc[][2] = {
