@@ -336,6 +336,19 @@ typedef void (__thiscall *player_select_unit_fn)(ee_player *, uint32_t, uint8_t,
 internal player_select_unit_fn fn_player_select_unit;
 internal inline void player_select_unit(ee_player *player, uint32_t id, uint8_t fog_check, uint8_t clear) { fn_player_select_unit(player, id, fog_check, clear); }
 internal inline int patch_select_unit(player_select_unit_fn h) { return patch_call(call_select_unit, (uintptr_t)fn_player_select_unit, (void *)h); }
+// thiscall(player): the whole selection dropped - the single selected unit (0x55BB9F(0, 1)), then the group's
+// clear (its vtable +0x24). Called by the deselect (EEMUnselectAllUnits 0x4BF9C7), the wall manager's build_wall
+// after its order, and an order message's executor (0x4B1A29: the order's sender by msg +0xA): an order whose
+// selection counter (msg +0xC) isn't the one the server expects of the sender (its table at +0xE2, or +0x338
+// with the server's vf4 true, by the player's index) is not carried out (vf10) - the sender's selection is
+// dropped and its panel refilled instead. order_discard: those two calls (engine/godmode.c: the player this PC
+// plays as keeps its selection - found 2026-12-02 by the selected group's clear hooked in a test build: the
+// clears that took a click's unit after a handover came from 0x4B1A9C, called from the world's message loop
+// 0x547313)
+typedef void (__thiscall *player_unselect_all_fn)(ee_player *);
+internal player_unselect_all_fn fn_player_unselect_all;
+internal inline void player_unselect_all(ee_player *player) { fn_player_unselect_all(player); }
+internal inline int patch_order_discard(player_unselect_all_fn h, int *of) { return patch_calls(calls_order_discard, 2, (uintptr_t)fn_player_unselect_all, (void *)h, of); }
 // EEMAddUnitsToSelectedGroup carried out on the player: thiscall(player, the message's ids +0x10) - the ids the
 // select would take added to the active group; the last one's selection sound (play_local) while the selection is
 // the local player's own (0x918E9E)
@@ -1452,6 +1465,9 @@ internal int spec_player_select(int build) {
         fn_player_select = (player_select_fn)0x0055B3FB;
         fn_player_select_unit = (player_select_unit_fn)0x0055B2E2;
         call_select_unit = 0x004BCF96;
+        fn_player_unselect_all = (player_unselect_all_fn)0x0055C618;
+        calls_order_discard[0] = 0x004B1A97;
+        calls_order_discard[1] = 0x004B1AFC;
         fn_player_add_selected = (player_add_selected_fn)0x00554887;
         fn_player_toggle_selected = (player_toggle_selected_fn)0x00554640;
         fn_player_view_sight_copy = (player_view_sight_copy_fn)0x0055BC4E;
@@ -1784,6 +1800,9 @@ internal int spec_player_select(int build) {
         fn_player_select = (player_select_fn)0x0056A658;
         fn_player_select_unit = (player_select_unit_fn)0x0056A53B;
         call_select_unit = 0x004C5CA3;
+        fn_player_unselect_all = (player_unselect_all_fn)0x0056BC55;
+        calls_order_discard[0] = 0x004B8EF4;
+        calls_order_discard[1] = 0x004B8F59;
         fn_player_add_selected = (player_add_selected_fn)0x00562A5D;
         fn_player_toggle_selected = (player_toggle_selected_fn)0x00562816;
         fn_player_view_sight_copy = (player_view_sight_copy_fn)0x0056AEC0;
@@ -2044,6 +2063,9 @@ internal int spec_player_check(void) {
     bad += spec_code((uintptr_t)fn_player_select, "EEPlayer.select");
     bad += spec_code((uintptr_t)fn_player_select_unit, "EEPlayer.select_unit");
     bad += spec_call(call_select_unit, (uintptr_t)fn_player_select_unit, "EEPlayer.select_unit [call_site select_unit]");
+    bad += spec_code((uintptr_t)fn_player_unselect_all, "EEPlayer.unselect_all");
+    bad += spec_call(calls_order_discard[0], (uintptr_t)fn_player_unselect_all, "EEPlayer.unselect_all [call_site order_discard 0]");
+    bad += spec_call(calls_order_discard[1], (uintptr_t)fn_player_unselect_all, "EEPlayer.unselect_all [call_site order_discard 1]");
     bad += spec_code((uintptr_t)fn_player_add_selected, "EEPlayer.add_selected");
     bad += spec_code((uintptr_t)fn_player_toggle_selected, "EEPlayer.toggle_selected");
     bad += spec_code((uintptr_t)fn_player_view_sight_copy, "EEPlayer.view_sight_copy");

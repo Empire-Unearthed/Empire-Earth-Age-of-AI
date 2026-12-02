@@ -1667,6 +1667,7 @@ internal uint32_t of_player_defend;
 internal uint32_t of_player_ignore;
 internal uint32_t of_player_first_attack_done;
 internal uint32_t call_select_unit;
+internal uint32_t calls_order_discard[2];
 internal uint32_t slot_player_hold_unit;
 internal uint32_t call_maint_delete;
 internal uint32_t slot_player_can_have;

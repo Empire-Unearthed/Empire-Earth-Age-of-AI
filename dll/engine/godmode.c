@@ -176,6 +176,19 @@ internal char __thiscall hook_dropoff_check(void *self, ee_unit *u) {
     return r;
 }
 
+// THE SELECTION KEPT AT A DROPPED ORDER (the player 2026-12-02: "when selecting an units of another player i lose the
+// selection after a few seconds, having to clik it again, after that its stable", godview after a handover): an order
+// message whose selection counter isn't the one the server expects of its sender is not carried out, and the sender's
+// whole selection is dropped in its place (player.unselect_all from the order's executor 0x4B1A29). Switched, this PC
+// is a player whose counters the server keeps for a computer player, and orders carried out for it were dropped that
+// way a few seconds after the click - the clicked unit with them, every time on a handover's stand-in. For the player
+// played as the selection stays (the order is still not carried out: the game's decision).
+internal unsigned g_god_discards;   // its selection kept at such an order
+internal void __thiscall hook_order_discard(ee_player *pl) {
+    if (pl && playas_switched() && pl == game_players()[local_player_index()]) { g_god_discards++; return; }
+    player_unselect_all(pl);
+}
+
 // a click on a unit, carried out for its sender's player: in godmode, another player's unit makes its owner this PC's
 // player, and the click is sent again from it - the server's executor fills the selection panel (its buttons, the
 // building's queue) from the sender's selection after the Execute (0x4B0000's executor: FUN_005F92FF(selected group),
@@ -316,10 +329,10 @@ internal void god_cmd(char *out, const char *args, int mode) {
         REPLY("%s off: this PC plays as P%u\n", name, local_player_index());
         return;
     }
-    REPLY("%s (this PC plays as P%u; the panel asked %u times, told yes %u; orders dropped %u; its selection given back %u times; "
-          "the player's orders %u on %u units, the AI's orders kept off them %u)\n",
+    REPLY("%s (this PC plays as P%u; the panel asked %u times, told yes %u; orders dropped %u; its selection given back %u times, "
+          "kept at an order the game dropped %u times; the player's orders %u on %u units, the AI's orders kept off them %u)\n",
           was == GOD_VIEW ? "godview on" : was ? "godmode on" : "godmode and godview off", local_player_index(),
-          g_god_asked, g_god_told, g_god_dropped, g_god_kept, g_pc_orders, g_pc_units, g_pc_kept);
+          g_god_asked, g_god_told, g_god_dropped, g_god_kept, g_god_discards, g_pc_orders, g_pc_units, g_pc_kept);
 }
 internal void cmd_godmode(char *out, const char *args) { god_cmd(out, args, GOD_CONTROL); }
 internal void cmd_godview(char *out, const char *args) { god_cmd(out, args, GOD_VIEW); }
@@ -355,6 +368,7 @@ internal void godmode_install(void) {
     int sel = patch_select_unit(hook_select_unit) && patch_dropoff_check(hook_dropoff_check), panel = patch_cp_is_human(hook_cp_is_human);
     int box = patch_select_units_execute(god_select_units) && patch_add_selected_execute(god_add_selected) &&
               patch_toggle_selected_execute(god_toggle_selected) && patch_unselect_all_execute(god_unselect_all);
-    if (g_log && (!sel || !panel || !box))
-        fprintf(g_log, "# godmode: hooks FAILED (the click's selection and the drop-off check %d, the panel's question %d, the box's selections %d)\n", sel, panel, box);
+    int of = 0, discard = patch_order_discard(hook_order_discard, &of) == of && of > 0;
+    if (g_log && (!sel || !panel || !box || !discard))
+        fprintf(g_log, "# godmode: hooks FAILED (the click's selection and the drop-off check %d, the panel's question %d, the box's selections %d, the dropped order's deselect %d)\n", sel, panel, box, discard);
 }
