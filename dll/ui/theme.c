@@ -18,7 +18,8 @@
 #include "ui/game_art.c"
 
 struct palette {
-    COLORREF back, field, text, grey, game, game_grey, tint_warn, tint_mistake, text_warn, text_mistake, focus,
+    COLORREF back, field, text, grey, grey_label,   // grey_label: a label's that is off (grey a field's)
+             game, game_grey, tint_warn, tint_mistake, text_warn, text_mistake, focus,
              overruled, forced,   // a master's member: its value set but not played, off but played on
              head, field_alt;     // a list's column titles (the dark header theme's), every other line of a list
     HBRUSH b_back, b_field;
@@ -49,18 +50,18 @@ internal struct game_look g_gl;
 // parchment, Scenfull - in a 1920x1080 editor the parchment (242,218,176), its label boxes (135,121,96): 56 percent
 // of it -, the text (254,247,32)), its fields and scrollbars' track black as the game's menus' (the player
 // 2026-11-29: "text and dropboxes aswell as the scollbar should have a black background", then "labels should stay
-// transparent like before": the labels on the darkened parchment still), a control that is off a dark yellow - the
-// text's own, dimmed: read on both, a black field and a label's ground (a check box's text: the map options' "play
-// this map" in the setup; an option that does nothing there, label and dropdown - the player 2026-12-02: "grayed out
-// (dark yellow?)"; a light grey before)
-struct theme_style { const char *picture; int rows, cols, w, h, dim; COLORREF text, focus, field, grey; };
+// transparent like before": the labels on the darkened parchment still), a control that is off a dark yellow
+// on its black field - the text's own, dimmed (the player 2026-12-02: "grayed out (dark yellow?)"; a light grey
+// before) -, its label or a check box's text almost black: the label's ground is a middle brown the dark yellow is
+// as bright as (the player 2026-12-02: "the dark yellow is completly unreadable on the labels")
+struct theme_style { const char *picture; int rows, cols, w, h, dim; COLORREF text, focus, field, grey, grey_label; };
 internal const struct theme_style *g_style;
 internal const struct theme_style *theme_style_settings(void) {
-    static const struct theme_style s = { "gamesettings", 3, 4, 1024, 768, 45, RGB(228, 228, 228), RGB(255, 210, 60), RGB(8, 8, 8), RGB(130, 130, 130) };
+    static const struct theme_style s = { "gamesettings", 3, 4, 1024, 768, 45, RGB(228, 228, 228), RGB(255, 210, 60), RGB(8, 8, 8), RGB(130, 130, 130), RGB(130, 130, 130) };
     return &s;
 }
 internal const struct theme_style *theme_style_editor(void) {
-    static const struct theme_style s = { "scenfull", 3, 4, 800, 600, 56, RGB(255, 248, 32), RGB(255, 255, 255), RGB(0, 0, 0), RGB(150, 142, 40) };
+    static const struct theme_style s = { "scenfull", 3, 4, 800, 600, 56, RGB(255, 248, 32), RGB(255, 255, 255), RGB(0, 0, 0), RGB(150, 142, 40), RGB(30, 22, 8) };
     return &s;
 }
 
@@ -137,6 +138,7 @@ internal void theme_look(const char *ini_path, const struct theme_style *style) 
     p->field = g_gl.on ? style->field : RGB(18, 18, 18);
     p->text = style->text;
     p->grey = g_gl.on ? style->grey : RGB(130, 130, 130);
+    p->grey_label = g_gl.on ? style->grey_label : RGB(130, 130, 130);
     p->game = RGB(110, 170, 255);
     p->game_grey = RGB(72, 108, 158);
     p->tint_warn = RGB(84, 66, 12);
@@ -357,7 +359,7 @@ internal void theme_paint_button(HWND c, HDC dc) {
         } else if (on) theme_cell(dc, 0, y, size, GL_CELL_CHECKED + down);
         else theme_cell(dc, 0, y, size, GL_CELL_EMPTY + down);
         RECT t = { size + size / 4, 0, r.right, r.bottom };
-        theme_text(dc, c, &t, text, off ? g_pal.grey : focus ? g_pal.focus : g_pal.text, DT_LEFT);
+        theme_text(dc, c, &t, text, off ? g_pal.grey_label : focus ? g_pal.focus : g_pal.text, DT_LEFT);
         return;
     }
     theme_shade(dc, &r, down ? 200 : hot ? 105 : 160);

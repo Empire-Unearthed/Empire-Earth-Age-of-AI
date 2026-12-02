@@ -460,7 +460,7 @@ internal void md_draw(const DRAWITEMSTRUCT *di) {
 
 // AN OPTION THAT DOES NOTHING for the other choices (mg_opt_idle: the land maps' sea, a feature's size with the feature
 // none - the player 2026-12-02: "steps that wont do anething on the current layout shoudl be grayed out (dark
-// yellow?)"): its dropdown off, label and choice in the dark yellow of a control that is off (theme.c's editor
+// yellow?)"): its dropdown off, label and choice in the colours of a control that is off (theme.c's editor
 // style). Its choice stays as it was: it counts again once the layout or the feature is back.
 internal uint8_t g_md_idle[MD_ROWS];
 internal void md_idle(HWND d) {
@@ -537,7 +537,7 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
     case WM_CTLCOLORSTATIC: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORBTN: case WM_CTLCOLORDLG: {
         INT_PTR brush = (INT_PTR)theme_ctlcolor(msg, w, l);   // a dialog procedure answers these with the brush itself
         int id = GetDlgCtrlID((HWND)l);
-        if (msg == WM_CTLCOLORSTATIC && id >= MD_LABEL && id < MD_LABEL + MD_ROWS && g_md_idle[id - MD_LABEL]) SetTextColor((HDC)w, g_pal.grey);
+        if (msg == WM_CTLCOLORSTATIC && id >= MD_LABEL && id < MD_LABEL + MD_ROWS && g_md_idle[id - MD_LABEL]) SetTextColor((HDC)w, g_pal.grey_label);
         return brush;
     }
     case MD_DONE:
