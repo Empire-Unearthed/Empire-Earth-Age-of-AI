@@ -275,6 +275,23 @@ internal int mg_count(struct mg *g, float amount) {
 enum { MG_FROM_OWN, MG_FROM_HOST, MG_FROM_DEFAULTS };
 enum { MG_ZONES_NORTH_SOUTH, MG_ZONES_POLES, MG_ZONES_MIXED };   // [random_map] map_climate_zones (mg_temp)
 enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LAND, MG_L_LAKES };   // [random_map] map_layout (mg_layout)
+// AN OPTION THAT DOES NOTHING for the others' choices (the player 2026-12-02: "steps that wont do anething on the current
+// layout shoudl be grayed out"): the land maps' sea's (islands, fjords; Landlocked's rivers and lakes too), their land
+// size (the whole map is land), and an option of a feature chosen none (a plateau's size and tiers, the hills' and
+// the mountains' sizes, the forests' rain and size; the fjords without a range: mg_fjords). v: every option's choice,
+// [random_map]'s order (its row's index); row: the one asked about -> 1 it does nothing (the map options' dialog greys it)
+#define MG_V(key) v[SETTING_##key - MG_OPT_FIRST]
+internal int mg_opt_idle(const int *v, int row) {
+    int lay = MG_V(map_layout), dry = lay == MG_L_LAND || lay == MG_L_LAKES, k = MG_OPT_FIRST + row;
+    if (dry && (k == SETTING_map_islands || k == SETTING_map_fjords || k == SETTING_map_land)) return 1;
+    if (lay == MG_L_LAND && (k == SETTING_map_rivers || k == SETTING_map_lakes)) return 1;
+    if (MG_V(map_plateaus) == 0 && (k == SETTING_map_plateau_size || k == SETTING_map_plateau_tiers)) return 1;
+    if (MG_V(map_hills) == 0 && k == SETTING_map_hill_size) return 1;
+    if (MG_V(map_mountains) == 0 && (k == SETTING_map_mountain_size || k == SETTING_map_fjords)) return 1;
+    if (MG_V(map_forests) == 0 && (k == SETTING_map_forest_rain || k == SETTING_map_forest_size)) return 1;
+    return 0;
+}
+#undef MG_V
 // THE LAYOUTS (the player 2026-11-26: "Two Continents WE ... and Two Continents NS"; 2026-11-27 of the ones I proposed:
 // "do one continent first, then old and new world"). Two continents: 0.42 of the half wide, 0.85 long, their middles
 // half the half off the map's middle, the channel between. One continent: 0.8 wide, 0.85 long in the middle (as much

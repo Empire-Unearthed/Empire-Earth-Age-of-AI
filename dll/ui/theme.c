@@ -49,8 +49,10 @@ internal struct game_look g_gl;
 // parchment, Scenfull - in a 1920x1080 editor the parchment (242,218,176), its label boxes (135,121,96): 56 percent
 // of it -, the text (254,247,32)), its fields and scrollbars' track black as the game's menus' (the player
 // 2026-11-29: "text and dropboxes aswell as the scollbar should have a black background", then "labels should stay
-// transparent like before": the labels on the darkened parchment still), a control that is off a light grey: read on
-// both, a black field and a label's ground (a check box's text: the map options' "play this map" in the setup)
+// transparent like before": the labels on the darkened parchment still), a control that is off a dark yellow - the
+// text's own, dimmed: read on both, a black field and a label's ground (a check box's text: the map options' "play
+// this map" in the setup; an option that does nothing there, label and dropdown - the player 2026-12-02: "grayed out
+// (dark yellow?)"; a light grey before)
 struct theme_style { const char *picture; int rows, cols, w, h, dim; COLORREF text, focus, field, grey; };
 internal const struct theme_style *g_style;
 internal const struct theme_style *theme_style_settings(void) {
@@ -58,7 +60,7 @@ internal const struct theme_style *theme_style_settings(void) {
     return &s;
 }
 internal const struct theme_style *theme_style_editor(void) {
-    static const struct theme_style s = { "scenfull", 3, 4, 800, 600, 56, RGB(255, 248, 32), RGB(255, 255, 255), RGB(0, 0, 0), RGB(200, 192, 170) };
+    static const struct theme_style s = { "scenfull", 3, 4, 800, 600, 56, RGB(255, 248, 32), RGB(255, 255, 255), RGB(0, 0, 0), RGB(150, 142, 40) };
     return &s;
 }
 
