@@ -228,7 +228,16 @@ internal void __thiscall hook_select_unit(ee_player *pl, uint32_t id, uint8_t fo
         int p = o ? player_get_index(o) : 0;
         if (o && o != pl && p > 0 && (unsigned)p < game_player_count() && game_players()[p] == o && !playas_to(p)) {
             god_resent_note(id, 2);   // before the send: its first run is inside it
+            // THE CLICK SENT AGAIN WITH THE CLICK'S ORDER COUNTER (the player 2026-12-02: in godmode "commands are
+            // simply refused until i click the unit again"): sent the server raises this PC's counter and stamps it,
+            // a selection carried out sets its player's expected counter, and an order not stamped with that is
+            // dropped (EEMessage.order_seq). This is sent while the click is still being sent (the game carries it
+            // out on this PC at once): queued before it, carried out before it - and the click's older counter was
+            // P's expected one at the end, every order after it dropped. With the click's own counter both agree.
+            ee_server *net = game_server();
+            if (net) server_order_seq_add(net, -1);
             if (select_unit_msg_send(id)) { ui_panel_again(); return; }
+            if (net) server_order_seq_add(net, 1);
             god_resent_take(id), god_resent_take(id);
         }
     }

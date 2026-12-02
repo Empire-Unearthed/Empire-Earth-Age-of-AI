@@ -90,11 +90,15 @@ unsafe struct EEMessage
     [offset(0xB), found(c), guess]
     uint8 header_flags;
 
-    /// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-    /// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-    /// byte on the wire
-    [offset(0xC), found(c), guess]
-    uint8 spare;
+    /// the order counter, the first payload byte after the header (every message's export and import move it:
+    /// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+    /// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+    /// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+    /// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+    /// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+    /// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+    [offset(0xC), found(c)]
+    uint8 order_seq;
 
     /// EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
     /// GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
@@ -484,6 +488,24 @@ unsafe struct EEServer
     [offset(0x10), found(b)]
     uint32 sent;
 
+    /// the order counters on a client (is_host 0): by a player's index the counter its next order must carry (msg +0xC)
+    /// to be carried out (the executor 0x4B1A29; else the sender's selection is dropped: player.unselect_all), set by
+    /// each selection message carried out for it (0x4B18C5: its counter); order_seq_client_now (+0xF3) is this PC's,
+    /// the one its orders are stamped with - the game's own change of the local player loads it from the table by
+    /// the new player's index (game.local_player_switch, both builds the same offsets)
+    [offset(0xE2), found(c)]
+    fixed uint8 order_seq_client[17];
+
+    [offset(0xF3), found(c)]
+    uint8 order_seq_client_now;
+
+    /// the same on the host (is_host 1: a single-player game's too)
+    [offset(0x338), found(c)]
+    fixed uint8 order_seq_host[17];
+
+    [offset(0x349), found(c)]
+    uint8 order_seq_host_now;
+
     /// messages waiting
     /// the next tick's messages, NESynchronousServer (port_dll.py)
     [offset(0x94), found(c)]
@@ -578,6 +600,11 @@ static unsafe class messages
     /// [game.server] (EEServer, EEClient): thiscall(net, message, 0xFF)
     [value(6)]
     static uint32 slot_server_send;
+
+    /// [game.server]: char thiscall(net) - 1 EEServer (0x4B129C), 0 EEClient (0x4B129F): which order counters it keeps
+    /// (EEServer.order_seq_host or order_seq_client)
+    [value(4)]
+    static uint32 slot_server_is_host;
 
     [address((ee)0x008285D8, (aoc)0x0083D2A0)]
     static void* start_vtbl_exec;

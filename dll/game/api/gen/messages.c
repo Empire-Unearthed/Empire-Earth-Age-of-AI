@@ -81,13 +81,16 @@ internal inline void msg_construct(ee_msg *msg, uint8_t kind, char when_out) { f
 internal inline uint8_t msg_get_header_flags(const ee_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void msg_set_header_flags(ee_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *msg_header_flags_at(const ee_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t msg_get_spare(const ee_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void msg_set_spare(ee_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *msg_spare_at(const ee_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t msg_get_order_seq(const ee_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void msg_set_order_seq(ee_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *msg_order_seq_at(const ee_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t msg_get_sendable_when_out(const ee_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -124,13 +127,16 @@ internal inline int8_t *improve_msg_from_at(const ee_improve_msg *o) { return (i
 internal inline uint8_t improve_msg_get_header_flags(const ee_improve_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void improve_msg_set_header_flags(ee_improve_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *improve_msg_header_flags_at(const ee_improve_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t improve_msg_get_spare(const ee_improve_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void improve_msg_set_spare(ee_improve_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *improve_msg_spare_at(const ee_improve_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t improve_msg_get_order_seq(const ee_improve_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void improve_msg_set_order_seq(ee_improve_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *improve_msg_order_seq_at(const ee_improve_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t improve_msg_get_sendable_when_out(const ee_improve_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -177,13 +183,16 @@ internal inline int8_t *unimprove_msg_from_at(const ee_unimprove_msg *o) { retur
 internal inline uint8_t unimprove_msg_get_header_flags(const ee_unimprove_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void unimprove_msg_set_header_flags(ee_unimprove_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *unimprove_msg_header_flags_at(const ee_unimprove_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t unimprove_msg_get_spare(const ee_unimprove_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void unimprove_msg_set_spare(ee_unimprove_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *unimprove_msg_spare_at(const ee_unimprove_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t unimprove_msg_get_order_seq(const ee_unimprove_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void unimprove_msg_set_order_seq(ee_unimprove_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *unimprove_msg_order_seq_at(const ee_unimprove_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t unimprove_msg_get_sendable_when_out(const ee_unimprove_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -227,13 +236,16 @@ internal inline int8_t *resign_msg_from_at(const ee_resign_msg *o) { return (int
 internal inline uint8_t resign_msg_get_header_flags(const ee_resign_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void resign_msg_set_header_flags(ee_resign_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *resign_msg_header_flags_at(const ee_resign_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t resign_msg_get_spare(const ee_resign_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void resign_msg_set_spare(ee_resign_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *resign_msg_spare_at(const ee_resign_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t resign_msg_get_order_seq(const ee_resign_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void resign_msg_set_order_seq(ee_resign_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *resign_msg_order_seq_at(const ee_resign_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t resign_msg_get_sendable_when_out(const ee_resign_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -273,13 +285,16 @@ internal inline int8_t *stop_msg_from_at(const ee_stop_msg *o) { return (int8_t 
 internal inline uint8_t stop_msg_get_header_flags(const ee_stop_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void stop_msg_set_header_flags(ee_stop_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *stop_msg_header_flags_at(const ee_stop_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t stop_msg_get_spare(const ee_stop_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void stop_msg_set_spare(ee_stop_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *stop_msg_spare_at(const ee_stop_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t stop_msg_get_order_seq(const ee_stop_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void stop_msg_set_order_seq(ee_stop_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *stop_msg_order_seq_at(const ee_stop_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t stop_msg_get_sendable_when_out(const ee_stop_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -318,13 +333,16 @@ internal inline int8_t *halt_msg_from_at(const ee_halt_msg *o) { return (int8_t 
 internal inline uint8_t halt_msg_get_header_flags(const ee_halt_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void halt_msg_set_header_flags(ee_halt_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *halt_msg_header_flags_at(const ee_halt_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t halt_msg_get_spare(const ee_halt_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void halt_msg_set_spare(ee_halt_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *halt_msg_spare_at(const ee_halt_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t halt_msg_get_order_seq(const ee_halt_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void halt_msg_set_order_seq(ee_halt_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *halt_msg_order_seq_at(const ee_halt_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t halt_msg_get_sendable_when_out(const ee_halt_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -362,13 +380,16 @@ internal inline int8_t *chat_msg_from_at(const ee_chat_msg *o) { return (int8_t 
 internal inline uint8_t chat_msg_get_header_flags(const ee_chat_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void chat_msg_set_header_flags(ee_chat_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *chat_msg_header_flags_at(const ee_chat_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t chat_msg_get_spare(const ee_chat_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void chat_msg_set_spare(ee_chat_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *chat_msg_spare_at(const ee_chat_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t chat_msg_get_order_seq(const ee_chat_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void chat_msg_set_order_seq(ee_chat_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *chat_msg_order_seq_at(const ee_chat_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t chat_msg_get_sendable_when_out(const ee_chat_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -412,13 +433,16 @@ internal inline int8_t *speed_msg_from_at(const ee_speed_msg *o) { return (int8_
 internal inline uint8_t speed_msg_get_header_flags(const ee_speed_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void speed_msg_set_header_flags(ee_speed_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *speed_msg_header_flags_at(const ee_speed_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t speed_msg_get_spare(const ee_speed_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void speed_msg_set_spare(ee_speed_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *speed_msg_spare_at(const ee_speed_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t speed_msg_get_order_seq(const ee_speed_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void speed_msg_set_order_seq(ee_speed_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *speed_msg_order_seq_at(const ee_speed_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t speed_msg_get_sendable_when_out(const ee_speed_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -463,13 +487,16 @@ internal inline int8_t *select_msg_from_at(const ee_select_msg *o) { return (int
 internal inline uint8_t select_msg_get_header_flags(const ee_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void select_msg_set_header_flags(ee_select_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *select_msg_header_flags_at(const ee_select_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t select_msg_get_spare(const ee_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void select_msg_set_spare(ee_select_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *select_msg_spare_at(const ee_select_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t select_msg_get_order_seq(const ee_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void select_msg_set_order_seq(ee_select_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *select_msg_order_seq_at(const ee_select_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t select_msg_get_sendable_when_out(const ee_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -550,13 +577,16 @@ internal inline int8_t *add_select_msg_from_at(const ee_add_select_msg *o) { ret
 internal inline uint8_t add_select_msg_get_header_flags(const ee_add_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void add_select_msg_set_header_flags(ee_add_select_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *add_select_msg_header_flags_at(const ee_add_select_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t add_select_msg_get_spare(const ee_add_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void add_select_msg_set_spare(ee_add_select_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *add_select_msg_spare_at(const ee_add_select_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t add_select_msg_get_order_seq(const ee_add_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void add_select_msg_set_order_seq(ee_add_select_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *add_select_msg_order_seq_at(const ee_add_select_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t add_select_msg_get_sendable_when_out(const ee_add_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -614,13 +644,16 @@ internal inline int8_t *toggle_select_msg_from_at(const ee_toggle_select_msg *o)
 internal inline uint8_t toggle_select_msg_get_header_flags(const ee_toggle_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void toggle_select_msg_set_header_flags(ee_toggle_select_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *toggle_select_msg_header_flags_at(const ee_toggle_select_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t toggle_select_msg_get_spare(const ee_toggle_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void toggle_select_msg_set_spare(ee_toggle_select_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *toggle_select_msg_spare_at(const ee_toggle_select_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t toggle_select_msg_get_order_seq(const ee_toggle_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void toggle_select_msg_set_order_seq(ee_toggle_select_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *toggle_select_msg_order_seq_at(const ee_toggle_select_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t toggle_select_msg_get_sendable_when_out(const ee_toggle_select_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -661,13 +694,16 @@ internal inline int8_t *unselect_msg_from_at(const ee_unselect_msg *o) { return 
 internal inline uint8_t unselect_msg_get_header_flags(const ee_unselect_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void unselect_msg_set_header_flags(ee_unselect_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *unselect_msg_header_flags_at(const ee_unselect_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t unselect_msg_get_spare(const ee_unselect_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void unselect_msg_set_spare(ee_unselect_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *unselect_msg_spare_at(const ee_unselect_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t unselect_msg_get_order_seq(const ee_unselect_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void unselect_msg_set_order_seq(ee_unselect_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *unselect_msg_order_seq_at(const ee_unselect_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t unselect_msg_get_sendable_when_out(const ee_unselect_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -706,13 +742,16 @@ internal inline int8_t *load_msg_from_at(const ee_load_msg *o) { return (int8_t 
 internal inline uint8_t load_msg_get_header_flags(const ee_load_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void load_msg_set_header_flags(ee_load_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *load_msg_header_flags_at(const ee_load_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t load_msg_get_spare(const ee_load_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void load_msg_set_spare(ee_load_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *load_msg_spare_at(const ee_load_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t load_msg_get_order_seq(const ee_load_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void load_msg_set_order_seq(ee_load_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *load_msg_order_seq_at(const ee_load_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t load_msg_get_sendable_when_out(const ee_load_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -760,13 +799,16 @@ internal inline int8_t *attack_msg_from_at(const ee_attack_msg *o) { return (int
 internal inline uint8_t attack_msg_get_header_flags(const ee_attack_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void attack_msg_set_header_flags(ee_attack_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *attack_msg_header_flags_at(const ee_attack_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t attack_msg_get_spare(const ee_attack_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void attack_msg_set_spare(ee_attack_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *attack_msg_spare_at(const ee_attack_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t attack_msg_get_order_seq(const ee_attack_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void attack_msg_set_order_seq(ee_attack_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *attack_msg_order_seq_at(const ee_attack_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t attack_msg_get_sendable_when_out(const ee_attack_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -813,13 +855,16 @@ internal inline int8_t *gather_msg_from_at(const ee_gather_msg *o) { return (int
 internal inline uint8_t gather_msg_get_header_flags(const ee_gather_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void gather_msg_set_header_flags(ee_gather_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *gather_msg_header_flags_at(const ee_gather_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t gather_msg_get_spare(const ee_gather_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void gather_msg_set_spare(ee_gather_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *gather_msg_spare_at(const ee_gather_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t gather_msg_get_order_seq(const ee_gather_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void gather_msg_set_order_seq(ee_gather_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *gather_msg_order_seq_at(const ee_gather_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t gather_msg_get_sendable_when_out(const ee_gather_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -866,13 +911,16 @@ internal inline int8_t *repair_msg_from_at(const ee_repair_msg *o) { return (int
 internal inline uint8_t repair_msg_get_header_flags(const ee_repair_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void repair_msg_set_header_flags(ee_repair_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *repair_msg_header_flags_at(const ee_repair_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t repair_msg_get_spare(const ee_repair_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void repair_msg_set_spare(ee_repair_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *repair_msg_spare_at(const ee_repair_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t repair_msg_get_order_seq(const ee_repair_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void repair_msg_set_order_seq(ee_repair_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *repair_msg_order_seq_at(const ee_repair_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t repair_msg_get_sendable_when_out(const ee_repair_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -922,13 +970,16 @@ internal inline int8_t *rebase_msg_from_at(const ee_rebase_msg *o) { return (int
 internal inline uint8_t rebase_msg_get_header_flags(const ee_rebase_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void rebase_msg_set_header_flags(ee_rebase_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *rebase_msg_header_flags_at(const ee_rebase_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t rebase_msg_get_spare(const ee_rebase_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void rebase_msg_set_spare(ee_rebase_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *rebase_msg_spare_at(const ee_rebase_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t rebase_msg_get_order_seq(const ee_rebase_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void rebase_msg_set_order_seq(ee_rebase_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *rebase_msg_order_seq_at(const ee_rebase_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t rebase_msg_get_sendable_when_out(const ee_rebase_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -977,13 +1028,16 @@ internal inline int8_t *select_unit_msg_from_at(const ee_select_unit_msg *o) { r
 internal inline uint8_t select_unit_msg_get_header_flags(const ee_select_unit_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void select_unit_msg_set_header_flags(ee_select_unit_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *select_unit_msg_header_flags_at(const ee_select_unit_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t select_unit_msg_get_spare(const ee_select_unit_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void select_unit_msg_set_spare(ee_select_unit_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *select_unit_msg_spare_at(const ee_select_unit_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t select_unit_msg_get_order_seq(const ee_select_unit_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void select_unit_msg_set_order_seq(ee_select_unit_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *select_unit_msg_order_seq_at(const ee_select_unit_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t select_unit_msg_get_sendable_when_out(const ee_select_unit_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -1028,13 +1082,16 @@ internal inline int8_t *select_these_msg_from_at(const ee_select_these_msg *o) {
 internal inline uint8_t select_these_msg_get_header_flags(const ee_select_these_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void select_these_msg_set_header_flags(ee_select_these_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *select_these_msg_header_flags_at(const ee_select_these_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t select_these_msg_get_spare(const ee_select_these_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void select_these_msg_set_spare(ee_select_these_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *select_these_msg_spare_at(const ee_select_these_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t select_these_msg_get_order_seq(const ee_select_these_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void select_these_msg_set_order_seq(ee_select_these_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *select_these_msg_order_seq_at(const ee_select_these_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t select_these_msg_get_sendable_when_out(const ee_select_these_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -1074,13 +1131,16 @@ internal inline int8_t *path_msg_from_at(const ee_path_msg *o) { return (int8_t 
 internal inline uint8_t path_msg_get_header_flags(const ee_path_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void path_msg_set_header_flags(ee_path_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *path_msg_header_flags_at(const ee_path_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t path_msg_get_spare(const ee_path_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void path_msg_set_spare(ee_path_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *path_msg_spare_at(const ee_path_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t path_msg_get_order_seq(const ee_path_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void path_msg_set_order_seq(ee_path_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *path_msg_order_seq_at(const ee_path_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t path_msg_get_sendable_when_out(const ee_path_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -1151,13 +1211,16 @@ internal inline int8_t *start_msg_from_at(const ee_start_msg *o) { return (int8_
 internal inline uint8_t start_msg_get_header_flags(const ee_start_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void start_msg_set_header_flags(ee_start_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *start_msg_header_flags_at(const ee_start_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t start_msg_get_spare(const ee_start_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void start_msg_set_spare(ee_start_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *start_msg_spare_at(const ee_start_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t start_msg_get_order_seq(const ee_start_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void start_msg_set_order_seq(ee_start_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *start_msg_order_seq_at(const ee_start_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t start_msg_get_sendable_when_out(const ee_start_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -1205,13 +1268,16 @@ internal inline int8_t *tribute_msg_from_at(const ee_tribute_msg *o) { return (i
 internal inline uint8_t tribute_msg_get_header_flags(const ee_tribute_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void tribute_msg_set_header_flags(ee_tribute_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *tribute_msg_header_flags_at(const ee_tribute_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t tribute_msg_get_spare(const ee_tribute_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void tribute_msg_set_spare(ee_tribute_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *tribute_msg_spare_at(const ee_tribute_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t tribute_msg_get_order_seq(const ee_tribute_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void tribute_msg_set_order_seq(ee_tribute_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *tribute_msg_order_seq_at(const ee_tribute_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t tribute_msg_get_sendable_when_out(const ee_tribute_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -1267,13 +1333,16 @@ internal inline int8_t *unload_msg_from_at(const ee_unload_msg *o) { return (int
 internal inline uint8_t unload_msg_get_header_flags(const ee_unload_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void unload_msg_set_header_flags(ee_unload_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *unload_msg_header_flags_at(const ee_unload_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t unload_msg_get_spare(const ee_unload_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void unload_msg_set_spare(ee_unload_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *unload_msg_spare_at(const ee_unload_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t unload_msg_get_order_seq(const ee_unload_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void unload_msg_set_order_seq(ee_unload_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *unload_msg_order_seq_at(const ee_unload_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t unload_msg_get_sendable_when_out(const ee_unload_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -1298,6 +1367,24 @@ internal inline void unload_msg_execute(ee_unload_msg *unload_msg) { fn_unload_m
 internal inline uint32_t server_get_sent(const ee_server *o) { return *(uint32_t *)((uint8_t *)o + of_server_sent); }
 internal inline void server_set_sent(ee_server *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_server_sent) = v; }
 internal inline uint32_t *server_sent_at(const ee_server *o) { return (uint32_t *)((uint8_t *)o + of_server_sent); }
+// the order counters on a client (is_host 0): by a player's index the counter its next order must carry (msg +0xC)
+// to be carried out (the executor 0x4B1A29; else the sender's selection is dropped: player.unselect_all), set by
+// each selection message carried out for it (0x4B18C5: its counter); order_seq_client_now (+0xF3) is this PC's,
+// the one its orders are stamped with - the game's own change of the local player loads it from the table by
+// the new player's index (game.local_player_switch, both builds the same offsets)
+internal inline uint8_t server_get_order_seq_client(const ee_server *o, int i) { return ((uint8_t *)((uint8_t *)o + of_server_order_seq_client))[i]; }
+internal inline void server_set_order_seq_client(ee_server *o, int i, uint8_t v) { ((uint8_t *)((uint8_t *)o + of_server_order_seq_client))[i] = v; }
+internal inline uint8_t *server_order_seq_client_at(const ee_server *o) { return (uint8_t *)((uint8_t *)o + of_server_order_seq_client); }
+internal inline uint8_t server_get_order_seq_client_now(const ee_server *o) { return *(uint8_t *)((uint8_t *)o + of_server_order_seq_client_now); }
+internal inline void server_set_order_seq_client_now(ee_server *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_server_order_seq_client_now) = v; }
+internal inline uint8_t *server_order_seq_client_now_at(const ee_server *o) { return (uint8_t *)((uint8_t *)o + of_server_order_seq_client_now); }
+// the same on the host (is_host 1: a single-player game's too)
+internal inline uint8_t server_get_order_seq_host(const ee_server *o, int i) { return ((uint8_t *)((uint8_t *)o + of_server_order_seq_host))[i]; }
+internal inline void server_set_order_seq_host(ee_server *o, int i, uint8_t v) { ((uint8_t *)((uint8_t *)o + of_server_order_seq_host))[i] = v; }
+internal inline uint8_t *server_order_seq_host_at(const ee_server *o) { return (uint8_t *)((uint8_t *)o + of_server_order_seq_host); }
+internal inline uint8_t server_get_order_seq_host_now(const ee_server *o) { return *(uint8_t *)((uint8_t *)o + of_server_order_seq_host_now); }
+internal inline void server_set_order_seq_host_now(ee_server *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_server_order_seq_host_now) = v; }
+internal inline uint8_t *server_order_seq_host_now_at(const ee_server *o) { return (uint8_t *)((uint8_t *)o + of_server_order_seq_host_now); }
 // messages waiting
 // the next tick's messages, NESynchronousServer (port_dll.py)
 internal inline uint8_t *server_waiting_at(const ee_server *o) { return (uint8_t *)o + of_server_waiting; }
@@ -1354,13 +1441,16 @@ internal inline int8_t *new_unit_msg_from_at(const ee_new_unit_msg *o) { return 
 internal inline uint8_t new_unit_msg_get_header_flags(const ee_new_unit_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void new_unit_msg_set_header_flags(ee_new_unit_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *new_unit_msg_header_flags_at(const ee_new_unit_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t new_unit_msg_get_spare(const ee_new_unit_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void new_unit_msg_set_spare(ee_new_unit_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *new_unit_msg_spare_at(const ee_new_unit_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t new_unit_msg_get_order_seq(const ee_new_unit_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void new_unit_msg_set_order_seq(ee_new_unit_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *new_unit_msg_order_seq_at(const ee_new_unit_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t new_unit_msg_get_sendable_when_out(const ee_new_unit_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -1411,13 +1501,16 @@ internal inline int8_t *cheat_msg_from_at(const ee_cheat_msg *o) { return (int8_
 internal inline uint8_t cheat_msg_get_header_flags(const ee_cheat_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_header_flags); }
 internal inline void cheat_msg_set_header_flags(ee_cheat_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_header_flags) = v; }
 internal inline uint8_t *cheat_msg_header_flags_at(const ee_cheat_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_header_flags); }
-// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
-// the first payload byte after the header: every message's export and import move it (EEMCheatCode 0x4B4E9E /
-// 0x4B4F35, EEMSelectUnits 0x4BD386 ...) but no constructor sets it and no execute reads it - an uninitialized
-// byte on the wire
-internal inline uint8_t cheat_msg_get_spare(const ee_cheat_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_spare); }
-internal inline void cheat_msg_set_spare(ee_cheat_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_spare) = v; }
-internal inline uint8_t *cheat_msg_spare_at(const ee_cheat_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_spare); }
+// the order counter, the first payload byte after the header (every message's export and import move it:
+// EEMCheatCode 0x4B4E9E / 0x4B4F35, EEMSelectUnits 0x4BD386 ...): no constructor sets it - EEServer::vf24
+// (0x4C3D90) stamps what this PC sends: a selection (kinds 0x48 .. 0x4B, 0x4E .. 0x50, 0x76, 0x82, 0x84, 0x96)
+// with the PC's counter raised by one (EEServer.order_seq_host_now), any other with the counter as it is. A
+// selection carried out sets its sender's expected counter to it (0x4B18C5); an order whose counter isn't the
+// expected one is not carried out (0x4B1A29: player.unselect_all). A message handed to the server without
+// vf24 (game/api/messages.c select_unit_msg_send) keeps what game_new left there
+internal inline uint8_t cheat_msg_get_order_seq(const ee_cheat_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_order_seq); }
+internal inline void cheat_msg_set_order_seq(ee_cheat_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_msg_order_seq) = v; }
+internal inline uint8_t *cheat_msg_order_seq_at(const ee_cheat_msg *o) { return (uint8_t *)((uint8_t *)o + of_msg_order_seq); }
 // EEMessage(type, flag)'s flag (0x404B58), not serialized: EEMessage::vf1 0x401A2E (NEMessage's
 // GetIsAvailableToSend) sends it while the local player is in the game or this is set (chat, selections: 1)
 internal inline uint8_t cheat_msg_get_sendable_when_out(const ee_cheat_msg *o) { return *(uint8_t *)((uint8_t *)o + of_msg_sendable_when_out); }
@@ -1446,6 +1539,8 @@ internal inline uint8_t *messages_vt_client_at(void) { return (uint8_t *)(uintpt
 // msg_chat_init
 // messages.vt_pay_tribute, messages.vt_ingame_chat, messages.vt_game_speed, messages.vt_resign, messages.vt_msg_load, messages.vt_msg_unload, messages.vt_stop_group, messages.vt_halt_group: the message's Execute
 // [game.server] (EEServer, EEClient): thiscall(net, message, 0xFF)
+// [game.server]: char thiscall(net) - 1 EEServer (0x4B129C), 0 EEClient (0x4B129F): which order counters it keeps
+// (EEServer.order_seq_host or order_seq_client)
 internal inline void *messages_get_start_vtbl_exec(void) { return *(void **)(uint8_t *)(uintptr_t)data_messages_start_vtbl_exec; }
 internal inline void messages_set_start_vtbl_exec(void *v) { *(void **)(uint8_t *)(uintptr_t)data_messages_start_vtbl_exec = v; }
 internal inline void **messages_start_vtbl_exec_at(void) { return (void **)(uint8_t *)(uintptr_t)data_messages_start_vtbl_exec; }
@@ -1513,7 +1608,7 @@ internal int spec_messages_select(int build) {
         slot_msg_name = 11;
         fn_msg_construct = (msg_construct_fn)0x00404B58;
         of_msg_header_flags = 0xB;
-        of_msg_spare = 0xC;
+        of_msg_order_seq = 0xC;
         of_msg_sendable_when_out = 0xD;
         vt_eem_improve_unit = 0x00825120;
         of_improve_msg_unit = 0x10;
@@ -1596,6 +1691,10 @@ internal int spec_messages_select(int build) {
         of_unload_msg_y = 0x18;
         fn_unload_msg_execute = (unload_msg_execute_fn)0x004BF756;
         of_server_sent = 0x10;
+        of_server_order_seq_client = 0xE2;
+        of_server_order_seq_client_now = 0xF3;
+        of_server_order_seq_host = 0x338;
+        of_server_order_seq_host_now = 0x349;
         of_server_waiting = 0x94;
         of_server_done = 0x190;
         of_server_rate_max = 0x1B4;
@@ -1618,6 +1717,7 @@ internal int spec_messages_select(int build) {
         value_messages_size_msg_chat = 36;
         value_messages_slot_msg_execute = 10;
         value_messages_slot_server_send = 6;
+        value_messages_slot_server_is_host = 4;
         data_messages_start_vtbl_exec = 0x008285D8;
         data_messages_vt_ingame_chat = 0x0082936C;
         data_messages_vt_game_speed = 0x00828D9C;
@@ -1658,7 +1758,7 @@ internal int spec_messages_select(int build) {
         slot_msg_name = 11;
         fn_msg_construct = (msg_construct_fn)0x004032A6;
         of_msg_header_flags = 0xB;
-        of_msg_spare = 0xC;
+        of_msg_order_seq = 0xC;
         of_msg_sendable_when_out = 0xD;
         vt_eem_improve_unit = 0x00839118;
         of_improve_msg_unit = 0x10;
@@ -1741,6 +1841,10 @@ internal int spec_messages_select(int build) {
         of_unload_msg_y = 0x18;
         fn_unload_msg_execute = (unload_msg_execute_fn)0x004C8615;
         of_server_sent = 0x10;
+        of_server_order_seq_client = 0xE2;
+        of_server_order_seq_client_now = 0xF3;
+        of_server_order_seq_host = 0x338;
+        of_server_order_seq_host_now = 0x349;
         of_server_waiting = 0x94;
         of_server_done = 0x190;
         of_server_rate_max = 0x1B4;
@@ -1763,6 +1867,7 @@ internal int spec_messages_select(int build) {
         value_messages_size_msg_chat = 36;
         value_messages_slot_msg_execute = 10;
         value_messages_slot_server_send = 6;
+        value_messages_slot_server_is_host = 4;
         data_messages_start_vtbl_exec = 0x0083D2A0;
         data_messages_vt_ingame_chat = 0x0083E0BC;
         data_messages_vt_game_speed = 0x0083DB00;

@@ -190,6 +190,13 @@ internal inline void msg_as_end(ee_player *pl) {
 internal inline void server_send_all(ee_server *net, void *msg) {
     ((void (__thiscall *)(void *, void *, int))(*(void ***)net)[value_messages_slot_server_send])(net, msg, 0xFF);
 }
+// this PC's order counter moved by d (EEServer order_seq_host_now / order_seq_client_now: what its orders are stamped
+// with, a selection it sends raising it by one first - EEMessage.order_seq)
+internal inline void server_order_seq_add(ee_server *net, int d) {
+    if (((char (__thiscall *)(void *))(*(void ***)net)[value_messages_slot_server_is_host])(net))
+        server_set_order_seq_host_now(net, (uint8_t)(server_get_order_seq_host_now(net) + d));
+    else server_set_order_seq_client_now(net, (uint8_t)(server_get_order_seq_client_now(net) + d));
+}
 // a cheat message built in mem (game_new(value_messages_size_cheat_msg))
 internal inline void *msg_chat_alloc(void) { return game_new(value_messages_size_msg_chat); }
 internal inline void *msg_cheat_alloc(void) { return game_new(value_messages_size_cheat_msg); }
