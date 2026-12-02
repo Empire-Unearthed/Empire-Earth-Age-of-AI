@@ -1030,6 +1030,9 @@ internal int encl_in_flight(struct encl *e, uint32_t now) {
 }
 internal int raiders_scan(ee_player *pl, ivec2 p, int r0, int *kinds);   // attack.c
 internal int encl_free(ee_player *pl, struct encl *e, int wtype, int x, int y, uint32_t now) {
+    unsigned idx = player_get_index(pl) & 15;
+    for (int r = 0; r < RING_N; r++)   // any of its rings': a piece one ring took down, the ring beside it laid again (13 times in 35 minutes)
+        for (int i = 0; g_encs[idx][r].pl == pl && i < g_encs[idx][r].nopen; i++) if (g_encs[idx][r].open_x[i] == x && g_encs[idx][r].open_y[i] == y) return 0;
     for (int i = 0; i < e->nopen; i++) if (e->open_x[i] == x && e->open_y[i] == y) return 0;
     return encl_ring_has(e, x, y) && !encl_walled(x, y) && !encl_pending(e, x, y, now) && can_place(pl, wtype, iv2(x, y));
 }
@@ -1182,6 +1185,32 @@ internal ee_unit *encl_own_piece(ee_player *pl, int x, int y) {   // a wall piec
     }
     return NULL;
 }
+// over the whole map (a ring's box ends short of the gates a spot by its edge is reached through - the player 2026-12-02:
+// "the hole beside the gate is wall thats repetadly removed and than build again"): does (sx, sy) reach the base's tile?
+internal int rf_reaches(ee_player *pl, int sx, int sy) {
+    ee_map *map = game_map();
+    int n = map ? (int)map_get_size(map) : 0;
+    uint8_t *seen = n ? calloc((size_t)n * n, 1) : NULL;
+    int *q = n ? malloc((size_t)n * n * sizeof *q) : NULL;
+    int head = 0, tail = 0, found = 0;
+    static const int8_t nx4[4] = { 1, -1, 0, 0 }, ny4[4] = { 0, 0, 1, -1 };
+    if (seen && q) { seen[sy * n + sx] = 1; q[tail++] = sy * n + sx; }
+    while (head < tail && !found) {
+        int c = q[head++];
+        for (int d = 0; d < 4 && !found; d++) {
+            int x = c % n + nx4[d], y = c / n + ny4[d];
+            if (x < 0 || y < 0 || x >= n || y >= n || seen[y * n + x]) continue;
+            seen[y * n + x] = 1;
+            int ok = rm_tile_ok(map, n, x, y);
+            if (ok == 2) { ee_unit *g = rm_gate_on(map_get_tiles(map)[y * n + x]); ok = g && gate_opens_for(g, pl); }
+            if (!ok) continue;
+            found = x == g_shut.sx && y == g_shut.sy;
+            q[tail++] = y * n + x;
+        }
+    }
+    free(seen); free(q);
+    return found;
+}
 // something of its own shut in already: a gate in a straight run of five of its finished pieces between that and the
 // base's side - 1 when one was ordered
 internal int rf_free_pocket(ee_player *pl, unsigned idx, struct encl *e, uint32_t now) {
@@ -1203,6 +1232,13 @@ internal int rf_free_pocket(ee_player *pl, unsigned idx, struct encl *e, uint32_
                     if (g_shut.base_real[rf_at(rx, ry)]) reached = 1; else if (fx < 0) { fx = rx; fy = ry; }
                 }
             if (!reached && fx >= 0) { px = fx; py = fy; }
+        }
+        if (px >= 0 && rf_reaches(pl, px, py)) {   // reached round the box's edge: no pocket, the next
+            g_shut.on = g_shut.real;
+            rf_walk(px, py, -1, 0, 0, 0, g_shut.seen);
+            g_shut.on = NULL;
+            for (int j = 0; j < RF_W * RF_W; j++) g_shut.base_real[j] |= g_shut.seen[j];
+            px = py = -1;
         }
     }
     if (px < 0) return 0;
@@ -1240,8 +1276,8 @@ internal int rf_free_pocket(ee_player *pl, unsigned idx, struct encl *e, uint32_
     if (piece) {   // no gate fits there (a corner, a short stretch between trees and buildings): the piece goes
         unit_destroy(piece, 0, 0, 0);
         if (e->nopen < 32) { e->open_x[e->nopen] = (int16_t)qx; e->open_y[e->nopen++] = (int16_t)qy; }   // built again it shut the pocket again (4 times a game)
-        if (g_log) fprintf(g_log, "# enclose: P%u wall piece at %d,%d taken down: it shut in a pocket of %d tiles (its unit at %d,%d), no gate fits\n",
-                           idx, qx, qy, size, px, py);
+        if (g_log) fprintf(g_log, "# enclose: P%u wall piece at %d,%d taken down: it shut in a pocket of %d tiles (its unit at %d,%d), no gate fits (town %d's, box %d,%d %dx%d)\n",
+                           idx, qx, qy, size, px, py, e->slot, g_shut.x0, g_shut.y0, g_shut.w, g_shut.h);
         return 1;
     }
     if (walls && g_log && (!logged[idx] || now - logged[idx] >= 300000)) {
