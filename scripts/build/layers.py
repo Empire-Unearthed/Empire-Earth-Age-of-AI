@@ -193,6 +193,7 @@ def analyse():
         rows = re.sub(r'\bSETTING_TARGET\(B\)', blank, rows)   # its parameter: persist.c has a macro B of its own
         rows = re.sub(r'\bZ\(\s*\w+\s*\)', blank, rows)   # SETTING_ADVANCED's: a key
         rows = re.sub(r'\bW\(\s*\w+\s*,', blank, rows)   # SETTING_VANILLA's: a key and its value
+        rows = re.sub(r'\bL\(\s*\w+\s*\)', blank, rows)   # SETTING_LOCAL's: a key
         code['settings/rows.h'] = re.sub(r'\b[DE]\(\s*\w+\s*,(\s*\w+\s*,)?', blank, rows)
     owner = collections.defaultdict(set)
     for f in files:

@@ -2,7 +2,7 @@
 namespace ageofai.settings;
 
 ///
-[section(20)]
+[section(20), local]
 class camera
 {
     enum scroll_choice

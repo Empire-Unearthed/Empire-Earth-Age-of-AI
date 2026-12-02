@@ -2,7 +2,7 @@
 namespace ageofai.settings;
 
 ///
-[section(60), title("Language model")]
+[section(60), title("Language model"), local]
 class llm
 {
     /// AI voice (optional): a language model on this PC speaks for the computer players - LM Studio, Ollama, llama.cpp or

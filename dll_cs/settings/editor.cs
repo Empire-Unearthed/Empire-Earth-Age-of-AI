@@ -2,7 +2,7 @@
 namespace ageofai.settings;
 
 ///
-[section(40), title("Scenario editor")]
+[section(40), title("Scenario editor"), local]
 class editor
 {
     // the names the sizes below may use (game: the resolution of Game Settings)

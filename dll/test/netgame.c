@@ -92,6 +92,9 @@ internal void *mp_start_form(void) {
 }
 
 internal void randmap_lobby_map(ee_setup *lobby);   // randmap.c
+internal void mps_lobby_begin(int multiplayer);     // engine/mp_settings.c
+internal void mps_lobby_tick(void);
+internal int mps_refused(void);
 
 // the host's lobby: Start once it is full
 internal void mp_lobby(DWORD now) {
@@ -123,6 +126,10 @@ internal void mp_lobby(DWORD now) {
     randmap_lobby_map(lobby);
     int r = lobby_start(mp_start_form(), 0);
     log_line("# mp: Start pressed (%d)\n", r);
+    if (mps_refused()) {   // (refused: the PCs' mods or settings not alike - a joiner's fingerprint not come yet: again in 3 s)
+        InterlockedExchange(&g_net.started, 0);
+        g_net.full_since = now ? now : 1;
+    }
 }
 
 // the mod's action: the pause action's vtable (vtable, refcount, a byte - 12 bytes, its destructor frees them), its
@@ -148,8 +155,9 @@ internal void __thiscall mp_step(void *act) {
     (void)act;
     DWORD now = GetTickCount();
     if (g_net.asked) mp_local_seat();
-    if (!g_net.asked) mp_ask(now);
-    else if (g_net.mode == 1) mp_lobby(now);
+    if (!g_net.asked) { mp_ask(now); if (g_net.asked) mps_lobby_begin(1); return; }   // (no lobby screen here: its fingerprint from this step - mp_settings.c)
+    mps_lobby_tick();
+    if (g_net.mode == 1) mp_lobby(now);
 }
 internal DWORD WINAPI mp_thread(LPVOID unused) {
     (void)unused;

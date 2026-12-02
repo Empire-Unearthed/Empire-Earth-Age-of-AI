@@ -650,6 +650,31 @@ internal void x_fn_scan_folder(const char *dir, const char *sub) {
     } while (FindNextFileA(h, &fd));
     FindClose(h);
 }
+// the personalities' files - the folder's *.eeai and mod\'s, names and bytes - as one hash (FNV-1a): every AI runs on
+// every PC of a multiplayer game, so theirs must be alike (engine/mp_settings.c)
+internal uint32_t persona_folder_hash(uint32_t h, const char *dir) {
+    char pat[MAX_PATH], path[MAX_PATH];
+    snprintf(pat, sizeof pat, "%s*.eeai", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE f = FindFirstFileA(pat, &fd);
+    if (f == INVALID_HANDLE_VALUE) return h;
+    do {
+        snprintf(path, sizeof path, "%s%s", dir, fd.cFileName);
+        for (const char *c = fd.cFileName; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+        char *text = read_text_acp(path);
+        for (const char *c = text; c && *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+        free(text);
+    } while (FindNextFileA(f, &fd));
+    FindClose(f);
+    return h;
+}
+internal uint32_t persona_files_hash(void) {
+    char dir[MAX_PATH];
+    ai_folder("", dir);
+    uint32_t h = persona_folder_hash(2166136261u, dir);
+    ai_folder("mod\\", dir);
+    return persona_folder_hash(h, dir);
+}
 internal char g_words_path[MAX_PATH];   // language.eeai as read (texts.c words_read_file): scanned with the rest
 internal void x_fn_scan_dir(void) {
     char dir[MAX_PATH];

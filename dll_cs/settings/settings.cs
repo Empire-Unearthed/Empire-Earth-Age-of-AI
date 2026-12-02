@@ -85,6 +85,11 @@
 // a string ("game"; the build checks it is one); an [ai_base] key every difficulty. What only this PC sees or does
 // stays the player's (the picture, the camera, the sound, the editor's tools, the interface). (rows.h SETTING_VANILLA;
 // settings.c)
+// [local] only this PC sees or does it (the picture, the camera, the sound, the editor's tools, the interface, where
+// files are): in a multiplayer game every PC keeps its own. Every other key - the AI's ([ai_base] and the difficulties'),
+// [general]'s, the fixes' - must be alike on every PC of a multiplayer game: the host's Start is refused while a PC's
+// differs, the box naming the PC and the keys (engine/mp_settings.c). On a section or a group: every key in it; a key
+// with [vanilla(...)] there must be alike all the same (it changes the game for everyone). (rows.h SETTING_LOCAL)
 // [under("key")] the tool shows it under that key of its section (before it), as a master's keys - only where it is
 // shown, nothing of its value (SETTING_UNDER)
 // [advanced] fine-tuning (a number that tunes a feature, a technical fix, a diagnostic, an experiment): the tool lists it
@@ -136,6 +141,8 @@ public sealed class vanilla : Attribute {
 }
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class target : Attribute { public target(build b) { } }
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Field)]
+public sealed class local : Attribute { }
 
 // the game's builds: Empire Earth (the 2017 update) and The Art of Conquest
 public enum build { ee, aoc }

@@ -61,13 +61,13 @@ class patches
     /// Wall skirts: below every wall piece its era's tower foundation reaches a tile's height down into the ground, so
     /// a piece over falling ground (an end floating on a hill, the far side of a slope) shows no gap under it - with
     /// improved_walls or without. Only the picture (the pieces' models). 0 = the original
-    [advanced, title("Wall skirts")]
+    [advanced, title("Wall skirts"), local]
     bool wall_skirts = true;
     /// Wall building preview: a wall being dragged out is previewed on the tiles it will be built on - the game's preview
     /// followed the mouse's line a tile a step, the wall itself is laid along another line and carried on into a wall of
     /// its kind it meets, so a slanted wall was built on other tiles than shown. With improved_walls its pieces are shown
     /// fitted and joined as they will stand. Only the picture. 0 = the original
-    [advanced, title("Wall building preview")]
+    [advanced, title("Wall building preview"), local]
     bool wall_build_preview = true;
     /// Wall joins (with improved_walls): the game put a round post at the end of every stretch of wall it laid and
     /// beside every joint, so a wall drawn on from another had two posts side by side, walls crossing or meeting
@@ -97,12 +97,12 @@ class patches
     /// (one on several tiles is met again), and for every unit drawn it made and freed sixteen empty lists while
     /// counting another user of the unit's pictures - with thousands of units on the screen a good share of every
     /// frame. 1 = the list looked up, the user counted directly; 0 = the original
-    [advanced, title("Drawing many units")]
+    [advanced, title("Drawing many units"), local]
     bool draw_many_units = true;
     /// Interface redraw: with the hardware T&L renderer the game left unset whether the screen keeps its picture
     /// between frames, so in some games (by chance, at every start) it redrew the whole interface every frame - its
     /// bars and their text - instead of only what changed: a third slower on a big map. 1 = only what changed, as
     /// with the other renderer; 0 = the original
-    [advanced, title("Interface redrawn only where it changed")]
+    [advanced, title("Interface redrawn only where it changed"), local]
     bool interface_redraw = true;
 }

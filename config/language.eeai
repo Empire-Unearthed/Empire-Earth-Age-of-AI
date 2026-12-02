@@ -530,6 +530,66 @@ multiplayer_blocked = {
     pl = "Age of AI nie obsługuje jeszcze gry wieloosobowej. Aby mimo to spróbować, wszyscy gracze potrzebują tej samej wersji moda i tych samych ustawień, z włączonym multiplayer w ageofai_config.exe - należy spodziewać się problemów. Bez moda: wyłącz go tam.",
     ru = "Age of AI пока не поддерживает сетевую игру. Чтобы всё же попробовать, всем игрокам нужны одна версия мода и одни настройки, с включённым multiplayer в ageofai_config.exe - возможны проблемы. Без мода: выключите его там.",
 }
+mp_start_refused = {
+    en = "The game can't start: every player needs the same mod and settings.",
+    de = "Das Spiel kann nicht starten: Alle Spieler brauchen dieselbe Mod und dieselben Einstellungen.",
+    fr = "La partie ne peut pas commencer : tous les joueurs doivent avoir le même mod et les mêmes réglages.",
+    es = "La partida no puede empezar: todos los jugadores necesitan el mismo mod y los mismos ajustes.",
+    it = "La partita non può iniziare: tutti i giocatori devono avere la stessa mod e le stesse impostazioni.",
+    pt_br = "A partida não pode começar: todos os jogadores precisam do mesmo mod e das mesmas configurações.",
+    pl = "Gra nie może się rozpocząć: wszyscy gracze potrzebują tego samego moda i tych samych ustawień.",
+    ru = "Игра не может начаться: всем игрокам нужны один и тот же мод и одни настройки.",
+}
+mp_pc = {
+    en = "Other PC",
+    de = "Anderer PC",
+    fr = "Autre PC",
+    es = "Otro PC",
+    it = "Altro PC",
+    pt_br = "Outro PC",
+    pl = "Inny komputer",
+    ru = "Другой ПК",
+}
+mp_other_build = {
+    en = "another version of the mod",
+    de = "eine andere Version der Mod",
+    fr = "une autre version du mod",
+    es = "otra versión del mod",
+    it = "un'altra versione della mod",
+    pt_br = "outra versão do mod",
+    pl = "inna wersja moda",
+    ru = "другая версия мода",
+}
+mp_other_personalities = {
+    en = "other AI personalities",
+    de = "andere KI-Persönlichkeiten",
+    fr = "d'autres personnalités d'IA",
+    es = "otras personalidades de IA",
+    it = "altre personalità IA",
+    pt_br = "outras personalidades de IA",
+    pl = "inne osobowości SI",
+    ru = "другие личности ИИ",
+}
+mp_other_settings = {
+    en = "other settings:",
+    de = "andere Einstellungen:",
+    fr = "d'autres réglages :",
+    es = "otros ajustes:",
+    it = "altre impostazioni:",
+    pt_br = "outras configurações:",
+    pl = "inne ustawienia:",
+    ru = "другие настройки:",
+}
+mp_no_fingerprint = {
+    en = "Not every player has the mod (or it is set to vanilla compatible)",
+    de = "Nicht jeder Spieler hat die Mod (oder sie ist auf vanilla compatible gestellt)",
+    fr = "Tous les joueurs n'ont pas le mod (ou il est réglé sur vanilla compatible)",
+    es = "No todos los jugadores tienen el mod (o está en vanilla compatible)",
+    it = "Non tutti i giocatori hanno la mod (o è impostata su vanilla compatible)",
+    pt_br = "Nem todos os jogadores têm o mod (ou ele está em vanilla compatible)",
+    pl = "Nie każdy gracz ma moda (lub ma ustawione vanilla compatible)",
+    ru = "Не у всех игроков есть мод (или он в режиме vanilla compatible)",
+}
 
 // THE MAP TYPE of the mod's own in the game setup's list (mapgen.c)
 map_age_of_ai = {

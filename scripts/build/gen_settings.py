@@ -111,6 +111,8 @@ def comment(lines):
 
 
 def table(name, args, lines):
+    if not lines:   # (none marked: the list empty)
+        return comment(TEXT[name]) + ['#define %s(%s)' % (name, args), '']
     return comment(TEXT[name]) + ['#define %s(%s) \\' % (name, args)] + ['    %s \\' % x for x in lines[:-1]] + ['    ' + lines[-1], '']
 
 
@@ -137,6 +139,7 @@ def vanilla_value(sec, k):   # [vanilla(x)]'s value as the file writes it, x of 
 
 def rows_h(secs):   # the file below its header
     fields, rows, groups, game, members, also, titles, easy, target, named, advanced, vanilla, root, under = [], [], [], [], [], [], [], [], [], [], [], [], [], []
+    local = []
     arg = settings_read.arg_text
     seen = {}
     for sec in secs:
@@ -192,6 +195,10 @@ def rows_h(secs):   # the file below its header
                 if sec.kind not in ('PLAIN', 'ALL'):
                     raise SystemExit("%s: [vanilla(...)] on a key of [%s]: [ai_base]'s is every difficulty's" % (k.where, sec.name))
                 vanilla.append('W(%s %s)' % ((k.name + ',').ljust(25), c_str(vanilla_value(sec, k))))
+            # [local]: this PC's own in a multiplayer game - but a [vanilla] key changes the game for everyone: the host's
+            # (a test section's keys are a test's own: local too)
+            if ('local' in k.attrs or sec.kind == 'TEST') and 'vanilla' not in k.attrs:
+                local.append('L(%s)' % k.name)
             if 'under' in k.attrs:
                 to = settings_read.arg_text(k.attrs['under'][0]).strip('"')
                 before = [x.name for x in sec.keys[:sec.keys.index(k)]]
@@ -217,6 +224,7 @@ def rows_h(secs):   # the file below its header
     out += table('SETTING_ROOT', 'R', root)
     out += table('SETTING_UNDER', 'U', under)
     out += table('SETTING_VANILLA', 'W', vanilla)
+    out += table('SETTING_LOCAL', 'L', local)
     out += table('SETTING_TITLES', 'K', titles)
     out += table('SETTING_NAMED', 'N', named)
     return '\n'.join(out).rstrip('\n') + '\n'

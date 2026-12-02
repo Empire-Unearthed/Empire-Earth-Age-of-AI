@@ -604,6 +604,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "engine/pop_limit.c"   // [general] population_limit_max: the setup's most raised in the game data (display.c's frame hook)
 #include "engine/damage.c"   // [ai_base] damage_to_humans, damage_to_ais: the difficulty's damage tables
 #include "engine/mp_block.c"   // [general] multiplayer: the main menu's Multiplayer button
+#include "engine/mp_settings.c"   // a multiplayer game: every PC's mod and settings alike before the host's Start
 #include "engine/day_night.c"   // [display] skirmish_day_night, skirmish_start_hour
 #include "engine/display.c"
 #include "engine/quake_shake.c"    // an earthquake shakes the view, not the camera ([camera] quake_shake)
@@ -938,6 +939,8 @@ internal void install(HMODULE self) {
     persist_install();
     aim_install(g_autotest ? g_ini : NULL);
     mp_block_install();   // the Multiplayer button (mp_block.c)
+    g_mps_persona_hash = persona_files_hash;
+    mps_install();        // every PC's mod and settings alike in a multiplayer game (mp_settings.c)
     day_night_install();  // a random map's day and night (day_night.c)
     if (sim) damage_install();   // the difficulty's damage (damage.c)
     pop_limit_install();   // the setup screen's population steps (pop_limit.c)

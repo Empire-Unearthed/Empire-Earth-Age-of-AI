@@ -122,6 +122,7 @@ internal void mb_make(ee_ui_form *form, ee_ui_control *list) {
 // first time: the list has its event only from there on, on the PC that serves the game) and set
 internal void __cdecl hook_mb_refresh(void) {
     setup_screen_refresh();
+    mps_lobby_tick();   // (a multiplayer lobby: this PC's fingerprint - mp_settings.c)
     ee_ui_form *form = ui_form(FORM_SETUP);
     ee_ui_control *list = form ? setup_screen_map_list(form) : NULL;
     if (!list) return;
@@ -130,10 +131,11 @@ internal void __cdecl hook_mb_refresh(void) {
 }
 // the screen set up for a single-player game, a multiplayer game's host, one who joined: which it is known before
 // the game's own setting up (it refreshes the screen), the button set after it; an earlier lobby's options from its
-// host forgotten
+// host forgotten, and the fingerprints of its PCs (mp_settings.c: a multiplayer lobby's own sent from here on)
 internal uint32_t __thiscall hook_mb_sp(eeuiele_activate_single_player *ev, ee_ui_form *form, uint32_t arg) {
     g_mb.joined = 0;
     mapgen_host_forget();
+    mps_lobby_begin(0);
     uint32_t r = eeuiele_activate_single_player_execute(ev, form, arg);
     mb_update(form);
     return r;
@@ -141,15 +143,19 @@ internal uint32_t __thiscall hook_mb_sp(eeuiele_activate_single_player *ev, ee_u
 internal uint32_t __thiscall hook_mb_host(eeuiele_activate_multi_player_server *ev, ee_ui_form *form, uint32_t arg) {
     g_mb.joined = 0;
     mapgen_host_forget();
+    mps_lobby_begin(1);
     uint32_t r = eeuiele_activate_multi_player_server_execute(ev, form, arg);
     mb_update(form);
+    mps_lobby_tick();
     return r;
 }
 internal uint32_t __thiscall hook_mb_client(eeuiele_activate_multi_player_client *ev, ee_ui_form *form, uint32_t arg) {
     g_mb.joined = 1;
     mapgen_host_forget();
+    mps_lobby_begin(1);
     uint32_t r = eeuiele_activate_multi_player_client_execute(ev, form, arg);
     mb_update(form);
+    mps_lobby_tick();
     return r;
 }
 internal uint32_t __thiscall hook_mb_type(eeuiele_game_map_type *ev, ee_ui_form *form, uint32_t arg) {

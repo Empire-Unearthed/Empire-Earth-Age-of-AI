@@ -2,7 +2,7 @@
 namespace ageofai.settings;
 
 ///
-[section(30)]
+[section(30), local]
 class display
 {
     enum mode_choice

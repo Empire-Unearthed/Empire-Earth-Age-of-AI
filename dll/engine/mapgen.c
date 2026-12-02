@@ -612,6 +612,8 @@ internal void mapgen_host_forget(void) { g_mg_host.got = 0; }
 internal uint8_t __cdecl hook_lobby_check(void) {
     uint8_t ok = lobby_check();
     ee_setup *s = setup_lobby_at();
+    // (every PC's mod and settings alike first, whatever the map: mp_settings.c - refused, nobody's game starts)
+    if (ok && net_hosting() && mg_humans(s) > 1 && !mps_host_start(mg_humans(s))) return 0;
     const char *map = ok && net_hosting() && *game_type_var() == 0 && mg_humans(s) > 1 ? FIELD(setup_map_name_at(s), 4, const char *) : NULL;   // (the UString's characters)
     if (map && mapgen_is_ours(map)) mg_host_send();
     return ok;

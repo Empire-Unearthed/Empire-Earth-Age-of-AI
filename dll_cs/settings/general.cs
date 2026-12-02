@@ -16,6 +16,7 @@ class general
     {
         /// 1 = the mod is active. 0 = the mod does nothing at all: the original game (no AI changes, no scenario fix,
         /// no display options, no personalities)
+        [local]
         bool enabled = true;
         /// Vanilla compatible: 1 = everything of the mod that changes the game itself is off, so that it plays as the
         /// original does - with players who don't have the mod, in multiplayer above all (the main menu's Multiplayer
@@ -23,6 +24,7 @@ class general
         /// the simulation (movement, combat, walls, the reload ...), its map types and sizes, its population limit, the
         /// personalities' names and lines, the AI voice, setup.eeai. What only this PC sees stays as set here: the
         /// picture, the camera, the sound, the interface, the scenario editor's tools. 0 = the mod as set below (default)
+        [local]
         bool vanilla_compatible = false;
         /// Automatic victory: 1 = the game ends by itself once one alliance is left (original). 0 = it goes on until you end
         /// it: once everyone still in is allied with you (vassals or allies) or nobody is left, a hint says so, and typing
@@ -31,10 +33,12 @@ class general
         [vanilla(true)]
         bool auto_victory = true;
         /// Skip the intro movies at game start. 1 = skip, 0 = play them (original)
+        [local]
         bool skip_intro = false;
         /// Multiplayer: not supported yet. The mod changes the game itself (the AI, damage, movement ...), so every PC
-        /// needs the same version of the mod and the same settings, else the game falls apart - and even then expect
-        /// problems. 0 = the main menu's Multiplayer button shows a box saying so and stays in the menu (default),
+        /// needs the same version of the mod, the same AI personalities and the same settings (all but what only a PC
+        /// sees: the picture, the camera, the sound, the editor) - the host's Start checks it, and names the PC and the
+        /// keys that differ - and even then expect problems. 0 = the main menu's Multiplayer button shows a box saying so and stays in the menu (default),
         /// 1 = it opens the multiplayer menu (every player sets it)
         [vanilla(true)]
         bool multiplayer = false;
@@ -94,18 +98,22 @@ class general
         /// 1 = every unit found (what one selection message can't carry goes after it as messages that add to the
         /// selection, as a shift box does) - the game's own messages, an unmodded game in multiplayer carries them out
         /// the same. 0 = the original 63
+        [local]
         bool big_selection = true;
         /// The selection's cards at the bottom left: 1 = a card a kind of unit - the number of them on it, the health bar
         /// their average; a left click selects that kind alone, a right click takes it out of the selection. The units
         /// inside a transport or building stay a card each (a click lets that one out). 0 = the original (a card a unit:
         /// a click selects that unit, control-click its kind, a right click takes it out)
+        [local]
         bool selection_cards_by_kind = true;
         /// The number of units queued on a production button drawn as the selection's cards draw theirs: at its top left,
         /// sized to the button, on a black drop shadow; a 0 while one is made and none queued (the game showed nothing
         /// then). 0 = the game's
+        [local]
         bool queue_numbers = true;
         /// Goal markers: a move order showed the circle at each unit's goal for only the first 15 units of the group (20 in
         /// the other lines and wedges). 1 = every unit's circle, 0 = the original
+        [local]
         bool goal_markers = true;
         /// Loading transports (ships, helicopters, trucks): units right-clicked onto a transport are shared out over it and
         /// the other selected transports (each the nearest units it has room for, a ship its own meeting point at the beach; a
@@ -299,7 +307,7 @@ class general
         /// stays on screen:
         [vanilla("off")]
         chat_choice ai_debug_chat = chat_choice.off;
-        [advanced, range(0, 3600)]
+        [advanced, range(0, 3600), local]
         int ai_debug_chat_seconds = 15;
         /// AI personalities: copy the mod's folder personalities into this folder (ageofai). Every AI gets one of the personalities in
         /// it (name, favoured colour on random maps, traits for diplomacy, lines for situations of the game - see
@@ -311,12 +319,12 @@ class general
         bool ai_names = true;
         /// the personality folder somewhere else (absolute, or relative to the game folder) - for whoever works on the texts:
         /// the game reads them where they are edited, e.g. the mod's repository; empty = personalities in this folder
-        [advanced, length(limits.MAX_PATH), commented("_aimod\\config\\personalities")]
+        [advanced, length(limits.MAX_PATH), commented("_aimod\\config\\personalities"), local]
         string ai_dir = "";
         /// the game's language: the AI voice answers in it, colour names follow it - the texts in personalities are English. Detected from the game (all 12 retail languages:
         /// de, en, fr, es, it, pl, pt-br, ru, ko, zh-cn, zh-tw); set it here if that fails or to choose another, e.g.
         /// language=en
-        [length(16), commented("de")]
+        [length(16), commented("de"), local]
         string language = "";
         /// EXPERIMENTAL: 1 = the personalities' style settings change how they play (earlier/later attacks, army
         /// share, home guard). 0 (default) = every AI plays the same, tested way; personalities only talk and negotiate
@@ -338,7 +346,7 @@ class general
         string personality_P = "";
     }
 
-    [advanced]
+    [advanced, local]
     class ToolsAndDebugging
     {
         /// Remote control for tools (scripts/test/eectl.py, the MCP server scripts/test/ee_mcp.py): a local named pipe that can read

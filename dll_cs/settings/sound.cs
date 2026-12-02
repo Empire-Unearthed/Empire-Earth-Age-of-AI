@@ -2,7 +2,7 @@
 namespace ageofai.settings;
 
 ///
-[section(50)]
+[section(50), local]
 class sound
 {
 
