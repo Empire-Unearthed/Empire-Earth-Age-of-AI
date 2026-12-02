@@ -256,7 +256,6 @@ internal inline model_intersects_fn units_view_call(int i) {
 typedef void (__thiscall *pm_this_fn)(void *o);
 typedef void (__thiscall *pm_orient_fn)(void *t, float yaw, float pitch, float roll);
 typedef void *(__thiscall *pm_assign_fn)(void *t, const void *from);
-typedef void (__thiscall *pm_set_model_fn)(void *pm, void *model);
 internal inline uint32_t physical_model_size(void) { return value_engine_display_size_physical_model; }
 internal inline void physical_model_new(void *pm) {
     (*(pm_this_fn *)data_engine_display_iat_transform_new)(pm);
@@ -264,8 +263,11 @@ internal inline void physical_model_new(void *pm) {
     *(float *)((uint8_t *)pm + value_engine_display_of_physical_model_scale) = 1.0f;
     *(uint32_t *)((uint8_t *)pm + value_engine_display_of_physical_model_frame) = 0;
 }
-internal inline void physical_model_free(void *pm) { (*(pm_this_fn *)data_engine_display_iat_model_free)(pm); }
-internal inline void physical_model_set_model(void *pm, void *model) { (*(pm_set_model_fn *)data_engine_display_iat_set_model)(pm, model); }
+// its model without a reference (SetModel counts one, the destructor gives it back: none is called on such a one). A
+// model's count is a plain inc and dec in the engine; a view test on the drawing thread during a step counted beside the
+// simulation's own SetModel, a count was lost, and the model was freed while in use (the player's crashes 2026-12-02, after
+// 254 and 202 minutes: the arrows' model, its count 9 but its destructor run, in_model_ok calling its frame's _purecall)
+internal inline void physical_model_lend_model(void *pm, void *model) { *(void **)((uint8_t *)pm + value_engine_display_of_physical_model_model) = model; }
 internal inline void physical_model_set_frame(void *pm, uint32_t frame) { *(uint32_t *)((uint8_t *)pm + value_engine_display_of_physical_model_frame) = frame; }
 internal inline void physical_model_set_scale(void *pm, float s) { *(float *)((uint8_t *)pm + value_engine_display_of_physical_model_scale) = s; }
 internal inline void transform_orient(void *t, float yaw, float pitch, float roll) { (*(pm_orient_fn *)data_engine_display_iat_set_orientation)(t, yaw, pitch, roll); }

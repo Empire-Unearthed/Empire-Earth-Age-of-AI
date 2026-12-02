@@ -361,12 +361,11 @@ internal int uc_fill_corpse(uc_corpse *k, uint8_t *rec, uint8_t *maps, double d,
     if (!m) return 0;
     __attribute__((aligned(8))) uint8_t pm[0x60];
     physical_model_new(pm);
-    physical_model_set_model(pm, m);
+    physical_model_lend_model(pm, m);
     physical_model_set_frame(pm, frame);
     transform_assign(pm, pose);
     physical_model_set_scale(pm, k->scale);
     int in = units_view_call(4)(pm, opacity_viewport(), *game_camera_fixed_at()) != 0;
-    physical_model_free(pm);
     if (!in) return 0;
     opacity_consts oc = opacity_consts_now();
     ee_map *map = game_map();

@@ -827,19 +827,19 @@ internal int uc_opacity(uc_obj *o, float *out) {
 internal int uc_view_at(const uc_obj *o, int call, float x, float y) {
     __attribute__((aligned(8))) uint8_t pm[0x60];
     __attribute__((aligned(8))) float t[16];
+    ee_model *m = ((ee_model **)dmg_model_anim_model_at(o->gfx))[0];
+    if (!m) return 0;   // (as uc_fade_model: its graphics' last user gone since the copy)
     physical_model_new(pm);
     float z = uc_mesh_z(map_mesh_at(game_map()), x, y);
     transform_orient(t, camera_yaw(), 0.0f, 0.0f);
     t[3] = x, t[7] = y, t[11] = z;
     t[12] = t[13] = t[14] = 0.0f, t[15] = 1.0f;
-    physical_model_set_model(pm, ((void **)dmg_model_anim_model_at(o->gfx))[0]);
+    physical_model_lend_model(pm, m);
     physical_model_set_frame(pm, 0);
     float scale = o->height;
     transform_assign(pm, t);
     physical_model_set_scale(pm, scale);
-    int r = units_view_call(call)(pm, opacity_viewport(), *game_camera_fixed_at()) != 0;
-    physical_model_free(pm);
-    return r;
+    return units_view_call(call)(pm, opacity_viewport(), *game_camera_fixed_at()) != 0;
 }
 internal int uc_drawn(uc_obj *o, const uc_ctile *v, void *met, int dry) {
     opacity_consts c = opacity_consts_now();
@@ -1268,7 +1268,9 @@ internal void uc_fill_tree_of(ee_ro_units *ro, uc_obj *o, uint8_t *rec, void *ma
 // type's unknown_42c for its scale, its hit points the doppelganger's; the remembered tree's own transformation (the
 // picker's) never its record's. dry: only the record (the check), no game call that changes the game's lists.
 internal int uc_dopp_view(const uc_dopp *p, void *pm, void *t, float scale, int call) {
-    physical_model_set_model(pm, ((void **)dmg_model_anim_model_at(p->gfx))[p->anim]);
+    ee_model *m = ((ee_model **)dmg_model_anim_model_at(p->gfx))[p->anim];
+    if (!m) return 0;
+    physical_model_lend_model(pm, m);
     physical_model_set_frame(pm, 0);
     transform_assign(pm, t);
     physical_model_set_scale(pm, scale);
@@ -1348,7 +1350,6 @@ internal int uc_fill_dopp(const uc_dopp *p, uint8_t *rec, uint32_t *count, void 
             ++*count;
         }
     }
-    physical_model_free(pm);
     return drawn;
 }
 internal int uc_fill_dopp_tree(const uc_dopp *p, uint8_t *rec, uint32_t *count, void *sort_map, uint32_t room, int x,
@@ -1412,7 +1413,6 @@ internal int uc_fill_dopp_tree(const uc_dopp *p, uint8_t *rec, uint32_t *count, 
             ++*count;
         }
     }
-    if (dry != 2) physical_model_free(pm);
     return drawn;
 }
 
