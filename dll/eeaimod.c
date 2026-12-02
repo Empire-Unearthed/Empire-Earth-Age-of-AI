@@ -182,6 +182,7 @@ internal void landing_new_game(void);
 internal void navy_new_game(void);
 internal void bunker_new_game(void);
 internal void defence_new_game(void);
+internal void spent_walls_new_game(void);   // ai/spentwalls.c
 internal void counter_fire_new_game(void);   // ai/counterfire.c
 internal void sites_new_game(void);
 internal void intel_install(void);
@@ -491,6 +492,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     ap_new_game();
     mt_new_game();
     defence_new_game();
+    spent_walls_new_game();
     counter_fire_new_game();
     sites_new_game();
     int sim = !g_set.vanilla_compatible;   // (vanilla_compatible: the game's own)
@@ -565,6 +567,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "ai/armies.c"
 #include "ai/garrison.c"
 #include "ai/territories.c"   // the territories as an AI sees them: the citizens of one being lost
+#include "ai/spentwalls.c"    // spent walls: its wall pieces on no plan that close nothing taken down, those under enemy towers up
 #include "ai/work.c"          // the citizens' work by territory: the mod's own, while the game's computer player is off
 #include "ai/produce.c"       // production by territory: which production building, in which territory (build.c lays it)
 #include "ai/watch.c"         // its own ground out of its sight: patrols' patches (stations.c), watch towers' places (build.c)

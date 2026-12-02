@@ -105,7 +105,7 @@ struct tn_town {
     ivec2 c, toward;                 // the mine group's middle; the side to face (the enemy it knows)
     int state;                       // 1 founding (citizens walking, buildings going up), 2 held, 0 lost
     int forward, wall_tries;         // a forward base (8), else a resource town; its wall's orders
-    uint32_t wall_t;
+    uint32_t wall_t; int16_t wall[4]; // ... the last ordered: its ends (SPENT WALLS: on a plan, kept)
     struct tn_proj proj[TN_PROJ]; int nproj;
     ee_unit *cit[12]; int cid[12], ncit; uint8_t sent_mine[12];   // sent_mine: assigned to the town's mines once - the game's economy's from then on
     uint32_t t, plan_t;
@@ -514,6 +514,7 @@ internal void tn_wall(ee_player *pl, unsigned idx, struct tn_town *t, uint32_t n
     }
     if (!land) return;
     if (!lay_wall(pl, wm, a, b, wtype)) return;
+    t->wall[0] = (int16_t)a[0]; t->wall[1] = (int16_t)a[1]; t->wall[2] = (int16_t)b[0]; t->wall[3] = (int16_t)b[1];
     g_tn[idx].walls++;
     tn_say(idx, now, "wall %d from %d,%d to %d,%d in front of the forward base at %d,%d", wtype, a[0], a[1], b[0], b[1], t->c.x, t->c.y);
 }

@@ -1340,8 +1340,9 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
             int best = 0;
             for (int a = 0; a < 4; a++) {
                 int f = 0, bk = 0, dx = axis[a][0], dy = axis[a][1];
-                while (f + 1 < most && encl_free(pl, e, wtype, x + dx * (f + 1), y + dy * (f + 1), now) && !(along && encl_gate_tile(e, x + dx * (f + 1), y + dy * (f + 1)) >= 0)) f++;
-                while (f + bk + 1 < most && encl_free(pl, e, wtype, x - dx * (bk + 1), y - dy * (bk + 1), now) && !(along && encl_gate_tile(e, x - dx * (bk + 1), y - dy * (bk + 1)) >= 0)) bk++;
+                // each tile out of an enemy tower's reach too, not only the first (spentwalls.c took up the rest again)
+                while (f + 1 < most && encl_free(pl, e, wtype, x + dx * (f + 1), y + dy * (f + 1), now) && !(along && encl_gate_tile(e, x + dx * (f + 1), y + dy * (f + 1)) >= 0) && !route_covered(pl, -10000, 0, x + dx * (f + 1), y + dy * (f + 1))) f++;
+                while (f + bk + 1 < most && encl_free(pl, e, wtype, x - dx * (bk + 1), y - dy * (bk + 1), now) && !(along && encl_gate_tile(e, x - dx * (bk + 1), y - dy * (bk + 1)) >= 0) && !route_covered(pl, -10000, 0, x - dx * (bk + 1), y - dy * (bk + 1))) bk++;
                 if (f + bk + 1 > best) { best = f + bk + 1; ax = x - dx * bk; ay = y - dy * bk; bx = x + dx * f; by = y + dy * f; }
             }
             if (rf_run_ok(ax, ay, bx, by)) break;
@@ -1503,7 +1504,7 @@ internal int sf_walls(ee_player *pl, unsigned idx, struct sfort *f, void *wm, co
         int dx = bx > ax ? 1 : bx < ax ? -1 : 0, dy = by > ay ? 1 : by < ay ? -1 : 0, len = abs(bx - ax) > abs(by - ay) ? abs(bx - ax) : abs(by - ay);
         int rs = -1, best_s = -1, best_l = 0;   // the longest run of free tiles between the corners' towers
         for (int j = 2; j <= len - 1; j++) {
-            int x = ax + dx * j, y = ay + dy * j, free_ = !encl_walled(x, y) && can_place(pl, wtype, iv2(x, y)) && j < len - 1;
+            int x = ax + dx * j, y = ay + dy * j, free_ = !encl_walled(x, y) && can_place(pl, wtype, iv2(x, y)) && j < len - 1 && !route_covered(pl, -10000, 0, x, y);   // spentwalls.c: none in an enemy tower's reach
             if (free_ && rs < 0) rs = j;
             if (!free_ && rs >= 0) { if (j - rs > best_l) { best_l = j - rs; best_s = rs; } rs = -1; }
         }
@@ -1554,6 +1555,7 @@ internal int sf_stone(ee_player *pl) {   // the towers still to order and three 
 }
 
 // Walls: per AI every 20 s (econ_tick). Best wall type the player can build now (0x555710: available, affordable).
+internal void spent_walls_tick(ee_player *pl, unsigned idx, uint32_t now);   // spentwalls.c
 internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (g_def_off[idx] || (now >= last[idx] && now - last[idx] < 20000)) return;
@@ -1594,6 +1596,7 @@ internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
     }
     site_forts_tick(pl, idx, bm, wm, stock, now);
     if (encl_on(idx)) encl_walls(pl, idx, p, wm, stock, now);
+    spent_walls_tick(pl, idx, now);   // spentwalls.c: its walls on no plan that close nothing taken down, those under enemy towers up
 }
 
 // COUNTER-TOWER (same switch): a player walks citizens up to an AI's mine or berries and puts a tower beside it - the

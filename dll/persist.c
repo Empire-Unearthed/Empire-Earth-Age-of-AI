@@ -36,6 +36,7 @@ internal const struct { const char *tag; void *p; size_t n; } k_blocks[] = {
     B(g_ho_human), B(g_ho_ai),   // test/takeover.c: a handover's observer (kept in) and its stand-in
     B(g_pl),   // plans.c: each AI's strategy plan, its levers and when it was picked (a loaded game plays on with it)
     B(g_rt), B(g_rt_decay_t),   // returns.c: what each kind of force brought back - the plans' and the air's evidence
+    B(g_sw_keep),   // ai/spentwalls.c: the forts' squares, front walls and border gaps its walls stand by (the plans that held them are forgotten)
 #undef B
 };
 internal uint8_t *llm_mem_save(uint32_t *size);              // llm.c: the language model's memories (variable size)
