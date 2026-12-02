@@ -1291,6 +1291,9 @@ internal void mg_fjord_cut(struct mg *g, const float *px, const float *py, int n
 internal void mg_fjords(struct mg *g) {
     memcpy(g->f0, g->f, (size_t)(g->m * g->m) * sizeof *g->f0);
     for (int i = 0; i < g->m * g->m; i++) g->fd[i] = 99.0f;
+    // (the land maps: no sea, no fjord - but f0 and fd are the mountains' too, mg_heights: left at 0 they held every
+    // range down flat - the player 2026-12-02: "mountains dont work on the landlocked map")
+    if (g->dry) return;
     float px[2][MG_FJORD_LEN], py[2][MG_FJORD_LEN], mouth[16][2];
     int x, y;
     for (int want = mg_count(g, (float)(1 + g->n / 150) * g->opt.fjords), t = 0; g->fjords < want && g->fjords < 16 && t < 400 * (want + 1); t++) {
@@ -3595,7 +3598,7 @@ internal void mg_steps(struct mg *g) {
     float plat_owed = land * g->opt.pshare * g->opt.plateaus;   // (their tops' tiles: until the land's share is under them)
     for (int t = 0; plat_owed > 0.25f * MG_PLATEAU_MIN * MG_PLATEAU_MIN * 3.14159f && t < 40000; t++) plat_owed -= (float)mg_plateau(g, mg_feature_on(g, g->plateaus), t / 10000, plat_owed);
     for (int t = 0; (float)g->crest < crest && t < 40000; t++) g->ranges += mg_range(g, mg_feature_on(g, g->ranges));
-    if (!g->dry) mg_fjords(g);   // (the land map: no water of any kind)
+    mg_fjords(g);   // (the land maps: none, mg_fjords)
     mg_hill_lands(g);
     mg_heights(g);
     if (!g->dry) mg_fjord_tails(g);
