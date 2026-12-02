@@ -141,7 +141,10 @@ internal uintptr_t g_crash_words[256];
 // A call through a null pointer (the code address in the first 64 KB) is never an exception anyone handles on purpose,
 // and where a module's thread catches it itself the top-level filter never runs: the player's game, 2026-11-27, died in a
 // thread of the graphics driver (nvwgf2um.dll) calling 0 - no crash box, no report, only the log's line. Such a one goes
-// to the crash box at once (crash_box.c sets this; NULL without it).
+// to the crash box at once (crash_box.c sets this; NULL without it). So does 0xC0000002: the game's msvcrt raises it
+// from _purecall (a virtual call on an object being destroyed) and then ends the process itself - the player's game of
+// 2026-12-02 died so in the units' draw (in_model_ok on a model's frame half torn down) with no box, as an island test
+// run had before.
 internal LONG (WINAPI *g_crash_fatal)(EXCEPTION_POINTERS *ep);
 
 internal void crash_addr(char *buf, size_t cap, uintptr_t a) {
@@ -185,7 +188,7 @@ internal LONG CALLBACK crash_handler(EXCEPTION_POINTERS *ep) {
         return EXCEPTION_CONTINUE_SEARCH;
     if (!g_log) return EXCEPTION_CONTINUE_SEARCH;
     CONTEXT *c = ep->ContextRecord;
-    int fatal = code == 0xC0000005 && c->Eip < 0x10000 && g_crash_fatal;
+    int fatal = ((code == 0xC0000005 && c->Eip < 0x10000) || code == 0xC0000002) && g_crash_fatal;
     EnterCriticalSection(&g_lock);
     int i = 0;
     while (i < g_crash_n && g_crash_eip[i] != c->Eip) i++;
