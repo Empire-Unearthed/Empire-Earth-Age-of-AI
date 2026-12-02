@@ -42,7 +42,7 @@
 // One new building a look, through the mod's placement (econ.c hook_place: the priority list's savings, the price in
 // the bank, a builder, the foundation). None of them under raiders (12 tiles), in the reach of an enemy tower it has
 // explored (work.c wk_danger), or in a territory being lost - nor a builder sent there.
-// Not here yet: houses, docks, repairs - and the old economy's
+// Not here yet: houses, docks - and the old economy's
 // placements (defence.c's towers, towns.c, expand.c's outposts) still go through the build manager's queue, which
 // nobody empties now.
 #define BD_EVERY 5000
@@ -654,6 +654,97 @@ internal void bd_quarantine(ee_player *pl, unsigned idx, uint32_t now, ee_unit *
         }
     }
 }
+// REPAIRS (the player 2026-12-02: "i noticed that the ai dosnt repair building at all, i guess thats still missing" - the
+// game's repair round does not run with its computer player off): its finished buildings, walls, gates and towers under
+// BD_REP_BELOW of their hit points get citizens, the one that lost the most worth first (its price times the share
+// lost) - a citizen for each BD_REP_EACH hit points missing, BD_REP_CREW at most, the least missed (bd_who) within
+// BD_REP_FAR; all repairs together BD_REP_SHARE of its citizens. Not with enemy soldiers it knows within 8 tiles (the
+// game's round neither: attack.c REPAIRS UNDER ATTACK), in an enemy tower's reach, on ground where its citizens don't
+// work, or along a way with enemy soldiers on it; a wall
+// piece gets one citizen. One where a citizen got nothing done is left alone BD_REP_AGAIN.
+// Some repairs cost wood (measured: 93 for 1400 hit points of one building of 2000, two others nothing); with none in the
+// bank the citizens stop and go. No look at the bank before: it kept the free ones from being repaired too (early wood 0-40).
+// The fields not: their
+// farmers.
+#define BD_REP_N 256
+#define BD_REP_BELOW 0.85f
+#define BD_REP_EACH 250
+#define BD_REP_CREW 5
+#define BD_REP_FAR 45
+#define BD_REP_SHARE 1 / 15
+#define BD_REP_MIN 2          // ... this many citizens at least
+#define BD_REP_SENDS 6        // sent a look
+#define BD_REP_AGAIN 60000
+internal struct bd_rep { struct { ee_unit *u; int id, hp; uint32_t t; } tried[BD_REP_N]; uint32_t log_t; unsigned sent, danger, nobody, vain; int due; } g_bd_rep[16];
+internal void bd_repairs(ee_player *pl, unsigned idx, const struct tv_st *s, uint32_t now, ee_unit **freec, int *nf, ee_unit **idlec, int *nidle, ee_unit **built, int nbuilt) {
+    static struct { ee_unit *u; float w; int miss, wall; } d[BD_REP_N];
+    struct bd_rep *z = &g_bd_rep[idx];
+    int nd = 0, count = 0, busy = 0, sends = 0;
+    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        ee_unit_type *td = unit_get_type_data(u);
+        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        int cl = unit_type_get_class_id(td), ty = unit_type_get_id(td);
+        if ((cl != CLS_BUILDING && cl != CLS_FORTRESS && cl != CLS_NAVAL_BUILDING && cl != CLS_GATE) || is_field_type(ty)) continue;
+        ee_unit *st = unit_get_physics(u);
+        if (!st || !unit_get_finished(st)) continue;
+        int mx = cv_hpmax(u), hp = unit_get_hp(u);
+        if (mx <= 0 || hp >= mx) continue;
+        for (int k = 0; k < nbuilt; k++) busy += built[k] == u;
+        if ((float)hp >= BD_REP_BELOW * (float)mx) continue;
+        float w = (float)(bd_worth(pl, ty) + 1) * (float)(mx - hp) / (float)mx;
+        int at = nd;
+        if (nd == BD_REP_N) {   // full: the least of them goes
+            at = 0;
+            for (int k = 1; k < nd; k++) if (d[k].w < d[at].w) at = k;
+            if (d[at].w >= w) continue;
+        } else nd++;
+        d[at].u = u; d[at].w = w; d[at].miss = mx - hp; d[at].wall = is_wall(ty);
+    }
+    z->due = nd;
+    int room = workforce(pl) * BD_REP_SHARE;
+    if (room < BD_REP_MIN) room = BD_REP_MIN;
+    while (nd && sends < BD_REP_SENDS && busy < room && (*nf || *nidle)) {
+        int b = 0;
+        for (int k = 1; k < nd; k++) if (d[k].w > d[b].w) b = k;
+        ee_unit *u = d[b].u;
+        int want = d[b].wall ? 1 : 1 + d[b].miss / BD_REP_EACH, has = 0, hp = unit_get_hp(u);
+        d[b] = d[--nd];
+        if (want > BD_REP_CREW) want = BD_REP_CREW;
+        for (int k = 0; k < nbuilt; k++) has += built[k] == u;
+        if (has >= want) continue;
+        ivec2 p = unit_get_tile(u);
+        unsigned pt = ter_near(p.x, p.y);
+        if (UT_IN(unit_type_get_id(unit_get_type_data(u)), UT_B_DOCK, UT_B_NAVY_YARD) || (pt != TER_NONE && g_ter.t[pt].water)) {   // a Dock: from the shore beside it
+            ivec2 w = p;
+            int got = 0;
+            for (int r = 1; r <= 6 && !got; r++)
+                for (int ax = -r; ax <= r && !got; ax++)
+                    for (int ay = -r; ay <= r && !got; ay++) {
+                        ivec2 q = iv2(w.x + ax, w.y + ay);
+                        unsigned t = ter_near(q.x, q.y);
+                        if ((abs(ax) == r || abs(ay) == r) && area_id(q, 2) && t != TER_NONE && !g_ter.t[t].water) { p = q; got = 1; }
+                    }
+        }
+        if (raiders_known(pl, p, 8) || wk_danger(idx, p) || !wk_cost((struct tv_st *)s, ter_near(p.x, p.y))) { z->danger++; continue; }
+        int id = unit_get_serial(u), slot = (int)((unsigned)id % BD_REP_N), mine = z->tried[slot].u == u && z->tried[slot].id == id && now >= z->tried[slot].t;
+        if (!has && mine && hp <= z->tried[slot].hp && now - z->tried[slot].t < BD_REP_AGAIN) { z->vain++; continue; }
+        unsigned land = area_id(p, 2);
+        for (; has < want && sends < BD_REP_SENDS && busy < room; has++) {
+            int idle_one = 0, bk = bd_who(idx, freec, *nf, idlec, *nidle, p, land, &idle_one);
+            ee_unit *cit = bk < 0 ? NULL : idle_one ? idlec[bk] : freec[bk];
+            if (!cit || ivec2_dist2(unit_get_tile(cit), p) > BD_REP_FAR * BD_REP_FAR || path_raided(pl, unit_get_x(cit), unit_get_y(cit), p.x, p.y)) { z->nobody++; break; }
+            if (idle_one) idlec[bk] = idlec[--*nidle]; else freec[bk] = freec[--*nf];
+            if (!bd_send(pl, cit, u)) continue;
+            z->tried[slot].u = u; z->tried[slot].id = id; z->tried[slot].hp = hp; z->tried[slot].t = now;
+            sends++; busy++; z->sent++;
+        }
+    }
+    if (g_log && (!z->log_t || now < z->log_t || now - z->log_t >= 60000)) {
+        z->log_t = now ? now : 1;
+        log_locked("# repairs: P%u at %.1f min: %d buildings under %.0f%%, %d citizens at repairs (%d at most), %u sent so far | looks at one not repaired: %u in danger, %u nobody near, %u left alone after nothing got done\n",
+                   idx, now / 60000.0, z->due, 100.0 * (double)BD_REP_BELOW, busy, room, z->sent, z->danger, z->nobody, z->vain);
+    }
+}
 internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     static ee_unit *freec[384], *built[192], *builder[192], *openb[96], *openw[256], *idlec[384];   // builder: built[]'s citizen   // idlec: citizens with no order (HOLDING THE GROUND - freec has gatherers only)
     static ivec2 fld[512], gran[BD_GRANARIES + 8], def[512];
@@ -770,6 +861,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             }
         }
     bd_quarantine(pl, idx, now, freec, &nf, idlec, &nidle, built, nbuilt, openb, no);   // A HOSPITAL FOR THE SICK: before the others' builders
+    bd_repairs(pl, idx, s, now, freec, &nf, idlec, &nidle, built, nbuilt);   // REPAIRS
     g_bd_wait[idx].n = 0; g_bd_wait[idx].t = now ? now : 1;
     for (int i = 0; i < no && sends < (pile >= BD_PILE ? 2 * BD_SENDS : BD_SENDS) && (nf || nidle); i++) {   // BUILDERS
         ee_unit *site = field_site(openb[i]);
@@ -1486,4 +1578,4 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                    b->claims, b->claim_why ? b->claim_why : "-", b->claim_n[0], b->claim_n[1], b->claim_n[2], b->claim_n[3], b->herds, b->forests, b->forest_n[0], b->forest_n[1], b->forest_n[2], b->forest_nospot, b->fdocks, b->across);
     }
 }
-internal void build_new_game(void) { memset(g_bd, 0, sizeof g_bd); memset(g_bd_holds, 0, sizeof g_bd_holds); memset(g_bd_com, 0, sizeof g_bd_com); memset(g_bd_hf, 0, sizeof g_bd_hf); memset(g_bd_hosp_want, 0, sizeof g_bd_hosp_want); produce_new_game(); }
+internal void build_new_game(void) { memset(g_bd, 0, sizeof g_bd); memset(g_bd_holds, 0, sizeof g_bd_holds); memset(g_bd_com, 0, sizeof g_bd_com); memset(g_bd_hf, 0, sizeof g_bd_hf); memset(g_bd_rep, 0, sizeof g_bd_rep); memset(g_bd_hosp_want, 0, sizeof g_bd_hosp_want); produce_new_game(); }

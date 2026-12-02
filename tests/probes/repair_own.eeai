@@ -1,0 +1,20 @@
+// repair_own.eeai: the AI repairs its buildings with nobody attacking (build.c REPAIRS) - the player 2026-12-02: "i noticed
+// that the ai dosnt repair building at all". Base ini: random_map=Continental,map_scale=small,ai_count=2,start_epoch=2,
+// end_epoch=2, quit_minutes=12. At minute 5 each building of P2 (its Capitol and Town Centers, towers, Barracks, houses)
+// falls to 30% of its hit points; every 20 s their summed hit points and P2's stock ("# setup: rep:").
+
+wait_until(5min)
+let bs = player(2).units([unit.b_capitol, unit.b_town_center, unit.b_barracks, unit.b_house, unit.b_settlement, unit.b_granary, unit.b_temple, unit.b_dock])
+for u in bs { u.hp = int(u.max_hp * 3 / 10) }
+for k in 0..18 {
+    wait_until(5min + k * 20s)
+    let hp = 0
+    let mx = 0
+    for u in bs {
+        if u.alive {
+            hp += u.hp
+            mx += u.max_hp
+        }
+    }
+    ping("rep: {game.time} hp {hp} of {mx}, wood {player(2).wood}, stone {player(2).stone}")
+}
