@@ -2,7 +2,7 @@
 namespace ageofai.settings;
 
 ///
-[section(40), title("Scenario editor"), local]
+[section(40), title("Scenario editor")]
 class editor
 {
     // the names the sizes below may use (game: the resolution of Game Settings)
@@ -19,7 +19,7 @@ class editor
     ///   or any size above 800x600, as an expression: 1920x1080, game * 150%, aoc * 1.5 (same layout rules)
     /// The background art is the original 800x600 one, stretched. Full-screen pages (players, texts) keep their
     /// controls at the top left, as in AoC.
-    [also("patches")]
+    [also("patches"), local]
     vec2 editor_resolution = game;
 
     /// The size the editor's panels, buttons and texts are laid out at, the picture still drawn at editor_resolution
@@ -30,13 +30,13 @@ class editor
     ///   aoc = as large as at 1024x768
     ///   or any size as an expression: 1280x720, aoc * 1.5 or aoc * 150% (1536x1152: smaller than aoc), game * 50%
     /// The map, the shapes and the texts stay sharp. The map view shows what it shows at that size.
-    [also("patches")]
+    [also("patches"), local]
     vec2 editor_uiscale = aoc * 1.5;
 
     /// A search box above the unit list of the editor's units panel: type part of a unit's name - as the list shows
     /// it, or the game's internal (English) name - and the list shows only the units that match, at once as you type;
     /// several words must all match. Empty = the whole list, as without it
-    [title("Unit search")]
+    [title("Unit search"), local]
     bool editor_unit_search = false;
 
     /// Terrain colours of your own per map. The game's 54 terrain colours fill its 256-colour palette, but many are
@@ -53,6 +53,8 @@ class editor
     /// under water or comes back. The terrain panel gets fields that limit a stroke: min and max height, min and max
     /// slope (in the editor's height numbers, a cliff is a slope of 3 and more; empty: no limit), the height where the
     /// water's colours begin (-3, the game's), and a list: anything, no cliffs, only cliffs
+    // (not [local]: it decides the cliff pass the Age of AI maps are made with - terrain_cliffs.c - every PC of a
+    // multiplayer game must make the same map)
     [title("Terrain colours")]
     bool terrain_palette = true;
 }
