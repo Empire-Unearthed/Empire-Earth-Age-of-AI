@@ -76,7 +76,8 @@ class random_map
             /// the continents as large as the map's side and the sea between allow
             huge,
         }
-        /// How large the land is:
+        /// How large the land is (lakeland: how much of the map is lakes - tiny land 30 %, small 19, normal 10, large 6,
+        /// huge 3):
         map_land_choice map_land = map_land_choice.normal;
         /// How many mountain ranges:
         amount_choice map_mountains = amount_choice.normal;
@@ -128,7 +129,7 @@ class random_map
         map_mountain_size_choice map_mountain_size = map_mountain_size_choice.normal;
         /// How many rivers (none: no lake has an outflow either):
         amount_choice map_rivers = amount_choice.normal;
-        /// How many lakes:
+        /// How many lakes (lakeland: by map_land instead):
         amount_choice map_lakes = amount_choice.normal;
         /// How many islands off the coasts:
         amount_choice map_islands = amount_choice.normal;

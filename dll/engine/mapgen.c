@@ -135,7 +135,6 @@ enum { MG_GOLD, MG_IRON, MG_STONE, MG_FORAGE, MG_FISH, MG_TREE, MG_ANIMAL, MG_AM
 #define MG_LAND_CREST 120.0f      // land tiles a tile of ranges' crest line (one per 103 on 116 - 440 tiles before -
                                   // 29, 89 - 120, 367 - 548 tiles of it -; the last range goes past it by half of one)
 #define MG_LAND_LAKE 8800.0f      // (5)
-#define MG_LAND_LAKE_BIG 3000.0f  // the lakes map's
 #define MG_LAND_OASIS 14700.0f    // (3)
 #define MG_LAND_SWAMP 22000.0f    // (2)
 #define MG_MAP_ISLE 25800.0f      // tiles of the map an island (7.5)
@@ -238,6 +237,7 @@ struct mg {
         float temp_spread, wet_spread;   // a factor on their variation over the map (the zones and the noise): 1 all of it
         int zones;            // where it is cold and where hot: MG_ZONES_*
         float biome;          // a factor on the temperature's and the moisture's noise frequency: under 1 larger patches
+        float lake_share;         // the lakes map: the map's share under its lakes (by its land size)
         float mountains, rivers, lakes, islands, fjords, erosion, forests, mines, forage;   // factors on how many
         float peak, mwide;        // the ranges' height and width: factors (map_mountain_size)
         float plateaus;           // a factor on the land under them (map_plateaus)
@@ -277,15 +277,15 @@ enum { MG_FROM_OWN, MG_FROM_HOST, MG_FROM_DEFAULTS };
 enum { MG_ZONES_NORTH_SOUTH, MG_ZONES_POLES, MG_ZONES_MIXED };   // [random_map] map_climate_zones (mg_temp)
 enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LAND, MG_L_LAKES };   // [random_map] map_layout (mg_layout)
 // AN OPTION THAT DOES NOTHING for the others' choices (the player 2026-12-02: "steps that wont do anething on the current
-// layout shoudl be grayed out"): the land maps' sea's (islands, fjords; Landlocked's rivers and lakes too), their land
-// size (the whole map is land), and an option of a feature chosen none (a plateau's size and tiers, the hills' and
+// layout shoudl be grayed out"): the land maps' sea's (islands, fjords), their lakes (the lakes map's by its land size),
+// Landlocked's rivers and land size (the whole map is land), and an option of a feature chosen none (a plateau's size and tiers, the hills' and
 // the mountains' sizes, the forests' rain and size; the fjords without a range: mg_fjords). v: every option's choice,
 // [random_map]'s order (its row's index); row: the one asked about -> 1 it does nothing (the map options' dialog greys it)
 #define MG_V(key) v[SETTING_##key - MG_OPT_FIRST]
 internal int mg_opt_idle(const int *v, int row) {
     int lay = MG_V(map_layout), dry = lay == MG_L_LAND || lay == MG_L_LAKES, k = MG_OPT_FIRST + row;
-    if (dry && (k == SETTING_map_islands || k == SETTING_map_fjords || k == SETTING_map_land)) return 1;
-    if (lay == MG_L_LAND && (k == SETTING_map_rivers || k == SETTING_map_lakes)) return 1;
+    if (dry && (k == SETTING_map_islands || k == SETTING_map_fjords || k == SETTING_map_lakes)) return 1;
+    if (lay == MG_L_LAND && (k == SETTING_map_rivers || k == SETTING_map_land)) return 1;
     if (MG_V(map_plateaus) == 0 && (k == SETTING_map_plateau_size || k == SETTING_map_plateau_tiers)) return 1;
     if (MG_V(map_hills) == 0 && k == SETTING_map_hill_size) return 1;
     if (MG_V(map_mountains) == 0 && (k == SETTING_map_mountain_size || k == SETTING_map_fjords)) return 1;
@@ -315,8 +315,9 @@ internal int mg_opt_idle(const int *v, int row) {
 // the whole map one land to its side, no sea, lake, river, oasis or swamp - no capes, bays, islands, fjords. The
 // players round it as on one continent (the ring 0.6 of 0.85 of the half out, whatever the land option); the ranges,
 // plateaus, hills, climate and the rest as on any map. A start reaches every other's on foot (mg_afoot), no shore asked.
-// THE LAKES MAP (the player 2026-12-01: "now lets do the lakes map"): the land map with lakes of 8 - 20 tiles' size,
-// one per MG_LAND_LAKE_BIG tiles of land, the rivers ending in them (no sea for them to reach: mg_rivers), the
+// THE LAKES MAP (the player 2026-12-01: "now lets do the lakes map"): the land map with lakes until the land size's
+// share of the map is under them (opt.lake_share; the lakes option does nothing - the player 2026-12-02: "we alredy hav
+// the land(share) setting that would fit well here"), larger and closer together the more it is, the rivers ending in them (no sea for them to reach: mg_rivers), the
 // oases and swamps as on any map.
 // the cosine (and *sn the sine) of a turn x (0 .. 2.1) by their series: the same on every PC (a multiplayer game's
 // maps), no run time library's sine
@@ -511,6 +512,8 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     g->opt.lay = s.map_layout;
     g->opt.rot = s.map_rotation < 4 ? s.map_rotation : -1;   // (-1: random)
     g->opt.land = MG_PICK(land, s.map_land);
+    static const float lake_share[5] = { 0.3f, 0.19f, 0.1f, 0.06f, 0.03f };   // (the lakes map's: tiny land .. huge)
+    g->opt.lake_share = MG_PICK(lake_share, s.map_land);
     int tr = (unsigned)s.map_climate_range < 3 ? s.map_climate_range : 0, wr = (unsigned)s.map_rain_range < 3 ? s.map_rain_range : 0;
     g->opt.temp = MG_PICK(temp[tr], s.map_climate);
     g->opt.wet = MG_PICK(wet[wr], s.map_rain);
@@ -963,6 +966,64 @@ internal void mg_shapes(struct mg *g) {
     }
     free(in); free(bound);
 }
+// THE LAKES MAP'S LAKES, part of the land's shape (f under 0 in them as in a sea: the ranges, the rivers, the starts and
+// the ground keep to it) until the land size's share of the map is under them - dug into the plain the mountains left,
+// as another map's are, a map had 10 % at most. Each 5 - 20 tiles' size by the map's (more past 300 tiles a side) and up to 1.7 times that with the
+// share, smaller as room gets short; 6 tiles of land between two at least (12 with the land size large), 8 to the map's
+// side, 18 to the places the starts look first
+internal void mg_ring_place(const struct mg *g, int j, int count, float *u, float *v);
+internal void mg_lakes(struct mg *g) {
+    float land = 0, water = 0, wet = sqrtf(g->opt.lake_share / 0.1f), px[MG_PLAYERS], py[MG_PLAYERS];
+    for (int i = 0; i < g->m * g->m; i++) land += g->f[i] > 12;
+    for (int j = 0; j < g->np; j++) {
+        float u, v;
+        mg_ring_place(g, j, g->np, &u, &v);
+        mg_from(g, u, v, &px[j], &py[j]);
+    }
+    float *in = malloc((size_t)(g->m * g->m) * sizeof *in);
+    float apart = g->opt.lake_share < 0.15f ? 12.0f : 6.0f;
+    for (int t = 0; in && t < 24000 && g->lakes < MG_LAKES && (g->lakes < 2 || water < land * g->opt.lake_share); t++) {
+        float most = (8 + 12 * fminf(3, (float)g->n / 300)) * fminf(1.7f, fmaxf(0.7f, wet)) * (1 - 0.15f * (float)(t / 4000)), least = fmaxf(5, 0.4f * most), reach;
+        float size = least + mg_rnd(g) * fmaxf(0, most - least);
+        int x0 = mg_int(g, 0, g->n), y0 = mg_int(g, 0, g->n), i = g->lakes, ok = 1;
+        if (mg_f(g, x0, y0) < 0.5f * size + apart) continue;
+        g->lake[i].nb = mg_small_shape(&g->rng_shape, size, 1, g->lake[i].b, &reach);
+        int r = (int)reach + 1, out = r + 20;
+        float got = 0;
+        for (int j = 0; j < g->np && ok; j++) {
+            float ex = px[j] - (float)x0, ey = py[j] - (float)y0;
+            ok = ex * ex + ey * ey > 18 * 18;
+        }
+        for (int cy = y0 - out; cy <= y0 + out && ok; cy++)
+            for (int cx = x0 - out; cx <= x0 + out && ok; cx++) {
+                if (!mg_corner(g, cx, cy)) continue;
+                float d = mg_blobs_in(g->lake[i].b, g->lake[i].nb, (float)(cx - x0), (float)(cy - y0), 0.4f * size, 0.25f * size)
+                          + (mg_fbm((float)cx * 0.15f, (float)cy * 0.15f, g->seed + 80) - 0.5f) * 0.5f * size;
+                in[cy * g->m + cx] = d;
+                got += d > 0;
+                // (f: 12 more than the tiles to the map's side, the tiles to a lake's shore)
+                float f = g->f[cy * g->m + cx];
+                if (d > 0 && (f < apart || fminf(g->half - fabsf((float)(cx - cy)), g->half - fabsf((float)(cx + cy - g->n))) * 0.7071f < 8)) ok = 0;
+                for (int j = 0; d > 0 && j < g->np && ok; j++) {
+                    float ex = px[j] - (float)cx, ey = py[j] - (float)cy;
+                    ok = ex * ex + ey * ey > 18 * 18;
+                }
+            }
+        // (not one that takes the map far past its share)
+        if (!ok || got < 20 || (g->lakes >= 2 && water + 0.5f * got > land * g->opt.lake_share)) continue;
+        for (int cy = y0 - out; cy <= y0 + out; cy++)
+            for (int cx = x0 - out; cx <= x0 + out; cx++) {
+                int c = cy * g->m + cx;
+                // (in it twice as far out as it is: deep sooner than a sea, or a small lake is shallows all over)
+                float f = mg_corner(g, cx, cy) ? in[c] > 0 ? -2 * in[c] : -in[c] : 0;
+                if (mg_corner(g, cx, cy) && f < g->f[c]) g->f[c] = g->fc[c] = f;
+            }
+        g->lake[i].x = x0; g->lake[i].y = y0; g->lake[i].r = r; g->lake[i].size = size;
+        g->lakes++;
+        water += got;
+    }
+    free(in);
+}
 // THE LAND: the layout's continents (mg_layout), each its shape (mg_shapes), and a rough edge to their shores - a quick
 // noise (features of some 4 tiles) pushing them up to 3 tiles in and out, fading within 9 tiles of the shore: inlets
 // and points, the inland untouched. f is the distance inside the land in tiles. Then the coast's own shapes (the player 2026-11-25 agreed to the list: "small offshore islands, bays and
@@ -989,6 +1050,7 @@ internal void mg_land(struct mg *g) {
                 float u = (float)(x - y), v = (float)(x + y - g->n);
                 g->f[y * g->m + x] = g->fc[y * g->m + x] = 12 + fminf(half - fabsf(u), half - fabsf(v)) * 0.7071f;
             }
+        if (g->lakeland) mg_lakes(g);
         return;
     }
     mg_shapes(g);
@@ -2393,9 +2455,7 @@ internal int mg_swamp(struct mg *g, int tight) {
 // free; the ground rises 0.5 a tile from it. tight 0 .. 3: a small map's.
 internal int mg_lake(struct mg *g, int tight) {
     int x0 = mg_int(g, 0, g->n), y0 = mg_int(g, 0, g->n), i = g->lakes;
-    // (the lakes map's: 6 - 20 tiles, the largest by the map's size - a small map's land fits more of smaller ones)
-    int big = 8 + (int)(12 * fminf(1, (float)g->n / 300)) - 2 * tight;
-    float size = g->lakeland ? (float)mg_int(g, 6, big < 7 ? 7 : big) : (float)mg_int(g, 5, 8), reach;
+    float size = (float)mg_int(g, 5, 8), reach;
     if (g->lakes >= MG_LAKES || mg_side(g, x0, y0) != mg_feature_on(g, g->lakes) || mg_f(g, x0, y0) < (float)(12 - 2 * tight)) return 0;
     g->lake[i].nb = mg_small_shape(&g->rng_shape, size, 1, g->lake[i].b, &reach);
     int r = (int)reach + 1;
@@ -3485,7 +3545,7 @@ internal void mg_objects(struct mg *g) {
     }
     // fish: in water a step deep at least, 2 - 7 tiles off a shore, 5 tiles apart - 5 a player and one per 1500 tiles of the map
     int fish = mg_type("res_fish"), first = g->nspot;
-    for (int j = 5 * g->np + g->n * g->n / 1500, t = 0; j > 0 && t < 20000; t++) {
+    for (int j = g->lakeland ? 0 : 5 * g->np + g->n * g->n / 1500, t = 0; j > 0 && t < 20000; t++) {
         float lo, hi, f;
         x = mg_int(g, 0, g->n - 1); y = mg_int(g, 0, g->n - 1);
         if (!mg_tile_span(g, x, y, &lo, &hi) || hi > -1.0f || (f = mg_f(g, x, y)) > -2 || f < -7) continue;
@@ -3640,8 +3700,8 @@ internal void mg_steps(struct mg *g) {
     if (!g->dry) mg_fjord_tails(g);
     mg_erosion(g);
     int wet = !g->dry || g->lakeland;   // (the land map: none of these)
-    // (the lakes map 3 at least: the rivers' only ends - one lake drew every river of the map to it)
-    for (int want = !wet ? 0 : g->lakeland ? (int)fmaxf(3, (float)mg_count(g, land / MG_LAND_LAKE_BIG * g->opt.lakes)) : mg_count(g, land / MG_LAND_LAKE * g->opt.lakes), t = 0; g->lakes < want && t < 20000; t++) mg_lake(g, t / 5000);
+    // (the lakes map's are in its land's shape: mg_lakes)
+    for (int want = !wet || g->lakeland ? 0 : mg_count(g, land / MG_LAND_LAKE * g->opt.lakes), t = 0; g->lakes < want && t < 20000; t++) mg_lake(g, t / 5000);
     for (int want = !wet ? 0 : mg_count(g, land / MG_LAND_OASIS), t = 0; g->oases < want && t < 6000; t++) mg_oasis(g);
     for (int want = !wet ? 0 : mg_count(g, land / MG_LAND_SWAMP), t = 0; g->swamps < want && t < 24000; t++) mg_swamp(g, t / 6000);
     if (wet) mg_rivers(g);
