@@ -54,5 +54,5 @@ class editor
     /// slope (in the editor's height numbers, a cliff is a slope of 3 and more; empty: no limit), the height where the
     /// water's colours begin (-3, the game's), and a list: anything, no cliffs, only cliffs
     [title("Terrain colours")]
-    bool terrain_palette = false;
+    bool terrain_palette = true;
 }
