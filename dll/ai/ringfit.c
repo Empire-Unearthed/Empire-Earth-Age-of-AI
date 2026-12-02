@@ -144,6 +144,7 @@ internal void fit_clear(unsigned idx, int slot) { memset(&g_fit[idx & 15][slot],
 internal struct {
     int x0, y0, start, wade, wade_wall;   // wade: its open tiles under shallow water; those a wall may stand on
     uint8_t cls[FIT_N], dt[FIT_N], de[FIT_N], dm[FIT_N]; uint16_t f[FIT_N]; float hgt[FIT_N];   // dt, de, dm: tiles to the town's nearest building, to the nearest enemy building seen, to its nearest mine inside (255: none)
+    uint8_t dn[FIT_N], oin[FIT_N];   // SHARED BORDERS: tiles to the nearest building of its other ringed towns; 1 inside one of their lines, 2 a tile of such a line
     int d0[FIT_N], d1[FIT_N], q[2 * FIT_N + 2];
     int head[2 * FIT_N + 2], level[2 * FIT_N + 2], it[2 * FIT_N + 2], st[2 * FIT_N + 2];   // the flow's: a tile's two nodes 2i (in) and 2i + 1 (out)
     struct { int to, cap, next; } ed[FIT_N * 14 + 16];
@@ -155,6 +156,7 @@ internal int fit_on_line(unsigned idx, int x, int y) {   // a tile of a kept pla
     return 0;
 }
 internal const int8_t k_fit_dx[4] = { 1, -1, 0, 0 }, k_fit_dy[4] = { 0, 0, 1, -1 };
+internal int allied_with(int a, int b);   // diplo.c
 internal int fit_has(int x, int y) { return x >= g_fitw.x0 && y >= g_fitw.y0 && x < g_fitw.x0 + FIT_W && y < g_fitw.y0 + FIT_W; }
 internal int fit_i(int x, int y) { return (y - g_fitw.y0) * FIT_W + x - g_fitw.x0; }
 internal int fit_cheb(int i) { int dx = abs(i % FIT_W - FIT_H), dy = abs(i / FIT_W - FIT_H); return dx > dy ? dx : dy; }   // from the base point
@@ -182,7 +184,9 @@ internal void fit_grid(ee_player *pl, struct encl *e, ivec2 b, ee_map *map, int 
                 ee_player *ow = td ? unit_get_owner(o) : NULL;
                 if (!td || unit_get_hp(o) <= 0 || (st && unit_stats_get_speed(st) > 0)) continue;
                 int cl = unit_type_get_class_id(td);
-                if (unit_type_get_is_wall(td) && ow == pl) own = 1;
+                // SHARED BORDERS: an ally's wall as its own - it stops the enemy alike, its gates open to it (the player
+                // 2026-12-02: "pulls it towards existing ally walls if they are near ... reuses exsiting infrastructure")
+                if (unit_type_get_is_wall(td) && (ow == pl || (ow && player_get_index(ow) > 0 && allied_with(player_get_index(pl), player_get_index(ow))))) own = 1;
                 else if (cl == CLS_RESOURCE) { tree |= unit_type_get_resource_type(td) == 3; mine |= unit_type_get_resource_type(td) != 3; }
                 else if (ow == pl && (cl == CLS_BUILDING || cl == CLS_FORTRESS) && !is_tower_type(unit_type_get_id(td))) bld = 1;
                 else if (ow && ow != pl && player_get_index(ow) > 0 && (unit_type_get_is_wall(td) || cl == CLS_BUILDING || cl == CLS_FORTRESS)) other = 1;
@@ -285,6 +289,7 @@ internal void fit_sources_from(int mines, int margin) {
     int h = 0, t = 0;
     for (int i = 0; i < FIT_N; i++) {
         if (!(g_fitw.f[i] & (FF_PROT | FF_STREET)) || !(g_fitw.f[i] & FF_MSRC) != !mines || g_fitw.d1[i] >= 0 || g_fitw.cls[i] == FC_NONE || g_fitw.cls[i] == FC_OWN || fit_cheb(i) >= FIT_R) continue;
+        if (g_fitw.oin[i] == 1) continue;   // SHARED BORDERS: a mine or way inside another of its rings is that ring's (inside and outside at once: no cut, a town's ring never laid)
         g_fitw.f[i] = (uint16_t)((g_fitw.f[i] | FF_SRC) & ~FF_SNK);
         for (int k = 0; k < 4; k++) g_fitw.f[i + k_fit_dy[k] * FIT_W + k_fit_dx[k]] &= (uint16_t)~FF_SNK;   // fit_cheb < FIT_R: in the window
         g_fitw.d1[i] = 0; g_fitw.q[t++] = i;
@@ -308,7 +313,7 @@ internal void fit_edge(int a, int b, int cap) {
 internal int fit_price(int i) {   // what closing the tile costs
     int f = g_fitw.f[i], c = g_fitw.cls[i], wall = FIT_WALL + (g_fitw.dt[i] < 255 ? g_fitw.dt[i] : 255) / 4;
     if (g_fitw.dm[i] <= FIT_MINE_SOFT) wall = wall * FIT_MINE_DEAR / 100;   // A MINE'S MARGIN: in an archer's reach of its miners
-    return f & (FF_SRC | FF_NOWALL | FF_MINE | FF_BLD) ? FIT_INF : c == FC_OWN || (f & FF_PIN) ? 0 : c == FC_FREE || (f & FF_OTHER) ? wall : c == FC_TREE ? wall * FIT_TREE / 100 : FIT_OBJ;
+    return f & (FF_SRC | FF_NOWALL | FF_MINE | FF_BLD) ? FIT_INF : c == FC_OWN || (f & FF_PIN) ? 0 : c == FC_FREE && g_fitw.oin[i] == 2 ? 1 : c == FC_FREE || (f & FF_OTHER) ? wall : c == FC_TREE ? wall * FIT_TREE / 100 : FIT_OBJ;
 }
 // the smallest cut between what is inside for certain and the outside: its tiles flagged FF_CUT, its price - -1: none
 // (the town reaches the outside over tiles no wall can stand on)
@@ -717,21 +722,50 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
         }
     if (wrap) fit_spread(FF_PROT, NULL, 0, g_fitw.dt);
     fit_spread(FF_MSRC, NULL, 0, g_fitw.dm);
-    {   // the enemy's buildings, and those of its other ringed towns: each line keeps halfway to them
+    {   // the enemy's buildings: each line keeps halfway to them
         static ivec2 away[2560];
         unsigned pi = (unsigned)player_get_index(pl) & 15;
         int nf = 0;
         for (int i = 0; i < s->neb && nf < 2560; i++) away[nf++] = s->eb[i];
-        for (int i = 0; i < s->nb && nf < 2560; i++) {
+        fit_spread(0, away, nf, g_fitw.de);
+        // SHARED BORDERS (the player 2026-12-02, of two of its towns' rings each drawn by the halfway between them, two
+        // walls side by side: "do the shared border next"): its other ringed towns' ground is outside only behind their
+        // line - the ground nearer them than this town, reached from their buildings without crossing their line (laid,
+        // going up or planned) or a wall; that line a piece's price of 1. The ground between the halfway and their line
+        // is this ring's to take, so the cheapest cut runs along their line. A town without a line yet: all the ground
+        // nearer it outside, the halfway as before. (Their line merely cheap, the halfway gone: the rings overlapped and
+        // their lines crossed, 2026-12-01.)
+        static int16_t oq[FIT_N];
+        memset(g_fitw.oin, 0, FIT_N);
+        int no = 0, h = 0;
+        for (int i = 0; i < s->nb && no < 2560; i++) {
             if (g_tn_cl[i] < 0 || g_tn_cl[i] == e->cl) continue;
             int other = 0;
             for (int r = 0; r < RING_N && !other; r++) other = r != e->slot && g_encs[pi][r].worth && g_encs[pi][r].cl == g_tn_cl[i];
-            if (other) away[nf++] = s->b[i];
+            if (other) away[no++] = s->b[i];
         }
-        fit_spread(0, away, nf, g_fitw.de);
+        if (no) {
+            fit_spread(0, away, no, g_fitw.dn);
+            for (int r = 0; r < RING_N; r++) {
+                const struct fit_plan *o = &g_fit[pi][r];
+                if (r == e->slot || !g_encs[pi][r].pays || !g_encs[pi][r].worth || o->pl != pl) continue;
+                for (int k = 0; k < o->n; k++) if (fit_has(o->x[k], o->y[k])) g_fitw.oin[fit_i(o->x[k], o->y[k])] = 2;
+            }
+            int t = 0;
+            for (int k = 0; k < no; k++)
+                if (fit_has(away[k].x, away[k].y) && !g_fitw.oin[fit_i(away[k].x, away[k].y)]) { g_fitw.oin[fit_i(away[k].x, away[k].y)] = 1; oq[t++] = (int16_t)fit_i(away[k].x, away[k].y); }
+            while (h < t) {
+                int i = oq[h++], x = i % FIT_W, y = i / FIT_W;
+                for (int k = 0; k < 4; k++) {
+                    int nx = x + k_fit_dx[k], ny = y + k_fit_dy[k], j = ny * FIT_W + nx;
+                    if (nx < 0 || ny < 0 || nx >= FIT_W || ny >= FIT_W || g_fitw.oin[j] || g_fitw.cls[j] == FC_NONE || g_fitw.cls[j] == FC_OWN || g_fitw.dn[j] >= g_fitw.dt[j]) continue;
+                    g_fitw.oin[j] = 1; oq[t++] = (int16_t)j;
+                }
+            }
+        }
     }
     for (int i = 0; i < FIT_N; i++)   // outside: far from the town, nearer an enemy building than it, by the window's edge
-        if (g_fitw.cls[i] != FC_NONE && (g_fitw.dt[i] > FIT_FAR || g_fitw.de[i] < g_fitw.dt[i] || fit_cheb(i) > FIT_R)) g_fitw.f[i] |= FF_SNK;
+        if (g_fitw.cls[i] != FC_NONE && (g_fitw.dt[i] > FIT_FAR || g_fitw.de[i] < g_fitw.dt[i] || g_fitw.oin[i] == 1 || fit_cheb(i) > FIT_R)) g_fitw.f[i] |= FF_SNK;
     {   // COMMITTED: in an enemy tower's reach outside too - no builder goes there (encl_lay
         // skips it: an AI's line under a neighbour's tower waited 510-690 looks a game for its last pieces, then gave up)
         unsigned pi = (unsigned)player_get_index(pl) & 15;
