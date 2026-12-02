@@ -999,6 +999,16 @@ map_v_landlocked = {
     pl = "Śródlądzie",
     ru = "Без моря",
 }
+map_v_lakeland = {
+    en = "Lakeland",
+    de = "Seenland",
+    fr = "Pays des lacs",
+    es = "Tierra de lagos",
+    it = "Terra dei laghi",
+    pt_br = "Terra dos lagos",
+    pl = "Pojezierze",
+    ru = "Озёрный край",
+}
 map_v_nothing = {
     en = "Nothing",
     de = "Nichts",

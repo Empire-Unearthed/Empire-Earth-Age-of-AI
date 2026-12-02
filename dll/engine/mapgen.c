@@ -135,6 +135,7 @@ enum { MG_GOLD, MG_IRON, MG_STONE, MG_FORAGE, MG_FISH, MG_TREE, MG_ANIMAL, MG_AM
 #define MG_LAND_CREST 120.0f      // land tiles a tile of ranges' crest line (one per 103 on 116 - 440 tiles before -
                                   // 29, 89 - 120, 367 - 548 tiles of it -; the last range goes past it by half of one)
 #define MG_LAND_LAKE 8800.0f      // (5)
+#define MG_LAND_LAKE_BIG 3000.0f  // the lakes map's
 #define MG_LAND_OASIS 14700.0f    // (3)
 #define MG_LAND_SWAMP 22000.0f    // (2)
 #define MG_MAP_ISLE 25800.0f      // tiles of the map an island (7.5)
@@ -224,7 +225,8 @@ struct mg {
     int shore_ramps;          // ramps cut from a start's ground down to the sea (mg_afoot)
     const uint8_t *reach;     // while a start's own are laid: the tiles its walk reaches (mg_starts_own) - mg_near counts, mg_ring picks only those
     float hole;               // the donut's inner sea: its radius, a share of the continent's (0: none; mg_hole)
-    int dry;                  // the land map: no water at all (mg_land, mg_steps)
+    int dry;                  // the land map and the lakes map: no sea (mg_land, mg_steps)
+    int lakeland;             // the lakes map: large lakes, the rivers' ends (mg_lake, mg_rivers)
     int new_forests;              // the New World's own beyond the land's (old_new_world: mg_objects)
     struct mg_opt {           // [random_map] as numbers (mg_options); "normal" a factor of exactly 1, a shift of 0: the map as before
         int lay;              // the layout: MG_L_*
@@ -272,7 +274,7 @@ internal int mg_count(struct mg *g, float amount) {
 // otherwise than by the lobby's list): the defaults, as on every other PC then.
 enum { MG_FROM_OWN, MG_FROM_HOST, MG_FROM_DEFAULTS };
 enum { MG_ZONES_NORTH_SOUTH, MG_ZONES_POLES, MG_ZONES_MIXED };   // [random_map] map_climate_zones (mg_temp)
-enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LAND };   // [random_map] map_layout (mg_layout)
+enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LAND, MG_L_LAKES };   // [random_map] map_layout (mg_layout)
 // THE LAYOUTS (the player 2026-11-26: "Two Continents WE ... and Two Continents NS"; 2026-11-27 of the ones I proposed:
 // "do one continent first, then old and new world"). Two continents: 0.42 of the half wide, 0.85 long, their middles
 // half the half off the map's middle, the channel between. One continent: 0.8 wide, 0.85 long in the middle (as much
@@ -295,6 +297,9 @@ enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LA
 // the whole map one land to its side, no sea, lake, river, oasis or swamp - no capes, bays, islands, fjords. The
 // players round it as on one continent (the ring 0.6 of 0.85 of the half out, whatever the land option); the ranges,
 // plateaus, hills, climate and the rest as on any map. A start reaches every other's on foot (mg_afoot), no shore asked.
+// THE LAKES MAP (the player 2026-12-01: "now lets do the lakes map"): the land map with lakes of 8 - 20 tiles' size,
+// one per MG_LAND_LAKE_BIG tiles of land, the rivers ending in them (no sea for them to reach: mg_rivers), the
+// oases and swamps as on any map.
 // the cosine (and *sn the sine) of a turn x (0 .. 2.1) by their series: the same on every PC (a multiplayer game's
 // maps), no run time library's sine
 internal float mg_turn_of(float x, float *sn) {
@@ -313,12 +318,14 @@ internal float mg_hash01(uint32_t seed, int k) {
     return (float)(h >> 8) * (1.0f / 16777216.0f);
 }
 internal void mg_layout(struct mg *g) {
-    int l = (unsigned)g->opt.lay <= MG_L_LAND ? g->opt.lay : MG_L_TWO;
+    int l = (unsigned)g->opt.lay <= MG_L_LAKES ? g->opt.lay : MG_L_TWO;
     int r = g->opt.rot >= 0 && g->opt.rot < 4 ? g->opt.rot : (int)((g->seed >> 5) & 3);
     float s = r >= 2 ? -1.0f : 1.0f;   // (a sign on the continents' places across: 1 the first west or north)
     g->opt.ns = r & 1;
     g->turned = r;
     g->hole = 0;
+    g->lakeland = l == MG_L_LAKES;
+    if (g->lakeland) l = MG_L_LAND;
     g->dry = l == MG_L_LAND;
     memset(g->cont, 0, sizeof g->cont);
     if (l == MG_L_ARCHIPELAGO) {
@@ -2108,7 +2115,9 @@ internal void mg_rivers(struct mg *g) {
     float *rain = malloc((size_t)nn * sizeof *rain);
     uint8_t *kind = calloc((size_t)nn, 1), *seen = calloc((size_t)nn, 1), *drop = calloc((size_t)nn, 1), *low = calloc((size_t)nn, 1), *creek = calloc((size_t)nn, 1);
     float scale = (float)g->n / 440.0f, wide = 0.012f / scale;   // a smaller map's valleys and basins smaller with it
-    float one = g->opt.rivers > 0 ? MG_RIVER_FLOW * scale * sqrtf(scale) / g->opt.rivers : 0;
+    // (the lakes map's twice the water a river: its ways to a lake run far longer than to a coast - the rivers were a
+    // third of a small map's land)
+    float one = g->opt.rivers > 0 ? MG_RIVER_FLOW * scale * sqrtf(scale) / g->opt.rivers * (g->lakeland ? 2.0f : 1.0f) : 0;
     if (!px || !py || !key || !flow || !down || !order || !heap || !kind || !seen || !tl || !main_up || !rain || !drop || !low || !creek || !top_up || one <= 0) goto done;
     for (int j = 0; j < gn; j++)
         for (int i = 0; i < gn; i++) {
@@ -2119,13 +2128,14 @@ internal void mg_rivers(struct mg *g) {
             down[v] = -1;
             if (!mg_corner(g, ix, iy)) continue;
             float h = g->h[iy * g->m + ix];
-            if (mg_f(g, ix, iy) < -1.0f && h < 0) { kind[v] = MG_RN_SEA; key[v] = -100; seen[v] = 1; mg_heap_push(heap, &hl, key, v); continue; }
+            // (the lakes map: a lake's deep water is where the rivers end - no sea to reach)
+            if ((mg_f(g, ix, iy) < -1.0f || (g->lakeland && h < -1.0f)) && h < 0) { kind[v] = MG_RN_SEA; key[v] = -100; seen[v] = 1; mg_heap_push(heap, &hl, key, v); continue; }
             kind[v] = MG_RN_LAND;
             int c = iy * g->m + ix;
             float top = g->mb[c] + g->mt[c] > g->plat[c] ? 0.7f * (g->mb[c] + g->mt[c]) : 0.2f * g->plat[c];   // (a range's top as before, a plateau's less: canyons)
             key[v] = 0.3f * h + top + 3.0f * (mg_fbm(px[v] * wide + 31, py[v] * wide + 77, g->seed + 122) - 0.5f) + 0.8f * (mg_fbm(px[v] * 0.05f + 5, py[v] * 0.05f + 9, g->seed + 126) - 0.5f);
             flow[v] = 0.5f + fminf(1.0f, fmaxf(0, mg_wet0(g, ix, iy))) + (g->mt[iy * g->m + ix] > 1.0f ? 0.5f : 0);
-            for (int k = 0; k < g->lakes; k++)   // a lake: its outflow a river
+            for (int k = 0; !g->lakeland && k < g->lakes; k++)   // a lake: its outflow a river
                 if ((ix - g->lake[k].x) * (ix - g->lake[k].x) + (iy - g->lake[k].y) * (iy - g->lake[k].y) < g->lake[k].r * g->lake[k].r && h < 0) { flow[v] += one; break; }
         }
     while (hl) {   // the flood: each point drains into the one it was reached from
@@ -2355,7 +2365,9 @@ internal int mg_swamp(struct mg *g, int tight) {
 // free; the ground rises 0.5 a tile from it. tight 0 .. 3: a small map's.
 internal int mg_lake(struct mg *g, int tight) {
     int x0 = mg_int(g, 0, g->n), y0 = mg_int(g, 0, g->n), i = g->lakes;
-    float size = (float)mg_int(g, 5, 8), reach;
+    // (the lakes map's: 6 - 20 tiles, the largest by the map's size - a small map's land fits more of smaller ones)
+    int big = 8 + (int)(12 * fminf(1, (float)g->n / 300)) - 2 * tight;
+    float size = g->lakeland ? (float)mg_int(g, 6, big < 7 ? 7 : big) : (float)mg_int(g, 5, 8), reach;
     if (g->lakes >= MG_LAKES || mg_side(g, x0, y0) != mg_feature_on(g, g->lakes) || mg_f(g, x0, y0) < (float)(12 - 2 * tight)) return 0;
     g->lake[i].nb = mg_small_shape(&g->rng_shape, size, 1, g->lake[i].b, &reach);
     int r = (int)reach + 1;
@@ -3574,10 +3586,12 @@ internal void mg_steps(struct mg *g) {
     mg_heights(g);
     if (!g->dry) mg_fjord_tails(g);
     mg_erosion(g);
-    for (int want = g->dry ? 0 : mg_count(g, land / MG_LAND_LAKE * g->opt.lakes), t = 0; g->lakes < want && t < 20000; t++) mg_lake(g, t / 5000);
-    for (int want = g->dry ? 0 : mg_count(g, land / MG_LAND_OASIS), t = 0; g->oases < want && t < 6000; t++) mg_oasis(g);
-    for (int want = g->dry ? 0 : mg_count(g, land / MG_LAND_SWAMP), t = 0; g->swamps < want && t < 24000; t++) mg_swamp(g, t / 6000);
-    if (!g->dry) mg_rivers(g);
+    int wet = !g->dry || g->lakeland;   // (the land map: none of these)
+    // (the lakes map 3 at least: the rivers' only ends - one lake drew every river of the map to it)
+    for (int want = !wet ? 0 : g->lakeland ? (int)fmaxf(3, (float)mg_count(g, land / MG_LAND_LAKE_BIG * g->opt.lakes)) : mg_count(g, land / MG_LAND_LAKE * g->opt.lakes), t = 0; g->lakes < want && t < 20000; t++) mg_lake(g, t / 5000);
+    for (int want = !wet ? 0 : mg_count(g, land / MG_LAND_OASIS), t = 0; g->oases < want && t < 6000; t++) mg_oasis(g);
+    for (int want = !wet ? 0 : mg_count(g, land / MG_LAND_SWAMP), t = 0; g->swamps < want && t < 24000; t++) mg_swamp(g, t / 6000);
+    if (wet) mg_rivers(g);
     mg_fords(g);
     float step = g->map ? map_get_height_step(g->map) : 1;
     if (g->map) map_set_cliff_type(g->map, CLIFFS_DEFAULT);   // the map's one type, a load's (mg_kinds_loaded)

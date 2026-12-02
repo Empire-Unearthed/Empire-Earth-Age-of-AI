@@ -43,6 +43,8 @@ class random_map
             archipelago,
             /// the whole map land, no water of any kind: the players round it
             landlocked,
+            /// the whole map land, no sea, large lakes the rivers run into: the players round it
+            lakeland,
         }
         /// What the map is:
         map_layout_choice map_layout = map_layout_choice.two_continents;

@@ -1015,6 +1015,12 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   islands, fjords, lakes, oases, swamps, rivers, landings; the players round one continent of 0.85 of the half (the land
   option leaves the ring's places as they are). 8 previews 150 - 440 tiles, 2 - 6 players: every start reaches every
   other's and 99.5 - 100 % of the land.
+  Lakeland (map_layout lakeland, 2026-12-01, the player: "now lets do the lakes map"): landlocked's land (g->dry) with
+  g->lakeland: lakes of 6 - 20 tiles (the largest by the map's side), one per 3000 tiles of land and 3 at least, oases
+  and swamps as anywhere, and a lake's deep water the rivers' end (mg_rivers' flood starts there - no sea - and no
+  lake has an outflow). Twice the water a river as elsewhere: the ways to a lake run long, the rivers were a third of
+  a 150-tile map's land with one or two lakes. 8 previews 150 - 440 tiles: 2 - 26 lakes, 8 - 11 rivers, every start
+  reaches every other's and 99 - 100 % of the land.
 - **A start's ground made sure of** (2026-11-30, the player's archipelago at 150 tiles, large hills and mountains:
   "one player has no trees and cant reach most mines on its island, the other is stuck on a plateu with no acces to
   the coast"; and, of keeping ranges off small islands: "its important that we can ensure playabilethy first ...
