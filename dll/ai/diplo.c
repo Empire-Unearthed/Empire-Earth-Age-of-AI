@@ -443,6 +443,7 @@ internal void mass_death(ee_unit *dead);                 // mass.c: a land soldi
 internal void cover_death(ee_unit *dead, int k);         // cover.c: a military unit killed - its fight, its hit points
 internal void mt_death(ee_unit *dead);                   // metal.c: what killed it (autotest)
 internal void rt_death(ee_unit *dead, int k);            // returns.c: what each kind of force kills and loses
+internal void bd_fight_death(ee_unit *dead, int v);       // build.c: where a player loses its soldiers
 __attribute__((used)) void __thiscall hook_kill_stat(ee_player_stats *stats, int n, int d) {
     ee_player *owner = g_kill_unit ? unit_get_owner(g_kill_unit) : NULL;
     if (stats && owner && (n == 2 || n == 3)) {
@@ -462,6 +463,7 @@ __attribute__((used)) void __thiscall hook_kill_stat(ee_player_stats *stats, int
         if (n == 3) fleet_lost(v, g_kill_unit);
         if (n == 3) mass_death(g_kill_unit);
         if (n == 3) cover_death(g_kill_unit, k);
+        if (n == 3) bd_fight_death(g_kill_unit, v);
         if (n == 3) eco_death(g_kill_unit, k, v);
         if (n == 3) mt_death(g_kill_unit);
         rt_death(g_kill_unit, k);

@@ -85,7 +85,8 @@ internal int g_farm_hold[16];       // the wood the next silo and its fields sti
 // THE ROW "temples" (build.c TEMPLES OVER ITS BUILDINGS; the player 2026-11-29: "the ai still looses lots of buildings
 // to earthquakes ... the issue is that temple covargae is still shit"): a Temple its buildings want that the bank can't
 // pay - its price held from the soldiers and the buildings but the economy's own; the Temple itself (S_RESEARCH) passes
-internal int g_bd_temple_want[16];
+// (and a Hospital where the fighting is, build.c HOSPITALS WHERE THE FIGHTING IS)
+internal int g_bd_temple_want[16], g_bd_hosp_want[16];
 // THE ROW "hero" (heroes.c WITH AN ARMY; the player 2026-11-30: the strategist "can make existing units way more effective
 // and durable"): its one hero's price while it has an army and no hero - held from the soldiers and the buildings but the
 // economy's own; the hero's own order (S_ORDER) passes
@@ -144,6 +145,7 @@ internal void prio_wants(ee_player *pl, unsigned s, int r[7]) {
 internal void prio_temples(ee_player *pl, unsigned s, int r[7]) {
     (void)s;
     for (int k = 2; k < 7 && g_bd_temple_want[PRIO_IDX]; k++) r[k] += unit_cost(pl, UT(B_TEMPLE), k);
+    for (int k = 2; k < 7 && g_bd_hosp_want[PRIO_IDX]; k++) r[k] += unit_cost(pl, UT(B_HOSPITAL), k);
 }
 internal void prio_hero(ee_player *pl, unsigned s, int r[7]) { (void)s; for (int k = 2; k < 7; k++) r[k] += g_hr_want[PRIO_IDX][k]; }
 internal int prio_hero_any(unsigned idx) { for (int k = 2; k < 7; k++) if (g_hr_want[idx][k]) return 1; return 0; }
@@ -180,8 +182,10 @@ internal const struct prio_row {
     { "landing",   prio_landing,  S_TR_ECON | S_BUILD,                           0,              0 },
     { "outpost",   prio_outpost,  S_TR_ECON | S_PLAN,                            0,              0 },
     { "fortress",  prio_fortress, S_TR_ECON | S_BUILD,                           0,              0 },
-    { "ring",      prio_ring,     S_TR_ECON | S_BUILD_ECON,                      0,              0 },
-    { "towers",    prio_towers,   S_TR_ECON | S_BUILD_ECON | S_DEF,              0,              0 },
+    // the rows "research" and "temples" stand above the ring and the towers: what they save for passes those two (a Hospital
+    // or Temple in the bank was refused for minutes while the ring held every stone, seeds 1-3 of 2026-12-02)
+    { "ring",      prio_ring,     S_TR_ECON | S_BUILD_ECON | S_RESEARCH,         0,              0 },
+    { "towers",    prio_towers,   S_TR_ECON | S_BUILD_ECON | S_DEF | S_RESEARCH, 0,              0 },
     { "forest",    prio_forest,   S_TR_ECON | S_PLAN | S_BUILD,                  0,              0 },
     { "upgrades",  prio_upgrades, S_BUILD,                                       S_MIL | S_PLAN, 0 },
     { "navy",      prio_navy,     S_SHIP | S_REQ | S_ORDER | S_TR_ECON | S_BUILD, 0,             0 },
@@ -212,7 +216,7 @@ internal int prio_refuses(ee_player *pl, int type) {
     unsigned idx = PRIO_IDX, s = S_BUILD;
     int ferry[7] = { 0 };
     expand_transport_hold(pl, ferry);   // a ferry's transport waited for (the game's computer player off)
-    if (!g_farm_hold[idx] && !g_prio_cur[idx] && !g_bd_temple_want[idx] && !prio_hero_any(idx) && !g_aa_urgent[idx] && !g_shelter_urgent[idx] && !prio_research_any(idx) && !prio_towers_any(idx) && !prio_ring_any(idx) && !ferry[3] && !ferry[5] && !ferry[6]) return 0;
+    if (!g_farm_hold[idx] && !g_prio_cur[idx] && !g_bd_temple_want[idx] && !g_bd_hosp_want[idx] && !prio_hero_any(idx) && !g_aa_urgent[idx] && !g_shelter_urgent[idx] && !prio_research_any(idx) && !prio_towers_any(idx) && !prio_ring_any(idx) && !ferry[3] && !ferry[5] && !ferry[6]) return 0;
     if (type == g_prio_cur[idx] - 1) s |= S_WANTED;
     if (g_def_ordering) s |= S_DEF;
     if (prio_air_type(idx, type)) s |= S_AIR;

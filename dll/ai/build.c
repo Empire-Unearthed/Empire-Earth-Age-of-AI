@@ -430,6 +430,69 @@ internal int bd_worth(ee_player *pl, int type) {
     if (type >= 0 && type < 1024) cache[type] = w;
     return w;
 }
+// HOSPITALS WHERE THE FIGHTING IS (the player 2026-12-02: "generaly would hospitals on territories that see much fighting
+// a good idea i think"): until then a second Hospital came only by THE WOOD SINK, in a quiet territory, never in one
+// fought over. Where each player's land soldiers were killed is kept (bd_fight_death, the last BD_HF_N); a held land
+// territory counts those of the last BD_HF_WINDOW inside it 2, those in a territory it doesn't hold beside it 1 (its
+// border's fights). From BD_HF_MIN it wants a Hospital, by its building nearest the middle of them - not one being
+// lost, none with a Hospital (going up too) within BD_HF_NEAR of that building. Returns the territory (-1 none), in
+// *at the building, in *lost the count.
+#define BD_HF_N 512
+#define BD_HF_WINDOW 600000
+#define BD_HF_MIN 20          // 10 soldiers lost in it
+#define BD_HF_NEAR 16
+#define BD_HF_EVERY 10000
+#define BD_HF_OPEN 2          // Hospitals going up at a time
+internal struct bd_hf { struct { uint32_t t; short x, y; } d[BD_HF_N]; unsigned n; uint32_t look_t; unsigned laid; } g_bd_hf[16];
+internal void bd_fight_death(ee_unit *dead, int v) {
+    ee_unit_type *td = dead ? unit_get_type_data(dead) : NULL;
+    if (!td || v <= 0 || v >= 16 || unit_get_x(dead) < 0 || !tv_own_soldier(td)) return;
+    struct bd_hf *h = &g_bd_hf[v];
+    unsigned k = h->n++ % BD_HF_N;
+    h->d[k].t = game_time(); h->d[k].x = (short)unit_get_x(dead); h->d[k].y = (short)unit_get_y(dead);
+}
+internal int bd_fought(ee_player *pl, unsigned idx, const struct tv_st *s, uint32_t now, ivec2 *at, int *lost, int *open) {
+    static int w[BD_SINK_T], sx[BD_SINK_T], sy[BD_SINK_T], bd[BD_SINK_T];
+    static ivec2 b[BD_SINK_T], hosp[128];
+    struct bd_hf *h = &g_bd_hf[idx];
+    int tn = s->n < BD_SINK_T ? s->n : BD_SINK_T, cnt = 0, nh = 0, any = 0, br = -1;
+    *open = 0;
+    for (int r = 0; r < tn; r++) { w[r] = sx[r] = sy[r] = 0; bd[r] = 0x7FFFFFFF; }
+    for (unsigned k = 0; k < h->n && k < BD_HF_N; k++) {
+        if (now < h->d[k].t || now - h->d[k].t >= BD_HF_WINDOW) continue;
+        unsigned r = ter_near(h->d[k].x, h->d[k].y);
+        if (r >= (unsigned)tn || g_ter.t[r].water) continue;
+        if (s->t[r].role != TVR_NONE) { w[r] += 2; sx[r] += 2 * h->d[k].x; sy[r] += 2 * h->d[k].y; any = 1; continue; }
+        for (int j = 0; j < g_ter.t[r].nbn; j++) {
+            unsigned o = g_ter.nb[g_ter.t[r].nb0 + j].to;
+            if (o < (unsigned)tn && !g_ter.t[o].water && s->t[o].role != TVR_NONE) { w[o]++; sx[o] += h->d[k].x; sy[o] += h->d[k].y; any = 1; }
+        }
+    }
+    if (!any) return -1;
+    for (ee_unit *u = player_get_units(pl); u && cnt < 16384; u = unit_get_next(u), cnt++) {
+        ee_unit_type *td = unit_get_type_data(u);
+        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        int ty = unit_type_get_id(td), cl = unit_type_get_class_id(td);
+        if (cl != CLS_BUILDING && cl != CLS_FORTRESS) continue;
+        ee_unit *st = unit_get_physics(u);
+        int done = st && unit_get_finished(st);
+        ivec2 p = unit_get_tile(u);
+        if (ty == UT(B_HOSPITAL)) { if (nh < 128) hosp[nh++] = p; *open += !done; }
+        unsigned r = ter_near(p.x, p.y);
+        if (!done || is_wall(ty) || is_field_type(ty) || r >= (unsigned)tn || w[r] < BD_HF_MIN) continue;
+        int d = ivec2_dist2(p, iv2(sx[r] / w[r], sy[r] / w[r]));
+        if (d < bd[r]) { bd[r] = d; b[r] = p; }
+    }
+    for (int r = 0; r < tn; r++) {
+        if (w[r] < BD_HF_MIN || bd[r] == 0x7FFFFFFF || s->t[r].state == TV_UNSAFE || (br >= 0 && w[r] <= w[br])) continue;
+        int by = 0;
+        for (int k = 0; k < nh && !by; k++) by = ivec2_dist2(hosp[k], b[r]) <= BD_HF_NEAR * BD_HF_NEAR;
+        if (by || raiders_near(pl, b[r], 12)) continue;   // not under their arms: at the next pause of the fights
+        br = r;
+    }
+    if (br >= 0) { *at = b[br]; *lost = w[br]; }
+    return br;
+}
 internal int bd_temples(ee_player *pl, unsigned idx, const struct tv_st *s, uint32_t now, ivec2 *at, int *out_w) {
     static ivec2 tb_p[BD_TB], tat[256];   // its buildings' middles, its Temples'
     static short tb_r[BD_TB];
@@ -1257,6 +1320,21 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             }
         }
     }
+    // HOSPITALS WHERE THE FIGHTING IS (bd_fought), after the first of them
+    if (!have_rb[1] || !ut_has(rb[1]) || !prio_buildable(pl, rb[1])) g_bd_hosp_want[idx] = 0;
+    else if (!type && !placed && (!g_bd_hf[idx].look_t || now < g_bd_hf[idx].look_t || now - g_bd_hf[idx].look_t >= BD_HF_EVERY)) {
+        g_bd_hf[idx].look_t = now ? now : 1;
+        ivec2 hc;
+        int hl = 0, ho = 0, hr = bd_fought(pl, idx, s, now, &hc, &hl, &ho);
+        g_bd_hosp_want[idx] = 0;
+        if (hr >= 0 && ho < BD_HF_OPEN) {
+            if (!bd_pays(pl, rb[1], com) || prio_refuses(pl, rb[1])) g_bd_hosp_want[idx] = 1;
+            else if (bd_spot(pl, idx, rb[1], hc, 2, 7, &at)) {
+                type = rb[1]; what = "a Hospital where the fighting is"; g_bd_hf[idx].laid++;
+                if (g_log) log_locked("# hospitals: P%u at %.1f min: territory %d, %d counted for its fights in 10 minutes: a Hospital by %d,%d (%u so far)\n", idx, now / 60000.0, hr, hl, hc.x, hc.y, g_bd_hf[idx].laid);
+            } else b->no_spot++;
+        }
+    }
     // TEMPLES OVER ITS BUILDINGS (bd_temples), its own step (the player 2026-11-29, his game at minute 83: "the ai still
     // looses lots of buildings to earthquakes ... the issue is that temple covargae is still shit" - the Temples were
     // laid by THE WOOD SINK only, with 10,000 wood or 2,500 stone in the bank, in a quiet territory, after everything
@@ -1408,4 +1486,4 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                    b->claims, b->claim_why ? b->claim_why : "-", b->claim_n[0], b->claim_n[1], b->claim_n[2], b->claim_n[3], b->herds, b->forests, b->forest_n[0], b->forest_n[1], b->forest_n[2], b->forest_nospot, b->fdocks, b->across);
     }
 }
-internal void build_new_game(void) { memset(g_bd, 0, sizeof g_bd); memset(g_bd_holds, 0, sizeof g_bd_holds); memset(g_bd_com, 0, sizeof g_bd_com); produce_new_game(); }
+internal void build_new_game(void) { memset(g_bd, 0, sizeof g_bd); memset(g_bd_holds, 0, sizeof g_bd_holds); memset(g_bd_com, 0, sizeof g_bd_com); memset(g_bd_hf, 0, sizeof g_bd_hf); memset(g_bd_hosp_want, 0, sizeof g_bd_hosp_want); produce_new_game(); }
