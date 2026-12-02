@@ -2459,7 +2459,7 @@ internal int fo_follow_aim(ee_unit *u, const float *pos, float *aim) {
         g_ff_own[e->own = why]++;
         return 0;
     }
-    st_drop_passed(u, map, td, size, pos[0], pos[1], FF_DROP);
+    st_drop_passed(u, map, td, size, pos[0], pos[1], FF_DROP, 0);
     aim[0] = at.x; aim[1] = at.y; aim[2] = pos[2];
     e->step = step;
     g_ff_steered++;

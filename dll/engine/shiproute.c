@@ -1008,6 +1008,7 @@ internal int st_settling(ee_unit *u, float *fwd, vec2 *push) {
 #define ST_GROW 1.05f                   // the point goes out by this a tick
 #define ST_SHRINK 0.85f                 // and in by this a try
 #define ST_AIM_MARGIN 0.1f              // tiles: the line to the point (the movement tests only the tile under the centre)
+#define ST_END_TURNS 3.0f               // turning circles from a route's end: its waypoint before it dropped by the aim's test (st_drop_passed)
 internal struct { uint32_t id; float reach; } g_st_mem[ST_MEM_UNITS];
 // a new game starts the table empty: it steers the simulation, so every PC of a game must start alike
 internal void shipturns_new_game(void) { memset(g_st_mem, 0, sizeof g_st_mem); memset(g_st_set, 0, sizeof g_st_set); }
@@ -1024,15 +1025,23 @@ internal float *st_unit_mem(ee_unit *u) {
     return &g_st_mem[h].reach;
 }
 
-// drops the waypoints u has passed or can't steer onto
-internal void st_drop_passed(ee_unit *u, ee_map *map, ee_unit_type *td, int size, float px, float py, float radius) {
+// drops the waypoints u has passed or can't steer onto, when the line on to the next is clear (SR_MARGIN) - to the
+// route's end within end_reach by the aim's own test (ST_AIM_MARGIN): the player 2026-12-02, deer of the map's herds
+// running in circles for ever - a herd walk's end within SR_MARGIN of a cliff, the steering aimed at it (clear by 0.1)
+// past the waypoint before it, never dropped (not clear by 0.3): the deer ran to the end, came within its turning
+// circle, lost the aim, turned back to the waypoint, aimed at the end again (it circled 0.3 - 0.6 tiles from it, its
+// turning circle 0.23) ... Only there, within ST_END_TURNS turning circles of the end: dropped by 0.1 at every corner,
+// soldiers scraped round them (land_routes.eeai the last in 116 s against 102, march_gap.eeai standing longer), and
+// within the steering's whole reach of the end march_gap.eeai (game_seed 1) still lost 6 s
+internal void st_drop_passed(ee_unit *u, ee_map *map, ee_unit_type *td, int size, float px, float py, float radius, float end_reach) {
     for (int k = 0; k < 4 && unit_get_waypoints_left(u) >= 2; k++) {
         float a[3], b[3];
         if (unit_waypoint_at(u, 0, a) || unit_waypoint_at(u, 1, b)) break;
-        float dx = a[0] - px, dy = a[1] - py;
+        float dx = a[0] - px, dy = a[1] - py, ex = b[0] - px, ey = b[1] - py;
         int passed = (px - a[0]) * (b[0] - a[0]) + (py - a[1]) * (b[1] - a[1]) > 0;
         if (!passed && dx * dx + dy * dy >= radius * radius) break;
-        if (!sr_clear(map, u, td, size, px, py, b[0], b[1]) || unit_pop_waypoint(u)) break;
+        float margin = unit_get_waypoints_left(u) == 2 && ex * ex + ey * ey < end_reach * end_reach ? ST_AIM_MARGIN : SR_MARGIN;
+        if (!sr_clear_by(map, u, td, size, px, py, b[0], b[1], margin) || unit_pop_waypoint(u)) break;
         g_st_skipped++;
     }
 }
@@ -1117,7 +1126,7 @@ internal void __thiscall hook_ship_turn_towards(void *model, ee_unit *u, float *
     if (on && !facing && td && size > 0 && w > 0 && (wps >= 2 || next) && sr_alloc((uint32_t)(size * size))) {
         st_stamp_step();
         float reach = ST_AHEAD * unit_max_speed(u) / w;
-        st_drop_passed(u, map, td, size, pos[0], pos[1], reach / ST_AHEAD);
+        st_drop_passed(u, map, td, size, pos[0], pos[1], reach / ST_AHEAD, model_kind(model) == MODEL_LAND ? ST_END_TURNS * reach / ST_AHEAD : 0);   // (a ship keeps the hull's margin to its end too)
         // the leg's end passed (or within a turning radius) on the way to the next order's target: it moves onto the
         // ship, so the game's arrival takes it next tick - the point had slid on, the ship cut the corner, never came
         // within the type's +0x474 of the end and circled it
