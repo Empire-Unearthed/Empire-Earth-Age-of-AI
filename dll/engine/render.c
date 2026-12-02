@@ -1505,7 +1505,7 @@ internal const struct rd_warm k_rd_warm[] = {
     RD_WARM(k_shader, "vs", "vs_4_0"), RD_WARM(k_shader, "ps", "ps_4_0"), RD_WARM(k_crt_shader, "ps", "ps_4_0"),
     RD_WARM(k_rd2_shader, "vs", "vs_4_0"), RD_WARM(k_rd2_shader, "ps", "ps_4_0"), RD_WARM(k_rtl_shader, "ps", "ps_4_0"),
     RD_WARM(k_rd3_shader, "vs", "vs_4_0"), RD_WARM(k_rd3_shader, "ps", "ps_4_0"),
-    RD_WARM(k_sh_shader, "vs", "vs_4_0"), RD_WARM(k_sh_shader, "ps", "ps_4_0"),
+    RD_WARM(k_sh_shader, "vs", "vs_4_0"), RD_WARM(k_sh_mix, "ps", "ps_4_0"), RD_WARM(k_sh_shader, "ps", "ps_4_0"),
     RD_WARM(k_rd3_shader, "wfog", "ps_4_0"), RD_WARM(k_rd3_shader, "wund", "ps_4_0"), RD_WARM(k_rd3_shader, "gsq", "gs_4_0"),
     RD_WARM(k_rd3_shader, "pwel", "ps_4_0"), RD_WARM(k_rd3_shader, "pswel", "ps_4_0"),
     RD_WARM(k_rd3_shader, "psoit", "ps_4_0"), RD_WARM(k_rd3_shader, "poitc", "ps_4_0"),

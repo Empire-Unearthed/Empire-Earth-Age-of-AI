@@ -1475,7 +1475,8 @@ tells the last map's casters, ground batches, box, sun and shadow colour), engin
   sun: each texel's ground (from the tile's corners: ground_corner, once a map), then one sweep from the sun's side,
   each texel the higher of its ground and the texel before it toward the sun lowered by the sun's slope over the step
   (that texel between two of the line before - interpolated, so a shadow's edge softens with its length). 4 texels a
-  tile up to a 256-tile map, 2 up to 512, at most 1024 a side. Made again when the sun has turned by a third of a degree,
+  tile up to a 256-tile map, 2 up to 512, at most 1024 a side. Made again when the sun has turned by a third of a degree
+  (the last two blended as it turns on, the casters' maps by 0.5 degrees as well: THE SUN IN STEPS),
   on a thread of its own (0.5 ms at 600 a side, 1.1 at 840; 10 ms in the frame before its loop was simplified) and
   uploaded with the next frame. The sun is the light's own height, not the casters' floor of 25 degrees: the map covers
   everything, no reach to keep short - and the ground's shading is the light's (the casters' floor left the hills of

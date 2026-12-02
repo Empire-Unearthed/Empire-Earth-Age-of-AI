@@ -140,12 +140,13 @@ typedef struct {
     float misc[4];   // alpha reference, fog on, colour key, the blend's kind (rd3_blend_kind)
     float shk[4];    // the dynamic shadows (the ground's, a decal's): their colour; the draw's role, a texel, on, the bias;
     float shd[4];
-    float sht[4];    // the water's share of a shadow, shadows all on, a caster's bias
+    float sht[4];    // the water's share of a shadow, shadows all on, a caster's bias, the older sun step's map's share (render_shadows.c THE SUN IN STEPS)
     float shh[4];    // the hills' map: the world's x, y -> u, v; the soft edge, the bias (tiles); on
     float wat[4], sea[4], wop[4], wfc[4];   // the water by its depth, the seabed's detail, the camera and 1 / the way through it that hides all, the colour under the water and the projection's depth term (render_water.c)
     float rfa[4], rfb[4];   // the reflections: strength, wobble, on, 1 / the depth of full strength; the picture's place on the target (render_water.c)
     float wav[4];    // the water's surface: its movement's phase and strength (render_ground.c), for the split at it (ps)
     float cau[4], cat[4];   // the caustics: strength (0 none), the pattern's units a tile, the wind's way (cos, sin); their time, the refraction's and the reflections' shift by the waves (tiles a unit of slope), the caustics on objects times this (render_water.c)
+    float shb[16];   // the casters' map's u, v and depth -> the older sun step's
 } rd3_pcb;
 // a draw's entry in the batch's table (the shaders' wt, 8 rows): its world matrix (_14: a tinted caster's size -
 // render_shadows.c), its material's diffuse, ambient and emissive, and a blended draw's runs (render_morph.c). The
@@ -173,7 +174,7 @@ internal const char k_rd3_shader[] =
     " float4 ldir[8]; float4 ldiff[8]; float4 lamb[8]; float4 gamb; int4 lit; int4 src; float4 fog;"
     " float4 vp; row_major float4x4 shm; float4 shk; float4 shp; float4 shx; float4 shy; float4 shz; float4 shl; float4 shs; float4 sha; float4 shf; };\n"
     "cbuffer p : register(b1) { int4 op; int4 aop; float4 fogc; float4 tf; float4 misc; float4 pshk; float4 shd; float4 sht;"
-    " float4 shh; float4 wat; float4 sea; float4 wop; float4 wfc; float4 rfa; float4 rfb; float4 wav; float4 cau; float4 cat; };\n"
+    " float4 shh; float4 wat; float4 sea; float4 wop; float4 wfc; float4 rfa; float4 rfb; float4 wav; float4 cau; float4 cat; row_major float4x4 shb; };\n"
     "cbuffer g : register(b3) { float4 gnd; float4 gla; float4 gld[8]; float4 glc[8]; float4 gbl; float4 gov; float4 grl; };\n"   // the ground from the map (render_ground.c): on, the wobble's phase and strength, all seen; the game's lights: ambient and how many, toward each, each's colour; its borders: on, soft, noise's share, noise per tile; the overlay's place; the relief: a full brightness's height in tiles (0 none), a slice's texels across
     "Texture2D<float> gf : register(t7);\n"   // its cells' sight: 0, a half, all
     "Texture2DArray<float> ght : register(t13);\n"   // the ground's textures' heights, a slice each material (render_ground.c rgb_height)
@@ -193,6 +194,7 @@ internal const char k_rd3_shader[] =
     "Texture2D t : register(t0); SamplerState s : register(s0);\n"
     "Texture2D<float> sm : register(t2); SamplerComparisonState sc : register(s1);\n"   // the dynamic shadows' maps:
     "Texture2D rfl : register(t6); Texture2D wsc : register(t8); Texture2D<float> wsd : register(t9);\n"
+    "Texture2D<float> sma : register(t22);\n"   // the casters' of the older sun step (render_shadows.c THE SUN IN STEPS)
     "Texture2D<float2> hm : register(t4); SamplerState hs : register(s2);\n"   // the casters', the hills' (render_shadows.c)
     "struct I { float3 p : POSITION; float3 n : NORMAL; float4 c : COLOR; float2 t : TEXCOORD; uint w : WORLD; uint inst : INST; };\n"
     RD3_MORPH_HLSL
@@ -485,7 +487,9 @@ internal const char k_rd3_shader[] =
     " bool g = shd.x == 1 || shd.x == 4 || shd.x == 6, rc = sht.y > 0 && (shd.x == 2 || shd.x == 3 || shd.x == 9);"
     " if ((g || rc) && (shd.z > 0 || shh.w > 0)) { float z = min(i.q.z, 0.9999), l = 9, b = g ? shd.w : sht.z, hl = 0;"
     "  if (shd.z > 0) { l = 0; for (int y = -1; y <= 1; y++) for (int u = -1; u <= 1; u++)"
-    "   l += sm.SampleCmpLevelZero(sc, i.q.xy + float2(u, y) * shd.y, z - b); }"
+    "   l += sm.SampleCmpLevelZero(sc, i.q.xy + float2(u, y) * shd.y, z - b);"
+    "   if (sht.w > 0) { float3 qa = mul(float4(i.q.xyz, 1), shb).xyz; float la = 0; for (int y2 = -1; y2 <= 1; y2++) for (int u2 = -1; u2 <= 1; u2++)"
+    "    la += sma.SampleCmpLevelZero(sc, qa.xy + float2(u2, y2) * shd.y, min(qa.z, 0.9999) - b); l = lerp(l, la, sht.w); } }"
     // The ground and what lies on it read how far the map's own ground is under the ceiling (its second number, 0 where
     // the sun reaches): no comparison of the map's texels with the ground's triangles, which part on a slope, so the edge
     // can be sharp everywhere - where a hill's shadow lands and a unit on top of the hill must meet it (a fade from the

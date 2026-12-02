@@ -24,6 +24,8 @@
 enum { SH_NONE, SH_RECEIVE, SH_CAST, SH_TINT, SH_DECAL, SH_BLOB, SH_WATER, SH_AWAY, SH_GONE, SH_TREE, SH_CARD };
 #define SH_SIZE 4096
 #define SH_SUN_STEP 0.5f   // THE SUN IN STEPS (below): degrees
+#define SH_HILL_STEP 0.36f // ... the hills'
+#define SH_SUN_JUMP 5.0f   // ... a turn farther than this at once is no step: taken as it is, nothing blended
 #define SH_BLOCK 8   // tiles a block of the ground's highest and lowest (g_sh.bmax)
 internal struct {
     int on;          // [display] shadows (the pipe's shadows switches it)
@@ -56,6 +58,15 @@ internal struct {
     // the map (hn a side); the texels' ground kept (from the map hmap, cw its corners a side); the sun it was made for
     ID3D11Texture2D *hill;
     ID3D11ShaderResourceView *hsrv;
+    // ... what is read: the two steps' maps (hs, [1] the newer, made for hsun_at) blended by hmix (THE SUN IN STEPS)
+    ID3D11RenderTargetView *hrtv;
+    ID3D11Texture2D *hs[2];
+    ID3D11ShaderResourceView *hssrv[2];
+    ID3D11PixelShader *hps;
+    ID3D11VertexShader *hvs;
+    ID3D11Buffer *hcb;
+    float hsun_at[3], hbase[3], hmix;
+    int hcut, hnew_cut;      // the newer map alone; the one being made is to be so (the ground changed)
     float *hceil, *hground;
     float *hcast;            // the ground that hides the sun: hground, but a space map's space as deep as its faces drop (rg_space_depth)
     int hspace;              // the map a space map when its ground was read
@@ -94,8 +105,15 @@ internal struct {
     float hsoft;             // the hills' shadow full this far (tiles) below the ground's ceiling (the pipe: shadows hillsoft)
     float sun_turn;          // the pipe's shadows turn: the sun's direction turned about the vertical (degrees)
     float sun_step;          // the casters' sun held until the light has turned this far (degrees; the pipe: shadows sunstep)
-    float sun_held[3];       // ... the direction held, sun_have: one is
-    int sun_have;
+    float sun_a[3];          // ... the one before it, faded out as the light turns on to the next step: sun_mix the held one's share
+    float sun_mix;
+    int sun_have, sun_cut;   // a direction is held; none before it to blend with
+    ID3D11Texture2D *map_a;  // the map along sun_a, made when first needed (-1 in a_ready: it couldn't be)
+    ID3D11DepthStencilView *dsv_a;
+    ID3D11ShaderResourceView *srv_a;
+    int a_ready, a_on;       // a_on: drawn with the last map
+    float span_a[3];
+    float shb[16];           // the map's u, v and depth -> map_a's
     float amb[3], diff[3];   // the units' ambient (global + the light's) and the sun's colour
     float view[16];          // the units' camera, the last seen
     float vp[16];            // ... times its projection (sh_view_bounds); vp_ok: one seen
@@ -171,6 +189,27 @@ internal int rd3_shadow_init(void) {
     g_sh.ready = 1;
     return 1;
 }
+// the older step's map (THE SUN IN STEPS), only once the light moves
+internal int sh_map_a(void) {
+    if (g_sh.a_ready) return g_sh.a_ready > 0;
+    g_sh.a_ready = -1;
+    D3D11_TEXTURE2D_DESC td = { SH_SIZE, SH_SIZE, 1, 1, DXGI_FORMAT_R32_TYPELESS, { 1, 0 }, D3D11_USAGE_DEFAULT,
+                                D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE, 0, 0 };
+    D3D11_DEPTH_STENCIL_VIEW_DESC dd = { .Format = DXGI_FORMAT_D32_FLOAT, .ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D };
+    D3D11_SHADER_RESOURCE_VIEW_DESC sd = { .Format = DXGI_FORMAT_R32_FLOAT, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D };
+    sd.Texture2D.MipLevels = 1;
+    HRESULT hr = ID3D11Device_CreateTexture2D(g_d3d.dev, &td, NULL, &g_sh.map_a);
+    if (SUCCEEDED(hr)) hr = ID3D11Device_CreateDepthStencilView(g_d3d.dev, (ID3D11Resource *)g_sh.map_a, &dd, &g_sh.dsv_a);
+    if (SUCCEEDED(hr)) hr = ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_sh.map_a, &sd, &g_sh.srv_a);
+    if (FAILED(hr)) { if (g_log) log_locked("# shadows: no second map (hr %08lx) - the sun's steps not blended\n", (unsigned long)hr); return 0; }
+    g_sh.a_ready = 1;
+    return 1;
+}
+// the angle between two directions near each other (degrees; their chord: a dot product near 1 has no digits left for it)
+internal float sh_turned(const float *a, const float *b) {
+    float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+    return sqrtf(x * x + y * y + z * z) * 180 / 3.14159265f;
+}
 
 // a rigid 4x4 (rotation, translation; row vectors) inverted
 internal void rd3_rigid_inverse(float *r, const float *m) {
@@ -213,7 +252,10 @@ internal void rd3_box_corner(const D3DMATRIX *w, const float *lo, const float *h
 // cycle turns the light a little each simulation step (a day in 600 s), and the casters' map, laid along the light,
 // turned with it - its texels slid under every edge each step, which went in and out along it. The casters' sun is held
 // until the light has turned SH_SUN_STEP from it, then set to it: between two steps the map is laid as before, the
-// edges stand still; a step moves a shadow by a texel or so. The hills' map goes by its own (0.36 degrees, shadow_hills).
+// edges stand still. A step alone was a tick (the player: "the shadows tick visibly now, can you blend between steps?"):
+// so the last two steps' maps are both drawn and blended, the newer one's share growing from none to all as the light
+// turns on from it by a step - the shadows a step (most of a second) behind the light. A still light has one map. The
+// hills' (shadow_hills) in their own steps: the two maps' heights blended, so a hill's shadow's edge moves.
 internal void shadow_light_read(void) {
     float s[3], amb[3], diff[3];
     if (!g_sh.on || !game_light(s, amb, diff)) return;
@@ -244,9 +286,18 @@ internal void shadow_light_read(void) {
     }
     if ((-s[2] < low || g_sh.sun_set > 0) && h > 0) { float k = sqrtf(1 - low * low) / h; s[0] *= k; s[1] *= k; s[2] = -low; }
     if (g_sh.sun_set > 0) memcpy(g_sh.hlight, s, sizeof s);
-    float held = s[0] * g_sh.sun_held[0] + s[1] * g_sh.sun_held[1] + s[2] * g_sh.sun_held[2];
-    if (!g_sh.sun_have || !(held >= cosf(g_sh.sun_step * 3.14159265f / 180))) { memcpy(g_sh.sun_held, s, sizeof s); g_sh.sun_have = 1; }
-    memcpy(g_sh.sun, g_sh.sun_held, sizeof s);
+    float turned = g_sh.sun_have ? sh_turned(s, g_sh.sun) : 180;
+    if (g_sh.sun_step <= 0 || !(turned < SH_SUN_JUMP)) {
+        memcpy(g_sh.sun, s, sizeof s);
+        g_sh.sun_have = g_sh.sun_cut = 1;
+    } else if (turned >= g_sh.sun_step) {
+        memcpy(g_sh.sun_a, g_sh.sun, sizeof s);
+        memcpy(g_sh.span_a, g_sh.span, sizeof g_sh.span);   // the map goes on as it was laid
+        memcpy(g_sh.sun, s, sizeof s);
+        g_sh.sun_cut = 0;
+        turned = 0;
+    }
+    g_sh.sun_mix = g_sh.sun_cut ? 1 : fminf(1, turned / g_sh.sun_step);
     memcpy(g_sh.amb, amb, sizeof g_sh.amb);
     memcpy(g_sh.diff, diff, sizeof g_sh.diff);
 }
@@ -474,6 +525,48 @@ internal DWORD WINAPI shadow_hills_thread(void *arg) {
         InterlockedExchange(&g_sh.hjob, 2);
     }
 }
+// the two steps' maps blended into the one that is read; hmix the newer's share
+internal const char k_sh_mix[] =
+    "Texture2D<float2> a : register(t0); Texture2D<float2> b : register(t1); cbuffer m : register(b0) { float4 mk; };\n"
+    "float2 ps(float4 p : SV_Position) : SV_Target { int3 q = int3(p.xy, 0); return lerp(a.Load(q), b.Load(q), mk.x); }\n";
+internal int sh_mix_init(void) {
+    if (g_sh.hps) return 1;
+    HRESULT hr = E_FAIL;
+    ID3DBlob *code = d3d_compile(k_shader, sizeof k_shader - 1, "vs", "vs_4_0");
+    if (code && !g_sh.hvs) hr = ID3D11Device_CreateVertexShader(g_d3d.dev, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &g_sh.hvs);
+    D3D_RELEASE(code);
+    D3D11_BUFFER_DESC bd = { 16, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
+    if (SUCCEEDED(hr)) hr = ID3D11Device_CreateBuffer(g_d3d.dev, &bd, NULL, &g_sh.hcb);
+    code = SUCCEEDED(hr) ? d3d_compile(k_sh_mix, sizeof k_sh_mix - 1, "ps", "ps_4_0") : NULL;
+    hr = code ? ID3D11Device_CreatePixelShader(g_d3d.dev, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &g_sh.hps) : E_FAIL;
+    D3D_RELEASE(code);
+    if (FAILED(hr)) rd_fail("the hills' shadows' blending", hr);
+    return SUCCEEDED(hr);
+}
+internal void sh_hills_mix(float mix) {
+    if (mix == g_sh.hmix) return;
+    g_sh.hmix = mix;
+    ID3D11DeviceContext *x = g_d3d.ctx;
+    ID3D11ShaderResourceView *none[2] = { NULL, NULL };
+    ID3D11DeviceContext_PSSetShaderResources(x, 4, 1, none);   // the map is a target now
+    float k[4] = { mix, 0, 0, 0 };
+    ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_sh.hcb, 0, NULL, k, 0, 0);
+    D3D11_VIEWPORT vp = { 0, 0, (float)g_sh.hn, (float)g_sh.hn, 0, 1 };
+    ID3D11DeviceContext_OMSetRenderTargets(x, 1, &g_sh.hrtv, NULL);
+    ID3D11DeviceContext_RSSetViewports(x, 1, &vp);
+    ID3D11DeviceContext_OMSetDepthStencilState(x, g_sh.depth, 0);
+    ID3D11DeviceContext_OMSetBlendState(x, NULL, NULL, 0xFFFFFFFF);
+    ID3D11DeviceContext_RSSetState(x, g_sh.raster);
+    ID3D11DeviceContext_IASetInputLayout(x, NULL);
+    ID3D11DeviceContext_IASetPrimitiveTopology(x, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ID3D11DeviceContext_VSSetShader(x, g_sh.hvs, NULL, 0);
+    ID3D11DeviceContext_PSSetShader(x, g_sh.hps, NULL, 0);
+    ID3D11DeviceContext_PSSetConstantBuffers(x, 0, 1, &g_sh.hcb);
+    ID3D11DeviceContext_PSSetShaderResources(x, 0, 2, g_sh.hssrv);
+    ID3D11DeviceContext_Draw(x, 3, 0);
+    ID3D11DeviceContext_PSSetShaderResources(x, 0, 2, none);
+    ID3D11DeviceContext_OMSetRenderTargets(x, 0, NULL, NULL);
+}
 internal void shadow_hills(void) {
     ee_map *map = game_map();
     unsigned w = map ? map_get_size(map) : 0;
@@ -500,7 +593,9 @@ internal void shadow_hills(void) {
         g_sh.hcast = malloc((size_t)n * n * sizeof(float));
         g_sh.hmap = map; g_sh.cw = cw; g_sh.hr = hr; g_sh.hn = n; g_sh.hill_ok = 0; g_sh.hspace = space;
         D3D_RELEASE(g_sh.hsrv);
+        D3D_RELEASE(g_sh.hrtv);
         D3D_RELEASE(g_sh.hill);
+        for (int i = 0; i < 2; i++) { D3D_RELEASE(g_sh.hssrv[i]); D3D_RELEASE(g_sh.hs[i]); }
         if (!corner || !g_sh.hground || !g_sh.hceil || !g_sh.hpair || !g_sh.hcast) { free(corner); rd_fail("the hills' shadows' memory", E_OUTOFMEMORY); g_sh.hfail = 1; return; }
         // and the ground's highest and lowest in blocks of SH_BLOCK tiles (the reach off the screen: shr_hook_rows)
         int bw = ((int)w + SH_BLOCK - 1) / SH_BLOCK;
@@ -533,25 +628,43 @@ internal void shadow_hills(void) {
         free(corner);
         D3D11_TEXTURE2D_DESC td = { (UINT)g_sh.hn, (UINT)g_sh.hn, 1, 1, DXGI_FORMAT_R32G32_FLOAT, { 1, 0 }, D3D11_USAGE_DEFAULT,
                                     D3D11_BIND_SHADER_RESOURCE, 0, 0 };
-        HRESULT hr2 = ID3D11Device_CreateTexture2D(g_d3d.dev, &td, NULL, &g_sh.hill);
+        HRESULT hr2 = sh_mix_init() ? S_OK : E_FAIL;
+        for (int i = 0; i < 2; i++) {
+            if (SUCCEEDED(hr2)) hr2 = ID3D11Device_CreateTexture2D(g_d3d.dev, &td, NULL, &g_sh.hs[i]);
+            if (SUCCEEDED(hr2)) hr2 = ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_sh.hs[i], NULL, &g_sh.hssrv[i]);
+        }
+        td.BindFlags |= D3D11_BIND_RENDER_TARGET;
+        if (SUCCEEDED(hr2)) hr2 = ID3D11Device_CreateTexture2D(g_d3d.dev, &td, NULL, &g_sh.hill);
+        if (SUCCEEDED(hr2)) hr2 = ID3D11Device_CreateRenderTargetView(g_d3d.dev, (ID3D11Resource *)g_sh.hill, NULL, &g_sh.hrtv);
         if (SUCCEEDED(hr2)) hr2 = ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_sh.hill, NULL, &g_sh.hsrv);
         if (FAILED(hr2)) { rd_fail("the hills' shadows", hr2); g_sh.hfail = 1; return; }
     }
-    // a map made: into the texture (its sun the one it was made for)
+    // a map made: into the texture (its sun the one it was made for), the newer step's becomes the older's
     if (g_sh.hjob == 2) {
-        ID3D11DeviceContext_UpdateSubresource(g_d3d.ctx, (ID3D11Resource *)g_sh.hill, 0, NULL, g_sh.hpair,
+        ID3D11Texture2D *t = g_sh.hs[0];
+        ID3D11ShaderResourceView *v = g_sh.hssrv[0];
+        g_sh.hs[0] = g_sh.hs[1], g_sh.hssrv[0] = g_sh.hssrv[1], g_sh.hs[1] = t, g_sh.hssrv[1] = v;
+        ID3D11DeviceContext_UpdateSubresource(g_d3d.ctx, (ID3D11Resource *)g_sh.hs[1], 0, NULL, g_sh.hpair,
                                               (UINT)g_sh.hn * 2 * sizeof(float), 0);
+        g_sh.hcut = !g_sh.hill_ok || g_sh.hnew_cut || sh_turned(g_sh.hsun, g_sh.hsun_at) >= SH_SUN_JUMP;
+        memcpy(g_sh.hsun_at, g_sh.hsun, sizeof g_sh.hsun_at);
+        memcpy(g_sh.hbase, f, sizeof g_sh.hbase);
+        g_sh.hmix = -1;
         g_sh.hill_ok = 1;
         g_sh.hill_made++;
         InterlockedExchange(&g_sh.hjob, 0);
     }
-    if (g_sh.hjob || (g_sh.hill_ok && !g_sh.hdirty && f[0] * g_sh.hsun[0] + f[1] * g_sh.hsun[1] + f[2] * g_sh.hsun[2] > 0.99998f)) return;
+    // the newer's share by how far the light has turned since it came; a step on the next is made (the newer alone meanwhile)
+    float turned = g_sh.hill_ok ? sh_turned(f, g_sh.hbase) : 0;
+    if (g_sh.hill_ok) sh_hills_mix(g_sh.hcut ? 1 : fminf(1, turned / SH_HILL_STEP));
+    if (g_sh.hjob || (g_sh.hill_ok && !g_sh.hdirty && turned < SH_HILL_STEP)) return;
     if (!g_sh.hthread) {
         g_sh.hgo = CreateEventA(NULL, FALSE, FALSE, NULL);
         g_sh.hthread = g_sh.hgo ? CreateThread(NULL, 0, shadow_hills_thread, NULL, 0, NULL) : NULL;
         if (!g_sh.hthread) { rd_fail("the hills' shadows' thread", E_FAIL); g_sh.hfail = 1; return; }
     }
     memcpy(g_sh.hsun, f, sizeof g_sh.hsun);
+    g_sh.hnew_cut = g_sh.hdirty;
     g_sh.hdirty = 0;
     InterlockedExchange(&g_sh.hjob, 1);
     SetEvent(g_sh.hgo);
@@ -719,6 +832,81 @@ internal int sh_view_bounds(const float *r, const float *u, float zlo, float zhi
     }
     return np && isfinite(lo[0]) && isfinite(lo[1]) && isfinite(hi[0]) && isfinite(hi[1]) && lo[0] <= hi[0] && lo[1] <= hi[1];
 }
+// the list's casters along f into a map (its size held in span), m: the world -> its u, v and depth
+internal void sh_map_draw(const float *f, float *span, ID3D11DepthStencilView *dsv, float *m) {
+    // the map's axes: r and u across the sun's rays, f along them (depth: farther from the sun)
+    float r[3] = { f[1], -f[0], 0 };   // f x up
+    float rl = sqrtf(r[0] * r[0] + r[1] * r[1]);
+    if (rl < 1e-4f) { r[0] = 1; r[1] = 0; } else { r[0] /= rl; r[1] /= rl; }
+    float u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] };
+    float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
+    for (int c = 0; c < 8; c++) {
+        float p[3] = { c & 1 ? g_sh.hi[0] : g_sh.lo[0], c & 2 ? g_sh.hi[1] : g_sh.lo[1], c & 4 ? g_sh.hi[2] : g_sh.lo[2] };
+        float q[3] = { p[0] * r[0] + p[1] * r[1] + p[2] * r[2], p[0] * u[0] + p[1] * u[1] + p[2] * u[2],
+                       p[0] * f[0] + p[1] * f[1] + p[2] * f[2] };
+        for (int a = 0; a < 3; a++) { if (q[a] < mn[a]) mn[a] = q[a]; if (q[a] > mx[a]) mx[a] = q[a]; }
+    }
+    float vl[2], vh[2];   // across the rays no more than the view (sh_view_bounds)
+    if (sh_view_bounds(r, u, fminf(g_sh.lo[2], g_sh.screen_low), g_sh.hi[2], vl, vh))
+        for (int a = 0; a < 2; a++) {
+            mn[a] = fmaxf(mn[a], vl[a]); mx[a] = fminf(mx[a], vh[a]);
+            if (mn[a] > mx[a]) mx[a] = mn[a];   // (no caster before the view: nothing to cast)
+        }
+    for (int a = 0; a < 3; a++) { mn[a] -= 1; mx[a] += 1; }   // a tile around, the comparisons' reach
+    mn[2] = floorf(mn[2] / SH_SPAN_STEP) * SH_SPAN_STEP;
+    float wx = sh_span(&span[0], mx[0] - mn[0] + 0.5f), wy = sh_span(&span[1], mx[1] - mn[1] + 0.5f), wz = sh_span(&span[2], mx[2] - mn[2]);
+    mn[0] = floorf(mn[0] * SH_SIZE / wx) * wx / SH_SIZE;
+    mx[1] = ceilf(mx[1] * SH_SIZE / wy) * wy / SH_SIZE;
+    float to[16] = { r[0] / wx, -u[0] / wy, f[0] / wz, 0, r[1] / wx, -u[1] / wy, f[1] / wz, 0,
+                    r[2] / wx, -u[2] / wy, f[2] / wz, 0, -mn[0] / wx, mx[1] / wy, -mn[2] / wz, 1 };
+    ID3D11DeviceContext *x = g_d3d.ctx;
+    ID3D11ShaderResourceView *none = NULL;
+    ID3D11DeviceContext_VSSetShaderResources(x, 2, 1, &none);   // the maps are targets now
+    ID3D11DeviceContext_PSSetShaderResources(x, 2, 1, &none);
+    ID3D11DeviceContext_PSSetShaderResources(x, 22, 1, &none);
+    ID3D11DeviceContext_OMSetRenderTargets(x, 0, NULL, dsv);
+    ID3D11DeviceContext_ClearDepthStencilView(x, dsv, D3D11_CLEAR_DEPTH, 1, 0);
+    D3D11_VIEWPORT vp = { 0, 0, SH_SIZE, SH_SIZE, 0, 1 };
+    ID3D11DeviceContext_RSSetViewports(x, 1, &vp);
+    ID3D11DeviceContext_OMSetDepthStencilState(x, g_sh.depth, 0);
+    ID3D11DeviceContext_OMSetBlendState(x, NULL, NULL, 0xFFFFFFFF);
+    ID3D11DeviceContext_RSSetState(x, g_sh.raster);
+    ID3D11DeviceContext_IASetInputLayout(x, g_rd3.inputs);
+    UINT stride = sizeof(rb_vertex), off = 0;
+    ID3D11DeviceContext_IASetVertexBuffers(x, 0, 1, &g_rd3.vb, &stride, &off);
+    ID3D11DeviceContext_IASetIndexBuffer(x, g_rd3.ib, DXGI_FORMAT_R32_UINT, 0);
+    g_in_pool = 0;
+    rf_bind_ids(x);
+    ID3D11DeviceContext_IASetPrimitiveTopology(x, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ID3D11DeviceContext_VSSetShader(x, g_sh.vs, NULL, 0);
+    ID3D11DeviceContext_PSSetShader(x, g_sh.ps, NULL, 0);
+    ID3D11DeviceContext_VSSetShaderResources(x, 1, 1, &g_rd3.wsrv);
+    g_rf_wbound = g_rd3.wsrv;
+    ID3D11DeviceContext_VSSetShaderResources(x, 5, 1, &g_mo_srv);
+    if (g_tc_swb) ID3D11DeviceContext_VSSetConstantBuffers(x, 6, 1, &g_tc_swb);
+    ID3D11DeviceContext_VSSetConstantBuffers(x, 2, 1, &g_sh.cb);
+    ID3D11DeviceContext_PSSetConstantBuffers(x, 2, 1, &g_sh.cb);
+    ID3D11DeviceContext_PSSetSamplers(x, 0, 1, &g_sh.samp);
+    float cb[24];
+    memcpy(m, to, sizeof to);
+    memcpy(cb, to, sizeof to);
+    for (int k = 18; k < 24; k++) cb[k] = 0;
+    float aref = -2;
+    ID3D11ShaderResourceView *srv = (ID3D11ShaderResourceView *)1;
+    for (int i = 0; i < g_rf.n; i++) {
+        const rf_cmd *c = &g_rf.cmd[i];
+        if ((c->role != SH_CAST && c->role != SH_TINT && c->role != SH_AWAY && c->role != SH_CARD) || c->topo != D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST) continue;
+        const rd3_pcb *pc = &g_rf.pcs[c->pc];
+        float a = pc->aop[3] && c->srv ? pc->misc[0] / 255.0f : -1;   // alpha tested: its texture's alpha
+        if (a != aref) {
+            aref = a;
+            cb[16] = a; cb[17] = a >= 0 ? 1.0f : 0.0f;
+            ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_sh.cb, 0, NULL, cb, 0, 0);
+        }
+        if (c->srv != srv) { srv = c->srv; ID3D11DeviceContext_PSSetShaderResources(x, 0, 1, &srv); }
+        rf_call(x, c);
+    }
+}
 // Before the frame's list is drawn (rf_replay): its casters from the sun into the map, each batch drawn from where it
 // lies in the upload buffers. A list without casters leaves the map as it is (one drawn
 // for the interface alone), with ground but no casters it has no shadows.
@@ -776,81 +964,26 @@ internal void rd3_shadow_frame(void) {
     g_sh.tall_frame = 0;
     g_sh.last_off = g_sh.off_frame;
     g_sh.off_frame = 0;
-    // the map's axes: r and u across the sun's rays, f along them (depth: farther from the sun)
-    const float *f = g_sh.sun;
-    float r[3] = { f[1], -f[0], 0 };   // f x up
-    float rl = sqrtf(r[0] * r[0] + r[1] * r[1]);
-    if (rl < 1e-4f) { r[0] = 1; r[1] = 0; } else { r[0] /= rl; r[1] /= rl; }
-    float u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] };
-    float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
-    for (int c = 0; c < 8; c++) {
-        float p[3] = { c & 1 ? g_sh.hi[0] : g_sh.lo[0], c & 2 ? g_sh.hi[1] : g_sh.lo[1], c & 4 ? g_sh.hi[2] : g_sh.lo[2] };
-        float q[3] = { p[0] * r[0] + p[1] * r[1] + p[2] * r[2], p[0] * u[0] + p[1] * u[1] + p[2] * u[2],
-                       p[0] * f[0] + p[1] * f[1] + p[2] * f[2] };
-        for (int a = 0; a < 3; a++) { if (q[a] < mn[a]) mn[a] = q[a]; if (q[a] > mx[a]) mx[a] = q[a]; }
-    }
-    float vl[2], vh[2];   // across the rays no more than the view (sh_view_bounds)
-    if (sh_view_bounds(r, u, fminf(g_sh.lo[2], g_sh.screen_low), g_sh.hi[2], vl, vh))
-        for (int a = 0; a < 2; a++) {
-            mn[a] = fmaxf(mn[a], vl[a]); mx[a] = fminf(mx[a], vh[a]);
-            if (mn[a] > mx[a]) mx[a] = mn[a];   // (no caster before the view: nothing to cast)
+    // the older step's map first (THE SUN IN STEPS), while it still shows
+    float m[16];
+    g_sh.a_on = !g_sh.sun_cut && g_sh.sun_mix < 1 && sh_map_a();
+    float ma[16];
+    if (g_sh.a_on) sh_map_draw(g_sh.sun_a, g_sh.span_a, g_sh.dsv_a, ma);
+    sh_map_draw(g_sh.sun, g_sh.span, g_sh.dsv, m);
+    if (g_sh.a_on) {
+        double im[16];
+        g_sh.a_on = sh_inverse4(im, m);
+        for (int i = 0; i < 16 && g_sh.a_on; i++) {
+            double t = 0;
+            for (int j = 0; j < 4; j++) t += im[i / 4 * 4 + j] * ma[j * 4 + i % 4];
+            g_sh.shb[i] = (float)t;
         }
-    for (int a = 0; a < 3; a++) { mn[a] -= 1; mx[a] += 1; }   // a tile around, the comparisons' reach
-    mn[2] = floorf(mn[2] / SH_SPAN_STEP) * SH_SPAN_STEP;
-    float wx = sh_span(&g_sh.span[0], mx[0] - mn[0] + 0.5f), wy = sh_span(&g_sh.span[1], mx[1] - mn[1] + 0.5f), wz = sh_span(&g_sh.span[2], mx[2] - mn[2]);
-    mn[0] = floorf(mn[0] * SH_SIZE / wx) * wx / SH_SIZE;
-    mx[1] = ceilf(mx[1] * SH_SIZE / wy) * wy / SH_SIZE;
-    float m[16] = { r[0] / wx, -u[0] / wy, f[0] / wz, 0, r[1] / wx, -u[1] / wy, f[1] / wz, 0,
-                    r[2] / wx, -u[2] / wy, f[2] / wz, 0, -mn[0] / wx, mx[1] / wy, -mn[2] / wz, 1 };
+    }
     ID3D11DeviceContext *x = g_d3d.ctx;
-    ID3D11ShaderResourceView *none = NULL;
-    ID3D11DeviceContext_VSSetShaderResources(x, 2, 1, &none);   // the maps are targets now
-    ID3D11DeviceContext_PSSetShaderResources(x, 2, 1, &none);
-    ID3D11DeviceContext_OMSetRenderTargets(x, 0, NULL, g_sh.dsv);
-    ID3D11DeviceContext_ClearDepthStencilView(x, g_sh.dsv, D3D11_CLEAR_DEPTH, 1, 0);
-    D3D11_VIEWPORT vp = { 0, 0, SH_SIZE, SH_SIZE, 0, 1 };
-    ID3D11DeviceContext_RSSetViewports(x, 1, &vp);
-    ID3D11DeviceContext_OMSetDepthStencilState(x, g_sh.depth, 0);
-    ID3D11DeviceContext_OMSetBlendState(x, NULL, NULL, 0xFFFFFFFF);
-    ID3D11DeviceContext_RSSetState(x, g_sh.raster);
-    ID3D11DeviceContext_IASetInputLayout(x, g_rd3.inputs);
-    UINT stride = sizeof(rb_vertex), off = 0;
-    ID3D11DeviceContext_IASetVertexBuffers(x, 0, 1, &g_rd3.vb, &stride, &off);
-    ID3D11DeviceContext_IASetIndexBuffer(x, g_rd3.ib, DXGI_FORMAT_R32_UINT, 0);
-    g_in_pool = 0;
-    rf_bind_ids(x);
-    ID3D11DeviceContext_IASetPrimitiveTopology(x, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    ID3D11DeviceContext_VSSetShader(x, g_sh.vs, NULL, 0);
-    ID3D11DeviceContext_PSSetShader(x, g_sh.ps, NULL, 0);
-    ID3D11DeviceContext_VSSetShaderResources(x, 1, 1, &g_rd3.wsrv);
-    g_rf_wbound = g_rd3.wsrv;
-    ID3D11DeviceContext_VSSetShaderResources(x, 5, 1, &g_mo_srv);
-    if (g_tc_swb) ID3D11DeviceContext_VSSetConstantBuffers(x, 6, 1, &g_tc_swb);
-    ID3D11DeviceContext_VSSetConstantBuffers(x, 2, 1, &g_sh.cb);
-    ID3D11DeviceContext_PSSetConstantBuffers(x, 2, 1, &g_sh.cb);
-    ID3D11DeviceContext_PSSetSamplers(x, 0, 1, &g_sh.samp);
-    float cb[24];
-    memcpy(cb, m, sizeof m);
-    for (int k = 18; k < 24; k++) cb[k] = 0;
-    float aref = -2;
-    ID3D11ShaderResourceView *srv = (ID3D11ShaderResourceView *)1;
-    for (int i = 0; i < g_rf.n; i++) {
-        const rf_cmd *c = &g_rf.cmd[i];
-        if ((c->role != SH_CAST && c->role != SH_TINT && c->role != SH_AWAY && c->role != SH_CARD) || c->topo != D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST) continue;
-        const rd3_pcb *pc = &g_rf.pcs[c->pc];
-        float a = pc->aop[3] && c->srv ? pc->misc[0] / 255.0f : -1;   // alpha tested: its texture's alpha
-        if (a != aref) {
-            aref = a;
-            cb[16] = a; cb[17] = a >= 0 ? 1.0f : 0.0f;
-            ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_sh.cb, 0, NULL, cb, 0, 0);
-        }
-        if (c->srv != srv) { srv = c->srv; ID3D11DeviceContext_PSSetShaderResources(x, 0, 1, &srv); }
-        rf_call(x, c);
-    }
     ID3D11DeviceContext_OMSetRenderTargets(x, 0, NULL, NULL);   // else Direct3D refuses the map as a texture
     rd3_mul(g_sh.gm, g_sh.gw, m);   // the ground (camera space) into the map
     memcpy(g_sh.shm, m, sizeof m);
-    g_sh.inv_depth = 1 / wz;
+    g_sh.inv_depth = 1 / g_sh.span[2];
     g_sh.valid = 1;
     g_sh.passes++;
     g_sh.last_cast = nc; g_sh.last_ground = ng;
@@ -903,6 +1036,8 @@ internal void rd3_shadow_pc(rd3_pcb *pc) {
     pc->sht[0] = g_sh.water;
     pc->sht[1] = g_sh.all ? 1.0f : 0.0f;
     pc->sht[2] = 0.15f * g_sh.inv_depth;   // a caster against its own shape in the map: the low-poly faces' slopes
+    pc->sht[3] = g_sh.valid && g_sh.a_on ? 1 - g_sh.sun_mix : 0;   // the older step's map's share
+    memcpy(pc->shb, g_sh.shb, sizeof pc->shb);
     // the hills' map: the world's x, y -> its u, v; the shadow's soft edge and its bias (tiles: the ground's triangles
     // and the map's texels differ a little); on
     pc->shh[0] = g_sh.hn ? 1.0f / (float)(g_sh.hn / g_sh.hr) : 0;
@@ -917,6 +1052,7 @@ internal void rd3_shadow_bind(ID3D11DeviceContext *x) {
     ID3D11DeviceContext_VSSetShaderResources(x, 2, 1, &srv);
     ID3D11DeviceContext_PSSetShaderResources(x, 2, 1, &srv);
     ID3D11DeviceContext_PSSetShaderResources(x, 4, 1, &hsrv);
+    ID3D11DeviceContext_PSSetShaderResources(x, 22, 1, &g_sh.srv_a);
     if (g_sh.ready > 0) {
         ID3D11DeviceContext_PSSetSamplers(x, 1, 1, &g_sh.cmp);
         ID3D11DeviceContext_PSSetSamplers(x, 2, 1, &g_sh.lin);
