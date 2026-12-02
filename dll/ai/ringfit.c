@@ -14,8 +14,10 @@
 // it is cut down (the piece laid then), but not to everyone: the player 2026-11-27, of the first version's half a
 // piece, "there are units that can traverse forests, while clsoing them of or eclosing them is often unpractical,
 // the ai should cosider it if its relativly cheap" (the data's "Can walk through trees": partisans, barbarians). So
-// the line leans on a wood only where walling past it would take over half as many pieces again as the wood's tiles
-// on the line - along a wood's straight edge it is walled, through the middle of a broad one it is not; a tower of
+// the line leans on a wood only where walling past it would take four pieces for each of the wood's tiles on the line
+// (half a piece more until 2026-12-02: round a wood is hardly ever over half as far again as through it, so lines ran through
+// woods tile by tile, pieces and trees by turns - the player: "why is the wall so on/off along the forest? ... instead
+// of either fully walling it in or leaning on it fully as border"); a tower of
 // its own FIT_OBJ; a mine or another building of its own never (MINES AND BUILDINGS below); its own walls, standing,
 // going up or ordered, nothing. Water and
 // cliffs are no tiles at all - the line runs to them and stops; shallows a citizen wades through are open ground
@@ -85,7 +87,7 @@
 internal int g_fit_margin = FIT_MARGIN;   // the plan's margin (ITS GATES FROM THE START)
 #define FIT_PRESS 2
 #define FIT_WALL 8
-#define FIT_TREE 150
+#define FIT_TREE 400
 #define FIT_OBJ 2
 #define FIT_INF 0x3FFFFFFF
 #define FIT_GATES 6

@@ -1122,11 +1122,43 @@ internal int rf_setup(ee_player *pl, struct encl *e, ivec2 b, uint32_t now) {
     g_shut.on = NULL;
     return 1;
 }
-// the run a-b shuts nothing in: what the base's walk reached, it still reaches, but the run's own tiles
+// SLIVERS: a run may shut off up to RF_SLIVER tiles with nothing on or beside them but trees and walls - the dead ends
+// between a wood's trees, each of which held a hole in the line open for good (the player 2026-12-02: "why is the
+// wall so on/off along the forest?" - single open tiles with ground on both sides, "would shut in" 25-33 a look)
+#define RF_SLIVER 8
+internal int rf_bare(int x, int y) {   // nothing on or beside the tile but trees and walls
+    ee_map *map = game_map();
+    int n = map ? (int)map_get_size(map) : 0;
+    for (int ty = y - 1; ty <= y + 1; ty++)
+        for (int tx = x - 1; tx <= x + 1; tx++) {
+            if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
+            ee_tile *tile = map_get_tiles(map)[ty * n + tx];
+            for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
+                ee_unit *o = tilenode_get_object(node);
+                ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
+                if (!td || unit_get_hp(o) <= 0) continue;
+                if (unit_type_get_class_id(td) == CLS_RESOURCE ? unit_type_get_resource_type(td) == 3
+                    : unit_type_get_is_wall(td) && !ut_role(unit_type_get_id(td), UTR_GATE)) continue;
+                return 0;
+            }
+        }
+    return 1;
+}
+// the run a-b shuts nothing in: what the base's walk reached, it still reaches, but the run's own tiles and slivers
 internal int rf_run_ok(int ax, int ay, int bx, int by) {
     int dx = bx - ax, dy = by - ay, len = abs(dx) > abs(dy) ? abs(dx) : abs(dy), ux = dx > 0 ? 1 : dx < 0 ? -1 : 0, uy = dy > 0 ? 1 : dy < 0 ? -1 : 0, own = 0;
     for (int j = 0; j <= len; j++) { int x = ax + ux * j, y = ay + uy * j; own += rf_in(x, y) && g_shut.base[rf_at(x, y)]; }
-    return rf_walk(g_shut.sx, g_shut.sy, ax, ay, bx, by, g_shut.seen) >= g_shut.n0 - own;
+    int lost = g_shut.n0 - own - rf_walk(g_shut.sx, g_shut.sy, ax, ay, bx, by, g_shut.seen);
+    if (lost <= 0) return 1;
+    if (lost > RF_SLIVER) return 0;
+    for (int y = g_shut.y0; y < g_shut.y0 + g_shut.h; y++)
+        for (int x = g_shut.x0; x < g_shut.x0 + g_shut.w; x++) {
+            if (!g_shut.base[rf_at(x, y)] || g_shut.seen[rf_at(x, y)]) continue;
+            int on = 0;
+            for (int j = 0; j <= len && !on; j++) on = x == ax + ux * j && y == ay + uy * j;
+            if (!on && !rf_bare(x, y)) return 0;
+        }
+    return 1;
 }
 internal void rf_ordered(int ax, int ay, int bx, int by) {   // a run ordered: shut from now on, the base's walk again
     int dx = bx - ax, dy = by - ay, len = abs(dx) > abs(dy) ? abs(dx) : abs(dy), ux = dx > 0 ? 1 : dx < 0 ? -1 : 0, uy = dy > 0 ? 1 : dy < 0 ? -1 : 0;
