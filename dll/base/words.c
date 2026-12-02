@@ -16,7 +16,7 @@ internal const char *const k_words[] = {
     "colour_ramp", "colour_each", "blend", "blend_srgb", "blend_linear", "blend_oklab", "slots", "recent",
     "slots_taken", "slots_short", "hint_ramp", "hint_each", "hint_flat",
     "multiplayer_blocked",                                                 // mp_block.c
-    "mp_start_refused", "mp_pc", "mp_other_build", "mp_other_personalities", "mp_other_settings", "mp_no_fingerprint",   // mp_settings.c
+    "mp_start_refused", "mp_pc", "mp_other_build", "mp_other_personalities", "mp_other_settings", "mp_no_fingerprint", "mp_take_button", "mp_taken",   // mp_settings.c
     "map_age_of_ai",                                                       // mapgen.c: the mod's map type in the game's list
     "map_options", "map_layout", "map_rotation", "map_land", "map_climate", "map_climate_range", "map_climate_zones", "map_rain", "map_rain_range",    // mapgen_dialog.c: its options
     "map_biome_size", "map_mountains", "map_mountain_size", "map_plateaus", "map_plateau_size", "map_plateau_tiers", "map_hills", "map_hill_size", "map_rivers", "map_lakes", "map_islands", "map_fjords", "map_erosion", "map_forests", "map_forest_rain", "map_forest_size", "map_group_forests", "map_group_climate", "map_group_geography","map_group_resources", "map_mines", "map_forage",

@@ -20,11 +20,14 @@
 // with the host's options).
 #define MB_WIDTH 80.0f   // the button's width, in the form's coordinates (the list: 210)
 #define MB_GAP 4.0f
+#define MB_TAKE_WIDTH 130.0f   // a joined PC's: "Take the host's settings" (mp_settings.c)
 internal struct {
     ee_ui_form *form;
     ee_ui_control *list, *button;
     float right;         // the list's own right edge
     int joined;          // the screen set up for a multiplayer game this PC joined
+    int label;           // the button's text now: 0 the map options, 1 the host's settings (a joined PC's)
+    void *font;          // its font (the lists')
 } g_mb;
 internal void *g_mb_vt[UI_EVENT_SLOTS];
 
@@ -55,8 +58,19 @@ internal void mb_update(ee_ui_form *form) {
         return;
     }
     ee_ui_control *list = g_mb.list;
-    int on = !g_mb.joined && ui_control_get_mode_now(list) && mb_ours(list);
-    float right = on ? g_mb.right - MB_WIDTH - MB_GAP : g_mb.right, d = right - ui_control_get_right(list);
+    // (a joined PC: the button takes the host's settings while they differ from its own - mp_settings.c; wider, its
+    // own text)
+    int take = g_mb.joined && g_mps.offer, on = take || (!g_mb.joined && ui_control_get_mode_now(list) && mb_ours(list));
+    float width = take ? MB_TAKE_WIDTH : MB_WIDTH, right = on ? g_mb.right - width - MB_GAP : g_mb.right, d = right - ui_control_get_right(list);
+    if (take != g_mb.label) {
+        __attribute__((aligned(8))) uint8_t w[32];
+        wstring_init_text(w, word(take ? "mp_take_button" : "map_options_button"));
+        button_set_text(g_mb.button, w, g_mb.font);
+        wstring_free(w);
+        float br[4] = { ui_control_get_bottom(g_mb.button), g_mb.right - width, g_mb.right, ui_control_get_top(g_mb.button) };
+        ui_control_set_rectangle(g_mb.button, br);
+        g_mb.label = take;
+    }
     ee_ui_control *box = ui_combo_box_get_text_box((ui_combo_box *)list);
     if (d != 0 && box) {   // the box first: the list's SetLocation puts the box at its corner and its arrow after the box
         float r[4] = { ui_control_get_bottom(box), ui_control_get_left(box), ui_control_get_right(box) + d, ui_control_get_top(box) };
@@ -74,6 +88,7 @@ internal void mb_update(ee_ui_form *form) {
 // a computer)
 internal uint32_t __thiscall mb_click(void *ev, ee_ui_form *form, uint32_t arg) {
     (void)ev; (void)form; (void)arg;
+    if (g_mb.label) { mps_take(); return 0; }   // (a joined PC's: the host's settings into its ini - mp_settings.c)
     ee_setup *s = setup_lobby_at();
     int np = 0;
     for (int k = 0; k < 16; k++) { int t = setup_slot_get_type(setup_slot_at(s, k)); np += t == 0 || t == 1 || t == 2; }
@@ -102,7 +117,8 @@ internal void mb_make(ee_ui_form *form, ee_ui_control *list) {
     ee_ui_control *box = ui_combo_box_get_text_box((ui_combo_box *)list);
     ee_ui_label_text *t = box && !strcmp(rtti_name(box), "UITextLabel@@") ? ui_text_label_get_text((ui_text_label *)box) : NULL;
     if (!t && c) t = ui_button_get_text(c);
-    button_set_text(b, w, t ? ui_label_text_get_font(t) : ui_get_font_label());
+    g_mb.font = t ? ui_label_text_get_font(t) : ui_get_font_label();
+    button_set_text(b, w, g_mb.font);
     wstring_free(w);
     ee_ui_label_text *bt = ui_button_get_text((ee_ui_button *)b);
     if (bt) {   // the lists' yellow
@@ -112,7 +128,7 @@ internal void mb_make(ee_ui_form *form, ee_ui_control *list) {
     ui_button_on_click(b, ev);
     action_release(ev);   // the button keeps its own reference
     ui_form_add_control(form, b, (unsigned long)group);
-    g_mb.form = form; g_mb.list = list; g_mb.button = b; g_mb.right = ui_control_get_right(list);
+    g_mb.form = form; g_mb.list = list; g_mb.button = b; g_mb.right = ui_control_get_right(list); g_mb.label = 0;
     if (g_log) log_locked("# mapgen: the setup screen's options button made (form %p, the map type list %u in group %d, %.0f .. %.0f, %s)\n", (void *)form,
                           ui_control_get_index(list), group, ui_control_get_left(list), g_mb.right,
                           !c ? "no Cancel button found: a bevel of 2 on black" : t && t != ui_button_get_text(c) ? "the lists' font" : "the Cancel button's font");
@@ -195,3 +211,5 @@ internal void cmd_mapkeep(char *out, const char *args) {
     g_mg_keep.seed = seed;
     REPLY("ok: the next Age of AI map from seed %u\n", seed);
 }
+// the host's settings offered or no longer (mp_settings.c): the button shown or hidden at once
+internal void mb_offer_changed(void) { mb_update(ui_form(FORM_SETUP)); }

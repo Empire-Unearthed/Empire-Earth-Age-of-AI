@@ -299,8 +299,9 @@ internal inline int patch_start_exec(start_msg_execute_fn h) { return patch_code
 // in later turns, in order (docs/engine-notes.md "Network messages").
 #define MOD_MSG_MAX 480
 // the subjects: test/testcmd.c `modmsg` (the message itself tested); a multiplayer host's Age of AI map options at
-// its Start (engine/mapgen.c); a PC's fingerprint of its build and settings in a multiplayer lobby (engine/mp_settings.c)
-enum { MOD_MSG_TEST, MOD_MSG_MAP_OPTIONS, MOD_MSG_FINGERPRINT };
+// its Start (engine/mapgen.c); a PC's fingerprint of its build and settings in a multiplayer lobby, the host's values
+// for a PC whose differ (engine/mp_settings.c)
+enum { MOD_MSG_TEST, MOD_MSG_MAP_OPTIONS, MOD_MSG_FINGERPRINT, MOD_MSG_HOST_VALUES };
 struct mod_msg { uint8_t base[0x10]; uint8_t subject, spare; uint16_t n; uint8_t data[MOD_MSG_MAX]; };
 typedef void (*mod_msg_fn)(int from_slot, const uint8_t *data, int n);
 internal mod_msg_fn g_mod_msg_on[16];

@@ -127,6 +127,7 @@ internal void cmd_ddinfo(char *out, const char *args);
 internal void cmd_topbar(char *out, const char *args);
 internal void cmd_form(char *out, const char *args);
 internal void cmd_edmap(char *out, const char *args);   // engine/mapgen_dialog.c
+internal void cmd_mptake(char *out, const char *args);   // engine/mp_settings.c
 internal void cmd_controls(char *out, const char *args);   // below
 internal void cmd_uifire(char *out, const char *args);     // below
 internal void cmd_mapoptions(char *out, const char *args); // engine/mapgen_button.c
@@ -612,6 +613,7 @@ internal void execute(const char *cmd, char *out) {
     else if (!strcmp(verb, "topbar")) cmd_topbar(out, args);
     else if (!strcmp(verb, "form")) cmd_form(out, args);
     else if (!strcmp(verb, "edmap")) cmd_edmap(out, args);
+    else if (!strcmp(verb, "mptake")) cmd_mptake(out, args);
     else if (!strcmp(verb, "controls")) cmd_controls(out, args);
     else if (!strcmp(verb, "uifire")) cmd_uifire(out, args);
     else if (!strcmp(verb, "mapoptions")) cmd_mapoptions(out, args);

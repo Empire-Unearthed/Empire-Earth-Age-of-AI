@@ -590,6 +590,26 @@ mp_no_fingerprint = {
     pl = "Nie każdy gracz ma moda (lub ma ustawione vanilla compatible)",
     ru = "Не у всех игроков есть мод (или он в режиме vanilla compatible)",
 }
+mp_take_button = {
+    en = "Host's settings",
+    de = "Host-Einstellungen",
+    fr = "Réglages de l'hôte",
+    es = "Ajustes del anfitrión",
+    it = "Impostazioni host",
+    pt_br = "Config. do anfitrião",
+    pl = "Ustawienia hosta",
+    ru = "Настройки хоста",
+}
+mp_taken = {
+    en = "The host's settings are in your ageofai.ini now. Quit and start the game again for them to take effect - the host can start then. Settings changed",
+    de = "Die Einstellungen des Hosts stehen jetzt in deiner ageofai.ini. Beende das Spiel und starte es neu, damit sie gelten - dann kann der Host starten. Geänderte Einstellungen",
+    fr = "Les réglages de l'hôte sont maintenant dans votre ageofai.ini. Quittez et relancez le jeu pour qu'ils s'appliquent - l'hôte pourra alors lancer la partie. Réglages modifiés",
+    es = "Los ajustes del anfitrión están ahora en su ageofai.ini. Salga y vuelva a iniciar el juego para que se apliquen - entonces el anfitrión podrá empezar. Ajustes cambiados",
+    it = "Le impostazioni dell'host sono ora nel tuo ageofai.ini. Esci e riavvia il gioco perché abbiano effetto - poi l'host potrà iniziare. Impostazioni cambiate",
+    pt_br = "As configurações do anfitrião estão agora no seu ageofai.ini. Saia e inicie o jogo de novo para que valham - então o anfitrião poderá começar. Configurações alteradas",
+    pl = "Ustawienia hosta są teraz w twoim ageofai.ini. Wyjdź i uruchom grę ponownie, aby zadziałały - wtedy host będzie mógł zacząć. Zmienione ustawienia",
+    ru = "Настройки хоста теперь в вашем ageofai.ini. Выйдите и запустите игру снова, чтобы они вступили в силу, - тогда хост сможет начать. Изменено настроек",
+}
 
 // THE MAP TYPE of the mod's own in the game setup's list (mapgen.c)
 map_age_of_ai = {
