@@ -169,6 +169,13 @@ internal struct sn_st {
     ivec2 esc_at; uint32_t esc_t; int esc_n, esc_fight; unsigned escorts, quarantined, cured;   // quarantined, cured: QUARANTINE's so far   // AN ESCORT: whom it follows (where), asked last then, how many; soldiers given so far
     int call_r; uint32_t call_t; unsigned calls;   // THE CALL: the territory the others' soldiers gather in for a push, since then; calls so far
 } g_sn[16];
+// NO PUSH, AND WHY (the player 2026-12-02, at minute 210 of a stalemate: "yellow could clearly win if it actually
+// comitted, why is nobody making a move?" - 1,011 soldiers in its home territory, the last push 35 minutes before, and
+// the log said nothing): the last look's reason for each territory with SN_PUSH_MIN of the main force that did not
+// push, logged with the minute's "# stations:" line.
+internal struct { char s[768]; int o; } g_sn_np[16];
+#define SN_NOPUSH(fmt, ...) do { if (g_sn_np[idx].o < (int)sizeof g_sn_np[idx].s - 80) \
+    g_sn_np[idx].o += snprintf(g_sn_np[idx].s + g_sn_np[idx].o, sizeof g_sn_np[idx].s - (size_t)g_sn_np[idx].o, " | %d (%d soldiers): " fmt, r, ac[r], __VA_ARGS__); } while (0)
 internal uint8_t g_sn_seen[16][PR_T];
 internal uint32_t g_sn_look[16][PR_T];   // A LOOK AGAIN: when a unit of its last stood in each territory (or a scout gave it up)
 internal uint32_t g_sn_dark_t[16][PR_T];   // A LOOK INSIDE: when a scout in it last found no ground there to explore
@@ -1840,17 +1847,22 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         for (int i = 0; i < nn; i++) if (z->m[i].ter == p->from) z->m[i].order_t = 0;   // back to their station
         if (g_log) log_locked("# stations: P%u at %.1f min: the push from territory %d into %d is over - %s (%d soldiers, judged %.2f)\n", idx, now / 60000.0, p->from, p->into, end, cn, (double)ratio);
     }
+    g_sn_np[idx].o = 0; g_sn_np[idx].s[0] = 0;
     for (int r = 0; r < n; r++) {
         struct tv_terr *t = &s->t[r];
-        if (g_ter.t[r].water || t->role == TVR_NONE || t->state != TV_QUIET || ac[r] < SN_PUSH_MIN || !player_ai_toggle(pl, SM_AIT_ATTACK) || (sn_stale(idx) && !creep_wood(idx))) continue;
+        if (g_ter.t[r].water || t->role == TVR_NONE || ac[r] < SN_PUSH_MIN) continue;
+        if (t->state != TV_QUIET) { SN_NOPUSH("%s", t->state == TV_UNSAFE ? "being lost" : "enemy soldiers in it"); continue; }
+        if (!player_ai_toggle(pl, SM_AIT_ATTACK)) { SN_NOPUSH("%s", "the scenario's Attack toggle off"); continue; }
+        if (sn_stale(idx) && !creep_wood(idx)) { SN_NOPUSH("%s", "a stalemate with no wood"); continue; }
         int slot = -1, busy = 0, into = -1, there = 0, cn = 0, bi = -1, bd = 0;
         for (int k = 0; k < SN_PUSHES; k++) {
             struct sn_push *p = &z->push[k];
             if (p->on && p->from == r) busy = 1;
             if (!p->on && (slot < 0 || p->end_t < z->push[slot].end_t)) slot = k;   // the one that ended longest ago
         }
-        if (now < z->calm_t[r]) busy = 1;   // its last push's wait
-        if (busy || slot < 0) continue;
+        if (busy) continue;   // its push is on: the push's own lines
+        if (now < z->calm_t[r]) { SN_NOPUSH("the wait after its last push, %u s left", (z->calm_t[r] - now) / 1000); continue; }
+        if (slot < 0) { SN_NOPUSH("%s", "all push slots taken"); continue; }
         for (int k = 0; k < g_ter.t[r].nbn; k++) {
             unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
             if (o < (unsigned)n && !g_ter.t[o].water && s->t[o].ebld && (into < 0 || s->t[o].ebld > s->t[into].ebld)) into = (int)o;
@@ -1884,7 +1896,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 }
             }
         }
-        if (into < 0) continue;
+        if (into < 0) { SN_NOPUSH("%s", "no enemy building known beside it, nor across the water lately looked at"); continue; }
         for (int e = 0; e < neb; e++) {
             if (eb[e].ter != into) continue;
             int d = ivec2_dist2(eb[e].p, rally[r]) - (eb[e].temple && pro ? 1 << 24 : 0);   // TEMPLE FIRST
@@ -1896,7 +1908,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // an enemy territory with no building it sees or remembers is pushed into all the same, at its middle - there
         // its soldiers see what stands, and the push goes on at that, or holds the ground as cleared.
         ivec2 aim = ti >= 0 ? stg[ti].at : bi >= 0 ? eb[bi].p : g_ter.t[into].c, beach = aim;
-        if (across && !sn_beach(idx, area_id(g_ter.t[into].c, 2), aim, &beach)) continue;   // no beach out of its towers' reach
+        if (across && !sn_beach(idx, area_id(g_ter.t[into].c, 2), aim, &beach)) { SN_NOPUSH("across into %d: no beach out of its towers' reach", into); continue; }
         static ee_unit *cand[SN_UNITS];   // its soldiers, then THE CALL's: judged together (PLANNED FOR LOSSES)
         for (int i = 0; i < nn; i++) {
             if (z->m[i].ter != r || z->m[i].scout || z->m[i].pool == SNP_AA) continue;
@@ -1904,9 +1916,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             cand[cn++] = z->m[i].u;
             there += ter_near(q.x, q.y) == (unsigned)r || ivec2_dist2(q, rally[r]) <= 15 * 15;
         }
-        if (there * 4 < cn * 3) continue;   // still gathering
+        if (there * 4 < cn * 3) { SN_NOPUSH("into %d: still gathering, %d of %d there", into, there, cn); continue; }
         float ratio = sn_judge(pl, cand, cn, across, aim, beach);
-        if (sn_stale(idx) && ratio < SN_PUSH_LIGHT) continue;   // THE LIGHT PUSH: far stronger or not at all, no call (THE GUARD SET FREE: as before the mode)
+        if (sn_stale(idx) && ratio < SN_PUSH_LIGHT) { SN_NOPUSH("into %d: a stalemate's light push judged %.2f", into, (double)ratio); continue; }   // THE LIGHT PUSH: far stronger or not at all, no call (THE GUARD SET FREE: as before the mode)
         // THE CALL (the player 2026-11-16: "yellow just sits there, it has enough soilders to finish red or atleast take
         // the food source it desperratly needs, instead it seems completly dead" - 53 soldiers over 4 territories, 9 to 16
         // each, its enemy beside one of them with 2 soldiers and its buildings; a push weighs only the territory's own,
@@ -1915,7 +1927,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // they are stationed in this territory (it gives none for SN_CALL meanwhile) and the push starts when three
         // quarters of them are there and it is still judged to win. One call at a time.
         if (ratio < SN_PUSH) {
-            if (z->call_t && now >= z->call_t && now - z->call_t < SN_CALL) continue;
+            if (z->call_t && now >= z->call_t && now - z->call_t < SN_CALL) { SN_NOPUSH("into %d: %d judged %.2f, a call is gathering (territory %d)", into, cn, (double)ratio, z->call_r); continue; }
             static short left[PR_T];
             static int joiner[SN_UNITS];
             unsigned land = area_id(rally[r], 2);
@@ -1932,7 +1944,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 left[m->ter]--; joiner[nj] = i; cand[cn + nj++] = m->u;
             }
             float all = nj ? sn_judge(pl, cand, cn + nj, across, aim, beach) : ratio;
-            if (all < SN_PUSH) continue;
+            if (all < SN_PUSH) { SN_NOPUSH("into %d at %d,%d: %d judged %.2f, with %d called %.2f - under %.1f", into, aim.x, aim.y, cn, (double)ratio, nj, (double)all, (double)SN_PUSH); continue; }
             for (int j = 0; j < nj; j++) { struct sn_unit *m = &z->m[joiner[j]]; ac[m->ter]--; m->ter = (short)r; m->order_t = 0; m->moved_t = now ? now : 1; ac[r]++; z->moved++; }
             z->call_r = r; z->call_t = now ? now : 1; z->calls++;
             if (g_log) log_locked("# stations: P%u at %.1f min: territory %d calls %d soldiers from its quiet territories to push into %d (the building at %d,%d) - %d of its own judged %.2f, together %.2f (enemy there: %d)\n",
@@ -2472,6 +2484,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                    "so far %u changes of station, %u orders (%u to groups, %u soldiers in them, %u formations laid at rest), %u scouts back, %u scouts' goals inside their territory, %u set at enemy walls, %u siege at enemy gates, %u orders taken for dead | territory:stationed/share (! enemy soldiers there):%s\n",
                    idx, now / 60000.0, np[SNP_MAIN], np[SNP_SIEGE], np[SNP_AA], scouts, nfsc, unseen, z->due, pushing, z->pushes, z->won, z->lost, rh, rf, z->res_in, z->res_out, z->res_room, z->res_claim, g_bk_more[idx],
                    z->moved, z->orders, z->groups, z->grouped, z->formed, z->scouted, z->looks, z->demos, z->gates, z->stale, buf);
+        if (g_sn_np[idx].o) log_locked("# stations: P%u at %.1f min: no push from%s\n", idx, now / 60000.0, g_sn_np[idx].s);
         log_locked("# stations: P%u at %.1f min: rest spots so far: %u with room for all, %u closer packed, %u with none (the station's point itself)\n",
                    idx, now / 60000.0, g_sn_rest[idx][0], g_sn_rest[idx][1], g_sn_rest[idx][2]);
         if (g_bk[idx].nall || g_bk[idx].nf || g_sns[idx].ordered) { sn_res_view(idx, s, n, tc, tcs, fn, 0, 0); sn_res_log(idx, z, n, now); }   // THE LOADS, THE RESERVE BY TERRITORY
