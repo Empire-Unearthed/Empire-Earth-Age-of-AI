@@ -2650,7 +2650,12 @@ internal void mg_pass_dig(struct mg *g, float qx, float qy, float v) {
     for (int cy = iy - r; cy <= iy + r; cy++)
         for (int cx = ix - r; cx <= ix + r; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
-            float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey), w = v + 0.6f * fmaxf(0, d - 1.6f);
+            // (in a range's rock - its flank, never walked: a wall there cuts nothing off - a pass: 3 corners of that
+            // slope beside the floor, then gorge walls of 2.5 a corner; the gentle sides all the way took a whole range
+            // away to reach a valley in it - the player 2026-12-02: "shouldnt it digh pathways and passages insted?")
+            int i = cy * g->m + cx, rock = g->mt[i] > 1.8f && g->mb[i] + g->mt[i] > g->plat[i];
+            float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey), out = fmaxf(0, d - 1.6f);
+            float w = v + (rock ? 0.6f * fminf(out, 3) + 2.5f * fmaxf(0, out - 3) : 0.6f * out);
             if (w < g->h[cy * g->m + cx]) g->h[cy * g->m + cx] = w;
         }
 }
