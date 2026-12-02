@@ -1683,6 +1683,8 @@ internal int rs_drop_land(unsigned pi, unsigned cont) {
     for (int i = 0; i < g_drops[pi].n; i++) if (area_id(g_drops[pi].d[i].p, 2) == cont) return 1;
     return 0;
 }
+#define RS_SHORE_R 20               // a home shore lies within this of its drop site
+internal uint32_t g_rs_nodrop[16];  // when the look last found no home shore
 // the look: the land with the most stranded idle citizens - and, 30 s in a row, the transport and the passengers
 internal void rs_look(ee_player *pl, unsigned idx, struct rs_st *r, uint32_t now) {
     static struct { unsigned cont; int n; ivec2 p; } lands[16];
@@ -1709,17 +1711,8 @@ internal void rs_look(ee_player *pl, unsigned idx, struct rs_st *r, uint32_t now
     ivec2 w;
     int oc = (int)ocean_near(lands[b].p, 4, &w);
     if (!oc) { if (now - r->seen_t < 31000 + 5000) rs_say(idx, now, "%d idle citizens on land %u without a drop site - no sea within 4 tiles", lands[b].n, lands[b].cont); return; }
-    // home: the shore with room nearest a drop site on that sea, the nearest such to them
-    ivec2 drop = iv2(-1, -1);
-    int dd = 0x7FFFFFFF;
-    for (int i = 0; i < g_drops[idx].n; i++) {
-        ivec2 t;
-        unsigned dc = area_id(g_drops[idx].d[i].p, 2);
-        if (!dc || dc == lands[b].cont || !ex_shore(dc, oc, g_drops[idx].d[i].p, 20, &t, NULL)) continue;
-        int d = ivec2_dist2(t, lands[b].p);
-        if (d < dd) { dd = d; drop = t; }
-    }
-    if (drop.x < 0) { if (now - r->seen_t < 36000) rs_say(idx, now, "%d idle citizens on land %u - no drop site of its on sea %d", lands[b].n, lands[b].cont, oc); return; }
+    // the transport first: without one the shores round every drop site were searched each look
+    // for nothing - 0.5 s of the simulation every 5 s (the player 2026-12-02: "lags every few seconds on the sim thread")
     ee_unit *sh = NULL;
     int sd = 0x7FFFFFFF, trs = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
@@ -1731,6 +1724,24 @@ internal void rs_look(ee_player *pl, unsigned idx, struct rs_st *r, uint32_t now
         if (d < sd) { sd = d; sh = u; }
     }
     if (!sh) { if (now - r->seen_t < 36000) rs_say(idx, now, "%d idle citizens on land %u - no free transport on sea %d (%d transports)", lands[b].n, lands[b].cont, oc, trs); return; }
+    // home: the shore with room nearest a drop site on that sea, the nearest such to them
+    // (drop sites none of whose shore can be nearer than the one found aren't searched; none found: again after 30 s)
+    if (g_rs_nodrop[idx] && now >= g_rs_nodrop[idx] && now - g_rs_nodrop[idx] < 30000) return;
+    ivec2 drop = iv2(-1, -1);
+    int dd = 0x7FFFFFFF;
+    for (int i = 0; i < g_drops[idx].n; i++) {
+        ivec2 t;
+        int fx = abs(g_drops[idx].d[i].p.x - lands[b].p.x) - RS_SHORE_R, fy = abs(g_drops[idx].d[i].p.y - lands[b].p.y) - RS_SHORE_R;
+        if (fx < 0) fx = 0;
+        if (fy < 0) fy = 0;
+        if (fx * fx + fy * fy >= dd) continue;
+        unsigned dc = area_id(g_drops[idx].d[i].p, 2);
+        if (!dc || dc == lands[b].cont || !ex_shore(dc, oc, g_drops[idx].d[i].p, RS_SHORE_R, &t, NULL)) continue;
+        int d = ivec2_dist2(t, lands[b].p);
+        if (d < dd) { dd = d; drop = t; }
+    }
+    g_rs_nodrop[idx] = drop.x < 0 ? now : 0;
+    if (drop.x < 0) { if (now - r->seen_t < 36000) rs_say(idx, now, "%d idle citizens on land %u - no drop site of its on sea %d", lands[b].n, lands[b].cont, oc); return; }
     int cap = ld_cap(unit_type_get_id(unit_get_type_data(sh)));
     r->npass = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && r->npass < cap && r->npass < 16; ) {
@@ -1830,14 +1841,15 @@ internal int citizens_useful(ee_player *pl, unsigned idx, int *stranded) {
             int ok = !c || rs_drop_land(idx, c) || (settle > 0 && wood >= settle);
             ivec2 w;
             int oc = ok ? 0 : (int)ocean_near(p, 4, &w);
-            for (int i = 0; oc && !ok && i < g_drops[idx].n; i++) {   // a drop site with a shore on that sea
+            int tr = 0;   // a transport of its there - asked first, the shores of many drop sites are dear (rs_look)
+            if (oc && !ok)
+                for (struct grid_it jt = grid_it_all(1); grid_it_next(&jt) && !tr; )
+                    tr = unit_get_owner(jt.u) == pl && unit_get_hp(jt.u) > 0 && unit_get_x(jt.u) >= 0 && is_transport(unit_type_get_id(jt.td)) &&
+                         (int)ocean_near(unit_get_tile(jt.u), 2, NULL) == oc;
+            for (int i = 0; tr && !ok && i < g_drops[idx].n; i++) {   // and a drop site with a shore on that sea
                 ivec2 t;
                 unsigned dc = area_id(g_drops[idx].d[i].p, 2);
-                if (!dc || dc == c || !ex_shore(dc, oc, g_drops[idx].d[i].p, 20, &t, NULL)) continue;
-                for (struct grid_it jt = grid_it_all(1); grid_it_next(&jt) && !ok; )   // and a transport of its there
-                    ok = unit_get_owner(jt.u) == pl && unit_get_hp(jt.u) > 0 && unit_get_x(jt.u) >= 0 && is_transport(unit_type_get_id(jt.td)) &&
-                         (int)ocean_near(unit_get_tile(jt.u), 2, NULL) == oc;
-                break;
+                ok = dc && dc != c && ex_shore(dc, oc, g_drops[idx].d[i].p, RS_SHORE_R, &t, NULL);
             }
             if (ns < 32) { seen[ns].cont = c; seen[ns].ok = ok; ns++; }
             else { n += ok; s += !ok; continue; }
@@ -1865,6 +1877,7 @@ internal void expand_new_game(void) {
     territory_new_game();
     memset(&g_exs, 0, sizeof g_exs);
     memset(g_rs, 0, sizeof g_rs);
+    memset(g_rs_nodrop, 0, sizeof g_rs_nodrop);
     memset(g_fy, 0, sizeof g_fy);
     convoy_new_game();
     memset(g_ex_log_t, 0, sizeof g_ex_log_t);
