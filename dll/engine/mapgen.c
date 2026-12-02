@@ -226,6 +226,7 @@ struct mg {
     const uint8_t *reach;     // while a start's own are laid: the tiles its walk reaches (mg_starts_own) - mg_near counts, mg_ring picks only those
     float hole;               // the donut's inner sea: its radius, a share of the continent's (0: none; mg_hole)
     int dry;                  // the land map and the lakes map: no sea (mg_land, mg_steps)
+    float dig_top;            // the highest ground on the map while a repair digs (mg_afoot, mg_pass_dig)
     int lakeland;             // the lakes map: large lakes, the rivers' ends (mg_lake, mg_rivers)
     int new_forests;              // the New World's own beyond the land's (old_new_world: mg_objects)
     struct mg_opt {           // [random_map] as numbers (mg_options); "normal" a factor of exactly 1, a shift of 0: the map as before
@@ -2639,10 +2640,15 @@ internal int mg_ford_way(struct mg *g, const uint8_t *seen, uint8_t mark, int ta
 // from there - a valley, no cliff (the player 2026-11-30, a small island cut up: "it should stay playable"; the sides
 // as steep as it took to meet the ground 8 corners out were cliffs - a way 6 steps down a plateau walled off the land
 // beside it, 216 tiles of an island, and the next round dug again)
+// - its sides out as far as it takes them to rise over the map's highest ground (g->dig_top): a box of 16 corners
+// cut a high range's flanks off at its edge, a square walled in by straight cliffs (the player 2026-12-02, a ramp
+// through Landlocked's mountains "lots, large": "a large square mountain section that got smothed out, with very
+// strong cut looking edges")
 internal void mg_pass_dig(struct mg *g, float qx, float qy, float v) {
-    int ix = (int)floorf(qx + 0.5f), iy = (int)floorf(qy + 0.5f);
-    for (int cy = iy - 16; cy <= iy + 16; cy++)
-        for (int cx = ix - 16; cx <= ix + 16; cx++) {
+    int ix = (int)floorf(qx + 0.5f), iy = (int)floorf(qy + 0.5f), r = (int)ceilf(1.6f + fmaxf(0, g->dig_top - v) / 0.6f) + 1;
+    r = r < 16 ? 16 : r > 96 ? 96 : r;
+    for (int cy = iy - r; cy <= iy + r; cy++)
+        for (int cx = ix - r; cx <= ix + r; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
             float ex = (float)cx - qx, ey = (float)cy - qy, d = sqrtf(ex * ex + ey * ey), w = v + 0.6f * fmaxf(0, d - 1.6f);
             if (w < g->h[cy * g->m + cx]) g->h[cy * g->m + cx] = w;
@@ -2716,6 +2722,8 @@ internal int mg_afoot(struct mg *g, int mend) {
     int n = g->n, *queue = malloc((size_t)(n * n) * 2 * sizeof *queue), *from = malloc((size_t)(n * n) * sizeof *from), laid = 0;
     uint8_t *seen = calloc((size_t)(n * n), 1), *cost = malloc((size_t)(n * n));
     g->afoot = g->cut = g->walked = g->walkable = g->fords_ok = 0;
+    g->dig_top = 0;
+    for (int i = 0; i < g->m * g->m; i++) g->dig_top = fmaxf(g->dig_top, g->h[i]);
     for (int i = 0; queue && from && seen && cost && i < g->np; i++) {
         int at = g->sy[i] * n + g->sx[i], way;
         uint8_t mark = (uint8_t)(1 + i % g->homes);
