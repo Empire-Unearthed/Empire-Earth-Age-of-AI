@@ -959,6 +959,11 @@ internal void mg_land(struct mg *g) {
     float half = g->half, ox, oy;
     int x, y;
     if (g->dry) {   // the land map: land to the map's side, 12 tiles inside the land there (no coast's shapes anywhere)
+        // (the lakes' shapes' draws seeded as mg_shapes seeds them: left at 0 the xorshift stays 0 - every lake of the
+        // lakes map one shape, its fish in the same places - the player 2026-12-01: "all lakes have the same shape")
+        uint32_t r = g->seed ^ 0x6A09E667u;
+        r ^= r >> 16; r *= 0x7FEB352Du; r ^= r >> 15; r *= 0x846CA68Bu; r ^= r >> 16;
+        g->rng_shape = r ? r : 1;
         for (y = 0; y <= g->n; y++)
             for (x = 0; x <= g->n; x++) {
                 float u = (float)(x - y), v = (float)(x + y - g->n);
@@ -3451,11 +3456,20 @@ internal void mg_objects(struct mg *g) {
         mg_spot_add(g, x, y);
         j--;
     }
-    for (int k = 0; k < g->lakes; k++) {   // a lake's: one in its middle, a second in one of 7 tiles' radius and more
+    // a lake's: one, one more for 7 tiles' reach and one for every 5 beyond, on its deep water anywhere 4 tiles apart
+    // (the player 2026-12-01: "the same 2 fish sitting side by side" - two at fixed places by its middle in every lake);
+    // their places by the seed's hash: the map's other draws stay as they were
+    for (int k = 0, h = 0; k < g->lakes; k++) {
+        int r = g->lake[k].r, want = r >= 7 ? 2 + (r - 7) / 5 : 1, fx[8], fy[8], got = 0;
         float lo, hi;
-        for (int j = 0; j < (g->lake[k].r >= 7 ? 2 : 1); j++) {
-            x = g->lake[k].x + (j ? 2 : -1); y = g->lake[k].y + (j ? 1 : -1);
-            if (mg_tile_span(g, x, y, &lo, &hi) && hi <= -1.0f) mg_object(g, fish, x, y, 0, MG_FISH);
+        for (int t = 0; got < want && got < 8 && t < 60; t++, h++) {
+            x = g->lake[k].x + (int)((2 * mg_hash01(g->seed + 7001, h) - 1) * (float)r);
+            y = g->lake[k].y + (int)((2 * mg_hash01(g->seed + 7002, h) - 1) * (float)r);
+            if (!mg_tile_span(g, x, y, &lo, &hi) || hi > -1.0f) continue;
+            int clear = 1;
+            for (int i = 0; clear && i < got; i++) clear = (fx[i] - x) * (fx[i] - x) + (fy[i] - y) * (fy[i] - y) >= 16;
+            if (!clear || !mg_object(g, fish, x, y, 0, MG_FISH)) continue;
+            fx[got] = x; fy[got] = y; got++;
         }
     }
 }
