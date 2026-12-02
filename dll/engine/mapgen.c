@@ -3098,13 +3098,17 @@ internal void mg_kinds_loaded(struct mg *g) {
     g->rock = rock;
     for (int i = 0; i < n * n; i++)
         if (g->kind[i] == MG_K_LAND && mg_steep(g, i % n, i / n)) g->kind[i] = MG_K_CLIFF;
+    // (with the editor's terrain_palette the pass is terrain_cliffs.c's: a load keeps the textures, and a block's rock
+    // counts only of the map's own cliff type (CLIFFS_DEFAULT, mg_steps) - by any type the preview had 34209 cliffs, the
+    // game's map of the player's options 29637, and its walks, repairs and objects parted from the preview's - the
+    // player 2026-12-02: "the resources and forests in the preview and in the final generation arent the same")
     for (int y = 0; y < n; y++)
         for (int x = 0; x < n; x++) {
             if (g->kind[y * n + x] != MG_K_LAND) continue;
             int block = 0;
             for (int j = 0; j < 4; j++) {
                 int bx = x - (j & 1), by = y - (j >> 1);
-                block += !mg_on(g, bx, by) || rock[by * n + bx] != 0;
+                block += !mg_on(g, bx, by) || (g_tp_on ? rock[by * n + bx] == CLIFFS_DEFAULT + 1 : rock[by * n + bx] != 0);
             }
             if (block >= 3) g->kind[y * n + x] = MG_K_CLIFF;
         }
