@@ -224,6 +224,7 @@ struct mg {
     int shore_ramps;          // ramps cut from a start's ground down to the sea (mg_afoot)
     const uint8_t *reach;     // while a start's own are laid: the tiles its walk reaches (mg_starts_own) - mg_near counts, mg_ring picks only those
     float hole;               // the donut's inner sea: its radius, a share of the continent's (0: none; mg_hole)
+    int dry;                  // the land map: no water at all (mg_land, mg_steps)
     int new_forests;              // the New World's own beyond the land's (old_new_world: mg_objects)
     struct mg_opt {           // [random_map] as numbers (mg_options); "normal" a factor of exactly 1, a shift of 0: the map as before
         int lay;              // the layout: MG_L_*
@@ -271,7 +272,7 @@ internal int mg_count(struct mg *g, float amount) {
 // otherwise than by the lobby's list): the defaults, as on every other PC then.
 enum { MG_FROM_OWN, MG_FROM_HOST, MG_FROM_DEFAULTS };
 enum { MG_ZONES_NORTH_SOUTH, MG_ZONES_POLES, MG_ZONES_MIXED };   // [random_map] map_climate_zones (mg_temp)
-enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO };   // [random_map] map_layout (mg_layout)
+enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LAND };   // [random_map] map_layout (mg_layout)
 // THE LAYOUTS (the player 2026-11-26: "Two Continents WE ... and Two Continents NS"; 2026-11-27 of the ones I proposed:
 // "do one continent first, then old and new world"). Two continents: 0.42 of the half wide, 0.85 long, their middles
 // half the half off the map's middle, the channel between. One continent: 0.8 wide, 0.85 long in the middle (as much
@@ -290,6 +291,10 @@ enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO };   // 
 // between every two, round a ring of 0.55 of the half, each a warped ellipse (mg_shape) of 0.46 of the way to its neighbour's middle,
 // 0.42 of the half at most; a strait between every two (mg_isle_of: deep in its middle as the channel - apart on
 // foot), the small islands (map_islands) about them as on any map. Teams on neighbouring islands (mg_seats).
+// THE LAND MAP (the player 2026-12-01: "the land map really has just no water features"; rivers kept for a lakes map):
+// the whole map one land to its side, no sea, lake, river, oasis or swamp - no capes, bays, islands, fjords. The
+// players round it as on one continent (the ring 0.6 of 0.85 of the half out, whatever the land option); the ranges,
+// plateaus, hills, climate and the rest as on any map. A start reaches every other's on foot (mg_afoot), no shore asked.
 // the cosine (and *sn the sine) of a turn x (0 .. 2.1) by their series: the same on every PC (a multiplayer game's
 // maps), no run time library's sine
 internal float mg_turn_of(float x, float *sn) {
@@ -308,12 +313,13 @@ internal float mg_hash01(uint32_t seed, int k) {
     return (float)(h >> 8) * (1.0f / 16777216.0f);
 }
 internal void mg_layout(struct mg *g) {
-    int l = (unsigned)g->opt.lay <= MG_L_ARCHIPELAGO ? g->opt.lay : MG_L_TWO;
+    int l = (unsigned)g->opt.lay <= MG_L_LAND ? g->opt.lay : MG_L_TWO;
     int r = g->opt.rot >= 0 && g->opt.rot < 4 ? g->opt.rot : (int)((g->seed >> 5) & 3);
     float s = r >= 2 ? -1.0f : 1.0f;   // (a sign on the continents' places across: 1 the first west or north)
     g->opt.ns = r & 1;
     g->turned = r;
     g->hole = 0;
+    g->dry = l == MG_L_LAND;
     memset(g->cont, 0, sizeof g->cont);
     if (l == MG_L_ARCHIPELAGO) {
         // empty islands between every two players' (the player 2026-11-30: "every 1, 2, 3 etc empty islands sit
@@ -366,9 +372,10 @@ internal void mg_layout(struct mg *g) {
         }
         g->ring = 0;
         return;
-    } else if (l == MG_L_ONE || l == MG_L_DONUT) {
+    } else if (l == MG_L_ONE || l == MG_L_DONUT || l == MG_L_LAND) {
         g->nc = g->homes = 1; g->chan_on = 0; g->chan = 0;
-        g->cont[0].at = 0; g->cont[0].wide = l == MG_L_DONUT ? 0.85f : 0.8f; g->cont[0].len = 0.85f;
+        g->cont[0].at = 0; g->cont[0].wide = l == MG_L_DONUT || l == MG_L_LAND ? 0.85f : 0.8f; g->cont[0].len = 0.85f;
+        if (l == MG_L_LAND) { g->cont[0].wide /= g->opt.land; g->cont[0].len /= g->opt.land; }   // (the ring's places: the map's, not the land option's)
         if (l == MG_L_DONUT) g->hole = 0.45f;
     } else if (l == MG_L_NEW_WORLD) {
         // the Old World a strip along the map's side, 0.2 of the half wide, from 0.88 of the half out; 0.16 of
@@ -944,6 +951,14 @@ internal void mg_shapes(struct mg *g) {
 internal void mg_land(struct mg *g) {
     float half = g->half, ox, oy;
     int x, y;
+    if (g->dry) {   // the land map: land to the map's side, 12 tiles inside the land there (no coast's shapes anywhere)
+        for (y = 0; y <= g->n; y++)
+            for (x = 0; x <= g->n; x++) {
+                float u = (float)(x - y), v = (float)(x + y - g->n);
+                g->f[y * g->m + x] = g->fc[y * g->m + x] = 12 + fminf(half - fabsf(u), half - fabsf(v)) * 0.7071f;
+            }
+        return;
+    }
     mg_shapes(g);
     for (y = 0; y <= g->n; y++)
         for (x = 0; x <= g->n; x++) {
@@ -2448,7 +2463,7 @@ internal void mg_ground_report(const struct mg *g, char *out, int cap) {
     if (queue && seen && at < cap - 40) at += snprintf(out + at, (size_t)(cap - at), "; the starts' ground:");
     for (int i = 0; queue && seen && i < g->np && at < cap - 40; i++) {
         int own, shore, got = mg_start_ground(g, i, seen, queue, &own, &shore);
-        at += snprintf(out + at, (size_t)(cap - at), " %d of %d%s", got, own, shore ? " shore" : " NO SHORE");
+        at += snprintf(out + at, (size_t)(cap - at), " %d of %d%s", got, own, g->dry ? "" : shore ? " shore" : " NO SHORE");
     }
     free(queue); free(seen);
 }
@@ -2680,7 +2695,7 @@ internal int mg_afoot(struct mg *g, int mend) {
     // A START'S WAY TO THE SEA (the player 2026-11-30: "the other is stuck on a plateu with no acces to the coast" - a
     // small island's coast all rocky or bluffs, a plateau between): none from its walk's land - a landing dug down to its
     // continent's sea nearest it (below: through a rocky coast's cliff, off a plateau)
-    for (int i = 0; mend && seen && queue && from && i < g->np; i++) {
+    for (int i = 0; mend && !g->dry && seen && queue && from && i < g->np; i++) {
         uint8_t mark = (uint8_t)(1 + i % g->homes);
         int side = mg_side(g, g->sx[i], g->sy[i]), shore = 0, best = -1, bd = 1 << 30;
         for (int t = 0; t < n * n && !shore; t++) {
@@ -3554,15 +3569,15 @@ internal void mg_steps(struct mg *g) {
     float plat_owed = land * g->opt.pshare * g->opt.plateaus;   // (their tops' tiles: until the land's share is under them)
     for (int t = 0; plat_owed > 0.25f * MG_PLATEAU_MIN * MG_PLATEAU_MIN * 3.14159f && t < 40000; t++) plat_owed -= (float)mg_plateau(g, mg_feature_on(g, g->plateaus), t / 10000, plat_owed);
     for (int t = 0; (float)g->crest < crest && t < 40000; t++) g->ranges += mg_range(g, mg_feature_on(g, g->ranges));
-    mg_fjords(g);
+    if (!g->dry) mg_fjords(g);   // (the land map: no water of any kind)
     mg_hill_lands(g);
     mg_heights(g);
-    mg_fjord_tails(g);
+    if (!g->dry) mg_fjord_tails(g);
     mg_erosion(g);
-    for (int want = mg_count(g, land / MG_LAND_LAKE * g->opt.lakes), t = 0; g->lakes < want && t < 20000; t++) mg_lake(g, t / 5000);
-    for (int want = mg_count(g, land / MG_LAND_OASIS), t = 0; g->oases < want && t < 6000; t++) mg_oasis(g);
-    for (int want = mg_count(g, land / MG_LAND_SWAMP), t = 0; g->swamps < want && t < 24000; t++) mg_swamp(g, t / 6000);
-    mg_rivers(g);
+    for (int want = g->dry ? 0 : mg_count(g, land / MG_LAND_LAKE * g->opt.lakes), t = 0; g->lakes < want && t < 20000; t++) mg_lake(g, t / 5000);
+    for (int want = g->dry ? 0 : mg_count(g, land / MG_LAND_OASIS), t = 0; g->oases < want && t < 6000; t++) mg_oasis(g);
+    for (int want = g->dry ? 0 : mg_count(g, land / MG_LAND_SWAMP), t = 0; g->swamps < want && t < 24000; t++) mg_swamp(g, t / 6000);
+    if (!g->dry) mg_rivers(g);
     mg_fords(g);
     float step = g->map ? map_get_height_step(g->map) : 1;
     if (g->map) map_set_cliff_type(g->map, CLIFFS_DEFAULT);   // the map's one type, a load's (mg_kinds_loaded)

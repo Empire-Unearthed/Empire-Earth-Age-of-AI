@@ -41,6 +41,8 @@ class random_map
             donut,
             /// an island for each player round the map's middle, straits between them, small islands about
             archipelago,
+            /// the whole map land, no water of any kind: the players round it
+            landlocked,
         }
         /// What the map is:
         map_layout_choice map_layout = map_layout_choice.two_continents;

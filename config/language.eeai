@@ -989,6 +989,16 @@ map_v_archipelago = {
     pl = "Archipelag",
     ru = "Архипелаг",
 }
+map_v_landlocked = {
+    en = "Landlocked",
+    de = "Binnenland",
+    fr = "Enclavé",
+    es = "Interior",
+    it = "Entroterra",
+    pt_br = "Interior",
+    pl = "Śródlądzie",
+    ru = "Без моря",
+}
 map_v_nothing = {
     en = "Nothing",
     de = "Nichts",

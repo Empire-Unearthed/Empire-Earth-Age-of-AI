@@ -1010,6 +1010,11 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   forests - only on A New World). Up to 64 islands (MG_CONTS); their places by a series' sine (mg_turn_of: the same on
   every PC). 2 players at 210 tiles: 8 islands; 1 at 116: 3; 8 at 400: 16. 6 games: apart on foot, none cut off, one
   start forced in 2.
+  Landlocked (map_layout landlocked, 2026-12-01, the player: "the land map really has just no water features" - rivers
+  kept for a lakes map): g->dry, f 12 tiles and more inside the land to the map's side (mg_land); no capes, bays,
+  islands, fjords, lakes, oases, swamps, rivers, landings; the players round one continent of 0.85 of the half (the land
+  option leaves the ring's places as they are). 8 previews 150 - 440 tiles, 2 - 6 players: every start reaches every
+  other's and 99.5 - 100 % of the land.
 - **A start's ground made sure of** (2026-11-30, the player's archipelago at 150 tiles, large hills and mountains:
   "one player has no trees and cant reach most mines on its island, the other is stuck on a plateu with no acces to
   the coast"; and, of keeping ranges off small islands: "its important that we can ensure playabilethy first ...
