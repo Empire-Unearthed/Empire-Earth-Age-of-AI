@@ -129,6 +129,7 @@ internal struct fit_plan {
     int margin, ungated;   // ITS GATES FROM THE START: the margin it was planned with; ways left without a gate at the last look (not laid)
     unsigned stalled, closed;   // COMMITTED: plans given up after FIT_STALL; plans laid to their last piece
     int nmine; int16_t mx[32], my[32];   // ONE PLAN (defence.c): the mines' tiles it holds in, at the last look - one a mine, about
+    int st_runs, st_checks, st_price, st_bends[2], st_lone[2], st_no[6];   // STRAIGHT LINES at the last plan: stretches pulled straight, checks of the cut, the price added; bends and lone ones (posts) before and after
 } g_fit[16][RING_N];   // a town ring's slot each (defence.c TOWNS BY WORTH)
 internal void fit_ordered(unsigned idx, int slot, uint32_t now) { g_fit[idx & 15][slot].run_t = now ? now : 1; }   // defence.c encl_lay: a run of the town ring
 internal int fit_begun(unsigned idx, int slot) { return g_fit[idx & 15][slot].run_t != 0; }
@@ -145,6 +146,7 @@ internal struct {
     int x0, y0, start, wade, wade_wall;   // wade: its open tiles under shallow water; those a wall may stand on
     uint8_t cls[FIT_N], dt[FIT_N], de[FIT_N], dm[FIT_N]; uint16_t f[FIT_N]; float hgt[FIT_N];   // dt, de, dm: tiles to the town's nearest building, to the nearest enemy building seen, to its nearest mine inside (255: none)
     uint8_t dn[FIT_N], oin[FIT_N];   // SHARED BORDERS: tiles to the nearest building of its other ringed towns; 1 inside one of their lines, 2 a tile of such a line
+    uint8_t sm[FIT_N]; int ch[FIT_N + 1];   // STRAIGHT LINES: a tile's marks (FS_*), a stretch of the line in order
     int d0[FIT_N], d1[FIT_N], q[2 * FIT_N + 2];
     int head[2 * FIT_N + 2], level[2 * FIT_N + 2], it[2 * FIT_N + 2], st[2 * FIT_N + 2];   // the flow's: a tile's two nodes 2i (in) and 2i + 1 (out)
     struct { int to, cap, next; } ed[FIT_N * 14 + 16];
@@ -406,6 +408,139 @@ internal int fit_inside(void) {
         }
     }
     return out != 0;
+}
+// STRAIGHT LINES (the player 2026-12-02, of two screenshots - the walls' round posts in clusters, a corner every few
+// tiles: "would it possible for the ai to consider how the autotile will fit together the pieces ... id like the ai to
+// avoid thing like in the images for purly ästätic reasons"): of the many cuts of one price the flow finds one that
+// turns where it likes - two straight pieces, a diagonal, three straight, a diagonal -, and the wall's joins
+// (engine/walls.c WALL JOINS) put a round post at every lone bend. A wall drawn straight at any angle has none: its
+// steps aside are jogs, one line through them. So the cut is pulled straight, stretch by stretch between its fixed tiles
+// (its ends, a junction, its own walls and a gate's place - the tiles of no price): from a stretch's start, the farthest
+// of its tiles a straight line (8-connected, as the game lays a wall) reaches instead of the tiles between - each of its
+// tiles one a piece may stand on, not outside for certain, beside no tile of the line but its own (no new joint), its
+// price at most a tenth and a piece more than theirs, and the town still shut off (fit_inside) -, then on from there.
+// Corners stay where the line must turn.
+#define FIT_STRAIGHT_LEN 48       // a straight line's tiles at most
+#define FIT_STRAIGHT_CHECKS 400   // checks of the whole cut a plan, at most (one walk over the window each)
+enum { FS_SEEN = 1, FS_NEW = 2, FS_OLD = 4, FS_BEND = 8 };
+internal int fit_nb8(int i, int *nb) {   // the line's tiles beside i (eight ways)
+    int x = i % FIT_W, y = i / FIT_W, k = 0;
+    for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++) {
+            int nx = x + dx, ny = y + dy;
+            if ((dx || dy) && nx >= 0 && ny >= 0 && nx < FIT_W && ny < FIT_W && (g_fitw.f[ny * FIT_W + nx] & FF_CUT)) nb[k++] = ny * FIT_W + nx;
+        }
+    return k;
+}
+internal int fit_fixed(int i) {   // a stretch's end: not two of the line beside it, or a tile of no price
+    int nb[8];
+    return fit_nb8(i, nb) != 2 || fit_price(i) <= 1;
+}
+// the bends of the line (a tile with two of it beside, not opposite each other) and the lone ones - no bend beside
+// them: a jog's two bend back at each other - the round posts its corners get
+internal void fit_bends(int *bends, int *lone) {
+    int nb[8];
+    *bends = *lone = 0;
+    for (int i = 0; i < FIT_N; i++) {
+        g_fitw.sm[i] &= (uint8_t)~FS_BEND;
+        if (!(g_fitw.f[i] & FF_CUT) || fit_nb8(i, nb) != 2) continue;
+        if (nb[0] % FIT_W - i % FIT_W == i % FIT_W - nb[1] % FIT_W && nb[0] / FIT_W - i / FIT_W == i / FIT_W - nb[1] / FIT_W) continue;
+        g_fitw.sm[i] |= FS_BEND; ++*bends;
+    }
+    for (int i = 0; i < FIT_N; i++) {
+        if (!(g_fitw.sm[i] & FS_BEND)) continue;
+        int n = fit_nb8(i, nb), by = 0;
+        for (int k = 0; k < n; k++) by |= g_fitw.sm[nb[k]] & FS_BEND;
+        *lone += !by;
+    }
+}
+// the tiles of the straight line from a to b (window indices) into out, as the game lays a wall: along the longer
+// axis a tile a step, the other rounded to the nearest; -1 longer than max
+internal int fit_line(int a, int b, int *out, int max) {
+    int x0 = a % FIT_W, y0 = a / FIT_W, dx = b % FIT_W - x0, dy = b / FIT_W - y0, ax = abs(dx), ay = abs(dy);
+    int major = ax > ay ? ax : ay, minor = ax > ay ? ay : ax, n = major + 1;
+    if (n > max) return -1;
+    for (int k = 0; k < n; k++) {
+        int m = major ? (2 * k * minor + major) / (2 * major) : 0;
+        int x = x0 + (dx < 0 ? -1 : 1) * (ax > ay ? k : m), y = y0 + (dy < 0 ? -1 : 1) * (ax > ay ? m : k);
+        out[k] = y * FIT_W + x;
+    }
+    return n;
+}
+// one stretch ch[0..m-1] (its ends fixed) pulled straight where it may
+internal void fit_pull(struct fit_plan *fp, int *ch, int m) {
+    static int ln[FIT_STRAIGHT_LEN];
+    int a = 0, nb[8];
+    while (a < m - 2 && fp->st_checks < FIT_STRAIGHT_CHECKS) {
+        int next = a + 1;
+        for (int b = (m - 1 < a + FIT_STRAIGHT_LEN - 1 ? m - 1 : a + FIT_STRAIGHT_LEN - 1); b >= a + 2; b--) {
+            int n = fit_line(ch[a], ch[b], ln, FIT_STRAIGHT_LEN), same = n == b - a + 1, ok = n > 0, was = 0, now = 0;
+            for (int k = 0; same && k < n; k++) same = ln[k] == ch[a + k];
+            if (same) { next = b; break; }   // straight already
+            if (!ok) continue;
+            for (int k = a + 1; k < b; k++) { g_fitw.sm[ch[k]] |= FS_OLD; was += fit_price(ch[k]); }
+            for (int k = 0; k < n; k++) g_fitw.sm[ln[k]] |= FS_NEW;
+            int why = 0;
+            for (int k = 1; k < n - 1 && !why; k++) {
+                int t = ln[k], f = g_fitw.f[t], p = fit_price(t), c = fit_nb8(t, nb);
+                why = g_fitw.cls[t] == FC_NONE || p >= FIT_INF ? 1 : (f & FF_CUT) && !(g_fitw.sm[t] & FS_OLD) ? 2 : (f & (FF_SNK | FF_PROT)) && !(g_fitw.sm[t] & FS_OLD) ? 3 : 0;
+                for (int j = 0; j < c && !why; j++) if (!(g_fitw.sm[nb[j]] & (FS_NEW | FS_OLD))) why = 4;   // no new joint with the line elsewhere
+                now += p;
+            }
+            if (!why && now > was + was / 10 + FIT_WALL) why = 5;
+            if (why) fp->st_no[why]++;
+            ok = !why;
+            if (ok) {
+                for (int k = a + 1; k < b; k++) g_fitw.f[ch[k]] &= (uint16_t)~FF_CUT;
+                for (int k = 1; k < n - 1; k++) g_fitw.f[ln[k]] |= FF_CUT;
+                fp->st_checks++;
+                if (fit_inside()) {   // the town gets out: as it was
+                    fp->st_no[0]++;
+                    for (int k = 1; k < n - 1; k++) g_fitw.f[ln[k]] &= (uint16_t)~FF_CUT;
+                    for (int k = a + 1; k < b; k++) g_fitw.f[ch[k]] |= FF_CUT;
+                    ok = 0;
+                }
+            }
+            for (int k = a + 1; k < b; k++) g_fitw.sm[ch[k]] &= (uint8_t)~FS_OLD;
+            for (int k = 0; k < n; k++) g_fitw.sm[ln[k]] &= (uint8_t)~FS_NEW;
+            if (!ok) continue;
+            for (int k = 0; k < n; k++) g_fitw.sm[ln[k]] |= FS_SEEN;
+            fp->st_runs++; fp->st_price += now - was;
+            // the stretch on from b as it was; the line in its place (its tiles fixed now)
+            next = b;
+            break;
+        }
+        a = next;
+    }
+}
+internal void fit_straighten(struct fit_plan *fp) {
+    int nb[8], *ch = g_fitw.ch;
+    fp->st_runs = fp->st_checks = fp->st_price = 0;
+    memset(fp->st_no, 0, sizeof fp->st_no);
+    fit_bends(&fp->st_bends[0], &fp->st_lone[0]);
+    for (int i = 0; i < FIT_N; i++) g_fitw.sm[i] &= (uint8_t)~FS_SEEN;
+    for (int pass = 0; pass < 2; pass++)   // from the fixed tiles, then a closed loop with none from any of its tiles
+        for (int s = 0; s < FIT_N; s++) {
+            if (!(g_fitw.f[s] & FF_CUT) || (g_fitw.sm[s] & FS_SEEN) || (!pass && !fit_fixed(s))) continue;
+            if (pass) g_fitw.sm[s] |= FS_SEEN;
+            int c = fit_nb8(s, nb);
+            for (int k = 0; k < c; k++) {
+                int prev = s, cur = nb[k], m = 0;
+                if ((g_fitw.sm[cur] & FS_SEEN) || fit_fixed(cur)) continue;
+                ch[m++] = s;
+                while (!fit_fixed(cur) && !(g_fitw.sm[cur] & FS_SEEN) && m < FIT_N) {
+                    int nn[8];
+                    fit_nb8(cur, nn);
+                    int nx = nn[0] == prev ? nn[1] : nn[0];
+                    g_fitw.sm[cur] |= FS_SEEN; ch[m++] = cur; prev = cur; cur = nx;
+                }
+                if (cur != s && !fit_fixed(cur)) continue;   // ran into a stretch walked already
+                ch[m++] = cur;
+                fit_pull(fp, ch, m);
+            }
+            if (!pass) g_fitw.sm[s] |= FS_SEEN;
+        }
+    fit_bends(&fp->st_bends[1], &fp->st_lone[1]);
 }
 // does the kept plan still hold: 0 yes, 2 the town walks out past it (a building of the town beyond it), 3 something
 // of the town within FIT_PRESS steps of a piece not laid yet. Leaves its tiles flagged FF_CUT and what it holds FF_IN.
@@ -851,6 +986,7 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
                 if (!planned++) fp->plans++;
                 fp->plan_worth = e->worth;
                 if (flow < 0) { fp->fails++; for (int i = 0; i < FIT_N; i++) g_fitw.f[i] &= (uint16_t)~FF_CUT; }
+                else { fit_straighten(fp); fp->cost += fp->st_price; }   // STRAIGHT LINES
                 for (int i = 0; i < FIT_N && fp->n < ENCL_RING; i++)
                     if (g_fitw.f[i] & FF_CUT) { fp->x[fp->n] = (int16_t)(g_fitw.x0 + i % FIT_W); fp->y[fp->n++] = (int16_t)(g_fitw.y0 + i / FIT_W); }
                 if (fit_inside() && flow >= 0) { fp->fails++; fp->n = 0; for (int i = 0; i < FIT_N; i++) g_fitw.f[i] &= (uint16_t)~FF_CUT; }   // never: a cut that leaks is no plan
@@ -907,6 +1043,9 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
                 fp->ng_line, fp->ng_level, fp->ng_sides, fp->shut, fp->looks, g_fitw.wade, g_fitw.wade_wall, fp->us, fp->us_max);
         fprintf(g_log, "# ring: P%u town %d committed: %s; plans laid to their last piece %u, given up after %u min without a run %u\n", idx, e->slot,
                             !fp->open ? "laid" : fp->run_t ? "being laid" : "waits for its stone", fp->closed, FIT_STALL / 60000, fp->stalled);
+        if (why) fprintf(g_log, "# ring: P%u town %d straightened: %d stretches pulled straight, bends %d -> %d, of them lone (a round post) %d -> %d, price %+d, %d checks of the cut; lines refused: the town got out %d, no piece can stand %d, beside the line %d, outside for certain %d, a new joint %d, dearer %d\n",
+                         idx, e->slot, fp->st_runs, fp->st_bends[0], fp->st_bends[1], fp->st_lone[0], fp->st_lone[1], fp->st_price, fp->st_checks,
+                         fp->st_no[0], fp->st_no[1], fp->st_no[2], fp->st_no[3], fp->st_no[4], fp->st_no[5]);
     }
 }
 // the fitted ring's tower spots, 2 tiles inside the line: beside its gates first, then along it (right after fit_plan:
