@@ -387,6 +387,9 @@ internal int bd_spot(ee_player *pl, unsigned idx, int type, ivec2 p, int r0, int
                 ivec2 q = iv2(p.x + ax, p.y + ay);
                 if ((abs(ax) != r && abs(ay) != r) || (compact && bd_on_field_place(idx, q, sz)) || !can_place_open(pl, type, q) || tv_unsafe(idx, q.x, q.y) || wk_danger(idx, q)) continue;
                 if (is_tower_type(type) && tower_crowds(pl, q.x, q.y)) continue;   // defence.c ONE RING AN AREA: towers apart
+                // the town ring's line stays free, as for the packing (the player 2026-12-02: P3's Barracks of minute 80.7
+                // on the line planned at 80.1 - the wall "leans on a barracks")
+                if (!is_tower_type(type) && ring_blocks(pl, q.x, q.y, sz)) continue;
                 if (!compact) { *out = q; return 1; }
                 int h = bd_hug(map, size, q, sz);
                 if (h > best) { best = h; *out = q; }

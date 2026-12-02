@@ -597,6 +597,7 @@ internal int fit_straight(int cx, int cy, int dir, int pin) {
         }
     return n;
 }
+internal float gate_level(ee_map *map);   // defence.c: the rise a gate's five tiles may have
 internal int fit_pin_ok(ee_map *map, int cx, int cy, int dir, int in) {
     int ux = k_gate_step[dir][0], uy = k_gate_step[dir][1], side[10], n;
     float lo = 0, hi = 0;
@@ -608,7 +609,7 @@ internal int fit_pin_ok(ee_map *map, int cx, int cy, int dir, int in) {
         if (i == -2 || g_fitw.hgt[j] < lo) lo = g_fitw.hgt[j];
         if (i == -2 || g_fitw.hgt[j] > hi) hi = g_fitw.hgt[j];
     }
-    if (hi - lo > map_get_height_step(map) * 0.5f + 0.001f) return 0;
+    if (hi - lo > gate_level(map)) return 0;
     n = fit_pin_side(cx, cy, dir, in, side);
     for (int k = 0; k < n; k++) if (g_fitw.cls[side[k]] != FC_FREE || (g_fitw.f[side[k]] & (FF_SNK | FF_NOWALL | FF_PIN)) || fit_by(side[k], FF_SNK) || fit_cheb(side[k]) >= FIT_R - 1) return 0;
     if (n <= 0) return 0;
@@ -647,7 +648,7 @@ internal int fit_gate_no(ee_map *map, int cx, int cy, int dir) {
         if (i == -2 || g_fitw.hgt[j] < lo) lo = g_fitw.hgt[j];
         if (i == -2 || g_fitw.hgt[j] > hi) hi = g_fitw.hgt[j];
     }
-    if (hi - lo > map_get_height_step(map) * 0.5f + 0.001f) return 2;
+    if (hi - lo > gate_level(map)) return 2;
     for (int k = 0; k < 4; k++) {
         int x = cx + k_fit_dx[k], y = cy + k_fit_dy[k], side = k_fit_dx[k] * -uy + k_fit_dy[k] * ux;
         if (!side || !fit_has(x, y) || !FIT_OPEN(fit_i(x, y)) || (g_fitw.f[fit_i(x, y)] & FF_CUT)) continue;

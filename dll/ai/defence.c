@@ -734,7 +734,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             e->scarce = (int)(ring_work(idx, 4) * 100.0f);
             e->price = 0;
             for (int q = 2; wt && q < 7; q++) e->price += (int)((float)((m - walled) * unit_cost(pl, wt, q)) * ring_work(idx, q));   // ONE PLAN: what is still to lay
-            e->pays = !e->town || fit_chosen(idx, e->slot) || walled > 0 || (m && !fit_ungated(idx, e->slot) && (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE);   // ONE PLAN: begun, finished
+            e->pays = !e->town || fit_chosen(idx, e->slot) || (m && !fit_ungated(idx, e->slot) && (walled > 0 || (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE));   // ways without a gate: never begun, also where a neighbour's ring already stands on its line (P3 2026-12-02: 11 such pieces, 79 ways without a gate, laid)   // ONE PLAN: begun, finished
         }
         if (g_log && s.nfoe) {   // DIAG: enemy soldiers on the island, the open ring tiles
             char buf[512];
@@ -941,6 +941,9 @@ internal int defence_spot(ee_player *pl, int type, int *ox, int *oy) {
 
 // build_gate's five tiles at (x, y) along dir: each with exactly one object of the type flag it takes (+0x612), that
 // one a finished wall piece of pl's - build_gate checks nothing, and reads past its list on fewer than five
+// (half a height step until 2026-12-02: six straight pieces of P3's wall rose 0.26-0.34 over five, the limit 0.20 - no
+// gate, a piece knocked out six times; the player: "the wall is level enough that a gate would be no problem")
+internal float gate_level(ee_map *map) { return map_get_height_step(map) + 0.001f; }
 internal int gate_fits(ee_player *pl, int x, int y, int dir) {
     static const int step[5][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { -1, 1 }, { 1, 1 } };
     ee_map *map = game_map();
@@ -957,7 +960,7 @@ internal int gate_fits(ee_player *pl, int x, int y, int dir) {
         float h = tile ? tile_get_height(tile) : 0;
         if (i == -2 || h < lo) lo = h;
         if (i == -2 || h > hi) hi = h;
-        if (hi - lo > map_get_height_step(map) * 0.5f + 0.001f) return 0;
+        if (hi - lo > gate_level(map)) return 0;
         for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
             ee_unit *o = tilenode_get_object(node);
             ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
@@ -1305,9 +1308,15 @@ internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, 
         if (most < 1) { e->skip_stone++; return; }
         int ax = -1, ay = -1, bx = -1, by = -1;
         // the planned gates' pieces first (only those: a run along the gate's line within its five), then the ring
+        // A free tile whose piece would shut something in doesn't hold the line up: it waits for that very gate (the
+        // player 2026-12-02, P2's ring for 20 minutes: three single holes skipped as shutting the town in, its one gate's
+        // five never laid because the line's next free tile was one of them - a hole for good where a gate had room)
         int gate_at = -1;   // along: the gate whose five the line's next free tile is one of (-2: a wall's tile, the run below)
         for (int i = 0; along && i < e->nring && gate_at == -1; i++)
-            if (encl_free(pl, e, wtype, e->rx[i], e->ry[i], now)) gate_at = encl_gate_tile(e, e->rx[i], e->ry[i]);
+            if (encl_free(pl, e, wtype, e->rx[i], e->ry[i], now)) {
+                int g = encl_gate_tile(e, e->rx[i], e->ry[i]);
+                if (g >= 0 || rf_run_ok(e->rx[i], e->ry[i], e->rx[i], e->ry[i])) gate_at = g;
+            }
         for (int g = 0; g < e->ngate && ax < 0; g++) {
             int dir = e->gate[g].dir, ux = k_gate_step[dir][0], uy = k_gate_step[dir][1], f = -3, l = -3;
             if (dir < 1 || dir > 4 || !gtype || (along && g != gate_at)) continue;
