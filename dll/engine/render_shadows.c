@@ -23,6 +23,7 @@
 // not casting (a tree whose card casts)
 enum { SH_NONE, SH_RECEIVE, SH_CAST, SH_TINT, SH_DECAL, SH_BLOB, SH_WATER, SH_AWAY, SH_GONE, SH_TREE, SH_CARD };
 #define SH_SIZE 4096
+#define SH_SUN_STEP 0.5f   // THE SUN IN STEPS (below): degrees
 #define SH_BLOCK 8   // tiles a block of the ground's highest and lowest (g_sh.bmax)
 internal struct {
     int on;          // [display] shadows (the pipe's shadows switches it)
@@ -92,6 +93,9 @@ internal struct {
     float sun_set;           // the pipe's shadows height: the sun's height for the shadows set (degrees; 0 the light's)
     float hsoft;             // the hills' shadow full this far (tiles) below the ground's ceiling (the pipe: shadows hillsoft)
     float sun_turn;          // the pipe's shadows turn: the sun's direction turned about the vertical (degrees)
+    float sun_step;          // the casters' sun held until the light has turned this far (degrees; the pipe: shadows sunstep)
+    float sun_held[3];       // ... the direction held, sun_have: one is
+    int sun_have;
     float amb[3], diff[3];   // the units' ambient (global + the light's) and the sun's colour
     float view[16];          // the units' camera, the last seen
     float vp[16];            // ... times its projection (sh_view_bounds); vp_ok: one seen
@@ -105,7 +109,7 @@ internal struct {
     LONG passes;
     int last_cast, last_ground;   // the last map's (the pipe's shadows)
     float last_lo[3], last_hi[3];
-} g_sh = { .strength = 0.8f, .fade = 0.8f, .water = 0.5f, .moon = 0.75f, .glow = -50, .all = 1, .tall = 2, .sun = { 0.08f, 0.75f, -0.65f }, .light = { 0.08f, 0.75f, -0.65f }, .hlight = { 0.08f, 0.75f, -0.65f }, .sun_low = 25, .sun_lit = 0.65f, .hsoft = 0.75f, .screen_low = 1e30f };
+} g_sh = { .strength = 0.8f, .fade = 0.8f, .water = 0.5f, .moon = 0.75f, .glow = -50, .all = 1, .tall = 2, .sun = { 0.08f, 0.75f, -0.65f }, .light = { 0.08f, 0.75f, -0.65f }, .hlight = { 0.08f, 0.75f, -0.65f }, .sun_low = 25, .sun_step = SH_SUN_STEP, .sun_lit = 0.65f, .hsoft = 0.75f, .screen_low = 1e30f };
 
 // from the sun: the batch's vertices placed as the main pass places them (render_3d.c's vertex shader), through shm
 // into the map (sa: alpha reference / 255, alpha tested). A tree casts its card (rd3_shadow_card), not itself. The
@@ -205,6 +209,11 @@ internal void rd3_box_corner(const D3DMATRIX *w, const float *lo, const float *h
 // A light at the horizon (the sun set, the moon not yet up) is no sun: its height 0 fades the shadows out
 // (shadow_dusk), its direction kept
 #define SH_SUN_EASE 10.0f   // degrees over sun_low where the sun's height for the casters eases toward it
+// THE SUN IN STEPS (the player, 2026-12-02: "with day night enabled the shadows flicker a lot on their edges"): the day's
+// cycle turns the light a little each simulation step (a day in 600 s), and the casters' map, laid along the light,
+// turned with it - its texels slid under every edge each step, which went in and out along it. The casters' sun is held
+// until the light has turned SH_SUN_STEP from it, then set to it: between two steps the map is laid as before, the
+// edges stand still; a step moves a shadow by a texel or so. The hills' map goes by its own (0.36 degrees, shadow_hills).
 internal void shadow_light_read(void) {
     float s[3], amb[3], diff[3];
     if (!g_sh.on || !game_light(s, amb, diff)) return;
@@ -235,7 +244,9 @@ internal void shadow_light_read(void) {
     }
     if ((-s[2] < low || g_sh.sun_set > 0) && h > 0) { float k = sqrtf(1 - low * low) / h; s[0] *= k; s[1] *= k; s[2] = -low; }
     if (g_sh.sun_set > 0) memcpy(g_sh.hlight, s, sizeof s);
-    memcpy(g_sh.sun, s, sizeof s);
+    float held = s[0] * g_sh.sun_held[0] + s[1] * g_sh.sun_held[1] + s[2] * g_sh.sun_held[2];
+    if (!g_sh.sun_have || !(held >= cosf(g_sh.sun_step * 3.14159265f / 180))) { memcpy(g_sh.sun_held, s, sizeof s); g_sh.sun_have = 1; }
+    memcpy(g_sh.sun, g_sh.sun_held, sizeof s);
     memcpy(g_sh.amb, amb, sizeof g_sh.amb);
     memcpy(g_sh.diff, diff, sizeof g_sh.diff);
 }
@@ -1204,6 +1215,9 @@ internal void cmd_shadows(char *out, const char *args) {
     } else if (!strcmp(mode, "height")) {
         if (s >= 0 && s <= 90) g_sh.sun_set = s;
         else { REPLY("error: usage: shadows height <the sun's height for the shadows, degrees 1..90; 0 the light's>\n"); return; }
+    } else if (!strcmp(mode, "sunstep")) {
+        if (s >= 0 && s <= 10) g_sh.sun_step = s;
+        else { REPLY("error: usage: shadows sunstep <degrees the light turns before the casters' sun follows, 0..10; 0 each frame>\n"); return; }
     } else if (!strcmp(mode, "turn")) {
         if (arg[0] && fabsf(s) <= 360) g_sh.sun_turn = (float)atof(arg);
         else { REPLY("error: usage: shadows turn <degrees about the vertical, -360..360>\n"); return; }
