@@ -168,6 +168,7 @@ internal struct sn_st {
     int need_on; ivec2 need_at;   // where the force meets the enemy next (sn_need_at)
     ivec2 esc_at; uint32_t esc_t; int esc_n, esc_fight; unsigned escorts, quarantined, cured;   // quarantined, cured: QUARANTINE's so far   // AN ESCORT: whom it follows (where), asked last then, how many; soldiers given so far
     int call_r; uint32_t call_t; unsigned calls;   // THE CALL: the territory the others' soldiers gather in for a push, since then; calls so far
+    uint8_t recall[PR_T]; unsigned recalls;   // THE CALL AFTER A LOST PUSH: that territory's push was lost, its next look calls first; calls so made
 } g_sn[16];
 // NO PUSH, AND WHY (the player 2026-12-02, at minute 210 of a stalemate: "yellow could clearly win if it actually
 // comitted, why is nobody making a move?" - 1,011 soldiers in its home territory, the last push 35 minutes before, and
@@ -296,6 +297,23 @@ internal int holy_prophets(unsigned idx);   // holy.c: its prophets (TEMPLE FIRS
 #define SN_RAM_SAFE 8
 #define SN_RAM_ESC 10
 internal int g_sn_rams = 2, g_v_sn_rams = -1;
+// FOES AT THE BORDER and THE CALL AFTER A LOST PUSH (the player 2026-12-02, his stalemate at minute 210: "yellow
+// could clearly win if it actually comitted, why is nobody making a move?"). The save of it (zz_stalemate, minutes 234-260): yellow's home territory, 580-770 of its 1,300 soldiers,
+// was "enemy soldiers in it" at every look but one - magenta's army stood behind its wall at the 2-tile neck between
+// them, in its own land but within TV_NEAR of yellow's (territories.c counts an enemy soldier for every territory that
+// near, for the defence: a fight knows no border), so it never pushed; magenta's two territories the same. The one push
+// that started (minute 238, ~600 soldiers alone, judged 1.5 against what it saw) met magenta's 650 massed behind the
+// wall and ended "losing" (0.78) after 13 minutes, with ~500 of yellow's soldiers in its other territories.
+// FOES AT THE BORDER: only enemy soldiers inside a territory (territories.c fin) hold a push from it, or its call's
+// soldiers back; being lost (TV_UNSAFE) still does. THE CALL AFTER A LOST PUSH: a push over by "losing" has its
+// territory's next look call its quiet territories' soldiers (THE CALL) however it judges alone - at once, its push's
+// wait running meanwhile -, and push again only with them, judged anew. AHEAD: a soldier nearer the push's target than
+// its home's rally counts as there (the first try: 500 of 750 stood at the neck, "still gathering" for 15 minutes).
+// Measured on that save (minutes 235-260, 2 runs each): yellow pushed at once and its push held the whole time
+// instead of never - and lost there as before, 148-620 soldiers for 38-57 kills (before 168-216 for 14-35): the 2-tile
+// gap with magenta's army and towers behind it a killing ground the push's judgement doesn't see. The player: "1 and 2
+// sound like the more corect behavior, that the pushes themself ended in disasdter here is a difrent problem" - on.
+internal int sn_calm(const struct tv_terr *t) { return t->state == TV_QUIET || (t->state == TV_FOES && !t->fin); }
 #define RAM_TOWERS(idx) PV(idx, g_v_sn_rams, g_sn_rams)
 internal int sn_is_ram(ee_unit *u) { ee_unit_type *td = unit_get_type_data(u); return td && ut_role(unit_type_get_id(td), UTR_RAM) && unit_type_get_attack(td) > 0; }   // not a Siege Tower, a Trojan Horse (no attack)
 // an enemy of pl that can hurt a ram in sight within r of p (soldiers, ships by the shore; no rams, no citizens)
@@ -1766,7 +1784,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         else if (ti >= 0) {
             stage_foe(pl, stg[ti].at);
             ratio = st_ratio(&g_sn_own, &g_sgs_foe);
-            if (ratio < SN_BACK) { end = "losing (at the scenario's target)"; z->lost++; }
+            if (ratio < SN_BACK) { end = "losing (at the scenario's target)"; z->lost++; if (p->from >= 0 && p->from < PR_T) z->recall[p->from] = 1; }
             else { p->at = stg[ti].at; p->hold_t = 0; }
         }
         else if (bi < 0) {
@@ -1790,7 +1808,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         else {
             stage_foe(pl, eb[bi].p);
             ratio = st_ratio(&g_sn_own, &g_sgs_foe);
-            if (ratio < SN_BACK) { end = "losing"; z->lost++; }
+            if (ratio < SN_BACK) { end = "losing"; z->lost++; if (p->from >= 0 && p->from < PR_T) z->recall[p->from] = 1; }
             else { p->at = eb[bi].p; p->hold_t = 0; }   // TO LOOK: one seen while it held the ground - the push goes on
         }
         // STUCK (the player 2026-11-15, his game's P2 from minute 183 to 222: 137 soldiers packed against a wall, "red is
@@ -1851,7 +1869,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     for (int r = 0; r < n; r++) {
         struct tv_terr *t = &s->t[r];
         if (g_ter.t[r].water || t->role == TVR_NONE || ac[r] < SN_PUSH_MIN) continue;
-        if (t->state != TV_QUIET) { SN_NOPUSH("%s", t->state == TV_UNSAFE ? "being lost" : "enemy soldiers in it"); continue; }
+        if (!sn_calm(t)) { SN_NOPUSH("%s", t->state == TV_UNSAFE ? "being lost" : "enemy soldiers in it"); continue; }
         if (!player_ai_toggle(pl, SM_AIT_ATTACK)) { SN_NOPUSH("%s", "the scenario's Attack toggle off"); continue; }
         if (sn_stale(idx) && !creep_wood(idx)) { SN_NOPUSH("%s", "a stalemate with no wood"); continue; }
         int slot = -1, busy = 0, into = -1, there = 0, cn = 0, bi = -1, bd = 0;
@@ -1861,7 +1879,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             if (!p->on && (slot < 0 || p->end_t < z->push[slot].end_t)) slot = k;   // the one that ended longest ago
         }
         if (busy) continue;   // its push is on: the push's own lines
-        if (now < z->calm_t[r]) { SN_NOPUSH("the wait after its last push, %u s left", (z->calm_t[r] - now) / 1000); continue; }
+        int recall = z->recall[r], calm = now < z->calm_t[r];   // THE CALL AFTER A LOST PUSH: the call during the wait
+        if (calm && !recall) { SN_NOPUSH("the wait after its last push, %u s left", (z->calm_t[r] - now) / 1000); continue; }
         if (slot < 0) { SN_NOPUSH("%s", "all push slots taken"); continue; }
         for (int k = 0; k < g_ter.t[r].nbn; k++) {
             unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
@@ -1914,9 +1933,10 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             if (z->m[i].ter != r || z->m[i].scout || z->m[i].pool == SNP_AA) continue;
             ivec2 q = unit_get_tile(z->m[i].u);
             cand[cn++] = z->m[i].u;
-            there += ter_near(q.x, q.y) == (unsigned)r || ivec2_dist2(q, rally[r]) <= 15 * 15;
+            there += ter_near(q.x, q.y) == (unsigned)r || ivec2_dist2(q, rally[r]) <= 15 * 15
+                     || ivec2_dist2(q, aim) <= ivec2_dist2(rally[r], aim);   // AHEAD: nearer the target than home - at the front already
         }
-        if (there * 4 < cn * 3) { SN_NOPUSH("into %d: still gathering, %d of %d there", into, there, cn); continue; }
+        if (there * 4 < cn * 3 && !recall) { SN_NOPUSH("into %d: still gathering, %d of %d there", into, there, cn); continue; }   // THE CALL AFTER A LOST PUSH calls at once; its push waits for them below
         float ratio = sn_judge(pl, cand, cn, across, aim, beach);
         if (sn_stale(idx) && ratio < SN_PUSH_LIGHT) { SN_NOPUSH("into %d: a stalemate's light push judged %.2f", into, (double)ratio); continue; }   // THE LIGHT PUSH: far stronger or not at all, no call (THE GUARD SET FREE: as before the mode)
         // THE CALL (the player 2026-11-16: "yellow just sits there, it has enough soilders to finish red or atleast take
@@ -1926,7 +1946,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // there, none pushing, on the same land - is weighed with them, each keeping half its share. Enough together:
         // they are stationed in this territory (it gives none for SN_CALL meanwhile) and the push starts when three
         // quarters of them are there and it is still judged to win. One call at a time.
-        if (ratio < SN_PUSH) {
+        if (ratio < SN_PUSH || recall) {
             if (z->call_t && now >= z->call_t && now - z->call_t < SN_CALL) { SN_NOPUSH("into %d: %d judged %.2f, a call is gathering (territory %d)", into, cn, (double)ratio, z->call_r); continue; }
             static short left[PR_T];
             static int joiner[SN_UNITS];
@@ -1934,7 +1954,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             for (int o = 0; o < n; o++) {
                 int po = 0;
                 for (int k = 0; k < SN_PUSHES; k++) po |= z->push[k].on && z->push[k].from == o;
-                left[o] = (short)(o == r || po || g_ter.t[o].water || s->t[o].foe > 0 || s->t[o].state != TV_QUIET ? 0 : ac[o] - (z->tc[o] + 1) / 2);
+                left[o] = (short)(o == r || po || g_ter.t[o].water || !sn_calm(&s->t[o]) ? 0 : ac[o] - (z->tc[o] + 1) / 2);
             }
             int nj = 0;
             for (int i = 0; i < nn; i++) {
@@ -1944,13 +1964,19 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 left[m->ter]--; joiner[nj] = i; cand[cn + nj++] = m->u;
             }
             float all = nj ? sn_judge(pl, cand, cn + nj, across, aim, beach) : ratio;
+            if (recall) z->recall[r] = 0;   // one call for a lost push
             if (all < SN_PUSH) { SN_NOPUSH("into %d at %d,%d: %d judged %.2f, with %d called %.2f - under %.1f", into, aim.x, aim.y, cn, (double)ratio, nj, (double)all, (double)SN_PUSH); continue; }
-            for (int j = 0; j < nj; j++) { struct sn_unit *m = &z->m[joiner[j]]; ac[m->ter]--; m->ter = (short)r; m->order_t = 0; m->moved_t = now ? now : 1; ac[r]++; z->moved++; }
-            z->call_r = r; z->call_t = now ? now : 1; z->calls++;
-            if (g_log) log_locked("# stations: P%u at %.1f min: territory %d calls %d soldiers from its quiet territories to push into %d (the building at %d,%d) - %d of its own judged %.2f, together %.2f (enemy there: %d)\n",
-                                  idx, now / 60000.0, r, nj, into, aim.x, aim.y, cn, (double)ratio, (double)all, g_sgs_foe.n);
-            continue;
+            if (nj) {
+                for (int j = 0; j < nj; j++) { struct sn_unit *m = &z->m[joiner[j]]; ac[m->ter]--; m->ter = (short)r; m->order_t = 0; m->moved_t = now ? now : 1; ac[r]++; z->moved++; }
+                z->call_r = r; z->call_t = now ? now : 1; z->calls++; z->recalls += (unsigned)recall;
+                if (g_log) log_locked("# stations: P%u at %.1f min: territory %d calls %d soldiers from its quiet territories to push into %d (the building at %d,%d)%s - %d of its own judged %.2f, together %.2f (enemy there: %d)\n",
+                                      idx, now / 60000.0, r, nj, into, aim.x, aim.y, recall ? " after its lost push" : "", cn, (double)ratio, (double)all, g_sgs_foe.n);
+                continue;
+            }
+            // nobody to call (after a lost push) and strong enough alone: it pushes as before, once its wait is over
         }
+        if (calm) { SN_NOPUSH("the wait after its last push, %u s left", (z->calm_t[r] - now) / 1000); continue; }
+        if (there * 4 < cn * 3) { SN_NOPUSH("into %d: still gathering, %d of %d there", into, there, cn); continue; }   // (after a lost push's call)
         struct sn_push *p = &z->push[slot];
         p->on = 1; p->from = (short)r; p->into = (short)into; p->at = aim; p->end_t = 0; p->way_t = 0; p->breach = 0; p->near_t = p->force_t = p->wait = p->hold_t = 0;
         p->across = across; p->from_land = area_id(rally[r], 2); p->to_land = area_id(g_ter.t[into].c, 2); p->beach = beach; p->left = cn; p->over = 0; p->start_t = now ? now : 1; p->waves = 0; p->wave_t = 0;
