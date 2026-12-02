@@ -483,6 +483,114 @@ internal int bd_temples(ee_player *pl, unsigned idx, const struct tv_st *s, uint
     if (br >= 0) { *at = tb_p[tgt[br]]; *out_w = tgt_n[br]; }
     return br;
 }
+// A HOSPITAL FOR THE SICK (the player 2026-12-02: "the ai just lost a whole army to the plague on its way to a hospital,
+// when this happens the ai should request a qurantine center (temple and hospital, usual only hospital is missing) from a
+// nerby territory that gets build quickly to be ready once the infected units arive" - his P3: 442 soldiers sick by minute
+// 148 around 178,50, its one Hospital 70 tiles off, none cured). stations.c QUARANTINE asks (g_bd_quar: where the soldiers
+// stand that no finished Hospital can save in time, how many); here, every look: the Hospital by its nearest finished
+// Temple, Settlement, Town Center or Capitol on their land (a Temple up to BD_QUAR_TEMPLE tiles further first: only both
+// together do the whole job), not where enemies are, with BD_QUAR_MIN citizens within BD_QUAR_FAR tiles - laid at once,
+// whatever else is saved for, and built by the BD_QUAR_CREW nearest of them; then a Temple beside it when none reaches it
+// (BD_QUAR_REACH). One the bank can't pay is saved for (the row "research"). The site is where stations.c sends the sick.
+#define BD_QUAR_FRESH 15000
+#define BD_QUAR_FAR 25
+#define BD_QUAR_MIN 2
+#define BD_QUAR_CREW 14
+#define BD_QUAR_TEMPLE 12
+#define BD_QUAR_REACH 9
+#define BD_QUAR_ANCHOR 45   // an anchor no further from the sick than this
+#define BD_QUAR_NEAR 12     // a Hospital going up this near a wanted one is it
+internal struct { uint32_t t, log_t; ivec2 at; int n; ee_unit *site; int id; unsigned laid; int unpaid; } g_bd_quar[16];
+internal int bd_quar_on(unsigned idx, uint32_t now) { return g_bd_quar[idx].t && now >= g_bd_quar[idx].t && now - g_bd_quar[idx].t < BD_QUAR_FRESH; }
+// the Hospital going up for them, NULL none (stations.c: where they go)
+internal ee_unit *bd_quar_site(unsigned idx) {
+    ee_unit *u = g_bd_quar[idx].site;
+    return u && unit_get_serial(u) == g_bd_quar[idx].id && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 ? u : NULL;
+}
+internal int bd_quar_crew(unsigned idx, ee_player *pl, ee_unit *site, int want, ee_unit **c, int *n) {   // the nearest free citizens sent, as many as want
+    ivec2 p = unit_get_tile(site);
+    unsigned land = area_id(p, 2);
+    int sent = 0;
+    while (sent < want) {
+        int b = -1, bd = BD_QUAR_FAR * BD_QUAR_FAR + 1;
+        for (int k = 0; k < *n; k++) { ivec2 q = unit_get_tile(c[k]); int d = ivec2_dist2(p, q); if (d < bd && (!land || area_id(q, 2) == land) && !unit_plagued(c[k])) { bd = d; b = k; } }
+        if (b < 0) break;
+        if (bd_send(pl, c[b], site)) { sent++; g_bd[idx].sent++; }
+        c[b] = c[--*n];
+    }
+    return sent;
+}
+internal void bd_quarantine(ee_player *pl, unsigned idx, uint32_t now, ee_unit **freec, int *nf, ee_unit **idlec, int *nidle, ee_unit **built, int nbuilt, ee_unit **openb, int no) {
+    static const int none[7];
+    typeof(&g_bd_quar[0]) q = &g_bd_quar[idx];
+    if (now < q->t) memset(q, 0, sizeof *q);
+    q->unpaid = 0;
+    if (!bd_quar_on(idx, now)) { q->site = NULL; return; }
+    int hosp = UT(B_HOSPITAL), tmpl = UT(B_TEMPLE), count = 0, na = 0, nt = 0;
+    unsigned land = area_id(q->at, 2);
+    static struct { ivec2 p; int temple; } a[256];
+    static ivec2 t[64];
+    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        ee_unit_type *td = unit_get_type_data(u);
+        int ty = td ? unit_type_get_id(td) : -1;
+        if (ty != tmpl && ty != UT(B_SETTLEMENT) && ty != UT(B_TOWN_CENTER) && ty != UT(B_CAPITOL)) continue;
+        ee_unit *st = unit_get_physics(u);
+        if (unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        ivec2 p = unit_get_tile(u);
+        if (ty == tmpl && nt < 64) t[nt++] = p;   // going up too
+        if (st && unit_get_finished(st) && na < 256 && area_id(q->at, 2) == area_id(p, 2)) { a[na].p = p; a[na++].temple = ty == tmpl; }
+    }
+    ee_unit *site = bd_quar_site(idx);
+    if (site) { ee_unit *st = unit_get_physics(site); if (st && unit_get_finished(st)) site = q->site = NULL; }
+    for (int i = 0; !site && i < no; i++) {   // one going up there already
+        ivec2 p = unit_get_tile(openb[i]);
+        if (unit_type_get_id(unit_get_type_data(openb[i])) == hosp && area_id(p, 2) == land && ivec2_dist2(p, q->at) <= BD_QUAR_ANCHOR * BD_QUAR_ANCHOR) { site = q->site = openb[i]; q->id = unit_get_serial(site); }
+    }
+    if (!site && ut_has(hosp) && prio_buildable(pl, hosp)) {
+        if (!bd_pays(pl, hosp, none)) q->unpaid = hosp + 1;
+        for (int tries = 0; !q->unpaid && !site && tries < 8 && na; tries++) {
+            int b = -1;
+            float bs = 1.0e9f;
+            for (int k = 0; k < na; k++) {
+                float d = sqrtf((float)ivec2_dist2(a[k].p, q->at)) - (a[k].temple ? (float)BD_QUAR_TEMPLE : 0.0f);
+                if (d < bs) { bs = d; b = k; }
+            }
+            ivec2 p = a[b].p, at;
+            a[b] = a[--na];
+            if (ivec2_dist2(p, q->at) > BD_QUAR_ANCHOR * BD_QUAR_ANCHOR || raiders_known(pl, p, 8)) continue;
+            int hands = 0;
+            for (int k = 0; k < *nf; k++) hands += ivec2_dist2(unit_get_tile(freec[k]), p) <= BD_QUAR_FAR * BD_QUAR_FAR;
+            for (int k = 0; k < *nidle; k++) hands += ivec2_dist2(unit_get_tile(idlec[k]), p) <= BD_QUAR_FAR * BD_QUAR_FAR;
+            if (hands < BD_QUAR_MIN || !bd_spot(pl, idx, hosp, p, 3, BD_PAIR_R + 2, &at)) continue;
+            site = lay_foundation(pl, hosp, at.x, at.y);
+            if (!site) continue;
+            q->site = site; q->id = unit_get_serial(site); q->laid++;
+            if (g_log) log_locked("# quarantine: P%u at %.1f min: a Hospital for %d sick soldiers at %d,%d laid at %d,%d (%d citizens near, %u so far)\n", idx, now / 60000.0, q->n, q->at.x, q->at.y, at.x, at.y, hands, q->laid);
+        }
+        if (!site && g_log && (!q->log_t || now < q->log_t || now - q->log_t >= 60000)) {
+            q->log_t = now ? now : 1;
+            log_locked("# quarantine: P%u at %.1f min: %d sick soldiers at %d,%d, no Hospital for them - %s\n", idx, now / 60000.0, q->n, q->at.x, q->at.y, q->unpaid ? "not the price" : "no place with citizens near");
+        }
+    }
+    if (!site) return;
+    int has = 0;
+    for (int k = 0; k < nbuilt; k++) has += built[k] == site;
+    if (has < BD_QUAR_CREW && !raiders_known(pl, unit_get_tile(site), 8)) {
+        has += bd_quar_crew(idx, pl, site, BD_QUAR_CREW - has, idlec, nidle);
+        if (has < BD_QUAR_CREW) bd_quar_crew(idx, pl, site, BD_QUAR_CREW - has, freec, nf);
+    }
+    // the Temple's half
+    ivec2 sp = unit_get_tile(site), at;
+    int cov = 0;
+    for (int k = 0; k < nt && !cov; k++) cov = ivec2_dist2(t[k], sp) <= BD_QUAR_REACH * BD_QUAR_REACH;
+    if (!cov && ut_has(tmpl) && prio_buildable(pl, tmpl) && unit_get_hp(site) > 1 && bd_pays(pl, tmpl, none) && bd_spot(pl, idx, tmpl, sp, 3, BD_PAIR_R, &at)) {
+        ee_unit *tu = lay_foundation(pl, tmpl, at.x, at.y);
+        if (tu) {
+            bd_quar_crew(idx, pl, tu, BD_QUAR_CREW / 2, freec, nf);
+            if (g_log) log_locked("# quarantine: P%u at %.1f min: a Temple beside it laid at %d,%d\n", idx, now / 60000.0, at.x, at.y);
+        }
+    }
+}
 internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     static ee_unit *freec[384], *built[192], *builder[192], *openb[96], *openw[256], *idlec[384];   // builder: built[]'s citizen   // idlec: citizens with no order (HOLDING THE GROUND - freec has gatherers only)
     static ivec2 fld[512], gran[BD_GRANARIES + 8], def[512];
@@ -598,6 +706,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 built[k] = NULL;
             }
         }
+    bd_quarantine(pl, idx, now, freec, &nf, idlec, &nidle, built, nbuilt, openb, no);   // A HOSPITAL FOR THE SICK: before the others' builders
     g_bd_wait[idx].n = 0; g_bd_wait[idx].t = now ? now : 1;
     for (int i = 0; i < no && sends < (pile >= BD_PILE ? 2 * BD_SENDS : BD_SENDS) && (nf || nidle); i++) {   // BUILDERS
         ee_unit *site = field_site(openb[i]);
@@ -850,7 +959,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         if (!type && broom >= 2 && !ngran) { type = gtype; at = bq; what = "a granary for the fields there is room for"; }
         if (!type) { b->no_spot++; if (cen_p.x >= 0) cg_want(idx, gtype, cen_p, 4, 12, 2, 0, now); }   // its 8 fields' places with it
     }
-    g_rs_want[idx] = 0;
+    g_rs_want[idx] = g_bd_quar[idx].unpaid;   // A HOSPITAL FOR THE SICK
     produce_look(pl, idx, now);   // produce.c: the production building its territories ask for
     int saving = 0;   // one it can't pay is saved for (the row "research"): nothing after it in this order meanwhile
     for (int k = 0; k < 4 && !type && !placed && !saving; k++) {   // THE RESEARCH BUILDINGS - and, after the University, its first production building

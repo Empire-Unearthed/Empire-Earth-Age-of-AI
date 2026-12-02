@@ -202,7 +202,33 @@ internal int sn_need_at(unsigned idx, ivec2 *at) { *at = g_sn[idx & 15].need_at;
 // defend the prophet": fight set (enemy soldiers by the prophet) they attack-move to it; let go, their stance is
 // what it was. sn_escort_near: how many it has, how many of them within r of at (holy.c: the prophet waits for them)
 #define SN_ESC_KEEP 10000
-#define SN_HOSP_SIDE 2       // QUARANTINE: its place this far from a Hospital's middle (its size 3: 0.5 from its edge, in the reach of 2)
+// IN THE REACH: a Hospital's area effect is a square, 2 tiles each way from its middle without upgrades (dbareaeffect.dat,
+// EEAreaEffectTemplate::IsWithin in the AoC decompilation), the building 2 x 2 in it: the 12 tiles round its walls. Each
+// of the sick has one of them by its number (all at one point 2.5 tiles out before: crowded, and out of the reach)
+#define SN_HOSP_REACH 2.0f
+#define SN_HOSP_K (AR_JIT / 2 * (AR_JIT + 1))   // ar_goal_at's order at the tile itself
+// the sick are claimed at CLP_SURVIVE (claims.c): at the routine's the fights kept them - on a test every second sick
+// soldier was refused its walk for 30 to 50 s, till it died, held by a strike
+#define SN_QUAR_T 8000
+internal int sn_quar_order(struct sn_st *z, struct sn_unit *m, int k, ivec2 d, uint32_t now) {
+    ee_goal *g = ar_goal_at(d, k, 0);
+    if (!g || !unit_goal(m->u, g, 0, 0x1F40)) return 0;
+    m->order_t = now ? now : 1; m->to = d;
+    z->orders++;
+    return 1;
+}
+internal ivec2 sn_hosp_tile(ivec2 h, int n) {
+    static const signed char o[12][2] = { { -2, -1 }, { 1, 0 }, { 0, -2 }, { -1, 1 }, { -2, 0 }, { 1, -1 }, { -1, -2 }, { 0, 1 }, { -2, -2 }, { 1, 1 }, { 1, -2 }, { -2, 1 } };
+    n = (int)((unsigned)n % 12);
+    return iv2(h.x + o[n][0], h.y + o[n][1]);
+}
+// A HOSPITAL FOR THE SICK: the plague takes 4 hit points a second of game time (measured) - a sick soldier reaches a cure place
+// when its way there (SN_SICK_WAY longer than the straight line) takes no longer than it lives; SN_SICK_MIN that reach no
+// finished Hospital ask build.c for one, by the middle of those near the first of them (SN_SICK_R)
+#define SN_SICK_DMG 4.0f
+#define SN_SICK_WAY 1.25f
+#define SN_SICK_MIN 3
+#define SN_SICK_R 20
 #define SN_TEMPLE_R 9        // ... a Temple's reach from its middle (8 from its edge, without upgrades)
 internal void sn_escort(unsigned idx, ivec2 at, int n, int fight, uint32_t now) { struct sn_st *z = &g_sn[idx & 15]; z->esc_at = at; z->esc_n = n; z->esc_fight = fight; z->esc_t = now ? now : 1; }
 internal int sn_escort_near(unsigned idx, ivec2 at, int r, int *given) {
@@ -2018,8 +2044,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     // and stands there; the plague gone, it is the main force's again where it stands. THE CURE PLACE (the player:
     // "the hospital keeps them alive until the plaque times out, if they not in a hospitals influence tehy die. the
     // temple dosnt heal, but it prevents new infections so they are no danger to othe runits anymore. thats why the
-    // combination is important"): the game's data (dbareaeffect.dat) gives a Hospital SN_HOSP_R tiles from its edge
-    // ("Hospital Rate 2": 2 to 9 with its upgrades) and a Temple SN_TEMPLE_R ("Temple Range 8" to 12) - beside a finished
+    // combination is important"): the game's data (dbareaeffect.dat) gives a Hospital a square round its middle
+    // ("Hospital Rate 2": 2 to 9 tiles each way with its upgrades) and a Temple SN_TEMPLE_R ("Temple Range 8" to 12) - beside a finished
     // Hospital with a finished Temple of its within the Temple's reach, on the Temple's side, first; else beside a
     // Hospital; else by a Temple; none: it stands where it is, away from the others' moves. (A test: clubmen 3 tiles
     // from a Hospital without upgrades died as fast as ones 21 tiles off.)
@@ -2039,22 +2065,21 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         for (int k = 0; k < nh; k++) {   // beside each Hospital: toward its nearest Temple when that one reaches there (rank 2), else on its own (1)
             int bt = -1, btd = 0;
             for (int j = 0; j < nt; j++) { int d = ivec2_dist2(tmpl[j], hosp[k]); if (bt < 0 || d < btd) { bt = j; btd = d; } }
-            ivec2 at = iv2(hosp[k].x, hosp[k].y + SN_HOSP_SIDE);
-            int rank = 1;
-            if (bt >= 0) {
-                float dx = (float)(tmpl[bt].x - hosp[k].x), dy = (float)(tmpl[bt].y - hosp[k].y), dl = sqrtf(dx * dx + dy * dy);
-                if (dl >= 1.0f) at = iv2(hosp[k].x + (int)lroundf(dx / dl * SN_HOSP_SIDE), hosp[k].y + (int)lroundf(dy / dl * SN_HOSP_SIDE));
-                rank = ivec2_dist2(at, tmpl[bt]) <= SN_TEMPLE_R * SN_TEMPLE_R ? 2 : 1;
-            }
+            ivec2 at = hosp[k];
+            int rank = bt >= 0 && btd <= (SN_TEMPLE_R - 2) * (SN_TEMPLE_R - 2) ? 2 : 1;   // the whole square under the Temple's
             cure[ncure] = at; cure_rank[ncure++] = rank;
         }
         for (int j = 0; j < nt && ncure < 64; j++) { cure[ncure] = tmpl[j]; cure_rank[ncure++] = 0; }
+        static ivec2 sickp[4096];
+        int nsick = 0;
+        ee_unit *qsite = bd_quar_site(idx);   // A HOSPITAL FOR THE SICK
+        ivec2 qat = qsite ? unit_get_tile(qsite) : iv2(0, 0);
         for (int i = 0; i < nn && nq; i++) {
             struct sn_unit *m = &z->m[i];
             ivec2 q = unit_get_tile(m->u);
             int sick = unit_plagued(m->u);
             if (m->scout == 4 && !sick) {   // cured
-                unsigned r = ter_near(q.x, q.y); m->scout = 0; m->ter = (short)(r < (unsigned)n ? (int)r : 0); m->order_t = 0; z->cured++;
+                unsigned r = ter_near(q.x, q.y); m->scout = 0; m->ter = (short)(r < (unsigned)n ? (int)r : 0); m->order_t = 0; z->cured++; cl_end(m->u, CLW_QUAR);
                 if (g_log) log_locked("# stations: P%u at %.1f min: a soldier at %d,%d cured - the force's again (%u quarantined, %u cured so far)\n", idx, now / 60000.0, q.x, q.y, z->quarantined, z->cured);
                 continue;
             }
@@ -2064,14 +2089,36 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 m->scout = 4; m->ter = -1; m->order_t = 0; z->quarantined++;
                 if (g_log) log_locked("# stations: P%u at %.1f min: a soldier at %d,%d has the plague - quarantined (%d Hospitals and Temples to go to; %u so far)\n", idx, now / 60000.0, q.x, q.y, ncure, z->quarantined);
             }
+            // first what it reaches alive, a Hospital there before a Temple; else the Hospital going up for it (A HOSPITAL
+            // FOR THE SICK), else the nearest (the best of all before, however far: 50 soldiers died on 50 tiles' way past an
+            // outpost)
             ivec2 to = q;
-            int bd = -1;
-            int br = -1;
-            for (int k = 0; k < ncure; k++) { int d = ivec2_dist2(cure[k], q); if (cure_rank[k] > br || (cure_rank[k] == br && d < bd)) { bd = d; br = cure_rank[k]; to = cure[k]; } }
-            if (!m->order_t || now - m->order_t >= 5000) {
-                if (bd >= 0 && bd > 1) sn_order(z, m, 0, to, 0, now);
-                else if (bd < 0) { ee_goal *g = unit_get_goal(m->u); if (!m->order_t && g) sn_order(z, m, 0, q, 0, now); else m->order_t = now ? now : 1; }   // nowhere to go: it stops where it is
+            int bd = -1, br = -1, athosp = 0;
+            ee_unit_stats *qst = unit_get_stats(m->u);
+            float sp = qst ? unit_stats_get_speed(qst) : 0.0f, lives = (float)unit_get_hp(m->u) / SN_SICK_DMG, goes = sp * lives / SN_SICK_WAY;
+            unsigned ql = area_id(q, 2);
+            for (int k = 0; k < ncure; k++) {
+                int d = ivec2_dist2(cure[k], q), rk = cure_rank[k] + (cure_rank[k] > 0 && (float)d <= goes * goes && (!ql || area_id(cure[k], 2) == ql) ? 4 : 0);
+                if (rk < 4) rk = 0;   // too far: the nearest
+                if (rk > br || (rk == br && d < bd)) { bd = d; br = rk; to = cure[k]; athosp = cure_rank[k] > 0; }
             }
+            if (br < 4) {   // no finished Hospital in time
+                if (nsick < 4096) sickp[nsick++] = q;
+                if (qsite) { to = qat; bd = ivec2_dist2(qat, q); athosp = 1; }
+            }
+            if (!cl_take(m->u, CLP_SURVIVE, CLW_QUAR, SN_QUAR_T)) continue;
+            if (!m->order_t || now - m->order_t >= 5000) {
+                if (athosp) {
+                    vec3 up = unit_get_pos(m->u);
+                    if (fabsf(up.x - (float)to.x) > SN_HOSP_REACH || fabsf(up.y - (float)to.y) > SN_HOSP_REACH) sn_quar_order(z, m, SN_HOSP_K, sn_hosp_tile(to, unit_get_serial(m->u) + (m->order_t ? (int)(now / 15000) : 0)), now);   // another tile every 15 s while it isn't in
+                } else if (bd >= 0 && bd > 1) sn_quar_order(z, m, SN_HOSP_K, to, now);
+                else if (bd < 0) { ee_goal *g = unit_get_goal(m->u); if (!m->order_t && g) sn_quar_order(z, m, SN_HOSP_K, q, now); else m->order_t = now ? now : 1; }   // nowhere to go: it stops where it is
+            }
+        }
+        if (nsick >= SN_SICK_MIN) {   // the ask: the place with the most of them
+            int bk = 0, bn = -1;
+            for (int k = 0; k < nsick; k += nsick > 256 ? nsick / 128 : 1) { int c = 0; for (int j = 0; j < nsick; j++) c += ivec2_dist2(sickp[j], sickp[k]) <= SN_SICK_R * SN_SICK_R; if (c > bn) { bn = c; bk = k; } }
+            if (bn >= SN_SICK_MIN) { g_bd_quar[idx].t = now ? now : 1; g_bd_quar[idx].at = sickp[bk]; g_bd_quar[idx].n = bn; }
         }
     }
     // AN ESCORT: given, followed, let go

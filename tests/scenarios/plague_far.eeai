@@ -1,0 +1,53 @@
+// plague_far.eeai: an army that catches the plague far from its Hospital (stations.c QUARANTINE, A HOSPITAL FOR THE SICK) -
+// the player 2026-12-02: "the ai just lost a whole army to the plague on its way to a hospital ... when this happens the
+// ai should request a qurantine center (temple and hospital, usual only hospital is missing) from a nerby territory".
+// Base ini: random_map=Continental,map_scale=medium,ai_count=2,start_epoch=2,end_epoch=2, 22 minutes. At minute 12 P2
+// has a Hospital and a Temple by its town, an outpost (a Settlement, 8 citizens; a Temple with temple = true below)
+// some 35 tiles off and 60 Macemen 14 tiles further; at 12:03 P3's prophet beside them casts the plague. Every 20 s
+// "plg:": alive, sick; Hospitals. Score: alive at minute 19 (the plague lasts 5 minutes).
+let temple = true
+
+wait_until(12min)
+let tc = player(2).units([unit.b_capitol, unit.b_town_center])[1].pos
+let other = player(3).units([unit.b_capitol, unit.b_town_center])[1].pos
+let dir = other - tc
+let d = distance(other, tc)
+let post = tc + dir * (35 / d)
+let far = tc + dir * (49 / d)
+let h = player(2).spawn(unit.b_hospital, tc + vec(0, -8), 1)
+let t0 = player(2).spawn(unit.b_temple, tc + vec(4, -8), 1)
+let st = player(2).spawn(unit.b_settlement, post, 1)
+if temple { let t1 = player(2).spawn(unit.b_temple, post + vec(5, 0), 1) }
+let cit = player(2).spawn(unit.citizen, post + vec(-3, 3), 8)
+let men = player(2).spawn(unit.inf03_maceman, far, 60)
+give(2, 1500, resource.all)
+ping("plg: town {tc}, outpost {post}, army {far}, Hospital {h[1].pos}")
+wait_until(12min + 2s)
+let pr = player(3).spawn(unit.prophet, far + vec(6, 6), 1)
+wait_until(12min + 3s)
+cast(3, "plague", floor(far.x + 6), floor(far.y + 6))
+for k in 1..24 {
+    wait_until(12min + k * 15s)
+    let alive = 0
+    let mx = 0.0
+    for u in men {
+        if u.alive {
+            alive += 1
+            mx += distance(u.pos, post) / 60
+        }
+    }
+    let hs = player(2).units(unit.b_hospital)
+    let last = hs[len(hs)]
+    let inr = 0
+    let close = 0
+    for u in men {
+        if u.alive {
+            let dx = abs(u.pos.x - last.pos.x)
+            let dy = abs(u.pos.y - last.pos.y)
+            if dx <= 2 && dy <= 2 { inr += 1 }
+            if dx <= 5 && dy <= 5 { close += 1 }
+        }
+    }
+    ping("plg2: newest Hospital {last.pos} hp {last.hp}: {inr} in its reach, {close} within 5")
+    ping("plg: {game.time} alive {alive} Hospitals {len(hs)} mean distance to the outpost {mx}")
+}
