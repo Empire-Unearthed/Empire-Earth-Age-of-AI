@@ -156,7 +156,7 @@ internal int fit_on_line(unsigned idx, int x, int y) {   // a tile of a kept pla
     return 0;
 }
 internal const int8_t k_fit_dx[4] = { 1, -1, 0, 0 }, k_fit_dy[4] = { 0, 0, 1, -1 };
-internal int allied_with(int a, int b);   // diplo.c
+internal int trusts(int ai, int j);   // diplo.c TRUST
 internal int fit_has(int x, int y) { return x >= g_fitw.x0 && y >= g_fitw.y0 && x < g_fitw.x0 + FIT_W && y < g_fitw.y0 + FIT_W; }
 internal int fit_i(int x, int y) { return (y - g_fitw.y0) * FIT_W + x - g_fitw.x0; }
 internal int fit_cheb(int i) { int dx = abs(i % FIT_W - FIT_H), dy = abs(i / FIT_W - FIT_H); return dx > dy ? dx : dy; }   // from the base point
@@ -186,7 +186,8 @@ internal void fit_grid(ee_player *pl, struct encl *e, ivec2 b, ee_map *map, int 
                 int cl = unit_type_get_class_id(td);
                 // SHARED BORDERS: an ally's wall as its own - it stops the enemy alike, its gates open to it (the player
                 // 2026-12-02: "pulls it towards existing ally walls if they are near ... reuses exsiting infrastructure")
-                if (unit_type_get_is_wall(td) && (ow == pl || (ow && player_get_index(ow) > 0 && allied_with(player_get_index(pl), player_get_index(ow))))) own = 1;
+                // - a trusted ally's only (diplo.c TRUST: an ally of a few minutes' walls are no shelter to count on)
+                if (unit_type_get_is_wall(td) && (ow == pl || (ow && player_get_index(ow) > 0 && !is_enemy(pl, ow) && trusts(player_get_index(pl), player_get_index(ow))))) own = 1;
                 else if (cl == CLS_RESOURCE) { tree |= unit_type_get_resource_type(td) == 3; mine |= unit_type_get_resource_type(td) != 3; }
                 else if (ow == pl && (cl == CLS_BUILDING || cl == CLS_FORTRESS) && !is_tower_type(unit_type_get_id(td))) bld = 1;
                 else if (ow && ow != pl && player_get_index(ow) > 0 && (unit_type_get_is_wall(td) || cl == CLS_BUILDING || cl == CLS_FORTRESS)) other = 1;

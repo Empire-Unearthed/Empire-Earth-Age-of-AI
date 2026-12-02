@@ -1452,6 +1452,43 @@ internal int g_rep_seen;
 internal int allied_both(int x, int y) {   // allied both ways, both still in
     return allied_with(x, y) && !is_out(player_at(x)) && !is_out(player_at(y));
 }
+// TRUST (the player 2026-12-02: "ai should keep a trust value for other players, right now the ai mix with each other
+// imeadiatly after an aliance, sharing their bases and all, that should omly happen if they start allied or if they
+// where alredy allied for a while in the current game, and betrayls (even to other players) should also lower their
+// trust to these players, casuning their territories neigboring them to still threat them as front"): ai trusts j while
+// allied both ways - from the start of the game (the history's first look) and j never betrayed anyone, or for
+// TRUST_MIN and TRUST_MIN more for each betrayal j committed in this game (of anyone; of ai itself counting twice),
+// counted from the alliance or j's last betrayal, the later. An ally not trusted is still an ally - nobody fights it -
+// but the AI's ground does not take it for its own side: territories.c counts its buildings as an enemy's (a front
+// beside them, no friendly land), the town ring keeps halfway to them and takes no wall of its (defence.c, ringfit.c).
+// Kept a few seconds a pair (asked for every unit of a pass); a change in the log.
+#define TRUST_MIN 900000
+#define TRUST_KEEP 5000
+internal uint8_t g_trust[16][16], g_trust_ok[16][16];   // [ai][j]: trusted; worked out at all this game
+internal uint32_t g_trust_t[16][16];
+internal int trusts(int ai, int j) {
+    if (ai <= 0 || j <= 0 || ai >= 16 || j >= 16 || ai == j) return ai == j;
+    uint32_t now = game_time();
+    if (g_trust_ok[ai][j] && now >= g_trust_t[ai][j] && now - g_trust_t[ai][j] < TRUST_KEEP) return g_trust[ai][j];
+    int t = 0, n = 0;
+    uint32_t last = 0;
+    if (allied_both(ai, j)) {
+        for (int y = 1; y < 16; y++) n += g_hist.betrayals[j][y] + (y == ai ? g_hist.betrayals[j][y] : 0);
+        for (int i = 0; i < HLOG_N; i++)
+            if (g_hlog.e[i].kind == HE_BETRAYAL && g_hlog.e[i].a == j && g_hlog.e[i].t > last) last = g_hlog.e[i].t;
+        uint32_t since = g_hist.since[ai][j], from = since > last ? since : last;
+        t = (!since && !n) || (now >= from && now - from >= (uint32_t)TRUST_MIN * (uint32_t)(1 + n));
+    }
+    if (g_log && g_trust_ok[ai][j] && g_trust[ai][j] != t && mod_ai(ai))
+        fprintf(g_log, "# diplomacy: P%d at %.1f min %s P%d (allied since %.1f min, %d betrayals of its counted)\n", ai, now / 60000.0,
+                t ? "trusts" : "no longer trusts", j, g_hist.since[ai][j] / 60000.0, n);
+    g_trust[ai][j] = (uint8_t)t; g_trust_ok[ai][j] = 1; g_trust_t[ai][j] = now ? now : 1;
+    return t;
+}
+internal int ally_untrusted(ee_player *pl, ee_player *o) {   // TRUST: an ally (no enemy) of pl's it doesn't trust yet
+    int a = (int)((unsigned)player_get_index(pl) & 15), j = o ? player_get_index(o) : 0;
+    return o && o != pl && j > 0 && j < 16 && !is_enemy(pl, o) && !trusts(a, j);
+}
 internal void reputation_pass(uint32_t now) {
     int n = nplayers();
     if (g_rep_seen)
@@ -1649,6 +1686,7 @@ internal void diplo_new_game(void) {
     memset(g_diplo_answers, 0, sizeof g_diplo_answers);
     memset(&g_ws, 0, sizeof g_ws);
     hist_reset();
+    memset(g_trust_ok, 0, sizeof g_trust_ok);
     memset(&g_sit, 0, sizeof g_sit);
     g_sit_looked = 0;
     memset(g_no_citizens_since, 0, sizeof g_no_citizens_since);

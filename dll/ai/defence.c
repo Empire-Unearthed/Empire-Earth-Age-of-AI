@@ -298,6 +298,7 @@ internal int fit_chosen(unsigned idx, int slot);
 internal int fit_ungated(unsigned idx, int slot);
 internal int fit_mine_in(unsigned idx, int slot, int x, int y);
 internal void fit_clear(unsigned idx, int slot);
+internal int ally_untrusted(ee_player *pl, ee_player *o);   // diplo.c TRUST
 internal struct encl {
     ee_player *pl; uint32_t t, log_t; int island, tiles, walled;
     int nring; int16_t rx[ENCL_RING], ry[ENCL_RING];   // in build order
@@ -380,7 +381,7 @@ internal void encl_scan_unit(ee_unit *u, void *ctx) {   // own buildings and doc
             s->bw[s->nb] = (uint8_t)(t == UT(B_HOUSE) || is_field_type(t) ? 1 : UT_IN(t, UT_TOWNS) ? 9 : 3);   // TOWNS BY WORTH
             s->b[s->nb++] = p;
         }
-    } else if (player_get_index(o) > 0 && is_enemy(s->pl, o) && seen_by(u, s->pl)) {
+    } else if (player_get_index(o) > 0 && ((is_enemy(s->pl, o) && seen_by(u, s->pl)) || ally_untrusted(s->pl, o))) {   // diplo.c TRUST: an ally not trusted yet as an enemy here
         if (area_id(p, 2) == s->hc) s->enemy = 1;
         if (s->neb < 512) s->eb[s->neb++] = p;   // the town ring keeps halfway to them
     }

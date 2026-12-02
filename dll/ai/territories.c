@@ -205,8 +205,9 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
             unsigned ro = o && player_get_index(o) > 0 ? ter_near(unit_get_x(u), unit_get_y(u)) : TER_NONE;
             if (ro < (unsigned)s->n) {
                 int ofam = unit_type_get_class_id(it.td);
-                if (is_enemy(pl, o)) {
-                    if (tv_warship(it.td) && seen_by(u, pl)) { s->t[ro].eships++; s->t[ro].eship_t = now ? now : 1; }
+                if (is_enemy(pl, o) || ally_untrusted(pl, o)) {   // diplo.c TRUST: an ally not trusted yet - its land no friendly land, the border beside it a front
+                    if (!is_enemy(pl, o)) { if ((ofam == CLS_BUILDING || ofam == CLS_FORTRESS) && !is_wall(unit_type_get_id(it.td)) && s->t[ro].ebld < 0x7FFF) s->t[ro].ebld++; }
+                    else if (tv_warship(it.td) && seen_by(u, pl)) { s->t[ro].eships++; s->t[ro].eship_t = now ? now : 1; }
                     else if ((ofam == CLS_BUILDING || ofam == CLS_FORTRESS) && !is_wall(unit_type_get_id(it.td)) && seen_by(u, pl) && s->t[ro].ebld < 0x7FFF) s->t[ro].ebld++;   // in sight or remembered (attack.c seen_by) - not every one on ground it ever explored (a computer player has the whole map explored from the start: it knew each enemy building as it was laid)
                 }
                 else if ((ofam == CLS_BUILDING || ofam == CLS_FORTRESS) && !is_wall(unit_type_get_id(it.td))) s->t[ro].abld++;   // not a wall's pieces: see bld
