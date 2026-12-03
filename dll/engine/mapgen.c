@@ -4028,12 +4028,15 @@ internal void mg_seats(const struct mg *g, const ee_setup *setup, int *seat, int
     for (int i = nt - 1; i > 0; i--) { int j = mg_draw(&r, i + 1), t = order[i]; order[i] = order[j]; order[j] = t; }
     for (int i = 1; i < nt; i++)   // the largest first (stable: the drawn order among those of a size)
         for (int j = i; j > 0 && size[order[j]] > size[order[j - 1]]; j--) { int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
-    if (g->homes > 2) {   // the archipelago: an island each, the islands round the ring in turn - a team's neighbours
+    // (two planets: the planet is what a team shares - the player 2026-12-03: "keep teams together" -, as one of two
+    // continents; its seats by its continents, the first's first: a team's neighbours on one where they fit)
+    int planets = mg_planets(g) && g->homes == 4;
+    if (g->homes > 2 && !planets) {   // the archipelago: an island each, the islands round the ring in turn - a team's neighbours
         for (int o = 0, at = 0; o < nt; o++)
             for (int i = 0; i < np; i++) if (key[i] == id[order[o]]) seat[i] = at++;
         return;
     }
-    int homes = g->homes, left[2] = { (np + homes - 1) / homes, (np + homes - 2) / homes }, nb = 0;   // (one continent: all its seats)
+    int homes = planets ? 2 : g->homes, left[2] = { (np + homes - 1) / homes, (np + homes - 2) / homes }, nb = 0;   // (one continent: all its seats)
     struct { int team, k, n; } block[2 * MG_PLAYERS];
     for (int o = 0; o < nt; o++)
         for (int want = size[order[o]]; want > 0; ) {
@@ -4053,6 +4056,7 @@ internal void mg_seats(const struct mg *g, const ee_setup *setup, int *seat, int
             for (int q = 0; q < block[on[b]].n; q++, at++) {
                 int j = from_end ? seats - 1 - at : at, i = 0;
                 while (i < np && (seat[i] >= 0 || key[i] != id[block[on[b]].team])) i++;   // the team's next player without a seat
+                if (planets) j = 2 * j < seats ? 2 * j : 2 * (j - (seats + 1) / 2) + 1;
                 if (i < np) seat[i] = homes * j + c;
             }
     }
