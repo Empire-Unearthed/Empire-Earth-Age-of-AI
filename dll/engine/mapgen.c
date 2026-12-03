@@ -214,6 +214,8 @@ struct mg {
     int plateaus;
     int hill_share;           // the land's percent under hill lands (mg_hill_lands: of the land 6 tiles inside the shore)
     int islands, bays, capes, fjords;
+    struct { float at, al, ra, rb; int moon; } body[4];   // the planet layouts' bodies (mg_layout): middle and reach across and along (of half)
+    int bodies, moon_mines;
     struct { int x, y; float r, reach; int nb; struct mg_blob b[4];
              int tie; float ax, ay, bx, by, w; } isle[MG_ISLES];   // the islands: middle, size, reach (tiles) and shape (mg_small_shape); a coastal one's bank (mg_bank)
     int ties, ties_waded;     // the coastal islands, and those a walker from their bank's shore end reaches (mg_afoot)
@@ -349,10 +351,14 @@ internal int mg_opt_idle(const int *v, int row) {
 // oases and swamps as on any map.
 // THE PLANETS (Art of Conquest's; the player 2026-12-03: "a map with 2 planets, one earthlike and one alien, both cut by
 // water into two continents", "bothy layouts would be intresting, basiclya new world and two continents blown to
-// planitary sscale"): two planets side by side in space, each an ellipse 0.44 of the half across and 0.9 along, its rim
-// pushed in and out by a noise, land out to the rim (a Space Dock stands half on land, half in space), cut by a sea
-// across its middle - its middle line wound by a noise, the land option its width. planets: the players by turns on
-// the two planets' continents; new_planet: all of them on the first planet's two, the other nobody's (mg_wild).
+// planitary sscale"): two planets in space, each rim pushed in and out by a noise, land out to the rim (a Space Dock
+// stands half on land, half in space), cut by a sea across its middle - its middle line wound by a noise, the land
+// option its width. new_planet: side by side, each an ellipse 0.44 of the half across and 0.9 along, the players all on
+// the first planet's two continents, the other nobody's (mg_wild). planets (the player's drawing 2026-12-03: "pink the
+// two main planets, green their moons"): two discs the map's side cuts through, off the middle line in opposite ways,
+// a moon for each in the corner that leaves - the whole the same turned half round, mirrored by a draw, the moons a
+// little along their orbits by one -, the players by turns on the planets' continents; larger planets for more
+// players. A moon: bare alien rock, nobody's, its mines its worth (mg_moon_mines).
 // The engine: a tile's kind follows its texture, "Space" is kind 12 (docs/engine-notes.md "Space") - but a tile under
 // the water's level is water whatever it is given: the space lies over it (mg_space_keep). The sea runs out to the rim,
 // deep to its last tile: nothing walks round its end. In a game without space (the 2017 update) two continents and
@@ -445,6 +451,29 @@ internal void mg_layout(struct mg *g) {
             int planet = g->homes == 4 ? k & 1 : k >> 1, half = g->homes == 4 ? k >> 1 : k & 1;
             g->cont[k].at = (planet ? 0.5f : -0.5f) * s; g->cont[k].al = half ? 0.45f : -0.45f;
             g->cont[k].wide = 0.4f / g->opt.land; g->cont[k].len = 0.36f / g->opt.land;   // (the places' frame, the map's: mg_starts multiplies by the land option)
+        }
+        g->bodies = 2;
+        for (int p = 0; p < 2; p++) {
+            g->body[p].at = (p ? 0.5f : -0.5f) * s; g->body[p].al = 0;
+            g->body[p].ra = 0.44f; g->body[p].rb = 0.9f; g->body[p].moon = 0;
+        }
+        if (l != MG_L_PLANETS) return;
+        // the discs by the drawing, in shares of the half: middles 0.9 across and 0.22 along, their moons 1.15 off them.
+        // A moon 0.2 in radius, a small map's 12 tiles at least (0.26 at most: its rim 6 tiles inside the map's side)
+        int more = g->np < 2 ? 0 : g->np > 7 ? 5 : g->np - 2;
+        float ra = 0.72f + 0.012f * (float)more, rm = fminf(0.26f, fmaxf(0.2f, 17.0f / g->half)), m = mg_hash01(g->seed, 400) < 0.5f ? -1.0f : 1.0f;
+        float os, oc = mg_turn_of(0.1f * mg_hash01(g->seed, 401), &os);
+        float mat = 0.9f - (0.63f * oc + 0.96f * os), mal = fminf(0.96f * oc - 0.63f * os - 0.22f, 0.95f - rm);
+        g->bodies = 4;
+        for (int p = 0; p < 2; p++) {
+            float sg = p ? 1.0f : -1.0f;
+            g->body[p].at = 0.9f * sg * s; g->body[p].al = -0.22f * sg * m; g->body[p].ra = g->body[p].rb = ra;
+            g->body[p + 2].at = mat * sg * s; g->body[p + 2].al = mal * sg * m; g->body[p + 2].ra = g->body[p + 2].rb = rm;
+            g->body[p + 2].moon = 1;
+        }
+        for (int k = 0; k < 4; k++) {
+            g->cont[k].at = (k & 1 ? 0.6f : -0.6f) * s; g->cont[k].al = g->body[k & 1].al + ((k >> 1) != (k & 1) ? 0.38f : -0.38f);
+            g->cont[k].wide = 0.36f / g->opt.land; g->cont[k].len = 0.3f / g->opt.land;
         }
         return;
     } else if (l == MG_L_ONE || l == MG_L_DONUT || l == MG_L_LAND) {
@@ -734,20 +763,32 @@ internal int mg_isle_of(const struct mg *g, int x, int y, float *gap) {
     *gap = (d2 - d1) / (2 * sqrtf(cu * cu + cv * cv));
     return a;
 }
-// THE PLANETS' PLACE: which planet (0 the first), how far along from its sea's middle line (u/v units, under 0 its
-// first continent) and, *rim, how far inside its rim (tiles; under 0: space)
+// THE PLANETS' PLACE: which body (0 the first planet, 1 the second, 2 and 3 their moons), how far along from its sea's
+// middle line (u/v units, under 0 its first continent; a moon: far, it has none) and, *rim, how far inside its rim
+// (tiles; under 0: space)
 internal int mg_planet(const struct mg *g, int x, int y, float *along, float *rim) {
-    float u = (float)mg_along(g, x, y), v = (float)mg_across(g, x, y), half = g->half;
-    int second = v > 0, planet = second != (g->cont[0].at > 0);
-    float s = second ? 211.0f : 0, ra = 0.44f * half, rb = 0.9f * half, dv = (v - (second ? 0.5f : -0.5f) * half) / ra, du = u / rb;
-    float k = 3.0f / half;
-    float d = sqrtf(du * du + dv * dv) + (mg_fbm((float)x * k + 300 + s, (float)y * k + 700, g->seed + 97) - 0.5f) * 0.18f;
-    *rim = fminf((1 - d) * ra, fabsf(v) - 4) * 0.7071f;
-    *rim = fminf(*rim, (fminf(half - fabsf(u), half - fabsf(v)) - 6) * 0.7071f);
-    *along = u + (mg_fbm((float)x * k + 40 + s, (float)y * k + 900, g->seed + 98) - 0.5f) * 0.5f * half;
-    return planet;
+    float u = (float)mg_along(g, x, y), v = (float)mg_across(g, x, y), half = g->half, d = 0, best = -1e30f;
+    int p = 0;
+    for (int i = 0; i < g->bodies; i++) {
+        float dv = (v - g->body[i].at * half) / (g->body[i].ra * half), du = (u - g->body[i].al * half) / (g->body[i].rb * half);
+        float di = sqrtf(du * du + dv * dv), in = (1 - di) * g->body[i].ra;
+        if (in > best) { best = in; d = di; p = i; }
+    }
+    int moon = g->body[p].moon, cut = g->bodies > 2;
+    float s = g->body[p].at > 0 ? 211.0f : 0, ra = g->body[p].ra * half, k = 3.0f / half, kr = moon ? 3 * k : k;
+    d += (mg_fbm((float)x * kr + 300 + s, (float)y * kr + 700, g->seed + 97) - 0.5f) * 0.18f;
+    *rim = (1 - d) * ra * 0.7071f;
+    if (!cut) *rim = fminf(*rim, (fabsf(v) - 4) * 0.7071f);
+    if (!cut || moon) *rim = fminf(*rim, (fminf(half - fabsf(u), half - fabsf(v)) - 6) * 0.7071f);   // (a planet cut by the map's side: land to it)
+    *along = moon ? 1e6f : u - g->body[p].al * half + (mg_fbm((float)x * k + 40 + s, (float)y * k + 900, g->seed + 98) - 0.5f) * (cut ? 0.3f : 0.5f) * half;
+    if (cut && p == 1) *along = -*along;   // (the second planet the first turned half round: its first continent too)
+    return p;
 }
 internal inline int mg_planets(const struct mg *g) { return g->chan_on == 3; }
+internal int mg_moon(const struct mg *g, int x, int y) {   // on a moon
+    float along, rim;
+    return g->bodies > 2 && mg_planets(g) && mg_planet(g, x, y, &along, &rim) >= 2;
+}
 internal inline int mg_space(const struct mg *g, int x, int y) {   // a corner in space
     float along, rim;
     if (!mg_planets(g)) return 0;
@@ -764,6 +805,7 @@ internal inline int mg_side(const struct mg *g, int x, int y) {
     float gap, rim;
     if (mg_planets(g)) {
         int p = mg_planet(g, x, y, &gap, &rim), h = gap > 0;
+        if (p >= 2) return p + 2;   // (a moon: none of the four continents)
         return g->homes == 4 ? p + 2 * h : 2 * p + h;
     }
     if (g->chan_on == 2) return mg_isle_of(g, x, y, &gap);
@@ -2043,7 +2085,7 @@ internal void mg_starts(struct mg *g) {
                     if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1 || mg_side(g, x, y) != k ||dx * dx + dy * dy > within * within) continue;
                     if (piece && main[k] >= 0 && piece[y * n + x] != main[k]) continue;   // (on its continent's mainland)
                     float in = mg_f(g, x, y), along, rim;
-                    if (mg_planets(g)) { mg_planet(g, x, y, &along, &rim); in = fminf(in, rim - 4); if (rim < 9) continue; }   // (12 tiles from space, 9 at the least: its yard's)
+                    if (mg_planets(g)) { mg_planet(g, x, y, &along, &rim); rim = fminf(rim, (fminf(g->half - fabsf((float)(x - y)), g->half - fabsf((float)(x + y - n)))) * 0.7071f); in = fminf(in, rim - 4); if (rim < 9) continue; }   // (12 tiles from space, 9 at the least: its yard's)
                     if (level < 4 && (in < (float)inside || f.bad[y * n + x] < yard || f.wet[y * n + x] < dry)) continue;
                     int isle = 0;   // never on an offshore island (one 3 tiles off its shore: its continent's for mg_side)
                     for (int s = 0; s < g->islands && !isle; s++)
@@ -2350,6 +2392,9 @@ internal void mg_rivers(struct mg *g) {
             float h = g->h[iy * g->m + ix];
             // (the lakes map: a lake's deep water is where the rivers end - no sea to reach)
             if ((mg_f(g, ix, iy) < -1.0f || (g->lakeland && h < -1.0f)) && h < 0) { kind[v] = MG_RN_SEA; key[v] = -100; seen[v] = 1; mg_heap_push(heap, &hl, key, v); continue; }
+            // (a planet cut by the map's side: no river's point within 9 tiles of it, one ran along the side)
+            float side = fminf(g->half - fabsf((float)(ix - iy)), g->half - fabsf((float)(ix + iy - g->n))) * 0.7071f;
+            if (g->bodies > 2 && mg_planets(g) && side < 9) continue;
             kind[v] = MG_RN_LAND;
             int c = iy * g->m + ix;
             float top = g->mb[c] + g->mt[c] > g->plat[c] ? 0.7f * (g->mb[c] + g->mt[c]) : 0.2f * g->plat[c];   // (a range's top as before, a plateau's less: canyons)
@@ -2357,7 +2402,7 @@ internal void mg_rivers(struct mg *g) {
             if (mg_planets(g)) {   // (a planet's rim the higher: no river along it)
                 float along, rim;
                 mg_planet(g, ix, iy, &along, &rim);
-                key[v] += 5.0f * (1 - mg_step(0, 0.16f * g->half, rim));
+                key[v] += 5.0f * (1 - mg_step(0, 0.16f * g->half, g->bodies > 2 ? fminf(rim, side) : rim));
             }
             flow[v] = 0.5f + fminf(1.0f, fmaxf(0, mg_wet0(g, ix, iy))) + (g->mt[iy * g->m + ix] > 1.0f ? 0.5f : 0);
             for (int k = 0; !g->lakeland && k < g->lakes; k++)   // a lake: its outflow a river
@@ -2557,7 +2602,7 @@ internal int mg_plain(const struct mg *g, int x0, int y0, int r, float inside) {
 // the objects (mg_objects), the water makes the ground round it less dry (mg_biomes).
 internal int mg_oasis(struct mg *g) {
     int x0 = mg_int(g, 0, g->n), y0 = mg_int(g, 0, g->n), r = mg_int(g, 2, 3);
-    if (g->oases >= MG_OASES || mg_temp(g, x0, y0) < 0.4f || mg_wet0(g, x0, y0) > 0.3f || !mg_plain(g, x0, y0, r, 8)) return 0;
+    if (g->oases >= MG_OASES || mg_temp(g, x0, y0) < 0.4f || mg_wet0(g, x0, y0) > 0.3f || mg_moon(g, x0, y0) || !mg_plain(g, x0, y0, r, 8)) return 0;
     mg_basin(g, x0, y0, r, 1.2f);
     g->oasis[g->oases].x = x0; g->oasis[g->oases].y = y0; g->oasis[g->oases].r = r;
     g->oases++;
@@ -2570,7 +2615,7 @@ internal int mg_oasis(struct mg *g) {
 // no such place was found - smaller, less hot and wet.
 internal int mg_swamp(struct mg *g, int tight) {
     int x0 = mg_int(g, 0, g->n), y0 = mg_int(g, 0, g->n), r = mg_int(g, 9, 13 - tight);
-    if (g->swamps >= MG_SWAMPS || mg_temp(g, x0, y0) < 0.3f - 0.04f * (float)tight || mg_wet0(g, x0, y0) < 0.58f - 0.03f * (float)tight || !mg_plain(g, x0, y0, r, 8)) return 0;
+    if (g->swamps >= MG_SWAMPS || mg_temp(g, x0, y0) < 0.3f - 0.04f * (float)tight || mg_wet0(g, x0, y0) < 0.58f - 0.03f * (float)tight || mg_moon(g, x0, y0) || !mg_plain(g, x0, y0, r, 8)) return 0;
     for (int cy = y0 - r; cy <= y0 + r; cy++)
         for (int cx = x0 - r; cx <= x0 + r; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
@@ -3135,7 +3180,9 @@ internal void mg_biomes(struct mg *g) {
             wet += 0.15f * mg_step(1.5f, 6, down) - 0.28f * mg_step(1.5f, 6, up);
             int b = (temp < -0.3f ? 0 : temp > 0.3f ? 2 : 1) * 3 + (wet < 0.4f ? 0 : wet > 0.6f ? 2 : 1);
             float along, rim;
-            if (mg_planets(g) && mg_planet(g, x, y, &along, &rim)) b += MG_EARTH_BIOMES;   // (the second planet's the alien one)
+            int body = mg_planets(g) ? mg_planet(g, x, y, &along, &rim) : 0;
+            if (body >= 2) b = 3;   // (a moon: bare rock, the alien craters)
+            if (body) b += MG_EARTH_BIOMES;   // (the second planet's the alien one)
             g->clim[y * n + x] = (uint8_t)b;
             if (sea[y * n + x] != 2) g->marsh[y * n + x] = !wd[y * n + x] && hi < 0 && temp >= -0.3f;   // inland, all under water, not frozen
         }
@@ -3448,7 +3495,7 @@ internal int mg_ring(struct mg *g, int cx, int cy, int lo, int hi, int apart, in
 internal int mg_anywhere(struct mg *g, int away, int apart, int *ox, int *oy) {
     for (int t = 0; t < 200; t++) {
         int x = mg_int(g, 0, g->n - 1), y = mg_int(g, 0, g->n - 1);
-        if (!mg_free(g, x, y) || mg_start_dist(g, (float)x, (float)y) < (float)away || !mg_spot_far(g, x, y, apart)) continue;
+        if (!mg_free(g, x, y) || mg_start_dist(g, (float)x, (float)y) < (float)away || !mg_spot_far(g, x, y, apart) || mg_moon(g, x, y)) continue;   // (a moon has its own: mg_moon_mines)
         *ox = x; *oy = y;
         return 1;
     }
@@ -3618,6 +3665,22 @@ internal int mg_anywhere_mines(struct mg *g, int away, int apart, int *ox, int *
         else if (mg_mines_here(g, *ox, *oy)) return 1;
     return 0;
 }
+// THE MOONS' MINES: worth a fight in space - the same on both: 3 gold, 3 iron and 2 stone (by the mines option), no
+// forage, no forests, no herds; first 5 tiles clear of the last, where there is no room 3
+internal void mg_moon_mines(struct mg *g) {
+    static const int8_t kinds[8] = { MG_GOLD, MG_IRON, MG_STONE, MG_GOLD, MG_IRON, MG_GOLD, MG_STONE, MG_IRON };
+    for (int p = 2; p < g->bodies && mg_planets(g); p++) {
+        float fx, fy;
+        mg_from(g, g->body[p].al * g->half, g->body[p].at * g->half, &fx, &fy);
+        int reach = (int)(g->body[p].ra * g->half * 0.7071f) - 3;
+        for (int j = mg_amount(8, 2 * g->opt.mines), i = 0; i < j; i++)
+            for (int a = 0, x, y, laid = 0; a < 6 && !laid; a++) {
+                laid = mg_ring(g, (int)fx, (int)fy, 0, reach, a < 3 ? 5 : 3, &x, &y) && mg_mine(g, kinds[i & 7], x, y);
+                g->moon_mines += laid;
+            }
+    }
+    if (g->bodies > 2 && mg_planets(g) && g_log) log_locked("# mapgen: the moons - %d mines\n", g->moon_mines);
+}
 internal void mg_objects(struct mg *g) {
     int x, y;
     // the land's mines and forage (the player 2026-11-25: a quarter of the mines of before - a gold or an iron mine
@@ -3635,6 +3698,7 @@ internal void mg_objects(struct mg *g) {
             if (kind != MG_FORAGE && owed[kind] > 0) { owed[kind]--; continue; }   // one that would have been laid
             if (mg_mine(g, kind, x, y) && kind != MG_FORAGE) mg_clump(g, kind, x, y, 18, 0, 0, 0, owed);
         }
+    mg_moon_mines(g);
     for (int j = mg_amount(g->land / (int)(150 * g->opt.forest_f), g->opt.forests); j > 0; j--)
         if (mg_anywhere(g, 10, 6, &x, &y) && mg_int(g, 0, 999) < (int)(150000 * g->opt.forest_f) / g->opt.forest_tiles[g->clim[y * g->n + x]]) mg_forest(g, x, y, 0);
     for (int j = g->land / 600; j > 0; j--)
