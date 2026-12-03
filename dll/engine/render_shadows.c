@@ -135,13 +135,14 @@ internal struct {
 // texture over it, and at the level that fits a palm's fronds' alpha was averaged away - only a crown's dense middle
 // passed the trees' 229, a smooth blob (the player's shot, 2026-11-05).
 internal const char k_sh_shader[] =
-    "cbuffer s : register(b2) { row_major float4x4 shm; float4 sa; };\n"
+    "cbuffer s : register(b2) { row_major float4x4 shm; float4 sa; float4 ca; };\n"
     "Buffer<float4> wt : register(t1);\n"
     "struct I { float3 p : POSITION; float3 n : NORMAL; float4 c : COLOR; float2 t : TEXCOORD; uint w : WORLD; uint inst : INST; };\n"
     RD3_MORPH_HLSL
     "Texture2D t : register(t0); SamplerState s : register(s0);\n"
     "struct O { float4 p : SV_Position; float2 t : TEXCOORD0; };\n"
     "O vs(I i, uint id : SV_VertexID) { O o; morph(i, id); uint r = i.w * 8; float4 r0 = wt.Load(r); r0.w = 0;"
+    " if (ca.z > 0) i.p.xy += i.n.x * (ca.xy - normalize(i.n.yz));"   // a card turned to this map's sun (A TREE'S CARD)
     " float4 p = mul(float4(i.p, 1), float4x4(r0, wt.Load(r + 1), wt.Load(r + 2), wt.Load(r + 3)));"
     " float3 q = mul(p, shm).xyz; o.p = float4(q.x * 2 - 1, 1 - q.y * 2, q.z, 1); o.t = i.t; return o; }\n"
     "void ps(O i) { if (sa.y <= 0) return; float w, h; t.GetDimensions(w, h); float2 u = i.t * float2(w, h);"
@@ -392,7 +393,11 @@ internal int rd3_shadow_role(rd_device *d, rd_vb *vb, DWORD start, DWORD nv) {
 // directions nearly as wide) and lost multi-tree objects' crowns from their trunks (turned about the object's origin).
 // So a tree casts the shape the camera sees: each piece of it (its triangles joined by shared vertices: a crown, a
 // card) laid flat along the camera's view - its width across the screen and its height kept - and stood up facing the
-// sun about its own middle. Made each draw from the vertices as the game animated them, cast only (SH_AWAY); the tree
+// sun about its own middle - the last in the map's vertex shader, each map to its own sun: the vertices come turned to the
+// camera, the normal's place holding how far along that they are from the middle and the camera's direction (longer than 1
+// as it may be: its length is the pool's, render_instance.c). Turned here, both of the sun's steps' maps had the newer's
+// cards: the trees' shades changed at once at a step (the player, 2026-12-03: "some steps where the trees suddenly change
+// brightness/shadows"), and at the turn where the side changes flipped over. Made each draw from the vertices as the game animated them, cast only (SH_AWAY); the tree
 // itself is drawn without casting.
 internal int rd3_prepare(rd_device *d, int clamp);
 internal void rd3_append(rd_device *d, D3DPRIMITIVETYPE type, rd_vb *vb, DWORD start, DWORD nv, const WORD *idx, DWORD ni);
@@ -409,12 +414,10 @@ internal int card_piece(int i) {
 internal void rd3_shadow_card(rd_device *d, D3DPRIMITIVETYPE type, rd_vb *vb, DWORD start, DWORD nv, const WORD *idx,
                               DWORD ni) {
     if (type != D3DPT_TRIANGLELIST || nv > SH_CARD_MAX || vb->stride != 36) return;
-    // across the screen (the camera's x axis in the world) and across the sun's rays, on the same side
+    // across the screen (the camera's x axis in the world)
     float ax = d->view._11, ay = d->view._21, al = sqrtf(ax * ax + ay * ay);
-    float sx = g_sh.sun[1], sy = -g_sh.sun[0], sl = sqrtf(sx * sx + sy * sy);
-    if (al < 1e-4f || sl < 1e-4f) return;
-    ax /= al; ay /= al; sx /= sl; sy /= sl;
-    if (ax * sx + ay * sy < 0) { sx = -sx; sy = -sy; }
+    if (al < 1e-4f) return;
+    ax /= al; ay /= al;
     // the pieces
     DWORD nt = (idx ? ni : nv) / 3;
     for (DWORD k = 0; k < nv; k++) { g_card.up[k] = (int)k; g_card.n[k] = 0; g_card.cx[k] = g_card.cy[k] = 0; }
@@ -437,17 +440,19 @@ internal void rd3_shadow_card(rd_device *d, D3DPRIMITIVETYPE type, rd_vb *vb, DW
         int r = card_piece((int)k);
         g_card.cx[r] += p[0]; g_card.cy[r] += p[1]; g_card.n[r]++;
     }
-    // each laid flat along the camera's view and stood up across the sun's rays about its middle
+    // each laid flat along the camera's view about its middle; the box as far as it reaches turned any way
     for (DWORD k = 0; k < nv; k++) {
         float *p = (float *)(g_card.v + k * 36);
         int r = card_piece((int)k);
         float cx = g_card.cx[r] / (float)g_card.n[r], cy = g_card.cy[r] / (float)g_card.n[r];
         float s = (p[0] - cx) * ax + (p[1] - cy) * ay;
-        p[0] = cx + sx * s; p[1] = cy + sy * s;
-        if (p[0] < g_sh.lo[0]) g_sh.lo[0] = p[0];
-        if (p[0] > g_sh.hi[0]) g_sh.hi[0] = p[0];
-        if (p[1] < g_sh.lo[1]) g_sh.lo[1] = p[1];
-        if (p[1] > g_sh.hi[1]) g_sh.hi[1] = p[1];
+        p[0] = cx + ax * s; p[1] = cy + ay * s;
+        p[3] = s; p[4] = ax; p[5] = ay;
+        float wide = fabsf(s);
+        if (cx - wide < g_sh.lo[0]) g_sh.lo[0] = cx - wide;
+        if (cx + wide > g_sh.hi[0]) g_sh.hi[0] = cx + wide;
+        if (cy - wide < g_sh.lo[1]) g_sh.lo[1] = cy - wide;
+        if (cy + wide > g_sh.hi[1]) g_sh.hi[1] = cy + wide;
     }
     // drawn into the map only, in the world (no world matrix of its own)
     D3DMATRIX keep = d->world;
@@ -891,6 +896,9 @@ internal void sh_map_draw(const float *f, float *span, ID3D11DepthStencilView *d
     memcpy(m, to, sizeof to);
     memcpy(cb, to, sizeof to);
     for (int k = 18; k < 24; k++) cb[k] = 0;
+    // across this sun's rays, on the side of the screen's x axis: the cards' way
+    cb[20] = r[0]; cb[21] = r[1];
+    if (r[0] * g_sh.view[0] + r[1] * g_sh.view[4] < 0) cb[20] = -r[0], cb[21] = -r[1];
     float aref = -2;
     ID3D11ShaderResourceView *srv = (ID3D11ShaderResourceView *)1;
     for (int i = 0; i < g_rf.n; i++) {
@@ -898,8 +906,9 @@ internal void sh_map_draw(const float *f, float *span, ID3D11DepthStencilView *d
         if ((c->role != SH_CAST && c->role != SH_TINT && c->role != SH_AWAY && c->role != SH_CARD) || c->topo != D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST) continue;
         const rd3_pcb *pc = &g_rf.pcs[c->pc];
         float a = pc->aop[3] && c->srv ? pc->misc[0] / 255.0f : -1;   // alpha tested: its texture's alpha
-        if (a != aref) {
-            aref = a;
+        float card = c->role == SH_CARD ? 1.0f : 0.0f;
+        if (a != aref || card != cb[22]) {
+            aref = a; cb[22] = card;
             cb[16] = a; cb[17] = a >= 0 ? 1.0f : 0.0f;
             ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_sh.cb, 0, NULL, cb, 0, 0);
         }

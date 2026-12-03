@@ -162,7 +162,7 @@ internal void in_flush(void) {
 
 // A TREE'S SHADOW CARD (render_shadows.c rd3_shadow_card made one from the vertices at every draw, and it took a batch of its
 // own: a state change at each tree). It is the same for every tree of a model's frame - they all have the camera's turn, the
-// card is about the camera and the sun, and each tree's size is only a factor (the matrix holds it: 1.65 to 1.88 among one
+// card is about the camera (the sun's part is the map's vertex shader's), and each tree's size is only a factor (the matrix holds it: 1.65 to 1.88 among one
 // kind) - so it is kept at size 1, made anew when those have moved. A card is linear in its vertices, so
 // the blend of two frames' is the card of their blend: the two go into the animation's pool like any two frames, and are
 // drawn at the tree's place as instances. Queued, so that a run of trees is one batch of trees and one of cards - with the
@@ -172,7 +172,7 @@ internal void in_flush(void) {
 // shadows").
 #define IN_CARDS 4096
 internal const int k_ic_rs[3] = { D3DRENDERSTATE_ALPHATESTENABLE, D3DRENDERSTATE_ALPHAFUNC, D3DRENDERSTATE_ALPHAREF };
-typedef struct { const float *src; const WORD *idx; uint32_t n, ni; float r[9], axes[4]; float *v; float lo[2], hi[2]; } in_card;
+typedef struct { const float *src; const WORD *idx; uint32_t n, ni; float r[9], axes[2]; float *v; float lo[2], hi[2]; } in_card;
 typedef struct { in_card *a, *b; float frac, size, at[3]; const WORD *idx; DWORD ni; } in_card_q;
 internal struct {
     int n, nq, flushing;
@@ -186,10 +186,9 @@ internal struct {
 internal int in_cards_flushing(void) { return g_ic.flushing; }
 internal void tc_card_take(rd_device *d, in_card *a, in_card *b, float frac, float size, const float *at, const WORD *idx, DWORD ni);
 internal int in_card_axes(const rd_device *d, float *axes) {
-    float ax = d->view._11, ay = d->view._21, al = sqrtf(ax * ax + ay * ay), sx = g_sh.sun[1], sy = -g_sh.sun[0], sl = sqrtf(sx * sx + sy * sy);
-    if (al < 1e-4f || sl < 1e-4f) return 0;
-    axes[0] = ax / al; axes[1] = ay / al; axes[2] = sx / sl; axes[3] = sy / sl;
-    if (axes[0] * axes[2] + axes[1] * axes[3] < 0) { axes[2] = -axes[2]; axes[3] = -axes[3]; }
+    float ax = d->view._11, ay = d->view._21, al = sqrtf(ax * ax + ay * ay);
+    if (al < 1e-4f) return 0;
+    axes[0] = ax / al; axes[1] = ay / al;
     return 1;
 }
 // the card of a frame's run at size 1 under these axes and this turn (r: the world matrix's three rows, its size taken out); NULL: none
@@ -202,8 +201,8 @@ internal in_card *in_card_of(const float *src, uint32_t n, const WORD *idx, DWOR
     }
     if (!c->src && g_ic.n >= IN_CARDS * 3 / 4) return NULL;
     int same = c->src != NULL;
-    for (int i = 0; same && i < 9; i++) same = fabsf(c->r[i] - r[i]) < 1e-4f;   // (the camera's turn: it stands still; the sun creeps)
-    for (int i = 0; same && i < 4; i++) same = fabsf(c->axes[i] - axes[i]) < 0.005f;
+    for (int i = 0; same && i < 9; i++) same = fabsf(c->r[i] - r[i]) < 1e-4f;   // (the camera's turn: it stands still)
+    for (int i = 0; same && i < 2; i++) same = fabsf(c->axes[i] - axes[i]) < 0.005f;
     if (same) return c;
     if (!c->src) {
         if (!(c->v = malloc((size_t)n * 32))) return NULL;
@@ -211,7 +210,7 @@ internal in_card *in_card_of(const float *src, uint32_t n, const WORD *idx, DWOR
         g_ic.n++;
     }
     memcpy(c->r, r, sizeof c->r);
-    memcpy(c->axes, axes, 16);
+    memcpy(c->axes, axes, sizeof c->axes);
     for (uint32_t k = 0; k < n; k++) { g_card.up[k] = (int)k; g_card.n[k] = 0; g_card.cx[k] = g_card.cy[k] = 0; }
     for (DWORD t = 0; t + 2 < ni; t += 3) {
         if (idx[t] >= n || idx[t + 1] >= n || idx[t + 2] >= n) continue;
@@ -227,18 +226,22 @@ internal in_card *in_card_of(const float *src, uint32_t n, const WORD *idx, DWOR
         p[0] = s[0] * r[0] + s[1] * r[1] + s[2] * r[2];
         p[1] = s[0] * r[3] + s[1] * r[4] + s[2] * r[5];
         p[2] = s[0] * r[6] + s[1] * r[7] + s[2] * r[8];
-        p[3] = g_ic.gen; p[4] = p[5] = 0; p[6] = s[6]; p[7] = s[7];
+        p[6] = s[6]; p[7] = s[7];
         int q = card_piece((int)k);
         g_card.cx[q] += p[0]; g_card.cy[q] += p[1]; g_card.n[q]++;
     }
+    float len = 1 + fmodf(g_ic.gen, 1024) / 1024;   // the direction's length, another each time it is made: the pool's run is told by it
     c->lo[0] = c->lo[1] = 1e30f; c->hi[0] = c->hi[1] = -1e30f;
     for (uint32_t k = 0; k < n; k++) {
         float *p = c->v + k * 8;
         int q = card_piece((int)k);
         float cx = g_card.cx[q] / (float)g_card.n[q], cy = g_card.cy[q] / (float)g_card.n[q];
         float l = (p[0] - cx) * axes[0] + (p[1] - cy) * axes[1];
-        p[0] = cx + axes[2] * l; p[1] = cy + axes[3] * l;
-        for (int a = 0; a < 2; a++) { if (p[a] < c->lo[a]) c->lo[a] = p[a]; if (p[a] > c->hi[a]) c->hi[a] = p[a]; }
+        p[0] = cx + axes[0] * l; p[1] = cy + axes[1] * l;
+        p[3] = l; p[4] = axes[0] * len; p[5] = axes[1] * len;   // what the map's vertex shader turns it to the sun by
+        float wide = fabsf(l);
+        c->lo[0] = fminf(c->lo[0], cx - wide); c->hi[0] = fmaxf(c->hi[0], cx + wide);
+        c->lo[1] = fminf(c->lo[1], cy - wide); c->hi[1] = fmaxf(c->hi[1], cy + wide);
     }
     return c;
 }
@@ -274,7 +277,7 @@ internal void in_cards_flush(rd_device *d) {
 // the units' render object's end (RO_DRAW)
 internal void in_cards_end(void) { if (g_ic.nq && g_ic.d) in_cards_flush(g_ic.d); }
 internal void in_card_queue(rd_device *d, const float *pa, const float *pb, float frac, uint32_t n, const WORD *idx, DWORD ni) {
-    float axes[4];
+    float axes[2];
     if (!in_card_axes(d, axes)) return;
     const D3DMATRIX *w = &d->world;
     float size = sqrtf(w->_11 * w->_11 + w->_21 * w->_21 + w->_31 * w->_31);

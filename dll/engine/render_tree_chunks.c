@@ -12,7 +12,7 @@
 // What a chunk holds doesn't follow the camera: its trees are drawn on the screen or off it alike (render_instance.c: the
 // graphics card clips them; the shadows' "off the screen" role would change at every move), so a camera that moved
 // only has each tree's detail looked at again (kt_lod). It is made again when anything it was made of changed: its trees'
-// records (but their sway), a tree's detail, the cards' axes (the sun and the camera's turn, as far as a card is made
+// records (but their sway), a tree's detail, the cards' axes (the camera's turn, as far as a card is made
 // again for: in_card_of), the pools its entries point into (the animation's runs, the lists), the kept entries' graphics,
 // the shadows' switches. What its making added to the shadows' sums (the casters' box, the tallest) is added again each
 // frame. A tree that can't be kept (kt_draw's own fallbacks) is drawn as before, every frame.
@@ -31,7 +31,7 @@ typedef struct {
     uint32_t *kt;                  // ... and each kept one's entry (its number in g_kt.t) and detail
     uint8_t *lod;
     uint32_t kt_cap, loose_cap, lod_cap;
-    float axes[4];                 // the cards' axes it was made with (in_card_axes); cards: it has some
+    float axes[2];                 // the cards' axes it was made with (in_card_axes); cards: it has some
     int cards;
     tc_group *g;
     uint32_t ng, g_cap;
@@ -284,9 +284,9 @@ internal int tc_make(tc_chunk *ch, const uint32_t *ix, uint32_t n, ee_ro_units *
 // the screen, kept by the viewport's state), and the cards' axes within the step a card is made again for (in_card_of)
 internal int tc_still(tc_chunk *ch, const in_ctx *c0, rd_device *d) {
     if (ch->cards) {
-        float axes[4];
+        float axes[2];
         if (!in_card_axes(d, axes)) return 0;
-        for (int i = 0; i < 4; i++) if (!(fabsf(axes[i] - ch->axes[i]) < 0.005f)) return 0;
+        for (int i = 0; i < 2; i++) if (!(fabsf(axes[i] - ch->axes[i]) < 0.005f)) return 0;
     }
     InterlockedIncrement(&g_tc.looked);
     for (uint32_t i = 0; i < ch->n; i++) {
