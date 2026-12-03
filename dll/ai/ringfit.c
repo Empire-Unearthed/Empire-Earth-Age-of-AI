@@ -92,6 +92,14 @@ internal int g_fit_margin = FIT_MARGIN;   // the plan's margin (ITS GATES FROM T
 #define FIT_WALL 8
 #define FIT_TREE 400
 #define FIT_OBJ 2
+// CLIFFS (the player 2026-12-03: "id like a heigher weight on cliffs jsut as on trees, to disincentivize ai from leaning on
+// them for small gaps"): a cliff closed the line for nothing, so it ran from rock to rock with a few pieces between. Now
+// each place the line runs into a cliff's side costs FIT_CLIFF percent of a piece, as a tree: in and out of a rock twice,
+// whether it is three tiles or a whole ridge - the ridge is still the cheap border, the small rock is walled past. In the
+// flow a cliff's outer tiles can be walked round it at that price, on one side of it: a tile with ground on two sides is no
+// way (a thin ridge would be walked through, and walled along instead of used). Water stays free, and a cliff one of its
+// own walls meets already.
+#define FIT_CLIFF 400
 #define FIT_INF 0x3FFFFFFF
 #define FIT_GATES 6
 #define FIT_DETOUR 16
@@ -161,6 +169,7 @@ internal struct {
     int d0[FIT_N], d1[FIT_N], q[2 * FIT_N + 2];
     int head[2 * FIT_N + 2], level[2 * FIT_N + 2], it[2 * FIT_N + 2], st[2 * FIT_N + 2];   // the flow's: a tile's two nodes 2i (in) and 2i + 1 (out)
     struct { int to, cap, next; } ed[FIT_N * 14 + 16];
+    uint8_t cliff[FIT_N], cside[FIT_N];   // CLIFFS: 1 a cliff's outer tile, 2 one a wall of its own meets; the ground round it (a bit per k_fit_rx / ry)
     int ne;
 } g_fitw;   // one look's work, the sim thread's
 internal int fit_on_line(unsigned idx, int x, int y) {   // a tile of a kept plan's line
@@ -361,8 +370,41 @@ internal void fit_edge(int a, int b, int cap) {
     g_fitw.ed[g_fitw.ne].to = b; g_fitw.ed[g_fitw.ne].cap = cap; g_fitw.ed[g_fitw.ne].next = g_fitw.head[a]; g_fitw.head[a] = g_fitw.ne++;
     g_fitw.ed[g_fitw.ne].to = a; g_fitw.ed[g_fitw.ne].cap = 0; g_fitw.ed[g_fitw.ne].next = g_fitw.head[b]; g_fitw.head[b] = g_fitw.ne++;
 }
+internal const int8_t k_fit_rx[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }, k_fit_ry[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };   // round a tile; the even ones beside it
+internal void fit_cliffs(void) {
+    ee_map *map = game_map();
+    int n = map ? (int)map_get_size(map) : 0;
+    memset(g_fitw.cliff, 0, FIT_N);
+    for (int i = 0; i < FIT_N; i++) {
+        int x = i % FIT_W, y = i / FIT_W, mx = g_fitw.x0 + x, my = g_fitw.y0 + y, round = 0, own = 0, sides = 0, corners = 0, side = 0, corner = 0;
+        if (g_fitw.cls[i] != FC_NONE || mx < 0 || my < 0 || mx >= n || my >= n || area_id(iv2(mx, my), 1)) continue;
+        for (int m = 0; m < 8; m++) {
+            int nx = x + k_fit_rx[m], ny = y + k_fit_ry[m];
+            if (nx < 0 || ny < 0 || nx >= FIT_W || ny >= FIT_W || g_fitw.cls[ny * FIT_W + nx] == FC_NONE) continue;
+            round |= 1 << m; own |= g_fitw.cls[ny * FIT_W + nx] == FC_OWN;
+        }
+        if (!round) continue;
+        if (round == 255) { sides = 1; side = 255; }
+        else for (int m = 0; m < 8; m++) {   // the ground round it in stretches, each from its first tile on
+            int g = 0, beside = 0;
+            if (!(round >> m & 1) || (round >> ((m + 7) & 7) & 1)) continue;
+            for (int k = m; round >> (k & 7) & 1; k++) { g |= 1 << (k & 7); beside |= !(k & 1); }
+            if (beside) { sides++; side = g; } else { corners++; corner = g; }
+        }
+        if (sides > 1 || (!sides && corners > 1)) continue;
+        g_fitw.cliff[i] = (uint8_t)(own ? 2 : 1); g_fitw.cside[i] = (uint8_t)(sides ? side : corner);
+    }
+}
+internal int fit_same_side(int i, int j) {   // of two cliff tiles beside each other: ground by both, so the way round it goes on
+    for (int m = 0; m < 8; m++)
+        for (int k = 0; k < 8; k++)
+            if ((g_fitw.cside[i] >> m & 1) && (g_fitw.cside[j] >> k & 1) && i + k_fit_ry[m] * FIT_W + k_fit_rx[m] == j + k_fit_ry[k] * FIT_W + k_fit_rx[k]) return 1;
+    return 0;
+}
+internal int fit_walks(int i) { return g_fitw.cls[i] != FC_NONE || g_fitw.cliff[i]; }   // a node of the flow
 internal int fit_price(int i) {   // what closing the tile costs
     int f = g_fitw.f[i], c = g_fitw.cls[i], wall = FIT_WALL + (g_fitw.dt[i] < 255 ? g_fitw.dt[i] : 255) / 4;
+    if (c == FC_NONE) return g_fitw.cliff[i] == 1 ? wall * FIT_CLIFF / 100 : 0;
     if (g_fitw.dm[i] <= FIT_MINE_SOFT) wall = wall * FIT_MINE_DEAR / 100;   // A MINE'S MARGIN: in an archer's reach of its miners
     return f & (FF_SRC | FF_NOWALL | FF_MINE | FF_BLD) ? FIT_INF : c == FC_OWN || (f & FF_PIN) ? 0 : c == FC_FREE && g_fitw.oin[i] == 2 ? 1 : c == FC_FREE || (f & FF_OTHER) ? wall : c == FC_TREE ? wall * FIT_TREE / 100 : FIT_OBJ;
 }
@@ -373,12 +415,12 @@ internal int fit_flow(void) {
     g_fitw.ne = 0;
     for (int i = 0; i < nn; i++) g_fitw.head[i] = -1;
     for (int i = 0; i < FIT_N; i++) {
-        if (g_fitw.cls[i] == FC_NONE) continue;
+        if (!fit_walks(i)) continue;
         int f = g_fitw.f[i], x = i % FIT_W, y = i / FIT_W;
         fit_edge(2 * i, 2 * i + 1, fit_price(i));
         for (int k = 0; k < 4; k++) {
             int nx = x + k_fit_dx[k], ny = y + k_fit_dy[k];
-            if (nx >= 0 && ny >= 0 && nx < FIT_W && ny < FIT_W && g_fitw.cls[ny * FIT_W + nx] != FC_NONE) fit_edge(2 * i + 1, 2 * (ny * FIT_W + nx), FIT_INF);
+            if (nx >= 0 && ny >= 0 && nx < FIT_W && ny < FIT_W && fit_walks(ny * FIT_W + nx) && (g_fitw.cls[i] != FC_NONE || g_fitw.cls[ny * FIT_W + nx] != FC_NONE || fit_same_side(i, ny * FIT_W + nx))) fit_edge(2 * i + 1, 2 * (ny * FIT_W + nx), FIT_INF);
         }
         if (f & FF_SRC) fit_edge(S, 2 * i, FIT_INF);
         if (f & FF_SNK) fit_edge(2 * i + 1, T, FIT_INF);
@@ -990,6 +1032,7 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
             if (g_fitw.cls[i] != FC_NONE && !(g_fitw.f[i] & FF_SNK) && tower_covers(pi, (float)(g_fitw.x0 + i % FIT_W), (float)(g_fitw.y0 + i / FIT_W))) g_fitw.f[i] |= FF_SNK;
     }
     fit_dead_ends(now);
+    fit_cliffs();
     *pheld = held; *pmines = mines;
     return 1;
 }
