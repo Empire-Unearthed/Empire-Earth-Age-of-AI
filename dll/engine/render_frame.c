@@ -20,7 +20,7 @@ typedef struct {
     D3D11_PRIMITIVE_TOPOLOGY topo;
     int vc, pc;      // the constants' snapshots (g_rf.vcs, pcs)
     void *soft;      // its soft edges are drawn apart, with this depth state (rf_edges); NULL: drawn whole
-    int oit;         // its see-through part is the weighted transparency's (render_oit.c): soft is set then
+    int oit;         // its see-through part is the transparency's (render_oit.c): soft is set then
     int sil;         // its part in the silhouettes (render_silhouette.c SIL_), of a batch that writes the depth
     int wat;         // its place around the water's surface in this list (RF_W_, rf_replay)
     int role, ro;    // the shadows' role (render_shadows.c SH_), the render object drawing it
@@ -55,7 +55,7 @@ internal int rf_grow(void **p, int *cap, int need, size_t size) {
 }
 #define RF_EDGES_REF 200   // alpha tested at this or more: a tree, its edge a narrow band - not worth drawing a forest twice
 // the batch just uploaded into the list, with the states it was collected under (rd3_flush)
-internal int oit_batch(void);   // render_oit.c: the batch now has a see-through part for the weighted transparency
+internal int oit_batch(void);   // render_oit.c: the batch now has a see-through part for the transparency
 internal void rf_record(UINT at, UINT n, INT base) {
     if (g_rf.vc_new || !g_rf.nvc) {
         if (!rf_grow((void **)&g_rf.vcs, &g_rf.cap_vc, g_rf.nvc + 1, sizeof *g_rf.vcs)) return;
@@ -1464,7 +1464,7 @@ internal D3D11_VIEWPORT rs_port(const D3D11_VIEWPORT *v, ID3D11RenderTargetView 
 // player, 2026-11-09). So such a batch is drawn in two parts by its texture's alpha (not the material's: a unit fading out
 // stays as it was): the solid part in the list's order, the rest without writing the depth after the last of them, over
 // everything solid. The order among the edges themselves is left as it is: their overlaps are a few pixels.
-// Parts 3 and 4 split by the material's alpha too: the weighted transparency's batches (render_oit.c), whose see-through
+// Parts 3 and 4 split by the material's alpha too: the transparency's batches (render_oit.c), whose see-through
 // part is drawn in no order - a unit fading out goes there whole.
 #define RF_EDGES_SOLID (250.0f / 255)
 enum { RF_PART_ALL, RF_PART_SOLID, RF_PART_EDGES, RF_PART_M_SOLID, RF_PART_M_SEE, RF_PARTS };
@@ -1496,7 +1496,7 @@ internal void rf_edges_part(ID3D11DeviceContext *x, int part) {
 }
 // the shader's wsp, which pixels of a draw are wanted: 0 all, 1 under the water's level, 2 not under it, 3 over the land, 4 over
 // the water and under its level, 5 over the water and not under it; 6 and 7 as 1 and 2 with the split RF_HIGH_SPLIT higher
-// (rf_water_split); 8 as 1, for the weighted transparency's layers (w 1: the vertex shader doesn't bend them - their sums are
+// (rf_water_split); 8 as 1, for the transparency's layers (w 1: the vertex shader doesn't bend them - their lists are
 // read bent, render_3d.c poitc). A slot of its own: the shadows' maps leave their constants in the edges' (rd3_shadow_frame).
 // The vertex shader has them too: what is drawn under the level after the water's step is bent there (render_water.c THE
 // WATER'S STEP AND WHAT COMES AFTER IT)
@@ -1522,14 +1522,23 @@ internal void rf_water_part(ID3D11DeviceContext *x, int part) {
     ID3D11DeviceContext_GSSetConstantBuffers(x, 5, 1, &g_wsp.cb[part]);
 }
 // a batch of the list drawn, its states set where they differ from the batch before (b); first: all of them. A batch
-// into the weighted transparency's sums (render_oit.c: rtv its first target) draws into both, and is placed as on the
-// scene's target they stand for
+// into the soft edges' layer (render_water.c: rtv its first target) draws into both its targets, one into the
+// transparency's lists (render_oit.c: rtv the same, g_oit_uav set) into those; placed as on the scene's target they
+// stand for. The lists start empty at the pass's first bind (g_oit_fresh), later ones go on where they are
 internal ID3D11RenderTargetView *g_oit_rtv[2], *g_oit_scene;
+internal ID3D11UnorderedAccessView *g_oit_uav[2];
+internal int g_oit_fresh;
 internal void rf_draw(ID3D11DeviceContext *x, const rf_cmd *c, rf_cmd *b, int *first) {
     if (rd3_shadow_only(c->role)) return;   // a caster off the screen: in the map only
     int sums = c->rtv && c->rtv == g_oit_rtv[0];
     ID3D11RenderTargetView *as = sums ? g_oit_scene : c->rtv;
-    if (*first || c->rtv != b->rtv || c->dsv != b->dsv) ID3D11DeviceContext_OMSetRenderTargets(x, sums ? 2 : 1, sums ? g_oit_rtv : &c->rtv, c->dsv);
+    if (sums && g_oit_uav[0]) {
+        if (*first || c->rtv != b->rtv || c->dsv != b->dsv) {
+            UINT from[2] = { (UINT)-1, g_oit_fresh ? 0 : (UINT)-1 };
+            ID3D11DeviceContext_OMSetRenderTargetsAndUnorderedAccessViews(x, 0, NULL, c->dsv, 0, 2, g_oit_uav, from);
+            g_oit_fresh = 0;
+        }
+    } else if (*first || c->rtv != b->rtv || c->dsv != b->dsv) ID3D11DeviceContext_OMSetRenderTargets(x, sums ? 2 : 1, sums ? g_oit_rtv : &c->rtv, c->dsv);
     if (*first || memcmp(&c->vport, &b->vport, sizeof b->vport) || c->rtv != b->rtv) {
         D3D11_VIEWPORT port = rs_port(&c->vport, as);
         ID3D11DeviceContext_RSSetViewports(x, 1, &port);
@@ -1596,7 +1605,7 @@ internal int rf_water_place(const rf_cmd *c, int lastw, int i) {
 // scene the scene is smoothed (rf_scene_done).
 // THE FRAME'S COST (the pipe: picture cost; the player, 2026-11-27: "in my current view, what takes the most fps?"):
 // timestamps on the graphics card where the frame's stages begin - the shadows' maps, the reflection, the ground, the
-// units, the soft edges, the ambient occlusion, the weighted transparency, the silhouettes, the water's step and what
+// units, the soft edges, the ambient occlusion, the transparency, the silhouettes, the water's step and what
 // comes after it, the surface, what is see-through after it, the smoothing, the interface's 3D pieces, and the rest
 // (between the lists: the 2D interface, the text, the present's copy) - each stretch to the next mark counted to the
 // stage it began, summed over FP_FRAMES frames; beside it the time from one present to the next on the processor. Asked
@@ -1604,7 +1613,7 @@ internal int rf_water_place(const rf_cmd *c, int lastw, int i) {
 // answers; a stretch where the card waits for the processor counts to its stage too - the card's busy time is the sum.
 enum { FP_REST, FP_SHADOWS, FP_REFLECT, FP_GROUND, FP_UNITS, FP_EDGES, FP_AO, FP_OIT, FP_SIL, FP_WATER, FP_SURFACE, FP_LATE, FP_SMOOTH, FP_UI, FP_N };
 internal const char *const k_fp_names[FP_N] = { "the rest (2D interface, text, present)", "shadows' maps", "reflection", "ground",
-    "units, buildings, trees", "soft edges", "ambient occlusion", "weighted transparency", "silhouettes", "water's step and under it",
+    "units, buildings, trees", "soft edges", "ambient occlusion", "transparency", "silhouettes", "water's step and under it",
     "water's surface", "see-through over the surface", "smoothing and bars", "interface's 3D pieces" };
 #define FP_RING 4
 #define FP_MARKS 128
@@ -1760,7 +1769,7 @@ internal void rf_replay(void) {
     }
     // the silhouettes after the units' last batch drawn in its place: one held back for after the water is passed over below
     for (int i = g_rf.n - 1; i >= 0 && lastu < 0; i--) if (g_rf.cmd[i].ro == RO_UNITS && !(i < lastw && (g_rf.cmd[i].wat == RF_W_SPLIT || g_rf.cmd[i].wat == RF_W_TOP))) lastu = i;
-    // the weighted transparency's sums over the scene once all that writes the depth is drawn - the units', the trees'
+    // the transparency's lists over the scene once all that writes the depth is drawn - the units', the trees'
     // and the ambient occlusion: laid over at the soft edges' place the trees drawn after them covered the crystals
     // in front of them, and the occlusion darkened them by the ground behind (the player, 2026-11-23: "it draw behind
     // trees, also its noticably darker than it should be"); with the water's surface after that, in two parts around

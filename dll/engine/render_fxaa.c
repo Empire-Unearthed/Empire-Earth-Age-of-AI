@@ -255,7 +255,7 @@ internal void cmd_picture(char *out, const char *args) {
         else { REPLY("instances: %s, parts drawn so %ld, models left to the display DLL %ld, trees' shadow cards made %ld\n", (g_in_force < 0 ? g_set.unit_instancing : g_in_force) ? "on" : "off", (long)g_in_parts, (long)g_in_fell, (long)g_in_cards); in_why_text(out); return; }
     } else if (!strcmp(mode, "oit")) {   // render_oit.c
         if (!strcmp(arg, "on") || !strcmp(arg, "off")) g_oit.force = arg[1] == 'n';
-        else { REPLY("weighted transparency: %s%s, passes %ld, batches into its sums %ld\n", oit_on() ? "on" : "off", g_oit.fail ? " (failed)" : "", (long)g_oit.passes, (long)g_oit.draws); return; }
+        else { REPLY("transparency: %s%s, passes %ld, batches into its lists %ld, layers in the last pass read back %u of room for %u\n", oit_on() ? "on" : "off", g_oit.fail ? " (failed)" : "", (long)g_oit.passes, (long)g_oit.draws, g_oit.used, g_oit.room); return; }
     } else if (!strcmp(mode, "sil")) {   // render_silhouette.c
         if (!strcmp(arg, "on") || !strcmp(arg, "off")) g_sl.force = arg[1] == 'n';
         else { REPLY("error: usage: picture sil on | off\n"); return; }

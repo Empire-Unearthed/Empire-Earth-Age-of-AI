@@ -52,12 +52,12 @@
 // Ground under the level with no surface over it (a land tile dipping under it at a beach) is no longer tinted.
 // THE WATER'S STEP AND WHAT COMES AFTER IT (the player, 2026-11-26: "water affects like fog and refraction dont affect
 // transparent edges, (and probably transparent materials in general)" - a sea plant's see-through blades stood bright
-// green in the fogged water). What is see-through and writes no depth - the weighted transparency's layers (render_oit.c),
+// green in the fogged water). What is see-through and writes no depth - the transparency's layers (render_oit.c),
 // the split batches (smoke, decals) - is drawn under the level after the step, its copy taken without them (in the copy,
 // the step fogged them by the seabed behind). So such a pixel takes the tint and the fog in its own shader, by its own
 // height and its own way through the water (from where its line of sight enters it), the fog's colour lit as the surface
 // is on level ground (wl). The refraction moves what was copied, and they come after the copy: the step writes how far
-// it moved each surface pixel (otex), and the weighted transparency's layers under the level are laid over the scene read
+// it moved each surface pixel (otex), and the transparency's layers under the level are laid over the scene read
 // shifted by it (render_3d.c poitc) - bent as the seabed behind them. The split batches' parts under the level (a
 // torpedo's trail, a submarine's lights, smoke: the player, 2026-11-27, "partciles like the torpedos trail or subs lights get
 // the tint but not the refraction?") are bent in the vertex shader: each corner moved on the screen as the step moves what
@@ -112,7 +112,7 @@ internal struct {
     long copied;     // the list they are of, + 1
     ID3D11Texture2D *ctex, *ztex;
     ID3D11ShaderResourceView *csrv, *zsrv;
-    ID3D11Texture2D *otex;           // the refraction's shift of each surface pixel (pixels, R16G16; the step writes it, the weighted
+    ID3D11Texture2D *otex;           // the refraction's shift of each surface pixel (pixels, R16G16; the step writes it, the
     ID3D11RenderTargetView *ortv;    // transparency's layers under the level read their picture shifted by it: THE WATER'S STEP AND
     ID3D11ShaderResourceView *osrv;  // WHAT COMES AFTER IT)
     int ow, oh;
@@ -434,9 +434,9 @@ internal ID3D11GeometryShader *rd3_water_grow(const rf_cmd *c) {
 // picture, they came apart from what the step bent: the step shows at each pixel what lies a move aside, and a face moved
 // by its corners only matches that where the move is the same across it - an oar's blade, a few pixels wide, a wave's
 // move apart from its solid core ("they should be one piece, but are two split apart"). So they go into a layer of their
-// own, unbent, fogged and tinted by their own place (part 8, as the weighted transparency's layers: the cut at the
-// surface, the late fog, no move at the corners) and over what they cover in the list's order - the weighted
-// transparency's first sum as the target, cleared, their colour times their alpha; its second their depth under the
+// own, unbent, fogged and tinted by their own place (part 8, as the transparency's layers: the cut at the
+// surface, the late fog, no move at the corners) and over what they cover in the list's order - a target of
+// its own (render_oit.c oit_ready), cleared, their colour times their alpha; its second their depth under the
 // level + 1 where a texel shows. The step takes those depths for its move's strength where an edge lies in front of what
 // is behind (render_3d.c wfog), and the layer is laid over the scene read where the step read the picture (its shifts,
 // otex: pwel) - the edges and the solid parts beside them moved by one move. Laid over by the step's shift alone, the
@@ -598,7 +598,7 @@ internal void rd3_water_steps(ID3D11DeviceContext *x, int lastw, rf_cmd *b, int 
     rw_wall(x, lastw, b, first);
     g_wa.stage = 2;
     o = g_wa.have ? g_wa.osrv : NULL;
-    ID3D11DeviceContext_PSSetShaderResources(x, 3, 1, &o);   // for the weighted transparency's layers under the level (render_3d.c poitc)
+    ID3D11DeviceContext_PSSetShaderResources(x, 3, 1, &o);   // for the transparency's layers under the level (render_3d.c poitc)
 }
 // The ground's pass: only what is tested with "less" (the game's move circle), not what lies under everything at "less or
 // equal", the sky's plane 200 tiles up among it

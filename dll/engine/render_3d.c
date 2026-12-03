@@ -233,7 +233,7 @@ internal const char k_rd3_shader[] =
     "O vs(I i, uint id : SV_VertexID) { O o; uint cp = morph(i, id); o.gt = 0; o.gl = 0; o.gm = 0; o.gnn = 0; float2 fo = 0; if (gnd.x > 0) ground(i, o.gt, o.gl, fo, o.gm, o.gnn); uint r = i.w * 8; float4 r0 = wt.Load(r); float b = r0.w; r0.w = 0;"   // _14: the draw's size (SH_TINT)
     " float4x4 world = gnd.x > 0 ? float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) : float4x4(r0, wt.Load(r + 1), wt.Load(r + 2), wt.Load(r + 3));"
     " float4 p = mul(float4(i.p, 1), world), pp = p;"
-    // what is drawn under the water's level after the water's step (wsp.x 1, its circles' parts not: wsp.y; the weighted
+    // what is drawn under the water's level after the water's step (wsp.x 1, its circles' parts not: wsp.y; the
     // transparency's layers are read bent instead: wsp.w) is bent as the step bends the picture: each corner moved on the
     // screen as the step moves what it reads at the place its line of sight enters the water - the surface's slope there
     // times the refraction's strength (cat.y), growing with the corner's depth under the level, whole from half a tile
@@ -508,7 +508,7 @@ internal const char k_rd3_shader[] =
     "  float4 rc = rfl.SampleLevel(hs, ru, 0); c.rgb = lerp(c.rgb, rc.rgb, rc.a * rk); c.a = lerp(c.a, 1, rc.a * rk); }"
     " if (sea.w > 0) { if (i.w.z < sea.z) discard; c.a = misc.y > 0.5 ? saturate(i.f) : 1; }"
     // what is drawn under the water's level after the water's step (wsp.x 1: the see-through draws' parts under it, the
-    // weighted transparency's among them - not the circles' parts, wsp.y) isn't in the step's copy: it takes the step's
+    // transparency's among them - not the circles' parts, wsp.y) isn't in the step's copy: it takes the step's
     // tint and fog itself, by its own way through the water from where the line of sight enters it (render_water.c THE
     // WATER'S STEP AND WHAT COMES AFTER IT)
     // - each by what its blend makes of its colour (misc.w, rd3_blend_kind): laid over by its alpha, toward the fog's colour;
@@ -541,7 +541,7 @@ internal const char k_rd3_shader[] =
     // the bottom (the player, 2026-11-27: "it should maybe smear the last availabe terrain downward"); the last row read
     // instead. Nor nothing behind for something: where the ground's mesh ends inside the view, what lies aside of it
     // stays where it is
-    "Texture2D oac : register(t16); Texture2D<float> orv : register(t17); Texture2D<float2> wof : register(t3);\n"   // the weighted transparency's sums (or the soft edges' layer and their depths: render_water.c THE SOFT EDGES UNDER THE LEVEL); the step's shifts
+    "Texture2D oac : register(t16); Texture2D<float> orv : register(t17); Texture2D<float2> wof : register(t3);\n"   // the soft edges' layer and their depths (render_water.c THE SOFT EDGES UNDER THE LEVEL); the step's shifts
     "struct WO { float4 c : SV_Target0; float2 o : SV_Target1; };\n"   // the picture; the refraction's shift there (render_water.c otex)
     "WO wfog(O i) { int3 a = int3(i.p.xy, 0); float d = wsd.Load(a), wp = 1, wl = length(i.w - wop.xyz);"
     " float2 wx = ddx(i.w.xy), wy = ddy(i.w.xy);"
@@ -603,18 +603,28 @@ internal const char k_rd3_shader[] =
     "Texture2D slc : register(t12);\n"
     "float4 pslc(float4 p : SV_Position, float2 uv : TEXCOORD0) : SV_Target { float4 c = slc.Load(int3(p.xy, 0)); if (c.a == 0) discard;"
     " return float4(c.rgb, c.a * 0.55); }\n"
-    // the see-through part of a draw into the weighted sums (render_oit.c, McGuire and Bavoil 2013): its colour times its
-    // alpha and a weight that falls with the distance (p.w: the view's, in tiles - the nearer layer counts for more where
-    // layers of one colour overlap), and how much of what lies behind it lets through
-    "struct OO { float4 a : SV_Target0; float r : SV_Target1; };\n"
-    "OO psoit(O i) { float4 c = ps(i); float a = saturate(c.a), z = i.p.w;"
-    " float w = clamp(10 / (1e-5 + pow(z / 10, 2) + pow(z / 300, 6)), 1e-2, 3e3); OO o; o.a = float4(c.rgb * a, a) * w; o.r = a; return o; }\n"
-    // the sums over the scene: their weighted mean colour, as strong as all layers together hide what lies behind
-    // the layers under the water's level (wsp.x 1) read where the water's step read the picture behind the surface: bent as
-    // the seabed behind them (render_water.c THE WATER'S STEP AND WHAT COMES AFTER IT)
+    // the see-through part of a draw into its pixels' lists (render_oit.c): its colour with its alpha, how far it lies (p.w:
+    // the view's) and the list's entry before it. The depth is tested first: what stands behind something solid isn't listed
+    "struct ON { uint c; float z; uint n; };\n"
+    "RWTexture2D<uint> uh : register(u0); RWStructuredBuffer<ON> un : register(u1);\n"
+    "[earlydepthstencil] void psoit(O i) { float4 c = ps(i); uint4 k = uint4(saturate(c) * 255 + 0.5); if (k.a == 0) discard;"
+    " uint m, st, at = un.IncrementCounter(); un.GetDimensions(m, st); if (at < m) {"
+    " ON e; e.c = k.r | k.g << 8 | k.b << 16 | k.a << 24; e.z = i.p.w; uint o; InterlockedExchange(uh[uint2(i.p.xy)], at + 1, o); e.n = o; un[at] = e; } }\n"
+    // the lists over the scene: a pixel's layers sorted by how far they lie (24, the nearest of more; equally far ones
+    // by their colour: the list's order is the graphics card's, another one every frame) and put together from the
+    // front, each seen through those before it. The layers under the water's level (wsp.x 1) read where the water's step
+    // read the picture behind the surface: bent as the seabed behind them (render_water.c THE WATER'S STEP AND WHAT COMES AFTER IT)
+    "Texture2D<uint> oh : register(t16); StructuredBuffer<ON> ol : register(t17);\n"
     "float4 poitc(float4 p : SV_Position, float2 uv : TEXCOORD0) : SV_Target { int3 a = int3(p.xy, 0);"
-    " if (wsp.x > 0 && wsp.y == 0) a.xy += int2(round(wof.Load(a))); float r = orv.Load(a); if (r >= 0.9999) discard;"
-    " float4 c = oac.Load(a); return float4(c.rgb / max(c.a, 1e-5), 1 - r); }\n"
+    " if (wsp.x > 0 && wsp.y == 0) a.xy += int2(round(wof.Load(a))); uint at = oh.Load(a); if (at == 0) discard;"
+    " uint kc[24]; float kz[24]; int n = 0;"
+    " [loop] for (int g = 0; g < 256 && at != 0; g++) { ON e = ol[at - 1]; at = e.n; int j = n;"
+    "  if (n == 24) { if (e.z >= kz[23]) continue; j = 23; } else n++;"
+    "  [loop] while (j > 0 && (kz[j - 1] > e.z || (kz[j - 1] == e.z && kc[j - 1] > e.c))) { kz[j] = kz[j - 1]; kc[j] = kc[j - 1]; j--; }"
+    "  kz[j] = e.z; kc[j] = e.c; }"
+    " float3 s = 0; float t1 = 1; [loop] for (int l = 0; l < n; l++) { float4 c = float4(kc[l] & 255, kc[l] >> 8 & 255, kc[l] >> 16 & 255, kc[l] >> 24) / 255;"
+    "  s += c.rgb * c.a * t1; t1 *= 1 - c.a; }"
+    " return float4(s / max(1 - t1, 1e-5), 1 - t1); }\n"
     // the soft edges under the water's level, into their layer (render_water.c rw_edges_layer): the colour, and the depth
     // under the level + 1 where a texel shows (0 none)
     "struct EO { float4 c : SV_Target0; float4 z : SV_Target1; };\n"

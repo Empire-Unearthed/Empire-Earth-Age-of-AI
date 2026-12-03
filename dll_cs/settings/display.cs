@@ -316,8 +316,8 @@ class display
         /// pipe: water edges on / off):
         bool unit_soft_edges = true;
         /// The own renderer: what is half see-through over its whole face on units, buildings and the map's objects - Art of
-        /// Conquest's crystals and glass, a unit fading out - blended without regard to the order it is drawn in (weighted,
-        /// order-independent transparency): seen through each other and themselves instead of hiding what is drawn after
+        /// Conquest's crystals and glass, a unit fading out - sorted by distance at every pixel (order-independent
+        /// transparency, Direct3D 11): seen through each other and themselves instead of hiding what is drawn after
         /// them (the control pipe: picture oit on / off):
         [advanced]
         bool unit_transparency = true;
