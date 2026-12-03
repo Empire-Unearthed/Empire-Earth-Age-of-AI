@@ -467,27 +467,38 @@ internal int rg_space_quad(rg_tri *out, unsigned long x, unsigned long y) {
     // line toward the land instead tore the faces apart at the corners
     float pz = rg_tile_z(x, y, px, py), qz = rg_tile_z(x, y, qx, qy);
     float pb = pz - RG_CLIFF_DROP + k_rg_jag[pi % 16 * 16 + pj % 16] * 0.5f, qb = qz - RG_CLIFF_DROP + k_rg_jag[qi % 16 * 16 + qj % 16] * 0.5f;
-    static const float u00[2] = { 0, 0 }, u10[2] = { 1, 0 }, u01[2] = { 0, 1 }, u11[2] = { 1, 1 };
-    int a = 255 | 2 << 8;
-    out[n].tex = face; out[n].layer = 0;
-    rg_vertex_at(&out[n].v[0], px, py, pz, pi, pj, u00, a); rg_vertex_at(&out[n].v[1], qx, qy, qz, qi, qj, u10, a); rg_vertex_at(&out[n].v[2], px, py, pb, pi, pj, u01, a);
-    out[n + 1].tex = face; out[n + 1].layer = 0;
-    rg_vertex_at(&out[n + 1].v[0], px, py, pb, pi, pj, u01, a); rg_vertex_at(&out[n + 1].v[1], qx, qy, qz, qi, qj, u10, a); rg_vertex_at(&out[n + 1].v[2], qx, qy, qb, qi, qj, u11, a);
     // The face's own normal, level and out into space (the engine gives it its top corner's, the ground's: a face lit as
     // the ground on top, as bright turned from the sun as toward it - the player, 2026-11-23: "the space cliffs dont throw
     // shadows, wich can look a bit weired"). The vertex shader tells a face by it (render_3d.c ground: a space piece whose
     // normal lies level): its light by it, and the hills' shadows taken a little out in front of it, at its own height
     // - at each end the faces meeting there together (rg_space_end): one normal a face, the light changed at once where the
     // edge turns, a hard seam down each corner (the player, the same day: "is it possible to make the edges less harsh?")
+    // The surface bends along the tile's split (rg_tile_tris): a line across it is two faces, met at the surface there - one
+    // face's straight top left notches at a lake or sea beside space, its tile's one land corner deep under the others
     float nx, ny, en[2][2];
-    if (rg_space_out(g_rg.mesh, x, y, s, &nx, &ny)) {
+    int out_is = rg_space_out(g_rg.mesh, x, y, s, &nx, &ny), parts = 1;
+    if (out_is) {
         rg_space_end(x, y, px, py, nx, ny, en[0]);
         rg_space_end(x, y, qx, qy, nx, ny, en[1]);
-        static const uint8_t at_q[2][3] = { { 0, 1, 0 }, { 0, 1, 1 } };   // the vertices at Q (else P)
-        for (int t = 0; t < 2; t++)
-            for (int c = 0; c < 3; c++) { float *f = (float *)out[n + t].v[c].fvf, *e = en[at_q[t][c]]; f[3] = e[0]; f[4] = e[1]; f[5] = 0; }
     }
-    return n + 2;
+    float at[3] = { 0, 1, 1 }, dp = s->line[1] - s->line[0], dq = s->line[3] - s->line[2];
+    if (dp * dq < 0) { at[1] = dp / (dp - dq); parts = 2; }
+    for (int f = 0; f < parts; f++) {
+        rb_vertex v[4];   // top and bottom at each end
+        for (int c = 0; c < 4; c++) {
+            float w = at[f + (c >> 1)], vx = px + (qx - px) * w, vy = py + (qy - py) * w, uv[2] = { w, (float)(c & 1) };
+            int q = w >= 0.5f;
+            rg_vertex_at(&v[c], vx, vy, c & 1 ? pb + (qb - pb) * w : w <= 0 ? pz : w >= 1 ? qz : rg_tile_z(x, y, vx, vy), q ? qi : pi, q ? qj : pj, uv, 255 | 2 << 8);
+            if (!out_is) continue;
+            float *t = (float *)v[c].fvf, ex = en[0][0] + (en[1][0] - en[0][0]) * w, ey = en[0][1] + (en[1][1] - en[0][1]) * w, l = sqrtf(ex * ex + ey * ey);
+            t[3] = l > 1e-3f ? ex / l : nx; t[4] = l > 1e-3f ? ey / l : ny; t[5] = 0;
+        }
+        out[n].tex = out[n + 1].tex = face; out[n].layer = out[n + 1].layer = 0;
+        out[n].v[0] = v[0]; out[n].v[1] = v[2]; out[n].v[2] = v[1];
+        out[n + 1].v[0] = v[1]; out[n + 1].v[1] = v[2]; out[n + 1].v[2] = v[3];
+        n += 2;
+    }
+    return n;
 }
 // a land corner (D B A C) whose cell has a space tile at the edge beside it (the engine's table at 0x10097F98): texture 12, no set.
 // The engine asks only for bits 1-4, but a land tile can still hold a shore's there: the editor's first space tile makes

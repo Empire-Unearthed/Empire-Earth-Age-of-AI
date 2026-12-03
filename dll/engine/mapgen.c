@@ -1710,7 +1710,9 @@ internal void mg_hill_lands(struct mg *g) {
 // 3 steps, some 14 tiles across, never a cliff (0.8 steps a tile at their steepest). The mountains (the ranges
 // before: g->mt) keep 5 tiles off the shore, a noise makes their sides rugged (0.75 .. 1.25 of their height).
 // SPACE, its corners level just over the water and below a step: no water, no cliff by its own (the rim's ground goes
-// down to it within 5 tiles, mg_heights) - again after all that digs (mg_steps)
+// down to it within 5 tiles, mg_heights) - again after all that digs (mg_steps). THE LIP: water beside it ends at a low
+// rock rim, a cliff over the water (a step up, 1.5 over the sea beside it): no way on foot round the sea's end
+#define MG_LIP 1.0f
 internal void mg_space_keep(struct mg *g) {
     for (int y = 0; mg_planets(g) && y <= g->n; y++)
         for (int x = 0; x <= g->n; x++) {
@@ -1719,6 +1721,16 @@ internal void mg_space_keep(struct mg *g) {
             g->h[c] = 0.1f; g->bare[c] = 0.1f;
             g->mt[c] = g->mb[c] = g->plat[c] = g->hl[c] = g->foot[c] = 0;
             g->range[c] = g->pid[c] = 0;
+        }
+    // a sea's or lake's corner of a space tile: the lip (a corner under water there was a rim dipping under the level
+    // and no water drawn on the tile)
+    for (int y = 0; mg_planets(g) && y < g->n; y++)
+        for (int x = 0; x < g->n; x++) {
+            if (!mg_space_tile(g, x, y)) continue;
+            for (int k = 0; k < 4; k++) {
+                int c = (y + (k >> 1)) * g->m + x + (k & 1);
+                if (g->h[c] < 0) g->h[c] = g->bare[c] = MG_LIP;
+            }
         }
 }
 internal void mg_heights(struct mg *g) {
@@ -3234,7 +3246,7 @@ internal void mg_kinds(struct mg *g) {
             if (!mg_tile_span(g, x, y, &lo, &hi)) { *k = MG_K_OFF; continue; }
             const float *h = g->h + y * g->m + x;
             int dry = (h[0] >= 0) + (h[1] >= 0) + (h[g->m] >= 0) + (h[g->m + 1] >= 0);
-            if (g->tex_space >= 0 && g->tex[y * n + x] == g->tex_space && dry >= 3) { *k = MG_K_OFF; continue; }   // (space: no walker's; with a water corner too, or a bridge of land went round the sea's end)
+            if (g->tex_space >= 0 && dry >= 3 && mg_space_tile(g, x, y)) { *k = MG_K_OFF; continue; }   // (space: no walker's; with a water corner too, or a bridge of land went round the sea's end)
             *k = lo < 0 && dry < 3 ? (lo < -0.75f ? MG_K_DEEP : MG_K_SHALLOWS) : MG_K_LAND;
         }
     memset(g->rock, 0, (size_t)(n * n));
@@ -3342,6 +3354,18 @@ internal int mg_cliff_feet(struct mg *g) {
             }
     return raised;
 }
+// SPACE LAID on its tiles, after the ground and the cliffs. A tile's kind after a load is its own cell's texture's
+// (tc_kinds_as_loaded), and a reset (mg_set_tex) leaves its texture on the cell up and left of it: space reset tile by
+// tile was all one tile too far that way, the planets' left rims thick, their right ones in the sea, the preview's
+// right (the player 2026-12-03: "to the left the border is to hick and to the right there is nine"). Each cell itself
+internal void mg_space_lay(struct mg *g) {
+    for (int y = 0; g->tex_space >= 0 && y < g->n; y++)
+        for (int x = 0; x < g->n; x++) {
+            if (!mg_on(g, x, y) || !mg_space_tile(g, x, y)) continue;
+            if (g->map) map_set_texture(g->map, x, y, g->tex_space, 1);
+            else g->rock[y * g->n + x] = 0;
+        }
+}
 // The tiles' ground by the height of their first corner (x, y). The game's reset of a tile (0x512D13, mg_set_tex) gives
 // it its kind and lays the texture on the cells x - 1 .. x, y - 1 .. y - the tile's four corners, cell x, y being the
 // point x + 1, y + 1 (render_ground.c, terrain_filter.c) -, so each corner keeps the last tile's that laid it, done in
@@ -3354,7 +3378,6 @@ internal void mg_textures(struct mg *g) {
         for (int x = 0; x < g->n; x++) {
             float lo, hi, beach, width, bluff, rocky, f = mg_f(g, x, y);
             if (!mg_tile_span(g, x, y, &lo, &hi)) continue;
-            if (g->tex_space >= 0 && mg_space_tile(g, x, y)) { mg_set_tex(g, x, y, g->tex_space); continue; }
             float at = g->h[y * g->m + x];   // the corner the texture lies on
             int b = g->clim[y * g->n + x], sort = g->marsh[y * g->n + x];
             int p = (int)(mg_fbm((float)x * 0.11f + 300, (float)y * 0.11f + 700, g->seed + 30) * 160.0f - 30.0f), k = 0;   // 0 .. 100, evened out
@@ -3758,7 +3781,7 @@ internal void mg_scatter(struct mg *g) {
     for (int y = 0; y < n; y++)
         for (int x = 0; x < n; x++) {
             float lo, hi, beach, width, bluff, rocky;
-            if (!mg_tile_span(g, x, y, &lo, &hi) || mg_kind(g, x, y) == MG_K_CLIFF) continue;
+            if (!mg_tile_span(g, x, y, &lo, &hi) || mg_kind(g, x, y) == MG_K_CLIFF || mg_space_tile(g, x, y)) continue;
             int b = g->clim[y * n + x], water = g->marsh[y * n + x], set = -1, patchy = 0;
             if (lo < 0) {
                 if (b >= MG_EARTH_BIOMES) set = -1;   // (nothing of the Earth's in the alien planet's water)
@@ -3876,6 +3899,7 @@ internal void mg_steps(struct mg *g) {
                 else if (type >= 0) mg_cliff_run(g, x0, x, y, type);
                 x0 = x; type = t;
             }
+        mg_space_lay(g);
         if (g->map) tc_kinds_as_loaded(g->map);   // a load changes nothing (terrain_cliffs.c)
         else mg_kinds_loaded(g);
         // (the first look for land cut off before the yards: its fords go into the heights with them - a third making
@@ -3894,6 +3918,7 @@ internal void mg_steps(struct mg *g) {
     if (g->map) mg_scatter(g);
     // once more after the forests' and mines' floors: a reset gives its own tile its kind but its texture to the corners
     // of the tiles up and left as well, which a load then gives that texture's kind (216 tiles on 210 tiles a side)
+    mg_space_lay(g);
     if (g->map) tc_kinds_as_loaded(g->map);
 }
 
@@ -4183,7 +4208,7 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
             float lo, hi;
             if (!mg_tile_span(g, x, y, &lo, &hi)) { *o = 0x202020; continue; }
             int t = y * n + x, b = g->clim[t], kind = g->kind[t];
-            if (g->tex_space >= 0 && g->tex[t] == g->tex_space && kind == MG_K_OFF) { *o = 0x05060C; continue; }   // (space)
+            if (kind == MG_K_OFF && mg_space_tile(g, x, y)) { *o = 0x05060C; continue; }   // (space)
             float c[3], *hc = g->h + y * g->m + x;
             for (int k = 0; k < 3; k++) c[k] = land[b][k];
             if (kind == MG_K_DEEP) {
