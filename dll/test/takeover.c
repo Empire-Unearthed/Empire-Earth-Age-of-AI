@@ -12,8 +12,7 @@
 // raised to 1 for the check). The new player is one of the mod's AIs from the start, its personality the one named
 // here, else one as at a game start, and its colour by that personality's as at a game start (the human's own counts
 // as free). Single player only; a save after it loads (the game's count of players from the start raised).
-internal int g_ho_human = -1;   // the player handed over (kept in), -1 none
-internal int g_ho_ai = -1;      // the computer player it was handed to
+// To the AIs it isn't there (game/players.c THE SPECTATOR; g_ho_human, g_ho_ai).
 internal void cmd_godview(char *out, const char *args);
 internal int g_ho_view_due;     // a save after a handover loaded: godview on again at the stand-in's first turn
 internal world_victory_check_fn g_ho_victory;
@@ -221,6 +220,9 @@ internal void cmd_handover(char *out, const char *args) {
     ai_turns_refresh();
     // THE HUMAN: an observer, kept in
     g_ho_human = (int)hi; g_ho_ai = (int)n;
+    for (int j = 1; j < 16; j++) {   // who had capitulated to the human is its stand-in's vassal - an enemy of it: nobody's
+        if (g_lord[j] == (int)hi) { g_lord[j] = allied_with((int)n, j) ? (int)n : 0; if (g_log) log_locked("# takeover: P%d, the human's vassal, is now P%d's\n", j, g_lord[j]); }
+    }
     player_set_explore_all(h, 1);
     player_set_civ_chosen(h, 1);   // the skirmish's civ dialog no more: the observer has no civ to choose (the player 2026-11-16: "mark it checked with the handover")
     if (pick >= 0) { g_persona_assigned[n & 15] = 1; persona_apply(p, n, pick); }   // marked: its first turn assigns none

@@ -18,10 +18,20 @@ internal unsigned g_vanilla_mask;
 internal int is_vanilla_idx(int idx) { return (g_vanilla_mask >> (idx & 15)) & 1; }
 internal int is_vanilla(const ee_player *pl) { return pl && g_vanilla_mask && is_vanilla_idx(player_get_index(pl)); }
 
+// THE SPECTATOR: after a handover (test/takeover.c) the human that only watches - nobody to the AIs (the player 2026-12-03:
+// "the ai should[n't] consider me at all after a handoff, im a only sepctator"): player_at has no such player, so no
+// diplomacy, offer, opinion, alliance block or line counts it. What it stands for (the humans' epoch and population,
+// its stand-in's) asks the game's own table.
+internal int g_ho_human = -1;   // the player handed over (kept in), -1 none
+internal int g_ho_ai = -1;      // the computer player it was handed to
+internal int spectating(void) { return g_ho_human > 0; }
 internal ee_player *player_at(int i) {
     unsigned n = game_player_count();
+    if (i == g_ho_human) return NULL;
     return i > 0 && (unsigned)i < n && i < 16 ? game_players()[i] : NULL;
 }
+// the player at this PC that plays - 0 none: a spectator (godview makes the local player index the player looked at)
+internal int own_player(void) { return spectating() ? 0 : (int)local_player_index(); }
 internal int nplayers(void) { unsigned n = game_player_count(); return n > 16 ? 16 : (int)n; }
 // the colour the player plays in (the game's: three floats 0..1, as its units are tinted - render_units.c) as 0xRRGGBB,
 // each part at least 40 (not black on the overlay's dark plates and edges); 0: no player, or no colour set yet
@@ -41,7 +51,7 @@ internal uint32_t player_rgb(int i) {
 internal int human_count(void) {
     int n = 0;
     for (int i = 1; i < nplayers(); i++) {
-        ee_player *p = player_at(i);
+        ee_player *p = game_players()[i];
         if (p && player_is_human(p)) n++;
     }
     return n;

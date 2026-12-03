@@ -25,7 +25,7 @@ internal void *x_player_named(const char *n) {
 internal void x_players(struct xctx *c) {   // who is who: the context's players - them, when not given, the local player
     if (c->found) return;
     c->found = 1;
-    unsigned h = local_player_index();
+    unsigned h = (unsigned)own_player();
     if (!c->other && h < 16 && player_at((int)h) != c->pl) c->other = player_at((int)h);
 }
 internal int x_alive(int j) { return player_at(j) && !is_out(player_at(j)); }
@@ -96,7 +96,7 @@ internal void x_member(void *px, const struct xmember *m, struct xval *v) {
     else if (!strcmp(n, "alive")) r = !is_out(px);
     else if (!strcmp(n, "unit_limit")) r = game_unit_limit(px);
     else if (!strcmp(n, "map_revealed")) r = player_get_explore_all(px) != 0;
-    else if (!strcmp(n, "human")) r = (unsigned)x == local_player_index();
+    else if (!strcmp(n, "human")) r = (unsigned)x == (unsigned)own_player();
     else if (!strcmp(n, "vassals")) for (int j = 1; j < nplayers(); j++) r += j != x && x_alive(j) && g_lord[j] == x;
     else if (!strcmp(n, "allies") || !strcmp(n, "enemies"))
         for (int j = 1; j < nplayers(); j++) r += j != x && x_alive(j) && (n[0] == 'a' ? allied_with(x, j) : stance_of(px, j) != 0);
@@ -642,8 +642,9 @@ internal int x_obj_member_of(struct xctx *c, const struct xval *o, const char *n
         int n = nplayers() - 1;
         struct xval *it = n > 0 ? x_alloc((size_t)n * sizeof *it) : NULL;
         if (!it) return 1;
-        for (int j = 1; j <= n; j++) x_player(&it[j - 1], player_at(j), "player");
-        v->it = it; v->ln = v->w = n;
+        int k = 0;
+        for (int j = 1; j <= n; j++) if (j != g_ho_human) x_player(&it[k++], player_at(j), "player");   // (the spectator is none)
+        v->it = it; v->ln = v->w = k;
     } else return 0;
     return 1;
 }

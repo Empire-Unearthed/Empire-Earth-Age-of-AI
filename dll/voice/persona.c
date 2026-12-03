@@ -730,7 +730,11 @@ internal void texts_load(void);   // texts.c: mod/system.eeai's vars
 internal void line_ctx_init(struct line_ctx *l, ee_player *pl, ee_player *other, ee_player *third) {
     memset(&l->c, 0, sizeof l->c);
     texts_load();
-    if (!other) {   // a line to everyone (greeting, epoch_up ...): them is the player at this PC
+    if (!other && spectating()) {   // nobody plays at this PC: its stand-in is meant, its own lines mean the first other player in
+        other = player_at(g_ho_ai);
+        for (int j = 1; (!other || other == pl || is_out(other)) && j < nplayers(); j++) other = player_at(j);
+        if (other == pl) other = NULL;
+    } else if (!other) {   // a line to everyone (greeting, epoch_up ...): them is the player at this PC
         unsigned h = local_player_index();
         void *hp = h < 16 ? game_players()[h] : NULL;
         if (hp != pl) other = hp;
@@ -1280,6 +1284,7 @@ internal void epoch_text(ee_player *pl, char *out, int cap) { epoch_text_n(curre
 
 // is the local player (0x918E84) in the audience of AI pl's line k said to `other`? Allies: both stances allied.
 internal int line_heard(ee_player *pl, enum line_kind k, ee_player *other) {
+    if (spectating()) return k_lines[k].aud == A_ALL;   // (the rest it reads along: persona_say_line)
     unsigned h = local_player_index();
     ee_player *me = h < 16 ? game_players()[h] : NULL;
     if (!me || me == pl || k_lines[k].aud == A_ALL) return 1;
@@ -1307,7 +1312,7 @@ internal void llm_heard(ee_player *pl, ee_player *other, const char *text);
 internal int llm_talk_event(ee_player *pl, enum line_kind k, ee_player *other, ee_player *third, const char *fixed);   // llm.c: AI TALK
 // a situation's line shown: with both names while the one at this PC reads along (godmode, godview) and it is said to one player
 internal void line_show(ee_player *pl, enum line_kind k, ee_player *other, const char *text) {
-    if (reads_along() && other && k_lines[k].aud == A_NAME) chat_line_to(pl, other, text, g_chat_ms);
+    if ((reads_along() || spectating()) && other && k_lines[k].aud == A_NAME) chat_line_to(pl, other, text, g_chat_ms);
     else chat_line(pl, text, g_chat_ms);
 }
 // the language model's words for the next line, instead of one of the personality's (a move it decided, llm.c
@@ -1657,7 +1662,7 @@ internal int persona_say_line(ee_player *pl, enum line_kind k, ee_player *other,
             llm_heard(pl, other, buf);
         }
         g_talk_lines[idx]++;
-    } else if (!llm_talk_event(pl, k, other, third, buf) && reads_along() && other && k_lines[k].aud == A_NAME) {
+    } else if (!llm_talk_event(pl, k, other, third, buf) && (spectating() || (reads_along() && other && k_lines[k].aud == A_NAME))) {
         // to another AI: they may talk it over (llm.c AI TALK), else read along. A line like any for the gap between
         // two: the allies' news of the same attack (attack after attack_threat) stays out
         along = 1;
