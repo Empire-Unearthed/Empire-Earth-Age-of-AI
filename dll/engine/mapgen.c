@@ -3645,6 +3645,16 @@ internal void mg_starts_own(struct mg *g) {
                 g->topped[4]++;
                 trees = mg_near(g, sx, sy, 16, MG_TREE);
             }
+            // the grove found no free place and there are hardly any trees: a wider ring, then nearer the mines (a start
+            // without trees in reach cuts no wood and builds nothing: an ice desert's between a plateau and the coast, 0
+            // wood all game)
+            for (int a = 1; !j && a < 5 && trees < 10; a++) {
+                if (!mg_ring(g, sx, sy, a < 2 ? 10 : 8, 15 + 2 * a, a == 1 ? 3 : 0, &x, &y)) continue;
+                mg_forest(g, x, y, 1);
+                g->topped[4]++;
+                trees = mg_near(g, sx, sy, 16 + 2 * a, MG_TREE);
+            }
+            if (!j && trees < 10 && g_log) log_locked("# mapgen: the start at %d,%d has %d trees near it\n", sx, sy, trees);
         }
         for (int j = 0; j < n[4]; j++)
             if (mg_near(g, sx, sy, 18, MG_ANIMAL) < 3 * (j + 1) && mg_ring(g, sx, sy, 11, 16, 6, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; }
