@@ -173,6 +173,40 @@ internal int trusts(int ai, int j);   // diplo.c TRUST
 internal int fit_has(int x, int y) { return x >= g_fitw.x0 && y >= g_fitw.y0 && x < g_fitw.x0 + FIT_W && y < g_fitw.y0 + FIT_W; }
 internal int fit_i(int x, int y) { return (y - g_fitw.y0) * FIT_W + x - g_fitw.x0; }
 internal int fit_cheb(int i) { int dx = abs(i % FIT_W - FIT_H), dy = abs(i / FIT_W - FIT_H); return dx > dy ? dx : dy; }   // from the base point
+// DEAD ENDS (the player 2026-12-03, of a wall with a gate and two towers before a dip of a dozen tiles in a mountain: "the
+// ai should only wall in section that go somewhere or contain something valuable, not a random fallof on a mountain"):
+// far ground was outside for being far, a pocket in the rock nobody comes out of too. Outside is now only ground an enemy
+// can come from: a stretch of it that reaches the window's edge, the sea (a landing), an enemy's building or another of
+// its rings' ground. The rest is neither outside nor the town's.
+internal unsigned g_fit_dead[2];   // stretches and tiles taken off the outside in the last look
+internal void fit_dead_ends(uint32_t now) {
+    static uint8_t seen[FIT_N];
+    static int comp[FIT_N];
+    memset(seen, 0, sizeof seen);
+    g_fit_dead[0] = g_fit_dead[1] = 0;
+    for (int i0 = 0; i0 < FIT_N; i0++) {
+        if (seen[i0] || !(g_fitw.f[i0] & FF_SNK)) continue;
+        int h = 0, t = 0, real = 0;
+        seen[i0] = 1; comp[t++] = i0;
+        while (h < t) {
+            int i = comp[h++], x = i % FIT_W, y = i / FIT_W;
+            real |= fit_cheb(i) >= FIT_R || g_fitw.oin[i] || !g_fitw.de[i] || (g_fitw.f[i] & FF_OTHER) || encl_coast(iv2(g_fitw.x0 + x, g_fitw.y0 + y));
+            for (int k = 0; k < 4; k++) {
+                int nx = x + k_fit_dx[k], ny = y + k_fit_dy[k], j = ny * FIT_W + nx;
+                if (nx < 0 || ny < 0 || nx >= FIT_W || ny >= FIT_W || seen[j] || !(g_fitw.f[j] & FF_SNK)) continue;
+                seen[j] = 1; comp[t++] = j;
+            }
+        }
+        if (real) continue;
+        for (int k = 0; k < t; k++) g_fitw.f[comp[k]] &= (uint16_t)~FF_SNK;
+        g_fit_dead[0]++; g_fit_dead[1] += (unsigned)t;
+    }
+    static uint32_t said;
+    if (g_log && g_fit_dead[0] && (!said || now < said || now - said >= 60000)) {
+        said = now ? now : 1;
+        fprintf(g_log, "# ring: %u dead ends (%u tiles) not taken for outside round %d,%d\n", g_fit_dead[0], g_fit_dead[1], g_fitw.x0 + FIT_H, g_fitw.y0 + FIT_H);
+    }
+}
 #define FIT_OPEN(j) (g_fitw.cls[j] == FC_FREE || (g_fitw.f[j] & (FF_GATE | FF_GPLAN)))   // its own units walk there (a planned gate's tiles too)
 // the window round b as it stands now: each tile's kind, its own walls and open gates, the runs ordered and not there yet
 internal void fit_grid(ee_player *pl, struct encl *e, ivec2 b, ee_map *map, int n, uint32_t now) {
@@ -955,6 +989,7 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
         for (int i = 0; g_threat[pi].n && i < FIT_N; i++)
             if (g_fitw.cls[i] != FC_NONE && !(g_fitw.f[i] & FF_SNK) && tower_covers(pi, (float)(g_fitw.x0 + i % FIT_W), (float)(g_fitw.y0 + i / FIT_W))) g_fitw.f[i] |= FF_SNK;
     }
+    fit_dead_ends(now);
     *pheld = held; *pmines = mines;
     return 1;
 }
