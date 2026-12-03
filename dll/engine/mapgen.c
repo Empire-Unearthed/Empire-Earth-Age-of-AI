@@ -60,7 +60,13 @@ internal int __cdecl hook_random_map_types_load(void *path) {
 // casual play with ai or online trying to build up their nations"): a desert has gold and stone and next to no wood,
 // the tropics food and wood and few mines. A start still gets what a game can't begin without - its mines, two forage
 // patches, a herd and one forest of timber (in a biome without timber trees a grove of the nearest kind that has).
-#define MG_BIOMES 9
+#define MG_BIOMES 18         // the Earth's 9, then the alien planet's 9 in the same order (MG_L_PLANETS: mg_planet)
+#define MG_EARTH_BIOMES 9
+internal inline int mg_warm(int b) { return b % MG_EARTH_BIOMES >= 3; }
+internal inline int mg_band(int b) { return b % MG_EARTH_BIOMES / 3; }   // a biome's: 0 cold, 1 mild, 2 hot
+#define MG_CRYSTALS_BLACK "carbon_rock_1", "carbon_rock_2", "carbon_rock_3", "carbon_rock_4"
+#define MG_CRYSTALS_BLUE "carbon_rock_5", "carbon_rock_6", "carbon_rock_7", "carbon_rock_8"
+#define MG_CRYSTALS_AMBER "carbon_rock_9", "carbon_rock_10", "carbon_rock_11", "carbon_rock_12"
 #define MG_MAPLE "tree_01_maple", "tree_02_maple", "tree_04_maple", "tree_30_maple"
 #define MG_MIXED "tree_07_spruce", "tree_09_spruce", "tree_10_spruce", "tree_11_spruce", "tree_01_maple", "tree_04_maple"
 #define MG_CONIFERS "tree_12_spruce", "tree_07_spruce", "tree_11_spruce", "tree_10_spruce"
@@ -106,6 +112,27 @@ internal const struct mg_biome {
       { MG_PALMS }, { NULL }, 800, 10, 24, { "res_giraffe", "res_elephant", "res_ostrich", "res_horse" }, { 90, 60, 70, 60, 100 }, 0, 0 },
     { "tropics", { "Grass - Overgrown", "Grass - Tall", "Grass", "Grass - Tufts", "Grass - Overgrown" }, { 40, 25, 20, 10, 5 }, "Beach", "Sand - Medium", "Grass - Tall",
       { MG_PALMS }, { NULL }, 160, 40, 60, { "res_elephant", "res_hippopotamus", "res_giraffe" }, { 50, 40, 40, 100, 90 }, 0, 0 },
+    // THE ALIEN PLANET'S (the player 2026-12-03: "some kind of alian world"; Art of Conquest's Mars grounds and its
+    // carbon rocks, which give wood as trees do): the climate's bands as the Earth's - ice, red rock, sand and lava -,
+    // the crystals as dense as its rain says; forage, no herds
+    { "alien ice", { "Mars - Polar Cap", "Mars - Ice Cliff", "Mars - Polar Cap", "Mars - Snow Glacier", "Mars - Polar Cap" }, { 55, 20, 10, 10, 5 }, "Mars - Water", "Mars - Striations", "Mars - Striations",
+      { MG_CRYSTALS_BLUE }, { NULL }, 1300, 8, 16, { NULL }, { 60, 100, 100, 30, 0 }, 0, 0 },
+    { "alien frost", { "Mars - Ice Cliff", "Mars - Polar Cap", "Mars - Snow Glacier", "Mars - Ice Cliff", "Mars - Polar Cap" }, { 40, 30, 15, 10, 5 }, "Mars - Water", "Mars - Striations", "Mars - Water",
+      { MG_CRYSTALS_BLUE }, { NULL }, 450, 20, 36, { NULL }, { 60, 100, 80, 60, 0 }, 0, 0 },
+    { "alien glacier", { "Mars - Snow Glacier", "Mars - Ice Cliff", "Mars - Glacier", "Mars - Polar Cap", "Mars - Snow Glacier" }, { 40, 25, 20, 10, 5 }, "Mars - Water", "Mars - Striations", "Mars - Water",
+      { MG_CRYSTALS_BLUE }, { NULL }, 200, 36, 60, { NULL }, { 50, 90, 60, 90, 0 }, 0, 0 },
+    { "alien craters", { "Mars - Brown Craters", "Mars - Striations", "Mars - Red Craters", "Mars - Brown Craters", "Mars - Striations" }, { 45, 25, 20, 5, 5 }, "Mars - Water", "Mars - Sand Dunes", "Mars - Red Rocky",
+      { MG_CRYSTALS_BLACK }, { NULL }, 1200, 8, 18, { NULL }, { 90, 90, 80, 50, 0 }, 0, 0 },
+    { "alien plain", { "Mars - Red Craters", "Mars - Striations", "Mars - Orange Rocky", "Mars - Red Craters", "Mars - Brown Craters" }, { 50, 25, 10, 10, 5 }, "Mars - Water", "Mars - Sand Dunes", "Mars - Lava Flow",
+      { MG_CRYSTALS_BLACK }, { NULL }, 420, 24, 46, { NULL }, { 70, 70, 70, 100, 0 }, 0, 0 },
+    { "alien highland", { "Mars - Glacier", "Mars - Striations", "Mars - Red Craters", "Mars - Red Rocky", "Mars - Glacier" }, { 40, 30, 15, 10, 5 }, "Mars - Water", "Mars - Brown Craters", "Mars - Red Rocky",
+      { MG_CRYSTALS_BLACK }, { NULL }, 180, 40, 60, { NULL }, { 50, 60, 50, 100, 0 }, 0, 0 },
+    { "alien dunes", { "Mars - Sand Dunes", "Mars - Orange Rocky", "Mars - Sand Dunes", "Mars - Red Craters", "Mars - Sand Dunes" }, { 60, 20, 10, 5, 5 }, "Mars - Water", "Mars - Orange Rocky", "Mars - Orange Rocky",
+      { MG_CRYSTALS_AMBER }, { NULL }, 1300, 6, 14, { NULL }, { 100, 60, 100, 30, 0 }, 0, 0 },
+    { "alien rock", { "Mars - Orange Rocky", "Mars - Red Rocky", "Mars - Sand Dunes", "Mars - Orange Rocky", "Mars - Red Volcanic" }, { 40, 25, 20, 10, 5 }, "Mars - Water", "Mars - Sand Dunes", "Mars - Red Rocky",
+      { MG_CRYSTALS_AMBER }, { NULL }, 600, 14, 30, { NULL }, { 90, 70, 70, 70, 0 }, 0, 0 },
+    { "alien lava", { "Mars - Lava Flow", "Mars - Red Volcanic", "Mars - Red Rocky", "Mars - Lava Flow", "Mars - Red Volcanic" }, { 45, 25, 15, 10, 5 }, "Mars - Water", "Mars - Orange Rocky", "Mars - Red Volcanic",
+      { MG_CRYSTALS_AMBER }, { NULL }, 180, 40, 60, { NULL }, { 60, 50, 50, 100, 0 }, 0, 0 },
 };
 
 // THE GENERATOR'S STATE. Tiles x, y (0 .. n - 1), corners 0 .. n: the map is the diamond of them the game made (a tile
@@ -178,7 +205,7 @@ struct mg {
     int short_own[4];         // the starts' own not laid for want of a free place: forage, gold, iron, stone (mg_starts_own)
     struct { int x, y; } spot[MG_SPOTS];  // the mines', forests' and herds' places: kept apart from each other
     int nspot;
-    int tex_land[MG_BIOMES][5], tex_beach[MG_BIOMES], tex_res[MG_BIOMES], tex_wood[MG_BIOMES], tex_shore[MG_BIOMES], tex_deep, tex_inland, tex_pebbles;
+    int tex_land[MG_BIOMES][5], tex_beach[MG_BIOMES], tex_res[MG_BIOMES], tex_wood[MG_BIOMES], tex_shore[MG_BIOMES], tex_deep, tex_inland, tex_pebbles, tex_space;
     int tree[MG_BIOMES][6], ntree[MG_BIOMES], grove[MG_BIOMES][6], ngrove[MG_BIOMES], animal[MG_BIOMES][4], nanimal[MG_BIOMES];   // the biomes' types the data has
     int wood[3][6], nwood[3], wood_made[3];   // a by_warmth biome's forests: spruce, mixed, maple; how many of each
     struct { int x, y, r; float size; int nb; struct mg_blob b[4]; } lake[MG_LAKES];   // the lakes: middle, reach (tiles), size and shape (mg_small_shape)
@@ -275,7 +302,7 @@ internal int mg_count(struct mg *g, float amount) {
 // otherwise than by the lobby's list): the defaults, as on every other PC then.
 enum { MG_FROM_OWN, MG_FROM_HOST, MG_FROM_DEFAULTS };
 enum { MG_ZONES_NORTH_SOUTH, MG_ZONES_POLES, MG_ZONES_MIXED };   // [random_map] map_climate_zones (mg_temp)
-enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LAND, MG_L_LAKES };   // [random_map] map_layout (mg_layout)
+enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LAND, MG_L_LAKES, MG_L_PLANETS, MG_L_NEW_PLANET };   // [random_map] map_layout (mg_layout)
 // AN OPTION THAT DOES NOTHING for the others' choices (the player 2026-12-02: "steps that wont do anething on the current
 // layout shoudl be grayed out"): the land maps' sea's (islands, fjords), their lakes (the lakes map's by its land size),
 // Landlocked's rivers and land size (the whole map is land), and an option of a feature chosen none (a plateau's size and tiers, the hills' and
@@ -285,6 +312,7 @@ enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LA
 internal int mg_opt_idle(const int *v, int row) {
     int lay = MG_V(map_layout), dry = lay == MG_L_LAND || lay == MG_L_LAKES, k = MG_OPT_FIRST + row;
     if (dry && (k == SETTING_map_islands || k == SETTING_map_fjords || k == SETTING_map_lakes)) return 1;
+    if ((lay == MG_L_PLANETS || lay == MG_L_NEW_PLANET) && (k == SETTING_map_islands || k == SETTING_map_fjords)) return 1;
     if (lay == MG_L_LAND && (k == SETTING_map_rivers || k == SETTING_map_land)) return 1;
     if (MG_V(map_plateaus) == 0 && (k == SETTING_map_plateau_size || k == SETTING_map_plateau_tiers)) return 1;
     if (MG_V(map_hills) == 0 && k == SETTING_map_hill_size) return 1;
@@ -319,6 +347,16 @@ internal int mg_opt_idle(const int *v, int row) {
 // share of the map is under them (opt.lake_share; the lakes option does nothing - the player 2026-12-02: "we alredy hav
 // the land(share) setting that would fit well here"), larger and closer together the more it is, the rivers ending in them (no sea for them to reach: mg_rivers), the
 // oases and swamps as on any map.
+// THE PLANETS (Art of Conquest's; the player 2026-12-03: "a map with 2 planets, one earthlike and one alien, both cut by
+// water into two continents", "bothy layouts would be intresting, basiclya new world and two continents blown to
+// planitary sscale"): two planets side by side in space, each an ellipse 0.44 of the half across and 0.9 along, its rim
+// pushed in and out by a noise, land out to the rim (a Space Dock stands half on land, half in space), cut by a sea
+// across its middle - its middle line wound by a noise, the land option its width. planets: the players by turns on
+// the two planets' continents; new_planet: all of them on the first planet's two, the other nobody's (mg_wild).
+// The engine: a tile's kind follows its texture, "Space" is kind 12 (docs/engine-notes.md "Space") - but a tile under
+// the water's level is water whatever it is given: the space lies over it (mg_space_keep). The sea runs out to the rim,
+// deep to its last tile: nothing walks round its end. In a game without space (the 2017 update) two continents and
+// the New World.
 // the cosine (and *sn the sine) of a turn x (0 .. 2.1) by their series: the same on every PC (a multiplayer game's
 // maps), no run time library's sine
 internal float mg_turn_of(float x, float *sn) {
@@ -336,8 +374,10 @@ internal float mg_hash01(uint32_t seed, int k) {
     h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;
     return (float)(h >> 8) * (1.0f / 16777216.0f);
 }
+internal int mg_space_here(void) { return build_is("aoc"); }   // (the check program's and the settings window's: no game)
 internal void mg_layout(struct mg *g) {
-    int l = (unsigned)g->opt.lay <= MG_L_LAKES ? g->opt.lay : MG_L_TWO;
+    int l = (unsigned)g->opt.lay <= MG_L_NEW_PLANET ? g->opt.lay : MG_L_TWO;
+    if (l >= MG_L_PLANETS && !mg_space_here()) l = l == MG_L_PLANETS ? MG_L_TWO : MG_L_NEW_WORLD;
     int r = g->opt.rot >= 0 && g->opt.rot < 4 ? g->opt.rot : (int)((g->seed >> 5) & 3);
     float s = r >= 2 ? -1.0f : 1.0f;   // (a sign on the continents' places across: 1 the first west or north)
     g->opt.ns = r & 1;
@@ -397,6 +437,15 @@ internal void mg_layout(struct mg *g) {
             g->nc++;
         }
         g->ring = 0;
+        return;
+    } else if (l >= MG_L_PLANETS) {
+        // (continent k: planet k & 1 or k >> 1 - by turns on the planets, or the first planet's two first)
+        g->nc = 4; g->homes = l == MG_L_PLANETS ? 4 : 2; g->chan_on = 3; g->chan = 0; g->ring = 0;
+        for (int k = 0; k < 4; k++) {
+            int planet = g->homes == 4 ? k & 1 : k >> 1, half = g->homes == 4 ? k >> 1 : k & 1;
+            g->cont[k].at = (planet ? 0.5f : -0.5f) * s; g->cont[k].al = half ? 0.45f : -0.45f;
+            g->cont[k].wide = 0.4f / g->opt.land; g->cont[k].len = 0.36f / g->opt.land;   // (the places' frame, the map's: mg_starts multiplies by the land option)
+        }
         return;
     } else if (l == MG_L_ONE || l == MG_L_DONUT || l == MG_L_LAND) {
         g->nc = g->homes = 1; g->chan_on = 0; g->chan = 0;
@@ -661,7 +710,7 @@ enum { MG_K_OFF, MG_K_LAND, MG_K_SHALLOWS, MG_K_DEEP, MG_K_CLIFF };
 internal int mg_kind(const struct mg *g, int x, int y) {
     if (!g->map) return x >= 0 && y >= 0 && x < g->n && y < g->n ? g->kind[y * g->n + x] : MG_K_OFF;
     ee_tile *t = mg_tile(g, x, y);
-    return !t ? MG_K_OFF : tile_is_cliff(t) ? MG_K_CLIFF : tile_is_deep(t) ? MG_K_DEEP : tile_is_shallows(t) ? MG_K_SHALLOWS : MG_K_LAND;
+    return !t || tile_is_space(t) ? MG_K_OFF : tile_is_cliff(t) ? MG_K_CLIFF : tile_is_deep(t) ? MG_K_DEEP : tile_is_shallows(t) ? MG_K_SHALLOWS : MG_K_LAND;
 }
 internal inline float mg_f(const struct mg *g, int x, int y) { return mg_corner(g, x, y) ? g->f[y * g->m + x] : -99.0f; }
 // THE CONTINENTS' FRAME (map_layout): along them and across - u and v west and east, v and u north and south.
@@ -685,14 +734,46 @@ internal int mg_isle_of(const struct mg *g, int x, int y, float *gap) {
     *gap = (d2 - d1) / (2 * sqrtf(cu * cu + cv * cv));
     return a;
 }
+// THE PLANETS' PLACE: which planet (0 the first), how far along from its sea's middle line (u/v units, under 0 its
+// first continent) and, *rim, how far inside its rim (tiles; under 0: space)
+internal int mg_planet(const struct mg *g, int x, int y, float *along, float *rim) {
+    float u = (float)mg_along(g, x, y), v = (float)mg_across(g, x, y), half = g->half;
+    int second = v > 0, planet = second != (g->cont[0].at > 0);
+    float s = second ? 211.0f : 0, ra = 0.44f * half, rb = 0.9f * half, dv = (v - (second ? 0.5f : -0.5f) * half) / ra, du = u / rb;
+    float k = 3.0f / half;
+    float d = sqrtf(du * du + dv * dv) + (mg_fbm((float)x * k + 300 + s, (float)y * k + 700, g->seed + 97) - 0.5f) * 0.18f;
+    *rim = fminf((1 - d) * ra, fabsf(v) - 4) * 0.7071f;
+    *rim = fminf(*rim, (fminf(half - fabsf(u), half - fabsf(v)) - 6) * 0.7071f);
+    *along = u + (mg_fbm((float)x * k + 40 + s, (float)y * k + 900, g->seed + 98) - 0.5f) * 0.5f * half;
+    return planet;
+}
+internal inline int mg_planets(const struct mg *g) { return g->chan_on == 3; }
+internal inline int mg_space(const struct mg *g, int x, int y) {   // a corner in space
+    float along, rim;
+    if (!mg_planets(g)) return 0;
+    mg_planet(g, x, y, &along, &rim);
+    return rim <= 0;
+}
+// a tile that is space: 3 of its corners in it (one of water beside 3 of space would else be land at the sea's end, a
+// way round it)
+internal inline int mg_space_tile(const struct mg *g, int x, int y) {
+    return mg_planets(g) && mg_space(g, x, y) + mg_space(g, x + 1, y) + mg_space(g, x, y + 1) + mg_space(g, x + 1, y + 1) >= 3;
+}
+internal inline float mg_planet_sea(const struct mg *g) { return g->half * (0.09f + 0.16f * fmaxf(0, 1.35f - g->opt.land)); }   // half its width (u/v units)
 internal inline int mg_side(const struct mg *g, int x, int y) {
-    float gap;
+    float gap, rim;
+    if (mg_planets(g)) {
+        int p = mg_planet(g, x, y, &gap, &rim), h = gap > 0;
+        return g->homes == 4 ? p + 2 * h : 2 * p + h;
+    }
     if (g->chan_on == 2) return mg_isle_of(g, x, y, &gap);
     return g->nc < 2 ? 0 : ((float)mg_across(g, x, y) > g->chan) != (g->cont[0].at > 0);
 }
 internal inline float mg_chan(const struct mg *g, int x, int y) {
     float gap = 1e6f;
+    float rim;
     if (g->chan_on == 2) mg_isle_of(g, x, y, &gap);
+    else if (mg_planets(g)) { mg_planet(g, x, y, &gap, &rim); gap = fabsf(gap); }
     else if (g->chan_on) gap = fabsf((float)mg_across(g, x, y) - g->chan);
     return gap;
 }
@@ -702,7 +783,7 @@ internal inline float mg_chan(const struct mg *g, int x, int y) {
 // the New World: a continent nobody starts on, its own rules (the mines, the features, the forests) - the archipelago's
 // empty islands are islands as the players' are
 internal inline int mg_wild(const struct mg *g) { return g->nc > g->homes && g->chan_on != 2; }
-internal inline int mg_feature_on(const struct mg *g, int i) { return mg_wild(g) ? i % 3 != 2 : i % g->nc; }
+internal inline int mg_feature_on(const struct mg *g, int i) { return mg_wild(g) && !mg_planets(g) ? i % 3 != 2 : i % g->nc; }
 internal void mg_from(const struct mg *g, float along, float across, float *x, float *y) {
     float u = g->opt.ns ? across : along, v = g->opt.ns ? along : across;
     *x = (u + v + (float)g->n) * 0.5f; *y = (v + (float)g->n - u) * 0.5f;
@@ -1051,6 +1132,21 @@ internal void mg_land(struct mg *g) {
                 g->f[y * g->m + x] = g->fc[y * g->m + x] = 12 + fminf(half - fabsf(u), half - fabsf(v)) * 0.7071f;
             }
         if (g->lakeland) mg_lakes(g);
+        return;
+    }
+    if (mg_planets(g)) {   // (the sea by the distance to its line, the rim no shore: 12 tiles inside the land there)
+        uint32_t r = g->seed ^ 0x6A09E667u;
+        r ^= r >> 16; r *= 0x7FEB352Du; r ^= r >> 15; r *= 0x846CA68Bu; r ^= r >> 16;
+        g->rng_shape = r ? r : 1;
+        float wide = mg_planet_sea(g);
+        for (y = 0; y <= g->n; y++)
+            for (x = 0; x <= g->n; x++) {
+                float along, rim, f;
+                mg_planet(g, x, y, &along, &rim);
+                f = fminf((fabsf(along) - wide) * 0.7071f, 12 + fmaxf(rim, 0));
+                f += (mg_fbm((float)x * 0.11f + 51, (float)y * 0.11f + 77, g->seed + 99) - 0.5f) * 8.0f * (1 - mg_step(2, 9, fabsf(f)));
+                g->f[y * g->m + x] = g->fc[y * g->m + x] = rim <= 0 ? -50 : f;
+            }
         return;
     }
     mg_shapes(g);
@@ -1613,6 +1709,18 @@ internal void mg_hill_lands(struct mg *g) {
 // temperature and moisture are layers - says so, and as foothills within 12 tiles of a range: rolling hills of up to
 // 3 steps, some 14 tiles across, never a cliff (0.8 steps a tile at their steepest). The mountains (the ranges
 // before: g->mt) keep 5 tiles off the shore, a noise makes their sides rugged (0.75 .. 1.25 of their height).
+// SPACE, its corners level just over the water and below a step: no water, no cliff by its own (the rim's ground goes
+// down to it within 5 tiles, mg_heights) - again after all that digs (mg_steps)
+internal void mg_space_keep(struct mg *g) {
+    for (int y = 0; mg_planets(g) && y <= g->n; y++)
+        for (int x = 0; x <= g->n; x++) {
+            int c = y * g->m + x;
+            if (!mg_space(g, x, y)) continue;
+            g->h[c] = 0.1f; g->bare[c] = 0.1f;
+            g->mt[c] = g->mb[c] = g->plat[c] = g->hl[c] = g->foot[c] = 0;
+            g->range[c] = g->pid[c] = 0;
+        }
+}
 internal void mg_heights(struct mg *g) {
     for (int y = 0; y <= g->n; y++)
         for (int x = 0; x <= g->n; x++) {
@@ -1670,7 +1778,16 @@ internal void mg_heights(struct mg *g) {
             if (pl > on && g->pid[y * g->m + x]) g->range[y * g->m + x] = g->pid[y * g->m + x];
             g->bare[y * g->m + x] = h + fmaxf(pl, on);
             g->h[y * g->m + x] = h + fmaxf(fmaxf(pl, on), g->hl[y * g->m + x]);
+            if (mg_planets(g)) {   // (down to the planet's rim)
+                float along, rim;
+                mg_planet(g, x, y, &along, &rim);
+                float w = mg_step(0, 6, rim), *hh = &g->h[y * g->m + x], *bb = &g->bare[y * g->m + x];
+                if (*hh > 0.6f) *hh = 0.6f + (*hh - 0.6f) * w;
+                if (*bb > 0.6f) *bb = 0.6f + (*bb - 0.6f) * w;
+                g->mt[y * g->m + x] *= w; g->plat[y * g->m + x] *= w; g->hl[y * g->m + x] *= w;
+            }
         }
+    mg_space_keep(g);
 }
 // THE STARTS, on the land made (the player 2026-11-26: "instead of deciding them first the map gets generated first
 // independently, with the mod picking good starts after and adding the extra resource patches if needed"). Before,
@@ -1913,7 +2030,8 @@ internal void mg_starts(struct mg *g) {
                     float dx = (float)x - ax, dy = (float)y - ay;
                     if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1 || mg_side(g, x, y) != k ||dx * dx + dy * dy > within * within) continue;
                     if (piece && main[k] >= 0 && piece[y * n + x] != main[k]) continue;   // (on its continent's mainland)
-                    float in = mg_f(g, x, y);
+                    float in = mg_f(g, x, y), along, rim;
+                    if (mg_planets(g)) { mg_planet(g, x, y, &along, &rim); in = fminf(in, rim - 4); if (rim < 9) continue; }   // (12 tiles from space, 9 at the least: its yard's)
                     if (level < 4 && (in < (float)inside || f.bad[y * n + x] < yard || f.wet[y * n + x] < dry)) continue;
                     int isle = 0;   // never on an offshore island (one 3 tiles off its shore: its continent's for mg_side)
                     for (int s = 0; s < g->islands && !isle; s++)
@@ -2216,7 +2334,7 @@ internal void mg_rivers(struct mg *g) {
             py[v] = fminf(fmaxf((float)(j * MG_RS) + (mg_noise((float)i * 2.39f + 41, (float)j * 3.53f + 7, g->seed + 121) - 0.5f) * 3.0f, 1), (float)g->n - 1);
             int ix = (int)floorf(px[v] + 0.5f), iy = (int)floorf(py[v] + 0.5f);
             down[v] = -1;
-            if (!mg_corner(g, ix, iy)) continue;
+            if (!mg_corner(g, ix, iy) || mg_space(g, ix, iy)) continue;
             float h = g->h[iy * g->m + ix];
             // (the lakes map: a lake's deep water is where the rivers end - no sea to reach)
             if ((mg_f(g, ix, iy) < -1.0f || (g->lakeland && h < -1.0f)) && h < 0) { kind[v] = MG_RN_SEA; key[v] = -100; seen[v] = 1; mg_heap_push(heap, &hl, key, v); continue; }
@@ -2224,6 +2342,11 @@ internal void mg_rivers(struct mg *g) {
             int c = iy * g->m + ix;
             float top = g->mb[c] + g->mt[c] > g->plat[c] ? 0.7f * (g->mb[c] + g->mt[c]) : 0.2f * g->plat[c];   // (a range's top as before, a plateau's less: canyons)
             key[v] = 0.3f * h + top + 3.0f * (mg_fbm(px[v] * wide + 31, py[v] * wide + 77, g->seed + 122) - 0.5f) + 0.8f * (mg_fbm(px[v] * 0.05f + 5, py[v] * 0.05f + 9, g->seed + 126) - 0.5f);
+            if (mg_planets(g)) {   // (a planet's rim the higher: no river along it)
+                float along, rim;
+                mg_planet(g, ix, iy, &along, &rim);
+                key[v] += 5.0f * (1 - mg_step(0, 0.16f * g->half, rim));
+            }
             flow[v] = 0.5f + fminf(1.0f, fmaxf(0, mg_wet0(g, ix, iy))) + (g->mt[iy * g->m + ix] > 1.0f ? 0.5f : 0);
             for (int k = 0; !g->lakeland && k < g->lakes; k++)   // a lake: its outflow a river
                 if ((ix - g->lake[k].x) * (ix - g->lake[k].x) + (iy - g->lake[k].y) * (iy - g->lake[k].y) < g->lake[k].r * g->lake[k].r && h < 0) { flow[v] += one; break; }
@@ -2999,6 +3122,8 @@ internal void mg_biomes(struct mg *g) {
             }
             wet += 0.15f * mg_step(1.5f, 6, down) - 0.28f * mg_step(1.5f, 6, up);
             int b = (temp < -0.3f ? 0 : temp > 0.3f ? 2 : 1) * 3 + (wet < 0.4f ? 0 : wet > 0.6f ? 2 : 1);
+            float along, rim;
+            if (mg_planets(g) && mg_planet(g, x, y, &along, &rim)) b += MG_EARTH_BIOMES;   // (the second planet's the alien one)
             g->clim[y * n + x] = (uint8_t)b;
             if (sea[y * n + x] != 2) g->marsh[y * n + x] = !wd[y * n + x] && hi < 0 && temp >= -0.3f;   // inland, all under water, not frozen
         }
@@ -3028,7 +3153,7 @@ internal void mg_textures_load(struct mg *g) {
             bad++; t_ = -1; \
         } \
         (to) = t_; } while (0)
-    for (int b = 0; b < MG_BIOMES; b++) {
+    for (int b = 0; b < (mg_planets(g) ? MG_BIOMES : MG_EARTH_BIOMES); b++) {
         const struct mg_biome *k = &k_mg_biome[b];
         for (int i = 0; i < 5; i++) {
             MG_TEX(g->tex_land[b][i], k->land[i], 1);
@@ -3065,6 +3190,8 @@ internal void mg_textures_load(struct mg *g) {
     MG_TEX(g->tex_inland, "Sand - Medium", 1);
     MG_TEX(g->tex_pebbles, "Pebbles - Small", 1);
     if (g->tex_deep < 0) g->tex_deep = def;
+    g->tex_space = -1;
+    if (mg_planets(g)) MG_TEX(g->tex_space, "Space", 0);
 #undef MG_TEX
     if (g_log && (bad || g->types_missing))
         log_locked("# mapgen: %d ground textures not used (not in the data, or a water's or a cliff's kind of tile): %s; %d tree and animal types not in the data\n",
@@ -3107,6 +3234,7 @@ internal void mg_kinds(struct mg *g) {
             if (!mg_tile_span(g, x, y, &lo, &hi)) { *k = MG_K_OFF; continue; }
             const float *h = g->h + y * g->m + x;
             int dry = (h[0] >= 0) + (h[1] >= 0) + (h[g->m] >= 0) + (h[g->m + 1] >= 0);
+            if (g->tex_space >= 0 && g->tex[y * n + x] == g->tex_space && dry >= 3) { *k = MG_K_OFF; continue; }   // (space: no walker's; with a water corner too, or a bridge of land went round the sea's end)
             *k = lo < 0 && dry < 3 ? (lo < -0.75f ? MG_K_DEEP : MG_K_SHALLOWS) : MG_K_LAND;
         }
     memset(g->rock, 0, (size_t)(n * n));
@@ -3123,7 +3251,7 @@ internal void mg_cliff_run(struct mg *g, int x0, int x1, int y, int type) {
     for (int x = x0; x < x1; x++) {
         float lo, hi;
         if (!mg_tile_span(g, x, y, &lo, &hi) || hi < 1.0f || hi - lo < 1.4999f) continue;
-        if (g->kind[y * n + x] != MG_K_DEEP && g->kind[y * n + x] != MG_K_SHALLOWS) g->kind[y * n + x] = MG_K_CLIFF;   // (water stays: mg_cliff_feet)
+        if (g->kind[y * n + x] != MG_K_DEEP && g->kind[y * n + x] != MG_K_SHALLOWS && g->kind[y * n + x] != MG_K_OFF) g->kind[y * n + x] = MG_K_CLIFF;   // (water stays: mg_cliff_feet)
         for (int j = 0; j < 4; j++)
             if (mg_on(g, x - (j & 1), y - (j >> 1))) g->rock[(y - (j >> 1)) * n + x - (j & 1)] = (uint8_t)(type + 1);
     }
@@ -3226,6 +3354,7 @@ internal void mg_textures(struct mg *g) {
         for (int x = 0; x < g->n; x++) {
             float lo, hi, beach, width, bluff, rocky, f = mg_f(g, x, y);
             if (!mg_tile_span(g, x, y, &lo, &hi)) continue;
+            if (g->tex_space >= 0 && mg_space_tile(g, x, y)) { mg_set_tex(g, x, y, g->tex_space); continue; }
             float at = g->h[y * g->m + x];   // the corner the texture lies on
             int b = g->clim[y * g->n + x], sort = g->marsh[y * g->n + x];
             int p = (int)(mg_fbm((float)x * 0.11f + 300, (float)y * 0.11f + 700, g->seed + 30) * 160.0f - 30.0f), k = 0;   // 0 .. 100, evened out
@@ -3238,15 +3367,15 @@ internal void mg_textures(struct mg *g) {
                 // the sea's: beach, Underwater only below 3 steps (the player: shallower it looked wrong, beach sand
                 // there); a river's, a lake's and a pond's (not the sea's, not frozen): Sand - Medium, frozen its
                 // ice; a corner at the water's edge or above the biome's ground
-                if (g->used[y * g->n + x] == 2 && sort != 2 && b >= 3 && g->tex_pebbles >= 0) tex = g->tex_pebbles;   // a ford
-                else if (at < -3.0f) tex = g->tex_deep;
-                else if (sort != 2 && b >= 3 && g->tex_inland >= 0) tex = g->tex_inland;
+                if (g->used[y * g->n + x] == 2 && sort != 2 && mg_warm(b) && g->tex_pebbles >= 0) tex = g->tex_pebbles;   // a ford
+                else if (at < -3.0f && b < MG_EARTH_BIOMES) tex = g->tex_deep;
+                else if (sort != 2 && mg_warm(b) && b < MG_EARTH_BIOMES && g->tex_inland >= 0) tex = g->tex_inland;
                 else tex = g->tex_beach[b];
             } else {
                 // a wide beach's sand on the land, a rocky coast's pebbles
-                if (g->used[y * g->n + x] == 2 && b >= 3 && g->tex_pebbles >= 0) tex = g->tex_pebbles;   // a ford's bank
+                if (g->used[y * g->n + x] == 2 && mg_warm(b) && g->tex_pebbles >= 0) tex = g->tex_pebbles;   // a ford's bank
                 else if (beach > 0.5f && f < width && g->tex_shore[b] >= 0) tex = g->tex_shore[b];
-                else if (rocky > 0.5f && f < 2.5f && b >= 3 && g->tex_pebbles >= 0) tex = g->tex_pebbles;
+                else if (rocky > 0.5f && f < 2.5f && mg_warm(b) && b < MG_EARTH_BIOMES && g->tex_pebbles >= 0) tex = g->tex_pebbles;
             }
             if (lo >= 0) {   // (the counts by the tiles)
                 g->land++;
@@ -3605,12 +3734,22 @@ internal const struct mg_scatter_set {
     { "desert", 20, { MG_ROCKS, "amb_rock_granite", "amb_rock_outcrop_3", "amb_cowskull", "amb_dinosaur_bones", "amb_aloe", "amb_tumbleweed", "amb_skeleton" } },
     { "savanna", 32, { "amb_tall_grass", "amb_aloe", "amb_bush", "amb_crab_grass", "amb_clump1", "amb_rock_5", "amb_rock_9", "amb_cowskull", "amb_tumbleweed" } },
     { "tropics", 70, { "amb_fern_1", "amb_fern_2", "amb_fern_patch", "amb_bamboo", "amb_bamboo", "amb_tall_grass", "amb_bush", "amb_flowers01_roses", "amb_flowers03_daffodils", "amb_log" } },
+    { "alien ice", 8, { MG_ROCKS } },
+    { "alien frost", 10, { MG_ROCKS } },
+    { "alien glacier", 12, { MG_ROCKS } },
+    { "alien craters", 14, { MG_ROCKS } },
+    { "alien plain", 10, { MG_ROCKS } },
+    { "alien highland", 14, { MG_ROCKS } },
+    { "alien dunes", 8, { MG_ROCKS } },
+    { "alien rock", 14, { MG_ROCKS } },
+    { "alien lava", 16, { MG_ROCKS } },
 };
 internal void mg_scatter(struct mg *g) {
     static const int8_t side[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
     int type[MG_SCATTERS][16], kinds[MG_SCATTERS], n = g->n;
     for (int k = 0; k < MG_SCATTERS; k++) {
         kinds[k] = 0;
+        if (k >= MG_SC_BIOME + MG_EARTH_BIOMES && !mg_planets(g)) continue;
         for (int i = 0; i < 16 && k_mg_scatter[k].ident[i]; i++) {
             int t = mg_type(k_mg_scatter[k].ident[i]);
             if (t >= 0 && type_data(t)) type[k][kinds[k]++] = t; else g->types_missing++;
@@ -3622,19 +3761,21 @@ internal void mg_scatter(struct mg *g) {
             if (!mg_tile_span(g, x, y, &lo, &hi) || mg_kind(g, x, y) == MG_K_CLIFF) continue;
             int b = g->clim[y * n + x], water = g->marsh[y * n + x], set = -1, patchy = 0;
             if (lo < 0) {
-                if (water == 1) set = lo > -1.0f && g->used[y * n + x] != 2 ? MG_SC_LILIES : -1;   // none on a ford
+                if (b >= MG_EARTH_BIOMES) set = -1;   // (nothing of the Earth's in the alien planet's water)
+                else if (water == 1) set = lo > -1.0f && g->used[y * n + x] != 2 ? MG_SC_LILIES : -1;   // none on a ford
                 // the sea's plants 2 - 5 steps down: up to a step deep (as first) they stood out of the water (the
                 // player 2026-11-27, the editor's unit half a step: "most seaplants need a depth of atleast -4 editor
                 // steps"); within 8 tiles of the land, as many as the shallows had (the floor is 3.5 steps by the land)
-                else if (water == 2 && hi < 0) set = b < 3 ? (lo > -1.0f ? MG_SC_FLOES : MG_SC_BERGS) : hi <= -2.0f && lo >= -5.0f && mg_f(g, x, y) >= -8.0f ? (b >= 6 ? MG_SC_REEF : MG_SC_SEA) : -1;
+                else if (water == 2 && hi < 0) set = !mg_warm(b) ? (lo > -1.0f ? MG_SC_FLOES : MG_SC_BERGS) : hi <= -2.0f && lo >= -5.0f && mg_f(g, x, y) >= -8.0f ? (mg_band(b) == 2 ? MG_SC_REEF : MG_SC_SEA) : -1;
             } else if (g->used[y * n + x] == 1) {
                 // a bank: land beside a river's or a lake's open water
                 for (int k = 0; k < 4 && set < 0; k++)
                     if (mg_on(g, x + side[k][0], y + side[k][1]) && g->marsh[(y + side[k][1]) * n + x + side[k][0]] == 1) set = MG_SC_REEDS;
-                if (set >= 0 && mg_start_dist(g, (float)x, (float)y) < 9) set = -1;   // not in a start's yard
+                if (set >= 0 && (b >= MG_EARTH_BIOMES || mg_start_dist(g, (float)x, (float)y) < 9)) set = -1;   // not in a start's yard
             } else if (!g->used[y * n + x] && lo >= 0.05f) {
                 mg_coast(g, x, y, &beach, &width, &bluff, &rocky);
-                if (beach > 0.5f && mg_f(g, x, y) < width && g->tex_shore[b] >= 0) set = MG_SC_STRAND;
+                if (b >= MG_EARTH_BIOMES) { set = MG_SC_BIOME + b; patchy = 1; }
+                else if (beach > 0.5f && mg_f(g, x, y) < width && g->tex_shore[b] >= 0) set = MG_SC_STRAND;
                 else if (g->mt[y * g->m + x] > 0.3f) set = g->mt[y * g->m + x] < 4.0f ? MG_SC_SCREE : -1;
                 else { set = MG_SC_BIOME + b; patchy = 1; }
             }
@@ -3715,6 +3856,7 @@ internal void mg_steps(struct mg *g) {
     for (int mends = 0; ; ) {
         for (int i = 0; i < g->m * g->m; i++)
             if (g->h[i] > -0.05f && g->h[i] < 0) g->h[i] = 0;   // no film of water
+        mg_space_keep(g);
         g->feet += mg_cliff_feet(g);
         for (int i = 0; g->map && i < g->m * g->m; i++) g->z[i] = g->h[i] * step;
         if (g->map) map_ground_set(g->map, g->z);
@@ -3728,7 +3870,7 @@ internal void mg_steps(struct mg *g) {
         for (int y = 0; y < n; y++)
             for (int x = 0, x0 = 0, type = -1; x <= n; x++) {
                 int r = x < n && (g->mt[y * g->m + x] > 0.3f || g->plat[y * g->m + x] > 0.3f) ? g->range[y * g->m + x] : 0;
-                int t = x == n ? -1 : r ? g->range_cliffs[r - 1] : g->clim[y * n + x] < 3 ? CLIFFS_WINTER : CLIFFS_DEFAULT;
+                int t = x == n ? -1 : r ? g->range_cliffs[r - 1] : mg_band(g->clim[y * n + x]) == 0 ? CLIFFS_WINTER : CLIFFS_DEFAULT;
                 if (t == type) continue;
                 if (type >= 0 && g->map) map_cliffs_run(g->map, x0, x, y, type);
                 else if (type >= 0) mg_cliff_run(g, x0, x, y, type);
@@ -4018,7 +4160,10 @@ internal void mg_ground_load(void) {
 // yellow, iron red, stone grey, forage purple), the starts as white squares. -> what was made (log line), 0 no memory
 internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size, char *what, int cap) {
     static const uint8_t land[MG_BIOMES][3] = { { 236, 240, 244 }, { 214, 222, 218 }, { 196, 208, 200 }, { 190, 178, 120 }, { 120, 165, 80 },
-                                                { 95, 150, 70 }, { 226, 204, 150 }, { 196, 176, 100 }, { 70, 155, 70 } };
+                                                { 95, 150, 70 }, { 226, 204, 150 }, { 196, 176, 100 }, { 70, 155, 70 },
+                                                // (the alien planet's: their textures' mean colours)
+                                                { 204, 203, 204 }, { 190, 190, 192 }, { 170, 120, 102 }, { 124, 88, 74 }, { 150, 90, 73 },
+                                                { 144, 107, 82 }, { 191, 157, 105 }, { 156, 105, 67 }, { 148, 82, 63 } };
     // the game's minimap colours (db\dbcolortable.dat; a unit type's entry its +0x5AC, dbobjects.dat's field the DB editor
     // calls "Interaction type", read by 0x5169F5): gold, iron, stone, forage, fish, -, animals. The game's forage bush
     // takes the Animals entry like the game; the table's Berries entry, unused by it, here - the player 2026-11-30: "on
@@ -4038,6 +4183,7 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
             float lo, hi;
             if (!mg_tile_span(g, x, y, &lo, &hi)) { *o = 0x202020; continue; }
             int t = y * n + x, b = g->clim[t], kind = g->kind[t];
+            if (g->tex_space >= 0 && g->tex[t] == g->tex_space && kind == MG_K_OFF) { *o = 0x05060C; continue; }   // (space)
             float c[3], *hc = g->h + y * g->m + x;
             for (int k = 0; k < 3; k++) c[k] = land[b][k];
             if (kind == MG_K_DEEP) {
@@ -4067,7 +4213,7 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
                     if (g->tex[t] == g->tex_shore[b] && g->tex_shore[b] >= 0) { c[0] = 222; c[1] = 206; c[2] = 160; }
                     else if (g->tex[t] == g->tex_pebbles && g->tex_pebbles >= 0) { c[0] = 160; c[1] = 150; c[2] = 130; }
                     float rock = 0.7f * mg_step(2, 7, g->mt[y * g->m + x]);
-                    if (b >= 3) for (int k = 0; k < 3; k++) c[k] += (125 - c[k]) * rock;
+                    if (mg_warm(b)) for (int k = 0; k < 3; k++) c[k] += (125 - c[k]) * rock;
                 }
                 if (g->obj[t] == MG_TREE + 1) { c[0] *= 0.45f; c[1] *= 0.62f; c[2] *= 0.45f; }
                 float shade = 1 - 0.16f * ((hc[g->m] - hc[1]) + (hc[0] - hc[g->m + 1]));   // the north corner minus the south one, the west minus the east

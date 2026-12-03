@@ -174,6 +174,7 @@ internal inline void tile_make_cliff(ee_tile *t, int *pos, void *map) { tile_cha
 // water's two kinds, the game's own by a tile's lowest corner (spec map.kind_shallows): shallows down to 0.75 height
 // steps - land units walk through them, ships sail them -, deep water under that - ships only
 internal inline int tile_is_shallows(const ee_tile *t) { return tile_get_kind(t) == (int)value_map_kind_shallows; }
+internal inline int tile_is_space(const ee_tile *t) { return tile_get_kind(t) == (int)value_map_kind_aoc_12; }   // (AoC's)
 internal inline int tile_is_deep(const ee_tile *t) { return tile_get_kind(t) == (int)value_map_kind_water; }
 // THE DOCK'S SHORE, the game's own (ghost_unit.check_shore, the player's preview of a Dock or a Navy Yard): the tiles
 // of the ring one tile round the footprint at x, y (s tiles a side), corners too, that are on the map and no water or

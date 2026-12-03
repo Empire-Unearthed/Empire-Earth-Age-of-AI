@@ -45,6 +45,10 @@ class random_map
             landlocked,
             /// the whole map land, no sea, large lakes the rivers run into: the players round it
             lakeland,
+            /// Art of Conquest: two planets in space, each cut by a sea into two continents, the players by turns on all
+            planets,
+            /// Art of Conquest: the same two planets, the players on the first one, the other nobody's
+            new_planet,
         }
         /// What the map is:
         map_layout_choice map_layout = map_layout_choice.two_continents;

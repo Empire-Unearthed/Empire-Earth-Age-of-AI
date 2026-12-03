@@ -1089,6 +1089,26 @@ map_v_lakeland = {
     pl = "Pojezierze",
     ru = "Озёрный край",
 }
+map_v_planets = {
+    en = "Two Planets",
+    de = "Zwei Planeten",
+    fr = "Deux planètes",
+    es = "Dos planetas",
+    it = "Due pianeti",
+    pt_br = "Dois planetas",
+    pl = "Dwie planety",
+    ru = "Две планеты",
+}
+map_v_new_planet = {
+    en = "New Planet",
+    de = "Neuer Planet",
+    fr = "Nouvelle planète",
+    es = "Nuevo planeta",
+    it = "Nuovo pianeta",
+    pt_br = "Novo planeta",
+    pl = "Nowa planeta",
+    ru = "Новая планета",
+}
 map_v_nothing = {
     en = "Nothing",
     de = "Nichts",

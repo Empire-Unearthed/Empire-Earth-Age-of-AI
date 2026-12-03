@@ -488,7 +488,7 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
             for (int k = 0; ; k++) {
                 char name[40], key[48];
                 setting_choice_name(r->choices, k, name, sizeof name);
-                if (!name[0]) break;
+                if (!name[0] || (MD_FIRST + i == SETTING_map_layout && k >= MG_L_PLANETS && !mg_space_here())) break;   // (the planets, the last ones: Art of Conquest's)
                 snprintf(key, sizeof key, "map_v_%s", name);
                 SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)word_w(key));
             }
