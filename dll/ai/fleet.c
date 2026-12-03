@@ -1815,13 +1815,18 @@ internal struct { uint32_t t; unsigned orders, ordered, idle, no_fish, danger, m
 #define FB_SAFE 10
 #define FB_FOOD_BANK 8000      // ... and no order with this much food in the bank
 internal int wk_danger(unsigned idx, ivec2 p);   // work.c
+internal int xsea_is_boat(unsigned idx, ee_unit *u);                                     // explore.c THE BOATS
+internal int xsea_boat_take(unsigned idx, ee_player *pl, ee_unit *u, unsigned sea, int fishing, int free_fish, uint32_t now);
+internal void xsea_boats_free(unsigned idx, unsigned sea);
+internal unsigned xsea_boat_wanted(unsigned idx, const unsigned *seas, int n, uint32_t now);
 internal struct { uint32_t t; int boats, idle, sent, room; unsigned total_sent; } g_fbw[16];   // room: places for a boat on safe fish (the order)
 internal void boats_work(ee_player *pl, unsigned idx, ee_resource_mgr *rm, uint32_t now) {
     struct { ee_unit *u; ivec2 p; unsigned area; int n; } static fish[1024];
     static ee_unit *idle[256];
     if (g_fbw[idx].t && now >= g_fbw[idx].t && now - g_fbw[idx].t < FB_WORK) return;
     g_fbw[idx].t = now ? now : 1;
-    int nf = 0, ni = 0, boats = 0, count = 0;
+    static unsigned at[256];   // the seas of the boats at work
+    int nf = 0, ni = 0, nat = 0, boats = 0, count = 0;
     for (struct grid_it it = grid_it_all(1); nf < 1024 && grid_it_next(&it); ) {
         if (unit_type_get_id(it.td) != UT(RES_FISH) || unit_get_amount(it.u) <= 0 || !explored_by(it.u, pl)) continue;
         ivec2 p = unit_get_tile(it.u);
@@ -1834,7 +1839,12 @@ internal void boats_work(ee_player *pl, unsigned idx, ee_resource_mgr *rm, uint3
         boats++;
         ee_goal *g = unit_get_goal(u);
         ee_unit *site = g && !strcmp(rtti_name(g), "EEUGGather@@") ? goal_get_site(g) : NULL;
-        if (site) { for (int k = 0; k < nf; k++) if (fish[k].u == site) { fish[k].n++; break; } continue; }
+        if (site) {
+            for (int k = 0; k < nf; k++) if (fish[k].u == site) { fish[k].n++; break; }
+            if (nat < 256) at[nat++] = area_id(unit_get_tile(u), 1);
+            continue;
+        }
+        if (xsea_is_boat(idx, u)) continue;   // it explores
         if (!g && ni < 256) idle[ni++] = u;   // on an order (a flight from a warship): left alone
     }
     int sent = 0, left = 0;
@@ -1847,11 +1857,16 @@ internal void boats_work(ee_player *pl, unsigned idx, ee_resource_mgr *rm, uint3
             int d = ivec2_dist2(fish[k].p, p);
             if (b < 0 || d < bd) { b = k; bd = d; }
         }
+        int fishing = 0;
+        for (int k = 0; k < nat; k++) fishing += at[k] == a;
+        if (xsea_boat_take(idx, pl, idle[i], a, fishing, b >= 0, now)) continue;   // explore.c THE BOATS
         if (b < 0) { left++; continue; }
         resource_mgr_assign(rm, idle[i], fish[b].u);
         fish[b].n++; sent++;
+        if (nat < 256) at[nat++] = a;
     }
     g_fbw[idx].boats = boats; g_fbw[idx].idle = left; g_fbw[idx].sent = sent; g_fbw[idx].total_sent += (unsigned)sent;
+    for (int k = 0; k < nf; k++) if (fish[k].n < FB_PER_FISH && fish[k].area) xsea_boats_free(idx, fish[k].area);   // a fish for the boat looking for one
     int room = 0;
     for (int k = 0; k < nf; k++) room += FB_PER_FISH - fish[k].n > 0 ? FB_PER_FISH - fish[k].n : 0;
     static uint32_t log_t[16];
@@ -1881,9 +1896,12 @@ internal void boats_tick(ee_player *pl, uint32_t now) {
     unsigned area = 0, seas[8], sea = 0;
     fl_sea_docks(um, 0, NULL, seas, &nseas);
     for (int k = 0; k < nseas; k++) { int fd = tv_sea_fish(idx, seas[k]); if (fd > sea_food) { sea_food = fd; sea = seas[k]; } }
-    if (sea_food <= 0) { g_fb[idx].no_fish++; return; }
+    unsigned scout_sea = off ? xsea_boat_wanted(idx, seas, nseas, now) : 0;   // explore.c THE BOATS: one to explore a sea nobody does
+    if (scout_sea && sea_food > 0 && g_fbw[idx].room > 0) scout_sea = 0;    // the next boat for the fish will be it
+    if (scout_sea) sea = scout_sea;
+    else if (sea_food <= 0) { g_fb[idx].no_fish++; return; }
     fl_sea_docks(um, sea, &area, NULL, NULL);
-    if (off ? g_fbw[idx].idle > 0 || g_fbw[idx].room <= 0 || player_stock_at(pl)[2] >= FB_FOOD_BANK   // off: every boat at a fish, room on a safe one, the food not piled up (no target is set then)
+    if (scout_sea ? g_fbw[idx].idle > 0 : off ? g_fbw[idx].idle > 0 || g_fbw[idx].room <= 0 || player_stock_at(pl)[2] >= FB_FOOD_BANK   // off: every boat at a fish, room on a safe one, the food not piled up (no target is set then)
             : (int)resource_mgr_get_target(rm, 2) <= rm_count(rm, 2)) return;
     int type = hook_fish_type(cm);
     if (!type || !is_fishing_boat(type) || !ld_type_avail(pl, type)) return;

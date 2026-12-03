@@ -39,8 +39,8 @@
 //   HOME - enemy warships within SQ_HOME_R of one of its docks (where the hurt ones are repaired) or fishing boats on
 //     the sea are the nearest main squadron's threat, wherever its zone lies (the first head-to-heads: 15 of the 23
 //     warships a squadron AI lost went down on the way to the dock or at it, nobody came).
-//   SCOUT - looks into the waters of its sea not seen longest (enemy and unheld ones first; A LOOK AGAIN as the land
-//     scouts), raids enemy fishing boats and transports it sees within SQ_RAID_R where no enemy warship within 12 tiles of
+//   SCOUT - explores the water of its sea beside the dark (explore.c THE SEA; one frigate is enough for it while there
+//     is any), then looks at the water not seen longest (unheld first), raids enemy fishing boats and transports it sees within SQ_RAID_R where no enemy warship within 12 tiles of
 //     them stands a fight with it (SQ_SCOUT_FIGHT), and runs from warships within SQ_SCOUT_FLEE it doesn't beat as
 //     clearly to the nearest main squadron: raiders, not fighters (the player: frigates hunt fishing boats and
 //     transports) - at 1.2 and 14 tiles the scouts' frigates were most of the hurt ships lost from epoch 5 (255 of 467,
@@ -100,6 +100,8 @@
 #define SQ_RESCOUT 300000
 #define SQ_RAID_R 40
 #define SQ_SCOUT_FIGHT 2.0f    // SCOUT: a fight only this clearly the stronger
+#define SQ_LOOK_T 120000       // SCOUT: a goal not reached in this is given up
+#define SQ_LOOK_AGAIN 15000    //   no goal found: asked again
 #define SQ_SCOUT_FLEE 16       //   warships so near looked at
 #define SQ_HOLD 1.0f
 #define SQ_ENGAGE 1.3f
@@ -147,10 +149,11 @@ internal const char *const k_sqs[SQS_N] = { "at rest", "fighting in its zone", "
 struct sq {
     int on, kind, ocean, anchor;          // anchor: the zone's water territory (main)
     ivec2 zc, go, ordered;                // the anchor's middle, where it goes, where it was sent last
-    int want, n, state, help, target_r, call, escort, support;   // call: it asks for help; help: whom it helps (+1); escort: convoy.c's wish (+1); support: the push it goes ahead of (+1, THE SQUADRON AHEAD)
+    int want, n, state, help, look_on, call, escort, support;   // call: it asks for help; help: whom it helps (+1); escort: convoy.c's wish (+1); support: the push it goes ahead of (+1, THE SQUADRON AHEAD)
     ee_unit *u[FL_MAX];
     float ratio, zvalue, zway;            // zway: of its zone's worth, THE SEA FIRST's (ferry.c: the ways held for the risk)
-    uint32_t order_t, state_t, target_t;
+    uint32_t order_t, state_t, look_t;
+    ivec2 look;                           // SCOUT: its goal now; look_on 1 beside the dark, 2 looked at longest ago
     unsigned engages, holds, helps, pushes, raids, scouted, flees, escorted, screens, shelled;
     ee_unit *shell; int shell_id;         // THE SHORE: the building it shells
 };
@@ -163,7 +166,6 @@ internal struct sq_st {
     unsigned lost_kind[SQK_N], lost_state[SQS_N], lost_repair, lost_landing, lost_none;   // its warships sunk: by squadron kind, by what it did then, sent to repair, a landing's escort, in none
     int free_nosea, free_nofit, docked;   // the last look: ships in no squadron - on no sea, none that takes them; at the dock
 } g_sq[16];
-internal uint32_t g_sq_look[16][SQ_T];   // a water territory last seen by one of its warships (A LOOK AGAIN at sea)
 internal struct fleet g_sqf;   // a squadron as fleet.c's fight estimate reads one (its ships only)
 
 internal unsigned sq_ocean_of(int r) { return area_id(g_ter.t[r].c, 1); }
@@ -351,7 +353,7 @@ internal void sq_zones(unsigned idx, const int *oceans, const int *nship, const 
                 if (!covered[b] && ivec2_dist2(g_ter.t[sea[b].r].c, g_ter.t[sea[a].r].c) <= SQ_REACH * SQ_REACH) { covered[b] = 1; zval[na] += sea[b].v; zway[na] += sea[b].w; }
             na++;
         }
-        int scouts = nfrig[o] >= 2 ? (na > 1 ? 2 : 1) : 0;
+        int scouts = nfrig[o] >= 2 ? (na > 1 ? 2 : 1) : nfrig[o] && xsea_has(idx, (unsigned)oc, now);
         int split = 0;   // CONCENTRATION
         for (int k = 0; k < z->nsea; k++) if (z->sea[k].oc == oc) split = z->sea[k].split;
         if (!split) na = na > 1 ? 1 : na;
@@ -386,7 +388,6 @@ internal void sq_zones(unsigned idx, const int *oceans, const int *nship, const 
             for (int i = 0; i < SQ_MAX && found < 0; i++) if (!z->s[i].on && !keep[i]) { memset(&z->s[i], 0, sizeof z->s[i]); found = i; }
             if (found < 0) break;
             struct sq *q = &z->s[found];
-            if (!q->on) q->target_r = -1;
             q->on = 1; q->kind = SQK_SCOUT; q->ocean = oc; q->anchor = -1; q->want = SQ_SCOUT_N;
             keep[found] = 1;
         }
@@ -492,6 +493,11 @@ internal void sq_assign(unsigned idx, struct fleet *f, uint32_t now) {
         }
     z->nm = nm;
     (void)now;
+}
+// a scout group with ships on the sea (explore.c: its boats don't explore that one)
+internal int sq_scouts_on(unsigned idx, unsigned sea) {
+    for (int i = 0; i < SQ_MAX; i++) { struct sq *q = &g_sq[idx & 15].s[i]; if (q->on && q->n && q->kind == SQK_SCOUT && (unsigned)q->ocean == sea) return 1; }
+    return 0;
 }
 // hurt ships to the dock (fleet.c's list: the repair counted there); back with 80%. To the water beside the dock the old
 // fleet uses (fl_repair_dock: out of danger, one with a tower near counting half the way; ocean_near within 4 tiles)
@@ -955,7 +961,6 @@ internal void sq_strike(ee_player *pl, unsigned idx, int i, uint32_t now) {
 internal void sq_scout(ee_player *pl, unsigned idx, int i, uint32_t now) {
     struct sq_st *z = &g_sq[idx];
     struct sq *q = &z->s[i];
-    struct tv_st *s = &g_tv[idx];
     static unsigned char sel[FL_ES];
     ivec2 c = sq_center(q);
     if (sq_escort_sea(idx, q)) { sq_escort(pl, idx, q, now); return; }   // THE SCREEN: its transport at sea - it doesn't run
@@ -984,26 +989,25 @@ internal void sq_scout(ee_player *pl, unsigned idx, int i, uint32_t now) {
         } else if (!e->u) sq_go(pl, q, e->p, 1, now);
         return;
     }
-    // SCOUTING: the water of its sea not seen longest - the unheld first; a new one when there, or after 90 s
-    int n = s->n < SQ_T ? s->n : SQ_T;
-    int there = q->target_r >= 0 && g_sq_look[idx][q->target_r] && g_sq_look[idx][q->target_r] >= q->target_t;   // one of its warships has been in it since
-    if (q->target_r >= 0 && (there || now - q->target_t >= 90000)) { q->scouted += (unsigned)there; q->target_r = -1; }
-    if (q->target_r < 0) {
-        float best = -1;
-        for (int r = 0; r < n; r++) {
-            if (!g_ter.t[r].water || (int)sq_ocean_of(r) != q->ocean || fl_in_danger(g_ter.t[r].c)) continue;
-            uint32_t seen = g_sq_look[idx][r];
-            float age = !seen ? 1e7f : (float)(now - seen);
-            if (seen && age < SQ_RESCOUT) continue;
-            int taken = 0;   // not the one another scout group goes to
-            for (int j = 0; j < SQ_MAX; j++) taken |= j != i && z->s[j].on && z->s[j].kind == SQK_SCOUT && z->s[j].target_r == r;
-            if (taken) continue;
-            float w = age * (s->t[r].role ? 1.0f : 2.0f) / (1.0f + sqrtf((float)ivec2_dist2(g_ter.t[r].c, c)) / 20.0f);
-            if (w > best) { best = w; q->target_r = r; }
-        }
-        q->target_t = now ? now : 1;
+    // SCOUTING (explore.c THE SEA): the water beside the dark, then that looked at longest ago; the next goal once seen,
+    // another when not seen in SQ_LOOK_T or the group stands there and it stays dark
+    if (q->look_on) {
+        int seen = q->look_on == 1 ? !xsea_edge(idx, q->look) : intel_looked_ago(pl, q->look.x, q->look.y) < XP_STALE;
+        int stuck = now - q->look_t >= SQ_LOOK_T;
+        if (!seen && !stuck && now - q->look_t >= 8000)
+            for (int k = 0; k < q->n && !stuck; k++) stuck = ivec2_dist2(unit_get_tile(q->u[k]), q->look) <= 9 && !unit_get_goal(q->u[k]);
+        if (seen) q->scouted++;
+        else if (stuck) xp_bad(&g_xp[idx & 15], q->look, now);
+        if (seen || stuck) q->look_on = 0;
+    } else if (now - q->look_t < SQ_LOOK_AGAIN && q->look_t) goto none;
+    if (!q->look_on) {
+        ivec2 at = q->n ? unit_get_tile(q->u[0]) : c;   // a ship's tile: the middle of a group may lie on land
+        q->look_on = xsea_goal(idx, pl, at, (unsigned)q->ocean, 0, q, now, &q->look) ? 1 : xsea_stale(idx, pl, at, (unsigned)q->ocean, q, now, &q->look) ? 2 : 0;
+        q->look_t = now ? now : 1;
+        q->ordered = iv2(-1000, -1000);   // the next goal may lie by the last: ordered all the same
     }
-    if (q->target_r >= 0) { sq_state(q, SQS_SCOUT, now); sq_go(pl, q, sq_safe(c, g_ter.t[q->target_r].c, q->ocean), 0, now); return; }   // THE SHORE: a plain move
+    if (q->look_on) { xsea_note(idx, q, q->look, now); sq_state(q, SQS_SCOUT, now); sq_go(pl, q, sq_safe(c, q->look, q->ocean), 0, now); return; }   // THE SHORE: a plain move
+none:
     // nothing to look at: with the nearest main squadron
     for (int j = 0; j < SQ_MAX; j++)
         if (z->s[j].on && z->s[j].kind == SQK_MAIN && z->s[j].ocean == q->ocean && z->s[j].n) { sq_state(q, SQS_REST, now); sq_go(pl, q, sq_safe(c, sq_center(&z->s[j]), q->ocean), 0, now); return; }
@@ -1037,14 +1041,9 @@ internal void av_fleet_sync(unsigned idx, int sub, ee_unit *const *u, int n, con
 // fleet.c fleet_tick, after its scan, the fleet's ships in f (all its warships afloat)
 internal void sq_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32_t now) {
     struct sq_st *z = &g_sq[idx];
-    if (now < z->t) { memset(z, 0, sizeof *z); memset(g_sq_look[idx], 0, sizeof g_sq_look[idx]); }
+    if (now < z->t) { memset(z, 0, sizeof *z); }
     struct tv_st *s = &g_tv[idx];
     int n = s->n < SQ_T ? s->n : SQ_T;
-    for (int k = 0; k < f->n; k++) {   // A LOOK AGAIN: the waters its warships stand in
-        ivec2 p = unit_get_tile(f->u[k]);
-        unsigned r = ter_near(p.x, p.y);
-        if (r < (unsigned)n) g_sq_look[idx][r] = now ? now : 1;
-    }
     sq_repair(pl, idx, f);   // EACH SHIP, every look of the fleet's
     sq_care(idx, f);
     if (z->t && now - z->t < SQ_LOOK) return;
@@ -1120,4 +1119,4 @@ internal void sq_lost(unsigned idx, ee_unit *dead) {   // diplo.c's kill hook, e
 }
 internal void squadrons_install(void) {   // fleet.c fleet_install
 }
-internal void squadrons_new_game(void) { memset(g_sq, 0, sizeof g_sq); memset(g_sq_sup, 0, sizeof g_sq_sup); memset(g_sq_look, 0, sizeof g_sq_look); }
+internal void squadrons_new_game(void) { memset(g_sq, 0, sizeof g_sq); memset(g_sq_sup, 0, sizeof g_sq_sup); }
