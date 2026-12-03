@@ -1,0 +1,20 @@
+// SHOT HOLES (spentwalls.c): Continental seed 101, 2 AIs, start epoch 3, 14 minutes. A closed box of P3 wall (x 62..74,
+// y 40..52) on no plan of its; at minute 4 one piece shot out of it (62,46). Its pieces standing after that, and a stub of four pieces
+// that closes nothing (62..65,60) - that one goes.
+spawnline(3, unit.b_wall_bronze, 62, 40, 74, 40)
+spawnline(3, unit.b_wall_bronze, 62, 52, 74, 52)
+spawnline(3, unit.b_wall_bronze, 62, 41, 62, 51)
+spawnline(3, unit.b_wall_bronze, 74, 41, 74, 51)
+spawnline(3, unit.b_wall_bronze, 62, 60, 65, 60)
+wait_until(4min)
+line(y0: int, y1: int): int {
+    let n = 0
+    for u in player(3).units(unit.b_wall_bronze) { if (u.pos.y >= y0 && u.pos.y < y1 && u.pos.x >= 62 && u.pos.x < 75) { n += 1 } }
+    return n
+}
+ping("before: box {line(40, 53)}, stub {line(60, 61)}")
+hurt(3, unit.b_wall_bronze, 62, 46, 0, 100000)
+for m in [5, 7, 9, 12] {
+    wait_until(m * 1min)
+    ping("minute {m}: box {line(40, 53)}, stub {line(60, 61)}")
+}
