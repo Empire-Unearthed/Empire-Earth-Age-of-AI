@@ -12,6 +12,10 @@
 // only in a weight falling with the distance: near the camera a crystal counted for much more than the one behind it, a
 // little farther back, where both are about as far, for the same - their mean in front (the player, 2026-12-03: "being
 // close it looks properly in front, going back just a bit and it fades into a mixup of transparent objects behind it").
+// Layers nobody sees aren't listed: a pass before multiplies what the layers let through by steps of the distance, and one
+// behind steps that let nothing through stays out. At the horizon of a big map hundreds of crystals stand behind each
+// other: with all of them listed the pass read the first 256 of a list, the nearest crystal not always among them (the
+// player, 2026-12-03: "the sorting fails sometimes", a ragged strip of far crystals over the near ones).
 // The lists' room is OIT_ROOM_PIXEL layers for every pixel of the screen, made at the first batch, and doubled while what
 // a pass needed, read back a few frames later, is more than half of it (OIT_ROOM_MAX at most): layers beyond the room
 // are missing, others every frame. Begun with a million and grown once it was too small, the crystals flickered until it
@@ -37,6 +41,11 @@ internal struct {
     ID3D11Buffer *nb, *cnt;         // the entries; their count read back
     ID3D11UnorderedAccessView *hu, *nu;
     ID3D11ShaderResourceView *hs, *ns;
+    ID3D11PixelShader *tps;         // a batch's see-through part into the steps of what is let through (render_3d.c psoitt)
+    ID3D11BlendState *mul;
+    ID3D11Texture2D *tt[4];
+    ID3D11RenderTargetView *tr[4];
+    ID3D11ShaderResourceView *ts[4];
     UINT hw, hh, room, used, most;  // the entries' room, the last count read back, the most room it may have
     int asked;
     ID3D11Texture2D *at, *rt;       // the soft edges' layer under the water (render_water.c): its colours, its depths
@@ -119,6 +128,13 @@ internal int oit_lists(ID3D11DeviceContext *x, ID3D11DepthStencilView *dsv) {
         code = SUCCEEDED(hr) ? d3d_compile(k_rd3_shader, sizeof k_rd3_shader - 1, "poitc", "ps_5_0") : NULL;
         if (SUCCEEDED(hr)) hr = code ? ID3D11Device_CreatePixelShader(dv, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &g_oit.over) : E_FAIL;
         D3D_RELEASE(code);
+        code = SUCCEEDED(hr) ? d3d_compile(k_rd3_shader, sizeof k_rd3_shader - 1, "psoitt", "ps_5_0") : NULL;
+        if (SUCCEEDED(hr)) hr = code ? ID3D11Device_CreatePixelShader(dv, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &g_oit.tps) : E_FAIL;
+        D3D_RELEASE(code);
+        D3D11_BLEND_DESC bd = { 0 };
+        bd.RenderTarget[0] = (D3D11_RENDER_TARGET_BLEND_DESC){ TRUE, D3D11_BLEND_ZERO, D3D11_BLEND_INV_SRC_COLOR, D3D11_BLEND_OP_ADD,
+                                                               D3D11_BLEND_ZERO, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL };
+        if (SUCCEEDED(hr)) hr = ID3D11Device_CreateBlendState(dv, &bd, &g_oit.mul);
         g_oit.over_blend = rd3_cache(g_rd3.blends, &g_rd3.n_blend, 32, OIT_ALPHA_BLEND, rd3_mk_blend);
         D3D11_BUFFER_DESC cd = { 4, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0, 0 };
         if (SUCCEEDED(hr)) hr = ID3D11Device_CreateBuffer(dv, &cd, NULL, &g_oit.cnt);
@@ -138,6 +154,14 @@ internal int oit_lists(ID3D11DeviceContext *x, ID3D11DepthStencilView *dsv) {
         hr = ID3D11Device_CreateTexture2D(dv, &hd, NULL, &g_oit.ht);
         if (SUCCEEDED(hr)) hr = ID3D11Device_CreateUnorderedAccessView(dv, (ID3D11Resource *)g_oit.ht, NULL, &g_oit.hu);
         if (SUCCEEDED(hr)) hr = ID3D11Device_CreateShaderResourceView(dv, (ID3D11Resource *)g_oit.ht, NULL, &g_oit.hs);
+        for (int i = 0; i < 4; i++) {
+            D3D_RELEASE(g_oit.ts[i]); D3D_RELEASE(g_oit.tr[i]); D3D_RELEASE(g_oit.tt[i]);
+            D3D11_TEXTURE2D_DESC td = { zd.Width, zd.Height, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, { 1, 0 }, D3D11_USAGE_DEFAULT,
+                                        D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, 0 };
+            if (SUCCEEDED(hr)) hr = ID3D11Device_CreateTexture2D(dv, &td, NULL, &g_oit.tt[i]);
+            if (SUCCEEDED(hr)) hr = ID3D11Device_CreateRenderTargetView(dv, (ID3D11Resource *)g_oit.tt[i], NULL, &g_oit.tr[i]);
+            if (SUCCEEDED(hr)) hr = ID3D11Device_CreateShaderResourceView(dv, (ID3D11Resource *)g_oit.tt[i], NULL, &g_oit.ts[i]);
+        }
         g_oit.hw = zd.Width; g_oit.hh = zd.Height;
     }
     D3D11_MAPPED_SUBRESOURCE mr;
@@ -190,6 +214,23 @@ internal void oit_pass(ID3D11DeviceContext *x, int last, const rf_cmd *f, rf_cmd
     }
     if (!ok) { rf_edges_part(x, RF_PART_ALL); return; }
     static const UINT none[4] = { 0, 0, 0, 0 };
+    static const FLOAT all[4] = { 1, 1, 1, 1 };
+    ID3D11ShaderResourceView *ns[4] = { NULL };
+    ID3D11DeviceContext_PSSetShaderResources(x, 23, 4, ns);
+    for (int i = 0; i < 4; i++) { ID3D11DeviceContext_ClearRenderTargetView(x, g_oit.tr[i], all); g_oit_rtv[i] = g_oit.tr[i]; }
+    g_oit_n = 4, g_oit_scene = f->rtv;
+    ID3D11DeviceContext_PSSetShader(x, g_oit.tps, NULL, 0);
+    *first = 1;
+    for (int j = 0; j <= last; j++) {
+        const rf_cmd *c = &g_rf.cmd[j];
+        if (!c->oit || !oit_scene(c, f)) continue;
+        rf_cmd e = *c;
+        e.rtv = g_oit.tr[0]; e.depth = e.soft; e.blend = g_oit.mul;
+        rf_draw(x, &e, b, first);
+    }
+    g_oit_n = 2, g_oit_rtv[1] = g_oit_rtv[2] = g_oit_rtv[3] = NULL;
+    ID3D11DeviceContext_OMSetRenderTargets(x, 1, (ID3D11RenderTargetView **)&f->rtv, f->dsv);   // (the steps read now)
+    ID3D11DeviceContext_PSSetShaderResources(x, 23, 4, g_oit.ts);
     ID3D11DeviceContext_ClearUnorderedAccessViewUint(x, g_oit.hu, none);
     g_oit_rtv[0] = f->rtv, g_oit_uav[0] = g_oit.hu, g_oit_uav[1] = g_oit.nu, g_oit_scene = f->rtv, g_oit_fresh = 1;
     ID3D11DeviceContext_PSSetShader(x, g_oit.ps, NULL, 0);
@@ -222,6 +263,7 @@ internal void oit_pass(ID3D11DeviceContext *x, int last, const rf_cmd *f, rf_cmd
     ID3D11DeviceContext_Draw(x, 3, 0);
     srv[0] = srv[1] = NULL;
     ID3D11DeviceContext_PSSetShaderResources(x, 16, 2, srv);
+    ID3D11DeviceContext_PSSetShaderResources(x, 23, 4, ns);
     g_oit_rtv[0] = g_oit_rtv[1] = g_oit_scene = NULL;
     g_oit_uav[0] = g_oit_uav[1] = NULL;
     g_oit.passes++;

@@ -605,9 +605,19 @@ internal const char k_rd3_shader[] =
     " return float4(c.rgb, c.a * 0.55); }\n"
     // the see-through part of a draw into its pixels' lists (render_oit.c): its colour with its alpha, how far it lies (p.w:
     // the view's) and the list's entry before it. The depth is tested first: what stands behind something solid isn't listed
+    // A pass before it (psoitt) multiplies, in 16 steps of the distance (each twice as far as the second before), what the
+    // layers of a step let through: a layer behind steps that let nothing through (1.5 / 255 - what 8 bits round a product of
+    // small parts up to is under it) isn't listed
+    "uint oitk(float z) { return (uint)clamp(log2(max(z, 1e-3)) * 2 + 2, 0, 15); }\n"
+    "struct OT { float4 a : SV_Target0; float4 b : SV_Target1; float4 c : SV_Target2; float4 d : SV_Target3; };\n"
+    "OT psoitt(O i) { float a = saturate(ps(i).a); uint k = oitk(i.p.w); float4 m = float4(k % 4 == uint4(0, 1, 2, 3)) * a;"
+    " OT o; o.a = k / 4 == 0 ? m : 0; o.b = k / 4 == 1 ? m : 0; o.c = k / 4 == 2 ? m : 0; o.d = k / 4 == 3 ? m : 0; return o; }\n"
+    "Texture2D ota : register(t23); Texture2D otb : register(t24); Texture2D otc : register(t25); Texture2D otd : register(t26);\n"
+    "float oitv(int3 a, uint k) { float4 v[4] = { ota.Load(a), otb.Load(a), otc.Load(a), otd.Load(a) }; float t1 = 1;"
+    " for (uint j = 0; j < 16; j++) t1 *= j < k ? v[j / 4][j % 4] : 1; return t1; }\n"
     "struct ON { uint c; float z; uint n; };\n"
     "RWTexture2D<uint> uh : register(u0); RWStructuredBuffer<ON> un : register(u1);\n"
-    "[earlydepthstencil] void psoit(O i) { float4 c = ps(i); uint4 k = uint4(saturate(c) * 255 + 0.5); if (k.a == 0) discard;"
+    "[earlydepthstencil] void psoit(O i) { if (oitv(int3(i.p.xy, 0), oitk(i.p.w)) < 0.006) discard; float4 c = ps(i); uint4 k = uint4(saturate(c) * 255 + 0.5); if (k.a == 0) discard;"
     " uint m, st, at = un.IncrementCounter(); un.GetDimensions(m, st); if (at < m) {"
     " ON e; e.c = k.r | k.g << 8 | k.b << 16 | k.a << 24; e.z = i.p.w; uint o; InterlockedExchange(uh[uint2(i.p.xy)], at + 1, o); e.n = o; un[at] = e; } }\n"
     // the lists over the scene: a pixel's layers sorted by how far they lie (24, the nearest of more; equally far ones
@@ -618,7 +628,7 @@ internal const char k_rd3_shader[] =
     "float4 poitc(float4 p : SV_Position, float2 uv : TEXCOORD0) : SV_Target { int3 a = int3(p.xy, 0);"
     " if (wsp.x > 0 && wsp.y == 0) a.xy += int2(round(wof.Load(a))); uint at = oh.Load(a); if (at == 0) discard;"
     " uint kc[24]; float kz[24]; int n = 0;"
-    " [loop] for (int g = 0; g < 256 && at != 0; g++) { ON e = ol[at - 1]; at = e.n; int j = n;"
+    " [loop] for (int g = 0; g < 1024 && at != 0; g++) { ON e = ol[at - 1]; at = e.n; int j = n;"
     "  if (n == 24) { if (e.z >= kz[23]) continue; j = 23; } else n++;"
     "  [loop] while (j > 0 && (kz[j - 1] > e.z || (kz[j - 1] == e.z && kc[j - 1] > e.c))) { kz[j] = kz[j - 1]; kc[j] = kc[j - 1]; j--; }"
     "  kz[j] = e.z; kc[j] = e.c; }"

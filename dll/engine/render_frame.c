@@ -1522,10 +1522,11 @@ internal void rf_water_part(ID3D11DeviceContext *x, int part) {
     ID3D11DeviceContext_GSSetConstantBuffers(x, 5, 1, &g_wsp.cb[part]);
 }
 // a batch of the list drawn, its states set where they differ from the batch before (b); first: all of them. A batch
-// into the soft edges' layer (render_water.c: rtv its first target) draws into both its targets, one into the
-// transparency's lists (render_oit.c: rtv the same, g_oit_uav set) into those; placed as on the scene's target they
+// into the soft edges' layer (render_water.c: rtv its first target) draws into both its targets (g_oit_n), one into the
+// transparency's steps or lists (render_oit.c: rtv the same, g_oit_uav set) into those; placed as on the scene's target they
 // stand for. The lists start empty at the pass's first bind (g_oit_fresh), later ones go on where they are
-internal ID3D11RenderTargetView *g_oit_rtv[2], *g_oit_scene;
+internal ID3D11RenderTargetView *g_oit_rtv[4], *g_oit_scene;
+internal UINT g_oit_n = 2;   // how many of g_oit_rtv
 internal ID3D11UnorderedAccessView *g_oit_uav[2];
 internal int g_oit_fresh;
 internal void rf_draw(ID3D11DeviceContext *x, const rf_cmd *c, rf_cmd *b, int *first) {
@@ -1538,7 +1539,7 @@ internal void rf_draw(ID3D11DeviceContext *x, const rf_cmd *c, rf_cmd *b, int *f
             ID3D11DeviceContext_OMSetRenderTargetsAndUnorderedAccessViews(x, 0, NULL, c->dsv, 0, 2, g_oit_uav, from);
             g_oit_fresh = 0;
         }
-    } else if (*first || c->rtv != b->rtv || c->dsv != b->dsv) ID3D11DeviceContext_OMSetRenderTargets(x, sums ? 2 : 1, sums ? g_oit_rtv : &c->rtv, c->dsv);
+    } else if (*first || c->rtv != b->rtv || c->dsv != b->dsv) ID3D11DeviceContext_OMSetRenderTargets(x, sums ? g_oit_n : 1, sums ? g_oit_rtv : &c->rtv, c->dsv);
     if (*first || memcmp(&c->vport, &b->vport, sizeof b->vport) || c->rtv != b->rtv) {
         D3D11_VIEWPORT port = rs_port(&c->vport, as);
         ID3D11DeviceContext_RSSetViewports(x, 1, &port);
