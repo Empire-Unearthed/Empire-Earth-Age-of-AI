@@ -306,6 +306,7 @@ internal void fit_sources_from(int mines, int margin) {
     for (int i = 0; i < FIT_N; i++) {
         if (!(g_fitw.f[i] & (FF_PROT | FF_STREET)) || !(g_fitw.f[i] & FF_MSRC) != !mines || g_fitw.d1[i] >= 0 || g_fitw.cls[i] == FC_NONE || g_fitw.cls[i] == FC_OWN || fit_cheb(i) >= FIT_R) continue;
         if (g_fitw.oin[i] == 1) continue;   // SHARED BORDERS: a mine or way inside another of its rings is that ring's (inside and outside at once: no cut, a town's ring never laid)
+        if (g_fitw.oin[i] == 2 && !(g_fitw.f[i] & FF_PROT)) continue;   // nor is a way along the other ring's line: inside for certain it took no piece, and the line ran one tile beside it (2026-12-03)
         g_fitw.f[i] = (uint16_t)((g_fitw.f[i] | FF_SRC) & ~FF_SNK);
         for (int k = 0; k < 4; k++) g_fitw.f[i + k_fit_dy[k] * FIT_W + k_fit_dx[k]] &= (uint16_t)~FF_SNK;   // fit_cheb < FIT_R: in the window
         g_fitw.d1[i] = 0; g_fitw.q[t++] = i;
@@ -315,7 +316,7 @@ internal void fit_sources_from(int mines, int margin) {
         if (g_fitw.d1[i] >= margin) continue;
         for (int k = 0; k < 4; k++) {
             int j = i + k_fit_dy[k] * FIT_W + k_fit_dx[k], by_out = 0;
-            if (g_fitw.d1[j] >= 0 || g_fitw.cls[j] != FC_FREE || (g_fitw.f[j] & (FF_SNK | FF_NOWALL)) || fit_cheb(j) >= FIT_R) continue;
+            if (g_fitw.d1[j] >= 0 || g_fitw.cls[j] != FC_FREE || g_fitw.oin[j] == 2 || (g_fitw.f[j] & (FF_SNK | FF_NOWALL)) || fit_cheb(j) >= FIT_R) continue;
             for (int m = 0; m < 4; m++) by_out |= g_fitw.f[j + k_fit_dy[m] * FIT_W + k_fit_dx[m]] & FF_SNK;
             if (by_out) continue;
             g_fitw.f[j] |= FF_SRC; g_fitw.d1[j] = g_fitw.d1[i] + 1; g_fitw.q[t++] = j;
@@ -424,7 +425,7 @@ internal int fit_owned(unsigned pi, const struct encl *e, int x, int y) {
 }
 internal void fit_hold(struct fit_plan *fp, uint32_t now) {   // the plan just made: what it holds in (FF_IN)
     memset(fp->held_in, 0, sizeof fp->held_in);
-    fp->hx = g_fitw.x0; fp->hy = g_fitw.y0; fp->plan_t = now; fp->begun_t = 0;
+    fp->hx = g_fitw.x0; fp->hy = g_fitw.y0; fp->plan_t = now;   // begun_t stays: a town keeps its claim when it plans anew (2026-12-03: 19 tiles held back until then were laid beside the standing line)
     for (int i = 0; fp->n && i < FIT_N; i++) if (g_fitw.f[i] & FF_IN) fp->held_in[i >> 3] |= (uint8_t)(1 << (i & 7));
 }
 // what the line (FF_CUT) holds in, from the tiles inside for certain (FF_SRC) - trees, buildings and its own walls
