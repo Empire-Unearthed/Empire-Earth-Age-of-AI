@@ -40,6 +40,82 @@ internal void chat_line(ee_player *pl, const char *text, int ms) {
     wstring_free(s);
 }
 
+// A LINE FROM ONE PLAYER TO ANOTHER, "Chief Bran -> Princess Livia text", each name in its player's colour (the player
+// 2026-12-03: "could a "chief bran -> pincess livia: message" be possible? with both bran and livas title colord in
+// their color?"). The game's chat line (EEUICChatLine) draws its title as one text in one colour: the title is both
+// names, and the line's draw_text draws it here in three pieces, each the whole text clipped to its part - the sender,
+// the arrow (white), the one spoken to. A title is known by its text: the last few made are kept (written by the
+// simulation, read by the thread that draws; a title's text goes in last). A line too long for the screen goes on in a
+// second one without a title, as the game's.
+#define CHAT_ARROW " -> "
+internal struct chat_to { char title[128], to[64]; float from_rgb[3], to_rgb[3]; } g_chat_to[16];
+internal volatile LONG g_chat_to_n;
+internal void chat_line_to(ee_player *pl, ee_player *to, const char *text, int ms) {
+    void *ui = game_get_ui();
+    const char *a = pl ? player_get_name(pl) : NULL, *b = to ? player_get_name(to) : NULL;
+    if (!a || !b || !*a || !*b || pl == to) { chat_line(pl, text, ms); return; }
+    if (!ui || !*text) return;
+    char title[128];
+    snprintf(title, sizeof title, "%.56s%s%.56s", a, CHAT_ARROW, b);
+    struct chat_to *e = NULL;
+    for (int i = 0; i < 16 && !e; i++) if (!strcmp(g_chat_to[i].title, title)) e = &g_chat_to[i];
+    if (!e) {
+        e = &g_chat_to[(unsigned)InterlockedIncrement(&g_chat_to_n) % 16];
+        e->title[0] = 0;
+    }
+    snprintf(e->to, sizeof e->to, "%.56s", b);
+    memcpy(e->from_rgb, player_color_at(pl), sizeof e->from_rgb);
+    memcpy(e->to_rgb, player_color_at(to), sizeof e->to_rgb);
+    MemoryBarrier();
+    memcpy(e->title, title, sizeof e->title);
+    __attribute__((aligned(8))) uint8_t name[32], line[32];
+    wstring_init(name);
+    wstring_init(line);
+    wstring_set(name, title);
+    wstring_set(line, text);
+    ui_show_line(ui, e->from_rgb, name, line, ms);
+    wstring_free(line);
+    wstring_free(name);
+}
+internal float chat_text_width(ee_text *t, const char *s) {
+    text_set_string(t, s);
+    return text_get_extent_right(t) - text_get_extent_left(t);
+}
+internal void chat_title_piece(eeuic_chat_line *l, ee_text *t, const float clip[4], float left, float right, const float *rgb) {
+    float rect[4] = { clip[0], left > clip[1] ? left : clip[1], right < clip[2] ? right : clip[2], clip[3] };
+    if (rect[2] <= rect[1]) return;
+    text_set_red(t, rgb[0]), text_set_green(t, rgb[1]), text_set_blue(t, rgb[2]);
+    ui_form_draw_clipped_text(eeuic_chat_line_get_form(l), rect, t, l);
+}
+internal int __thiscall hook_chat_line_draw(eeuic_chat_line *l) {
+    static ee_text *measure;   // the drawing thread's alone
+    ee_text *t = eeuic_chat_line_get_title(l);
+    const char *title = t && eeuic_chat_line_get_drawn(l) ? wstring_text(text_string_at(t)) : NULL;
+    struct chat_to *e = NULL;
+    if (title && strstr(title, CHAT_ARROW))
+        for (int i = 0; i < 16 && !e; i++) if (!strcmp(g_chat_to[i].title, title)) e = &g_chat_to[i];
+    if (e && !measure) measure = text_new(text_get_font(t));
+    if (!e || !measure || !eeuic_chat_line_get_form(l)) return eeuic_chat_line_draw_text(l);
+    static const float white[3] = { 1.0f, 1.0f, 1.0f };
+    const float *clip = (const float *)eeuic_chat_line_clip_at(l);
+    if (text_get_font(measure) != text_get_font(t)) text_set_font(measure, text_get_font(t));   // another resolution's
+    float x = text_get_x(t), all = chat_text_width(measure, title), to = chat_text_width(measure, e->to);
+    char tail[80];
+    snprintf(tail, sizeof tail, "%s%s", CHAT_ARROW, e->to);
+    float x1 = floorf(x + all - chat_text_width(measure, tail)), x2 = floorf(x + all - to);
+    float was[3] = { text_get_red(t), text_get_green(t), text_get_blue(t) };
+    chat_title_piece(l, t, clip, clip[1], x1, e->from_rgb);
+    chat_title_piece(l, t, clip, x1, x2, white);
+    chat_title_piece(l, t, clip, x2, clip[2], e->to_rgb);
+    // the game's draw: the title drawn already, clipped to nothing by its text left out
+    eeuic_chat_line_set_title(l, measure);
+    text_set_string(measure, "");
+    int r = eeuic_chat_line_draw_text(l);
+    eeuic_chat_line_set_title(l, t);
+    text_set_red(t, was[0]), text_set_green(t, was[1]), text_set_blue(t, was[2]);
+    return r;
+}
+
 // the game's own line for a stance change, as EEMSetDiplomaticStance::vf10 (0x4BDDCC) writes it: sprintf "%s %s %s"
 // (UWideString data +4) of the player's name, string 0x7B71 "wechselt diplomatische Haltung zu" and 0x734A
 // "Feindselig" / 0x7349 "Befreundet" (GetString thiscall(resource file [0x919770], id, UWideString &)), shown for
@@ -157,7 +233,7 @@ internal void chat_tick(ee_player *pl, unsigned idx, uint32_t now) {
     }
 }
 
-// chat [0|1|2]: show or set the level; say P text: player P writes text
+// chat [0|1|2]: show or set the level; say P text: player P writes text; say P>Q text: to player Q
 internal void cmd_chat(char *out, const char *args) {
     int lv = -1;
     sscanf(args, "%d", &lv);
@@ -168,7 +244,15 @@ internal void cmd_chat(char *out, const char *args) {
     REPLY("\n");
 }
 internal void cmd_say(char *out, const char *args) {
-    int p = -1, n = 0;
+    int p = -1, q = -1, n = 0;
+    if (sscanf(args, "%d>%d %n", &p, &q, &n) == 2 && n) {
+        unsigned count = game_player_count();
+        if (p < 1 || q < 1 || (unsigned)p >= count || (unsigned)q >= count) { REPLY("error: say P>Q text (1 .. %u)\n", count ? count - 1 : 0); return; }
+        chat_line_to(game_players()[p], game_players()[q], args + n, g_chat_ms);
+        REPLY("ok\n");
+        return;
+    }
+    n = 0;
     sscanf(args, "%d %n", &p, &n);
     ee_player *pl = p >= 0 && p < 16 ? g_players[p] : NULL;
     if (!pl || !n) { REPLY("error: say P text (P = an AI player seen this game)\n"); return; }
@@ -288,6 +372,7 @@ internal void chat_install(void) {
     g_chat = g_set.ai_debug_chat;
     g_chat_ms = g_set.ai_debug_chat_seconds * 1000;
     if (g_log) fprintf(g_log, "# chat: level %d, %d s per line\n", g_chat, g_chat_ms / 1000);
+    if (!patch_chat_line_draw_text(hook_chat_line_draw) && g_log) fprintf(g_log, "# chat: the chat line's hook FAILED\n");
     if (g_set.vanilla_compatible) return;   // the game's own speeds: its speed message's execution is every PC's
     if ((!patch_msg_game_speed(hook_speed_msg) || !patch_speed_key(hook_speed_key)) && g_log) fprintf(g_log, "# chat: the game speed keys' hooks FAILED\n");
     if (!g_autotest && (!patch_sim_wait(hook_speed_wait) || !patch_send_wait(hook_speed_send)) && g_log) fprintf(g_log, "# chat: the fast speeds' hooks FAILED\n");   // a test has its own at both places (turbo)

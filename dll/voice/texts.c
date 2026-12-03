@@ -21,7 +21,7 @@ internal const struct text_key k_sys[] = {
     { "victory_vassals", "" }, { "victory_none", "" }, { "victory_not_yet", "names" }, { "chat_unread", "" },
     { "chat_unanswered", "" }, { "chat_filtered", "" }, { "chat_nobody", "" }, { "chat_who", "names" },
     { "chat_down", "url" }, { "chat_busy", "" }, { "llm_down", "url error" }, { "llm_failed", "error" },
-    { "llm_wait", "" }, { "llm_wait_down", "url" }, { "talk_to", "text" }, { "food", "" }, { "wood", "" },
+    { "llm_wait", "" }, { "llm_wait_down", "url" }, { "food", "" }, { "wood", "" },
     { "stone", "" }, { "gold", "" }, { "iron", "" }, { "nothing", "" }, { "opinion1", "" }, { "opinion2", "" },
     { "opinion3", "" }, { "opinion4", "" }, { "opinion5", "" },
 };

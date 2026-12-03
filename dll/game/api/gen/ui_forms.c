@@ -421,6 +421,17 @@ internal inline uint32_t *eeuic_chat_line_id_at(const eeuic_chat_line *o) { retu
 internal inline uint32_t eeuic_chat_line_get_border(const eeuic_chat_line *o) { return *(uint32_t *)((uint8_t *)o + of_ui_control_border); }
 internal inline void eeuic_chat_line_set_border(eeuic_chat_line *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_ui_control_border) = v; }
 internal inline uint32_t *eeuic_chat_line_border_at(const eeuic_chat_line *o) { return (uint32_t *)((uint8_t *)o + of_ui_control_border); }
+// what its texts are clipped to when drawn (a GERectangle: bottom, left, right, top; both builds' draw_text)
+internal inline uint8_t *eeuic_chat_line_clip_at(const eeuic_chat_line *o) { return (uint8_t *)o + of_eeuic_chat_line_clip; }
+// its title as drawn (the sender's name in the sender's colour; copy_data makes it of the text set, +0xB4, its
+// place and colour too)
+internal inline ee_text *eeuic_chat_line_get_title(const eeuic_chat_line *o) { return *(ee_text **)((uint8_t *)o + of_eeuic_chat_line_title); }
+internal inline void eeuic_chat_line_set_title(eeuic_chat_line *o, ee_text *v) { *(ee_text **)((uint8_t *)o + of_eeuic_chat_line_title) = v; }
+internal inline ee_text **eeuic_chat_line_title_at(const eeuic_chat_line *o) { return (ee_text **)((uint8_t *)o + of_eeuic_chat_line_title); }
+// shown (draw_text draws nothing while 0)
+internal inline uint8_t eeuic_chat_line_get_drawn(const eeuic_chat_line *o) { return *(uint8_t *)((uint8_t *)o + of_eeuic_chat_line_drawn); }
+internal inline void eeuic_chat_line_set_drawn(eeuic_chat_line *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_eeuic_chat_line_drawn) = v; }
+internal inline uint8_t *eeuic_chat_line_drawn_at(const eeuic_chat_line *o) { return (uint8_t *)((uint8_t *)o + of_eeuic_chat_line_drawn); }
 // its constructor (3 arguments, not typed yet)
 typedef void *(__thiscall *eeuic_chat_line_init_fn)(eeuic_chat_line *, uint32_t, uint32_t, uint32_t);
 internal eeuic_chat_line_init_fn fn_eeuic_chat_line_init;
@@ -434,6 +445,7 @@ internal inline int eeuic_chat_line_draw_polygons(eeuic_chat_line *eeuic_chat_li
 typedef int (__thiscall *eeuic_chat_line_draw_text_fn)(eeuic_chat_line *);
 internal eeuic_chat_line_draw_text_fn fn_eeuic_chat_line_draw_text;
 internal inline int eeuic_chat_line_draw_text(eeuic_chat_line *eeuic_chat_line) { return fn_eeuic_chat_line_draw_text(eeuic_chat_line); }
+internal inline int patch_chat_line_draw_text(eeuic_chat_line_draw_text_fn h) { return patch_vtable(vt_eeuic_chat_line, (int)slot_ui_control_draw_text, (uintptr_t)fn_eeuic_chat_line_draw_text, (void *)h); }
 typedef int (__thiscall *eeuic_chat_line_mouse_l_button_down_fn)(eeuic_chat_line *);
 internal eeuic_chat_line_mouse_l_button_down_fn fn_eeuic_chat_line_mouse_l_button_down;
 internal inline int eeuic_chat_line_mouse_l_button_down(eeuic_chat_line *eeuic_chat_line) { return fn_eeuic_chat_line_mouse_l_button_down(eeuic_chat_line); }
@@ -2980,6 +2992,9 @@ internal int spec_ui_forms_select(int build) {
         vt_eeui_build_wall = 0x0082F640;
         vt_eeuic_chat_line = 0x00833D58;
         size_eeuic_chat_line = 0xD0;
+        of_eeuic_chat_line_clip = 0xA0;
+        of_eeuic_chat_line_title = 0xBC;
+        of_eeuic_chat_line_drawn = 0xCC;
         fn_eeuic_chat_line_init = (eeuic_chat_line_init_fn)0x00640C0B;
         fn_eeuic_chat_line_copy_data = (eeuic_chat_line_copy_data_fn)0x00640EF1;
         fn_eeuic_chat_line_draw_polygons = (eeuic_chat_line_draw_polygons_fn)0x006411FE;
@@ -3364,6 +3379,9 @@ internal int spec_ui_forms_select(int build) {
         vt_eeui_build_wall = 0x00844F40;
         vt_eeuic_chat_line = 0x00849DF8;
         size_eeuic_chat_line = 0xD0;
+        of_eeuic_chat_line_clip = 0xA0;
+        of_eeuic_chat_line_title = 0xBC;
+        of_eeuic_chat_line_drawn = 0xCC;
         fn_eeuic_chat_line_init = (eeuic_chat_line_init_fn)0x00657223;
         fn_eeuic_chat_line_copy_data = (eeuic_chat_line_copy_data_fn)0x0065750E;
         fn_eeuic_chat_line_draw_polygons = (eeuic_chat_line_draw_polygons_fn)0x0065781B;

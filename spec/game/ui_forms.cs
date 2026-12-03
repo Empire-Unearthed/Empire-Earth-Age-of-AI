@@ -195,6 +195,19 @@ unsafe struct EEUIBuildWall
 [@base(typeof(UIControl)), size((ee)0xD0, (aoc)0xD0), vtable((ee)0x00833D58, (aoc)0x00849DF8)]
 unsafe struct EEUICChatLine
 {
+    /// what its texts are clipped to when drawn (a GERectangle: bottom, left, right, top; both builds' draw_text)
+    [offset(0xA0), found(c)]
+    block clip;
+
+    /// its title as drawn (the sender's name in the sender's colour; copy_data makes it of the text set, +0xB4, its
+    /// place and colour too)
+    [offset(0xBC), found(c)]
+    GEText* title;
+
+    /// shown (draw_text draws nothing while 0)
+    [offset(0xCC), found(c)]
+    uint8 drawn;
+
     /// its constructor (3 arguments, not typed yet)
     [address((ee)0x00640C0B, (aoc)0x00657223)]
     extern void* init(uint32 p1, uint32 p2, uint32 p3);
@@ -206,6 +219,7 @@ unsafe struct EEUICChatLine
     extern int32 draw_polygons();
 
     [address((ee)0x0064120F, (aoc)0x0065782C), overrides(typeof(UIControl))]
+    [vtable_site("chat_line_draw_text")]
     extern int32 draw_text();
 
     [address((ee)0x004D84A2, (aoc)0x005AD67E), overrides(typeof(UIControl))]

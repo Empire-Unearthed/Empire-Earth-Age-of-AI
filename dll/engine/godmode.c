@@ -374,6 +374,7 @@ internal void god_save_end(void) {
 }
 
 internal void godmode_install(void) {
+    g_reads_along = god_on;   // the AIs' lines to each other are shown (voice/chat.c)
     int sel = patch_select_unit(hook_select_unit) && patch_dropoff_check(hook_dropoff_check), panel = patch_cp_is_human(hook_cp_is_human);
     int box = patch_select_units_execute(god_select_units) && patch_add_selected_execute(god_add_selected) &&
               patch_toggle_selected_execute(god_toggle_selected) && patch_unselect_all_execute(god_unselect_all);

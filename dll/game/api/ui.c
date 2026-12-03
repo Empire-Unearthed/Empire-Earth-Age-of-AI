@@ -41,6 +41,9 @@ internal inline void ui_lock_leave(void) {
 // THE UI AND THE PLAYERS' LINES (voice/)
 // a chat or system line on ui: the sender's colour (rgb floats), name and the line (UWideStrings), shown ms
 internal inline void ui_show_line(void *ui, const void *rgb, void *name, void *line, int ms) { fn_ui_line(ui, (void *)rgb, name, line, ms, 0); }
+// who reads along with every player: engine/godmode.c's god_on (set at its installing), asked by what the AIs say
+internal int (*g_reads_along)(void);
+internal inline int reads_along(void) { return g_reads_along && g_reads_along(); }
 // a typed line read as a cheat by the parser: its code and argument (0: no cheat)
 // the colour table's rgb of a colour index (the original of persona.c's hook)
 // one of the game's own AI lines (base: its string block, ms shown; the original of persona.c's hook)

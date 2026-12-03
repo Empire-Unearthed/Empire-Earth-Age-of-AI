@@ -77,9 +77,6 @@ system = {
     // in braces: {url}
     llm_wait_down => ("AI voice: {url} can't be reached - the game is paused, trying again every 5 seconds (resume it "
         "to play on)."),
-    // an AI's message to another AI ([llm] llm_ai_talk_show)
-    // in braces: {them} {text}
-    talk_to => "to {them}: {text}",
     // resources in a tribute ({tribute})
     food => "food",
     wood => "wood",

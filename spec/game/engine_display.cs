@@ -735,6 +735,14 @@ unsafe struct GEText
     [offset(0x1C), found(c)]
     float32 blue;
 
+    /// its extent's left and right edge (ComputeTextExtent's rectangle: bottom, left, right, top): right less left is its
+    /// width (EEUICChatLine's: the room its title takes, 0x641140)
+    [offset(0x24), found(c)]
+    float32 extent_left;
+
+    [offset(0x28), found(c)]
+    float32 extent_right;
+
     /// its text (a UWideString: its characters at +4): set it, then ComputeTextExtent (the attributes' numbers,
     /// 0x65115F)
     [offset(0x30), found(c)]

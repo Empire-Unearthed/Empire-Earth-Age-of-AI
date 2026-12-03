@@ -472,6 +472,10 @@ internal inline void text_set_number(ee_text *t, int n) {
     wstring_format(text_string_at(t), "%d", n);
     (*(text_compute_extent_fn *)data_engine_display_iat_text_compute_extent)(t);
 }
+internal inline void text_set_string(ee_text *t, const char *s) {
+    wstring_set(text_string_at(t), s);
+    (*(text_compute_extent_fn *)data_engine_display_iat_text_compute_extent)(t);
+}
 internal inline void *gate_class_of(ee_unit_type *t) {
     return rt_dynamic_cast(t, 0, (void *)(uintptr_t)data_engine_display_rtti_unit_class, (void *)(uintptr_t)data_engine_display_rtti_gate_class, 0);
 }

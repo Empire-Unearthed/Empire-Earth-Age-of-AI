@@ -35,7 +35,7 @@
 // own memory of what they told each other (the last [llm] llm_memory messages, 8) - what one says to another, the local player doesn't
 // know, and the AI may tell him something else. One exchange at a time, a new one at most every ai_talk_gap seconds
 // (an opener waiting longer than 90 s is dropped, a newer one of the same pair replaces it); the local player's
-// requests go to the model first. ai_talk_show=1: he reads along ("to <name>: ..." in the speaker's colour), 0: only
+// requests go to the model first. ai_talk_show=1: he reads along ("<speaker> -> <name>: ...", each in its colour), 0: only
 // the log.
 // AI DECIDE ([llm] llm_ai_decide=1, default 0; single player, not in scenarios, not with fixed teams): the model makes
 // the AIs' decisions towards each other too. An AI's alliance offer or capitulation to another AI (the rules decided
@@ -104,6 +104,7 @@ struct llm_job {
     DWORD t0, ms;        // queued at (GetTickCount); answer time
     char *body;          // the request (JSON, malloc'd)
     char fixed[256];     // the fixed line (lines)
+    int to_name;         // a line to the player j->to alone (lines)
     char must[6][48];    // what the answer must contain (lines)
     int nmust;
     char speaker[48];    // its name (the worker reads no game state)
@@ -875,6 +876,7 @@ internal int llm_line(ee_player *pl, enum line_kind k, ee_player *other, ee_play
     memset(j, 0, sizeof *j);
     j->ai = ai;
     j->to = other ? pidx(other) : -1;
+    j->to_name = other && k_lines[k].aud == A_NAME;
     lstrcpynA(j->fixed, fixed, sizeof j->fixed);
     for (const char *s = fixed; *s && j->nmust < 5;) {   // every number of the fixed line
         if (*s >= '0' && *s <= '9') {
@@ -1342,6 +1344,7 @@ internal int talk_request(int speaker, int listener, int turn, const char *sit, 
     else tsub(u, sizeof u, turn >= g_llm_talk_turns ? "talk_last" : "talk_answer", pl, po, "language_name", lang, NULL);
     sb_msg(&b, "user", u);
     if (!b.p) { SET_STATE(j, J_FREE); return 0; }
+    if (turn == 1 && fixed) lstrcpynA(j->fixed, fixed, sizeof j->fixed);
     if (j->confirm) g_llm_tok_once = g_llm_max_tokens > 1200 ? g_llm_max_tokens : 1200;   // asked again: it thinks first
     llm_queue(j, llm_finish(&b, j->tools, speaker, listener));
     g_llm_tok_once = 0;
@@ -1420,12 +1423,13 @@ internal int talk_apply(struct llm_job *j) {
     return did;
 }
 // persona_say: AI pl's line k to AI other, which the local player doesn't hear - an exchange between them (waits)
-internal void llm_talk_event(ee_player *pl, enum line_kind k, ee_player *other, ee_player *third, const char *fixed) {
-    if (!g_llm_on || !g_llm_ai_talk || g_mp || !pl || !other || k_lines[k].aud != A_NAME) return;
+// 1: it will be shown then (llm_ai_talk_show), in the model's words - or, read along, its fixed line when there is no answer
+internal int llm_talk_event(ee_player *pl, enum line_kind k, ee_player *other, ee_player *third, const char *fixed) {
+    if (!g_llm_on || !g_llm_ai_talk || g_mp || !pl || !other || k_lines[k].aud != A_NAME) return 0;
     int a = pidx(pl), b = pidx(other), h = (int)local_player_index();
-    if (a == b || b == h || a == h || !mod_ai(a) || !mod_ai(b)) return;
+    if (a == b || b == h || a == h || !mod_ai(a) || !mod_ai(b)) return 0;
     uint32_t pt = g_pair_last[a < b ? a : b][a < b ? b : a];
-    if (pt && game_time() - pt < 60000) return;   // they are talking (an answer, an offer): its own words are in it
+    if (pt && game_time() - pt < 60000) return 0;   // they are talking (an answer, an offer): its own words are in it
     int w = -1;
     for (int i = 0; i < 4 && w < 0; i++)   // the same pair waiting: the newer event replaces it
         if (g_talk_wait[i].t && ((g_talk_wait[i].a == a && g_talk_wait[i].b == b) || (g_talk_wait[i].a == b && g_talk_wait[i].b == a))) w = i;
@@ -1444,6 +1448,7 @@ internal void llm_talk_event(ee_player *pl, enum line_kind k, ee_player *other, 
     else lstrcpynA(g_talk_wait[w].ev, g_talk_wait[w].sit, sizeof g_talk_wait[w].ev);
     lstrcpynA(g_talk_wait[w].fixed, fixed, sizeof g_talk_wait[w].fixed);
     g_talk_wait[w].t = game_time() ? game_time() : 1;
+    return g_llm_talk_show && llm_ready();
 }
 internal void talk_tick(void) {
     uint32_t now = game_time();
@@ -1487,6 +1492,7 @@ internal void talk_done(struct llm_job *j, int ok) {
     if (!ok || (!j->reply[0] && !j->act) || !pl || !po) {
         g_talk_n_fail++;
         if (g_llm_log && g_log) fprintf(g_log, "# llm: talk P%d -> P%d (message %d) no answer (%s)\n", a, b, j->talk, g_llm_last_err);
+        if (pl && po && j->fixed[0] && g_llm_talk_show && reads_along()) chat_line_to(pl, po, j->fixed, g_chat_ms);
         if (j->offer >= 0) ai_offer_rules(b, a);   // its decision: the rules
         else if (j->dec && j->talk == 1 && g_offer_t[a][b]) {   // the offer's words failed: the other still answers it
             if (!talk_request(b, a, 2, NULL, NULL, j->dec)) ai_offer_rules(a, b);
@@ -1506,7 +1512,7 @@ internal void talk_done(struct llm_job *j, int ok) {
             if (g_llm_log && g_log) fprintf(g_log, "# llm: talk P%d -> P%d (message %d, %.1f s, no decision - asked again): %s\n", a, b,
                                             j->talk, j->ms / 1000.0, j->reply);
             if (g_llm_talk_show) {
-                chat_line(pl, sysf("talk_to", pl, po, NULL, "text", j->reply, NULL), g_chat_ms);
+                chat_line_to(pl, po, j->reply, g_chat_ms);
             }
         }
         if (talk_request(a, b, j->talk, NULL, "", j->dec)) return;
@@ -1527,7 +1533,7 @@ internal void talk_done(struct llm_job *j, int ok) {
         g_talk_n_msg++;
         if (g_llm_log && g_log) fprintf(g_log, "# llm: talk P%d -> P%d (message %d, %.1f s): %s\n", a, b, j->talk, j->ms / 1000.0, j->reply);
         if (g_llm_talk_show) {
-            chat_line(pl, sysf("talk_to", pl, po, NULL, "text", j->reply, NULL), g_chat_ms);
+            chat_line_to(pl, po, j->reply, g_chat_ms);
         }
     }
     // the end it wrote - unless it took a step or its offer stands: those get the other's answer
@@ -1624,7 +1630,9 @@ internal void llm_tick(void) {
             if (ok) g_llm_n_ok++; else if (j->state == J_FAILED) g_llm_n_fail++;
             if (!ok && !j->chat) g_llm_n_fixed++;
             if (say) {   // every line shown here is one the local player hears
-                chat_line(pl, say, g_chat_ms);
+                ee_player *to = j->to_name ? player_at(j->to) : NULL;
+                if (to && reads_along()) chat_line_to(pl, to, say, g_chat_ms);
+                else chat_line(pl, say, g_chat_ms);
                 if (j->to == (int)local_player_index() || j->chat) llm_hist_add(j->ai, 1, say);
                 g_llm_last_ai = j->ai;
                 g_llm_last_t = game_time();

@@ -1304,7 +1304,12 @@ internal void tribute_text(const int *amount, char *buf, int cap) {
 }
 internal int llm_line(ee_player *pl, enum line_kind k, ee_player *other, ee_player *third, const char *fixed);   // llm.c
 internal void llm_heard(ee_player *pl, ee_player *other, const char *text);
-internal void llm_talk_event(ee_player *pl, enum line_kind k, ee_player *other, ee_player *third, const char *fixed);   // llm.c: AI TALK
+internal int llm_talk_event(ee_player *pl, enum line_kind k, ee_player *other, ee_player *third, const char *fixed);   // llm.c: AI TALK
+// a situation's line shown: with both names while the one at this PC reads along (godmode, godview) and it is said to one player
+internal void line_show(ee_player *pl, enum line_kind k, ee_player *other, const char *text) {
+    if (reads_along() && other && k_lines[k].aud == A_NAME) chat_line_to(pl, other, text, g_chat_ms);
+    else chat_line(pl, text, g_chat_ms);
+}
 // the language model's words for the next line, instead of one of the personality's (a move it decided, llm.c
 // llm_apply - its line is already written): said as it is, whatever the line's chance or cooldown
 internal const char *g_say_instead;
@@ -1627,7 +1632,7 @@ internal int persona_say_line(ee_player *pl, enum line_kind k, ee_player *other,
     if (g_say_instead) {
         const char *t = g_say_instead;
         g_say_instead = NULL;
-        chat_line(pl, t, g_chat_ms);
+        line_show(pl, k, other, t);
         llm_heard(pl, other, t);
         g_talk_last[idx][k] = g_talk_any[idx] = now ? now : 1;
         if (g_log) fprintf(g_log, "# talk: P%u at %.1f min (%s, the model's words): %s\n", idx, now / 60000.0, k_lines[k].key, t);
@@ -1643,16 +1648,22 @@ internal int persona_say_line(ee_player *pl, enum line_kind k, ee_player *other,
     struct persona *p = line_source(pl, k, &kk, &l.c, g_talk_said[idx][k], buf, sizeof buf, &n);
     if (!p) return 0;
     g_talk_said[idx][k] = text_hash(buf);
-    int heard = line_heard(pl, k, other);
+    int heard = line_heard(pl, k, other), along = 0;
     g_talk_last[idx][k] = now ? now : 1;
     if (heard) {
         g_talk_any[idx] = now ? now : 1;
         if (!llm_line(pl, k, other, third, buf)) {   // the language model says it in its own words (later), else now
-            chat_line(pl, buf, g_chat_ms);
+            line_show(pl, k, other, buf);
             llm_heard(pl, other, buf);
         }
         g_talk_lines[idx]++;
-    } else llm_talk_event(pl, k, other, third, buf);   // to another AI: they may talk it over (llm.c AI TALK)
+    } else if (!llm_talk_event(pl, k, other, third, buf) && reads_along() && other && k_lines[k].aud == A_NAME) {
+        // to another AI: they may talk it over (llm.c AI TALK), else read along. A line like any for the gap between
+        // two: the allies' news of the same attack (attack after attack_threat) stays out
+        along = 1;
+        line_show(pl, k, other, buf);
+        g_talk_any[idx] = now ? now : 1;
+    }
     if (!heard && g_chat) {   // debug: every line, with its audience
         char dbg[300];
         snprintf(dbg, sizeof dbg, "[%s] %s", k_lines[k].aud == A_ALLIES ? "allies" : player_name(other), buf);
@@ -1660,7 +1671,7 @@ internal int persona_say_line(ee_player *pl, enum line_kind k, ee_player *other,
     }
     if (g_log) fprintf(g_log, "# talk: P%u at %.1f min (%s%s%s%s%s): %s\n", idx, now / 60000.0, k_lines[k].key,
                        kk != (int)k ? " as " : "", kk != (int)k ? k_lines[kk].key : "", p == &g_computer ? ", mod/computer.eeai" : "",
-                       heard ? "" : ", not for the player", buf);
+                       heard ? "" : along ? ", read along" : ", not for the player", buf);
     return 1;
 }
 

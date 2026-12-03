@@ -639,6 +639,14 @@ internal inline float *text_green_at(const ee_text *o) { return (float *)((uint8
 internal inline float text_get_blue(const ee_text *o) { return *(float *)((uint8_t *)o + of_text_blue); }
 internal inline void text_set_blue(ee_text *o, float v) { *(float *)((uint8_t *)o + of_text_blue) = v; }
 internal inline float *text_blue_at(const ee_text *o) { return (float *)((uint8_t *)o + of_text_blue); }
+// its extent's left and right edge (ComputeTextExtent's rectangle: bottom, left, right, top): right less left is its
+// width (EEUICChatLine's: the room its title takes, 0x641140)
+internal inline float text_get_extent_left(const ee_text *o) { return *(float *)((uint8_t *)o + of_text_extent_left); }
+internal inline void text_set_extent_left(ee_text *o, float v) { *(float *)((uint8_t *)o + of_text_extent_left) = v; }
+internal inline float *text_extent_left_at(const ee_text *o) { return (float *)((uint8_t *)o + of_text_extent_left); }
+internal inline float text_get_extent_right(const ee_text *o) { return *(float *)((uint8_t *)o + of_text_extent_right); }
+internal inline void text_set_extent_right(ee_text *o, float v) { *(float *)((uint8_t *)o + of_text_extent_right) = v; }
+internal inline float *text_extent_right_at(const ee_text *o) { return (float *)((uint8_t *)o + of_text_extent_right); }
 // its text (a UWideString: its characters at +4): set it, then ComputeTextExtent (the attributes' numbers,
 // 0x65115F)
 internal inline uint8_t *text_string_at(const ee_text *o) { return (uint8_t *)o + of_text_string; }
@@ -1594,6 +1602,8 @@ internal int spec_engine_display_select(int build) {
         of_text_red = 0x14;
         of_text_green = 0x18;
         of_text_blue = 0x1C;
+        of_text_extent_left = 0x24;
+        of_text_extent_right = 0x28;
         of_text_string = 0x30;
         of_text_font = 0x44;
         of_text_transparent = 0x4C;
@@ -2062,6 +2072,8 @@ internal int spec_engine_display_select(int build) {
         of_text_red = 0x14;
         of_text_green = 0x18;
         of_text_blue = 0x1C;
+        of_text_extent_left = 0x24;
+        of_text_extent_right = 0x28;
         of_text_string = 0x30;
         of_text_font = 0x44;
         of_text_transparent = 0x4C;
