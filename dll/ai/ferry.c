@@ -514,6 +514,64 @@ internal int fy_coming(const struct fy_st *f, uint32_t now) {   // transports or
 // to come) the wave sets out with the room it has, the rest of the push in later waves. g_fy_pord: trained for push k's
 // wave so far
 internal int g_fy_pord[16][SN_PUSHES];
+// A DOCK FOR THE TRIP (the player 2026-12-03, of the moons first mined at minute 55: "might be a general problem with
+// sea expansion?"): a trip with no dock of its on a sea between its lands trained no transport (THRIFT) and asked for no
+// dock - the docks came as harbours alone, the navy's, by territory: an AI wanted transports from minute 9, its first
+// dock stood at about 30, its first trip was at 43. With it: a dock (a Space Dock on space) on the departure land's shore by
+// the trip, as a harbour's is laid (hb_lay: when it pays), one a look of FY_DOCK_LOOK, none while one is going up there
+#define FY_DOCK_LOOK 15000
+#define FY_DOCK_LAID 90000
+internal struct { uint32_t t, laid_t; unsigned laid; } g_fyd[16];
+internal int fy_dock_going(ee_player *pl, int type, unsigned sea) {   // a dock of its on that sea, finished or not
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it); )
+        if (unit_get_owner(it.u) == pl && unit_type_get_id(it.td) == type && unit_get_hp(it.u) > 0 && unit_get_x(it.u) >= 0 && ocean_near(unit_get_tile(it.u), 4, NULL) == sea) return 1;
+    return 0;
+}
+// can a trip between two lands be sailed with what it can train: a sea both touch, a transport of its layer. Without
+// it a trip to a moon in an early epoch was asked for at every look, a transport's wood held for it all game
+internal int fy_can_sail(ee_player *pl, unsigned a, unsigned b) {
+    for (unsigned s = 1; s < 2 * FY_TOUCH_O; s++) {
+        unsigned oc = s < FY_TOUCH_O ? s : SEA_SPACE + (s - FY_TOUCH_O);
+        if (fy_touches(a, oc) && fy_touches(b, oc) && ld_transport_type_sea(pl, oc)) return 1;
+    }
+    return 0;
+}
+internal void fy_dock(ee_player *pl, unsigned idx, const struct fy_want *wt, int nwt, uint32_t now) {
+    idx &= 15;
+    if (now < g_fyd[idx].t) memset(&g_fyd[idx], 0, sizeof g_fyd[idx]);   // a new game
+    if (GAME_AI(idx) || (g_fyd[idx].t && now - g_fyd[idx].t < FY_DOCK_LOOK) || (g_fyd[idx].laid_t && now - g_fyd[idx].laid_t < FY_DOCK_LAID)) return;
+    g_fyd[idx].t = now ? now : 1;
+    void *cm = player_get_civ_mgr(pl);
+    ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
+    int e = current_epoch(pl);
+    if (!bm || e < 0 || e >= epoch_lists()) return;
+    for (int i = 0; i < nwt; i++)
+        for (unsigned s = 1; s < 2 * FY_TOUCH_O; s++) {
+            unsigned oc = s < FY_TOUCH_O ? s : SEA_SPACE + (s - FY_TOUCH_O);
+            int type = sea_is_space(oc) ? UT(B_SPACE_DOCK) : UT(B_DOCK);
+            ivec2 o, w;
+            if (!fy_touches(wt[i].a, oc) || !fy_touches(wt[i].b, oc) || !ut_has(type) || !ld_transport_type_sea(pl, oc) ||
+                !fy_shore(wt[i].a, (int)oc, wt[i].from, &o, &w) || fy_dock_going(pl, type, oc)) continue;
+            g_fy_dockw[idx].type = type; g_fy_dockw[idx].t = now ? now : 1;   // saved for (expand_transport_hold)
+            if (!can_build(pl, type)) return;   // (its price not there yet)
+            for (int r = 0; r <= 8; r++)
+                for (int ax = -r; ax <= r; ax++)
+                    for (int ay = -r; ay <= r; ay++) {
+                        ivec2 q = iv2(w.x + ax, w.y + ay);
+                        if ((abs(ax) != r && abs(ay) != r) || !can_place(pl, type, q) || fl_dock_land_of(q, type) != wt[i].a ||
+                            ocean_near(q, 4, NULL) != oc || tv_unsafe(idx, q.x, q.y) || wk_danger(idx, q) || raiders_near(pl, q, 12)) continue;
+                        g_fy_dockw[idx].on = 1;
+                        int ok = hb_lay(pl, idx, bm, e, type, q);
+                        g_fy_dockw[idx].on = 0;
+                        if (!ok) return;   // the price not there yet: the next look
+                        g_fy_dockw[idx].type = 0;
+                        g_fyd[idx].laid_t = now ? now : 1; g_fyd[idx].laid++;
+                        for (int rr = 2; rr < 7; rr++) g_bd_com[idx][rr] += unit_cost(pl, type, rr);
+                        fy_say(idx, now, "a dock for the trip - type %d laid at %d,%d, from land %u to land %u", type, q.x, q.y, wt[i].a, wt[i].b);
+                        return;
+                    }
+        }
+}
 #define FY_FREE_MAX 4   // NOT WHERE IT CAN'T SERVE: so many free, none trained where the game puts it
 internal void fy_order(ee_player *pl, unsigned idx, struct fy_st *f, int wanted, const struct fy_want *wt, int nwt, uint32_t now) {   // MORE TRANSPORTS
     int coming = 0, slot = -1;
@@ -543,7 +601,7 @@ internal void fy_order(ee_player *pl, unsigned idx, struct fy_st *f, int wanted,
             for (int k = 0; k < ns && !sea; k++)
                 if (fy_shore(wt[i].a, (int)seas[k], wt[i].from, &o, &w) && fy_shore(wt[i].b, (int)seas[k], wt[i].to, &o, &w) &&
                     fl_sea_docks(um, seas[k], &area, NULL, NULL) && area) { sea = seas[k]; req[3] = (int)area; }
-        if (!sea) { f->no_dock++; return; }   // THRIFT
+        if (!sea) { f->no_dock++; fy_dock(pl, idx, wt, nwt, now); return; }   // THRIFT
         // SPACE AS A SEA (forces.c): with no dock of its on the trip's sea, where the game puts it only for a trip
         // across water - a ship can't serve one over space, and a Space Transport comes from a Space Dock only
         int water = 0;
@@ -670,7 +728,7 @@ internal void fy_look(ee_player *pl, unsigned idx, struct fy_st *f, uint32_t now
     drops_cached(pl);
     int blocked[3] = { 0, !sfresh, !wfresh }, unserved = 0, held = 0, nwt = 0, pw[SN_PUSHES] = { 0 };   // pw: pushes that asked for transports this look
     struct fy_want wt[8];   // THRIFT: the trips that found no free transport
-    #define FY_MISSED() do { unserved++; if (nwt < 8) wt[nwt++] = g_fy_miss; } while (0)
+    #define FY_MISSED() do { if (g_fy_miss.a && g_fy_miss.b && !fy_can_sail(pl, g_fy_miss.a, g_fy_miss.b)) break; unserved++; if (nwt < 8) wt[nwt++] = g_fy_miss; } while (0)
     // ACROSS (stations.c push_across): a push's soldiers first - every free transport at once, important ones (the
     // transports may be lost once they are over); those taken leave the push's count of soldiers still to cross
     // ONE WAVE AT A TIME (the player 2026-11-18, of the pushes across against landing.c's landings: "unifing the systems

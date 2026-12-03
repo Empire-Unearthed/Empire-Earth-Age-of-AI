@@ -101,13 +101,13 @@ internal int wk_danger(unsigned idx, ivec2 p) {
 // (0.3), soldiers -3.5 (3.5), kills -5.8 (7.8), losses +24.8 (7.9), citizens killed 9 -> 29. ON, the outposts off with it
 // for the game's computer player off (expand.c EXPAND).
 #define WK_ACROSS 16
-internal struct { unsigned version; int n; uint16_t (*o)[WK_ACROSS]; uint8_t *no; } g_wkx;
+internal struct { unsigned version; int n; uint16_t (*o)[WK_ACROSS]; uint8_t (*by)[WK_ACROSS], *no; } g_wkx;   // by: over water 1, over space 2
 internal void wk_across_build(void) {
     if (g_wkx.o && g_wkx.version == g_ter.version && g_wkx.n == g_ter.n) return;
-    free(g_wkx.o); free(g_wkx.no);
+    free(g_wkx.o); free(g_wkx.by); free(g_wkx.no);
     g_wkx.n = g_ter.n; g_wkx.version = g_ter.version;
-    g_wkx.o = calloc((size_t)g_ter.n + 1, sizeof *g_wkx.o); g_wkx.no = calloc((size_t)g_ter.n + 1, 1);
-    if (!g_wkx.o || !g_wkx.no) { g_wkx.n = 0; return; }
+    g_wkx.o = calloc((size_t)g_ter.n + 1, sizeof *g_wkx.o); g_wkx.by = calloc((size_t)g_ter.n + 1, sizeof *g_wkx.by); g_wkx.no = calloc((size_t)g_ter.n + 1, 1);
+    if (!g_wkx.o || !g_wkx.by || !g_wkx.no) { g_wkx.n = 0; return; }
     for (int r = 0; r < g_ter.n; r++) {
         if (g_ter.t[r].water) continue;
         unsigned land = area_id(g_ter.t[r].c, 2);
@@ -117,22 +117,41 @@ internal void wk_across_build(void) {
             for (int j = -1; j < g_ter.t[w1].nbn; j++) {   // the sea itself (-1), then the seas beside it
                 unsigned w = j < 0 ? w1 : g_ter.nb[g_ter.t[w1].nb0 + j].to;
                 if (w >= (unsigned)g_ter.n || !g_ter.t[w].water) continue;
+                uint8_t by = sea_is_space(area_id(g_ter.t[w].c, 1)) ? 2 : 1;
+                if (by != (sea_is_space(area_id(g_ter.t[w1].c, 1)) ? 2 : 1)) continue;   // (a sea and space side by side at a planet's rim: no ship goes over)
                 for (int k = 0; k < g_ter.t[w].nbn; k++) {
                     unsigned o = g_ter.nb[g_ter.t[w].nb0 + k].to, q;
                     if (o >= (unsigned)g_ter.n || g_ter.t[o].water || area_id(g_ter.t[o].c, 2) == land) continue;
                     for (q = 0; q < g_wkx.no[r] && g_wkx.o[r][q] != o; q++) ;
                     if (q == g_wkx.no[r] && g_wkx.no[r] < WK_ACROSS) g_wkx.o[r][g_wkx.no[r]++] = (uint16_t)o;
+                    if (q < g_wkx.no[r]) g_wkx.by[r][q] |= by;
                 }
             }
         }
     }
 }
+// ONLY WHAT IT CAN CROSS (2026-12-03, two AI games on the planets: a tower laid on a moon at minute 1 - 11, in epoch 5 too,
+// a foundation nobody reached for the whole game, every later tower of its held back while it counted as going up): a
+// land across water counts once it can train a ship or a helicopter for it, one across space a Space Transport. 1, 2 as
+// g_wkx.by; looked up every 5 s
+internal int wk_crosses(unsigned idx) {
+    static struct { uint32_t t; int by; } c[16];
+    uint32_t now = game_time();
+    idx &= 15;
+    if (c[idx].t && now >= c[idx].t && now - c[idx].t < 5000) return c[idx].by;
+    ee_player *pl = player_at(idx);
+    c[idx].t = now ? now : 1;
+    c[idx].by = !pl ? 0 : (ld_transport_type(pl) || ld_air_transport_type(pl) ? 1 : 0) | (ld_transport_type_sea(pl, SEA_SPACE) ? 2 : 0);
+    return c[idx].by;
+}
 // is land territory r across the water from one it holds (safe)
 internal int wk_across_held(struct tv_st *s, unsigned r) {
     wk_across_build();
     if (r >= (unsigned)g_wkx.n) return 0;
+    int by = wk_crosses((unsigned)(s - g_tv));
     for (int q = 0; q < g_wkx.no[r]; q++) {
         unsigned o = g_wkx.o[r][q];
+        if (!(g_wkx.by[r][q] & by)) continue;
         if (o < (unsigned)s->n && s->t[o].role != TVR_NONE && s->t[o].state != TV_UNSAFE) return 1;
     }
     return 0;

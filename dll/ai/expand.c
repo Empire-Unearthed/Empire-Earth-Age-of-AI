@@ -455,12 +455,17 @@ internal void expand_reserve(ee_player *pl, int reserve[7]) {
 // seconds of its coming in: "can't train a transport" 24-33 times in each Small Islands test game of 60 minutes (2
 // AIs), 2 ferries given up for want of one (the player 2026-11-16: "in my current game no transports or fishing ships
 // got orderd")
+// the ferry's dock (ferry.c A DOCK FOR THE TRIP): the type it waits for, when; on: being laid now
+internal struct { int type, on; uint32_t t; } g_fy_dockw[16];
 internal void expand_transport_hold(ee_player *pl, int reserve[7]) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct ex_st *x = &g_xs[idx];
     int fy = !GAME_AI(idx) && g_fy[idx].want_t && game_time() - g_fy[idx].want_t < 15000;   // THE FERRY SERVICE's (ferry.c), the same row
     if (GAME_AI(idx) || g_landing_order || !((EXPAND(idx) && x->fphase == 1) || fy)) return;
+    if (g_fy_dockw[idx].on) return;
     int tt = ld_transport_type(pl);
+    // (no dock yet: the dock's price is held, not the transport's - that kept the dock itself from being paid)
+    if (fy && g_fy_dockw[idx].type && game_time() >= g_fy_dockw[idx].t && game_time() - g_fy_dockw[idx].t < 30000) tt = g_fy_dockw[idx].type;
     for (int r = 2; r < 7 && tt; r++) reserve[r] += unit_cost(pl, tt, r);
 }
 internal void expand_hold(ee_player *pl, int reserve[7]) {
