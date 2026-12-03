@@ -183,6 +183,10 @@ internal void navy_new_game(void);
 internal void bunker_new_game(void);
 internal void defence_new_game(void);
 internal void spent_walls_new_game(void);   // ai/spentwalls.c
+internal void gate_lock_new_game(void);   // ai/gatelock.c
+internal void wall_posts_new_game(void);   // ai/wallposts.c
+internal void wall_posts_tick(ee_player *pl, unsigned idx, uint32_t now);
+internal void gate_lock_tick(ee_player *pl, unsigned idx, uint32_t now);
 internal void counter_fire_new_game(void);   // ai/counterfire.c
 internal void sites_new_game(void);
 internal void intel_install(void);
@@ -291,6 +295,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
     if (pl) cover_tick(pl, now);
     if (pl) stage_tick(pl, now);
     if (pl) armies_tick(pl, now);
+    if (pl && !is_vanilla(pl)) gate_lock_tick(pl, (unsigned)player_get_index(pl) & 15, now);   // gatelock.c: its gates locked while an enemy stands before them
     if (pl && !is_vanilla(pl)) garrison_tick(pl, now);
     if (pl && !is_vanilla(pl) && (game || player_ai_toggle(pl, SM_AIT_ATTACK))) airstrike_tick(pl, now);
     if (pl && !is_vanilla(pl) && !game) airguard_tick(pl, now);   // airguard.c: anti-air buildings and fighters (the game's computer player off)
@@ -311,6 +316,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
     if (pl && !is_vanilla(pl) && !game && builds) build_tick(pl, rm, now);   // build.c: nor builds anything
     if (pl && !is_vanilla(pl) && !game && builds) creep_tick(pl, now);   // creep.c: towers laid at an enemy's buildings
     if (pl && !is_vanilla(pl) && !game) research_tick(pl, now);   // research.c: nor researches, nor reaches an epoch
+    if (pl && !is_vanilla(pl) && !game) wall_posts_tick(pl, (unsigned)player_get_index(pl) & 15, now);   // wallposts.c: behind its walls, before the stations send them out
     if (pl && !is_vanilla(pl) && !game) stations_tick(pl, now);   // stations.c: the soldiers by territory, in place of the one force
     if (pl && !is_vanilla(pl)) news_tick(pl, (unsigned)player_get_index(pl) & 15, now);   // news.c: its pushes and territories, for its lines
     if (pl && (game || is_vanilla(pl) || builds)) expand_tick(pl, now);
@@ -493,6 +499,8 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     mt_new_game();
     defence_new_game();
     spent_walls_new_game();
+    gate_lock_new_game();
+    wall_posts_new_game();
     counter_fire_new_game();
     sites_new_game();
     int sim = !g_set.vanilla_compatible;   // (vanilla_compatible: the game's own)
@@ -568,6 +576,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "ai/garrison.c"
 #include "ai/territories.c"   // the territories as an AI sees them: the citizens of one being lost
 #include "ai/spentwalls.c"    // spent walls: its wall pieces on no plan that close nothing taken down, those under enemy towers up
+#include "ai/gatelock.c"      // its gates locked while an enemy stands before them and it doesn't want to go through
 #include "ai/work.c"          // the citizens' work by territory: the mod's own, while the game's computer player is off
 #include "ai/produce.c"       // production by territory: which production building, in which territory (build.c lays it)
 #include "ai/watch.c"         // its own ground out of its sight: patrols' patches (stations.c), watch towers' places (build.c)
@@ -577,6 +586,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "ai/scen_targets.c"   // a scenario's attack and defend targets (the trigger Modify AI Military Target)
 #include "ai/explore.c"       // exploring what it hasn't explored: the food search, the base scout, the scouts' goals
 #include "ai/stations.c"      // the force by territory: stations by the shares, giving, pushes, scouts
+#include "ai/wallposts.c"     // its soldiers behind a wall, those that fire over it by it, while an enemy stands beyond
 #include "ai/crossing.c"      // the crossing: what a transport risks on its way over, and the way it takes
 #include "ai/ferry.c"         // the ferry service: soldiers and citizens to the lands across the water that want them
 #include "ai/news.c"          // the news: its pushes and territories as situations of its lines (attack, territory_lost ...)

@@ -15,12 +15,30 @@ internal inline int player_get_stance(const ee_player *pl, int i) { return FIELD
 // everyone through while it stands open - asked then, an enemy got "open" for a second that a route through it can't
 // count on (a corridor through an enemy gate broke when it shut, 2026-10-31). So only its owner and the players its
 // owner is allied with count, and of those whom the game lets through.
+// A gate its owner's AI locked itself (g_gate_lock, ai/gatelock.c) is asked as if it were not: it opens it when it wants
+// to go through.
+#define GATE_LOCKS 64
+internal int g_gate_lock[16][GATE_LOCKS];   // per player: the serials of the gates (their middle pieces) its AI locked, 0 none
+internal int gate_lock_find(unsigned idx, int serial) {   // g_gate_lock's place, -1 not there
+    for (int k = 0; k < GATE_LOCKS; k++) if (serial && g_gate_lock[idx & 15][k] == serial) return k;
+    return -1;
+}
+internal int gate_lock_own(ee_unit *g, ee_player *pl) {   // g a piece of a gate pl's AI locked
+    for (int n = 0; n < 8 && unit_get_chain(g); n++) g = unit_get_chain(g);   // the middle piece: the last of the chain
+    return gate_lock_find((unsigned)player_get_index(pl), unit_get_serial(g)) >= 0;
+}
 internal int gate_opens_for(ee_unit *g, ee_player *pl) {
     ee_player *owner = unit_get_owner(g);
     if (!pl || (owner && owner != pl && player_get_stance(owner, player_get_index(pl)) != 0)) return 0;
     ee_unit *w = player_get_units(pl);
     for (int n = 0; w && n < 64 && (!unit_get_type_data(w) || unit_type_get_id(unit_get_type_data(w)) == 0xD1); n++) w = unit_get_next(w);
-    return w && unit_get_type_data(w) && unit_type_get_id(unit_get_type_data(w)) != 0xD1 && unit_lets_pass(g, w);
+    if (!w || !unit_get_type_data(w) || unit_type_get_id(unit_get_type_data(w)) == 0xD1) return 0;
+    uint8_t lock = unit_get_gate_locked(g);
+    if (!lock || owner != pl || !gate_lock_own(g, pl)) return unit_lets_pass(g, w);
+    unit_set_gate_locked(g, 0);
+    int ok = unit_lets_pass(g, w);
+    unit_set_gate_locked(g, lock);
+    return ok;
 }
 // +0xB10 / +0xB1C / +0xB20: population counts - +0xB1C and +0xB20 in production (0x556E11), +0xB10 not known
 internal inline uint8_t player_get_chat_to_player(const ee_player *pl, int i) { return FIELD(pl, of_player_chat_to_player + i, uint8_t); } // +0xB2C [16]
