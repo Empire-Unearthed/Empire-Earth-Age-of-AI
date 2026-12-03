@@ -12,8 +12,11 @@
 // only in a weight falling with the distance: near the camera a crystal counted for much more than the one behind it, a
 // little farther back, where both are about as far, for the same - their mean in front (the player, 2026-12-03: "being
 // close it looks properly in front, going back just a bit and it fades into a mixup of transparent objects behind it").
-// The lists' room grows with what a pass needed (OIT_ROOM_MAX at most), read back a few frames later: until then the
-// layers beyond it are missing. A card that can't (feature level 10): the soft edges' way. The solid part writes the
+// The lists' room is OIT_ROOM_PIXEL layers for every pixel of the screen, made at the first batch, and doubled while what
+// a pass needed, read back a few frames later, is more than half of it (OIT_ROOM_MAX at most): layers beyond the room
+// are missing, others every frame. Begun with a million and grown once it was too small, the crystals flickered until it
+// was enough (the player, 2026-12-03: "flickerd in and out the first few frames in view, and again when i zoomed in and
+// looked horizontaly at them"; over 3 million in such a view at 2560 x 1440). A card that can't (feature level 10): the soft edges' way. The solid part writes the
 // depth as before, so the see-through part is hidden by what stands before it and covers what stands behind it.
 // Only those: with every soft edge in the sums (tried then) the trees came out darker and muddier - many layers of
 // nearly solid leaves averaged instead of the front one covering - and every unit was drawn once more for nothing.
@@ -34,7 +37,7 @@ internal struct {
     ID3D11Buffer *nb, *cnt;         // the entries; their count read back
     ID3D11UnorderedAccessView *hu, *nu;
     ID3D11ShaderResourceView *hs, *ns;
-    UINT hw, hh, room, used;        // the entries' room, the last count read back
+    UINT hw, hh, room, used, most;  // the entries' room, the last count read back, the most room it may have
     int asked;
     ID3D11Texture2D *at, *rt;       // the soft edges' layer under the water (render_water.c): its colours, its depths
     ID3D11RenderTargetView *ar, *rr;
@@ -104,7 +107,8 @@ internal int oit_ready(ID3D11DepthStencilView *dsv) {
 }
 // the lists' shaders and views for a scene's depth dsv; the entries' room by what the passes needed. 0: not now
 #define OIT_ENTRY 12u              // an entry's bytes (render_3d.c ON)
-#define OIT_ROOM_MAX (24u << 20)   // entries: 288 MB
+#define OIT_ROOM_PIXEL 4u          // entries for a pixel to begin with (2560 x 1440: 14.7 million, 177 MB)
+#define OIT_ROOM_MAX (40u << 20)   // entries: 480 MB
 internal int oit_lists(ID3D11DeviceContext *x, ID3D11DepthStencilView *dsv) {
     ID3D11Device *dv = g_d3d.dev;
     HRESULT hr = S_OK;
@@ -142,10 +146,12 @@ internal int oit_lists(ID3D11DeviceContext *x, ID3D11DepthStencilView *dsv) {
         ID3D11DeviceContext_Unmap(x, (ID3D11Resource *)g_oit.cnt, 0);
         g_oit.asked = 0;
     }
-    UINT want = g_oit.room ? g_oit.room : 1u << 20;
-    while (want < g_oit.used + g_oit.used / 4 && want < OIT_ROOM_MAX) want *= 2;
-    if (want > OIT_ROOM_MAX) want = OIT_ROOM_MAX;
-    if (SUCCEEDED(hr) && (!g_oit.nb || want != g_oit.room)) {
+    if (!g_oit.most) g_oit.most = OIT_ROOM_MAX;
+    UINT want = zd.Width * zd.Height * OIT_ROOM_PIXEL;
+    if (want < g_oit.room) want = g_oit.room;
+    while (want < g_oit.most && want / 2 < g_oit.used) want *= 2;
+    if (want > g_oit.most) want = g_oit.most;
+    while (SUCCEEDED(hr) && (!g_oit.nb || want != g_oit.room)) {
         D3D_RELEASE(g_oit.ns); D3D_RELEASE(g_oit.nu); D3D_RELEASE(g_oit.nb);
         D3D11_BUFFER_DESC nd = { want * OIT_ENTRY, D3D11_USAGE_DEFAULT, D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE, 0,
                                  D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, OIT_ENTRY };
@@ -156,6 +162,9 @@ internal int oit_lists(ID3D11DeviceContext *x, ID3D11DepthStencilView *dsv) {
         if (SUCCEEDED(hr)) hr = ID3D11Device_CreateUnorderedAccessView(dv, (ID3D11Resource *)g_oit.nb, &ud, &g_oit.nu);
         if (SUCCEEDED(hr)) hr = ID3D11Device_CreateShaderResourceView(dv, (ID3D11Resource *)g_oit.nb, NULL, &g_oit.ns);
         g_oit.room = want;
+        if (SUCCEEDED(hr) || want <= 1u << 20) break;
+        want /= 2, g_oit.most = want, hr = S_OK;   // (no memory for it: half, and never more again)
+        D3D_RELEASE(g_oit.ns); D3D_RELEASE(g_oit.nu); D3D_RELEASE(g_oit.nb);
     }
     if (FAILED(hr)) { g_oit.fail = 1; rd_fail("the transparency's lists", hr); return 0; }
     return 1;
