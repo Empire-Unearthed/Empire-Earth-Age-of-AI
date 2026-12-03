@@ -133,10 +133,16 @@ internal struct fit_plan {
     int outgrown, plan_worth;   // ROOM TO GROW: plans the town walked out of; the town's worth at the last plan
     int margin, ungated;   // ITS GATES FROM THE START: the margin it was planned with; ways left without a gate at the last look (not laid)
     unsigned stalled, closed;   // COMMITTED: plans given up after FIT_STALL; plans laid to their last piece
+    uint32_t plan_t, begun_t;   // THE FIRST BEGUN OWNS ITS GROUND: when this plan was made; its first run ordered (0: none)
+    int hx, hy; uint8_t held_in[FIT_N / 8 + 1];   // the window it was made in and the tiles of it the line holds in, a bit each
     int nmine; int16_t mx[32], my[32];   // ONE PLAN (defence.c): the mines' tiles it holds in, at the last look - one a mine, about
     int st_runs, st_checks, st_price, st_bends[2], st_lone[2], st_no[6];   // STRAIGHT LINES at the last plan: stretches pulled straight, checks of the cut, the price added; bends and lone ones (posts) before and after
 } g_fit[16][RING_N];   // a town ring's slot each (defence.c TOWNS BY WORTH)
-internal void fit_ordered(unsigned idx, int slot, uint32_t now) { g_fit[idx & 15][slot].run_t = now ? now : 1; }   // defence.c encl_lay: a run of the town ring
+internal void fit_ordered(unsigned idx, int slot, uint32_t now) {
+    struct fit_plan *fp = &g_fit[idx & 15][slot];
+    fp->run_t = now ? now : 1;
+    if (!fp->begun_t) fp->begun_t = fp->run_t;
+}   // defence.c encl_lay: a run of the town ring
 internal int fit_begun(unsigned idx, int slot) { return g_fit[idx & 15][slot].run_t != 0; }
 internal int fit_mine_in(unsigned idx, int slot, int x, int y) {   // ONE PLAN: a mine by x, y (its middle) held in by the plan
     const struct fit_plan *fp = &g_fit[idx & 15][slot];
@@ -396,6 +402,30 @@ internal int fit_flow(void) {
         }
     }
     return flow;
+}
+// THE FIRST BEGUN OWNS ITS GROUND (the player 2026-12-03, of two screenshots - knots of posts where two of an AI's rings
+// met: "where also still geting these blobs"): a town of its own standing inside another's ring planned a ring of its
+// own, whose line crossed the first's and ran on inside it - SHARED BORDERS takes as outside only the ground nearer the
+// other town, and two rings planned at one look did not know each other's line. Now what a line holds in is outside
+// to every ring begun after it, its line theirs to lean on; a later plan's tiles in there are not laid (a plan begun
+// before this was known), and a plan that only waits for its stone is made anew once a ring beside it is begun.
+internal int fit_holds(const struct fit_plan *o, int x, int y) {
+    int dx = x - o->hx, dy = y - o->hy, i = dy * FIT_W + dx;
+    return o->n && dx >= 0 && dy >= 0 && dx < FIT_W && dy < FIT_W && (o->held_in[i >> 3] >> (i & 7) & 1);
+}
+internal int fit_before(unsigned pi, const struct encl *e, int r) {   // its ring r was begun before e's
+    const struct fit_plan *o = &g_fit[pi][r], *fp = &g_fit[pi][e->slot];
+    if (r == e->slot || !o->begun_t || !o->n || !g_encs[pi][r].worth || o->pl != fp->pl) return 0;
+    return !fp->begun_t || o->begun_t < fp->begun_t || (o->begun_t == fp->begun_t && r < e->slot);
+}
+internal int fit_owned(unsigned pi, const struct encl *e, int x, int y) {
+    for (int r = 0; r < RING_N; r++) if (fit_before(pi, e, r) && fit_holds(&g_fit[pi][r], x, y)) return 1;
+    return 0;
+}
+internal void fit_hold(struct fit_plan *fp, uint32_t now) {   // the plan just made: what it holds in (FF_IN)
+    memset(fp->held_in, 0, sizeof fp->held_in);
+    fp->hx = g_fitw.x0; fp->hy = g_fitw.y0; fp->plan_t = now; fp->begun_t = 0;
+    for (int i = 0; fp->n && i < FIT_N; i++) if (g_fitw.f[i] & FF_IN) fp->held_in[i >> 3] |= (uint8_t)(1 << (i & 7));
 }
 // what the line (FF_CUT) holds in, from the tiles inside for certain (FF_SRC) - trees, buildings and its own walls
 // off the line may go, so the walk passes them: FF_IN. 1: it gets outside
@@ -908,6 +938,13 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
             }
         }
     }
+    for (int r = 0; r < RING_N; r++) {   // THE FIRST BEGUN OWNS ITS GROUND
+        const unsigned pi = (unsigned)player_get_index(pl) & 15;
+        const struct fit_plan *o = &g_fit[pi][r];
+        if (!fit_before(pi, e, r)) continue;
+        for (int i = 0; i < FIT_N; i++) if (fit_holds(o, g_fitw.x0 + i % FIT_W, g_fitw.y0 + i / FIT_W)) g_fitw.oin[i] = 1;
+        for (int k = 0; k < o->n; k++) if (fit_has(o->x[k], o->y[k]) && g_fitw.oin[fit_i(o->x[k], o->y[k])] != 1) g_fitw.oin[fit_i(o->x[k], o->y[k])] = 2;
+    }
     for (int i = 0; i < FIT_N; i++)   // outside: far from the town, nearer an enemy building than it, by the window's edge
         if (g_fitw.cls[i] != FC_NONE && (g_fitw.dt[i] > FIT_FAR || g_fitw.de[i] < g_fitw.dt[i] || g_fitw.oin[i] == 1 || fit_cheb(i) > FIT_R)) g_fitw.f[i] |= FF_SNK;
     {   // COMMITTED: in an enemy tower's reach outside too - no builder goes there (encl_lay
@@ -979,6 +1016,8 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
         if (now - (fp->run_t ? fp->run_t : fp->wait_t) < FIT_STALL) { fp->held++; why = 0; }
         else fp->stalled++;
     }
+    for (int r = 0; r < RING_N && !why && fp->n && !fp->run_t; r++)   // THE FIRST BEGUN OWNS ITS GROUND
+        if (fit_before(idx & 15, e, r) && g_fit[idx & 15][r].begun_t > fp->plan_t && abs(g_fit[idx & 15][r].hx - g_fitw.x0) < FIT_W && abs(g_fit[idx & 15][r].hy - g_fitw.y0) < FIT_W) why = 6;
     if (why && fp->run_t && !fp->open) fp->closed++;
     int chosen = !why && (fp->run_t || fp->wait_t), planned = 0;   // kept being laid or waited for (else planned anew below)
     if (why || fp->margin < base) fp->margin = base;
@@ -998,6 +1037,7 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
                 for (int i = 0; i < FIT_N && fp->n < ENCL_RING; i++)
                     if (g_fitw.f[i] & FF_CUT) { fp->x[fp->n] = (int16_t)(g_fitw.x0 + i % FIT_W); fp->y[fp->n++] = (int16_t)(g_fitw.y0 + i / FIT_W); }
                 if (fit_inside() && flow >= 0) { fp->fails++; fp->n = 0; for (int i = 0; i < FIT_N; i++) g_fitw.f[i] &= (uint16_t)~FF_CUT; }   // never: a cut that leaks is no plan
+                fit_hold(fp, now);
             }
             if (!fit_gates(pl, fp, s, b, map, round < 2 && !fp->run_t && !fp->wait_t)) break;   // COMMITTED: no new gate's place re-plans a line being laid or waited for
             if (!why) why = 4;
@@ -1014,7 +1054,7 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
         for (int j = 0; j < fp->nmine && !dup; j++) dup = abs(fp->mx[j] - x) <= 3 && abs(fp->my[j] - y) <= 3;
         if (!dup) { fp->mx[fp->nmine] = (int16_t)x; fp->my[fp->nmine++] = (int16_t)y; }
     }
-    int nk = *pnk;
+    int nk = *pnk, owned = 0;
     fp->open = fp->trees = fp->objs = fp->stand = 0;
     e->box_x = g_fitw.x0 - 1; e->box_y = g_fitw.y0 - 1;
     memset(e->box, 0, sizeof e->box);
@@ -1022,6 +1062,7 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
         int x = fp->x[j], y = fp->y[j];
         if (!fit_has(x, y)) continue;
         int i = fit_i(x, y), c = g_fitw.cls[i];
+        if (c != FC_OWN && fit_owned(idx & 15, e, x, y)) { owned++; continue; }   // THE FIRST BEGUN OWNS ITS GROUND: not laid
         for (int dy = -1; dy <= 1; dy++)
             for (int dx = -1; dx <= 1; dx++) {
                 int bx = x + dx - e->box_x, by = y + dy - e->box_y;
@@ -1041,13 +1082,14 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
     fp->us = (uint32_t)((t1.QuadPart - t0.QuadPart) * 1000000 / hz.QuadPart);
     if (fp->us > fp->us_max) fp->us_max = fp->us;
     if (g_log && (why || !fp->log_t || now - fp->log_t >= 300000)) {
-        static const char *const whys[6] = { "kept", "its first", "the town walks out past the last", "the town pressed on the last", "a gate's place", "a way without a gate: larger" };
+        if (owned) fprintf(g_log, "# ring: P%u town %d: %d tiles of its line inside a ring begun before it, not laid\n", idx, e->slot, owned);
+        static const char *const whys[7] = { "kept", "its first", "the town walks out past the last", "the town pressed on the last", "a gate's place", "a way without a gate: larger", "a ring beside it begun" };
         int pin_gates = 0;
         for (int p = 0; p < fp->npin; p++) for (int g = 0; g < fp->ngate; g++) pin_gates += fp->gate[g].x == fp->pin[p].x && fp->gate[g].y == fp->pin[p].y;
         fp->log_t = now ? now : 1;
         fprintf(g_log, "# ring: P%u at %.1f min: town %d at %d,%d worth %d, fitted %d steps out (%s; plan %u, %u without a cut, %u looks a plan that no longer held was kept) round %d buildings and %d mines by them - %d tiles: %d to wall, %d walled, %d under trees, %d under other things; "
                 "price %d; %d gates, %d of them at the %d places chosen for one (%u such made, %u with their gate standing, %u given up), %d ways left without one (so far no run of five on the line %u, not level %u, no open ground on both sides %u); the town shut off from the land around at %u of %u looks since its walls began; %d open tiles of the window under shallow water, a wall can stand on %d; %u us (the longest %u)\n",
-                idx, now / 60000.0, e->slot, e->ax, e->ay, e->worth, fp->margin, whys[why < 6 ? why : 0], fp->plans, fp->fails, fp->held, held, mines, fp->n, fp->open, fp->stand, fp->trees, fp->objs, fp->cost, fp->ngate, pin_gates, fp->npin, fp->pins, fp->pins_done, fp->pins_lost, fp->nogate,
+                idx, now / 60000.0, e->slot, e->ax, e->ay, e->worth, fp->margin, whys[why < 7 ? why : 0], fp->plans, fp->fails, fp->held, held, mines, fp->n, fp->open, fp->stand, fp->trees, fp->objs, fp->cost, fp->ngate, pin_gates, fp->npin, fp->pins, fp->pins_done, fp->pins_lost, fp->nogate,
                 fp->ng_line, fp->ng_level, fp->ng_sides, fp->shut, fp->looks, g_fitw.wade, g_fitw.wade_wall, fp->us, fp->us_max);
         fprintf(g_log, "# ring: P%u town %d committed: %s; plans laid to their last piece %u, given up after %u min without a run %u\n", idx, e->slot,
                             !fp->open ? "laid" : fp->run_t ? "being laid" : "waits for its stone", fp->closed, FIT_STALL / 60000, fp->stalled);
