@@ -19,7 +19,10 @@
 // woods tile by tile, pieces and trees by turns - the player: "why is the wall so on/off along the forest? ... instead
 // of either fully walling it in or leaning on it fully as border"); a tower of
 // its own FIT_OBJ; a mine or another building of its own never (MINES AND BUILDINGS below); its own walls, standing,
-// going up or ordered, nothing. Water and
+// going up or ordered, nothing. What can be BUILT OVER is open ground (the player 2026-12-03, a standing stone in a line
+// beside its gate, taken for part of it at a tower's price: "they actually block units, but can be easily overbuild and
+// that way removed"): a piece laid there removes it. The game says which: its placement test asks each object on the
+// tile (0x62E5D2), and a type with +0x5FB set never stands in a building's way - no list of ours. Water and
 // cliffs are no tiles at all - the line runs to them and stops; shallows a citizen wades through are open ground
 // like any (the player 2026-11-27: "shallows are threated as open land right? walls can also be build on them" - the
 // tiles are asked as the game's routes ask them, the citizen's table of ground kinds, and a piece is planned only
@@ -186,8 +189,10 @@ internal void fit_grid(ee_player *pl, struct encl *e, ivec2 b, ee_map *map, int 
                 ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
                 ee_unit_stats *st = o ? unit_get_stats(o) : NULL;
                 ee_player *ow = td ? unit_get_owner(o) : NULL;
-                if (!td || unit_get_hp(o) <= 0 || (st && unit_stats_get_speed(st) > 0)) continue;
-                int cl = unit_type_get_class_id(td);
+                int cl = td ? unit_type_get_class_id(td) : -1;
+                // a felled tree has no hit points and stands in the way until its wood is gone (lets_pass): a tree - taken
+                // for something else at a tower's price, the line ran into the woods its citizens cut (2026-12-03)
+                if (!td || (unit_get_hp(o) <= 0 && cl != CLS_RESOURCE) || (st && unit_stats_get_speed(st) > 0)) continue;
                 // SHARED BORDERS: an ally's wall as its own - it stops the enemy alike, its gates open to it (the player
                 // 2026-12-02: "pulls it towards existing ally walls if they are near ... reuses exsiting infrastructure")
                 // - a trusted ally's only (diplo.c TRUST: an ally of a few minutes' walls are no shelter to count on)
@@ -200,7 +205,7 @@ internal void fit_grid(ee_player *pl, struct encl *e, ivec2 b, ee_map *map, int 
                 c = FC_OWN;
                 if (ok == 2) { ee_unit *g = rm_gate_on(tile); if (g && gate_opens_for(g, pl)) f |= FF_GATE; }
             } else if (other) { c = FC_OBJ; f |= FF_OTHER; }   // another player's: a piece's price, laid when it is gone
-            else if (ok == 1) {
+            else if (ok == 1 || (wtd && can_place_area(pl, unit_type_get_id(wtd), x, y, 1))) {   // open, or what stands there can be BUILT OVER
                 c = FC_FREE;
                 if (wtd && !unit_type_terrain_ok(wtd, tile_get_kind(tile))) f |= FF_NOWALL;   // ground it walks and no wall stands on
                 if (tile_is_shallows(tile)) { g_fitw.wade++; g_fitw.wade_wall += !(f & FF_NOWALL); }
