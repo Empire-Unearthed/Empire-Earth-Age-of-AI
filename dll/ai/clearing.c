@@ -145,7 +145,7 @@ internal int cg_fits(ee_player *pl, unsigned idx, int type, ivec2 q, int margin,
             for (int x = lo[b].x; x <= hi[b].x; x++) {
                 if (x < 2 || y < 2 || x >= n - 2 || y >= n - 2 || (g_ter.cls[y * n + x] & 3) != TER_LAND) { g_cgw[CGW_LAND]++; return -1; }
                 int inner = b || (x >= q.x && y >= q.y && x <= hi[0].x - margin && y <= hi[0].y - margin);   // not a granary's fields' places
-                ee_tile *tile = map_get_tiles(map)[y * n + x];
+                ee_tile *tile = map_tile_at(x, y);
                 for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                     ee_unit *o = tilenode_get_object(node);
                     ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;

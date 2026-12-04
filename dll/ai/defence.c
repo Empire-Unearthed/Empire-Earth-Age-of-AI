@@ -341,12 +341,9 @@ internal int ring_holds(unsigned idx, int x, int y) {   // ONE PLAN: a mine at x
     return 0;
 }
 internal int tower_crowds(ee_player *pl, int x, int y) {   // ONE RING AN AREA: a tower of pl's (any state) within TOWER_GAP tiles of x, y
-    ee_map *map = game_map();
-    int n = map ? (int)map_get_size(map) : 0;
     for (int ty = y - TOWER_GAP; ty <= y + TOWER_GAP; ty++)
         for (int tx = x - TOWER_GAP; tx <= x + TOWER_GAP; tx++) {
-            if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
-            ee_tile *tile = map_get_tiles(map)[ty * n + tx];
+            ee_tile *tile = map_tile_at(tx, ty);
             for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                 ee_unit *o = tilenode_get_object(node);
                 ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
@@ -397,10 +394,7 @@ internal int encl_coast(ivec2 q) {
     return 0;
 }
 internal int encl_walled(int x, int y) {   // a wall or gate piece on the tile (anyone's, any state)
-    ee_map *map = game_map();
-    int n = map ? (int)map_get_size(map) : 0;
-    if (x < 0 || y < 0 || x >= n || y >= n) return 0;
-    ee_tile *tile = map_get_tiles(map)[y * n + x];
+    ee_tile *tile = map_tile_at(x, y);
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
@@ -415,10 +409,7 @@ internal int encl_key_cmp(const void *a, const void *b) {
 }
 internal int encl_on(unsigned idx) { return PV(idx, g_v_ring, g_ring); }   // a ring of either kind
 internal int ring_own_gate(ee_player *pl, int x, int y) {   // a gate piece of pl's on the tile
-    ee_map *map = game_map();
-    int n = map ? (int)map_get_size(map) : 0;
-    if (x < 0 || y < 0 || x >= n || y >= n) return 0;
-    ee_tile *tile = map_get_tiles(map)[y * n + x];
+    ee_tile *tile = map_tile_at(x, y);
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
@@ -755,7 +746,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
                 int x = e->rx[i], y = e->ry[i];
                 if (encl_walled(x, y)) continue;
                 if (can_place(pl, wtype, iv2(x, y))) { place++; continue; }
-                ee_tile *tile = map_get_tiles(map)[y * n + x];
+                ee_tile *tile = map_tile_at(x, y);
                 int any = 0;
                 for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                     ee_unit *o = tilenode_get_object(node);
@@ -947,7 +938,6 @@ internal float gate_level(ee_map *map) { return map_get_height_step(map) + 0.001
 internal int gate_fits(ee_player *pl, int x, int y, int dir) {
     static const int step[5][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { -1, 1 }, { 1, 1 } };
     ee_map *map = game_map();
-    int n = map ? (int)map_get_size(map) : 0;
     if (dir < 1 || dir > 4) return 0;
     // ... and on level ground (the player 2026-11-15, a gate laid flat across a dip between two hills: "gates can be
     // places over walls that arent level like over hills"): the five tiles within one step of the ground's height of
@@ -955,9 +945,9 @@ internal int gate_fits(ee_player *pl, int x, int y, int dir) {
     float lo = 0, hi = 0;
     for (int i = -2; i <= 2; i++) {
         int tx = x + step[dir][0] * i, ty = y + step[dir][1] * i, cnt = 0, ok = 0;
-        if (tx < 0 || ty < 0 || tx >= n || ty >= n) return 0;
-        ee_tile *tile = map_get_tiles(map)[ty * n + tx];
-        float h = tile ? tile_get_height(tile) : 0;
+        ee_tile *tile = map_tile_at(tx, ty);
+        if (!tile) return 0;
+        float h = tile_get_height(tile);
         if (i == -2 || h < lo) lo = h;
         if (i == -2 || h > hi) hi = h;
         if (hi - lo > gate_level(map)) return 0;
@@ -1005,10 +995,7 @@ internal int encl_pending(struct encl *e, int x, int y, uint32_t now) {   // on 
     return 0;
 }
 internal int encl_built(int x, int y) {   // a finished wall or gate piece on the tile
-    ee_map *map = game_map();
-    int n = map ? (int)map_get_size(map) : 0;
-    if (x < 0 || y < 0 || x >= n || y >= n) return 0;
-    ee_tile *tile = map_get_tiles(map)[y * n + x];
+    ee_tile *tile = map_tile_at(x, y);
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
@@ -1108,7 +1095,7 @@ internal int rf_setup(ee_player *pl, struct encl *e, ivec2 b, uint32_t now) {
             // a gate open only as the game opens it to its units: one still going up, half built in its chain or locked
             // is a wall (P3's first border wall: its gate ordered at minute 2 and shut at 40, 12 of its buildings behind it)
             int ok = rm_tile_ok(map, n, x, y);
-            if (ok == 2) { ee_unit *g = rm_gate_on(map_get_tiles(map)[y * n + x]); ok = g && gate_opens_for(g, pl); }
+            if (ok == 2) { ee_unit *g = rm_gate_on(map_tile_at(x, y)); ok = g && gate_opens_for(g, pl); }
             g_shut.real[rf_at(x, y)] = (uint8_t)(ok != 0);
             g_shut.walk[rf_at(x, y)] = (uint8_t)(g_shut.real[rf_at(x, y)] && !encl_pending(e, x, y, now));
         }
@@ -1130,12 +1117,9 @@ internal int rf_setup(ee_player *pl, struct encl *e, ivec2 b, uint32_t now) {
 // wall so on/off along the forest?" - single open tiles with ground on both sides, "would shut in" 25-33 a look)
 #define RF_SLIVER 8
 internal int rf_bare(int x, int y) {   // nothing on or beside the tile but trees and walls
-    ee_map *map = game_map();
-    int n = map ? (int)map_get_size(map) : 0;
     for (int ty = y - 1; ty <= y + 1; ty++)
         for (int tx = x - 1; tx <= x + 1; tx++) {
-            if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
-            ee_tile *tile = map_get_tiles(map)[ty * n + tx];
+            ee_tile *tile = map_tile_at(tx, ty);
             for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                 ee_unit *o = tilenode_get_object(node);
                 ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
@@ -1174,10 +1158,7 @@ internal int encl_gate_type(ee_player *pl) {   // the newest gate it can build, 
     return 0;
 }
 internal ee_unit *encl_own_piece(ee_player *pl, int x, int y) {   // a wall piece of pl's (not a gate) on the tile
-    ee_map *map = game_map();
-    int n = map ? (int)map_get_size(map) : 0;
-    if (x < 0 || y < 0 || x >= n || y >= n) return NULL;
-    ee_tile *tile = map_get_tiles(map)[y * n + x];
+    ee_tile *tile = map_tile_at(x, y);
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
@@ -1202,7 +1183,7 @@ internal int rf_reaches(ee_player *pl, int sx, int sy) {
             if (x < 0 || y < 0 || x >= n || y >= n || seen[y * n + x]) continue;
             seen[y * n + x] = 1;
             int ok = rm_tile_ok(map, n, x, y);
-            if (ok == 2) { ee_unit *g = rm_gate_on(map_get_tiles(map)[y * n + x]); ok = g && gate_opens_for(g, pl); }
+            if (ok == 2) { ee_unit *g = rm_gate_on(map_tile_at(x, y)); ok = g && gate_opens_for(g, pl); }
             if (!ok) continue;
             found = x == g_shut.sx && y == g_shut.sy;
             q[tail++] = y * n + x;
@@ -2456,7 +2437,7 @@ internal void cmd_ringmap(char *out, const char *args) {
         for (int x = x0; x < x0 + w; x++) {
             char c = '^';
             if (x >= 0 && y >= 0 && x < n && y < n) {
-                ee_tile *tile = map_get_tiles(map)[y * n + x];
+                ee_tile *tile = map_tile_at(x, y);
                 c = rm_tile_ok(map, n, x, y) ? '.' : area_id(iv2(x, y), 1) ? '~' : '^';
                 for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                     ee_unit *o = tilenode_get_object(node);
