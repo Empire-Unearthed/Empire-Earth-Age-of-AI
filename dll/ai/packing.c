@@ -71,23 +71,6 @@ internal int tb_ring_ok(ee_map *map, int size, int x, int y, int s, ee_player *p
     }
     return walkable >= s + 2;   // the builders' and the new units' way out
 }
-// the footprint of o, which stands on (tx, ty): the tiles that hold it, near that one
-internal void tb_footprint(ee_map *map, int size, ee_unit *o, int tx, int ty, int *x0, int *y0, int *x1, int *y1) {
-    *x0 = *x1 = tx; *y0 = *y1 = ty;
-    for (int qy = ty - TB_MAX_SIZE; qy <= ty + TB_MAX_SIZE; qy++)
-        for (int qx = tx - TB_MAX_SIZE; qx <= tx + TB_MAX_SIZE; qx++) {
-            if (qx < 0 || qy < 0 || qx >= size || qy >= size) continue;
-            ee_tile *q = map_get_tiles(map)[qy * size + qx];
-            for (void *m = q ? tile_get_objects(q) : NULL; m; m = tilenode_get_next(m))
-                if (tilenode_get_object(m) == o) {
-                    if (qx < *x0) *x0 = qx;
-                    if (qx > *x1) *x1 = qx;
-                    if (qy < *y0) *y0 = qy;
-                    if (qy > *y1) *y1 = qy;
-                    break;
-                }
-        }
-}
 // walkable with a building planned at (bx, by, bs)
 internal int tb_free(ee_map *map, int size, int x, int y, int bx, int by, int bs) {
     return !(x >= bx && y >= by && x < bx + bs && y < by + bs) && rm_tile_ok(map, size, x, y);
@@ -157,8 +140,9 @@ internal int tb_neighbours_ok(ee_map *map, int size, int x, int y, int s, ee_pla
                 if (k < n) continue;
                 if (n == TB_NEAR) return 0;   // a crowd of them: no spot to pack into
                 seen[n++] = o;
-                int x0, y0, x1, y1;
-                tb_footprint(map, size, o, tx, ty, &x0, &y0, &x1, &y1);
+                ivec2 lo = iv2(tx, ty), hi = lo;
+                unit_footprint(o, &lo, &hi);   // the tiles that hold it (game/api/map.c)
+                int x0 = lo.x, y0 = lo.y, x1 = hi.x, y1 = hi.y;
                 int before = 0, after = 0;
                 for (int ry = y0 - 1; ry <= y1 + 1; ry++)
                     for (int rx = x0 - 1; rx <= x1 + 1; rx++) {
@@ -405,10 +389,11 @@ internal void tb_layout(ee_player *pl, unsigned idx, uint32_t now) {
         x[n] = unit_get_x(u); y[n] = unit_get_y(u); s[n] = unit_type_get_size(td); n++;
         // shut in: no way from the tiles round it out of the block
         ee_map *map = game_map();
-        int size = map ? (int)map_get_size(map) : 0, x0, y0, x1, y1;
+        int size = map ? (int)map_get_size(map) : 0;
         if (!size || x[n - 1] < 0 || y[n - 1] < 0 || x[n - 1] >= size || y[n - 1] >= size) continue;
-        tb_footprint(map, size, u, x[n - 1], y[n - 1], &x0, &y0, &x1, &y1);
-        shut += !tb_leads_out(map, size, x0, y0, x1, y1, 0, 0, 0);
+        ivec2 lo = iv2(x[n - 1], y[n - 1]), hi = lo;
+        unit_footprint(u, &lo, &hi);
+        shut += !tb_leads_out(map, size, lo.x, lo.y, hi.x, hi.y, 0, 0, 0);
     }
     int touching = 0, gaps = 0, most = 0;
     float dist = 0.0f;

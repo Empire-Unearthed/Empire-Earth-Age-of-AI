@@ -7,6 +7,33 @@
 // +8 the objects on it: a list of nodes, each its object +4 and the next node +8
 internal inline ee_unit *tilenode_get_object(const void *node) { return FIELD(node, of_tile_node_object, ee_unit *); }
 internal inline void *tilenode_get_next(const void *node) { return FIELD(node, of_tile_node_next, void *); }
+// the game map's tile x, y; NULL off the map or without one
+internal ee_tile *map_tile_at(int x, int y) {
+    ee_map *map = game_map();
+    int n = map ? (int)map_get_size(map) : 0;
+    return x >= 0 && y >= 0 && x < n && y < n ? map_get_tiles(map)[y * n + x] : NULL;
+}
+// A BUILDING'S TILES: the ones whose object lists hold u, lo..hi - the game's own record, whatever the footprint's size
+// and however its position lies on it (a Capitol, 2 tiles a side, stands at 97.5,173.5 on the tiles 97-98 x 173-174: a
+// footprint taken round its position put the fields beside it under it). 0 when it is on no tile
+internal int unit_footprint(ee_unit *u, ivec2 *lo, ivec2 *hi) {
+    ee_unit_type *td = unit_get_type_data(u);
+    int r = (td && unit_type_get_size(td) > 0 ? unit_type_get_size(td) : 1) + 1, tx = unit_get_x(u), ty = unit_get_y(u), any = 0;
+    for (int y = ty - r; y <= ty + r; y++)
+        for (int x = tx - r; x <= tx + r; x++) {
+            ee_tile *t = map_tile_at(x, y);
+            for (void *m = t ? tile_get_objects(t) : NULL; m; m = tilenode_get_next(m)) {
+                if (tilenode_get_object(m) != u) continue;
+                if (!any || x < lo->x) lo->x = x;
+                if (!any || x > hi->x) hi->x = x;
+                if (!any || y < lo->y) lo->y = y;
+                if (!any || y > hi->y) hi->y = y;
+                any = 1;
+                break;
+            }
+        }
+    return any;
+}
 
 // THE MAP ([data_game_map], game_map(): EEMap)
 // the view table: per tile 4 bytes, the first 2 the viewed player's sight count (kept beside the tiles' own: 0x55EA8B

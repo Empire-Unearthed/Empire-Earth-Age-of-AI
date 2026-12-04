@@ -385,37 +385,48 @@ internal int bd_on_field_place(unsigned idx, ivec2 q, int s) {   // the footprin
 // sees standing there. Another's foundation counts for nothing (the player, the same day: "i cant see foundations of
 // other players, and thats on purpose, if two player lay a foundation on the same spot tahts fine, the one that start
 // building first wins"): only once that one is built on and in sight has it won.
+// The footprints are the game's own record (map.c unit_footprint, the tiles' object lists): exact for any size and
+// however a building's position lies on its tiles - a Capitol stands half a tile off its middle, and the footprint
+// taken round its position put the fields beside it under it: P2's and P3's two fields by their Capitols were laid
+// and taken down 195 times in 54 minutes (the player 2026-12-04: "the selected silo repetatly add and removes field
+// foundations"); a wall piece's type size, no footprint, had taken Settlements beside walls down too.
+// o on a tile counts against a foundation of pl: a building or fortress standing, pl's own, or
+// another's it sees that is built on
+internal int bd_covers(ee_player *pl, ee_unit *o) {
+    ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
+    int fam = td ? unit_type_get_class_id(td) : -1;
+    if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || unit_get_hp(o) <= 0) return 0;
+    return unit_get_owner(o) == pl || (unit_get_hp(o) > 1 && seen_by(o, pl));   // another's foundation, or out of its sight: no
+}
 internal int bd_buried(ee_player *pl, ee_unit *u, ee_unit **over) {
-    ee_unit_type *td = unit_get_type_data(u);
-    int s = td ? unit_type_get_size(td) : 1, hp = unit_get_hp(u);
-    vec3 c = unit_get_pos(u);
-    for (struct grid_it it = grid_it_box(unit_get_x(u), unit_get_y(u), s + 6, 1); grid_it_next(&it); ) {
-        int fam = unit_type_get_class_id(it.td), so = unit_type_get_size(it.td);
-        if (it.u == u || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(unit_type_get_id(it.td)) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0) continue;   // not a wall piece: its size is no footprint (Settlements by one taken down and laid again, 4 times on one spot)
-        vec3 q = unit_get_pos(it.u);
-        if (2.0f * fabsf(q.x - c.x) >= (float)(s + so) || 2.0f * fabsf(q.y - c.y) >= (float)(s + so)) continue;
-        ee_unit *st = unit_get_physics(it.u);
-        if (unit_get_owner(it.u) != pl && (unit_get_hp(it.u) <= 1 || !seen_by(it.u, pl))) continue;   // another's foundation, or out of its sight
-        if ((st && unit_get_finished(st)) || unit_get_hp(it.u) > hp) { *over = it.u; return 1; }
-    }
+    ivec2 lo, hi;
+    int hp = unit_get_hp(u);
+    if (!unit_footprint(u, &lo, &hi)) return 0;
+    for (int y = lo.y; y <= hi.y; y++)
+        for (int x = lo.x; x <= hi.x; x++) {
+            ee_tile *t = map_tile_at(x, y);
+            for (void *m = t ? tile_get_objects(t) : NULL; m; m = tilenode_get_next(m)) {
+                ee_unit *o = tilenode_get_object(m), *st;
+                if (o == u || !bd_covers(pl, o)) continue;
+                st = unit_get_physics(o);
+                if ((st && unit_get_finished(st)) || unit_get_hp(o) > hp) { *over = o; return 1; }   // finished, or further along
+            }
+        }
     return 0;
 }
-// ... and none laid there in the first place: a spot whose footprint overlaps a building or foundation of its own, or
-// a building of another's it sees that is built on (the game's own test passed one on a Town Center's tiles: they lay
+// ... and none laid there in the first place: a spot whose tiles hold a building or foundation of its own, or a
+// building of another's it sees that is built on (the game's own test passed one on a Town Center's tiles: they lay
 // empty for a moment as the Settlement became it; another's foundation is no hindrance - above). q is the corner tile
-// lay_foundation takes, the building's middle q + size / 2.
+// lay_foundation takes, the footprint q .. q + size - 1.
 internal int bd_overlaps(ee_player *pl, int type, ivec2 q) {
     ee_unit_type *td = type_data(type);
-    int s = td ? unit_type_get_size(td) : 1;
-    if (s < 1) s = 1;
-    float cx = (float)q.x + (float)s / 2.0f, cy = (float)q.y + (float)s / 2.0f;
-    for (struct grid_it it = grid_it_box(q.x, q.y, s + 6, 1); grid_it_next(&it); ) {
-        int fam = unit_type_get_class_id(it.td), so = unit_type_get_size(it.td);
-        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(unit_type_get_id(it.td)) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0) continue;   // not a wall piece: its size is no footprint (Settlements by one taken down and laid again, 4 times on one spot)
-        if (unit_get_owner(it.u) != pl && (unit_get_hp(it.u) <= 1 || !seen_by(it.u, pl))) continue;
-        vec3 c = unit_get_pos(it.u);
-        if (2.0f * fabsf(c.x - cx) < (float)(s + so) && 2.0f * fabsf(c.y - cy) < (float)(s + so)) return 1;
-    }
+    int s = td && unit_type_get_size(td) > 0 ? unit_type_get_size(td) : 1;
+    for (int y = q.y; y < q.y + s; y++)
+        for (int x = q.x; x < q.x + s; x++) {
+            ee_tile *t = map_tile_at(x, y);
+            for (void *m = t ? tile_get_objects(t) : NULL; m; m = tilenode_get_next(m))
+                if (bd_covers(pl, tilenode_get_object(m))) return 1;
+        }
     return 0;
 }
 // THE DROP SITES REMEMBERED: a Settlement, Town Center or Capitol of its seen within BD_DMEM_T still counts as a mine's
