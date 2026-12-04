@@ -324,21 +324,22 @@ internal int holy_prophets(unsigned idx);   // holy.c: its prophets (TEMPLE FIRS
 #define SN_RAM_ESC 10
 internal int g_sn_rams = 2, g_v_sn_rams = -1;
 // FOES AT THE BORDER and THE CALL AFTER A LOST PUSH (the player 2026-12-02, his stalemate at minute 210: "yellow
-// could clearly win if it actually comitted, why is nobody making a move?"). The save of it (zz_stalemate, minutes 234-260): yellow's home territory, 580-770 of its 1,300 soldiers,
-// was "enemy soldiers in it" at every look but one - magenta's army stood behind its wall at the 2-tile neck between
-// them, in its own land but within TV_NEAR of yellow's (territories.c counts an enemy soldier for every territory that
-// near, for the defence: a fight knows no border), so it never pushed; magenta's two territories the same. The one push
-// that started (minute 238, ~600 soldiers alone, judged 1.5 against what it saw) met magenta's 650 massed behind the
-// wall and ended "losing" (0.78) after 13 minutes, with ~500 of yellow's soldiers in its other territories.
+// could clearly win if it actually comitted, why is nobody making a move?"). The save of it (zz_stalemate, minutes
+// 234-260): yellow's home territory, 580-770 of its 1,300 soldiers, was "enemy soldiers in it" at every look but one,
+// counted from magenta's soldiers in magenta's own land within TV_NEAR of yellow's (territories.c counts an enemy
+// soldier for every territory that near, for the defence: a fight knows no border), so it never pushed; magenta's two
+// territories the same. The one push that started (minute 238, ~600 soldiers alone, judged 1.5 against what it saw)
+// ended "losing" (0.78) after 13 minutes, with ~500 of yellow's soldiers in its other territories.
 // FOES AT THE BORDER: only enemy soldiers inside a territory (territories.c fin) hold a push from it, or its call's
 // soldiers back; being lost (TV_UNSAFE) still does. THE CALL AFTER A LOST PUSH: a push over by "losing" has its
 // territory's next look call its quiet territories' soldiers (THE CALL) however it judges alone - at once, its push's
 // wait running meanwhile -, and push again only with them, judged anew. AHEAD: a soldier nearer the push's target than
-// its home's rally counts as there (the first try: 500 of 750 stood at the neck, "still gathering" for 15 minutes).
-// Measured on that save (minutes 235-260, 2 runs each): yellow pushed at once and its push held the whole time
-// instead of never - and lost there as before, 148-620 soldiers for 38-57 kills (before 168-216 for 14-35): the 2-tile
-// gap with magenta's army and towers behind it a killing ground the push's judgement doesn't see. The player: "1 and 2
-// sound like the more corect behavior, that the pushes themself ended in disasdter here is a difrent problem" - on.
+// its home's rally counts as there (the first try: "still gathering" for 15 minutes with 500 of 750 not counted there).
+// Measured on that save (minutes 235-260, 2 runs each): yellow pushed at once instead of never, and lost about as
+// many soldiers for more kills (on one HEAD 173-214 lost for 30-35 kills); why its pushes there go badly is not known
+// yet - a search over the walkable tiles (2026-12-04) found an open way to magenta's buildings, no wall on it. THE
+// CALL AFTER A LOST PUSH did not fire in those runs: untested. The player: "1 and 2 sound like the more corect
+// behavior, that the pushes themself ended in disasdter here is a difrent problem" - on.
 internal int sn_calm(const struct tv_terr *t) { return t->state == TV_QUIET || (t->state == TV_FOES && !t->fin); }
 #define RAM_TOWERS(idx) PV(idx, g_v_sn_rams, g_sn_rams)
 internal int sn_is_ram(ee_unit *u) { ee_unit_type *td = unit_get_type_data(u); return td && ut_role(unit_type_get_id(td), UTR_RAM) && unit_type_get_attack(td) > 0; }   // not a Siege Tower, a Trojan Horse (no attack)
