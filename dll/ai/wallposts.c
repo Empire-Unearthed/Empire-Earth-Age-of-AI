@@ -140,7 +140,8 @@ internal void wall_posts_tick(ee_player *pl, unsigned idx, uint32_t now) {
     }
     if (!g_wpw.nfoe) return;
     w->n++;
-    static struct { short foe; uint8_t over, held; ivec2 before; } hold[SN_UNITS];
+    static struct { short foe; uint8_t over, held; ivec2 before; } *hold; static int hold_cap;
+    if (!SN_SCRATCH(hold, z->n)) return;
     for (int i = 0; i < z->n; i++) {
         struct sn_unit *m = &z->m[i];
         hold[i].held = 0;

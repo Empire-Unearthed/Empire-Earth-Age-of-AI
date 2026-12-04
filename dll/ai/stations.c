@@ -52,7 +52,21 @@
 // Not here yet: anti-air, aircraft and ships by role (the player: "do it by role").
 // "# stations:" a minute.
 #define SN_EVERY 5000
-#define SN_UNITS 1024
+// THE LIST HAS NO LIMIT (the player's stalemate save 2026-12-04: yellow's 1,450 land soldiers, its list held 1,024 - the
+// other ~430 had no station, no push, no call: one followed stood on its tile at home for 16 minutes). The list and the
+// scratch sized by it grow with the largest army (sn_room); a failed allocation keeps the list as long as it was.
+internal void *sn_room(void *p, int *cap, int need, size_t sz) {
+    if (need <= *cap) return p;
+    int c = *cap ? *cap : 256;
+    while (c < need) c *= 2;
+    void *q = realloc(p, (size_t)c * sz);
+    if (!q) return NULL;
+    *cap = c;
+    return q;
+}
+// the scratch p (a static pointer, its capacity p_cap beside it) at least need long: 0 when it can't be had
+#define SN_SCRATCH(p, need) sn_scratch_((void **)&(p), &p##_cap, (need), sizeof *(p))
+internal int sn_scratch_(void **p, int *cap, int need, size_t sz) { void *q = sn_room(*p, cap, need > 0 ? need : 1, sz); if (!q) return 0; *p = q; return 1; }
 #define SN_MIN 3
 #define SN_BAND 1 / 4             // STEADY: a share moves, a territory is short, from this much of it
 #define SN_BAND_MIN 2            // ... soldiers at least
@@ -159,7 +173,7 @@ internal int fy_scouts_out(unsigned idx, short *ter, int max);   // ferry.c: the
 internal struct sn_st {
     uint32_t t, log_t, scout_off, step_t;   // scout_off: no scouts before then; step_t: THE NEXT GOAL AT ONCE
     int n;
-    struct sn_unit m[SN_UNITS];
+    struct sn_unit *m;   // g_sn_list[idx]'s, set at every look (THE LIST HAS NO LIMIT)
     struct sn_push push[SN_PUSHES];
     short tc[PR_T];   // STEADY: the territories' shares in soldiers as of the last look
     uint32_t calm_t[PR_T];   // no push from that territory before then (its last push's end + wait) - its own: kept in the push's slot, the wait was lost when a later push took the slot over
@@ -170,6 +184,7 @@ internal struct sn_st {
     int call_r; uint32_t call_t; unsigned calls;   // THE CALL: the territory the others' soldiers gather in for a push, since then; calls so far
     uint8_t recall[PR_T]; unsigned recalls;   // THE CALL AFTER A LOST PUSH: that territory's push was lost, its next look calls first; calls so made
 } g_sn[16];
+internal struct sn_unit *g_sn_list[16]; internal int g_sn_lcap[16];   // THE LIST HAS NO LIMIT: each player's list, kept over a new game (its n 0)
 // NO PUSH, AND WHY (the player 2026-12-02, at minute 210 of a stalemate: "yellow could clearly win if it actually
 // comitted, why is nobody making a move?" - 1,011 soldiers in its home territory, the last push 35 minutes before, and
 // the log said nothing): the last look's reason for each territory with SN_PUSH_MIN of the main force that did not
@@ -365,9 +380,10 @@ internal int sn_ram_at(ee_player *pl, ee_unit *u) {
 // the rams of territory r at the building nearest their middle: how many sent; done[] marks those it orders and those
 // at a building already (RAMS WITH THE SOLDIERS: the stations leave them there). pushing: r's push is on.
 internal int sn_rams(ee_player *pl, unsigned idx, struct sn_st *z, int nn, int r, int pushing, uint8_t *done, uint32_t now) {
-    static short ri[SN_UNITS];
-    static ivec2 sp[SN_UNITS];   // RAMS WITH THE SOLDIERS: the soldiers' tiles
-    static ee_unit *on[SN_UNITS];
+    static int *ri, ri_cap;
+    static ivec2 *sp; static int sp_cap;   // RAMS WITH THE SOLDIERS: the soldiers' tiles
+    static ee_unit **on; static int on_cap;
+    if (!SN_SCRATCH(ri, nn) || !SN_SCRATCH(sp, nn) || !SN_SCRATCH(on, nn)) return 0;
     int nr = 0, ns = 0, non = 0, with = RAM_TOWERS(idx) == 2;
     long sx = 0, sy = 0;
     for (int i = 0; i < nn; i++) {
@@ -377,9 +393,9 @@ internal int sn_rams(ee_player *pl, unsigned idx, struct sn_st *z, int nn, int r
         if (with && sn_ram_at(pl, m->u)) {   // at a building: on it till it is down
             done[i] = 1;
             ee_goal *cg = unit_get_goal(m->u);
-            if (non < SN_UNITS) on[non++] = goal_get_target(cg);
+            on[non++] = goal_get_target(cg);
         }
-        ri[nr++] = (short)i; sx += unit_get_x(m->u); sy += unit_get_y(m->u);
+        ri[nr++] = i; sx += unit_get_x(m->u); sy += unit_get_y(m->u);
     }
     if (nr < 1 || (!with && (nr < SN_RAM_MIN || pushing))) return 0;
     ivec2 c = iv2((int)(sx / nr), (int)(sy / nr));
@@ -1040,9 +1056,9 @@ internal int expand_has(ee_player *pl, ee_unit *u);
 internal int sn_push_pick(ee_player *pl, int k, ivec2 toward, ee_unit **out, int max) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct sn_st *z = &g_sn[idx];
-    static int d[SN_UNITS];
+    static int *d, d_cap;
     int got = 0;
-    if (k < 0 || k >= SN_PUSHES) return 0;
+    if (k < 0 || k >= SN_PUSHES || !SN_SCRATCH(d, z->n)) return 0;
     struct sn_push *p = &z->push[k];
     if (!p->on || !p->across) return 0;
     for (int i = 0; i < z->n; i++) {
@@ -1112,8 +1128,9 @@ internal int sn_ferry_pick(ee_player *pl, int pool, unsigned land, ivec2 toward,
     struct sn_st *z = &g_sn[idx];
     struct tv_st *s = &g_tv[idx];
     static short cnt[PR_T];
-    static int dist[SN_UNITS];
+    static int *dist, dist_cap;
     int n = s->n < PR_T ? s->n : PR_T, got = 0;
+    if (!SN_SCRATCH(dist, z->n)) return 0;
     memset(cnt, 0, (size_t)n * sizeof *cnt);
     for (int i = 0; i < z->n; i++) if (z->m[i].pool == pool && !z->m[i].scout && z->m[i].ter >= 0 && z->m[i].ter < n) cnt[z->m[i].ter]++;
     for (int i = 0; i < z->n; i++) {
@@ -1509,7 +1526,7 @@ internal void stations_step(ee_player *pl, uint32_t now) {
     sn_scouts_step(pl, z, idx, now);
 }
 internal void stations_tick(ee_player *pl, uint32_t now) {
-    static struct sn_unit old[SN_UNITS];
+    static struct sn_unit *old; static int old_cap;
     static int tc[PR_T], ac[PR_T], tcs[PR_T], acs[PR_T], fx[PR_T], fy[PR_T], fn[PR_T];
     static ivec2 rally[PR_T];
     static uint8_t anc[PR_T];
@@ -1518,6 +1535,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     struct sn_st *z = &g_sn[idx];
     struct tv_st *s = &g_tv[idx];
     if (now < z->t) { memset(z, 0, sizeof *z); memset(g_sn_seen[idx], 0, sizeof g_sn_seen[idx]); memset(g_sn_look[idx], 0, sizeof g_sn_look[idx]); memset(g_sn_dark_t[idx], 0, sizeof g_sn_dark_t[idx]); }
+    z->m = g_sn_list[idx];   // (a reset above, a new game clear it)
     if (z->t && now - z->t < SN_EVERY) { sn_scouts_step(pl, z, idx, now); return; }
     z->t = now ? now : 1;
     int n = s->n < PR_T ? s->n : PR_T;
@@ -1527,7 +1545,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     for (int i = 0; i < nst; i++) nat += !stg[i].defend;
     // its units: the soldiers with their stations, a place to stand in each territory, the territories it has stood in
     int on = z->n, nn = 0, count = 0, neb = 0;
-    memcpy(old, z->m, (size_t)on * sizeof *old);
+    if (!SN_SCRATCH(old, on)) on = 0;   // no room: every soldier as new
+    if (on) memcpy(old, z->m, (size_t)on * sizeof *old);
     memset(anc, 0, (size_t)n);
     for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
@@ -1548,7 +1567,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // the class Land only: a wall piece is of the army's families too (the first look: 252 "soldiers" with 131 there, the walls stationed with them)
         if (expand_has(pl, u)) { sn_stance_back(old, on, u); continue; }   // a ferry's passenger (expand.c): the ferry's until it is put off
         int pool = fam != CLS_LAND ? -1 : is_aa(u) ? SNP_AA : is_siege(t) || is_ram(t) ? SNP_SIEGE : land_soldier(t) ? SNP_MAIN : -1;
-        if (pool < 0 || nn >= SN_UNITS) continue;
+        if (pool < 0) continue;
+        if (nn >= g_sn_lcap[idx]) { void *q = sn_room(g_sn_list[idx], &g_sn_lcap[idx], nn + 1, sizeof *z->m); if (!q) continue; g_sn_list[idx] = z->m = q; }
         struct sn_unit key = { .u = u }, *o = on ? bsearch(&key, old, (size_t)on, sizeof *old, sn_cmp) : NULL;
         struct sn_unit *m = &z->m[nn++];
         if (o && o->id == unit_get_serial(u)) *m = *o;
@@ -1955,7 +1975,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // its soldiers see what stands, and the push goes on at that, or holds the ground as cleared.
         ivec2 aim = ti >= 0 ? stg[ti].at : bi >= 0 ? eb[bi].p : g_ter.t[into].c, beach = aim;
         if (across && !sn_beach(idx, area_id(g_ter.t[into].c, 2), aim, &beach)) { SN_NOPUSH("across into %d: no beach out of its towers' reach", into); continue; }
-        static ee_unit *cand[SN_UNITS];   // its soldiers, then THE CALL's: judged together (PLANNED FOR LOSSES)
+        static ee_unit **cand; static int cand_cap;   // its soldiers, then THE CALL's: judged together (PLANNED FOR LOSSES)
+        if (!SN_SCRATCH(cand, nn)) break;
         for (int i = 0; i < nn; i++) {
             if (z->m[i].ter != r || z->m[i].scout || z->m[i].pool == SNP_AA) continue;
             ivec2 q = unit_get_tile(z->m[i].u);
@@ -1976,7 +1997,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (ratio < SN_PUSH || recall) {
             if (z->call_t && now >= z->call_t && now - z->call_t < SN_CALL) { SN_NOPUSH("into %d: %d judged %.2f, a call is gathering (territory %d)", into, cn, (double)ratio, z->call_r); continue; }
             static short left[PR_T];
-            static int joiner[SN_UNITS];
+            static int *joiner, joiner_cap;
+            if (!SN_SCRATCH(joiner, nn)) break;
             unsigned land = area_id(rally[r], 2);
             for (int o = 0; o < n; o++) {
                 int po = 0;
@@ -2382,7 +2404,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         }
     }
     // ORDERS
-    static uint8_t rammed[SN_UNITS];   // RAMS AT THE TOWERS: the rams it gave a building
+    static uint8_t *rammed; static int rammed_cap;   // RAMS AT THE TOWERS: the rams it gave a building
+    if (!SN_SCRATCH(rammed, nn)) return;
     memset(rammed, 0, (size_t)nn);
     static short nram[PR_T];
     memset(nram, 0, (size_t)n * sizeof *nram);
@@ -2393,9 +2416,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         for (int k = 0; k < SN_PUSHES; k++) pushing |= z->push[k].on && z->push[k].from == r;
         sn_rams(pl, idx, z, nn, r, pushing, rammed, now);
     }
-    static struct { short r, i; } fm[SN_FORM_MAX];   // A STANDING FORMATION: the idle at rest on their patch
+    static struct { short r; int i; } fm[SN_FORM_MAX];   // A STANDING FORMATION: the idle at rest on their patch
     int nf = 0;
-    static struct { short r, cur; uint8_t fight, urgent; ivec2 d; int n; long sx, sy; uint32_t oldest; uint32_t ids[SN_GROUP_MAX]; short mi[SN_GROUP_MAX]; } grp[SN_GROUPS];
+    static struct { short r, cur; uint8_t fight, urgent; ivec2 d; int n; long sx, sy; uint32_t oldest; uint32_t ids[SN_GROUP_MAX]; int mi[SN_GROUP_MAX]; } grp[SN_GROUPS];
     int ngrp = 0;
     for (int i = 0; i < nn; i++) {
         struct sn_unit *m = &z->m[i];
@@ -2441,7 +2464,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             d = fc->spot;
             if (ivec2_dist2(p, d) <= SN_FORM_IN * SN_FORM_IN) {   // there: the formation's (below)
                 m->wait_t = 0;
-                if (ar_idle(m->u) && nf < SN_FORM_MAX) { fm[nf].r = (short)r; fm[nf++].i = (short)i; }
+                if (ar_idle(m->u) && nf < SN_FORM_MAX) { fm[nf].r = (short)r; fm[nf++].i = i; }
                 continue;
             }
         }
@@ -2493,7 +2516,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (!m->wait_t) m->wait_t = now ? now : 1;
         if (m->wait_t < grp[k].oldest) grp[k].oldest = m->wait_t;
         grp[k].urgent |= (uint8_t)urgent;
-        grp[k].ids[grp[k].n] = (uint32_t)unit_get_serial(m->u); grp[k].mi[grp[k].n++] = (short)i;
+        grp[k].ids[grp[k].n] = (uint32_t)unit_get_serial(m->u); grp[k].mi[grp[k].n++] = i;
         grp[k].sx += p.x; grp[k].sy += p.y;
     }
     for (int k = 0; k < ngrp; k++) {
@@ -2509,7 +2532,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         int r = fm[a].r, cnt = 0, off = 0;
         struct sn_fc *fc = sn_fc_at(idx, r);
         static uint32_t ids[SN_FORM_MAX];
-        static short mi[SN_FORM_MAX];
+        static int mi[SN_FORM_MAX];
         int tight = 3 + 2 * fc->box;   // off the block: farther than this from the patch
         for (int b = a; b < nf; b++) {
             if (fm[b].r != r) continue;
