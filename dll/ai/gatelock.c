@@ -9,12 +9,16 @@
 //               map, its gates aside - outside is all that isn't the inner region: an enemy that walks round the wall
 //               stays outside. Else it is the half of the ground before the gate's line.
 //   LOCKED    - with an enemy land soldier it sees outside, within GL_SEE tiles of the gate, unless it wants to go
-//               through: its own and its allies' land soldiers within GL_SEE - not those that fire over a wall, they
+//               through: one of its soldiers inside has an order that ends outside (a move there, an attack on a unit
+//               there), and its own and its allies' land soldiers within GL_SEE - not those that fire over a wall, they
 //               stay behind it (wallposts.c) - are worth (unit_power) GL_GO times the
 //               enemy's it sees there (a locked gate opens again from GL_OUT times) - on either side of the gate, both:
-//               counting those outside alone opened and shut it as they walked round the wall.
+//               counting those outside alone opened and shut it as they walked round the wall. Strength alone opened
+//               it (the player 2026-12-04: "fix ... the gates opening too early"): the archers behind the wall thinned
+//               the attackers, the idle spearmen inside outweighed the rest, and the gate stood open to the next.
 //               A locked gate's enemy is the most it saw there in the last GL_PEAK: they drop out of its sight and come
-//               back (it opened for 2 of 13 seen, tests/probes/wall_posts.eeai).
+//               back (it opened for 2 of 13 seen, tests/probes/wall_posts.eeai); with none in sight it stays locked
+//               GL_GONE after the last, but for one coming in.
 //   COMING IN - not locked while one of its side outside, on its way in (a move order that ends inside; a citizen within
 //               GL_CITIZEN tiles), is nearer to the gate than the nearest enemy by GL_LEAD tiles: it is let in first. An
 //               ally's unit inside with a move order that ends outside holds it open too - its player wants to go out.
@@ -32,7 +36,8 @@
 #define GL_CITIZEN 8
 #define GL_CALM 6000
 #define GL_PEAK 45000
-internal struct { uint32_t t, want[GATE_LOCKS], peak_t[GATE_LOCKS]; float peak[GATE_LOCKS]; unsigned locked, opened; } g_gtl[16];   // want: the last look that wanted g_gate_lock's shut
+#define GL_GONE 20000
+internal struct { uint32_t t, want[GATE_LOCKS], peak_t[GATE_LOCKS], seen_t[GATE_LOCKS]; float peak[GATE_LOCKS]; unsigned locked, opened; } g_gtl[16];   // want: the last look that wanted g_gate_lock's shut
 // its middle piece, the two beside it; the middle of its tile, the way out. A gate's five pieces hang together (chain,
 // +0x1CC: the next, chained, +0x1D0: the one before) in the order the one end, the other end, the two beside the middle,
 // the middle - the last of the chain (0x602AF1; its orders set it and the two before it, 0x6031B9)
@@ -81,7 +86,7 @@ internal void gl_outward(ee_player *pl, struct gl_gate *g) {   // nx, ny turned 
 // does it want the gate shut: 1 yes, 0 no enemy there, -1 no - to go through, or for one coming in
 internal int gl_wants(ee_player *pl, const struct gl_gate *g, int idx, int k, uint32_t now, const char **why) {   // k: its place among the locks, -1 not locked
     float foe = 0, own = 0, near_foe = 1e9f, near_in = 1e9f;
-    int gx = (int)g->x, gy = (int)g->y, ally_out = 0;
+    int gx = (int)g->x, gy = (int)g->y, ally_out = 0, own_out = 0;
     g_gl_look.nown = g_gl_look.nfoe = 0;
     for (struct grid_it it = grid_it_box(gx, gy, GL_SEE, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
@@ -102,18 +107,25 @@ internal int gl_wants(ee_player *pl, const struct gl_gate *g, int idx, int k, ui
         if (soldier && !wp_over(u)) { own += unit_power(u); g_gl_look.nown++; }   // what fires over a wall stays behind it (wallposts.c)
         ee_goal *goal = unit_get_goal(u);
         int walks = goal && goal_is_location(goal);
+        ee_unit *tu = goal && goal_is_attack(goal) ? goal_get_target(goal) : NULL;
         int to = walks ? gl_out(g, goal_get_dest_x(goal), goal_get_dest_y(goal)) : out;
         if (out && d < near_in && (!to || (cit && d <= GL_CITIZEN && !(goal && goal_is_attack(goal))))) near_in = d;
         if (!out && o != pl && to) ally_out = 1;
+        if (!out && o == pl && soldier && (walks ? to : tu && unit_get_hp(tu) > 0 && gl_out(g, (float)unit_get_x(tu) + 0.5f, (float)unit_get_y(tu) + 0.5f))) own_out = 1;
     }
     g_gl_look.own = own; g_gl_look.foe = foe;
-    if (near_foe > 1e8f) return 0;   // none outside
+    if (near_foe > 1e8f) {   // none outside: a locked gate stays so a while, but for one coming in
+        if (k < 0 || now < g_gtl[idx].seen_t[k] || now - g_gtl[idx].seen_t[k] >= GL_GONE) return 0;
+        *why = "for one coming in";
+        return near_in < 1e8f ? -1 : 1;
+    }
+    if (k >= 0) g_gtl[idx].seen_t[k] = now;
     *why = "to go through";
     if (k >= 0) {
         if (foe >= g_gtl[idx].peak[k] || now < g_gtl[idx].peak_t[k] || now - g_gtl[idx].peak_t[k] >= GL_PEAK) { g_gtl[idx].peak[k] = foe; g_gtl[idx].peak_t[k] = now; }
         foe = g_gtl[idx].peak[k];
     }
-    if (own >= foe * (k >= 0 ? GL_OUT : GL_GO)) return -1;
+    if (own_out && own >= foe * (k >= 0 ? GL_OUT : GL_GO)) return -1;
     *why = "for an ally going out";
     if (ally_out) return -1;
     *why = "for one coming in";
@@ -141,7 +153,7 @@ internal void gate_lock_tick(ee_player *pl, unsigned idx, uint32_t now) {
             for (k = 0; k < GATE_LOCKS && g_gate_lock[idx][k]; k++) ;
             if (k == GATE_LOCKS) continue;
             g_gate_lock[idx][k] = unit_get_serial(u);
-            g_gtl[idx].want[k] = g_gtl[idx].peak_t[k] = now;
+            g_gtl[idx].want[k] = g_gtl[idx].peak_t[k] = g_gtl[idx].seen_t[k] = now;
             g_gtl[idx].peak[k] = g_gl_look.foe;
             gl_set(&g, 1);
             g_gtl[idx].locked++;
