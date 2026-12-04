@@ -381,20 +381,59 @@ internal int bd_on_field_place(unsigned idx, ivec2 q, int s) {   // the footprin
 // it - P2's Settlement by a mine was laid again on its own Town Center as that one came up (minute 107.7), and another
 // AI's on the foundation of a third: both stood at 1 hit point for 20 to 40 minutes, 22 citizens sent to build one
 // round the Town Center (the builders' round, HOLDING THE GROUND's idle ones). Its foundation whose footprint
-// overlaps another building's - finished, or further along - is taken down.
-internal int bd_buried(ee_unit *u, ee_unit **over) {
+// overlaps another building's - finished, or further along - is taken down: one of its own, or another player's it
+// sees standing there. Another's foundation counts for nothing (the player, the same day: "i cant see foundations of
+// other players, and thats on purpose, if two player lay a foundation on the same spot tahts fine, the one that start
+// building first wins"): only once that one is built on and in sight has it won.
+internal int bd_buried(ee_player *pl, ee_unit *u, ee_unit **over) {
     ee_unit_type *td = unit_get_type_data(u);
     int s = td ? unit_type_get_size(td) : 1, hp = unit_get_hp(u);
     vec3 c = unit_get_pos(u);
     for (struct grid_it it = grid_it_box(unit_get_x(u), unit_get_y(u), s + 6, 1); grid_it_next(&it); ) {
         int fam = unit_type_get_class_id(it.td), so = unit_type_get_size(it.td);
-        if (it.u == u || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0) continue;
+        if (it.u == u || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(unit_type_get_id(it.td)) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0) continue;   // not a wall piece: its size is no footprint (Settlements by one taken down and laid again, 4 times on one spot)
         vec3 q = unit_get_pos(it.u);
         if (2.0f * fabsf(q.x - c.x) >= (float)(s + so) || 2.0f * fabsf(q.y - c.y) >= (float)(s + so)) continue;
         ee_unit *st = unit_get_physics(it.u);
+        if (unit_get_owner(it.u) != pl && (unit_get_hp(it.u) <= 1 || !seen_by(it.u, pl))) continue;   // another's foundation, or out of its sight
         if ((st && unit_get_finished(st)) || unit_get_hp(it.u) > hp) { *over = it.u; return 1; }
     }
     return 0;
+}
+// ... and none laid there in the first place: a spot whose footprint overlaps a building or foundation of its own, or
+// a building of another's it sees that is built on (the game's own test passed one on a Town Center's tiles: they lay
+// empty for a moment as the Settlement became it; another's foundation is no hindrance - above). q is the corner tile
+// lay_foundation takes, the building's middle q + size / 2.
+internal int bd_overlaps(ee_player *pl, int type, ivec2 q) {
+    ee_unit_type *td = type_data(type);
+    int s = td ? unit_type_get_size(td) : 1;
+    if (s < 1) s = 1;
+    float cx = (float)q.x + (float)s / 2.0f, cy = (float)q.y + (float)s / 2.0f;
+    for (struct grid_it it = grid_it_box(q.x, q.y, s + 6, 1); grid_it_next(&it); ) {
+        int fam = unit_type_get_class_id(it.td), so = unit_type_get_size(it.td);
+        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(unit_type_get_id(it.td)) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0) continue;   // not a wall piece: its size is no footprint (Settlements by one taken down and laid again, 4 times on one spot)
+        if (unit_get_owner(it.u) != pl && (unit_get_hp(it.u) <= 1 || !seen_by(it.u, pl))) continue;
+        vec3 c = unit_get_pos(it.u);
+        if (2.0f * fabsf(c.x - cx) < (float)(s + so) && 2.0f * fabsf(c.y - cy) < (float)(s + so)) return 1;
+    }
+    return 0;
+}
+// THE DROP SITES REMEMBERED: a Settlement, Town Center or Capitol of its seen within BD_DMEM_T still counts as a mine's
+// drop site - a Settlement filled to a Town Center was gone from its list for a look, and its mine got a new Settlement
+// on the same spot (the player's game of 2026-12-04, minute 107.7)
+#define BD_DMEM 128
+#define BD_DMEM_T 60000
+internal struct { int n; ivec2 p[BD_DMEM]; uint32_t t[BD_DMEM]; } g_bd_dmem[16];
+internal void bd_dmem_update(unsigned idx, const ivec2 *ds, int nds, uint32_t now) {
+    typeof(g_bd_dmem[0]) *m = &g_bd_dmem[idx & 15], old = *m;
+    m->n = 0;
+    for (int j = 0; j < nds && m->n < BD_DMEM; j++) { m->p[m->n] = ds[j]; m->t[m->n++] = now; }
+    for (int k = 0; k < old.n && m->n < BD_DMEM; k++) {
+        if (now < old.t[k] || now - old.t[k] >= BD_DMEM_T) continue;
+        int there = 0;
+        for (int j = 0; j < nds && !there; j++) there = ds[j].x == old.p[k].x && ds[j].y == old.p[k].y;
+        if (!there) { m->p[m->n] = old.p[k]; m->t[m->n++] = old.t[k]; }
+    }
 }
 internal int bd_spot(ee_player *pl, unsigned idx, int type, ivec2 p, int r0, int r1, ivec2 *out) {
     ee_map *map = game_map();
@@ -407,6 +446,7 @@ internal int bd_spot(ee_player *pl, unsigned idx, int type, ivec2 p, int r0, int
                 ivec2 q = iv2(p.x + ax, p.y + ay);
                 if ((abs(ax) != r && abs(ay) != r) || (compact && bd_on_field_place(idx, q, sz)) || !can_place_open(pl, type, q) || tv_unsafe(idx, q.x, q.y) || wk_danger(idx, q)) continue;
                 if (is_tower_type(type) && tower_crowds(pl, q.x, q.y)) continue;   // defence.c ONE RING AN AREA: towers apart
+                if (!is_field_type(type) && bd_overlaps(pl, type, q)) continue;   // A FOUNDATION UNDER A BUILDING: none laid there
                 // the town ring's line stays free, as for the packing (the player 2026-12-02: P3's Barracks of minute 80.7
                 // on the line planned at 80.1 - the wall "leans on a barracks")
                 if (!is_tower_type(type) && ring_blocks(pl, q.x, q.y, sz)) continue;
@@ -848,9 +888,10 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         }
         if (!done && st && no < 96) openb[no++] = u;
     }
+    bd_dmem_update(idx, dsite, nds, now);   // THE DROP SITES REMEMBERED (their positions: the list stays this look's)
     for (int k = no - 1; k >= 0; k--) {   // A FOUNDATION UNDER A BUILDING
         ee_unit *ov = NULL;
-        if (!bd_buried(openb[k], &ov)) continue;
+        if (!bd_buried(pl, openb[k], &ov)) continue;
         ee_unit_type *a = unit_get_type_data(openb[k]), *o = unit_get_type_data(ov);
         ivec2 p = unit_get_tile(openb[k]);
         notice("a foundation under a building", "P%u's %s at %d,%d lies under %s's %s - taken down (ai/build.c bd_buried)", idx, a ? unit_type_get_name(a) : "?", p.x, p.y,
@@ -1206,6 +1247,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             // maximal one tile gap") - one a few tiles off no longer counts as theirs; stone as before
             int dr = r >= 5 ? BD_DROP_METAL : BD_DROP;
             for (int j = 0; j < nds && !has_drop; j++) has_drop = ivec2_dist2(dsite[j], p) <= dr * dr + (r >= 5 ? 1 : 0);
+            for (int j = 0; j < g_bd_dmem[idx].n && !has_drop; j++) has_drop = ivec2_dist2(g_bd_dmem[idx].p[j], p) <= dr * dr + (r >= 5 ? 1 : 0);   // THE DROP SITES REMEMBERED
             for (int j = 0; j < ndef && !guard; j++) guard = abs(def[j].x - p.x) <= BD_GUARD && abs(def[j].y - p.y) <= BD_GUARD;
             b->mines_drop += has_drop; b->mines_guard += guard;
             if (raiders_near(pl, p, 12) || tv_unsafe(idx, p.x, p.y) || wk_danger(idx, p)) continue;   // not a mine under an enemy tower it has seen
@@ -1608,4 +1650,4 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                    b->claims, b->claim_why ? b->claim_why : "-", b->claim_n[0], b->claim_n[1], b->claim_n[2], b->claim_n[3], b->herds, b->forests, b->forest_n[0], b->forest_n[1], b->forest_n[2], b->forest_nospot, b->fdocks, b->across);
     }
 }
-internal void build_new_game(void) { memset(g_bd, 0, sizeof g_bd); memset(g_bd_holds, 0, sizeof g_bd_holds); memset(g_bd_com, 0, sizeof g_bd_com); memset(g_bd_hf, 0, sizeof g_bd_hf); memset(g_bd_rep, 0, sizeof g_bd_rep); memset(g_bd_hosp_want, 0, sizeof g_bd_hosp_want); produce_new_game(); }
+internal void build_new_game(void) { memset(g_bd, 0, sizeof g_bd); memset(g_bd_dmem, 0, sizeof g_bd_dmem); memset(g_bd_holds, 0, sizeof g_bd_holds); memset(g_bd_com, 0, sizeof g_bd_com); memset(g_bd_hf, 0, sizeof g_bd_hf); memset(g_bd_rep, 0, sizeof g_bd_rep); memset(g_bd_hosp_want, 0, sizeof g_bd_hosp_want); produce_new_game(); }
