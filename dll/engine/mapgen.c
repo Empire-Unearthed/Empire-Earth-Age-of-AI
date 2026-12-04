@@ -2700,8 +2700,9 @@ internal void mg_fords(struct mg *g) {
     }
 }
 // THE WAY ON FOOT, once the tiles have their kinds (the game's own: deep water, shallows, cliffs). What a land unit
-// reaches from a tile, 8 ways over all but deep water and cliffs: seen[] of those tiles set to mark.
-internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *queue, uint8_t mark) {
+// reaches from a tile, 8 ways over all but deep water and cliffs: seen[] of those tiles set to mark. dry: over land
+// only (a citizen's way to its work: mg_starts_own's trees).
+internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *queue, uint8_t mark, int dry) {
     int n = g->n, head = 0, tail = 0;
     queue[tail++] = y0 * n + x0;
     seen[y0 * n + x0] = mark;
@@ -2711,7 +2712,7 @@ internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *qu
         for (int k = 0; k < 9; k++) {
             int tx = x + k % 3 - 1, ty = y + k / 3 - 1;
             int kind = mg_kind(g, tx, ty);
-            if (kind == MG_K_OFF || seen[ty * n + tx] || kind == MG_K_DEEP || kind == MG_K_CLIFF) continue;
+            if (kind == MG_K_OFF || seen[ty * n + tx] || kind == MG_K_DEEP || kind == MG_K_CLIFF || (dry && kind == MG_K_SHALLOWS)) continue;
             seen[ty * n + tx] = mark;
             queue[tail++] = ty * n + tx;
         }
@@ -2723,7 +2724,7 @@ internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *qu
 internal int mg_start_ground(const struct mg *g, int i, uint8_t *seen, int *queue, int *own, int *shore) {
     int n = g->n, k = mg_side(g, g->sx[i], g->sy[i]), got = 0;
     memset(seen, 0, (size_t)(n * n));
-    mg_walk(g, g->sx[i], g->sy[i], seen, queue, 1);
+    mg_walk(g, g->sx[i], g->sy[i], seen, queue, 1, 0);
     *own = 0; *shore = 0;
     for (int t = 0; t < n * n; t++) {
         int x = t % n, y = t / n;
@@ -2982,7 +2983,7 @@ internal int mg_afoot(struct mg *g, int mend) {
             laid += way;
             g->cut += !way;
         }
-        mg_walk(g, g->sx[i], g->sy[i], seen, queue, mark);
+        mg_walk(g, g->sx[i], g->sy[i], seen, queue, mark, 0);
     }
     // A START'S WAY TO THE SEA (the player 2026-11-30: "the other is stuck on a plateu with no acces to the coast" - a
     // small island's coast all rocky or bluffs, a plateau between): none from its walk's land - a landing dug down to its
@@ -3619,13 +3620,13 @@ internal void mg_starts_own(struct mg *g) {
     static const struct { int8_t kind, lo, hi, within; } own[4] = { { MG_FORAGE, 8, 11, 12 }, { MG_GOLD, 13, 16, 20 }, { MG_IRON, 14, 18, 20 }, { MG_STONE, 15, 20, 20 } };
     const int *n = g->opt.start_own;   // forage, gold, iron, stone, herds, forests
     int x, y, *queue = malloc((size_t)(g->n * g->n) * sizeof *queue);
-    uint8_t *seen = calloc((size_t)(g->n * g->n), 1);
+    uint8_t *seen = calloc((size_t)(g->n * g->n), 1), *dry = calloc((size_t)(g->n * g->n), 1);
     for (int i = 0; i < g->np; i++) {
         int sx = g->sx[i], sy = g->sy[i];
         // only what it walks to counts and is laid (the player 2026-11-30, an archipelago's small island: "one player
         // has no trees and cant reach most mines on its island" - the forests behind a plateau's cliff counted as
         // near, its own mines laid up there)
-        if (seen && queue) { memset(seen, 0, (size_t)(g->n * g->n)); mg_walk(g, sx, sy, seen, queue, 1); g->reach = seen; }
+        if (seen && queue) { memset(seen, 0, (size_t)(g->n * g->n)); mg_walk(g, sx, sy, seen, queue, 1, 0); g->reach = seen; }
         for (int k = 0; k < 4; k++)
             for (int j = mg_near(g, sx, sy, own[k].within, own[k].kind); j < n[k]; j++) {
                 // the ring 5 from the forests, mines and herds so far; none free there (the map's forests round the
@@ -3637,6 +3638,12 @@ internal void mg_starts_own(struct mg *g) {
                 if (laid) g->topped[k]++;
                 else g->short_own[k]++;
             }
+        // the trees by the way over land first (the player 2026-12-04, "yes, do both": an archipelago's start, seed 3,
+        // 0 wood all game - its grove laid on a ledge the walk reached round the coast through the shallows, a way the
+        // game's citizens don't take; its AI's woodcutters' orders failed). But some shallows they do walk (seed 1: a
+        // start on a dry patch, its trees beyond a shallow strip, 31 woodcutters at minute 20): with no room for the
+        // grove on its dry land, the way through the shallows as before
+        if (dry && queue) { memset(dry, 0, (size_t)(g->n * g->n)); mg_walk(g, sx, sy, dry, queue, 1, 1); g->reach = dry; }
         int trees = mg_near(g, sx, sy, 16, MG_TREE);
         for (int j = 0; j < n[5]; j++) {   // (the grove, then the others)
             if (trees >= (j == 0 ? 30 : j <= 2 ? 60 : 30 * j)) continue;
@@ -3648,19 +3655,23 @@ internal void mg_starts_own(struct mg *g) {
             // the grove found no free place and there are hardly any trees: a wider ring, then nearer the mines (a start
             // without trees in reach cuts no wood and builds nothing: an ice desert's between a plateau and the coast, 0
             // wood all game)
-            for (int a = 1; !j && a < 5 && trees < 10; a++) {
-                if (!mg_ring(g, sx, sy, a < 2 ? 10 : 8, 15 + 2 * a, a == 1 ? 3 : 0, &x, &y)) continue;
-                mg_forest(g, x, y, 1);
-                g->topped[4]++;
-                trees = mg_near(g, sx, sy, 16 + 2 * a, MG_TREE);
+            for (int wet = 0; !j && wet < 2 && trees < 10; wet++) {
+                if (wet) { g->reach = seen; trees = mg_near(g, sx, sy, 16, MG_TREE); }   // (no room on its dry land)
+                for (int a = 1; a < 5 && trees < 10; a++) {
+                    if (!mg_ring(g, sx, sy, a < 2 ? 10 : 8, 15 + 2 * a, a == 1 ? 3 : 0, &x, &y)) continue;
+                    mg_forest(g, x, y, 1);
+                    g->topped[4]++;
+                    trees = mg_near(g, sx, sy, 16 + 2 * a, MG_TREE);
+                }
             }
             if (!j && trees < 10 && g_log) log_locked("# mapgen: the start at %d,%d has %d trees near it\n", sx, sy, trees);
         }
+        g->reach = seen;
         for (int j = 0; j < n[4]; j++)
             if (mg_near(g, sx, sy, 18, MG_ANIMAL) < 3 * (j + 1) && mg_ring(g, sx, sy, 11, 16, 6, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; }
     }
     g->reach = NULL;
-    free(seen); free(queue);
+    free(seen); free(dry); free(queue);
 }
 // THE MINES OF THE OLD AND NEW WORLD (old_new_world; the player 2026-11-29, of the New World's mines once 2.5 times
 // the Old World's: "giving the new worl just what the settings say adn the old one noting except the starting
