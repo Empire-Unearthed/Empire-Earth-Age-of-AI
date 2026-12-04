@@ -33,8 +33,11 @@
 //               times his fighting strength. Its own of those not walking in already are sent in through the gate
 //               (claims.c CLP_SURVIVE for GL_FLEE_T): a hero the probe drove at the gate stood beside it open, his own
 //               orders elsewhere, and walked round the wall (tests/probes/gate_flee.eeai). Shut again the look after
-//               they are in - never on one of its side in the gateway (within GL_DOOR of the gate, on its line): he
-//               counted neither outside nor in, and the gate shut on the hero standing in it.
+//               they are in - never on one of its side in the gateway (within GL_DOOR of the gate, on its tiles): he
+//               counted neither outside nor in, and the gate shut on the hero standing in it. Of those in the gateway
+//               only one hurt, or a hero not on his way out, with an enemy on his heels is sent in: every soldier of a
+//               push going out through its own gate was turned back (the player 2026-12-05: "p3 want to push 80 units
+//               from t33 to t18 but dosnt gets trough its own open gate" - all of them sent to the same spot inside).
 //   OPENED    - GL_CALM after the last look that wanted it shut; at once to go through or for one coming in.
 // The gates it locked are remembered (g_gate_lock, kept over a load: persist.c): only those are unlocked again - a
 // scenario's own locks stay. To the AI's plans such a gate is open (gate_opens_for): it opens whenever the AI wants it
@@ -57,6 +60,7 @@
 #define GL_WASH 1.0f
 #define GL_HERO 3.0f
 #define GL_CHASE 5
+#define GL_GATEWAY 0.6f   // on the gate's own tiles (a tile beside it: the archers posted behind a locked gate kept it open)
 #define GL_FLEE_T 8000
 #define GL_FLEEING 32
 internal struct { uint32_t t, want[GATE_LOCKS], peak_t[GATE_LOCKS], seen_t[GATE_LOCKS]; float peak[GATE_LOCKS]; unsigned locked, opened; } g_gtl[16];   // want: the last look that wanted g_gate_lock's shut
@@ -135,14 +139,16 @@ internal int gl_wants(ee_player *pl, const struct gl_gate *g, int idx, int k, ui
             continue;
         }
         if (soldier && !wp_over(u)) { own += unit_power(u); g_gl_look.nown++; }   // what fires over a wall stays behind it (wallposts.c)
-        if (!out && d <= (float)GL_DOOR && fabsf(gl_side(g, ux, uy)) <= 1.0f) {   // in the gateway: sent on in
+        if (!out && d <= (float)GL_DOOR && fabsf(gl_side(g, ux, uy)) <= GL_GATEWAY) {   // in the gateway: kept open; one fleeing sent on in
             ee_goal *dg = unit_get_goal(u);
+            int going = dg && goal_is_location(dg), outward = going ? gl_side(g, goal_get_dest_x(dg), goal_get_dest_y(dg)) > 0 : dg && goal_is_attack(dg);
             door = 1;
-            if (o == pl && (soldier || hero) && g_glf.nc < GL_FLEEING) {
+            int hurt = (float)unit_get_hp(u) * 100.0f < (float)unit_type_get_hp(it.td) * GL_HURT;
+            if (o == pl && (soldier || hero) && g_glf.nc < GL_FLEEING && (hurt || (hero && !outward))) {   // one hurt even on his way out
                 typeof(&g_glf.c[0]) cd = &g_glf.c[g_glf.nc++];
                 memset(cd, 0, sizeof *cd);
                 cd->u = u; cd->x = ux; cd->y = uy; cd->own = 1; cd->door = 1;
-                cd->in = (uint8_t)(dg && goal_is_location(dg) && !gl_out(g, goal_get_dest_x(dg), goal_get_dest_y(dg)) && gl_side(g, goal_get_dest_x(dg), goal_get_dest_y(dg)) < -1.0f);
+                cd->in = (uint8_t)(going && gl_side(g, goal_get_dest_x(dg), goal_get_dest_y(dg)) < -1.0f);
             }
             continue;
         }
@@ -162,7 +168,7 @@ internal int gl_wants(ee_player *pl, const struct gl_gate *g, int idx, int k, ui
     }
     for (int i = 0; i < g_glf.nc; i++) {   // FLEEING IN: those walking in, and the rest with the enemy on their heels
         typeof(&g_glf.c[0]) cd = &g_glf.c[i];
-        int chased = cd->in || cd->door;
+        int chased = cd->in;
         for (int e = 0; e < g_glf.ne && !chased; e++) chased = (g_glf.e[e].x - cd->x) * (g_glf.e[e].x - cd->x) + (g_glf.e[e].y - cd->y) * (g_glf.e[e].y - cd->y) <= (float)(GL_CHASE * GL_CHASE);
         if (!chased) { g_glf.c[i--] = g_glf.c[--g_glf.nc]; continue; }
         flee += cd->pow; g_gl_look.nflee++;
