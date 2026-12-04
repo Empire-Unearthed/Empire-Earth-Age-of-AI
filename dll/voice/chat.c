@@ -81,21 +81,29 @@ internal float chat_text_width(ee_text *t, const char *s) {
     text_set_string(t, s);
     return text_get_extent_right(t) - text_get_extent_left(t);
 }
-internal void chat_title_piece(eeuic_chat_line *l, ee_text *t, const float clip[4], float left, float right, const float *rgb) {
-    float rect[4] = { clip[0], left > clip[1] ? left : clip[1], right < clip[2] ? right : clip[2], clip[3] };
-    if (rect[2] <= rect[1]) return;
+// A piece is its own text at its own place, not the whole title clipped to its part: the game's text as textures
+// ([display] text_bitmap, the player's game) draws nothing of a text whose start lies left of the clip (the arrow and
+// the second name were missing, the player 2026-12-04: "the second colored title is invisible"); GDI's text, the test
+// games', clipped it as asked.
+internal void chat_title_piece(eeuic_chat_line *l, ee_text *t, const float clip[4], float x, const char *s, const float *rgb) {
+    text_set_string(t, s);
+    text_set_x(t, x);
     text_set_red(t, rgb[0]), text_set_green(t, rgb[1]), text_set_blue(t, rgb[2]);
-    ui_form_draw_clipped_text(eeuic_chat_line_get_form(l), rect, t, l);
+    ui_form_draw_clipped_text(eeuic_chat_line_get_form(l), clip, t, l);
 }
 internal int __thiscall hook_chat_line_draw(eeuic_chat_line *l) {
     static ee_text *measure;   // the drawing thread's alone
     ee_text *t = eeuic_chat_line_get_title(l);
-    const char *title = t && eeuic_chat_line_get_drawn(l) ? wstring_text(text_string_at(t)) : NULL;
+    const char *now = t && eeuic_chat_line_get_drawn(l) ? wstring_text(text_string_at(t)) : NULL;
     struct chat_to *e = NULL;
-    if (title && strstr(title, CHAT_ARROW))
-        for (int i = 0; i < 16 && !e; i++) if (!strcmp(g_chat_to[i].title, title)) e = &g_chat_to[i];
+    if (now && strstr(now, CHAT_ARROW))
+        for (int i = 0; i < 16 && !e; i++) if (!strcmp(g_chat_to[i].title, now)) e = &g_chat_to[i];
     if (e && !measure) measure = text_new(text_get_font(t));
     if (!e || !measure || !eeuic_chat_line_get_form(l)) return eeuic_chat_line_draw_text(l);
+    char title[128], from[128];   // the title's own text is rewritten by the pieces
+    snprintf(title, sizeof title, "%s", now);
+    size_t n = strlen(title) - strlen(CHAT_ARROW) - strlen(e->to);
+    snprintf(from, sizeof from, "%.*s", (int)n, title);
     static const float white[3] = { 1.0f, 1.0f, 1.0f };
     const float *clip = (const float *)eeuic_chat_line_clip_at(l);
     if (text_get_font(measure) != text_get_font(t)) text_set_font(measure, text_get_font(t));   // another resolution's
@@ -104,9 +112,11 @@ internal int __thiscall hook_chat_line_draw(eeuic_chat_line *l) {
     snprintf(tail, sizeof tail, "%s%s", CHAT_ARROW, e->to);
     float x1 = floorf(x + all - chat_text_width(measure, tail)), x2 = floorf(x + all - to);
     float was[3] = { text_get_red(t), text_get_green(t), text_get_blue(t) };
-    chat_title_piece(l, t, clip, clip[1], x1, e->from_rgb);
-    chat_title_piece(l, t, clip, x1, x2, white);
-    chat_title_piece(l, t, clip, x2, clip[2], e->to_rgb);
+    chat_title_piece(l, t, clip, x, from, e->from_rgb);
+    chat_title_piece(l, t, clip, x1, CHAT_ARROW, white);
+    chat_title_piece(l, t, clip, x2, e->to, e->to_rgb);
+    text_set_string(t, title);
+    text_set_x(t, x);
     // the game's draw: the title drawn already, clipped to nothing by its text left out
     eeuic_chat_line_set_title(l, measure);
     text_set_string(measure, "");
