@@ -1632,7 +1632,7 @@ internal int sf_stone(ee_player *pl) {   // the towers still to order and three 
 }
 
 // Walls: per AI every 20 s (econ_tick). Best wall type the player can build now (0x555710: available, affordable).
-internal void spent_walls_tick(ee_player *pl, unsigned idx, uint32_t now);   // spentwalls.c
+internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, const int *have_stock, uint32_t now);   // spentwalls.c
 internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (g_def_off[idx] || (now >= last[idx] && now - last[idx] < 20000)) return;
@@ -1673,7 +1673,7 @@ internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
     }
     site_forts_tick(pl, idx, bm, wm, stock, now);
     if (encl_on(idx)) encl_walls(pl, idx, p, wm, stock, now);
-    spent_walls_tick(pl, idx, now);   // spentwalls.c: its walls on no plan that close nothing taken down, those under enemy towers up
+    spent_walls_tick(pl, idx, wm, stock, now);   // spentwalls.c: its walls on no plan that close nothing taken down, those under enemy towers up
 }
 
 // COUNTER-TOWER (same switch): a player walks citizens up to an AI's mine or berries and puts a tower beside it - the

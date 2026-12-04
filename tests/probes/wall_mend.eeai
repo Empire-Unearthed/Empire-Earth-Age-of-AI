@@ -1,0 +1,39 @@
+// MENDED (spentwalls.c): Continental seed 101, 2 AIs, start epoch 3, 9 minutes. A closed box of P3 wall (x 62..80,
+// y 38..54) on no plan of its, a gate in its west side at 62,46; at minute 2 a piece of its north side (70,38) and a
+// piece of the gate (62,45: the gate goes whole) shot out. The pieces of wall and gate standing each minute after: the
+// hole gets its piece again, the gate's five tiles their wall and the gate over them.
+spawnline(3, unit.b_wall_bronze, 62, 38, 80, 38)
+spawnline(3, unit.b_wall_bronze, 62, 54, 80, 54)
+spawnline(3, unit.b_wall_bronze, 62, 39, 62, 53)
+spawnline(3, unit.b_wall_bronze, 80, 39, 80, 53)
+wait_until(20s)
+cmd("gate 3 454 62 46 2")
+walls(): int {
+    let n = 0
+    for u in player(3).units(unit.b_wall_bronze) { if (u.pos.x >= 62 && u.pos.x < 81 && u.pos.y >= 38 && u.pos.y < 55) { n += 1 } }
+    return n
+}
+gates(): int {
+    let n = 0
+    for u in player(3).units(unit.b_gate_bronze) { if (u.pos.x >= 62 && u.pos.x < 63 && u.pos.y >= 44 && u.pos.y < 49) { n += 1 } }
+    return n
+}
+tiles(): text {   // the gate's five tiles: gate pieces, wall pieces (finished or not) on each
+    let s = ""
+    for y in [44, 45, 46, 47, 48] {
+        let g = 0
+        let w = 0
+        for u in player(3).units(unit.b_gate_bronze) { if (u.pos.x >= 62 && u.pos.x < 63 && u.pos.y >= y && u.pos.y < y + 1) { g += 1 } }
+        for u in player(3).units(unit.b_wall_bronze) { if (u.pos.x >= 62 && u.pos.x < 63 && u.pos.y >= y && u.pos.y < y + 1) { w += 1 } }
+        s = "{s} {y}:{g}/{w}"
+    }
+    return s
+}
+wait_until(2min)
+ping("before: walls {walls()}, gate pieces {gates()}")
+hurt(3, unit.b_wall_bronze, 70, 38, 0, 100000)
+hurt(3, unit.b_gate_bronze, 62, 45, 0, 100000)
+for m in [3, 4, 5, 6, 7, 8, 9] {
+    wait_until(m * 1min)
+    ping("minute {m}: walls {walls()}, gate pieces {gates()}, the gate's tiles (gate/wall){tiles()}")
+}
