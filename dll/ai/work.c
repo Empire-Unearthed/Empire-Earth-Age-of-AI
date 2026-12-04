@@ -363,8 +363,15 @@ internal ee_unit *wk_tile_site(ee_map *map, int size, int x, int y, int res) {
     return NULL;
 }
 // the nearest tree for a citizen at p: ring by ring out to `reach` tiles, by distance x its territory's cost (a ring
-// further out cannot beat what is found once its bare distance is past that)
-internal ee_unit *wk_tree(ee_player *pl, struct tv_st *s, ivec2 p, int reach, int ter) {
+// further out cannot beat what is found once its bare distance is past that). land: the citizen's (0: any) - a tree
+// is cut from a tile beside it, one of that land (wk_tree_on): a forest below a cliff or across the water is none for
+// it (an archipelago's start, seed 3: its island ringed by a forest on lower land, the order failed at once, 6
+// citizens sent there again every round and no wood all game)
+internal int wk_tree_on(int x, int y, unsigned land) {
+    for (int k = 0; k < 9; k++) if (k != 4 && area_id(iv2(x + k % 3 - 1, y + k / 3 - 1), 2) == land) return 1;
+    return 0;
+}
+internal ee_unit *wk_tree(ee_player *pl, struct tv_st *s, ivec2 p, int reach, int ter, unsigned land) {
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0;
     ee_unit *best = NULL;
@@ -377,6 +384,7 @@ internal ee_unit *wk_tree(ee_player *pl, struct tv_st *s, ivec2 p, int reach, in
                 ee_unit *u = wk_tile_site(map, size, x, y, 3);
                 if (!u) continue;
                 if (ter >= 0 && (int)ter_near(x, y) != ter) continue;   // ITS TERRITORY
+                if (land && !wk_tree_on(x, y, land)) continue;   // ITS LAND
                 int c = wk_cost(s, ter_near(x, y));
                 if (!c || !explored_by(u, pl) || wk_danger((unsigned)player_get_index(pl) & 15, iv2(x, y))) continue;   // not under an enemy tower it has seen
                 float dd = (float)((x - p.x) * (x - p.x) + (y - p.y) * (y - p.y)) * (float)(c * c);
@@ -585,7 +593,7 @@ internal void wk_hunters_check(ee_player *pl, ee_resource_mgr *rm) {
         ee_unit *to = ter >= 0 ? wk_animal(pl, rm, u, ter) : NULL;
         if (to == prey) to = NULL;
         if (!to && (to = food_bush(pl, rm, u, 60 * 60))) k = 1;
-        if (!to && ter >= 0 && g_tv[idx].n && (to = wk_tree(pl, &g_tv[idx], p, 40, ter))) k = 2;
+        if (!to && ter >= 0 && g_tv[idx].n && (to = wk_tree(pl, &g_tv[idx], p, 40, ter, area_id(p, 2)))) k = 2;
         if (!to) continue;   // nothing to give it: it goes on
         resource_mgr_assign(rm, u, to);
         if (k == 1) aim_add(idx, to);   // sites.c A BUSH THE SAME: the next search sees it at once
@@ -659,7 +667,7 @@ internal ee_unit *wk_find(ee_player *pl, ee_resource_mgr *rm, struct tv_st *s, e
         }
         return *mk >= 0 ? g_wks.mine[*mk].u : NULL;
     }
-    if (r == 3) return ter == home ? wk_tree(pl, s, p, 60, ter) : wk_tree(pl, s, g_ter.t[ter].c, 40, ter);
+    if (r == 3) return ter == home ? wk_tree(pl, s, p, 60, ter, land) : wk_tree(pl, s, g_ter.t[ter].c, 40, ter, land);
     for (int k = 0; k < g_wks.nb; k++) {   // a field (a farmer; cost 0: before any bush), a bush (WK_PATCH of its citizens at most)
         struct wk_site *b = &g_wks.bush[k];
         if (b->terr != ter || b->n >= b->cap || (b->cap > 1 && unit_get_amount(b->u) <= 0)) continue;
@@ -1066,7 +1074,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 T->t = now ? now : 1; T->n = 0;
                 for (int r = 0; r < s->n && T->n < 64; r++) {
                     if (g_ter.t[r].water || !wk_cost(s, (unsigned)r)) continue;
-                    ee_unit *tree = wk_tree(pl, s, g_ter.t[r].c, 24, r);
+                    ee_unit *tree = wk_tree(pl, s, g_ter.t[r].c, 24, r, 0);
                     if (!tree) continue;
                     T->e[T->n].land = area_id(unit_get_tile(tree), 2); T->e[T->n++].ter = r;
                 }
