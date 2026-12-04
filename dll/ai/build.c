@@ -149,7 +149,7 @@ internal struct bd_st {
     uint32_t fdock_t; unsigned fdocks;   // A FISHING DOCK: the same
     uint32_t t, log_t, laid_t[6];   // laid_t: the last granary, Settlement, tower, research building, production building, Airport laid (BD_WAIT)
     int laid_type[6];               // ... and its type
-    unsigned sent, fields, granaries, settlements, towers, research, production, refused, no_spot, walls, across;   // walls: builders sent to unfinished wall pieces
+    unsigned sent, fields, granaries, settlements, towers, research, production, refused, no_spot, walls, across, buried;   // buried: A FOUNDATION UNDER A BUILDING taken down   // walls: builders sent to unfinished wall pieces
     unsigned farm_wait, farm_nowood, farm_extra;   // FARMS PAID FIRST: builders not sent for want of the wood, let go for it, let go as a field's second
     int open, lost_ground, mines, mines_drop, mines_guard;   // the last look: unfinished buildings, those of them LEFT ON LOST GROUND; mines in reach, those with a drop site, with a defence
 } g_bd[16];
@@ -376,6 +376,26 @@ internal int bd_on_field_place(unsigned idx, ivec2 q, int s) {   // the footprin
     return 0;
 }
 // a spot for a building of `type` r0..r1 tiles from p, nearest first: placeable, on land that is not being lost
+// A FOUNDATION UNDER A BUILDING (the player 2026-12-04: "it also has a settlment foundation inside a town center??"):
+// the game lays a foundation where an unfinished one stands, and a Settlement filled to a Town Center is a new unit on
+// it - P2's Settlement by a mine was laid again on its own Town Center as that one came up (minute 107.7), and another
+// AI's on the foundation of a third: both stood at 1 hit point for 20 to 40 minutes, 22 citizens sent to build one
+// round the Town Center (the builders' round, HOLDING THE GROUND's idle ones). Its foundation whose footprint
+// overlaps another building's - finished, or further along - is taken down.
+internal int bd_buried(ee_unit *u, ee_unit **over) {
+    ee_unit_type *td = unit_get_type_data(u);
+    int s = td ? unit_type_get_size(td) : 1, hp = unit_get_hp(u);
+    vec3 c = unit_get_pos(u);
+    for (struct grid_it it = grid_it_box(unit_get_x(u), unit_get_y(u), s + 6, 1); grid_it_next(&it); ) {
+        int fam = unit_type_get_class_id(it.td), so = unit_type_get_size(it.td);
+        if (it.u == u || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0) continue;
+        vec3 q = unit_get_pos(it.u);
+        if (2.0f * fabsf(q.x - c.x) >= (float)(s + so) || 2.0f * fabsf(q.y - c.y) >= (float)(s + so)) continue;
+        ee_unit *st = unit_get_physics(it.u);
+        if ((st && unit_get_finished(st)) || unit_get_hp(it.u) > hp) { *over = it.u; return 1; }
+    }
+    return 0;
+}
 internal int bd_spot(ee_player *pl, unsigned idx, int type, ivec2 p, int r0, int r1, ivec2 *out) {
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0, sz = type_data(type) ? unit_type_get_size(type_data(type)) : 1;
@@ -827,6 +847,16 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             centre[ncen].p = p; centre[ncen].town = t != UT(B_SETTLEMENT); centre[ncen++].cost = wk_cost(s, ter_near(p.x, p.y));
         }
         if (!done && st && no < 96) openb[no++] = u;
+    }
+    for (int k = no - 1; k >= 0; k--) {   // A FOUNDATION UNDER A BUILDING
+        ee_unit *ov = NULL;
+        if (!bd_buried(openb[k], &ov)) continue;
+        ee_unit_type *a = unit_get_type_data(openb[k]), *o = unit_get_type_data(ov);
+        ivec2 p = unit_get_tile(openb[k]);
+        notice("a foundation under a building", "P%u's %s at %d,%d lies under %s's %s - taken down (ai/build.c bd_buried)", idx, a ? unit_type_get_name(a) : "?", p.x, p.y,
+               unit_get_owner(ov) == pl ? "its own" : "another player", o ? unit_type_get_name(o) : "?");
+        unit_destroy(openb[k], 1, 0, 0);
+        openb[k] = openb[--no]; b->buried++;
     }
     b->open = no; b->lost_ground = lost_ground;
     g_bd_gr[idx].n = ngran; memcpy(g_bd_gr[idx].g, gran, (size_t)ngran * sizeof gran[0]);   // SCARCE GROUND: the places round them

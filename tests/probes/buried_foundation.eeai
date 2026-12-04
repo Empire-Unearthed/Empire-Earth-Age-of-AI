@@ -1,0 +1,16 @@
+// buried_foundation.eeai: a foundation laid on top of a building is taken down (build.c A FOUNDATION UNDER A BUILDING) -
+// the player 2026-12-04: "it also has a settlment foundation inside a town center??", 22 citizens stood round it.
+// Base ini: random_map=Continental,map_scale=small,ai_count=2, 6 minutes. At minute 1 a Settlement foundation for P2
+// right on its Town Center or Capitol, and one 20 tiles off on open ground (a control: it stays and gets built). Every
+// 30 s: P2's Settlements by hit points ("# setup: buried:").
+
+wait_until(1min)
+let tc = player(2).units([unit.b_capitol, unit.b_town_center])[1].pos
+found(2, unit.b_settlement, tc.x, tc.y)
+found(2, unit.b_settlement, tc.x + 20, tc.y)
+for k in 1..10 {
+    wait_until(1min + k * 30s)
+    let s = ""
+    for u in player(2).units([unit.b_settlement]) { s = "{s} | at {u.pos} hp {u.hp}" }
+    ping("buried: {game.time}{s}")
+}
