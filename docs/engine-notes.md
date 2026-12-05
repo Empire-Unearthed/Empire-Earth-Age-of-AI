@@ -810,7 +810,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   2.2 steps of high ground either side (mg_fjord_high: to 3 - 9 tiles off, down to the plain over 10 more; a river's
   valley leaves it standing as a mountain's flank). Its distances written 24 tiles round each point of its way (8,
   at first, left the high ground cut off at the box's edges: straight walls along the map's axes). 1 + n/150 times
-  map_fjords ([random_map] Geography). A CREEK (mg_creek_dig, 2026-11-29: "only one vertex wide ... could aslo
+  map_fjords ([random_map] Water). A CREEK (mg_creek_dig, 2026-11-29: "only one vertex wide ... could aslo
   benefit rivers"): along its way the corner nearest each point 0.45 steps under the water, the corners round it
   0.15 over it and the ground rising from there as steeply as the ground round it needs to be out of the dig 3 tiles
   past the bank (0.6 a tile at first: in a mountain its walls ended 5 tiles out, "very visible squares"; then 4 a
@@ -822,7 +822,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   while it gathers 2.5 points' rain (mg_rivers; a creek on every way with a share of a river's flow was a 5-tile stub
   in the river's own valley). A start's yard levels one within 10 tiles away. EROSION (mg_erosion, 2026-11-29: "you
   know these erosion lines real mountains have?"): gullies down the ranges' flanks - a start per 5-tile cell (narrower
-  by map_erosion, Geography) where a range is 2.5 steps high, the steepest way down corner by corner to its foot,
+  by map_erosion, Mountains) where a range is 2.5 steps high, the steepest way down corner by corner to its foot,
   dug as a creek is (dry: never under the water, never up) deeper the further down to 1.6 steps, fading over the
   foot; the starts' places from the seed's own lattice (mg_lattice), so the map's draws are as without them. About
   250 a 600-tile map at Normal, 10 - 15 tiles each; a hillshade showed the flanks combed with spurs between at

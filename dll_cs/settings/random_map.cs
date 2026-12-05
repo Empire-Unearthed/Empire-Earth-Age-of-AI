@@ -24,7 +24,9 @@ class random_map
     // The land and the water: the layout first, the others what it is made with (the player 2026-11-29: "make a group
     // ... that contains all the lose keyes, and evrething currently in water. layout is the master key, and the
     // others basicly modifiers for the layout") - Geography, not Terrain: the game's terrain is the ground's kinds
-    // and colours (the editor's terrain panel)
+    // and colours (the editor's terrain panel). Its features each a group of their own after it (the player
+    // 2026-12-05: "geography shoudl be split into subsections i think?" - 16 rows in one; groups of groups the
+    // dialog and ageofai_config.exe don't know, so groups side by side): mountains, plateaus, hill lands, water
     class Geography
     {
         enum map_layout_choice
@@ -84,8 +86,29 @@ class random_map
         /// How large the land is (lakeland: how much of the map is lakes - tiny land 30 %, small 19, normal 10, large 6,
         /// huge 3):
         map_land_choice map_land = map_land_choice.normal;
+    }
+    class Mountains
+    {
         /// How many mountain ranges:
         amount_choice map_mountains = amount_choice.normal;
+        enum map_mountain_size_choice
+        {
+            /// lower and narrower: the highest peaks about 22 in the editor's height numbers
+            small,
+            /// as made so far: the highest about 28
+            normal,
+            /// higher and wider, fewer ranges: the highest about 50 - past the editor's own brush (40)
+            large,
+            /// the highest about 65, fewer ranges still
+            huge,
+        }
+        /// How large the mountains are - their height and width together, the land they cover about the same:
+        map_mountain_size_choice map_mountain_size = map_mountain_size_choice.normal;
+        /// How many gullies down the mountains' flanks - the spurs standing between them (none without mountains):
+        amount_choice map_erosion = amount_choice.normal;
+    }
+    class Plateaus
+    {
         /// How many plateaus - flat high ground behind cliffs, reached by ramps (a range on one stands on it):
         amount_choice map_plateaus = amount_choice.normal;
         enum map_plateau_size_choice
@@ -104,6 +127,9 @@ class random_map
         enum map_plateau_tiers_choice { one, two, three }
         /// How many tiers a plateau may stack - a smaller plateau on a large one's top (12 tiles' radius and more), three times in four:
         map_plateau_tiers_choice map_plateau_tiers = map_plateau_tiers_choice.two;
+    }
+    class HillLands
+    {
         /// How much of the land is hill land - a country raised over the plain with big hills on it, never a cliff (15% of the land at normal, 45% at lots; the plain's own gentle hills whatever this says):
         amount_choice map_hills = amount_choice.normal;
         enum map_hill_size_choice
@@ -119,19 +145,9 @@ class random_map
         }
         /// How large the hill lands' hills are - their height and width together, as steep at every size:
         map_hill_size_choice map_hill_size = map_hill_size_choice.normal;
-        enum map_mountain_size_choice
-        {
-            /// lower and narrower: the highest peaks about 22 in the editor's height numbers
-            small,
-            /// as made so far: the highest about 28
-            normal,
-            /// higher and wider, fewer ranges: the highest about 50 - past the editor's own brush (40)
-            large,
-            /// the highest about 65, fewer ranges still
-            huge,
-        }
-        /// How large the mountains are - their height and width together, the land they cover about the same:
-        map_mountain_size_choice map_mountain_size = map_mountain_size_choice.normal;
+    }
+    class Water
+    {
         /// How many rivers (none: no lake has an outflow either):
         amount_choice map_rivers = amount_choice.normal;
         /// How many lakes (lakeland: by map_land instead):
@@ -140,8 +156,6 @@ class random_map
         amount_choice map_islands = amount_choice.normal;
         /// How many fjords - the sea up a valley where the mountains come near the coast (none without mountains):
         amount_choice map_fjords = amount_choice.normal;
-        /// How many gullies down the mountains' flanks - the spurs standing between them (none without mountains):
-        amount_choice map_erosion = amount_choice.normal;
     }
     class Climate
     {
