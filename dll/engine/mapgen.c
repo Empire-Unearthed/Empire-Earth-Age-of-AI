@@ -284,7 +284,7 @@ struct mg {
         int forest_tiles[MG_BIOMES], size_lo[MG_BIOMES], size_hi[MG_BIOMES];   // a biome's forests by the rain's say (mg_forest_rain)
         int trees_of[MG_BIOMES];  // the biome whose trees grow in a biome's forests (even: a dry one's its band's middle's)
         int start_own[6];         // what a start gets of its own: forage patches, gold, iron, stone mines, herds,
-                                  // forests (the grove the first) - 0 .. 4 each (map_start_*, mg_starts_own)
+                                  // forests (the grove the first) - 0 .. 10 each (map_start_*, mg_starts_own)
         float forest_f;           // the forests' size's factor (map_forest_size): the forests' draws 1 / it as many
         int mp;               // a multiplayer game: the host's options (none came: the defaults)
         int from;             // MG_FROM_*: whose they are
@@ -642,7 +642,10 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     static const int preset[5][6] = { { 0, 0, 0, 0, 0, 0 }, { 1, 0, 0, 0, 1, 3 }, { 2, 1, 1, 0, 1, 3 }, { 2, 2, 2, 1, 1, 3 }, { 2, 3, 3, 2, 1, 3 } };
     const int own[6] = { s.map_start_forage, s.map_start_gold, s.map_start_iron, s.map_start_stone, s.map_start_herds, s.map_start_forests };
     const int *from = (unsigned)s.map_start_resources < 5 ? preset[s.map_start_resources] : own;
-    for (int k = 0; k < 6; k++) g->opt.start_own[k] = from[k] < 0 ? 0 : from[k] > 4 ? 4 : from[k];
+    for (int k = 0; k < 6; k++) {   // (a host's byte: its row's range, as the file's is)
+        const struct setting_row *r = &k_settings[SETTING_map_start_forage + k];
+        g->opt.start_own[k] = from[k] < r->a ? r->a : from[k] > r->b ? r->b : from[k];
+    }
     static const float forest_size[3] = { 0.5f, 1, 2 };
     mg_forest_rain(g, (unsigned)s.map_forest_rain < 3 ? s.map_forest_rain : 1, MG_PICK(forest_size, s.map_forest_size));
     // the mines half the other amounts' (the player 2026-11-29: "lets shift the mines few as the new normal"): Normal
@@ -655,11 +658,12 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
 internal void mg_options_log(const struct mg *g) {
     if (!g_log) return;
     static const char *const from[3] = { "", " (a multiplayer game: the host's)", " (a multiplayer game, none came from the host: the defaults)" };
-    char line[400];
+    char line[1200];   // (every option: 400 ended it before the starts' own, 2026-12-05)
     int at = snprintf(line, sizeof line, "# mapgen: \"%s\" options%s:", MG_NAME, from[g->opt.from]);
     for (int i = MG_OPT_FIRST; i <= MG_OPT_LAST && at > 0 && at < (int)sizeof line - 40; i++) {
         char name[32];
-        setting_choice_name(k_settings[i].choices, g->opt.v[i - MG_OPT_FIRST], name, sizeof name);
+        if (k_settings[i].kind == SETK_CHOICE) setting_choice_name(k_settings[i].choices, g->opt.v[i - MG_OPT_FIRST], name, sizeof name);
+        else snprintf(name, sizeof name, "%d", g->opt.v[i - MG_OPT_FIRST]);   // (a number: map_start_forage ...)
         at += snprintf(line + at, sizeof line - (size_t)at, " %s %s", k_settings[i].key + 4, name);
     }
     log_locked("%s\n", line);
@@ -3655,7 +3659,7 @@ internal int mg_near(const struct mg *g, int cx, int cy, int r, int kind) {
 // game". (With one forage patch where the biome gave no second, a tundra start stood at 23 people after 38 minutes,
 // the others at 91 - 168: the first epoch has no farms, its food is forage, game and fish - the default 2.)
 // THE START'S OWN RESOURCES ([random_map]'s group Starting resources; the player 2026-11-29: "split starting resources
-// into forages, gold, iron and stone rows, herds and starting trees too, it can go into its own group"): each 0 - 4,
+// into forages, gold, iron and stone rows, herds and starting trees too, it can go into its own group"): each 0 - 10 (4 until 2026-12-05),
 // the default 2 forage, 2 gold, 2 iron, 1 stone, 1 herd, 3 forests (the grove and two more). The game's own levels
 // (the player 2026-11-28: "Nothing" "1 Food" "2 Food, 1 Gold & Iron" "2 Food, 2 Gold & Iron, 1 Stone" "2 Food,
 // 3 Gold & Iron, 2 Stone" (island start), one option map_start_resources for a day) are the first four rows so; a
@@ -3711,8 +3715,13 @@ internal void mg_starts_own(struct mg *g) {
             if (!j && trees < 10 && g_log) log_locked("# mapgen: the start at %d,%d has %d trees near it\n", sx, sy, trees);
         }
         g->reach = seen;
-        for (int j = 0; j < n[4]; j++)
-            if (mg_near(g, sx, sy, 18, MG_ANIMAL) < 3 * (j + 1) && mg_ring(g, sx, sy, 11, 16, 6, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; }
+        // the herds last, in the ring the mines and forage crowd: wider and closer to them as the mines' (10 of each
+        // a start, 2026-12-05: none of 40 herds found a place in the one ring)
+        for (int j = 0; j < n[4]; j++) {
+            if (mg_near(g, sx, sy, 18, MG_ANIMAL) >= 3 * (j + 1)) continue;
+            for (int a = 0; a < 3; a++)
+                if (mg_ring(g, sx, sy, 11 - 2 * (a > 0), 16 + 3 * a, a == 0 ? 6 : a == 1 ? 3 : 1, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; break; }
+        }
     }
     g->reach = NULL;
     free(seen); free(dry); free(queue);

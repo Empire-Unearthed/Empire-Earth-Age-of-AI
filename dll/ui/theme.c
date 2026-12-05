@@ -387,6 +387,7 @@ internal void theme_paint_combo(HWND c, HDC dc) {
     theme_bevel(dc, &f, 1);
     theme_cell(dc, r.right - size, 0, size, GL_CELL_KNOT_DOWN - (SendMessageA(c, CB_GETDROPPEDSTATE, 0, 0) != 0));
     RECT t = { f.left + theme_px(4), f.top + theme_px(2), f.right - theme_px(2), f.bottom - theme_px(2) };   // ageofai_config's draw_field draws its faces' text here too
+    if ((GetWindowLongA(c, GWL_STYLE) & 3) == CBS_DROPDOWN) return;   // one typed in (CBS_DROPDOWN): its edit field draws the text
     int focus = GetFocus() == c && !SendMessageA(c, CB_GETDROPPEDSTATE, 0, 0);
     theme_text(dc, c, &t, text, !IsWindowEnabled(c) ? g_pal.grey : focus ? g_pal.focus : color, DT_LEFT);
 }
@@ -960,6 +961,9 @@ internal void theme_control(HWND c, const char *cls) {   // a child: its dark th
         // 2026-11-08); the classic one draws only inside its messages, ours after them. Its list keeps the dark theme
         SetWindowTheme(c, L" ", L" ");
         COMBOBOXINFO ci = { .cbSize = sizeof ci };
+        // one typed in (CBS_DROPDOWN): its edit field a child the painting of the field leaves alone (theme_paint_combo
+        // draws the field, the bevel and the knot under it; WM_CTLCOLOREDIT the field's colours, through the parent)
+        if ((GetWindowLongA(c, GWL_STYLE) & 3) == CBS_DROPDOWN) SetWindowLongA(c, GWL_STYLE, GetWindowLongA(c, GWL_STYLE) | WS_CLIPCHILDREN);
         if (GetComboBoxInfo(c, &ci) && ci.hwndList) {
             theme_allow_dark(ci.hwndList);
             SetWindowTheme(ci.hwndList, L"DarkMode_CFD", NULL);   // its scrollbar; its items drawn here where owner-drawn

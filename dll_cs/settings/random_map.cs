@@ -2,7 +2,8 @@
 // scenario editor's Create Map asks for these in a dialog when that type is chosen (engine/mapgen_dialog.c), which
 // writes them back here, so does the game setup screen's Options button (engine/mapgen_button.c); a multiplayer game
 // plays the host's (every PC makes the map itself: the host's Start sends them to every PC). Every key here is one of
-// the map's options, a choice (the dialog's dropdown, a byte of the host's message): the section's rows are them
+// the map's options, a choice or a whole number 0 .. 255 at most (the dialog's dropdown - a number's takes one typed
+// too -, a byte of the host's message): the section's rows are them
 // (mapgen.c MG_OPT_FIRST .. MG_OPT_LAST); a group (a class) is a heading of the dialog's over its keys, its word
 // map_group_<its name in snake_case> (language.eeai), and ageofai_config.exe's topic.
 namespace ageofai.settings;
@@ -290,19 +291,28 @@ class random_map
         }
         /// What every start gets of its own where the land has less near it:
         map_start_resources_choice map_start_resources = map_start_resources_choice.standard;
-        // the counts' one type, the group's (mapgen.c mg_starts_own)
-        enum count_choice { none, one, two, three, four }
+        // the counts plain numbers, 0 - 10 (the player 2026-12-05: "some fields like the custom ones in starting
+        // resources should maybe become plain number fields?", then "a dropbox that also acapts typing in? (and red
+        // text if the value cant be parsed)": the map options' dialog lists 0 - 10 and takes one typed; 0 - 4 until
+        // then). As many as there is room for in the start's rings (mapgen.c mg_starts_own; what found none is
+        // counted in the log's line)
         /// With custom above - a start's forage patches, within 12 tiles (the first epoch's food: an AI with none near stalls):
-        count_choice map_start_forage = count_choice.two;
+        [range(0, 10, error: true)]
+        int map_start_forage = 2;
         /// A start's gold mines, 13 - 20 tiles out:
-        count_choice map_start_gold = count_choice.two;
+        [range(0, 10, error: true)]
+        int map_start_gold = 2;
         /// A start's iron mines, 13 - 20 tiles out:
-        count_choice map_start_iron = count_choice.two;
+        [range(0, 10, error: true)]
+        int map_start_iron = 2;
         /// A start's stone mines, 13 - 20 tiles out:
-        count_choice map_start_stone = count_choice.one;
+        [range(0, 10, error: true)]
+        int map_start_stone = 1;
         /// A start's herds of 3 - 6 animals, within 18 tiles:
-        count_choice map_start_herds = count_choice.one;
+        [range(0, 10, error: true)]
+        int map_start_herds = 1;
         /// A start's forests within 16 tiles - the first a grove of timber whatever the biome, the others the biome's:
-        count_choice map_start_forests = count_choice.three;
+        [range(0, 10, error: true)]
+        int map_start_forests = 3;
     }
 }

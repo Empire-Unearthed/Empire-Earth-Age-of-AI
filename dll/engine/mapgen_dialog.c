@@ -119,11 +119,36 @@ internal struct {
 
 // a label's word, a space in: off its box's edge (the caller copies it before the next)
 internal int *md_value(int row) { return (int *)((uint8_t *)&g_set + k_settings[MD_FIRST + row].off); }
-
 internal HWND md_ctl(HWND d, int id) {   // a control: the dialog's, else the rows' pane's (a row, a heading)
     HWND c = GetDlgItem(d, id);
     return c || !g_md.rows ? c : GetDlgItem(g_md.rows, id);
 }
+// A NUMBER'S ROW (the starting resources' counts; the player 2026-12-05: "a dropbox that also acapts typing in? (and
+// red text if the value cant be parsed)"): its dropdown lists the row's range and takes a number typed in its field.
+// Text that is no whole number in the range is red (the palette's mistake colour, ageofai_config.exe's) and not taken:
+// the preview keeps the last good one, OK is refused while one is (the field gets the focus)
+internal int md_is_number(int row) { return k_settings[MD_FIRST + row].kind != SETK_CHOICE; }
+internal uint8_t g_md_bad[MD_ROWS];
+internal int md_number(HWND d, int row, int *v) {   // the field's number -> 1, *v; 0 none in the row's range
+    const struct setting_row *r = &k_settings[MD_FIRST + row];
+    char t[16] = "", *end;
+    GetWindowTextA(md_ctl(d, MD_COMBO + row), t, sizeof t);
+    long n = strtol(t, &end, 10);
+    while (*end == ' ') end++;
+    if (end == t || *end || n < r->a || n > r->b) return 0;
+    *v = (int)n;
+    return 1;
+}
+internal int md_check(HWND d, int row) {   // a number's field read again: red or not -> 1 a good one
+    int v, good = md_number(d, row, &v);
+    if (g_md_bad[row] != !good) {
+        g_md_bad[row] = (uint8_t)!good;
+        COMBOBOXINFO ci = { .cbSize = sizeof ci };
+        if (GetComboBoxInfo(md_ctl(d, MD_COMBO + row), &ci) && ci.hwndItem) InvalidateRect(ci.hwndItem, NULL, TRUE);
+    }
+    return good;
+}
+
 internal RECT md_rect(HWND d, int id) {   // a control's place in the dialog's client area
     RECT r;
     GetWindowRect(md_ctl(d, id), &r);
@@ -295,6 +320,9 @@ internal void md_layout(HWND d) {
     HWND f = GetFocus();
     if (f && !IsWindowVisible(f) && first >= 0 && (GetParent(f) == d || GetParent(f) == g_md.rows))
         SendMessageW(d, WM_NEXTDLGCTL, (WPARAM)md_ctl(d, MD_COMBO + first), TRUE);
+    for (int i = 0; i < MD_ROWS; i++)   // a number's field moved or sized selects its text (a blue bar): none but in the one typed in
+        if (md_is_number(i) && GetFocus() != md_ctl(d, MD_COMBO + i) && !IsChild(md_ctl(d, MD_COMBO + i), GetFocus()))
+            SendMessageW(md_ctl(d, MD_COMBO + i), CB_SETEDITSEL, 0, MAKELPARAM(-1, 0));
     if (g_md.rows) RedrawWindow(g_md.view, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
     md_scrolled(d);
 }
@@ -380,6 +408,8 @@ internal void md_draw_head(const DRAWITEMSTRUCT *di, int k) {
 // the dropdowns' choices into g_set (mapgen_preview reads them) - never while a worker makes a preview of them
 internal void md_read(HWND d) {
     for (int i = 0; i < MD_ROWS; i++) {
+        int v;
+        if (md_is_number(i)) { if (md_number(d, i, &v)) *md_value(i) = v; continue; }   // (a bad one: the last good one)
         LRESULT k = SendMessageW(md_ctl(d, MD_COMBO + i), CB_GETCURSEL, 0, 0);
         if (k >= 0) *md_value(i) = (int)k;
     }
@@ -460,8 +490,9 @@ internal uint8_t g_md_idle[MD_ROWS];
 internal void md_idle(HWND d) {
     int v[MD_ROWS];
     for (int i = 0; i < MD_ROWS; i++) {
-        LRESULT k = SendMessageW(md_ctl(d, MD_COMBO + i), CB_GETCURSEL, 0, 0);
+        LRESULT k = md_is_number(i) ? -1 : SendMessageW(md_ctl(d, MD_COMBO + i), CB_GETCURSEL, 0, 0);
         v[i] = k >= 0 ? (int)k : *md_value(i);
+        if (md_is_number(i)) md_number(d, i, &v[i]);
     }
     for (int i = 0; i < MD_ROWS; i++) {
         uint8_t idle = (uint8_t)mg_opt_idle(v, i);
@@ -479,6 +510,18 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         for (int i = 0; i < MD_ROWS; i++) {
             const struct setting_row *r = &k_settings[MD_FIRST + i];
             HWND c = md_ctl(d, MD_COMBO + i);
+            if (md_is_number(i)) {   // (the range listed, the value in the field)
+                wchar_t t[16];
+                for (int n = r->a; n <= r->b; n++) { wsprintfW(t, L"%d", n); SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)t); }
+                wsprintfW(t, L"%d", *md_value(i));
+                SendMessageW(c, CB_LIMITTEXT, 6, 0);
+                SetWindowTextW(c, t);
+                SendMessageW(c, CB_SETEDITSEL, 0, MAKELPARAM(-1, 0));   // (nothing selected: Windows selects it all, a blue bar on every field)
+                g_md_bad[i] = 0;
+                theme_control(c, WC_COMBOBOXA);
+                SetWindowSubclass(c, md_combo_proc, 2, 0);
+                continue;
+            }
             for (int k = 0; ; k++) {
                 char name[40], key[48];
                 setting_choice_name(r->choices, k, name, sizeof name);
@@ -532,6 +575,8 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         INT_PTR brush = (INT_PTR)theme_ctlcolor(msg, w, l);   // a dialog procedure answers these with the brush itself
         int id = GetDlgCtrlID((HWND)l);
         if (msg == WM_CTLCOLORSTATIC && id >= MD_LABEL && id < MD_LABEL + MD_ROWS && g_md_idle[id - MD_LABEL]) SetTextColor((HDC)w, g_pal.grey_label);
+        int combo = msg == WM_CTLCOLOREDIT ? GetDlgCtrlID(GetParent((HWND)l)) : 0;   // (a number's field: its dropdown's child)
+        if (combo >= MD_COMBO && combo < MD_COMBO + MD_ROWS && g_md_bad[combo - MD_COMBO]) SetTextColor((HDC)w, g_pal.text_mistake);
         return brush;
     }
     case MD_DONE:
@@ -564,6 +609,18 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         if (theme_draw_item((const DRAWITEMSTRUCT *)l)) return TRUE;   // the dropdowns' lists
         break;
     case WM_COMMAND:
+        if (LOWORD(w) >= MD_COMBO && LOWORD(w) < MD_COMBO + MD_ROWS && md_is_number(LOWORD(w) - MD_COMBO) &&
+            (HIWORD(w) == CBN_SELCHANGE || HIWORD(w) == CBN_EDITCHANGE)) {
+            int row = LOWORD(w) - MD_COMBO;
+            if (HIWORD(w) == CBN_SELCHANGE) {   // (the field gets the item's text after this: put there now to read it)
+                wchar_t t[16] = L"";
+                LRESULT k = SendMessageW((HWND)l, CB_GETCURSEL, 0, 0);
+                if (k >= 0 && SendMessageW((HWND)l, CB_GETLBTEXTLEN, (WPARAM)k, 0) < 16) SendMessageW((HWND)l, CB_GETLBTEXT, (WPARAM)k, (LPARAM)t);
+                SetWindowTextW((HWND)l, t);
+            }
+            if (md_check(d, row)) { md_idle(d); md_render(d); }
+            return TRUE;
+        }
         if (LOWORD(w) >= MD_COMBO && LOWORD(w) < MD_COMBO + MD_ROWS && HIWORD(w) == CBN_SELCHANGE) {
             if (LOWORD(w) - MD_COMBO == SETTING_map_start_resources - MD_FIRST) {   // (the preset: its rows shown or hidden)
                 int custom = md_is_custom((int)SendMessageW((HWND)l, CB_GETCURSEL, 0, 0));
@@ -597,6 +654,13 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
             return TRUE;
         }
         if (LOWORD(w) == IDOK || LOWORD(w) == IDCANCEL) {
+            for (int i = 0; LOWORD(w) == IDOK && i < MD_ROWS; i++)   // a number not taken (red): OK refused, its field shown
+                if (md_is_number(i) && !md_check(d, i) && !md_hidden(i)) {
+                    MessageBeep(MB_ICONWARNING);
+                    md_scroll_to_row(d, i);
+                    SetFocus(md_ctl(d, MD_COMBO + i));
+                    return TRUE;
+                }
             md_done(d, 0);   // (a preview being made: waited for, its picture let go)
             if (LOWORD(w) == IDOK) md_read(d), g_md.keep = IsDlgButtonChecked(d, MD_KEEP) == BST_CHECKED;   // the choices into g_set
             g_md.result = LOWORD(w);
@@ -613,7 +677,8 @@ internal void md_keep(void) {
     for (int i = 0; i < MD_ROWS; i++) {
         const struct setting_row *r = &k_settings[MD_FIRST + i];
         char name[40];
-        setting_choice_name(r->choices, *md_value(i), name, sizeof name);
+        if (md_is_number(i)) snprintf(name, sizeof name, "%d", *md_value(i));
+        else setting_choice_name(r->choices, *md_value(i), name, sizeof name);
         WritePrivateProfileStringA(g_autotest ? "autotest" : r->sec, r->key, name, g_autotest ? g_ini : g_aimod_ini);
     }
 }
@@ -647,8 +712,8 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     for (int i = 0; i < MD_ROWS; i++) {
         short y = (short)row_y[i];
         p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, y, 80, 12, (WORD)(MD_LABEL + i), 0x82, word_w_lead(k_settings[MD_FIRST + i].key));
-        p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 90, y, 140, 100,
-                         (WORD)(MD_COMBO + i), 0x85, L"");
+        p = cpk_tpl_item(p, (md_is_number(i) ? CBS_DROPDOWN | CBS_AUTOHSCROLL : CBS_DROPDOWNLIST) | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP,
+                         90, y, 140, 100, (WORD)(MD_COMBO + i), 0x85, L"");
     }
     p = cpk_tpl_item(p, SS_OWNERDRAW, 246, 8, 196, (short)(by - 33), MD_PREVIEW, 0x82, L"");   // (16 units after the dropdowns: the bar)
     p = cpk_tpl_item(p, BS_PUSHBUTTON | WS_TABSTOP, 246, (short)(by - 21), 72, 15, MD_RESEED, 0x80, word_w("map_new_seed"));
@@ -669,12 +734,13 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     if (g_md.result == IDOK) { md_keep(); *seed = g_md.seed; }
     else for (int i = 0; i < MD_ROWS; i++) *md_value(i) = g_md.was[i];
     if (g_log) {
-        char line[300];
+        char line[1200];   // (every option: 300 ended it before the starts' own, 2026-12-05)
         int at = snprintf(line, sizeof line, "# mapgen: the options' dialog (%s, %d points): %s", ctx ? "common controls 6" : "the old controls", points,
                           r < 0 ? "FAILED to open" : g_md.result == IDOK ? "OK -" : "cancel");
         for (int i = 0; g_md.result == IDOK && i < MD_ROWS && at > 0 && at < (int)sizeof line - 40; i++) {
             char name[40];
-            setting_choice_name(k_settings[MD_FIRST + i].choices, *md_value(i), name, sizeof name);
+            if (md_is_number(i)) snprintf(name, sizeof name, "%d", *md_value(i));
+            else setting_choice_name(k_settings[MD_FIRST + i].choices, *md_value(i), name, sizeof name);
             at += snprintf(line + at, sizeof line - (size_t)at, " %s %s", k_settings[MD_FIRST + i].key + 4, name);
         }
         if (g_md.result == IDOK && at > 0 && at < (int)sizeof line - 40)
