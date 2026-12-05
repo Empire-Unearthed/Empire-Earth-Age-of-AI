@@ -1040,13 +1040,18 @@ internal struct wj_at wj_want(const ee_map *map, int x, int y, struct wj_at self
     if (np) return w;
     // none points at it, posts on both sides along one line: a run the game cut into posts - its wall_joints counts
     // a tower among a piece's neighbours, so a wall laid past a tower (a wall manager lays its whole wall again to
-    // mend it) got posts all along beside it
+    // mend it) got posts all along beside it. One side may be a tower or a gate's end the line runs into: a short
+    // stretch laid on from a gate (two tiles: the game's post at each end) kept its tile beside the gate a post (the
+    // player, 2026-12-05: "why isnt the wall piece betwen end piece and gate a normal wall?")
     struct wj_at nb[8];
     for (int j = 0; j < 8; j++) nb[j] = wj_at(map, x + dir[j][0], y + dir[j][1], pl);
     int line = -1, nl = 0, posts = 0;
     for (int j = 0; j < 8; j++) {
         posts += nb[j].kind == WJ_POST;
-        if (j < 4 && (nb[j].kind == WJ_POST || nb[j].kind == WJ_JOG) && (nb[j + 4].kind == WJ_POST || nb[j + 4].kind == WJ_JOG)) { line = j; nl++; }
+        if (j >= 4) continue;
+        int pa = nb[j].kind == WJ_POST || nb[j].kind == WJ_JOG, pb = nb[j + 4].kind == WJ_POST || nb[j + 4].kind == WJ_JOG;
+        int ha = !pa && wj_hub_takes(map, x, y, dir[j][0], dir[j][1], pl), hb = !pb && wj_hub_takes(map, x, y, dir[j + 4][0], dir[j + 4][1], pl);
+        if ((pa && pb) || (pa && hb) || (ha && pb)) { line = j; nl++; }
     }
     if (nl == 1) { w.kind = WJ_PIECE; w.sx = dir[line][0]; w.sy = dir[line][1]; return w; }
     // no post beside it but one joint (a post pieces point at), or a tower or a gate, with nothing on its other side: a
