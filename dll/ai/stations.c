@@ -182,7 +182,7 @@ internal struct sn_st {
     int need_on; ivec2 need_at;   // where the force meets the enemy next (sn_need_at)
     ivec2 esc_at; uint32_t esc_t; int esc_n, esc_fight; unsigned escorts, quarantined, cured;   // quarantined, cured: QUARANTINE's so far   // AN ESCORT: whom it follows (where), asked last then, how many; soldiers given so far
     int call_r; uint32_t call_t; unsigned calls;   // THE CALL: the territory the others' soldiers gather in for a push, since then; calls so far
-    uint8_t recall[PR_T]; unsigned recalls;   // THE CALL AFTER A LOST PUSH: that territory's push was lost, its next look calls first; calls so made
+    uint8_t recall[PR_T]; unsigned recalls, opened;   // opened: ITS OWN WALL IN THE WAY's pieces taken down;   // THE CALL AFTER A LOST PUSH: that territory's push was lost, its next look calls first; calls so made
 } g_sn[16];
 internal struct sn_unit *g_sn_list[16]; internal int g_sn_lcap[16];   // THE LIST HAS NO LIMIT: each player's list, kept over a new game (its n 0)
 // NO PUSH, AND WHY (the player 2026-12-02, at minute 210 of a stalemate: "yellow could clearly win if it actually
@@ -485,6 +485,93 @@ internal int sn_way(ee_player *pl, unsigned idx, ivec2 from, ivec2 to, ivec2 *wa
     if (!len || first < 0 || (*round_ && *round_ <= len * SN_ROUND + SN_ROUND_MORE)) return 0;
     ivec2 c = iv2((first % n) * AR_CELL + AR_CELL / 2, (first / n) * AR_CELL + AR_CELL / 2);
     *wall = c;
+    return 1;
+}
+// ITS OWN WALL IN THE WAY (the player's stalemate save 2026-12-05, "yes, do both"): yellow's push of 800 stood 15
+// minutes on its shore across a lake from magenta's building, none of them ever on the 3-tile strip along the map's
+// edge that is the only land way there - two pieces of its own forward base's front wall (towns.c) closed it corner to
+// corner, the game's routes stopped short of them, and THE WAY's breach looked for an enemy wall only. When THE WAY
+// finds the route over a wall (or no walk round), the tiles from its soldiers to its building are searched (the reach
+// map's: walkable ground, a gate open to it, a diagonal step only past two such corners, as a unit squeezes through;
+// any wall piece or gate, its own or an enemy's, passable at SN_OPEN_COST tiles more - it has to come down or open):
+// the first piece on that way from the soldiers its own - a gate over it where five of its finished pieces in a row
+// take one (as defence.c NOTHING SHUT IN frees a pocket), else the piece taken down, and its tile kept open for good
+// (territories.c's gaps: the border walls and spentwalls.c's mending leave it, kept over a load). An enemy's: the
+// breach as before. One piece a look.
+#define SN_OPEN_COST 60
+#define SN_OPEN_PAD 48
+internal int sn_own_open(ee_player *pl, unsigned idx, int k, ivec2 from, ivec2 to, uint32_t now) {
+    if (!rm_ready()) return 0;
+    int size = g_reach.size;
+    if (size <= 0 || from.x < 0 || from.y < 0 || from.x >= size || from.y >= size) return 0;
+    int x0 = (from.x < to.x ? from.x : to.x) - SN_OPEN_PAD, y0 = (from.y < to.y ? from.y : to.y) - SN_OPEN_PAD;
+    int x1 = (from.x > to.x ? from.x : to.x) + SN_OPEN_PAD, y1 = (from.y > to.y ? from.y : to.y) + SN_OPEN_PAD;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 >= size) x1 = size - 1;
+    if (y1 >= size) y1 = size - 1;
+    int w = x1 - x0 + 1, h = y1 - y0 + 1, nt = w * h;
+    static int *dist, dist_cap, *prev, prev_cap, *heap, heap_cap, *hkey, hkey_cap;
+    static ee_unit **piece; static int piece_cap;
+    if (!SN_SCRATCH(dist, nt) || !SN_SCRATCH(prev, nt) || !SN_SCRATCH(piece, nt) || !SN_SCRATCH(heap, nt * 4) || !SN_SCRATCH(hkey, nt * 4)) return 0;
+    memset(piece, 0, (size_t)nt * sizeof *piece);
+    for (struct grid_it it = grid_it_box((x0 + x1) / 2, (y0 + y1) / 2, (w > h ? w : h) / 2 + 1, 1); grid_it_next(&it); ) {   // the pieces standing
+        int t = unit_type_get_id(it.td);
+        if (unit_get_hp(it.u) <= 0 || !(is_wall(t) || unit_type_get_class_id(it.td) == CLS_GATE)) continue;
+        ee_player *o = unit_get_owner(it.u);
+        if (!o || player_get_index(o) <= 0) continue;
+        if (o != pl && !is_enemy(pl, o)) continue;   // an ally's: as the ground counts it
+        if (o == pl && unit_type_get_class_id(it.td) == CLS_GATE) continue;   // its own gate opens to its soldiers
+        ivec2 q = unit_get_tile(it.u);
+        if (q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1 && g_reach.walk[q.y * size + q.x] != 1) piece[(q.y - y0) * w + q.x - x0] = it.u;
+    }
+#define SN_OK(x, y) ((x) >= x0 && (x) <= x1 && (y) >= y0 && (y) <= y1 && (g_reach.walk[(y) * size + (x)] == 1 || (g_reach.walk[(y) * size + (x)] == 2 && !piece[((y) - y0) * w + (x) - x0])))
+    for (int i = 0; i < nt; i++) dist[i] = 0x7FFFFFFF;
+    int nh = 0, s0 = (from.y - y0) * w + from.x - x0, goal = -1;
+    dist[s0] = 0; prev[s0] = -1; hkey[nh] = 0; heap[nh++] = s0;
+    while (nh) {
+        int c = heap[0], ck = hkey[0], last = heap[--nh], lk = hkey[nh], j = 0;
+        while (2 * j + 1 < nh) { int ch = 2 * j + 1; if (ch + 1 < nh && hkey[ch + 1] < hkey[ch]) ch++; if (hkey[ch] >= lk) break; heap[j] = heap[ch]; hkey[j] = hkey[ch]; j = ch; }
+        if (nh) { heap[j] = last; hkey[j] = lk; }
+        if (ck > dist[c]) continue;   // a stale entry
+        int cx = c % w + x0, cy = c / w + y0;
+        if ((cx - to.x) * (cx - to.x) + (cy - to.y) * (cy - to.y) <= 9) { goal = c; break; }   // by the building (its own tiles block)
+        for (int d = 0; d < 8; d++) {
+            int x = cx + k_rm_dx[d], y = cy + k_rm_dy[d];
+            if (x < x0 || y < y0 || x > x1 || y > y1) continue;
+            int i = (y - y0) * w + x - x0, step = (d & 1) ? 14 : 10;
+            if (piece[i]) step += SN_OPEN_COST * 10;
+            else if (!SN_OK(x, y)) continue;
+            if ((d & 1) && (!SN_OK(x, cy) || !SN_OK(cx, y))) continue;   // a diagonal only past two open corners
+            int nd = dist[c] + step;
+            if (nd >= dist[i] || nh >= nt * 4) continue;
+            dist[i] = nd; prev[i] = c;
+            int q = nh++;
+            while (q > 0 && hkey[(q - 1) / 2] > nd) { heap[q] = heap[(q - 1) / 2]; hkey[q] = hkey[(q - 1) / 2]; q = (q - 1) / 2; }
+            heap[q] = i; hkey[q] = nd;
+        }
+    }
+#undef SN_OK
+    if (goal < 0) return 0;
+    ee_unit *first = NULL;
+    int fx = 0, fy = 0;
+    for (int c = goal; c >= 0; c = prev[c]) if (piece[c]) { first = piece[c]; fx = c % w + x0; fy = c / w + y0; }   // walking back: the last met is the first from the soldiers
+    if (!first || unit_get_owner(first) != pl) return 0;
+    int gtype = encl_gate_type(pl);
+    for (int dir = 1; gtype && dir <= 4; dir++)
+        for (int off = -2; off <= 2; off++) {
+            int gx = fx + k_gate_step[dir][0] * off, gy = fy + k_gate_step[dir][1] * off;
+            if (!gate_fits(pl, gx, gy, dir)) continue;
+            int tile[2] = { gx, gy };
+            build_gate(tile, player_get_index(pl), unit_type_get_tech(type_data(gtype)), dir);
+            if (g_log) log_locked("# stations: P%u at %.1f min: push %d - its own wall at %d,%d shuts its way: a gate over it at %d,%d\n", idx, now / 60000.0, k, fx, fy, gx, gy);
+            return 1;
+        }
+    unit_destroy(first, 0, 0, 0);
+    if (g_bwl[idx].nhole < 64) { g_bwl[idx].hole[g_bwl[idx].nhole].x = (int16_t)fx; g_bwl[idx].hole[g_bwl[idx].nhole++].y = (int16_t)fy; }   // kept open: border walls, mending
+    if (g_sw_keep[idx].nhole < SW_HOLES) { g_sw_keep[idx].hole[g_sw_keep[idx].nhole].x = (int16_t)fx; g_sw_keep[idx].hole[g_sw_keep[idx].nhole++].y = (int16_t)fy; }
+    g_sn[idx].opened++;
+    if (g_log) log_locked("# stations: P%u at %.1f min: push %d - its own wall at %d,%d shuts its way, no gate fits: taken down\n", idx, now / 60000.0, k, fx, fy);
     return 1;
 }
 // the enemy wall piece or gate it has seen nearest p, within 4 tiles
@@ -1870,7 +1957,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             else if (now - p->near_t >= SN_STUCK && d > SN_STUCK_AT * SN_STUCK_AT) {
                 ee_unit *piece = sn_wall_near(pl, lead, SN_STUCK_WALL);
                 p->near_t = now ? now : 1;
-                if (piece) {
+                if (sn_own_open(pl, idx, k, lead, p->at, now)) p->way_t = 0;   // ITS OWN WALL IN THE WAY: opened - stuck no more
+                else if (piece) {
                     p->breach = 1; p->wall = unit_get_tile(piece); p->force_t = now ? now : 1; p->way_t = now ? now : 1;
                     z->breaches++;
                     for (int i = 0; i < nn; i++) if (z->m[i].ter == p->from) z->m[i].order_t = 0;
@@ -1890,6 +1978,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             ivec2 wall = p->wall;
             p->way_t = now ? now : 1;
             p->breach = sn_way(pl, idx, lead, p->at, &wall, &p->round_, &p->straight, now);
+            if (p->breach && sn_own_open(pl, idx, k, lead, p->at, now)) { p->breach = 0; p->way_t = 0; was = 0; }   // ITS OWN WALL IN THE WAY: opened, looked at again next time
             ee_unit *piece = p->breach ? sn_wall_at(pl, wall) : NULL;
             if (!piece) p->breach = 0; else wall = unit_get_tile(piece);
             if (p->breach != was || (p->breach && (wall.x != p->wall.x || wall.y != p->wall.y))) {
