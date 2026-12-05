@@ -1263,6 +1263,13 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             else if (!has_drop) { if (score < sbest) { sbest = score; sp = p; smetal = r >= 5; } }
             else if (!guard && score < tbest && !ring_holds(idx, p.x, p.y)) { tbest = score; tp = p; }   // defence.c ONE RING AN AREA: a laid ring holds it
         }
+        // THE FIRST TOWN (priority.c; the player 2026-12-05, a nomad start at sea): with no Town Center or Capitol, standing
+        // or laid, nothing trains a citizen - the drop site is a Town Center then, as cheap as a Settlement in the game's
+        // data (100 wood) and a producer once built, where a Settlement needs 5 citizens used up (garrison.c NO PRODUCER:
+        // the way left when a Town Center can't be laid)
+        if (!type && !placed && sbest < 0x7FFFFFFF && !wait[1] && ut_has(UT(B_TOWN_CENTER)) && !towns_laid(pl, 0) && can_build(pl, UT(B_TOWN_CENTER)) && bd_pays(pl, UT(B_TOWN_CENTER), com)) {
+            if (bd_spot(pl, idx, UT(B_TOWN_CENTER), sp, 2, 6, &at)) { type = UT(B_TOWN_CENTER); what = "the first Town Center by a mine (no citizen producer)"; } else b->no_spot++;
+        }
         if (!type && !placed && sbest < 0x7FFFFFFF && !open_settle && !wait[1] && ut_has(UT(B_SETTLEMENT)) && can_build(pl, UT(B_SETTLEMENT)) && bd_pays(pl, UT(B_SETTLEMENT), com)) {
             if (bd_spot(pl, idx, UT(B_SETTLEMENT), sp, 2, smetal ? BD_DROP_METAL : 6, &at)) { type = UT(B_SETTLEMENT); what = "a Settlement by a mine"; } else b->no_spot++;
         }

@@ -1341,7 +1341,7 @@ internal int last_attack(ee_player *pl, int ai, uint32_t now) {   // 1: fighting
 internal void check_surrender(ee_player *pl, int ai, uint32_t now) {
     if (!g_surrender || scenario_game() || (g_resign_queue & (1 << ai))) return;
     int stranded = 0;
-    if (g_ws.citizens[ai] > 0 && citizens_useful(pl, (unsigned)ai, &stranded) > 0) {
+    if (citizens_useful(pl, (unsigned)ai, &stranded) > 0) {   // not g_ws.citizens first: the scan's are the map's, those aboard aren't on it
         if (g_last_attack[ai] && g_log) fprintf(g_log, "# surrender: P%d at %.1f min: a citizen again - the last attack is over, it plays on\n", ai, now / 60000.0);
         g_no_citizens_since[ai] = 0; g_last_attack[ai] = 0;
         return;

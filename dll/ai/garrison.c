@@ -45,7 +45,7 @@ internal int gu_granary(ee_unit_type *td) { int t = unit_type_get_id(td); return
 #define GU_MINES_R 5
 #define GU_SAFE_R 12               // no enemy soldiers within this of the holder
 internal struct gu_st {
-    uint32_t t, log_t, np_t;                             // np_t: NO PRODUCER's last "none sent" line
+    uint32_t t, log_t, np_t, np_wait;                    // NO PRODUCER: its last "none sent" line, since when a laid Town Center is waited for
     struct { int id; uint32_t t; } sent[32]; int nsent;   // holders ordered lately (gu_key: their tile - a building's id is no key here, and the upgrade is a new unit on it), when
     unsigned rounds, citizens, idle, wood;               // orders, citizens sent (of them idle, from wood)
 } g_gu[16];
@@ -147,9 +147,15 @@ internal int gu_order(ee_unit *holder, ee_unit **pick, int n) {
 // end for good. A SECOND PRODUCER sent the idle and the wood cutters only - tests/probes/start_settlement.eeai and
 // start_nomad.eeai, Continental, 3 AIs, 5 citizens: 2 or 4 of 5 went in and the rest stayed on food, none of 18 AIs
 // had a Town Center at minute 25, one with 4 inside and 1 citizen left. 1: the case is this one's (the rest of the
-// round not run)
+// round not run). A Town Center laid (build.c THE FIRST TOWN: as cheap as a Settlement, a producer without a citizen used
+// up) is waited for, GU_STALE at most - one nobody finishes is no dead end either
+internal int towns_laid(ee_player *pl, int settle);   // priority.c
 internal int gu_no_producer(ee_player *pl, unsigned idx, struct gu_st *g, uint32_t now) {
-    if (cz_producers(pl) > 0 || !ut_has(UT(B_TOWN_CENTER)) || !prio_buildable(pl, UT(B_TOWN_CENTER))) return 0;
+    if (cz_producers(pl) > 0 || !ut_has(UT(B_TOWN_CENTER)) || !prio_buildable(pl, UT(B_TOWN_CENTER))) { g->np_wait = 0; return 0; }
+    if (towns_laid(pl, 0) > 0) {
+        if (!g->np_wait) g->np_wait = now ? now : 1;
+        if (now - g->np_wait < GU_STALE) return 1;
+    } else g->np_wait = 0;
     ee_unit *best = NULL;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;

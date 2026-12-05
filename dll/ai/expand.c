@@ -1818,11 +1818,70 @@ internal void rs_act(ee_player *pl, unsigned idx, uint32_t now) {
     ee_goal *cur = unit_get_goal(sh);
     if (!cur || !goal_is_unload(cur)) unit_goal(sh, ld_unload(sh, r->drop), 0, 0x1F40);
 }
+// the citizens aboard sh (its inside list: a unit aboard is on no tile of the map's grid)
+internal int ex_cargo_citizens(ee_unit *sh) {
+    int n = 0;
+    for (int i = 0; i < unit_inside_n(sh); i++) {
+        ee_unit_type *td = unit_get_type_data(unit_inside_get(sh, i));
+        n += td && is_citizen_type(unit_type_get_id(td));
+    }
+    return n;
+}
+// LANDFALL (the player 2026-12-05, of a nomad start at sea - 5 citizens on a transport, 100 wood, an island map: "im
+// sure you see how easily the ai can softlook itself if its not carefull"): citizens aboard a transport nothing sails -
+// no landing's, outpost's, ferry's or rescue's (expand_ship), 30 s without a goal - are put off at the shore with room
+// nearest a drop site of the AI's on that sea (a foundation too: a laid Settlement is where they are wanted), else on
+// the nearest land within 10 tiles. Nothing else ever unloaded them: tests/probes/start_boat.eeai, Small Islands
+// seeds 1-3, the citizens stayed aboard for 20 minutes beside a Settlement laid for them on the shore. Every 5 s;
+// "# rescue:" lines.
+#define RS_LANDFALL_MS 30000
+internal void rs_landfall(ee_player *pl, unsigned idx, uint32_t now) {
+    static struct { uint32_t t; struct { ee_unit *u; int id; uint32_t since; } s[8]; int n; } st[16];
+    if (now < st[idx].t) memset(&st[idx], 0, sizeof st[idx]);   // a new game
+    if (st[idx].t && now - st[idx].t < 5000) return;
+    st[idx].t = now ? now : 1;
+    int n = 0;
+    struct { ee_unit *u; int id; uint32_t since; } keep[8];
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && n < 8; ) {
+        ee_unit *sh = it.u;
+        if (unit_get_owner(sh) != pl || !unit_alive(sh) || !unit_on_map(sh) || !is_transport(unit_type_get_id(it.td)) ||
+            unit_get_goal(sh) || landing_has_unit(pl, sh) || expand_ship(sh) || ex_cargo_citizens(sh) <= 0) continue;
+        int id = unit_get_serial(sh), k = 0;
+        while (k < st[idx].n && (st[idx].s[k].u != sh || st[idx].s[k].id != id)) k++;
+        keep[n].u = sh; keep[n].id = id; keep[n].since = k < st[idx].n ? st[idx].s[k].since : now;
+        if (now - keep[n].since < RS_LANDFALL_MS) { n++; continue; }
+        ivec2 at = unit_get_tile(sh), best = iv2(-1, -1);
+        int oc = (int)ocean_near(at, 2, NULL), bd = 0x7FFFFFFF;
+        drops_cached(pl);
+        for (int i = 0; oc && i < g_drops[idx].n; i++) {   // the shore by a drop site nearest to it
+            ivec2 t;
+            int fx = abs(g_drops[idx].d[i].p.x - at.x) - RS_SHORE_R, fy = abs(g_drops[idx].d[i].p.y - at.y) - RS_SHORE_R;
+            if (fx < 0) fx = 0;
+            if (fy < 0) fy = 0;
+            if (fx * fx + fy * fy >= bd) continue;   // none of its shore can be nearer
+            unsigned dc = area_id(g_drops[idx].d[i].p, 2);
+            if (!dc || !ex_shore(dc, oc, g_drops[idx].d[i].p, RS_SHORE_R, &t, NULL)) continue;
+            int d = ivec2_dist2(t, at);
+            if (d < bd) { bd = d; best = t; }
+        }
+        int ok = best.x >= 0 ? unit_goal(sh, ld_unload(sh, best), 0, 0x1F40) : ld_unload_near(sh);
+        rs_say(idx, now, "landfall: %d citizens aboard the idle transport at %d,%d for %.0f s - %s (%d,%d)", ex_cargo_citizens(sh), at.x, at.y,
+               (now - keep[n].since) / 1000.0, !ok ? "no shore to put them off" : best.x >= 0 ? "off by a drop site" : "off on the nearest land",
+               best.x, best.y);
+        keep[n].since = now;   // again in 30 s if the order didn't take
+        n++;
+    }
+    memcpy(st[idx].s, keep, sizeof keep);
+    st[idx].n = n;
+}
 // CITIZENS THAT CAN STILL WORK (diplo.c's surrender; the player: on an island map a few citizens with no way to do
 // anything would have to be hunted down island by island - not the way a game should end): a citizen counts when it
 // stands on land with a drop site of its AI (drops_cached), is aboard or inside something, or - stranded elsewhere -
 // the AI could build a drop site there (the wood for a Settlement) or fetch it home (one of its transports on that sea,
 // and a drop site of its with a shore on that sea: rescue_citizens). Its stranded ones into *stranded. Cached 5 s.
+// Aboard: a transport's passengers are on no tile of the grid, so they are its transports' inside lists (LANDFALL puts
+// them off) - counted by the scan's citizens alone, 5 citizens aboard with no drop site anywhere read as none, and
+// every AI of start_boat.eeai resigned at minute 1.4
 internal int citizens_useful(ee_player *pl, unsigned idx, int *stranded) {
     static struct { uint32_t t; int n, s; } cache[16];
     uint32_t now = game_time();
@@ -1834,8 +1893,9 @@ internal int citizens_useful(ee_player *pl, unsigned idx, int *stranded) {
     int ns = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
+        if (unit_get_owner(u) == pl && unit_alive(u) && is_transport(unit_type_get_id(it.td))) { n += ex_cargo_citizens(u); continue; }   // aboard
         if (unit_get_owner(u) != pl || !unit_alive(u) || !is_citizen_type(unit_type_get_id(it.td))) continue;
-        if (!unit_on_map(u)) { n++; continue; }   // aboard, inside
+        if (!unit_on_map(u)) { n++; continue; }   // inside
         ivec2 p = unit_get_tile(u);
         unsigned c = area_id(p, 2);
         int k = 0;
@@ -1899,7 +1959,7 @@ internal void expand_tick(ee_player *pl, uint32_t now) {
         ex_log(pl, idx, now);
     }
     if (!is_vanilla(pl) && (g_expand || g_v_expand > 0)) expand_act(pl, idx, now);
-    if (!is_vanilla(pl)) rs_act(pl, idx, now);
+    if (!is_vanilla(pl)) { rs_act(pl, idx, now); rs_landfall(pl, idx, now); }
     if (!is_vanilla(pl) && !GAME_AI(idx)) ferry_act(pl, idx, now);
     if (!is_vanilla(pl) && !GAME_AI(idx)) convoy_tick(pl, idx, now);
     if (!is_vanilla(pl)) towns_act(pl, idx, now);

@@ -210,10 +210,45 @@ internal void prio_hold(ee_player *pl, unsigned spender, int reserve[7], int apa
 // building is paid the moment the build manager's round (every 3 s) places it, so an outpost's transport (250 wood)
 // waited 7-11 minutes for wood the buildings spent as it came in, with the whole stock open to it. A building that would
 // dip into what a row above it needs waits. Per resource: a tower of stone goes up while wood is held.
+internal int cz_producers(ee_player *pl);   // citizens.c
+// THE FIRST TOWN (the player 2026-12-05, of a nomad start at sea with 100 wood: "im sure you see how easily the ai can
+// softlook itself if its not carefull"): with no Town Center or Capitol nothing trains a citizen, and only a Settlement
+// filled with 5 (garrison.c NO PRODUCER) makes one - so nothing holds a Settlement or Town Center back, and while
+// none is standing or laid no other building takes what a Settlement costs. start_boat.eeai: the Settlement's wood was
+// held for the research's 225 from minute 1.4 to 5, the citizens building towers meanwhile. 1: type waits
+// pl's Town Centers and Capitols, standing or laid (the unit manager's lists hold the foundations too); + Settlements
+// with settle
+internal int towns_laid(ee_player *pl, int settle) {
+    ee_civ_mgr *cm = player_get_civ_mgr(pl);
+    ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
+    int n = 0;
+    for (int k = 0; k < 3 && um; k++) {
+        int t = k == 0 ? UT(B_TOWN_CENTER) : k == 1 ? UT(B_CAPITOL) : UT(B_SETTLEMENT);
+        uint8_t *q = (k < 2 || settle) && ut_has(t) ? unit_mgr_type_list(um, t) : NULL;
+        n += q ? (int)deque_count(q) : 0;
+    }
+    return n;
+}
+internal int prio_first_town(ee_player *pl, int type, int *first) {
+    *first = 0;
+    if (!ut_has(UT(B_SETTLEMENT)) || cz_producers(pl) > 0) return 0;
+    *first = 1;
+    if (type == UT(B_SETTLEMENT) || type == UT(B_TOWN_CENTER)) return 0;
+    if (towns_laid(pl, 1) > 0) return 0;   // one stands or is laid
+    int *stock = player_stock_at(pl);
+    for (int r = 2; r < 7; r++) {
+        int c = unit_cost(pl, type, r), need = unit_cost(pl, UT(B_SETTLEMENT), r);
+        if (c > 0 && need > 0 && stock[r] - c < need) return 1;
+    }
+    return 0;
+}
 internal int prio_refuses(ee_player *pl, int type) {
     static unsigned refused[16];
     static uint32_t log_t[16];
     unsigned idx = PRIO_IDX, s = S_BUILD;
+    int first = 0;
+    if (prio_first_town(pl, type, &first)) return 1;
+    if (first && (type == UT(B_SETTLEMENT) || type == UT(B_TOWN_CENTER))) return 0;
     int ferry[7] = { 0 };
     expand_transport_hold(pl, ferry);   // a ferry's transport waited for (the game's computer player off)
     if (!g_farm_hold[idx] && !g_prio_cur[idx] && !g_bd_temple_want[idx] && !g_bd_hosp_want[idx] && !prio_hero_any(idx) && !g_aa_urgent[idx] && !g_shelter_urgent[idx] && !prio_research_any(idx) && !prio_towers_any(idx) && !prio_ring_any(idx) && !ferry[3] && !ferry[5] && !ferry[6]) return 0;

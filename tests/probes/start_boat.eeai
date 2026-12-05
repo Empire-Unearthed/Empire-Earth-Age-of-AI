@@ -1,0 +1,55 @@
+// start_boat.eeai: a nomad start at sea - each AI's town and units gone, 5 citizens aboard a transport off its own
+// shore, 100 wood (one Settlement and nothing else: anything else laid first and it can never make a citizen producer;
+// the player 2026-12-05: "im sure you see how easily the ai can softlook itself if its not carefull"). The citizens
+// have to land, lay a Settlement and fill it (ai/garrison.c NO PRODUCER). Base ini: random_map=Small Islands,
+// ai_count=3, game_seed 1, 2 or 3 - the water and shore spots below are those maps' (found with the pipe's `terrain`
+// around each Capitol), matched by the Capitol's place. Every minute per AI: citizens aboard and ashore, its
+// Settlements and Town Centers, the transport's place, the stock. Score: "# setup: ping boat_probe:" lines.
+
+// the Capitol's tile, a water tile off its shore for the transport, a land tile by that shore for the citizens to
+// board from - six numbers a spot
+let spots = [32, 80, 32, 68, 32, 73,  79, 83, 70, 75, 70, 79,  84, 37, 94, 47, 91, 44,      // seed 1
+             68, 94, 57, 86, 62, 87,  20, 68, 34, 70, 30, 70,  48, 20, 40, 29, 40, 25,      // seed 2
+             98, 65, 85, 66, 89, 66,  51, 99, 39, 89, 43, 89,  16, 51, 30, 43, 25, 44]      // seed 3
+let boats = [0, 0, 0, 0, 0, 0, 0, 0]
+
+wait_until(0.1min)
+for i in 2..len(game.players) {
+    let p = player(i)
+    let caps = p.units([unit.b_capitol, unit.b_town_center])
+    if len(caps) == 0 {
+        ping("boat_probe: P{i} has no Capitol")
+        continue
+    }
+    let c = caps[1].pos
+    let found = false
+    for k in 0..8 {
+        let s = k * 6
+        if !found && distance(c, vec(spots[s + 1], spots[s + 2])) < 3 {
+            found = true
+            for u in p.units() {
+                if u.alive { u.remove() }
+            }
+            let w = vec(spots[s + 3], spots[s + 4])
+            let l = vec(spots[s + 5], spots[s + 6])
+            let t = p.spawn(unit.s02_stone_transport, w, 1)
+            p.spawn(unit.citizen, l, 5)
+            boats[i] = t[1].id
+            p.wood = 100
+            ping("boat_probe: P{i} Capitol at {c.x},{c.y}: the transport at {t[1].pos.x},{t[1].pos.y}, the citizens at {l.x},{l.y}")
+            cmd("transports order load {i} {round((w.x + l.x) / 2)} {round((w.y + l.y) / 2)} 8")
+        }
+    }
+    if !found { ping("boat_probe: P{i} Capitol at {c.x},{c.y}: no spot known (game_seed 1-3 only)") }
+}
+game.timer(0.5min, () => {
+    for i in 2..len(game.players) {
+        let p = player(i)
+        // a unit aboard is in no list of the map's: ashore the listed ones, the population all of them
+        let ashore = len(p.units(kind.citizen))
+        let b = game.unit(boats[i])
+        let where = "gone"
+        if b != null { where = "{round(b.pos.x)},{round(b.pos.y)}" }
+        ping("boat_probe: P{i} {game.minutes} min population {p.population} citizens ashore {ashore} settlements {len(p.units(unit.b_settlement))} town centers {len(p.units(unit.b_town_center))} buildings {p.buildings} transport {where} food {p.food} wood {p.wood} stone {p.stone} alive {p.alive}")
+    }
+})
