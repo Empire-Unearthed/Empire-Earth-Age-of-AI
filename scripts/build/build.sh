@@ -27,7 +27,9 @@ PY=${PY:-../local/venv/Scripts/python.exe}   # install.sh: the repository's, for
 # dll/game/api/gen/); the language's objects' tables (scripts/build/gen_lang.py: dll_cs/lang/ -> dll/game_script/lang.h);
 # the settings (scripts/build/gen_settings.py: dll_cs/settings/ -> dll/settings/rows.h and config/ageofai.ini - one of
 # them changed by hand stops the build)
-if [ -n "$PY" ]; then "$PY" ../scripts/build/persist_layout.py && "$PY" ../scripts/build/gen_cmd_verbs.py && "$PY" ../scripts/build/gen_api.py && "$PY" ../scripts/build/gen_lang.py && "$PY" ../scripts/build/gen_settings.py && "$PY" ../scripts/build/layers.py --quiet && "$PY" ../scripts/build/settings_check.py && "$PY" ../scripts/build/spec_check.py && "$PY" ../scripts/build/style.py && "$PY" ../scripts/build/gen_editor_context.py || exit 1
+# and basic things in one place (scripts/build/dup_check.py: no function another file has too; a tile, a finished flag,
+# the building classes, a player's units only through game/api/'s functions)
+if [ -n "$PY" ]; then "$PY" ../scripts/build/persist_layout.py && "$PY" ../scripts/build/gen_cmd_verbs.py && "$PY" ../scripts/build/gen_api.py && "$PY" ../scripts/build/gen_lang.py && "$PY" ../scripts/build/gen_settings.py && "$PY" ../scripts/build/layers.py --quiet && "$PY" ../scripts/build/settings_check.py && "$PY" ../scripts/build/spec_check.py && "$PY" ../scripts/build/style.py && "$PY" ../scripts/build/dup_check.py && "$PY" ../scripts/build/gen_editor_context.py || exit 1
 else echo "no Python: persist_layout.h and cmd_verbs.h left as they are, the folders' rules unchecked (scripts/build/persist_layout.py after changing a saved variable, gen_cmd_verbs.py after a new pipe command)"; fi
 # its resources: the manifest of its dialogs (ageofai.rc); comctl32, uxtheme, dwmapi and msimg32 for them (ui/theme.c)
 WINDRES=${WINDRES:-${CC%clang}windres}

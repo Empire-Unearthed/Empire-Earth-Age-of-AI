@@ -216,8 +216,9 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
         s->moves += f->orders != o0;
     }
     // ITS PLANES: on the map, aboard
-    int np = 0, aboard = 0, room = 0, count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384 && np < CA_PLANES; u = unit_get_next(u), count++) {
+    int np = 0, aboard = 0, room = 0;
+    FOR_PLAYER_UNITS(u, pl) {
+        if (np >= CA_PLANES) break;
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || !ca_plane(td)) continue;
         if (!unit_get_ai_held(u)) player_hold_unit(pl, u);

@@ -36,6 +36,12 @@ and the runners, eectl, the MCP server), `results/` (log readers, scorers), `re/
   its own - a name there must not be one of the DLL's too: layers.py reads the tree as one namespace);
   test, check/ and the wiring (`eeaimod.c`, `persist.c`) everything. A new crossing fails the build - put the code where it
   belongs (a shared helper down into base/ or game/) instead of adding an exception. `--why <folder>` lists the uses.
+- Basic things live in one place (the player 2026-12-05), checked by the build (`scripts/build/dup_check.py`): no
+  function whose body another file has too - it goes down to where both may use it; and outside game/api/ none of
+  these by hand: a map tile (`map_tile_at(x, y)`, `map_tile_of(map, x, y)`, a whole pass `map_tile_table()`), a
+  building's finished flag (`unit_is_built(u)`), a set of building classes (`class_is_building(c)`,
+  `class_is_structure(c)`), a player's unit list (`FOR_PLAYER_UNITS(u, pl)`). A line that must, says why:
+  `// BASIC: <why>`. Before writing a small helper, look for it in base/ and game/api/ first.
 - A move that should change no code (files, functions between files): `scripts/build/code_same.py HEAD` must say "0 differ".
 - `sh scripts/build/install.sh` puts the committed build into the game: built from a clean `git archive HEAD` (never the
   working tree), copied under a reservation of the game folder (a loaded DLL can't be replaced). Commit first. Art of
