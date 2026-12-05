@@ -34,6 +34,11 @@
 // for closing nothing: where its line has come open at an end it is laid on along its line, SW_EXTEND tiles at most, to
 // the next thing that closes it (a tree, a cliff, water, a building, a wall) - the orders as MENDED's; with none that
 // near it stays as it is. Only a stretch that never closed anything goes (the stubs and lone pieces this was for).
+// LONG STRETCHES (the player 2026-12-05, of P2's wall in land it fought for, 33 pieces taken down at once: "ai just
+// demolished a huge strech of wall in a fought for land for no good reason watsoever"; it had closed nothing since a
+// piece of it was taken down for a woodcutter's pocket, and a new plan of its town ring had left it): a stretch of
+// SW_LONG standing pieces or more is a wall, not a stub - it stops and turns an enemy closed or not - and is kept as
+// ONCE CLOSED keeps one: mended, laid on where an end has come open. Only shorter ones go.
 // UNDER ENEMY TOWERS (the same look, every defence tick): a piece not finished within the reach of an enemy tower it
 // knows (attack.c route_covered: the tower's range + 2) is taken up. The rings order no new piece there (encl_lay), but
 // a run ordered before the tower stood or was seen kept its builders walking into the fire, and the pieces it finished
@@ -56,6 +61,7 @@
 #define SW_GATE_WAIT 1200000
 #define SW_ONCE 4096     // ONCE CLOSED: tiles remembered an AI
 #define SW_EXTEND 8
+#define SW_LONG 8        // LONG STRETCHES: standing pieces from which a stretch is kept
 struct sw_piece { int16_t x, y; uint32_t serial; ee_unit *u; uint8_t keep, done, finished, lost; };   // lost: no piece, a shot hole
 internal struct {
     struct sw_piece p[SW_PIECES]; int n;
@@ -189,7 +195,15 @@ internal int sw_run_stands(int ax, int ay, int bx, int by) {   // a piece of its
     for (int j = 0; j <= len; j++) if (sw_find(ax + ux * j, ay + uy * j) >= 0) return 1;
     return 0;
 }
-// the stretch g_sww.st closes something (above): 1 yes - also when it can't be judged (too big, off the map)
+internal int sw_pocket_mark(unsigned idx, int x, int y) {   // a tile a ring took its piece down from for a pocket (defence.c)
+    for (int r = 0; r < RING_N; r++)
+        for (int i = 0; i < g_encs[idx][r].nopen; i++) if (g_encs[idx][r].open_x[i] == x && g_encs[idx][r].open_y[i] == y) return 1;
+    return 0;
+}
+// the stretch g_sww.st closes something (above): 1 yes - also when it can't be judged (too big, off the map). A tile
+// a ring took its piece down from for a pocket counts as walled (the player 2026-12-05: "ai just demolished a huge
+// strech of wall in a fought for land for no good reason watsoever" - P2's 33 pieces, closing nothing for the one
+// tile it had opened itself for a woodcutter's pocket)
 internal int sw_closes(ee_map *map, int n, unsigned idx, int holes_shut) {   // holes_shut: the shot holes as if their pieces stood
     int x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1;
     for (int k = 0; k < g_sww.nst; k++) {
@@ -208,7 +222,7 @@ internal int sw_closes(ee_map *map, int n, unsigned idx, int holes_shut) {   // 
     if (w > SW_BOX || h > SW_BOX || w < 1 || h < 1) return 1;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
-            g_sww.walk[y * SW_BOX + x] = (uint8_t)(rm_tile_ok(map, n, x0 + x, y0 + y) == 1 && !sw_hole(idx, x0 + x, y0 + y));
+            g_sww.walk[y * SW_BOX + x] = (uint8_t)(rm_tile_ok(map, n, x0 + x, y0 + y) == 1 && !sw_hole(idx, x0 + x, y0 + y) && !sw_pocket_mark(idx, x0 + x, y0 + y));
             g_sww.reg[y * SW_BOX + x] = 0;
         }
     for (int k = 0; k < g_sww.nst; k++) { const struct sw_piece *p = &g_sww.p[g_sww.st[k]]; g_sww.walk[(p->y - y0) * SW_BOX + p->x - x0] = 0; }   // a piece not finished yet: shut too
@@ -481,6 +495,7 @@ internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, const int 
         }
         int once = 0;
         for (int k = 0; k < g_sww.nst && !once; k++) once = sw_once_at(idx, g_sww.p[g_sww.st[k]].x, g_sww.p[g_sww.st[k]].y);
+        once |= g_sww.nst - holes >= SW_LONG;   // LONG STRETCHES
         if (once) {   // ONCE CLOSED: kept, laid on where it came open
             g_sw_kept[idx][0]++;
             if (holes && holes * 2 <= g_sww.nst) sw_mend(pl, idx, wm, stock, &left);

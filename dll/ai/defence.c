@@ -1019,11 +1019,14 @@ internal int encl_in_flight(struct encl *e, uint32_t now) {
     return n;
 }
 internal int raiders_scan(ee_player *pl, ivec2 p, int r0, int *kinds);   // attack.c
+internal int rf_mark_holds(struct encl *e, int x, int y);   // A WOODCUTTER'S POCKET, below
 internal int encl_free(ee_player *pl, struct encl *e, int wtype, int x, int y, uint32_t now) {
     unsigned idx = player_get_index(pl) & 15;
+    int ring = e >= &g_encs[idx][0] && e < &g_encs[idx][RING_N], marked = 0;
     for (int r = 0; r < RING_N; r++)   // any of its rings': a piece one ring took down, the ring beside it laid again (13 times in 35 minutes)
-        for (int i = 0; g_encs[idx][r].pl == pl && i < g_encs[idx][r].nopen; i++) if (g_encs[idx][r].open_x[i] == x && g_encs[idx][r].open_y[i] == y) return 0;
-    for (int i = 0; i < e->nopen; i++) if (e->open_x[i] == x && e->open_y[i] == y) return 0;
+        for (int i = 0; g_encs[idx][r].pl == pl && i < g_encs[idx][r].nopen; i++) marked |= g_encs[idx][r].open_x[i] == x && g_encs[idx][r].open_y[i] == y;
+    if (marked && rf_mark_holds(e, x, y)) return 0;
+    for (int i = 0; !ring && i < e->nopen; i++) if (e->open_x[i] == x && e->open_y[i] == y) return 0;   // a border wall's gap (territories.c)
     return encl_ring_has(e, x, y) && !encl_walled(x, y) && !encl_pending(e, x, y, now) && can_place(pl, wtype, iv2(x, y));
 }
 // NOTHING SHUT IN (the player 2026-11-13, with base_ring on: "the ai now has a tendency to close sections off, box
@@ -1044,6 +1047,7 @@ internal struct rflood {
     uint8_t walk[RF_W * RF_W], base[RF_W * RF_W], seen[RF_W * RF_W];   // walk: the ordered runs shut too
     uint8_t real[RF_W * RF_W], base_real[RF_W * RF_W];   // what stands: the pockets' look
     uint8_t *on;   // the tiles rf_walk walks
+    struct encl *e;   // whose box it is (rf_setup)
     int16_t q[RF_W * RF_W][2];
 } g_shut;
 internal const int8_t k_gate_step[5][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { -1, 1 }, { 1, 1 } };   // gate_fits' dirs
@@ -1093,6 +1097,7 @@ internal int rf_setup(ee_player *pl, struct encl *e, ivec2 b, uint32_t now) {
     if (y1 >= n) y1 = n - 1;
     if (x1 - x0 + 1 > RF_W || y1 - y0 + 1 > RF_W) return 0;
     g_shut.x0 = x0; g_shut.y0 = y0; g_shut.w = x1 - x0 + 1; g_shut.h = y1 - y0 + 1;
+    g_shut.e = e;
     for (int y = y0; y <= y1; y++)
         for (int x = x0; x <= x1; x++) {
             // a gate open only as the game opens it to its units: one still going up, half built in its chain or locked
@@ -1150,6 +1155,12 @@ internal int rf_run_ok(int ax, int ay, int bx, int by) {
         }
     return 1;
 }
+// a ring's tile taken down for a pocket stays open while walling it would shut something in still - the pocket's
+// citizen gone (or a woodcutter's sliver: SLIVERS), it is walled again (A WOODCUTTER'S POCKET: those holes stood for the
+// rest of the game; a woodcutter stepping into the sliver after it takes no piece down any more)
+internal int rf_mark_holds(struct encl *e, int x, int y) {
+    return g_shut.e != e || !rf_in(x, y) || !rf_run_ok(x, y, x, y);
+}
 internal void rf_ordered(int ax, int ay, int bx, int by) {   // a run ordered: shut from now on, the base's walk again
     int dx = bx - ax, dy = by - ay, len = abs(dx) > abs(dy) ? abs(dx) : abs(dy), ux = dx > 0 ? 1 : dx < 0 ? -1 : 0, uy = dy > 0 ? 1 : dy < 0 ? -1 : 0;
     for (int j = 0; j <= len; j++) { int x = ax + ux * j, y = ay + uy * j; if (rf_in(x, y)) g_shut.walk[rf_at(x, y)] = 0; }
@@ -1195,10 +1206,43 @@ internal int rf_reaches(ee_player *pl, int sx, int sy) {
     free(seen); free(q);
     return found;
 }
+// A WOODCUTTER'S POCKET (the player 2026-12-05, of a wall with two pieces gone beside a wood: "it plans the wall
+// corectly and that removes pieces probably because some citezens tought it needs that tree behind it right now"; his
+// game's log: P2's piece at 153,164 and P3's at 170,143 taken down for a pocket of one tile, its citizen in it, and
+// their tiles never walled again): a woodcutter cuts a tree just behind a piece - past the piece's corner, as the game
+// lets it - and stands on its tile, shut in by the wall and the wood. Such a pocket - RF_WOODCUT tiles at most, a tree
+// beside it, only citizens in it - is the citizen's doing and its way out (it came in that way, or cuts on through the
+// wood): the wall stays. A larger pocket, or a building in one, as before.
+#define RF_WOODCUT 12
+internal unsigned g_rf_woodcut[16];
+internal int rf_woodcut(int px, int py) {   // the pocket of (px, py) on what stands into g_shut.seen: a woodcutter's?
+    g_shut.on = g_shut.real;
+    int size = rf_walk(px, py, -1, 0, 0, 0, g_shut.seen);
+    g_shut.on = NULL;
+    if (size > RF_WOODCUT) return 0;
+    int tree = 0;
+    for (int y = g_shut.y0; y < g_shut.y0 + g_shut.h; y++)
+        for (int x = g_shut.x0; x < g_shut.x0 + g_shut.w; x++) {
+            if (!g_shut.seen[rf_at(x, y)]) continue;
+            for (int ty = y - 1; ty <= y + 1; ty++)
+                for (int tx = x - 1; tx <= x + 1; tx++) {
+                    ee_tile *tile = map_tile_at(tx, ty);
+                    for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
+                        ee_unit *o = tilenode_get_object(node);
+                        ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
+                        if (!td) continue;
+                        int cls = unit_type_get_class_id(td);
+                        if (cls == CLS_RESOURCE && unit_type_get_resource_type(td) == 3) tree = 1;
+                        else if ((tx == x && ty == y) && (cls == CLS_BUILDING || cls == CLS_FORTRESS) && unit_get_hp(o) > 0) return 0;   // a building in it
+                    }
+                }
+        }
+    return tree;
+}
 // something of its own shut in already: a gate in a straight run of five of its finished pieces between that and the
 // base's side - 1 when one was ordered
 internal int rf_free_pocket(ee_player *pl, unsigned idx, struct encl *e, uint32_t now) {
-    static uint32_t logged[16];
+    static uint32_t logged[16], logged_wc[16];
     int count = 0, px = -1, py = -1;
     for (ee_unit *u = player_get_units(pl); u && count < 8192 && px < 0; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
@@ -1222,6 +1266,14 @@ internal int rf_free_pocket(ee_player *pl, unsigned idx, struct encl *e, uint32_
             rf_walk(px, py, -1, 0, 0, 0, g_shut.seen);
             g_shut.on = NULL;
             for (int j = 0; j < RF_W * RF_W; j++) g_shut.base_real[j] |= g_shut.seen[j];
+            px = py = -1;
+        } else if (px >= 0 && is_citizen_type(t) && rf_woodcut(px, py)) {   // A WOODCUTTER'S POCKET: the wall stays, the next
+            for (int j = 0; j < RF_W * RF_W; j++) g_shut.base_real[j] |= g_shut.seen[j];
+            g_rf_woodcut[idx]++;
+            if (g_log && (!logged_wc[idx] || now - logged_wc[idx] >= 300000)) {
+                logged_wc[idx] = now ? now : 1;
+                fprintf(g_log, "# enclose: P%u a citizen at %d,%d in a pocket by the trees it cuts: no piece taken down for it (%u such looks)\n", idx, px, py, g_rf_woodcut[idx]);
+            }
             px = py = -1;
         }
     }

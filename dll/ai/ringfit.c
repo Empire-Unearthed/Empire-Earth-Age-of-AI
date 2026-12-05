@@ -272,8 +272,11 @@ internal void fit_grid(ee_player *pl, struct encl *e, ivec2 b, ee_map *map, int 
             if (fit_has(x, y) && g_fitw.cls[fit_i(x, y)] == FC_FREE) g_fitw.cls[fit_i(x, y)] = FC_OWN;
         }
     }
-    for (int k = 0; k < e->nopen; k++)   // a piece taken down for a pocket: never walled again
-        if (fit_has(e->open_x[k], e->open_y[k])) g_fitw.f[fit_i(e->open_x[k], e->open_y[k])] |= FF_NOWALL;
+    // a piece taken down for a pocket: the line's still, as if it stood (it was priced never to be walled until
+    // 2026-12-05: the next plan bent off the whole stretch for one tile, and spent walls took the stretch down - P2's 33
+    // pieces in the player's game, its hole a woodcutter's pocket; defence.c A WOODCUTTER'S POCKET lays it again)
+    for (int k = 0; k < e->nopen; k++)
+        if (fit_has(e->open_x[k], e->open_y[k]) && g_fitw.cls[fit_i(e->open_x[k], e->open_y[k])] == FC_FREE) g_fitw.cls[fit_i(e->open_x[k], e->open_y[k])] = FC_OWN;
     g_fitw.start = -1;
     for (int r = 0; r <= 6 && g_fitw.start < 0; r++)   // the open tile nearest the base point
         for (int dy = -r; dy <= r && g_fitw.start < 0; dy++)
@@ -770,7 +773,12 @@ internal int fit_gate_no(ee_map *map, int cx, int cy, int dir) {
     }
     return a && b ? 0 : 3;
 }
-struct fit_dest { int16_t x, y; uint8_t sz, live; int c0, t0; };   // a footprint its units go to; its way without the line: length, the tile it ends on
+// each gate planned is logged with the way it is for (the player 2026-12-05, of a gate in a wall along a wood: "the ai
+// added a gate her ... to make a few tiles next to trees reachable nobody cares for" - it was for a mine its citizens
+// worked in a clearing behind the wood, the line cutting it off: "# ring: P3 gate planned at ... for the way to ...")
+enum { FD_BUILDING, FD_SITE, FD_LAND, FD_ENEMY };
+internal const char *const k_fd_kind[] = { "a building", "a site its citizens work", "the land beside", "an enemy building" };
+struct fit_dest { int16_t x, y; uint8_t sz, live, kind; int c0, t0; };   // a footprint its units go to; its way without the line: length, the tile it ends on
 // the steps to a destination by the walk d (the tile it ends on into *at): in the window to a tile of it or beside it;
 // beyond, to the window's edge and straight on from there. -1: no way
 internal int fit_cost(const struct fit_dest *D, const int *d, int *at) {
@@ -794,13 +802,13 @@ internal int fit_cost(const struct fit_dest *D, const int *d, int *at) {
     }
     return best;
 }
-internal void fit_dest_add(struct fit_dest *dst, int *nd, int max, int x, int y, int sz) {
+internal void fit_dest_add(struct fit_dest *dst, int *nd, int max, int x, int y, int sz, int kind) {
     if (*nd >= max) return;
     if (!fit_has(x - 1, y - 1) || !fit_has(x + sz, y + sz)) {   // beyond the window: one for each 16 x 16 tiles
         sz = 1;
         for (int k = 0; k < *nd; k++) if (dst[k].sz == 1 && dst[k].x / 16 == x / 16 && dst[k].y / 16 == y / 16 && !fit_has(dst[k].x - 1, dst[k].y - 1)) return;
     }
-    dst[*nd].x = (int16_t)x; dst[*nd].y = (int16_t)y; dst[*nd].sz = (uint8_t)sz; dst[*nd].live = 1; (*nd)++;
+    dst[*nd].x = (int16_t)x; dst[*nd].y = (int16_t)y; dst[*nd].sz = (uint8_t)sz; dst[*nd].live = 1; dst[*nd].kind = (uint8_t)kind; (*nd)++;
 }
 // the line's tiles to lay flagged FF_SHUT, the kept gates' five FF_GPLAN and not shut (a gate no longer on the line is dropped)
 internal void fit_shut(struct fit_plan *fp) {
@@ -832,7 +840,7 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
         fp->gate[fp->ngate].x = fp->pin[p].x; fp->gate[fp->ngate].y = fp->pin[p].y; fp->gate[fp->ngate++].dir = fp->pin[p].dir;
         for (int i = -2; i <= 2; i++) { int j = fit_i(fp->pin[p].x + ux * i, fp->pin[p].y + uy * i); g_fitw.f[j] = (uint16_t)((g_fitw.f[j] | FF_GPLAN) & ~FF_SHUT); }
     }
-    for (int i = 0; i < s->nb; i++) fit_dest_add(dst, &nd, 768, s->b[i].x, s->b[i].y, s->bs[i]);   // its buildings
+    for (int i = 0; i < s->nb; i++) fit_dest_add(dst, &nd, 768, s->b[i].x, s->b[i].y, s->bs[i], FD_BUILDING);   // its buildings
     void *cm = player_get_civ_mgr(pl);
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
     for (int r = 0; rm && r < 7; r++) {   // the sites its citizens work
@@ -844,20 +852,20 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
             if (!site || unit_get_x(site) < 0) continue;
             int dup = 0;
             for (int k = 0; k < nd && !dup; k++) dup = dst[k].x == unit_get_x(site) && dst[k].y == unit_get_y(site);
-            if (!dup) fit_dest_add(dst, &nd, 768, unit_get_x(site), unit_get_y(site), 1);
+            if (!dup) fit_dest_add(dst, &nd, 768, unit_get_x(site), unit_get_y(site), 1, FD_SITE);
         }
     }
     unsigned home = ter_near(b.x, b.y);   // the land territories beside its own
     for (int k = 0; home < (unsigned)g_ter.n && k < g_ter.t[home].nbn; k++) {
         unsigned to = g_ter.nb[g_ter.t[home].nb0 + k].to;
-        if (to < (unsigned)g_ter.n && !g_ter.t[to].water) fit_dest_add(dst, &nd, 768, g_ter.t[to].c.x, g_ter.t[to].c.y, 1);
+        if (to < (unsigned)g_ter.n && !g_ter.t[to].water) fit_dest_add(dst, &nd, 768, g_ter.t[to].c.x, g_ter.t[to].c.y, 1, FD_LAND);
     }
     for (int k = 0, first = -1; k < 2; k++) {   // the two nearest enemy buildings it has seen, 20 tiles apart
         int best = -1;
         for (int i = 0; i < s->neb; i++)
             if ((best < 0 || ivec2_dist2(s->eb[i], b) < ivec2_dist2(s->eb[best], b)) && (first < 0 || ivec2_dist2(s->eb[i], s->eb[first]) > 400)) best = i;
         if (best < 0) break;
-        fit_dest_add(dst, &nd, 768, s->eb[best].x, s->eb[best].y, 1);
+        fit_dest_add(dst, &nd, 768, s->eb[best].x, s->eb[best].y, 1, FD_ENEMY);
         first = best;
     }
     fit_walk(g_fitw.start, 0, g_fitw.d0);
@@ -927,6 +935,8 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
             continue;
         }
         fp->gate[fp->ngate].x = (int16_t)(g_fitw.x0 + bc % FIT_W); fp->gate[fp->ngate].y = (int16_t)(g_fitw.y0 + bc / FIT_W); fp->gate[fp->ngate++].dir = (uint8_t)bdir;
+        if (g_log) fprintf(g_log, "# ring: P%u gate planned at %d,%d for the way to %s at %d,%d (%d steps without the line, %d with it)\n", player_get_index(pl), g_fitw.x0 + bc % FIT_W, g_fitw.y0 + bc / FIT_W,
+                           k_fd_kind[dst[worst].kind], dst[worst].x, dst[worst].y, dst[worst].c0, most >= 100000 ? -1 : dst[worst].c0 + most);
         for (int i = -2; i <= 2; i++) { int j = bc + (k_gate_step[bdir][1] * FIT_W + k_gate_step[bdir][0]) * i; g_fitw.f[j] = (uint16_t)((g_fitw.f[j] | FF_GPLAN) & ~FF_SHUT); }
     }
     return made;
