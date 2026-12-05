@@ -506,7 +506,7 @@ internal int tn_way_out(ee_player *pl, ivec2 from, ivec2 to, int ax, int ay, int
 }
 internal int tn_far(ee_player *pl, unsigned idx, struct tn_town *t) {   // SPREAD: a resource town 60+ tiles from the base
     ee_civ_mgr *cm = player_get_civ_mgr(pl); ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    return (TOWNS(idx) & 16) && bm && build_mgr_get_base_x(bm) != -10000 && ivec2_dist2(t->c, build_mgr_get_base(bm)) >= TN_FAR_WALL * TN_FAR_WALL;
+    return (TOWNS(idx) & 16) && build_mgr_has_base(bm) && ivec2_dist2(t->c, build_mgr_get_base(bm)) >= TN_FAR_WALL * TN_FAR_WALL;
 }
 internal void tn_wall(ee_player *pl, unsigned idx, struct tn_town *t, uint32_t now) {
     if (!(t->forward || tn_far(pl, idx, t)) || t->wall_tries >= 3 || (t->wall_t && now - t->wall_t < 180000)) return;
@@ -716,7 +716,7 @@ internal void tn_crew_alive(ee_player *pl, unsigned idx);
 internal int tn_claim(ee_player *pl, unsigned idx, ivec2 c, uint32_t now) {
     struct tn_st *s = &g_tn[idx];
     ee_build_mgr *bm = civ_mgr_get_build_mgr(player_get_civ_mgr(pl));
-    if (!(TN_TAKE(idx) || TN_RAID(idx)) || !bm || build_mgr_get_base_x(bm) == -10000 || base_threatened(idx) || current_epoch(pl) < FARM_EPOCH || workforce(pl) < 20) return 0;
+    if (!(TN_TAKE(idx) || TN_RAID(idx)) || !build_mgr_has_base(bm) || base_threatened(idx) || current_epoch(pl) < FARM_EPOCH || workforce(pl) < 20) return 0;
     unsigned hc = (unsigned)area_id(build_mgr_get_base(bm), 2);
     if (!hc || (unsigned)area_id(c, 2) != hc) return 0;
     for (int k = 0; k < TN_MAX; k++) if (s->town[k].state && ((s->town[k].claim && s->town[k].state == 1) || ivec2_dist2(s->town[k].c, c) < 18 * 18)) return 0;
@@ -813,7 +813,7 @@ internal void tn_crew_alive(ee_player *pl, unsigned idx) {
 internal void tn_crew_start(ee_player *pl, unsigned idx, ivec2 at, uint32_t now) {
     struct tn_crew *c = &g_tn_crew[idx];
     ee_build_mgr *bm = civ_mgr_get_build_mgr(player_get_civ_mgr(pl));
-    if (!(TN_TAKE(idx) || TN_RAID(idx)) || c->n || !bm || build_mgr_get_base_x(bm) == -10000 || base_threatened(idx) || current_epoch(pl) < FARM_EPOCH || workforce(pl) < 20) return;
+    if (!(TN_TAKE(idx) || TN_RAID(idx)) || c->n || !build_mgr_has_base(bm) || base_threatened(idx) || current_epoch(pl) < FARM_EPOCH || workforce(pl) < 20) return;
     unsigned hc = (unsigned)area_id(build_mgr_get_base(bm), 2);
     if (!hc) return;
     static struct tn_town tmp;
@@ -1252,7 +1252,7 @@ internal int towns_production(ee_player *pl, unsigned idx, int type) {
     for (int k = 0; k < TN_MAX; k++)   // one at a time
         for (int j = 0; j < s->town[k].nproj; j++) if (s->town[k].state && s->town[k].proj[j].kind == TK_PROD && s->town[k].proj[j].state < 2) return 1;
     ee_civ_mgr *cm = player_get_civ_mgr(pl); ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    if (!bm || build_mgr_get_base_x(bm) == -10000) return 0;
+    if (!build_mgr_has_base(bm)) return 0;
     ivec2 base = build_mgr_get_base(bm);
     static struct tn_world w;
     tn_world(pl, idx & 15, &w);
@@ -1510,7 +1510,7 @@ internal void towns_act(ee_player *pl, unsigned idx, uint32_t now) {
     s->t = now ? now : 1;
     if (!TOWNS(idx)) return;
     ee_civ_mgr *cm = player_get_civ_mgr(pl); ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    if (!bm || build_mgr_get_base_x(bm) == -10000) return;
+    if (!build_mgr_has_base(bm)) return;
     ivec2 base = build_mgr_get_base(bm);
     unsigned hc = (unsigned)area_id(base, 2);
     if (!hc) return;

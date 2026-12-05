@@ -41,7 +41,7 @@ internal int early_tower_type(ee_player *pl) { return tower_newest(pl); }   // t
 internal int early_base(ee_player *pl, int *bx, int *by) {
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    if (!bm || build_mgr_get_base_x(bm) == -10000) return 0;
+    if (!build_mgr_has_base(bm)) return 0;
     *bx = build_mgr_get_base_x(bm); *by = build_mgr_get_base_y(bm);
     return 1;
 }

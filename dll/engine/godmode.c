@@ -132,14 +132,14 @@ internal void god_minimap(void) {
 // moves are no messages) that leaves the player switched to with nothing selected makes this PC itself again, the
 // whole map in sight
 internal void god_deselected(ee_player *pl) {
-    if (!g_god || !god_on() || !pl || pl != game_players()[local_player_index()] || !playas_switched()) return;
+    if (!g_god || !god_on() || !pl || pl != local_player() || !playas_switched()) return;
     int *grp = player_get_selected_group(pl);
     if (grp && group_count(grp)) return;
     playas_to(g_god_home_i);
     if (g_log) log_locked("# godview: deselected, this PC is P%d again\n", g_god_home_i);
 }
 internal void god_deselected_by(ee_msg *m) {
-    ee_player *me = game_players()[local_player_index()];
+    ee_player *me = local_player();
     if (me && msg_get_from(m) == player_get_msg_id(me)) god_deselected(me);
 }
 internal void __thiscall god_select_units(ee_select_msg *m) { select_msg_execute(m); god_deselected_by((ee_msg *)m); }
@@ -158,7 +158,7 @@ internal void __thiscall god_toggle_selected(ee_toggle_select_msg *m) { toggle_s
 internal unsigned g_god_kept;     // given back
 internal char __thiscall hook_dropoff_check(void *self, ee_unit *u) {
     ee_player *o = u ? unit_get_owner(u) : NULL;
-    void *grp = o && playas_switched() && o == game_players()[local_player_index()] ? player_get_selected_group(o) : NULL;
+    void *grp = o && playas_switched() && o == local_player() ? player_get_selected_group(o) : NULL;
     if (!grp || !group_count(grp)) return dropoff_check(self, u);
     static uint32_t keep[GOD_KEEP];
     int n = 0;
@@ -185,7 +185,7 @@ internal char __thiscall hook_dropoff_check(void *self, ee_unit *u) {
 // played as the selection stays (the order is still not carried out: the game's decision).
 internal unsigned g_god_discards;   // its selection kept at such an order
 internal void __thiscall hook_order_discard(ee_player *pl) {
-    if (pl && playas_switched() && pl == game_players()[local_player_index()]) { g_god_discards++; return; }
+    if (pl && playas_switched() && pl == local_player()) { g_god_discards++; return; }
     player_unselect_all(pl);
 }
 
@@ -222,7 +222,7 @@ internal int god_resent_take(uint32_t id) {
 internal void __thiscall hook_select_unit(ee_player *pl, uint32_t id, uint8_t fog_check, uint8_t clear) {
     g_god_sim_tid = GetCurrentThreadId();
     if (god_resent_take(id)) { player_select_unit(pl, id, fog_check, clear); return; }
-    if (g_god && god_on() && !g_mp && pl && pl == game_players()[local_player_index()]) {
+    if (g_god && god_on() && !g_mp && pl && pl == local_player()) {
         ee_unit *u = object_by_id(id);
         ee_player *o = u ? unit_get_owner(u) : NULL;
         int p = o ? player_get_index(o) : 0;
@@ -253,7 +253,7 @@ internal unsigned g_god_asked, g_god_told;   // the panel's questions, those ans
 internal char __thiscall hook_cp_is_human(ee_player *pl) {
     if (__builtin_return_address(0) != (void *)player_panel_is_human_ret_at()) return 0;
     g_god_asked++;
-    int yes = pl == game_players()[local_player_index()] && playas_switched();   // godmode's switch or playas
+    int yes = pl == local_player() && playas_switched();   // godmode's switch or playas
     g_god_told += (unsigned)yes;
     return (char)yes;
 }
@@ -274,7 +274,7 @@ internal void __thiscall god_srv_send(ee_server *srv, ee_msg *msg, int to) {
             if (g_log && g_god_dropped++ < 50) log_locked("# godview: an order dropped (message kind 0x%02X)\n", msg_get_kind(msg));
             return;
         }
-        pc_ordered(game_players()[local_player_index()]);   // godmode: the units it is carried out on are the player's (messages.c)
+        pc_ordered(local_player());   // godmode: the units it is carried out on are the player's (messages.c)
     }
     g_god_send_next(srv, msg, to);
 }

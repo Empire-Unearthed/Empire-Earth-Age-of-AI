@@ -486,7 +486,7 @@ internal void cr_sl_building(ee_player *pl, unsigned idx, struct cr_st *c, ee_ci
     if (h || cr_alive(pl, c->range, c->range_id) || !may_build(pl, mk) || prio_refuses(pl, mk) || !bd_pays(pl, mk, g_bd_com[idx])) return;
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     ivec2 at;
-    if (!bm || build_mgr_get_base_x(bm) == -10000 || !bd_spot(pl, idx, mk, iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm)), 3, 12, &at)) return;
+    if (!build_mgr_has_base(bm) || !bd_spot(pl, idx, mk, iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm)), 3, 12, &at)) return;
     ee_unit *b = lay_foundation(pl, mk, at.x, at.y);
     if (!b) return;
     c->range = b; c->range_id = unit_get_serial(b); c->ranges++;
@@ -521,7 +521,7 @@ internal void cr_slingers(ee_player *pl, unsigned idx, struct cr_st *c, ee_civ_m
 // or citizens_safety came for them (P3 at 137.5 min in his Prehistoric game: three foundations 5.8 tiles off a range 6
 // tower, destroyed in 20 s, laid again each time)
 internal void cr_retreat(ee_player *pl, struct cr_st *c, ee_build_mgr *bm) {
-    if (!bm || build_mgr_get_base_x(bm) == -10000) return;
+    if (!build_mgr_has_base(bm)) return;
     float bx = (float)build_mgr_get_base_x(bm) + 0.5f, by = (float)build_mgr_get_base_y(bm) + 0.5f;
     for (int k = 0; k < c->ncrew; k++) {
         ee_unit *u = c->crew[k];

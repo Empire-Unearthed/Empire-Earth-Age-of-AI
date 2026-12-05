@@ -136,7 +136,7 @@ internal void ex_scan(ee_player *pl, uint32_t now, int new_log) {
 }
 internal int ex_home(ee_player *pl) {
     ee_civ_mgr *cm = player_get_civ_mgr(pl); ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    if (!bm || build_mgr_get_base_x(bm) == -10000) return 0;
+    if (!build_mgr_has_base(bm)) return 0;
     return (int)area_id(build_mgr_get_base(bm), 2);
 }
 // a continent's class for player pl (home: hc)

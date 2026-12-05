@@ -844,7 +844,7 @@ internal int uc_view_at(const uc_obj *o, int call, float x, float y) {
 internal int uc_drawn(uc_obj *o, const uc_ctile *v, void *met, int dry) {
     opacity_consts c = opacity_consts_now();
     ee_unit_type *ty = o->ty;
-    ee_player *me = game_players()[local_player_index()];
+    ee_player *me = local_player();
     if (!v->seen_me && !o->food && !god_see_all()) return 0;
     float sc = o->height;
     if (!(sc < c.zero || sc > c.zero)) return 0;   // fcomp, je: 0 or not a number
@@ -929,7 +929,7 @@ internal void uc_fill(ee_ro_units *ro, const uc_copy *c, uc_obj *o, uint8_t *rec
     const void *mesh = map_mesh_at(map);
     ee_unit *u = o->u, *cu = o->cu, *second = cu;   // second: the object of the third map's insert
     int second_foundation = o->foundation;
-    ee_player *me = game_players()[local_player_index()], *owner = o->owner;
+    ee_player *me = local_player(), *owner = o->owner;
     ee_unit_type *ty = o->ty;
     int ux = o->x, uy = o->y, free_cam = *game_free_camera_at() != 0, see_all = god_see_all();   // free_cam: the editor's marks
     float pos[3] = { 0, 0, 0 }, ground[3] = { 0, 0, 0 }, up[3] = { 0, 1, 0 }, tilt[3] = { 0, 0, 0 };
@@ -1185,7 +1185,7 @@ internal void uc_fill_tree(uc_obj *o, uint8_t *rec, void *sort_map, uc_info *inf
     opacity_consts oc = opacity_consts_now();
     tree_consts tc = tree_consts_now();
     fill_consts fc = fill_consts_now();
-    ee_player *me = game_players()[local_player_index()];
+    ee_player *me = local_player();
     ee_map *map = game_map();
     ee_unit_type *ty = o->ty;
     int id = o->serial, size = unit_type_get_size(ty);
@@ -1548,7 +1548,7 @@ internal void __thiscall collect_fill(void *c, ee_unit *u, float *rec, void *p3,
     if (g_uc_fill != 2) { draw_record_fill(c, u, rec, p3, p4); return; }
     uc_obj o;
     g_cp_one.n_pool = 0, g_cp_one.ok = 1;
-    cp_obj(&g_cp_one, &o, u, game_players()[local_player_index()], game_map(), show_hidden_mode());
+    cp_obj(&g_cp_one, &o, u, local_player(), game_map(), show_hidden_mode());
     uc_fill((ee_ro_units *)c, &g_cp_one, &o, (uint8_t *)rec, p3, (uc_info *)p4);
 }
 
@@ -1613,7 +1613,7 @@ internal uint16_t tl_sway_place(const uint8_t *rec, int32_t id) {
 // uc_drawn has it
 internal int tl_tree(uc_obj *o, const uc_ctile *ct, uc_info *info, int during) {
     if (o->food || unit_type_get_size(o->ty) != 1) return -1;
-    ee_player *me = game_players()[local_player_index()];
+    ee_player *me = local_player();
     if (o->u == player_get_selected_unit(me) || uc_in_bar_ids(o->serial) || (*game_free_camera_at() && o->selected)) return -1;
     if (!ct->seen_me && !god_see_all()) return 0;
     float sc = o->height;
@@ -1836,7 +1836,7 @@ internal int collect_during_begin(void) {
     InterlockedExchange(&g_uc_in_during, 1);
     if (g_rwl_nonstep > 0) { g_uc_in_during = 0; return 0; }
     ee_map *map = game_map();
-    ee_player *pl = map ? game_players()[local_player_index()] : NULL;
+    ee_player *pl = map ? local_player() : NULL;
     uc_copy *c = NULL;
     long b[4] = { 0, 0, -1, -1 };
     if (map) uc_rows_box(map, b);
@@ -1938,7 +1938,7 @@ internal int collect_own(int on) {
 internal int collect_ghost(int type, float x, float y) {
     if (!g_uc_installed) return -1;
     float loc[2] = { x, y };
-    if (type >= 0) ghost_unit_create(loc, type, game_players()[local_player_index()], 0.0f, 0);
+    if (type >= 0) ghost_unit_create(loc, type, local_player(), 0.0f, 0);
     ghost_unit_preview(loc);
     return 0;
 }

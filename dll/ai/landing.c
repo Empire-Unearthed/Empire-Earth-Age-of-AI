@@ -2100,7 +2100,7 @@ internal void landing_tick(ee_player *pl, uint32_t now) {
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     ee_combat_mgr *cbm = player_get_combat_mgr(pl); ee_attack_cmd *cmd = cbm ? combat_mgr_get_commander(cbm) : NULL;
-    if (!cmd || !bm || !um || build_mgr_get_base_x(bm) == -10000) { if (l->phase) ld_release(pi, "no base", now); return; }
+    if (!cmd || !bm || !um || !build_mgr_has_base(bm)) { if (l->phase) ld_release(pi, "no base", now); return; }
     uint8_t *dq = attack_cmd_groups_at(cmd);
     unsigned first = deque_front(dq), cnt = deque_count(dq);
     {   // subgroups the game deleted meanwhile (never read a stored one without this)

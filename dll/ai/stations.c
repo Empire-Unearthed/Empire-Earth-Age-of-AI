@@ -1702,7 +1702,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (mode && !crew) {
             ee_civ_mgr *cm = player_get_civ_mgr(pl);
             ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-            if (bm && build_mgr_get_base_x(bm) != -10000) at = iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm));
+            if (build_mgr_has_base(bm)) at = iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm));
         }
         for (int i = 0; i < nn; i++) {
             struct sn_unit *m = &z->m[i];

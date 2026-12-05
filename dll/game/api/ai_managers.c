@@ -22,6 +22,9 @@ internal inline uint32_t resource_mgr_get_timer(const ee_resource_mgr *rm, int i
 // +0x4 14 queues by epoch, deques 0x14 apart of {type, x, y}; the placement area follows at +0x11C
 internal inline uint8_t *build_mgr_queue_at(const ee_build_mgr *bm, int e) { return (uint8_t *)FIELD_AT(bm, of_build_mgr_queues + e * 0x14); }
 internal inline ivec2 build_mgr_get_base(const ee_build_mgr *bm) { return iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm)); }   // -10000: none
+// the base point set (-10000 until the game sets it) - NULL-safe,
+// scripts/build/dup_check.py: the one place
+internal inline int build_mgr_has_base(const ee_build_mgr *bm) { return bm && build_mgr_get_base_x(bm) != -10000; }
 
 // A UNIT MANAGER (EECPUnitManager, CM +0x44; Update 0x490AD6)
 // +0xC 14 request lists, deques 0x14 apart of 16-byte entries {type, count, ..}

@@ -83,7 +83,7 @@ internal int ms_base(ee_player *pl, ivec2 *b) {   // an AI's (a human player's +
     int i = pl ? player_get_index(pl) & 15 : 0;
     if (!pl || !(g_players[i] || is_vanilla_idx(i))) return 0;
     ee_civ_mgr *cm = player_get_civ_mgr(pl); ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    if (!bm || build_mgr_get_base_x(bm) == -10000) return 0;
+    if (!build_mgr_has_base(bm)) return 0;
     *b = build_mgr_get_base(bm);
     return 1;
 }

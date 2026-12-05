@@ -1336,7 +1336,7 @@ internal void cmd_uinfo(char *out, const char *args) {
 // locked it), the town ring's line it is on, the spent walls' memory (seen closing, a shot hole beside it)
 internal void cmd_selected(char *out, const char *args) {
     (void)args;
-    ee_player *me = game_players()[local_player_index()];
+    ee_player *me = local_player();
     int *grp = me ? player_get_selected_group(me) : NULL;
     unsigned n = grp ? group_count(grp) : 0;
     REPLY("t %u, P%d has %u selected\n", game_time(), local_player_index(), n);

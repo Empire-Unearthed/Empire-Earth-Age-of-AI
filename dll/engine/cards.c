@@ -34,7 +34,7 @@ internal struct {
 // is there steps before it reaches selected_group, and the cards read from that stayed a card a unit until it did
 // (the player, 2026-11-23: "it takes a second for the cards to collapse"); NULL none
 internal void *cards_group(void) {
-    ee_player *pl = game_players()[local_player_index()];
+    ee_player *pl = local_player();
     return pl ? player_get_ui_group(pl) : NULL;
 }
 internal int cards_kind_of(ee_unit *u) { return u ? unit_type_get_id(unit_get_type_data(u)) : -1; }
@@ -145,7 +145,7 @@ internal int __thiscall cards_draw_text(ee_icon_bar *bar) {
 // player's making the button's tech.
 internal int cards_making(int tech) {
     void *grp = cards_group();
-    ee_player *me = game_players()[local_player_index()];
+    ee_player *me = local_player();
     for (unsigned i = 0, n = grp ? group_count(grp) : 0; i < n && i < 256; i++) {
         ee_unit *u = group_get(grp, i);
         if (u && unit_get_owner(u) == me && unit_get_producing(u) == tech) return 1;

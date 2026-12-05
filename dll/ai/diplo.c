@@ -275,7 +275,7 @@ internal void world_scan(uint32_t now) {
         g_ws.bx[i] = -10000;
         void *cm = g_players[i] ? player_get_civ_mgr(g_players[i]) : NULL;
         ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-        if (bm && build_mgr_get_base_x(bm) != -10000) { g_ws.bx[i] = build_mgr_get_base_x(bm); g_ws.by[i] = build_mgr_get_base_y(bm); }
+        if (build_mgr_has_base(bm)) { g_ws.bx[i] = build_mgr_get_base_x(bm); g_ws.by[i] = build_mgr_get_base_y(bm); }
     }
     memset(g_ws.close_by, 0, sizeof g_ws.close_by);
     grid_each(ws_unit, NULL);

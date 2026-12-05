@@ -2219,7 +2219,7 @@ internal void cmd_mapshot(const char *args, char *out) {
     GetSystemTimeAsFileTime(&t0);
     ULARGE_INTEGER since = { .LowPart = t0.dwLowDateTime, .HighPart = t0.dwHighDateTime };
     since.QuadPart -= 20000000;   // 2 s: the file system's write times are coarse
-    ee_player *me = game_players()[(int)local_player_index()];
+    ee_player *me = local_player();
     uint8_t had = me ? player_get_explore_all(me) : 0;
     if (all && me) player_set_explore_all(me, 1);
     ui_screenshot(w, size, 0, 0);

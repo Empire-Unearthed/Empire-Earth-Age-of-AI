@@ -220,7 +220,7 @@ internal void food_camp(ee_player *pl, unsigned idx, uint32_t now) {
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     void *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
-    if (!bm || !um || !ut_has(UT(B_SETTLEMENT)) || build_mgr_get_base_x(bm) == -10000 || bq_has(bm, UT(B_SETTLEMENT)) || bq_has(bm, UT(X_SINGLE_PLAYER_SETTLEMENT))) return;
+    if (!bm || !um || !ut_has(UT(B_SETTLEMENT)) || !build_mgr_has_base(bm) || bq_has(bm, UT(B_SETTLEMENT)) || bq_has(bm, UT(X_SINGLE_PLAYER_SETTLEMENT))) return;
     uint8_t *q = type_list(um, UT(B_SETTLEMENT));
     for (unsigned k = 0, f = q ? deque_front(q) : 0, n = q ? deque_count(q) : 0; k < n; k++) {
         ee_unit *b = deque_at(q, f + k);

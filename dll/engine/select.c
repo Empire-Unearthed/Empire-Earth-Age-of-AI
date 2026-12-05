@@ -108,7 +108,7 @@ internal uint32_t __cdecl hook_selection_sound(ee_player *pl, void *sound) {
 // given one) for the local player without sending it: units found, packed, unpacked. Tests.
 internal void cmd_seltest(char *out, const char *args) {
     if (atoi(args) == -1) {   // seltest -1: how many the local player has selected (a vdrag's box; its first argument is a type's)
-        ee_player *pl = game_players()[local_player_index()];
+        ee_player *pl = local_player();
         int *grp = pl ? player_get_selected_group(pl) : NULL;
         REPLY("selected %u (the last big selection: found %u, %u messages, %u sounds left out)\n", grp ? group_count(grp) : 0,
               g_sel_last_in, g_sel_last_msgs, g_sel_quieted);
@@ -127,7 +127,7 @@ internal void cmd_seltest(char *out, const char *args) {
     REPLY("rect %.0f %.0f %.0f %.0f: found %u, packed %u in %u bytes, unpacked %d (big_selection %d)", r[0], r[1], r[2],
           r[3], g_sel_last_in, g_sel_last_out, select_msg_get_flag(msg), b ? (int)(e - b) : 0, g_big_selection);
     // carried out as the message does (EEMSelectUnits::vf10 -> 0x55B3FB on the player): the selected group (+0x9BC)
-    ee_player *pl = game_players()[local_player_index()];
+    ee_player *pl = local_player();
     int *grp = pl ? player_get_selected_group(pl) : NULL;
     if (grp) {
         player_select(pl, select_msg_selection_at(msg));

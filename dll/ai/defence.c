@@ -166,7 +166,7 @@ internal void def_refresh(ee_player *pl, unsigned idx, uint32_t now) {
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     p->nf = p->nout = 0;
-    if (!bm || build_mgr_get_base_x(bm) == -10000) return;
+    if (!build_mgr_has_base(bm)) return;
     // the layout's centre: the base point - its main town (econ.c citizens_home moves it there, TOWNS BY WORTH)
     p->bx = build_mgr_get_base_x(bm); p->by = build_mgr_get_base_y(bm);
     struct def_scan *s = &g_scan;
@@ -1444,7 +1444,7 @@ internal int sf_pick(ee_player *pl, unsigned idx, uint32_t now) {   // a new for
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
     void *bmv = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     ee_build_mgr *bm = bmv;
-    if (!rm || !bm || build_mgr_get_base_x(bm) == -10000) return 0;
+    if (!rm || !build_mgr_has_base(bm)) return 0;
     static struct { ee_unit *s; int n; } c[64];
     int nc = 0;
     for (int r = 4; r < 7; r++) {
@@ -2105,7 +2105,7 @@ internal int home_soldiers(ee_player *pl, int bx, int by) {
 internal int home_soldiers_now(ee_player *pl) {
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    return bm && build_mgr_get_base_x(bm) != -10000 ? home_soldiers(pl, build_mgr_get_base_x(bm), build_mgr_get_base_y(bm)) : -1;
+    return build_mgr_has_base(bm) ? home_soldiers(pl, build_mgr_get_base_x(bm), build_mgr_get_base_y(bm)) : -1;
 }
 internal void home_guard(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
@@ -2116,7 +2116,7 @@ internal void home_guard(ee_player *pl, unsigned idx, uint32_t now) {
     last[idx] = now;
     void *cm = player_get_civ_mgr(pl), *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    if (!um || !bm || build_mgr_get_base_x(bm) == -10000) return;
+    if (!um || !build_mgr_has_base(bm)) return;
     int e = current_epoch(pl), target = 6 + g_home_guard * e;
     // and a share of the military room: population cap (vf31 - follows the human's population unless Ignorieren) x
     // (1 - citizen share +0xBDC)
@@ -2259,7 +2259,7 @@ internal void muster(ee_player *pl, unsigned idx, uint32_t now) {
     last[idx] = now;
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    if (!bm || build_mgr_get_base_x(bm) == -10000) { g_mus[idx].on = 0; return; }
+    if (!build_mgr_has_base(bm)) { g_mus[idx].on = 0; return; }
     struct mus_scan *s = &g_ms;
     memset(s, 0, sizeof *s);
     s->pl = pl;
@@ -2450,7 +2450,7 @@ internal void cmd_ringmap(char *out, const char *args) {
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     ee_map *map = game_map();
     int n = map ? (int)map_get_size(map) : 0;
-    if (!bm || !n || build_mgr_get_base_x(bm) == -10000) { REPLY("error: no AI player %d with a base\n", p); return; }
+    if (!bm || !n || !build_mgr_has_base(bm)) { REPLY("error: no AI player %d with a base\n", p); return; }
     unsigned pi = (unsigned)p & 15;
     ivec2 mt = iv2(build_mgr_get_base_x(bm), build_mgr_get_base_y(bm));   // round its base point: its main town
     int x0 = (cx >= 0 ? cx : mt.x) - r, y0 = (cy >= 0 ? cy : mt.y) - r, w = 2 * r + 1;

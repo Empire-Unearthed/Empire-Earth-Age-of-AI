@@ -108,7 +108,7 @@ internal void gl_outward(ee_player *pl, struct gl_gate *g) {   // nx, ny turned 
     }
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    int away = bm && build_mgr_get_base_x(bm) != -10000 && gl_side(g, (float)build_mgr_get_base_x(bm), (float)build_mgr_get_base_y(bm)) > 0;
+    int away = build_mgr_has_base(bm) && gl_side(g, (float)build_mgr_get_base_x(bm), (float)build_mgr_get_base_y(bm)) > 0;
     if (out > in || (out == in && away)) { g->nx = -g->nx; g->ny = -g->ny; }
     int r = gl_region(g->x + g->nx * 3.0f, g->y + g->ny * 3.0f);
     g->in = gl_region(g->x - g->nx * 3.0f, g->y - g->ny * 3.0f);

@@ -34,7 +34,7 @@ internal void __thiscall hook_sight_sub(ee_tile *tile, ee_player *pl) {
 internal void __thiscall hook_minimap_tile(void *mm, ee_tile *tile, int x, int y) {
     minimap_tile(mm, tile, x, y);
     if (!tile) return;
-    uint16_t raw = tile_get_sight(tile)[player_get_index(game_players()[local_player_index()])];
+    uint16_t raw = tile_get_sight(tile)[player_get_index(local_player())];
     for (unsigned n = sight_count(raw) - (raw & 0xFFu); n; n--) minimap_sight_add(mm, x, y);
 }
 
@@ -75,7 +75,7 @@ internal void cmd_sightcount(char *out, const char *args) {
     char what[16] = "";
     sscanf(args, "%d %d %d %15s", &x, &y, &p, what);
     if (!strcmp(what, "refill")) {
-        ee_player *viewed = game_players()[local_player_index()];
+        ee_player *viewed = local_player();
         if (g_sight_on) hook_view_sight_copy(viewed);
         else player_view_sight_copy(viewed);
     }

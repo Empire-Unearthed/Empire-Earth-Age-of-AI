@@ -376,7 +376,7 @@ internal void tb_layout(ee_player *pl, unsigned idx, uint32_t now) {
     ee_build_mgr *bm = NULL;
     void *cm = player_get_civ_mgr(pl);
     if (cm) bm = civ_mgr_get_build_mgr(cm);
-    if (!g_log || !bm || now / 1200000 == last[idx] / 1200000 || build_mgr_get_base_x(bm) == -10000) return;
+    if (!g_log || !bm || now / 1200000 == last[idx] / 1200000 || !build_mgr_has_base(bm)) return;
     last[idx] = now;
     int x[TB_LAYOUT], y[TB_LAYOUT], s[TB_LAYOUT], n = 0, shut = 0;
     FOR_PLAYER_UNITS(u, pl) {

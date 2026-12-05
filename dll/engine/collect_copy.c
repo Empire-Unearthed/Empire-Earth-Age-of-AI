@@ -419,7 +419,7 @@ internal int cp_make(uc_copy *c, ee_map *map, ee_player *pl, int x0, int y0, int
         !cp_grow((void **)&c->ne_row, &c->ne_row_cap, (uint32_t)c->h + 1, 4) || !cp_seen_grow(c->objs_cap > 2048 ? c->objs_cap : 2048))
         return c->ok = 0;
     if (++g_cp_gen == 0) { memset(g_cp_seen, 0, (size_t)g_cp_seen_cap * sizeof *g_cp_seen); g_cp_gen = 1; }
-    ee_player *me = game_players()[local_player_index()];
+    ee_player *me = local_player();
     for (int y = y0; y <= y1 && c->ok; y++) {
         c->ne_row[y - y0] = c->n_ne;
         for (int x = x0; x <= x1 && c->ok; x++) {
@@ -793,7 +793,7 @@ internal void collect_copy_written(uintptr_t ret) {
         g_cp_stales++;
         return;
     }
-    ee_player *me = game_players()[local_player_index()];
+    ee_player *me = local_player();
     EnterCriticalSection(&g_cp_cs);
     int i = cp_spare();
     int unseen = !g_cp_new_seen && g_cp_new >= 0 && cp_fits(&g_cp[g_cp_new], map, me, g_cp_view[0], g_cp_view[1], g_cp_view[2], g_cp_view[3]);

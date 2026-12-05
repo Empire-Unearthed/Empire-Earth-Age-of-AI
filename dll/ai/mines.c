@@ -39,7 +39,7 @@ internal void mf_scan(ee_player *pl, unsigned idx, uint32_t now) {
     m->far_r = 0;
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    if (!bm || build_mgr_get_base_x(bm) == -10000) return;
+    if (!build_mgr_has_base(bm)) return;
     short hr = (short)map_area(build_mgr_get_base(bm), 2);
     unsigned cap = table_value(0x16);
     drops_cached(pl);

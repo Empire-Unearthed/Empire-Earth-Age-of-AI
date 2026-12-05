@@ -200,7 +200,7 @@ internal void randmap_ai_toggles(ee_player *pl) {
         // a save or a scenario: its idle human's civilization chosen too - else the civ-selection timer's dialog at
         // about 5 minutes stops the game time until the run's timeout: every test on the default aitest.ees did
         // (2026-11-18: at 6.1 min after 11 s, then 8 minutes still - the random maps mark it below)
-        ee_player *me = game_players()[local_player_index()];
+        ee_player *me = local_player();
         if (me && me != pl && !player_get_civ_chosen(me)) {
             player_set_civ_chosen(me, 1);
             if (g_log) fprintf(g_log, "# test: human P%u's civilization counts as chosen (no civ dialog)\n", local_player_index());

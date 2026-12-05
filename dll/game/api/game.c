@@ -22,6 +22,7 @@ internal inline ee_world *game_state(void) { return game_game_state_at(); }     
 internal inline ee_player **game_players(void) { return (ee_player **)data_game_players; }      // [index], game_player_count() of them
 internal inline unsigned game_player_count(void) { return *(unsigned *)data_game_players_n; }
 internal inline unsigned local_player_index(void) { return *(unsigned *)data_game_local_player; }   // the player on this PC
+internal inline ee_player *local_player(void) { return game_players()[local_player_index()]; }   // ... its player object (dup_check.py: the one place)
 internal inline uintptr_t local_player_index_at(void) { return data_game_local_player; }       // its address (aim.c's thunk)
 internal inline ee_unit_type **type_table(void) { return (ee_unit_type **)data_game_types; }              // [type] its data (world.c type_data)
 internal inline int type_table_count(void) { return (int)value_game_types_count; }   // its slots: 0x300, AoC 0x367 (world.c G_TYPES_N)
