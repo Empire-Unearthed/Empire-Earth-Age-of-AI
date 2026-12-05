@@ -1,0 +1,105 @@
+// start_sea.eeai: a nomad start far out at sea - each AI's town and units gone, 5 citizens aboard a transport 14-17
+// tiles from the nearest land and some 50 from its home, 100 wood (the player 2026-12-05: "next make it work if far away
+// from land, the ai has to explore with its boat, and also must explore land its find to enure its a viable start";
+// ai/seastart.c THE SEA START). Base ini: random_map=Small Islands, map_scale=large, ai_count=3, reveal_map=0 (else
+// every AI knows the whole map from the start), game_seed 1, 2 or 3 - the spots below are those maps' (found with the
+// pipe's `terrain`), matched by the Capitol's place.
+// How: at 0.1 min everything of each AI but its Capitol is removed (the Capitol keeps a town standing: no sea start
+// yet), a transport and 5 citizens are put at its home shore and loaded (the order again every 0.1 minute: the
+// Capitol's work takes citizens off it), the transport sent out to the far spot once 5 are aboard or 1.5 minutes
+// passed (the pipe's `move`); there (or 4 minutes after it was sent) the Capitol and whatever it trained go, food, gold and stone
+// 0, wood 100. Every 0.5 minute per AI: citizens ashore, Settlements, Town Centers, the transport's place, the stock.
+// Score: "# setup: ping sea_probe:" lines; the AI's own: "# seastart:".
+
+// the Capitol's tile, the home water's, a home land tile by it, the far water's - eight numbers a spot
+let spots = [153, 64, 146, 76, 148, 73, 187, 105,   144, 153, 130, 167, 132, 164, 105, 185,   56, 145, 61, 132, 61, 136, 97, 181,      // seed 1
+             86, 34, 67, 41, 71, 41, 128, 64,       35, 124, 50, 135, 47, 133, 89, 129,       124, 174, 119, 175, 122, 175, 99, 123,  // seed 2
+             28, 93, 33, 113, 33, 109, 72, 54,      92, 181, 76, 173, 79, 175, 109, 132,      180, 118, 176, 97, 176, 101, 111, 78]   // seed 3
+let boats = [0, 0, 0, 0, 0, 0, 0, 0]
+let caps = [0, 0, 0, 0, 0, 0, 0, 0]
+let far_x = [0, 0, 0, 0, 0, 0, 0, 0]
+let far_y = [0, 0, 0, 0, 0, 0, 0, 0]
+let state = [0, 0, 0, 0, 0, 0, 0, 0]   // 1 loading, 2 sailing out, 3 at sea with no town
+let sent = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+let cits = [0, 0, 0, 0, 0,  0, 0, 0, 0, 0,  0, 0, 0, 0, 0,  0, 0, 0, 0, 0,  0, 0, 0, 0, 0,  0, 0, 0, 0, 0,  0, 0, 0, 0, 0,  0, 0, 0, 0, 0]   // the 5 of each AI
+
+wait_until(0.1min)
+for i in 2..len(game.players) {
+    let p = player(i)
+    let cl = p.units([unit.b_capitol])
+    if len(cl) == 0 {
+        ping("sea_probe: P{i} has no Capitol")
+        continue
+    }
+    let c = cl[1].pos
+    let found = false
+    for k in 0..9 {
+        let s = k * 8
+        if !found && distance(c, vec(spots[s + 1], spots[s + 2])) < 3 {
+            found = true
+            for u in p.units() {
+                if u.alive && u.id != cl[1].id { u.remove() }
+            }
+            let w = vec(spots[s + 3], spots[s + 4])
+            let l = vec(spots[s + 5], spots[s + 6])
+            let t = p.spawn(unit.s02_stone_transport, w, 1)
+            let cs = p.spawn(unit.citizen, l, 5)
+            for j in 1..5 { cits[(i - 1) * 5 + j] = cs[j].id }
+            boats[i] = t[1].id
+            caps[i] = cl[1].id
+            far_x[i] = spots[s + 7]
+            far_y[i] = spots[s + 8]
+            state[i] = 1
+            p.food = 0
+            ping("sea_probe: P{i} Capitol at {c.x},{c.y}: the transport at {t[1].pos.x},{t[1].pos.y}, the citizens at {l.x},{l.y}, the far spot {far_x[i]},{far_y[i]}")
+            cmd("transports order load {i} {round((w.x + l.x) / 2)} {round((w.y + l.y) / 2)} 8")
+        }
+    }
+    if !found { ping("sea_probe: P{i} Capitol at {c.x},{c.y}: no spot known (game_seed 1-3, map_scale=large only)") }
+}
+game.timer(0.1min, () => {
+    for i in 2..len(game.players) {
+        let p = player(i)
+        let b = game.unit(boats[i])
+        // aboard: those of the 5 on no list of the map's (the population leaves them out too); one the Capitol trained meanwhile
+        // goes - exactly these 5 sail
+        let ashore = 0
+        for u in p.units(kind.citizen) {
+            let mine = false
+            for j in 1..5 {
+                if cits[(i - 1) * 5 + j] == u.id { mine = true }
+            }
+            if mine { ashore = ashore + 1 } else if state[i] == 1 && u.alive { u.remove() }
+        }
+        let aboard = 5 - ashore
+        if state[i] == 1 && b != null && !(aboard >= 5 || game.minutes - 0.1 > 1.5) {
+            cmd("transports order load {i} {round(b.pos.x)} {round(b.pos.y)} 8")
+        }
+        if state[i] == 1 && b != null && (aboard >= 5 || game.minutes - 0.1 > 1.5) {   // aboard: out to sea
+            cmd("move {i} {round(b.pos.x)} {round(b.pos.y)} 1 {far_x[i]} {far_y[i]}")
+            state[i] = 2
+            sent[i] = game.minutes
+            ping("sea_probe: P{i} {game.minutes} min: {aboard} aboard, sent out to {far_x[i]},{far_y[i]}")
+        } else if state[i] == 2 && b != null && (distance(b.pos, vec(far_x[i], far_y[i])) < 4 || game.minutes - sent[i] > 4) {
+            for u in p.units() {
+                if u.alive && u.id != boats[i] { u.remove() }   // the Capitol and what it trained meanwhile (those aboard are on no list)
+            }
+            p.food = 0
+            p.gold = 0
+            p.stone = 0
+            p.wood = 100
+            state[i] = 3
+            ping("sea_probe: P{i} {game.minutes} min: at sea at {round(b.pos.x)},{round(b.pos.y)} ({round(distance(b.pos, vec(far_x[i], far_y[i])))} from the far spot), the town gone")
+        }
+    }
+})
+game.timer(0.5min, () => {
+    for i in 2..len(game.players) {
+        let p = player(i)
+        let ashore = len(p.units(kind.citizen))
+        let b = game.unit(boats[i])
+        let where = "gone"
+        if b != null { where = "{round(b.pos.x)},{round(b.pos.y)}" }
+        ping("sea_probe: P{i} {game.minutes} min state {state[i]} population {p.population} citizens ashore {ashore} settlements {len(p.units(unit.b_settlement))} town centers {len(p.units(unit.b_town_center))} buildings {p.buildings} transport {where} food {p.food} wood {p.wood} stone {p.stone} gold {p.gold} alive {p.alive}")
+    }
+})

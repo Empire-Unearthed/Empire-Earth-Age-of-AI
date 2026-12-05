@@ -148,7 +148,10 @@ internal int gu_order(ee_unit *holder, ee_unit **pick, int n) {
 // start_nomad.eeai, Continental, 3 AIs, 5 citizens: 2 or 4 of 5 went in and the rest stayed on food, none of 18 AIs
 // had a Town Center at minute 25, one with 4 inside and 1 citizen left. 1: the case is this one's (the rest of the
 // round not run). A Town Center laid (build.c THE FIRST TOWN: as cheap as a Settlement, a producer without a citizen used
-// up) is waited for, GU_STALE at most - one nobody finishes is no dead end either
+// up) is waited for, GU_STALE at most - one nobody finishes is no dead end either. THE LAST OF THEM: the citizens it
+// lacks all it has on that land, they wait until the bank pays a citizen (its food) - a Town Center with nobody to work
+// and no food to train one is the end (tests/probes/start_sea.eeai seed 2: 5 citizens, 0 food, a Settlement filled at
+// minute 6, resigned at 7.5); meanwhile they gather, the Settlement their drop site
 internal int towns_laid(ee_player *pl, int settle);   // priority.c
 internal int gu_no_producer(ee_player *pl, unsigned idx, struct gu_st *g, uint32_t now) {
     if (cz_producers(pl) > 0 || !ut_has(UT(B_TOWN_CENTER)) || !prio_buildable(pl, UT(B_TOWN_CENTER))) { g->np_wait = 0; return 0; }
@@ -189,6 +192,15 @@ internal int gu_no_producer(ee_player *pl, unsigned idx, struct gu_st *g, uint32
                     idx, now / 60000.0, bp.x, bp.y, need, nc);
         }
         return 1;
+    }
+    int food = player_get_stock(pl, 2), cit = unit_cost(pl, UT(CITIZEN), 2);
+    if (nc <= need && cit > 0 && food < cit) {   // THE LAST OF THEM
+        if (g_log && (!g->np_t || now - g->np_t >= 60000)) {
+            g->np_t = now ? now : 1;
+            fprintf(g_log, "# garrison: P%u at %.1f min: no producer - the Settlement at %d,%d lacks %d, its last %d citizens: they gather first (food %d, a citizen %d)\n",
+                    idx, now / 60000.0, bp.x, bp.y, need, nc, food, cit);
+        }
+        return 1;   // nor the rest of the round (A SECOND PRODUCER would send some in): work.c has them gather
     }
     ee_unit *pick[GU_BATCH];
     for (int n = 0; n < need; n++) {   // the nearest need of them (a partial selection)

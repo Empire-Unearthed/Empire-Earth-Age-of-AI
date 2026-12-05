@@ -85,6 +85,10 @@ internal struct xp_st {
     unsigned sent, back, gave_up, goals, scouts, dog_asks, dogs, steps, food_holds;
 } g_xp[16];
 internal uint8_t g_xp_ter[16][PR_T];   // the territories with cells it hasn't all explored (xp_count)
+// the goals of explorers that are not this file's (seastart.c's land scouts): the others keep XP_SPREAD away from them,
+// as from its own; a goal noted more than 10 s ago no longer counts
+#define XP_OTHERS 4
+internal struct { const void *who; ivec2 g; uint32_t t; } g_xp_other[16][XP_OTHERS];
 
 internal int xp_known(ee_tile *t, unsigned pi) { return (tile_get_sight(t)[pi] & 0xFFu) != 0; }   // the low byte: 0 unexplored, 1 explored, 2+ in sight (sight.c)
 internal void xp_count(struct xp_st *e, ee_player *pl) {
@@ -158,9 +162,11 @@ internal int xp_goal_on(unsigned idx, ee_player *pl, ivec2 p, ivec2 base, int rm
     unsigned pi = (unsigned)player_get_index(pl) & 15;
     if (!area) return 0;
     uint32_t now = game_time();
-    ivec2 avoid[XP_UNITS + XP_BAD + XS_GOALS];
+    ivec2 avoid[XP_UNITS + XP_BAD + XS_GOALS + XP_OTHERS];
     int na = 0;
     for (int k = 0; k < e->nu; k++) if (e->u[k].u != self && e->u[k].goal.x >= 0) avoid[na++] = e->u[k].goal;
+    for (int k = 0; k < XP_OTHERS; k++)
+        if (g_xp_other[idx & 15][k].who && g_xp_other[idx & 15][k].who != self && now >= g_xp_other[idx & 15][k].t && now - g_xp_other[idx & 15][k].t < 10000) avoid[na++] = g_xp_other[idx & 15][k].g;
     for (int k = 0; k < e->nbad; k++) if (now >= e->bad_t[k] && now - e->bad_t[k] < XP_FORGET) avoid[na++] = e->bad[k];
     if (kind == 1) for (int k = 0; k < e->nsg; k++) if (e->sg[k].who != self && now >= e->sg[k].t && now - e->sg[k].t < 10000) avoid[na++] = e->sg[k].g;
     static float coast[65536];   // THE SEA: a cell beside land it knows, so much nearer

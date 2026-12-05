@@ -53,6 +53,8 @@
 #define BD_GRANARIES 96   // no limit of its own (8 fed 64 farmers: the player's game of 2026-11-15, 55 citizens on food, 215 on wood with no field to go to, 25 food in the bank): one more whenever citizens wanted on food find no site
 #define BD_DROP 8
 #define BD_DROP_METAL 3   // a gold or iron mine's: the Settlement's middle this near (its half, a tile's gap, the mine)
+#define BD_SEA_R 10       // THE SEA START's Town Center: this near the place it settled on (seastart.c)
+internal int sst_spot(unsigned idx, ivec2 *p);   // seastart.c
 #define BD_DSITES 2048
 #define BD_AP_SAVE 300000
 #define BD_GUARD 7
@@ -1267,9 +1269,13 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         // or laid, nothing trains a citizen - the drop site is a Town Center then, as cheap as a Settlement in the game's
         // data (100 wood) and a producer once built, where a Settlement needs 5 citizens used up (garrison.c NO PRODUCER:
         // the way left when a Town Center can't be laid)
-        if (!type && !placed && sbest < 0x7FFFFFFF && !wait[1] && ut_has(UT(B_TOWN_CENTER)) && !towns_laid(pl, 0) && can_build(pl, UT(B_TOWN_CENTER)) && bd_pays(pl, UT(B_TOWN_CENTER), com)) {
-            if (bd_spot(pl, idx, UT(B_TOWN_CENTER), sp, 2, 6, &at)) { type = UT(B_TOWN_CENTER); what = "the first Town Center by a mine (no citizen producer)"; } else b->no_spot++;
+        // THE SEA START (seastart.c): the place it settled on, looked at, in place of the nearest mine
+        ivec2 ssp;
+        int sea = sst_spot(idx, &ssp);
+        if (!type && !placed && (sbest < 0x7FFFFFFF || sea) && !wait[1] && ut_has(UT(B_TOWN_CENTER)) && !towns_laid(pl, 0) && can_build(pl, UT(B_TOWN_CENTER)) && bd_pays(pl, UT(B_TOWN_CENTER), com)) {
+            if (bd_spot(pl, idx, UT(B_TOWN_CENTER), sea ? ssp : sp, 2, sea ? BD_SEA_R : 6, &at)) { type = UT(B_TOWN_CENTER); what = sea ? "the first Town Center at the place the sea start settled on" : "the first Town Center by a mine (no citizen producer)"; } else b->no_spot++;
         }
+        if (sea) sbest = 0x7FFFFFFF;   // nor a Settlement by a mine elsewhere (one seen from the sea, on another land)
         if (!type && !placed && sbest < 0x7FFFFFFF && !open_settle && !wait[1] && ut_has(UT(B_SETTLEMENT)) && can_build(pl, UT(B_SETTLEMENT)) && bd_pays(pl, UT(B_SETTLEMENT), com)) {
             if (bd_spot(pl, idx, UT(B_SETTLEMENT), sp, 2, smetal ? BD_DROP_METAL : 6, &at)) { type = UT(B_SETTLEMENT); what = "a Settlement by a mine"; } else b->no_spot++;
         }
@@ -1620,6 +1626,9 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             if (!type) { b->no_spot++; if (near_same) b->sink_t = now ? now : 1; }   // too near its own: the next look in BD_SINK_EVERY
         }
     }
+    ivec2 sea_at;
+    if ((type == UT(B_SETTLEMENT) || type == UT(B_TOWN_CENTER)) && sst_spot(idx, &sea_at) && ivec2_dist2(at, sea_at) > (BD_SEA_R + 2) * (BD_SEA_R + 2))
+        type = 0;   // THE SEA START settled on a place: its town there, none elsewhere (seastart.c)
     if (type) {
         census_build_ask(bm, type);   // the test log's count: the mod's, not the game's entry
         if (pick == BD_PICK_AIRPORT) g_bd_airport[idx] = 0;
@@ -1629,8 +1638,11 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         // ACROSS THE WATER: on a land with no citizen of its the game's placement makes no foundation (it looks for a
         // builder first): laid every minute from 43 to 59, it stood once the outposts' citizens came - laid as its own,
         // a builder's start pays it, and BUILDERS above has the ferry bring citizens to it
+        // - THE FIRST TOWN's hold asked there too (hook_place asks it): with every citizen aboard every land is across the
+        // water, and the sea start's citizens saw a Town Center laid at their old home's mine as it set out (start_sea.eeai)
         unsigned aland = area_id(at, 2);
-        if (aland && !bd_citizen_on(pl, aland)) { ok = lay_foundation(pl, type, at.x, at.y) != NULL; if (ok) b->across++; }
+        int first_any = 0;
+        if (aland && !bd_citizen_on(pl, aland)) { ok = !prio_first_town(pl, type, &first_any) && lay_foundation(pl, type, at.x, at.y) != NULL; if (ok) b->across++; }
         else ok = hook_place(bm, type, at.x, at.y);
         if (!ok) b->refused++;
         else {

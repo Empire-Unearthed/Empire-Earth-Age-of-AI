@@ -1833,8 +1833,9 @@ internal int ex_cargo_citizens(ee_unit *sh) {
 // nearest a drop site of the AI's on that sea (a foundation too: a laid Settlement is where they are wanted), else on
 // the nearest land within 10 tiles. Nothing else ever unloaded them: tests/probes/start_boat.eeai, Small Islands
 // seeds 1-3, the citizens stayed aboard for 20 minutes beside a Settlement laid for them on the shore. Every 5 s;
-// "# rescue:" lines.
+// "# rescue:" lines. With no town at all the sea start's (seastart.c: a place sought and looked at first).
 #define RS_LANDFALL_MS 30000
+internal int sst_ship(unsigned idx, ee_unit *u);   // seastart.c
 internal void rs_landfall(ee_player *pl, unsigned idx, uint32_t now) {
     static struct { uint32_t t; struct { ee_unit *u; int id; uint32_t since; } s[8]; int n; } st[16];
     if (now < st[idx].t) memset(&st[idx], 0, sizeof st[idx]);   // a new game
@@ -1845,7 +1846,7 @@ internal void rs_landfall(ee_player *pl, unsigned idx, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && n < 8; ) {
         ee_unit *sh = it.u;
         if (unit_get_owner(sh) != pl || !unit_alive(sh) || !unit_on_map(sh) || !is_transport(unit_type_get_id(it.td)) ||
-            unit_get_goal(sh) || landing_has_unit(pl, sh) || expand_ship(sh) || ex_cargo_citizens(sh) <= 0) continue;
+            unit_get_goal(sh) || landing_has_unit(pl, sh) || expand_ship(sh) || sst_ship(idx, sh) || ex_cargo_citizens(sh) <= 0) continue;
         int id = unit_get_serial(sh), k = 0;
         while (k < st[idx].n && (st[idx].s[k].u != sh || st[idx].s[k].id != id)) k++;
         keep[n].u = sh; keep[n].id = id; keep[n].since = k < st[idx].n ? st[idx].s[k].since : now;
