@@ -256,7 +256,7 @@ internal void fit_grid(ee_player *pl, struct encl *e, ivec2 b, ee_map *map, int 
     g_fitw.x0 = b.x - FIT_H; g_fitw.y0 = b.y - FIT_H;
     for (int i = 0; i < FIT_N; i++) {
         int x = g_fitw.x0 + i % FIT_W, y = g_fitw.y0 + i / FIT_W, c = FC_NONE, f = 0;
-        ee_tile *tile = x >= 0 && y >= 0 && x < n && y < n && x + y > es && x + y < es2 && y - x < ed && x - y < ed ? map_get_tiles(map)[y * n + x] : NULL;
+        ee_tile *tile = x >= 0 && y >= 0 && x < n && y < n && x + y > es && x + y < es2 && y - x < ed && x - y < ed ? map_tile_of(map, x, y) : NULL;
         g_fitw.hgt[i] = tile ? tile_get_height(tile) : 0;
         if (tile && walker && unit_type_terrain_ok(walker, tile_get_kind(tile))) {
             int ok = rm_tile_ok(map, n, x, y), own = 0, other = 0, tree = 0, mine = 0, bld = 0;
@@ -274,8 +274,8 @@ internal void fit_grid(ee_player *pl, struct encl *e, ivec2 b, ee_map *map, int 
                 // - a trusted ally's only (diplo.c TRUST: an ally of a few minutes' walls are no shelter to count on)
                 if (unit_type_get_is_wall(td) && (ow == pl || (ow && player_get_index(ow) > 0 && !is_enemy(pl, ow) && trusts(player_get_index(pl), player_get_index(ow))))) own = 1;
                 else if (cl == CLS_RESOURCE) { tree |= unit_type_get_resource_type(td) == 3; mine |= unit_type_get_resource_type(td) != 3; }
-                else if (ow == pl && (cl == CLS_BUILDING || cl == CLS_FORTRESS) && !is_tower_type(unit_type_get_id(td))) bld = 1;
-                else if (ow && ow != pl && player_get_index(ow) > 0 && (unit_type_get_is_wall(td) || cl == CLS_BUILDING || cl == CLS_FORTRESS)) other = 1;
+                else if (ow == pl && (class_is_building(cl)) && !is_tower_type(unit_type_get_id(td))) bld = 1;
+                else if (ow && ow != pl && player_get_index(ow) > 0 && (unit_type_get_is_wall(td) || class_is_building(cl))) other = 1;
             }
             if (own) {   // its wall, standing or going up: shut - but a gate of its that opens to it
                 c = FC_OWN;

@@ -382,7 +382,7 @@ internal void ld_unit(ee_unit *u, void *ctx) {
     ee_player *o = unit_get_owner(u);
     if (unit_get_hp(u) <= 0 || !o) return;
     int fam = unit_type_get_class_id(td), t = unit_type_get_id(td);
-    if (o == s->target && (fam == CLS_BUILDING || fam == CLS_FORTRESS) && !is_wall(t) && (g_land_knows || seen_by(u, s->pl)) && s->nb < 2000) {
+    if (o == s->target && (class_is_building(fam)) && !is_wall(t) && (g_land_knows || seen_by(u, s->pl)) && s->nb < 2000) {
         s->b[s->nb++] = unit_get_tile(u);
     } else if (o == s->pl && t == UT(B_DOCK) && s->nd < 16) {
         s->dk[s->nd++] = unit_get_tile(u);
@@ -973,8 +973,7 @@ internal void ld_bridgehead(ee_player *pl, unsigned pi, struct landing *l, uint3
     for (int j = 0; j < l->nproj; j++) {
         struct ld_proj *p = &l->proj[j];
         if (p->state != 1) continue;
-        ee_unit *bs = ld_alive(p->b) ? unit_get_physics(p->b) : NULL;
-        if (ld_alive(p->b) && !(bs && unit_get_finished(bs))) continue;
+        if (ld_alive(p->b) && !unit_is_built(p->b)) continue;
         p->state = ld_alive(p->b) ? 2 : 3;
         if (p->state == 3) p->b = NULL;
         if (g_log) fprintf(g_log, "# landing: P%u at %.1f min: forward base - %s %d at %d,%d %s\n", pi, now / 60000.0, ld_kind_name(p->kind), p->type,
@@ -2171,7 +2170,7 @@ internal ee_unit *ld_raid_target(ee_player *pl, ee_player *target, ivec2 p, int 
         if (is_soldier(td) || is_siege(type)) { if (d2 > 64.0f) continue; k = 0; }
         else if (is_citizen_type(type)) k = 1;   // citizens
         else if (defence_stats(u, &rr, &a)) { if (d2 > (rr + 1.0f) * (rr + 1.0f)) continue; k = 3; }
-        else if (o == target && (fam == CLS_BUILDING || fam == CLS_FORTRESS) && !is_wall(type) && d2 <= 64.0f) k = 2;
+        else if (o == target && (class_is_building(fam)) && !is_wall(type) && d2 <= 64.0f) k = 2;
         else continue;
         if (d2 < bd[k]) { bd[k] = d2; best[k] = u; }
     }
@@ -2186,7 +2185,7 @@ internal void ld_obj_unit(ee_unit *u, void *ctx) {
     ee_unit_type *td = unit_get_type_data(u);
     int fam = unit_type_get_class_id(td);
     float rr, a;
-    if (unit_get_owner(u) != s->target || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || unit_get_hp(u) <= 0 ||
+    if (unit_get_owner(u) != s->target || (!class_is_building(fam)) || unit_get_hp(u) <= 0 ||
         is_wall(unit_type_get_id(td)) || defence_stats(u, &rr, &a) || !seen_by(u, s->pl))
         return;
     int x = unit_get_x(u), y = unit_get_y(u);
@@ -2228,7 +2227,7 @@ internal void cmd_terrain(char *out, const char *args) {
             if (x < 0 || y < 0 || x >= w || y >= w) continue;
             ee_player *o = unit_get_owner(u);
             int fam = unit_type_get_class_id(td), pi = o ? player_get_index(o) : 0;
-            char ch = pi <= 0 ? 'T' : (fam == CLS_BUILDING || fam == CLS_FORTRESS) ? (char)('A' + pi) : (char)('a' + pi);
+            char ch = pi <= 0 ? 'T' : (class_is_building(fam)) ? (char)('A' + pi) : (char)('a' + pi);
             g[y * w + x] = ch;
         }
     }

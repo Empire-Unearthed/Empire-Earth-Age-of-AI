@@ -1541,7 +1541,7 @@ internal int fl_sea_docks(ee_unit_mgr *um, unsigned ocean, unsigned *area, unsig
         uint8_t *q = ut_has(type) ? unit_mgr_type_list(um, type) : NULL;
         for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 64; j++) {
             ee_unit *b = deque_at(q, f + j);
-            if (!b || unit_get_hp(b) <= 0 || !cz_finished(b)) continue;
+            if (!b || unit_get_hp(b) <= 0 || !unit_is_built(b)) continue;
             ivec2 p = unit_get_tile(b);
             unsigned oc = area_id(p, 1), a = unit_region(b);
             if (!oc) oc = ocean_near(p, 4, NULL);
@@ -1568,7 +1568,7 @@ internal int fl_build_off_pockets(ee_player *pl, unsigned idx, struct fleet *m, 
     uint8_t *q = ut_has(UT(B_DOCK)) ? unit_mgr_type_list(um, UT(B_DOCK)) : NULL;
     for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 64; j++) {
         ee_unit *b = deque_at(q, f + j);
-        if (!b || unit_get_hp(b) <= 0 || !cz_finished(b)) continue;
+        if (!b || unit_get_hp(b) <= 0 || !unit_is_built(b)) continue;
         ivec2 p = unit_get_tile(b);
         if (SEA_FLEET(idx)) {   // THE SEAS: its sea's docks only
             unsigned oc = area_id(p, 1);

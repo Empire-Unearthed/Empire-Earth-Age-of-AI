@@ -123,7 +123,7 @@ internal int ground_keeps(int x, int y, int s) {
     if (hi - lo <= GROUND_LEVEL) return 1;
     for (struct grid_it it = grid_it_box(x + s / 2, y + s / 2, s + 8, 1); grid_it_next(&it); ) {
         int c = unit_type_get_class_id(it.td), t = unit_type_get_id(it.td);
-        if ((c != CLS_BUILDING && c != CLS_FORTRESS && c != CLS_GATE && c != CLS_NAVAL_BUILDING) || is_field_type(t) || unit_get_hp(it.u) <= 0) continue;
+        if ((!class_is_structure(c)) || is_field_type(t) || unit_get_hp(it.u) <= 0) continue;
         int bx = unit_get_x(it.u), by = unit_get_y(it.u), bs = unit_type_get_size(it.td);
         if (bs < 1) bs = 1;
         if (bx <= x + s && x <= bx + bs && by <= y + s && y <= by + bs) return 0;   // a corner in common
@@ -146,7 +146,7 @@ internal void def_scan_unit(ee_unit *u, void *ctx) {
     ee_unit_type *td = unit_get_type_data(u);
     ee_player *owner = unit_get_owner(u);
     int fam = unit_type_get_class_id(td), x = unit_get_x(u), y = unit_get_y(u);
-    if (fam != CLS_BUILDING && fam != CLS_FORTRESS) return;
+    if (!class_is_building(fam)) return;
     if (owner == s->pl) {
         if (is_tower_type(unit_type_get_id(td)) && s->towers < 64) { s->tx[s->towers] = x; s->ty[s->towers++] = y; }
         return;
@@ -361,7 +361,7 @@ internal void encl_scan_unit(ee_unit *u, void *ctx) {   // own buildings and doc
         if (area_id(p, 2) == s->hc) { if (s->nfoe < 8) s->foe[s->nfoe] = p; s->nfoe++; }
         return;
     }
-    if (!o || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || unit_get_hp(u) <= 0 || is_wall(t)) return;
+    if (!o || (!class_is_building(fam)) || unit_get_hp(u) <= 0 || is_wall(t)) return;
     ivec2 p = unit_get_tile(u);
     if (o == s->pl) {
         if (t == UT(B_DOCK) && s->nd < 16) s->d[s->nd++] = p;
@@ -896,10 +896,9 @@ internal int gate_fits(ee_player *pl, int x, int y, int dir) {
             ee_unit *o = tilenode_get_object(node);
             ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
             if (!td || !unit_type_get_is_wall(td)) continue;
-            ee_unit *bs = unit_get_physics(o);
             int t = unit_type_get_id(td);
             cnt++;
-            ok = unit_get_owner(o) == pl && ut_role(t, UTR_WALL) && !ut_role(t, UTR_GATE) && unit_get_hp(o) > 0 && bs && unit_get_finished(bs);
+            ok = unit_get_owner(o) == pl && ut_role(t, UTR_WALL) && !ut_role(t, UTR_GATE) && unit_get_hp(o) > 0 && unit_is_built(o);
         }
         if (cnt != 1 || !ok) return 0;
     }
@@ -940,8 +939,7 @@ internal int encl_built(int x, int y) {   // a finished wall or gate piece on th
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
-        ee_unit *bs = o ? unit_get_physics(o) : NULL;
-        if (td && unit_type_get_is_wall(td) && unit_get_hp(o) > 0 && bs && unit_get_finished(bs)) return 1;
+        if (td && unit_type_get_is_wall(td) && unit_get_hp(o) > 0 && unit_is_built(o)) return 1;
     }
     return 0;
 }
@@ -1171,7 +1169,7 @@ internal int rf_woodcut(int px, int py) {   // the pocket of (px, py) on what st
                         if (!td) continue;
                         int cls = unit_type_get_class_id(td);
                         if (cls == CLS_RESOURCE && unit_type_get_resource_type(td) == 3) tree = 1;
-                        else if ((tx == x && ty == y) && (cls == CLS_BUILDING || cls == CLS_FORTRESS) && unit_get_hp(o) > 0) return 0;   // a building in it
+                        else if ((tx == x && ty == y) && (class_is_building(cls)) && unit_get_hp(o) > 0) return 0;   // a building in it
                     }
                 }
         }
@@ -1189,7 +1187,7 @@ internal int rf_free_pocket(ee_player *pl, unsigned idx, struct encl *e, uint32_
         if (!rf_in(x, y) || is_wall(t)) continue;
         if (is_citizen_type(t)) {
             if (g_shut.real[rf_at(x, y)] && !g_shut.base_real[rf_at(x, y)]) { px = x; py = y; }
-        } else if (cls == CLS_BUILDING || cls == CLS_FORTRESS) {   // a free tile round it, none the base reaches
+        } else if (class_is_building(cls)) {   // a free tile round it, none the base reaches
             int s = unit_type_get_size(td), fx = -1, fy = -1, reached = 0;
             if (s < 1 || s > 8) continue;
             for (int ry = y - 1; ry <= y + s && !reached; ry++)
@@ -1681,7 +1679,7 @@ internal void cs_unit(ee_unit *u, void *ctx) {
     if (unit_get_hp(u) <= 0 || !owner) return;
     int fam = unit_type_get_class_id(td), type = unit_type_get_id(td), x = unit_get_x(u), y = unit_get_y(u);
     if (owner == s->pl) {
-        if ((fam == CLS_BUILDING || fam == CLS_FORTRESS) && s->nb < 256) { s->bx[s->nb] = x; s->by[s->nb++] = y; }
+        if ((class_is_building(fam)) && s->nb < 256) { s->bx[s->nb] = x; s->by[s->nb++] = y; }
         else if (is_soldier(td) && s->ns < 128) s->sold[s->ns++] = u;
         else if (is_citizen_type(type) && s->nc < 128) { s->civ[s->nc] = u; s->cx[s->nc] = x; s->cy[s->nc++] = y; }
     } else if (is_enemy(s->pl, owner)) {
@@ -1689,7 +1687,7 @@ internal void cs_unit(ee_unit *u, void *ctx) {
         float r, a;
         if ((is_soldier(td) || is_citizen_type(type)) && s->nu < 128 && seen_by(u, s->pl)) s->eu[s->nu++] = u;
         if ((is_siege(type) || is_ram(type)) && s->ne < 16 && seen_by(u, s->pl)) s->esiege[s->ne++] = u;
-        else if ((fam == CLS_BUILDING || fam == CLS_FORTRESS) && bs && !unit_get_finished(bs) && s->nt < 16 && defence_stats(u, &r, &a) &&
+        else if ((class_is_building(fam)) && bs && !unit_is_built(u) && s->nt < 16 && defence_stats(u, &r, &a) &&
                  seen_by(u, s->pl)) s->etow[s->nt++] = u;
         else if (is_soldier(td) && s->nx < 256) { s->ex[s->nx] = x; s->ey[s->nx++] = y; }
     }
@@ -1730,10 +1728,10 @@ internal int mil_tower_cover(ee_player *pl, int x, int y, struct st_side *foe) {
     ee_grid *grid = map ? map_get_grid(map) : NULL;
     int n = 0;
     for (struct grid_it it = grid_it_box(x, y, 12, 1); grid && grid_it_next(&it); ) {
-        ee_unit *b = it.u, *bs = unit_get_physics(b);
+        ee_unit *b = it.u;
         ee_player *o = unit_get_owner(b);
         float r, a;
-        if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(b) <= 0 || !bs || !unit_get_finished(bs) ||
+        if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(b) <= 0 || !unit_is_built(b) ||
             !defence_stats(b, &r, &a) || !seen_by(b, pl)) continue;
         if ((float)ivec2_dist2(unit_get_tile(b), iv2(x, y)) > (r + 1.0f) * (r + 1.0f)) continue;
         if (foe) st_side_add(foe, b);
@@ -1869,7 +1867,7 @@ internal void rh_unit(ee_unit *u, void *ctx) {
     int fam = unit_type_get_class_id(td);
     float rng, att;
     if (o == s->pl) {
-        if ((fam == CLS_BUILDING || fam == CLS_FORTRESS) ? defence_stats(u, &rng, &att) && (float)d <= rng + 1.0f : is_soldier(td) && d <= s->own_r)
+        if ((class_is_building(fam)) ? defence_stats(u, &rng, &att) && (float)d <= rng + 1.0f : is_soldier(td) && d <= s->own_r)
             st_side_add(&g_rh_own, u);
     } else if (d <= 12 && (fam == CLS_LAND || fam == CLS_NAVAL) && unit_type_get_attack(td) > 0 && !is_citizen_type(unit_type_get_id(td)) &&
                player_get_index(o) > 0 && is_enemy(s->pl, o) && seen_by(u, s->pl))
@@ -1971,7 +1969,7 @@ internal void militia(ee_player *pl, unsigned idx, struct cs_scan *s, uint32_t n
         if (!strcmp(rtti_name(g), "EEUGBuildRepair@@") && (t = goal_get_building(g)) && unit_get_owner(t) != pl) {
             ee_unit *bs = unit_get_physics(t);
             float r, a;
-            if (bs && !unit_get_finished(bs) && defence_stats(t, &r, &a)) why = 1;   // a tower going up
+            if (bs && !unit_is_built(t) && defence_stats(t, &r, &a)) why = 1;   // a tower going up
         } else if (goal_is_attack(g) && (t = goal_get_target(g)) && unit_get_owner(t) == pl)
             why = 2;   // attacking one of ours
         if (!why) continue;
@@ -2386,7 +2384,7 @@ internal void basemap_unit(ee_unit *u, void *ctx) {
     } else if (is_wall(type)) ch = ut_role(type, UTR_GATE) ? 'G' : 'W';
     else if (defence_stats(u, &r, &a)) ch = 'T';
     else if (UT_IN(type, UT_TOWNS, UT_X_SINGLE_PLAYER_SETTLEMENT)) ch = 'C';
-    else if (fam == CLS_BUILDING || fam == CLS_FORTRESS) ch = 'b';
+    else if (class_is_building(fam)) ch = 'b';
     else if (is_citizen_type(type)) ch = 'c';
     else ch = 's';
     static const char prio[] = ".mcs0123456789bWGCT";   // what wins when several things share a tile
@@ -2472,12 +2470,11 @@ internal void cmd_ringmap(char *out, const char *args) {
                     if (!td || (st && unit_stats_get_speed(st) > 0) || unit_get_hp(o) <= 0) continue;
                     int t = unit_type_get_id(td), cls = unit_type_get_class_id(td);
                     ee_player *ow = unit_get_owner(o);
-                    ee_unit *ph = unit_get_physics(o);
                     float fr, fa;
                     char ch = cls == CLS_RESOURCE ? (unit_type_get_resource_type(td) == 3 ? 't' : 'm')
-                            : ow != pl ? (ow && player_get_index(ow) > 0 && (cls == CLS_BUILDING || cls == CLS_FORTRESS || unit_type_get_is_wall(td)) ? 'E' : 0)
-                            : unit_type_get_is_wall(td) ? (ut_role(t, UTR_GATE) ? 'G' : ph && unit_get_finished(ph) ? 'W' : 'w')
-                            : defence_stats(o, &fr, &fa) ? 'T' : UT_IN(t, UT_TOWNS) ? 'C' : (cls == CLS_BUILDING || cls == CLS_FORTRESS) ? 'B' : 0;
+                            : ow != pl ? (ow && player_get_index(ow) > 0 && (class_is_building(cls) || unit_type_get_is_wall(td)) ? 'E' : 0)
+                            : unit_type_get_is_wall(td) ? (ut_role(t, UTR_GATE) ? 'G' : unit_is_built(o) ? 'W' : 'w')
+                            : defence_stats(o, &fr, &fa) ? 'T' : UT_IN(t, UT_TOWNS) ? 'C' : (class_is_building(cls)) ? 'B' : 0;
                     if (ch) { c = ch; break; }
                     if (c == '^') {   // in the way, none of the above: x, the first few named after the map
                         c = 'x';
@@ -2776,7 +2773,7 @@ internal int aa_producer(ee_player *pl, int t) {
     for (int *q = b; b && e > b && e - b < 16 && q < e; q++) {
         ee_unit_type *m = type_data(*q);
         int c = m ? unit_type_get_class_id(m) : -1;
-        if (c == CLS_BUILDING || c == CLS_FORTRESS) return *q;
+        if (class_is_building(c)) return *q;
     }
     return 0;
 }
@@ -2852,8 +2849,7 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
     for (int k = 0; k < z->nf; k++) {
         ee_unit *f = z->fnd[k].u;
         int live = f && unit_get_serial(f) == z->fnd[k].id && unit_get_owner(f) == pl;
-        ee_unit *bs = live ? unit_get_physics(f) : NULL;
-        if (live && bs && unit_get_finished(bs)) { z->done++; continue; }   // standing: the scan counts it
+        if (live && unit_is_built(f)) { z->done++; continue; }   // standing: the scan counts it
         if (!live || now - z->fnd[k].t > AAS_FOUND_MS) { z->gave_up += live; continue; }
         if (!z->fnd[k].b_t || now - z->fnd[k].b_t >= 15000) { z->fnd[k].b_t = now ? now : 1; bk_builders(pl, f, AAS_BUILDERS); }
         int bc = -1, bd = (AAS_R + 3) * (AAS_R + 3) + 1;
@@ -2893,7 +2889,7 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
     // nothing for a type already listed either. Its list works only its front entry each 3 s, one building a round, an
     // entry it can't build now to the back - in ordinary games its entries go up within 1 - 8 minutes)
     ee_unit *pf = z->pf_u && unit_get_serial(z->pf_u) == z->pf_id && unit_get_owner(z->pf_u) == pl ? z->pf_u : NULL;
-    if (pf && unit_get_finished(unit_get_physics(pf))) pf = NULL, z->pf_u = NULL;   // standing: am_bld counts it
+    if (pf && unit_is_built(pf)) pf = NULL, z->pf_u = NULL;   // standing: am_bld counts it
     if (pf && now - z->pf_t > AAS_FOUND_MS) pf = NULL, z->pf_u = NULL, z->gave_up++;
     if (pf && (!z->pf_b_t || now - z->pf_b_t >= 15000)) { z->pf_b_t = now ? now : 1; bk_builders(pl, pf, AAS_BUILDERS + 1); }
     if (!pf) z->pf_u = NULL;
@@ -3117,7 +3113,7 @@ internal void upg_scan(ee_unit *u, void *ctx) {
     (void)ctx;
     if (g_upg.n >= 64 || unit_get_owner(u) != g_upg.pl || unit_get_hp(u) <= 0) return;
     ee_unit_type *td = unit_get_type_data(u); ee_unit *st = unit_get_physics(u);
-    if (!td || !st || !unit_get_finished(st)) return;   // finished only
+    if (!td || !unit_is_built(u)) return;   // finished only
     if (((int)unit_get_list_node(u)) && ((int)unit_get_chain(st))) return;  // the effect's own condition (0x5BA645)
     int t = unit_type_get_id(td);
     for (int l = 0; l < 3; l++)

@@ -597,7 +597,6 @@ internal int tn_has_cit(unsigned idx, ee_unit *u);          // towns.c
 internal int unit_goal(ee_unit *u, ee_goal *goal, int append, unsigned state);   // attack.c
 internal ee_goal *goal_move(float x, float y);
 internal int raiders_near(ee_player *pl, ivec2 p, int r);   // attack.c: enemy soldiers it can see
-internal int home_built(ee_unit *u) { ee_unit *bs = unit_get_physics(u); return bs && unit_get_finished(bs); }
 internal void citizens_home(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (is_vanilla(pl) || (now >= last[idx] && now - last[idx] < 3000)) return;
@@ -611,7 +610,7 @@ internal void citizens_home(ee_player *pl, unsigned idx, uint32_t now) {
     unsigned land[64];
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (nt == 64 || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !UT_IN(unit_type_get_id(it.td), UT_TOWNS) || !home_built(u)) continue;
+        if (nt == 64 || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !UT_IN(unit_type_get_id(it.td), UT_TOWNS) || !unit_is_built(u)) continue;
         town[nt] = unit_get_tile(u);
         if (ivec2_dist2(town[nt], base) <= 20 * 20) home = 1;
         nt++;
@@ -623,7 +622,7 @@ internal void citizens_home(ee_player *pl, unsigned idx, uint32_t now) {
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_type_get_class_id(it.td) != CLS_BUILDING ||
-                is_wall(unit_type_get_id(it.td)) || !home_built(u)) continue;
+                is_wall(unit_type_get_id(it.td)) || !unit_is_built(u)) continue;
             ivec2 p = unit_get_tile(u);
             for (int i = 0; i < nt; i++) if (ivec2_dist2(town[i], p) <= 20 * 20) count[i]++;
         }
@@ -698,7 +697,7 @@ internal void citizens_home(ee_player *pl, unsigned idx, uint32_t now) {
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {   // collected first: removing one changes the grid
             ee_unit *u = it.u;
             if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_type_get_class_id(it.td) != CLS_BUILDING ||
-                is_wall(unit_type_get_id(it.td)) || home_built(u)) continue;
+                is_wall(unit_type_get_id(it.td)) || unit_is_built(u)) continue;
             ivec2 p = unit_get_tile(u);
             int type = unit_type_get_id(it.td), k = 0;
             while (k < ns && (seen[k].type != type || seen[k].p.x != p.x || seen[k].p.y != p.y)) k++;
@@ -1817,7 +1816,7 @@ internal void farm_plan(ee_player *pl, unsigned idx, void *um, uint8_t *dq, int 
     }
     for (unsigned k = 0, f = dq ? deque_front(dq) : 0, c = dq ? deque_count(dq) : 0; k < c; k++) {
         ee_unit *u = deque_at(dq, f + k), *s = u ? unit_get_physics(u) : NULL;
-        if (s && unit_get_hp(u) > 0) { if (unit_get_finished(s)) done++; else open++; }
+        if (s && unit_get_hp(u) > 0) { if (unit_is_built(u)) done++; else open++; }
     }
     int key = silos << 16 | done << 8 | open, hold = 0, ep = current_epoch(pl);
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
@@ -1849,9 +1848,9 @@ internal void more_granaries(ee_player *pl, unsigned idx, ee_resource_mgr *rm, v
     uint8_t *gq = type_list(um, UT(B_GRANARY));
     int granaries = 0;
     for (unsigned k = 0, f = gq ? deque_front(gq) : 0, c = gq ? deque_count(gq) : 0; k < c; k++) {
-        ee_unit *g = deque_at(gq, f + k), *st = g ? unit_get_physics(g) : NULL;
+        ee_unit *g = deque_at(gq, f + k);
         if (!g || unit_get_hp(g) <= 0) continue;
-        if (!st || !unit_get_finished(st)) return;   // one is being built
+        if (!unit_is_built(g)) return;   // one is being built
         granaries++;
     }
     // the first granary as soon as food lacks 2 citizens (farms are the food base, fish only a bonus - the
@@ -1928,9 +1927,9 @@ internal void econ_fields(ee_resource_mgr *rm) {   // before the citizen assignm
         // citizens_safety (attack.c: 8 for builders, 6 for farmers): with 6 here a builder went every 10 s to a
         // field with bowmen 7 tiles away, was sent back 4 s later, and the next one went (the player's army shot
         // them on the way)
-        if (raiders_near(pl, unit_get_tile(f), unit_get_finished(st) ? 6 : 8))
+        if (raiders_near(pl, unit_get_tile(f), unit_is_built(f) ? 6 : 8))
             continue;
-        if (!unit_get_finished(st)) todo[nt++] = f;
+        if (!unit_is_built(f)) todo[nt++] = f;
         else if (nd < 16 && !field_worked(rm, f)) done[nd++] = f;
     }
     g_fields_open[idx] = nt;
@@ -2529,8 +2528,7 @@ internal int queue_room(ee_player *pl, void *um, int type, int depth, unsigned r
         uint8_t *q = type_list(um, *p);
         for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 256; j++) {
             ee_unit *b = deque_at(q, f + j);
-            ee_unit *bs = b ? unit_get_physics(b) : NULL;
-            if (!b || unit_get_hp(b) <= 0 || !bs || !unit_get_finished(bs)) continue;
+            if (!b || unit_get_hp(b) <= 0 || !unit_is_built(b)) continue;
             unsigned reg = region || roomiest ? unit_region(b) : 0;
             if (region && reg != region) continue;
             int cur = unit_get_producing(b), *qb = unit_get_queue_begin(b), *qe = unit_get_queue_end(b);

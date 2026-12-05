@@ -736,7 +736,7 @@ internal inline int mg_corner(const struct mg *g, int x, int y) {
     if (x < 0 || y < 0 || x > g->n || y > g->n) return 0;
     return g->map ? map_corner(g->map, x, y) != NULL : fabsf((float)(x - y)) <= g->half + 1 && fabsf((float)(x + y - g->n)) <= g->half + 1;
 }
-internal inline ee_tile *mg_tile(const struct mg *g, int x, int y) { return x >= 0 && y >= 0 && x < g->n && y < g->n ? map_get_tiles(g->map)[y * g->n + x] : NULL; }
+internal inline ee_tile *mg_tile(const struct mg *g, int x, int y) { return map_tile_of(g->map, x, y); }
 // a tile of the map (a preview's: its four corners are)
 internal inline int mg_on(const struct mg *g, int x, int y) {
     if (g->map) return mg_tile(g, x, y) != NULL;

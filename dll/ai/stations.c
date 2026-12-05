@@ -375,7 +375,7 @@ internal int sn_ram_at(ee_player *pl, ee_unit *u) {
     if (!tg || unit_get_hp(tg) <= 0 || !unit_get_owner(tg) || !is_enemy(pl, unit_get_owner(tg))) return 0;
     ee_unit_type *td = unit_get_type_data(tg);
     int f = td ? unit_type_get_class_id(td) : 0;
-    return f == CLS_BUILDING || f == CLS_FORTRESS;
+    return class_is_building(f);
 }
 // the rams of territory r at the building nearest their middle: how many sent; done[] marks those it orders and those
 // at a building already (RAMS WITH THE SOLDIERS: the stations leave them there). pushing: r's push is on.
@@ -404,7 +404,7 @@ internal int sn_rams(ee_player *pl, unsigned idx, struct sn_st *z, int nn, int r
     for (struct grid_it it = grid_it_box(c.x, c.y, SN_RAM_R, 1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
         int fam = unit_type_get_class_id(it.td), t = unit_type_get_id(it.td);
-        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(t) || unit_get_hp(it.u) <= 0 || !seen_by(it.u, pl)) continue;
+        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || (!class_is_building(fam)) || is_wall(t) || unit_get_hp(it.u) <= 0 || !seen_by(it.u, pl)) continue;
         ivec2 q = unit_get_tile(it.u);
         if (ivec2_dist2(q, c) > SN_RAM_R * SN_RAM_R) continue;
         unsigned land = area_id(q, 2);
@@ -748,7 +748,7 @@ internal void sn_coast_train(ee_player *pl, unsigned idx, int have, uint32_t now
     // nothing makes it (the sea opponent's games: no Siege Factory in any, no siege all game): the building laid by
     // itself, builders kept on it, as the strong anti-air's maker (defence.c)
     ee_unit *f = C->fnd && unit_get_serial(C->fnd) == C->fnd_id && unit_get_owner(C->fnd) == pl ? C->fnd : NULL;
-    if (f && (unit_get_finished(unit_get_physics(f)) || now - C->fnd_t > 300000)) f = NULL;
+    if (f && (unit_is_built(f) || now - C->fnd_t > 300000)) f = NULL;
     if (f && now - C->fnd_b_t >= 15000) { C->fnd_b_t = now ? now : 1; bk_builders(pl, f, 3); }
     C->fnd = f;
     if (!best && any && !f && bm && um) {
@@ -834,7 +834,7 @@ internal int sn_box_free(ivec2 q, int rr, unsigned land) {   // a box of rr each
         if (abs(unit_get_x(u) - q.x) > rr || abs(unit_get_y(u) - q.y) > rr || unit_get_hp(u) <= 0) continue;
         int fam = unit_type_get_class_id(it.td);
         ee_player *o = unit_get_owner(u);
-        if (fam == CLS_BUILDING || fam == CLS_FORTRESS || fam == CLS_GATE || (o && player_get_index(o) == 0 && unit_type_get_attack(it.td) <= 0)) return 0;   // nature's trees and mines, not its animals
+        if (class_is_structure(fam) || (o && player_get_index(o) == 0 && unit_type_get_attack(it.td) <= 0)) return 0;   // nature's trees and mines, not its animals
     }
     return 1;
 }
@@ -1031,7 +1031,7 @@ internal void sn_bridgehead(ee_player *pl, unsigned idx, struct sn_push *p, uint
         struct sn_bh *h = &p->bh[j];
         if (h->state != 1) continue;
         if (!h->b || unit_get_serial(h->b) != h->bid || unit_get_hp(h->b) <= 0) { h->state = 3; h->b = NULL; }
-        else if (unit_get_physics(h->b) && unit_get_finished(unit_get_physics(h->b))) h->state = 2;
+        else if (unit_get_physics(h->b) && unit_is_built(h->b)) h->state = 2;
         else { going = j; continue; }
         if (g_log) log_locked("# stations: P%u at %.1f min: the push into %d - the bridgehead's %s at %d,%d %s\n", idx, now / 60000.0, p->into, nm[h->kind], h->p.x, h->p.y, h->state == 2 ? "stands" : "is destroyed");
     }
@@ -1117,7 +1117,7 @@ internal unsigned sn_train_region(ee_player *pl, unsigned idx, int type, int pas
     if (!n || s->version != g_ter.version) return 0;
     for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_type_get_id(td) != pt || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !cz_finished(u) || !sn_fp_short(u)) continue;   // A SHORT QUEUE
+        if (!td || unit_type_get_id(td) != pt || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !unit_is_built(u) || !sn_fp_short(u)) continue;   // A SHORT QUEUE
         unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
         if (r >= (unsigned)n || s->t[r].state == TV_UNSAFE || !g_pr_foe[idx & 15][r]) continue;
         int miss = (int)g_pr_share[idx & 15][r] - (int)g_pr_has[idx & 15][r];
@@ -1475,9 +1475,8 @@ internal void sn_res_view(unsigned idx, const struct tv_st *s, int n, const int 
         v->walk[r] += g_bk[idx].walk[k]; v->walk_all += g_bk[idx].walk[k];
     }
     for (int k = 0; k < g_bk[idx].nall; k++) {   // foundations: as empty
-        ee_unit *bs = unit_get_physics(g_bk[idx].all[k]);
         unsigned r = ter_near(unit_get_x(g_bk[idx].all[k]), unit_get_y(g_bk[idx].all[k]));
-        if ((!bs || !unit_get_finished(bs)) && r < (unsigned)n) { v->nfo[r]++; v->up[r]++; v->fcap[r] += cap1; v->free_all += cap1; }
+        if ((!unit_is_built(g_bk[idx].all[k])) && r < (unsigned)n) { v->nfo[r]++; v->up[r]++; v->fcap[r] += cap1; v->free_all += cap1; }
     }
     long wsum = 0;
     for (int r = 0; r < n; r++) {
@@ -1659,10 +1658,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (r >= (unsigned)n) continue;
         g_sn_seen[idx][r] = 1;
         g_sn_look[idx][r] = now ? now : 1;   // A LOOK AGAIN: a unit of its stands there
-        if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
-            ee_unit *st = unit_get_physics(u);
+        if (class_is_building(fam)) {
             int town = is_wall(t) ? 0 : t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL) ? 3 : t == UT(B_SETTLEMENT) ? 2 : 1;
-            if (st && unit_get_finished(st) && town > anc[r]) { anc[r] = (uint8_t)town; rally[r] = p; }
+            if (unit_is_built(u) && town > anc[r]) { anc[r] = (uint8_t)town; rally[r] = p; }
             continue;
         }
         // the class Land only: a wall piece is of the army's families too (the first look: 252 "soldiers" with 131 there, the walls stationed with them)
@@ -2205,7 +2203,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         for (ee_unit *u = nq ? player_get_units(pl) : NULL; u && cnt < 16384; u = unit_get_next(u), cnt++) {
             ee_unit_type *td = unit_get_type_data(u);
             int t = td ? unit_type_get_id(td) : -1;
-            if ((t != UT(B_HOSPITAL) && t != UT(B_TEMPLE)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !home_built(u)) continue;
+            if ((t != UT(B_HOSPITAL) && t != UT(B_TEMPLE)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !unit_is_built(u)) continue;
             if (t == UT(B_HOSPITAL) && nh < 64) hosp[nh++] = unit_get_tile(u);
             else if (t == UT(B_TEMPLE) && nt < 64) tmpl[nt++] = unit_get_tile(u);
         }

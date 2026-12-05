@@ -293,7 +293,7 @@ internal int xsea_docks(unsigned idx, uint32_t now) {
     for (ee_unit *u = g_xp[idx].pl ? player_get_units(g_xp[idx].pl) : NULL; u && k->n < 16 && count < 16384; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
         int ty = td ? unit_type_get_id(td) : 0;
-        if (!td || (ty != UT(B_DOCK) && ty != UT(B_SPACE_DOCK)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !cz_finished(u)) continue;
+        if (!td || (ty != UT(B_DOCK) && ty != UT(B_SPACE_DOCK)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !unit_is_built(u)) continue;
         ivec2 w;
         unsigned sea = ocean_near(unit_get_tile(u), 4, &w);
         if (!sea) continue;
