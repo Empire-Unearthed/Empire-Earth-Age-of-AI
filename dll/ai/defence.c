@@ -212,16 +212,12 @@ internal void def_refresh(ee_player *pl, unsigned idx, uint32_t now) {
 // Islands from epoch 5 (4 AIs, 60 min, 10 games) soldiers +19 (7), units lost -43 (18), citizens +6 (7); on large
 // islands (1100 tiles, 300-380 of them safe) the coast walled cost citizens -7 (3.5) for nothing seen - the town ring there.
 // A plan per AI every minute (encl_plan): its home continent flood-filled from the base point - at most ENCL_ISLAND
-// tiles and no enemy building seen on it: an island, its ring the coast (its land tiles beside the ocean); else a ring
-// around the town, an octagon (its sides along the tiles and exactly diagonal, as the game lays a straight wall) 3
-// tiles beyond its farthest building within 30 tiles, at least defence_distance + 2 and never shrinking, its tiles in
-// the water left out (the water closes it). Within 2 tiles of an own dock the coast ring stays open (3 opened 29 of a small
-// island's 36 coast tiles): the dock's builders, and the mod's landings board at the nearest free shore (landing.c).
-// The ring nearest the own buildings first. Walls (in defence_tick): up to two straight runs a tick (8 directions, at
-// most 12 pieces) of free ring tiles the wall can take; a gate in the middle of each of the octagon's four straight
-// sides once its pieces stand. Towers: the defence layout's slots become spots along the ring (on the coast 1 tile
-// inland and 5 apart, in the octagon 2 tiles inside and 6 apart), the outposts' after them; the front walls are not
-// built. Stone: the walls first - a whole coast of 77 tiles is 770 stone, 4-5 towers; with 6 stone gatherers the extra
+// tiles and no enemy building seen on it: an island, its ring the coast; else the town rings (below). Until
+// 2026-12-05 the coast was its land tiles beside the ocean, laid nearest the own buildings first, the tower spots 1
+// tile inland and 5 apart; since, the line is ringfit.c's (THE ISLAND'S COAST: at the deep water's edge on the
+// shallows, pulled straight, round the docks' pockets). Walls (in defence_tick): up to two straight runs a tick (8
+// directions, at most 12 pieces) of free ring tiles the wall can take. Towers: the defence layout's slots become spots
+// along the ring, the outposts' after them; the front walls are not built. Stone: the walls first - a whole coast of 77 tiles is 770 stone, 4-5 towers; with 6 stone gatherers the extra
 // towers took it all (from minute 10 every tick found under the 110 a piece needs): the extra towers wait for the open
 // ring's stone (up to 40 pieces), and the economy puts workers on stone for it (econ.c, encl_stone).
 #define ENCL_RING 2048
@@ -230,12 +226,11 @@ internal void def_refresh(ee_player *pl, unsigned idx, uint32_t now) {
 internal int g_encl_safe = 0;
 internal int g_encl_from = 40, g_encl_runs = 1, g_encl_flight = 0;
 // DOCK POCKETS (enclose_dock_gates until 2026-11-29; the player 2026-11-07: "a small open section with a gate that has space for docks and
-// boarding, or several on larger islands"): the coast within 2 tiles of an own dock stays open for its builders and the
-// ships; with this the opening is ENCL_POCKET - 1 tiles each way - room beside the dock for the landings' boarding (the
-// dock filled the 2 tiles: on a walled Small Islands coast 28 of 56 boardings found no meeting point, every free tile by
-// the sea taken) - and the pocket gets a wall of its own on the land side - the land tiles ENCL_POCKET tiles round the
-// dock (a square, joining the coast's ring at both ends) - and a gate in the middle of its side towards the town once
-// that side stands: what lands in the pocket meets the gate.
+// boarding, or several on larger islands"): the coast within ENCL_POCKET - 1 tiles of its dock nearest the town (and
+// of one ringfit.c's FIT_POCKET_APART from it on a larger island; the other docks stand in the line) stays open for
+// the ships - room beside the dock for the landings' boarding (2 tiles were the dock's: on a walled Small
+// Islands coast 28 of 56 boardings found no meeting point, every free tile by the sea taken) - and the coast's line goes
+// round it, with a gate: what lands in the pocket meets the gate (ringfit.c THE ISLAND'S COAST).
 #define ENCL_POCKET 5
 // THE TOWN RING ([ai_base] base_ring: the AI's walls or none - this ring and territories.c BORDER WALLS; on since
 // 2026-11-27 by the player's call, "turn it on", its measurement in ringfit.c and docs/testing.md: no gain shown against
@@ -384,9 +379,6 @@ internal void encl_scan_unit(ee_unit *u, void *ctx) {   // own buildings and doc
     }
 }
 internal int encl_walled(int x, int y);
-internal int encl_land(ivec2 q, unsigned hc, int n) {   // land of the continent (a wall piece takes its tile out), off the map's edge
-    return q.x >= 3 && q.y >= 3 && q.x < n - 3 && q.y < n - 3 && ((area_id(q, 2) == hc && !area_id(q, 1)) || encl_walled(q.x, q.y));
-}
 internal int encl_coast(ivec2 q) {
     for (int dx = -1; dx <= 1; dx++)
         for (int dy = -1; dy <= 1; dy++)
@@ -402,11 +394,7 @@ internal int encl_walled(int x, int y) {   // a wall or gate piece on the tile (
     }
     return 0;
 }
-struct encl_key { int16_t x, y; int key; };
-internal int encl_key_cmp(const void *a, const void *b) {
-    const struct encl_key *p = a, *q = b;
-    return p->key != q->key ? (p->key < q->key ? -1 : 1) : p->x != q->x ? p->x - q->x : p->y - q->y;
-}
+struct encl_key { int16_t x, y; };   // a tile of a ring's line
 internal int encl_on(unsigned idx) { return PV(idx, g_v_ring, g_ring); }   // a ring of either kind
 internal int ring_own_gate(ee_player *pl, int x, int y) {   // a gate piece of pl's on the tile
     ee_tile *tile = map_tile_at(x, y);
@@ -653,72 +641,22 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
         }
         e->sheltered = e->island && g_encl_safe > 0 && e->safe >= g_encl_safe;
         if (e->sheltered) e->island = 0, nk = 0;   // no coast ring: enough room out of the ships' reach
-        for (int h = 0; e->island && h < qn && nk < ENCL_RING; h++) {   // the coast
-            ivec2 q = iv2(qx[h], qy[h]);
-            if (encl_land(q, hc, n) && encl_coast(q)) { k[nk].x = (int16_t)q.x; k[nk++].y = (int16_t)q.y; }
-        }
-        for (int d = 0; e->island && d < s.nd && d < 4; d++) {   // the dock pockets' walls and gates
-            ivec2 o = s.d[d];
-            for (int dx = -ENCL_POCKET; dx <= ENCL_POCKET; dx++)
-                for (int dy = -ENCL_POCKET; dy <= ENCL_POCKET && nk < ENCL_RING; dy++) {
-                    if (abs(dx) != ENCL_POCKET && abs(dy) != ENCL_POCKET) continue;
-                    ivec2 q = iv2(o.x + dx, o.y + dy);
-                    int dup = 0;
-                    for (int j = 0; j < nk && !dup; j++) dup = k[j].x == q.x && k[j].y == q.y;
-                    if (!dup && encl_land(q, hc, n)) { k[nk].x = (int16_t)q.x; k[nk++].y = (int16_t)q.y; }
-                }
-            int gx = b.x - o.x, gy = b.y - o.y;   // the side towards the town; gate_fits' dir along it
-            ivec2 g = abs(gx) >= abs(gy) ? iv2(o.x + (gx > 0 ? ENCL_POCKET : -ENCL_POCKET), o.y) : iv2(o.x, o.y + (gy > 0 ? ENCL_POCKET : -ENCL_POCKET));
-            if (!encl_land(g, hc, n)) continue;
-            e->gate[e->ngate].x = (int16_t)g.x; e->gate[e->ngate].y = (int16_t)g.y;
-            e->gate[e->ngate].dir = (uint8_t)(abs(gx) >= abs(gy) ? 2 : 1); e->gate[e->ngate++].tries = 0;
-        }
     }
     struct encl *e0 = e;
     int towns = !e0->island && PV(idx, g_v_ring, g_ring);   // the town rings (base_ring): where no coast ring is built
     for (int r = 0; r < RING_N; r++) {   // the coast ring in slot 0, else a town ring a slot
         e = &g_encs[idx][r];
         if (r && !towns) break;
-        if (towns) {
-            if (!e->worth) { fit_clear(idx, r); continue; }   // no town of its: nothing more laid there
-            e->town = 1; b = iv2(e->ax, e->ay); nk = 0;
+        if (towns || e0->island) {   // ringfit.c THE ISLAND'S COAST: the coast ring planned as a town's, round its main town
+            if (towns && !e->worth) { fit_clear(idx, r); continue; }   // no town of its: nothing more laid there
+            e->town = 1; b = towns ? iv2(e->ax, e->ay) : mt; nk = 0;
             if (r) { e->island = 0; e->tiles = e0->tiles; e->sheltered = e0->sheltered; e->safe = e0->safe; e->mines = e0->mines; e->safe_mines = e0->safe_mines; }
             fit_plan(pl, idx, e, &s, b, n, k, &nk, now);
         }
-        int m = 0;   // the coast ring open at the docks; the rest by distance to the nearest own building
-        for (int i = 0; i < nk; i++) {
-            int open = 0, best = 0x7FFFFFFF;
-            int wide = e->island ? ENCL_POCKET - 1 : 2;
-            // not a town ring's (the player 2026-12-05, of a gate whose wall "wast properly closed towards the water on both
-            // ends": its line ran past its dock to the water, the tile between them left open - a way round the wall by the
-            // shore): ringfit.c's line holds its docks in like its other buildings, the ships come from the water side
-            for (int d = 0; d < s.nd && !open && !e->town; d++) open = abs(s.d[d].x - k[i].x) <= wide && abs(s.d[d].y - k[i].y) <= wide;
-            if (open) continue;
-            for (int j = 0; j < s.nb; j++) {
-                int d2 = ivec2_dist2(s.b[j], iv2(k[i].x, k[i].y));
-                if (d2 < best) best = d2;
-            }
-            k[m] = k[i]; k[m++].key = e->town ? i : best;   // the town ring: in ringfit.c's order along the line
-        }
-        qsort(k, (size_t)m, sizeof k[0], encl_key_cmp);
-        int walled = 0, gap = e->island ? 5 : 6, in = e->island ? 1 : 2;
-        for (int i = 0; i < m; i++) {
-            e->rx[i] = k[i].x; e->ry[i] = k[i].y;
-            walled += encl_walled(k[i].x, k[i].y);
-            if (e->nslot >= 96 || e->town) continue;   // the town ring's spots: ringfit.c fit_slots, below
-            // a tower spot: inward towards the base point (on the coast 1 or 2 tiles, the first off the ring - asking for a
-            // tile without water beside it left 1-2 spots on a small island's 40-tile coast)
-            int sx = 0, sy = 0, ok = 0;
-            for (int d = in; d <= in + 1 && !ok; d++) {
-                sx = k[i].x + d * (b.x > k[i].x ? 1 : b.x < k[i].x ? -1 : 0); sy = k[i].y + d * (b.y > k[i].y ? 1 : b.y < k[i].y ? -1 : 0);
-                ok = encl_land(iv2(sx, sy), hc, n) && !encl_walled(sx, sy);
-                for (int j = 0; j < m && ok; j++) ok = k[j].x != sx || k[j].y != sy;
-            }
-            for (int j = 0; j < e->nslot && ok; j++) ok = abs(e->sx[j] - sx) >= gap || abs(e->sy[j] - sy) >= gap;
-            if (ok) { e->sx[e->nslot] = (int16_t)sx; e->sy[e->nslot++] = (int16_t)sy; }
-        }
+        int m = nk < ENCL_RING ? nk : ENCL_RING, walled = 0;   // in ringfit.c's order along the line
+        for (int i = 0; i < m; i++) { e->rx[i] = k[i].x; e->ry[i] = k[i].y; walled += encl_walled(k[i].x, k[i].y); }
         e->nring = m; e->walled = walled;
-        if (e->town) fit_slots(e, idx);
+        if (e->town) fit_slots(e, idx);   // its tower spots
         {
             static const enum ut_name wl[] = { UT_WALL_LINE };
             int wt = 0;
@@ -728,7 +666,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             e->scarce = (int)(ring_work(idx, 4) * 100.0f);
             e->price = 0;
             for (int q = 2; wt && q < 7; q++) e->price += (int)((float)((m - walled) * unit_cost(pl, wt, q)) * ring_work(idx, q));   // ONE PLAN: what is still to lay
-            e->pays = !e->town || fit_chosen(idx, e->slot) || (m && !fit_ungated(idx, e->slot) && (walled > 0 || (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE));   // ways without a gate: never begun, also where a neighbour's ring already stands on its line (P3 2026-12-02: 11 such pieces, 79 ways without a gate, laid)   // ONE PLAN: begun, finished
+            e->pays = !e->town || e->island || fit_chosen(idx, e->slot) || (m && !fit_ungated(idx, e->slot) && (walled > 0 || (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE));   // ways without a gate: never begun, also where a neighbour's ring already stands on its line (P3 2026-12-02: 11 such pieces, 79 ways without a gate, laid)   // ONE PLAN: begun, finished
         }
         if (g_log && s.nfoe) {   // DIAG: enemy soldiers on the island, the open ring tiles
             char buf[512];
@@ -1356,7 +1294,7 @@ internal void encl_walls(ee_player *pl, unsigned idx, struct def_plan *p, void *
     memset(g_rg_hold[idx], 0, sizeof g_rg_hold[idx]);
     for (int o = 0; o < no; o++) {   // the most valuable town's first
         e = &g_encs[idx][ord[o]];
-        if (e->town && e->nring > e->walled && wt) {   // ringfit.c COMMITTED: the open pieces' price held (priority.c the row "ring")
+        if (e->town && !e->island && e->nring > e->walled && wt) {   // ringfit.c COMMITTED: the open pieces' price held (priority.c the row "ring") - not an island's: laid as its stone comes, its towers first (the coast ring always was: encl_stone)
             int open = e->nring - e->walled, short_of = 0, begun = fit_begun(idx, e->slot) || e->walled > 0;   // ONE PLAN: pieces stand - no line to wait in
             if (!begun && waits) continue;   // one ring at a time waits for its stone
             if (!begun) fit_waits(idx, e->slot, now);   // chosen: its line kept from now (ringfit.c COMMITTED)
@@ -1368,7 +1306,7 @@ internal void encl_walls(ee_player *pl, unsigned idx, struct def_plan *p, void *
             held = 1;
             if (short_of && !begun) { e->skip_stone++; waits = 1; continue; }   // no piece before the stone for all of them is there
         }
-        encl_lay(pl, idx, e, e->town ? iv2(e->ax, e->ay) : g_tn_main[idx], wm, stock, now, g_encl_flight, g_encl_runs, "enclose");
+        encl_lay(pl, idx, e, e->town && !e->island ? iv2(e->ax, e->ay) : g_tn_main[idx], wm, stock, now, g_encl_flight, g_encl_runs, "enclose");
     }
     if (held) g_rg_hold_t[idx] = now ? now : 1;
 }

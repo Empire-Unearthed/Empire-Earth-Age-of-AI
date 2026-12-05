@@ -100,6 +100,32 @@ internal int g_fit_margin = FIT_MARGIN;   // the plan's margin (ITS GATES FROM T
 // way (a thin ridge would be walked through, and walled along instead of used). Water stays free, and a cliff one of its
 // own walls meets already.
 #define FIT_CLIFF 400
+// THE ISLAND'S COAST (the player 2026-12-05, of an island walled along its shore - towers in rows, a round post at every
+// step of the beach, the shallows left outside: "coast walls look quite bad, no consideration for the autotilr, and
+// they should also be pushed further out if possible, using the shallow water instead of blocking valuable space"):
+// defence.c's coast ring was every tile of the land beside the sea - the shore's staircase, two tiles thick at its
+// corners, and the shallows (the sea's to the game's areas, ground a citizen wades through and a wall stands on) beyond
+// it. Now an island's ring is planned here as a town's is, with the island for the town: all its land inside for
+// certain but its last tile before the deep water (FI_LAND, from FIT_W tiles round the base point - an island ringed
+// is small: defence.c SAFE SPACE), outside the deep water's edge (FI_SEA: the tiles of water no one walks, beside one
+// that is walked - a node of the flow, never a line's tile, so the line can stand on the last tile of the shallows).
+// A piece on land costs FIT_COAST_LAND percent of one, on the shallows one and a half by the land, a quarter more a step
+// further, one from the third step on: the line goes out as far as the shallows reach where its length grows by less,
+// across a spit of them where going round would cost more. Its own walls cost nothing as ever (a coast walled before
+// keeps its wall), it is pulled straight (STRAIGHT LINES) and laid along the line (COMMITTED, but laid as its stone
+// comes, no price held for it - defence.c encl_walls). The docks (and Navy Yards) are in the line, their ships on the sea
+// side; the one nearest the base point has its pocket (and one FIT_POCKET_APART from every other such, on a larger
+// island): the ground within ENCL_POCKET - 1 of it outside, for the landings' boarding, so the line goes round it
+// ENCL_POCKET tiles out, and the way to the dock gets its gate (THE GATES). (A pocket for each dock left a Small
+// Islands island of 410 tiles with 4-5 docks a third outside, its houses there cut off, no straight run for a gate.) A building or a mine (or ground no wall stands on) on the last tile before the deep water or by a pocket
+// closes the line there - it can only lean on it (the island's land is all inside, the rest of it outside: there was no
+// cut at all in the player's game, 2026-12-05, 121 buildings and 8 docks on an island of 1034 tiles). No margin - the island's land is the room -, and the towers' spots on land behind the line, within
+// FIT_COAST_REACH of it, FIT_COAST_GAP apart (as the coast ring's towers were: close, to keep the ships off).
+enum { FI_NONE, FI_LAND, FI_SHALLOW, FI_SEA, FI_POCKET = 16, FI_PSINK = 32, FI_SHORE = 64 };   // a kind; flags: the pocket's ground (no source), its outside, a walked tile beside the deep water
+#define FIT_COAST_LAND 200
+#define FIT_COAST_REACH 4
+#define FIT_COAST_GAP 5
+#define FIT_POCKET_APART 32
 #define FIT_INF 0x3FFFFFFF
 #define FIT_GATES 6
 #define FIT_DETOUR 16
@@ -170,6 +196,7 @@ internal struct {
     int head[2 * FIT_N + 2], level[2 * FIT_N + 2], it[2 * FIT_N + 2], st[2 * FIT_N + 2];   // the flow's: a tile's two nodes 2i (in) and 2i + 1 (out)
     struct { int to, cap, next; } ed[FIT_N * 14 + 16];
     uint8_t cliff[FIT_N], cside[FIT_N];   // CLIFFS: 1 a cliff's outer tile, 2 one a wall of its own meets; the ground round it (a bit per k_fit_rx / ry)
+    uint8_t isl[FIT_N]; int island;   // THE ISLAND'S COAST: a tile's kind (FI_*); the plan is an island's
     int ne;
 } g_fitw;   // one look's work, the sim thread's
 internal int fit_on_line(unsigned idx, int x, int y) {   // a tile of a kept plan's line
@@ -404,11 +431,13 @@ internal int fit_same_side(int i, int j) {   // of two cliff tiles beside each o
             if ((g_fitw.cside[i] >> m & 1) && (g_fitw.cside[j] >> k & 1) && i + k_fit_ry[m] * FIT_W + k_fit_rx[m] == j + k_fit_ry[k] * FIT_W + k_fit_rx[k]) return 1;
     return 0;
 }
-internal int fit_walks(int i) { return g_fitw.cls[i] != FC_NONE || g_fitw.cliff[i]; }   // a node of the flow
+internal int fit_walks(int i) { return g_fitw.cls[i] != FC_NONE || g_fitw.cliff[i] || (g_fitw.isl[i] & 15) == FI_SEA; }   // a node of the flow
 internal int fit_price(int i) {   // what closing the tile costs
     int f = g_fitw.f[i], c = g_fitw.cls[i], wall = FIT_WALL + (g_fitw.dt[i] < 255 ? g_fitw.dt[i] : 255) / 4;
-    if (c == FC_NONE) return g_fitw.cliff[i] == 1 ? wall * FIT_CLIFF / 100 : 0;
+    if (g_fitw.island) wall = (g_fitw.isl[i] & 15) != FI_SHALLOW ? FIT_WALL * FIT_COAST_LAND / 100 : FIT_WALL + (g_fitw.dt[i] <= 1 ? 4 : g_fitw.dt[i] == 2 ? 2 : 0);   // THE ISLAND'S COAST
+    if (c == FC_NONE) return (g_fitw.isl[i] & 15) == FI_SEA ? FIT_INF : g_fitw.cliff[i] == 1 ? wall * FIT_CLIFF / 100 : 0;
     if (g_fitw.dm[i] <= FIT_MINE_SOFT) wall = wall * FIT_MINE_DEAR / 100;   // A MINE'S MARGIN: in an archer's reach of its miners
+    if (g_fitw.island && (f & (FF_NOWALL | FF_MINE | FF_BLD)) && !(f & FF_SRC)) return 0;   // THE ISLAND'S COAST: it closes the shore, a pocket's side
     return f & (FF_SRC | FF_NOWALL | FF_MINE | FF_BLD) ? FIT_INF : c == FC_OWN || (f & FF_PIN) ? 0 : c == FC_FREE && g_fitw.oin[i] == 2 ? 1 : c == FC_FREE || (f & FF_OTHER) ? wall : c == FC_TREE ? wall * FIT_TREE / 100 : FIT_OBJ;
 }
 // the smallest cut between what is inside for certain and the outside: its tiles flagged FF_CUT, its price - -1: none
@@ -476,7 +505,7 @@ internal int fit_flow(void) {
             if (g_fitw.cls[i] == FC_NONE || !g_fitw.level[2 * i] || g_fitw.level[2 * i + 1]) continue;
             for (int k = 0; k < 4 && !beyond; k++) {
                 int nx = x + k_fit_dx[k], ny = y + k_fit_dy[k];
-                beyond = nx >= 0 && ny >= 0 && nx < FIT_W && ny < FIT_W && g_fitw.cls[ny * FIT_W + nx] != FC_NONE && !g_fitw.level[2 * (ny * FIT_W + nx)];
+                beyond = nx >= 0 && ny >= 0 && nx < FIT_W && ny < FIT_W && (g_fitw.cls[ny * FIT_W + nx] != FC_NONE || (g_fitw.isl[ny * FIT_W + nx] & 15) == FI_SEA) && !g_fitw.level[2 * (ny * FIT_W + nx)];   // (the island's deep water too)
             }
             if (beyond || (g_fitw.f[i] & FF_SNK)) g_fitw.f[i] |= FF_CUT;
         }
@@ -517,7 +546,7 @@ internal int fit_inside(void) {
     }
     while (h < t) {
         int i = g_fitw.q[h++], x = i % FIT_W, y = i / FIT_W;
-        out |= g_fitw.f[i] & FF_SNK;
+        out |= (g_fitw.f[i] & FF_SNK) || (g_fitw.isl[i] & FI_SHORE);   // (THE ISLAND'S COAST: the deep water beside it)
         for (int k = 0; k < 4; k++) {
             int nx = x + k_fit_dx[k], ny = y + k_fit_dy[k], j = ny * FIT_W + nx;
             if (nx < 0 || ny < 0 || nx >= FIT_W || ny >= FIT_W || g_fitw.cls[j] == FC_NONE || (g_fitw.f[j] & (FF_IN | FF_CUT))) continue;
@@ -663,7 +692,7 @@ internal void fit_straighten(struct fit_plan *fp) {
 // of the town within FIT_PRESS steps of a piece not laid yet. Leaves its tiles flagged FF_CUT and what it holds FF_IN.
 internal int fit_valid(struct fit_plan *fp) {
     int pressed = 0;
-    fit_sources(FIT_PRESS);
+    fit_sources(g_fitw.island ? 0 : FIT_PRESS);   // THE ISLAND'S COAST: no margin
     for (int i = 0; i < FIT_N; i++) g_fitw.f[i] &= (uint16_t)~FF_CUT;
     for (int k = 0; k < fp->n; k++) {
         if (!fit_has(fp->x[k], fp->y[k])) continue;
@@ -849,7 +878,7 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
             ee_unit *u = deque_at(list, first + q);
             ee_goal *goal = u && unit_get_hp(u) > 0 ? unit_get_goal(u) : NULL;
             ee_unit *site = goal && !strcmp(rtti_name(goal), "EEUGGather@@") ? goal_get_site(goal) : NULL;
-            if (!site || unit_get_x(site) < 0) continue;
+            if (!site || unit_get_x(site) < 0 || (g_fitw.island && area_id(unit_get_tile(site), 1))) continue;   // THE ISLAND'S COAST: the fish its boats go to
             int dup = 0;
             for (int k = 0; k < nd && !dup; k++) dup = dst[k].x == unit_get_x(site) && dst[k].y == unit_get_y(site);
             if (!dup) fit_dest_add(dst, &nd, 768, unit_get_x(site), unit_get_y(site), 1, FD_SITE);
@@ -943,6 +972,56 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
 }
 // the window round b with the town in it: what stands, the town's tiles and ways (the kept plan's line shut for
 // them), what is outside. 0: no open ground by the base point
+// THE ISLAND'S COAST: the window's tiles by kind (its land is the continent s->hc's), the docks' pockets, the land
+// inside for certain - none in an island's plan
+internal int fit_on_island(int x, int y) { return fit_has(x, y) && (g_fitw.isl[fit_i(x, y)] & (15 | FI_POCKET)) == FI_LAND; }
+internal void fit_coast(const struct encl_scan *s, int n) {
+    memset(g_fitw.isl, 0, FIT_N);
+    if (!g_fitw.island) return;
+    for (int i = 0; i < FIT_N; i++) {
+        int x = i % FIT_W, y = i / FIT_W, mx = g_fitw.x0 + x, my = g_fitw.y0 + y, by = 0;
+        if (mx < 0 || my < 0 || mx >= n || my >= n) continue;
+        ivec2 q = iv2(mx, my);
+        if (g_fitw.cls[i] != FC_NONE) { g_fitw.isl[i] = (uint8_t)(area_id(q, 1) ? FI_SHALLOW : area_id(q, 2) == s->hc ? FI_LAND : FI_NONE); continue; }
+        if (!area_id(q, 1)) continue;
+        for (int k = 0; k < 4 && !by; k++) {
+            int nx = x + k_fit_dx[k], ny = y + k_fit_dy[k];
+            by = nx >= 0 && ny >= 0 && nx < FIT_W && ny < FIT_W && g_fitw.cls[ny * FIT_W + nx] != FC_NONE;
+        }
+        if (by) g_fitw.isl[i] = FI_SEA;
+    }
+    int pk[8], npk = 0;   // the pockets' docks: the nearest the base point first, FIT_POCKET_APART from each other
+    for (int pass = 0; pass < 8; pass++) {
+        int best = -1, bd = 0;
+        for (int k = 0; k < s->nb; k++) {
+            if ((s->bt[k] != UT(B_DOCK) && s->bt[k] != UT(B_NAVY_YARD)) || !fit_has(s->b[k].x, s->b[k].y)) continue;
+            int d = ivec2_dist2(s->b[k], iv2(g_fitw.x0 + FIT_H, g_fitw.y0 + FIT_H)), apart = 1;
+            for (int j = 0; j < npk && apart; j++) apart = abs(s->b[pk[j]].x - s->b[k].x) >= FIT_POCKET_APART || abs(s->b[pk[j]].y - s->b[k].y) >= FIT_POCKET_APART;
+            if (apart && (best < 0 || d < bd)) { best = k; bd = d; }
+        }
+        if (best < 0) break;
+        pk[npk++] = best;
+    }
+    for (int p = 0; p < npk; p++) {   // the pockets: outside within ENCL_POCKET - 1 of the dock, no source within ENCL_POCKET
+        int k = pk[p], x0 = s->b[k].x, y0 = s->b[k].y, x1 = x0 + s->bs[k] - 1, y1 = y0 + s->bs[k] - 1;
+        for (int y = y0 - ENCL_POCKET; y <= y1 + ENCL_POCKET; y++)
+            for (int x = x0 - ENCL_POCKET; x <= x1 + ENCL_POCKET; x++) {
+                if (!fit_has(x, y)) continue;
+                int dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0, dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+                g_fitw.isl[fit_i(x, y)] |= (uint8_t)(FI_POCKET | ((dx > dy ? dx : dy) < ENCL_POCKET ? FI_PSINK : 0));
+            }
+    }
+    for (int i = 0; i < FIT_N; i++) {   // the land but its last tile before the deep water
+        int x = i % FIT_W, y = i / FIT_W, edge = 0;
+        if (g_fitw.cls[i] == FC_NONE) continue;
+        for (int k = 0; k < 4 && !edge; k++) {
+            int nx = x + k_fit_dx[k], ny = y + k_fit_dy[k];
+            edge = nx < 0 || ny < 0 || nx >= FIT_W || ny >= FIT_W || (g_fitw.isl[ny * FIT_W + nx] & 15) == FI_SEA;
+        }
+        if (edge) g_fitw.isl[i] |= FI_SHORE;
+        else if (g_fitw.isl[i] == FI_LAND) g_fitw.f[i] |= FF_PROT;
+    }
+}
 internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, struct encl_scan *s, ivec2 b, ee_map *map, int n, uint32_t now, int *pheld, int *pmines) {
     fit_grid(pl, e, b, map, n, now);
     if (g_fitw.start < 0) return 0;
@@ -953,8 +1032,10 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
     fit_walk(g_fitw.start, 0, g_fitw.d1);
     static uint8_t in[2048];
     int held = 0, mines = 0;
-    for (int i = 0; i < s->nb; i++)   // the town: its town of the scan (TOWNS BY WORTH), within RING_SPAN of its anchor
-        in[i] = g_tn_cl[i] == e->cl && abs(s->b[i].x - b.x) <= RING_SPAN && abs(s->b[i].y - b.y) <= RING_SPAN;   // ONE RING AN AREA: the whole joined town
+    g_fitw.island = e->island;
+    fit_coast(s, n);   // THE ISLAND'S COAST
+    for (int i = 0; i < s->nb; i++)   // the town: its town of the scan (TOWNS BY WORTH), within RING_SPAN of its anchor - an island's: its buildings on it but the docks
+        in[i] = g_fitw.island ? fit_on_island(s->b[i].x, s->b[i].y) : g_tn_cl[i] == e->cl && abs(s->b[i].x - b.x) <= RING_SPAN && abs(s->b[i].y - b.y) <= RING_SPAN;   // ONE RING AN AREA: the whole joined town
     g_fitw.f[g_fitw.start] |= FF_STREET;
     for (int i = 0; i < s->nb; i++) if (in[i]) { fit_protect(s->b[i].x, s->b[i].y, s->bs[i], 0); held++; }
     void *cm = player_get_civ_mgr(pl);
@@ -970,17 +1051,19 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
             int sz = td ? unit_type_get_size(td) : 1, x0 = unit_get_x(site), y0 = unit_get_y(site), by_town = 0;
             if (sz < 1 || sz > 16) sz = 1;
             for (int i = 0; i < s->nb && !by_town; i++) by_town = in[i] && abs(s->b[i].x - x0) <= RING_MINE && abs(s->b[i].y - y0) <= RING_MINE;
-            if (!by_town || !fit_has(x0, y0) || (g_fitw.f[fit_i(x0, y0)] & FF_PROT)) continue;
+            if (!by_town || !fit_has(x0, y0) || (g_fitw.f[fit_i(x0, y0)] & FF_PROT) || (g_fitw.island && !fit_on_island(x0, y0))) continue;
             fit_protect(x0, y0, sz, 1); mines++;
         }
     }
     fit_spread(FF_PROT, NULL, 0, g_fitw.dt);
     int wrap = 0;
     for (int i = 0; i < FIT_N; i++)   // MINES AND BUILDINGS: the mines and its other buildings within RING_MINE of the town inside
-        if ((g_fitw.f[i] & (FF_MINE | FF_BLD)) && !(g_fitw.f[i] & FF_PROT) && g_fitw.dt[i] <= RING_MINE) {
+        if ((g_fitw.f[i] & (FF_MINE | FF_BLD)) && !(g_fitw.f[i] & FF_PROT) && g_fitw.dt[i] <= RING_MINE && (!g_fitw.island || fit_on_island(g_fitw.x0 + i % FIT_W, g_fitw.y0 + i / FIT_W))) {
             fit_protect(g_fitw.x0 + i % FIT_W, g_fitw.y0 + i / FIT_W, 1, (g_fitw.f[i] & FF_MINE) != 0);
             wrap++;
         }
+    for (int i = 0; g_fitw.island && i < FIT_N; i++)   // a way through a dock's pocket or along the shore, a building's tile there: not inside for certain
+        if (g_fitw.isl[i] & (FI_POCKET | FI_SHORE)) { g_fitw.f[i] &= (uint16_t)~(FF_PROT | FF_STREET | FF_MSRC); wrap = 1; }
     if (wrap) fit_spread(FF_PROT, NULL, 0, g_fitw.dt);
     fit_spread(FF_MSRC, NULL, 0, g_fitw.dm);
     {   // the enemy's buildings: each line keeps halfway to them
@@ -1034,6 +1117,8 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
     }
     for (int i = 0; i < FIT_N; i++)   // outside: far from the town, nearer an enemy building than it, by the window's edge
         if (g_fitw.cls[i] != FC_NONE && (g_fitw.dt[i] > FIT_FAR || g_fitw.de[i] < g_fitw.dt[i] || g_fitw.oin[i] == 1 || fit_cheb(i) > FIT_R)) g_fitw.f[i] |= FF_SNK;
+    for (int i = 0; g_fitw.island && i < FIT_N; i++)   // THE ISLAND'S COAST: the deep water's edge, a dock's pocket
+        if ((g_fitw.isl[i] & 15) == FI_SEA || ((g_fitw.isl[i] & FI_PSINK) && g_fitw.cls[i] != FC_NONE)) g_fitw.f[i] |= FF_SNK;
     {   // COMMITTED: in an enemy tower's reach outside too - no builder goes there (encl_lay
         // skips it: an AI's line under a neighbour's tower waited 510-690 looks a game for its last pieces, then gave up)
         unsigned pi = (unsigned)player_get_index(pl) & 15;
@@ -1055,7 +1140,7 @@ internal void fit_shut_off(struct fit_plan *fp, struct encl *e) {
     for (int i = 0; i < FIT_N; i++) { g_fitw.d1[i] = 0; if ((g_fitw.f[i] & FF_SRC) && g_fitw.cls[i] == FC_FREE) { g_fitw.d1[i] = 1; g_fitw.q[t++] = i; } }
     while (h < t && !out) {
         int i = g_fitw.q[h++], x = i % FIT_W, y = i / FIT_W;
-        out = g_fitw.f[i] & FF_SNK;
+        out = (g_fitw.f[i] & FF_SNK) || (g_fitw.isl[i] & FI_SHORE);
         for (int k = 0; k < 4; k++) {
             int nx = x + k_fit_dx[k], ny = y + k_fit_dy[k], j = ny * FIT_W + nx;
             if (nx < 0 || ny < 0 || nx >= FIT_W || ny >= FIT_W || g_fitw.d1[j] || g_fitw.cls[j] != FC_FREE) continue;
@@ -1098,10 +1183,13 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
     int why = !fp->plans ? 1 : fit_valid(fp);
     // ROOM TO GROW: a town past its line planned for again once it grew (by a twentieth of its worth) - a town of 104
     // buildings that no plan could hold was planned anew every look, 15-25 plans in the last 20 minutes
-    if (why == 2 && fp->plans && e->worth < fp->plan_worth + fp->plan_worth / 20 + 2) why = 0;
+    if (why == 2 && fp->plans && e->worth < fp->plan_worth + fp->plan_worth / 20 + 2 && !g_fitw.island) why = 0;
     if (why == 2 && fp->n && (fp->run_t || fp->wait_t)) fp->outgrown++;   // ROOM TO GROW: a line chosen to be laid (not one only planned - an empty plan "outgrown" each look grew 5 a look)
-    int room = e->worth / FIT_ROOM_PER + FIT_GROW * fp->outgrown, base = FIT_MARGIN + (room < FIT_ROOM_MAX ? room : FIT_ROOM_MAX);
-    if (why && fp->open && (fp->run_t || fp->wait_t)) {   // COMMITTED: being laid - to its end first, while runs get ordered; chosen and waiting for its stone - its space kept
+    int room = e->worth / FIT_ROOM_PER + FIT_GROW * fp->outgrown, base = g_fitw.island ? 0 : FIT_MARGIN + (room < FIT_ROOM_MAX ? room : FIT_ROOM_MAX);   // THE ISLAND'S COAST: no margin
+    // COMMITTED: being laid - to its end first, while runs get ordered; chosen and waiting for its stone - its space kept.
+    // Not an island's line with its outside inside (THE ISLAND'S COAST: a dock built since, its pocket - a Small Islands
+    // AI's three docks of minute 20-40 stood walled in by the line planned at minute 15)
+    if (why && fp->open && (fp->run_t || fp->wait_t) && !(g_fitw.island && why == 2)) {
         if (now - (fp->run_t ? fp->run_t : fp->wait_t) < FIT_STALL) { fp->held++; why = 0; }
         else fp->stalled++;
     }
@@ -1132,7 +1220,7 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
             if (!why) why = 4;
         }
         // a line kept as it was is not grown again (planned 0): it grew each look while it stayed ungated, 150 steps out
-        if (!fp->nogate || chosen || !planned || fp->cost < 0 || !fp->n || fp->margin >= base + FIT_GROWS * FIT_GROW) break;
+        if (!fp->nogate || chosen || !planned || fp->cost < 0 || !fp->n || fp->margin >= base + FIT_GROWS * FIT_GROW || g_fitw.island) break;   // an island's: its shore is where it is
         fp->margin += FIT_GROW; why = 5;   // ITS GATES FROM THE START: further out
     }
     fp->ungated = chosen ? 0 : fp->nogate;
@@ -1197,17 +1285,19 @@ internal void fit_slots(struct encl *e, unsigned idx) {
             int g = c / 2, sg = c & 1 ? 4 : -4;
             cx = fp->gate[g].x + sg * k_gate_step[fp->gate[g].dir][0]; cy = fp->gate[g].y + sg * k_gate_step[fp->gate[g].dir][1];
         } else { cx = fp->x[c - 2 * fp->ngate]; cy = fp->y[c - 2 * fp->ngate]; }
-        for (int dy = -2; dy <= 2 && !found; dy++)
-            for (int dx = -2; dx <= 2 && !found; dx++) {
-                if ((abs(dx) != 2 && abs(dy) != 2) || !fit_has(cx + dx - 1, cy + dy - 1) || !fit_has(cx + dx + 1, cy + dy + 1)) continue;
+        for (int r = 2; r <= (g_fitw.island ? FIT_COAST_REACH : 2) && !found; r++)   // THE ISLAND'S COAST: on its land, nearest the line first
+        for (int dy = -r; dy <= r && !found; dy++)
+            for (int dx = -r; dx <= r && !found; dx++) {
+                if ((abs(dx) != r && abs(dy) != r) || !fit_has(cx + dx - 1, cy + dy - 1) || !fit_has(cx + dx + 1, cy + dy + 1)) continue;
                 int j = fit_i(cx + dx, cy + dy), by_line = 0;
-                if (g_fitw.cls[j] != FC_FREE || !(g_fitw.f[j] & FF_IN) || (g_fitw.f[j] & (FF_CUT | FF_PROT))) continue;
+                if (g_fitw.cls[j] != FC_FREE || !(g_fitw.f[j] & FF_IN) || (g_fitw.f[j] & FF_CUT) || (g_fitw.island ? (g_fitw.isl[j] & 15) != FI_LAND : (g_fitw.f[j] & FF_PROT) != 0)) continue;
                 for (int m = 0; m < 9; m++) by_line |= g_fitw.f[j + (m / 3 - 1) * FIT_W + m % 3 - 1] & FF_CUT;
                 if (by_line) continue;
                 if (tower_crowds(fp->pl, cx + dx, cy + dy)) continue;   // ONE RING AN AREA: not beside a tower that stands
                 sx = cx + dx; sy = cy + dy; found = 1;
             }
-        for (int j = 0; j < e->nslot && found; j++) found = abs(e->sx[j] - sx) >= FIT_TOWER_GAP || abs(e->sy[j] - sy) >= FIT_TOWER_GAP;
+        int gap = g_fitw.island ? FIT_COAST_GAP : FIT_TOWER_GAP;
+        for (int j = 0; j < e->nslot && found; j++) found = abs(e->sx[j] - sx) >= gap || abs(e->sy[j] - sy) >= gap;
         if (found) { e->sx[e->nslot] = (int16_t)sx; e->sy[e->nslot++] = (int16_t)sy; }
     }
 }
