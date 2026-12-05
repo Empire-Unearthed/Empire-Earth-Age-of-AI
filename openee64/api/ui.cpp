@@ -378,6 +378,7 @@
 #include "ee/EEHerd.h"
 #include "ee/EECPPlayerInteractionManager.h"
 #include "ee/EEModOverride.h"
+#include "ee/EECheatCodes.h"
 #include "api/layer.h"
 
 extern "C" ee_ui_control *button_new(unsigned long id, void *normal, void *focused, void *pressed, const float rect[4], ee_ui_form *form, unsigned long index, unsigned long border)
@@ -706,4 +707,15 @@ extern "C" void ui_show_line(void *ui, const void *rgb, void *name, void *line, 
 {
     layer::obj<EEUserInterface>(ui)->AddChatLogEntry(*static_cast<const GEColor*>(rgb), *static_cast<const UWideString*>(name),
                                                      *static_cast<const UWideString*>(line), static_cast<unsigned long>(ms), 0);
+}
+
+// his code and arg are ints, OpenEE64's are longs: parsed into longs and copied back. They start as his values because
+// ParseCheatCode leaves the parameter alone unless the line ends in a number, as retail did with his own ints
+extern "C" void cheat_codes_parse(ee_cheat_codes *cheat_codes, void *wtext, int *code, int *arg)
+{
+    long theCode = *code;
+    long theParameter = *arg;
+    layer::obj<EECheatCodes>(cheat_codes)->ParseCheatCode(*layer::obj<UWideString>(wtext), theCode, theParameter);
+    *code = layer::as<int>(theCode);
+    *arg = layer::as<int>(theParameter);
 }

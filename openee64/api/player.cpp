@@ -567,3 +567,24 @@ extern "C" uint32_t vector_size(void *p1) {
     // the world's ghost units: the only vector his in-scope callers pass
     return layer::as<uint32_t>(layer::obj<std::vector<EEGhostUnit*> >(p1)->size());
 }
+
+// his statistics series k (dll/ai/armies.c ar_stat, attack.c's "# battle"): its points, 8-byte {value, time} records as
+// retail's (he reads the last one's first dword); NULL past the 31 series
+static_assert(sizeof(EEStatisticsPoint) == 8, "his series records are 8 bytes");
+extern "C" uint8_t *player_stats_get_begin(const ee_player_stats *st, int k)
+{
+    EEPlayerStatistics* theStats = layer::obj<EEPlayerStatistics>(st);
+    const int theCount = static_cast<int>(sizeof(theStats->mSeries) / sizeof(theStats->mSeries[0]));
+    return k >= 0 && k < theCount ? reinterpret_cast<uint8_t *>(theStats->mSeries[k].mPoints.data()) : NULL;
+}
+
+// the end of player_stats_get_begin's series
+extern "C" uint8_t *player_stats_get_end(const ee_player_stats *st, int k)
+{
+    EEPlayerStatistics* theStats = layer::obj<EEPlayerStatistics>(st);
+    const int theCount = static_cast<int>(sizeof(theStats->mSeries) / sizeof(theStats->mSeries[0]));
+    if (k < 0 || k >= theCount)
+        return NULL;
+    std::vector<EEStatisticsPoint>& thePoints = theStats->mSeries[k].mPoints;
+    return reinterpret_cast<uint8_t *>(thePoints.data() + thePoints.size());
+}

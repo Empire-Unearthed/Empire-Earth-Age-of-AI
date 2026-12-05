@@ -419,3 +419,23 @@ extern "C" void unload_msg_make(ee_unload_msg *msg, int from, int x, int y)
     theMessage->mX = static_cast<int32_t>(x);
     theMessage->mY = static_cast<int32_t>(y);
 }
+
+namespace layer {
+extern const EEModHost* gModHost;
+extern const EEMod* gMod;
+}
+
+// Retail hooked the game's table fill so his kind was in from the program's start. Here the kind goes into
+// gMessageClasses once, while EEModMain runs (install() calls this from there, only with vanilla_compatible off)
+extern "C" int mod_msg_install(void)
+{
+    if (!layer::gModMessageRegistered && layer::gModHost != NULL && layer::gMod != NULL)
+        layer::RegisterModMessage(layer::gModHost, *layer::gMod);
+    return layer::gModMessageRegistered ? 1 : 0;
+}
+
+// Retail put his factory back after every table fill and at each game start. The registry keeps the kind
+// mod_msg_install registered, so there is nothing to do (and outside EEModMain the host refuses a registration)
+extern "C" void mod_msg_register(void)
+{
+}

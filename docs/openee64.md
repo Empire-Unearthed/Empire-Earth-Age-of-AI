@@ -121,6 +121,11 @@ for the generator.
 - defence.c's `rb_find` walks a std::map in the 32-bit layout. Its hook (damage points) is not installed here.
 - The test pipe's commands (`dll/test/`, the control pipe off by default) still read some containers in the 32-bit
   layout (scen.c, trace.c).
+- econ.c's census of who asks for a building (`g_on_build_ask`, test games only) is not told of the build manager's
+  asks: the variable is internal to the C unit, and the layer's `build_mgr_request_one` / `build_mgr_queue_add` cannot
+  reach it.
+- The pipe's `plan` (econ.c cmd_plan) walks the whole plan in type order; retail's walk followed the tree's left links
+  and left it after the first entry.
 
 - Linux and macOS: his diagnostics (the crash handler, the watch, the hold profile) and his dialogs use Win32 directly.
   They wait on a `base/os.h` of his.

@@ -99,6 +99,26 @@ extern "C" uint8_t *build_mgr_queue_at(const ee_build_mgr *bm, int e)
     return e >= 0 && static_cast<size_t>(e) < theManager->mQueues.size() ? reinterpret_cast<uint8_t *>(&theManager->mQueues[e]) : NULL;
 }
 
+// one building of type into its epoch's queue as the AI's own requests make it: retail's request(type, 1, 0), appended
+// without the duplicate test, its cost added to the demand. His g_on_build_ask (econ.c's census of who asks, test
+// games only) is not told: it is internal to the C unit
+extern "C" void build_mgr_request_one(ee_build_mgr *bm, int type)
+{
+    layer::obj<EECPBuildManager>(bm)->QueueBuilding(static_cast<unsigned long>(type), true, false);
+}
+
+// entry {type, x, y} at the back of epoch e's build queue, as retail's deque push_back (0x468C37) does it: no duplicate
+// test, no cost reserved. An epoch past OpenEE64's queues adds nothing (retail wrote past its 14)
+extern "C" void build_mgr_queue_add(ee_build_mgr *bm, int e, int *entry)
+{
+    EECPBuildManager* theManager = layer::obj<EECPBuildManager>(bm);
+    if (e < 0 || static_cast<size_t>(e) >= theManager->mQueues.size())
+        return;
+    long theX = entry[1];
+    long theY = entry[2];
+    theManager->mQueues[e].push_back(EECPBuildRequest(static_cast<unsigned long>(entry[0]), U2DPoint<long>(theX, theY)));
+}
+
 extern "C" uint8_t civ_mgr_get_flag(const ee_civ_mgr *cm, int i)
 {
     const EECPCivilizationManager* theManager = layer::obj<EECPCivilizationManager>(cm);
@@ -402,6 +422,14 @@ extern "C" uint8_t *unit_mgr_request_at(const ee_unit_mgr *um, int i)
     return i >= 0 && static_cast<size_t>(i) < theManager->mRequests.size() ? reinterpret_cast<uint8_t *>(&theManager->mRequests[i]) : NULL;
 }
 
+// his deque of the unit manager's units of a type (game/world.c's deque helpers read it: every caller goes through
+// deque_front / deque_count / deque_at), NULL when it has none, as retail's 0x48F8AF
+extern "C" uint8_t *unit_mgr_type_list(ee_unit_mgr *unit_mgr, int type)
+{
+    static_assert(sizeof(std::deque<EEComplexUnit*>::value_type) == sizeof(void *), "his deque_at reads pointer-sized elements");
+    return reinterpret_cast<uint8_t *>(layer::obj<EECPUnitManager>(unit_mgr)->GetUnits(layer::as<long>(type)));
+}
+
 // "the original" his train code calls (the function underneath); b: his unsigned for the count started, or 0
 extern "C" uintptr_t unit_mgr_train(ee_unit_mgr *unit_mgr, int *req, uintptr_t b)
 {
@@ -463,6 +491,30 @@ extern "C" void research_mgr_set_pool_end(ee_research_mgr *o, int *v)
     long* theEnd = reinterpret_cast<long*>(v);
     if (theEnd >= theCandidates.data() && theEnd <= theCandidates.data() + theCandidates.size())
         theCandidates.resize(static_cast<size_t>(theEnd - theCandidates.data()));
+}
+
+// his epoch e's tech ids (dll/ai/army.c ap_rs_has, econ.c's epoch wait, test/testcmd.c): retail's lists sit 0x10 apart
+// from +0x18, so his -1 lands on the candidate list at +8 just before them; NULL outside. His int* walks our longs
+static_assert(sizeof(long) == sizeof(int), "his int* walks our std::vector<long>");
+static std::vector<long>* ResearchEpochIDs(const ee_research_mgr* inManager, int inEpoch)
+{
+    EECPResearchManager* theManager = layer::obj<EECPResearchManager>(inManager);
+    if (inEpoch == -1)
+        return &theManager->mCandidates;
+    return inEpoch >= 0 && static_cast<size_t>(inEpoch) < theManager->mEpochIDs.size() ? &theManager->mEpochIDs[inEpoch] : NULL;
+}
+
+extern "C" int *research_mgr_get_epoch_begin(const ee_research_mgr *rs, int e)
+{
+    std::vector<long>* theIDs = ResearchEpochIDs(rs, e);
+    return theIDs != NULL ? reinterpret_cast<int *>(theIDs->data()) : NULL;
+}
+
+// the end of research_mgr_get_epoch_begin's list (retail's begin +4)
+extern "C" int *research_mgr_get_epoch_end(const ee_research_mgr *rs, int e)
+{
+    std::vector<long>* theIDs = ResearchEpochIDs(rs, e);
+    return theIDs != NULL ? reinterpret_cast<int *>(theIDs->data() + theIDs->size()) : NULL;
 }
 #endif
 
@@ -592,4 +644,48 @@ extern "C" void unit_vec_set_end(void *v, ee_unit **e)
 {
     std::vector<EEComplexUnit*>* theUnits = layer::obj<std::vector<EEComplexUnit*> >(v);
     theUnits->resize(static_cast<size_t>(reinterpret_cast<EEComplexUnit**>(e) - theUnits->data()));
+}
+
+// his build plan (retail cm+8, econ.c cmd_plan: key the unit type, value the count, as CheckBuildingCounts 0x46CD18
+// walks it) is mUnitCounts, a map: his plan node pointers are the Microsoft STL's tree nodes, the plan the head node
+typedef std::remove_pointer_t<std::map<long, long>::_Nodeptr> LayerPlanNode;
+
+extern "C" ee_plan_node *civ_mgr_get_plan(const ee_civ_mgr *o)
+{
+    EECPCivilizationManager* theManager = layer::obj<EECPCivilizationManager>(o);
+    return reinterpret_cast<ee_plan_node *>(theManager->mUnitCounts._Get_scary()->_Myhead);
+}
+
+// the plan entry after o in type order; from the plan (the head) the first, after the last the head, which ends his
+// walk. Retail's +0 is the tree's left link, so his walk there saw the smallest entry and then left the tree; this
+// gives every entry once, as 0x46CD18 walks them
+extern "C" ee_plan_node *plan_node_get_next(const ee_plan_node *o)
+{
+    LayerPlanNode* theNode = layer::obj<LayerPlanNode>(o);
+    if (theNode->_Isnil)
+        return reinterpret_cast<ee_plan_node *>(theNode->_Left);
+    if (!theNode->_Right->_Isnil) {
+        theNode = theNode->_Right;
+        while (!theNode->_Left->_Isnil)
+            theNode = theNode->_Left;
+        return reinterpret_cast<ee_plan_node *>(theNode);
+    }
+    LayerPlanNode* theParent = theNode->_Parent;
+    while (!theParent->_Isnil && theNode == theParent->_Right) {
+        theNode = theParent;
+        theParent = theNode->_Parent;
+    }
+    return reinterpret_cast<ee_plan_node *>(theParent);
+}
+
+// the plan entry's unit type (the map's key)
+extern "C" int plan_node_get_unknown_c(const ee_plan_node *o)
+{
+    return static_cast<int>(layer::obj<LayerPlanNode>(o)->_Myval.first);
+}
+
+// the plan entry's count (the map's value: the units CheckBuildingCounts shares out per building)
+extern "C" int plan_node_get_unknown_10(const ee_plan_node *o)
+{
+    return static_cast<int>(layer::obj<LayerPlanNode>(o)->_Myval.second);
 }

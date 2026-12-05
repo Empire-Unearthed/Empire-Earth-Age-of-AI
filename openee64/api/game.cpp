@@ -761,3 +761,23 @@ extern "C" const char *wstring_text(const void *s)
 {
     return layer::obj<UWideString>(s)->mString;
 }
+
+// his colour table (voice/persona.c color_rgb): entry c's rgb floats at the entry's +4, retail's EEColorTable after its
+// 4-byte vtable pointer. Ours has an 8-byte one, and EEColorTable::sTable is not exported, so the table is built from
+// EEGetPlayerColor on each call, each entry the colour's address less 4. It ends where EEGetPlayerColor gives back the
+// default colour, its answer past the table's end
+static_assert(sizeof(GEColor) == 3 * sizeof(float), "his rgb is three floats");
+extern "C" uint8_t **color_table(uint8_t ***end)
+{
+    static thread_local std::vector<uint8_t *> tEntries;
+    const GEColor* theDefault = &EEGetPlayerColor(0xffffffffUL);
+    tEntries.clear();
+    for (unsigned long i = 0; i < 256; i++) {
+        const GEColor* theColor = &EEGetPlayerColor(i);
+        if (theColor == theDefault)
+            break;
+        tEntries.push_back(reinterpret_cast<uint8_t *>(const_cast<GEColor*>(theColor)) - 4);
+    }
+    *end = tEntries.data() + tEntries.size();
+    return tEntries.data();
+}

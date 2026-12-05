@@ -117,18 +117,19 @@ internal inline const char *string_text(const void *s) { return FIELD(s, sizeof(
 
 #if defined(_WIN64)
 // OPENEE64 (64-bit): the game's containers are the Microsoft STL's. A std::vector: +0 first, +8 last, +0x10 the
-// storage's end. A std::deque: +0 its map of blocks, +8 the map's size, +0x10 the front element's index, +0x18 the
-// count; a block holds 16 bytes' worth of elements (one when they are bigger), and an index's block is its quotient
-// masked by the map's size (a power of two). A deque the API has none of (NULL) is empty.
+// storage's end. A std::deque (always with its iterators' proxy at +0, a release build too): +8 its map of blocks,
+// +0x10 the map's size, +0x18 the front element's index, +0x20 the count; a block holds 16 bytes' worth of elements
+// (one when they are bigger), and an index's block is its quotient masked by the map's size (a power of two). A deque
+// the API has none of (NULL) is empty.
 #define VECTOR_FIRST 0
 #define VECTOR_LAST 8
-internal inline unsigned deque_map_size(const void *dq) { return dq ? (unsigned)FIELD(dq, 8, size_t) : 0; }
-internal inline unsigned deque_front(const void *dq) { return dq ? (unsigned)FIELD(dq, 0x10, size_t) : 0; }
-internal inline unsigned deque_count(const void *dq) { return dq ? (unsigned)FIELD(dq, 0x18, size_t) : 0; }
+internal inline unsigned deque_map_size(const void *dq) { return dq ? (unsigned)FIELD(dq, 0x10, size_t) : 0; }
+internal inline unsigned deque_front(const void *dq) { return dq ? (unsigned)FIELD(dq, 0x18, size_t) : 0; }
+internal inline unsigned deque_count(const void *dq) { return dq ? (unsigned)FIELD(dq, 0x20, size_t) : 0; }
 // the element at index off (the front's index + i) of a deque of `size`-byte elements, NULL when there is none
 internal inline uint8_t *deque_slot(const void *dq, unsigned off, unsigned size) {
     unsigned per = size <= 1 ? 16 : size <= 2 ? 8 : size <= 4 ? 4 : size <= 8 ? 2 : 1, mapsz = deque_map_size(dq);
-    uint8_t **map = dq ? FIELD(dq, 0, uint8_t **) : NULL;
+    uint8_t **map = dq ? FIELD(dq, 8, uint8_t **) : NULL;
     if (!map || !mapsz) return NULL;
     uint8_t *blk = map[(off / per) & (mapsz - 1)];
     return blk ? blk + (off % per) * size : NULL;

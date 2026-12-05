@@ -12,8 +12,16 @@
 
 extern "C" int ageofai_start(const char* inModDirectory);   // dll/eeaimod.c
 
+// the host and the mod, for a registration his install() asks for (api/messages.cpp mod_msg_install): the host takes
+// one only while EEModMain runs, and the game keeps the mod for the session
+namespace layer {
+const EEModHost* gModHost;
+const EEMod* gMod;
+}
+
 EE_MOD_EXPORT long EEModMain(const EEModHost* inHost, const EEMod& inMod)
 {
-    (void)inHost;
+    layer::gModHost = inHost;
+    layer::gMod = &inMod;
     return ageofai_start(inMod.mDirectory.c_str());
 }
