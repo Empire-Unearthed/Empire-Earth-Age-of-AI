@@ -653,6 +653,69 @@ internal void us_kick(uc_corpse *k, int32_t serial) {
     }
 }
 // its floats set up from the game's pose t (rows; the model's scale apart) and its model's frame
+// ITS HULL'S BEAM (the player, 2026-12-05, of galleys lying on their oars' tips on the seabed: "you take the meshes
+// widt, and not the coliders? for models with rudders this is a very bad idea, many ships end up laing on their side on
+// the thin rudders"): a ship's side floats were 0.4 of its model's box's width out - the box takes in its oars, its
+// side rudders, its yards (an oared galley's box 1.8 - 2.2 tiles wide, its hull 0.5 - 0.6: its floats on its oars'
+// tips). The game's collider is a sphere by its length (unit_type collider_size), no beam. The hull is read from the
+// model's mesh at the frame it died in: its vertices welded by place (US_HULL_WELD of its length) into pieces joined by
+// its triangles - the oars, the rudders, the masts, the sails pieces of their own -, and the hull the longest piece that
+// crosses its middle line low down (its lowest point in the box's lowest third: no yard or sail; an oar bank or a side
+// rudder doesn't cross the middle). Its across from lo to hi into hull (the model's units); 0 when the mesh can't be
+// read (its vertices not plain, more than US_HULL_VERTS) or no piece crosses - the box then. Logged, 23 ship types: the
+// galleys' hulls 0.13 - 0.30 tiles half wide (their boxes 0.47 - 1.11), the galleons', frigates' and battleships' 0.15 -
+// 0.28 (0.44 - 0.76), the modern ships' 0.12 - 0.28 (as their boxes, but a destroyer's 0.19 of 0.33)
+#define US_HULL_VERTS 4096
+#define US_HULL_WELD 0.005f
+internal int us_hull_up(int *up, int k) { while (up[k] != k) k = up[k] = up[up[k]]; return k; }
+internal int us_hull_beam(ee_model *m, int frame, int x_long, const float *lo, const float *hi, float *hull) {
+    static int up[US_HULL_VERTS], seen[US_HULL_VERTS];   // (the walk's thread alone sets wrecks up)
+    static float P3[US_HULL_VERTS][3], bx[US_HULL_VERTS][6];
+    ee_vertices **fr = m ? model_get_vertices(m) : NULL;
+    if (!fr || frame < 0 || !fr[frame] || vertices_get_type(fr[0])) return 0;
+    const float *V = (const float *)vertices_get_data(fr[frame]);
+    const WORD *I = polygons_get_indices(model_get_polygons(m)[0]);
+    ee_material **mats = model_get_materials(m);
+    int n = 0, a = x_long ? 1 : 0, l = x_long ? 0 : 1, nm = (int)model_get_material_count(m);
+    float weld = US_HULL_WELD * (hi[l] - lo[l]), zlow = lo[2] + (hi[2] - lo[2]) / 3.0f;
+    for (int i = 0; i < nm; i++) {   // the vertices, material by material
+        uint32_t vf = material_get_vertex_first(mats[i]), nv = material_get_vertex_count(mats[i]);
+        if (n + (int)nv > US_HULL_VERTS) return 0;
+        for (uint32_t j = 0; j < nv; j++, n++) {
+            const float *p = V + (vf + j) * 8;
+            P3[n][0] = p[0], P3[n][1] = p[1], P3[n][2] = p[2], up[n] = n;
+        }
+    }
+    for (int i = 0; i < n; i++)   // welded by place
+        for (int j = 0; j < i; j++)
+            if (fabsf(P3[i][0] - P3[j][0]) < weld && fabsf(P3[i][1] - P3[j][1]) < weld && fabsf(P3[i][2] - P3[j][2]) < weld) {
+                int x = us_hull_up(up, i), y = us_hull_up(up, j);
+                if (x != y) up[x] = y;
+            }
+    for (int i = 0, at = 0; i < nm; at += (int)material_get_vertex_count(mats[i]), i++) {   // joined by its triangles
+        uint32_t tris = material_get_polygon_count(mats[i])[0], nv = material_get_vertex_count(mats[i]);
+        const WORD *ix = I + material_get_polygon_first(mats[i])[0] * 3;
+        for (uint32_t t = 0; t < tris; t++) {
+            if (ix[3 * t] >= nv || ix[3 * t + 1] >= nv || ix[3 * t + 2] >= nv) continue;
+            int x = us_hull_up(up, at + ix[3 * t]), y = us_hull_up(up, at + ix[3 * t + 1]);
+            if (x != y) up[x] = y;
+            int z = us_hull_up(up, at + ix[3 * t + 2]);
+            y = us_hull_up(up, at + ix[3 * t + 1]);
+            if (z != y) up[z] = y;
+        }
+    }
+    for (int i = 0; i < n; i++) bx[i][0] = bx[i][1] = bx[i][2] = 1e30f, bx[i][3] = bx[i][4] = bx[i][5] = -1e30f, seen[i] = 0;
+    for (int i = 0; i < n; i++) {   // each piece's box
+        int r = us_hull_up(up, i);
+        seen[r] = 1;
+        for (int j = 0; j < 3; j++) bx[r][j] = fminf(bx[r][j], P3[i][j]), bx[r][3 + j] = fmaxf(bx[r][3 + j], P3[i][j]);
+    }
+    float mid = 0.5f * (lo[a] + hi[a]), best = 0.0f;
+    for (int i = 0; i < n; i++)
+        if (seen[i] && bx[i][a] < mid && bx[i][3 + a] > mid && bx[i][2] < zlow && bx[i][3 + l] - bx[i][l] > best)
+            best = bx[i][3 + l] - bx[i][l], hull[0] = bx[i][a], hull[1] = bx[i][3 + a];
+    return best > 0.0f;
+}
 internal void us_start(uc_corpse *k, const uc_obj *o, const float *game_t) {
     float t[12];   // (an aircraft's turn its last alive: ITS LAST POSE ALIVE)
     memcpy(t, game_t, sizeof t);
@@ -672,6 +735,11 @@ internal void us_start(uc_corpse *k, const uc_obj *o, const float *game_t) {
     float fz = sub ? 0.5f * (lo[2] + hi[2]) * s : 0.0f;
     float c[3] = { 0.5f * (lo[0] + hi[0]) * s, 0.5f * (lo[1] + hi[1]) * s, fz };
     float half_long = 0.4f * (x_long ? hi[0] - lo[0] : hi[1] - lo[1]) * s, half_across = 0.4f * (x_long ? hi[1] - lo[1] : hi[0] - lo[0]) * s;
+    float hull[2];   // (ITS HULL'S BEAM: a ship's side floats on its hull, not its oars' or rudders' tips)
+    if (!air && us_hull_beam(m, (int)o->anim_frame, x_long, lo, hi, hull)) {
+        int a = x_long ? 1 : 0;
+        c[a] = 0.5f * (hull[0] + hull[1]) * s, half_across = fminf(half_across, 0.4f * (hull[1] - hull[0]) * s);
+    }
     float al[3] = { x_long ? 1.0f : 0.0f, x_long ? 0.0f : 1.0f, 0.0f }, ac[3] = { x_long ? 0.0f : -1.0f, x_long ? 1.0f : 0.0f, 0.0f };   // across: up x along
     memcpy(k->along, al, sizeof al), memcpy(k->across, ac, sizeof ac);
     for (int j = 0; j < 3; j++) {
