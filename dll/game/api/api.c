@@ -23,6 +23,14 @@
 // parameters doesn't build (a hook of a method is __thiscall too: this in ECX, as the game calls it). An installer returns how many
 // places it patched; of (may be NULL) gets the number there are. Kinds not typed yet are void *. Assembler stubs (they
 // read registers) are void (*)(void).
+//
+// OPENEE64 (EE_MOD_NATIVE, the mod as an OpenEE64 mod: openee64/, docs/openee64.md): the same names, made of
+// OpenEE64's source instead of retail's addresses. This file is then openee64/api/gen/game_api.h, which
+// scripts/build/gen_openee64.py makes of the files below: each function a declaration, which the C++ side defines,
+// but the plain C over the API's names (scripts/build/openee64/keep.txt), which keeps its body.
+#ifdef EE_MOD_NATIVE
+#include "api/gen/game_api.h"
+#else
 #include "game/api/types.h"        // the game's objects typed: ee_player *, ee_unit * ...
 #include "game/api/builds.h"       // the exe builds the mod knows: the spec's builds (ee, aoc)
 #include "game/api/gen/values.c"   // the spec's values: offsets, addresses, slots (spec_select sets them)
@@ -56,3 +64,4 @@
 #include "game/api/graph.c"
 #include "game/api/hooks.c"        // the game's code patched where no object is concerned
 #include "game/api/files.c"        // the data files' search (Low-Level Engine.dll's FSPath)
+#endif

@@ -811,6 +811,9 @@ internal void x_host_install(void) {
     g_ini_eval_vec2 = x_const_vec2;
 }
 
+#ifdef EE_MOD_NATIVE
+internal char g_mod_dir[MAX_PATH];   // OpenEE64: the mod's folder, absolute, with its trailing '\' (ageofai_start)
+#endif
 internal void install(HMODULE self) {
     x_host_install();
     g_ov_player_rgb = player_rgb;   // the overlay's shapes in the players' own colours
@@ -820,7 +823,11 @@ internal void install(HMODULE self) {
                        (LPCSTR)&install, &pinned);
 
     char path[MAX_PATH], dir[MAX_PATH];
+#ifdef EE_MOD_NATIVE
+    lstrcpyA(path, g_mod_dir);   // OpenEE64: the mod's folder holds what the game folder holds on retail (ageofai\)
+#else
     GetModuleFileNameA(NULL, path, MAX_PATH);   // the game folder: the exe's (a test run's own DLL is elsewhere)
+#endif
     char *slash = strrchr(path, '\\');
     if (slash) {
         slash[1] = 0;
@@ -1032,6 +1039,20 @@ internal void install(HMODULE self) {
 }
 
 
+#ifdef EE_MOD_NATIVE
+// OPENEE64: the game starts the mod's module (EEModMain, openee64/api/main.cpp), which calls this once with the mod's
+// folder (EEMod::mDirectory: the game's form, relative to the game folder or absolute). No exe to recognise: the build
+// is the game's own, Empire Earth's column of the spec's (the names are OpenEE64's functions, not its addresses).
+// Returns 0 when the mod is installed.
+int ageofai_start(const char *mod_dir) {
+    if (!GetFullPathNameA(mod_dir, sizeof g_mod_dir, g_mod_dir, NULL)) lstrcpynA(g_mod_dir, mod_dir, sizeof g_mod_dir);
+    size_t n = strlen(g_mod_dir);
+    if (n && g_mod_dir[n - 1] != '\\' && g_mod_dir[n - 1] != '/' && n + 1 < sizeof g_mod_dir) lstrcatA(g_mod_dir, "\\");
+    g_exe_build = 0;
+    install(NULL);
+    return 0;
+}
+#else
 // A test run's own DLL (run_test.ps1 -Dll; docs/testing.md): EEAIMOD_DLL names a copy outside the game folder (the
 // engine loads every DLL in there, so it can't sit beside this one). The game folder's ageofai.dll then loads that
 // file and installs nothing itself; the copy pins itself in install() and takes the game folder from the exe. A copy
@@ -1120,3 +1141,4 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
     } else if (reason == DLL_PROCESS_DETACH) game_settings_end();
     return TRUE;
 }
+#endif
