@@ -71,11 +71,19 @@ internal int am_wishes(ee_unit_mgr *um) {
     for (int i = 0; i < 14; i++) {
         uint8_t *dq = unit_mgr_request_at(um, i);
         unsigned first = deque_front(dq), cnt = deque_count(dq), mapsz = deque_map_size(dq);
+#if defined(_WIN64)
+        uint8_t **map = dq ? FIELD(dq, 0, uint8_t **) : NULL;   // OPENEE64: the entries by deque_slot (game/world.c)
+#else
         int **map = FIELD(dq, 4, int **);
+#endif
         for (unsigned k = 0; map && k < cnt && k < 512; k++) {
+#if defined(_WIN64)
+            int *e = (int *)deque_slot(dq, first + k, 16);
+#else
             unsigned off = first + k, blk = off >> 8;
             if (mapsz && blk >= mapsz) blk -= mapsz;
             int *e = (int *)((uint8_t *)map[blk] + (off & 255) * 16);
+#endif
             if (e && !is_citizen_type(e[0]) && e[1] > 0) n += e[1];
         }
     }
@@ -162,11 +170,19 @@ internal int ap_type(ee_player *pl, unsigned idx, ee_unit_mgr *um, const int *vi
     for (int i = 0; i < 14; i++) {
         uint8_t *dq = unit_mgr_request_at(um, i);
         unsigned first = deque_front(dq), cnt = deque_count(dq), mapsz = deque_map_size(dq);
+#if defined(_WIN64)
+        uint8_t **map = dq ? FIELD(dq, 0, uint8_t **) : NULL;   // OPENEE64: the entries by deque_slot (game/world.c)
+#else
         int **map = FIELD(dq, 4, int **);
+#endif
         for (unsigned k = 0; map && k < cnt && k < 512; k++) {
+#if defined(_WIN64)
+            int *e = (int *)deque_slot(dq, first + k, 16), ok = 1;
+#else
             unsigned off = first + k, blk = off >> 8;
             if (mapsz && blk >= mapsz) blk -= mapsz;
             int *e = (int *)((uint8_t *)map[blk] + (off & 255) * 16), ok = 1;
+#endif
             if (!e || e[1] <= 0 || !land_soldier(e[0]) || soldier_score(e[0]) <= 0) continue;
             for (int r = 2; r < 7; r++) if (vis[r] < unit_cost(pl, e[0], r)) ok = 0;
             if (ok && can_build(pl, e[0])) return e[0];
@@ -609,11 +625,19 @@ internal void ap_owned(ee_player *pl, unsigned idx) {
     for (int i = 0; um && i < 14; i++) {
         uint8_t *dq = unit_mgr_request_at(um, i);
         unsigned first = deque_front(dq), cnt = deque_count(dq), mapsz = deque_map_size(dq);
+#if defined(_WIN64)
+        uint8_t **map = dq ? FIELD(dq, 0, uint8_t **) : NULL;   // OPENEE64: the entries by deque_slot (game/world.c)
+#else
         int **map = FIELD(dq, 4, int **);
+#endif
         for (unsigned k = 0; map && k < cnt && k < 512; k++) {
+#if defined(_WIN64)
+            int *e = (int *)deque_slot(dq, first + k, 16);
+#else
             unsigned off = first + k, blk = off >> 8;
             if (mapsz && blk >= mapsz) blk -= mapsz;
             int *e = (int *)((uint8_t *)map[blk] + (off & 255) * 16);
+#endif
             if (e && e[0] >= 0 && e[0] < G_TYPES_N && e[1] > 0) g_apo[idx][e[0]] = 1;
         }
     }

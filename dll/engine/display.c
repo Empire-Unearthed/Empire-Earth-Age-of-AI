@@ -1653,6 +1653,9 @@ internal void display_install(const char *autotest_ini) {
     int dmode = g_set.display_mode;   // [display] display_mode: native 0, windowed 1, borderless 2 (rows.h)
     if (autotest_ini) g_headless = ini_int("autotest", "headless", 0, autotest_ini);
     if (g_headless) { dmode = 1; headless_windows(); }   // a normal (off-screen) window, never activated
+#ifdef EE_MOD_NATIVE
+    dmode = 0;   // OPENEE64: the game's own window and its modes (docs/openee64.md): none of this windowing applies
+#endif
     g_borderless = dmode == 2;
     int windowed = dmode != 0;
     int parts = g_set.display_start.probes || g_set.display_start.black || g_set.display_start.popup || g_set.display_start.front;

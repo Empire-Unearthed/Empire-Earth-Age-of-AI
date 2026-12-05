@@ -392,7 +392,7 @@ internal void day_night_new_game(int mode);   // engine/day_night.c
 internal void game_ai_new_game(int mode, int loading);   // ai/econ.c: the game's computer player in a scenario
 internal void civ_powers_new_game(int mode, int loading);   // engine/civ_powers.c: AoC's civilization powers in a skirmish
 internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, void *p2) {
-    char *name = FIELD(setup_map_name_at(setup), 4, char *);   // the UString's characters
+    char *name = (char *)string_text(setup_map_name_at(setup));   // the UString's characters
     int mode = setup_get_mode(setup);
     log_rotate();
     crash_box_again();   // the crash box's filter in front again (a filter set since replaced)
@@ -405,8 +405,8 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
             for (int k = 0; k < 32; k++) fprintf(g_log, "%s%02x", (k & 3) ? "" : " ", ((uint8_t *)setup)[o + k]);
             fputc('\n', g_log);
         }
-        for (int i = 0; i < 16; i++) {   // the slot's name: a UString (its characters at +4)
-            const char *pn = FIELD(setup_slot_name_at(setup_slot_at(setup, i)), 4, const char *);
+        for (int i = 0; i < 16; i++) {   // the slot's name: a UString (string_text: its characters)
+            const char *pn = string_text(setup_slot_name_at(setup_slot_at(setup, i)));
             fprintf(g_log, "# setup slot %d type=%d name=\"%s\"\n", i, setup_slot_get_type(setup_slot_at(setup, i)), pn ? pn : "");
         }
         fprintf(g_log, "# setup seed(world+0x54)=%u\n", game_get_ui() ? ui_get_seed(game_get_ui()) : 0);
@@ -419,7 +419,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     // every enemy building at minute 1; persist_load on the freed name)
     if (g_autotest && g_rm.map[0] && (mode == 2 || g_net.mode)) {
         randmap_rewrite(setup);
-        name = FIELD(setup_map_name_at(setup), 4, char *);
+        name = (char *)string_text(setup_map_name_at(setup));
         mode = setup_get_mode(setup);
     }
     if (g_autotest) mp_game_start();

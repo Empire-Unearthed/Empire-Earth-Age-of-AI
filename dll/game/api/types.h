@@ -89,8 +89,14 @@ typedef struct ee_mixer ee_mixer;               // E_MIXER: the mixer plugin's f
 // the game's UString (passed by value to some of its functions), its UWideString (8-bit characters too) - a pointer's
 // type only: one to construct lives in __attribute__((aligned(8))) uint8_t w[32], as the game's code gives it (16 bytes
 // were too few: the constructor wrote over the caller's saved registers, 2026-11-19 mp_block.c)
+// 64-bit (OpenEE64): a UString is 24 bytes, a UWideString 32 (their pointers 8), so both are 32
+#if defined(_WIN64)
+struct ustring { __attribute__((aligned(8))) uint8_t raw[32]; };
+struct wstring { __attribute__((aligned(8))) uint8_t raw[32]; };
+#else
 struct ustring { uint8_t raw[16]; };
 struct wstring { uint8_t raw[16]; };
+#endif
 
 // Objects with no fields read yet (the wall manager, the UI manager, a behaviour ...) are void *; uint8_t * is a byte
 // (a flag's address) or a runtime-library vector's elements stepped by their size.

@@ -710,7 +710,7 @@ internal uint8_t __cdecl hook_lobby_check(void) {
     ee_setup *s = setup_lobby_at();
     // (every PC's mod and settings alike first, whatever the map: mp_settings.c - refused, nobody's game starts)
     if (ok && net_hosting() && mg_humans(s) > 1 && !mps_host_start(mg_humans(s))) return 0;
-    const char *map = ok && net_hosting() && *game_type_var() == 0 && mg_humans(s) > 1 ? FIELD(setup_map_name_at(s), 4, const char *) : NULL;   // (the UString's characters)
+    const char *map = ok && net_hosting() && *game_type_var() == 0 && mg_humans(s) > 1 ? string_text(setup_map_name_at(s)) : NULL;   // (the UString's characters)
     if (map && mapgen_is_ours(map)) mg_host_send();
     return ok;
 }
@@ -4339,7 +4339,7 @@ internal void mg_seats(const struct mg *g, const ee_setup *setup, int *seat, int
 // THE GAME'S MAP MADE. players: the game's vector of the players that play, the world first; human: this PC's index in
 // it (0: none); start: where its view begins
 internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32_t seed, ee_map *map, float *start) {
-    ee_player **pb = FIELD(players, 4, ee_player **), **pe = FIELD(players, 8, ee_player **);
+    ee_player **pb = FIELD(players, VECTOR_FIRST, ee_player **), **pe = FIELD(players, VECTOR_LAST, ee_player **);
     int count = pb ? (int)(pe - pb) : 0, n = (int)map_get_size(map), units = 0;
     struct mg *g = count > 1 ? mg_new(map, n, count - 1, seed, setup) : NULL;
     if (!g) {
@@ -4642,7 +4642,7 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
 }
 
 internal int __cdecl hook_random_map_create(ee_setup *setup, void *players, int human, void *name, uint32_t seed, ee_map *map, float *start) {
-    if (mapgen_is_ours(name ? FIELD(name, 4, const char *) : NULL)) return mapgen_make(setup, players, human, seed, map, start);
+    if (mapgen_is_ours(name ? string_text(name) : NULL)) return mapgen_make(setup, players, human, seed, map, start);
     int r = random_map_create(setup, players, human, name, seed, map, start);
     if (g_log) log_locked("# mapgen: the game's own map made (%d): its flags %u\n", r, map_get_flags(map));
     return r;

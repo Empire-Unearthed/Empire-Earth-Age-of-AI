@@ -145,7 +145,7 @@ internal void god_save_begin(void), god_save_end(void);   // engine/godmode.c
 internal int __cdecl hook_save_game(void *file, int a, int b, struct ustring folder) {
     // the folder is passed by value and destroyed by the original: read both names first
     char fname[MAX_PATH] = "", dname[MAX_PATH] = "";
-    const char *fp = file ? FIELD(file, 4, const char *) : NULL, *dp = FIELD(folder.raw, 4, const char *);
+    const char *fp = file ? string_text(file) : NULL, *dp = string_text(folder.raw);
     if (fp) lstrcpynA(fname, fp, MAX_PATH);
     if (dp) lstrcpynA(dname, dp, MAX_PATH);
     god_save_begin();   // switched by godmode / playas: saved as this PC's own player

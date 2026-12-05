@@ -171,7 +171,11 @@ internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building) {
     unit_assign_goal(cit, goal, 0, 0);
     unit_set_state(cit, 0x1F51);
     ee_unit_type *td = unit_get_type_data(cit);
+#ifdef EE_MOD_NATIVE
+    unit_type_goal_assigned(td, cit);   // OPENEE64: the same slot by its name (the API's)
+#else
     (*(void (__thiscall **)(void *, void *))(unit_type_get_vtable(td) + 0x74))(td, cit);
+#endif
     return 1;
 }
 // WHO BUILDS (no switch. It had one for its measurement, [ai_base] builders_by_work; the player the same day: "is there

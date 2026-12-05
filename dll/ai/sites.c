@@ -348,18 +348,18 @@ internal ee_unit *__thiscall hook_find_food(ee_resource_mgr *rm, uintptr_t need_
     return s;
 }
 
-// The assignment's lists (std::vector out: +4 begin, +8 end): finished fields without farmer (0x48BFD0, called at
+// The assignment's lists (std::vector out: game/world.c VECTOR_FIRST begin, VECTOR_LAST end): finished fields without farmer (0x48BFD0, called at
 // 0x48AC54), unfinished fields (0x48BF4F at 0x48B0FD), game to hunt (0x48BA3B at 0x48ACE4, 0x48AFC4) - the
 // dangerous entries are taken out, as the searches refuse dangerous sites.
 internal void list_filter(ee_resource_mgr *rm, uint8_t *v, int food) {
     ee_player *pl = resource_mgr_player(rm);
-    void **b = v ? FIELD(v, 4, void **) : NULL, **e = v ? FIELD(v, 8, void **) : NULL, **w = b;
+    void **b = v ? FIELD(v, VECTOR_FIRST, void **) : NULL, **e = v ? FIELD(v, VECTOR_LAST, void **) : NULL, **w = b;
     if (!pl || !b || is_vanilla(pl)) return;   // a vanilla player: the game's list
     for (void **i = b; i < e; i++) {
         if (site_danger(pl, *i, food)) { g_site_refused[(unsigned)player_get_index(pl) & 15]++; continue; }
         *w++ = *i;
     }
-    FIELD(v, 8, void **) = w;
+    FIELD(v, VECTOR_LAST, void **) = w;
 }
 internal void *__thiscall hook_farms(ee_resource_mgr *rm, uintptr_t n, uintptr_t out) {
     void *r = resource_mgr_farms(rm, n, out);

@@ -173,7 +173,12 @@ internal inline const char *wstring_text(const void *s) { return FIELD(s, 4, con
 internal inline void *wstring_copy(void *s, const void *from) { return ((void *(__thiscall *)(void *, const void *))*(void **)data_game_iat_wstring_copy)(s, from); }
 internal inline void *wstring_set(void *s, const char *text) { return ((void *(__thiscall *)(void *, const char *))*(void **)data_game_iat_wstring_assign)(s, text); }
 internal inline void wstring_reserve(void *s, unsigned long n) { ((void (__thiscall *)(void *, unsigned long))*(void **)data_game_iat_wstring_reserve)(s, n); }
+#ifdef EE_MOD_NATIVE
+// OPENEE64: a function (openee64/api/game.cpp), the macro's call through the import having nothing to call
+int wstring_format(void *s, const char *fmt, ...);
+#else
 #define wstring_format(s, ...) ((int (__cdecl *)(void *, const char *, ...))*(void **)data_game_iat_wstring_format)((s), __VA_ARGS__)
+#endif
 internal inline void wstring_free(void *s) { ((void (__thiscall *)(void *))*(void **)data_game_iat_wstring_dtor)(s); }
 // the game's error box with text, over the UI manager as the game's own calls give it
 internal void error_box_text(const char *text) {

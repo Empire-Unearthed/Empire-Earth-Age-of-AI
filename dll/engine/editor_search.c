@@ -58,7 +58,7 @@ internal int es_match(int type) {
         __attribute__((aligned(8))) uint8_t w[32];
         wstring_init(w);
         resource_string(res, unit_type_get_name_text(td), w);
-        const char *s = FIELD(w, 4, const char *);
+        const char *s = string_text(w);
         if (s) lstrcpynA(shown, s, sizeof shown);
         wstring_free(w);
     }

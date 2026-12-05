@@ -1957,7 +1957,11 @@ internal void econ_fields(ee_resource_mgr *rm) {   // before the citizen assignm
         unit_assign_goal(best, goal, 0, 0);
         unit_set_state(best, 0x1F51);
         ee_unit_type *td = unit_get_type_data(best);
+#ifdef EE_MOD_NATIVE
+        unit_type_goal_assigned(td, best);   // OPENEE64: the same slot by its name (the API's)
+#else
         (*(void (__thiscall **)(void *, void *))(unit_type_get_vtable(td) + 0x74))(td, best);
+#endif
         ordered++;
         wood -= 50;
     }
