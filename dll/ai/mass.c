@@ -216,11 +216,10 @@ internal void ms_rally(ee_player *pl, struct mass *m, ivec2 b, ivec2 t) {
     m->r = pt;
     for (struct grid_it it = grid_it_box(b.x, b.y, 14, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        ee_unit *bs = unit_get_physics(u);
         float r, a;
         ivec2 p = unit_get_tile(u);
         int d = ivec2_dist2(p, pt);
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !bs || !unit_get_finished(bs) || !defence_stats(u, &r, &a) ||
+        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !unit_is_built(u) || !defence_stats(u, &r, &a) ||
             ivec2_dist2(p, b) > 14 * 14 || d >= bd) continue;
         float ex = (float)(b.x - p.x), ey = (float)(b.y - p.y), el = sqrtf(ex * ex + ey * ey);
         bd = d;

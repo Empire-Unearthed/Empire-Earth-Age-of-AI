@@ -176,10 +176,10 @@ internal void eco_food(ee_player *pl, ee_resource_mgr *rm, struct eco_food *f) {
     for (int fk = 0; fk < UT_FIELDS_N; fk++) {   // THE FIELD LINE
     uint8_t *fq = type_list(um, field_type(fk));
     for (unsigned k = 0, first = fq ? deque_front(fq) : 0, n = fq ? deque_count(fq) : 0; k < n && k < 512; k++) {
-        ee_unit *fl = deque_at(fq, first + k), *b = fl ? unit_get_physics(fl) : NULL;
+        ee_unit *fl = deque_at(fq, first + k);
         if (!fl) continue;
         f->fld++;
-        if (b && unit_get_finished(b)) f->fldOK++;
+        if (unit_is_built(fl)) f->fldOK++;
     }
     }
 }

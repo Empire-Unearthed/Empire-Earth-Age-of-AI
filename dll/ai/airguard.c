@@ -191,8 +191,7 @@ internal void airbase_tick(ee_player *pl, unsigned idx, uint32_t now) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0) continue;
         int t = unit_type_get_id(td);
-        ee_unit *st = unit_get_physics(u);
-        if (t == UT(B_AIRPORT)) { if (unit_get_x(u) >= 0 && st && unit_get_finished(st) && nap < AB_PORTS) ap[nap++] = u; }
+        if (t == UT(B_AIRPORT)) { if (unit_get_x(u) >= 0 && unit_is_built(u) && nap < AB_PORTS) ap[nap++] = u; }
         else if (unit_type_get_class_id(td) == CLS_AIRPLANE && unit_type_get_refuel_at(td) == 1 && nair < AB_PLANES) air[nair++] = u;
     }
     if (nap < 2 || !nair) return;
@@ -507,8 +506,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         if (fam == CLS_LAND && land_soldier(t)) { land++; continue; }
         if (fam != CLS_BUILDING && fam != CLS_FORTRESS) continue;
         for (size_t k = 0; k < sizeof k_aa_bldgs / sizeof *k_aa_bldgs; k++) have_b += t == g_ut[k_aa_bldgs[k].type];
-        ee_unit *st = unit_get_physics(u);
-        if (t == UT(B_AIRPORT) && st && unit_get_finished(st)) { airports++; if (nports < 64 && unit_get_x(u) >= 0) ports[nports++] = u; }
+        if (t == UT(B_AIRPORT) && unit_is_built(u)) { airports++; if (nports < 64 && unit_get_x(u) >= 0) ports[nports++] = u; }
         ap_all += t == UT(B_AIRPORT);
         if (!is_wall(t) && unit_get_x(u) >= 0 && nb < 512) bld[nb++] = unit_get_tile(u);
     }

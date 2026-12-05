@@ -301,7 +301,7 @@ internal void cp_obj(uc_copy *c, uc_obj *o, ee_unit *u, ee_player *me, ee_map *m
     o->fraction = unit_get_fraction(cu);
     o->dead = (uint8_t)unit_dead(cu);
     o->foundation = unit_is_foundation(cu) != 0;
-    o->finished = unit_get_finished(cu) != 0;
+    o->finished = unit_is_built(u) != 0;
     o->rotting = (uint8_t)unit_rotting(cu);
     if (o->rotting) {   // EE: the object's type and its complex unit's rot; AoC: the complex unit's type and its complex unit's
         ee_unit *r = build_is("aoc") ? cu : u;

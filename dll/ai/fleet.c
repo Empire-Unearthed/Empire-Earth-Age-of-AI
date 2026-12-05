@@ -956,7 +956,7 @@ internal void fl_harbours(ee_player *pl, unsigned idx, uint32_t now) {
                 int seen = 0, fin = 0, hp = 0, builders = 0;
                 for (struct grid_it it = grid_it_box(g_hb[idx].yard_at.x, g_hb[idx].yard_at.y, 6, 1); grid_it_next(&it); ) {
                     if (unit_get_owner(it.u) != pl) continue;
-                    if (unit_type_get_id(it.td) == UT(B_NAVY_YARD)) { ee_unit *st = unit_get_physics(it.u); seen++; fin += st && unit_get_finished(st); hp = unit_get_hp(it.u); }
+                    if (unit_type_get_id(it.td) == UT(B_NAVY_YARD)) { seen++; fin += unit_is_built(it.u); hp = unit_get_hp(it.u); }
                     else if (is_citizen_type(unit_type_get_id(it.td))) builders++;
                 }
                 fprintf(g_log, "# navy: P%u at %.1f min: harbour - the Navy Yard laid at %d,%d: %d yards within 6 tiles (%d finished, hit points %d), %d citizens there; its list counts %d\n",

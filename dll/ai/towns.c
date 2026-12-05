@@ -160,7 +160,7 @@ internal int tn_remove_unbuilt(struct tn_town *t) {
     for (int j = 0; j < t->nproj; j++) {
         struct tn_proj *p = &t->proj[j];
         ee_unit *bs = p->state == 1 && tn_alive(p) ? unit_get_physics(p->b) : NULL;
-        if (p->state != 1 || !tn_alive(p) || (bs && unit_get_finished(bs))) continue;
+        if (p->state != 1 || !tn_alive(p) || (bs && unit_is_built(p->b))) continue;
         unit_destroy(p->b, 0, 0, 0);
         p->b = NULL; p->state = 3; removed++;
     }
@@ -1025,8 +1025,7 @@ internal void tn_run(ee_player *pl, unsigned idx, struct tn_st *s, struct tn_tow
                 if (p->state == 0) s->rebuilt++;
                 continue;
             }
-            ee_unit *bs = unit_get_physics(p->b);
-            if (p->state == 1 && bs && unit_get_finished(bs)) { p->state = 2; s->built++; tn_say(idx, now, "%s %d at %d,%d finished", k_tk[p->kind], p->type, p->p.x, p->p.y); }
+            if (p->state == 1 && unit_is_built(p->b)) { p->state = 2; s->built++; tn_say(idx, now, "%s %d at %d,%d finished", k_tk[p->kind], p->type, p->p.x, p->p.y); }
             any = 1;
         }
         if (p->state == 2) standing++;

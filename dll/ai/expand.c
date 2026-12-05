@@ -97,10 +97,9 @@ internal void ex_scan(ee_player *pl, uint32_t now, int new_log) {
                 for (j = 0; j < g_ex_nseen && !(g_ex_seen[j].id == id && g_ex_seen[j].p == pi); j++) ;
                 if (j == g_ex_nseen && g_ex_nseen < 512) {
                     g_ex_seen[g_ex_nseen].id = id; g_ex_seen[g_ex_nseen].t = now; g_ex_seen[g_ex_nseen].known = 0; g_ex_seen[g_ex_nseen++].p = pi;
-                    ee_unit *bs = unit_get_physics(u);
                     EnterCriticalSection(&g_lock);
                     fprintf(g_log, "# isl new: P%d at %.1f min: type %d at %d,%d on c%u (home c%d)%s\n", pi, now / 60000.0, t, x, y, c->id,
-                            ex_home(g_players[pi]), bs && unit_get_finished(bs) ? "" : " - a foundation");
+                            ex_home(g_players[pi]), unit_is_built(u) ? "" : " - a foundation");
                     LeaveCriticalSection(&g_lock);
                 }
                 // # isl seen: the first time each enemy AI knows it (honest_vision's seen or remembered) - how late
@@ -1290,7 +1289,7 @@ internal void ex_outpost(ee_player *pl, unsigned idx, struct ex_st *x, uint32_t 
                 p->b = NULL; p->state = again ? 0 : 3;
                 continue;
             }
-            if (p->state == 1 && bs && unit_get_finished(bs)) {
+            if (p->state == 1 && bs && unit_is_built(p->b)) {
                 p->state = 2;
                 if (p->kind == XK_DROP) x->drops++;
                 x->built++;

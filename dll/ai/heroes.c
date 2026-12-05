@@ -167,8 +167,7 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
         } else if (land_soldier(t) && !is_aa(u)) {
             if (nsol < HR_SOLDIERS) sol[nsol++] = unit_get_tile(u);
         } else if (t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL) || t == UT(B_SETTLEMENT)) {
-            ee_unit *st = unit_get_physics(u);
-            if (!st || !unit_get_finished(st)) continue;
+            if (!unit_is_built(u)) continue;
             if (ntown < 64) town[ntown++] = unit_get_tile(u);
             if (t == UT(B_SETTLEMENT)) continue;
             centre = 1;

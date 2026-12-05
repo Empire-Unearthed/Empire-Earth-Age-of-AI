@@ -86,8 +86,7 @@ internal int cg_spent(unsigned idx, ee_unit *s, int fr, uint32_t now) {
 // towers and walls, 88mm guns stood on every anchor its want was looked for at)
 internal int cg_worth(ee_player *pl, unsigned idx, ee_unit *u, const int *kinds, uint32_t now) {
     ee_unit_type *td = unit_get_type_data(u);
-    ee_unit *st = unit_get_physics(u);
-    if (!td || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !st || !unit_get_finished(st)) return -1;
+    if (!td || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !unit_is_built(u)) return -1;
     int t = unit_type_get_id(td), k = pr_kind(t), p = player_get_index(pl);
     if (unit_get_garrisoned(u) > 0) return -1;   // someone inside
     if (t == UT(B_SETTLEMENT)) return cg_spent(idx, u, CG_FIELD_R, now) ? 0 : -1;

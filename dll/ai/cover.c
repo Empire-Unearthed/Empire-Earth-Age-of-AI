@@ -132,7 +132,6 @@ internal int cv_mil(ee_unit_type *td) {
     return 1;
 }
 internal int cv_alive(ee_unit *u) { return unit_get_hp(u) > 0 && unit_get_x(u) >= 0; }
-internal int cv_built(ee_unit *u) { ee_unit *bs = unit_get_physics(u); return bs && unit_get_finished(bs); }
 internal int cv_value(ee_player *pl, int type) {   // the base price, F+W+S+G+I (no cheat)
     ee_unit_type *obj = type_data(type);
     ee_tech_tree *tt = pl ? player_get_tech_tree(pl) : NULL;
@@ -254,7 +253,7 @@ internal float cv_local(ee_player *pl, ivec2 p, int r, int honest) {
         int fam = unit_type_get_class_id(td), d2 = ivec2_dist2(unit_get_tile(u), p);
         float rg, at;
         if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
-            if (!defence_stats(u, &rg, &at) || at <= 0 || !cv_built(u) || (float)d2 > (rg + 1.0f) * (rg + 1.0f)) continue;
+            if (!defence_stats(u, &rg, &at) || at <= 0 || !unit_is_built(u) || (float)d2 > (rg + 1.0f) * (rg + 1.0f)) continue;
         } else if (!cv_mil(td) || d2 > r * r) continue;
         int foe = is_enemy(pl, o);
         if (foe && honest && !seen_by(u, pl)) continue;
@@ -284,7 +283,7 @@ internal float cv_zone(ee_player *pl, ivec2 p, float *radius) {
         int fam = unit_type_get_class_id(it.td), d2 = ivec2_dist2(unit_get_tile(u), p);
         float rg = 0, at;
         if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
-            if (!defence_stats(u, &rg, &at) || at <= 0 || !cv_built(u) || (float)d2 > (rg + 1.0f) * (rg + 1.0f)) continue;
+            if (!defence_stats(u, &rg, &at) || at <= 0 || !unit_is_built(u) || (float)d2 > (rg + 1.0f) * (rg + 1.0f)) continue;
         } else {
             if (!cv_mil(it.td) || d2 > CV_ZONE_FOE * CV_ZONE_FOE) continue;
             ee_unit_stats *st = unit_get_stats(u);
@@ -304,7 +303,7 @@ internal float cv_zone(ee_player *pl, ivec2 p, float *radius) {
         int fam = unit_type_get_class_id(it.td), d2 = ivec2_dist2(unit_get_tile(u), p);
         float rg, at;
         if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
-            if (!defence_stats(u, &rg, &at) || at <= 0 || !cv_built(u) || (float)d2 > (rg + 1.0f) * (rg + 1.0f)) continue;
+            if (!defence_stats(u, &rg, &at) || at <= 0 || !unit_is_built(u) || (float)d2 > (rg + 1.0f) * (rg + 1.0f)) continue;
         } else if (!cv_mil(it.td) || d2 > ro * ro) continue;
         st_side_add(&g_cvs_own, u);
     }
@@ -370,7 +369,7 @@ internal int cv_enemy_def(ee_player *pl, ivec2 p) {
         ee_unit_type *td = it.td;
         int fam = unit_type_get_class_id(td);
         float rg, at;
-        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || !cv_alive(u) || !is_enemy(pl, unit_get_owner(u)) || !defence_stats(u, &rg, &at) || at <= 0 || !cv_built(u)) continue;
+        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || !cv_alive(u) || !is_enemy(pl, unit_get_owner(u)) || !defence_stats(u, &rg, &at) || at <= 0 || !unit_is_built(u)) continue;
         if ((float)ivec2_dist2(unit_get_tile(u), p) <= (rg + 1.0f) * (rg + 1.0f)) return 1;
     }
     return 0;
@@ -402,7 +401,7 @@ internal void cv_scan(ee_player *pl, struct cv_pl *c) {
         if (o == pl) {
             if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
                 float rg, at;
-                if (!cv_built(u)) continue;
+                if (!unit_is_built(u)) continue;
                 if (t == UT(B_HOSPITAL) && c->nhs < 16) c->h[c->nhs++] = p;
                 else if (t == UT(B_DOCK) && c->ndk < 16) c->dk[c->ndk++] = p;
                 else if (defence_stats(u, &rg, &at) && at > 0 && c->ncv < 64) c->cv[c->ncv++] = p;

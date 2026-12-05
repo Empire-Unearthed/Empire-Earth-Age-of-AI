@@ -75,9 +75,8 @@ internal void returns_tick(ee_player *pl, uint32_t now) {
     int count = 0;
     for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
-        ee_unit *st = unit_get_physics(u);
         int t = td ? unit_type_get_id(td) : -1;
-        if (t < 0 || t >= G_TYPES_N || unit_get_hp(u) <= 0 || !st || !unit_get_finished(st) || n[t] == 0xFFFF) continue;
+        if (t < 0 || t >= G_TYPES_N || unit_get_hp(u) <= 0 || !unit_is_built(u) || n[t] == 0xFFFF) continue;
         n[t]++;
     }
     for (int k = 0; k < RK_N; k++) r->field[k] = 0;

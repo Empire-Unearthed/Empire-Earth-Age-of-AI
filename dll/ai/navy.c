@@ -77,8 +77,7 @@ internal void nv_pocket_mark(unsigned pi, ee_unit *u, ee_unit_type *td, uint32_t
     int x = unit_get_x(u), y = unit_get_y(u), best = 0x7FFFFFFF, type = unit_type_get_id(td);
     ee_unit *dock = NULL;
     for (struct grid_it it = grid_it_box(x, y, NV_POCKET_DOCK, 1); grid_it_next(&it); ) {
-        ee_unit *st = unit_get_physics(it.u);
-        if (unit_get_owner(it.u) != pl || unit_type_get_id(it.td) != UT(B_DOCK) || unit_get_hp(it.u) <= 0 || !st || !unit_get_finished(st)) continue;
+        if (unit_get_owner(it.u) != pl || unit_type_get_id(it.td) != UT(B_DOCK) || unit_get_hp(it.u) <= 0 || !unit_is_built(it.u)) continue;
         int d = ivec2_dist2(unit_get_tile(it.u), iv2(x, y));
         if (d < best) { best = d; dock = it.u; }
     }
@@ -585,9 +584,8 @@ internal void navy_count(void) {
         int pi = player_get_index(o);
         if (pi <= 0 || pi >= 16) continue;
         if (unit_type_get_id(it.td) == UT(B_DOCK) || unit_type_get_id(it.td) == UT(B_SPACE_DOCK)) {   // SPACE FLEETS: a Space Dock too
-            ee_unit *st = unit_get_physics(it.u);
             g_nv_own[pi].docks++;
-            g_nv_own[pi].docks_built += st && unit_get_finished(st);
+            g_nv_own[pi].docks_built += unit_is_built(it.u);
             continue;
         }
         int k = navy_kind(it.td);

@@ -108,10 +108,9 @@ enum { TVR_NONE, TVR_FRONT, TVR_BACK };
 // them. With the game's computer player on as it was measured: TV_HELD of any.
 #define TV_HOLDS(idx, t) (GAME_AI(idx) ? (t)->bld >= TV_HELD : (t)->hold >= 1)
 internal int tv_holder(ee_unit *u, ee_unit_type *td) {
-    ee_unit *st = unit_get_physics(u);
     int t = unit_type_get_id(td);
     float rng, att;
-    if (!st || !unit_get_finished(st)) return 0;
+    if (!unit_is_built(u)) return 0;
     if (t == UT(B_FORTRESS)) return 0;   // the player, the same day: "carefull with the fortress, it only stores units, its not a devensive building"
     if (t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL) || defence_stats(u, &rng, &att)) return 1;
     for (int k = 0; k < AM_NK; k++) if (g_ut[k_am_bld[k]] >= 0 && g_ut[k_am_bld[k]] == t) return 1;
@@ -560,7 +559,7 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
         ee_unit_type *td = unit_get_type_data(u);
         int fam = td ? unit_type_get_class_id(td) : 0;
         if ((fam == CLS_BUILDING || fam == CLS_FORTRESS) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && defence_stats(u, &rng, &att)) g_bw[idx].tw[g_bw[idx].ntw++] = unit_get_tile(u);
-        if (own && td && is_tower_type(unit_type_get_id(td)) && unit_get_hp(u) > 0 && unit_get_physics(u) && !unit_get_finished(unit_get_physics(u))) open_++;
+        if (own && td && is_tower_type(unit_type_get_id(td)) && unit_get_hp(u) > 0 && unit_get_physics(u) && !unit_is_built(u)) open_++;
     }
     if (open_ >= (sink ? BW_SINK_OPEN : 1)) { g_bw[idx].why[1]++; return; }
     ivec2 best = iv2(-1, -1);
@@ -813,8 +812,8 @@ internal int bwl_gate_dead(ee_player *pl, struct encl *e, int wtype, int g, uint
     if (dir < 1 || dir > 4) return 1;
     for (int j = -2; j <= 2; j++) {
         int x = e->gate[g].x + k_gate_step[dir][0] * j, y = e->gate[g].y + k_gate_step[dir][1] * j;
-        ee_unit *pc = encl_own_piece(pl, x, y), *bs = pc ? unit_get_physics(pc) : NULL;
-        if (pc ? !(bs && unit_get_finished(bs)) : (encl_pending(e, x, y, now) || can_place(pl, wtype, iv2(x, y)))) return 0;
+        ee_unit *pc = encl_own_piece(pl, x, y);
+        if (pc ? !(unit_is_built(pc)) : (encl_pending(e, x, y, now) || can_place(pl, wtype, iv2(x, y)))) return 0;
     }
     return !gate_fits(pl, e->gate[g].x, e->gate[g].y, dir);
 }

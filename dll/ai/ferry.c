@@ -657,7 +657,7 @@ internal void fy_park(ee_player *pl, unsigned idx, struct fy_st *f) {
     int nd = 0;
     for (unsigned k = 0, first = dq ? deque_front(dq) : 0, cnt = dq ? deque_count(dq) : 0; k < cnt && nd < 32; k++) {
         ee_unit *d = deque_at(dq, first + k), *st = d ? unit_get_physics(d) : NULL;
-        if (!st || unit_get_hp(d) <= 0 || !unit_get_finished(st) || unit_get_x(d) < 0) continue;
+        if (!st || unit_get_hp(d) <= 0 || !unit_is_built(d) || unit_get_x(d) < 0) continue;
         ivec2 p = unit_get_tile(d), w;
         if (tv_unsafe(idx, p.x, p.y) || wk_danger(idx, p)) continue;
         unsigned oc = ocean_near(p, 5, &w);

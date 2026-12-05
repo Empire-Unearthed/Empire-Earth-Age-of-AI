@@ -52,9 +52,8 @@ internal int wp_piece(ee_player *pl, int x, int y) {   // a finished wall or loc
         if (!td || unit_get_hp(o) <= 0) continue;
         int gate = unit_type_get_class_id(td) == CLS_GATE;
         if (!gate && !is_wall(unit_type_get_id(td))) continue;
-        ee_unit *ph = unit_get_physics(o);
         ee_player *w = unit_get_owner(o);
-        if (ph && unit_get_finished(ph) && w && player_get_index(w) > 0 && !is_enemy(pl, w)) return 1 + (gate && !gate_locked_at(o));
+        if (unit_is_built(o) && w && player_get_index(w) > 0 && !is_enemy(pl, w)) return 1 + (gate && !gate_locked_at(o));
     }
     return 0;
 }

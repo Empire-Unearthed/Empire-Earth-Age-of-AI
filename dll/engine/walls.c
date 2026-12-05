@@ -876,7 +876,7 @@ internal struct wj_at g_wj_want[WJ_MAX];
 
 internal int wj_alive(ee_unit *o) {   // a site laid out has no hit points yet; a finished piece without is collapsing
     ee_unit *bs = unit_get_physics(o);
-    return unit_get_hp(o) > 0 || (bs && !unit_get_finished(bs));
+    return unit_get_hp(o) > 0 || (bs && !unit_is_built(o));
 }
 internal int wj_piece_anim(int anim) { return anim == WS_STRAIGHT || anim == WS_DIAG || anim == WS_SLOPE || anim == WS_SLOPE_DIAG; }
 

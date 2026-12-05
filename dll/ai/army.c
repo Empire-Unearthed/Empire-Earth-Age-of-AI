@@ -58,8 +58,7 @@ internal void am_bld(void *um, int type, int *have, int *busy) {
     *have = *busy = 0;
     for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 128; j++) {
         ee_unit *b = deque_at(q, f + j);
-        ee_unit *bs = b ? unit_get_physics(b) : NULL;
-        if (!b || unit_get_hp(b) <= 0 || !bs || !unit_get_finished(bs)) continue;
+        if (!b || unit_get_hp(b) <= 0 || !unit_is_built(b)) continue;
         (*have)++;
         int cur = unit_get_producing(b), *qb = unit_get_queue_begin(b), *qe = unit_get_queue_end(b);
         if ((cur > 0 && cur != 100000) || (qb && qe > qb)) (*busy)++;
@@ -741,9 +740,8 @@ internal void am_tick(ee_player *pl, uint32_t now) {
         ee_unit_type *td = it.td;
         if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
-        ee_unit *bs = unit_get_physics(u);
-        if (ut_role(t, UTR_TOWER)) { towers += bs && unit_get_finished(bs); continue; }
-        if (ut_role(t, UTR_WALL) && !ut_role(t, UTR_GATE)) { walls += bs && unit_get_finished(bs); continue; }
+        if (ut_role(t, UTR_TOWER)) { towers += unit_is_built(u); continue; }
+        if (ut_role(t, UTR_WALL) && !ut_role(t, UTR_GATE)) { walls += unit_is_built(u); continue; }
         if (!is_army_family(fam) || is_citizen_type(t) || fam == CLS_NAVAL_TRANSPORT) continue;   // transports aside
         if (fam == CLS_NAVAL || fam == CLS_SUBMERGED_NAVAL || fam == CLS_NAVAL_BUILDING) ships++;
         else if (fam == CLS_AIRPLANE || fam == CLS_HELICOPTER || fam == CLS_HELICOPTER_TRANSPORT) air++;

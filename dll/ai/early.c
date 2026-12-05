@@ -45,7 +45,6 @@ internal int early_base(ee_player *pl, int *bx, int *by) {
     *bx = build_mgr_get_base_x(bm); *by = build_mgr_get_base_y(bm);
     return 1;
 }
-internal int early_finished(ee_unit *u) { ee_unit *bs = unit_get_physics(u); return bs && unit_get_finished(bs); }
 // own towers within r of x, y: finished / all (foundations too)
 internal void early_towers_at(ee_player *pl, int x, int y, int r, int *fin, int *all) {
     *fin = *all = 0;
@@ -55,7 +54,7 @@ internal void early_towers_at(ee_player *pl, int x, int y, int r, int *fin, int 
         if (!td || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_tower_type(unit_type_get_id(td))) continue;
         if (abs(unit_get_x(u) - x) > r || abs(unit_get_y(u) - y) > r) continue;
         (*all)++;
-        *fin += early_finished(u);
+        *fin += unit_is_built(u);
     }
 }
 internal int early_core_on(ee_player *pl) {
@@ -157,7 +156,7 @@ internal void early_towers_tick(ee_player *pl, unsigned idx, uint32_t now) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
         if (!td || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_tower_type(unit_type_get_id(td)) ||
-            early_finished(u)) continue;
+            unit_is_built(u)) continue;
         todo[nt++] = u;
     }
     for (int i = 0; i < nt; i++)
@@ -169,7 +168,7 @@ internal int early_cover(ee_player *pl, int x, int y) {
     for (struct grid_it it = grid_it_box(x, y, 16, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         float r, a;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !defence_stats(u, &r, &a) || !early_finished(u)) continue;
+        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !defence_stats(u, &r, &a) || !unit_is_built(u)) continue;
         if ((float)ivec2_dist2(unit_get_tile(u), iv2(x, y)) <= (r - 0.5f) * (r - 0.5f)) return 1;
     }
     return 0;
@@ -190,7 +189,7 @@ internal void early_bait(ee_player *pl, unsigned idx, uint32_t now) {
         ee_player *o = unit_get_owner(u);
         float r, a;
         if (o == pl) {
-            if (nc < 24 && defence_stats(u, &r, &a) && early_finished(u)) { cov[nc].p = unit_get_tile(u); cov[nc++].r = r; }
+            if (nc < 24 && defence_stats(u, &r, &a) && unit_is_built(u)) { cov[nc].p = unit_get_tile(u); cov[nc++].r = r; }
         } else if (ne < 64 && o && player_get_index(o) > 0 && is_soldier(td) && is_enemy(pl, o) && seen_by(u, pl)) {
             ee_goal *g = unit_get_goal(u);
             en[ne].u = u; en[ne].p = unit_get_tile(u);

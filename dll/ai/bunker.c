@@ -136,8 +136,7 @@ internal void cmd_bunker(char *out, const char *args) {
     for (int k = 0; k < b.nf; k++) {
         ee_unit *f = b.f[k];
         int cap = bk_capacity(f), held = bk_held(f), fx = unit_get_x(f), fy = unit_get_y(f);
-        ee_unit *bs = unit_get_physics(f);
-        REPLY(" [%d,%d %s, hp %d, holds %d of %d", fx, fy, bs && unit_get_finished(bs) ? "finished" : "going up", unit_get_hp(f), held, cap);
+        REPLY(" [%d,%d %s, hp %d, holds %d of %d", fx, fy, unit_is_built(f) ? "finished" : "going up", unit_get_hp(f), held, cap);
         if (!strcmp(verb, "load")) {
             int n = cap - held;
             if (n > b.nc - used) n = b.nc - used;
@@ -210,9 +209,8 @@ internal void bk_own_unit(ee_unit *u, void *ctx) {   // finished ones (f) and fo
     ee_unit *h = bk_walking_into(u);
     if (h && o->nw < 256) o->w[o->nw++] = h;
     if (bk_capacity(u) <= 0) return;
-    ee_unit *bs = unit_get_physics(u);
     if (o->nall < BK_MAX && !expand_building((unsigned)player_get_index(o->pl) & 15, u)) o->all[o->nall++] = u;   // an outpost's is its own to build, and no fortress of the base's count
-    if (bs && unit_get_finished(bs) && o->nf < BK_MAX) o->f[o->nf++] = u;
+    if (unit_is_built(u) && o->nf < BK_MAX) o->f[o->nf++] = u;
 }
 internal void bk_refresh(ee_player *pl, unsigned pi) {   // the player's fortresses (each pass of citizens_safety, every 4 s)
     static struct bk_own o;   // 1 KB of walkers: not on the stack
@@ -339,8 +337,7 @@ internal void bk_build(ee_player *pl, unsigned pi, uint32_t now) {
     int e = current_epoch(pl);
     if (e < 2 || e >= epoch_lists()) return;
     for (int k = 0; k < g_bk[pi].nall; k++) {   // unfinished: builders
-        ee_unit *bs = unit_get_physics(g_bk[pi].all[k]);
-        if (!bs || !unit_get_finished(bs)) {
+        if (!unit_is_built(g_bk[pi].all[k])) {
             int n = bk_builders(pl, g_bk[pi].all[k], 2);
             if (n && g_log) fprintf(g_log, "# bunker: P%u at %.1f min: %d more builders for the fortress at %d,%d\n", pi, now / 60000.0, n,
                                     unit_get_x(g_bk[pi].all[k]), unit_get_y(g_bk[pi].all[k]));

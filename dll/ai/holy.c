@@ -235,8 +235,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
         if (t == UT(PROPHET) && npro < HL_UNITS) pro[npro++] = u;
         else if (t == UT(PRIEST) && npri < HL_UNITS) pri[npri++] = u;
         else if (t == UT(B_TEMPLE) || t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL) || t == UT(B_SETTLEMENT)) {
-            ee_unit *st = unit_get_physics(u);
-            if (!st || !unit_get_finished(st)) continue;
+            if (!unit_is_built(u)) continue;
             if (t == UT(B_TEMPLE)) {
                 int *qb = unit_get_queue_begin(u), *qe = unit_get_queue_end(u), nq = qb && qe > qb ? (int)(qe - qb) : 0;
                 ee_tech_tree *tt = player_get_tech_tree(pl);

@@ -354,8 +354,7 @@ internal void cmd_enqueue(char *out, const char *args) {
     int count = 0;
     for (ee_unit *x = player_get_units(pl); x && count < 16384 && !u; x = unit_get_next(x), count++) {
         ee_unit_type *xt = unit_get_type_data(x);
-        ee_unit *st = unit_get_physics(x);
-        if (xt && unit_type_get_id(xt) == b && unit_get_hp(x) > 0 && st && unit_get_finished(st)) u = x;
+        if (xt && unit_type_get_id(xt) == b && unit_get_hp(x) > 0 && unit_is_built(x)) u = x;
     }
     if (!u) { REPLY("P%d: no finished unit of type %d\n", p, b); return; }
     const int *stock = player_stock_at(pl);
@@ -1352,7 +1351,7 @@ internal void cmd_selected(char *out, const char *args) {
         ee_unit *ph = unit_get_physics(u);
         const char *name = unit_type_get_name(td);
         REPLY("%u: %p serial %d type %d (%s) P%d hp %d/%d at %d,%d territory %d%s goal %s to %.0f,%.0f\n", i, u, unit_get_serial(u), type, name ? name : "?", pi,
-              unit_get_hp(u), unit_type_get_hp(td), x, y, (int)ter_near(x, y), ph && !unit_get_finished(ph) ? " (not finished)" : "", rtti_name(g),
+              unit_get_hp(u), unit_type_get_hp(td), x, y, (int)ter_near(x, y), ph && !unit_is_built(u) ? " (not finished)" : "", rtti_name(g),
               tg ? (float)unit_get_x(tg) : g ? goal_get_dest_x(g) : -1.0f, tg ? (float)unit_get_y(tg) : g ? goal_get_dest_y(g) : -1.0f);
         int gate = unit_type_get_class_id(td) == CLS_GATE;
         if (!gate && !is_wall(type)) continue;

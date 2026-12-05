@@ -406,10 +406,9 @@ internal int bd_buried(ee_player *pl, ee_unit *u, ee_unit **over) {
         for (int x = lo.x; x <= hi.x; x++) {
             ee_tile *t = map_tile_at(x, y);
             for (void *m = t ? tile_get_objects(t) : NULL; m; m = tilenode_get_next(m)) {
-                ee_unit *o = tilenode_get_object(m), *st;
+                ee_unit *o = tilenode_get_object(m);
                 if (o == u || !bd_covers(pl, o)) continue;
-                st = unit_get_physics(o);
-                if ((st && unit_get_finished(st)) || unit_get_hp(o) > hp) { *over = o; return 1; }   // finished, or further along
+                if ((unit_is_built(o)) || unit_get_hp(o) > hp) { *over = o; return 1; }   // finished, or further along
             }
         }
     return 0;
@@ -545,8 +544,7 @@ internal int bd_fought(ee_player *pl, unsigned idx, const struct tv_st *s, uint3
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int ty = unit_type_get_id(td), cl = unit_type_get_class_id(td);
         if (cl != CLS_BUILDING && cl != CLS_FORTRESS) continue;
-        ee_unit *st = unit_get_physics(u);
-        int done = st && unit_get_finished(st);
+        int done = unit_is_built(u);
         ivec2 p = unit_get_tile(u);
         if (ty == UT(B_HOSPITAL)) { if (nh < 128) hosp[nh++] = p; *open += !done; }
         unsigned r = ter_near(p.x, p.y);
@@ -668,14 +666,13 @@ internal void bd_quarantine(ee_player *pl, unsigned idx, uint32_t now, ee_unit *
         ee_unit_type *td = unit_get_type_data(u);
         int ty = td ? unit_type_get_id(td) : -1;
         if (ty != tmpl && ty != UT(B_SETTLEMENT) && ty != UT(B_TOWN_CENTER) && ty != UT(B_CAPITOL)) continue;
-        ee_unit *st = unit_get_physics(u);
         if (unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         ivec2 p = unit_get_tile(u);
         if (ty == tmpl && nt < 64) t[nt++] = p;   // going up too
-        if (st && unit_get_finished(st) && na < 256 && area_id(q->at, 2) == area_id(p, 2)) { a[na].p = p; a[na++].temple = ty == tmpl; }
+        if (unit_is_built(u) && na < 256 && area_id(q->at, 2) == area_id(p, 2)) { a[na].p = p; a[na++].temple = ty == tmpl; }
     }
     ee_unit *site = bd_quar_site(idx);
-    if (site) { ee_unit *st = unit_get_physics(site); if (st && unit_get_finished(st)) site = q->site = NULL; }
+    if (site && unit_is_built(site)) site = q->site = NULL;
     for (int i = 0; !site && i < no; i++) {   // one going up there already
         ivec2 p = unit_get_tile(openb[i]);
         if (unit_type_get_id(unit_get_type_data(openb[i])) == hosp && area_id(p, 2) == land && ivec2_dist2(p, q->at) <= BD_QUAR_ANCHOR * BD_QUAR_ANCHOR) { site = q->site = openb[i]; q->id = unit_get_serial(site); }
@@ -756,8 +753,7 @@ internal void bd_repairs(ee_player *pl, unsigned idx, const struct tv_st *s, uin
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int cl = unit_type_get_class_id(td), ty = unit_type_get_id(td);
         if ((cl != CLS_BUILDING && cl != CLS_FORTRESS && cl != CLS_NAVAL_BUILDING && cl != CLS_GATE) || is_field_type(ty)) continue;
-        ee_unit *st = unit_get_physics(u);
-        if (!st || !unit_get_finished(st)) continue;
+        if (!unit_is_built(u)) continue;
         int mx = cv_hpmax(u), hp = unit_get_hp(u);
         if (mx <= 0 || hp >= mx) continue;
         for (int k = 0; k < nbuilt; k++) busy += built[k] == u;
@@ -862,11 +858,11 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         if (fam != CLS_BUILDING && fam != CLS_FORTRESS) continue;
         if (is_wall(t)) {   // its wall pieces going up: WALLS below
             ee_unit *ws = unit_get_physics(u);
-            if (ws && !unit_get_finished(ws) && nw < 256) openw[nw++] = u;
+            if (ws && !unit_is_built(u) && nw < 256) openw[nw++] = u;
             continue;
         }
         ee_unit *st = unit_get_physics(u);
-        int done = st && unit_get_finished(st);
+        int done = unit_is_built(u);
         ivec2 p = unit_get_tile(u);
         // LEFT ON LOST GROUND (the player's game 2026-11-18: "p2 never expanded" - its Settlement by a herd and a mine's
         // tower laid across the water in a territory the other AI then settled stood at 1 hp from minute 10 and 31 to the

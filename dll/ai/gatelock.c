@@ -79,8 +79,8 @@ internal struct {   // FLEEING IN: this look's candidates - its side's heroes an
 internal int gl_gate_of(ee_unit *u, struct gl_gate *g) {   // u the middle one of a finished gate's five pieces
     ee_unit_type *td = unit_get_type_data(u);
     if (!td || unit_type_get_class_id(td) != CLS_GATE || unit_get_hp(u) <= 0) return 0;
-    ee_unit *a = unit_get_chained(u), *b = a ? unit_get_chained(a) : NULL, *ph = unit_get_physics(u);
-    if (unit_get_chain(u) || !b || !unit_get_chained(b) || !unit_get_chained(unit_get_chained(b)) || !ph || !unit_get_finished(ph)) return 0;
+    ee_unit *a = unit_get_chained(u), *b = a ? unit_get_chained(a) : NULL;
+    if (unit_get_chain(u) || !b || !unit_get_chained(b) || !unit_get_chained(unit_get_chained(b)) || !unit_is_built(u)) return 0;
     g->m = u; g->a = a; g->b = b;
     g->x = (float)unit_get_x(u) + 0.5f; g->y = (float)unit_get_y(u) + 0.5f;
     float ax = (float)(unit_get_x(a) - unit_get_x(b)), ay = (float)(unit_get_y(a) - unit_get_y(b)), l = sqrtf(ax * ax + ay * ay);

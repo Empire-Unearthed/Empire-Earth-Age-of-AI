@@ -1,4 +1,4 @@
-// THE STAGING POINT. Included by eeaimod.c after cover.c (cv_danger, cv_mil, cv_alive, cv_built, cv_held), mass.c
+// THE STAGING POINT. Included by eeaimod.c after cover.c (cv_danger, cv_mil, cv_alive, unit_is_built, cv_held), mass.c
 // (ms_base, ms_subgroups, ms_land_soldier, ms_held), stats.c (st_ratio), attack.c (seen_by, defence_stats, unit_goal,
 // goal_move) and forces.c (area_id).
 // The player: an AI must keep building its army and mass it outside direct danger until it has a real chance of
@@ -127,7 +127,7 @@ internal void stage_foe(ee_player *pl, ivec2 d) {
         int fam = unit_type_get_class_id(it.td), d2 = ivec2_dist2(unit_get_tile(u), d);
         float rg, at;
         if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
-            if (!defence_stats(u, &rg, &at) || at <= 0 || !cv_built(u) || (float)d2 > (rg + 1.0f) * (rg + 1.0f)) continue;
+            if (!defence_stats(u, &rg, &at) || at <= 0 || !unit_is_built(u) || (float)d2 > (rg + 1.0f) * (rg + 1.0f)) continue;
         } else if (!cv_mil(it.td) || d2 > SG_FOE * SG_FOE) continue;
         st_side_add(&g_sgs_foe, u);
     }

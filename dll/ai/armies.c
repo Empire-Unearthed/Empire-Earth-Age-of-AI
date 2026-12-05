@@ -371,7 +371,7 @@ internal ivec2 ar_fort(ee_player *pl, unsigned idx, ivec2 at) {
         ee_unit *u = it.u;
         int fam = unit_type_get_class_id(it.td);
         float r, atk;
-        if (unit_get_owner(u) != pl || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || !cv_alive(u) || !cv_built(u)) continue;
+        if (unit_get_owner(u) != pl || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || !cv_alive(u) || !unit_is_built(u)) continue;
         if (!defence_stats(u, &r, &atk) || atk <= 0 || ivec2_dist2(unit_get_tile(u), at) > AR_FORT_R * AR_FORT_R) continue;
         def[nd] = u; rg[nd] = r; nd++;
     }

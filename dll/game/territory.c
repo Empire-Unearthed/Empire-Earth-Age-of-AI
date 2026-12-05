@@ -753,9 +753,8 @@ internal int ter_is_building(ee_unit_type *td) {
 internal int ter_holds(ee_unit *u, ee_unit_type *td) {
     static const enum ut_name k[] = { UT_B_TOWN_CENTER, UT_B_CAPITOL, UT_B_BARRACKS, UT_B_ARCHERY_RANGE, UT_B_STABLE, UT_B_SIEGE_FACTORY, UT_B_DOCK,
                                       UT_B_NAVY_YARD, UT_B_AIRPORT, UT_B_TANK_FACTORY, UT_B_CYBER_FACTORY };
-    ee_unit *st = unit_get_physics(u);
     int t = unit_type_get_id(td);
-    if (!st || !unit_get_finished(st)) return 0;
+    if (!unit_is_built(u)) return 0;
     if (ut_role(t, UTR_TOWER)) return 1;   // not is_tower_type: a tank obstacle shoots nothing
     for (size_t i = 0; i < sizeof k / sizeof *k; i++) if (g_ut[k[i]] >= 0 && g_ut[k[i]] == t) return 1;
     return 0;

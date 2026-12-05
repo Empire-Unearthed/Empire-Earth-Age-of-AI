@@ -87,8 +87,7 @@ internal void produce_look(ee_player *pl, unsigned idx, uint32_t now) {
         ivec2 p = unit_get_tile(u);
         unsigned r = ter_near(p.x, p.y);
         if (r >= (unsigned)n) continue;
-        ee_unit *st = unit_get_physics(u);
-        int fin = st && unit_get_finished(st), k = pr_kind(t);
+        int fin = unit_is_built(u), k = pr_kind(t);
         int town = t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL) ? 3 : t == UT(B_SETTLEMENT) ? 2 : 1;
         if (fin && town > anc[r]) { anc[r] = (uint8_t)town; anchor[r] = p; }
         granaries += fin && (t == UT(B_GRANARY) || t == UT(B_GRANARY_IMPROVED));

@@ -428,8 +428,7 @@ internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, const int 
     for (ee_unit *u = player_get_units(pl); u && count < 65536 && g_sww.n < SW_PIECES; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || !is_wall(unit_type_get_id(td))) continue;
-        ee_unit *bs = unit_get_physics(u);
-        int x = unit_get_x(u), y = unit_get_y(u), fin = bs && unit_get_finished(bs);
+        int x = unit_get_x(u), y = unit_get_y(u), fin = unit_is_built(u);
         if (all && fin && g_sw_stands.n < SW_STOOD) g_sw_stands.t[g_sw_stands.n++] = sw_tile(x, y);
         if (ut_role(unit_type_get_id(td), UTR_GATE)) {   // a gate stays; its middle piece (the last of its chain) seen
             for (int d = 1; d <= 4 && all && fin && !unit_get_chain(u) && g_sw_gseen.n < SW_GATES; d++)

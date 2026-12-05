@@ -203,7 +203,6 @@ internal struct cr_st {
 internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building);   // build.c
 internal int bd_pays(ee_player *pl, int type, const int *com);
 internal int cr_alive(ee_player *pl, ee_unit *u, int id) { return u && unit_get_serial(u) == id && unit_get_owner(u) == pl && unit_get_hp(u) > 0 && unit_get_x(u) >= 0; }
-internal int cr_done(ee_unit *b) { ee_unit *st = unit_get_physics(b); return st && unit_get_finished(st); }
 internal int cr_hp_max(ee_unit *u) { ee_unit_stats *st = unit_get_stats(u); return st ? unit_stats_get_hp(st) : unit_type_get_hp(unit_get_type_data(u)); }
 internal int cr_is_bad(struct cr_st *c, int id, uint32_t now) {
     for (int k = 0; k < c->nbad && k < CR_BAD; k++) if (c->bad[k].id == id && now >= c->bad[k].t && now - c->bad[k].t < CR_BAD_WAIT) return 1;
@@ -226,7 +225,7 @@ internal int cr_temple_covers(ee_player *pl, ivec2 a, ivec2 b) {
     int r = bd_reach(pl, UT(B_TEMPLE)), count = 0;
     for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_type_get_id(td) != UT(B_TEMPLE) || unit_get_hp(u) <= 0 || !cr_done(u)) continue;
+        if (!td || unit_type_get_id(td) != UT(B_TEMPLE) || unit_get_hp(u) <= 0 || !unit_is_built(u)) continue;
         ivec2 p = unit_get_tile(u);
         if (ivec2_dist2(p, a) <= r * r && ivec2_dist2(p, b) <= r * r) return 1;
     }
@@ -242,8 +241,8 @@ internal void cr_end(unsigned idx, struct cr_st *c, uint32_t now, const char *wh
     if (why && g_log) log_locked("# creep: P%u   why: %s\n", idx, why);
     // dropped: its towers going up removed, refunded (vf24 (0, 0, 0), as towns.c removes a town's) - a foundation left
     // in another's land drew build.c's builders to it
-    for (int k = 0; why && k < c->ntow; k++) if (!cr_done(c->tow[k])) unit_destroy(c->tow[k], 0, 0, 0);
-    if (why && c->temple && unit_get_serial(c->temple) == c->temple_id && unit_get_hp(c->temple) > 0 && !cr_done(c->temple)) unit_destroy(c->temple, 0, 0, 0);
+    for (int k = 0; why && k < c->ntow; k++) if (!unit_is_built(c->tow[k])) unit_destroy(c->tow[k], 0, 0, 0);
+    if (why && c->temple && unit_get_serial(c->temple) == c->temple_id && unit_get_hp(c->temple) > 0 && !unit_is_built(c->temple)) unit_destroy(c->temple, 0, 0, 0);
     c->temple = NULL; c->temple_id = 0; c->temple_t = 0;
     c->target = NULL; c->ntow = 0; c->ncrew = 0; c->end_t = now ? now : 1;
 }
@@ -579,7 +578,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         c->ncrew = m;
         ee_player *to = unit_get_serial(c->target) == c->tid ? unit_get_owner(c->target) : NULL;
         int stood = 0, going = -1;
-        for (int k = 0; k < c->ntow; k++) { if (cr_done(c->tow[k])) stood++; else going = k; }
+        for (int k = 0; k < c->ntow; k++) { if (unit_is_built(c->tow[k])) stood++; else going = k; }
         if (stood && !c->stood_t) { c->stood_t = now ? now : 1; c->hp_stood = unit_get_hp(c->target); }
         // the owner's citizens in its towers' reach: they shoot those first (a tower 3.6 off a Barracks, 6 a shot, left
         // it at full hp for a minute with 9 of the owner's units about) - the minute for the target starts again
@@ -605,7 +604,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
             }
         }
         // THE TEMPLE: before the first tower, and again when prophets show later
-        if (c->temple && (!cr_alive(pl, c->temple, c->temple_id) || cr_done(c->temple))) {
+        if (c->temple && (!cr_alive(pl, c->temple, c->temple_id) || unit_is_built(c->temple))) {
             if (cr_alive(pl, c->temple, c->temple_id)) c->laid_t = now ? now : 1;   // it stands: the first tower's wait from now
             c->temple = NULL; c->temple_id = 0;
         }
@@ -658,7 +657,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         // tower never fired (creep_tower.eeai seed 12: three towers 5.7-6.4 off a range 5 tower, ordered, 1500 hp for
         // minutes); one in state 0 on the target is ordered again
         for (int k = 0; k < c->ntow; k++) {
-            if (!cr_done(c->tow[k])) continue;
+            if (!unit_is_built(c->tow[k])) continue;
             ee_goal *g = unit_get_goal(c->tow[k]);
             ee_unit *on = g && goal_is_attack(g) ? attack_goal_get_target((ee_attack_goal *)g) : NULL;
             ee_unit_type *od = on ? unit_get_type_data(on) : NULL;
@@ -671,7 +670,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         ee_unit *job = NULL;
         float worst = CR_REPAIR;
         for (int k = 0; k < c->ntow; k++) {
-            float f = cr_done(c->tow[k]) ? (float)unit_get_hp(c->tow[k]) / (float)(cr_hp_max(c->tow[k]) > 0 ? cr_hp_max(c->tow[k]) : 1) : 1.0f;
+            float f = unit_is_built(c->tow[k]) ? (float)unit_get_hp(c->tow[k]) / (float)(cr_hp_max(c->tow[k]) > 0 ? cr_hp_max(c->tow[k]) : 1) : 1.0f;
             if (f < worst) { worst = f; job = c->tow[k]; }
         }
         if (!job && c->temple) job = c->temple;   // THE TEMPLE first
@@ -703,7 +702,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int fam = unit_type_get_class_id(td);
-        if ((fam == CLS_BUILDING || fam == CLS_FORTRESS) && !is_wall(unit_type_get_id(td)) && cr_done(u)) own[nown++] = unit_get_tile(u);
+        if ((fam == CLS_BUILDING || fam == CLS_FORTRESS) && !is_wall(unit_type_get_id(td)) && unit_is_built(u)) own[nown++] = unit_get_tile(u);
     }
     if (!nown) return;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && ncand < CR_CAND; ) {
@@ -711,7 +710,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         ee_player *o = unit_get_owner(u);
         int fam = it.td ? unit_type_get_class_id(it.td) : -1;
         if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || !o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 ||
-            is_wall(unit_type_get_id(it.td)) || !cr_done(u) || !seen_by(u, pl) || cr_is_bad(c, unit_get_serial(u), now)) continue;   // a foundation is no target (one went for another's tower going up: gone before its own was laid)
+            is_wall(unit_type_get_id(it.td)) || !unit_is_built(u) || !seen_by(u, pl) || cr_is_bad(c, unit_get_serial(u), now)) continue;   // a foundation is no target (one went for another's tower going up: gone before its own was laid)
         ivec2 p = unit_get_tile(u);
         int d = 0x7FFFFFFF;
         for (int k = 0; k < nown; k++) { int e = ivec2_dist2(own[k], p); if (e < d) d = e; }
@@ -838,7 +837,7 @@ internal void reach_unbuilt(ee_player *pl, unsigned idx, struct cr_st *c) {
     for (ee_unit *u = player_get_units(pl); u && count < 16384 && n < 64; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
         int fam = td ? unit_type_get_class_id(td) : -1;
-        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || cr_done(u)) continue;
+        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_is_built(u)) continue;
         int mine = 0;
         for (int k = 0; k < c->ntow; k++) mine |= c->tow[k] == u;
         if (!mine && in_reach(idx, unit_type_get_id(td), unit_get_x(u), unit_get_y(u))) hit[n++] = u;

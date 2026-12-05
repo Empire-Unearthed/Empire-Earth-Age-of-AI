@@ -29,7 +29,7 @@ internal struct { uint32_t t; int goal, game, feed, home, slots, extra; } g_czp[
 internal void cz_new_game(void) { memset(g_cz, 0, sizeof g_cz); memset(g_czp, 0, sizeof g_czp); g_cz_np = -1; }
 
 // a building is finished at [unit +0x30] +0x340 (unit +0x340 is something else)
-internal int cz_finished(ee_unit *b) { ee_unit *bs = unit_get_physics(b); return bs && unit_get_finished(bs); }
+internal int cz_finished(ee_unit *b) { return unit_is_built(b); }
 
 // the producer types of citizens (once a game: the citizen tech's building list)
 internal void cz_types(ee_player *pl) {

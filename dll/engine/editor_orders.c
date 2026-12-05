@@ -99,7 +99,7 @@ internal int eo_kind(ee_player *pl, int citizen, ee_unit *t) {
     ee_unit_stats *st = player_stats_of(to, unit_type_get_id(td));
     if (citizen && st && unit_get_hp(t) < unit_stats_get_hp(st)) return 3;
     int holds = cls == CLS_LAND_TRANSPORT || cls == CLS_HELICOPTER_TRANSPORT || cls == CLS_NAVAL_TRANSPORT || cls == CLS_FORTRESS;   // (the load's own test, 0x404B37)
-    if (to == pl && holds && unit_get_physics(t) && unit_get_finished(t)) return 4;   // (the right-click's: a fortress built)
+    if (to == pl && holds && unit_is_built(t)) return 4;   // (the right-click's: a fortress built - its physics part's flag; the unit's own byte there read until 2026-12-05)
     return 5;
 }
 // the units ids[n] (pl's) given order kind on target t (its id) or to the point at (facing face); queued, attack-move

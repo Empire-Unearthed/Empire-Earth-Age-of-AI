@@ -249,8 +249,7 @@ internal int af_airports(void *um, int *building) {
     for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 64; j++) {
         ee_unit *b = deque_at(q, f + j);
         if (!b || unit_get_hp(b) <= 0) continue;
-        ee_unit *bs = unit_get_physics(b);
-        if (bs && unit_get_finished(bs)) n++; else (*building)++;
+        if (unit_is_built(b)) n++; else (*building)++;
     }
     return n;
 }

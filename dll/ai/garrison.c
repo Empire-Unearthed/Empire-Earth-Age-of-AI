@@ -1,6 +1,6 @@
 // SETTLEMENT UPGRADES (no switch since 2026-11-27, it was [ai_base] garrison_upgrades - the player 2026-11-04: "as long as it only pulls from
 // excess wood its a nobrainer"; head-to-head level; [autotest] v_garrison_upgrades). Included
-// by eeaimod.c after armies.c (econ.c citizen_free, attack.c raiders_near and unit_goal, cover.c cv_built, landing.c,
+// by eeaimod.c after armies.c (econ.c citizen_free, attack.c raiders_near and unit_goal, cover.c unit_is_built, landing.c,
 // expand.c, towns.c: their citizens are theirs).
 // The player (2026-11-04): "the ai has huge amounts of useless citizens right now, it should focus on upgrading its
 // settlements with them, since that gives resource and defence boni" - on his save P3 had 427 citizens, 284 of them
@@ -168,7 +168,7 @@ internal void garrison_tick(ee_player *pl, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         int kind = gu_town(it.td);
-        if (!kind || unit_get_owner(u) != pl || !cv_built(u) || unit_get_hp(u) <= 0) continue;
+        if (!kind || unit_get_owner(u) != pl || !unit_is_built(u) || unit_get_hp(u) <= 0) continue;
         towns[kind]++;
         int room = unit_type_get_garrison_capacity(it.td) - unit_get_garrisoned(u);
         ee_goal *hg = unit_get_goal(u);
@@ -197,7 +197,7 @@ internal void garrison_tick(ee_player *pl, uint32_t now) {
         ee_unit *gb = NULL;
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
-            if (!gu_granary(it.td) || unit_get_owner(u) != pl || !cv_built(u) || unit_get_hp(u) <= 0) continue;
+            if (!gu_granary(it.td) || unit_get_owner(u) != pl || !unit_is_built(u) || unit_get_hp(u) <= 0) continue;
             int room = unit_type_get_garrison_capacity(it.td) - unit_get_garrisoned(u);
             ee_goal *hg = unit_get_goal(u);
             if (room <= 0 || (hg && goal_is_garrison(hg) && gu_held(g, u, hg, now)) || gu_recent(g, gu_key(u), now) || raiders_near(pl, unit_get_tile(u), GU_SAFE_R) || !wk_workable(idx, unit_get_tile(u))) continue;
