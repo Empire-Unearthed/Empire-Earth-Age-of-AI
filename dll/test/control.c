@@ -484,6 +484,7 @@ internal void cmd_units(char *out, const char *args) {
 // Runs on the game thread.
 internal double g_step_load_ms;   // the pipe's stepload (hook_phys_step)
 internal void __thiscall hook_phys_step(ee_physics *phys);
+internal void gate_chains_check(void);   // engine/gate_chain.c: before each step (every 5 s)
 internal void execute(const char *cmd, char *out) {
     char verb[32] = "";
     int n = 0;
@@ -918,6 +919,7 @@ internal void __thiscall hook_phys_step(ee_physics *phys) {
     QueryPerformanceCounter(&t0);
     g_step_thread = GetCurrentThreadId();
     g_step_t0 = t0.QuadPart;
+    gate_chains_check();   // engine/gate_chain.c: a gate cut short would be read through in this step
     InterlockedExchange(&g_in_step, 1);
     physics_step(phys);
     if (g_step_load_ms > 0) {   // the pipe's stepload: the step held that long at least, as a heavy game's (no game change)

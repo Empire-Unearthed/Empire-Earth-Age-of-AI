@@ -184,6 +184,7 @@ internal void bunker_new_game(void);
 internal void defence_new_game(void);
 internal void spent_walls_new_game(void);   // ai/spentwalls.c
 internal void gate_lock_new_game(void);   // ai/gatelock.c
+internal void gate_chains_new_game(void);   // engine/gate_chain.c
 internal void wall_posts_new_game(void);   // ai/wallposts.c
 internal void wall_posts_tick(ee_player *pl, unsigned idx, uint32_t now);
 internal void gate_lock_tick(ee_player *pl, unsigned idx, uint32_t now);
@@ -438,6 +439,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
         mod_msg_on(MOD_MSG_TEST, modmsg_test_seen);
     }
     diplo_new_game();
+    gate_chains_new_game();
     chat_new_game();
     llm_new_game();
     intel_new_game(mode == 2);
@@ -645,6 +647,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "engine/reload.c"
 #include "engine/queue_refund.c"   // the last order of a queue refunded too ([patches] queue_refund)
 #include "engine/lob.c"
+#include "engine/gate_chain.c"   // a gate whose five pieces no longer hang together taken down before the step reads through it
 #include "engine/data_order.c"
 #include "engine/walls.c"
 #include "engine/editor_place.c"
