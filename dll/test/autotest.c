@@ -63,19 +63,65 @@ internal BOOL skip_intro_movies(void) { return patch_skip_intro(); }
 // At the command line, not in DllMain: the engine loads the module later (LoadLibrary under the loader lock is none of
 // ours); loaded here it stays, and the engine's own LoadLibrary gets this copy. A slot that joins another's game
 // (netgame.c) connects to that slot's ports.
+// A PLAYER'S SECOND GAME (not a test's): the same crash when another game holds the ports - the player 2026-12-05, Art
+// of Conquest started while Empire Earth ran, dead 10 s in (NERecordPlayback::Process reading 0 under
+// ProcessLocalUserInput). So a player's game looks whether the ports are free (a bind of its own, at once let go) and,
+// held, takes the first free pair past the test slots' (slot 31 on), with a notice: a game it hosts isn't found by other
+// PCs, which look on the standard ports; one it joins it still finds (its connects stay on them).
+typedef uintptr_t (WINAPI *ws_socket_fn)(int af, int type, int proto);
+typedef int (WINAPI *ws_bind_fn)(uintptr_t s, const void *addr, int len);
+typedef int (WINAPI *ws_close_fn)(uintptr_t s);
+typedef int (WINAPI *ws_startup_fn)(WORD version, void *data);
+typedef int (WINAPI *ws_cleanup_fn)(void);
+// 1: UDP 33334 + add or TCP 33335 + add already bound by another program (0 as well when Winsock can't be had)
+internal int ports_taken(int add) {
+    HMODULE w = LoadLibraryA("ws2_32.dll");
+    ws_startup_fn up = w ? (ws_startup_fn)(void *)GetProcAddress(w, "WSAStartup") : NULL;
+    ws_cleanup_fn down = w ? (ws_cleanup_fn)(void *)GetProcAddress(w, "WSACleanup") : NULL;
+    ws_socket_fn so = w ? (ws_socket_fn)(void *)GetProcAddress(w, "socket") : NULL;
+    ws_bind_fn bi = w ? (ws_bind_fn)(void *)GetProcAddress(w, "bind") : NULL;
+    ws_close_fn cl = w ? (ws_close_fn)(void *)GetProcAddress(w, "closesocket") : NULL;
+    static uint8_t wsa[512];   // (WSADATA: 400 bytes)
+    if (!up || !down || !so || !bi || !cl || up(0x0202, wsa)) return 0;
+    int taken = 0;
+    for (int k = 0; k < 2; k++) {
+        uintptr_t s = so(2, k ? 1 : 2, 0);   // AF_INET; SOCK_DGRAM for 33334, SOCK_STREAM for 33335
+        if (s == ~(uintptr_t)0) continue;
+        int port = 33334 + k + add;
+        uint8_t a[16] = { 2, 0, (uint8_t)(port >> 8), (uint8_t)port };   // sockaddr_in: any address, the port big-endian
+        if (bi(s, a, sizeof a)) taken = 1;
+        cl(s);
+    }
+    down();
+    return taken;
+}
 internal void slot_ports(void) {
     static int done;
-    if (!g_slot || done) return;
+    if (done) return;
     done = 1;
+    int add = 2 * g_slot;
+    if (!g_slot) {
+        if (!ports_taken(0)) return;
+        for (int s = 31; s <= 60 && !add; s++) if (!ports_taken(2 * s)) add = 2 * s;
+        if (!add) {
+            notice("another game holds the network ports", "UDP 33334 and TCP 33335 taken, and no free pair found past them - "
+                   "this game will crash when it starts one: close the other game first (test/autotest.c slot_ports)");
+            return;
+        }
+    }
     char p[MAX_PATH];
     wsprintfA(p, "%sTCP Protocol.dll", g_game_dir);
     HMODULE m = GetModuleHandleA("TCP Protocol.dll");
     if (!m) m = LoadLibraryA(p);
-    int n = patch_tcp_ports(m, 2 * g_slot, 2 * mp_connect_slot());
+    int n = patch_tcp_ports(m, add, 2 * mp_connect_slot());
     char t[120];
-    wsprintfA(t, "%d/%d, connecting to %d/%d (%d of 8 patched)", 33334 + 2 * g_slot, 33335 + 2 * g_slot,
+    wsprintfA(t, "%d/%d, connecting to %d/%d (%d of 8 patched)", 33334 + add, 33335 + add,
               33334 + 2 * mp_connect_slot(), 33335 + 2 * mp_connect_slot(), n);
-    log_line("# slot: network ports %s\n", t);
+    log_line("# %s: network ports %s\n", g_slot ? "slot" : "ports", t);
+    if (!g_slot)
+        notice("another game holds the network ports", "another Empire Earth or Art of Conquest runs: this one plays on UDP %d / TCP %d "
+               "(%d of 8 patched) - a multiplayer game it hosts isn't found by other PCs (test/autotest.c slot_ports)",
+               33334 + add, 33335 + add, n);
 }
 internal char __cdecl hook_parse_cmdline(const char *cmd) {
     slot_ports();
