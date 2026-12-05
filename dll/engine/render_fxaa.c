@@ -255,7 +255,7 @@ internal void cmd_picture(char *out, const char *args) {
         else { REPLY("instances: %s, parts drawn so %ld, models left to the display DLL %ld, trees' shadow cards made %ld\n", (g_in_force < 0 ? g_set.unit_instancing : g_in_force) ? "on" : "off", (long)g_in_parts, (long)g_in_fell, (long)g_in_cards); in_why_text(out); return; }
     } else if (!strcmp(mode, "skyfog")) {   // render_frame.c THE FOG TOWARD THE SKY
         if (!strcmp(arg, "on") || !strcmp(arg, "off")) g_skf.force = arg[1] == 'n';
-        else { REPLY("fog toward the sky: %s%s, pictures drawn %ld, lists that took one drawn before %ld\n", g_skf.force ? "on" : "off", g_skf.fail ? " (failed)" : "", (long)g_skf.drawn, (long)g_skf.kept); return; }
+        else { REPLY("fog toward the sky: %s%s, pictures drawn %ld, lists that took one drawn before %ld, draws fogged toward it %ld, fogged draws of another colour %ld\n", g_skf.force ? "on" : "off", g_skf.fail ? " (failed)" : "", (long)g_skf.drawn, (long)g_skf.kept, (long)g_skf.took, (long)g_skf.other); return; }
     } else if (!strcmp(mode, "oit")) {   // render_oit.c
         if (!strcmp(arg, "on") || !strcmp(arg, "off")) g_oit.force = arg[1] == 'n';
         else { REPLY("transparency: %s%s, passes %ld, batches into its lists %ld, layers in the last pass read back %u of room for %u\n", oit_on() ? "on" : "off", g_oit.fail ? " (failed)" : "", (long)g_oit.passes, (long)g_oit.draws, g_oit.used, g_oit.room); return; }
