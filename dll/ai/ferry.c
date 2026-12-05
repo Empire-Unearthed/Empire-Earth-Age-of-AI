@@ -325,19 +325,13 @@ internal void fy_way_note(unsigned idx, int oc, ivec2 a, ivec2 b, int has_via, i
     else if (pass > w->held) w->held = pass;
     w->t = now ? now : 1;
 }
-internal float fy_seg_dist(ivec2 p, ivec2 a, ivec2 b) {   // p's distance to the segment a-b
-    float dx = (float)(b.x - a.x), dy = (float)(b.y - a.y), l2 = dx * dx + dy * dy, s = 0;
-    if (l2 > 0) { s = ((float)(p.x - a.x) * dx + (float)(p.y - a.y) * dy) / l2; s = s < 0 ? 0 : s > 1 ? 1 : s; }
-    float ex = (float)a.x + dx * s - (float)p.x, ey = (float)a.y + dy * s - (float)p.y;
-    return sqrtf(ex * ex + ey * ey);
-}
 // what the water at p on sea oc is worth to AI idx's squadrons for the ways it holds (squadrons.c sq_sea_value)
 internal float ferry_way_value(unsigned idx, int oc, ivec2 p, uint32_t now) {
     float v = 0;
     for (int k = 0; k < FY_WAYS; k++) {
         const struct fy_way *w = &g_fy_way[idx & 15][k];
         if (!w->t || now < w->t || now - w->t >= FY_WAY_T || w->oc != oc) continue;
-        float d = w->has_via ? fminf(fy_seg_dist(p, w->a, w->via), fy_seg_dist(p, w->via, w->b)) : fy_seg_dist(p, w->a, w->b);
+        float d = w->has_via ? fminf(sqrtf(ivec2_seg_dist2(p, w->a, w->via)), sqrtf(ivec2_seg_dist2(p, w->via, w->b))) : sqrtf(ivec2_seg_dist2(p, w->a, w->b));
         if (d > FY_WAY_R) continue;
         float x = FY_WAY_V + FY_WAY_PASS * (float)w->held;
         v += ivec2_dist2(p, w->top) <= FY_WAY_TOP * FY_WAY_TOP ? 2.0f * x : x;

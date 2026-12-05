@@ -40,8 +40,12 @@ and the runners, eectl, the MCP server), `results/` (log readers, scorers), `re/
   function whose body another file has too - it goes down to where both may use it; and outside game/api/ none of
   these by hand: a map tile (`map_tile_at(x, y)`, `map_tile_of(map, x, y)`, a whole pass `map_tile_table()`), a
   building's finished flag (`unit_is_built(u)`), a set of building classes (`class_is_building(c)`,
-  `class_is_structure(c)`), a player's unit list (`FOR_PLAYER_UNITS(u, pl)`). A line that must, says why:
-  `// BASIC: <why>`. Before writing a small helper, look for it in base/ and game/api/ first.
+  `class_is_structure(c)`), a player's unit list (`FOR_PLAYER_UNITS(u, pl)`), a unit alive (`unit_alive(u)`) or
+  on the map (`unit_on_map(u)`: not aboard), its owner's index (`unit_owner_index(u)`), the player at this PC
+  (`local_player()`), a base point set (`build_mgr_has_base(bm)`). A line that must, says why: `// BASIC: <why>`.
+  Before writing a small helper, look for it in base/ and game/api/ first - a unit's numbers (`unit_hp_max`,
+  `unit_speed`, `unit_moves`, `unit_range`, `unit_transport_size`), a player by index (`game_player(i)`, any;
+  `player_at(i)` the ones the AIs know), `game_time()`, `game_steps()`, `ivec2_seg_dist2`, `clamp01` ...
 - A move that should change no code (files, functions between files): `scripts/build/code_same.py HEAD` must say "0 differ".
 - `sh scripts/build/install.sh` puts the committed build into the game: built from a clean `git archive HEAD` (never the
   working tree), copied under a reservation of the game folder (a loaded DLL can't be replaced). Commit first. Art of

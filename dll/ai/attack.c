@@ -859,12 +859,11 @@ internal int walled_out(ee_player *pl, ivec2 from, ee_unit_type *td, ee_unit_sta
     g_bw_out[player_get_index(pl) & 15]++;
     return 1;
 }
-internal void *st_player(int i);   // stats.c
 // behind P x y [r]: the enemy soldiers P sees within r tiles of x y (default 20) - those that can't get at it, by why
 internal void cmd_behind(char *out, const char *args) {
     int p = -1, x = -1, y = -1, r = 20;
     sscanf(args, "%d %d %d %d", &p, &x, &y, &r);
-    ee_player *pl = p > 0 && p < 16 ? st_player(p) : NULL;
+    ee_player *pl = p > 0 && p < 16 ? game_player(p) : NULL;
     if (!pl || x < 0 || y < 0) { REPLY("error: behind P x y [r]\n"); return; }
     int seen = 0, out_n = 0;
     unsigned before = g_bw_out[p];

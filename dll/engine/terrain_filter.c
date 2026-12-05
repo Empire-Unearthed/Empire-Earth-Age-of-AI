@@ -60,7 +60,7 @@ internal int tf_read(void) {
 internal int tf_in(float v, const float range[2]) { return v >= range[0] - TF_EPS && v <= range[1] + TF_EPS; }
 // a cliff to the list, whatever made it one
 internal int tf_is_cliff(ee_map *map, int x, int y) {
-    const ee_tile *tile = tc_tile(map, x, y);
+    const ee_tile *tile = map_tile_of(map, x, y);
     return tile && (tile_is_cliff(tile) || tc_texture_is_cliff(map, x, y) || tc_steep(map, x, y));
 }
 internal int tf_cliffs_ok(int cliff) { return g_tf_cliffs == TF_ANYTHING || cliff == (g_tf_cliffs == TF_ONLY_CLIFFS); }
@@ -117,7 +117,7 @@ internal void __thiscall hook_tf_paint(ee_map *map, int x_lo, int x_hi, int y_hi
     float unit = map_get_height_step(map) * 0.5f;
     for (int y = y_lo; mesh && set >= 0 && y <= y_hi; y++)
         for (int x = x_lo; x <= x_hi; x++) {
-            if (!tc_tile(map, x, y)) continue;
+            if (!map_tile_of(map, x, y)) continue;
             if (!tf_corner_ok(map, x + 1, y + 1)) { g_tf_corners[0]++; continue; }
             if (ground_corner(map, x + 1, y + 1) / unit >= g_tf_water + 1.0f - TF_EPS) {
                 g_tc_set_color(mesh, (unsigned long)x + 1, (unsigned long)y + 1, (unsigned long)set);
@@ -130,7 +130,7 @@ internal void __thiscall hook_tf_paint(ee_map *map, int x_lo, int x_hi, int y_hi
     g_tf_mute = 1;
     for (int y = y_lo; y <= y_hi; y++)
         for (int x = x_lo; x <= x_hi; x++) {
-            if (!tc_tile(map, x, y)) continue;
+            if (!map_tile_of(map, x, y)) continue;
             int ok = tf_corner_ok(map, x + 1, y + 1);
             g_tf_tiles[ok]++;
             if (ok) map_paint_terrain(map, x, x, y, y, terrain, color);

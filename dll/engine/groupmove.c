@@ -372,13 +372,11 @@ internal unsigned g_ff_out;     // units dropped out of their marches (held up, 
 internal unsigned g_ff_bld_skips;   // buildings an attack-move's unit's search passed by (ff_target_skip)
 internal unsigned g_ff_marches, g_ff_split, g_ff_arcs, g_ff_finished, g_ff_steered, g_ff_own[4];   // marches started, moves split into blocks; follower ticks steered, left to the own route (by e->own)
 
-internal uint32_t ff_step(void);
-
 // a march begins for e: its grace no more than the catch-up share it had in the march before at that moment (a straggler
 // with none got the full boost from the re-form on, all its way back), none from rest (a group standing about in a jumble
 // takes its time to assemble)
 internal void ff_grace_from(struct ff_unit *e) {
-    uint32_t step = ff_step();
+    uint32_t step = game_steps();
     e->in_at = 0;
     e->grace_cap = e->share_at && step - e->share_at <= FF_FRESH ? e->share : 0;
 }
@@ -1214,12 +1212,11 @@ internal int ff_line(const struct ff_group *gr, ee_unit *l, vec2 q, int qi, floa
     }
     return n;
 }
-internal uint32_t ff_step(void) { ee_physics *ph = game_physics(); return ph ? physics_get_steps(ph) : 0; }
 
 // seconds since step (the formation's steps)
 internal float ff_since(uint32_t step) {
     ee_physics *ph = game_physics();
-    return (float)(ff_step() - step) * (ph ? physics_get_step_s(ph) : 0.05f);
+    return (float)(game_steps() - step) * (ph ? physics_get_step_s(ph) : 0.05f);
 }
 // TRADING PLACES (the player, 2026-11-11: "when the group had to narrow on its march they break into chaos on arrival
 // at their destination, could it be that they reform into the original layout then? never updating the destination
@@ -1624,7 +1621,7 @@ internal ee_unit *ff_hand_over(struct ff_group *gr, const char *why) {
 internal float ff_conv_share(const struct ff_group *gr) {
     int gi = (int)(gr - g_ff), n = 0;
     float lag = 0;
-    uint32_t step = ff_step();
+    uint32_t step = game_steps();
     for (int i = 0; i < FF_UNITS; i++) {
         const struct ff_unit *e = &g_ff_u[i];
         if (!e->id || e->g != gi || e->out || e->rel || !e->prog_at || step - e->prog_at > 20) continue;
@@ -1929,7 +1926,7 @@ internal int ff_watch_state(ee_unit *u) {
     for (struct ff_pend *p = ff_pend_of(e, e->pend); p && q < 9; p = ff_pend_of(e, p->after)) q++;
     struct ff_group *gr = e->g >= 0 ? &g_ff[e->g] : NULL;
     ee_goal *cur = unit_get_goal(u);
-    int s = !gr ? -1 : !gr->on ? 0 : !gr->live ? 1 : e->out ? 6 : e->rel ? 7 : cur && goal_is_attack(cur) ? 8 : e->step + 1 >= ff_step() ? 2 : e->own == 1 ? 5 : e->own == 2 ? 3 : 4;
+    int s = !gr ? -1 : !gr->on ? 0 : !gr->live ? 1 : e->out ? 6 : e->rel ? 7 : cur && goal_is_attack(cur) ? 8 : e->step + 1 >= game_steps() ? 2 : e->own == 1 ? 5 : e->own == 2 ? 3 : 4;
     return s + 10 * q;
 }
 // u leads its formation (`uinfo`: a test sends the leader its own order)
@@ -1941,7 +1938,7 @@ internal int ff_leads(ee_unit *u) {
 // u's distance from its point in its marching formation this step (test/fleetmove.c), else -1
 internal float ff_point_off(ee_unit *u) {
     struct ff_unit *e = g_ff_on ? ff_find((uint32_t)unit_get_serial(u), 0) : NULL;
-    return e && e->g >= 0 && g_ff[e->g].on && g_ff[e->g].live && g_ff[e->g].step == ff_step() ? e->off_by : -1;
+    return e && e->g >= 0 && g_ff[e->g].on && g_ff[e->g].live && g_ff[e->g].step == game_steps() ? e->off_by : -1;
 }
 
 // the safe point between simulation steps, every FF_HOME_EVERY: an idle unit of a formation that arrived, pushed off its
@@ -1990,7 +1987,7 @@ internal int ff_lingering(const struct ff_group *gr) {
 internal unsigned g_ff_left;   // members let go: given another order
 internal uint32_t g_ff_ticked = ~0u;   // the block of FF_HOME_EVERY steps ff_linger_tick last ran in
 internal void ff_linger_tick(void) {
-    uint32_t step = ff_step();
+    uint32_t step = game_steps();
     // once in every FF_HOME_EVERY steps, whichever of them this is called at: the game calls it once a turn, and a turn is
     // several steps (15 in that test) from wherever the game began - a save taken at step 26294 was looked at at
     // steps ending in 4 and 9 only, never one divisible by 10, and nothing here ran for the whole game (the player,
@@ -2173,7 +2170,7 @@ internal int fo_follow_aim(ee_unit *u, const float *pos, float *aim) {
     if (!g_ff_on || !u) return 0;
     struct ff_unit *e = ff_find((uint32_t)unit_get_serial(u), 0);
     if (!e) return 0;
-    uint32_t step = ff_step();
+    uint32_t step = game_steps();
     ee_unit *l;
     struct ff_group *gr = ff_march(e, u, step, &l);
     if (!gr || e->out) { if (g_ff_watch && g_log) fprintf(g_log, "# ffaim %u %06x %s\n", game_time(), (unsigned)unit_get_serial(u) & 0xFFFFFF, !gr ? "nomarch" : "out"); return 0; }
@@ -2515,12 +2512,12 @@ internal float ff_stand(struct ff_unit *e, ee_unit *u, float want, float top, fl
 internal float ff_speed_step(ee_unit *u, float s, float angle) {
     struct ff_unit *e = g_ff_on && u ? ff_find((uint32_t)unit_get_serial(u), 0) : NULL;
     if (!e) return s;
-    uint32_t step = ff_step();
+    uint32_t step = game_steps();
     // turning more than 45 degrees to the game's own route point: the game's step - unless the unit is steered at its
     // point by the follow (this tick or the last): the game's angle is to its own waypoint then, behind a unit waiting
     // abreast for its point, and the game's step turned it round and walked it back, ours turned it forward again - a
     // twitch every second while it waited (the save's 27-tile march: a unit 0 -> 0.34 -> 0.60 -> 0.26 -> 0, five times)
-    if (fabsf(angle) > 0.7853982f && (e->step == ~0u || step - e->step > 1)) { if (g_ff_watch && g_log) fprintf(g_log, "# ffspd %u %06x game s %.3f ang %.2f steered %d own %d\n", game_time(), (unsigned)unit_get_serial(u) & 0xFFFFFF, s, angle, e->step == ~0u ? -1 : (int)(ff_step() - e->step), e->own); ff_walk_on(e, u); return s; }
+    if (fabsf(angle) > 0.7853982f && (e->step == ~0u || step - e->step > 1)) { if (g_ff_watch && g_log) fprintf(g_log, "# ffspd %u %06x game s %.3f ang %.2f steered %d own %d\n", game_time(), (unsigned)unit_get_serial(u) & 0xFFFFFF, s, angle, e->step == ~0u ? -1 : (int)(game_steps() - e->step), e->own); ff_walk_on(e, u); return s; }
     ee_unit *l;
     struct ff_group *gr = ff_march(e, u, step, &l);
     if (!gr) { if (g_ff_watch && g_log) fprintf(g_log, "# ffspd %u %06x nomarch s %.3f\n", game_time(), (unsigned)unit_get_serial(u) & 0xFFFFFF, s); ff_walk_on(e, u); return s; }
@@ -2552,7 +2549,7 @@ internal float ff_speed_step(ee_unit *u, float s, float angle) {
 // a ship's sideways drift into its place this step (collide.c): 1 and *v its speed, tiles a second - 0: none
 internal int ff_drift(ee_unit *u, vec2 *v) {
     struct ff_unit *e = g_ff_on && g_set.ship_drift && u ? ff_find((uint32_t)unit_get_serial(u), 0) : NULL;
-    if (!e || e->g < 0 || e->step == ~0u || ff_step() - e->step > 1 || (e->drift.x == 0 && e->drift.y == 0)) return 0;
+    if (!e || e->g < 0 || e->step == ~0u || game_steps() - e->step > 1 || (e->drift.x == 0 && e->drift.y == 0)) return 0;
     *v = e->drift;
     return 1;
 }

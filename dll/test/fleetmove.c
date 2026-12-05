@@ -176,7 +176,7 @@ internal void cmd_fmove(char *out, const char *args) {
         // facing the game's view gives a click (the way from where they stand to the point)
         static uint32_t qids[FM_MAX];
         static __attribute__((aligned(8))) uint8_t qmem[0x40];
-        ee_player *qpl = p > 0 && p < 16 ? game_players()[p] : NULL;
+        ee_player *qpl = p > 0 ? game_player(p) : NULL;
         int n = 0;
         float cx = 0, cy = 0;
         for (int i = 0; i < g_fm_n; i++) {
@@ -200,7 +200,7 @@ internal void cmd_fmove(char *out, const char *args) {
     if (!strcmp(what, "stop")) {   // fmove stop P: the order's units (still there) selected and stopped, as by the stop button
         static uint32_t sids[FM_MAX];
         static __attribute__((aligned(8))) uint8_t smem[0x40];
-        ee_player *spl = p > 0 && p < 16 ? game_players()[p] : NULL;
+        ee_player *spl = p > 0 ? game_player(p) : NULL;
         int n = 0;
         for (int i = 0; i < g_fm_n; i++) if (unit_by_id(g_fm[i].id)) sids[n++] = g_fm[i].id;
         if (!spl || !n) { REPLY("fmove: no order's units of P%d left\n", p); return; }
@@ -213,7 +213,7 @@ internal void cmd_fmove(char *out, const char *args) {
     }
     int also = !strcmp(what, "also"), add = !strcmp(what, "add");   // fmove also ...: as go, the units added to the order's (the watch, sum); add P x y r: added without an order
     if (strcmp(what, "go") && !also && !add) { REPLY("fmove go|also P x y r tx ty | add P x y r | then P tx ty | stop P | watch 1|0 | kind k | stat | sum\n"); return; }
-    ee_player *pl = p > 0 && p < 16 ? game_players()[p] : NULL;
+    ee_player *pl = p > 0 ? game_player(p) : NULL;
     if (!pl) { REPLY("fmove: no player %d\n", p); return; }
     static uint32_t ids[FM_MAX];
     static __attribute__((aligned(8))) uint8_t mem[0x40];

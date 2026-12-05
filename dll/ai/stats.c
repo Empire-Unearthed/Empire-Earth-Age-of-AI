@@ -31,9 +31,6 @@ internal ee_unit_stats *st_rec(ee_player *pl, int type) {   // the player's stat
     ee_unit_stats **p = type_stats(pl, type);
     return p ? *p : NULL;
 }
-internal void *st_player(int i) {   // any player (g_players has the AIs only)
-    return i >= 0 && i < 16 && (unsigned)i < game_player_count() ? game_players()[i] : NULL;
-}
 internal float st_factor(ee_unit_type *atd, int api, ee_unit_type *ttd, int tpi) {   // the game's hit factor, 0 = cannot hit
     if (!atd || !ttd) return 0.0f;
     return attack_bonus(atd, ttd, api, tpi);
@@ -116,7 +113,7 @@ internal int st_side_add(struct st_side *s, ee_unit *u) {
 // a unit remembered (intel.c): its type and owner, hit points and the tile where it was seen
 internal int st_side_add_rec(struct st_side *s, int type, int owner, int hp, int x, int y) {
     ee_unit_type *td = type_data(type);
-    void *pl = st_player(owner);
+    void *pl = game_player(owner);
     return td && pl ? st_side_put(s, NULL, td, st_rec(pl, type), owner, hp, x, y) : 0;
 }
 // a group's range, speed (tiles/s, 0 = cannot move), minimum range, seconds between shots (a live unit's own - scenario
@@ -268,7 +265,7 @@ internal void cmd_stats(char *out, const char *args) {
     if (!strncmp(args, "types", 5)) {   // types P [from to]: the player's stats of every type
         int p = 1, lo = 0, hi = type_table_count();
         sscanf(args + 5, "%d %d %d", &p, &lo, &hi);
-        ee_player *pl = st_player(p);
+        ee_player *pl = game_player(p);
         if (!pl) { REPLY("error: stats types P [from to]\n"); return; }
         for (int t = lo; t < hi && t < type_table_count(); t++) {
             ee_unit_type *td = type_data(t); ee_unit_stats *st = st_rec(pl, t);
@@ -284,9 +281,9 @@ internal void cmd_stats(char *out, const char *args) {
     }
     if (!strncmp(args, "vs", 2)) {   // vs P T Q U: one T of P against one U of Q, both ways
         int p, t, q, u;
-        if (sscanf(args + 2, "%d %d %d %d", &p, &t, &q, &u) != 4 || !st_player(p) || !st_player(q) ||
+        if (sscanf(args + 2, "%d %d %d %d", &p, &t, &q, &u) != 4 || !game_player(p) || !game_player(q) ||
             t < 0 || t >= type_table_count() || u < 0 || u >= type_table_count()) { REPLY("error: stats vs P T Q U\n"); return; }
-        ee_unit_type *atd = type_data(t); ee_unit_type *btd = type_data(u); ee_unit_stats *ast = st_rec(st_player(p), t), *bst = st_rec(st_player(q), u);
+        ee_unit_type *atd = type_data(t); ee_unit_type *btd = type_data(u); ee_unit_stats *ast = st_rec(game_player(p), t), *bst = st_rec(game_player(q), u);
         if (!atd || !btd) { REPLY("error: no type\n"); return; }
         for (int side = 0; side < 2; side++) {
             ee_unit_type *xt = side ? btd : atd; ee_unit_stats *xs = side ? bst : ast; ee_unit_type *yt = side ? atd : btd; ee_unit_stats *ys = side ? ast : bst;
@@ -329,7 +326,7 @@ internal void cmd_stats(char *out, const char *args) {
         for (int a = 1; a < 16; a++) {
             if (!g_st_sides[a].n) continue;
             for (int b = a + 1; b < 16; b++) {
-                if (!g_st_sides[b].n || !st_player(a) || !is_enemy(st_player(a), st_player(b))) continue;
+                if (!g_st_sides[b].n || !game_player(a) || !is_enemy(game_player(a), game_player(b))) continue;
                 struct st_result e;
                 QueryPerformanceCounter(&t1);
                 st_estimate(&g_st_sides[a], &g_st_sides[b], &e);
@@ -358,7 +355,7 @@ internal void cmd_stats(char *out, const char *args) {
     if (!strncmp(args, "engage", 6)) {
         int p, x, y, r, n = 0, nm = 0, nf = 0, tt = -1, tx = 0, ty = 0;
         int na = sscanf(args + 6, "%d %d %d %d %d %d %d", &p, &x, &y, &r, &tt, &tx, &ty);
-        if ((na != 4 && na != 7) || !st_player(p)) { REPLY("error: stats engage P x y r [T tx ty]\n"); return; }
+        if ((na != 4 && na != 7) || !game_player(p)) { REPLY("error: stats engage P x y r [T tx ty]\n"); return; }
         if (na == 4) tt = -1;
         static ee_unit *mu[ST_UNITS], *fu[ST_UNITS];
         ee_map *map = game_map(); ee_grid *grid = map ? map_get_grid(map) : NULL;
@@ -371,13 +368,13 @@ internal void cmd_stats(char *out, const char *args) {
             ivec2 up = unit_get_tile(u);
             if (tt >= 0) {
                 if (q == p && unit_type_get_id(td) == tt && ivec2_dist2(up, iv2(x, y)) <= r * r && nm < ST_UNITS) mu[nm++] = u;
-                else if (q != p && ivec2_dist2(up, iv2(tx, ty)) <= 15 * 15 && is_enemy(st_player(p), st_player(q)) && nf < ST_UNITS) fu[nf++] = u;
+                else if (q != p && ivec2_dist2(up, iv2(tx, ty)) <= 15 * 15 && is_enemy(game_player(p), game_player(q)) && nf < ST_UNITS) fu[nf++] = u;
                 continue;
             }
             if (!st_counts(u, td)) continue;
             int d2 = ivec2_dist2(up, iv2(x, y));
             if (q == p && d2 <= r * r && nm < ST_UNITS) mu[nm++] = u;
-            else if (q != p && d2 <= 40 * 40 && is_enemy(st_player(p), st_player(q)) && nf < ST_UNITS) fu[nf++] = u;
+            else if (q != p && d2 <= 40 * 40 && is_enemy(game_player(p), game_player(q)) && nf < ST_UNITS) fu[nf++] = u;
         }
         for (int i = 0; i < nm; i++) {
             ee_unit *u = mu[i], *best = NULL;
@@ -416,7 +413,7 @@ internal void cmd_stats(char *out, const char *args) {
     }
     if (!strncmp(args, "danger", 6)) {   // danger P: P's citizens within an enemy's reach + 3, by threat type
         int p;
-        if (sscanf(args + 6, "%d", &p) != 1 || p < 1 || p > 15 || !st_player(p)) { REPLY("error: usage: stats danger P\n"); return; }
+        if (sscanf(args + 6, "%d", &p) != 1 || p < 1 || p > 15 || !game_player(p)) { REPLY("error: usage: stats danger P\n"); return; }
         static ee_unit *cit[4096], *foe[4096];
         int nc = 0, nf = 0, hit = 0, seen = 0, flagged = 0, ntype = 0, tt[32] = { 0 }, tn[32] = { 0 }, tf[32] = { 0 };
         float tr[32] = { 0 };
@@ -428,7 +425,7 @@ internal void cmd_stats(char *out, const char *args) {
             int q = st_pidx(u);
             if (!unit_alive(u) || q <= 0 || q > 15) continue;
             if (q == p && is_citizen_type(unit_type_get_id(td))) { if (nc < 4096) cit[nc++] = u; }
-            else if (q != p && is_enemy(st_player(p), st_player(q)) && unit_type_get_attack(td) > 0 && nf < 4096) foe[nf++] = u;
+            else if (q != p && is_enemy(game_player(p), game_player(q)) && unit_type_get_attack(td) > 0 && nf < 4096) foe[nf++] = u;
         }
         for (int i = 0; i < nc; i++) {
             ee_unit *c = cit[i], *best = NULL;
@@ -439,8 +436,8 @@ internal void cmd_stats(char *out, const char *args) {
             }
             if (!best) continue;
             hit++;
-            if (seen_by(best, st_player(p))) seen++;
-            if (raiders_near(st_player(p), unit_get_tile(c), 6)) flagged++;
+            if (seen_by(best, game_player(p))) seen++;
+            if (raiders_near(game_player(p), unit_get_tile(c), 6)) flagged++;
             int t = unit_type_get_id(unit_get_type_data(best)), j = 0;
             while (j < ntype && tt[j] != t) j++;
             if (j == ntype && ntype < 32) { tt[ntype] = t; tr[ntype] = unit_range(best); tf[ntype++] = unit_type_get_class_id(unit_get_type_data(best)); }

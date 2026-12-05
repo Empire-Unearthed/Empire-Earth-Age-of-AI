@@ -66,10 +66,6 @@ internal void tc_read_boxes(void) {
 }
 
 // the tile, NULL off the map
-internal ee_tile *tc_tile(ee_map *map, int x, int y) {
-    int size = (int)map_get_size(map);
-    return x < 0 || y < 0 || x >= size || y >= size ? NULL : map_tile_of(map, x, y);
-}
 // its texture is a cliff's
 internal int tc_texture_is_cliff(ee_map *map, int x, int y) {
     const ee_terrain *t = terrain_at((uint32_t)map_tile_texture(map, x, y));
@@ -97,12 +93,12 @@ internal void tc_fill(ee_map *map, int x_lo, int x_hi, int y_lo, int y_hi) {
     if (y_hi > size) y_hi = size;
     for (int y = y_lo; y < y_hi; y++)
         for (int x = x_lo; x < x_hi; x++) {
-            ee_tile *tile = tc_tile(map, x, y);
+            ee_tile *tile = map_tile_of(map, x, y);
             if (!tile || tile_is_cliff(tile)) continue;
             int n = 0, painted = 0;
             for (int k = 0; k < 4; k++) {
                 int bx = x - (k & 1), by = y - (k >> 1);
-                const ee_tile *t = tc_tile(map, bx, by);
+                const ee_tile *t = map_tile_of(map, bx, by);
                 if (!t || tc_texture_is_cliff(map, bx, by)) n++;
                 else if (tile_is_cliff(t) && tc_steep(map, bx, by)) { n++; painted = 1; }
             }
@@ -126,7 +122,7 @@ internal void tc_flat(ee_map *map, int x_lo, int x_hi, int y_lo, int y_hi) {
     if (y_hi > size) y_hi = size;
     for (int y = y_lo; y < y_hi; y++)
         for (int x = x_lo; x < x_hi; x++) {
-            ee_tile *tile = tc_tile(map, x, y);
+            ee_tile *tile = map_tile_of(map, x, y);
             if (!tile || !tile_is_cliff(tile) || !tc_texture_is_cliff(map, x, y)) continue;
             int by = 0;
             for (int dy = -1; dy <= 1 && !by; dy++)
@@ -157,7 +153,7 @@ internal void tc_kinds_as_loaded(ee_map *map) {
     if (!ground) return;
     for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++) {
-            ee_tile *tile = tc_tile(map, x, y);
+            ee_tile *tile = map_tile_of(map, x, y);
             const ee_terrain *t = terrain_at((uint32_t)map_tile_texture(map, x, y));
             if (!tile) continue;
             int pos[2] = { x, y };
@@ -255,7 +251,7 @@ internal void tc_cmd_ground(char *out, const char *args) {
     for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++) {
             int i = y * size + x;
-            const ee_tile *tile = tc_tile(map, x, y);
+            const ee_tile *tile = map_tile_of(map, x, y);
             const ee_corner *c = map_corner(map, x, y);
             uint8_t k = tile ? (uint8_t)tile_get_kind(tile) : 0xFF, t = (uint8_t)map_tile_texture(map, x, y), s = c ? corner_get_color(c) : 0;
             if (snap) { g_tc_snap.kind[i] = k; g_tc_snap.texture[i] = t; g_tc_snap.color[i] = s; continue; }

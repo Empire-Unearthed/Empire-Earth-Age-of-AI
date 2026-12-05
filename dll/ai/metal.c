@@ -206,7 +206,7 @@ internal void mt_values(ee_player *pl, unsigned idx) {
         ee_unit_type *ctd = type_data(c); ee_unit_stats *cst = st_rec(pl, c);
         float chp = (float)unit_type_hp_max(ctd, cst), crange = mt_range_t(ctd, cst), kill = 0, inc = 0, w = 0;
         for (int j = 0; j < nm; j++) {
-            void *opl = st_player(mix[j].owner);
+            void *opl = game_player(mix[j].owner);
             ee_unit_type *etd = type_data(mix[j].type); ee_unit_stats *est = st_rec(opl, mix[j].type);
             float ehp = (float)unit_type_hp_max(etd, est), erange = mt_range_t(etd, est), n = (float)mix[j].n;
             if (ehp <= 0) continue;
@@ -329,7 +329,7 @@ internal void mt_log(ee_player *pl, unsigned idx, unsigned min) {
         struct intel *in = &g_intel[idx];
         for (int k = 0; k < in->n; k++)
             if (in->r[k].kind == 1 && in->now - in->r[k].t <= 600000) {
-                void *opl = st_player(in->r[k].owner);
+                void *opl = game_player(in->r[k].owner);
                 int b = opl ? mt_line(opl, in->r[k].type) : MB_UNK;
                 if (b >= MB_INF && b <= MB_OTH) foe[b]++;
             }

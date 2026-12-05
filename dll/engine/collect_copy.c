@@ -139,10 +139,6 @@ internal uint32_t *cp_seen_slot(ee_unit *u, int *found) {
 internal int uc_shows_bars(ee_unit *cu, ee_player *me) {
     return unit_count_inside(cu) && (god_on() || unit_get_owner(cu) == me || player_stance_to(unit_get_owner(cu), player_get_index(me)) == 0);
 }
-internal ee_tile *uc_tile(ee_map *map, int x, int y) {
-    uint32_t n = map_get_size(map);
-    return (uint32_t)x < n && (uint32_t)y < n ? map_tile_of(map, x, y) : NULL;
-}
 
 // STEP 4, THE MOVING BETWEEN STEPS (the pipe: picture collect smooth off | on | probe; off by default): the frame draws
 // a moving object between its pose in the steps' last copy but one and its last, by the time since that copy (collect.c
@@ -262,7 +258,7 @@ internal void cp_obj(uc_copy *c, uc_obj *o, ee_unit *u, ee_player *me, ee_map *m
     if (mode == 1 && (unit_type_get_is_obstacle(ty) || o->moved)) o->hidden = unit_update_hidden(u) != 0;
     o->selected = unit_get_selected(u) != 0;
     if (o->tree) {
-        o->open = !tile_has_tree(uc_tile(map, o->x - 1, o->y - 1)) || !tile_has_tree(uc_tile(map, o->x + 1, o->y + 1));
+        o->open = !tile_has_tree(map_tile_of(map, o->x - 1, o->y - 1)) || !tile_has_tree(map_tile_of(map, o->x + 1, o->y + 1));
         return;
     }
     o->marker = unit_is_path_marker(u) != 0;
@@ -395,7 +391,7 @@ internal void cp_dopp(uc_dopp *o, ee_doppelganger *d, ee_player *pl, ee_map *map
     o->frame = doppelganger_frame(d);
     o->full = unit_stats_get_hp(player_stats_of(o->uowner, unit_type_get_id(o->ty)));
     if (unit_type_get_is_tree(o->ty))
-        o->open = !tile_has_tree(uc_tile(map, x - 1, y - 1)) || !tile_has_tree(uc_tile(map, x + 1, y + 1));
+        o->open = !tile_has_tree(map_tile_of(map, x - 1, y - 1)) || !tile_has_tree(map_tile_of(map, x + 1, y + 1));
 }
 
 // A tile's sight for a player as the game's tests read it (ee_unit_vis explored and seen_by: EE 0x404A8A / 0x44E46E, AoC
@@ -424,7 +420,7 @@ internal int cp_make(uc_copy *c, ee_map *map, ee_player *pl, int x0, int y0, int
         c->ne_row[y - y0] = c->n_ne;
         for (int x = x0; x <= x1 && c->ok; x++) {
             uc_ctile *ct = &c->tiles[(uint32_t)((y - y0) * c->w + (x - x0))];
-            ee_tile *t = uc_tile(map, x, y);
+            ee_tile *t = map_tile_of(map, x, y);
             memset(ct, 0, sizeof *ct);
             ct->t = t;
             ct->obj_at = c->n_seq, ct->dopp_at = c->n_dopps;

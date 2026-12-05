@@ -11,6 +11,8 @@ internal inline ee_map *game_map(void) { return *(ee_map **)data_game_map; }    
 internal inline ee_physics *game_physics(void) { return *(ee_physics **)data_api_world_clock; }       // EEPhysics: +0xD0 the game time
 // the game time in ms (0 before a game) - scripts/build/dup_check.py: three files had their own
 internal inline uint32_t game_time(void) { ee_physics *c = game_physics(); return c ? physics_get_time(c) : 0; }
+// the simulation steps so far (0 before a game)
+internal inline uint32_t game_steps(void) { ee_physics *c = game_physics(); return c ? physics_get_steps(c) : 0; }
 // where the game time is for another process (the test server reads it to tell a hung game, testd.py watch): the
 // address of the EEPhysics pointer and the time's offset in it
 internal inline uintptr_t game_clock_ptr_at(void) { return data_api_world_clock; }
@@ -21,6 +23,9 @@ internal inline ee_game_data *game_data(void) { return *(ee_game_data **)data_ga
 internal inline ee_world *game_state(void) { return game_game_state_at(); }                 // the world (EEWorld), a static object
 internal inline ee_player **game_players(void) { return (ee_player **)data_game_players; }      // [index], game_player_count() of them
 internal inline unsigned game_player_count(void) { return *(unsigned *)data_game_players_n; }
+// the game's player i, any (the humans and nature too; the world's table the game's own lookup fn_world_player reads), NULL
+// past it - game/players.c player_at: the ones the AIs know
+internal inline ee_player *game_player(int i) { return i >= 0 && i < 16 && (unsigned)i < game_player_count() ? game_players()[i] : NULL; }
 internal inline unsigned local_player_index(void) { return *(unsigned *)data_game_local_player; }   // the player on this PC
 internal inline ee_player *local_player(void) { return game_players()[local_player_index()]; }   // ... its player object (dup_check.py: the one place)
 internal inline uintptr_t local_player_index_at(void) { return data_game_local_player; }       // its address (aim.c's thunk)
@@ -131,8 +136,6 @@ internal inline void *player_name_wstring(void) { return (void *)data_game_playe
 // the game's operator new: memory the game may free
 // a value of the game's table of settings (0x16: the gatherers a site takes)
 internal inline unsigned table_value(int key) { return fn_world_table_value((void *)data_game_table_values, key); }
-// the player object of a player index (the game state's, humans too)
-internal inline ee_player *game_player(int index) { return fn_world_player((void *)data_game_game_state, index); }
 // the unit of an id (a message's: the player in bits 24..31) - its handle's +0x30, as EEMLoadTransport finds its
 // transport; NULL unknown - or its player gone: the game's lookup goes through the player object (0x53B889: players
 // +0x74 [id >> 24], then its unit table), which the end of a game had already freed while the count still stood (a
@@ -172,6 +175,13 @@ internal inline void *wstring_set(void *s, const char *text) { return ((void *(_
 internal inline void wstring_reserve(void *s, unsigned long n) { ((void (__thiscall *)(void *, unsigned long))*(void **)data_game_iat_wstring_reserve)(s, n); }
 #define wstring_format(s, ...) ((int (__cdecl *)(void *, const char *, ...))*(void **)data_game_iat_wstring_format)((s), __VA_ARGS__)
 internal inline void wstring_free(void *s) { ((void (__thiscall *)(void *))*(void **)data_game_iat_wstring_dtor)(s); }
+// the game's error box with text, over the UI manager as the game's own calls give it
+internal void error_box_text(const char *text) {
+    __attribute__((aligned(8))) uint8_t w[32];   // a struct wstring's 16 bytes are too few: its constructor wrote over
+    wstring_init_text(w, text);                   // the caller's saved registers
+    error_box(ui_manager(), w, 1, 0, NULL, 1);
+    wstring_free(w);
+}
 internal inline void ustring_init(void *s) { ((void (__thiscall *)(void *))*(void **)data_game_iat_ustring_ctor)(s); }
 internal inline void *ustring_set(void *s, const char *text) { return ((void *(__thiscall *)(void *, const char *))*(void **)data_game_iat_ustring_assign)(s, text); }
 internal inline void ustring_free(void *s) { ((void (__thiscall *)(void *))*(void **)data_game_iat_ustring_dtor)(s); }

@@ -176,10 +176,7 @@ internal void mps_values_seen(int from, const uint8_t *data, int len) {
 internal void *g_mps_box_vt[UI_ACTION_SLOTS];
 internal void __thiscall mps_box_exec(void *action) {
     (void)action;
-    __attribute__((aligned(8))) uint8_t w[32];   // (as mp_block.c's box: a wstring's 16 bytes are too few)
-    wstring_init_text(w, g_mps.box);
-    error_box(ui_manager(), w, 1, 0, NULL, 1);
-    wstring_free(w);
+    error_box_text(g_mps.box);
 }
 // a value's text as the file has it - a share's and a factor's, a real's with every digit a float holds (the
 // fingerprint compares the bytes: the log's 4 digits would not read back alike)

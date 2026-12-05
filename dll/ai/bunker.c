@@ -119,11 +119,11 @@ internal void cmd_bunker(char *out, const char *args) {
     int p = 0;
     char verb[16] = "";
     b.r = 10;
-    if (sscanf(args, "%d %d %d %d %15s", &p, &b.p.x, &b.p.y, &b.r, verb) < 3 || p <= 0 || p >= 16 || !st_player(p)) {
+    if (sscanf(args, "%d %d %d %d %15s", &p, &b.p.x, &b.p.y, &b.r, verb) < 3 || p <= 0 || p >= 16 || !game_player(p)) {
         REPLY("error: bunker P x y [r [load|unload|out1]]\n");
         return;
     }
-    b.pl = st_player(p);
+    b.pl = game_player(p);
     grid_each(bk_unit, &b);
     int pop1 = player_population(b.pl, 0, 0), pop2 = player_population(b.pl, 0, 1);
     REPLY("ok: P%d population %d (with fortresses' %d), %d fortresses, %d citizens within %d of %d,%d:", p, pop1, pop2, b.nf, b.nc, b.r, b.p.x, b.p.y);
@@ -343,7 +343,7 @@ internal void bk_build(ee_player *pl, unsigned pi, uint32_t now) {
     if (!bm || !rm) return;
     int air = 0, cit = 0;
     for (int q = 1; q < 16 && !air; q++) {
-        void *o = st_player(q);
+        void *o = game_player(q);
         air = o && o != pl && is_enemy(pl, o) && current_epoch(o) >= 9 && e >= 9;
     }
     for (int t = 0; t < 7; t++) cit += FIELD(resource_mgr_list_at(rm, t), 0x10, int);

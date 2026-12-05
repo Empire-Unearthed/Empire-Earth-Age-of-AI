@@ -508,8 +508,7 @@ internal void epoch_upgrades(ee_tech *node, int cat, int only_new) {
     // the game's own player array, not g_players: back in the scenario editor after a test run the editor sets the
     // computer players' epochs again (here) while g_players still held the test run's deleted players - the game
     // crashed reading one (ageofai.dll+5e188)
-    unsigned np = game_player_count();
-    ee_player *pl = pi > 0 && pi < 16 && (unsigned)pi < np ? game_players()[pi] : NULL;
+    ee_player *pl = pi > 0 ? game_player(pi) : NULL;
     if (pl && (player_get_index(pl) & 15) != pi) pl = NULL;
     void *cm = pl ? player_get_civ_mgr(pl) : NULL;
     ee_research_mgr *rs = cm ? civ_mgr_get_research_mgr(cm) : NULL;

@@ -346,12 +346,6 @@ internal float ah_aa_reach(ee_unit_type *td) {   // its reach over the way: its 
     float r = unit_type_get_range(td) + (float)AH_MARGIN;
     return r < (float)AH_AA_MIN ? (float)AH_AA_MIN : r;
 }
-internal long ah_seg_d2(ivec2 a, ivec2 b, ivec2 p) {   // the squared distance of p to the way a - b
-    float dx = (float)(b.x - a.x), dy = (float)(b.y - a.y), l = dx * dx + dy * dy, t = 0;
-    if (l > 0) { t = ((float)(p.x - a.x) * dx + (float)(p.y - a.y) * dy) / l; t = t < 0 ? 0 : t > 1 ? 1 : t; }
-    float ex = (float)a.x + t * dx - (float)p.x, ey = (float)a.y + t * dy - (float)p.y;
-    return (long)(ex * ex + ey * ey);
-}
 // the ground within AH_LOOK_R of at looked at within AH_LOOKED (its middle and 8 points round it): what stands there is
 // known; always with honest_vision off (the game's view)
 internal int ah_looked(ee_player *pl, ivec2 at) {
@@ -469,7 +463,7 @@ internal void ah_watch(ee_player *pl, struct as_st *s) {
         if (!u || unit_get_serial(u) != s->held[k].id || !unit_on_map(u) || unit_get_flight_ms(u) <= 0) continue;
         ee_unit *t = unit_by_id((unsigned)s->held[k].tgt), *at = fl_target_of(u);
         int down = !t || unit_get_serial(t) != s->held[k].tgt || !unit_alive(t);
-        int other = at && at != t, stray = ah_seg_d2(s->held[k].from, s->held[k].tat, unit_get_tile(u)) > (long)AH_STRAY * AH_STRAY;
+        int other = at && at != t, stray = (long)ivec2_seg_dist2(unit_get_tile(u), s->held[k].from, s->held[k].tat) > (long)AH_STRAY * AH_STRAY;
         if (!down && !other && !stray) continue;
         as_rebase(pl, s->held[k].id, (unsigned)s->held[k].home);
         s->held[k].back = 1; s->har_back++;
@@ -519,7 +513,7 @@ struct dct_acc { float dmg, tin[16]; };   // a sortie's damage from the guns, it
 struct as_tg { ee_unit *u; long d; };
 // a gun's damage a second at the bomber type btd and its reach - 0 when it cannot hit it (the game's own numbers: stats.c)
 internal float dct_dps(ee_unit_type *td, int oi, ee_unit_type *btd, ee_unit_stats *bst, int bi, float *reach) {
-    ee_player *op = st_player(oi);
+    ee_player *op = game_player(oi);
     int t = unit_type_get_id(td);
     ee_unit_stats *ast = op ? st_rec(op, t) : NULL;
     if (reach) *reach = 0;
@@ -532,7 +526,7 @@ internal float dct_dps(ee_unit_type *td, int oi, ee_unit_type *btd, ee_unit_stat
 }
 internal float dct_fighter(ee_unit_type *td, int oi, ee_unit_type *btd, ee_unit_stats *bst, int bi, float *dps) {   // a fighter's damage at a bomber in one fight
     *dps = dct_dps(td, oi, btd, bst, bi, NULL);
-    ee_player *op = st_player(oi);
+    ee_player *op = game_player(oi);
     ee_unit_stats *ast = op ? st_rec(op, unit_type_get_id(td)) : NULL;
     float most = *dps * AD_FIGHT_S;
     if (unit_type_get_uses_ammo(td) && unit_type_get_ammo(td) > 0) {
@@ -632,7 +626,7 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
         d->has_aa[oi] = 1;
         if (unit_type_get_class_id(td) == CLS_AIRPLANE || unit_type_get_class_id(td) == CLS_PLANET_SPACESHIP) { d->nf[oi] += 1.0f; continue; }
         if (r->x < 0) continue;
-        ee_player *op = st_player(oi);
+        ee_player *op = game_player(oi);
         ee_unit_stats *ast = op ? st_rec(op, t) : NULL;
         float drift = (ast ? unit_stats_get_speed(ast) : 0.0f) * (float)(in->now - r->t) / 1000.0f;
         if (in->now - r->t < AD_MEM_MOB) dct_add(d, NULL, iv2(r->x, r->y), dr[oi][t] + (drift < AD_DRIFT ? drift : AD_DRIFT), dc[oi][t] * (1.0f - (float)(in->now - r->t) / (float)AD_MEM_MOB), t, oi, 1);

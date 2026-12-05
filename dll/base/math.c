@@ -34,6 +34,8 @@ internal float floats_off(const float *a, const float *b, int n) {
 }
 // the performance counter's ticks (QueryPerformanceFrequency a second)
 internal LONGLONG qpc_ticks(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
+// x held to 0..1
+internal inline float clamp01(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
 
 // log2 with the same bits on every PC (lockstep multiplayer: every PC must decide alike) - no library call, whose
 // result can differ by a bit between CPUs

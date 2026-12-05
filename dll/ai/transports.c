@@ -584,7 +584,7 @@ internal void cmd_transports(char *out, const char *args) {
     int p = 0, x = 0, y = 0, r = 15, order = !strncmp(args, "order ", 6);
     if (order) args += 6;
     if (sscanf(args, "%15s %d %d %d %d", what, &p, &x, &y, &r) < 2) { REPLY("transports load|unload P x y [r] | id P\n"); return; }
-    ee_player *pl = p > 0 && p < 16 ? game_players()[p] : NULL;
+    ee_player *pl = p > 0 ? game_player(p) : NULL;
     ee_map *map = game_map();
     if (!pl || !map) { REPLY("no player %d or no map\n", p); return; }
     static ee_unit *us[1024];

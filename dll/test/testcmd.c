@@ -9,7 +9,7 @@
 // setup's reveal map (randmap.c reveal_map) explores them all at the start, its fog stays
 internal void cmd_explored(char *out, const char *args) {
     int p = atoi(args), n = 0, seen = 0;
-    ee_player *pl = (p >= 0 && p < (int)game_player_count()) ? game_players()[p] : NULL;
+    ee_player *pl = game_player(p);
     if (!pl) { REPLY("error: no player %d\n", p); return; }
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) { n++; seen += explored_by(it.u, pl) != 0; }
     REPLY("P%d explored %d of %d map objects (explore all %d)\n", p, seen, n, player_get_explore_all(pl));

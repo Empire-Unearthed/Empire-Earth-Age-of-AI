@@ -165,7 +165,7 @@ internal int ca_flight_ok(int pi, ee_unit_type *ptd, ee_unit_stats *pst, ivec2 f
         ee_unit_type *etd = unit_get_type_data(e);
         ee_player *o = unit_get_owner(e);
         if (!unit_alive(e) || !unit_on_map(e) || !o) continue;
-        float r = ah_aa_reach(etd), d2 = (float)ah_seg_d2(from, p, unit_get_tile(e));
+        float r = ah_aa_reach(etd), d2 = (float)(long)ivec2_seg_dist2(unit_get_tile(e), from, p);
         if (d2 > r * r) continue;
         int s = st_shot_t(etd, unit_get_stats(e), player_get_index(o), ptd, pst, pi);
         if (s <= 0) continue;

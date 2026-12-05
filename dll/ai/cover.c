@@ -166,7 +166,7 @@ internal void cv_foe_mem(ee_player *pl, struct st_side *foe, ivec2 p, int r, int
     for (int k = 0; k < in->n; k++) {
         struct intel_rec *e = &in->r[k];
         if (e->kind != 1 || e->x < 0 || e->t == in->last || in->now - e->t > CV_MEMORY || e->owner <= 0) continue;
-        void *o = st_player(e->owner);
+        void *o = game_player(e->owner);
         ee_unit_type *td = type_data(e->type);
         if (!o || !td || !is_enemy(pl, o) || !cv_mil(td)) continue;
         ee_unit_stats *st = st_rec(o, e->type);
@@ -195,7 +195,7 @@ internal int cv_mem_raider(ee_player *pl, ivec2 p, int r0, int rmax) {
         struct intel_rec *e = &in->r[k];
         if (e->kind != 1 || e->x < 0 || e->t == in->last || in->now - e->t > TM_MEMORY || e->owner <= 0) continue;
         if (abs(e->x - p.x) > rmax || abs(e->y - p.y) > rmax) continue;
-        void *o = st_player(e->owner);
+        void *o = game_player(e->owner);
         ee_unit_type *td = type_data(e->type);
         if (!o || !td || !is_enemy(pl, o) || unit_type_get_attack(td) <= 0) continue;
         ee_unit_stats *st = st_rec(o, e->type);
@@ -214,7 +214,7 @@ internal void cv_mem_threats(ee_player *pl, unsigned pi) {
     for (int k = 0; k < in->n; k++) {
         struct intel_rec *e = &in->r[k];
         if (e->kind != 1 || e->x < 0 || e->t == in->last || in->now - e->t > TM_MEMORY || e->owner <= 0) continue;
-        void *o = st_player(e->owner);
+        void *o = game_player(e->owner);
         ee_unit_type *td = type_data(e->type);
         if (!o || !td || !is_enemy(pl, o) || unit_type_get_attack(td) <= 0) continue;
         ee_unit_stats *st = st_rec(o, e->type);
@@ -233,7 +233,7 @@ internal void cv_mark_mem(ee_player *pl) {
     for (int k = 0; k < in->n; k++) {
         struct intel_rec *e = &in->r[k];
         if (e->kind != 1 || e->x < 0 || e->t == in->last || in->now - e->t > CV_MEMORY || e->owner <= 0) continue;
-        void *o = st_player(e->owner);
+        void *o = game_player(e->owner);
         int cx = e->x / CV_CELL, cy = e->y / CV_CELL;
         if (o && is_enemy(pl, o) && cx < CV_CELLS && cy < CV_CELLS) g_cv_seen[cx][cy] = 1;
     }

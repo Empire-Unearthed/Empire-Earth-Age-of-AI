@@ -1329,21 +1329,20 @@ internal int us_capsule(const uc_corpse *k, float *a, float *b, float *u, float 
     for (int j = 0; j < 3; j++) u[j] /= ll, a[j] = mid[j] + h * u[j], b[j] = mid[j] - h * u[j];
     return 1;
 }
-internal float us_clamp01(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
 // the closest points c1 on p1 .. q1 and c2 on p2 .. q2 (Ericson, Real-Time Collision Detection 5.1.9)
 internal void us_closest(const float *p1, const float *q1, const float *p2, const float *q2, float *c1, float *c2) {
     float d1[3], d2[3], rr[3], a = 0, e = 0, f = 0, c = 0, b = 0, s = 0.0f, t = 0.0f;
     for (int j = 0; j < 3; j++) d1[j] = q1[j] - p1[j], d2[j] = q2[j] - p2[j], rr[j] = p1[j] - p2[j];
     for (int j = 0; j < 3; j++) a += d1[j] * d1[j], e += d2[j] * d2[j], f += d2[j] * rr[j], c += d1[j] * rr[j], b += d1[j] * d2[j];
     if (a < 1e-9f && e < 1e-9f) s = t = 0.0f;
-    else if (a < 1e-9f) s = 0.0f, t = us_clamp01(f / e);
-    else if (e < 1e-9f) t = 0.0f, s = us_clamp01(-c / a);
+    else if (a < 1e-9f) s = 0.0f, t = clamp01(f / e);
+    else if (e < 1e-9f) t = 0.0f, s = clamp01(-c / a);
     else {
         float den = a * e - b * b;
-        s = den > 1e-12f ? us_clamp01((b * f - c * e) / den) : 0.0f;
+        s = den > 1e-12f ? clamp01((b * f - c * e) / den) : 0.0f;
         t = (b * s + f) / e;
-        if (t < 0.0f) t = 0.0f, s = us_clamp01(-c / a);
-        else if (t > 1.0f) t = 1.0f, s = us_clamp01((b - c) / a);
+        if (t < 0.0f) t = 0.0f, s = clamp01(-c / a);
+        else if (t > 1.0f) t = 1.0f, s = clamp01((b - c) / a);
     }
     for (int j = 0; j < 3; j++) c1[j] = p1[j] + s * d1[j], c2[j] = p2[j] + t * d2[j];
 }
@@ -1354,7 +1353,7 @@ internal void us_half_push(uc_corpse *k, const float *n, float push, const float
     for (int i = 0; i < k->n; i++) {
         float al = 0.0f, vn = 0.0f;
         for (int j = 0; j < 3; j++) al += (k->sp[i][j] - mid[j]) * u[j];
-        float f = us_clamp01(1.0f - fabsf(al - at) / len);
+        float f = clamp01(1.0f - fabsf(al - at) / len);
         for (int j = 0; j < 3; j++) vn += (k->sp[i][j] - k->sq[i][j]) * n[j];
         for (int j = 0; j < 3; j++) {
             k->sp[i][j] += f * push * n[j], k->sq[i][j] += f * push * n[j];

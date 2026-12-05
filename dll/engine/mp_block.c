@@ -9,10 +9,7 @@
 internal void *g_mp_box_vt[UI_ACTION_SLOTS];
 internal void __thiscall mp_box_exec(void *action) {
     (void)action;
-    __attribute__((aligned(8))) uint8_t w[32];   // as the game's code gives it (a struct wstring's 16 bytes are too few:
-    wstring_init_text(w, word("multiplayer_blocked"));   // its constructor wrote over this function's saved registers)
-    error_box(ui_manager(), w, 1, 0, NULL, 1);   // its parent the UI manager, as the game's own calls give it
-    wstring_free(w);
+    error_box_text(word("multiplayer_blocked"));
 }
 internal uint32_t __thiscall hook_mp_button(eeuiemse_multi_player *ev, ee_ui_form *form, uint32_t arg) {
     if (g_set.multiplayer) return eeuiemse_multi_player_execute(ev, form, arg);

@@ -735,8 +735,7 @@ internal void line_ctx_init(struct line_ctx *l, ee_player *pl, ee_player *other,
         for (int j = 1; (!other || other == pl || is_out(other)) && j < nplayers(); j++) other = player_at(j);
         if (other == pl) other = NULL;
     } else if (!other) {   // a line to everyone (greeting, epoch_up ...): them is the player at this PC
-        unsigned h = local_player_index();
-        void *hp = h < 16 ? game_players()[h] : NULL;
+        void *hp = local_player();
         if (hp != pl) other = hp;
     }
     l->c.pl = pl; l->c.other = other; l->c.third = third; l->c.found = 1;
@@ -1286,7 +1285,7 @@ internal void epoch_text(ee_player *pl, char *out, int cap) { epoch_text_n(curre
 internal int line_heard(ee_player *pl, enum line_kind k, ee_player *other) {
     if (spectating()) return k_lines[k].aud == A_ALL;   // (the rest it reads along: persona_say_line)
     unsigned h = local_player_index();
-    ee_player *me = h < 16 ? game_players()[h] : NULL;
+    ee_player *me = local_player();
     if (!me || me == pl || k_lines[k].aud == A_ALL) return 1;
     if (k_lines[k].aud == A_NAME) return other == me;
     return !player_get_stance(pl, h) && !player_get_stance(me, player_get_index(pl) & 15);

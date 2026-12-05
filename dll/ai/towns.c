@@ -279,13 +279,8 @@ internal int tn_safe(ee_player *pl, unsigned idx, ivec2 base, struct tn_world *w
     int d = ivec2_dist2(p, base);
     for (int k = 0; k < w->no; k++) if (ivec2_dist2(p, w->own[k]) < d) { d = ivec2_dist2(p, w->own[k]); from = w->own[k]; }
     if (path_raided(pl, from.x, from.y, p.x, p.y) || route_covered(pl, from.x, from.y, p.x, p.y)) { g_tn_why[6]++; return 0; }
-    float dx = (float)(p.x - from.x), dy = (float)(p.y - from.y), l2 = dx * dx + dy * dy;
-    for (int k = 0; k < w->nf; k++) {   // the way's nearest point to each enemy building it knows
-        float t = l2 > 0 ? ((float)(w->foe[k].x - from.x) * dx + (float)(w->foe[k].y - from.y) * dy) / l2 : 0;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        float ex = (float)from.x + dx * t - (float)w->foe[k].x, ey = (float)from.y + dy * t - (float)w->foe[k].y;
-        if (ex * ex + ey * ey < 22.0f * 22.0f) { g_tn_why[6]++; return 0; }
-    }
+    for (int k = 0; k < w->nf; k++)   // the way's nearest point to each enemy building it knows
+        if (ivec2_seg_dist2(w->foe[k], from, p) < 22.0f * 22.0f) { g_tn_why[6]++; return 0; }
     return 1;
 }
 internal int tn_site_spread(ee_player *pl, unsigned idx, ivec2 base, unsigned hc, struct tn_world *w, ivec2 *o, int *o_n) {

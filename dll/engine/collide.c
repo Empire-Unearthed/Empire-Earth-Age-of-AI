@@ -106,23 +106,22 @@ internal struct uc_hull uc_hull_of(ee_unit *u, int kind) {
     return h;
 }
 
-internal float uc_clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 // the nearest points of segments p1-q1 and p2-q2 (Ericson, Real-Time Collision Detection 5.1.9): into *c1, *c2
 internal void uc_nearest(vec2 p1, vec2 q1, vec2 p2, vec2 q2, vec2 *c1, vec2 *c2) {
     vec2 d1 = vec2_sub(q1, p1), d2 = vec2_sub(q2, p2), r = vec2_sub(p1, p2);
     float a = vec2_dot(d1, d1), e = vec2_dot(d2, d2), f = vec2_dot(d2, r), s = 0, t = 0;
     if (a <= 1e-6f && e <= 1e-6f) s = t = 0;
-    else if (a <= 1e-6f) t = uc_clamp01(f / e);
+    else if (a <= 1e-6f) t = clamp01(f / e);
     else {
         float c = vec2_dot(d1, r);
-        if (e <= 1e-6f) s = uc_clamp01(-c / a);
+        if (e <= 1e-6f) s = clamp01(-c / a);
         else {
             float b = vec2_dot(d1, d2), den = a * e - b * b;
-            s = den > 1e-9f ? uc_clamp01((b * f - c * e) / den) : 0;
+            s = den > 1e-9f ? clamp01((b * f - c * e) / den) : 0;
             t = (b * s + f) / e;
-            if (t < 0) { t = 0; s = uc_clamp01(-c / a); }
-            else if (t > 1) { t = 1; s = uc_clamp01((b - c) / a); }
+            if (t < 0) { t = 0; s = clamp01(-c / a); }
+            else if (t > 1) { t = 1; s = clamp01((b - c) / a); }
         }
     }
     *c1 = vec2_add(p1, vec2_scale(d1, s));

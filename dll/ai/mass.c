@@ -315,7 +315,7 @@ internal void ms_wait(ee_player *pl, unsigned idx, struct mass *m, uint32_t now)
         if (in->r[k].kind == 1 && in->now - in->r[k].t <= 600000 && in->r[k].owner > 0 && in->r[k].owner < 16)
             foe[in->r[k].owner] += (float)in->r[k].hp * in->r[k].att;
     for (int j = 1; j < 16; j++) {
-        void *pj = st_player(j);
+        void *pj = game_player(j);
         if (pj && is_enemy(pl, pj) && foe[j] > top) top = foe[j];
     }
     if (!m->wait0) m->wait0 = now ? now : 1;

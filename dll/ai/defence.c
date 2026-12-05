@@ -2790,7 +2790,7 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
     int port = 0, ahead = 0;
     float ex_cn = 0, ex = aa_threat_expected(pl, idx, now, &port, &ex_cn);
     for (int q = 1; q < 16 && !ahead; q++) {
-        void *o = st_player(q);
+        void *o = game_player(q);
         ahead = o && o != pl && is_enemy(pl, o) && current_epoch(o) + 1 >= 10;
     }
     float threat = z->w_near > z->w_all ? z->w_near : z->w_all, ex_all = ex;
@@ -2996,7 +2996,7 @@ internal void anti_air(ee_player *pl, unsigned idx, uint32_t now) {
     if (nall >= g_aa_st[idx].all || now - g_aa_st[idx].all_t > 600000) { g_aa_st[idx].all = nall; g_aa_st[idx].all_t = now ? now : 1; }
     if (g_aa_st[idx].all / 2 > air) air = g_aa_st[idx].all / 2;
     for (int q = 1; q < 16 && !ahead; q++) {
-        void *o = st_player(q);   // every player (g_players: the AIs only)
+        void *o = game_player(q);   // every player (g_players: the AIs only)
         ahead = o && o != pl && is_enemy(pl, o) && current_epoch(o) + 1 >= 10;
     }
     if (!ahead && !air) return;

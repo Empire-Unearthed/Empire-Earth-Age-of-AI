@@ -17,7 +17,7 @@ internal void cmd_godview(char *out, const char *args);
 internal int g_ho_view_due;     // a save after a handover loaded: godview on again at the stand-in's first turn
 internal world_victory_check_fn g_ho_victory;
 internal int __thiscall hook_victory_check(ee_world *w) {
-    ee_player *h = g_ho_human > 0 && (unsigned)g_ho_human < game_player_count() ? game_players()[g_ho_human] : NULL;
+    ee_player *h = g_ho_human > 0 ? game_player(g_ho_human) : NULL;
     if (!h) return world_victory_check(w);
     int was = player_get_objects(h);
     if (was < 1) player_set_objects(h, 1);
