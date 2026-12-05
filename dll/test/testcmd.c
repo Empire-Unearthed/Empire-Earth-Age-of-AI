@@ -1331,6 +1331,44 @@ internal void cmd_uinfo(char *out, const char *args) {
     }
 }
 
+// selected: what the player has selected (the player 2026-12-05: "the curently selected gate ...", "that was a problem a
+// few time alredy, improve the pipe command fo future use") - each unit as uinfo has it, with its type's name, its
+// territory and, for a wall piece or gate, what the AI makes of it: its gate's middle and lock (and whether the AI
+// locked it), the town ring's line it is on, the spent walls' memory (seen closing, a shot hole beside it)
+internal void cmd_selected(char *out, const char *args) {
+    (void)args;
+    ee_player *me = game_players()[local_player_index()];
+    int *grp = me ? player_get_selected_group(me) : NULL;
+    unsigned n = grp ? group_count(grp) : 0;
+    REPLY("t %u, P%d has %u selected\n", game_time(), local_player_index(), n);
+    for (unsigned i = 0; i < n && i < 64 && strlen(out) < 15000; i++) {
+        ee_unit *u = group_get(grp, i);
+        ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
+        if (!td) continue;
+        ee_player *owner = unit_get_owner(u);
+        int pi = owner ? player_get_index(owner) : -1, x = unit_get_x(u), y = unit_get_y(u), type = unit_type_get_id(td);
+        ee_goal *g = unit_get_goal(u);
+        ee_unit *tg = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
+        ee_unit *ph = unit_get_physics(u);
+        const char *name = unit_type_get_name(td);
+        REPLY("%u: %p serial %d type %d (%s) P%d hp %d/%d at %d,%d territory %d%s goal %s to %.0f,%.0f\n", i, u, unit_get_serial(u), type, name ? name : "?", pi,
+              unit_get_hp(u), unit_type_get_hp(td), x, y, (int)ter_near(x, y), ph && !unit_get_finished(ph) ? " (not finished)" : "", rtti_name(g),
+              tg ? (float)unit_get_x(tg) : g ? goal_get_dest_x(g) : -1.0f, tg ? (float)unit_get_y(tg) : g ? goal_get_dest_y(g) : -1.0f);
+        int gate = unit_type_get_class_id(td) == CLS_GATE;
+        if (!gate && !is_wall(type)) continue;
+        unsigned idx = pi > 0 ? (unsigned)pi & 15 : 0;
+        if (gate) {
+            ee_unit *m = u;
+            for (int k = 0; k < 8 && unit_get_chain(m); k++) m = unit_get_chain(m);
+            REPLY("   a gate: its middle %d,%d, %s%s\n", unit_get_x(m), unit_get_y(m), unit_get_gate_locked(m) ? "locked" : "open",
+                  pi > 0 && gate_lock_find(idx, unit_get_serial(m)) >= 0 ? " (by the AI: gatelock.c)" : "");
+        }
+        int holes = 0;
+        for (int dy = -1; dy <= 1 && pi > 0; dy++) for (int dx = -1; dx <= 1; dx++) holes += (dx || dy) && sw_lost_at(idx, x + dx, y + dy);
+        REPLY("   on the town ring's line %s, seen closing (spent walls) %s, shot holes beside it %d\n", pi > 0 && fit_on_line(idx, x, y) ? "yes" : "no",
+              pi > 0 && sw_once_at(idx, x, y) ? "yes" : "no", holes);
+    }
+}
 // move P x y r tx ty: units of player P within r tiles of x, y walk to tx, ty keeping their spread (tests)
 internal void cmd_move(char *out, const char *args) {
     int p, x, y, r, tx, ty, n = 0;

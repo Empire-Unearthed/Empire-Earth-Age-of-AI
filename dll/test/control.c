@@ -118,6 +118,7 @@ internal void cmd_aim(char *out, const char *args);     // aim.c
 internal void cmd_lob(char *out, const char *args);     // lob.c
 internal void cmd_behind(char *out, const char *args);  // attack.c
 internal void cmd_uinfo(char *out, const char *args);
+internal void cmd_selected(char *out, const char *args);   // testcmd.c: what the player has selected
 internal void cmd_camera_follow(char *out, int x, int y);   // testcmd.c
 internal int rf_follow_cmd(char *out, const char *args);   // render_frame.c
 internal void cmd_move(char *out, const char *args);
@@ -607,6 +608,7 @@ internal void execute(const char *cmd, char *out) {
     else if (!strcmp(verb, "lob")) cmd_lob(out, args);
     else if (!strcmp(verb, "behind")) cmd_behind(out, args);
     else if (!strcmp(verb, "uinfo")) cmd_uinfo(out, args);
+    else if (!strcmp(verb, "selected")) cmd_selected(out, args);
     else if (!strcmp(verb, "move")) cmd_move(out, args);
     else if (!strcmp(verb, "fmove")) cmd_fmove(out, args);
     else if (!strcmp(verb, "ddinfo")) cmd_ddinfo(out, args);
