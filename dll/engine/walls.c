@@ -1452,21 +1452,50 @@ internal void *g_bl_gfx[BL_GFX];
 internal float g_bl_z[BL_BEND_MAX];   // the bent vertices' own z (a wall's: y), put back after the draw (the graphics thread's)
 internal int g_bl_axis;               // which: 2 z, 1 y
 
+// A MAP'S MODELS: the tables are the map's and the game's - the scenario editor's Create Map frees the old map's models and
+// loads its objects' again, mostly at other addresses (render_ground.c g_render_maps). Kept for the session they filled
+// with the models gone: after a game and a few maps made in the editor every new model was left out, and every mine stood
+// level on its slope, moved or with the ground changed under it, until the game was started again (the player,
+// 2026-12-05: "the fitting of mines to the ground seems broken right now", "i restarted the game and the bug is gone").
+// A freed model's address taken by another kind's model also took its entry's flags (a mine bent as a wall's piece).
+// Emptied when either changes; a table full all the same is told (a notice)
+internal LONG g_bl_maps = -1, g_bl_starts = -1;
+internal volatile LONG g_bl_left;   // models left out, the table full (the pipe's picture draw)
 internal void bl_mark(ee_unit_stats *st, int decal, int wall, int size) {
     ee_dmg_model *gfx = st ? unit_stats_get_gfx(st) : NULL;
     if (!gfx) return;
+    if (g_bl_maps != g_render_maps || g_bl_starts != g_game_starts) {
+        g_bl_maps = g_render_maps;
+        g_bl_starts = g_game_starts;
+        memset(g_bl_gfx, 0, sizeof g_bl_gfx);
+        InterlockedExchange(&g_bl_n, 0);
+    }
     unsigned h = (unsigned)((uintptr_t)gfx >> 4) & (BL_GFX - 1);
-    for (int k = 0; k < BL_GFX && g_bl_gfx[h]; k++, h = (h + 1) & (BL_GFX - 1))
+    int k = 0;
+    for (; k < BL_GFX && g_bl_gfx[h]; k++, h = (h + 1) & (BL_GFX - 1))
         if (g_bl_gfx[h] == gfx) return;
-    g_bl_gfx[h] = gfx;
     for (int a = 0; a < BL_ANIMS; a++) {
         ee_model *m = ((ee_model **)dmg_model_anim_model_at(gfx))[a];
         int n = g_bl_n, dup = 0;
         for (int i = 0; i < n && !dup; i++) dup = g_bl_models[i].m == m;
-        if (!m || dup || n >= BL_MODELS) continue;
+        if (!m || dup) continue;
+        if (n >= BL_MODELS) {
+            if (InterlockedIncrement(&g_bl_left) == 1)
+                notice("the bent objects' models table full", "%d models noted - a resource's or an ambient object's model past them is drawn level, not bent onto the ground (engine/walls.c BL_MODELS)", n);
+            continue;
+        }
         g_bl_models[n] = (struct bl_model){ m, decal, wall, 0.5f * (float)(size > 0 ? size : 1) };
         InterlockedIncrement(&g_bl_n);   // after the entry: the graphics thread reads up to the count
     }
+    // the graphics noted after its models: the draw that finds it noted (render_units.c) looks its models up at once, and
+    // a model not found yet kept its copy unbent for good
+    if (k < BL_GFX) g_bl_gfx[h] = gfx;
+}
+// the noted models and graphics, and those left out (the pipe's picture draw)
+internal void bl_counts(int *models, int *gfx, long *left) {
+    int g = 0;
+    for (int i = 0; i < BL_GFX; i++) g += g_bl_gfx[i] != NULL;
+    *models = g_bl_n; *gfx = g; *left = g_bl_left;
 }
 
 // the graphics' models are bent (bl_mark noted it): render_units.c leaves its records to the game's draw, as the bend

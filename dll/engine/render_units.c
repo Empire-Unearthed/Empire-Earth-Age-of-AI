@@ -56,6 +56,7 @@ internal void ud_note(ee_model *m, ee_material *mat, void *tex, const in_pose *p
 }
 internal int bl_noted(const void *gfx), bl_noted_decal(const ee_model *m), bl_bend_at(ee_model *m, uint32_t f, const float *t, float *out);   // walls.c
 internal int bl_noted_wall(const ee_model *m);   // walls.c
+internal void bl_counts(int *models, int *gfx, long *left);   // walls.c
 internal LONG ws_cut_gen(void);                  // walls.c
 internal int ud_fell(int why) { InterlockedIncrement(&g_ud.reason[why]); return 0; }
 // GETransformation::SetOrientationYPR's turn (its 3 x 3; engine 0x472D3) about z by y or about x by p (the other angles
@@ -1541,5 +1542,9 @@ internal int ud_pipe(char *out, const char *mode, const char *arg) {
     for (int k = 0; k < UD_KINDS; k++) REPLY("%s%s %ld", k ? ", " : "", k_ud_kind[k], (long)g_ud.kind[k]);
     REPLY("), the places' largest difference %.2g; bent objects compared %ld, their kept copies %d (made %ld, the table full %ld times), stale %ld, made again for another model %ld, bent again where the ground changed %ld; the game's effects told of its own ground changes %ld times\n",
           (double)g_ud.worst, (long)g_ud.bents, g_ub.n, (long)g_ub.made, (long)g_ub.full, (long)g_ub.stale, (long)g_ub.remade, (long)g_ub.rebent, (long)g_gc_fx_told);
+    int bm, bg;
+    long bleft;
+    bl_counts(&bm, &bg, &bleft);
+    REPLY("the bent objects' models noted %d (of %d graphics; models left out, the table full: %ld)\n", bm, bg, bleft);
     return 1;
 }
