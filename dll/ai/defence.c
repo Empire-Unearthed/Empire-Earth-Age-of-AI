@@ -215,7 +215,7 @@ internal void def_refresh(ee_player *pl, unsigned idx, uint32_t now) {
 // tiles and no enemy building seen on it: an island, its ring the coast (its land tiles beside the ocean); else a ring
 // around the town, an octagon (its sides along the tiles and exactly diagonal, as the game lays a straight wall) 3
 // tiles beyond its farthest building within 30 tiles, at least defence_distance + 2 and never shrinking, its tiles in
-// the water left out (the water closes it). Within 2 tiles of an own dock the ring stays open (3 opened 29 of a small
+// the water left out (the water closes it). Within 2 tiles of an own dock the coast ring stays open (3 opened 29 of a small
 // island's 36 coast tiles): the dock's builders, and the mod's landings board at the nearest free shore (landing.c).
 // The ring nearest the own buildings first. Walls (in defence_tick): up to two straight runs a tick (8 directions, at
 // most 12 pieces) of free ring tiles the wall can take; a gate in the middle of each of the octagon's four straight
@@ -685,11 +685,14 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             if (r) { e->island = 0; e->tiles = e0->tiles; e->sheltered = e0->sheltered; e->safe = e0->safe; e->mines = e0->mines; e->safe_mines = e0->safe_mines; }
             fit_plan(pl, idx, e, &s, b, n, k, &nk, now);
         }
-        int m = 0;   // open at the docks; the rest by distance to the nearest own building
+        int m = 0;   // the coast ring open at the docks; the rest by distance to the nearest own building
         for (int i = 0; i < nk; i++) {
             int open = 0, best = 0x7FFFFFFF;
             int wide = e->island ? ENCL_POCKET - 1 : 2;
-            for (int d = 0; d < s.nd && !open; d++) open = abs(s.d[d].x - k[i].x) <= wide && abs(s.d[d].y - k[i].y) <= wide;
+            // not a town ring's (the player 2026-12-05, of a gate whose wall "wast properly closed towards the water on both
+            // ends": its line ran past its dock to the water, the tile between them left open - a way round the wall by the
+            // shore): ringfit.c's line holds its docks in like its other buildings, the ships come from the water side
+            for (int d = 0; d < s.nd && !open && !e->town; d++) open = abs(s.d[d].x - k[i].x) <= wide && abs(s.d[d].y - k[i].y) <= wide;
             if (open) continue;
             for (int j = 0; j < s.nb; j++) {
                 int d2 = ivec2_dist2(s.b[j], iv2(k[i].x, k[i].y));
