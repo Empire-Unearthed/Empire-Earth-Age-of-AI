@@ -100,7 +100,7 @@ internal int gu_gain(ee_unit *h) {
         int nearer = 0;
         ivec2 st = unit_get_tile(s);
         for (struct grid_it o = grid_it_box(st.x, st.y, GU_MINES_R + 1, 1); !nearer && grid_it_next(&o); ) {
-            if (o.u == h || !gu_town(o.td) || unit_get_owner(o.u) != unit_get_owner(h) || unit_get_hp(o.u) <= 0) continue;
+            if (o.u == h || !gu_town(o.td) || unit_get_owner(o.u) != unit_get_owner(h) || !unit_alive(o.u)) continue;
             vec3 op = unit_get_pos(o.u);
             float ox = sp.x - op.x, oy = sp.y - op.y;
             nearer = ox * ox + oy * oy < d2;
@@ -153,7 +153,7 @@ internal int gu_no_producer(ee_player *pl, unsigned idx, struct gu_st *g, uint32
     ee_unit *best = NULL;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (gu_town(it.td) != 1 || unit_get_owner(u) != pl || !unit_is_built(u) || unit_get_hp(u) <= 0) continue;
+        if (gu_town(it.td) != 1 || unit_get_owner(u) != pl || !unit_is_built(u) || !unit_alive(u)) continue;
         ee_goal *hg = unit_get_goal(u);
         if (hg && gu_held(g, u, hg, now)) return 1;   // its citizens on their way
         if (raiders_near(pl, unit_get_tile(u), GU_SAFE_R)) continue;
@@ -170,7 +170,7 @@ internal int gu_no_producer(ee_player *pl, unsigned idx, struct gu_st *g, uint32
     int nc = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && nc < 4096; ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || !is_citizen_type(unit_type_get_id(it.td)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 ||
+        if (unit_get_owner(u) != pl || !is_citizen_type(unit_type_get_id(it.td)) || !unit_alive(u) || !unit_on_map(u) ||
             unit_get_frozen(u) || unit_get_ai_held(u) || pc_held(u)) continue;
         ivec2 p = unit_get_tile(u);
         if (map_area(p, 2) != land || landing_has_unit(pl, u) || expand_has(pl, u) || tn_has_cit(idx, u)) continue;
@@ -238,7 +238,7 @@ internal void garrison_tick(ee_player *pl, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         int kind = gu_town(it.td);
-        if (!kind || unit_get_owner(u) != pl || !unit_is_built(u) || unit_get_hp(u) <= 0) continue;
+        if (!kind || unit_get_owner(u) != pl || !unit_is_built(u) || !unit_alive(u)) continue;
         towns[kind]++;
         int room = unit_type_get_garrison_capacity(it.td) - unit_get_garrisoned(u);
         ee_goal *hg = unit_get_goal(u);
@@ -267,7 +267,7 @@ internal void garrison_tick(ee_player *pl, uint32_t now) {
         ee_unit *gb = NULL;
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
-            if (!gu_granary(it.td) || unit_get_owner(u) != pl || !unit_is_built(u) || unit_get_hp(u) <= 0) continue;
+            if (!gu_granary(it.td) || unit_get_owner(u) != pl || !unit_is_built(u) || !unit_alive(u)) continue;
             int room = unit_type_get_garrison_capacity(it.td) - unit_get_garrisoned(u);
             ee_goal *hg = unit_get_goal(u);
             if (room <= 0 || (hg && goal_is_garrison(hg) && gu_held(g, u, hg, now)) || gu_recent(g, gu_key(u), now) || raiders_near(pl, unit_get_tile(u), GU_SAFE_R) || !wk_workable(idx, unit_get_tile(u))) continue;

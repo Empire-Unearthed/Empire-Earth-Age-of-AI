@@ -133,7 +133,7 @@ internal void uc_nearest(vec2 p1, vec2 q1, vec2 p2, vec2 q2, vec2 *c1, vec2 *c2)
 // a resource (fish move on the ships' model)
 internal int uc_kind(ee_unit *c) {
     ee_unit_type *td = unit_get_type_data(c);
-    if (!td || !unit_get_valid(c) || unit_get_hp(c) <= 0 || unit_get_holder(c)) return 0;
+    if (!td || !unit_get_valid(c) || !unit_alive(c) || unit_get_holder(c)) return 0;
     int cat = unit_type_get_family(td);
     return cat == KIND_RESOURCE || cat == KIND_FISH ? 0 : model_kind(unit_type_get_model(td));
 }
@@ -280,7 +280,7 @@ internal void __thiscall hook_collide(void *model, ee_unit *u) {
         eepm_land_collide(model, u);
         ee_physics *ph = game_physics();
         struct uc_rest *r = NULL;
-        if (ph && !uc_work(u) && !unit_get_frozen(u) && unit_get_hp(u) > 0 && !unit_get_holder(u)
+        if (ph && !uc_work(u) && !unit_get_frozen(u) && unit_alive(u) && !unit_get_holder(u)
             && ((unsigned)unit_get_serial(u) + physics_get_steps(ph)) % UC_REST_EVERY == 0
             && (r = uc_rest_of(u))->n < UC_REST_LOCK && uc_separate(kind, u, 1)) {
             vec2 p = unit_get_push(u);

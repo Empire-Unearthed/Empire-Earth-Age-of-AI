@@ -28,7 +28,7 @@ internal unsigned g_br_retried, g_br_gave_up;   // tests: `sitecheck`'s line
 
 internal int br_needs_work(ee_unit *bld) {
     ee_unit_type *td = bld ? unit_get_type_data(bld) : NULL;
-    return td && unit_get_hp(bld) > 0 && unit_get_hp(bld) < unit_type_get_hp(td);
+    return td && unit_alive(bld) && unit_get_hp(bld) < unit_type_get_hp(td);
 }
 
 internal char __thiscall hook_build_condition(ee_build_goal *g, ee_unit *u, uint32_t cond) {
@@ -59,7 +59,7 @@ internal void build_retry_tick(void) {
     for (int i = 0; i < g_br_n; ) {
         struct br_entry *e = &g_br[i];
         ee_unit *u = unit_by_id(e->unit), *bld = unit_by_id(e->bld);
-        if (!u || !bld || unit_get_hp(u) <= 0 || now - e->at > BR_FORGET_MS) { g_br[i] = g_br[--g_br_n]; continue; }
+        if (!u || !bld || !unit_alive(u) || now - e->at > BR_FORGET_MS) { g_br[i] = g_br[--g_br_n]; continue; }
         if (e->due && (now - e->at > 2000 || !br_needs_work(bld))) e->due = 0;   // it never went idle, or no work left
         else if (e->due && unit_ai_state_id(u) == STATE_IDLE && !unit_get_goal(u)) {
             e->due = 0;

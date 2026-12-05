@@ -77,7 +77,7 @@ internal void nv_pocket_mark(unsigned pi, ee_unit *u, ee_unit_type *td, uint32_t
     int x = unit_get_x(u), y = unit_get_y(u), best = 0x7FFFFFFF, type = unit_type_get_id(td);
     ee_unit *dock = NULL;
     for (struct grid_it it = grid_it_box(x, y, NV_POCKET_DOCK, 1); grid_it_next(&it); ) {
-        if (unit_get_owner(it.u) != pl || unit_type_get_id(it.td) != UT(B_DOCK) || unit_get_hp(it.u) <= 0 || !unit_is_built(it.u)) continue;
+        if (unit_get_owner(it.u) != pl || unit_type_get_id(it.td) != UT(B_DOCK) || !unit_alive(it.u) || !unit_is_built(it.u)) continue;
         int d = ivec2_dist2(unit_get_tile(it.u), iv2(x, y));
         if (d < best) { best = d; dock = it.u; }
     }
@@ -105,7 +105,7 @@ internal int nv_in_pocket(unsigned pi, ee_unit *u, ee_unit_type *td, uint32_t no
     int known = g_nv_looked[k].serial == serial && g_nv_looked[k].at;
     if (!look) return known && g_nv_looked[k].pocket;
     if (known && (!g_nv_looked[k].pocket || (now >= g_nv_looked[k].at && now - g_nv_looked[k].at < NV_POCKET_LOOK))) return g_nv_looked[k].pocket;
-    if (unit_get_x(u) < 0) return 0;   // aboard, off the map
+    if (!unit_on_map(u)) return 0;   // aboard, off the map
     int n = ship_water(u, NV_POCKET_CAP);
     g_nv_looked[k].serial = serial; g_nv_looked[k].at = now ? now : 1; g_nv_looked[k].pocket = n < NV_POCKET_CAP;
     if (n < NV_POCKET_CAP) nv_pocket_mark(pi, u, td, now, n);
@@ -167,7 +167,7 @@ internal void navy_fish(void) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {   // the boats at work: their sites
         ee_player *o = unit_get_owner(it.u);
         ee_goal *goal = unit_get_goal(it.u);
-        if (!o || !goal || unit_get_hp(it.u) <= 0 || navy_kind(it.td) != NV_FISH || ng >= 512 || strcmp(rtti_name(goal), "EEUGGather@@")) continue;
+        if (!o || !goal || !unit_alive(it.u) || navy_kind(it.td) != NV_FISH || ng >= 512 || strcmp(rtti_name(goal), "EEUGGather@@")) continue;
         gath[ng].site = goal_get_site(goal); gath[ng++].owner = player_get_index(o) & 15;
     }
     memset(seen, 0, sizeof seen);
@@ -205,7 +205,7 @@ internal int navy_waters(int x, int y) {
     for (struct grid_it it = grid_it_box(x, y, 20, 1); grid_it_next(&it); ) {
         int fam = unit_type_get_class_id(it.td);
         ee_player *o = unit_get_owner(it.u);
-        if ((!class_is_building(fam)) || !o || unit_get_hp(it.u) <= 0) continue;
+        if ((!class_is_building(fam)) || !o || !unit_alive(it.u)) continue;
         int pi = player_get_index(o), d = ivec2_dist2(unit_get_tile(it.u), iv2(x, y));
         if (pi <= 0 || pi >= 16 || d >= bd) continue;
         bd = d; best = pi;
@@ -223,7 +223,7 @@ internal void navy_log_all(uint32_t now) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
         int x = unit_get_x(it.u), y = unit_get_y(it.u), t = unit_type_get_id(it.td);
-        if (!o || unit_get_hp(it.u) <= 0) continue;
+        if (!o || !unit_alive(it.u)) continue;
         int pi = player_get_index(o);
         if (pi <= 0 || pi >= 16) continue;
         struct nv_count *m = &c[pi];
@@ -301,7 +301,7 @@ internal void navy_detect(ee_player *pl, unsigned idx, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         int fam = unit_type_get_class_id(it.td);
         ee_player *o = unit_get_owner(it.u);
-        if ((!class_is_building(fam)) || !o || unit_get_hp(it.u) <= 0) continue;
+        if ((!class_is_building(fam)) || !o || !unit_alive(it.u)) continue;
         int pi = player_get_index(o);
         if (pi <= 0 || pi >= 16 || b.n[pi] >= 64) continue;
         b.x[pi][b.n[pi]] = unit_get_x(it.u); b.y[pi][b.n[pi]++] = unit_get_y(it.u);
@@ -580,7 +580,7 @@ internal void navy_count(void) {
     memset(g_nv_own, 0, sizeof g_nv_own);
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
-        if (!o || unit_get_hp(it.u) <= 0) continue;
+        if (!o || !unit_alive(it.u)) continue;
         int pi = player_get_index(o);
         if (pi <= 0 || pi >= 16) continue;
         if (unit_type_get_id(it.td) == UT(B_DOCK) || unit_type_get_id(it.td) == UT(B_SPACE_DOCK)) {   // SPACE FLEETS: a Space Dock too
@@ -821,7 +821,7 @@ internal void nv_seen(ee_player *pl, unsigned idx, struct nv_pick *pk, uint32_t 
     } else
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_player *o = unit_get_owner(it.u);
-            if (!o || unit_get_hp(it.u) <= 0 || !is_enemy(pl, o) || !seen_by(it.u, pl)) continue;
+            if (!o || !unit_alive(it.u) || !is_enemy(pl, o) || !seen_by(it.u, pl)) continue;
             nv_seen_one(pk, it.td, unit_get_x(it.u), unit_get_y(it.u));
         }
     int afloat = pk->e[NR_FRIG] + pk->e[NR_LINE] + pk->e[NR_ANTI] + pk->e[NR_AA];

@@ -79,7 +79,7 @@ internal void cz_sample(ee_player *pl, unsigned idx) {
         uint8_t *q = unit_mgr_type_list(um, g_cz_ptypes[k]);
         for (unsigned j = 0, f = q ? deque_front(q) : 0, n = q ? deque_count(q) : 0; j < n && j < 64; j++) {
             ee_unit *b = deque_at(q, f + j);
-            if (!b || unit_get_hp(b) <= 0 || !unit_is_built(b)) continue;
+            if (!b || !unit_alive(b) || !unit_is_built(b)) continue;
             z->m.prod++;
             int cur = unit_get_producing(b), *qb = unit_get_queue_begin(b), *qe = unit_get_queue_end(b), cit = cz_is_cit_tech(cur);
             int busy = cur > 0 && cur != 100000;
@@ -233,7 +233,7 @@ internal int cz_producers(ee_player *pl) {
         uint8_t *q = unit_mgr_type_list(um, g_cz_ptypes[k]);
         for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 64; j++) {
             ee_unit *b = deque_at(q, f + j);
-            if (b && unit_get_hp(b) > 0 && unit_is_built(b)) n++;
+            if (b && unit_alive(b) && unit_is_built(b)) n++;
         }
     }
     return n;
@@ -346,7 +346,7 @@ internal void cz_own(ee_player *pl, unsigned idx, uint32_t now) {
         uint8_t *q = unit_mgr_type_list(um, g_cz_ptypes[k]);
         for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 64; j++) {
             ee_unit *b = deque_at(q, f + j);
-            if (!b || unit_get_hp(b) <= 0 || !unit_is_built(b)) continue;
+            if (!b || !unit_alive(b) || !unit_is_built(b)) continue;
             nprod++;
             int *qb = unit_get_queue_begin(b), *qe = unit_get_queue_end(b);
             if (cz_is_cit_tech(unit_get_producing(b))) queued++;

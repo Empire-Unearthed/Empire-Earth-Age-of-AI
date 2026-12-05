@@ -127,7 +127,7 @@ internal int bd_waits(unsigned idx, unsigned land, ivec2 *at) {
 internal int bd_citizen_on(ee_player *pl, unsigned land) {   // a citizen of its stands on that land
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (td && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && is_citizen_type(unit_type_get_id(td)) && area_id(unit_get_tile(u), 2) == land) return 1;
+        if (td && unit_alive(u) && unit_on_map(u) && is_citizen_type(unit_type_get_id(td)) && area_id(unit_get_tile(u), 2) == land) return 1;
     }
     return 0;
 }
@@ -156,7 +156,7 @@ internal struct bd_st {
 internal int bd_herd_grown(ee_herd *h) {
     ee_unit **b = herd_get_members_begin(h), **e = herd_get_members_end(h);
     int n = 0;
-    for (ee_unit **m = b; b && m < e && m - b < 256; m++) n += *m && unit_get_hp(*m) > 0 && unit_get_x(*m) >= 0 && unit_get_scale(*m) >= 1.0f;
+    for (ee_unit **m = b; b && m < e && m - b < 256; m++) n += *m && unit_alive(*m) && unit_on_map(*m) && unit_get_scale(*m) >= 1.0f;
     return n;
 }
 // a citizen sent to build (as econ.c's field pass does it: a BuildRepair goal, the builder's state, its script told)
@@ -244,7 +244,7 @@ internal ee_unit *__thiscall hook_pick_builder(ee_unit_mgr *um, float *pos, int 
     int bkind = 0, kind;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || !is_citizen_type(unit_type_get_id(td)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!td || !is_citizen_type(unit_type_get_id(td)) || !unit_alive(u) || !unit_on_map(u)) continue;
         if (!(citizen_free(u, 0) || citizen_free(u, 1)) || !cl_may(u, CLP_ROUTINE, CLW_BUILD)) continue;   // gathering or with no order, nobody's claim above the routine's
         ivec2 q = unit_get_tile(u);
         if (land && area_id(q, 2) != land) continue;
@@ -394,7 +394,7 @@ internal int bd_on_field_place(unsigned idx, ivec2 q, int s) {   // the footprin
 internal int bd_covers(ee_player *pl, ee_unit *o) {
     ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
     int fam = td ? unit_type_get_class_id(td) : -1;
-    if ((!class_is_building(fam)) || unit_get_hp(o) <= 0) return 0;
+    if ((!class_is_building(fam)) || !unit_alive(o)) return 0;
     return unit_get_owner(o) == pl || (unit_get_hp(o) > 1 && seen_by(o, pl));   // another's foundation, or out of its sight: no
 }
 internal int bd_buried(ee_player *pl, ee_unit *u, ee_unit **over) {
@@ -515,7 +515,7 @@ internal int bd_worth(ee_player *pl, int type) {
 internal struct bd_hf { struct { uint32_t t; short x, y; } d[BD_HF_N]; unsigned n; uint32_t look_t; unsigned laid; } g_bd_hf[16];
 internal void bd_fight_death(ee_unit *dead, int v) {
     ee_unit_type *td = dead ? unit_get_type_data(dead) : NULL;
-    if (!td || v <= 0 || v >= 16 || unit_get_x(dead) < 0 || !tv_own_soldier(td)) return;
+    if (!td || v <= 0 || v >= 16 || !unit_on_map(dead) || !tv_own_soldier(td)) return;
     struct bd_hf *h = &g_bd_hf[v];
     unsigned k = h->n++ % BD_HF_N;
     h->d[k].t = game_time(); h->d[k].x = (short)unit_get_x(dead); h->d[k].y = (short)unit_get_y(dead);
@@ -540,7 +540,7 @@ internal int bd_fought(ee_player *pl, unsigned idx, const struct tv_st *s, uint3
     if (!any) return -1;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
         int ty = unit_type_get_id(td), cl = unit_type_get_class_id(td);
         if (!class_is_building(cl)) continue;
         int done = unit_is_built(u);
@@ -571,7 +571,7 @@ internal int bd_temples(ee_player *pl, unsigned idx, const struct tv_st *s, uint
     if (due < 1) due = 1;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
         int ucl = unit_type_get_class_id(td), usz = unit_type_get_size(td), ut = unit_type_get_id(td);
         if (ut == UT(B_TEMPLE) && nt < 256) tat[nt++] = iv2(unit_get_x(u) + usz / 2, unit_get_y(u) + usz / 2);
         unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
@@ -636,7 +636,7 @@ internal int bd_quar_on(unsigned idx, uint32_t now) { return g_bd_quar[idx].t &&
 // the Hospital going up for them, NULL none (stations.c: where they go)
 internal ee_unit *bd_quar_site(unsigned idx) {
     ee_unit *u = g_bd_quar[idx].site;
-    return u && unit_get_serial(u) == g_bd_quar[idx].id && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 ? u : NULL;
+    return u && unit_get_serial(u) == g_bd_quar[idx].id && unit_alive(u) && unit_on_map(u) ? u : NULL;
 }
 internal int bd_quar_crew(unsigned idx, ee_player *pl, ee_unit *site, int want, ee_unit **c, int *n) {   // the nearest free citizens sent, as many as want
     ivec2 p = unit_get_tile(site);
@@ -665,7 +665,7 @@ internal void bd_quarantine(ee_player *pl, unsigned idx, uint32_t now, ee_unit *
         ee_unit_type *td = unit_get_type_data(u);
         int ty = td ? unit_type_get_id(td) : -1;
         if (ty != tmpl && ty != UT(B_SETTLEMENT) && ty != UT(B_TOWN_CENTER) && ty != UT(B_CAPITOL)) continue;
-        if (unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!unit_alive(u) || !unit_on_map(u)) continue;
         ivec2 p = unit_get_tile(u);
         if (ty == tmpl && nt < 64) t[nt++] = p;   // going up too
         if (unit_is_built(u) && na < 256 && area_id(q->at, 2) == area_id(p, 2)) { a[na].p = p; a[na++].temple = ty == tmpl; }
@@ -749,7 +749,7 @@ internal void bd_repairs(ee_player *pl, unsigned idx, const struct tv_st *s, uin
     int nd = 0, busy = 0, sends = 0;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
         int cl = unit_type_get_class_id(td), ty = unit_type_get_id(td);
         if ((!class_is_structure(cl)) || is_field_type(ty)) continue;
         if (!unit_is_built(u)) continue;
@@ -845,7 +845,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     const int rb[3] = { UT(B_UNIVERSITY), UT(B_HOSPITAL), UT(B_TEMPLE) };
     FOR_PLAYER_UNITS(u, pl) {   // what it has: citizens, foundations, granaries, fields, defences, centres
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
         if (is_citizen_type(t)) {
             ee_goal *g = unit_get_goal(u);
@@ -1285,7 +1285,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 ee_unit *a = it.u;
                 ee_player *o = unit_get_owner(a);
                 if (!o || player_get_index(o) != 0 || unit_type_get_family(it.td) != KIND_ANIMAL || unit_get_resource(a) != 2 ||
-                    unit_get_hp(a) <= 0 || unit_get_scale(a) < 1.0f || food_fierce(unit_type_get_id(it.td))) continue;
+                    !unit_alive(a) || unit_get_scale(a) < 1.0f || food_fierce(unit_type_get_id(it.td))) continue;
                 ee_herd *h = unit_get_herd(a);
                 if (!h || bd_herd_grown(h) <= g_herd_keep) continue;
                 ivec2 p = unit_get_tile(a);
@@ -1572,7 +1572,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         memset(have, 0, (size_t)tn * sizeof *have);
         FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
-            if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+            if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
             unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
             for (int k = 0; r < (unsigned)tn && k < nk; k++) if (kinds[k] >= 0 && unit_type_get_id(td) == kinds[k] && have[r][k] < 255) have[r][k]++;
             for (int k = 0; k < BD_AOE; k++)

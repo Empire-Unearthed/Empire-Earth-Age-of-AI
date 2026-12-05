@@ -728,7 +728,7 @@ internal void ff_resume(void) {
         ee_unit *u = it.u;
         ee_unit_stats *st = unit_get_stats(u);
         ee_player *pl = unit_get_owner(u);
-        if (!st || unit_stats_get_speed(st) <= 0 || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !pl || !player_get_index(pl)) continue;
+        if (!st || unit_stats_get_speed(st) <= 0 || !unit_alive(u) || !unit_on_map(u) || !pl || !player_get_index(pl)) continue;
         ee_goal *g = ff_res_goal(u);
         if (!g) continue;
         struct ff_unit *e = ff_find((uint32_t)unit_get_serial(u), 0);
@@ -1078,7 +1078,7 @@ internal void ff_fill_column(struct ff_group *gr, float room, int fresh) {
         struct ff_unit *e = &g_ff_u[i];
         if (!e->id || e->g != gi || e->out || e->rel) continue;
         ee_unit *u = unit_by_id(e->id);
-        if (!u || unit_get_hp(u) <= 0) continue;
+        if (!u || !unit_alive(u)) continue;
         vec3 p = unit_get_pos(u);
         float sz = unit_get_size(u);
         e->cw = (sz < FO_MIN_SIZE ? FO_MIN_SIZE : sz) + FF_COL_GAP;
@@ -1258,7 +1258,7 @@ internal void ff_trade(struct ff_group *gr) {
         struct ff_unit *e = &g_ff_u[i];
         if (!e->id || e->g != gi || e->out || e->rel) continue;
         ee_unit *u = unit_by_id(e->id);
-        if (!u || unit_get_hp(u) <= 0 || unit_orders(u) != 1 || !ff_on_this(e, u)) continue;
+        if (!u || !unit_alive(u) || unit_orders(u) != 1 || !ff_on_this(e, u)) continue;
         vec3 p = unit_get_pos(u);
         idx[n] = slot[n] = i;
         prog[i] = ff_progress(gr, gr->anchor, v2(p.x, p.y), &side[i]);
@@ -1318,7 +1318,7 @@ internal void ff_narrow(struct ff_group *gr, ee_unit *l, vec2 q, int qi) {
             const struct ff_unit *e = &g_ff_u[i];
             if (!e->id || e->g != gi || e->out || e->rel) continue;
             ee_unit *u = unit_by_id(e->id);
-            if (!u || unit_get_hp(u) <= 0 || !unit_orders(u)) continue;
+            if (!u || !unit_alive(u) || !unit_orders(u)) continue;
             vec3 p = unit_get_pos(u);
             float pr = ff_progress(gr, gr->anchor, v2(p.x, p.y), NULL);
             if (pr - 1 < back) back = pr - 1;
@@ -1452,7 +1452,7 @@ internal int ff_held(const struct ff_group *gr) {
         const struct ff_unit *e = &g_ff_u[i];
         if (!e->id || e->g != gi || e->out || e->rel) continue;
         ee_unit *u = unit_by_id(e->id);
-        if (u && unit_get_hp(u) > 0 && unit_orders(u) && ff_on_this(e, u)) return 1;
+        if (u && unit_alive(u) && unit_orders(u) && ff_on_this(e, u)) return 1;
     }
     return 0;
 }
@@ -1465,7 +1465,7 @@ internal int ff_most_far(const struct ff_group *gr) {
         const struct ff_unit *e = &g_ff_u[i];
         if (!e->id || e->g != gi) continue;
         ee_unit *u = unit_by_id(e->id);
-        if (!u || unit_get_hp(u) <= 0) continue;
+        if (!u || !unit_alive(u)) continue;
         vec3 p = unit_get_pos(u);
         all++;
         if (!unit_orders(u) && vec2_dist2(e->home, v2(p.x, p.y)) > FF_HOME_FAR * FF_HOME_FAR) away++;
@@ -1523,7 +1523,7 @@ internal int ff_fighting(struct ff_group *gr) {
         struct ff_unit *e = &g_ff_u[i];
         if (!e->id || e->g != gi || e->out) continue;
         ee_unit *u = unit_by_id(e->id);
-        ee_goal *g = u && unit_get_hp(u) > 0 ? unit_get_goal(u) : NULL;
+        ee_goal *g = u && unit_alive(u) ? unit_get_goal(u) : NULL;
         float r = g && goal_is_attack(g) && !ff_on_harmless(gr, u, g) ? ff_unit_range(u) : 0;
         if (r >= FO_RANGED && r > ranged_r) ranged_r = r;
     }
@@ -1532,7 +1532,7 @@ internal int ff_fighting(struct ff_group *gr) {
         struct ff_unit *e = &g_ff_u[i];
         if (!e->id || e->g != gi) continue;
         ee_unit *u = unit_by_id(e->id);
-        ee_goal *g = u && unit_get_hp(u) > 0 ? unit_get_goal(u) : NULL;
+        ee_goal *g = u && unit_alive(u) ? unit_get_goal(u) : NULL;
         if (!g || !goal_is_attack(g)) continue;
         if (ff_on_harmless(gr, u, g)) { if (ff_send_home(gr, e, u)) g_ff_bld_left++; continue; }   // one dropped out too: it comes after on its own route
         if (e->out) continue;
@@ -1541,7 +1541,7 @@ internal int ff_fighting(struct ff_group *gr) {
         if (vec2_len(vec2_sub(v2(p.x, p.y), gr->anchor)) > leash) { e->out = 1; g_ff_out++; continue; }
         n++;
         ee_unit *t = attack_goal_get_target((ee_attack_goal *)g);
-        if (t && unit_get_hp(t) > 0 && gr->foe_n < FF_FOES) {
+        if (t && unit_alive(t) && gr->foe_n < FF_FOES) {
             vec3 tp = unit_get_pos(t);
             int have = 0;
             for (int k = 0; k < gr->foe_n && !have; k++) have = vec2_dist2(gr->foe[k], v2(tp.x, tp.y)) < 0.25f;
@@ -1581,7 +1581,7 @@ internal int ff_in_fight(const struct ff_group *gr) {
         const struct ff_unit *e = &g_ff_u[i];
         if (!e->id || e->g != gi || e->out) continue;
         ee_unit *u = unit_by_id(e->id);
-        ee_goal *g = u && unit_get_hp(u) > 0 ? unit_get_goal(u) : NULL;
+        ee_goal *g = u && unit_alive(u) ? unit_get_goal(u) : NULL;
         if (g && goal_is_attack(g)) return 1;
     }
     return 0;
@@ -1603,7 +1603,7 @@ internal ee_unit *ff_hand_over(struct ff_group *gr, const char *why) {
         struct ff_unit *e = &g_ff_u[i];
         if (!e->id || e->g != gi || e->out || e->rel || e->id == gr->leader) continue;
         ee_unit *u = unit_by_id(e->id);
-        if (!u || unit_get_hp(u) <= 0 || !unit_orders(u) || !ff_on_this(e, u) || !ff_near(gr, u)) continue;
+        if (!u || !unit_alive(u) || !unit_orders(u) || !ff_on_this(e, u) || !ff_near(gr, u)) continue;
         if (!best || (e->prog_at && (!best->prog_at || e->prog > best->prog))) { best = e; bu = u; }
     }
     if (!best) return NULL;
@@ -1648,7 +1648,7 @@ internal ee_unit *ff_leader(struct ff_group *gr, uint32_t step) {
     gr->step = step;
     gr->live = 0;
     if (gr->in_place == 1) {   // no march: nobody steered; the leader's move done, the formation lingers (ff_linger_tick looks too)
-        if (!l || unit_get_hp(l) <= 0 || !unit_orders(l)) { gr->on = 0; gr->linger = step ? step : 1; }
+        if (!l || !unit_alive(l) || !unit_orders(l)) { gr->on = 0; gr->linger = step ? step : 1; }
         return NULL;
     }
     if (l && !gr->drain && gr->started && unit_get_goal(l) && goal_is_attack(unit_get_goal(l))) {   // the leader fights: the anchor would follow its chase - another leads on (the fighter back to its place after, as any)
@@ -1660,11 +1660,11 @@ internal ee_unit *ff_leader(struct ff_group *gr, uint32_t step) {
         if (!nl) return NULL;
         l = nl;
     }
-    if (l && gr->goal && gr->started && !gr->drain && unit_get_hp(l) > 0 && ff_on_move(gr, l) < 0) {   // the leader sent on again to its spot (ff_linger_tick, its move dropped) before this step saw it idle: it leads on by its new goal (else "another order", and the march ended for good)
+    if (l && gr->goal && gr->started && !gr->drain && unit_alive(l) && ff_on_move(gr, l) < 0) {   // the leader sent on again to its spot (ff_linger_tick, its move dropped) before this step saw it idle: it leads on by its new goal (else "another order", and the march ended for good)
         struct ff_unit *le = ff_find(gr->leader, 0);
         if (le && ff_on_this(le, l)) gr->goal = unit_get_goal(l);
     }
-    if (l && gr->started && !gr->drain && !gr->naval && unit_get_hp(l) > 0 && !ff_near(gr, l)) {   // the leader far from its formation: one near it leads on, none - the march ends (each unit on to its spot)
+    if (l && gr->started && !gr->drain && !gr->naval && unit_alive(l) && !ff_near(gr, l)) {   // the leader far from its formation: one near it leads on, none - the march ends (each unit on to its spot)
         ee_unit *nl = ff_hand_over(gr, "far from its formation");
         if (!nl) {
             if (g_log) fprintf(g_log, "# formation: %d units at %.1f,%.1f: the leader %06x far from its formation, nobody near to lead on - the march ends%c", gr->n, gr->anchor.x, gr->anchor.y, gr->leader & 0xFFFFFF, 10);
@@ -1675,9 +1675,9 @@ internal ee_unit *ff_leader(struct ff_group *gr, uint32_t step) {
         l = nl;
     }
     vec3 p = l ? unit_get_pos(l) : v3(0, 0, 0);
-    int on = l && unit_get_hp(l) > 0 ? ff_on_move(gr, l) : -1;
-    if (gr->drain && on < 0 && l && unit_get_hp(l) > 0 && !unit_orders(l)) on = 1;   // draining: the leader's own move is done, the column still drains (another order ends it)
-    if (on < 0 && !gr->drain && gr->started && (!l || unit_get_hp(l) <= 0 || !unit_orders(l))) {   // its move dropped, or dead: another leads on (ff_hand_over); nobody on the move: stopped
+    int on = l && unit_alive(l) ? ff_on_move(gr, l) : -1;
+    if (gr->drain && on < 0 && l && unit_alive(l) && !unit_orders(l)) on = 1;   // draining: the leader's own move is done, the column still drains (another order ends it)
+    if (on < 0 && !gr->drain && gr->started && (!l || !unit_alive(l) || !unit_orders(l))) {   // its move dropped, or dead: another leads on (ff_hand_over); nobody on the move: stopped
         ee_unit *nl = ff_hand_over(gr, "idle, its move dropped short of its spot");
         if (nl) { l = nl; on = 1; }
         else if (gr->attack && ff_in_fight(gr)) return NULL;   // the leader fell and every other is in the fight: the march waits for the first back on its move (above)
@@ -1685,7 +1685,7 @@ internal ee_unit *ff_leader(struct ff_group *gr, uint32_t step) {
     }
     if (on < 0) {   // the leader's move done (it idles - or died: the others still arrive), else it was given another order
         gr->on = 0;
-        if (gr->started && !gr->linger && (!l || unit_get_hp(l) <= 0 || !unit_orders(l))) gr->linger = step ? step : 1;
+        if (gr->started && !gr->linger && (!l || !unit_alive(l) || !unit_orders(l))) gr->linger = step ? step : 1;
         return NULL;
     }
     if (!on) return NULL;
@@ -1771,7 +1771,7 @@ internal ee_unit *ff_leader(struct ff_group *gr, uint32_t step) {
                     struct ff_unit *e = &g_ff_u[i];
                     if (!e->id || e->g != gi || e->out) continue;
                     ee_unit *u = unit_by_id(e->id);
-                    if (!u || unit_get_hp(u) <= 0 || unit_get_holder(u)) continue;
+                    if (!u || !unit_alive(u) || unit_get_holder(u)) continue;
                     vec3 q = unit_get_pos(u);
                     vec2 pt = vec2_add(gr->anchor, vec2_add(vec2_scale(right, e->off.x), vec2_scale(gr->way, e->off.y)));
                     if (vec2_len(vec2_sub(v2(q.x, q.y), pt)) > gr->reach + FF_STRAY) continue;   // one standing elsewhere moves the anchor no further than the formation reaches
@@ -1970,7 +1970,7 @@ internal void ff_scan_tick(struct ff_group *gr, uint32_t step) {
         if (!e->id || e->g != gi || e->out || e->rel || e->step == ~0u || step - e->step > 2) continue;   // steered this step or the last
         steered++;
         ee_unit *u = unit_by_id(e->id);
-        if (!u || unit_get_hp(u) <= 0 || unit_ai_state_id(u) != FF_STATE_ADVANCE) continue;
+        if (!u || !unit_alive(u) || unit_ai_state_id(u) != FF_STATE_ADVANCE) continue;
         advancing++;
         unit_set_scan_ms(u, 0);
         if (!find_target(u)) continue;
@@ -2007,7 +2007,7 @@ internal void ff_linger_tick(void) {
         if (gr->on && gr->live && gr->attack && !gr->naval) ff_scan_tick(gr, step);
         if (gr->on && gr->in_place == 1) {   // no march, nobody steering: its leader's move done, it lingers
             ee_unit *l = unit_by_id(gr->leader);
-            if (!l || unit_get_hp(l) <= 0 || !unit_orders(l)) { gr->on = 0; gr->linger = step ? step : 1; }
+            if (!l || !unit_alive(l) || !unit_orders(l)) { gr->on = 0; gr->linger = step ? step : 1; }
         }
         moving[k] = 0;
         any |= ff_lingering(gr) || ff_marching(gr);
@@ -2029,7 +2029,7 @@ internal void ff_linger_tick(void) {
         struct ff_group *gr = &g_ff[e->g];
         if (gr->on && gr->in_place != 1 && e->id == gr->leader) continue;
         ee_unit *u = unit_by_id(e->id);
-        ee_goal *g = u && unit_get_hp(u) > 0 && unit_orders(u) ? unit_get_goal(u) : NULL;
+        ee_goal *g = u && unit_alive(u) && unit_orders(u) ? unit_get_goal(u) : NULL;
         if (!g) continue;
         if (!goal_is_location(g) && !goal_is_build(g) && !goal_is_gather(g) && !goal_is_load(g) && !goal_is_unload(g) && !goal_is_garrison(g) && !goal_is_cast(g)) continue;
         // still on its way there later: a move to its spot in its queue (a queued march's unit joins the next leg's march
@@ -2049,7 +2049,7 @@ internal void ff_linger_tick(void) {
         struct ff_unit *e = &g_ff_u[k];
         if (!e->id || e->g < 0 || e->pend || !ff_lingering(&g_ff[e->g])) continue;
         ee_unit *u = unit_by_id(e->id);
-        if (u && unit_get_hp(u) > 0 && unit_orders(u)) moving[e->g] = 1;
+        if (u && unit_alive(u) && unit_orders(u)) moving[e->g] = 1;
     }
     for (int k = 0; k < FF_GROUPS; k++) {
         struct ff_group *gr = &g_ff[k];
@@ -2065,7 +2065,7 @@ internal void ff_linger_tick(void) {
         if ((marching ? e->resent : e->tries) >= FF_HOME_TRIES) continue;   // each at most FF_HOME_TRIES, the march's re-sends apart from the linger's walks back (a unit re-sent thrice into the press at the goal had none left for the linger)
         ee_unit *u = unit_by_id(e->id);
         ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
-        if (!td || unit_get_hp(u) <= 0 || unit_get_holder(u) || unit_get_frozen(u) || unit_orders(u) || unit_get_speed(u) > 0.05f) continue;
+        if (!td || !unit_alive(u) || unit_get_holder(u) || unit_get_frozen(u) || unit_orders(u) || unit_get_speed(u) > 0.05f) continue;
         vec3 p = unit_get_pos(u);
         float d = vec2_len(vec2_sub(e->home, v2(p.x, p.y))), slop = unit_get_size(u) * FF_HOME_SLOP;
         if (d <= (slop > FF_HOME_MIN ? slop : FF_HOME_MIN) || (!marching && d > (gr->stopped ? FF_HOME_FAR : FF_HOME_LOST))) continue;   // stopped by the player: its units stay where they stand, only one pushed off its spot steps back

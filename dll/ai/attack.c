@@ -427,7 +427,7 @@ internal int guarded(ee_player *pl, int x, int y, int r) {
     for (struct grid_it it = grid_it_box(x, y, r, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_type_get_class_id(td) != CLS_LAND || unit_get_hp(u) <= 0 || !is_enemy(pl, unit_get_owner(u)))
+        if (!td || unit_type_get_class_id(td) != CLS_LAND || !unit_alive(u) || !is_enemy(pl, unit_get_owner(u)))
             continue;
         int t = unit_type_get_id(td);
         if (ut_role(t, UTR_CITIZEN | UTR_RAM | UTR_SIEGE))
@@ -636,7 +636,7 @@ internal ee_unit *unit_at(int x, int y, int type) {
     for (struct grid_it it = grid_it_box(x, y, 0, 1); grid_it_next(&it); ) {   // the one cell of x, y
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (td && unit_get_x(u) == x && unit_get_y(u) == y && unit_type_get_id(td) == type && unit_get_hp(u) > 0)
+        if (td && unit_get_x(u) == x && unit_get_y(u) == y && unit_type_get_id(td) == type && unit_alive(u))
             return u;
     }
     return NULL;
@@ -651,7 +651,7 @@ internal int unit_goal(ee_unit *u, ee_goal *goal, int append, unsigned state) {
     ee_player *uo = unit_get_owner(u);
     // a town's garrison takes orders from its town only (as the shore guns did until 2026-11-30, the player: "in a line
     // beside a hospital in hold position mode, they should not try to chase or get attack commands")
-    if (unit_get_hp(u) <= 0 || unit_get_x(u) == -10000 || ((char)unit_get_frozen(u)) || pc_held(u) ||   // pc_held: the player's order stands (messages.c)
+    if (!unit_alive(u) || !unit_on_map(u) || ((char)unit_get_frozen(u)) || pc_held(u) ||   // pc_held: the player's order stands (messages.c)
         (!g_sg_order && uo && tn_garrison((unsigned)player_get_index(uo) & 15, u))) {
         ((void (__thiscall *)(void *, int))(*(void ***)goal)[0])(goal, 1);
         return 0;
@@ -871,7 +871,7 @@ internal void cmd_behind(char *out, const char *args) {
     REPLY("P%d at %d,%d (region %d for P%d):", p, x, y, rm_node_region_of(p, rm_node_near(x, y)), p);
     for (struct grid_it it = grid_it_box(x, y, r, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u; ee_unit_type *td = it.td; ee_player *o = unit_get_owner(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_type_get_attack(td) <= 0 || is_citizen_type(unit_type_get_id(td))) continue;
+        if (!td || !unit_alive(u) || unit_type_get_attack(td) <= 0 || is_citizen_type(unit_type_get_id(td))) continue;
         if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !seen_by(u, pl)) continue;
         if (abs(unit_get_x(u) - x) > r || abs(unit_get_y(u) - y) > r) continue;
         seen++;
@@ -895,7 +895,7 @@ internal int raiders_scan(ee_player *pl, ivec2 p, int r0, int *kinds) {
     for (struct grid_it it = grid_it_box(p.x, p.y, r, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_hp(u) <= 0 || abs(unit_get_x(u) - p.x) > r || abs(unit_get_y(u) - p.y) > r) continue;
+        if (!td || !unit_alive(u) || abs(unit_get_x(u) - p.x) > r || abs(unit_get_y(u) - p.y) > r) continue;
         int fam = unit_type_get_class_id(td), t = unit_type_get_id(td);
         if ((fam != CLS_LAND && fam != CLS_NAVAL && !(fam == CLS_SUBMERGED_NAVAL)) || is_citizen_type(t) || unit_type_get_attack(td) <= 0) continue;
         ee_unit_stats *st = unit_get_stats(u);
@@ -987,7 +987,7 @@ internal int hurt_by_animal(ee_unit *u) {
     for (struct grid_it it = grid_it_box(unit_get_x(u), unit_get_y(u), 3, 1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
         ee_goal *g = unit_get_goal(it.u);
-        if (o && player_get_index(o) == 0 && unit_get_hp(it.u) > 0 && g && goal_is_attack(g) && goal_get_target(g) == u) return 1;
+        if (o && player_get_index(o) == 0 && unit_alive(it.u) && g && goal_is_attack(g) && goal_get_target(g) == u) return 1;
     }
     return 0;
 }
@@ -1071,7 +1071,7 @@ internal void danger_refresh(ee_player *pl, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_hp(u) <= 0) continue;
+        if (!td || !unit_alive(u)) continue;
         int fam = unit_type_get_class_id(td);
         if ((fam != CLS_LAND && fam != CLS_NAVAL && fam != CLS_SUBMERGED_NAVAL) || is_citizen_type(unit_type_get_id(td)) || unit_type_get_attack(td) <= 0) continue;
         ee_player *o = unit_get_owner(u);
@@ -1154,7 +1154,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
         FOR_PLAYER_UNITS(u, pl) {
             if (nc >= 4096) break;
             ee_unit_type *td = unit_get_type_data(u);
-            if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td)) || unit_get_frozen(u) || unit_get_ai_held(u)) continue;
+            if (!td || !unit_alive(u) || !unit_on_map(u) || !is_citizen_type(unit_type_get_id(td)) || unit_get_frozen(u) || unit_get_ai_held(u)) continue;
             ee_goal *g = unit_get_goal(u);
             ee_unit *site = g && !strcmp(rtti_name(g), "EEUGGather@@") ? goal_get_site(g) : NULL;
             ee_unit_type *sd = site ? unit_get_type_data(site) : NULL;
@@ -1167,7 +1167,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
             ee_unit *u = cits[i].u;
             int r = cits[i].r;
             ee_goal *goal = u ? unit_get_goal(u) : NULL;
-            if (!u || unit_get_hp(u) <= 0) continue;
+            if (!u || !unit_alive(u)) continue;
             {
                 const char *gd = goal ? rtti_name(goal) : "";
                 doing[r][!goal ? 3 : !strcmp(gd, "EEUGGather@@") ? 0 : !strcmp(gd, "EEUGBuildRepair@@") ? 1 :
@@ -1222,7 +1222,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
                 continue;
             }
             ee_unit *bsite = goal && !strcmp(rtti_name(goal), "EEUGBuildRepair@@") ? goal_get_building(goal) : NULL;   // a builder's site
-            if (unit_get_x(u) >= 0 && tv_unsafe(idx, unit_get_x(u), unit_get_y(u)) && !(r >= 5 && hurt_near(idx, unit_get_x(u), unit_get_y(u)) < 1) &&
+            if (unit_on_map(u) && tv_unsafe(idx, unit_get_x(u), unit_get_y(u)) && !(r >= 5 && hurt_near(idx, unit_get_x(u), unit_get_y(u)) < 1) &&
                 !(bsite && (build_held(pl, unit_get_tile(bsite)) || bd_hold_site(pl, bsite)))) {   // nor a builder whose soldiers there hold (BUILDERS UNDER COVER), nor one HOLDING THE GROUND   // its territory is being lost (territories.c); GOLD AND IRON STAY while nobody is hit there
                 ivec2 at = unit_get_tile(u), rf;
                 int in = bk_shelter_in(pl, u, 1, TV_REACH);   // into a fortress on its land
@@ -1299,7 +1299,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             ee_unit_type *td = it.td;
-            if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_citizen_type(unit_type_get_id(td))) continue;
+            if (unit_get_owner(u) != pl || !unit_alive(u) || !is_citizen_type(unit_type_get_id(td))) continue;
             ee_goal *g = unit_get_goal(u);
             const char *gd = g ? rtti_name(g) : "";
             int k = !g ? 5 : !strcmp(gd, "EEUGGather@@") ? 0 : !strcmp(gd, "EEUGBuildRepair@@") ? 1 :
@@ -1348,7 +1348,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
 // knows stand on the straight way or known enemy towers cover it (path_raided, route_covered).
 internal int repair_walker(ee_player *pl, ee_unit *b, ee_unit *self) {   // one of its units on its way to build b
     FOR_PLAYER_UNITS(w, pl) {
-        if (w == self || unit_get_hp(w) <= 0) continue;
+        if (w == self || !unit_alive(w)) continue;
         ee_goal *g = unit_get_goal(w);
         if (g && goal_is_build(g) && goal_get_building(g) == b) return 1;
     }
@@ -1489,7 +1489,7 @@ internal void siege_tick(ee_player *pl, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); ns < MAXS && grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_owner(u) != pl || !is_siege(unit_type_get_id(td)) || unit_get_hp(u) <= 0) continue;
+        if (!td || unit_get_owner(u) != pl || !is_siege(unit_type_get_id(td)) || !unit_alive(u)) continue;
         ee_unit_stats *st = unit_get_stats(u);
         float r = st ? unit_stats_get_range(st) : unit_type_get_range(td);
         if (r < srange) srange = r;
@@ -1541,7 +1541,7 @@ internal void siege_tick(ee_player *pl, uint32_t now) {
         for (struct grid_it it = grid_it_box(f.x, f.y, AR_BREACH_R, 1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             ee_player *o = unit_get_owner(u);
-            if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(u) <= 0 || !seen_by(u, pl)) continue;
+            if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(u) || !seen_by(u, pl)) continue;
             ivec2 p = unit_get_tile(u);
             if (ivec2_dist2(p, f) > AR_BREACH_R * AR_BREACH_R) continue;
             int type = unit_type_get_id(it.td), fam = unit_type_get_class_id(it.td);
@@ -1645,7 +1645,7 @@ internal void siege_tick(ee_player *pl, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); idle < 2 && grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_owner(u) != pl || unit_get_goal(u) || unit_get_hp(u) <= 0) continue;
+        if (!td || unit_get_owner(u) != pl || unit_get_goal(u) || !unit_alive(u)) continue;
         int fam = unit_type_get_class_id(td);
         idle += fam == CLS_LAND && is_soldier(td);   // land soldiers (is_soldier: no citizens, siege, rams - the ram 158 was missed)
     }
@@ -1668,7 +1668,7 @@ internal void siege_tick(ee_player *pl, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); escorts < want && escorts < MAXE && grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (unit_get_owner(u) != pl || unit_get_goal(u) || unit_get_hp(u) <= 0) continue;
+        if (unit_get_owner(u) != pl || unit_get_goal(u) || !unit_alive(u)) continue;
         int fam = unit_type_get_class_id(td);
         if (fam != CLS_LAND || !is_soldier(td)) continue;   // land soldiers only (no citizens, siege, rams - 158 too)
         float ex = (float)unit_get_x(u) - px, ey = (float)unit_get_y(u) - py;
@@ -1712,7 +1712,7 @@ internal void asg_trace_tick(ee_player *pl, uint32_t now) {
             for (ee_asg_unit **r = attack_subgroup_get_units_begin(sg); r && r < attack_subgroup_get_units_end(sg) && n < 1000; r++) {
                 ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
                 ee_goal *gl;
-                if (!u || unit_get_hp(u) <= 0) continue;
+                if (!u || !unit_alive(u)) continue;
                 if (asg_unit_get_engaged(*r)) engaged++;
                 n++; cx += (float)unit_get_x(u); cy += (float)unit_get_y(u);
                 gl = unit_get_goal(u);
@@ -2099,7 +2099,7 @@ internal void cmd_attacks(char *out, const char *args) {
             for (ee_asg_unit **r = b; b && r < e && n < 1000; r++) {
                 ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
                 ee_goal *gl;
-                if (!u || unit_get_hp(u) <= 0) continue;
+                if (!u || !unit_alive(u)) continue;
                 if (asg_unit_get_engaged(*r)) engaged++;
                 n++; cx += (float)unit_get_x(u); cy += (float)unit_get_y(u);
                 gl = unit_get_goal(u);
@@ -2118,7 +2118,7 @@ internal void cmd_attacks(char *out, const char *args) {
             if (n && strstr(args, "raw")) {   // the subgroup's fields as dwords, to compare over time
                 for (ee_asg_unit **r = b; b && r < e; r++) {   // each member: type, tile, goal (and its target)
                     ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-                    if (!u || unit_get_hp(u) <= 0) continue;
+                    if (!u || !unit_alive(u)) continue;
                     ee_goal *gl = unit_get_goal(u);
                     ee_unit *t = NULL;
                     if (gl && goal_is_attack(gl)) t = goal_get_target(gl);

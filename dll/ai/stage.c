@@ -289,14 +289,14 @@ internal struct wv { ee_attack_group *g; ivec2 at; int id; uint32_t t; } g_wv[16
 internal struct { unsigned calls, set, moved, kept, none; uint32_t logged; } g_wvs[16];
 internal int wv_standing(ee_player *pl, ivec2 at, int id) {   // the wave's goal: the enemy building of that id on its tile
     for (struct grid_it it = grid_it_box(at.x, at.y, 1, 1); grid_it_next(&it); )
-        if (it.td && unit_get_serial(it.u) == id && unit_get_hp(it.u) > 0 && is_enemy(pl, unit_get_owner(it.u))) return 1;
+        if (it.td && unit_get_serial(it.u) == id && unit_alive(it.u) && is_enemy(pl, unit_get_owner(it.u))) return 1;
     return 0;
 }
 struct wv_pick { ee_player *pl, *target; ivec2 from; short area; ee_unit *best; long bd; };
 internal void wv_pick_unit(ee_unit *u, void *ctx) {
     struct wv_pick *s = ctx;
     ee_unit_type *td = unit_get_type_data(u);
-    if (!td || unit_get_owner(u) != s->target || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) return;
+    if (!td || unit_get_owner(u) != s->target || !unit_alive(u) || !unit_on_map(u)) return;
     int fam = unit_type_get_class_id(td);
     if ((!class_is_building(fam)) || is_wall(unit_type_get_id(td)) || !seen_by(u, s->pl)) return;
     if ((short)map_area(unit_get_tile(u), 2) != s->area) return;

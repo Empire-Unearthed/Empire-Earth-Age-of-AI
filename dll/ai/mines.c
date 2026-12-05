@@ -136,7 +136,7 @@ internal ee_build_mgr *settle_free(ee_player *pl, int queued, ee_unit **stuck) {
     uint8_t *q = type_list(um, UT(B_SETTLEMENT));   // one being built: wait for it
     for (unsigned k = 0, f = q ? deque_front(q) : 0, n = q ? deque_count(q) : 0; k < n; k++) {
         ee_unit *b = deque_at(q, f + k);
-        if (b && unit_get_hp(b) > 0 && (!unit_is_built(b))) { if (stuck) *stuck = b; return NULL; }
+        if (b && unit_alive(b) && (!unit_is_built(b))) { if (stuck) *stuck = b; return NULL; }
     }
     return can_build(pl, UT(B_SETTLEMENT)) ? bm : NULL;   // can't build or pay now: NULL
 }

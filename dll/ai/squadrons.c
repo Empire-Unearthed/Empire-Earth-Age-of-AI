@@ -233,7 +233,7 @@ internal int sq_shore_defs(ee_player *pl, ivec2 p, ivec2 c, ee_unit **out, int n
     *closest = NULL;
     for (struct grid_it it = grid_it_box(p.x, p.y, 24, 1); k < n && grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_enemy(pl, unit_get_owner(u)) || !seen_by(u, pl)) continue;
+        if (!unit_alive(u) || !unit_on_map(u) || !is_enemy(pl, unit_get_owner(u)) || !seen_by(u, pl)) continue;
         float r = fl_danger_r(u, it.td, space) + SQ_SHELL_DEF;
         ivec2 q = unit_get_tile(u);
         if (r <= SQ_SHELL_DEF || (float)ivec2_dist2(q, p) > r * r) continue;
@@ -666,7 +666,7 @@ internal void sq_convoys(unsigned idx, uint32_t now) {
     for (int k = 0; k < c->nw; k++) {
         struct cy_wish *w = &c->w[k];
         w->state = 0;
-        if (!w->t || now - w->t >= CY_WISH || !w->u || unit_get_serial(w->u) != w->id || unit_get_hp(w->u) <= 0) continue;
+        if (!w->t || now - w->t >= CY_WISH || !w->u || unit_get_serial(w->u) != w->id || !unit_alive(w->u)) continue;
         ivec2 p = unit_get_tile(w->u);
         int oc = fl_ship_ocean(w->u), best = -1, bd = 0x7FFFFFFF;
         for (int pass = 0; pass < 2 && best < 0; pass++)
@@ -722,7 +722,7 @@ internal void sq_escort(ee_player *pl, unsigned idx, struct sq *q, uint32_t now)
 // THE SHORE: SHELLING - 1 while q shells (its orders given), 0 not
 internal int sq_shell(ee_player *pl, unsigned idx, struct sq *q, ivec2 home, uint32_t now) {
     static ee_unit *def[SQ_SHELL_N];
-    ee_unit *closest = NULL, *t = q->shell && unit_get_serial(q->shell) == q->shell_id && unit_get_hp(q->shell) > 0 && unit_get_owner(q->shell) &&
+    ee_unit *closest = NULL, *t = q->shell && unit_get_serial(q->shell) == q->shell_id && unit_alive(q->shell) && unit_get_owner(q->shell) &&
                                is_enemy(pl, unit_get_owner(q->shell)) ? q->shell : NULL;
     ivec2 c = sq_center(q);
     int nd = 0;
@@ -739,7 +739,7 @@ internal int sq_shell(ee_player *pl, unsigned idx, struct sq *q, ivec2 home, uin
             for (int j = 0; j < g_fs.nec && j < 96; j++) {
                 struct fl_ship *e = &g_fs.ec[j];
                 int cl = e->u ? unit_type_get_class_id(e->td) : -1;
-                if (done[j] || (!class_is_building(cl)) || unit_get_hp(e->u) <= 0) continue;
+                if (done[j] || (!class_is_building(cl)) || !unit_alive(e->u)) continue;
                 int d = ivec2_dist2(e->p, home);
                 if (d < bd && (int)ocean_near(e->p, 8, NULL) == q->ocean) { bd = d; bj = j; }
             }
@@ -783,7 +783,7 @@ internal void sq_main(ee_player *pl, unsigned idx, int i, uint32_t now) {
         static ivec2 tp[CY_SHIPS];   // ESCORT: its loaded transports
         for (int j = 0; j < g_cy[idx].n; j++) {
             struct cy_ship *e = &g_cy[idx].s[j];
-            if (e->aboard > 0 && unit_get_serial(e->u) == e->id && unit_get_hp(e->u) > 0) tp[nt++] = unit_get_tile(e->u);
+            if (e->aboard > 0 && unit_get_serial(e->u) == e->id && unit_alive(e->u)) tp[nt++] = unit_get_tile(e->u);
         }
         for (int k = 0; k < g_fs.nd + g_fs.nb + nt; k++) {
             ivec2 b = k < g_fs.nd ? g_fs.dk[k] : k < g_fs.nd + g_fs.nb ? unit_get_tile(g_fs.boat[k - g_fs.nd]) : tp[k - g_fs.nd - g_fs.nb];
@@ -942,7 +942,7 @@ internal void sq_strike(ee_player *pl, unsigned idx, int i, uint32_t now) {
             ee_unit_type *td = it.td;
             ee_player *o = unit_get_owner(u);
             int t = td ? unit_type_get_id(td) : -1, cl = td ? unit_type_get_class_id(td) : -1;
-            if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+            if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(u) || !unit_on_map(u)) continue;
             if (!(class_is_building(cl) || is_soldier(td) || is_siege(t)) || is_wall(t) || !seen_by(u, pl)) continue;
             ivec2 p = unit_get_tile(u);
             if (area_id(p, 1) || ivec2_dist2(p, c) > (SQ_STRIKE_R + SQ_STRIKE_RANGE) * (SQ_STRIKE_R + SQ_STRIKE_RANGE)) continue;
@@ -977,7 +977,7 @@ internal void sq_strike(ee_player *pl, unsigned idx, int i, uint32_t now) {
         int bj = -1;
         for (int j = 0; j < ne; j++) {
             float dx = (float)(e[j].p.x - p.x), dy = (float)(e[j].p.y - p.y);
-            if (dx * dx + dy * dy > reach * reach || e[j].w <= best || unit_get_hp(e[j].u) <= 0) continue;
+            if (dx * dx + dy * dy > reach * reach || e[j].w <= best || !unit_alive(e[j].u)) continue;
             best = e[j].w; bj = j;
         }
         if (bj < 0) continue;

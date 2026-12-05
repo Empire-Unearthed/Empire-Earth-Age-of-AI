@@ -80,7 +80,7 @@ internal void ex_scan(ee_player *pl, uint32_t now, int new_log) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
         ee_player *o = unit_get_owner(u);
-        if (!o || unit_get_hp(u) <= 0) continue;
+        if (!o || !unit_alive(u)) continue;
         int pi = player_get_index(o), fam = unit_type_get_class_id(td), t = unit_type_get_id(td), x = unit_get_x(u), y = unit_get_y(u);
         if (pi <= 0 || pi >= 16) continue;
         if (is_transport(t)) { g_exs.tr[pi]++; continue; }
@@ -392,7 +392,7 @@ internal void convoy_new_game(void);
 internal int ex_alive(struct ex_unit *e, ee_player *pl) {
     ee_unit *u = e->u;
     ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
-    return td && unit_get_hp(u) > 0 && unit_get_serial(u) == e->id && unit_get_owner(u) == pl;
+    return td && unit_alive(u) && unit_get_serial(u) == e->id && unit_get_owner(u) == pl;
 }
 internal PRINTF_LIKE(3, 4) void ex_say(unsigned idx, uint32_t now, const char *fmt, ...) {
     if (!g_log) return;
@@ -535,7 +535,7 @@ internal void ex_ferry_end(ee_player *pl, unsigned idx, struct ex_st *x, uint32_
     if (x->fphase == 2 && ex_alive(&x->ship, pl))
         for (int k = 0; k < x->npass; k++) {
             ee_unit *u = x->pass[k].u;
-            if (!ex_alive(&x->pass[k], pl) || unit_get_x(u) < 0) continue;
+            if (!ex_alive(&x->pass[k], pl) || !unit_on_map(u)) continue;
             x->orders += unit_goal(u, goal_move((float)unit_get_x(u) + 0.5f, (float)unit_get_y(u) + 0.5f), 0, 0x1F40);
         }
     if (x->fphase >= 2 && ex_alive(&x->ship, pl) && ex_cargo(x->ship.u) > 0) {
@@ -600,7 +600,7 @@ struct ex_pick_scan { ee_player *pl; ee_combat_mgr *am; struct ex_st *x; unsigne
 internal void ex_pick_unit(ee_unit *u, void *ctx) {
     struct ex_pick_scan *p = ctx;
     ee_unit_type *td = unit_get_type_data(u);
-    if (unit_get_owner(u) != p->pl || unit_get_hp(u) <= 0 || !td || unit_get_x(u) < 0 || unit_get_frozen(u)) return;
+    if (unit_get_owner(u) != p->pl || !unit_alive(u) || !td || !unit_on_map(u) || unit_get_frozen(u)) return;
     int x = unit_get_x(u), y = unit_get_y(u), d = ivec2_dist2(iv2(x, y), iv2(p->cx, p->cy));
     if (d > 35 * 35 || area_id(iv2(x, y), 2) != p->hc || landing_has_unit(p->pl, u)) return;
     int t = unit_type_get_id(td);
@@ -656,7 +656,7 @@ internal void ex_ferry_ship(ee_player *pl, unsigned idx, struct ex_st *x, uint32
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         int air = ld_is_air_transport(it.td);
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !(is_transport(unit_type_get_id(it.td)) || air) || unit_get_x(u) < 0) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !(is_transport(unit_type_get_id(it.td)) || air) || !unit_on_map(u)) continue;
         all++;
         if (landing_has_unit(pl, u)) { nl++; continue; }
         if (ex_cargo(u) > 0) { nld++; continue; }
@@ -768,7 +768,7 @@ internal float ex_sea_risk(ee_player *pl, struct ex_st *x, ee_unit_type *trtd, f
     ld_sea_threat(pl, trtd, ex_tp_home(x), ex_tp_isle(x), x->unload, &e);
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u)) continue;
         int fam = unit_type_get_class_id(it.td), t = unit_type_get_id(it.td);
         if ((fam == CLS_NAVAL || fam == CLS_SUBMERGED_NAVAL) && !is_transport(t) && !is_fishing_boat(t) && unit_type_get_attack(it.td) > 0) ld_sea_add(&o, &e, u);
     }
@@ -818,7 +818,7 @@ internal void ex_ferry_board(ee_player *pl, unsigned idx, struct ex_st *x, uint3
     x->npass = n;
     for (int k = 0; k < x->npass; k++) {
         ee_unit *u = x->pass[k].u;
-        int ab = unit_get_x(u) < 0;
+        int ab = !unit_on_map(u);
         aboard += ab; cits += ab && is_citizen_type(unit_type_get_id(unit_get_type_data(u)));
     }
     if (!x->air) convoy_escort(idx, sh, ex_tp_home(x), x->unload, 0, now);   // ESCORT (convoy.c): asked for while it boards - the scouts sweep the way meanwhile
@@ -849,7 +849,7 @@ internal void ex_ferry_board(ee_player *pl, unsigned idx, struct ex_st *x, uint3
             return;
         }
         n = 0;   // those left at home are free again
-        for (int k = 0; k < x->npass; k++) if (unit_get_x(x->pass[k].u) < 0) x->pass[n++] = x->pass[k];
+        for (int k = 0; k < x->npass; k++) if (!unit_on_map(x->pass[k].u)) x->pass[n++] = x->pass[k];
         x->npass = n;
         ee_goal *g = ld_unload(sh, x->unload);
         x->orders += unit_goal(sh, g, 0, 0x1F40);
@@ -877,7 +877,7 @@ internal void ex_ferry_board(ee_player *pl, unsigned idx, struct ex_st *x, uint3
     int close = 0;
     for (int k = 0; k < x->npass; k++) {
         ee_unit *u = x->pass[k].u;
-        if (unit_get_x(u) < 0) { close++; continue; }
+        if (!unit_on_map(u)) { close++; continue; }
         if (ivec2_dist2(unit_get_tile(u), x->home) <= 64) { close++; continue; }
         if (!x->load_t && !goal_near(u, (float)x->home.x + 0.5f, (float)x->home.y + 0.5f, 3.0f))   // before the load goal
             x->orders += unit_goal(u, goal_move((float)x->home.x + 0.5f, (float)x->home.y + 0.5f), 0, 0x1F40);
@@ -892,7 +892,7 @@ internal void ex_ferry_board(ee_player *pl, unsigned idx, struct ex_st *x, uint3
     if (!x->load_t) x->load_t = now ? now : 1;
     ee_unit *list[16];
     int m = 0;
-    for (int k = 0; k < x->npass; k++) if (unit_get_x(x->pass[k].u) >= 0) list[m++] = x->pass[k].u;
+    for (int k = 0; k < x->npass; k++) if (unit_on_map(x->pass[k].u)) list[m++] = x->pass[k].u;
     if (!m) return;
     ee_goal *g = goal_load(sh, list, m);
     // the transport's goal now, or it is gone: a load goal given to a transport busy with the game's own (an unload,
@@ -910,7 +910,7 @@ internal void ex_ferry_sail(ee_player *pl, unsigned idx, struct ex_st *x, uint32
     int n = ex_cargo(sh);
     if (n <= 0) {
         int ashore = 0;
-        for (int k = 0; k < x->npass; k++) ashore += ex_alive(&x->pass[k], pl) && unit_get_x(x->pass[k].u) >= 0;
+        for (int k = 0; k < x->npass; k++) ashore += ex_alive(&x->pass[k], pl) && unit_on_map(x->pass[k].u);
         int stay = EX_BEACH(idx) && !x->ever_ashore && x->active;   // BEACH: the first landing's transport stays by the shore
         x->ashore++; x->ever_ashore = 1; x->empty_t = 0;
         if (x->nproj && !x->base_t) x->base_t = now;
@@ -949,7 +949,7 @@ internal void ex_isle_unit(ee_unit *u, void *ctx) {
     struct ex_isle *e = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     ee_player *o = unit_get_owner(u);
-    if (!o || !td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) return;
+    if (!o || !td || !unit_alive(u) || !unit_on_map(u)) return;
     int x = unit_get_x(u), y = unit_get_y(u);
     if (o == e->pl) {
         if (area_id(iv2(x, y), 2) != e->cont) return;
@@ -1004,7 +1004,7 @@ internal float cv_local(ee_player *pl, ivec2 p, int r, int honest);   // cover.c
 internal void ex_beach_stop(ee_player *pl, struct ex_st *x) {
     for (int k = 0; k < x->npass; k++) {
         ee_unit *u = x->pass[k].u;
-        if (!ex_alive(&x->pass[k], pl) || unit_get_x(u) < 0) continue;
+        if (!ex_alive(&x->pass[k], pl) || !unit_on_map(u)) continue;
         x->orders += unit_goal(u, goal_move((float)unit_get_x(u) + 0.5f, (float)unit_get_y(u) + 0.5f), 0, 0x1F40);
     }
 }
@@ -1062,7 +1062,7 @@ internal void ex_beach_board(ee_player *pl, unsigned idx, struct ex_st *x, uint3
     for (int k = 0; k < x->npass; k++) if (ex_alive(&x->pass[k], pl)) x->pass[n++] = x->pass[k];
     x->npass = n;
     for (int k = 0; k < n; k++) {
-        int ab = unit_get_x(x->pass[k].u) < 0;
+        int ab = !unit_on_map(x->pass[k].u);
         aboard += ab; cits += ab && is_citizen_type(unit_type_get_id(unit_get_type_data(x->pass[k].u)));
     }
     if ((n && aboard == n) || (aboard && now - x->fsince >= 60000) || now - x->fsince >= 120000 || !n) {
@@ -1084,7 +1084,7 @@ internal void ex_beach_board(ee_player *pl, unsigned idx, struct ex_st *x, uint3
     x->freissue = now ? now : 1;
     ee_unit *list[16];
     int m = 0;
-    for (int k = 0; k < n; k++) if (unit_get_x(x->pass[k].u) >= 0) list[m++] = x->pass[k].u;
+    for (int k = 0; k < n; k++) if (unit_on_map(x->pass[k].u)) list[m++] = x->pass[k].u;
     if (!m) return;
     ee_goal *g = goal_load(sh, list, m);
     if (!g || unit_get_goal(sh) != g) return;   // ex_ferry_board: a goal the transport didn't take is gone
@@ -1132,7 +1132,7 @@ internal int ex_spot(ee_player *pl, unsigned idx, struct ex_st *x, int type, ive
 internal int ex_proj_alive(struct ex_proj *p) {
     ee_unit *b = p->b;
     ee_unit_type *td = b ? unit_get_type_data(b) : NULL;
-    return td && unit_get_hp(b) > 0 && unit_get_serial(b) == p->id;
+    return td && unit_alive(b) && unit_get_serial(b) == p->id;
 }
 // the free mine of the island nearest to p: its gatherers below the cap
 internal ee_unit *ex_free_mine(ee_player *pl, struct ex_st *x, ivec2 p) {
@@ -1172,7 +1172,7 @@ internal int sea_held(ee_player *pl, unsigned idx, int *mine, int *theirs, int *
         if (e->x >= 0 && in->now - e->t <= 300000 && navy_waters(e->x, e->y) == (int)idx) foe++;
     }
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
-        if (unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0) continue;
+        if (unit_get_owner(it.u) != pl || !unit_alive(it.u)) continue;
         int nk = navy_kind(it.td);
         own += nk == NV_WAR || nk == NV_SUB;
     }
@@ -1397,7 +1397,7 @@ internal int ex_outmatched(ee_player *pl, float *mine, float *theirs) {
     intel_army(pl, &eh, &ea, NULL, &en);
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !land_soldier(unit_type_get_id(it.td))) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !land_soldier(unit_type_get_id(it.td))) continue;
         oh += (float)unit_get_hp(u); oa += ld_attack(u);
     }
     *mine = ld_strength(oh, oa); *theirs = ld_strength(eh, ea);
@@ -1456,7 +1456,7 @@ internal int tv_front_guard(unsigned idx, ivec2 p, int *have, int *want);   // t
 internal int ex_dock_ocean(ee_player *pl) {   // its sea: its docks'
     int ocean = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && !ocean; )
-        if (unit_get_owner(it.u) == pl && unit_type_get_id(it.td) == UT(B_DOCK) && unit_get_hp(it.u) > 0)
+        if (unit_get_owner(it.u) == pl && unit_type_get_id(it.td) == UT(B_DOCK) && unit_alive(it.u))
             ocean = (int)ocean_near(unit_get_tile(it.u), 4, NULL);
     return ocean;
 }
@@ -1464,7 +1464,7 @@ internal int ex_dock_ocean(ee_player *pl) {   // its sea: its docks'
 internal int expand_front_guard(ee_player *pl, unsigned idx, ee_unit *u) {
     ivec2 base;
     int have, want;
-    if (unit_get_x(u) < 0 || !ms_base(pl, &base)) return 0;
+    if (!unit_on_map(u) || !ms_base(pl, &base)) return 0;
     ivec2 p = unit_get_tile(u);
     return area_id(p, 2) && area_id(p, 2) != area_id(base, 2) && tv_front_guard(idx, p, &have, &want);
 }
@@ -1556,7 +1556,7 @@ internal void ex_plan(ee_player *pl, unsigned idx, struct ex_st *x, uint32_t now
     int ocean = 0;
     if (!why) {
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && !ocean; )
-            if (unit_get_owner(it.u) == pl && unit_type_get_id(it.td) == UT(B_DOCK) && unit_get_hp(it.u) > 0)
+            if (unit_get_owner(it.u) == pl && unit_type_get_id(it.td) == UT(B_DOCK) && unit_alive(it.u))
                 ocean = (int)ocean_near(unit_get_tile(it.u), 4, NULL);
         if (!ocean) why = "no dock";
     }
@@ -1602,7 +1602,7 @@ internal void expand_act(ee_player *pl, unsigned idx, uint32_t now) {
     if (!EXPAND(idx)) { if (x->fphase) ex_ferry_end(pl, idx, x, now, NULL); x->active = 0; return; }
     if (x->fphase >= 2 && !ex_alive(&x->ship, pl)) {
         int aboard = 0;
-        for (int k = 0; k < x->npass; k++) aboard += x->pass[k].u && unit_get_hp(x->pass[k].u) > 0 && unit_get_x(x->pass[k].u) < 0;
+        for (int k = 0; k < x->npass; k++) aboard += x->pass[k].u && unit_alive(x->pass[k].u) && !unit_on_map(x->pass[k].u);
         ex_say(idx, now, "the transport lost (%s)", x->fphase == 3 ? "at sea" : x->fphase == 4 ? "scouting" : "boarding");
         x->fphase = 0; x->npass = 0; x->ship.u = NULL; x->next_try = now + 300000;
         if (!x->ever_ashore) { ex_mark_lost(x, x->cont, now); x->active = 0; x->lost++; }
@@ -1697,7 +1697,7 @@ internal void rs_look(ee_player *pl, unsigned idx, struct rs_st *r, uint32_t now
     if (!g_drops[idx].n) return;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(it.td)) || unit_get_goal(u) ||
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !is_citizen_type(unit_type_get_id(it.td)) || unit_get_goal(u) ||
             landing_has_unit(pl, u) || expand_has(pl, u)) continue;
         ivec2 p = unit_get_tile(u);
         unsigned c = area_id(p, 2);
@@ -1721,7 +1721,7 @@ internal void rs_look(ee_player *pl, unsigned idx, struct rs_st *r, uint32_t now
     int sd = 0x7FFFFFFF, trs = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_transport(unit_type_get_id(it.td))) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !is_transport(unit_type_get_id(it.td))) continue;
         trs++;
         if (ex_cargo(u) > 0 || landing_has_unit(pl, u) || expand_ship(u) || (int)ocean_near(unit_get_tile(u), 2, NULL) != oc) continue;
         int d = ivec2_dist2(unit_get_tile(u), w);
@@ -1750,7 +1750,7 @@ internal void rs_look(ee_player *pl, unsigned idx, struct rs_st *r, uint32_t now
     r->npass = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && r->npass < cap && r->npass < 16; ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(it.td)) || unit_get_goal(u) ||
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !is_citizen_type(unit_type_get_id(it.td)) || unit_get_goal(u) ||
             landing_has_unit(pl, u) || expand_has(pl, u) || area_id(unit_get_tile(u), 2) != lands[b].cont) continue;
         r->pass[r->npass].u = u; r->pass[r->npass++].id = unit_get_serial(u);
     }
@@ -1776,7 +1776,7 @@ internal void rs_act(ee_player *pl, unsigned idx, uint32_t now) {
     int n = 0, aboard = 0;
     for (int k = 0; k < r->npass; k++) if (ex_alive(&r->pass[k], pl)) r->pass[n++] = r->pass[k];
     r->npass = n;
-    for (int k = 0; k < r->npass; k++) aboard += unit_get_x(r->pass[k].u) < 0;
+    for (int k = 0; k < r->npass; k++) aboard += !unit_on_map(r->pass[k].u);
     if (r->phase == 1 || r->phase == 2) {
         if (!r->npass) { rs_end(pl, idx, r, now, "no one left to fetch"); return; }
         if (now - r->since >= 240000 && !aboard) { rs_end(pl, idx, r, now, "boarding failed in 4 minutes"); r->failed++; return; }
@@ -1800,7 +1800,7 @@ internal void rs_act(ee_player *pl, unsigned idx, uint32_t now) {
         r->reissue = now ? now : 1;
         ee_unit *list[16];
         int m = 0;
-        for (int k = 0; k < r->npass; k++) if (unit_get_x(r->pass[k].u) >= 0) list[m++] = r->pass[k].u;
+        for (int k = 0; k < r->npass; k++) if (unit_on_map(r->pass[k].u)) list[m++] = r->pass[k].u;
         if (!m) return;
         ee_goal *g = goal_load(sh, list, m);
         if (!g || unit_get_goal(sh) != g) return;   // as the ferry: a load goal the transport didn't keep is deleted - no parts from it
@@ -1835,8 +1835,8 @@ internal int citizens_useful(ee_player *pl, unsigned idx, int *stranded) {
     int ns = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_citizen_type(unit_type_get_id(it.td))) continue;
-        if (unit_get_x(u) < 0) { n++; continue; }   // aboard, inside
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !is_citizen_type(unit_type_get_id(it.td))) continue;
+        if (!unit_on_map(u)) { n++; continue; }   // aboard, inside
         ivec2 p = unit_get_tile(u);
         unsigned c = area_id(p, 2);
         int k = 0;
@@ -1848,7 +1848,7 @@ internal int citizens_useful(ee_player *pl, unsigned idx, int *stranded) {
             int tr = 0;   // a transport of its there - asked first, the shores of many drop sites are dear (rs_look)
             if (oc && !ok)
                 for (struct grid_it jt = grid_it_all(1); grid_it_next(&jt) && !tr; )
-                    tr = unit_get_owner(jt.u) == pl && unit_get_hp(jt.u) > 0 && unit_get_x(jt.u) >= 0 && is_transport(unit_type_get_id(jt.td)) &&
+                    tr = unit_get_owner(jt.u) == pl && unit_alive(jt.u) && unit_on_map(jt.u) && is_transport(unit_type_get_id(jt.td)) &&
                          (int)ocean_near(unit_get_tile(jt.u), 2, NULL) == oc;
             for (int i = 0; tr && !ok && i < g_drops[idx].n; i++) {   // and a drop site with a shore on that sea
                 ivec2 t;

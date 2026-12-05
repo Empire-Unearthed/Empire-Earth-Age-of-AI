@@ -19,7 +19,7 @@ internal int scen_targets(ee_player *pl, struct scen_target *out, int max) {
             ee_location *l = task_location_at(t);
             int area = u ? 0 : location_get_unit_id(l);
             struct scen_target *o = &out[k];
-            if (u) { if (unit_get_hp(u) <= 0) continue; o->at = unit_get_tile(u); }
+            if (u) { if (!unit_alive(u)) continue; o->at = unit_get_tile(u); }
             else if (area && location_resolve(l)) o->at = location_get_tile(l);
             else continue;
             o->u = u; o->area = area; o->defend = (uint8_t)defend;
@@ -42,7 +42,7 @@ internal void cmd_scentarget(char *out, const char *args) {
         int bd = 0, bb = 0;
         for (struct grid_it it = grid_it_box(x, y, 12, 1); grid_it_next(&it); ) {
             ee_player *o = unit_get_owner(it.u);
-            if (!o || player_get_index(o) != q || unit_get_hp(it.u) <= 0) continue;
+            if (!o || player_get_index(o) != q || !unit_alive(it.u)) continue;
             int d = abs(unit_get_x(it.u) - x) + abs(unit_get_y(it.u) - y), b = fr_building(it.td);
             if (!best || b > bb || (b == bb && d < bd)) { best = it.u; bd = d; bb = b; }
         }

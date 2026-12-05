@@ -39,7 +39,7 @@ internal void bk_unit(ee_unit *u, void *ctx) {
     struct bk_scan *b = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     int t = unit_type_get_id(td);
-    if (unit_get_owner(u) != b->pl || unit_get_hp(u) <= 0 || ivec2_dist2(unit_get_tile(u), b->p) > b->r * b->r) return;
+    if (unit_get_owner(u) != b->pl || !unit_alive(u) || ivec2_dist2(unit_get_tile(u), b->p) > b->r * b->r) return;
     if (bk_capacity(u) > 0 && b->nf < 8) b->f[b->nf++] = u;
     else if (is_citizen_type(t) && b->nc < 128) b->c[b->nc++] = u;
 }
@@ -205,7 +205,7 @@ internal ee_unit *bk_walking_into(ee_unit *u) {   // the holder unit u walks int
 }
 internal void bk_own_unit(ee_unit *u, void *ctx) {   // finished ones (f) and foundations too (all); who walks in (w)
     struct bk_own *o = ctx;
-    if (unit_get_owner(u) != o->pl || unit_get_hp(u) <= 0) return;
+    if (unit_get_owner(u) != o->pl || !unit_alive(u)) return;
     ee_unit *h = bk_walking_into(u);
     if (h && o->nw < 256) o->w[o->nw++] = h;
     if (bk_capacity(u) <= 0) return;
@@ -521,7 +521,7 @@ struct bk_free { ee_player *pl; ee_combat_mgr *cm; ivec2 b; int n; ee_unit *u[64
 internal void bk_free_unit(ee_unit *u, void *ctx) {
     struct bk_free *f = ctx;
     ee_unit_type *td = unit_get_type_data(u);
-    if (unit_get_owner(u) != f->pl || unit_get_hp(u) <= 0 || !td || f->n >= 64) return;
+    if (unit_get_owner(u) != f->pl || !unit_alive(u) || !td || f->n >= 64) return;
     if (ivec2_dist2(unit_get_tile(u), f->b) > 25 * 25 || !is_soldier(td) || is_ship_or_air(td)) return;
     if (bsearch(&u, g_bk_mem, (size_t)g_bk_nmem, sizeof *g_bk_mem, ptr_cmp)) return;
     if (combat_mgr_unit_free(f->cm, unit_get_physics(u))) f->u[f->n++] = u;
@@ -622,7 +622,7 @@ internal int shelf_res(ee_unit *u) {   // 2 food .. 6 iron, 0 none
     ee_goal *g = unit_get_goal(u);
     ee_unit *site = g && !strcmp(rtti_name(g), "EEUGGather@@") ? goal_get_site(g) : NULL;
     ee_unit_type *sd = site ? unit_get_type_data(site) : NULL;
-    if (!sd || unit_get_hp(site) <= 0) return 0;
+    if (!sd || !unit_alive(site)) return 0;
     int r = is_field_type(unit_type_get_id(sd)) ? 2 : unit_get_resource(site);
     return r >= 2 && r <= 6 ? r : 0;
 }
@@ -637,7 +637,7 @@ internal int shelf_citizens_out(ee_player *pl) {
         int n = 0;
         FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
-            n += td && is_citizen_type(unit_type_get_id(td)) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && !bk_walking_into(u);
+            n += td && is_citizen_type(unit_type_get_id(td)) && unit_alive(u) && unit_on_map(u) && !bk_walking_into(u);
         }
         return n;
     }
@@ -648,7 +648,7 @@ internal int shelf_citizens_out(ee_player *pl) {
         uint8_t *list = resource_mgr_list_at(rm, r);
         for (unsigned k = 0, first = deque_front(list), cnt = deque_count(list); k < cnt; k++) {
             ee_unit *u = deque_at(list, first + k);
-            n += u && unit_get_hp(u) > 0 && unit_get_x(u) != -10000;   // not in a fortress
+            n += u && unit_alive(u) && unit_on_map(u);   // not in a fortress
         }
     }
     return n;
@@ -779,7 +779,7 @@ internal void shelf_tick(ee_player *pl, unsigned pi, uint32_t now) {
         FOR_PLAYER_UNITS(u, pl) {
             if (ncand >= 1024) break;
             ee_unit_type *td = unit_get_type_data(u);
-            if (!td || !is_citizen_type(unit_type_get_id(td)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+            if (!td || !is_citizen_type(unit_type_get_id(td)) || !unit_alive(u) || !unit_on_map(u)) continue;
             int r = shelf_res(u);
             if (r) { cand[ncand] = u; cres[ncand++] = (uint8_t)r; }
         }

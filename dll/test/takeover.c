@@ -205,13 +205,13 @@ internal void cmd_handover(char *out, const char *args) {
             if (ni >= 16384) break;
             ee_unit_type *td = unit_get_type_data(u);
             ee_unit *ph = unit_get_physics(u);
-            if (!td || unit_get_hp(u) <= 0 || fr_building(td) != pass || (ph && unit_get_chain(ph)) || ho_carried(u, h)) continue;
+            if (!td || !unit_alive(u) || fr_building(td) != pass || (ph && unit_get_chain(ph)) || ho_carried(u, h)) continue;
             ids[ni++] = (uint32_t)unit_get_serial(u);
         }
     }
     for (int i = 0; i < ni; i++) {
         ee_unit *u = unit_by_id(ids[i]);   // (again: a holder given since has taken it along)
-        if (u && unit_get_owner(u) == h && unit_get_hp(u) > 0 && !ho_carried(u, h) && unit_give(u, (int)n, 0)) given++;
+        if (u && unit_get_owner(u) == h && unit_alive(u) && !ho_carried(u, h) && unit_give(u, (int)n, 0)) given++;
     }
     if (game_physics()) physics_step_end(game_physics());
     player_adopt(p, 0, 1);

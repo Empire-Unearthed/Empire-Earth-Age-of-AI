@@ -58,7 +58,7 @@ internal void am_bld(void *um, int type, int *have, int *busy) {
     *have = *busy = 0;
     for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 128; j++) {
         ee_unit *b = deque_at(q, f + j);
-        if (!b || unit_get_hp(b) <= 0 || !unit_is_built(b)) continue;
+        if (!b || !unit_alive(b) || !unit_is_built(b)) continue;
         (*have)++;
         int cur = unit_get_producing(b), *qb = unit_get_queue_begin(b), *qe = unit_get_queue_end(b);
         if ((cur > 0 && cur != 100000) || (qb && qe > qb)) (*busy)++;
@@ -245,7 +245,7 @@ internal const int *ap_family_counts(ee_player *pl, unsigned idx) {
     memset(n[idx], 0, sizeof n[idx]);
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !ap_mix_ok(unit_type_get_id(td))) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u) || !ap_mix_ok(unit_type_get_id(td))) continue;
         n[idx][unit_type_get_family(td)]++;
     }
     return n[idx];
@@ -360,7 +360,7 @@ internal void outdated_attack(ee_player *pl, unsigned idx, uint32_t now) {
     long sx = 0, sy = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !ou_outdated(pl, tt, it.td, epoch)) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !ou_outdated(pl, tt, it.td, epoch)) continue;
         int k0 = 0;
         while (k0 < nm && mem[k0] != u) k0++;
         if (k0 < nm || !combat_mgr_unit_free(cm, unit_get_physics(u))) { busy++; continue; }
@@ -379,7 +379,7 @@ internal void outdated_attack(ee_player *pl, unsigned idx, uint32_t now) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
         int fam = unit_type_get_class_id(it.td);
-        if (unit_get_hp(u) <= 0 || !is_enemy(pl, o) || is_out(o) || (!class_is_building(fam)) || is_wall(unit_type_get_id(it.td)))
+        if (!unit_alive(u) || !is_enemy(pl, o) || is_out(o) || (!class_is_building(fam)) || is_wall(unit_type_get_id(it.td)))
             continue;
         float r, a;
         long d = ivec2_dist2(unit_get_tile(u), mid);
@@ -394,7 +394,7 @@ internal void outdated_attack(ee_player *pl, unsigned idx, uint32_t now) {
         int m = 0;
         for (int k = 0; k < g_ou_nsent[idx]; k++) {
             ee_unit *v = g_ou_sent[idx][k].u;
-            if (unit_get_serial(v) == g_ou_sent[idx][k].id && unit_get_owner(v) == pl && unit_get_hp(v) > 0) g_ou_sent[idx][m++] = g_ou_sent[idx][k];
+            if (unit_get_serial(v) == g_ou_sent[idx][k].id && unit_get_owner(v) == pl && unit_alive(v)) g_ou_sent[idx][m++] = g_ou_sent[idx][k];
         }
         for (int k = 0; k < n && m < 256; k++) { g_ou_sent[idx][m].u = sent[k]; g_ou_sent[idx][m].id = unit_get_serial(sent[k]); m++; }
         g_ou_nsent[idx] = m;
@@ -603,7 +603,7 @@ internal void ap_owned(ee_player *pl, unsigned idx) {
     memset(g_apo[idx], 0, sizeof g_apo[idx]);
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         int t = unit_type_get_id(it.td);
-        if (unit_get_owner(it.u) == pl && unit_get_hp(it.u) > 0 && t >= 0 && t < G_TYPES_N) g_apo[idx][t] = 1;
+        if (unit_get_owner(it.u) == pl && unit_alive(it.u) && t >= 0 && t < G_TYPES_N) g_apo[idx][t] = 1;
     }
     ee_civ_mgr *cm = player_get_civ_mgr(pl); ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     for (int i = 0; um && i < 14; i++) {
@@ -737,7 +737,7 @@ internal void am_tick(ee_player *pl, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u)) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
         if (ut_role(t, UTR_TOWER)) { towers += unit_is_built(u); continue; }
         if (ut_role(t, UTR_WALL) && !ut_role(t, UTR_GATE)) { walls += unit_is_built(u); continue; }

@@ -288,7 +288,7 @@ internal void fl_scan(ee_player *pl, unsigned idx) {
         ee_unit_type *td = it.td;
         ee_player *o = unit_get_owner(u);
         int x = unit_get_x(u), y = unit_get_y(u), fam = unit_type_get_class_id(td);
-        if (!o || unit_get_hp(u) <= 0 || x < 0) continue;
+        if (!o || !unit_alive(u) || x < 0) continue;
         if (is_storm(unit_type_get_id(td))) {   // STORMS (storms.c): an enemy's in reach a danger zone (fl_dz_add's margin makes it ST_R)
             if (is_enemy(o, pl) && seen_by(u, pl)) fl_dz_add(s, iv2(x, y), (float)(ST_R - 2));
             continue;
@@ -450,7 +450,7 @@ internal int fl_ship_ocean(ee_unit *u) { return (int)area_id(unit_get_tile(u), 1
 internal int fl_attacking(ee_unit *u) {   // its current attack target (alive), else NULL
     ee_goal *g = unit_get_goal(u);
     ee_unit *t = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
-    return t && unit_get_hp(t) > 0 && unit_get_x(t) >= 0;
+    return t && unit_alive(t) && unit_on_map(t);
 }
 internal ee_unit *fl_target_of(ee_unit *u) {
     ee_goal *g = unit_get_goal(u);
@@ -1541,7 +1541,7 @@ internal int fl_sea_docks(ee_unit_mgr *um, unsigned ocean, unsigned *area, unsig
         uint8_t *q = ut_has(type) ? unit_mgr_type_list(um, type) : NULL;
         for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 64; j++) {
             ee_unit *b = deque_at(q, f + j);
-            if (!b || unit_get_hp(b) <= 0 || !unit_is_built(b)) continue;
+            if (!b || !unit_alive(b) || !unit_is_built(b)) continue;
             ivec2 p = unit_get_tile(b);
             unsigned oc = area_id(p, 1), a = unit_region(b);
             if (!oc) oc = ocean_near(p, 4, NULL);
@@ -1568,7 +1568,7 @@ internal int fl_build_off_pockets(ee_player *pl, unsigned idx, struct fleet *m, 
     uint8_t *q = ut_has(UT(B_DOCK)) ? unit_mgr_type_list(um, UT(B_DOCK)) : NULL;
     for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 64; j++) {
         ee_unit *b = deque_at(q, f + j);
-        if (!b || unit_get_hp(b) <= 0 || !unit_is_built(b)) continue;
+        if (!b || !unit_alive(b) || !unit_is_built(b)) continue;
         ivec2 p = unit_get_tile(b);
         if (SEA_FLEET(idx)) {   // THE SEAS: its sea's docks only
             unsigned oc = area_id(p, 1);
@@ -1691,7 +1691,7 @@ internal void fl_bad_space_docks(ee_player *pl, unsigned idx) {
     int s = td && unit_type_get_size(td) > 0 ? unit_type_get_size(td) : 2;
     for (unsigned j = 0, fr = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; map && j < c && j < 64; j++) {
         ee_unit *b = deque_at(q, fr + j);
-        if (!b || unit_get_hp(b) <= 0 || unit_get_x(b) < 0 || space_dock_ok(map, unit_get_x(b), unit_get_y(b), s)) continue;
+        if (!b || !unit_alive(b) || !unit_on_map(b) || space_dock_ok(map, unit_get_x(b), unit_get_y(b), s)) continue;
         notice("a Space Dock wholly on land", "P%u's at %d,%d launches nothing (laid without the game's footprint rule) - taken down; ai/fleet.c", idx, unit_get_x(b), unit_get_y(b));
         unit_destroy(b, 1, 0, 0);
         return;   // the queue's list changed: the next look
@@ -1835,7 +1835,7 @@ internal void boats_work(ee_player *pl, unsigned idx, ee_resource_mgr *rm, uint3
     }
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_type_get_class_id(td) != CLS_NAVAL_CITIZEN) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u) || unit_type_get_class_id(td) != CLS_NAVAL_CITIZEN) continue;
         boats++;
         ee_goal *g = unit_get_goal(u);
         ee_unit *site = g && !strcmp(rtti_name(g), "EEUGGather@@") ? goal_get_site(g) : NULL;
@@ -1910,7 +1910,7 @@ internal void boats_tick(ee_player *pl, uint32_t now) {
     for (unsigned k = 0, first = deque_front(list), n = off ? 0 : deque_count(list); k < n && k < 1024; k++) {   // off: nobody keeps the lists - THE BOATS' WORK counted the idle
         ee_unit *u = deque_at(list, first + k);
         ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
-        if (td && unit_get_hp(u) > 0 && unit_type_get_class_id(td) == CLS_NAVAL_CITIZEN) { g_fb[idx].idle++; return; }
+        if (td && unit_alive(u) && unit_type_get_class_id(td) == CLS_NAVAL_CITIZEN) { g_fb[idx].idle++; return; }
     }
     int fish = 0;
     void **qb = resource_mgr_get_fish_begin(rm), **qe = resource_mgr_get_fish_end(rm);

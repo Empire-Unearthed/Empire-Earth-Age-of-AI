@@ -107,7 +107,7 @@ internal unsigned g_shots, g_shots_unit, g_led, g_lost;
 
 internal ee_unit *find_unit_near(ee_unit *want, vec2 p, int r) {
     for (struct grid_it it = grid_it_box((int)p.x, (int)p.y, r, 1); grid_it_next(&it); )
-        if (it.u == want) return unit_get_hp(want) > 0 ? want : NULL;
+        if (it.u == want) return unit_alive(want) ? want : NULL;
     return NULL;
 }
 
@@ -322,7 +322,7 @@ internal int incoming(ee_unit *t) {
         if (g_msl[i].m && g_msl[i].t == t) sum += g_msl[i].dmg;
     return sum;
 }
-internal int doomed(ee_unit *t) { return unit_get_hp(t) > 0 && incoming(t) >= unit_get_hp(t); }
+internal int doomed(ee_unit *t) { return unit_alive(t) && incoming(t) >= unit_get_hp(t); }
 
 internal int __thiscall hook_missile_launch(ee_unit_type *cls, ee_unit *m, float *aim) {   // ret 8: (missile, aim)
     int r = eeuc_missile_launch(cls, m, aim);
@@ -359,7 +359,7 @@ internal ee_unit *spread_target(ee_unit *u, ee_unit *t) {
     for (struct grid_it it = grid_it_box((int)p.x, (int)p.y, r, 1); grid_it_next(&it); ) {
         ee_unit *c = it.u;
         ee_unit_type *cc = it.td;
-        if (c == t || unit_get_hp(c) <= 0 || unit_type_get_class_id(cc) != fam) continue;
+        if (c == t || !unit_alive(c) || unit_type_get_class_id(cc) != fam) continue;
         if (!is_enemy(pl, unit_get_owner(c)) || !seen_by(c, pl) || doomed(c)) continue;
         float d = vec2_dist2(vec3_xy(unit_get_pos(c)), p);
         if (d <= bd) { bd = d; best = c; }

@@ -14,6 +14,8 @@ counts. Two rules:
     the building classes tested (a set   class_is_building(c), class_is_structure(c) (game/api/unit_type.c)
     of them: one alone is that class)
     a player's unit list walked         FOR_PLAYER_UNITS(u, pl)                    (game/api/player.c)
+    a unit alive (hp above 0)           unit_alive(u)                              (game/api/unit.c)
+    a unit on the map (not aboard)      unit_on_map(u)                             (game/api/unit.c)
   A line that must do it itself (the map generator's own map before the game has it, a hot loop over a whole row
   that keeps its row) says why in a comment `// BASIC: <why>`.
 
@@ -24,11 +26,14 @@ import collections, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DLL = os.path.join(ROOT, 'dll')
 
+ARG = r'[^()]*(?:\([^()]*\)[^()]*)*'   # a call's argument, one level of parentheses in it
 BASICS = [
     (re.compile(r'\bmap_get_tiles\s*\('), 'the tile table indexed by hand: map_tile_at(x, y)'),
     (re.compile(r'\bunit_get_finished\s*\('), 'a finished flag read by hand: unit_is_built(u)'),
     (re.compile(r'\bCLS_BUILDING\b.*\bCLS_FORTRESS\b|\bCLS_FORTRESS\b.*\bCLS_BUILDING\b'), 'the building classes tested by hand: class_is_building / class_is_structure'),
     (re.compile(r'\bplayer_get_units\s*\('), 'a player\'s units walked by hand: FOR_PLAYER_UNITS(u, pl)'),
+    (re.compile(r'\bunit_get_hp\s*\(' + ARG + r'\)\s*(?:>|<=)\s*0(?![\w.])'), 'a unit alive tested by hand: unit_alive(u)'),
+    (re.compile(r'\bunit_get_x\s*\(' + ARG + r'\)\s*(?:>=\s*0|<\s*0|[!=]=\s*-10000)(?![\w.])'), 'a unit on the map tested by hand: unit_on_map(u)'),
 ]
 HDR = re.compile(r'^internal\s+(?:inline\s+)?[\w\s\*]+?\b(\w+)\s*\(([^)]*)\)\s*\{(.*)$')
 

@@ -14,7 +14,7 @@ internal void herds_count(ee_player *w, int *animals, int *without, int *herds) 
     *animals = *without = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         int fam = unit_type_get_family(it.td);
-        if ((fam != KIND_ANIMAL && fam != KIND_FISH) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0) continue;
+        if ((fam != KIND_ANIMAL && fam != KIND_FISH) || !unit_alive(it.u) || !unit_on_map(it.u)) continue;
         (*animals)++;
         *without += !unit_get_herd(it.u);
     }

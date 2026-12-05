@@ -40,7 +40,7 @@ internal int x_unit_peek(const struct xval *o, unsigned *id) {
 }
 internal ee_unit *x_unit_live(unsigned id) {   // the unit of an id while it is on the map with hit points left
     ee_unit *u = unit_by_id(id);
-    return u && unit_get_type_data(u) && unit_get_hp(u) > 0 ? u : NULL;
+    return u && unit_get_type_data(u) && unit_alive(u) ? u : NULL;
 }
 internal void x_job_do(const struct x_job *j) {   // one effect done (a unit gone meanwhile: nothing)
     unsigned id;
@@ -202,7 +202,7 @@ internal int x_unit_set(struct xctx *c, const struct xval *o, const char *name, 
 struct x_units_scan { void *owner; const unsigned char *sel; unsigned *ids; int n, cap; };
 internal void x_units_add(ee_unit *u, void *ctx) {
     struct x_units_scan *s = ctx;
-    if (unit_get_owner(u) != s->owner || unit_get_hp(u) <= 0) return;
+    if (unit_get_owner(u) != s->owner || !unit_alive(u)) return;
     int t = unit_type_get_id(unit_get_type_data(u));
     if (s->sel && ((unsigned)t >= G_TYPES_N || !s->sel[t])) return;
     if (s->n == s->cap) {

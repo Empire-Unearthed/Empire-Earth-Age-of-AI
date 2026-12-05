@@ -142,7 +142,7 @@ internal void food_hunt(ee_resource_mgr *rm) {
     uint8_t *dq = resource_mgr_list_at(rm, 0);   // list 0: idle
     for (unsigned k = deque_count(dq), first = deque_front(dq); k-- > 0 && room > 0; ) {
         ee_unit *u = deque_at(dq, first + k);
-        if (!u || unit_get_hp(u) <= 0 || unit_get_frozen(u) || unit_get_ai_held(u) || unit_get_busy(u)) continue;
+        if (!u || !unit_alive(u) || unit_get_frozen(u) || unit_get_ai_held(u) || unit_get_busy(u)) continue;
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || !is_citizen_type(unit_type_get_id(td)) || unit_get_goal(u)) continue;
         ee_unit *a = food_animal(pl, rm, u);
@@ -224,7 +224,7 @@ internal void food_camp(ee_player *pl, unsigned idx, uint32_t now) {
     uint8_t *q = type_list(um, UT(B_SETTLEMENT));
     for (unsigned k = 0, f = q ? deque_front(q) : 0, n = q ? deque_count(q) : 0; k < n; k++) {
         ee_unit *b = deque_at(q, f + k);
-        if (b && unit_get_hp(b) > 0 && (!unit_is_built(b))) return;
+        if (b && unit_alive(b) && (!unit_is_built(b))) return;
     }
     if (!can_build(pl, UT(B_SETTLEMENT))) return;
     ivec2 base = build_mgr_get_base(bm);
@@ -321,7 +321,7 @@ internal int food_fields_wait(ee_player *pl, ee_resource_mgr *rm) {
     uint8_t *list = resource_mgr_list_at(rm, 2);
     for (unsigned k = 0, first = deque_front(list), n = deque_count(list); k < n && k < 1024; k++) {
         ee_unit *u = deque_at(list, first + k); ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
-        if (td && unit_get_hp(u) > 0 && unit_type_get_class_id(td) == CLS_NAVAL_CITIZEN) boats++;
+        if (td && unit_alive(u) && unit_type_get_class_id(td) == CLS_NAVAL_CITIZEN) boats++;
     }
     int short_ = (int)resource_mgr_get_target(rm, 2) - rm_count(rm, 2);
     return !(boats >= 8 && short_ >= 4);

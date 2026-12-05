@@ -47,7 +47,7 @@ internal void objective_unit(ee_unit *u, void *ctx) {
     struct obj_scan *s = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     int fam = unit_type_get_class_id(td);
-    if (unit_get_owner(u) != s->target || (!class_is_building(fam)) || unit_get_hp(u) <= 0 ||
+    if (unit_get_owner(u) != s->target || (!class_is_building(fam)) || !unit_alive(u) ||
         is_wall(unit_type_get_id(td)) || !seen_by(u, s->pl))
         return;
     int x = unit_get_x(u), y = unit_get_y(u);
@@ -72,7 +72,7 @@ internal int goal_near(ee_unit *u, float x, float y, float r) {   // walking the
 }
 internal int unit_fighting(ee_unit *u) {
     ee_goal *g = unit_get_goal(u); ee_unit *t = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
-    return t && unit_get_hp(t) > 0;
+    return t && unit_alive(t);
 }
 
 struct threat_scan { ee_player *pl; int nb; ivec2 b[512]; int ne; ivec2 e[512]; };   // own buildings, enemy soldiers
@@ -80,7 +80,7 @@ internal void home_threat_unit(ee_unit *u, void *ctx) {
     struct threat_scan *h = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     ee_player *o = unit_get_owner(u);
-    if (!o || unit_get_hp(u) <= 0) return;
+    if (!o || !unit_alive(u)) return;
     int fam = unit_type_get_class_id(td);
     if (o == h->pl) {
         if ((class_is_building(fam)) && !is_wall(unit_type_get_id(td)) && h->nb < 512) h->b[h->nb++] = unit_get_tile(u);

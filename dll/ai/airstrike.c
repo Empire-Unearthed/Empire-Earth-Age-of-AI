@@ -248,7 +248,7 @@ internal int af_airports(void *um, int *building) {
     *building = 0;
     for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 64; j++) {
         ee_unit *b = deque_at(q, f + j);
-        if (!b || unit_get_hp(b) <= 0) continue;
+        if (!b || !unit_alive(b)) continue;
         if (unit_is_built(b)) n++; else (*building)++;
     }
     return n;
@@ -384,7 +384,7 @@ internal int ah_free(struct as_st *s, int e, ee_unit *u, uint32_t now, int *har_
     if (s->held[e].har) {
         if (g && now - s->held[e].t0 < AH_RUN_MS) { (*har_out)++; return 0; }
         ee_unit *t = s->held[e].tgt ? unit_by_id((unsigned)s->held[e].tgt) : NULL;
-        if (!t || unit_get_serial(t) != s->held[e].tgt || unit_get_hp(t) <= 0) {
+        if (!t || unit_get_serial(t) != s->held[e].tgt || !unit_alive(t)) {
             s->har_down++; dct_down(s, unit_get_owner(u), s->held[e].tgt, s->held[e].ttype);
             if (s->held[e].cf) {   // a shooter counter-fire asked for: counted once (the others of its run no more)
                 int v = 0;
@@ -398,8 +398,8 @@ internal int ah_free(struct as_st *s, int e, ee_unit *u, uint32_t now, int *har_
     }
     if (s->held[e].tgt) {
         ee_unit *t = unit_by_id((unsigned)s->held[e].tgt);
-        if (t && unit_get_serial(t) == s->held[e].tgt && unit_get_hp(t) > 0) return 0;   // the wing's, its target stands
-        if (!t || unit_get_serial(t) != s->held[e].tgt || unit_get_hp(t) <= 0) dct_down(s, unit_get_owner(u), s->held[e].tgt, s->held[e].ttype);
+        if (t && unit_get_serial(t) == s->held[e].tgt && unit_alive(t)) return 0;   // the wing's, its target stands
+        if (!t || unit_get_serial(t) != s->held[e].tgt || !unit_alive(t)) dct_down(s, unit_get_owner(u), s->held[e].tgt, s->held[e].ttype);
         s->held[e].tgt = 0;
     }
     if (g) return 0;
@@ -407,7 +407,7 @@ internal int ah_free(struct as_st *s, int e, ee_unit *u, uint32_t now, int *har_
 }
 // the Airport a bomber is based at or stands in (as airguard.c THE AIR BASES reads it): its index in ports, -1 none
 internal int ah_port(ee_unit *u, void *ports[][2], int nport) {
-    void *h = unit_get_air_traffic(u), *h2 = unit_get_x(u) < 0 ? unit_get_holder(u) : NULL;
+    void *h = unit_get_air_traffic(u), *h2 = !unit_on_map(u) ? unit_get_holder(u) : NULL;
     for (int k = 0; k < nport; k++)
         if ((h && (h == ports[k][0] || h == ports[k][1])) || (h2 && (h2 == ports[k][0] || h2 == ports[k][1]))) return k;
     return -1;
@@ -433,7 +433,7 @@ internal int ah_port(ee_unit *u, void *ports[][2], int nport) {
 #define AS_REACH 0.85f
 #define AS_REACH_PAD (AS_R / 2)   // the wing's position: its targets lie round it
 internal int g_v_as_reach = -1;
-internal int as_flying(ee_unit *u) { return unit_get_x(u) >= 0 && unit_get_flight_ms(u) > 0; }
+internal int as_flying(ee_unit *u) { return unit_on_map(u) && unit_get_flight_ms(u) > 0; }
 internal float as_reach(unsigned idx, ee_unit *u, int whole) {   // tiles from where it starts (whole: a full flight time's, from an Airport)
     ee_unit_stats *st = unit_get_stats(u);
     float sp = st ? unit_stats_get_speed(st) : 0.0f;
@@ -466,9 +466,9 @@ internal void ah_watch(ee_player *pl, struct as_st *s) {
     for (int k = 0; k < s->nh; k++) {
         if (!s->held[k].har || s->held[k].back || !s->held[k].home) continue;
         ee_unit *u = unit_by_id((unsigned)s->held[k].id);
-        if (!u || unit_get_serial(u) != s->held[k].id || unit_get_x(u) < 0 || unit_get_flight_ms(u) <= 0) continue;
+        if (!u || unit_get_serial(u) != s->held[k].id || !unit_on_map(u) || unit_get_flight_ms(u) <= 0) continue;
         ee_unit *t = unit_by_id((unsigned)s->held[k].tgt), *at = fl_target_of(u);
-        int down = !t || unit_get_serial(t) != s->held[k].tgt || unit_get_hp(t) <= 0;
+        int down = !t || unit_get_serial(t) != s->held[k].tgt || !unit_alive(t);
         int other = at && at != t, stray = ah_seg_d2(s->held[k].from, s->held[k].tat, unit_get_tile(u)) > (long)AH_STRAY * AH_STRAY;
         if (!down && !other && !stray) continue;
         as_rebase(pl, s->held[k].id, (unsigned)s->held[k].home);
@@ -590,7 +590,7 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
         int oi = player_get_index(op) & 15;
         FOR_PLAYER_UNITS(u, op) {
             ee_unit_type *td = unit_get_type_data(u);
-            if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !seen_by(u, pl)) continue;
+            if (!td || !unit_alive(u) || !unit_on_map(u) || !seen_by(u, pl)) continue;
             int c = unit_type_get_class_id(td), t = unit_type_get_id(td);
             if ((unsigned)t >= G_TYPES_N) continue;
             if (dg[oi][t] != gen) { dg[oi][t] = gen; dc[oi][t] = dct_dps(td, oi, btd, bst, (int)idx, &dr[oi][t]); }
@@ -684,7 +684,7 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     // counter-fire's requests: the shooters it asked about within AD_CF_MS, still there and seen - worth AD_CF_W their price
     for (int k = 0; k < 16 && d->ntg < AH_TARGETS; k++) {
         ee_unit *u = s->cf[k].u;
-        if (!u || !s->cf[k].t || now - s->cf[k].t >= AD_CF_MS || unit_get_serial(u) != s->cf[k].id || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !seen_by(u, pl)) continue;
+        if (!u || !s->cf[k].t || now - s->cf[k].t >= AD_CF_MS || unit_get_serial(u) != s->cf[k].id || !unit_alive(u) || !unit_on_map(u) || !seen_by(u, pl)) continue;
         ee_player *o = unit_get_owner(u);
         struct dct_tgt *g = &d->tg[d->ntg++];
         g->u = u; g->at = unit_get_tile(u); g->type = (short)unit_type_get_id(unit_get_type_data(u)); g->owner = (uint8_t)(o ? player_get_index(o) & 15 : 0); g->cf = 1;
@@ -696,7 +696,7 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     uint8_t *q = um ? type_list(um, UT(B_AIRPORT)) : NULL;
     for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && d->nport < 16; j++) {
         ee_unit *b = deque_at(q, f + j);
-        if (!b || unit_get_hp(b) <= 0 || unit_get_x(b) < 0) continue;
+        if (!b || !unit_alive(b) || !unit_on_map(b)) continue;
         d->port[d->nport] = unit_get_tile(b); d->port_u[d->nport][0] = b; d->port_u[d->nport][1] = unit_get_physics(b); d->nport++;
     }
 }
@@ -799,7 +799,7 @@ internal void dct_runs(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **r
         int e0 = as_held_at(s, unit_get_serial(ready[i]));
         if (used[i] || e0 < 0 || s->held[e0].tgt) { used[i] = 1; continue; }   // (the wing's: launched at this look)
         int pk = ah_port(ready[i], d->port_u, d->nport);
-        ivec2 from = pk >= 0 ? d->port[pk] : unit_get_x(ready[i]) < 0 ? d->port[0] : unit_get_tile(ready[i]);
+        ivec2 from = pk >= 0 ? d->port[pk] : !unit_on_map(ready[i]) ? d->port[0] : unit_get_tile(ready[i]);
         int ng = 0;   // the flight: those free at the same Airport, the soundest first
         for (int j = i; j < nr && ng < AS_BOMBERS; j++) {
             int ej = as_held_at(s, unit_get_serial(ready[j]));
@@ -873,7 +873,7 @@ internal void dct_home(ee_player *pl, unsigned idx, struct as_st *s, uint32_t no
     for (int k = 0; k < s->nh; k++) {
         __typeof__(s->held[0]) *h = &s->held[k];
         ee_unit *u = unit_by_id((unsigned)h->id);
-        if (!u || unit_get_serial(u) != h->id || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) { h->hp_sec = 0; continue; }
+        if (!u || unit_get_serial(u) != h->id || !unit_alive(u) || !unit_on_map(u)) { h->hp_sec = 0; continue; }
         ivec2 p = unit_get_tile(u);
         float here = 0, share = (float)(h->tgt && !h->har && wing > 1 ? wing : 1);
         float hk[5] = { 0 };   // by the kind of what it knows (seen, remembered, assumed by a town, where a bomber was lost), and the guns seen within their own range
@@ -881,7 +881,7 @@ internal void dct_home(ee_player *pl, unsigned idx, struct as_st *s, uint32_t no
             float d2 = (float)ivec2_dist2(d->t[j].at, p);
             if (d2 > d->t[j].r * d->t[j].r) continue;
             here += d->t[j].dps; hk[d->t[j].kind & 3] += d->t[j].dps;
-            if (d->t[j].u && unit_get_hp(d->t[j].u) > 0) { float rg = unit_range(d->t[j].u) + 0.5f; if (d2 <= rg * rg) hk[4] += d->t[j].dps; }
+            if (d->t[j].u && unit_alive(d->t[j].u)) { float rg = unit_range(d->t[j].u) + 0.5f; if (d2 <= rg * rg) hk[4] += d->t[j].dps; }
         }
         // the guns' model against what they do: the fire expected on it since the last look, the hit points it lost
         if (h->hp_sec > 0 && h->hp_sec >= unit_get_hp(u)) {
@@ -901,7 +901,7 @@ internal void dct_home(ee_player *pl, unsigned idx, struct as_st *s, uint32_t no
         dct_way(d, &acc, p, home, NULL);
         float way_home = dct_total(d, &acc), need = way_home * AD_MARGIN_HOME + res;
         ee_unit *t = h->tgt ? unit_by_id((unsigned)h->tgt) : NULL;
-        if (t && (unit_get_serial(t) != h->tgt || unit_get_hp(t) <= 0)) t = NULL;
+        if (t && (unit_get_serial(t) != h->tgt || !unit_alive(t))) t = NULL;
         if (!t) t = fl_target_of(u);
         if (t && (!unit_type_get_uses_ammo(td) || unit_get_ammo(u) > 0)) {
             if (h->tgt && !h->har) {   // the wing's: its bombs first (the wing reckoned with losses) - home only when it can't get them there
@@ -938,12 +938,12 @@ internal int as_wing_look(ee_player *pl, unsigned idx, struct as_st *s, ee_unit 
             continue;
         }
         ee_unit *t = s->held[e].tgt ? unit_by_id((unsigned)s->held[e].tgt) : NULL;
-        int stands = t && unit_get_serial(t) == s->held[e].tgt && unit_get_hp(t) > 0;
+        int stands = t && unit_get_serial(t) == s->held[e].tgt && unit_alive(t);
         ee_goal *g = unit_get_goal(u);
-        if (stands && (unit_get_x(t) < 0 || now - s->held[e].t0 >= AF_RUN_MS)) {   // given up: the bomber to the next wing
+        if (stands && (!unit_on_map(t) || now - s->held[e].t0 >= AF_RUN_MS)) {   // given up: the bomber to the next wing
             ee_unit_type *ttd = unit_get_type_data(t);
             ar_log(idx, now, "air force: a bomber gives up type %d at %d,%d (%s; seen %d, hp %d, the bomber's goal %d)", ttd ? unit_type_get_id(ttd) : -1,
-                   unit_get_tile(t).x, unit_get_tile(t).y, unit_get_x(t) < 0 ? "off the map" : "not down in time", seen_by(t, pl), unit_get_hp(t), g != NULL);
+                   unit_get_tile(t).x, unit_get_tile(t).y, !unit_on_map(t) ? "off the map" : "not down in time", seen_by(t, pl), unit_get_hp(t), g != NULL);
             s->gave_up++; stands = 0;
         } else if (!stands && s->held[e].tgt) dct_down(s, pl, s->held[e].tgt, s->held[e].ttype);
         if (stands) {
@@ -967,7 +967,7 @@ internal void as_targets(ee_player *pl, ivec2 pos, int shoot, int bld, struct as
     for (struct grid_it it = grid_it_box(pos.x, pos.y, r, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
-        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(u) <= 0) continue;
+        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(u)) continue;
         long d = ivec2_dist2(unit_get_tile(u), pos);
         int fam = unit_type_get_class_id(it.td), f = unit_type_get_family(it.td);
         ee_unit_stats *ust = unit_get_stats(u);
@@ -1235,19 +1235,19 @@ internal void airstrike_tick(ee_player *pl, uint32_t now) {
         uint8_t *q = type_list(um, g_as_types[k]);
         for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && nb < AS_BOMBERS; j++) {
             ee_unit *u = deque_at(q, f + j);
-            if (u && unit_get_hp(u) > 0 && unit_get_owner(u) == pl) bomb[nb++] = u;
+            if (u && unit_alive(u) && unit_get_owner(u) == pl) bomb[nb++] = u;
         }
     }
     for (int k = 0; k < s->nh; k++) {
         ee_unit *u = unit_by_id((unsigned)s->held[k].id);
-        if (u && unit_get_serial(u) == s->held[k].id && unit_get_hp(u) > 0 && unit_get_owner(u) == pl) {
-            if (unit_get_x(u) >= 0) s->held[k].at = unit_get_tile(u);
+        if (u && unit_get_serial(u) == s->held[k].id && unit_alive(u) && unit_get_owner(u) == pl) {
+            if (unit_on_map(u)) s->held[k].at = unit_get_tile(u);
             s->held[m++] = s->held[k];
             s->held_looks++; s->idle_looks += !unit_get_goal(u);   // idle: no goal at the look (landed - rearmed, repaired or waiting)
             // THE DOCTRINE's books (every player): a sortie from the look it is out of its Airport to the look it is back in
             // one - the damage it took and was expected to, back with damage; the hit points repaired while it stands there
             __typeof__(s->held[0]) *h = &s->held[m - 1];
-            int hp = unit_get_hp(u), in = unit_get_x(u) < 0, mx = st_maxhp(unit_get_type_data(u), unit_get_stats(u));
+            int hp = unit_get_hp(u), in = !unit_on_map(u), mx = st_maxhp(unit_get_type_data(u), unit_get_stats(u));
             if (!in && !h->out) { h->out = 1; h->hp0 = h->hp_last > 0 ? h->hp_last : hp; s->sorties++; }
             else if (in && h->out) {
                 h->out = 0; h->nohome = 0;
@@ -1268,7 +1268,7 @@ internal void airstrike_tick(ee_player *pl, uint32_t now) {
                 int ad = -1, at = -1, as = 0;
                 for (struct grid_it it = grid_it_box(s->held[k].at.x, s->held[k].at.y, 16, 1); grid_it_next(&it); ) {
                     ee_player *o = unit_get_owner(it.u);
-                    if (!o || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || !ah_aa(it.td)) continue;
+                    if (!o || !is_enemy(pl, o) || !unit_alive(it.u) || !ah_aa(it.td)) continue;
                     int d = (int)ivec2_dist2(unit_get_tile(it.u), s->held[k].at);
                     if (ad < 0 || d < ad) { ad = d; at = unit_type_get_id(it.td); as = seen_by(it.u, pl); }
                 }
@@ -1287,7 +1287,7 @@ internal void airstrike_tick(ee_player *pl, uint32_t now) {
         if (as_held_at(s, id) >= 0 || s->nh >= AS_BOMBERS) continue;
         if (!unit_get_ai_held(bomb[i])) player_hold_unit(pl, bomb[i]);
         memset(&s->held[s->nh], 0, sizeof s->held[0]);
-        s->held[s->nh].id = id; s->held[s->nh].at = unit_get_tile(bomb[i]); s->held[s->nh].hp_last = unit_get_hp(bomb[i]); s->held[s->nh].landed = unit_get_x(bomb[i]) < 0; s->nh++;
+        s->held[s->nh].id = id; s->held[s->nh].at = unit_get_tile(bomb[i]); s->held[s->nh].hp_last = unit_get_hp(bomb[i]); s->held[s->nh].landed = !unit_on_map(bomb[i]); s->nh++;
         if (s->asked > 0) s->asked--;   // one of those asked for is out
     }
     dct_scan(pl, idx, s, bomb, nb, now);   // THE DOCTRINE's picture of the anti-air

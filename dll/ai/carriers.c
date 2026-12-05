@@ -73,13 +73,13 @@ internal int ca_plane(ee_unit_type *td) {   // a carrier's plane: refuels aboard
 }
 // the carrier a plane is based at: the one it is aboard, else the nearest (index into cv, -1 none)
 internal int ca_base(ee_unit *u, ee_unit *const *cv, int n) {
-    void *h = unit_get_x(u) < 0 ? unit_get_holder(u) : NULL, *a = unit_get_air_traffic(u);
+    void *h = !unit_on_map(u) ? unit_get_holder(u) : NULL, *a = unit_get_air_traffic(u);
     for (int k = 0; k < n; k++)
         if ((h && (h == (void *)cv[k] || h == (void *)unit_get_physics(cv[k]))) || (a && (a == (void *)cv[k] || a == (void *)unit_get_physics(cv[k])))) return k;
-    if (unit_get_x(u) < 0) return -1;
+    if (!unit_on_map(u)) return -1;
     int b = -1, bd = 0;
     for (int k = 0; k < n; k++) {
-        if (unit_get_x(cv[k]) < 0) continue;
+        if (!unit_on_map(cv[k])) continue;
         int d = ivec2_dist2(unit_get_tile(cv[k]), unit_get_tile(u));
         if (b < 0 || d < bd) { b = k; bd = d; }
     }
@@ -92,7 +92,7 @@ internal int ca_base(ee_unit *u, ee_unit *const *cv, int n) {
 internal int ca_aa_near(ee_player *pl, ivec2 p) {
     for (struct grid_it it = grid_it_box(p.x, p.y, 20, 1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
-        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0 || !ah_aa(it.td) || !seen_by(it.u, pl)) continue;
+        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(it.u) || !unit_on_map(it.u) || !ah_aa(it.td) || !seen_by(it.u, pl)) continue;
         float r = ah_aa_reach(it.td) + CA_AA_PAD;
         if ((float)ivec2_dist2(unit_get_tile(it.u), p) <= r * r) return 1;
     }
@@ -149,8 +149,8 @@ internal int ca_place(ee_player *pl, struct fleet *f, ee_unit *c, ivec2 *o) {
 // they keep a move goal round it) - no attack of its own on
 internal int ca_ready(ee_unit *u, ee_unit *c) {
     ee_goal *g = unit_get_goal(u);
-    if (!g || unit_get_x(u) < 0) return 1;
-    return !goal_is_attack(g) && c && unit_get_x(c) >= 0 && ivec2_dist2(unit_get_tile(u), unit_get_tile(c)) <= 8 * 8;
+    if (!g || !unit_on_map(u)) return 1;
+    return !goal_is_attack(g) && c && unit_on_map(c) && ivec2_dist2(unit_get_tile(u), unit_get_tile(c)) <= 8 * 8;
 }
 // the risk of a flight of n planes of type ptd (stats pst, its owner pi) from `from` at target t: the fire of the enemy
 // units that can hurt the plane and reach the way there (airstrike.c ah_seg_d2) or the target - those by the target for
@@ -164,7 +164,7 @@ internal int ca_flight_ok(int pi, ee_unit_type *ptd, ee_unit_stats *pst, ivec2 f
         ee_unit *e = aa[k];
         ee_unit_type *etd = unit_get_type_data(e);
         ee_player *o = unit_get_owner(e);
-        if (unit_get_hp(e) <= 0 || unit_get_x(e) < 0 || !o) continue;
+        if (!unit_alive(e) || !unit_on_map(e) || !o) continue;
         float r = ah_aa_reach(etd), d2 = (float)ah_seg_d2(from, p, unit_get_tile(e));
         if (d2 > r * r) continue;
         int s = st_shot_t(etd, unit_get_stats(e), player_get_index(o), ptd, pst, pi);
@@ -187,7 +187,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
     // BEHIND THE FLEET: each carrier at its station (THE STATION)
     for (int k = 0; k < g_fs.ncv; k++) {
         ee_unit *c = g_fs.cv[k];
-        if (unit_get_hp(c) <= 0 || unit_get_x(c) < 0) continue;
+        if (!unit_alive(c) || !unit_on_map(c)) continue;
         if (fl_flee(f, c)) continue;
         ivec2 to;
         if (!ca_place(pl, f, c, &to)) continue;
@@ -220,18 +220,18 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
     FOR_PLAYER_UNITS(u, pl) {
         if (np >= CA_PLANES) break;
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || !ca_plane(td)) continue;
+        if (!td || !unit_alive(u) || !ca_plane(td)) continue;
         if (!unit_get_ai_held(u)) player_hold_unit(pl, u);
         base[np] = ca_base(u, g_fs.cv, g_fs.ncv);
-        aboard += unit_get_x(u) < 0;
+        aboard += !unit_on_map(u);
         planes[np++] = u;
     }
     // THE DECKS' ROOM (navy.c ONLY ONCE THE DECKS ARE FULL): a carrier's room counts only the planes aboard - less its
     // planes in the air (based on it: ca_base), as the Space Fighters circling it; by layer for the mix
     static int cfree[16];
     memset(cfree, 0, sizeof cfree);
-    for (int k = 0; k < g_fs.ncv; k++) cfree[k] = unit_get_hp(g_fs.cv[k]) > 0 ? unit_get_room(g_fs.cv[k]) : 0;
-    for (int i = 0; i < np; i++) if (base[i] >= 0 && unit_get_x(planes[i]) >= 0) cfree[base[i]]--;
+    for (int k = 0; k < g_fs.ncv; k++) cfree[k] = unit_alive(g_fs.cv[k]) ? unit_get_room(g_fs.cv[k]) : 0;
+    for (int i = 0; i < np; i++) if (base[i] >= 0 && unit_on_map(planes[i])) cfree[base[i]]--;
     int *lf = g_nv_carr_free[idx & 15];
     lf[0] = lf[1] = lf[2] = 0;
     for (int k = 0; k < g_fs.ncv; k++) {
@@ -250,7 +250,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
             int ad = -1, at = -1;
             for (struct grid_it it = grid_it_box(s->last[k].at.x, s->last[k].at.y, 14, 1); grid_it_next(&it); ) {
                 ee_player *o = unit_get_owner(it.u);
-                if (!o || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || !ah_aa(it.td)) continue;
+                if (!o || !is_enemy(pl, o) || !unit_alive(it.u) || !ah_aa(it.td)) continue;
                 int dd = (int)ivec2_dist2(unit_get_tile(it.u), s->last[k].at);
                 if (ad < 0 || dd < ad) { ad = dd; at = unit_type_get_id(it.td); }
             }
@@ -270,7 +270,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
         ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
         for (int k = 0; um && k < g_fs.ncv; k++) {   // the first carrier with room's plane: the game queues it at a carrier with room
             ee_unit *c = g_fs.cv[k];
-            if (unit_get_hp(c) <= 0 || cfree[k] <= 0) continue;
+            if (!unit_alive(c) || cfree[k] <= 0) continue;
             int w = nv_wing(pl, unit_type_get_id(unit_get_type_data(c)));
             if (!w) { s->nowing++; continue; }
             s->last_wing = w;
@@ -289,7 +289,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
             ee_unit_type *wtd = type_data(w);
             for (int j = k; !got && wtd && j < g_fs.ncv; j++) {
                 ee_unit *cj = g_fs.cv[j];
-                if (unit_get_hp(cj) <= 0 || cfree[j] <= 0 || nv_wing(pl, unit_type_get_id(unit_get_type_data(cj))) != w) continue;
+                if (!unit_alive(cj) || cfree[j] <= 0 || nv_wing(pl, unit_type_get_id(unit_get_type_data(cj))) != w) continue;
                 int pays = 1, acc = 0, before[7], spent[7] = { 0 }, any = 0;
                 for (int r = 2; r < 7; r++) { pays &= stock[r] - g_bd_com[idx][r] >= unit_cost(pl, w, r); before[r] = stock[r]; if (r != 2 && r != 4) acc += unit_cost(pl, w, r); }
                 if (!pays || (navy_share(idx) > 0 && navy_account(idx, 3) < acc)) { s->poor++; break; }
@@ -306,7 +306,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
     int nf = 0, naa = 0;   // and its anti-air (airstrike.c ah_aa), for the flights' way
     for (struct grid_it it = grid_it_all(1); np && grid_it_next(&it) && nf < CA_FOES; ) {
         ee_player *o = unit_get_owner(it.u);
-        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0) continue;
+        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(it.u) || !unit_on_map(it.u)) continue;
         if (naa < CA_FOES && ah_aa(it.td) && seen_by(it.u, pl)) aa[naa++] = it.u;
         if (!is_air_class(unit_type_get_class_id(it.td)) && navy_kind(it.td) == NV_NONE) continue;
         if (seen_by(it.u, pl)) foe[nf++] = it.u;
@@ -379,8 +379,8 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
     for (int k = 0; k < s->nsent; k++) {
         if (!s->sent[k].t || now < s->sent[k].t || now - s->sent[k].t >= 4 * CA_AGAIN) continue;
         ee_unit *u = unit_by_id((unsigned)s->sent[k].id), *c = unit_by_id((unsigned)s->sent[k].home);
-        if (!u || unit_get_serial(u) != s->sent[k].id || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_get_flight_ms(u) <= 0) continue;
-        if (!c || unit_get_serial(c) != s->sent[k].home || unit_get_hp(c) <= 0 || unit_get_x(c) < 0) continue;
+        if (!u || unit_get_serial(u) != s->sent[k].id || !unit_alive(u) || !unit_on_map(u) || unit_get_flight_ms(u) <= 0) continue;
+        if (!c || unit_get_serial(c) != s->sent[k].home || !unit_alive(c) || !unit_on_map(c)) continue;
         ee_unit_stats *st = unit_get_stats(u);
         float sp = st ? unit_stats_get_speed(st) : 0.0f;
         int fms = st ? unit_stats_get_flight_ms(st) : 0;
@@ -388,7 +388,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
         if (reach > CA_REACH_MAX) reach = CA_REACH_MAX;
         float r = reach + (float)CA_LEASH;
         ee_unit *t = s->sent[k].tgt ? unit_by_id((unsigned)s->sent[k].tgt) : NULL;
-        int down = s->sent[k].tgt && (!t || unit_get_serial(t) != s->sent[k].tgt || unit_get_hp(t) <= 0);   // its target down: home, not on to the next it picks
+        int down = s->sent[k].tgt && (!t || unit_get_serial(t) != s->sent[k].tgt || !unit_alive(t));   // its target down: home, not on to the next it picks
         if (!down && (float)ivec2_dist2(unit_get_tile(u), unit_get_tile(c)) <= r * r) continue;
         as_rebase(pl, s->sent[k].id, (unsigned)s->sent[k].home);
         s->sent[k].t = 0; s->leashed++;

@@ -57,7 +57,7 @@ internal ee_unit *uf_pick(ee_unit *u) {
     for (struct grid_it it = grid_it_box(p.x, p.y, (int)r + 1, 1); grid_it_next(&it); ) {
         ee_unit *e = it.u;
         ee_player *o = unit_get_owner(e);
-        if (!it.td || !uf_unit(it.td) || unit_get_hp(e) <= 0 || unit_get_x(e) < 0 || !is_enemy(pl, o)) continue;
+        if (!it.td || !uf_unit(it.td) || !unit_alive(e) || !unit_on_map(e) || !is_enemy(pl, o)) continue;
         long d = ivec2_dist2(unit_get_tile(e), p);
         if ((float)d > r * r || (best && d >= bd) || !uf_seen(e, pi) || attack_bonus(td, it.td, (int)pi, player_get_index(o)) <= 0.0f) continue;
         best = e; bd = d;
@@ -78,7 +78,7 @@ internal void units_first_tick(void) {
         unsigned st = unit_ai_state_id(u);
         if (st != UF_STATE_WAIT_RELOAD && st != UF_STATE_FACE) continue;
         ee_goal *g = unit_get_goal(u);
-        if (!g || !goal_is_attack(g) || goal_get_ordered(g) || unit_get_hp(u) <= 0 || !uf_building(goal_get_target(g))) continue;
+        if (!g || !goal_is_attack(g) || goal_get_ordered(g) || !unit_alive(u) || !uf_building(goal_get_target(g))) continue;
         g_uf_looked++;
         ee_unit *t = uf_pick(u);
         if (!t) continue;
@@ -137,9 +137,9 @@ internal void answer_fire_tick(void) {
         ee_goal *eg = unit_get_goal(e);
         ee_unit *u = eg && goal_is_attack(eg) ? goal_get_target(eg) : NULL;
         ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
-        if (!td || unit_ai_state_id(u) != UF_STATE_IDLE || unit_get_goal(u) || unit_get_hp(u) <= 0 || !af_fighter(td) || !it.td) continue;
+        if (!td || unit_ai_state_id(u) != UF_STATE_IDLE || unit_get_goal(u) || !unit_alive(u) || !af_fighter(td) || !it.td) continue;
         ee_player *pl = unit_get_owner(u), *o = unit_get_owner(e);
-        if (!pl || unit_get_hp(e) <= 0 || unit_get_x(e) < 0 || !is_enemy(pl, o) || (g_af_on == 2 && player_is_human(pl))) continue;
+        if (!pl || !unit_alive(e) || !unit_on_map(e) || !is_enemy(pl, o) || (g_af_on == 2 && player_is_human(pl))) continue;
         g_af_looked++;
         unsigned pi = (unsigned)player_get_index(pl);
         if (ivec2_dist2(unit_get_tile(e), unit_get_tile(u)) > AF_REACH * AF_REACH || !uf_seen(e, pi)

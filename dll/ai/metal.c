@@ -321,7 +321,7 @@ internal void mt_log(ee_player *pl, unsigned idx, unsigned min) {
     struct mt_st *m = &g_mt[idx];
     int army[MT_NB] = { 0 }, foe[MT_NB] = { 0 };
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
-        if (unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0) continue;
+        if (unit_get_owner(it.u) != pl || !unit_alive(it.u)) continue;
         int t = unit_type_get_id(it.td), b = mt_line(pl, t);
         if (b >= MB_INF && b <= MB_AIR) army[b]++;
     }
@@ -389,7 +389,7 @@ internal void mt_tick(ee_player *pl, uint32_t now) {
                 memset(g_mt_own[idx], 0, sizeof g_mt_own[idx]);
                 g_mt_army[idx] = 0;
                 for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
-                    if (unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0) continue;
+                    if (unit_get_owner(it.u) != pl || !unit_alive(it.u)) continue;
                     int t = unit_type_get_id(it.td);
                     if (t >= 0 && t < G_TYPES_N && land_soldier(t)) { g_mt_own[idx][t]++; g_mt_army[idx]++; }
                 }

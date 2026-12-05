@@ -37,7 +37,7 @@ internal void st_find(uint32_t now) {
     g_st.t = now ? now : 1;
     g_st.n = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
-        if (!is_storm(unit_type_get_id(it.td)) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0 || g_st.n == ST_MAX) continue;
+        if (!is_storm(unit_type_get_id(it.td)) || !unit_alive(it.u) || !unit_on_map(it.u) || g_st.n == ST_MAX) continue;
         g_st.s[g_st.n].u = it.u; g_st.s[g_st.n].p = unit_get_tile(it.u); g_st.s[g_st.n++].o = unit_get_owner(it.u);
     }
 }
@@ -83,7 +83,7 @@ internal void storm_tick(ee_player *pl, uint32_t now) {
         for (struct grid_it it = grid_it_box(c.x, c.y, ST_R, 1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             int fam = unit_type_get_class_id(it.td);
-            if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+            if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u)) continue;
             if (fam != CLS_NAVAL && fam != CLS_SUBMERGED_NAVAL && fam != CLS_NAVAL_TRANSPORT && fam != CLS_NAVAL_CITIZEN) continue;
             ivec2 at = unit_get_tile(u);
             if (ivec2_dist2(at, c) > ST_R * ST_R) continue;
@@ -104,7 +104,7 @@ internal void storm_tick(ee_player *pl, uint32_t now) {
         int found = 0;
         for (int j = 0; j < nin && !found; j++) found = in[j].u == z->in[i].u && in[j].id == z->in[i].id;
         for (struct grid_it it = grid_it_box(z->in[i].p.x, z->in[i].p.y, 3, 1); !found && grid_it_next(&it); )
-            found = it.u == z->in[i].u && unit_get_serial(it.u) == z->in[i].id && unit_get_hp(it.u) > 0;
+            found = it.u == z->in[i].u && unit_get_serial(it.u) == z->in[i].id && unit_alive(it.u);
         if (!found) z->lost++;
     }
     z->nin = nin;

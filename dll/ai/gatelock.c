@@ -78,7 +78,7 @@ internal struct {   // FLEEING IN: this look's candidates - its side's heroes an
 } g_glf;   // the last look's strengths and soldiers, for the log
 internal int gl_gate_of(ee_unit *u, struct gl_gate *g) {   // u the middle one of a finished gate's five pieces
     ee_unit_type *td = unit_get_type_data(u);
-    if (!td || unit_type_get_class_id(td) != CLS_GATE || unit_get_hp(u) <= 0) return 0;
+    if (!td || unit_type_get_class_id(td) != CLS_GATE || !unit_alive(u)) return 0;
     ee_unit *a = unit_get_chained(u), *b = a ? unit_get_chained(a) : NULL;
     if (unit_get_chain(u) || !b || !unit_get_chained(b) || !unit_get_chained(unit_get_chained(b)) || !unit_is_built(u)) return 0;
     g->m = u; g->a = a; g->b = b;
@@ -101,7 +101,7 @@ internal void gl_outward(ee_player *pl, struct gl_gate *g) {   // nx, ny turned 
     int in = 0, out = 0;
     for (struct grid_it it = grid_it_box((int)g->x, (int)g->y, GL_HOME, 1); grid_it_next(&it); ) {
         int c = unit_type_get_class_id(it.td), x = unit_get_x(it.u), y = unit_get_y(it.u);
-        if ((!class_is_building(c)) || unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0 || unit_type_get_is_wall(it.td)) continue;
+        if ((!class_is_building(c)) || unit_get_owner(it.u) != pl || !unit_alive(it.u) || unit_type_get_is_wall(it.td)) continue;
         if (abs(x - (int)g->x) > GL_HOME || abs(y - (int)g->y) > GL_HOME) continue;
         float s = gl_side(g, (float)x + 0.5f, (float)y + 0.5f);
         if (s > 1.0f) out++; else if (s < -1.0f) in++;
@@ -123,7 +123,7 @@ internal int gl_wants(ee_player *pl, const struct gl_gate *g, int idx, int k, ui
     for (struct grid_it it = grid_it_box(gx, gy, GL_SEE, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         int c = unit_type_get_class_id(it.td), x = unit_get_x(u), y = unit_get_y(u), cit = is_citizen_type(unit_type_get_id(it.td)), hero = unit_type_get_family(it.td) == KIND_HERO;
-        if ((c != CLS_LAND && c != CLS_LAND_MILITARY_HERO && !cit && !hero) || unit_get_hp(u) <= 0) continue;
+        if ((c != CLS_LAND && c != CLS_LAND_MILITARY_HERO && !cit && !hero) || !unit_alive(u)) continue;
         if (abs(x - gx) > GL_SEE || abs(y - gy) > GL_SEE) continue;
         ee_player *o = unit_get_owner(u);
         if (!o || player_get_index(o) <= 0) continue;
@@ -164,7 +164,7 @@ internal int gl_wants(ee_player *pl, const struct gl_gate *g, int idx, int k, ui
             typeof(&g_glf.c[0]) cd = &g_glf.c[g_glf.nc++];   // FLEEING IN: chased or not, below
             cd->u = u; cd->x = ux; cd->y = uy; cd->pow = unit_power(u) * (hero ? GL_HERO : 1.0f); cd->in = (uint8_t)in; cd->own = o == pl; cd->door = 0;
         }
-        if (!out && o == pl && soldier && !wp_over(u) && (walks ? to : tu && unit_get_hp(tu) > 0 && gl_out(g, (float)unit_get_x(tu) + 0.5f, (float)unit_get_y(tu) + 0.5f))) own_out = 1;
+        if (!out && o == pl && soldier && !wp_over(u) && (walks ? to : tu && unit_alive(tu) && gl_out(g, (float)unit_get_x(tu) + 0.5f, (float)unit_get_y(tu) + 0.5f))) own_out = 1;
     }
     for (int i = 0; i < g_glf.nc; i++) {   // FLEEING IN: those walking in, and the rest with the enemy on their heels
         typeof(&g_glf.c[0]) cd = &g_glf.c[i];

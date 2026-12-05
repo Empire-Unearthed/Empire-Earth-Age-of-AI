@@ -380,23 +380,23 @@ internal void ld_unit(ee_unit *u, void *ctx) {
     struct ld_scan *s = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     ee_player *o = unit_get_owner(u);
-    if (unit_get_hp(u) <= 0 || !o) return;
+    if (!unit_alive(u) || !o) return;
     int fam = unit_type_get_class_id(td), t = unit_type_get_id(td);
     if (o == s->target && (class_is_building(fam)) && !is_wall(t) && (g_land_knows || seen_by(u, s->pl)) && s->nb < 2000) {
         s->b[s->nb++] = unit_get_tile(u);
     } else if (o == s->pl && t == UT(B_DOCK) && s->nd < 16) {
         s->dk[s->nd++] = unit_get_tile(u);
-    } else if (o == s->pl && ld_is_air_transport(td) && unit_get_x(u) >= 0 && !expand_ship(u) && s->nt < 32) {   // AIR TRANSPORT: those that fly first
+    } else if (o == s->pl && ld_is_air_transport(td) && unit_on_map(u) && !expand_ship(u) && s->nt < 32) {   // AIR TRANSPORT: those that fly first
         memmove(s->tr + 1, s->tr, (size_t)s->nt * sizeof *s->tr); s->tr[0] = u; s->nt++;
-    } else if (o == s->pl && is_transport(t) && unit_get_x(u) >= 0 && !expand_ship(u) && s->nt < 32) s->tr[s->nt++] = u;   // not an outpost's ferry (expand.c)
+    } else if (o == s->pl && is_transport(t) && unit_on_map(u) && !expand_ship(u) && s->nt < 32) s->tr[s->nt++] = u;   // not an outpost's ferry (expand.c)
     else if (o == s->pl && fam == CLS_NAVAL && !is_transport(t) && !is_fishing_boat(t) && unit_type_get_attack(td) > 0 && s->nw < 32)
         s->war[s->nw++] = u;
-    else if (o == s->pl && (fam == CLS_AIRPLANE || fam == CLS_HELICOPTER || fam == CLS_HELICOPTER_TRANSPORT) && unit_type_get_attack(td) > 0 && unit_get_x(u) >= 0 && !is_aa(u) && s->na < 16)
+    else if (o == s->pl && (fam == CLS_AIRPLANE || fam == CLS_HELICOPTER || fam == CLS_HELICOPTER_TRANSPORT) && unit_type_get_attack(td) > 0 && unit_on_map(u) && !is_aa(u) && s->na < 16)
         s->air[s->na++] = u;
 }
 
 internal float ld_strength(float hp, float att) { return sqrtf(hp * att); }
-internal float ld_attack(ee_unit *u) { return unit_get_hp(u) > 0 ? unit_power(u) / (float)unit_get_hp(u) : 0.0f; }
+internal float ld_attack(ee_unit *u) { return unit_alive(u) ? unit_power(u) / (float)unit_get_hp(u) : 0.0f; }
 // what defends a beach (seen): soldiers within 15 tiles, defences reaching it, defences reaching the water in front
 // (they shoot at the transports)
 internal void ld_defence(ee_player *pl, ivec2 p, ivec2 w, struct ld_def *d) {   // p the beach, w the water in front
@@ -409,7 +409,7 @@ internal void ld_defence(ee_player *pl, ivec2 p, ivec2 w, struct ld_def *d) {   
         for (struct grid_it it = grid_it_box(p.x, p.y, r, 1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             ee_unit_type *td = it.td;
-            if (!td || unit_get_hp(u) <= 0) continue;
+            if (!td || !unit_alive(u)) continue;
             ee_player *o = unit_get_owner(u);
             if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !seen_by(u, pl)) continue;
             ivec2 up = unit_get_tile(u);
@@ -521,8 +521,8 @@ internal void ld_release(unsigned pi, const char *why, uint32_t now) {
     l->wst = 0; l->nw = 0; l->waves = 0;
 }
 
-internal int ld_aboard(ee_unit *u) { return unit_get_x(u) < 0; }
-internal int ld_alive(ee_unit *u) { return u && unit_get_hp(u) > 0 && unit_get_type_data(u); }
+internal int ld_aboard(ee_unit *u) { return !unit_on_map(u); }
+internal int ld_alive(ee_unit *u) { return u && unit_alive(u) && unit_get_type_data(u); }
 
 // the nearest enemy defence or warship (seen) within r tiles - what shoots at the transports
 internal ee_unit *ld_naval_target(ee_player *pl, ivec2 p, int r, int soldiers) {   // soldiers: enemy soldiers and siege as well
@@ -534,7 +534,7 @@ internal ee_unit *ld_naval_target(ee_player *pl, ivec2 p, int r, int soldiers) {
     for (struct grid_it it = grid_it_box(p.x, p.y, r, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_hp(u) <= 0) continue;
+        if (!td || !unit_alive(u)) continue;
         ee_player *o = unit_get_owner(u);
         if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !seen_by(u, pl)) continue;
         float rr, a;
@@ -576,7 +576,7 @@ internal int ld_hits(ee_unit *a, ee_unit *t) {   // can a hit t (the game's tabl
 internal int ld_sea_foe(ee_player *pl, ee_unit *u, ee_unit_type *trtd, int tpi) {
     ee_player *o = unit_get_owner(u);
     int x = unit_get_x(u), y = unit_get_y(u);
-    if (!o || player_get_index(o) <= 0 || unit_get_hp(u) <= 0 || x < 0 || !is_enemy(pl, o)) return 0;
+    if (!o || player_get_index(o) <= 0 || !unit_alive(u) || x < 0 || !is_enemy(pl, o)) return 0;
     if (!ld_is_air(u) && !area_id(iv2(x, y), 1)) return 0;   // on land: the beach's defence counts it
     return ld_factor(unit_get_type_data(u), ld_pidx(u), trtd, tpi) > 0.0f && seen_by(u, pl);
 }
@@ -675,14 +675,14 @@ internal ee_unit *ld_beach_tower(ee_player *pl, struct landing *l, ee_unit *u) {
     float fx = 0, fy = 0, bd = 1e9f;
     int n = 0;
     for (int k = 0; k < l->nesc; k++)
-        if (ld_alive(l->esc[k]) && !ld_is_air(l->esc[k]) && unit_get_x(l->esc[k]) >= 0) { fx += unit_get_x(l->esc[k]); fy += unit_get_y(l->esc[k]); n++; }
+        if (ld_alive(l->esc[k]) && !ld_is_air(l->esc[k]) && unit_on_map(l->esc[k])) { fx += unit_get_x(l->esc[k]); fy += unit_get_y(l->esc[k]); n++; }
     if (!n) return NULL;
     fx /= n; fy /= n;
     ee_unit *best = NULL;
     for (struct grid_it it = grid_it_box(l->site.x, l->site.y, 16, 1); grid_it_next(&it); ) {
         float r, a;
         ee_unit *t = it.u;
-        if (unit_get_hp(t) <= 0 || !is_enemy(pl, unit_get_owner(t)) || !defence_stats(t, &r, &a) || !seen_by(t, pl) || !ld_hits(u, t)) continue;
+        if (!unit_alive(t) || !is_enemy(pl, unit_get_owner(t)) || !defence_stats(t, &r, &a) || !seen_by(t, pl) || !ld_hits(u, t)) continue;
         float dx = unit_get_x(t) - fx, dy = unit_get_y(t) - fy, d = dx * dx + dy * dy;
         if (d < bd) { bd = d; best = t; }
     }
@@ -695,12 +695,12 @@ internal void ld_escorts(ee_player *pl, struct landing *l) {
         ee_unit *cur = g && goal_is_attack(g) && ld_alive(goal_get_target(g)) ? goal_get_target(g) : NULL;
         float cr, ca;
         if (cur && l->phase == 5 && !ld_is_air(u) && !defence_stats(cur, &cr, &ca)) {   // shelling: off a warship or soldier onto a tower of the beach
-            ee_unit *t = unit_get_x(u) >= 0 ? ld_beach_tower(pl, l, u) : NULL;
+            ee_unit *t = unit_on_map(u) ? ld_beach_tower(pl, l, u) : NULL;
             if (t) l->orders += unit_goal(u, goal_attack(u, t), 0, 0x1F40);
             continue;
         }
         if (cur) continue;
-        if (unit_get_x(u) < 0) continue;   // landed at its airport (refuelling)
+        if (!unit_on_map(u)) continue;   // landed at its airport (refuelling)
         int ux = unit_get_x(u), uy = unit_get_y(u);
         // the threats to the transports it can hit first (the game's table: frigates the submarines, cruisers and
         // fighters the aircraft ...): off the beach, on the way over, near itself
@@ -900,7 +900,7 @@ struct ld_cits { ee_player *pl; ivec2 p; int n; ee_unit *u[32]; int d[32]; };
 internal void ld_cit_unit(ee_unit *u, void *ctx) {
     struct ld_cits *c = ctx;
     int t = unit_type_get_id(unit_get_type_data(u));
-    if (unit_get_owner(u) != c->pl || !is_citizen_type(t) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || c->n >= 32 || expand_has(c->pl, u)) return;
+    if (unit_get_owner(u) != c->pl || !is_citizen_type(t) || !unit_alive(u) || !unit_on_map(u) || c->n >= 32 || expand_has(c->pl, u)) return;
     int d = ivec2_dist2(unit_get_tile(u), c->p);
     if (d > 625) return;
     c->u[c->n] = u; c->d[c->n++] = d;
@@ -1322,7 +1322,7 @@ internal ee_unit_type *ld_tower_td(ee_player *pl, ee_player *target, ivec2 p) {
     int bh = 0;
     for (struct grid_it it = grid_it_box(p.x, p.y, 16, 1); grid_it_next(&it); ) {
         float r, a;
-        if (unit_get_owner(it.u) != target || unit_get_hp(it.u) <= 0 || !defence_stats(it.u, &r, &a) || !seen_by(it.u, pl)) continue;
+        if (unit_get_owner(it.u) != target || !unit_alive(it.u) || !defence_stats(it.u, &r, &a) || !seen_by(it.u, pl)) continue;
         if (unit_type_get_hp(it.td) > bh) { bh = unit_type_get_hp(it.td); best = it.td; }
     }
     return best ? best : type_data(UT(B_GUARD_TOWER_WW1));
@@ -1380,7 +1380,7 @@ struct ld_anti { ee_player *pl; ee_player *target; ee_unit_type *wtd; int x, y, 
 internal void ld_anti_unit(ee_unit *u, void *ctx) {   // enemy land units near the beach that hit the warships hard
     struct ld_anti *a = ctx;
     ee_unit_type *td = unit_get_type_data(u);
-    if (unit_get_owner(u) != a->target || unit_get_hp(u) <= 0 || !td || unit_type_get_attack(td) <= 0) return;
+    if (unit_get_owner(u) != a->target || !unit_alive(u) || !td || unit_type_get_attack(td) <= 0) return;
     if (abs(unit_get_x(u) - a->x) > 16 || abs(unit_get_y(u) - a->y) > 16 || !seen_by(u, a->pl)) return;
     if (ld_factor(td, ld_pidx(u), a->wtd, player_get_index(a->pl)) >= 1.5f) a->n++;
 }
@@ -1412,7 +1412,7 @@ internal void ld_bomb_trace(ee_player *pl, unsigned pi, struct landing *l, uint3
     for (struct grid_it it = grid_it_box(l->site.x, l->site.y, 16, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         float r, a;
-        if (unit_get_hp(u) <= 0 || !is_enemy(pl, unit_get_owner(u)) || !defence_stats(u, &r, &a)) continue;
+        if (!unit_alive(u) || !is_enemy(pl, unit_get_owner(u)) || !defence_stats(u, &r, &a)) continue;
         float bd = 1e9f; ee_unit *ne = NULL;
         for (int k = 0; k < l->nesc; k++) {
             ee_unit *e = l->esc[k];
@@ -1522,7 +1522,7 @@ internal void ld_bombard_tick(ee_player *pl, unsigned pi, struct landing *l, ee_
     // sailing: across Small Islands the way alone took 2-3 of the 4 minutes
     for (int k = 0; k < l->nesc && !l->arrive_t; k++) {
         ee_unit *u = l->esc[k];
-        if (ld_alive(u) && !ld_is_air(u) && unit_get_x(u) >= 0 && ivec2_dist2(unit_get_tile(u), l->water) <= 196) l->arrive_t = now ? now : 1;
+        if (ld_alive(u) && !ld_is_air(u) && unit_on_map(u) && ivec2_dist2(unit_get_tile(u), l->water) <= 196) l->arrive_t = now ? now : 1;
     }
     uint32_t shell_t = l->arrive_t ? l->arrive_t : l->bomb_t;
     if ((alive * 2 < l->fleet0 && need > 0.7f * l->need0) || now - shell_t >= 240000 || now - l->bomb_t >= 420000) {
@@ -1747,7 +1747,7 @@ internal int ld_phase_ships(ee_player *pl, unsigned pi, struct landing *l, ee_un
             l->frozen[l->nfrozen++] = sg;
             for (ee_asg_unit **r = attack_subgroup_get_units_begin(sg); r && r < attack_subgroup_get_units_end(sg); r++) {
                 ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-                if (ld_alive(u) && unit_get_x(u) >= 0 && is_soldier(unit_get_type_data(u)) && !expand_has(pl, u) && l->npass < l->want_n && l->npass < LD_PASS)
+                if (ld_alive(u) && unit_on_map(u) && is_soldier(unit_get_type_data(u)) && !expand_has(pl, u) && l->npass < l->want_n && l->npass < LD_PASS)
                     l->pass[l->npass++] = u;
             }
         }
@@ -2160,7 +2160,7 @@ internal ee_unit *ld_raid_target(ee_player *pl, ee_player *target, ivec2 p, int 
     for (struct grid_it it = grid_it_box(p.x, p.y, r, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_hp(u) <= 0) continue;
+        if (!td || !unit_alive(u)) continue;
         ee_player *o = unit_get_owner(u);
         if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !seen_by(u, pl)) continue;
         float d2 = (float)ivec2_dist2(unit_get_tile(u), p), rr, a;
@@ -2185,7 +2185,7 @@ internal void ld_obj_unit(ee_unit *u, void *ctx) {
     ee_unit_type *td = unit_get_type_data(u);
     int fam = unit_type_get_class_id(td);
     float rr, a;
-    if (unit_get_owner(u) != s->target || (!class_is_building(fam)) || unit_get_hp(u) <= 0 ||
+    if (unit_get_owner(u) != s->target || (!class_is_building(fam)) || !unit_alive(u) ||
         is_wall(unit_type_get_id(td)) || defence_stats(u, &rr, &a) || !seen_by(u, s->pl))
         return;
     int x = unit_get_x(u), y = unit_get_y(u);
@@ -2299,7 +2299,7 @@ internal void ld_bd_unit(ee_unit *u, void *ctx) {
     struct ld_bd *b = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     int t = unit_type_get_id(td);
-    if (unit_get_owner(u) != b->pl || unit_get_hp(u) <= 0 || ivec2_dist2(unit_get_tile(u), b->p) > b->r * b->r) return;
+    if (unit_get_owner(u) != b->pl || !unit_alive(u) || ivec2_dist2(unit_get_tile(u), b->p) > b->r * b->r) return;
     if (is_transport(t) && b->nt < 8) b->t[b->nt++] = u;
     else if ((is_soldier(td) || is_siege(t)) && b->ns < 64) b->s[b->ns++] = u;
 }
@@ -2347,7 +2347,7 @@ internal void cmd_board(char *out, const char *args) {
             ee_unit *hit = NULL;
             if (!grid) break;
             for (struct grid_it it = grid_it_all(1); !hit && grid_it_next(&it); )
-                if (unit_type_get_id(it.td) == tt[j] && unit_get_owner(it.u) && player_get_index(unit_get_owner(it.u)) == 1 && unit_get_hp(it.u) > 0) hit = it.u;
+                if (unit_type_get_id(it.td) == tt[j] && unit_get_owner(it.u) && player_get_index(unit_get_owner(it.u)) == 1 && unit_alive(it.u)) hit = it.u;
             ee_unit_stats *st = hit ? unit_get_stats(hit) : NULL;
             if (!st) { REPLY("type %d: none\n", tt[j]); continue; }
             REPLY("type %d:", tt[j]);

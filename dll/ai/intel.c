@@ -219,7 +219,7 @@ struct intel_scan {
 internal void intel_unit(ee_unit *u, void *ctx) {
     struct intel_scan *s = ctx;
     ee_player *o = unit_get_owner(u);
-    if (!o || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) return;
+    if (!o || !unit_alive(u) || !unit_on_map(u)) return;
     int oi = player_get_index(o);
     if (oi <= 0 || oi >= 16) return;
     if (s->nlive == s->cap_live) {
@@ -233,7 +233,7 @@ internal void intel_unit(ee_unit *u, void *ctx) {
     if (o == s->pl && s->nat < INTEL_REVEAL / 2) {
         ee_unit *a = unit_get_attacker(u);
         ee_player *ao = a ? unit_get_owner(a) : NULL;
-        if (ao && player_get_index(ao) > 0 && is_enemy(s->pl, ao) && unit_get_hp(a) > 0 && unit_get_x(a) >= 0) {
+        if (ao && player_get_index(ao) > 0 && is_enemy(s->pl, ao) && unit_alive(a) && unit_on_map(a)) {
             s->at_d[s->nat] = (short)sqrtf((float)ivec2_dist2(unit_get_tile(a), unit_get_tile(u)));
             s->at[s->nat++] = a;
         }
@@ -441,7 +441,7 @@ struct vis_scan {
 internal void vis_unit(ee_unit *u, void *ctx) {
     struct vis_scan *s = ctx;
     ee_player *o = unit_get_owner(u);
-    if (unit_get_hp(u) <= 0 || !o || unit_get_x(u) < 0) return;
+    if (!unit_alive(u) || !o || !unit_on_map(u)) return;
     if (o == s->pl || (s->allies && player_get_index(o) > 0 && !is_enemy(s->pl, o))) { if (s->ne < 4000) s->eye[s->ne++] = unit_get_tile(u); }
     else if ((s->target ? o == s->target : is_enemy(s->pl, o)) && player_get_index(o) > 0 && s->nu < 4000) s->u[s->nu++] = u;
 }

@@ -85,7 +85,7 @@ internal int rm_tile_ok(ee_map *map, int size, int x, int y) {
         ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
         ee_unit_stats *st = o ? unit_get_stats(o) : NULL;
         if (!o || !otd || (st && unit_stats_get_speed(st) > 0)) continue;
-        if (unit_type_get_class_id(otd) == CLS_GATE && unit_get_hp(o) > 0) { gate = 1; continue; }
+        if (unit_type_get_class_id(otd) == CLS_GATE && unit_alive(o)) { gate = 1; continue; }
         if (unit_type_get_resource_type(otd) == 3) { g_reach.tree_x = (short)x; g_reach.tree_y = (short)y; }
         // the game's test as the route planner asks it, for a citizen (EEUnit::lets_pass 0x6167C7): a farm, rubble, the
         // dead pass, a tree only for a type that "Can walk through trees" (the asker's type decides: not a citizen)

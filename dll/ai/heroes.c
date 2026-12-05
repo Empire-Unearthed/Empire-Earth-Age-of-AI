@@ -135,7 +135,7 @@ internal int hr_go(ee_unit *u, ivec2 to, int attack, int by) {
 internal int hr_foe_soldier(ee_player *pl, ee_unit *u, ee_unit_type *td) {   // an enemy land fighter it sees
     ee_player *o = unit_get_owner(u);
     int f = unit_type_get_class_id(td);
-    return o && hl_foe(pl, o) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && (f == CLS_LAND || f == CLS_LAND_MILITARY_HERO) &&
+    return o && hl_foe(pl, o) && unit_alive(u) && unit_on_map(u) && (f == CLS_LAND || f == CLS_LAND_MILITARY_HERO) &&
            is_soldier(td) && seen_by(u, pl);
 }
 internal void hr_log(struct hr_st *h, unsigned idx, uint32_t now, const int *have, const int *making) {
@@ -159,7 +159,7 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
     ee_tech_tree *tt = player_get_tech_tree(pl);
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
         int t = unit_type_get_id(td), k = hr_kind(tt, t);
         if (k >= 0) {
             have[k]++;

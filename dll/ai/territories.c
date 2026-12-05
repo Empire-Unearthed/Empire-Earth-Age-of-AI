@@ -189,7 +189,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
     for (int r = 0; r < s->n; r++) { s->t[r].foe = s->t[r].fin = s->t[r].sold = s->t[r].def = s->t[r].hold = s->t[r].cit = s->t[r].bld = s->t[r].ships = s->t[r].eships = s->t[r].abld = s->t[r].ebld = 0; s->t[r].fish = 0; s->t[r].ratio = 0; }
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!unit_alive(u) || !unit_on_map(u)) continue;
         float rng, att;
         if (unit_type_get_id(it.td) == UT(RES_FISH)) {   // THE SEAS: the fish it has seen, by sea territory
             unsigned rf = unit_get_amount(u) > 0 && explored_by(u, pl) ? ter_near(unit_get_x(u), unit_get_y(u)) : TER_NONE;
@@ -263,7 +263,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
         ivec2 c = g_ter.t[hot[h]].c;
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
-            if (unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || abs(unit_get_x(u) - c.x) > 120 || abs(unit_get_y(u) - c.y) > 120) continue;
+            if (!unit_alive(u) || !unit_on_map(u) || abs(unit_get_x(u) - c.x) > 120 || abs(unit_get_y(u) - c.y) > 120) continue;
             float rng, att;
             if (unit_get_owner(u) != pl) {
                 if (tv_foe_unit(pl, u, it.td) && tv_reaches(unit_get_x(u), unit_get_y(u), (unsigned)hot[h])) st_side_add(&g_tv_foe, u);
@@ -559,8 +559,8 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
         float rng, att;
         ee_unit_type *td = unit_get_type_data(u);
         int fam = td ? unit_type_get_class_id(td) : 0;
-        if ((class_is_building(fam)) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && defence_stats(u, &rng, &att)) g_bw[idx].tw[g_bw[idx].ntw++] = unit_get_tile(u);
-        if (own && td && is_tower_type(unit_type_get_id(td)) && unit_get_hp(u) > 0 && unit_get_physics(u) && !unit_is_built(u)) open_++;
+        if ((class_is_building(fam)) && unit_alive(u) && unit_on_map(u) && defence_stats(u, &rng, &att)) g_bw[idx].tw[g_bw[idx].ntw++] = unit_get_tile(u);
+        if (own && td && is_tower_type(unit_type_get_id(td)) && unit_alive(u) && unit_get_physics(u) && !unit_is_built(u)) open_++;
     }
     if (open_ >= (sink ? BW_SINK_OPEN : 1)) { g_bw[idx].why[1]++; return; }
     ivec2 best = iv2(-1, -1);
@@ -800,7 +800,7 @@ internal int bwl_gap_guard(ee_player *pl, int x, int y, ivec2 *first) {
     for (struct grid_it it = grid_it_box(x, y, 6, 1); grid_it_next(&it); ) {
         float rng, att;
         int fam = unit_type_get_class_id(it.td);
-        if (unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0 || (!class_is_building(fam)) || is_wall(unit_type_get_id(it.td))) continue;   // by the role: the game's wall flag is on towers too
+        if (unit_get_owner(it.u) != pl || !unit_alive(it.u) || (!class_is_building(fam)) || is_wall(unit_type_get_id(it.td))) continue;   // by the role: the game's wall flag is on towers too
         if (abs(unit_get_x(it.u) - x) > 5 || abs(unit_get_y(it.u) - y) > 5 || !defence_stats(it.u, &rng, &att)) continue;
         if (!n++ && first) *first = unit_get_tile(it.u);
     }

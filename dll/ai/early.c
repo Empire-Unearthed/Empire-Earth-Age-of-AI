@@ -51,7 +51,7 @@ internal void early_towers_at(ee_player *pl, int x, int y, int r, int *fin, int 
     for (struct grid_it it = grid_it_box(x, y, r, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_tower_type(unit_type_get_id(td))) continue;
+        if (!td || unit_get_owner(u) != pl || !unit_alive(u) || !is_tower_type(unit_type_get_id(td))) continue;
         if (abs(unit_get_x(u) - x) > r || abs(unit_get_y(u) - y) > r) continue;
         (*all)++;
         *fin += unit_is_built(u);
@@ -79,7 +79,7 @@ internal void early_slot(ee_player *pl, unsigned idx, int bx, int by, int k, int
         for (struct grid_it it = grid_it_box(bx, by, 15, 1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             ee_unit_type *td = it.td;
-            if (!td || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_citizen_type(unit_type_get_id(td))) continue;
+            if (!td || unit_get_owner(u) != pl || !unit_alive(u) || !is_citizen_type(unit_type_get_id(td))) continue;
             sx += (float)(unit_get_x(u) - bx); sy += (float)(unit_get_y(u) - by);
         }
         float px = -dy, py = dx;
@@ -155,7 +155,7 @@ internal void early_towers_tick(ee_player *pl, unsigned idx, uint32_t now) {
     for (struct grid_it it = grid_it_box(bx, by, 20, 1); grid_it_next(&it) && nt < 8; ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_tower_type(unit_type_get_id(td)) ||
+        if (!td || unit_get_owner(u) != pl || !unit_alive(u) || !is_tower_type(unit_type_get_id(td)) ||
             unit_is_built(u)) continue;
         todo[nt++] = u;
     }
@@ -168,7 +168,7 @@ internal int early_cover(ee_player *pl, int x, int y) {
     for (struct grid_it it = grid_it_box(x, y, 16, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         float r, a;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !defence_stats(u, &r, &a) || !unit_is_built(u)) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !defence_stats(u, &r, &a) || !unit_is_built(u)) continue;
         if ((float)ivec2_dist2(unit_get_tile(u), iv2(x, y)) <= (r - 0.5f) * (r - 0.5f)) return 1;
     }
     return 0;
@@ -185,7 +185,7 @@ internal void early_bait(ee_player *pl, unsigned idx, uint32_t now) {
     for (struct grid_it it = grid_it_box(bx, by, 36, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_hp(u) <= 0) continue;
+        if (!td || !unit_alive(u)) continue;
         ee_player *o = unit_get_owner(u);
         float r, a;
         if (o == pl) {
@@ -201,8 +201,8 @@ internal void early_bait(ee_player *pl, unsigned idx, uint32_t now) {
     for (struct grid_it it = grid_it_box(bx, by, 32, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_citizen_type(unit_type_get_id(td)) ||
-            unit_get_frozen(u) || unit_get_x(u) == -10000) continue;
+        if (!td || unit_get_owner(u) != pl || !unit_alive(u) || !is_citizen_type(unit_type_get_id(td)) ||
+            unit_get_frozen(u) || !unit_on_map(u)) continue;
         ivec2 up = unit_get_tile(u);
         int hit = -1;
         for (int k = 0; k < ne && hit < 0; k++)

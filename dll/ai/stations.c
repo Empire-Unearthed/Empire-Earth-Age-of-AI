@@ -251,7 +251,7 @@ internal int sn_escort_near(unsigned idx, ivec2 at, int r, int *given) {
     int nr = 0, n = 0;
     for (int i = 0; i < z->n; i++) {
         if (z->m[i].scout != 2 || !z->m[i].u) continue;
-        if (unit_get_hp(z->m[i].u) <= 0) continue;
+        if (!unit_alive(z->m[i].u)) continue;
         n++; nr += ivec2_dist2(unit_get_tile(z->m[i].u), at) <= r * r;
     }
     *given = n;
@@ -264,7 +264,7 @@ internal int sn_escort_units(unsigned idx, unsigned land, ee_unit **out, int max
     struct sn_st *z = &g_sn[idx & 15];
     int n = 0;
     for (int i = 0; i < z->n && n < max; i++)
-        if (z->m[i].scout == 2 && z->m[i].u && unit_get_hp(z->m[i].u) > 0 && unit_get_x(z->m[i].u) >= 0 && area_id(unit_get_tile(z->m[i].u), 2) == land) out[n++] = z->m[i].u;
+        if (z->m[i].scout == 2 && z->m[i].u && unit_alive(z->m[i].u) && unit_on_map(z->m[i].u) && area_id(unit_get_tile(z->m[i].u), 2) == land) out[n++] = z->m[i].u;
     return n;
 }
 internal void sn_escort_keep(unsigned idx, uint32_t now) { struct sn_st *z = &g_sn[idx & 15]; if (z->esc_t) z->esc_t = now ? now : 1; }
@@ -362,7 +362,7 @@ internal int sn_is_ram(ee_unit *u) { ee_unit_type *td = unit_get_type_data(u); r
 internal int sn_ram_foes(ee_player *pl, ivec2 p, int r) {
     for (struct grid_it it = grid_it_box(p.x, p.y, r, 1); grid_it_next(&it); ) {
         int fam = unit_type_get_class_id(it.td), t = unit_type_get_id(it.td);
-        if ((fam != CLS_LAND && fam != CLS_NAVAL) || is_citizen_type(t) || ut_role(t, UTR_RAM) || unit_type_get_attack(it.td) <= 0 || unit_get_hp(it.u) <= 0) continue;
+        if ((fam != CLS_LAND && fam != CLS_NAVAL) || is_citizen_type(t) || ut_role(t, UTR_RAM) || unit_type_get_attack(it.td) <= 0 || !unit_alive(it.u)) continue;
         ee_player *o = unit_get_owner(it.u);
         if (o && player_get_index(o) > 0 && is_enemy(pl, o) && seen_by(it.u, pl)) return 1;
     }
@@ -372,7 +372,7 @@ internal int sn_ram_foes(ee_player *pl, ivec2 p, int r) {
 internal int sn_ram_at(ee_player *pl, ee_unit *u) {
     ee_goal *cg = unit_get_goal(u);
     ee_unit *tg = cg && goal_is_attack(cg) ? goal_get_target(cg) : NULL;
-    if (!tg || unit_get_hp(tg) <= 0 || !unit_get_owner(tg) || !is_enemy(pl, unit_get_owner(tg))) return 0;
+    if (!tg || !unit_alive(tg) || !unit_get_owner(tg) || !is_enemy(pl, unit_get_owner(tg))) return 0;
     ee_unit_type *td = unit_get_type_data(tg);
     int f = td ? unit_type_get_class_id(td) : 0;
     return class_is_building(f);
@@ -388,8 +388,8 @@ internal int sn_rams(ee_player *pl, unsigned idx, struct sn_st *z, int nn, int r
     long sx = 0, sy = 0;
     for (int i = 0; i < nn; i++) {
         struct sn_unit *m = &z->m[i];
-        if (with && m->pool == SNP_MAIN && !m->scout && unit_get_x(m->u) >= 0 && unit_get_hp(m->u) > 0) sp[ns++] = unit_get_tile(m->u);
-        if (m->ter != r || m->scout || m->pool != SNP_SIEGE || !sn_is_ram(m->u) || unit_get_x(m->u) < 0 || unit_get_hp(m->u) <= 0 || !cl_may(m->u, CLP_ROUTINE, CLW_STATION)) continue;
+        if (with && m->pool == SNP_MAIN && !m->scout && unit_on_map(m->u) && unit_alive(m->u)) sp[ns++] = unit_get_tile(m->u);
+        if (m->ter != r || m->scout || m->pool != SNP_SIEGE || !sn_is_ram(m->u) || !unit_on_map(m->u) || !unit_alive(m->u) || !cl_may(m->u, CLP_ROUTINE, CLW_STATION)) continue;
         if (with && sn_ram_at(pl, m->u)) {   // at a building: on it till it is down
             done[i] = 1;
             ee_goal *cg = unit_get_goal(m->u);
@@ -404,7 +404,7 @@ internal int sn_rams(ee_player *pl, unsigned idx, struct sn_st *z, int nn, int r
     for (struct grid_it it = grid_it_box(c.x, c.y, SN_RAM_R, 1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
         int fam = unit_type_get_class_id(it.td), t = unit_type_get_id(it.td);
-        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || (!class_is_building(fam)) || is_wall(t) || unit_get_hp(it.u) <= 0 || !seen_by(it.u, pl)) continue;
+        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || (!class_is_building(fam)) || is_wall(t) || !unit_alive(it.u) || !seen_by(it.u, pl)) continue;
         ivec2 q = unit_get_tile(it.u);
         if (ivec2_dist2(q, c) > SN_RAM_R * SN_RAM_R) continue;
         unsigned land = area_id(q, 2);
@@ -520,7 +520,7 @@ internal int sn_way_piece(ee_player *pl, ivec2 from, ivec2 to, ee_unit **first_,
     memset(piece, 0, (size_t)nt * sizeof *piece);
     for (struct grid_it it = grid_it_box((x0 + x1) / 2, (y0 + y1) / 2, (w > h ? w : h) / 2 + 1, 1); grid_it_next(&it); ) {   // the pieces standing
         int t = unit_type_get_id(it.td);
-        if (unit_get_hp(it.u) <= 0 || !(is_wall(t) || unit_type_get_class_id(it.td) == CLS_GATE)) continue;
+        if (!unit_alive(it.u) || !(is_wall(t) || unit_type_get_class_id(it.td) == CLS_GATE)) continue;
         ee_player *o = unit_get_owner(it.u);
         if (!o || player_get_index(o) <= 0) continue;
         if (o != pl && !is_enemy(pl, o)) continue;   // an ally's: as the ground counts it
@@ -594,7 +594,7 @@ internal ee_unit *sn_wall_near(ee_player *pl, ivec2 p, int reach) {
     int bd = 0;
     for (struct grid_it it = grid_it_box(p.x, p.y, reach, 1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
-        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || !(is_wall(unit_type_get_id(it.td)) || unit_type_get_class_id(it.td) == CLS_GATE) || !seen_by(it.u, pl)) continue;
+        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(it.u) || !(is_wall(unit_type_get_id(it.td)) || unit_type_get_class_id(it.td) == CLS_GATE) || !seen_by(it.u, pl)) continue;
         int d = ivec2_dist2(unit_get_tile(it.u), p);
         if (!best || d < bd) { best = it.u; bd = d; }
     }
@@ -616,7 +616,7 @@ internal void sn_stance_back(const struct sn_unit *old, int on, ee_unit *u) {
 // for SN_STILL since its last order counts as idle - its order is taken for dead.
 internal int sn_idle(struct sn_st *z, struct sn_unit *m, uint32_t now) {
     if (ar_idle(m->u)) return 1;
-    if (unit_get_x(m->u) < 0) return 0;   // inside
+    if (!unit_on_map(m->u)) return 0;   // inside
     ivec2 p = unit_get_tile(m->u);
     if (!m->still_t || now < m->still_t || ivec2_dist2(p, m->still) >= SN_STILL_D * SN_STILL_D) { m->still = p; m->still_t = now ? now : 1; return 0; }
     if (now - m->still_t < SN_STILL || !m->order_t || now < m->order_t || now - m->order_t < SN_STILL) return 0;
@@ -831,7 +831,7 @@ internal int sn_box_free(ivec2 q, int rr, unsigned land) {   // a box of rr each
         }
     for (struct grid_it it = grid_it_box(q.x, q.y, rr + 1, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (abs(unit_get_x(u) - q.x) > rr || abs(unit_get_y(u) - q.y) > rr || unit_get_hp(u) <= 0) continue;
+        if (abs(unit_get_x(u) - q.x) > rr || abs(unit_get_y(u) - q.y) > rr || !unit_alive(u)) continue;
         int fam = unit_type_get_class_id(it.td);
         ee_player *o = unit_get_owner(u);
         if (class_is_structure(fam) || (o && player_get_index(o) == 0 && unit_type_get_attack(it.td) <= 0)) return 0;   // nature's trees and mines, not its animals
@@ -1017,7 +1017,7 @@ internal void sn_bridgehead(ee_player *pl, unsigned idx, struct sn_push *p, uint
     int n = 0;
     for (int k = 0; k < p->ncit; k++) {
         if (!ex_alive(&p->cit[k], pl)) { p->cit[k--] = p->cit[--p->ncit]; continue; }
-        if (unit_get_x(p->cit[k].u) >= 0 && area_id(unit_get_tile(p->cit[k].u), 2) == p->to_land) { sx += unit_get_x(p->cit[k].u); sy += unit_get_y(p->cit[k].u); n++; }
+        if (unit_on_map(p->cit[k].u) && area_id(unit_get_tile(p->cit[k].u), 2) == p->to_land) { sx += unit_get_x(p->cit[k].u); sy += unit_get_y(p->cit[k].u); n++; }
     }
     if (!n) return;
     if (!p->nbh) {
@@ -1030,7 +1030,7 @@ internal void sn_bridgehead(ee_player *pl, unsigned idx, struct sn_push *p, uint
     for (int j = 0; j < p->nbh; j++) {   // going up: finished or destroyed
         struct sn_bh *h = &p->bh[j];
         if (h->state != 1) continue;
-        if (!h->b || unit_get_serial(h->b) != h->bid || unit_get_hp(h->b) <= 0) { h->state = 3; h->b = NULL; }
+        if (!h->b || unit_get_serial(h->b) != h->bid || !unit_alive(h->b)) { h->state = 3; h->b = NULL; }
         else if (unit_get_physics(h->b) && unit_is_built(h->b)) h->state = 2;
         else { going = j; continue; }
         if (g_log) log_locked("# stations: P%u at %.1f min: the push into %d - the bridgehead's %s at %d,%d %s\n", idx, now / 60000.0, p->into, nm[h->kind], h->p.x, h->p.y, h->state == 2 ? "stands" : "is destroyed");
@@ -1066,7 +1066,7 @@ internal void sn_bridgehead(ee_player *pl, unsigned idx, struct sn_push *p, uint
     for (int k = 0; k < p->ncit; k++) {   // all of them on the one going up
         ee_unit *u = p->cit[k].u;
         ee_goal *g = unit_get_goal(u);
-        if (unit_get_x(u) < 0 || (g && !strcmp(rtti_name(g), "EEUGBuildRepair@@") && goal_get_building(g) == b)) continue;
+        if (!unit_on_map(u) || (g && !strcmp(rtti_name(g), "EEUGBuildRepair@@") && goal_get_building(g) == b)) continue;
         bd_send(pl, u, b);
     }
 }
@@ -1106,7 +1106,7 @@ internal unsigned sn_train_region(ee_player *pl, unsigned idx, int type, int pas
         if (!p->on || !p->across || !p->over) continue;
         for (int j = 0; j < p->nbh; j++) {
             struct sn_bh *h = &p->bh[j];
-            if (h->state != 2 || h->type != pt || !h->b || unit_get_serial(h->b) != h->bid || unit_get_hp(h->b) <= 0 || !sn_fp_short(h->b)) continue;   // A SHORT QUEUE
+            if (h->state != 2 || h->type != pt || !h->b || unit_get_serial(h->b) != h->bid || !unit_alive(h->b) || !sn_fp_short(h->b)) continue;   // A SHORT QUEUE
             unsigned a = unit_region(h->b);
             if (a) { *kind = 0; return a; }
         }
@@ -1117,7 +1117,7 @@ internal unsigned sn_train_region(ee_player *pl, unsigned idx, int type, int pas
     if (!n || s->version != g_ter.version) return 0;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_type_get_id(td) != pt || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !unit_is_built(u) || !sn_fp_short(u)) continue;   // A SHORT QUEUE
+        if (!td || unit_type_get_id(td) != pt || !unit_alive(u) || !unit_on_map(u) || !unit_is_built(u) || !sn_fp_short(u)) continue;   // A SHORT QUEUE
         unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
         if (r >= (unsigned)n || s->t[r].state == TV_UNSAFE || !g_pr_foe[idx & 15][r]) continue;
         int miss = (int)g_pr_share[idx & 15][r] - (int)g_pr_has[idx & 15][r];
@@ -1165,7 +1165,7 @@ internal int sn_push_pick(ee_player *pl, int k, ivec2 toward, ee_unit **out, int
     for (int i = 0; i < z->n; i++) {
         struct sn_unit *m = &z->m[i];
         d[i] = -1;
-        if (m->ter != p->from || m->scout || m->pool == SNP_AA || unit_get_hp(m->u) <= 0 || unit_get_x(m->u) < 0) continue;
+        if (m->ter != p->from || m->scout || m->pool == SNP_AA || !unit_alive(m->u) || !unit_on_map(m->u)) continue;
         if (area_id(unit_get_tile(m->u), 2) != p->from_land || expand_has(pl, m->u)) continue;
         d[i] = ivec2_dist2(unit_get_tile(m->u), toward);
     }
@@ -1238,7 +1238,7 @@ internal int sn_ferry_pick(ee_player *pl, int pool, unsigned land, ivec2 toward,
         struct sn_unit *m = &z->m[i];
         dist[i] = -1;
         if (m->pool != pool || m->scout || m->ter < 0 || m->ter >= n || cnt[m->ter] <= g_sn_ptc[idx][pool][m->ter] || s->t[m->ter].foe > 0) continue;
-        if (unit_get_hp(m->u) <= 0 || unit_get_x(m->u) < 0 || area_id(unit_get_tile(m->u), 2) != land || expand_has(pl, m->u)) continue;
+        if (!unit_alive(m->u) || !unit_on_map(m->u) || area_id(unit_get_tile(m->u), 2) != land || expand_has(pl, m->u)) continue;
         if (m->stash_t && bk_walking_into(m->u)) continue;   // THE RESERVE's: on its way into a Fortress (the ferry took a tenth of the loads off the way, THE LOADS)
         int pushing = 0;
         for (int k = 0; k < SN_PUSHES; k++) pushing |= z->push[k].on && z->push[k].from == m->ter;
@@ -1278,7 +1278,7 @@ internal ee_unit *sn_gate_near(ee_player *pl, ivec2 p, int r) {
     for (struct grid_it it = grid_it_box(p.x, p.y, r, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
-        if (unit_type_get_class_id(it.td) != CLS_GATE || unit_get_hp(u) <= 0 || !o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !seen_by(u, pl)) continue;
+        if (unit_type_get_class_id(it.td) != CLS_GATE || !unit_alive(u) || !o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !seen_by(u, pl)) continue;
         int d = ivec2_dist2(unit_get_tile(u), p);
         if (d <= r * r && d < bd) { bd = d; best = u; }
     }
@@ -1354,7 +1354,7 @@ internal void sn_scouts_step(ee_player *pl, struct sn_st *z, unsigned idx, uint3
     for (int i = 0; i < z->n; i++) {
         struct sn_unit *m = &z->m[i];
         if (m->scout != 1 || m->look.x < 0 || m->ter < 0 || m->ter >= PR_T || (unsigned)m->ter >= (unsigned)g_ter.n) continue;
-        if (!m->u || (int)unit_get_serial(m->u) != m->id || unit_get_hp(m->u) <= 0 || unit_get_x(m->u) < 0) continue;
+        if (!m->u || (int)unit_get_serial(m->u) != m->id || !unit_alive(m->u) || !unit_on_map(m->u)) continue;
         if (!xp_done(idx, pl, m->look) && !ar_idle(m->u)) continue;   // on its way
         ivec2 p = unit_get_tile(m->u), lk;
         if (!xp_goal(idx, pl, p, g_ter.t[m->ter].c, 0, m->ter, NULL, &lk) && !xp_stale(idx, pl, p, m->ter, &lk)) continue;
@@ -1389,8 +1389,8 @@ internal void sn_stash_look(unsigned idx, uint32_t now) {
         struct sn_stash *e = &S->e[i];
         int fk = -1, res = 0;   // 1 inside, 2 died, 3 another order took it (healing, a muster, a strike: neither walking in nor inside), 4 walked too long, 5 its Fortress gone
         for (int k = 0; k < g_bk[idx].nf && fk < 0; k++) if (g_bk[idx].f[k] == e->fo) fk = k;
-        if (unit_get_serial(e->u) != e->id || unit_get_hp(e->u) <= 0) res = 2;
-        else if (unit_get_x(e->u) < 0) {
+        if (unit_get_serial(e->u) != e->id || !unit_alive(e->u)) res = 2;
+        else if (!unit_on_map(e->u)) {
             void *h = unit_get_holder(e->u);
             for (int k = 0; k < g_bk[idx].nf && !res; k++) if (sn_holds(g_bk[idx].f[k], h)) res = 1;   // in a Fortress of its (its own, or one it was put in instead)
         }
@@ -1650,8 +1650,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     memset(anc, 0, (size_t)n);
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0) continue;
-        if (unit_get_x(u) < 0) { sn_stance_back(old, on, u); continue; }
+        if (!td || !unit_alive(u)) continue;
+        if (!unit_on_map(u)) { sn_stance_back(old, on, u); continue; }
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
         ivec2 p = unit_get_tile(u);
         unsigned r = ter_near(p.x, p.y);
@@ -2203,7 +2203,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         FOR_PLAYER_UNITS(u, nq ? pl : NULL) {
             ee_unit_type *td = unit_get_type_data(u);
             int t = td ? unit_type_get_id(td) : -1;
-            if ((t != UT(B_HOSPITAL) && t != UT(B_TEMPLE)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !unit_is_built(u)) continue;
+            if ((t != UT(B_HOSPITAL) && t != UT(B_TEMPLE)) || !unit_alive(u) || !unit_on_map(u) || !unit_is_built(u)) continue;
             if (t == UT(B_HOSPITAL) && nh < 64) hosp[nh++] = unit_get_tile(u);
             else if (t == UT(B_TEMPLE) && nt < 64) tmpl[nt++] = unit_get_tile(u);
         }
@@ -2510,7 +2510,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         static int dd[PR_T];
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_player *o = unit_get_owner(it.u);
-            if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0 ||
+            if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(it.u) || !unit_on_map(it.u) ||
                 !(is_wall(unit_type_get_id(it.td)) || unit_type_get_class_id(it.td) == CLS_GATE) || !seen_by(it.u, pl)) continue;
             ivec2 q = unit_get_tile(it.u);
             unsigned r = ter_near(q.x, q.y);
@@ -2561,7 +2561,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             ee_goal *cg = unit_get_goal(m->u);
             ee_unit *tg = cg && goal_is_attack(cg) ? goal_get_target(cg) : NULL;
             ee_unit_type *td = tg ? unit_get_type_data(tg) : NULL;
-            if (td && unit_get_hp(tg) > 0 && (is_wall(unit_type_get_id(td)) || unit_type_get_class_id(td) == CLS_GATE)) { m->wait_t = 0; continue; }   // at it
+            if (td && unit_alive(tg) && (is_wall(unit_type_get_id(td)) || unit_type_get_class_id(td) == CLS_GATE)) { m->wait_t = 0; continue; }   // at it
             if (dn[r] < SN_DEMO && ar_idle(m->u)) {
                 if (sn_attack_piece(pl, m->u, demo[r])) { m->order_t = now ? now : 1; m->to = unit_get_tile(demo[r]); m->wait_t = 0; dn[r]++; z->orders++; z->demos++; continue; }
             }
@@ -2594,7 +2594,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                                      fn[r] > 0 && s->t[r].role != TVR_NONE && ac[r] >= SN_SIEGE_ESCORT)) {   // SIEGE AT THE GATES
             ee_goal *cg = unit_get_goal(m->u);
             ee_unit *tg = cg && goal_is_attack(cg) ? goal_get_target(cg) : NULL;
-            if (tg && unit_get_hp(tg) > 0 && unit_type_get_class_id(unit_get_type_data(tg)) == CLS_GATE) { m->wait_t = 0; continue; }   // at one
+            if (tg && unit_alive(tg) && unit_type_get_class_id(unit_get_type_data(tg)) == CLS_GATE) { m->wait_t = 0; continue; }   // at one
             ee_unit *gate = sn_gate_near(pl, p, SN_GATE_R);
             if (gate && (!m->order_t || now - m->order_t >= 3000)) {   // as a player's right-click: an attack goal made on a gate here crashed the game (its walls-family piece lookup, 0x6311A8, has none for a gate)
                 sn_attack_msg(pl, (uint32_t)unit_get_serial(m->u), gate);

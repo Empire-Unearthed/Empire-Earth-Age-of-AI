@@ -122,7 +122,7 @@ internal void eco_food(ee_player *pl, ee_resource_mgr *rm, struct eco_food *f) {
     for (unsigned k = 0, first = deque_front(list), n = deque_count(list); k < n && k < 1024; k++) {
         ee_unit *u = deque_at(list, first + k);
         ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
-        if (!td || unit_get_hp(u) <= 0) continue;
+        if (!td || !unit_alive(u)) continue;
         int res;
         if (strcmp(eco_goal(u, &res), "gather")) continue;
         if (unit_type_get_class_id(td) == CLS_NAVAL_CITIZEN) f->fb++;
@@ -214,7 +214,7 @@ internal void ecolog_tick(ee_player *pl, uint32_t now) {
         uint8_t *list = resource_mgr_list_at(rm, r);
         for (unsigned k = 0, first = deque_front(list), n = deque_count(list); k < n && k < 1024; k++) {
             ee_unit *u = deque_at(list, first + k);
-            if (!u || unit_get_hp(u) <= 0) continue;
+            if (!u || !unit_alive(u)) continue;
             int res;
             const char *g = eco_goal(u, &res);
             if (!strcmp(g, "gather")) gat[r]++;
@@ -224,7 +224,7 @@ internal void ecolog_tick(ee_player *pl, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {   // every citizen on the map
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_citizen_type(unit_type_get_id(td))) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !is_citizen_type(unit_type_get_id(td))) continue;
         cit++;
         int res;
         const char *g = eco_goal(u, &res);
@@ -244,7 +244,7 @@ internal void ecolog_tick(ee_player *pl, uint32_t now) {
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             ee_unit_type *td = it.td;
-            if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0) continue;
+            if (unit_get_owner(u) != pl || !unit_alive(u)) continue;
             int t = unit_type_get_id(td), fam = unit_type_get_class_id(td), is_cit = is_citizen_type(t);
             if (!is_cit && !is_army_family(fam)) continue;
             if (!eco_new_id(idx, ((uint32_t)unit_get_serial(u))) || first) continue;
@@ -290,7 +290,7 @@ internal void eco_boat_death(ee_unit *dead, int k, int v, const char *what) {
     for (struct grid_it it = grid_it_box(x, y, 15, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *t = it.td;
-        if (!t || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!t || !unit_alive(u) || !unit_on_map(u)) continue;
         ee_player *o = unit_get_owner(u);
         int ux = unit_get_x(u) - x, uy = unit_get_y(u) - y, d2 = ux * ux + uy * uy, d = (int)sqrtf((float)d2);
         int fam = unit_type_get_class_id(t), id = unit_type_get_id(t);
@@ -330,7 +330,7 @@ internal void eco_death(ee_unit *dead, int k, int v) {
     for (struct grid_it it = grid_it_box(x, y, 12, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *t = it.td;
-        if (!t || unit_get_hp(u) <= 0) continue;
+        if (!t || !unit_alive(u)) continue;
         ee_player *o = unit_get_owner(u);
         int ux = unit_get_x(u) - x, uy = unit_get_y(u) - y, d2 = ux * ux + uy * uy;
         int fam = unit_type_get_class_id(t);

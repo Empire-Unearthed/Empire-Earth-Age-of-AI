@@ -93,7 +93,7 @@ internal void cx_scan(ee_player *pl, unsigned idx, ee_unit_type *trtd, uint32_t 
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
         int x = unit_get_x(u), y = unit_get_y(u), fam = unit_type_get_class_id(it.td);
-        if (!o || x < 0 || unit_get_hp(u) <= 0) continue;
+        if (!o || x < 0 || !unit_alive(u)) continue;
         if (o == pl) {   // its warships: what they fight is busy
             if ((space ? fam == CLS_SPACESHIP : fam == CLS_NAVAL || fam == CLS_SUBMERGED_NAVAL) && unit_type_get_attack(it.td) > 0 && !is_transport(unit_type_get_id(it.td)) && no < 256) { own[no] = iv2(x, y); ownr[no++] = fl_range(u, it.td); }
             continue;

@@ -37,7 +37,7 @@ internal void gate_chains_check(void) {
             for (ee_unit *c = h, *prev = NULL; c && n <= GC_PIECES; prev = c, c = unit_get_chain(c), n++) {
                 ee_unit_type *ct = unit_get_type_data(c);
                 cut |= !ct || unit_type_get_class_id(ct) != CLS_GATE || (c != h && unit_get_chained(c) != prev);
-                dead |= unit_get_hp(c) <= 0;
+                dead |= !unit_alive(c);
                 met |= c == u;
             }
             cut |= !met || n != GC_PIECES;   // the piece is not on its first's chain, or the chain too short or long

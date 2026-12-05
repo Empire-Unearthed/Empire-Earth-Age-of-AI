@@ -11,6 +11,10 @@ internal inline ivec2 unit_get_tile(const ee_unit *u) { return iv2(unit_get_x(u)
 // A BUILDING STANDING: its physics part's finished flag - 0 for a foundation or one going up, and for a unit without
 // a physics part (scripts/build/dup_check.py: the one place it is read)
 internal inline int unit_is_built(const ee_unit *u) { ee_unit *ph = u ? unit_get_physics(u) : NULL; return ph && unit_get_finished(ph); }
+// ALIVE: hit points left (a dead one stays in the lists a while, at 0) - scripts/build/dup_check.py: the one place
+internal inline int unit_alive(const ee_unit *u) { return unit_get_hp(u) > 0; }
+// ON THE MAP: not garrisoned or loaded (the game takes a unit off the map by its tile, -10000 - spec unit.cs x)
+internal inline int unit_on_map(const ee_unit *u) { return unit_get_x(u) >= 0; }
 // +0x24 its id: the player in bits 24..31 (a load message names its transport by it, unit_by_id finds it back) - the
 // test opponent keeps it beside the pointer, to tell a reused unit object from the one before
 internal inline int *unit_get_queue_end(const ee_unit *u) { return FIELD(u, of_unit_queue_begin + 0x4, int *); }        // +0x50

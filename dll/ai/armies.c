@@ -564,7 +564,7 @@ internal int ar_route_cells(unsigned idx, int size, unsigned short land, const s
     for (struct grid_it it = grid_it_all(1); pl && grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
-        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !(is_wall(unit_type_get_id(it.td)) || unit_type_get_class_id(it.td) == CLS_GATE) || unit_get_hp(u) <= 0 || !seen_by(u, pl)) continue;   // in sight or remembered: the wall pieces and gates it has seen stay where they were (intel.c) - explored_by was every one on ground it ever explored, the whole map for a computer player
+        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !(is_wall(unit_type_get_id(it.td)) || unit_type_get_class_id(it.td) == CLS_GATE) || !unit_alive(u) || !seen_by(u, pl)) continue;   // in sight or remembered: the wall pieces and gates it has seen stay where they were (intel.c) - explored_by was every one on ground it ever explored, the whole map for a computer player
         ivec2 t = unit_get_tile(u);
         if (t.x >= 0 && t.y >= 0 && t.x < size && t.y < size) g_arr.wall[(t.y / AR_CELL) * n + t.x / AR_CELL] = 1;
     }
@@ -1637,7 +1637,7 @@ internal int armies_home_soldiers(ee_player *pl, unsigned idx, ee_unit **out, in
     int n = 0;
     for (int k = 0; k < a->n && n < max; k++) {
         ee_unit *u = a->held[k].u;
-        if (!a->held[k].back && cv_alive(u) && unit_get_x(u) >= 0 && ivec2_dist2(unit_get_tile(u), a->home) <= 4 * AR_HOME_R * AR_HOME_R) out[n++] = u;
+        if (!a->held[k].back && cv_alive(u) && unit_on_map(u) && ivec2_dist2(unit_get_tile(u), a->home) <= 4 * AR_HOME_R * AR_HOME_R) out[n++] = u;
     }
     return n;
 }
@@ -1664,7 +1664,7 @@ internal void ar_lent_back(ee_player *pl, unsigned idx, struct armies_st *a) {
     for (int k = 0; k < l->n; k++) {
         ee_unit *u = l->m[k].u;
         if (!av_live(&l->m[k], pl)) continue;
-        if (landing_has_unit(pl, u) || unit_get_x(u) < 0 || map_area(unit_get_tile(u), 2) != land || a->n >= AR_HELD) { l->m[m++] = l->m[k]; continue; }
+        if (landing_has_unit(pl, u) || !unit_on_map(u) || map_area(unit_get_tile(u), 2) != land || a->n >= AR_HELD) { l->m[m++] = l->m[k]; continue; }
         a->held[a->n].u = u; a->held[a->n].id = unit_get_serial(u); a->held[a->n].order_t = 0; a->held[a->n].out = 0; a->held[a->n].back = 0; a->held[a->n].pick = 0; a->held[a->n].hp = -1; a->n++;
         g_ar_lent[idx].back++;
     }
@@ -2216,7 +2216,7 @@ internal void armies_tick(ee_player *pl, uint32_t now) {
     int m = 0;
     for (int k = 0; k < a->n; k++) {
         ee_unit *u = a->held[k].u;
-        if (unit_get_serial(u) == a->held[k].id && unit_get_owner(u) == pl && unit_get_hp(u) > 0) a->held[m++] = a->held[k];
+        if (unit_get_serial(u) == a->held[k].id && unit_get_owner(u) == pl && unit_alive(u)) a->held[m++] = a->held[k];
     }
     a->n = m;
     ar_lent_back(pl, idx, a);
@@ -2229,7 +2229,7 @@ internal void armies_tick(ee_player *pl, uint32_t now) {
         // ar_rams lead every one of them), only out of the commander's reach (its groups ordered them 70 - 200 times a
         // game on land, 2026-11-13)
         if (unit_get_owner(u) == pl && (is_siege(unit_type_get_id(it.td)) || is_ram(unit_type_get_id(it.td))) &&
-            !unit_get_ai_held(u) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && !landing_has_unit(pl, u)) { player_hold_unit(pl, u); continue; }
+            !unit_get_ai_held(u) && unit_alive(u) && unit_on_map(u) && !landing_has_unit(pl, u)) { player_hold_unit(pl, u); continue; }
         if (unit_get_owner(u) != pl || !ms_land_soldier(u, it.td) || ar_held(a, u) || unit_get_ai_held(u) || ar_group_has(idx, u) || ar_det_has(idx, u) || ar_look_has(idx, u)) continue;   // the last two: the force took them in again though they are taken (the raiders marched off with it, in both lists)
         int is_free = combat_mgr_unit_free(cm, unit_get_physics(u)) != 0;
         if (!is_free) continue;
@@ -2401,7 +2401,7 @@ internal int ar_queued(ee_player *pl, int role) {
         uint8_t *q = unit_mgr_type_list(um, mk[h]);
         for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 256; j++) {
             ee_unit *b = deque_at(q, f + j);
-            if (!b || unit_get_hp(b) <= 0) continue;
+            if (!b || !unit_alive(b)) continue;
             int cur = unit_get_producing(b), *qb = unit_get_queue_begin(b), *qe = unit_get_queue_end(b);
             for (int i = 0; i < nt; i++) n += cur == techs[i];
             for (int *p = qb; qb && qe > qb && qe - qb < 1024 && p < qe; p += step)
@@ -2421,7 +2421,7 @@ internal void ar_need_own(ee_player *pl, struct armies_st *a, int off) {
     int cap = AR_SIEGE_CAP((unsigned)player_get_index(pl) & 15);
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
         int t = unit_type_get_id(td);
         if (land_soldier(t) || (cap && unit_type_get_class_id(td) == CLS_LAND && ut_role(t, UTR_SIEGE | UTR_RAM))) st_side_add(&g_ar_own, u);   // SIEGE WITH A PURPOSE: its siege too
     }

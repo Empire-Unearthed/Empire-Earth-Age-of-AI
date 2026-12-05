@@ -277,7 +277,7 @@ internal int sw_gate_piece(ee_player *pl, int x, int y) {   // a piece of a gate
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
-        if (td && unit_get_owner(o) == pl && unit_get_hp(o) > 0 && ut_role(unit_type_get_id(td), UTR_GATE)) return 1;
+        if (td && unit_get_owner(o) == pl && unit_alive(o) && ut_role(unit_type_get_id(td), UTR_GATE)) return 1;
     }
     return 0;
 }
@@ -428,7 +428,7 @@ internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, const int 
     FOR_PLAYER_UNITS(u, pl) {
         if (g_sww.n >= SW_PIECES) break;
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || !is_wall(unit_type_get_id(td))) continue;
+        if (!td || !unit_alive(u) || !is_wall(unit_type_get_id(td))) continue;
         int x = unit_get_x(u), y = unit_get_y(u), fin = unit_is_built(u);
         if (all && fin && g_sw_stands.n < SW_STOOD) g_sw_stands.t[g_sw_stands.n++] = sw_tile(x, y);
         if (ut_role(unit_type_get_id(td), UTR_GATE)) {   // a gate stays; its middle piece (the last of its chain) seen

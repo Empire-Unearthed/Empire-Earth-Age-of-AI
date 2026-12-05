@@ -219,7 +219,7 @@ internal void research_tick(ee_player *pl, uint32_t now) {
     memset(held, 0, sizeof held);
     FOR_PLAYER_UNITS(u, pl) {   // what it has: units by type, its finished buildings and their queues
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0) continue;
+        if (!td || !unit_alive(u)) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
         if (t >= 0 && t < G_TYPES_N && cnt[t] < 0x7FFF) cnt[t]++;
         ncit += is_citizen_type(t);

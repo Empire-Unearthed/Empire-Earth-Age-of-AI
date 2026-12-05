@@ -72,7 +72,7 @@ internal int cg_spent(unsigned idx, ee_unit *s, int fr, uint32_t now) {
     ivec2 p = unit_get_tile(s);
     for (struct grid_it it = grid_it_box(p.x + 1, p.y + 1, CG_SITE_R, 1); grid_it_next(&it); ) {
         int d = abs(unit_get_x(it.u) - p.x) > abs(unit_get_y(it.u) - p.y) ? abs(unit_get_x(it.u) - p.x) : abs(unit_get_y(it.u) - p.y);
-        if (unit_get_hp(it.u) <= 0 && unit_type_get_family(it.td) != KIND_ANIMAL) continue;
+        if (!unit_alive(it.u) && unit_type_get_family(it.td) != KIND_ANIMAL) continue;
         if (is_field_type(unit_type_get_id(it.td)) && d <= fr && !cg_idle(idx, it.u, now)) return 0;
         if (is_field_type(unit_type_get_id(it.td))) continue;
         if (unit_type_get_class_id(it.td) == CLS_RESOURCE && unit_get_amount(it.u) > 0 && d <= CG_SITE_R && (fr == CG_FIELD_R || unit_get_resource(it.u) == 2)) return 0;   // a granary: food only
@@ -86,7 +86,7 @@ internal int cg_spent(unsigned idx, ee_unit *s, int fr, uint32_t now) {
 // towers and walls, 88mm guns stood on every anchor its want was looked for at)
 internal int cg_worth(ee_player *pl, unsigned idx, ee_unit *u, const int *kinds, uint32_t now) {
     ee_unit_type *td = unit_get_type_data(u);
-    if (!td || unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !unit_is_built(u)) return -1;
+    if (!td || unit_get_owner(u) != pl || !unit_alive(u) || !unit_is_built(u)) return -1;
     int t = unit_type_get_id(td), k = pr_kind(t), p = player_get_index(pl);
     if (unit_get_garrisoned(u) > 0) return -1;   // someone inside
     if (t == UT(B_SETTLEMENT)) return cg_spent(idx, u, CG_FIELD_R, now) ? 0 : -1;
@@ -187,13 +187,13 @@ internal void cg_clear(ee_player *pl, unsigned idx, uint32_t now) {
         g->sum_t = now ? now : 1; g->ngran = 0;
         FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
-            int t = td && unit_get_hp(u) > 0 ? unit_type_get_id(td) : -1, k = t >= 0 ? pr_kind(t) : -1;
+            int t = td && unit_alive(u) ? unit_type_get_id(td) : -1, k = t >= 0 ? pr_kind(t) : -1;
             if (k >= 0) kinds[k]++;
             g->ngran += t >= 0 && (t == UT(B_GRANARY) || t == UT(B_GRANARY_IMPROVED));
         }
         FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
-            int t = td && unit_get_hp(u) > 0 ? unit_type_get_id(td) : -1;
+            int t = td && unit_alive(u) ? unit_type_get_id(td) : -1;
             int c4 = t < 0 ? -1 : is_field_type(t) ? 0 : t == UT(B_GRANARY) || t == UT(B_GRANARY_IMPROVED) ? 1 : t == UT(B_SETTLEMENT) ? 2 : pr_kind(t) >= 0 ? 3 : -1;
             if (c4 < 0) continue;
             nu[c4]++; nd[c4] += cg_worth(pl, idx, u, kinds, now) == 0;
@@ -215,9 +215,9 @@ internal void cg_clear(ee_player *pl, unsigned idx, uint32_t now) {
     g->ngran = 0;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        int k = td && unit_get_hp(u) > 0 ? pr_kind(unit_type_get_id(td)) : -1;
+        int k = td && unit_alive(u) ? pr_kind(unit_type_get_id(td)) : -1;
         if (k >= 0) kinds[k]++;
-        g->ngran += td && unit_get_hp(u) > 0 && (unit_type_get_id(td) == UT(B_GRANARY) || unit_type_get_id(td) == UT(B_GRANARY_IMPROVED));
+        g->ngran += td && unit_alive(u) && (unit_type_get_id(td) == UT(B_GRANARY) || unit_type_get_id(td) == UT(B_GRANARY_IMPROVED));
     }
     static ee_unit *set[CG_SET_AIR], *best[CG_SET_AIR];
     int nset = 0, nbest = 0, bcost = 0x7FFFFFFF;

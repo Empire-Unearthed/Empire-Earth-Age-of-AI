@@ -85,7 +85,7 @@ internal void fy_end(ee_player *pl, unsigned idx, struct fy_trip *t, uint32_t no
 }
 // a free transport: its own, a ship, on the map, empty, nobody else's (expand_ship: no trip's either)
 internal int fy_free_ship(ee_player *pl, ee_unit *u, ee_unit_type *td) {
-    return unit_get_owner(u) == pl && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && is_transport(unit_type_get_id(td)) &&
+    return unit_get_owner(u) == pl && unit_alive(u) && unit_on_map(u) && is_transport(unit_type_get_id(td)) &&
            ex_cargo(u) <= 0 && !landing_has_unit(pl, u) && !expand_ship(u);
 }
 internal int sn_ferry_pick(ee_player *pl, int pool, unsigned land, ivec2 toward, ee_unit **out, int max);    // stations.c
@@ -347,7 +347,7 @@ internal float ferry_way_value(unsigned idx, int oc, ivec2 p, uint32_t now) {
 }
 internal int fy_scout_ok(ee_player *pl, unsigned idx, int k) {
     ee_unit *u = g_sn_sx[idx & 15][k].u;
-    return u && unit_get_serial(u) == g_sn_sx[idx & 15][k].id && unit_get_owner(u) == pl && unit_get_hp(u) > 0 && !expand_has(pl, u);
+    return u && unit_get_serial(u) == g_sn_sx[idx & 15][k].id && unit_get_owner(u) == pl && unit_alive(u) && !expand_has(pl, u);
 }
 internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_trip *t, int kind, int imp, unsigned a, unsigned b, int n, ivec2 dest, int push, uint32_t now) {
     ee_unit *pass[16];
@@ -357,7 +357,7 @@ internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_tr
     int pn = (kind == 1 || kind == 2) ? 16 : n, lim = pn > n ? n : 16;
     int np = kind == 1 ? sn_ferry_pick(pl, push >= 0 && push < SNP_N ? push : SNP_MAIN, a, dest, pass, pn) : kind == 3 ? sn_push_pick(pl, push, dest, pass, n) : kind >= 4 ? 0 : wk_ferry_pick(pl, a, dest, pass, pn);
     if (kind == 4 && push >= 0 && push < SN_SX && fy_scout_ok(pl, idx, push)) { pass[0] = g_sn_sx[idx & 15][push].u; np = 1; }   // SCOUTS ACROSS
-    if (kind == 5 && push >= 0 && push < FY_HX && g_fy_hx[idx & 15][push].u && unit_get_serial(g_fy_hx[idx & 15][push].u) == g_fy_hx[idx & 15][push].id && unit_get_hp(g_fy_hx[idx & 15][push].u) > 0) {   // PROPHETS ACROSS: it and its escort
+    if (kind == 5 && push >= 0 && push < FY_HX && g_fy_hx[idx & 15][push].u && unit_get_serial(g_fy_hx[idx & 15][push].u) == g_fy_hx[idx & 15][push].id && unit_alive(g_fy_hx[idx & 15][push].u)) {   // PROPHETS ACROSS: it and its escort
         pass[0] = g_fy_hx[idx & 15][push].u;
         np = 1 + sn_escort_units(idx, a, pass + 1, n - 1);
         int m = 1;
@@ -523,7 +523,7 @@ internal int g_fy_pord[16][SN_PUSHES];
 internal struct { uint32_t t, laid_t; unsigned laid; } g_fyd[16];
 internal int fy_dock_going(ee_player *pl, int type, unsigned sea) {   // a dock of its on that sea, finished or not
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); )
-        if (unit_get_owner(it.u) == pl && unit_type_get_id(it.td) == type && unit_get_hp(it.u) > 0 && unit_get_x(it.u) >= 0 && ocean_near(unit_get_tile(it.u), 4, NULL) == sea) return 1;
+        if (unit_get_owner(it.u) == pl && unit_type_get_id(it.td) == type && unit_alive(it.u) && unit_on_map(it.u) && ocean_near(unit_get_tile(it.u), 4, NULL) == sea) return 1;
     return 0;
 }
 // can a trip between two lands be sailed with what it can train: a sea both touch, a transport of its layer. Without
@@ -610,7 +610,7 @@ internal void fy_order(ee_player *pl, unsigned idx, struct fy_st *f, int wanted,
         if (!sea) {
             int nfree = 0;
             for (struct grid_it it = grid_it_all(1); nfree < FY_FREE_MAX && grid_it_next(&it); )
-                if (unit_get_owner(it.u) == pl && unit_get_hp(it.u) > 0 && unit_get_x(it.u) >= 0 && is_transport(unit_type_get_id(it.td))) nfree += fy_free_ship(pl, it.u, it.td);
+                if (unit_get_owner(it.u) == pl && unit_alive(it.u) && unit_on_map(it.u) && is_transport(unit_type_get_id(it.td))) nfree += fy_free_ship(pl, it.u, it.td);
             if (nfree >= FY_FREE_MAX) { f->no_dock++; return; }
         }
     }
@@ -656,7 +656,7 @@ internal void fy_park(ee_player *pl, unsigned idx, struct fy_st *f) {
     int nd = 0;
     for (unsigned k = 0, first = dq ? deque_front(dq) : 0, cnt = dq ? deque_count(dq) : 0; k < cnt && nd < 32; k++) {
         ee_unit *d = deque_at(dq, first + k), *st = d ? unit_get_physics(d) : NULL;
-        if (!st || unit_get_hp(d) <= 0 || !unit_is_built(d) || unit_get_x(d) < 0) continue;
+        if (!st || !unit_alive(d) || !unit_is_built(d) || !unit_on_map(d)) continue;
         ivec2 p = unit_get_tile(d), w;
         if (tv_unsafe(idx, p.x, p.y) || wk_danger(idx, p)) continue;
         unsigned oc = ocean_near(p, 5, &w);
@@ -844,8 +844,8 @@ internal void fy_look(ee_player *pl, unsigned idx, struct fy_st *f, uint32_t now
     }
     for (int k = 0; k < FY_HX && !held; k++) {   // PROPHETS ACROSS (holy.c): one transport a prophet and its escort
         ee_unit *u = g_fy_hx[idx][k].u;
-        if (!g_fy_hx[idx][k].t || now - g_fy_hx[idx][k].t > 10000 || !u || unit_get_serial(u) != g_fy_hx[idx][k].id || unit_get_hp(u) <= 0) continue;
-        if (fy_carries_id(idx, g_fy_hx[idx][k].id) || unit_get_x(u) < 0 || bk_land_of(unit_get_tile(u)) != g_fy_hx[idx][k].from) continue;   // taken, or no longer where it asked from
+        if (!g_fy_hx[idx][k].t || now - g_fy_hx[idx][k].t > 10000 || !u || unit_get_serial(u) != g_fy_hx[idx][k].id || !unit_alive(u)) continue;
+        if (fy_carries_id(idx, g_fy_hx[idx][k].id) || !unit_on_map(u) || bk_land_of(unit_get_tile(u)) != g_fy_hx[idx][k].from) continue;   // taken, or no longer where it asked from
         struct fy_trip *t = NULL;
         for (int i = 0; i < FY_TRIPS && !t; i++) if (!f->t[i].phase) t = &f->t[i];
         if (!t) break;
@@ -879,7 +879,7 @@ internal void fy_minute(ee_player *pl, unsigned idx, struct fy_st *f, uint32_t n
     int on[4] = { 0 }, ships = 0, free_ships = 0;
     for (int i = 0; i < FY_TRIPS; i++) on[f->t[i].phase & 3]++;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {   // its transports now (HOME TO A DOCK's measure: those kept)
-        if (unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0 || !is_transport(unit_type_get_id(it.td))) continue;
+        if (unit_get_owner(it.u) != pl || !unit_alive(it.u) || !unit_on_map(it.u) || !is_transport(unit_type_get_id(it.td))) continue;
         ships++; free_ships += fy_free_ship(pl, it.u, it.td);
     }
     if (g_log) log_locked("# ferry: P%u at %.1f min: transports %d (%d free)\n", idx, now / 60000.0, ships, free_ships);
@@ -907,7 +907,7 @@ internal int fy_last_word(ee_player *pl, unsigned idx, struct fy_st *f, struct f
     for (int i = 0; i < FY_TRIPS; i++) {
         struct fy_trip *o = &f->t[i];
         if (o->phase != 2 || o->kind != 3 || o->push != t->push) continue;
-        for (int k = 0; k < o->npass; k++) if (unit_get_x(o->pass[k].u) < 0 && !fy_is_cit(&o->pass[k])) u[n++] = o->pass[k].u;
+        for (int k = 0; k < o->npass; k++) if (!unit_on_map(o->pass[k].u) && !fy_is_cit(&o->pass[k])) u[n++] = o->pass[k].u;
     }
     int r = sn_last_word(pl, idx, t->push, u, n, now), k = t->push;
     if (r >= 0) return r;
@@ -935,9 +935,9 @@ internal void fy_trip_act(ee_player *pl, unsigned idx, struct fy_st *f, struct f
     if (t->phase >= 2 && convoy_beached(idx, sh, t->since)) { f->beached++; fy_end(pl, idx, t, now, "the transport was under fire - its passengers put off on the nearest beach"); return; }
     int n = 0, aboard = 0;
     for (int k = 0; k < t->npass; k++)   // ... and still its (ORDERS BY PRIORITY: one another took is let go)
-        if (ex_alive(&t->pass[k], pl) && (unit_get_x(t->pass[k].u) < 0 || fy_take(idx, t->pass[k].u))) t->pass[n++] = t->pass[k];
+        if (ex_alive(&t->pass[k], pl) && (!unit_on_map(t->pass[k].u) || fy_take(idx, t->pass[k].u))) t->pass[n++] = t->pass[k];
     t->npass = n;
-    for (int k = 0; k < t->npass; k++) aboard += unit_get_x(t->pass[k].u) < 0;
+    for (int k = 0; k < t->npass; k++) aboard += !unit_on_map(t->pass[k].u);
     if (!fy_take(idx, sh)) return;   // out of a storm or a danger zone first: the trip's orders wait
     if (t->phase == 1 || t->phase == 2) {
         if (!t->npass) { fy_end(pl, idx, t, now, "no passenger left"); return; }
@@ -1010,7 +1010,7 @@ internal void fy_trip_act(ee_player *pl, unsigned idx, struct fy_st *f, struct f
         }
         if (ready) {
             int m = 0;   // those left behind are the others' again
-            for (int k = 0; k < t->npass; k++) if (unit_get_x(t->pass[k].u) < 0) t->pass[m++] = t->pass[k];
+            for (int k = 0; k < t->npass; k++) if (!unit_on_map(t->pass[k].u)) t->pass[m++] = t->pass[k];
             t->npass = m;
             unit_goal(sh, t->has_via ? goal_move((float)t->via.x + 0.5f, (float)t->via.y + 0.5f) : ld_unload(sh, t->drop), 0, 0x1F40);
             t->phase = 3; t->since = now ? now : 1;
@@ -1021,7 +1021,7 @@ internal void fy_trip_act(ee_player *pl, unsigned idx, struct fy_st *f, struct f
         t->reissue = now ? now : 1;
         ee_unit *list[16];
         int m = 0;
-        for (int k = 0; k < t->npass; k++) if (unit_get_x(t->pass[k].u) >= 0) list[m++] = t->pass[k].u;
+        for (int k = 0; k < t->npass; k++) if (unit_on_map(t->pass[k].u)) list[m++] = t->pass[k].u;
         if (!m) return;
         ee_goal *g = goal_load(sh, list, m);
         if (!g || unit_get_goal(sh) != g) return;   // a load goal the transport didn't keep is deleted - no parts from it
@@ -1031,7 +1031,7 @@ internal void fy_trip_act(ee_player *pl, unsigned idx, struct fy_st *f, struct f
     // phase 3: across
     if (ex_cargo(sh) <= 0) {
         int off = 0, offc = 0;
-        for (int k = 0; k < t->npass; k++) if (unit_get_x(t->pass[k].u) >= 0) { off++; offc += t->kind == 3 && fy_is_cit(&t->pass[k]); }
+        for (int k = 0; k < t->npass; k++) if (unit_on_map(t->pass[k].u)) { off++; offc += t->kind == 3 && fy_is_cit(&t->pass[k]); }
         if (t->kind != 2) { f->soldiers += (unsigned)(off - offc); f->citizens += (unsigned)offc; } else f->citizens += (unsigned)off;
         fy_say(idx, now, "trip %u (risk %.2f): %d %s put off on land %u at %d,%d%s", t->no, (double)t->risk, off, fy_pool_name(t->kind, t->push), t->to, t->drop.x, t->drop.y,
                offc ? " - citizens for the bridgehead among them" : "");

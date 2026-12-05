@@ -291,7 +291,7 @@ internal void prio_wants_tick(ee_player *pl, unsigned idx, uint32_t now) {
         uint8_t *q = type_list(um, t);
         for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c; j++) {
             ee_unit *u = deque_at(q, f + j);
-            have += u && unit_get_hp(u) > 0;
+            have += u && unit_alive(u);
         }
         // the wait runs only while it is this entry's turn: one further down waits for those above it first
         if (cur >= 0 || have != st[idx].w[k].have || !st[idx].w[k].since || now < st[idx].w[k].since) { st[idx].w[k].have = have; st[idx].w[k].since = now ? now : 1; }

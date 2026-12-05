@@ -142,7 +142,7 @@ internal ee_unit *hl_target(ee_player *pl, ivec2 at, int k) {
     int bd = 0;
     for (struct grid_it it = grid_it_box(at.x, at.y, HL_CLUSTER, 1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
-        int kd = o && hl_foe(pl, o) && unit_get_hp(it.u) > 0 && unit_get_x(it.u) >= 0 && seen_by(it.u, pl) ? hl_kind(it.td) : -1;
+        int kd = o && hl_foe(pl, o) && unit_alive(it.u) && unit_on_map(it.u) && seen_by(it.u, pl) ? hl_kind(it.td) : -1;
         if (k == HLP_FIRE ? kd != HLK_BUILDINGS : kd != HLK_SOLDIERS && kd != HLK_CITIZENS) continue;
         int d = ivec2_dist2(unit_get_tile(it.u), at);
         if (!b || d < bd) { b = it.u; bd = d; }
@@ -201,7 +201,7 @@ internal int hl_own_near(ee_player *pl, ivec2 at, int r) {   // its soldiers and
     int n = 0;
     float rr, aa;
     for (struct grid_it it = grid_it_box(at.x, at.y, r, 1); grid_it_next(&it); ) {
-        if (unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0) continue;
+        if (unit_get_owner(it.u) != pl || !unit_alive(it.u) || !unit_on_map(it.u)) continue;
         n += (is_soldier(it.td) && unit_type_get_class_id(it.td) == CLS_LAND) || defence_stats(it.u, &rr, &aa);
     }
     return n;
@@ -230,7 +230,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
     int npro = 0, npri = 0, ntown = 0, temple = 0, making = 0;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
         int t = unit_type_get_id(td);
         if (t == UT(PROPHET) && npro < HL_UNITS) pro[npro++] = u;
         else if (t == UT(PRIEST) && npri < HL_UNITS) pri[npri++] = u;
@@ -335,7 +335,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
             int ns = 0; long sx = 0, sy = 0;
             for (struct grid_it it = grid_it_box(p.x, p.y, HL_CAUGHT_R, 1); grid_it_next(&it); ) {
                 ee_player *o = unit_get_owner(it.u);
-                if (!o || !hl_foe(pl, o) || unit_get_hp(it.u) <= 0 || !is_soldier(it.td) || unit_type_get_class_id(it.td) != CLS_LAND || !seen_by(it.u, pl)) continue;
+                if (!o || !hl_foe(pl, o) || !unit_alive(it.u) || !is_soldier(it.td) || unit_type_get_class_id(it.td) != CLS_LAND || !seen_by(it.u, pl)) continue;
                 ivec2 q = unit_get_tile(it.u);
                 if (ivec2_dist2(q, p) > HL_CAUGHT_R * HL_CAUGHT_R) continue;
                 ns++; sx += q.x; sy += q.y;
@@ -368,7 +368,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
             int ne = 0;
             for (struct grid_it it = grid_it_box(p.x, p.y, HL_DEFEND, 1); grid_it_next(&it) && ne < HL_SEEN; ) {
                 ee_player *o = unit_get_owner(it.u);
-                int kd = o && hl_foe(pl, o) && unit_get_hp(it.u) > 0 && seen_by(it.u, pl) ? hl_kind(it.td) : -1;
+                int kd = o && hl_foe(pl, o) && unit_alive(it.u) && seen_by(it.u, pl) ? hl_kind(it.td) : -1;
                 if (kd == HLK_SOLDIERS && land && bk_land_of(unit_get_tile(it.u)) != land) continue;   // A PROPHET'S WAY: soldiers on its land
                 if (kd != HLK_SOLDIERS && kd != HLK_SHIPS) continue;
                 ivec2 q = unit_get_tile(it.u);
@@ -407,7 +407,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
             float rr, aa;
             for (struct grid_it it = grid_it_box(p.x, p.y, HL_TOWER_LOOK, 1); grid_it_next(&it); ) {
                 ee_player *o = unit_get_owner(it.u);
-                if (!o || !hl_foe(pl, o) || unit_get_hp(it.u) <= 0 || !seen_by(it.u, pl) || !defence_stats(it.u, &rr, &aa)) continue;
+                if (!o || !hl_foe(pl, o) || !unit_alive(it.u) || !seen_by(it.u, pl) || !defence_stats(it.u, &rr, &aa)) continue;
                 ivec2 q = unit_get_tile(it.u);
                 if (land && bk_land_of(q) != land) continue;   // A PROPHET'S WAY: one across the water is a strike's (the cast before it was ordered every look, 6 minutes, from the shore out of reach)
                 int d = ivec2_dist2(q, p);
@@ -433,7 +433,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
             int nseen = 0;
             for (struct grid_it it = grid_it_box(p.x, p.y, HL_REACH, 1); grid_it_next(&it) && nseen < HL_SEEN; ) {
                 ee_player *o = unit_get_owner(it.u);
-                if (!o || !hl_foe(pl, o) || unit_get_hp(it.u) <= 0 || !seen_by(it.u, pl) || ivec2_dist2(unit_get_tile(it.u), p) > HL_REACH * HL_REACH) continue;
+                if (!o || !hl_foe(pl, o) || !unit_alive(it.u) || !seen_by(it.u, pl) || ivec2_dist2(unit_get_tile(it.u), p) > HL_REACH * HL_REACH) continue;
                 if (land && hl_kind(it.td) != HLK_SHIPS && bk_land_of(unit_get_tile(it.u)) != land) continue;   // A PROPHET'S WAY: on its land (ships on the water by it)
                 seen[nseen++] = it.u;
             }
@@ -491,7 +491,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
                 for (struct grid_it it = grid_it_box(p.x, p.y, HL_STRIKE, 1); grid_it_next(&it); ) {
                     ee_player *o = unit_get_owner(it.u);
                     int fa = unit_type_get_class_id(it.td);
-                    if (!o || !hl_foe(pl, o) || (!class_is_building(fa)) || is_wall(unit_type_get_id(it.td)) || unit_get_hp(it.u) <= 0 || !seen_by(it.u, pl)) continue;
+                    if (!o || !hl_foe(pl, o) || (!class_is_building(fa)) || is_wall(unit_type_get_id(it.td)) || !unit_alive(it.u) || !seen_by(it.u, pl)) continue;
                     ivec2 q = unit_get_tile(it.u);
                     int d = ivec2_dist2(q, p);
                     float rr, aa;
@@ -516,7 +516,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
                 for (struct grid_it it = grid_it_box(strike.x, strike.y, 2, 1); grid_it_next(&it) && !bld; ) {
                     ee_player *o = unit_get_owner(it.u);
                     int fa = unit_type_get_class_id(it.td);
-                    bld = o && hl_foe(pl, o) && (class_is_building(fa)) && unit_get_hp(it.u) > 0 && seen_by(it.u, pl);
+                    bld = o && hl_foe(pl, o) && (class_is_building(fa)) && unit_alive(it.u) && seen_by(it.u, pl);
                 }
                 if (bld && hl_cast(pl, u, strike, HLP_QUAKE)) {
                     hl_order_note(h, u, now);
@@ -573,19 +573,19 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
         int foes = raiders_near(pl, p, HL_ALONE + 1);
         if (hurt && foes) { hl_walk(u, home); continue; }
         int un = 0;   // a target gone into a University's area: let go (the game's conversion never asks again)
-        if (tg && unit_get_hp(tg) > 0 && unit_get_owner(tg) != pl && !priest_can_convert(u, tg, &un) && un) {
+        if (tg && unit_alive(tg) && unit_get_owner(tg) != pl && !priest_can_convert(u, tg, &un) && un) {
             h->universities++;
             if (!hl_walk(u, home)) as_order(u, goal_move((float)p.x + 0.5f, (float)p.y + 0.5f));   // by home already: it stops
             continue;
         }
-        if (tg && unit_get_hp(tg) > 0 && unit_get_owner(tg) != pl && raiders_near(pl, unit_get_tile(tg), HL_ALONE) <= 1) continue;   // converting
+        if (tg && unit_alive(tg) && unit_get_owner(tg) != pl && raiders_near(pl, unit_get_tile(tg), HL_ALONE) <= 1) continue;   // converting
         if (hl_ordered(h, u, now)) continue;   // A GIVEN ORDER: on its way
         ee_unit *best = NULL;
         int bs = 0, uni = 0;
         for (struct grid_it it = grid_it_box(p.x, p.y, HL_PRIEST_LOOK, 1); grid_it_next(&it); ) {
             ee_player *o = unit_get_owner(it.u);
             int t = unit_type_get_id(it.td), cit = is_citizen_type(t);
-            if (!o || !hl_foe(pl, o) || unit_get_hp(it.u) <= 0 || !seen_by(it.u, pl) || unit_get_x(it.u) < 0) continue;
+            if (!o || !hl_foe(pl, o) || !unit_alive(it.u) || !seen_by(it.u, pl) || !unit_on_map(it.u)) continue;
             if (!cit && !(is_soldier(it.td) && unit_type_get_class_id(it.td) == CLS_LAND)) continue;
             ivec2 q = unit_get_tile(it.u);
             int d = ivec2_dist2(q, p);

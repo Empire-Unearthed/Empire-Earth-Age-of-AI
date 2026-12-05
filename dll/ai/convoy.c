@@ -136,7 +136,7 @@ internal void convoy_tick(ee_player *pl, unsigned idx, uint32_t now) {
     for (int k = 0; k < c->n; k++) c->s[k].seen = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_transport(unit_type_get_id(it.td)) || ld_is_air_transport(it.td)) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !is_transport(unit_type_get_id(it.td)) || ld_is_air_transport(it.td)) continue;
         int id = unit_get_serial(u), k = 0;
         while (k < c->n && !(c->s[k].u == u && c->s[k].id == id)) k++;
         if (k == c->n) {

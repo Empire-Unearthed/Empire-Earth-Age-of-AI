@@ -88,7 +88,7 @@ internal void aim_count(ee_player *pl, unsigned pi) {
     a->n = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_citizen_type(unit_type_get_id(it.td))) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !is_citizen_type(unit_type_get_id(it.td))) continue;
         ee_goal *g = unit_get_goal(u);
         ee_unit *s = g && !strcmp(rtti_name(g), "EEUGGather@@") ? goal_get_site(g) : NULL;
         if (!aim_site(s)) continue;
@@ -262,7 +262,7 @@ internal void mine_crowds(ee_resource_mgr *rm) {
         int nv = 0;
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && nv < 256; ) {
             ee_unit *u = it.u;
-            if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_citizen_type(unit_type_get_id(it.td))) continue;
+            if (unit_get_owner(u) != pl || !unit_alive(u) || !is_citizen_type(unit_type_get_id(it.td))) continue;
             ee_goal *g = unit_get_goal(u);
             if (!g || strcmp(rtti_name(g), "EEUGGather@@") || goal_get_site(g) != s) continue;
             v[nv].u = u; v[nv].d = ivec2_dist2(unit_get_tile(u), sp); nv++;

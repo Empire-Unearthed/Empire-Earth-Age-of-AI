@@ -49,7 +49,7 @@ internal int wp_piece(ee_player *pl, int x, int y) {   // a finished wall or loc
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
-        if (!td || unit_get_hp(o) <= 0) continue;
+        if (!td || !unit_alive(o)) continue;
         int gate = unit_type_get_class_id(td) == CLS_GATE;
         if (!gate && !is_wall(unit_type_get_id(td))) continue;
         ee_player *w = unit_get_owner(o);
@@ -132,7 +132,7 @@ internal void wall_posts_tick(ee_player *pl, unsigned idx, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); g_wpw.nfoe < WP_FOES && grid_it_next(&it); ) {
         int c = unit_type_get_class_id(it.td);
         ee_player *o = unit_get_owner(it.u);
-        if ((c != CLS_LAND && c != CLS_LAND_MILITARY_HERO) || !o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0) continue;
+        if ((c != CLS_LAND && c != CLS_LAND_MILITARY_HERO) || !o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(it.u) || !unit_on_map(it.u)) continue;
         if (unit_type_get_attack(it.td) <= 0 || is_citizen_type(unit_type_get_id(it.td)) || !seen_by(it.u, pl)) continue;
         typeof(&g_wpw.foe[0]) f = &g_wpw.foe[g_wpw.nfoe++];
         f->u = it.u; f->p = unit_get_tile(it.u); f->pow = unit_power(it.u); f->rest = 0;
@@ -145,7 +145,7 @@ internal void wall_posts_tick(ee_player *pl, unsigned idx, uint32_t now) {
         struct sn_unit *m = &z->m[i];
         hold[i].held = 0;
         if (m->scout || m->post || (m->pool != SNP_MAIN && m->pool != SNP_SIEGE)) continue;
-        if (unit_get_serial(m->u) != m->id || unit_get_hp(m->u) <= 0 || unit_get_owner(m->u) != pl || unit_get_x(m->u) < 0 || sn_is_ram(m->u)) continue;
+        if (unit_get_serial(m->u) != m->id || !unit_alive(m->u) || unit_get_owner(m->u) != pl || !unit_on_map(m->u) || sn_is_ram(m->u)) continue;
         int pushing = 0;
         for (int k = 0; k < SN_PUSHES; k++) pushing |= z->push[k].on && z->push[k].from == m->ter;
         if (pushing) continue;
@@ -187,7 +187,7 @@ internal void wall_posts_tick(ee_player *pl, unsigned idx, uint32_t now) {
         ee_unit *tg = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
         float tx = (float)to.x + 0.5f, ty = (float)to.y + 0.5f;
         float r2 = (range + 0.5f) * (range + 0.5f);
-        if (tg && hold[i].over && unit_get_hp(tg) > 0 && (float)ivec2_dist2(p, unit_get_tile(tg)) <= r2) continue;   // at one in its range
+        if (tg && hold[i].over && unit_alive(tg) && (float)ivec2_dist2(p, unit_get_tile(tg)) <= r2) continue;   // at one in its range
         if (ivec2_dist2(p, to) <= 2 && hold[i].over && (float)ivec2_dist2(p, f) <= r2) {
             ee_goal *at = goal_attack(m->u, g_wpw.foe[hold[i].foe].u);
             if (at && unit_goal(m->u, at, 0, 0x1F40)) w->shots++;

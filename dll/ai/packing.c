@@ -183,7 +183,7 @@ internal int tb_town_side(ee_player *pl, int size, int x, int y, int s) {
         FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
             int cls = td ? unit_type_get_class_id(td) : -1, bs = td ? unit_type_get_size(td) : 0, bx = unit_get_x(u), by = unit_get_y(u), r = -1;
-            if (!td || unit_get_hp(u) <= 0 || bx < 0 || (!class_is_building(cls)) || is_wall(unit_type_get_id(td))) continue;
+            if (!td || !unit_alive(u) || bx < 0 || (!class_is_building(cls)) || is_wall(unit_type_get_id(td))) continue;
             if (bs < 1 || bs > 16) bs = 1;
             for (int ry = by - 1; ry <= by + bs && r < 0; ry++)
                 for (int rx = bx - 1; rx <= bx + bs && r < 0; rx++)
@@ -310,7 +310,7 @@ internal void tb_pockets(ee_player *pl, unsigned idx, uint32_t now) {
     FOR_PLAYER_UNITS(u, pl) {   // the town's region
         ee_unit_type *td = unit_get_type_data(u);
         int cls = td ? unit_type_get_class_id(td) : -1, r;
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || (!class_is_building(cls)) || is_wall(unit_type_get_id(td))) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u) || (!class_is_building(cls)) || is_wall(unit_type_get_id(td))) continue;
         TP_REGION(u, td, r);
         if (r < 0) continue;
         int k = 0;
@@ -325,13 +325,13 @@ internal void tb_pockets(ee_player *pl, unsigned idx, uint32_t now) {
     FOR_PLAYER_UNITS(u, pl) {   // the town's continent
         ee_unit_type *td = unit_get_type_data(u);
         int cls = td ? unit_type_get_class_id(td) : -1, r;
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || (!class_is_building(cls)) || is_wall(unit_type_get_id(td))) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u) || (!class_is_building(cls)) || is_wall(unit_type_get_id(td))) continue;
         TP_REGION(u, td, r);
         if (r == want_) { land = area_id(unit_get_tile(u), 2); break; }
     }
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || area_id(unit_get_tile(u), 2) != land) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u) || area_id(unit_get_tile(u), 2) != land) continue;
         int cls = unit_type_get_class_id(td), r;
         if ((class_is_building(cls)) && !is_wall(unit_type_get_id(td)) && !is_field_type(unit_type_get_id(td))) {
             TP_REGION(u, td, r);
@@ -383,7 +383,7 @@ internal void tb_layout(ee_player *pl, unsigned idx, uint32_t now) {
     int x[TB_LAYOUT], y[TB_LAYOUT], s[TB_LAYOUT], n = 0, shut = 0;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (n == TB_LAYOUT || !td || unit_get_hp(u) <= 0 || !tb_type(unit_type_get_id(td))) continue;
+        if (n == TB_LAYOUT || !td || !unit_alive(u) || !tb_type(unit_type_get_id(td))) continue;
         x[n] = unit_get_x(u); y[n] = unit_get_y(u); s[n] = unit_type_get_size(td); n++;
         // shut in: no way from the tiles round it out of the block
         ee_map *map = game_map();

@@ -894,7 +894,7 @@ internal int st_circle_clear(ee_unit *u, float cx, float cy, float r) {
     int reach = (int)ceilf(r + ST_HULL) + 1;
     for (struct grid_it it = grid_it_box((int)cx, (int)cy, reach, 1); grid_it_next(&it); ) {
         ee_unit *o = it.u;
-        if (o == u || unit_get_hp(o) <= 0 || unit_lets_pass(o, u)) continue;
+        if (o == u || !unit_alive(o) || unit_lets_pass(o, u)) continue;
         vec3 q = unit_get_pos(o);
         float dx = q.x - cx, dy = q.y - cy;
         if (dx * dx + dy * dy <= (r + ST_HULL) * (r + ST_HULL)) return 0;

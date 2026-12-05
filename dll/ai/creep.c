@@ -202,7 +202,7 @@ internal struct cr_st {
 } g_cr[16];
 internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building);   // build.c
 internal int bd_pays(ee_player *pl, int type, const int *com);
-internal int cr_alive(ee_player *pl, ee_unit *u, int id) { return u && unit_get_serial(u) == id && unit_get_owner(u) == pl && unit_get_hp(u) > 0 && unit_get_x(u) >= 0; }
+internal int cr_alive(ee_player *pl, ee_unit *u, int id) { return u && unit_get_serial(u) == id && unit_get_owner(u) == pl && unit_alive(u) && unit_on_map(u); }
 internal int cr_hp_max(ee_unit *u) { ee_unit_stats *st = unit_get_stats(u); return st ? unit_stats_get_hp(st) : unit_type_get_hp(unit_get_type_data(u)); }
 internal int cr_is_bad(struct cr_st *c, int id, uint32_t now) {
     for (int k = 0; k < c->nbad && k < CR_BAD; k++) if (c->bad[k].id == id && now >= c->bad[k].t && now - c->bad[k].t < CR_BAD_WAIT) return 1;
@@ -217,7 +217,7 @@ internal int cr_prophets(ee_player *pl) {
     int n = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
-        if (it.td && unit_type_get_id(it.td) == UT(PROPHET) && o && o != pl && player_get_index(o) > 0 && is_enemy(pl, o) && unit_get_hp(it.u) > 0 && seen_by(it.u, pl)) n++;
+        if (it.td && unit_type_get_id(it.td) == UT(PROPHET) && o && o != pl && player_get_index(o) > 0 && is_enemy(pl, o) && unit_alive(it.u) && seen_by(it.u, pl)) n++;
     }
     return n;
 }
@@ -225,7 +225,7 @@ internal int cr_temple_covers(ee_player *pl, ivec2 a, ivec2 b) {
     int r = bd_reach(pl, UT(B_TEMPLE));
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_type_get_id(td) != UT(B_TEMPLE) || unit_get_hp(u) <= 0 || !unit_is_built(u)) continue;
+        if (!td || unit_type_get_id(td) != UT(B_TEMPLE) || !unit_alive(u) || !unit_is_built(u)) continue;
         ivec2 p = unit_get_tile(u);
         if (ivec2_dist2(p, a) <= r * r && ivec2_dist2(p, b) <= r * r) return 1;
     }
@@ -242,7 +242,7 @@ internal void cr_end(unsigned idx, struct cr_st *c, uint32_t now, const char *wh
     // dropped: its towers going up removed, refunded (vf24 (0, 0, 0), as towns.c removes a town's) - a foundation left
     // in another's land drew build.c's builders to it
     for (int k = 0; why && k < c->ntow; k++) if (!unit_is_built(c->tow[k])) unit_destroy(c->tow[k], 0, 0, 0);
-    if (why && c->temple && unit_get_serial(c->temple) == c->temple_id && unit_get_hp(c->temple) > 0 && !unit_is_built(c->temple)) unit_destroy(c->temple, 0, 0, 0);
+    if (why && c->temple && unit_get_serial(c->temple) == c->temple_id && unit_alive(c->temple) && !unit_is_built(c->temple)) unit_destroy(c->temple, 0, 0, 0);
     c->temple = NULL; c->temple_id = 0; c->temple_t = 0;
     c->target = NULL; c->ntow = 0; c->ncrew = 0; c->end_t = now ? now : 1;
 }
@@ -251,7 +251,7 @@ internal int cr_cits(ee_player *pl, ivec2 p, int r) {
     int n = 0;
     for (struct grid_it it = grid_it_box(p.x, p.y, r, 1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
-        if (o && o != pl && player_get_index(o) > 0 && is_citizen_type(unit_type_get_id(it.td)) && unit_get_hp(it.u) > 0 && is_enemy(pl, o) && seen_by(it.u, pl)) n++;
+        if (o && o != pl && player_get_index(o) > 0 && is_citizen_type(unit_type_get_id(it.td)) && unit_alive(it.u) && is_enemy(pl, o) && seen_by(it.u, pl)) n++;
     }
     return n;
 }
@@ -260,7 +260,7 @@ internal int cr_soldiers(ee_player *pl, ivec2 p, int r) {
     int n = 0;
     for (struct grid_it it = grid_it_box(p.x, p.y, r, 1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
-        if (!it.td || !o || o == pl || player_get_index(o) <= 0 || unit_get_hp(it.u) <= 0 || unit_type_get_class_id(it.td) != CLS_LAND ||
+        if (!it.td || !o || o == pl || player_get_index(o) <= 0 || !unit_alive(it.u) || unit_type_get_class_id(it.td) != CLS_LAND ||
             is_citizen_type(unit_type_get_id(it.td)) || unit_type_get_attack(it.td) <= 0 || !is_enemy(pl, o) || !seen_by(it.u, pl)) continue;
         n++;
     }
@@ -340,7 +340,7 @@ internal int cr_gatherers(ee_civ_mgr *cm, int res) {   // res: the stock's index
     int n = 0;
     for (unsigned k = 0, first = list ? deque_front(list) : 0, cnt = list ? deque_count(list) : 0; k < cnt && k < 1024; k++) {
         ee_unit *u = deque_at(list, first + k);
-        ee_goal *g = u && unit_get_hp(u) > 0 ? unit_get_goal(u) : NULL;
+        ee_goal *g = u && unit_alive(u) ? unit_get_goal(u) : NULL;
         if (g && goal_is_gather(g)) n++;
     }
     return n;
@@ -392,7 +392,7 @@ internal int cr_stalemate(ee_player *pl, int *ncit) {
     int cits = 0, sold = 0, ctype = 0, boats = 0;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0) continue;
+        if (!td || !unit_alive(u)) continue;
         int type = unit_type_get_id(td);
         if (is_fishing_boat(type)) { ee_goal *g = unit_get_goal(u); boats += g && goal_is_gather(g); continue; }   // gathering: with any order, 25 rafts with the sea fished out kept an AI from the mode for good
         if (is_citizen_type(type)) { cits++; ctype = type; }
@@ -582,7 +582,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         // the owner's citizens in its towers' reach: they shoot those first (a tower 3.6 off a Barracks, 6 a shot, left
         // it at full hp for a minute with 9 of the owner's units about) - the minute for the target starts again
         if (c->stood_t && cr_cits(pl, c->spot, (int)cr_reach(pl, ttype) + 2)) { c->stood_t = now ? now : 1; c->hp_stood = unit_get_hp(c->target); }
-        if (!to || unit_get_hp(c->target) <= 0 || !is_enemy(pl, to)) { cr_end(idx, c, now, NULL); return; }
+        if (!to || !unit_alive(c->target) || !is_enemy(pl, to)) { cr_end(idx, c, now, NULL); return; }
         const char *why = c->exposed && lost ? "its tower in the enemy tower's reach was destroyed" :   // RETREAT
                           c->ncrew < (c->crew0 < CR_CREW_MIN ? c->crew0 : CR_CREW_MIN) && !stood ? "its crew is gone" :
                           !stood && cr_soldiers(pl, c->spot, CR_FOE_R) > CR_FOES ? "enemy soldiers came before a tower stood" :
@@ -700,7 +700,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
     FOR_PLAYER_UNITS(u, pl) {
         if (nown >= CR_OWN) break;
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
         int fam = unit_type_get_class_id(td);
         if ((class_is_building(fam)) && !is_wall(unit_type_get_id(td)) && unit_is_built(u)) own[nown++] = unit_get_tile(u);
     }
@@ -709,7 +709,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
         int fam = it.td ? unit_type_get_class_id(it.td) : -1;
-        if ((!class_is_building(fam)) || !o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 ||
+        if ((!class_is_building(fam)) || !o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(u) || !unit_on_map(u) ||
             is_wall(unit_type_get_id(it.td)) || !unit_is_built(u) || !seen_by(u, pl) || cr_is_bad(c, unit_get_serial(u), now)) continue;   // a foundation is no target (one went for another's tower going up: gone before its own was laid)
         ivec2 p = unit_get_tile(u);
         int d = 0x7FFFFFFF;
@@ -838,7 +838,7 @@ internal void reach_unbuilt(ee_player *pl, unsigned idx, struct cr_st *c) {
         if (n >= 64) break;
         ee_unit_type *td = unit_get_type_data(u);
         int fam = td ? unit_type_get_class_id(td) : -1;
-        if ((!class_is_building(fam)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_is_built(u)) continue;
+        if ((!class_is_building(fam)) || !unit_alive(u) || !unit_on_map(u) || unit_is_built(u)) continue;
         int mine = 0;
         for (int k = 0; k < c->ntow; k++) mine |= c->tow[k] == u;
         if (!mine && in_reach(idx, unit_type_get_id(td), unit_get_x(u), unit_get_y(u))) hit[n++] = u;

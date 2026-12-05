@@ -189,9 +189,9 @@ internal void airbase_tick(ee_player *pl, unsigned idx, uint32_t now) {
     int nap = 0, nair = 0;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0) continue;
+        if (!td || !unit_alive(u)) continue;
         int t = unit_type_get_id(td);
-        if (t == UT(B_AIRPORT)) { if (unit_get_x(u) >= 0 && unit_is_built(u) && nap < AB_PORTS) ap[nap++] = u; }
+        if (t == UT(B_AIRPORT)) { if (unit_on_map(u) && unit_is_built(u) && nap < AB_PORTS) ap[nap++] = u; }
         else if (unit_type_get_class_id(td) == CLS_AIRPLANE && unit_type_get_refuel_at(td) == 1 && nair < AB_PLANES) air[nair++] = u;
     }
     if (nap < 2 || !nair) return;
@@ -214,12 +214,12 @@ internal void airbase_tick(ee_player *pl, unsigned idx, uint32_t now) {
         if (k < a->n) { home = a->p[k].home; lt = a->p[k].launch_t; }
         // its home: the unit's own field (+0x1D4, what EEMReturnToBase sets), else the Airport it is inside or stands on
         // with no flight time left (the first run read the holder alone: 0 of 12 aircraft based anywhere)
-        void *h = unit_get_air_traffic(u), *h2 = unit_get_x(u) < 0 ? unit_get_holder(u) : NULL;
+        void *h = unit_get_air_traffic(u), *h2 = !unit_on_map(u) ? unit_get_holder(u) : NULL;
         int seen = 0;
         for (int j = 0; j < nap && !seen; j++)
             if ((h && (h == (void *)ap[j] || h == (void *)unit_get_physics(ap[j]))) || (h2 && (h2 == (void *)ap[j] || h2 == (void *)unit_get_physics(ap[j])))) { home = unit_get_serial(ap[j]); seen = 1; }
         for (int j = 0; j < nap && !seen; j++)
-            if (unit_get_x(u) >= 0 && unit_get_flight_ms(u) <= 0 && ivec2_dist2(unit_get_tile(u), unit_get_tile(ap[j])) <= 8 * 8) { home = unit_get_serial(ap[j]); seen = 1; }
+            if (unit_on_map(u) && unit_get_flight_ms(u) <= 0 && ivec2_dist2(unit_get_tile(u), unit_get_tile(ap[j])) <= 8 * 8) { home = unit_get_serial(ap[j]); seen = 1; }
         np[i].id = id; np[i].home = home; np[i].launch_t = lt;
         for (int j = 0; j < nap; j++) if (home && home == unit_get_serial(ap[j])) based[j]++;
     }
@@ -233,7 +233,7 @@ internal void airbase_tick(ee_player *pl, unsigned idx, uint32_t now) {
         for (int j = 0; j < nap; j++) if (np[i].home && np[i].home == unit_get_serial(ap[j])) hk = j;
         if (hk >= 0 && sqrtf((float)ivec2_dist2(unit_get_tile(ap[hk]), at)) < fr) continue;   // its Airport is about as near
         int ours = np[i].launch_t && now >= np[i].launch_t && now - np[i].launch_t < 120000;
-        if (unit_get_x(u) >= 0 && unit_get_flight_ms(u) > 0) {   // in the air: rebased
+        if (unit_on_map(u) && unit_get_flight_ms(u) > 0) {   // in the air: rebased
             if (hk < 0 && !ours) continue;   // never seen in an Airport of its: a new one on its way out, a carrier's
             uint32_t id1 = (uint32_t)unit_get_serial(u), *sel[3] = { NULL, &id1, &id1 + 1 };
             msg_as_select(pl, sel);
@@ -245,7 +245,7 @@ internal void airbase_tick(ee_player *pl, unsigned idx, uint32_t now) {
             if (hk >= 0) based[hk]--;
             np[i].home = fser; np[i].launch_t = 0; based[fwd]++;
             a->rebased++; moved++;
-        } else if ((unit_get_x(u) < 0 || unit_get_flight_ms(u) <= 0) && hk >= 0 && !ours && !unit_get_goal(u) && launched < AB_LAUNCH && as_order(u, goal_move((float)fp.x + 0.5f, (float)fp.y + 0.5f))) {
+        } else if ((!unit_on_map(u) || unit_get_flight_ms(u) <= 0) && hk >= 0 && !ours && !unit_get_goal(u) && launched < AB_LAUNCH && as_order(u, goal_move((float)fp.x + 0.5f, (float)fp.y + 0.5f))) {
             np[i].launch_t = now ? now : 1;
             a->launched++; launched++;
         }
@@ -270,7 +270,7 @@ internal int sw_survives(unsigned idx, ee_unit *u, ivec2 at) {
     ivec2 p = unit_get_tile(u), home = p;
     int pk = dct_port(d, u);
     if (pk >= 0) home = d->port[pk];
-    if (unit_get_x(u) < 0) p = home;
+    if (!unit_on_map(u)) p = home;
     float dmg = (dct_sortie(d, p, at, home, SW_OVER_S)) * d->speed / sp;
     return dmg * AD_MARGIN + AD_RESERVE * mx < (float)unit_get_hp(u);
 }
@@ -281,8 +281,8 @@ internal void sw_watch(ee_player *pl, struct ag_st *g, uint32_t now) {
         __typeof__(g->sw[0]) *w = &g->sw[k];
         ee_unit *u = unit_by_id((unsigned)w->id);
         ee_unit *t = w->tgt ? unit_by_id((unsigned)w->tgt) : NULL;
-        int alive = u && unit_get_serial(u) == w->id && unit_get_hp(u) > 0 && unit_get_owner(u) == pl;
-        if (w->tgt && (!t || unit_get_serial(t) != w->tgt || unit_get_hp(t) <= 0)) {   // its target down: counted once
+        int alive = u && unit_get_serial(u) == w->id && unit_alive(u) && unit_get_owner(u) == pl;
+        if (w->tgt && (!t || unit_get_serial(t) != w->tgt || !unit_alive(t))) {   // its target down: counted once
             int v = 0;
             for (int r = 2; r < 7; r++) v += unit_cost(pl, w->ttype, r);
             g->sw_down++; g->sw_worth += (unsigned)(v > 0 ? v : 0);
@@ -290,9 +290,9 @@ internal void sw_watch(ee_player *pl, struct ag_st *g, uint32_t now) {
         }
         if (!alive) { g->sw_lost++; continue; }
         uint32_t out = now - w->t;
-        int done = out >= 10000 && (unit_get_x(u) < 0 || !unit_get_goal(u));   // back in its Airport, or idle where it went
+        int done = out >= 10000 && (!unit_on_map(u) || !unit_get_goal(u));   // back in its Airport, or idle where it went
         if (!done && out >= SW_RUN_MS) {   // out too long: home
-            if (unit_get_x(u) >= 0 && w->home) as_rebase(pl, w->id, (unsigned)w->home);
+            if (unit_on_map(u) && w->home) as_rebase(pl, w->id, (unsigned)w->home);
             g->sw_back++; done = 1;
         }
         if (done) { cl_end(u, CLW_FIGHTERS); continue; }
@@ -331,7 +331,7 @@ internal void sw_launch_role(ee_player *pl, unsigned idx, struct ag_st *g, ee_un
             int fam = td ? unit_type_get_class_id(td) : -1;
             int air = is_air_class(fam);
             int ship = !air && td && CARRIERS(idx) && navy_kind(td) != NV_NONE;   // THE CARRIERS (navy.c): ships and spaceships too - the Planetary Fighters out into space
-            if ((!air && fam != CLS_LAND && !ship) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !seen_by(u, pl)) continue;
+            if ((!air && fam != CLS_LAND && !ship) || !unit_alive(u) || !unit_on_map(u) || !seen_by(u, pl)) continue;
             g->sw_seen++;
             if (st_shot_t(ftd, fst, (int)idx, td, unit_get_stats(u), oi) <= 0) continue;
             g->sw_hurt++;
@@ -492,7 +492,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
     int nm = 0, have_b = 0, airports = 0, ap_all = 0, nb = 0, land = 0, nbomb = 0;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0) continue;
+        if (!td || !unit_alive(u)) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
         if (ag_fighter(t)) {
             // THE AIR FORCE'S SIZE: held the game's way, as the bombers (airstrike.c HELD) - unheld, the game's own groups
@@ -506,9 +506,9 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         if (fam == CLS_LAND && land_soldier(t)) { land++; continue; }
         if (!class_is_building(fam)) continue;
         for (size_t k = 0; k < sizeof k_aa_bldgs / sizeof *k_aa_bldgs; k++) have_b += t == g_ut[k_aa_bldgs[k].type];
-        if (t == UT(B_AIRPORT) && unit_is_built(u)) { airports++; if (nports < 64 && unit_get_x(u) >= 0) ports[nports++] = u; }
+        if (t == UT(B_AIRPORT) && unit_is_built(u)) { airports++; if (nports < 64 && unit_on_map(u)) ports[nports++] = u; }
         ap_all += t == UT(B_AIRPORT);
-        if (!is_wall(t) && unit_get_x(u) >= 0 && nb < 512) bld[nb++] = unit_get_tile(u);
+        if (!is_wall(t) && unit_on_map(u) && nb < 512) bld[nb++] = unit_get_tile(u);
     }
     // FIGHTERS LOST (tests): one at the last look and not now - where it was, its hit points, flight time, goal, the
     // nearest enemy that can hit an aircraft
@@ -521,7 +521,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
             int ad = -1, at = -1;
             for (struct grid_it it = grid_it_box(g->fl[k].at.x, g->fl[k].at.y, 14, 1); grid_it_next(&it); ) {
                 ee_player *o = unit_get_owner(it.u);
-                if (!o || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || !ah_aa(it.td)) continue;
+                if (!o || !is_enemy(pl, o) || !unit_alive(it.u) || !ah_aa(it.td)) continue;
                 int dd = (int)ivec2_dist2(unit_get_tile(it.u), g->fl[k].at);
                 if (ad < 0 || dd < ad) { ad = dd; at = unit_type_get_id(it.td); }
             }
@@ -629,7 +629,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
         int fam = unit_type_get_class_id(it.td);
-        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(u) <= 0 || !is_air_class(fam) || !seen_by(u, pl)) continue;
+        if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(u) || !is_air_class(fam) || !seen_by(u, pl)) continue;
         ivec2 p = unit_get_tile(u);
         int near_b = 0;
         for (int k = 0; k < nb && !near_b; k++) near_b = ivec2_dist2(bld[k], p) <= AG_REACH * AG_REACH;
@@ -669,7 +669,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
     for (int k = 0; AFS_SHARE(idx) > 0 && nports && k < g->nsent; k++) {
         if (now < g->sent[k].t || now - g->sent[k].t >= 3 * AG_AGAIN) continue;
         ee_unit *u = unit_by_id((unsigned)g->sent[k].id);
-        if (!u || unit_get_serial(u) != g->sent[k].id || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_get_flight_ms(u) <= 0) continue;
+        if (!u || unit_get_serial(u) != g->sent[k].id || !unit_alive(u) || !unit_on_map(u) || unit_get_flight_ms(u) <= 0) continue;
         ivec2 p = unit_get_tile(u);
         int near_b = 0, r2 = (AG_REACH + AG_LEASH) * (AG_REACH + AG_LEASH);
         for (int j = 0; j < nb && !near_b; j++) near_b = ivec2_dist2(bld[j], p) <= r2;

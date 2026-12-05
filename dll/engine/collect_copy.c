@@ -318,7 +318,7 @@ internal void cp_obj(uc_copy *c, uc_obj *o, ee_unit *u, ee_player *me, ee_map *m
     if (unit_type_get_class_id(cty) == CLS_GATE) {
         void *gate = gate_class_of(cty);
         o->gate = 1;
-        o->gate_shown = unit_get_hp(cu) > 0 && ((!unit_get_chained(cu) && unit_get_chain(cu)) || gate_drawn_open(gate, cu));
+        o->gate_shown = unit_alive(cu) && ((!unit_get_chained(cu) && unit_get_chain(cu)) || gate_drawn_open(gate, cu));
         o->gate_open = unit_get_gate_open(cu);
     }
     ee_goal *g = unit_get_goal(cu);

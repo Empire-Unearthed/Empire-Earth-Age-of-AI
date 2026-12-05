@@ -46,7 +46,7 @@ internal int sp_building(int fam) {
 internal int sp_roamer(ee_unit *u, ee_unit_type *td) {   // a land fighter of an out player, on the map
     int fam = unit_type_get_class_id(td);
     return (fam == CLS_LAND || fam == CLS_LAND_MILITARY_HERO) && !is_citizen_type(unit_type_get_id(td)) && unit_type_get_attack(td) > 0 &&
-           unit_get_hp(u) > 0 && unit_get_x(u) >= 0;
+           unit_alive(u) && unit_on_map(u);
 }
 
 // the auto-target search's rule (game/world.c target_skip_add): a unit of an out player takes no building
@@ -63,7 +63,7 @@ internal void sp_scan_unit(ee_unit *u, void *ctx) {
     struct sp_scan *s = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     ee_player *o = unit_get_owner(u);
-    if (!td || !o || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !sp_building(unit_type_get_class_id(td))) return;
+    if (!td || !o || !unit_alive(u) || !unit_on_map(u) || !sp_building(unit_type_get_class_id(td))) return;
     int oi = player_get_index(o) & 15;
     // a chain of pieces (a gate's five, an airport and its runways: physics +0x1CC the next) is given by its last piece
     // alone: unit_give calls the type's handover (vf8) only for it, and that remakes and links the others (EEUCGate
@@ -143,7 +143,7 @@ internal void sp_hand_over(int pi) {
 internal void sp_unload_one(ee_unit *u, void *ctx) {
     int pi = *(int *)ctx;
     ee_player *o = unit_get_owner(u);
-    if (o && (player_get_index(o) & 15) == pi && unit_get_hp(u) > 0 && bk_capacity(u) > 0 && bk_held(u) > 0) {
+    if (o && (player_get_index(o) & 15) == pi && unit_alive(u) && bk_capacity(u) > 0 && bk_held(u) > 0) {
         ee_unit_type *td = unit_get_type_data(u);
         if (td && sp_building(unit_type_get_class_id(td))) bk_unload(u);
     }
@@ -188,7 +188,7 @@ internal void sp_roam_unit(ee_unit *u, void *ctx) {
     struct sp_roam *s = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     ee_player *o = unit_get_owner(u);
-    if (!td || !o || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) return;
+    if (!td || !o || !unit_alive(u) || !unit_on_map(u)) return;
     if (player_get_out(o)) { if (sp_roamer(u, td) && s->nr < 1024) s->r[s->nr++] = u; }
     else if ((is_army_family(unit_type_get_class_id(td)) || is_citizen_type(unit_type_get_id(td))) && s->ne < 4096) {   // no building
         s->e[s->ne] = unit_get_tile(u); s->eo[s->ne++] = o;

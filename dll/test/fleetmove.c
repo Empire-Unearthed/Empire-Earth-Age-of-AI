@@ -80,7 +80,7 @@ internal void fm_sample(char *out, int quiet) {
     for (int i = 0; i < g_fm_n; i++) {
         struct fm_unit *f = &g_fm[i];
         ee_unit *u = unit_by_id(f->id);
-        if (!u || unit_get_hp(u) <= 0) { gone++; continue; }
+        if (!u || !unit_alive(u)) { gone++; continue; }
         ee_goal *g = unit_get_goal(u);
         unsigned s = unit_ai_state_id(u);
         float v = unit_get_speed(u);
@@ -98,7 +98,7 @@ internal void fm_sample(char *out, int quiet) {
         if (po >= 0) { pt_off += po; n_pt++; if (po > pt_most) pt_most = po; }
         for (int j = 0; j < i; j++) {   // pairs of the order closer than 3/4 of their sizes' mean
             ee_unit *w = unit_by_id(g_fm[j].id);
-            if (!w || unit_get_hp(w) <= 0) continue;
+            if (!w || !unit_alive(w)) continue;
             vec3 q = unit_get_pos(w);
             float lim = (unit_get_size(u) + unit_get_size(w)) * 0.375f;
             if ((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) < lim * lim) pairs++;
@@ -223,14 +223,14 @@ internal void cmd_fmove(char *out, const char *args) {
     ee_unit *one = NULL;
     for (struct grid_it it = grid_it_box(x, y, 2, 1); r < 0 && grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_type_get_class_id(it.td) == CLS_BUILDING) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || unit_type_get_class_id(it.td) == CLS_BUILDING) continue;
         vec3 q = unit_get_pos(u), b = one ? unit_get_pos(one) : v3(0, 0, 0);
         vec2 m = v2((float)x + 0.5f, (float)y + 0.5f);
         if (!one || vec2_dist2(v2(q.x, q.y), m) < vec2_dist2(v2(b.x, b.y), m)) one = u;
     }
     for (struct grid_it it = grid_it_box(x, y, r < 0 ? 2 : r, 1); g_fm_n < FM_MAX && grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_type_get_class_id(it.td) == CLS_BUILDING) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || unit_type_get_class_id(it.td) == CLS_BUILDING) continue;
         if (r < 0 ? u != one : (abs(unit_get_x(u) - x) > r || abs(unit_get_y(u) - y) > r)) continue;
         struct fm_unit *f = &g_fm[g_fm_n];
         memset(f, 0, sizeof *f);

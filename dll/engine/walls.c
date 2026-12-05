@@ -876,7 +876,7 @@ internal struct wj_at g_wj_want[WJ_MAX];
 
 internal int wj_alive(ee_unit *o) {   // a site laid out has no hit points yet; a finished piece without is collapsing
     ee_unit *bs = unit_get_physics(o);
-    return unit_get_hp(o) > 0 || (bs && !unit_is_built(o));
+    return unit_alive(o) || (bs && !unit_is_built(o));
 }
 internal int wj_piece_anim(int anim) { return anim == WS_STRAIGHT || anim == WS_DIAG || anim == WS_SLOPE || anim == WS_SLOPE_DIAG; }
 
@@ -1180,7 +1180,7 @@ internal void __cdecl hook_wall_joints(ee_unit_vec *pieces, void *tiles, ee_play
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < g_ws_laid_n + nv; i++) {
             ee_unit *u = i < g_ws_laid_n ? g_ws_laid[i] : pb[i - g_ws_laid_n];
-            if (!u || unit_get_hp(u) <= 0) continue;
+            if (!u || !unit_alive(u)) continue;
             int x = unit_get_x(u), y = unit_get_y(u);
             if (!pass) {
                 ws_fit(u);
@@ -1193,7 +1193,7 @@ internal void __cdecl hook_wall_joints(ee_unit_vec *pieces, void *tiles, ee_play
             for (struct grid_it it = grid_it_box(x, y, 1, 1); grid_it_next(&it); ) {
                 int t = unit_type_get_id(it.td);
                 if (it.u != u && abs(unit_get_x(it.u) - x) <= 1 && abs(unit_get_y(it.u) - y) <= 1 && is_wall(t) &&
-                    !ut_role(t, UTR_GATE) && unit_get_hp(it.u) > 0)
+                    !ut_role(t, UTR_GATE) && unit_alive(it.u))
                     ws_fit(it.u);
             }
         }
@@ -1344,7 +1344,7 @@ internal int bl_shear(const ee_map *map, float *m, int size, int on_ground) {
 // physics part has a matrix (+0x130): an ambient object or a resource site is the plain EEUnit (0x48 bytes). The
 // sheared kinds are sheared where they are drawn (hook_draw_record_fill below): the game's state stays as it was
 internal int bl_leans(const ee_unit *u, const ee_unit_type *td) {
-    return unit_get_physics(u) && unit_get_x(u) >= 0 && !(unit_type_get_kind_flags(td) & 5)   // off the map; an aircraft's, a ship's type
+    return unit_get_physics(u) && unit_on_map(u) && !(unit_type_get_kind_flags(td) & 5)   // off the map; an aircraft's, a ship's type
         && (unit_type_get_pitches(td) || unit_type_get_banks(td));
 }
 internal int bl_ground(ee_unit *u, const ee_unit_type *td) {

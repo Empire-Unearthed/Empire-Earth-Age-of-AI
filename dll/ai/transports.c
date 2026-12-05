@@ -87,7 +87,7 @@ internal const char *tw_goal_name(ee_goal *g) {
 // 3 another order, 4 gone (dead, or inside something - off the map)
 enum { TWP_BOARD, TWP_IDLE, TWP_NOGOAL, TWP_OTHER, TWP_GONE };
 internal int tw_passenger(ee_unit *tr, ee_unit *p) {
-    if (!p || unit_get_hp(p) <= 0 || !unit_get_type_data(p) || unit_get_x(p) < 0) return TWP_GONE;
+    if (!p || !unit_alive(p) || !unit_get_type_data(p) || !unit_on_map(p)) return TWP_GONE;
     ee_goal *g = unit_get_goal(p);
     if (!g) return TWP_NOGOAL;
     if (!goal_is_load(g) || goal_get_holder(g) != tr) return TWP_OTHER;
@@ -162,7 +162,7 @@ struct tw_scan { uint32_t now; };
 internal void tw_unit(ee_unit *u, void *ctx) {
     struct tw_scan *s = ctx;
     ee_unit_type *td = unit_get_type_data(u);
-    if (!td || !is_transport(unit_type_get_id(td)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) return;
+    if (!td || !is_transport(unit_type_get_id(td)) || !unit_alive(u) || !unit_on_map(u)) return;
     struct tw *t = NULL;
     for (int k = 0; k < g_tw_n && !t; k++) if (g_tw[k].u == u) t = &g_tw[k];
     unsigned st = unit_ai_state_id(u);
@@ -249,7 +249,7 @@ internal int tw_kind(ee_unit *u) {   // a transport's: by its class (TW_SEA ...;
     return c == CLS_NAVAL_TRANSPORT ? TW_SEA : c == CLS_LAND_TRANSPORT ? TW_LAND : c == CLS_HELICOPTER_TRANSPORT ? TW_AIR : c == CLS_FORTRESS ? TW_FORT : -1;
 }
 internal int tw_carrier(ee_player *pl, ee_unit *u) {   // pl's transport on the map
-    return tw_kind(u) >= 0 && unit_get_owner(u) == pl && unit_get_hp(u) > 0 && unit_get_x(u) >= 0;
+    return tw_kind(u) >= 0 && unit_get_owner(u) == pl && unit_alive(u) && unit_on_map(u);
 }
 internal int tw_dist2(ee_unit *a, ee_unit *b) { return ivec2_dist2(unit_get_tile(a), unit_get_tile(b)); }
 internal int tw_size(ee_unit *u) { int s = unit_type_get_transport_size(unit_get_type_data(u)); return s > 0 ? s : 1; }
@@ -376,7 +376,7 @@ internal int tw_load_split(ee_player *pl, ee_unit **tr, int nt, ee_unit **us, in
         busy[k] = g && goal_is_load(g) && goal_get_holder(g) == t;
         if (busy[k])   // a load under way: what it still awaits
             for (ee_unit **p = goal_get_pending_begin(g); p && p < goal_get_pending_end(g); p++)
-                if (*p && unit_get_hp(*p) > 0) room -= tw_size(*p);
+                if (*p && unit_alive(*p)) room -= tw_size(*p);
         room0[k] = room;
         while (room > 0) {   // its nearest unit that it can carry and that fits
             int best = -1, bd = 0;
@@ -494,7 +494,7 @@ internal void __thiscall hook_msg_load(ee_load_msg *msg) {
         ee_unit *u = group_get(grp, i);
         if (!u || u == clicked) continue;
         if (tw_carrier(pl, u)) { if (nt < 16) tr[nt++] = u; continue; }
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_get_holder(u) || nu >= 1024) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || unit_get_holder(u) || nu >= 1024) continue;
         us[nu++] = u;
     }
     if (!nu) { load_msg_execute(msg); return; }
@@ -595,7 +595,7 @@ internal void cmd_transports(char *out, const char *args) {
     int nt = 0, nu = 0, used = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u)) continue;
         int close = ivec2_dist2(unit_get_tile(u), c) <= r * r;
         if (!strcmp(what, "id") && tw_carrier(pl, u)) {
             ee_unit *back = unit_by_id((unsigned)unit_get_serial(u));

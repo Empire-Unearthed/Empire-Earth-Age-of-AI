@@ -91,7 +91,7 @@ internal void fronts_look(ee_player *pl, unsigned idx, uint32_t now) {
     #define FR_IDX(p) ((((p).y / FR_CELL) < side ? (p).y / FR_CELL : side - 1) * side + (((p).x / FR_CELL) < side ? (p).x / FR_CELL : side - 1))
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {   // its buildings
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !fr_building(it.td)) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !fr_building(it.td)) continue;
         int i = FR_IDX(unit_get_tile(u));
         g_fr_own[i] = 1;   // a cell of buildings may have no walkable tiles left: a seed all the same
     }
@@ -199,7 +199,7 @@ internal void fronts_look(ee_player *pl, unsigned idx, uint32_t now) {
     }
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && nf; ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !fr_building(it.td)) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !fr_building(it.td)) continue;
         for (int j = 0; j < nf; j++) if (ivec2_dist2(f[j].c, unit_get_tile(u)) <= FR_REACH * FR_REACH) f[j].value++;
     }
     float total = 0;
@@ -275,7 +275,7 @@ internal void fa_stations(ee_player *pl, unsigned idx) {
         int td2 = FR_REACH * FR_REACH + 1, bd2 = FR_REACH * FR_REACH + 1;
         for (struct grid_it it = grid_it_box(f->c.x, f->c.y, FR_REACH, 1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
-            if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !fr_building(it.td)) continue;
+            if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !fr_building(it.td)) continue;
             int d2 = ivec2_dist2(unit_get_tile(u), f->c);
             if (is_tower_type(unit_type_get_id(it.td)) && d2 < td2) { td2 = d2; tower = u; }
             if (d2 < bd2) { bd2 = d2; bld = u; }

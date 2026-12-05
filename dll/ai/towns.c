@@ -151,7 +151,7 @@ internal PRINTF_LIKE(3, 4) void tn_say(unsigned idx, uint32_t now, const char *f
 }
 internal int tn_alive(struct tn_proj *p) {
     ee_unit *b = p->b;
-    return b && unit_get_type_data(b) && unit_get_hp(b) > 0 && unit_get_serial(b) == p->id;
+    return b && unit_get_type_data(b) && unit_alive(b) && unit_get_serial(b) == p->id;
 }
 // its buildings laid but not finished removed (vf24 (0, 0, 0): refunded, as econ.c removes stacked ones): their 1-hp
 // foundations drew the game's repair round's citizens to them (attack.c ONE AT A TIME); the count
@@ -174,7 +174,7 @@ internal void tn_world(ee_player *pl, unsigned idx, struct tn_world *w) {
     w->nd = w->nf = w->no = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !tn_is_drop(unit_type_get_id(it.td))) continue;
+        if (!unit_alive(u) || !unit_on_map(u) || !tn_is_drop(unit_type_get_id(it.td))) continue;
         if (unit_get_owner(u) == pl) { if (w->no < 512) w->own[w->no++] = unit_get_tile(u); }
         else if (w->nd < 1024) w->drop[w->nd++] = unit_get_tile(u);
     }
@@ -298,7 +298,7 @@ internal int tn_site_spread(ee_player *pl, unsigned idx, ivec2 base, unsigned hc
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *s = it.u;
         int r = unit_get_resource(s);
-        if (r < 2 || r > 6 || unit_get_amount(s) <= 0 || unit_get_hp(s) <= 0) continue;
+        if (r < 2 || r > 6 || unit_get_amount(s) <= 0 || !unit_alive(s)) continue;
         if (r == 2 && unit_type_get_id(it.td) != UT(RES_FORAGE_BUSH)) continue;   // berries; animals walk off, fish swim
         ivec2 sp = unit_get_tile(s);
         if (sp.x < 0 || sp.y < 0 || area_id(sp, 2) != hc) continue;
@@ -395,7 +395,7 @@ internal int tn_kind_type(ee_player *pl, int kind, int want) {
 }
 // a citizen that may go: not mining, not building, not aboard, on the home continent
 internal int tn_free_cit(ee_unit *u, unsigned hc) {
-    if (unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || area_id(unit_get_tile(u), 2) != hc) return 0;
+    if (!unit_alive(u) || !unit_on_map(u) || area_id(unit_get_tile(u), 2) != hc) return 0;
     ee_goal *g = unit_get_goal(u);
     const char *gn = g ? rtti_name(g) : "";
     if (!strcmp(gn, "EEUGBuildRepair@@")) return 0;
@@ -421,7 +421,7 @@ internal int tn_army_spot(ee_player *pl, unsigned idx, ivec2 base, unsigned hc, 
     int nc = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !land_soldier(unit_type_get_id(it.td))) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !land_soldier(unit_type_get_id(it.td))) continue;
         ivec2 p = unit_get_tile(u);
         if (ivec2_dist2(p, base) < 32 * 32 || area_id(p, 2) != hc) continue;
         ivec2 c = iv2(p.x / 8, p.y / 8);
@@ -806,7 +806,7 @@ internal void tn_crew_alive(ee_player *pl, unsigned idx) {
     struct tn_crew *c = &g_tn_crew[idx];
     int m = 0;
     for (int k = 0; k < c->n; k++)
-        if (c->u[k] && unit_get_hp(c->u[k]) > 0 && unit_get_serial(c->u[k]) == c->id[k] && unit_get_owner(c->u[k]) == pl) { c->u[m] = c->u[k]; c->id[m++] = c->id[k]; }
+        if (c->u[k] && unit_alive(c->u[k]) && unit_get_serial(c->u[k]) == c->id[k] && unit_get_owner(c->u[k]) == pl) { c->u[m] = c->u[k]; c->id[m++] = c->id[k]; }
     c->n = m;
 }
 // a push at a drop site by mines sets out: its citizens, the free ones nearest at
@@ -851,7 +851,7 @@ internal void tn_gar_release(ee_player *pl, struct tn_town *t) {
     ee_combat_mgr *cm = player_get_combat_mgr(pl);
     for (int k = 0; k < t->ngar; k++) {
         ee_unit *u = t->gar[k];
-        if (!u || unit_get_hp(u) <= 0 || unit_get_serial(u) != t->gid[k] || unit_get_owner(u) != pl) continue;
+        if (!u || !unit_alive(u) || unit_get_serial(u) != t->gid[k] || unit_get_owner(u) != pl) continue;
         unit_set_ai_held(u, 0);
         if (cm) combat_mgr_register_unit(cm, u);
     }
@@ -861,7 +861,7 @@ internal void tn_garrison_run(ee_player *pl, unsigned idx, struct tn_st *s, stru
     int m = 0;
     for (int k = 0; k < t->ngar; k++) {
         ee_unit *u = t->gar[k];
-        if (u && unit_get_hp(u) > 0 && unit_get_serial(u) == t->gid[k] && unit_get_owner(u) == pl) { t->gar[m] = u; t->gid[m++] = t->gid[k]; }
+        if (u && unit_alive(u) && unit_get_serial(u) == t->gid[k] && unit_get_owner(u) == pl) { t->gar[m] = u; t->gid[m++] = t->gid[k]; }
     }
     t->ngar = m;
     int foe = raiders_near(pl, t->c, 15);
@@ -881,7 +881,7 @@ internal void tn_garrison_run(ee_player *pl, unsigned idx, struct tn_st *s, stru
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             int ty = unit_type_get_id(it.td);
-            if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_get_frozen(u) || !land_soldier(ty) || !is_soldier(it.td) || is_ship_or_air(it.td) ||
+            if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || unit_get_frozen(u) || !land_soldier(ty) || !is_soldier(it.td) || is_ship_or_air(it.td) ||
                 is_transport(ty) || is_siege(ty)) continue;
             all++;
             if ((unsigned)area_id(unit_get_tile(u), 2) != hc || unit_fighting(u) || landing_has_unit(pl, u) || tn_garrison(idx, u)) continue;
@@ -968,7 +968,7 @@ internal void tn_escort_run(ee_player *pl, unsigned idx, struct tn_st *s, struct
     int m = 0;
     for (int k = 0; k < t->ngar; k++) {
         ee_unit *u = t->gar[k];
-        if (u && unit_get_hp(u) > 0 && unit_get_serial(u) == t->gid[k] && unit_get_owner(u) == pl) { t->gar[m] = u; t->gid[m++] = t->gid[k]; }
+        if (u && unit_alive(u) && unit_get_serial(u) == t->gid[k] && unit_get_owner(u) == pl) { t->gar[m] = u; t->gid[m++] = t->gid[k]; }
     }
     t->ngar = m;
     if (t->ngar < TN_ESCORT && (!t->gar_t || now - t->gar_t >= 20000) && !base_threatened(idx)) {
@@ -981,7 +981,7 @@ internal void tn_escort_run(ee_player *pl, unsigned idx, struct tn_st *s, struct
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             int ty = unit_type_get_id(it.td);
-            if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_get_frozen(u) || !land_soldier(ty) || !is_soldier(it.td) || is_ship_or_air(it.td) ||
+            if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || unit_get_frozen(u) || !land_soldier(ty) || !is_soldier(it.td) || is_ship_or_air(it.td) ||
                 is_transport(ty) || is_siege(ty)) continue;
             all++;
             if ((unsigned)area_id(unit_get_tile(u), 2) != hc || unit_fighting(u) || landing_has_unit(pl, u) || tn_garrison(idx, u)) continue;
@@ -1034,7 +1034,7 @@ internal void tn_run(ee_player *pl, unsigned idx, struct tn_st *s, struct tn_tow
     }
     if (t->forward) drop_ok = 1;   // none: its buildings go up at once
     for (int j = 0; j < t->ncit; j++)   // its citizens alive
-        if (!t->cit[j] || unit_get_hp(t->cit[j]) <= 0 || unit_get_serial(t->cit[j]) != t->cid[j]) {
+        if (!t->cit[j] || !unit_alive(t->cit[j]) || unit_get_serial(t->cit[j]) != t->cid[j]) {
             t->cit[j] = t->cit[t->ncit - 1]; t->cid[j] = t->cid[t->ncit - 1]; t->sent_mine[j] = t->sent_mine[t->ncit - 1]; t->ncit--; j--;
             t->hurt_t = now ? now : 1;
         }
@@ -1307,7 +1307,7 @@ internal int tn_front(struct tn_world *w, ivec2 base, ivec2 p, int *df) {   // t
     return front;
 }
 internal void tn_scout(ee_player *pl, unsigned idx, struct tn_st *s, ivec2 base, unsigned hc, struct tn_world *w, uint32_t now) {
-    if (s->scout && unit_get_hp(s->scout) > 0 && unit_get_serial(s->scout) == s->scout_id && now - s->scout_t < 90000) return;
+    if (s->scout && unit_alive(s->scout) && unit_get_serial(s->scout) == s->scout_id && now - s->scout_t < 90000) return;
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0, best = 0x7FFFFFFF;
     ivec2 to = base;
@@ -1326,7 +1326,7 @@ internal void tn_scout(ee_player *pl, unsigned idx, struct tn_st *s, ivec2 base,
     float fast = 0;
     for (struct grid_it it = grid_it_box(base.x, base.y, 40, 1); grid_it_next(&it); ) {   // the fastest idle one at home
         ee_unit *u = it.u;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !is_soldier(it.td) || unit_get_goal(u)) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !is_soldier(it.td) || unit_get_goal(u)) continue;
         float v = unit_max_speed(u);
         if (v > fast) { fast = v; sc = u; }
     }
@@ -1337,12 +1337,12 @@ internal void tn_scout(ee_player *pl, unsigned idx, struct tn_st *s, ivec2 base,
 // the scout on its way: an enemy soldier in sight or a known defence over it - home
 internal void tn_scout_watch(ee_player *pl, unsigned idx, struct tn_st *s, ivec2 base) {
     ee_unit *sc = s->scout;
-    if (!sc || unit_get_hp(sc) <= 0 || unit_get_serial(sc) != s->scout_id) { s->scout = NULL; return; }
+    if (!sc || !unit_alive(sc) || unit_get_serial(sc) != s->scout_id) { s->scout = NULL; return; }
     ivec2 at = unit_get_tile(sc);
     int seen = threat_at(idx, at) > 0;
     for (struct grid_it it = grid_it_box(at.x, at.y, TN_SCOUT_SIGHT, 1); grid_it_next(&it) && !seen; ) {
         ee_player *o = unit_get_owner(it.u);
-        seen = o && o != pl && unit_get_hp(it.u) > 0 && is_soldier(it.td) && is_enemy(pl, o);
+        seen = o && o != pl && unit_alive(it.u) && is_soldier(it.td) && is_enemy(pl, o);
     }
     if (!seen) return;
     unit_goal(sc, goal_move((float)base.x + 0.5f, (float)base.y + 0.5f), 0, 0x1F40);

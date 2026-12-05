@@ -76,7 +76,7 @@ internal void mass_new_game(void) { memset(g_mss, 0, sizeof g_mss); }
 
 internal int ms_land_soldier(ee_unit *u, ee_unit_type *td) {
     int fam = unit_type_get_class_id(td);
-    return unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && is_soldier(td) && fam != CLS_AIRPLANE && fam != CLS_NAVAL && fam != CLS_HELICOPTER &&
+    return unit_alive(u) && unit_on_map(u) && is_soldier(td) && fam != CLS_AIRPLANE && fam != CLS_NAVAL && fam != CLS_HELICOPTER &&
            fam != CLS_SUBMERGED_NAVAL && fam != CLS_HELICOPTER_TRANSPORT && fam != CLS_NAVAL_TRANSPORT && fam != CLS_NAVAL_BUILDING && fam != CLS_NAVAL_CITIZEN;
 }
 internal int ms_base(ee_player *pl, ivec2 *b) {   // an AI's (a human player's +0xB90 is no computer manager: garbage)
@@ -117,7 +117,7 @@ internal int ms_subgroups(ee_player *pl, ivec2 b) {
             s->sg = sg; s->n = s->na = 0; s->state = attack_subgroup_get_state(sg);
             for (ee_asg_unit **r = attack_subgroup_get_units_begin(sg); r && r < attack_subgroup_get_units_end(sg); r++) {
                 ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-                if (!u || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+                if (!u || !unit_alive(u) || !unit_on_map(u)) continue;
                 ivec2 p = unit_get_tile(u);
                 x += (float)p.x; y += (float)p.y; s->n++;
                 if (ivec2_dist2(p, b) > 25 * 25) { ax += (float)p.x; ay += (float)p.y; s->na++; }
@@ -153,14 +153,14 @@ internal void mass_sample(ee_player *pl, struct mass *m, ivec2 b) {
         int n = 0;
         for (ee_asg_unit **r = attack_subgroup_get_units_begin(s->sg); r && r < attack_subgroup_get_units_end(s->sg); r++) {
             ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-            if (u && unit_get_hp(u) > 0 && unit_get_x(u) >= 0) { c = ivec2_add(c, unit_get_tile(u)); n++; }
+            if (u && unit_alive(u) && unit_on_map(u)) { c = ivec2_add(c, unit_get_tile(u)); n++; }
         }
         if (n < 2) continue;
         c.x /= n; c.y /= n;
         int cl = ms_cls(s->state);
         for (ee_asg_unit **r = attack_subgroup_get_units_begin(s->sg); r && r < attack_subgroup_get_units_end(s->sg); r++) {
             ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-            if (!u || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+            if (!u || !unit_alive(u) || !unit_on_map(u)) continue;
             ivec2 p = unit_get_tile(u);
             int st = ivec2_dist2(p, c) > 12 * 12;
             m->strag += st; m->dm[cl]++;
@@ -186,7 +186,7 @@ internal void mass_death(ee_unit *dead) {
     ee_player *pl = unit_get_owner(dead);
     ivec2 b;
     int fam = td ? unit_type_get_class_id(td) : 3;
-    if (!pl || !td || unit_get_x(dead) < 0 || !is_soldier(td) || fam == CLS_AIRPLANE || fam == CLS_NAVAL || fam == CLS_HELICOPTER || fam == CLS_SUBMERGED_NAVAL ||
+    if (!pl || !td || !unit_on_map(dead) || !is_soldier(td) || fam == CLS_AIRPLANE || fam == CLS_NAVAL || fam == CLS_HELICOPTER || fam == CLS_SUBMERGED_NAVAL ||
         fam == CLS_HELICOPTER_TRANSPORT || fam == CLS_NAVAL_TRANSPORT || fam == CLS_NAVAL_BUILDING || fam == CLS_NAVAL_CITIZEN || !ms_base(pl, &b)) return;
     struct mass *m = &g_mss[(unsigned)player_get_index(pl) & 15];
     ivec2 p = unit_get_tile(dead);
@@ -219,7 +219,7 @@ internal void ms_rally(ee_player *pl, struct mass *m, ivec2 b, ivec2 t) {
         float r, a;
         ivec2 p = unit_get_tile(u);
         int d = ivec2_dist2(p, pt);
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0 || !unit_is_built(u) || !defence_stats(u, &r, &a) ||
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_is_built(u) || !defence_stats(u, &r, &a) ||
             ivec2_dist2(p, b) > 14 * 14 || d >= bd) continue;
         float ex = (float)(b.x - p.x), ey = (float)(b.y - p.y), el = sqrtf(ex * ex + ey * ey);
         bd = d;

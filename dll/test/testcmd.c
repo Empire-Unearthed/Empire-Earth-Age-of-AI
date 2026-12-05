@@ -354,7 +354,7 @@ internal void cmd_enqueue(char *out, const char *args) {
     FOR_PLAYER_UNITS(x, pl) {
         if (u) break;
         ee_unit_type *xt = unit_get_type_data(x);
-        if (xt && unit_type_get_id(xt) == b && unit_get_hp(x) > 0 && unit_is_built(x)) u = x;
+        if (xt && unit_type_get_id(xt) == b && unit_alive(x) && unit_is_built(x)) u = x;
     }
     if (!u) { REPLY("P%d: no finished unit of type %d\n", p, b); return; }
     const int *stock = player_stock_at(pl);
@@ -423,7 +423,7 @@ internal void cmd_cast(char *out, const char *args) {
     ee_unit *best = NULL;
     float bd = 1e30f;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
-        if (unit_get_owner(it.u) != pl || unit_type_get_id(it.td) != UT(PROPHET) || unit_get_hp(it.u) <= 0) continue;
+        if (unit_get_owner(it.u) != pl || unit_type_get_id(it.td) != UT(PROPHET) || !unit_alive(it.u)) continue;
         float dx = unit_get_x(it.u) - (float)x, dy = unit_get_y(it.u) - (float)y, d = dx * dx + dy * dy;
         if (d < bd) bd = d, best = it.u;
     }
@@ -496,7 +496,7 @@ internal void cmd_airraid(char *out, const char *args) {
     uint8_t *q = type_list(um, tt);
     for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && alive < 256; j++) {
         ee_unit *u = deque_at(q, f + j);
-        if (!u || unit_get_hp(u) <= 0 || unit_get_owner(u) != pl) continue;
+        if (!u || !unit_alive(u) || unit_get_owner(u) != pl) continue;
         alive++;
         if (!unit_get_goal(u)) pl_u[ready++] = u;
     }
@@ -544,7 +544,7 @@ internal void cmd_airraid(char *out, const char *args) {
     for (struct grid_it it = grid_it_box(tx, ty, AIRRAID_R, 1); grid_it_next(&it) && nt < 512; ) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
-        if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(u) <= 0) continue;
+        if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(u)) continue;
         ivec2 up = unit_get_tile(u);
         if (ivec2_dist2(up, iv2(tx, ty)) > AIRRAID_R * AIRRAID_R) continue;
         int fam = unit_type_get_family(it.td), cls = unit_type_get_class_id(it.td), ty2 = unit_type_get_id(it.td);
@@ -858,7 +858,7 @@ internal void cmd_build(char *out, const char *args) {
     for (struct grid_it it = grid_it_box(x, y, r + 1, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (unit_get_owner(u) != pl || unit_get_hp(u) <= 0) continue;
+        if (unit_get_owner(u) != pl || !unit_alive(u)) continue;
         int t = unit_type_get_id(td), ux = unit_get_x(u), uy = unit_get_y(u);
         if (is_citizen_type(t) && abs(ux - x) <= r && abs(uy - y) <= r && nc < 32) {
             int dup = 0;
@@ -944,7 +944,7 @@ internal void cmd_hurt(char *out, const char *args) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
         ee_player *owner = u ? unit_get_owner(u) : NULL;
-        if (!td || (p >= 0 && (!owner || player_get_index(owner) != p)) || unit_type_get_id(td) != t || unit_get_hp(u) <= 0) continue;
+        if (!td || (p >= 0 && (!owner || player_get_index(owner) != p)) || unit_type_get_id(td) != t || !unit_alive(u)) continue;
         if (abs(unit_get_x(u) - x) > r || abs(unit_get_y(u) - y) > r) continue;
         int dup = 0;
         for (int k = 0; k < n; k++) dup |= hit[k] == u;
@@ -995,7 +995,7 @@ internal void units_of(int p, int want, struct w_scan *o) {   // want: 0 soldier
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
         ee_player *owner = unit_get_owner(u);
-        if (!td || !owner || player_get_index(owner) != p || unit_get_hp(u) <= 0) continue;
+        if (!td || !owner || player_get_index(owner) != p || !unit_alive(u)) continue;
         int fam = unit_type_get_class_id(td), ty = unit_type_get_id(td);
         int civ = is_citizen_type(ty), sold = !civ && is_army_family(fam);
         if (want == 2 ? !civ : want == 1 ? civ || sold : !sold) continue;   // 1: the rest - buildings, walls, towers
@@ -1084,7 +1084,7 @@ internal void charge_pass(char *out, int a, int d) {
         if (goal && !strcmp(rtti_name(goal), "EEUGAttackUnit@@")) {
             ee_unit *t = goal_get_target(goal);
             void *to = t ? unit_get_owner(t) : NULL;
-            if (to && player_get_index(to) == d && unit_get_hp(t) > 0) { kept++; continue; }
+            if (to && player_get_index(to) == d && unit_alive(t)) { kept++; continue; }
         }
         if (goal && !strcmp(rtti_name(goal), "EEUGLocation@@")) { marching++; continue; }
         if (++idle > 80) continue;   // 80 orders a pass: 500 at once lost their goal within 10 s (the path search)
@@ -1201,7 +1201,7 @@ internal void ag_unit(ee_unit *u, void *ctx) {
     struct ag_scan *s = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     ee_player *owner = unit_get_owner(u);
-    if (unit_get_hp(u) <= 0 || !owner || !td) return;
+    if (!unit_alive(u) || !owner || !td) return;
     int fam = unit_type_get_class_id(td), x = unit_get_x(u), y = unit_get_y(u);
     if (owner == s->pl && s->x < 0) {
         if (is_soldier(td) && !is_ship_or_air(td) && s->n < 256 &&
@@ -1274,7 +1274,7 @@ internal void cmd_offmap(char *out, const char *args) {
     long bd = 26;
     for (struct grid_it it = grid_it_box(x, y, 5, 1); grid_it_next(&it); ) {
         long d = ivec2_dist2(unit_get_tile(it.u), iv2(x, y));
-        if (it.td && unit_get_hp(it.u) > 0 && unit_type_get_class_id(it.td) == CLS_LAND && d < bd) { bd = d; best = it.u; }
+        if (it.td && unit_alive(it.u) && unit_type_get_class_id(it.td) == CLS_LAND && d < bd) { bd = d; best = it.u; }
     }
     if (!best) { REPLY("error: no land unit within 5 tiles of %d,%d\n", x, y); return; }
     int size = (int)map_get_size(map);

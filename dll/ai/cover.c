@@ -131,7 +131,7 @@ internal int cv_mil(ee_unit_type *td) {
     if (fam == CLS_NAVAL || fam == CLS_SUBMERGED_NAVAL) return 2;
     return 1;
 }
-internal int cv_alive(ee_unit *u) { return unit_get_hp(u) > 0 && unit_get_x(u) >= 0; }
+internal int cv_alive(ee_unit *u) { return unit_alive(u) && unit_on_map(u); }
 internal int cv_value(ee_player *pl, int type) {   // the base price, F+W+S+G+I (no cheat)
     ee_unit_type *obj = type_data(type);
     ee_tech_tree *tt = pl ? player_get_tech_tree(pl) : NULL;
@@ -465,7 +465,7 @@ internal void cover_death(ee_unit *dead, int k) {
     if (!g_autotest || !g_log || !dead) return;
     ee_unit_type *td = unit_get_type_data(dead);
     ee_player *pl = unit_get_owner(dead);
-    if (!td || !pl || unit_get_x(dead) < 0) return;
+    if (!td || !pl || !unit_on_map(dead)) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     int kind = cv_mil(td);
     if (!kind || !(g_players[idx] || is_vanilla_idx((int)idx))) return;

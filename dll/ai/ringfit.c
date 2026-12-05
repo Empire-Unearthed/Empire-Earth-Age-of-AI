@@ -268,7 +268,7 @@ internal void fit_grid(ee_player *pl, struct encl *e, ivec2 b, ee_map *map, int 
                 int cl = td ? unit_type_get_class_id(td) : -1;
                 // a felled tree has no hit points and stands in the way until its wood is gone (lets_pass): a tree - taken
                 // for something else at a tower's price, the line ran into the woods its citizens cut (2026-12-03)
-                if (!td || (unit_get_hp(o) <= 0 && cl != CLS_RESOURCE) || (st && unit_stats_get_speed(st) > 0)) continue;
+                if (!td || (!unit_alive(o) && cl != CLS_RESOURCE) || (st && unit_stats_get_speed(st) > 0)) continue;
                 // SHARED BORDERS: an ally's wall as its own - it stops the enemy alike, its gates open to it (the player
                 // 2026-12-02: "pulls it towards existing ally walls if they are near ... reuses exsiting infrastructure")
                 // - a trusted ally's only (diplo.c TRUST: an ally of a few minutes' walls are no shelter to count on)
@@ -876,9 +876,9 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
         uint8_t *list = resource_mgr_list_at(rm, r);
         for (unsigned q = 0, first = deque_front(list), cnt = deque_count(list); q < cnt && q < 1024; q++) {
             ee_unit *u = deque_at(list, first + q);
-            ee_goal *goal = u && unit_get_hp(u) > 0 ? unit_get_goal(u) : NULL;
+            ee_goal *goal = u && unit_alive(u) ? unit_get_goal(u) : NULL;
             ee_unit *site = goal && !strcmp(rtti_name(goal), "EEUGGather@@") ? goal_get_site(goal) : NULL;
-            if (!site || unit_get_x(site) < 0 || (g_fitw.island && area_id(unit_get_tile(site), 1))) continue;   // THE ISLAND'S COAST: the fish its boats go to
+            if (!site || !unit_on_map(site) || (g_fitw.island && area_id(unit_get_tile(site), 1))) continue;   // THE ISLAND'S COAST: the fish its boats go to
             int dup = 0;
             for (int k = 0; k < nd && !dup; k++) dup = dst[k].x == unit_get_x(site) && dst[k].y == unit_get_y(site);
             if (!dup) fit_dest_add(dst, &nd, 768, unit_get_x(site), unit_get_y(site), 1, FD_SITE);
@@ -1044,7 +1044,7 @@ internal int fit_window(ee_player *pl, struct fit_plan *fp, struct encl *e, stru
         uint8_t *list = resource_mgr_list_at(rm, r);
         for (unsigned q = 0, first = deque_front(list), cnt = deque_count(list); q < cnt && q < 1024; q++) {
             ee_unit *u = deque_at(list, first + q);
-            ee_goal *goal = u && unit_get_hp(u) > 0 ? unit_get_goal(u) : NULL;
+            ee_goal *goal = u && unit_alive(u) ? unit_get_goal(u) : NULL;
             ee_unit *site = goal && !strcmp(rtti_name(goal), "EEUGGather@@") ? goal_get_site(goal) : NULL;
             if (!site) continue;
             ee_unit_type *td = unit_get_type_data(site);

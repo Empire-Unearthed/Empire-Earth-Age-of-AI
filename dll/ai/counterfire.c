@@ -56,7 +56,7 @@ internal void cf_unit(ee_unit *u, void *ctx) {
     struct cf_scan *s = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     ee_player *owner = unit_get_owner(u);
-    if (!td || !owner || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) return;
+    if (!td || !owner || !unit_alive(u) || !unit_on_map(u)) return;
     if (owner == s->pl) {
         // (is_soldier counts aircraft: the bombers went from their targets at the mortars, into the anti-air by them)
         if (unit_type_get_family(td) == KIND_BOMBER && unit_type_get_class_id(td) == CLS_AIRPLANE) return;   // airstrike.c THE DOCTRINE: its bombers are the air force's, not soldiers to send at the shooters
@@ -70,7 +70,7 @@ internal void cf_unit(ee_unit *u, void *ctx) {
     if (s->nf < 4096) s->foe[s->nf++] = u;
     ee_goal *g = unit_get_goal(u);
     ee_unit *v = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
-    if (!v || unit_get_owner(v) != s->pl || unit_get_hp(v) <= 0 || s->ns >= CF_SHOOTERS) return;
+    if (!v || unit_get_owner(v) != s->pl || !unit_alive(v) || s->ns >= CF_SHOOTERS) return;
     float r = unit_range(u), vr = unit_range(v) + 1.0f;
     if (r >= CF_RANGE && (float)ivec2_dist2(unit_get_tile(u), unit_get_tile(v)) > vr * vr) s->sh[s->ns++] = u;
 }

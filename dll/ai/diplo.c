@@ -243,7 +243,7 @@ internal void hist_scan(uint32_t now) {
 internal void ws_unit(ee_unit *u, void *ctx) {
     (void)ctx;
     ee_player *owner = unit_get_owner(u);
-    if (!owner || unit_get_hp(u) <= 0) return;
+    if (!owner || !unit_alive(u)) return;
     int o = pidx(owner);
     if (o == 0) return;   // nature (wild animals): hostile to everyone, not an attack
     ee_unit_type *td = unit_get_type_data(u);
@@ -1308,13 +1308,13 @@ internal int last_attack(ee_player *pl, int ai, uint32_t now) {   // 1: fighting
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && nf < LA_FOES; ) {
         ee_player *o = unit_get_owner(it.u);
         int fam = unit_type_get_class_id(it.td);
-        if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0 || !seen_by(it.u, pl)) continue;
+        if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(it.u) || !unit_on_map(it.u) || !seen_by(it.u, pl)) continue;
         if (!class_is_building(fam) && fam != CLS_LAND && fam != CLS_NAVAL) continue;
         foe[nf].p = unit_get_tile(it.u); foe[nf].land = area_id(foe[nf].p, 2); foe[nf++].ship = fam == CLS_NAVAL;
     }
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
         int ship = fam == CLS_NAVAL && !is_transport(t) && !is_fishing_boat(t) && unit_type_get_attack(td) > 0;
         if (!ship && !(fam == CLS_LAND && (land_soldier(t) || is_siege(t) || is_ram(t)))) continue;

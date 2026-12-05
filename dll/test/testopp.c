@@ -187,7 +187,7 @@ internal int so_home_of(int p, int *x, int *y) {   // a player's Capitol, else T
     int got = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
-        if (!o || player_get_index(o) != p || unit_get_hp(it.u) <= 0 || so_family(it.td) != 2) continue;
+        if (!o || player_get_index(o) != p || !unit_alive(it.u) || so_family(it.td) != 2) continue;
         int t = unit_type_get_id(it.td), pr = t == UT(B_CAPITOL) ? 3 : t == UT(B_TOWN_CENTER) ? 2 : 1;
         if (pr > got) { got = pr; *x = unit_get_x(it.u); *y = unit_get_y(it.u); }
     }
@@ -219,7 +219,7 @@ internal void so_types(void) {
     float tr = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_player *o = unit_get_owner(it.u);
-        if (!o || player_get_index(o) != g_so.ai || unit_get_hp(it.u) <= 0) continue;
+        if (!o || player_get_index(o) != g_so.ai || !unit_alive(it.u)) continue;
         int t = unit_type_get_id(it.td), fam = so_family(it.td);
         float r, a;
         if (is_soldier(it.td) && fam != CLS_NAVAL && fam != CLS_SUBMERGED_NAVAL && fam != CLS_NAVAL_TRANSPORT && fam != CLS_NAVAL_BUILDING && fam != CLS_NAVAL_CITIZEN && fam != CLS_AIRPLANE && fam != CLS_HELICOPTER && fam != CLS_HELICOPTER_TRANSPORT && t > 0 && t < G_TYPES_N) cnt[t]++;
@@ -241,7 +241,7 @@ internal void so_scan(uint32_t now) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
         ee_player *o = unit_get_owner(u);
-        if (!o || unit_get_hp(u) <= 0) continue;
+        if (!o || !unit_alive(u)) continue;
         int p = player_get_index(o), x = unit_get_x(u), y = unit_get_y(u), fam = so_family(td), t = unit_type_get_id(td);
         if (x < 0) continue;   // aboard
         if (p == 1) {
@@ -416,7 +416,7 @@ internal void so_spawn_tick(uint32_t now) {
 internal int so_cur_target(ee_unit *u, ee_unit **t) {   // its attack goal's target (alive)
     ee_goal *g = unit_get_goal(u);
     *t = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
-    return *t && unit_get_hp(*t) > 0;
+    return *t && unit_alive(*t);
 }
 internal void so_attack(ee_unit *u, ee_unit *t) {
     ee_unit *cur;

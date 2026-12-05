@@ -50,7 +50,7 @@ internal void av_add_one(struct av_sum *s, ee_unit *u, ee_unit_type *td, ee_unit
 }
 internal void av_add(struct av_sum *s, ee_unit *u) {
     ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
-    if (td) av_add_one(s, u, td, unit_get_stats(u), st_pidx(u), unit_get_hp(u), unit_get_x(u) < 0 ? iv2(-1, -1) : unit_get_tile(u));
+    if (td) av_add_one(s, u, td, unit_get_stats(u), st_pidx(u), unit_get_hp(u), !unit_on_map(u) ? iv2(-1, -1) : unit_get_tile(u));
 }
 internal void av_done(struct av_sum *s) {
     if (!s->n) return;
@@ -548,7 +548,7 @@ internal int av_put(struct av_army *a, ee_unit *u) {   // a member at the end; 0
     return 1;
 }
 internal int av_live(const struct av_member *m, ee_player *pl) {   // still the unit it was, pl's and alive
-    return unit_get_serial(m->u) == m->id && unit_get_owner(m->u) == pl && unit_get_hp(m->u) > 0;
+    return unit_get_serial(m->u) == m->id && unit_get_owner(m->u) == pl && unit_alive(m->u);
 }
 internal void av_end(unsigned idx, struct av_army *a) {   // the army gone (its members already given elsewhere or dead)
     idx &= 15;

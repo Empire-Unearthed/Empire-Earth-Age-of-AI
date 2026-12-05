@@ -247,7 +247,7 @@ internal void st_scan_unit(ee_unit *u, void *ctx) {
     struct st_scan *f = ctx;
     ee_unit_type *td = unit_get_type_data(u);
     int p = st_pidx(u);
-    if (unit_get_hp(u) <= 0 || !td || p <= 0 || p > 15 || !f->side[p] || ivec2_dist2(unit_get_tile(u), iv2(f->x, f->y)) > f->r2) return;
+    if (!unit_alive(u) || !td || p <= 0 || p > 15 || !f->side[p] || ivec2_dist2(unit_get_tile(u), iv2(f->x, f->y)) > f->r2) return;
     if (f->ta >= 0 && unit_type_get_id(td) != f->ta && unit_type_get_id(td) != f->tb) return;   // only these types
     if (st_counts(u, td)) st_side_add(f->side[p], u);
 }
@@ -369,7 +369,7 @@ internal void cmd_stats(char *out, const char *args) {
             ee_unit *u = it.u;
             ee_unit_type *td = it.td;
             int q = st_pidx(u);
-            if (unit_get_hp(u) <= 0 || q <= 0 || q > 15) continue;
+            if (!unit_alive(u) || q <= 0 || q > 15) continue;
             ivec2 up = unit_get_tile(u);
             if (tt >= 0) {
                 if (q == p && unit_type_get_id(td) == tt && ivec2_dist2(up, iv2(x, y)) <= r * r && nm < ST_UNITS) mu[nm++] = u;
@@ -428,7 +428,7 @@ internal void cmd_stats(char *out, const char *args) {
             ee_unit *u = it.u;
             ee_unit_type *td = it.td;
             int q = st_pidx(u);
-            if (unit_get_hp(u) <= 0 || q <= 0 || q > 15) continue;
+            if (!unit_alive(u) || q <= 0 || q > 15) continue;
             if (q == p && is_citizen_type(unit_type_get_id(td))) { if (nc < 4096) cit[nc++] = u; }
             else if (q != p && is_enemy(st_player(p), st_player(q)) && unit_type_get_attack(td) > 0 && nf < 4096) foe[nf++] = u;
         }

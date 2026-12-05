@@ -35,7 +35,7 @@ internal void nw_holders(void) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
         int p = o ? player_get_index(o) : 0;
-        if (p <= 0 || p > 15 || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || foundation_unseen(u, it.td, NULL)) continue;
+        if (p <= 0 || p > 15 || !unit_alive(u) || !unit_on_map(u) || foundation_unseen(u, it.td, NULL)) continue;
         unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
         if (r >= (unsigned)n) continue;
         if (!ter_is_building(it.td)) { if (g_nw_ter[r].units[p] < 0xFFFF) g_nw_ter[r].units[p]++; continue; }

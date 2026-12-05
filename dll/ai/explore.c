@@ -244,7 +244,7 @@ internal int xp_done(unsigned idx, ee_player *pl, ivec2 g) {
     if (g.x < 0 || !tiles || map != e->map) return 1;
     return !xp_edge(tiles, e->size, idx & 15, g.x, g.y) && intel_looked_ago(pl, g.x, g.y) < XP_STALE;
 }
-internal int xp_alive(const struct xp_unit *m) { return m->u && unit_get_serial(m->u) == m->id && unit_get_hp(m->u) > 0 && unit_get_x(m->u) >= 0; }
+internal int xp_alive(const struct xp_unit *m) { return m->u && unit_get_serial(m->u) == m->id && unit_alive(m->u) && unit_on_map(m->u); }
 internal int xp_own(const struct xp_unit *m, ee_player *pl) { return xp_alive(m) && unit_get_owner(m->u) == pl; }   // alive and still its own (a priest may have converted it)
 internal void xp_release(struct xp_st *e, int k, int stop) {
     struct xp_unit *m = &e->u[k];
@@ -293,7 +293,7 @@ internal int xsea_docks(unsigned idx, uint32_t now) {
         if (k->n >= 16) break;
         ee_unit_type *td = unit_get_type_data(u);
         int ty = td ? unit_type_get_id(td) : 0;
-        if (!td || (ty != UT(B_DOCK) && ty != UT(B_SPACE_DOCK)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !unit_is_built(u)) continue;
+        if (!td || (ty != UT(B_DOCK) && ty != UT(B_SPACE_DOCK)) || !unit_alive(u) || !unit_on_map(u) || !unit_is_built(u)) continue;
         ivec2 w;
         unsigned sea = ocean_near(unit_get_tile(u), 4, &w);
         if (!sea) continue;
@@ -367,7 +367,7 @@ internal int xsea_is_boat(unsigned idx, ee_unit *u) {
 }
 internal void xsea_boat_release(struct xp_st *e, int k, int stop) {
     struct xsea_boat *b = &e->sb[k];
-    if (b->u && (int)unit_get_serial(b->u) == b->id && unit_get_hp(b->u) > 0 && unit_get_x(b->u) >= 0) {
+    if (b->u && (int)unit_get_serial(b->u) == b->id && unit_alive(b->u) && unit_on_map(b->u)) {
         if (stop) { ivec2 p = unit_get_tile(b->u); unit_goal(b->u, goal_move((float)p.x + 0.5f, (float)p.y + 0.5f), 0, 0x1F40); }   // idle at once: fleet.c boats_work's again
         cl_end(b->u, CLW_EXPLORE);
     }
@@ -423,7 +423,7 @@ internal void xsea_boats(ee_player *pl, unsigned idx, uint32_t now) {
     struct xp_st *e = &g_xp[idx & 15];
     for (int k = e->nsb - 1; k >= 0; k--) {
         struct xsea_boat *b = &e->sb[k];
-        if (!b->u || (int)unit_get_serial(b->u) != b->id || unit_get_hp(b->u) <= 0 || unit_get_owner(b->u) != pl) {
+        if (!b->u || (int)unit_get_serial(b->u) != b->id || !unit_alive(b->u) || unit_get_owner(b->u) != pl) {
             e->sb_lost++; e->sb_row++; e->sb_lost_t = now ? now : 1;
             e->sb[k] = e->sb[--e->nsb];
             continue;
@@ -463,7 +463,7 @@ internal int xp_take(unsigned idx, ee_player *pl, int kind, ivec2 at, ivec2 base
         int bd = 0;
         FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
-            if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
+            if (!td || !unit_alive(u) || !unit_on_map(u) || !is_citizen_type(unit_type_get_id(td))) continue;
             if (unit_get_frozen(u) || unit_get_ai_held(u) || unit_get_busy(u) || expand_has(pl, u)) continue;
             ee_goal *g = unit_get_goal(u);
             ee_unit *site = g && goal_is_gather(g) ? goal_get_site(g) : NULL;
@@ -581,7 +581,7 @@ internal void explore_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     if (ut_has(UT(DOMESTIC_WOLF)))
         FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
-            if (!td || unit_type_get_id(td) != UT(DOMESTIC_WOLF) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
+            if (!td || unit_type_get_id(td) != UT(DOMESTIC_WOLF) || !unit_alive(u) || !unit_on_map(u)) continue;
             dogs++;
             int mine = 0;
             for (int j = 0; j < e->nu && !mine; j++) mine = e->u[j].u == u;

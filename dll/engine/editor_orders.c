@@ -94,7 +94,7 @@ internal int eo_kind(ee_player *pl, int citizen, ee_unit *t) {
     int cls = td ? unit_type_get_class_id(td) : -1;
     if (to && player_get_index(to) == 0 && unit_get_amount(t) > 0)   // the world's: a resource
         return citizen ? 1 : cls == CLS_RESOURCE ? 5 : 2;
-    if (!to || unit_get_hp(t) <= 0) return 5;
+    if (!to || !unit_alive(t)) return 5;
     if (to != pl && player_get_stance(pl, player_get_index(to)) != 0) return 2;
     ee_unit_stats *st = player_stats_of(to, unit_type_get_id(td));
     if (citizen && st && unit_get_hp(t) < unit_stats_get_hp(st)) return 3;
@@ -140,7 +140,7 @@ internal int eo_order(vec2 at, float drag, unsigned target, int queued, int atta
         ee_player *o = st ? unit_get_owner(u) : NULL;
         // (the world player's - an animal - none: the game's messages find no sender for player 0, EEMPathTo's Execute
         // read through it and crashed)
-        if (!st || unit_stats_get_speed(st) <= 0 || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !o || !player_get_index(o)) continue;
+        if (!st || unit_stats_get_speed(st) <= 0 || !unit_alive(u) || !unit_on_map(u) || !o || !player_get_index(o)) continue;
         vec3 q = unit_get_pos(u);
         mid = vec2_add(mid, v2(q.x, q.y));
         us[m++] = u;
@@ -269,8 +269,8 @@ internal uint32_t eo_goal_look(ee_goal *g, ee_unit *u, vec2 *at, ee_unit **on) {
     else if (goal_is_attack(g)) *on = goal_get_target(g), c = EO_ARGB_ATTACK;
     else if (goal_is_gather(g)) *on = goal_get_site(g), c = EO_ARGB_GATHER;
     else if (goal_is_build(g)) *on = goal_get_building(g), c = EO_ARGB_GATHER;
-    vec3 p = *on && unit_get_x(*on) >= 0 ? unit_spot(*on) : goal_target(g, u);
-    if (*on && unit_get_x(*on) < 0) *on = NULL;
+    vec3 p = *on && unit_on_map(*on) ? unit_spot(*on) : goal_target(g, u);
+    if (*on && !unit_on_map(*on)) *on = NULL;
     *at = v2(p.x, p.y);
     return c;
 }
@@ -313,7 +313,7 @@ internal void editor_orders_tick(void) {
     overlay_begin(g_eo_layer, 1, game_time(), 0);
     for (int i = 0; i < n; i++) {
         ee_unit *s = editor_selection_unit(f, i), *u = s ? unit_get_physics(s) : NULL;
-        int k = u && unit_get_x(u) >= 0 ? unit_orders(u) : 0;
+        int k = u && unit_on_map(u) ? unit_orders(u) : 0;
         vec3 q = k > 0 ? unit_get_pos(u) : v3(0, 0, 0);
         vec2 from = v2(q.x, q.y);
         for (int o = 0; o < k && o < EO_GOALS; o++) {

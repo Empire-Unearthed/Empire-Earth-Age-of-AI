@@ -71,7 +71,7 @@ internal void wk_defences(ee_player *pl, unsigned idx, uint32_t now) {
     int n = 0;
     for (struct grid_it it = grid_it_all(1); n < WK_DEFS && grid_it_next(&it); ) {
         float r, a;
-        if (unit_get_hp(it.u) <= 0 || !is_enemy(pl, unit_get_owner(it.u)) || !defence_stats(it.u, &r, &a) || !seen_by(it.u, pl)) continue;   // the enemy defences it has seen (in sight or remembered)
+        if (!unit_alive(it.u) || !is_enemy(pl, unit_get_owner(it.u)) || !defence_stats(it.u, &r, &a) || !seen_by(it.u, pl)) continue;   // the enemy defences it has seen (in sight or remembered)
         g_wkd[idx].x[n] = (short)unit_get_x(it.u); g_wkd[idx].y[n] = (short)unit_get_y(it.u); g_wkd[idx].r[n++] = r + 2.0f;
     }
     g_wkd[idx].n = n;
@@ -419,7 +419,7 @@ internal int g_wkh_n;
 internal unsigned g_wkh_kept, g_wkh_young;   // left out of a look's list: for their herd, as young (the log)
 internal int wk_hunt_ok(ee_unit *a);   // THE HUNTER'S OWN NEXT ANIMAL
 internal int wk_herd_takes(ee_unit *a) {
-    if (unit_get_hp(a) <= 0) return 1;
+    if (!unit_alive(a)) return 1;
     ee_herd *h = unit_get_herd(a);
     if (!h) return 1;
     if (unit_get_scale(a) < 1.0f) { g_wkh_young++; return 0; }
@@ -430,7 +430,7 @@ internal int wk_herd_takes(ee_unit *a) {
         int alive = 0, hunted = 0;
         ee_unit **b = herd_get_members_begin(h), **e = herd_get_members_end(h);
         for (ee_unit **m = b; b && m < e && m - b < 256; m++)
-            if (*m && unit_get_hp(*m) > 0 && unit_get_x(*m) >= 0 && unit_get_scale(*m) >= 1.0f) { alive++; hunted += site_gatherers(*m) > 0; }
+            if (*m && unit_alive(*m) && unit_on_map(*m) && unit_get_scale(*m) >= 1.0f) { alive++; hunted += site_gatherers(*m) > 0; }
         g_wkh[k].h = h; g_wkh[k].allow = alive - g_herd_keep - hunted; g_wkh_n++;
         if (alive <= g_herd_keep) g_wkh[k].allow = -1000;   // none of it: those already on one finish it
     }
@@ -462,13 +462,13 @@ internal void wk_herds_keep(ee_player *pl) {
 internal unsigned g_wkh_stopped;   // hunters given another site off an animal HERDS KEPT leaves (the log)
 internal int wk_hunt_ok(ee_unit *a) {
     ee_herd *h = unit_get_herd(a);
-    if (!h || unit_get_hp(a) <= 0) return 1;
+    if (!h || !unit_alive(a)) return 1;
     if (unit_get_scale(a) < 1.0f) return 0;
     ee_unit **b = herd_get_members_begin(h), **e = herd_get_members_end(h);
     int alive = 0;
-    for (ee_unit **m = b; b && m < e && m - b < 256; m++) alive += *m && unit_get_hp(*m) > 0 && unit_get_x(*m) >= 0 && unit_get_scale(*m) >= 1.0f;
+    for (ee_unit **m = b; b && m < e && m - b < 256; m++) alive += *m && unit_alive(*m) && unit_on_map(*m) && unit_get_scale(*m) >= 1.0f;
     for (ee_unit **m = b; b && m < e && m - b < 256; m++) {   // the hunted grown ones in the herd's order, each taking one off
-        if (!*m || unit_get_hp(*m) <= 0 || unit_get_x(*m) < 0 || unit_get_scale(*m) < 1.0f || (*m != a && !site_gatherers(*m))) continue;
+        if (!*m || !unit_alive(*m) || !unit_on_map(*m) || unit_get_scale(*m) < 1.0f || (*m != a && !site_gatherers(*m))) continue;
         if (alive - 1 < g_herd_keep) return 0;
         if (*m == a) return 1;
         alive--;
@@ -481,7 +481,7 @@ internal ee_unit *wk_hunted(ee_unit *u, ee_goal *g) {   // the living wild anima
     ee_unit *a = !strcmp(gn, "EEUGGather@@") ? goal_get_site(g) : goal_is_attack(g) ? goal_get_target(g) : NULL;
     ee_unit_type *td = a ? unit_get_type_data(a) : NULL;
     ee_player *o = a ? unit_get_owner(a) : NULL;
-    if (!td || !o || player_get_index(o) != 0 || unit_type_get_family(td) != KIND_ANIMAL || unit_get_hp(a) <= 0) return NULL;
+    if (!td || !o || player_get_index(o) != 0 || unit_type_get_family(td) != KIND_ANIMAL || !unit_alive(a)) return NULL;
     ee_goal *ag = unit_get_goal(a);
     if (ag && goal_is_attack(ag) && goal_get_target(ag) == u) return NULL;   // it fights this citizen: its fight
     return a;
@@ -535,7 +535,7 @@ internal void wk_prey_add(ee_unit *a) {
 internal unsigned g_wkh_crowd[2];   // next animals refused for their crowd, hunters taken off a crowd (the log)
 internal ee_unit *__thiscall hook_citizen_next_resource(ee_unit_type *td, ee_unit *u, ee_unit *res, int kind, void *excluded) {
     ee_unit *n = citizen_next_resource(td, u, res, kind, excluded);
-    if (!n || unit_get_hp(n) <= 0) return n;
+    if (!n || !unit_alive(n)) return n;
     ee_player *pl = unit_get_owner(u);
     int pi = pl ? player_get_index(pl) : 0;
     if (pi <= 0 || pi >= 16 || !g_players[pi] || is_vanilla_idx(pi)) return n;   // a mod's player only
@@ -569,7 +569,7 @@ internal void wk_hunters_check(ee_player *pl, ee_resource_mgr *rm) {
     int np = 0;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u) || !is_citizen_type(unit_type_get_id(td))) continue;
         ee_unit *prey = wk_hunted(u, unit_get_goal(u));
         if (!prey) continue;
         int k = 0;
@@ -580,7 +580,7 @@ internal void wk_hunters_check(ee_player *pl, ee_resource_mgr *rm) {
     FOR_PLAYER_UNITS(u, pl) {
         if (!np) break;
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u) || !is_citizen_type(unit_type_get_id(td))) continue;
         ee_unit *prey = wk_hunted(u, unit_get_goal(u));
         if (!prey || !cl_may(u, CLP_ROUTINE, CLW_WORK)) continue;
         int pk = 0;
@@ -740,7 +740,7 @@ internal int wk_ferry_pick(ee_player *pl, unsigned land, ivec2 toward, ee_unit *
     FOR_PLAYER_UNITS(u, pl) {
         if (nc >= WK_CITS) break;
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u) || !is_citizen_type(unit_type_get_id(td))) continue;
         if (unit_get_frozen(u) || unit_get_ai_held(u) || unit_get_busy(u) || expand_has(pl, u) || area_id(unit_get_tile(u), 2) != land) continue;
         ee_goal *g = unit_get_goal(u);
         ee_unit *site = g && !strcmp(rtti_name(g), "EEUGGather@@") ? goal_get_site(g) : NULL;
@@ -784,7 +784,7 @@ internal void wk_drops_check(ee_player *pl, ee_resource_mgr *rm, unsigned idx, u
     int m = 0;
     for (int k = 0; k < D->n; k++) {
         ee_unit *u = unit_by_id((unsigned)D->e[k].id);
-        if (!u || unit_get_serial(u) != D->e[k].id || unit_get_hp(u) <= 0 || unit_get_owner(u) != pl) continue;
+        if (!u || unit_get_serial(u) != D->e[k].id || !unit_alive(u) || unit_get_owner(u) != pl) continue;
         ee_goal *g = unit_get_goal(u);
         if (!g || !goal_is_gather(g) || !cl_may(u, CLP_ROUTINE, CLW_WORK)) continue;   // another order meanwhile: that one stands
         if (unit_get_amount(u) > 0) {
@@ -842,7 +842,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         uint8_t *dq = type_list(um, field_type(fk));
         for (unsigned k = 0, first = dq ? deque_front(dq) : 0, cnt = dq ? deque_count(dq) : 0; k < cnt && nb < WK_BUSHES; k++) {
             ee_unit *f = deque_at(dq, first + k), *st = f ? unit_get_physics(f) : NULL;
-            if (!st || unit_get_hp(f) <= 0 || !unit_is_built(f) || unit_get_x(f) < 0 || !field_farmed(field_type(fk))) continue;   // a Robotic Farm farms itself (roles.c)
+            if (!st || !unit_alive(f) || !unit_is_built(f) || !unit_on_map(f) || !field_farmed(field_type(fk))) continue;   // a Robotic Farm farms itself (roles.c)
             unsigned tr = ter_near(unit_get_x(f), unit_get_y(f));
             int c = wk_cost(s, tr);
             if (!c || raiders_near(pl, unit_get_tile(f), 6) || wk_danger(idx, unit_get_tile(f))) continue;
@@ -854,7 +854,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     g_wkp_n = 0; w->crowd = w->crowd_bush = 0;
     FOR_PLAYER_UNITS(u, pl) {   // its citizens: what each does
         ee_unit_type *td = unit_get_type_data(u);
-        if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
+        if (!td || !unit_alive(u) || !unit_on_map(u) || !is_citizen_type(unit_type_get_id(td))) continue;
         // ITS TERRITORY: the one it had, else where it stands; one that may not be worked: the nearest it holds
         int home = -1, hk = -1;
         if (nhn < WK_CITS) {
@@ -884,7 +884,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         int gather = g && !strcmp(rtti_name(g), "EEUGGather@@");
         if (g && !gather) { w->busy++; continue; }   // building, repairing, walking on an order
         ee_unit *site = gather ? goal_get_site(g) : NULL;
-        int field = site && unit_get_type_data(site) && is_field_type(unit_type_get_id(unit_get_type_data(site))) && unit_get_hp(site) > 0;
+        int field = site && unit_get_type_data(site) && is_field_type(unit_type_get_id(unit_get_type_data(site))) && unit_alive(site);
         int r = field ? 2 : site && unit_get_amount(site) > 0 ? unit_get_resource(site) : 0;
         if (r < 2 || r > 6) { r = 0; site = NULL; }
         if (r == 2 && wk_crowd(site)) { r = 0; site = NULL; w->crowd++; }   // A CROWD ON ONE ANIMAL: one beyond its places is idle
@@ -1115,7 +1115,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             int alive = 0, young = 0, inh = 0, carc = 0;
             for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
                 if (unit_type_get_family(it.td) != KIND_ANIMAL || unit_get_resource(it.u) != 2) continue;
-                if (unit_get_hp(it.u) <= 0) { carc += unit_get_amount(it.u) > 0; continue; }
+                if (!unit_alive(it.u)) { carc += unit_get_amount(it.u) > 0; continue; }
                 alive++; young += unit_get_scale(it.u) < 1.0f; inh += unit_get_herd(it.u) != NULL;
             }
             log_locked("# wild: at %.1f min: %d food animals alive (%d young, %d in a herd), %d carcasses with food | herd_keep %d: left out %u times for their herd, %u as young; %u hunters given another site on their own next animal (an animal %u, a bush %u, a tree %u), %u next animals refused at the game's choice\n",

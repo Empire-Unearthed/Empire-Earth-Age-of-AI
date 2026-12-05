@@ -224,7 +224,7 @@ internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
         for (int k = 0; k < o->n; k++)
             if (av_live(&o->m[k], pl)) {
                 av_add(&sum, o->m[k].u);
-                if (unit_get_x(o->m[k].u) < 0) continue;   // aboard
+                if (!unit_on_map(o->m[k].u)) continue;   // aboard
                 vec2 p = ao_pos(o->m[k].u);
                 overlay_anchor((uint32_t)o->m[k].id);
                 overlay_mark(p, OVM_SQUARE, 7, col);
