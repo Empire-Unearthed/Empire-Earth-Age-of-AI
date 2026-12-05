@@ -192,6 +192,15 @@ internal const char k_rd3_shader[] =
     " return lerp(float3(1, 1, 1), lerp(wts[k].rgb, wts[min(k + 1, (uint)wtn.x)].rgb, u - k), smoothstep(0, 1, (dz - wtm.x) * wtn.w)); }\n"
     "Buffer<float4> wt : register(t1);\n"   // the draws' entries, 8 rows each (rb_world)
     "Texture2D t : register(t0); SamplerState s : register(s0);\n"
+    // the fog's colour at a pixel of the scene (render_frame.c THE FOG TOWARD THE SKY): the sky behind it - smoothed (a 32nd of
+    // the picture, its texels blended) while the pixel's own colour still shows, the sky itself over the fog's last quarter;
+    // without the sky's picture bound (another target, no sky) the fog's colour
+    "Texture2D skf : register(t27);\n"
+    "float3 fog_sky(float2 p, float f) { uint w, h, n; skf.GetDimensions(0, w, h, n); if (w == 0) return fogc.rgb;"
+    " uint l = min(5, n - 1); float2 q = p / (float)(1u << l) - 0.5; int2 a = (int2)floor(q), m = max(int2(w >> l, h >> l) - 1, 0); float2 t = q - a;"
+    " float3 s = lerp(lerp(skf.Load(int3(clamp(a, 0, m), l)).rgb, skf.Load(int3(clamp(a + int2(1, 0), 0, m), l)).rgb, t.x),"
+    "  lerp(skf.Load(int3(clamp(a + int2(0, 1), 0, m), l)).rgb, skf.Load(int3(clamp(a + 1, 0, m), l)).rgb, t.x), t.y);"
+    " return lerp(skf.Load(int3(p, 0)).rgb, s, saturate(saturate(f) * 4)); }\n"
     "Texture2D<float> sm : register(t2); SamplerComparisonState sc : register(s1);\n"   // the dynamic shadows' maps:
     "Texture2D rfl : register(t6); Texture2D wsc : register(t8); Texture2D<float> wsd : register(t9);\n"
     "Texture2D<float> sma : register(t22);\n"   // the casters' of the older sun step (render_shadows.c THE SUN IN STEPS)
@@ -520,7 +529,7 @@ internal const char k_rd3_shader[] =
     "  float wp = saturate(length(i.w - wop.xyz) * dz / (wop.z - i.w.z) * wop.w), wq = wp * wp * (3 - 2 * wp);"
     "  c.rgb = misc.w > 2.5 ? lerp(c.rgb * wtint(i.w.z, dz), wtm.yzw * saturate(c.a), wq) : misc.w > 1.5 ? lerp(c.rgb, 1, wq)"
     "   : misc.w > 0.5 ? c.rgb * wtint(i.w.z, dz) * (1 - wq) : lerp(c.rgb * wtint(i.w.z, dz), wtm.yzw, wq); }"
-    " if (misc.y > 0.5) c.rgb = lerp(fogc.rgb, c.rgb, saturate(i.f));"
+    " if (misc.y > 0.5) c.rgb = lerp(fog_sky(i.p.xy, i.f), c.rgb, saturate(i.f));"
     // the overlay laid on the ground and the water's surface by their place on the map (render_ground.c gov) - their own
     // vertices' (gw: the map's tiles, the level at 0; w goes through the shadows' constants, set only with them on); the ground
     // under the water's level none - the line is the surface's. Over the water its alpha joins the surface's: the line as
@@ -562,12 +571,12 @@ internal const char k_rd3_shader[] =
     "  int3 b = int3(bp, 0); db = wsd.Load(b);"
     "  if (db > i.p.z && (db < 0.99999 || d >= 0.99999)) { a = b; d = db; } }"
     " if (d < 0.99999) wp = saturate(wl * max((i.p.z - wfc.w) / (d - wfc.w) - 1, 0) * wop.w);"
-    " float3 fc = wfc.rgb * i.c.rgb; if (misc.y > 0.5) fc = lerp(fogc.rgb, fc, saturate(i.f));"
+    " float3 fc = wfc.rgb * i.c.rgb; if (misc.y > 0.5) fc = lerp(fog_sky(i.p.xy, i.f), fc, saturate(i.f));"
     // the tint by depth (render_water.c THE TINT BY DEPTH): of the point behind on the same line of sight; under the fog of
     // where the line enters
     " float3 bc = wsc.Load(a).rgb;"
     " if (wtn.z > 0 && d < 0.99999) { float3 bp = wop.xyz + (i.w - wop.xyz) * ((i.p.z - wfc.w) / (d - wfc.w)), tc = wtint(bp.z, sea.z - bp.z);"
-    "  float3 fr = misc.y > 0.5 ? fogc.rgb * (1 - saturate(i.f)) : float3(0, 0, 0); bc = bc * tc + fr * (1 - tc); }"
+    "  float3 fr = misc.y > 0.5 ? fog_sky(i.p.xy, i.f) * (1 - saturate(i.f)) : float3(0, 0, 0); bc = bc * tc + fr * (1 - tc); }"
     " WO o; o.c = float4(lerp(bc, fc, wp * wp * (3 - 2 * wp)), 1); o.o = float2(a.xy - int2(i.p.xy)); return o; }\n"
     // the camera under the water (render_water.c rw_under): the finished picture, each pixel toward the water's colour by
     // the way its line of sight runs under the level from the eye - all of it to what lies under the water, to where it

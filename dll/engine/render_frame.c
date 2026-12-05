@@ -1529,10 +1529,100 @@ internal ID3D11RenderTargetView *g_oit_rtv[4], *g_oit_scene;
 internal UINT g_oit_n = 2;   // how many of g_oit_rtv
 internal ID3D11UnorderedAccessView *g_oit_uav[2];
 internal int g_oit_fresh;
+// THE FOG TOWARD THE SKY (the pipe: picture skyfog on | off; the player 2026-12-05: "can you make the fog follow the actual
+// sky gradiant to make mountains fade better into it before vanishing?"): the game fogs toward one colour, and a camera
+// low enough to see the horizon sees the sky - a box 10000 tiles out (DrawSky, drawn with the ground) - lighter or darker
+// behind the far land than that colour: the mountains faded into a flat band and then stood cut off against the sky. So
+// the sky's batches are drawn a second time, before the scene, into a picture of their own the scene's size (cleared to
+// the fog's colour where no face of the sky lies), its mips made; a draw on the scene fogs toward that picture at its own
+// pixel (render_3d.c fog_sky): smoothed while much of the draw still shows - the clouds didn't shine through a hill half
+// gone -, the sky itself at the end, where what has gone is the sky behind it to the pixel. A list without the sky (a
+// frame drawn in parts: the sky in the first) takes the last picture for SKF_KEEP_MS. Off the scene's target - the
+// water's mirrored picture, the transparency's lists - and without a sky: the fog's colour as before.
+#define SKF_KEEP_MS 250
+internal struct {
+    ID3D11Texture2D *t;
+    ID3D11RenderTargetView *rtv;
+    ID3D11ShaderResourceView *srv, *bound;
+    UINT w, h;
+    DXGI_FORMAT f;
+    ID3D11RenderTargetView *scene;   // the target it is the sky of this list (NULL: none)
+    DWORD at;                        // when it was drawn (GetTickCount)
+    int force, fail;
+    LONG drawn, kept;                // the pipe's: pictures drawn, lists that took one drawn before
+} g_skf = { .force = -1 };
+// the sky's batch: drawn with the ground, a place in its view (the ground's from the map have none) and a far depth beyond the map's
+internal int rf_is_sky(const rf_cmd *c) {
+    if (c->ro != RO_TERRAIN || c->gvb) return 0;
+    const rd3_vcb *v = &g_rf.vcs[c->vc];
+    float n, f;
+    return c->ro == RO_TERRAIN && !c->gvb && !rf_pixels(v->view) && (v->view[12] != 0 || v->view[13] != 0 || v->view[14] != 0)
+        && !rf_depth_of(v->vpm, &n, &f);
+}
+internal void rf_draw(ID3D11DeviceContext *x, const rf_cmd *c, rf_cmd *b, int *first);
+internal void rf_sky_fog(ID3D11DeviceContext *x, const rf_cmd *scene, rf_cmd *b, int *first) {
+    ID3D11RenderTargetView *was = g_skf.scene;
+    g_skf.scene = NULL;
+    if (!scene || !scene->rtv || g_skf.fail || !g_skf.force) return;
+    int any = 0;
+    float fc[4] = { 0, 0, 0, 1 };
+    for (int i = 0; i < g_rf.n; i++) {
+        const rf_cmd *c = &g_rf.cmd[i];
+        if (!any && c->rtv == scene->rtv && rf_is_sky(c)) any = 1;
+        if (fc[3] == 1 && g_rf.pcs[c->pc].misc[1] > 0.5f) { memcpy(fc, g_rf.pcs[c->pc].fogc, sizeof fc); fc[3] = 0; }
+    }
+    if (!any) {
+        if (was == scene->rtv && GetTickCount() - g_skf.at < SKF_KEEP_MS) { g_skf.scene = was; g_skf.kept++; }
+        return;
+    }
+    ID3D11Resource *r = NULL;
+    ID3D11Texture2D *st = NULL;
+    D3D11_TEXTURE2D_DESC sd = { 0 };
+    ID3D11View_GetResource((ID3D11View *)scene->rtv, &r);
+    if (r && SUCCEEDED(ID3D11Resource_QueryInterface(r, &IID_ID3D11Texture2D, (void **)&st))) ID3D11Texture2D_GetDesc(st, &sd);
+    D3D_RELEASE(st); D3D_RELEASE(r);
+    if (!sd.Width || sd.SampleDesc.Count != 1) return;
+    ID3D11ShaderResourceView *none = NULL;
+    ID3D11DeviceContext_PSSetShaderResources(x, 27, 1, &none);
+    g_skf.bound = NULL;
+    if (!g_skf.t || g_skf.w != sd.Width || g_skf.h != sd.Height || g_skf.f != sd.Format) {
+        D3D_RELEASE(g_skf.srv); D3D_RELEASE(g_skf.rtv); D3D_RELEASE(g_skf.t);
+        D3D11_TEXTURE2D_DESC td = { sd.Width, sd.Height, 0, 1, sd.Format, { 1, 0 }, D3D11_USAGE_DEFAULT,
+                                    D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, D3D11_RESOURCE_MISC_GENERATE_MIPS };
+        HRESULT hr = ID3D11Device_CreateTexture2D(g_d3d.dev, &td, NULL, &g_skf.t);
+        D3D11_RENDER_TARGET_VIEW_DESC rd = { sd.Format, D3D11_RTV_DIMENSION_TEXTURE2D, { { 0 } } };
+        if (SUCCEEDED(hr)) hr = ID3D11Device_CreateRenderTargetView(g_d3d.dev, (ID3D11Resource *)g_skf.t, &rd, &g_skf.rtv);
+        if (SUCCEEDED(hr)) hr = ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_skf.t, NULL, &g_skf.srv);
+        g_skf.w = sd.Width; g_skf.h = sd.Height; g_skf.f = sd.Format;
+        if (FAILED(hr)) { g_skf.fail = 1; rd_fail("the fog toward the sky", hr); return; }
+    }
+    fc[3] = 1;
+    ID3D11DeviceContext_ClearRenderTargetView(x, g_skf.rtv, fc);
+    // drawn as on the scene's target (rf_draw's sums: its viewport and pixel), without the depth
+    g_oit_rtv[0] = g_skf.rtv, g_oit_n = 1, g_oit_scene = scene->rtv;
+    *first = 1;
+    for (int i = 0; i < g_rf.n; i++) {
+        if (g_rf.cmd[i].rtv != scene->rtv || !rf_is_sky(&g_rf.cmd[i])) continue;
+        rf_cmd e = g_rf.cmd[i];
+        e.rtv = g_skf.rtv; e.dsv = NULL;
+        rf_draw(x, &e, b, first);
+    }
+    g_oit_rtv[0] = g_oit_scene = NULL, g_oit_n = 2;
+    ID3D11DeviceContext_OMSetRenderTargets(x, 1, (ID3D11RenderTargetView **)&scene->rtv, scene->dsv);
+    ID3D11DeviceContext_GenerateMips(x, g_skf.srv);
+    *first = 1;
+    g_skf.scene = scene->rtv;
+    g_skf.at = GetTickCount();
+    g_skf.drawn++;
+}
 internal void rf_draw(ID3D11DeviceContext *x, const rf_cmd *c, rf_cmd *b, int *first) {
     if (rd3_shadow_only(c->role)) return;   // a caster off the screen: in the map only
     int sums = c->rtv && c->rtv == g_oit_rtv[0];
     ID3D11RenderTargetView *as = sums ? g_oit_scene : c->rtv;
+    // the sky's picture to fog toward: on the scene's own target (not into the transparency's lists, not into itself), not
+    // for the sky - the game fogs it too, toward the fog's colour, and fogged toward itself it came out clearer than the game's
+    ID3D11ShaderResourceView *sk = g_skf.scene && !sums && c->rtv == g_skf.scene && !rf_is_sky(c) ? g_skf.srv : NULL;
+    if (*first || sk != g_skf.bound) { ID3D11DeviceContext_PSSetShaderResources(x, 27, 1, &sk); g_skf.bound = sk; }
     if (sums && g_oit_uav[0]) {
         if (*first || c->rtv != b->rtv || c->dsv != b->dsv) {
             UINT from[2] = { (UINT)-1, g_oit_fresh ? 0 : (UINT)-1 };
@@ -1789,6 +1879,7 @@ internal void rf_replay(void) {
     int wedge = laste >= 0 && lastw >= 0 && firstw > laste && !g_wsp.fail;
     for (int i = 0; i < g_rf.n; i++) {
         const rf_cmd *c = &g_rf.cmd[i];
+        if (i == first3) rf_sky_fog(x, scene, &b, &first);
         if (i == first3 && scene) { D3D11_VIEWPORT port = rs_port(&scene->vport, scene->rtv); rd3_bars(x, scene->rtv, &port, 0); }
         if (i == firstw) {
             rw_gpu_time(x, 0, 1);
