@@ -120,7 +120,7 @@ internal ee_unit_type *ter_ship_type(void) {
 internal void ter_tiles(ee_map *map, struct ter_work *w) {
     int size = w->size;
     ee_unit_type *walker = type_data(UT(CITIZEN)), *ship = ter_ship_type();
-    ee_tile **tiles = map_get_tiles(map);
+    ee_tile **tiles = map_tile_table_of(map);
     int space = map_has_space(map);   // SPACE AS A SEA (ai/forces.c): a space tile (kind 12) is a sea's - its own territories (one beside water would join it: none seen on the Planets maps)
     int e1 = map_get_edge_sum(map), e2 = map_get_edge_sum_2(map), ed = map_get_edge_diff(map);
     for (int y = 0; y < size; y++)
@@ -762,7 +762,6 @@ internal int ter_holds(ee_unit *u, ee_unit_type *td) {
 // the facts as they are: the sites left, who stands and has built where
 internal void ter_facts(void) {
     ee_map *map = g_ter.map;
-    int size = g_ter.size;
     for (int r = 0; r < g_ter.n; r++) {
         struct ter_terr *t = &g_ter.t[r];
         memset(t->res, 0, sizeof t->res); memset(t->amount, 0, sizeof t->amount);
@@ -772,7 +771,7 @@ internal void ter_facts(void) {
     for (int k = 0; k < g_ter.nsite; k++) {
         struct ter_site *s = &g_ter.site[k];
         unsigned r = ter_near(s->x, s->y);
-        ee_tile *tile = map_get_tiles(map)[s->y * size + s->x];
+        ee_tile *tile = map_tile_of(map, s->x, s->y);
         if (r == TER_NONE || !tile) continue;
         for (void *node = tile_get_objects(tile); node; node = tilenode_get_next(node)) {
             ee_unit *o = tilenode_get_object(node);
@@ -1012,7 +1011,7 @@ internal int *g_sw_queue, g_sw_n;
 internal int ship_water_tile(ee_map *map, ee_unit *u, ee_unit_type *td, int size, int x, int y) {
     if (x < 0 || y < 0 || x >= size || y >= size) return 0;
     if (x + y == map_get_edge_sum(map) || x + y == map_get_edge_sum_2(map) || y - x == map_get_edge_diff(map) || x - y == map_get_edge_diff(map)) return 0;
-    ee_tile *tile = map_get_tiles(map)[y * size + x];
+    ee_tile *tile = map_tile_of(map, x, y);
     if (!tile || !unit_type_terrain_ok(td, tile_get_kind(tile))) return 0;
     int sea = tile_get_sea_class(tile), mode = unit_get_sea_mode(u);
     if ((sea < 0 && mode != 0) || (sea > 0 && mode == 3)) return 0;

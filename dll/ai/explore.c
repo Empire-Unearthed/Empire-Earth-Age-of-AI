@@ -89,7 +89,7 @@ internal uint8_t g_xp_ter[16][PR_T];   // the territories with cells it hasn't a
 internal int xp_known(ee_tile *t, unsigned pi) { return (tile_get_sight(t)[pi] & 0xFFu) != 0; }   // the low byte: 0 unexplored, 1 explored, 2+ in sight (sight.c)
 internal void xp_count(struct xp_st *e, ee_player *pl) {
     ee_map *map = game_map();
-    ee_tile **tiles = map ? map_get_tiles(map) : NULL;
+    ee_tile **tiles = map_tile_table();
     int size = map ? (int)map_get_size(map) : 0;
     if (!tiles || size < XP_CELL) return;
     unsigned pi = (unsigned)player_get_index(pl) & 15;
@@ -153,7 +153,7 @@ internal unsigned xp_land(ivec2 p) {
 internal int xp_goal_on(unsigned idx, ee_player *pl, ivec2 p, ivec2 base, int rmax, int ter, const void *self, int kind, unsigned area, ivec2 *out) {
     struct xp_st *e = &g_xp[idx & 15];
     ee_map *map = game_map();
-    ee_tile **tiles = map ? map_get_tiles(map) : NULL;
+    ee_tile **tiles = map_tile_table();
     if (!e->left || map != e->map || !tiles || !e->dark) return 0;
     unsigned pi = (unsigned)player_get_index(pl) & 15;
     if (!area) return 0;
@@ -240,7 +240,7 @@ internal int xp_stale(unsigned idx, ee_player *pl, ivec2 p, int ter, ivec2 *out)
 internal int xp_done(unsigned idx, ee_player *pl, ivec2 g) {
     struct xp_st *e = &g_xp[idx & 15];
     ee_map *map = game_map();
-    ee_tile **tiles = map ? map_get_tiles(map) : NULL;
+    ee_tile **tiles = map_tile_table();
     if (g.x < 0 || !tiles || map != e->map) return 1;
     return !xp_edge(tiles, e->size, idx & 15, g.x, g.y) && intel_looked_ago(pl, g.x, g.y) < XP_STALE;
 }
@@ -277,7 +277,7 @@ internal void xsea_note(unsigned idx, const void *who, ivec2 g, uint32_t now) {
 internal int xsea_edge(unsigned idx, ivec2 g) {
     struct xp_st *e = &g_xp[idx & 15];
     ee_map *map = game_map();
-    ee_tile **tiles = map ? map_get_tiles(map) : NULL;
+    ee_tile **tiles = map_tile_table();
     return tiles && map == e->map && xp_edge(tiles, e->size, idx & 15, g.x, g.y);
 }
 // its finished docks and the water beside each (every XSEA_DOCK_T; not fleet.c's g_fs: that one is whichever AI's fleet
@@ -495,8 +495,7 @@ internal void xp_goals(ee_player *pl, unsigned idx, uint32_t now) {
     xsea_boats(pl, idx, now);
     // each explorer's goal: reached (or no longer at the edge), not reached in XP_GIVE_UP (given up, avoided a while):
     // the next; none left: a citizen back to work, a scout stays where it is
-    ee_map *map = game_map();
-    ee_tile **tiles = map ? map_get_tiles(map) : NULL;
+    ee_tile **tiles = map_tile_table();
     for (int k = e->nu - 1; k >= 0 && tiles; k--) {
         struct xp_unit *m = &e->u[k];
         // dead, converted or taken by its safety since the look: let go, no order (the next goal sent a citizen its
@@ -626,8 +625,7 @@ internal void explore_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         nfood = scouts = 0;
         for (int k = 0; k < e->nu; k++) { nfood += e->u[k].kind == 1; scouts += e->u[k].kind == 2; }
         int land = 0, land_dark = 0, sea = 0, sea_dark = 0;   // the log's only: the land the AI doesn't know is land (the game's areas)
-        ee_map *map = game_map();
-        ee_tile **tiles = map ? map_get_tiles(map) : NULL;
+        ee_tile **tiles = map_tile_table();
         for (int y = 0; tiles && y < e->size; y++)
             for (int x = 0; x < e->size; x++) {
                 ee_tile *t = tiles[y * e->size + x];

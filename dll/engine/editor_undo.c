@@ -85,7 +85,7 @@ internal double eu_ms(LONGLONG since) {
 internal LONGLONG eu_now(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 // the ground's data the undo keeps of the corners and tiles of a box, row by row
 internal void eu_ground_read(const ee_map *map, unsigned size, unsigned x0, unsigned x1, unsigned y0, unsigned y1, struct eu_ground *g) {
-    ee_tile *const *tiles = map_get_tiles(map);
+    ee_tile *const *tiles = map_tile_table_of(map);
     for (unsigned y = y0; y <= y1; y++)
         for (unsigned x = x0; x <= x1; x++, g++) {
             const ee_tile *t = x < size && y < size ? tiles[y * size + x] : NULL;
@@ -332,7 +332,7 @@ internal void eu_ground_set(const struct eu_step *s, int side) {
     }
     for (int i = 0; i < s->ncells; i++) {
         const struct eu_cell *c = &s->cells[i];
-        ee_tile *t = c->x < map_get_size(map) && c->y < map_get_size(map) ? map_get_tiles(map)[c->y * map_get_size(map) + c->x] : NULL;
+        ee_tile *t = map_tile_of(map, (int)c->x, (int)c->y);
         if (t && c->tex[side] != 0xFF && map_tile_texture(map, c->x, c->y) != c->tex[side]) map_set_texture(map, c->x, c->y, c->tex[side], 1);
         if (t && c->kind[side] != 0xFF && tile_get_kind(t) != c->kind[side]) {
             int pos[2] = { c->x, c->y };

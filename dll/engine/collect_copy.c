@@ -141,7 +141,7 @@ internal int uc_shows_bars(ee_unit *cu, ee_player *me) {
 }
 internal ee_tile *uc_tile(ee_map *map, int x, int y) {
     uint32_t n = map_get_size(map);
-    return (uint32_t)x < n && (uint32_t)y < n ? map_get_tiles(map)[(uint32_t)y * n + (uint32_t)x] : NULL;
+    return (uint32_t)x < n && (uint32_t)y < n ? map_tile_of(map, x, y) : NULL;
 }
 
 // STEP 4, THE MOVING BETWEEN STEPS (the pipe: picture collect smooth off | on | probe; off by default): the frame draws

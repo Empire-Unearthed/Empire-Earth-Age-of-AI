@@ -76,7 +76,7 @@ internal ee_unit *rm_citizen(void) {
 internal int rm_tile_ok(ee_map *map, int size, int x, int y) {
     if (x < 0 || y < 0 || x >= size || y >= size) return 0;
     if (x + y <= map_get_edge_sum(map) || x + y >= map_get_edge_sum_2(map) || y - x >= map_get_edge_diff(map) || x - y >= map_get_edge_diff(map)) return 0;
-    ee_tile *tile = map_get_tiles(map)[y * size + x];
+    ee_tile *tile = map_tile_of(map, x, y);
     static ee_unit_type *walker;
     if (!walker) walker = type_data(UT(CITIZEN));
     if (!tile || !walker || !unit_type_terrain_ok(walker, tile_get_kind(tile))) return 0;
@@ -232,7 +232,7 @@ internal void rm_build(ee_map *map) {
     for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++) {
             int ok = rm_tile_ok(map, size, x, y);
-            ee_tile *tile = map_get_tiles(map)[y * size + x];
+            ee_tile *tile = map_tile_of(map, x, y);
             if (tile) g_reach.kind_on_map[tile_get_kind(tile) & 0xFF] = 1;
             if (ok == 2) {
                 int k = rm_gate_index(map, size, x, y);
@@ -316,11 +316,11 @@ internal void rm_players(void) {
     if (!g_reach.player_region || (g_reach.players_built == g_reach.version && now >= g_reach.players_at && now - g_reach.players_at < RM_GATE_MS)) return;
     g_reach.players_built = g_reach.version; g_reach.players_at = now;
     ee_map *map = g_reach.map;
-    int size = g_reach.size, side = g_reach.side, regions = g_reach.regions;
+    int side = g_reach.side, regions = g_reach.regions;
     for (int k = 0; k < g_reach.gates; k++) {   // open to p: one of its tiles is (a chain's ends may be shut, its middle open)
         g_reach.gate_open[k] = 0;
         for (int t = 0; t < g_reach.gate[k].n; t++) {
-            ee_unit *g = rm_gate_on(map_get_tiles(map)[g_reach.gate[k].y[t] * size + g_reach.gate[k].x[t]]);
+            ee_unit *g = rm_gate_on(map_tile_of(map, g_reach.gate[k].x[t], g_reach.gate[k].y[t]));
             for (int p = 0; g && p < RM_PLAYERS; p++) if (rm_gate_open(g, p)) g_reach.gate_open[k] |= (uint16_t)(1u << p);
         }
     }
@@ -446,7 +446,8 @@ internal int rm_walks_like_citizen(ee_unit *u) {
     if (g_reach.map && g_reach.tree_x >= 0) {   // trees: the game's test for it and for a citizen alike (no tree there now: can't tell)
         ee_unit *c = rm_citizen();
         int asked = 0;
-        for (void *node = tile_get_objects(map_get_tiles(g_reach.map)[g_reach.tree_y * g_reach.size + g_reach.tree_x]); node; node = tilenode_get_next(node)) {
+        ee_tile *tt = map_tile_of(g_reach.map, g_reach.tree_x, g_reach.tree_y);
+        for (void *node = tt ? tile_get_objects(tt) : NULL; node; node = tilenode_get_next(node)) {
             ee_unit *o = tilenode_get_object(node);
             ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
             if (!otd || unit_type_get_resource_type(otd) != 3) continue;

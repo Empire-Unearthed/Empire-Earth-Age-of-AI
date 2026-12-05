@@ -273,7 +273,7 @@ internal int sw_gate_piece(ee_player *pl, int x, int y) {   // a piece of a gate
     ee_map *map = game_map();
     int n = map ? (int)map_get_size(map) : 0;
     if (x < 0 || y < 0 || x >= n || y >= n) return 0;
-    ee_tile *tile = map_get_tiles(map)[y * n + x];
+    ee_tile *tile = map_tile_at(x, y);
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *td = o ? unit_get_type_data(o) : NULL;

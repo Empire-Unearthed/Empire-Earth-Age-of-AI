@@ -638,7 +638,7 @@ internal int bwl_gate_near(ee_player *pl, int x, int y) {   // a gate of pl's on
         for (int dx = -1; dx <= 1; dx++) {
             int tx = x + dx, ty = y + dy;
             if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
-            ee_tile *tile = map_get_tiles(map)[ty * n + tx];
+            ee_tile *tile = map_tile_at(tx, ty);
             for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                 ee_unit *o = tilenode_get_object(node);
                 ee_unit_type *td = o ? unit_get_type_data(o) : NULL;

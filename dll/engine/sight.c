@@ -44,7 +44,7 @@ internal void __thiscall hook_view_sight_copy(ee_player *pl) {
     ee_map *map = game_map();
     if (!map || !pl) return;
     unsigned n = map_get_size(map), pi = (unsigned)player_get_index(pl);
-    ee_tile **tiles = map_get_tiles(map);
+    ee_tile **tiles = map_tile_table();
     for (unsigned y = 0; y < n; y++) {
         void *row = map_view_row(map, y);
         for (unsigned x = 0; x < n; x++) {
@@ -84,7 +84,7 @@ internal void cmd_sightcount(char *out, const char *args) {
     if (x < 0 || !map) return;
     uint32_t n = map_get_size(map);
     if ((unsigned)x >= n || (unsigned)y >= n) { REPLY("no tile %d,%d\n", x, y); return; }
-    ee_tile *t = map_get_tiles(map)[(unsigned)y * n + (unsigned)x];
+    ee_tile *t = map_tile_at(x, y);
     if (!t) return;
     uint16_t *s = tile_get_sight(t);
     for (int i = 0; i < 16; i++)

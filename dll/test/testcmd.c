@@ -191,7 +191,7 @@ internal void cmd_placemap(char *out, const char *args) {
         for (int ay = y - r; ay <= y + r; ay++) {
             char c = ' ';
             if (ax >= 0 && ay >= 0 && ax < n && ay < n) {
-                ee_tile *tile = map_get_tiles(map)[ay * n + ax];
+                ee_tile *tile = map_tile_at(ax, ay);
                 int kind = tile ? tile_get_kind(tile) : -1;
                 char o = 0;
                 for (void *node = tile ? tile_get_objects(tile) : NULL; node && o != 'B'; node = tilenode_get_next(node)) {
@@ -770,7 +770,7 @@ internal void cmd_wallghost(char *out, const char *args) {
     ee_map *map = game_map();
     if (!tt || !map) { REPLY("error: no player %d or no map\n", p); return; }
     int size = (int)map_get_size(map);   // the layout reads every tile, and the square's corners have none: the mouse never gets there
-    if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0 || x0 >= size || y0 >= size || x1 >= size || y1 >= size || !map_get_tiles(map)[y0 * size + x0] || !map_get_tiles(map)[y1 * size + x1]) {
+    if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0 || x0 >= size || y0 >= size || x1 >= size || y1 >= size || !map_tile_at(x0, y0) || !map_tile_at(x1, y1)) {
         REPLY("error: an end off the map (%d tiles)\n", size);
         return;
     }
@@ -813,7 +813,7 @@ internal void cmd_wallplace(char *out, const char *args) {
     // at 0x636E30 (2026-11-28). The diamond is convex, so a line between two tiles on it stays on it, as a player's
     // drag between two clicks on the ground does
     uint32_t n = map_get_size(map);
-    ee_tile **tiles = map_get_tiles(map);
+    ee_tile **tiles = map_tile_table();
     int ends[2][2] = { { x0, y0 }, { x1, y1 } };
     for (int i = 0; i < 2; i++)
         if ((unsigned)ends[i][0] >= n || (unsigned)ends[i][1] >= n || !tiles || !tiles[(uint32_t)ends[i][1] * n + (uint32_t)ends[i][0]]) {
@@ -954,7 +954,7 @@ internal void cmd_hurt(char *out, const char *args) {
     for (int ty = y - r; ty <= y + r && size; ty++)
         for (int tx = x - r; tx <= x + r && n < 64; tx++) {
             if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
-            ee_tile *tile = map_get_tiles(map)[ty * size + tx];
+            ee_tile *tile = map_tile_at(tx, ty);
             for (void *node = tile ? tile_get_objects(tile) : NULL; node && n < 64; node = tilenode_get_next(node)) {
                 ee_unit *o = tilenode_get_object(node);
                 ee_unit_type *td = o ? unit_get_type_data(o) : NULL;

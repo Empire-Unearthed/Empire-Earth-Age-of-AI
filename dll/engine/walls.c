@@ -906,7 +906,7 @@ internal struct wj_at wj_at(const ee_map *map, int x, int y, const ee_player *pl
         if (p) return p->at;
     }
     int n = map ? (int)map_get_size(map) : 0;
-    ee_tile *tile = x >= 0 && y >= 0 && x < n && y < n ? map_get_tiles(map)[y * n + x] : NULL;
+    ee_tile *tile = x >= 0 && y >= 0 && x < n && y < n ? map_tile_of(map, x, y) : NULL;
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
@@ -1726,7 +1726,7 @@ internal int ws_ed_look(const ee_map *map, struct ws_ed *e) {
         // into posts - unseen, they stayed posts (the player, 2026-11-13: "placing a single wall piece over an existing one
         // triggers a brocken autotile")
         uint32_t h = (uint32_t)t * 2654435761u ^ (uint32_t)(uintptr_t)unit_get_owner(it.u) ^ (uint32_t)wj_alive(it.u) << 31 ^ (uint32_t)unit_get_anim(it.u) * 40503u;
-        ee_tile *tile = x >= 0 && y >= 0 && x < size && y < size ? map_get_tiles(map)[y * size + x] : NULL;
+        ee_tile *tile = x >= 0 && y >= 0 && x < size && y < size ? map_tile_of(map, x, y) : NULL;
         for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node))
             if (tilenode_get_object(node) == it.u) { h ^= 1u << 30; break; }
         for (int c = 0; c < 4; c++) {

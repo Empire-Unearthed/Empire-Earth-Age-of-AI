@@ -7,12 +7,17 @@
 // +8 the objects on it: a list of nodes, each its object +4 and the next node +8
 internal inline ee_unit *tilenode_get_object(const void *node) { return FIELD(node, of_tile_node_object, ee_unit *); }
 internal inline void *tilenode_get_next(const void *node) { return FIELD(node, of_tile_node_next, void *); }
-// the game map's tile x, y; NULL off the map or without one
-internal ee_tile *map_tile_at(int x, int y) {
-    ee_map *map = game_map();
+// THE TILES (scripts/build/dup_check.py: the one place the tile table is read): map's tile x, y - NULL off the map
+// or without one - and the game map's (map_tile_at); code handed a map asks map_tile_of with it
+internal ee_tile *map_tile_of(const ee_map *map, int x, int y) {
     int n = map ? (int)map_get_size(map) : 0;
     return x >= 0 && y >= 0 && x < n && y < n ? map_get_tiles(map)[y * n + x] : NULL;
 }
+internal ee_tile *map_tile_at(int x, int y) { return map_tile_of(game_map(), x, y); }
+// the whole tile table, y * size + x (map_get_size: its side), of map or of the game map - for a pass over every
+// tile that indexes it itself; NULL without a map. A single tile: map_tile_of, map_tile_at
+internal ee_tile **map_tile_table_of(const ee_map *map) { return map ? map_get_tiles(map) : NULL; }
+internal ee_tile **map_tile_table(void) { return map_tile_table_of(game_map()); }
 // A BUILDING'S TILES: the ones whose object lists hold u, lo..hi - the game's own record, whatever the footprint's size
 // and however its position lies on it (a Capitol, 2 tiles a side, stands at 97.5,173.5 on the tiles 97-98 x 173-174: a
 // footprint taken round its position put the fields beside it under it). 0 when it is on no tile

@@ -1179,7 +1179,7 @@ internal unsigned long __thiscall shr_hook_rows(const void *mesh) {
         g_sh.screen_low = g_shrm.screen_low, g_shr.rise = g_shrm.rise, g_shr.reach = g_shrm.reach;
         return (unsigned long)g_shr.n;
     }
-    ee_tile **tiles = map_get_tiles(map);
+    ee_tile **tiles = map_tile_table();
     for (unsigned y = 0; y < w; y++) { g_shr.lo[y] = g_shr.olo[y] = INT_MAX; g_shr.hi[y] = g_shr.ohi[y] = INT_MIN; }
     // the game's rows, as it would have had them
     for (unsigned long i = 0; i < n; i++) {

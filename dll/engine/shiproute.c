@@ -167,7 +167,7 @@ internal int sr_pass_tile(ee_map *map, ee_unit *u, ee_unit_type *td, int size, i
     g_sr.seen_pass[i] = g_sr.pgen;
     g_sr.pass[i] = 2;
     if (x + y == map_get_edge_sum(map) || x + y == map_get_edge_sum_2(map) || y - x == map_get_edge_diff(map) || x - y == map_get_edge_diff(map)) return 0;
-    ee_tile *tile = map_get_tiles(map)[i];
+    ee_tile *tile = map_tile_of(map, x, y);
     if (!tile || !unit_type_terrain_ok(td, tile_get_kind(tile))) return 0;
     int sea = tile_get_sea_class(tile), mode = unit_get_sea_mode(u);   // the naval movement's own test (its route search's sea modifier)
     if (g_sr_ship == 1 && ((sea < 0 && mode != 0) || (sea > 0 && mode == 3))) return 0;   // the water's depth: not a spaceship's (space has no shallows - a capital ship's start had no tile to go to by this test)

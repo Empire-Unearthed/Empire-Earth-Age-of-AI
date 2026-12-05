@@ -31,7 +31,7 @@ internal int tile_height(ivec2 p, float *h) {
     if (!map) return 0;
     unsigned n = map_get_size(map);
     if (p.x < 0 || p.y < 0 || (unsigned)p.x >= n || (unsigned)p.y >= n) return 0;
-    ee_tile *t = map_get_tiles(map)[(unsigned)p.y * n + (unsigned)p.x];
+    ee_tile *t = map_tile_at(p.x, p.y);
     if (!t) return 0;
     *h = tile_get_height(t);
     return 1;

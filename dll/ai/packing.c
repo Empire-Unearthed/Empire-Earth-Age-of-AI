@@ -36,7 +36,7 @@ internal int tb_type(int t) {   // those this places
 internal int tb_kin(int t) { return tb_type(t) || UT_IN(t, UT_B_HOUSE, UT_B_HOSPITAL, UT_B_TEMPLE, UT_B_UNIVERSITY); }   // those it may touch
 internal ee_unit *tb_kin_on(ee_map *map, int size, int x, int y, ee_player *pl) {   // the player's building to pack against on that tile, NULL none
     if (x < 0 || y < 0 || x >= size || y >= size) return NULL;
-    ee_tile *tile = map_get_tiles(map)[y * size + x];
+    ee_tile *tile = map_tile_of(map, x, y);
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
@@ -129,7 +129,7 @@ internal int tb_neighbours_ok(ee_map *map, int size, int x, int y, int s, ee_pla
     for (int ty = y - 1; ty <= y + s; ty++)
         for (int tx = x - 1; tx <= x + s; tx++) {
             if ((tx >= x && ty >= y && tx < x + s && ty < y + s) || tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
-            ee_tile *tile = map_get_tiles(map)[ty * size + tx];
+            ee_tile *tile = map_tile_of(map, tx, ty);
             for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                 ee_unit *o = tilenode_get_object(node);
                 ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
@@ -231,7 +231,7 @@ internal int tb_clear(ee_map *map, int size, int x, int y, int s) {
         for (int tx = x - r; tx < x + s + r; tx++) {
             if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
             int ax = tx < x ? x - tx : tx >= x + s ? tx - x - s + 1 : 0, ay = ty < y ? y - ty : ty >= y + s ? ty - y - s + 1 : 0, d = ax > ay ? ax : ay;
-            ee_tile *tile = map_get_tiles(map)[ty * size + tx];
+            ee_tile *tile = map_tile_of(map, tx, ty);
             for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                 ee_unit *o = tilenode_get_object(node);
                 ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
@@ -356,7 +356,7 @@ internal void tb_pockets(ee_player *pl, unsigned idx, uint32_t now) {
             if (x >= 0 && y >= 0 && x < size && y < size) {
                 int r = rm_region_of(p, x, y);
                 c = r >= 0 ? (r == want_ ? '.' : ',') : area_id(iv2(x, y), 1) ? '~' : '#';
-                ee_tile *tile = map_get_tiles(map)[y * size + x];
+                ee_tile *tile = map_tile_at(x, y);
                 for (void *node = c == '#' && tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                     ee_unit *o = tilenode_get_object(node);
                     ee_unit_type *td = o ? unit_get_type_data(o) : NULL;

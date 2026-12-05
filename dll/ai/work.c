@@ -352,7 +352,7 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
 // unit grid (territory.c ter_tiles reads them the same way)
 internal ee_unit *wk_tile_site(ee_map *map, int size, int x, int y, int res) {
     if (x < 0 || y < 0 || x >= size || y >= size) return NULL;
-    ee_tile *tile = map_get_tiles(map)[y * size + x];
+    ee_tile *tile = map_tile_of(map, x, y);
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *td = o ? unit_get_type_data(o) : NULL;

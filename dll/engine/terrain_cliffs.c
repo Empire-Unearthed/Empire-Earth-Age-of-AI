@@ -68,7 +68,7 @@ internal void tc_read_boxes(void) {
 // the tile, NULL off the map
 internal ee_tile *tc_tile(ee_map *map, int x, int y) {
     int size = (int)map_get_size(map);
-    return x < 0 || y < 0 || x >= size || y >= size ? NULL : map_get_tiles(map)[y * size + x];
+    return x < 0 || y < 0 || x >= size || y >= size ? NULL : map_tile_of(map, x, y);
 }
 // its texture is a cliff's
 internal int tc_texture_is_cliff(ee_map *map, int x, int y) {

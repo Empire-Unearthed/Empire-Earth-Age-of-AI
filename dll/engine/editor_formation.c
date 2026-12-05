@@ -50,7 +50,7 @@ internal int ef_may_stand(ee_map *map, ee_unit *u, vec2 p) {
     float xy[2] = { p.x, p.y };
     int size = (int)map_get_size(map), x = (int)p.x, y = (int)p.y;
     if (p.x < 0 || p.y < 0 || x >= size || y >= size || !spawn_on_map(map, xy)) return 0;
-    ee_tile *t = map_get_tiles(map)[y * size + x];
+    ee_tile *t = map_tile_of(map, x, y);
     ee_unit_type *td = unit_get_type_data(u);
     return t && td && unit_type_terrain_ok(td, tile_get_kind(t));
 }

@@ -558,7 +558,7 @@ internal void ro_ground_map(ID3D11DeviceContext *x) {
     static const float none[4] = { 0, 0, 0, 0 };
     ID3D11DeviceContext_ClearRenderTargetView(x, g_rgm.rtv, none);
     int n = overlay_copy(g_ro.shapes, OV_SHAPES, game_time());
-    g_ro.tiles = map_get_tiles(map);
+    g_ro.tiles = map_tile_table();
     g_ro.size = (int)map_get_size(map);
     if (!n || !g_ro.tiles || g_ro.size <= 0) return;
     float vp[16];
@@ -610,7 +610,7 @@ internal void rd3_overlay(rd_device *d) {
     int n = overlay_copy(g_ro.shapes, OV_SHAPES, game_time());
     if (!n || !ro_init()) return;
     ro_glide(g_ro.shapes, n);
-    g_ro.tiles = map_get_tiles(map);
+    g_ro.tiles = map_tile_table();
     g_ro.size = (int)map_get_size(map);
     if (!g_ro.tiles || g_ro.size <= 0) return;
     struct { float vp[16], px[4]; } c;

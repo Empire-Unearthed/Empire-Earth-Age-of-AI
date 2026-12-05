@@ -61,7 +61,7 @@ internal long (__thiscall *g_ep_mouse_up)(ee_ui_control *);   // UIEditBox's
 internal int ep_on_map(int x, int y) {
     ee_map *map = game_map();
     unsigned n = map ? map_get_size(map) : 0;
-    return map && (unsigned)x < n && (unsigned)y < n && map_get_tiles(map)[(unsigned)y * n + (unsigned)x];
+    return map && (unsigned)x < n && (unsigned)y < n && map_tile_at(x, y);
 }
 // the ghost placeable if its ground is on the map; its cells as the preview's are for a place that passes
 internal void ep_allow(ee_ghost_unit *g) {

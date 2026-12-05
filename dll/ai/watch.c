@@ -47,7 +47,7 @@ internal int wt_in_sight(ee_player *pl, ivec2 p) {
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0;
     if (!pl || p.x < 0 || p.y < 0 || p.x >= size || p.y >= size) return 0;
-    ee_tile *t = map_get_tiles(map)[p.y * size + p.x];
+    ee_tile *t = map_tile_at(p.x, p.y);
     return t && sight_count(tile_get_sight(t)[player_get_index(pl)]) >= 2;
 }
 internal int wt_patch_cmp(const void *a, const void *b) { return ((const struct wt_patch *)b)->cells - ((const struct wt_patch *)a)->cells; }
@@ -117,7 +117,7 @@ internal void watch_tick(ee_player *pl, unsigned idx, uint32_t now) {
         if (gr[r] || g_ter.t[r].water || s->t[r].friendly || s->t[r].ebld) continue;
         for (int k = 0; k < g_ter.t[r].nbn && !gr[r]; k++) { unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to; if (o < (unsigned)n && gr[o] == 2) gr[r] = 1; }
     }
-    ee_tile **tiles = map_get_tiles(map);
+    ee_tile **tiles = map_tile_table();
     unsigned pi = (unsigned)player_get_index(pl);
     int warm = now - w->start_t >= WT_WARM;
     w->ground = w->dark = w->dim = 0;
