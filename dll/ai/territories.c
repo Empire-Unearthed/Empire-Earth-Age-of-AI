@@ -207,11 +207,11 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
             if (ro < (unsigned)s->n) {
                 int ofam = unit_type_get_class_id(it.td);
                 if (is_enemy(pl, o) || ally_untrusted(pl, o)) {   // diplo.c TRUST: an ally not trusted yet - its land no friendly land, the border beside it a front
-                    if (!is_enemy(pl, o)) { if ((ofam == CLS_BUILDING || ofam == CLS_FORTRESS) && !is_wall(unit_type_get_id(it.td)) && s->t[ro].ebld < 0x7FFF) s->t[ro].ebld++; }
+                    if (!is_enemy(pl, o)) { if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td)) && s->t[ro].ebld < 0x7FFF) s->t[ro].ebld++; }
                     else if (tv_warship(it.td) && seen_by(u, pl)) { s->t[ro].eships++; s->t[ro].eship_t = now ? now : 1; }
-                    else if ((ofam == CLS_BUILDING || ofam == CLS_FORTRESS) && !is_wall(unit_type_get_id(it.td)) && seen_by(u, pl) && s->t[ro].ebld < 0x7FFF) s->t[ro].ebld++;   // in sight or remembered (attack.c seen_by) - not every one on ground it ever explored (a computer player has the whole map explored from the start: it knew each enemy building as it was laid)
+                    else if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td)) && seen_by(u, pl) && s->t[ro].ebld < 0x7FFF) s->t[ro].ebld++;   // in sight or remembered (attack.c seen_by) - not every one on ground it ever explored (a computer player has the whole map explored from the start: it knew each enemy building as it was laid)
                 }
-                else if ((ofam == CLS_BUILDING || ofam == CLS_FORTRESS) && !is_wall(unit_type_get_id(it.td))) s->t[ro].abld++;   // not a wall's pieces: see bld
+                else if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td))) s->t[ro].abld++;   // not a wall's pieces: see bld
             }
             continue;
         }
@@ -221,7 +221,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
             int fam = unit_type_get_class_id(it.td);
             if (is_citizen_type(unit_type_get_id(it.td))) s->t[r].cit++;
             else if (is_wall(unit_type_get_id(it.td))) continue;   // a wall's pieces hold no territory (three of a front's wall across a border made the land behind "held") - by the role (walls, gates): the game's wall flag is on the towers too, which from 219186e1 to here counted neither as buildings nor as defences
-            else if (fam == CLS_BUILDING || fam == CLS_FORTRESS) { s->t[r].bld++; s->t[r].def += defence_stats(u, &rng, &att) != 0; s->t[r].hold = (short)(s->t[r].hold + tv_holder(u, it.td)); }
+            else if (class_is_building(fam)) { s->t[r].bld++; s->t[r].def += defence_stats(u, &rng, &att) != 0; s->t[r].hold = (short)(s->t[r].hold + tv_holder(u, it.td)); }
             else if (tv_own_soldier(it.td)) s->t[r].sold++;
             else if (tv_warship(it.td)) s->t[r].ships++;
         }
@@ -272,7 +272,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
             if (ter_near(unit_get_x(u), unit_get_y(u)) != (unsigned)hot[h]) continue;
             {
                 int fam = unit_type_get_class_id(it.td);
-                if ((fam == CLS_BUILDING || fam == CLS_FORTRESS) ? defence_stats(u, &rng, &att) != 0 : tv_own_soldier(it.td)) st_side_add(&g_tv_own, u);
+                if ((class_is_building(fam)) ? defence_stats(u, &rng, &att) != 0 : tv_own_soldier(it.td)) st_side_add(&g_tv_own, u);
             }
         }
         for (int k = 0; k < in->n; k++) {
@@ -558,7 +558,7 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
         float rng, att;
         ee_unit_type *td = unit_get_type_data(u);
         int fam = td ? unit_type_get_class_id(td) : 0;
-        if ((fam == CLS_BUILDING || fam == CLS_FORTRESS) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && defence_stats(u, &rng, &att)) g_bw[idx].tw[g_bw[idx].ntw++] = unit_get_tile(u);
+        if ((class_is_building(fam)) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && defence_stats(u, &rng, &att)) g_bw[idx].tw[g_bw[idx].ntw++] = unit_get_tile(u);
         if (own && td && is_tower_type(unit_type_get_id(td)) && unit_get_hp(u) > 0 && unit_get_physics(u) && !unit_is_built(u)) open_++;
     }
     if (open_ >= (sink ? BW_SINK_OPEN : 1)) { g_bw[idx].why[1]++; return; }
@@ -799,7 +799,7 @@ internal int bwl_gap_guard(ee_player *pl, int x, int y, ivec2 *first) {
     for (struct grid_it it = grid_it_box(x, y, 6, 1); grid_it_next(&it); ) {
         float rng, att;
         int fam = unit_type_get_class_id(it.td);
-        if (unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0 || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(unit_type_get_id(it.td))) continue;   // by the role: the game's wall flag is on towers too
+        if (unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0 || (!class_is_building(fam)) || is_wall(unit_type_get_id(it.td))) continue;   // by the role: the game's wall flag is on towers too
         if (abs(unit_get_x(it.u) - x) > 5 || abs(unit_get_y(it.u) - y) > 5 || !defence_stats(it.u, &rng, &att)) continue;
         if (!n++ && first) *first = unit_get_tile(it.u);
     }

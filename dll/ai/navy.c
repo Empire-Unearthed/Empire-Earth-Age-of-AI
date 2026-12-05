@@ -205,7 +205,7 @@ internal int navy_waters(int x, int y) {
     for (struct grid_it it = grid_it_box(x, y, 20, 1); grid_it_next(&it); ) {
         int fam = unit_type_get_class_id(it.td);
         ee_player *o = unit_get_owner(it.u);
-        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || !o || unit_get_hp(it.u) <= 0) continue;
+        if ((!class_is_building(fam)) || !o || unit_get_hp(it.u) <= 0) continue;
         int pi = player_get_index(o), d = ivec2_dist2(unit_get_tile(it.u), iv2(x, y));
         if (pi <= 0 || pi >= 16 || d >= bd) continue;
         bd = d; best = pi;
@@ -301,7 +301,7 @@ internal void navy_detect(ee_player *pl, unsigned idx, uint32_t now) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         int fam = unit_type_get_class_id(it.td);
         ee_player *o = unit_get_owner(it.u);
-        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || !o || unit_get_hp(it.u) <= 0) continue;
+        if ((!class_is_building(fam)) || !o || unit_get_hp(it.u) <= 0) continue;
         int pi = player_get_index(o);
         if (pi <= 0 || pi >= 16 || b.n[pi] >= 64) continue;
         b.x[pi][b.n[pi]] = unit_get_x(it.u); b.y[pi][b.n[pi]++] = unit_get_y(it.u);

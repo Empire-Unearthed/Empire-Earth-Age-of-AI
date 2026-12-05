@@ -288,7 +288,7 @@ internal int avx_class_type(ee_player *o, int rps, int fl) {
         ee_unit_type *td = type_data(t);
         if (!td || unit_type_get_id(td) != t || unit_type_get_rps_class(td) != rps || !(av_field_of(td) & fl) || unit_type_get_attack(td) <= 0) continue;
         int cls = unit_type_get_class_id(td);
-        if (cls == CLS_BUILDING || cls == CLS_FORTRESS || cls == CLS_NAVAL_BUILDING || cls == CLS_SPACE_BUILDING || ut_role(t, UTR_CITIZEN) || !prio_buildable(o, t)) continue;
+        if (class_is_structure(cls) || ut_role(t, UTR_CITIZEN) || !prio_buildable(o, t)) continue;
         ee_tech *x = tech_tree_lookup(tt, unit_type_get_tech(td));
         int ep = x ? tech_get_epoch(x) : 0;
         float sc = (float)unit_type_get_hp(td) * (float)unit_type_get_attack(td);

@@ -723,7 +723,7 @@ internal int sq_shell(ee_player *pl, unsigned idx, struct sq *q, ivec2 home, uin
             for (int j = 0; j < g_fs.nec && j < 96; j++) {
                 struct fl_ship *e = &g_fs.ec[j];
                 int cl = e->u ? unit_type_get_class_id(e->td) : -1;
-                if (done[j] || (cl != CLS_BUILDING && cl != CLS_FORTRESS) || unit_get_hp(e->u) <= 0) continue;
+                if (done[j] || (!class_is_building(cl)) || unit_get_hp(e->u) <= 0) continue;
                 int d = ivec2_dist2(e->p, home);
                 if (d < bd && (int)ocean_near(e->p, 8, NULL) == q->ocean) { bd = d; bj = j; }
             }
@@ -892,7 +892,7 @@ internal float sq_strike_worth(ee_unit *u, ee_unit_type *td) {
     int t = unit_type_get_id(td), cl = unit_type_get_class_id(td);
     float w = (float)unit_get_hp(u);
     if (is_tower_type(t) || is_siege(t)) w *= 3.0f;
-    else if (cl == CLS_BUILDING || cl == CLS_FORTRESS) w *= 0.5f;
+    else if (class_is_building(cl)) w *= 0.5f;
     return w;
 }
 internal void sq_strike(ee_player *pl, unsigned idx, int i, uint32_t now) {
@@ -912,7 +912,7 @@ internal void sq_strike(ee_player *pl, unsigned idx, int i, uint32_t now) {
             ee_player *o = unit_get_owner(u);
             int t = td ? unit_type_get_id(td) : -1, cl = td ? unit_type_get_class_id(td) : -1;
             if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
-            if (!(cl == CLS_BUILDING || cl == CLS_FORTRESS || is_soldier(td) || is_siege(t)) || is_wall(t) || !seen_by(u, pl)) continue;
+            if (!(class_is_building(cl) || is_soldier(td) || is_siege(t)) || is_wall(t) || !seen_by(u, pl)) continue;
             ivec2 p = unit_get_tile(u);
             if (area_id(p, 1) || ivec2_dist2(p, c) > (SQ_STRIKE_R + SQ_STRIKE_RANGE) * (SQ_STRIKE_R + SQ_STRIKE_RANGE)) continue;
             e[ne].u = u; e[ne].p = p; e[ne++].w = sq_strike_worth(u, td);

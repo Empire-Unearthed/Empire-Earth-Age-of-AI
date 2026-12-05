@@ -371,7 +371,7 @@ internal ivec2 ar_fort(ee_player *pl, unsigned idx, ivec2 at) {
         ee_unit *u = it.u;
         int fam = unit_type_get_class_id(it.td);
         float r, atk;
-        if (unit_get_owner(u) != pl || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || !cv_alive(u) || !unit_is_built(u)) continue;
+        if (unit_get_owner(u) != pl || (!class_is_building(fam)) || !cv_alive(u) || !unit_is_built(u)) continue;
         if (!defence_stats(u, &r, &atk) || atk <= 0 || ivec2_dist2(unit_get_tile(u), at) > AR_FORT_R * AR_FORT_R) continue;
         def[nd] = u; rg[nd] = r; nd++;
     }
@@ -835,7 +835,7 @@ internal void ar_rams(ee_player *pl, struct armies_st *a) {
             ee_player *o = unit_get_owner(b);
             int fam = unit_type_get_class_id(jt.td);
             if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !cv_alive(b) || !seen_by(b, pl)) continue;
-            if (!(is_wall(unit_type_get_id(jt.td)) || fam == CLS_GATE || fam == CLS_BUILDING || fam == CLS_FORTRESS)) continue;
+            if (!(is_wall(unit_type_get_id(jt.td)) || class_is_structure(fam))) continue;
             long d = ivec2_dist2(unit_get_tile(b), rp);
             if (!best || d < bd) { best = b; bd = d; }
         }
@@ -1945,7 +1945,7 @@ internal int ar_look_cell(ee_player *pl, unsigned idx, struct ar_look *l, int se
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && nf < 32; ) {
         ee_player *ow = unit_get_owner(it.u);
         int fam = unit_type_get_class_id(it.td);
-        if (ow && player_get_index(ow) > 0 && is_enemy(pl, ow) && (fam == CLS_BUILDING || fam == CLS_FORTRESS) && cv_alive(it.u) && seen_by(it.u, pl)) foe[nf++] = unit_get_tile(it.u);
+        if (ow && player_get_index(ow) > 0 && is_enemy(pl, ow) && (class_is_building(fam)) && cv_alive(it.u) && seen_by(it.u, pl)) foe[nf++] = unit_get_tile(it.u);
     }
     for (int y = AR_LOOK_CELL / 2; y < size; y += AR_LOOK_CELL)
         for (int x = AR_LOOK_CELL / 2; x < size; x += AR_LOOK_CELL) {
@@ -2472,7 +2472,7 @@ internal int ar_need_pick(ee_player *pl, unsigned idx, const int *vis, int fille
         else if (cap == 2 && ut_role(ty, UTR_SIEGE)) siege += g_ar_own.g[g].count;   // ORDERED COUNT TOO: soldiers only against
         else others += g_ar_own.g[g].count;
     }
-    for (int g = 0; cap && g < g_sgs_foe.ng; g++) { int c = unit_type_get_class_id(g_sgs_foe.g[g].td); blds += c == CLS_BUILDING || c == CLS_FORTRESS; }
+    for (int g = 0; cap && g < g_sgs_foe.ng; g++) { int c = unit_type_get_class_id(g_sgs_foe.g[g].td); blds += class_is_building(c); }
     if (cap == 2) { qr = ar_queued(pl, UTR_RAM); qs = ar_queued(pl, UTR_SIEGE); rams += qr; siege += qs; }   // ORDERED COUNT TOO
     int best = 0, nbest = 0; float bg = 0, gfill = 0, rbest = r0;
     for (int ty = 0; ty < G_TYPES_N; ty++) {

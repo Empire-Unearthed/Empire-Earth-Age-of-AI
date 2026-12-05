@@ -743,7 +743,7 @@ internal unsigned ter_near(int x, int y) {
 }
 internal int ter_is_building(ee_unit_type *td) {
     int c = unit_type_get_class_id(td);
-    return c == CLS_BUILDING || c == CLS_FORTRESS || c == CLS_NAVAL_BUILDING || c == CLS_GATE || is_tower_type(unit_type_get_id(td));
+    return class_is_structure(c) || is_tower_type(unit_type_get_id(td));
 }
 // a building that holds ground (the player 2026-11-15: "unfinished buildings shouldnt count, also only building that can
 // demage (tower) or prodcue, towncenter/capitol, barracks etc, just a settlemt or a stray house should not count as

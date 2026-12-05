@@ -105,7 +105,7 @@ internal void cx_scan(ee_player *pl, unsigned idx, ee_unit_type *trtd, uint32_t 
         int air = ld_is_air(u);
         ee_unit_stats *st = unit_get_stats(u);
         float v = st ? unit_stats_get_speed(st) : 0;
-        if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
+        if (class_is_building(fam)) {
             float r, a;
             if (defence_stats(u, &r, &a)) cx_add(c, iv2(x, y), r, fl_dps(u, it.td) * f, 0, 0, 0);
             continue;

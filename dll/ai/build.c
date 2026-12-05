@@ -395,7 +395,7 @@ internal int bd_on_field_place(unsigned idx, ivec2 q, int s) {   // the footprin
 internal int bd_covers(ee_player *pl, ee_unit *o) {
     ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
     int fam = td ? unit_type_get_class_id(td) : -1;
-    if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || unit_get_hp(o) <= 0) return 0;
+    if ((!class_is_building(fam)) || unit_get_hp(o) <= 0) return 0;
     return unit_get_owner(o) == pl || (unit_get_hp(o) > 1 && seen_by(o, pl));   // another's foundation, or out of its sight: no
 }
 internal int bd_buried(ee_player *pl, ee_unit *u, ee_unit **over) {
@@ -543,7 +543,7 @@ internal int bd_fought(ee_player *pl, unsigned idx, const struct tv_st *s, uint3
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int ty = unit_type_get_id(td), cl = unit_type_get_class_id(td);
-        if (cl != CLS_BUILDING && cl != CLS_FORTRESS) continue;
+        if (!class_is_building(cl)) continue;
         int done = unit_is_built(u);
         ivec2 p = unit_get_tile(u);
         if (ty == UT(B_HOSPITAL)) { if (nh < 128) hosp[nh++] = p; *open += !done; }
@@ -576,7 +576,7 @@ internal int bd_temples(ee_player *pl, unsigned idx, const struct tv_st *s, uint
         int ucl = unit_type_get_class_id(td), usz = unit_type_get_size(td), ut = unit_type_get_id(td);
         if (ut == UT(B_TEMPLE) && nt < 256) tat[nt++] = iv2(unit_get_x(u) + usz / 2, unit_get_y(u) + usz / 2);
         unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
-        if ((ucl == CLS_BUILDING || ucl == CLS_FORTRESS || ucl == CLS_NAVAL_BUILDING || ucl == CLS_GATE) && r < (unsigned)tn && ntb < BD_TB) {
+        if ((class_is_structure(ucl)) && r < (unsigned)tn && ntb < BD_TB) {
             int w = bd_worth(pl, ut) + (is_field_type(ut) ? farmer : 0);
             tb_p[ntb] = iv2(unit_get_x(u) + usz / 2, unit_get_y(u) + usz / 2); tb_r[ntb] = (short)r;
             tb_w[ntb++] = w > 0 ? w : 1;   // BY THEIR WORTH
@@ -752,7 +752,7 @@ internal void bd_repairs(ee_player *pl, unsigned idx, const struct tv_st *s, uin
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int cl = unit_type_get_class_id(td), ty = unit_type_get_id(td);
-        if ((cl != CLS_BUILDING && cl != CLS_FORTRESS && cl != CLS_NAVAL_BUILDING && cl != CLS_GATE) || is_field_type(ty)) continue;
+        if ((!class_is_structure(cl)) || is_field_type(ty)) continue;
         if (!unit_is_built(u)) continue;
         int mx = cv_hpmax(u), hp = unit_get_hp(u);
         if (mx <= 0 || hp >= mx) continue;
@@ -855,7 +855,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             else if (!g && nidle < 384 && citizen_free(u, 1) && cl_may(u, CLP_HOLD, CLW_HOLD)) idlec[nidle++] = u;   // ORDERS BY PRIORITY (claims.c): none another holds
             continue;
         }
-        if (fam != CLS_BUILDING && fam != CLS_FORTRESS) continue;
+        if (!class_is_building(fam)) continue;
         if (is_wall(t)) {   // its wall pieces going up: WALLS below
             ee_unit *ws = unit_get_physics(u);
             if (ws && !unit_is_built(u) && nw < 256) openw[nw++] = u;

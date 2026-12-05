@@ -83,7 +83,7 @@ internal void produce_look(ee_player *pl, unsigned idx, uint32_t now) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
-        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(t)) continue;
+        if ((!class_is_building(fam)) || is_wall(t)) continue;
         ivec2 p = unit_get_tile(u);
         unsigned r = ter_near(p.x, p.y);
         if (r >= (unsigned)n) continue;

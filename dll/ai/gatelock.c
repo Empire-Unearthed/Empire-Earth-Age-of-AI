@@ -101,7 +101,7 @@ internal void gl_outward(ee_player *pl, struct gl_gate *g) {   // nx, ny turned 
     int in = 0, out = 0;
     for (struct grid_it it = grid_it_box((int)g->x, (int)g->y, GL_HOME, 1); grid_it_next(&it); ) {
         int c = unit_type_get_class_id(it.td), x = unit_get_x(it.u), y = unit_get_y(it.u);
-        if ((c != CLS_BUILDING && c != CLS_FORTRESS) || unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0 || unit_type_get_is_wall(it.td)) continue;
+        if ((!class_is_building(c)) || unit_get_owner(it.u) != pl || unit_get_hp(it.u) <= 0 || unit_type_get_is_wall(it.td)) continue;
         if (abs(x - (int)g->x) > GL_HOME || abs(y - (int)g->y) > GL_HOME) continue;
         float s = gl_side(g, (float)x + 0.5f, (float)y + 0.5f);
         if (s > 1.0f) out++; else if (s < -1.0f) in++;

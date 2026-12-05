@@ -41,8 +41,7 @@ internal int g_sp_seen;   // the players' out flags read once (a loaded game: no
 internal uint32_t g_sp_last;   // the last tick's game time: a jump back or a gap of 10+ s is a game loaded - the flags read afresh
 
 internal int sp_building(int fam) {
-    return fam == CLS_BUILDING || fam == CLS_FORTRESS || fam == CLS_GATE || fam == CLS_NAVAL_BUILDING || fam == CLS_BUILDING_PRIEST ||
-           fam == CLS_SPACE_BUILDING;
+    return class_is_structure(fam);
 }
 internal int sp_roamer(ee_unit *u, ee_unit_type *td) {   // a land fighter of an out player, on the map
     int fam = unit_type_get_class_id(td);

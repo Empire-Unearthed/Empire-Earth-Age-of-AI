@@ -23,7 +23,7 @@
 internal ee_player *g_grid_viewer;
 internal int foundation_unseen(ee_unit *u, ee_unit_type *td, ee_player *viewer) {   // viewer NULL: hidden from everyone
     int c = unit_type_get_class_id(td);
-    if (c != CLS_BUILDING && c != CLS_FORTRESS && c != CLS_NAVAL_BUILDING && c != CLS_GATE) return 0;
+    if (!class_is_structure(c)) return 0;
     ee_player *o = unit_get_owner(u);
     ee_unit *st = unit_get_physics(u);
     return o && o != viewer && st && unit_get_foundation(st);

@@ -191,7 +191,7 @@ internal ivec2 hl_behind(ivec2 front, ivec2 from) {
 // then fire, one look in HL_VOLCANO_EVERY a volcano first.
 internal int hl_kind(ee_unit_type *td) {
     int f = unit_type_get_class_id(td), t = unit_type_get_id(td);
-    if ((f == CLS_BUILDING || f == CLS_FORTRESS) && !is_wall(t)) return HLK_BUILDINGS;
+    if ((class_is_building(f)) && !is_wall(t)) return HLK_BUILDINGS;
     if (is_citizen_type(t)) return HLK_CITIZENS;
     if (f == CLS_NAVAL || f == CLS_SUBMERGED_NAVAL || f == CLS_NAVAL_TRANSPORT) return HLK_SHIPS;
     if (is_soldier(td) && f == CLS_LAND) return HLK_SOLDIERS;
@@ -491,7 +491,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
                 for (struct grid_it it = grid_it_box(p.x, p.y, HL_STRIKE, 1); grid_it_next(&it); ) {
                     ee_player *o = unit_get_owner(it.u);
                     int fa = unit_type_get_class_id(it.td);
-                    if (!o || !hl_foe(pl, o) || (fa != CLS_BUILDING && fa != CLS_FORTRESS) || is_wall(unit_type_get_id(it.td)) || unit_get_hp(it.u) <= 0 || !seen_by(it.u, pl)) continue;
+                    if (!o || !hl_foe(pl, o) || (!class_is_building(fa)) || is_wall(unit_type_get_id(it.td)) || unit_get_hp(it.u) <= 0 || !seen_by(it.u, pl)) continue;
                     ivec2 q = unit_get_tile(it.u);
                     int d = ivec2_dist2(q, p);
                     float rr, aa;
@@ -516,7 +516,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
                 for (struct grid_it it = grid_it_box(strike.x, strike.y, 2, 1); grid_it_next(&it) && !bld; ) {
                     ee_player *o = unit_get_owner(it.u);
                     int fa = unit_type_get_class_id(it.td);
-                    bld = o && hl_foe(pl, o) && (fa == CLS_BUILDING || fa == CLS_FORTRESS) && unit_get_hp(it.u) > 0 && seen_by(it.u, pl);
+                    bld = o && hl_foe(pl, o) && (class_is_building(fa)) && unit_get_hp(it.u) > 0 && seen_by(it.u, pl);
                 }
                 if (bld && hl_cast(pl, u, strike, HLP_QUAKE)) {
                     hl_order_note(h, u, now);

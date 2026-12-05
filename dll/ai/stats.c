@@ -242,7 +242,7 @@ struct st_scan { int x, y, r2, ta, tb; struct st_side *side[16]; };
 internal int st_counts(ee_unit *u, ee_unit_type *td) {   // soldiers, citizens and buildings that shoot
     if (is_citizen_type(unit_type_get_id(td))) return 1;
     if (is_soldier(td)) return 1;
-    return (unit_type_get_class_id(td) == CLS_BUILDING || unit_type_get_class_id(td) == CLS_FORTRESS) && unit_type_get_attack(td) > 0 && u;
+    return (class_is_building(unit_type_get_class_id(td))) && unit_type_get_attack(td) > 0 && u;
 }
 internal void st_scan_unit(ee_unit *u, void *ctx) {
     struct st_scan *f = ctx;

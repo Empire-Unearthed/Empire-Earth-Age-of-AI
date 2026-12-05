@@ -380,7 +380,7 @@ internal void outdated_attack(ee_player *pl, unsigned idx, uint32_t now) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
         int fam = unit_type_get_class_id(it.td);
-        if (unit_get_hp(u) <= 0 || !is_enemy(pl, o) || is_out(o) || (fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(unit_type_get_id(it.td)))
+        if (unit_get_hp(u) <= 0 || !is_enemy(pl, o) || is_out(o) || (!class_is_building(fam)) || is_wall(unit_type_get_id(it.td)))
             continue;
         float r, a;
         long d = ivec2_dist2(unit_get_tile(u), mid);

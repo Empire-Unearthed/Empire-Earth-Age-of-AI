@@ -253,7 +253,7 @@ internal void ws_unit(ee_unit *u, void *ctx) {
     if (type == UT(B_TOWN_CENTER) || type == UT(B_CAPITOL)) g_ws.centers[o]++;   // where citizens are trained
     if (is_tower_type(type)) g_ws.towers[o]++;
     else if (is_wall(type)) g_ws.walls[o]++;
-    if (fam == CLS_BUILDING || fam == CLS_FORTRESS) { g_ws.buildings[o]++; g_ws.power[o] += 30; return; }
+    if (class_is_building(fam)) { g_ws.buildings[o]++; g_ws.power[o] += 30; return; }
     if (!is_soldier(td)) return;
     g_ws.soldiers[o]++;
     g_ws.power[o] += (float)unit_get_hp(u);
@@ -1309,7 +1309,7 @@ internal int last_attack(ee_player *pl, int ai, uint32_t now) {   // 1: fighting
         ee_player *o = unit_get_owner(it.u);
         int fam = unit_type_get_class_id(it.td);
         if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(it.u) <= 0 || unit_get_x(it.u) < 0 || !seen_by(it.u, pl)) continue;
-        if (fam != CLS_BUILDING && fam != CLS_FORTRESS && fam != CLS_LAND && fam != CLS_NAVAL) continue;
+        if (!class_is_building(fam) && fam != CLS_LAND && fam != CLS_NAVAL) continue;
         foe[nf].p = unit_get_tile(it.u); foe[nf].land = area_id(foe[nf].p, 2); foe[nf++].ship = fam == CLS_NAVAL;
     }
     for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {

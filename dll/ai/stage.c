@@ -126,7 +126,7 @@ internal void stage_foe(ee_player *pl, ivec2 d) {
         if (!o || player_get_index(o) <= 0 || !cv_alive(u) || !is_enemy(pl, o) || !seen_by(u, pl)) continue;
         int fam = unit_type_get_class_id(it.td), d2 = ivec2_dist2(unit_get_tile(u), d);
         float rg, at;
-        if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
+        if (class_is_building(fam)) {
             if (!defence_stats(u, &rg, &at) || at <= 0 || !unit_is_built(u) || (float)d2 > (rg + 1.0f) * (rg + 1.0f)) continue;
         } else if (!cv_mil(it.td) || d2 > SG_FOE * SG_FOE) continue;
         st_side_add(&g_sgs_foe, u);
@@ -302,7 +302,7 @@ internal void wv_pick_unit(ee_unit *u, void *ctx) {
     ee_unit_type *td = unit_get_type_data(u);
     if (!td || unit_get_owner(u) != s->target || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) return;
     int fam = unit_type_get_class_id(td);
-    if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(unit_type_get_id(td)) || !seen_by(u, s->pl)) return;
+    if ((!class_is_building(fam)) || is_wall(unit_type_get_id(td)) || !seen_by(u, s->pl)) return;
     if ((short)map_area(unit_get_tile(u), 2) != s->area) return;
     long d = ivec2_dist2(unit_get_tile(u), s->from);
     if (!s->best || d < s->bd) { s->best = u; s->bd = d; }

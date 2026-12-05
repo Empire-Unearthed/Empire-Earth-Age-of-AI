@@ -48,7 +48,7 @@ internal int mt_line(ee_player *pl, int t) {
     if (is_citizen_type(t)) return MB_CIT;
     if (ut_role(t, UTR_TOWER)) return MB_TOWER;
     if (ut_role(t, UTR_WALL)) return MB_WALL;
-    if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
+    if (class_is_building(fam)) {
         for (int k = 0; k < AM_NK; k++) if (t == g_ut[k_am_bld[k]]) return MB_MBL;
         return MB_BLD;
     }

@@ -84,7 +84,7 @@ internal int intel_revealed(unsigned pi, ee_unit *u) {
 }
 internal int intel_kind(ee_unit_type *td) {
     int fam = unit_type_get_class_id(td);
-    if (fam == CLS_BUILDING || fam == CLS_FORTRESS || fam == CLS_GATE) return 0;   // a gate stays where it was, as the wall pieces (class building) beside it
+    if (class_is_structure(fam)) return 0;   // a gate stays where it was, as the wall pieces (class building) beside it
     if (is_soldier(td) || is_siege(unit_type_get_id(td))) return 1;
     if (fam == CLS_NAVAL) return 2;
     if (is_air_class(fam)) return 3;
@@ -285,7 +285,7 @@ internal void intel_tick(ee_player *pl, uint32_t now) {
         int fam = unit_type_get_class_id(unit_get_type_data(s.at[k]));
         g_rev[pi].sh[g_rev[pi].nsh].at = unit_get_tile(s.at[k]); g_rev[pi].sh[g_rev[pi].nsh].d = s.at_d[k];
         g_rev[pi].sh[g_rev[pi].nsh].gun = (short)sh_gun(unit_get_type_data(s.at[k]));
-        g_rev[pi].sh[g_rev[pi].nsh++].bld = fam == CLS_BUILDING || fam == CLS_FORTRESS;
+        g_rev[pi].sh[g_rev[pi].nsh++].bld = class_is_building(fam);
     }
     static uint32_t rev_log[16];
     if (g_log && now / 600000 != rev_log[pi] / 600000)
@@ -476,7 +476,7 @@ internal void cmd_vis(char *out, const char *args) {
         ee_unit *u = s.u[k];
         ee_unit_type *td = unit_get_type_data(u);
         int x = unit_get_x(u), y = unit_get_y(u), fam = unit_type_get_class_id(td);
-        int kind = fam == CLS_BUILDING || fam == CLS_FORTRESS ? 0 : (is_soldier(td) || is_siege(unit_type_get_id(td))) ? 1 : fam == CLS_NAVAL ? 2 : is_air_class(fam) ? 3 : 4;
+        int kind = class_is_building(fam) ? 0 : (is_soldier(td) || is_siege(unit_type_get_id(td))) ? 1 : fam == CLS_NAVAL ? 2 : is_air_class(fam) ? 3 : 4;
         float bd = 1e9f;
         for (int e = 0; e < s.ne; e++) {
             float d2 = (float)ivec2_dist2(s.eye[e], iv2(x, y));

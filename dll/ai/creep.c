@@ -662,7 +662,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
             ee_unit *on = g && goal_is_attack(g) ? attack_goal_get_target((ee_attack_goal *)g) : NULL;
             ee_unit_type *od = on ? unit_get_type_data(on) : NULL;
             int fam = od ? unit_type_get_class_id(od) : -1;
-            if (!g || (on == c->target && !unit_ai_state_id(c->tow[k])) || (on != c->target && (fam == CLS_BUILDING || fam == CLS_FORTRESS || fam == CLS_NAVAL_BUILDING || fam == CLS_GATE)))
+            if (!g || (on == c->target && !unit_ai_state_id(c->tow[k])) || (on != c->target && (class_is_structure(fam))))
                 sn_attack_msg(pl, (uint32_t)unit_get_serial(c->tow[k]), c->target);
         }
         // the crew: onto a tower of its standing under CR_REPAIR of its hp, else the tower going up, else the most
@@ -702,14 +702,14 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int fam = unit_type_get_class_id(td);
-        if ((fam == CLS_BUILDING || fam == CLS_FORTRESS) && !is_wall(unit_type_get_id(td)) && unit_is_built(u)) own[nown++] = unit_get_tile(u);
+        if ((class_is_building(fam)) && !is_wall(unit_type_get_id(td)) && unit_is_built(u)) own[nown++] = unit_get_tile(u);
     }
     if (!nown) return;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && ncand < CR_CAND; ) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
         int fam = it.td ? unit_type_get_class_id(it.td) : -1;
-        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || !o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 ||
+        if ((!class_is_building(fam)) || !o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 ||
             is_wall(unit_type_get_id(it.td)) || !unit_is_built(u) || !seen_by(u, pl) || cr_is_bad(c, unit_get_serial(u), now)) continue;   // a foundation is no target (one went for another's tower going up: gone before its own was laid)
         ivec2 p = unit_get_tile(u);
         int d = 0x7FFFFFFF;
@@ -837,7 +837,7 @@ internal void reach_unbuilt(ee_player *pl, unsigned idx, struct cr_st *c) {
     for (ee_unit *u = player_get_units(pl); u && count < 16384 && n < 64; u = unit_get_next(u), count++) {
         ee_unit_type *td = unit_get_type_data(u);
         int fam = td ? unit_type_get_class_id(td) : -1;
-        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_is_built(u)) continue;
+        if ((!class_is_building(fam)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_is_built(u)) continue;
         int mine = 0;
         for (int k = 0; k < c->ntow; k++) mine |= c->tow[k] == u;
         if (!mine && in_reach(idx, unit_type_get_id(td), unit_get_x(u), unit_get_y(u))) hit[n++] = u;

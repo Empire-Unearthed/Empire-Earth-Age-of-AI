@@ -53,7 +53,7 @@ internal int seen_by(ee_unit *u, ee_player *pl) {
     unsigned oi = o ? (unsigned)player_get_index(o) & 15 : 0;
     if (c > g_vis_floor[pi][oi] || intel_revealed(pi, u)) return 1;
     int fam = unit_type_get_class_id(unit_get_type_data(u));
-    return (fam == CLS_BUILDING || fam == CLS_FORTRESS || fam == CLS_GATE) && intel_remembers(pl, u);   // intel.c intel_kind: what stays where it was
+    return (class_is_structure(fam)) && intel_remembers(pl, u);   // intel.c intel_kind: what stays where it was
 }
 
 // Defence building with a ground attack (AA guns and missile towers only shoot at aircraft).
@@ -61,7 +61,7 @@ internal int defence_stats(ee_unit *u, float *range, float *attack) {
     ee_unit_type *td = unit_get_type_data(u);
     if (!td) return 0;
     int fam = unit_type_get_class_id(td), type = unit_type_get_id(td);
-    if (fam != CLS_BUILDING && fam != CLS_FORTRESS) return 0;
+    if (!class_is_building(fam)) return 0;
     if (type == UT(B_AA10_GUN_88MM) || type == UT(B_AA13_MISSILE_TOWER)) return 0;
     ee_unit_stats *st = unit_get_stats(u);
     float r = st ? unit_stats_get_range(st) : unit_type_get_range(td);
@@ -1548,7 +1548,7 @@ internal void siege_tick(ee_player *pl, uint32_t now) {
             int type = unit_type_get_id(it.td), fam = unit_type_get_class_id(it.td);
             float rg = 0, at = 0;
             if (is_wall(type) || fam == CLS_GATE) rg = 0;
-            else if (fam == CLS_BUILDING || fam == CLS_FORTRESS) { if (!defence_stats(u, &rg, &at) || at <= 0) continue; }
+            else if (class_is_building(fam)) { if (!defence_stats(u, &rg, &at) || at <= 0) continue; }
             else if (fam == CLS_LAND && unit_type_get_attack(it.td) > 0) {
                 ee_unit_stats *es = unit_get_stats(u);
                 rg = es ? unit_stats_get_range(es) : unit_type_get_range(it.td);

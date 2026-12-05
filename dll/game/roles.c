@@ -3,7 +3,7 @@
 internal int is_wall(int type) { return ut_role(type, UTR_WALL); }
 // a unit family of the army (soldiers, siege, ships, aircraft ... - not buildings, walls, towers, gates, resources):
 // the families as in the statistics code 0x5EB000/0x55DD66
-internal int is_army_family(int fam) { return !(fam == CLS_BUILDING || fam == CLS_LAND_CITIZEN || fam == 0x13 || fam == CLS_NAVAL_CITIZEN || fam == 0x18 || fam == CLS_GATE || fam == CLS_FORTRESS || fam == CLS_AMBIENT || fam == CLS_RESOURCE); }
+internal int is_army_family(int fam) { return !(class_is_structure(fam) || fam == CLS_LAND_CITIZEN || fam == 0x13 || fam == CLS_NAVAL_CITIZEN || fam == 0x18 || fam == CLS_AMBIENT || fam == CLS_RESOURCE); }   // a dock or a space building no army either (until 2026-12-05 only buildings, fortresses and gates were left out)
 internal int is_ram(int type) { return ut_role(type, UTR_RAM); }
 internal int is_siege(int type) { return ut_role(type, UTR_SIEGE); }
 internal int is_tower_type(int t) { return ut_role(t, UTR_TOWER) || t == UT(B_TANK_OBSTACLE); }   // the tank barrier holds a front too

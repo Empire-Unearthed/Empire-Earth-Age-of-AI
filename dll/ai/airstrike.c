@@ -373,7 +373,7 @@ internal void dct_down(struct as_st *s, ee_player *pl, int id, int type) {
     ee_unit_type *td = (unsigned)type < G_TYPES_N ? type_data(type) : NULL;
     if (!td) return;
     int f = unit_type_get_family(td), c = unit_type_get_class_id(td), v = 0;
-    if (f == KIND_AA_BUILDING || f == KIND_LAND_AA) s->down_aa++; else if (c == CLS_BUILDING || c == CLS_FORTRESS) s->down_bld++; else s->down_unit++;
+    if (f == KIND_AA_BUILDING || f == KIND_LAND_AA) s->down_aa++; else if (class_is_building(c)) s->down_bld++; else s->down_unit++;
     for (int r = 2; r < 7; r++) v += unit_cost(pl, type, r);
     s->down_val += (unsigned)(v > 0 ? v : 0);
 }
@@ -613,7 +613,7 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
             }
             if (t == UT(B_AIRPORT) || unit_type_get_family(td) == KIND_AIRCRAFT_CARRIER || c == CLS_SPACE_BUILDING) d->airport[oi] = 1;   // it has or can have fighters: they rise at what comes near (airguard.c INTERCEPT)
             if ((t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL) || t == UT(B_SETTLEMENT)) && ntown < 64) towns[ntown++] = u;
-            if (c == CLS_BUILDING || c == CLS_FORTRESS || unit_type_get_family(td) == KIND_AIRCRAFT_CARRIER) {
+            if (class_is_building(c) || unit_type_get_family(td) == KIND_AIRCRAFT_CARRIER) {
                 if (nbld < AH_BLD) { bld[nbld].at = unit_get_tile(u); bld[nbld++].o = (int8_t)oi; }
                 if (c == CLS_NAVAL || is_wall(t) || d->ntg >= AH_TARGETS) continue;
                 struct dct_tgt *g = &d->tg[d->ntg++];
@@ -983,7 +983,7 @@ internal void as_targets(ee_player *pl, ivec2 pos, int shoot, int bld, struct as
         }
         if (d > AS_R * AS_R) continue;
         if (shoot < 0 || !lr) {   // (at the shooters' spot they come first, by their distance)
-            if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
+            if (class_is_building(fam)) {
                 if (!defence_stats(u, &rg, &at) || at <= 0) { if (!bld || is_wall(unit_type_get_id(it.td))) continue; d += 3L * AS_R * AS_R / 2; }
                 else if (shoot >= 0) d += (long)AS_R * AS_R;
             }
@@ -1113,7 +1113,7 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     for (int k = 0; k < d->ntg; k++) {
         ee_unit_type *td = unit_get_type_data(d->tg[k].u);
         int c = td ? unit_type_get_class_id(td) : -1, x = d->tg[k].at.x / AD_CELL, y = d->tg[k].at.y / AD_CELL;
-        if ((c != CLS_BUILDING && c != CLS_FORTRESS) || x < 0 || y < 0 || x >= AD_CELLS || y >= AD_CELLS) continue;
+        if ((!class_is_building(c)) || x < 0 || y < 0 || x >= AD_CELLS || y >= AD_CELLS) continue;
         if (cv[x][y] <= 0 || d->tg[k].v > d->tg[ci[x][y]].v) ci[x][y] = (short)k;
         cv[x][y] += d->tg[k].v;
     }

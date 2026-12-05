@@ -504,7 +504,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         }
         if (fam == CLS_AIRPLANE && unit_type_get_family(td) == KIND_BOMBER) { nbomb++; continue; }
         if (fam == CLS_LAND && land_soldier(t)) { land++; continue; }
-        if (fam != CLS_BUILDING && fam != CLS_FORTRESS) continue;
+        if (!class_is_building(fam)) continue;
         for (size_t k = 0; k < sizeof k_aa_bldgs / sizeof *k_aa_bldgs; k++) have_b += t == g_ut[k_aa_bldgs[k].type];
         if (t == UT(B_AIRPORT) && unit_is_built(u)) { airports++; if (nports < 64 && unit_get_x(u) >= 0) ports[nports++] = u; }
         ap_all += t == UT(B_AIRPORT);

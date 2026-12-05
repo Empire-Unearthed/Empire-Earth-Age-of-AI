@@ -198,7 +198,7 @@ internal void cmd_placemap(char *out, const char *args) {
                     ee_unit *u = tilenode_get_object(node);
                     ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
                     int cls = td ? unit_type_get_class_id(td) : -1;
-                    if (cls == CLS_BUILDING || cls == CLS_FORTRESS || cls == CLS_GATE || cls == CLS_NAVAL_BUILDING || cls == CLS_SPACE_BUILDING) o = 'B';
+                    if (class_is_structure(cls)) o = 'B';
                     else if (cls == CLS_RESOURCE) o = 'r';
                     else if (td && !o && cls != CLS_AMBIENT && cls != CLS_PROJECTILE) o = 'u';
                 }
@@ -313,7 +313,7 @@ internal void cmd_targets(char *out, const char *args) {
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
-        if (!td || (unit_type_get_class_id(td) != CLS_BUILDING && unit_type_get_class_id(td) != CLS_FORTRESS) || !is_enemy(pl, unit_get_owner(u)))
+        if (!td || (!class_is_building(unit_type_get_class_id(td))) || !is_enemy(pl, unit_get_owner(u)))
             continue;
         int x = unit_get_x(u), y = unit_get_y(u);
         if (strlen(out) > 15000) { REPLY("...\n"); return; }
@@ -549,7 +549,7 @@ internal void cmd_airraid(char *out, const char *args) {
         if (ivec2_dist2(up, iv2(tx, ty)) > AIRRAID_R * AIRRAID_R) continue;
         int fam = unit_type_get_family(it.td), cls = unit_type_get_class_id(it.td), ty2 = unit_type_get_id(it.td);
         int kind = fam == KIND_AA_BUILDING || fam == KIND_LAND_AA ? 0 : ty2 == UT(B_AIRPORT) ? 1 : is_citizen_type(ty2) ? 2 :
-                   cls == CLS_BUILDING || cls == CLS_FORTRESS ? 3 : 4;
+                   class_is_building(cls) ? 3 : 4;
         t[nt].u = u; t[nt].kind = kind; t[nt].need = unit_get_hp(u) / at + 1; t[nt].d = ivec2_dist2(up, iv2(ax, ay)); nt++;
     }
     for (int i = 1; i < nt; i++) {   // by kind, then the nearest
@@ -710,7 +710,7 @@ internal void cmd_objs(char *out, const char *args) {
         REPLY(" [%d,%d hp %d/%d %s", unit_get_x(u), unit_get_y(u), unit_get_hp(u),
               unit_type_get_hp(td), rtti_name(unit_get_goal(u)));
         int fam = unit_type_get_class_id(td);
-        if (fam == CLS_BUILDING || fam == CLS_FORTRESS || fam == CLS_NAVAL_BUILDING) {   // a building's production: the tech it makes, its queue
+        if (class_is_structure(fam)) {   // a building's production: the tech it makes, its queue
             int cur = unit_get_producing(u), *qb = unit_get_queue_begin(u), *qe = unit_get_queue_end(u);
             int nq = qb && qe > qb && qe - qb < 4096 ? (int)(qe - qb) : 0;
             if ((cur > 0 && cur != 100000) || nq) REPLY(" making %d, queue %d (first %d)", cur, nq, nq ? qb[0] : -1);
@@ -853,7 +853,7 @@ internal void cmd_build(char *out, const char *args) {
     int nc = 0;
     for (struct grid_it it = grid_it_box(bx, by, 4, 1); grid_it_next(&it); ) {   // the building (a foundation: 0 hit points), within a tile
         int ux = unit_get_x(it.u), uy = unit_get_y(it.u), cls = unit_type_get_class_id(it.td);
-        if (unit_get_owner(it.u) == pl && abs(ux - bx) <= 1 && abs(uy - by) <= 1 && (cls == CLS_BUILDING || cls == CLS_FORTRESS)) bld = it.u;
+        if (unit_get_owner(it.u) == pl && abs(ux - bx) <= 1 && abs(uy - by) <= 1 && (class_is_building(cls))) bld = it.u;
     }
     for (struct grid_it it = grid_it_box(x, y, r + 1, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
@@ -889,7 +889,7 @@ internal void cmd_sitecheck(char *out, const char *args) {
     ee_unit *bld = NULL;
     for (struct grid_it it = grid_it_box(bx, by, 4, 1); grid_it_next(&it); ) {
         int cls = unit_type_get_class_id(it.td);
-        if (abs(unit_get_x(it.u) - bx) <= 1 && abs(unit_get_y(it.u) - by) <= 1 && (cls == CLS_BUILDING || cls == CLS_FORTRESS)) bld = it.u;
+        if (abs(unit_get_x(it.u) - bx) <= 1 && abs(unit_get_y(it.u) - by) <= 1 && (class_is_building(cls))) bld = it.u;
     }
     if (!bld) { REPLY("error: no building at %d,%d\n", bx, by); return; }
     ee_player *pl = unit_get_owner(bld);
@@ -1208,7 +1208,7 @@ internal void ag_unit(ee_unit *u, void *ctx) {
             combat_mgr_unit_free(s->cm, unit_get_physics(u))) {
             s->ids[s->n++] = unit_get_serial(u); s->sx += x; s->sy += y;
         }
-    } else if (s->x >= 0 && is_enemy(s->pl, owner) && (fam == CLS_BUILDING || fam == CLS_FORTRESS)) {
+    } else if (s->x >= 0 && is_enemy(s->pl, owner) && (class_is_building(fam))) {
         float r, a;
         if (s->nodef && defence_stats(u, &r, &a)) return;
         long d = ivec2_dist2(iv2(x, y), iv2(s->x, s->y));

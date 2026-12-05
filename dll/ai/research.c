@@ -223,7 +223,7 @@ internal void research_tick(ee_player *pl, uint32_t now) {
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
         if (t >= 0 && t < G_TYPES_N && cnt[t] < 0x7FFF) cnt[t]++;
         ncit += is_citizen_type(t);
-        if ((fam != CLS_BUILDING && fam != CLS_FORTRESS) || is_wall(t)) continue;
+        if ((!class_is_building(fam)) || is_wall(t)) continue;
         if (!unit_is_built(u) || is_field_type(t)) continue;
         int cur = unit_get_producing(u), *qb = unit_get_queue_begin(u), *qe = unit_get_queue_end(u), nq = qb && qe > qb && qe - qb < 4096 ? (int)(qe - qb) : 0;
         int load = cur > 0 && cur != 100000, tech = 0;

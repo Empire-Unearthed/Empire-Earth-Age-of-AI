@@ -27,10 +27,7 @@ internal unsigned g_uf_looked, g_uf_switched;   // `units_first` lines: building
 internal int uf_building(ee_unit *u) {
     ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
     if (!td) return 0;
-    switch (unit_type_get_class_id(td)) {
-    case CLS_BUILDING: case CLS_NAVAL_BUILDING: case CLS_GATE: case CLS_FORTRESS: case CLS_BUILDING_PRIEST: case CLS_SPACE_BUILDING: return 1;
-    default: return 0;
-    }
+    return class_is_structure(unit_type_get_class_id(td));
 }
 // a unit worth turning on: one that walks, sails or hovers (not aircraft passing over, shots, animals, resources)
 internal int uf_unit(ee_unit_type *td) {

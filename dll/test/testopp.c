@@ -259,7 +259,7 @@ internal void so_scan(uint32_t now) {
             if (g_sos.ne < 1024) { g_sos.ex[g_sos.ne] = x; g_sos.ey[g_sos.ne++] = y; }
             if (so_warship(td)) { if (g_sos.nps < SO_N) { g_sos.psid[g_sos.nps] = unit_get_serial(u); g_sos.ps[g_sos.nps++] = u; } }
             else if (fam == CLS_NAVAL_TRANSPORT || is_transport(t)) { if (g_sos.npt < 32) g_sos.pt[g_sos.npt++] = u; }
-            else if (fam == CLS_BUILDING || fam == CLS_FORTRESS) { if (g_sos.npb < 256) { g_sos.pbx[g_sos.npb] = x; g_sos.pby[g_sos.npb++] = y; } }
+            else if (class_is_building(fam)) { if (g_sos.npb < 256) { g_sos.pbx[g_sos.npb] = x; g_sos.pby[g_sos.npb++] = y; } }
             else if (is_soldier(td) && fam != CLS_AIRPLANE && fam != CLS_HELICOPTER && fam != CLS_HELICOPTER_TRANSPORT && g_sos.npl < 400) {
                 g_sos.pl[g_sos.npl++] = u;
                 if (cont_at(iv2(x, y)) != g_so.hcont) g_sos.opp_off_home++;
@@ -270,11 +270,11 @@ internal void so_scan(uint32_t now) {
             e->u = u; e->td = td; e->x = x; e->y = y; e->seen = 0;
             e->cls = so_warship(td) ? SC_WAR : (fam == CLS_NAVAL_TRANSPORT || is_transport(t)) ? SC_TR : (fam == CLS_NAVAL_CITIZEN || is_fishing_boat(t)) ? SC_BOAT :
                      is_citizen_type(t) ? SC_CIT : (t == UT(B_DOCK) || t == UT(B_NAVY_YARD)) ? SC_DOCK : defence_stats(u, &r, &a) ? SC_DEF :
-                     (fam == CLS_BUILDING || fam == CLS_FORTRESS) ? SC_BLD : is_siege(t) ? SC_SIEGE : is_soldier(td) ? SC_SOLD : SC_OTHER;
+                     (class_is_building(fam)) ? SC_BLD : is_siege(t) ? SC_SIEGE : is_soldier(td) ? SC_SOLD : SC_OTHER;
             if (e->cls == SC_WAR) g_sos.ai_war++;
             else if (e->cls == SC_TR) g_sos.ai_tr++;
             else if (e->cls == SC_BOAT) g_sos.ai_boats++;
-            if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
+            if (class_is_building(fam)) {
                 unsigned c = cont_at(iv2(x, y));
                 if (c && c != g_so.econt && t != UT(B_DOCK) && t != UT(B_NAVY_YARD)) {
                     g_sos.ai_isl++;

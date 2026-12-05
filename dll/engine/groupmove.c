@@ -1562,7 +1562,7 @@ internal int ff_harmless_building(ee_unit *me, ee_player *pl, ee_unit *cand) {
     ee_unit_type *ctd = me && cand ? unit_get_type_data(cand) : NULL;
     if (!ctd) return 0;
     int c = unit_type_get_class_id(ctd);
-    if (c != CLS_BUILDING && c != CLS_FORTRESS && c != CLS_NAVAL_BUILDING && c != CLS_GATE && c != CLS_BUILDING_PRIEST && c != CLS_SPACE_BUILDING) return 0;
+    if (!class_is_structure(c)) return 0;
     ee_unit_type *mtd = unit_get_type_data(me);
     ee_player *o = unit_get_owner(cand);
     return !(unit_type_get_attack(ctd) > 0 && mtd && pl && o && attack_bonus(ctd, mtd, player_get_index(o), player_get_index(pl)) > 0.0f);

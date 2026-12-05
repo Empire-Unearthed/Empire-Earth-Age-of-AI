@@ -35,7 +35,7 @@ internal int rt_kind(ee_unit_type *td) {
     int c = unit_type_get_class_id(td), t = unit_type_get_id(td), att = unit_type_get_attack(td) > 0;
     if (c == CLS_AIRPLANE) return ag_fighter(t) ? RK_FIGHTER : unit_type_get_family(td) == KIND_BOMBER ? RK_BOMBER : RK_OTHER;
     if (c == CLS_HELICOPTER) return att ? RK_HELI : RK_OTHER;
-    if (c == CLS_BUILDING || c == CLS_FORTRESS || c == CLS_NAVAL_BUILDING)
+    if (class_is_structure(c))
         return unit_type_get_family(td) == KIND_AA_BUILDING ? RK_LAND_AA : att || is_tower_type(t) ? RK_DEF : RK_OTHER;
     int m = cv_mil(td);
     return m == 2 ? RK_NAVY : m == 1 ? (unit_type_get_family(td) == KIND_LAND_AA ? RK_LAND_AA : RK_LAND) : RK_OTHER;

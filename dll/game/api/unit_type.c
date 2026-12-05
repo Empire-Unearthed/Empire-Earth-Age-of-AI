@@ -9,6 +9,14 @@
 // +0x5D6 a byte per terrain kind (tile_get_kind): may the type enter it (0 land, 1 water - a guess; AoC asks a
 // unit's stats instead, its own copy of the path search's tile test)
 internal inline int unit_type_terrain_ok(const ee_unit_type *td, int kind) { return FIELD_AT(td, of_unit_type_terrain_ok)[kind] != 0; }
+// THE BUILDING CLASSES (a type's class_id, enum sm_class - scripts/build/dup_check.py: the sets live here, one class
+// alone is tested as itself): a building - the land's buildings and the fortresses (towers, castles) ...
+internal inline int class_is_building(int c) { return c == CLS_BUILDING || c == CLS_FORTRESS; }
+// ... and a structure: every class that stands where it was built - those, gates, docks and the sea's yards, space
+// buildings and Art of Conquest's priest buildings (class 30)
+internal inline int class_is_structure(int c) {
+    return class_is_building(c) || c == CLS_GATE || c == CLS_NAVAL_BUILDING || c == CLS_SPACE_BUILDING || c == CLS_BUILDING_PRIEST;
+}
 
 // A UNIT TYPE'S VALUES FOR ONE PLAYER (a unit's +0x34, type_stats(pl, t)): the type's data with the player's upgrades
 // +0xE0 float[6] the armour against each damage class

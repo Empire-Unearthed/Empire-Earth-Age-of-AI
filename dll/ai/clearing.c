@@ -152,7 +152,7 @@ internal int cg_fits(ee_player *pl, unsigned idx, int type, ivec2 q, int margin,
                     if (!otd || cls == CLS_AMBIENT || cls == CLS_PROJECTILE) continue;
                     if (is_field_type(ot) && !inner) continue;   // a field round a granary is one of its own
                     if (cls == CLS_RESOURCE) { g_cgw[CGW_RES]++; return -1; }
-                    if (cls != CLS_BUILDING && cls != CLS_FORTRESS && cls != CLS_GATE && cls != CLS_NAVAL_BUILDING && cls != CLS_SPACE_BUILDING) continue;   // units walk off
+                    if (!class_is_structure(cls)) continue;   // units walk off
                     int j = 0;
                     in_way[b] = 1;
                     while (j < *nset && set[j] != o) j++;

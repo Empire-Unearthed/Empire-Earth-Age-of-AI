@@ -87,7 +87,7 @@ internal void ex_scan(ee_player *pl, uint32_t now, int new_log) {
         if (x < 0) { if (is_citizen_type(t)) g_exs.aboard[pi]++; continue; }
         struct ex_cont *c = ex_cont_of(area_id(iv2(x, y), 2), 1);
         if (!c) continue;
-        if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
+        if (class_is_building(fam)) {
             if (is_wall(t)) continue;
             c->bld[pi]++;
             // # isl new: off its home continent, first seen - on land with sites (a dock stands in its shore area, a
@@ -954,7 +954,7 @@ internal void ex_isle_unit(ee_unit *u, void *ctx) {
     if (o == e->pl) {
         if (area_id(iv2(x, y), 2) != e->cont) return;
         int fam = unit_type_get_class_id(td), t = unit_type_get_id(td);
-        if (fam == CLS_BUILDING || fam == CLS_FORTRESS) e->nb++;
+        if (class_is_building(fam)) e->nb++;
         else if (is_citizen_type(t)) { if (e->nc < 64) e->c[e->nc++] = u; }
         else if (is_soldier(td) && !is_ship_or_air(td) && !is_transport(t) && e->ns < 32) e->s[e->ns++] = u;
         return;

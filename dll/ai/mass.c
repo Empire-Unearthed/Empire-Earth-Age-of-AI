@@ -366,7 +366,7 @@ internal int mass_tether(ee_attack_subgroup *sg, ee_unit *me, ee_unit *enemy) {
     int plan = ARMY_MASS(idx);
     if (!m->ntc || !(plan & 16)) return 0;
     ee_unit_type *etd = unit_get_type_data(enemy);   // 128: buildings only - enemy units are fought wherever they are
-    if ((plan & 128) && (!etd || (unit_type_get_class_id(etd) != CLS_BUILDING && unit_type_get_class_id(etd) != CLS_FORTRESS))) return 0;
+    if ((plan & 128) && (!etd || (!class_is_building(unit_type_get_class_id(etd))))) return 0;
     int k = 0;
     while (k < m->ntc && m->tc[k].sg != sg) k++;
     if (k == m->ntc) return 0;

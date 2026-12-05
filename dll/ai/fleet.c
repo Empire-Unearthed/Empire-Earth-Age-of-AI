@@ -201,7 +201,7 @@ internal float fl_danger_r(ee_unit *u, ee_unit_type *td, int space) {
     int fam = unit_type_get_class_id(td), t = unit_type_get_id(td), kind = unit_type_get_weapon(td);
     if (fam == CLS_NAVAL || fam == CLS_SUBMERGED_NAVAL || fam == CLS_NAVAL_TRANSPORT || fam == CLS_NAVAL_BUILDING || fam == CLS_NAVAL_CITIZEN || fam == CLS_AIRPLANE || fam == CLS_HELICOPTER || fam == CLS_HELICOPTER_TRANSPORT || nv_space(fam) || fam == CLS_PLANET_SPACESHIP) return 0;   // afloat, aircraft (none enters space), in space
     if (unit_type_get_attack(td) <= 0 || !fl_hits_layer(td, space)) return 0;
-    if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
+    if (class_is_building(fam)) {
         float r, a;
         if (u) return defence_stats(u, &r, &a) ? r : 0;
         return t == UT(B_AA10_GUN_88MM) || t == UT(B_AA13_MISSILE_TOWER) || unit_type_get_range(td) <= 1.0f ? 0 : unit_type_get_range(td) + 1.0f;
@@ -304,7 +304,7 @@ internal void fl_scan(ee_player *pl, unsigned idx) {
                 if (s->ncv < 16 && !landing_has_unit(pl, u)) s->cv[s->ncv++] = u;
                 if (!unit_get_ai_held(u)) player_hold_unit(pl, u);
             }
-            else if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
+            else if (class_is_building(fam)) {
                 if ((unit_type_get_id(td) == UT(B_DOCK) || unit_type_get_id(td) == UT(B_SPACE_DOCK)) && s->nd < 16) s->dk[s->nd++] = iv2(x, y);   // a Space Dock a space sea's (forces.c SPACE AS A SEA)
                 float tr, ta;
                 int lm = fl_hits_layer(td, 0) | fl_hits_layer(td, 1) << 1;   // a planet's guard tower covers no Space Dock, a Space Turret no Dock
@@ -322,10 +322,10 @@ internal void fl_scan(ee_player *pl, unsigned idx) {
             if (s->nev < 64) { struct fl_ship *e = &s->ev[s->nev++]; e->u = u; e->td = td; e->p = iv2(x, y); e->hp = unit_get_hp(u); e->pi = ld_pidx(u); e->seen = 1; e->dps = 0; }
             continue;
         }
-        if (f->ocean && s->nec < 96 && (fam == CLS_BUILDING || fam == CLS_FORTRESS || is_soldier(td) || is_siege(unit_type_get_id(td))) && !is_wall(unit_type_get_id(td)) && fl_coast(iv2(x, y), f->ocean)) {
+        if (f->ocean && s->nec < 96 && (class_is_building(fam) || is_soldier(td) || is_siege(unit_type_get_id(td))) && !is_wall(unit_type_get_id(td)) && fl_coast(iv2(x, y), f->ocean)) {
             struct fl_ship *e = &s->ec[s->nec++]; e->u = u; e->td = td; e->p = iv2(x, y); e->hp = unit_get_hp(u); e->pi = ld_pidx(u); e->seen = 1; e->dps = 0;
         }
-        if (fam == CLS_BUILDING || fam == CLS_FORTRESS) {
+        if (class_is_building(fam)) {
             int d = ivec2_dist2(iv2(x, y), h);
             if (d < bd) { bd = d; s->eb = iv2(x, y); s->eb_known = 1; }
             if (unit_type_get_id(td) == UT(B_DOCK) && s->ned < 16) s->ed[s->ned++] = iv2(x, y);
@@ -1300,7 +1300,7 @@ internal int tf_target_prey(struct fleet *f, ivec2 c, ivec2 *tp, const char **wh
             if (!pass) { int k = navy_kind(e->td); w = k == NV_TRANSPORT ? 4.0f : 3.0f; wy = k == NV_TRANSPORT ? "transports" : "fishing boats"; }
             else if (is_citizen_type(t)) { w = 3.0f; wy = "citizens on the coast"; }
             else if (t == UT(B_DOCK)) { w = 2.0f; wy = "docks"; }
-            else if (fam == CLS_BUILDING || fam == CLS_FORTRESS) { w = 1.0f; wy = "buildings on the coast"; }
+            else if (class_is_building(fam)) { w = 1.0f; wy = "buildings on the coast"; }
             else { w = 0.5f; wy = "the coast"; }
             if (pass && (!e->seen || !g_fl_coast)) continue;
             if (!pass && (int)area_id(e->p, 1) != f->ocean) continue;

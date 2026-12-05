@@ -38,7 +38,7 @@ internal uint32_t g_fr_land_built;   // the reach map's build g_fr_land was made
 internal int fr_tile_land(ee_map *map, int size, int x, int y) { (void)map; (void)size; return rm_node(x, y) >= 0; }   // game/reachmap.c
 internal int fr_building(ee_unit_type *td) {
     int fam = unit_type_get_class_id(td);   // the class (attack.c), not the family field
-    return fam == CLS_BUILDING || fam == CLS_FORTRESS || is_tower_type(unit_type_get_id(td));
+    return class_is_building(fam) || is_tower_type(unit_type_get_id(td));
 }
 // an enemy building an attack goes at: a building, a fortress, a tower - no wall piece, and no gate either (the player
 // 2026-11-17, after gates had been made targets the day before: "dosnt work since gates arent attacked by units
