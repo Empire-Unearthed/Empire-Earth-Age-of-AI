@@ -1,0 +1,33 @@
+// ONCE CLOSED (spentwalls.c): Continental seed 101, 2 AIs, start epoch 3, 10 minutes. A box of P3 wall (x 62..74,
+// y 40..52) on no plan of its, its west side open at 62,46..47 where two pieces of P1's wall close it - as a wood closes
+// a wall leaning on it. At minute 3 they go (the wood cut). Its pieces each minute after: before, the box closing
+// nothing was taken down 3-4 minutes later; now it stays and is laid on over the gap.
+spawnline(3, unit.b_wall_bronze, 62, 40, 74, 40)
+spawnline(3, unit.b_wall_bronze, 62, 52, 74, 52)
+spawnline(3, unit.b_wall_bronze, 74, 41, 74, 51)
+spawnline(3, unit.b_wall_bronze, 62, 41, 62, 45)
+spawnline(3, unit.b_wall_bronze, 62, 48, 62, 51)
+spawnline(1, unit.b_wall_bronze, 62, 46, 62, 47)
+walls(): int {
+    let n = 0
+    for u in player(3).units(unit.b_wall_bronze) { if (u.pos.x >= 62 && u.pos.x < 75 && u.pos.y >= 40 && u.pos.y < 53) { n += 1 } }
+    return n
+}
+gap(): int {
+    let n = 0
+    for u in player(3).units(unit.b_wall_bronze) { if (u.pos.x >= 62 && u.pos.x < 63 && u.pos.y >= 46 && u.pos.y < 48) { n += 1 } }
+    return n
+}
+plug(): int {
+    let n = 0
+    for u in player(1).units(unit.b_wall_bronze) { if (u.pos.x >= 62 && u.pos.x < 63 && u.pos.y >= 46 && u.pos.y < 48) { n += 1 } }
+    return n
+}
+wait_until(2min)
+ping("before: walls {walls()}, P1's pieces {plug()}")
+wait_until(3min)
+for u in player(1).units(unit.b_wall_bronze) { if (u.pos.x >= 62 && u.pos.x < 63 && u.pos.y >= 46 && u.pos.y < 48) { u.remove() } }
+for m in [4, 5, 6, 7, 8, 9] {
+    wait_until(m * 1min)
+    ping("minute {m}: walls {walls()}, in the gap {gap()}, P1's pieces {plug()}")
+}

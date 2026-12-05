@@ -26,6 +26,14 @@
 // remembered (g_sw_gates, kept over a load: their middle, the way they run), a gate gone that way gets its five pieces
 // of wall again and the gate over them once they stand (as a ring lays its gates), SW_GATE_WAIT at most. A plan's own
 // walls are mended by the plan (ringfit.c).
+// ONCE CLOSED (the player 2026-12-05: "wall leaning on forests have a huge problem, trees are an resource that gets
+// removed over time, wich leaves many wall open to a side, the ai took that as reason to demolish a 20 tile front wall",
+// "the wall destruction logic is a disaster"; his game: P3's wall beside its gate, 7 and 3 pieces, and before them the
+// lone piece next to the gate, taken down as closing nothing once the wood at its end was cut): the tiles of the pieces
+// of a stretch seen closing something are remembered (g_sw_once, kept over a load). Such a stretch is never taken down
+// for closing nothing: where its line has come open at an end it is laid on along its line, SW_EXTEND tiles at most, to
+// the next thing that closes it (a tree, a cliff, water, a building, a wall) - the orders as MENDED's; with none that
+// near it stays as it is. Only a stretch that never closed anything goes (the stubs and lone pieces this was for).
 // UNDER ENEMY TOWERS (the same look, every defence tick): a piece not finished within the reach of an enemy tower it
 // knows (attack.c route_covered: the tower's range + 2) is taken up. The rings order no new piece there (encl_lay), but
 // a run ordered before the tower stood or was seen kept its builders walking into the fire, and the pieces it finished
@@ -46,6 +54,8 @@
 #define SW_RAID 10
 #define SW_GATES 48      // ... gates remembered an AI
 #define SW_GATE_WAIT 1200000
+#define SW_ONCE 4096     // ONCE CLOSED: tiles remembered an AI
+#define SW_EXTEND 8
 struct sw_piece { int16_t x, y; uint32_t serial; ee_unit *u; uint8_t keep, done, finished, lost; };   // lost: no piece, a shot hole
 internal struct {
     struct sw_piece p[SW_PIECES]; int n;
@@ -301,6 +311,64 @@ internal void sw_gates(ee_player *pl, unsigned idx, uint32_t now) {
     }
 }
 internal unsigned g_sw_mended[16][2];   // MENDED: pieces ordered, gates laid again, so far
+internal struct { int n; uint32_t t[SW_ONCE]; } g_sw_once[16];   // ONCE CLOSED: y << 16 | x, sorted
+internal unsigned g_sw_kept[16][2];   // ONCE CLOSED: stretches kept that close nothing now (looks), pieces laid on their lines
+internal int sw_once_at(unsigned idx, int x, int y) {
+    uint32_t t = sw_tile(x, y);
+    return bsearch(&t, g_sw_once[idx].t, (size_t)g_sw_once[idx].n, sizeof t, sw_tile_cmp) != NULL;
+}
+internal void sw_once_add(unsigned idx) {   // g_sww.st's stretch closes something: its tiles remembered (sorted after the look)
+    for (int k = 0; k < g_sww.nst && g_sw_once[idx].n < SW_ONCE; k++) {
+        const struct sw_piece *p = &g_sww.p[g_sww.st[k]];
+        if (!sw_once_at(idx, p->x, p->y)) g_sw_once[idx].t[g_sw_once[idx].n++] = sw_tile(p->x, p->y);
+    }
+    qsort(g_sw_once[idx].t, (size_t)g_sw_once[idx].n, sizeof g_sw_once[idx].t[0], sw_tile_cmp);
+}
+internal void sw_once_prune(unsigned idx) {   // only the tiles a piece of its (or a shot hole) is on still
+    int j = 0;
+    for (int i = 0; i < g_sw_once[idx].n; i++) {
+        int x = (int)(g_sw_once[idx].t[i] & 0xFFFF), y = (int)(g_sw_once[idx].t[i] >> 16);
+        if (sw_find(x, y) >= 0) g_sw_once[idx].t[j++] = g_sw_once[idx].t[i];
+    }
+    g_sw_once[idx].n = j;
+}
+// ONCE CLOSED: g_sww.st's stretch laid on along its line at its open ends; *left: the orders still to give this look
+internal void sw_extend(ee_player *pl, unsigned idx, void *wm, int *stock, int *left) {
+    ee_map *map = game_map();
+    int n = map ? (int)map_get_size(map) : 0;
+    static const enum ut_name wline[] = { UT_WALL_LINE };   // oldest first
+    int wtype = 0;
+    for (int i = (int)(sizeof wline / sizeof *wline) - 1; i >= 0 && !wtype; i--)
+        if (ut_has(g_ut[wline[i]]) && can_build(pl, g_ut[wline[i]])) wtype = g_ut[wline[i]];
+    for (int k = 0; k < g_sww.nst && wtype && wm && n && *left > 0; k++) {
+        const struct sw_piece *e = &g_sww.p[g_sww.st[k]];
+        int nb = 0, bx = 0, by = 0;
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++) {
+                if (!dx && !dy) continue;
+                int j = sw_find(e->x + dx, e->y + dy);
+                if (j >= 0 || sw_gate_piece(pl, e->x + dx, e->y + dy)) { nb++; bx = dx; by = dy; }
+            }
+        if (nb != 1) continue;   // an end: one piece beside it - the line goes on away from that one
+        int ux = -bx, uy = -by, len = 0, shut = 0;
+        for (int s2 = 1; s2 <= SW_EXTEND + 1 && !shut; s2++) {
+            int x = e->x + ux * s2, y = e->y + uy * s2;
+            if (rm_tile_ok(map, n, x, y) != 1) { shut = s2 > 1; break; }   // closed there (the tile beside the end too: nothing to lay)
+            if (s2 > SW_EXTEND || sw_took(idx, x, y) || !can_place(pl, wtype, iv2(x, y)) || route_covered(pl, -10000, 0, x, y)) break;
+            len = s2;
+        }
+        if (!shut || len < 1 || raiders_near(pl, iv2(e->x + ux, e->y + uy), SW_RAID)) continue;
+        int pays = 1;
+        for (int r = 2; r < 7 && pays; r++) pays = stock[r] - (r == 4 ? 100 : 0) >= unit_cost(pl, wtype, r) * len;
+        if (!pays) return;
+        int a[2] = { e->x + ux, e->y + uy }, b[2] = { e->x + ux * len, e->y + uy * len };
+        if (!lay_wall(pl, wm, a, b, wtype)) return;
+        for (int r = 2; r < 7; r++) stock[r] -= unit_cost(pl, wtype, r) * len;
+        (*left)--; g_sw_kept[idx][1] += (unsigned)len;
+        if (g_log) fprintf(g_log, "# spent walls: P%u lays on a wall that closed before from %d,%d to %d,%d (%d pieces; %u pieces so far)\n", idx, a[0], a[1], b[0], b[1], len, g_sw_kept[idx][1]);
+    }
+}
+
 // the holes in g_sww.st's stretch (kept) laid again; *left: the orders still to give this look
 internal void sw_mend(ee_player *pl, unsigned idx, void *wm, int *stock, int *left) {
     static const enum ut_name wline[] = { UT_WALL_LINE };   // oldest first
@@ -408,6 +476,15 @@ internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, const int 
         if (holes == g_sww.nst || g_sww.nst > SW_STRETCH) continue;
         if (sw_closes(map, n, idx, holes * 2 <= g_sww.nst)) {
             if (holes && holes * 2 <= g_sww.nst) sw_mend(pl, idx, wm, stock, &left);   // MENDED
+            sw_once_add(idx);   // ONCE CLOSED
+            continue;
+        }
+        int once = 0;
+        for (int k = 0; k < g_sww.nst && !once; k++) once = sw_once_at(idx, g_sww.p[g_sww.st[k]].x, g_sww.p[g_sww.st[k]].y);
+        if (once) {   // ONCE CLOSED: kept, laid on where it came open
+            g_sw_kept[idx][0]++;
+            if (holes && holes * 2 <= g_sww.nst) sw_mend(pl, idx, wm, stock, &left);
+            sw_extend(pl, idx, wm, stock, &left);
             continue;
         }
         uint32_t since = 0;   // the stretch closes nothing since its newest piece's mark
@@ -434,7 +511,8 @@ internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, const int 
         }
     }
     sw_mend_gates(pl, idx);
+    sw_once_prune(idx);
     memcpy(g_sw[idx].mark, marks, sizeof marks[0] * (size_t)nmarks);
     g_sw[idx].nmark = nmarks;
 }
-internal void spent_walls_new_game(void) { memset(g_sw, 0, sizeof g_sw); memset(g_sw_keep, 0, sizeof g_sw_keep); memset(g_sw_lost, 0, sizeof g_sw_lost); memset(g_sw_stood, 0, sizeof g_sw_stood); memset(g_sw_gates, 0, sizeof g_sw_gates); memset(g_sw_mended, 0, sizeof g_sw_mended); }   // a save's g_sw_keep read after it
+internal void spent_walls_new_game(void) { memset(g_sw, 0, sizeof g_sw); memset(g_sw_keep, 0, sizeof g_sw_keep); memset(g_sw_lost, 0, sizeof g_sw_lost); memset(g_sw_stood, 0, sizeof g_sw_stood); memset(g_sw_gates, 0, sizeof g_sw_gates); memset(g_sw_mended, 0, sizeof g_sw_mended); memset(g_sw_once, 0, sizeof g_sw_once); memset(g_sw_kept, 0, sizeof g_sw_kept); }   // a save's g_sw_keep read after it

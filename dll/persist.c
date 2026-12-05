@@ -39,6 +39,7 @@ internal const struct { const char *tag; void *p; size_t n; } k_blocks[] = {
     B(g_sw_keep),   // ai/spentwalls.c: the forts' squares, front walls and border gaps its walls stand by (the plans that held them are forgotten)
     B(g_sw_lost),   // ... and the holes the enemy shot into them
     B(g_sw_gates),   // ... and its gates: where they stood, which way, gone and to be laid again
+    B(g_sw_once),   // ... and the tiles of its walls seen closing something (ONCE CLOSED: never taken down for closing nothing)
     B(g_gate_lock),   // ai/gatelock.c: the gates the AIs locked (the lock itself is in the game's save)
 #undef B
 };
