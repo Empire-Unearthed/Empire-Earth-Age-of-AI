@@ -216,6 +216,7 @@ struct mg {
     int islands, bays, capes, fjords;
     struct { float at, al, ra, rb; int moon; } body[4];   // the planet layouts' bodies (mg_layout): middle and reach across and along (of half)
     int bodies, moon_mines;
+    float lat_lo, lat_hi;     // the land's northmost and southmost (u of half, mg_steps): the climate zones' ends (mg_temp)
     struct { int x, y; float r, reach; int nb; struct mg_blob b[4];
              int tie; float ax, ay, bx, by, w; } isle[MG_ISLES];   // the islands: middle, size, reach (tiles) and shape (mg_small_shape); a coastal one's bank (mg_bank)
     int ties, ties_waded;     // the coastal islands, and those a walker from their bank's shore end reaches (mg_afoot)
@@ -1293,16 +1294,31 @@ internal float mg_start_dist(const struct mg *g, float x, float y);
 // the temperature at a place before its height (its bands: cold under -0.3, hot over 0.3), by the climate zones
 // ([random_map] map_climate_zones; the player 2026-11-26: "north to south (what we have now), poles (north and south
 // are cold with a warm equator), none (no bias based on position, noise only)"): from the far north (-1) to the near
-// south (1) along the continents; poles: 0.7 in the middle falling to -0.75 at the continents' ends (0.85 of the way)
+// south (1) along the land; poles: 0.85 in the middle falling to -0.85 at the land's ends (below: times MG_LAT_SLOPE)
 // - cold, mild, hot, mild, cold along each, the hot band a quarter of it (from 1 at the middle a half of each
 // continent was hot, deserts the most of it); mixed - a noise alone, 2.5 times as strong, its patches of warm and cold
 // some 40 tiles across. Then the noise and the climate's shift. The noise's scale is the biome size's
 // ([random_map] map_biome_size; normal: 0.0125 a tile - until 2026-11-28 0.025, huge half that): its patches larger or smaller, the
 // zones' bands the same. North and south are the map's whatever the layout: with the continents north and south
 // the northern one is the colder (poles: each cold at its far end, hot by the channel)
+// THE LAND'S NORTH AND SOUTH (the player 2026-12-05, of the land maps' extremes - Landlocked's land 25% hot and 11%
+// desert against Two Continents' 12% and 0%, its land out to the map's ends where the others have sea: "maybe the
+// range should be based on the heigherst and lowest land tile that can be found?"): the zones run from the land's
+// northmost to its southmost, not the map's (lat_lo, lat_hi: mg_steps, once the land is made). Every layout's land
+// then runs through the whole range as the land maps' did, and the values once set for the continents' tips (land
+// narrowing to its ends) are set for land as wide at its ends as in its middle (the player: "obviusly it needs
+// rebalancing after since the current values are balanced for continental and fail on land only maps"): the zones'
+// gradient MG_LAT_SLOPE of it, the poles' warm middle from 0.7 to 0.85 (equal cold and hot ends of land as wide
+// throughout). Measured 2026-12-05 (Large, seeds 1-3, the land's cold / mild / hot): Landlocked 32/40/28 -> 28/49/23,
+// Lakeland 29/41/30 -> 26/49/25, Two Continents 25/52/22 -> 22/58/19, Old World / New World 25/51/25 -> 22/59/20,
+// Donut 28/40/32 -> 27/45/28, Archipelago 23/49/28 -> 21/56/22; poles Landlocked 38/42/20 -> 25/51/23, Two Continents
+// 16/53/31 -> 11/58/32 (0.6: Landlocked 25/57/18, the continents' hot down to 11-14)
+#define MG_LAT_SLOPE 0.75f
 internal float mg_temp(const struct mg *g, int x, int y) {
-    float k = 0.0125f * g->opt.biome, u = (float)(x - y) / g->half, noise = mg_fbm((float)x * k + 90, (float)y * k + 40, g->seed + 20) - 0.5f;
-    float lat = g->opt.zones == MG_ZONES_POLES ? 0.7f - 1.7f * fabsf(u) : g->opt.zones == MG_ZONES_MIXED ? 0 : u;
+    float k = 0.0125f * g->opt.biome, u = (float)(x - y) / g->half, noise;
+    if (g->lat_hi > g->lat_lo) u = 2 * (u - g->lat_lo) / (g->lat_hi - g->lat_lo) - 1;
+    noise = mg_fbm((float)x * k + 90, (float)y * k + 40, g->seed + 20) - 0.5f;
+    float lat = MG_LAT_SLOPE * (g->opt.zones == MG_ZONES_POLES ? 0.85f - 1.7f * fabsf(u) : g->opt.zones == MG_ZONES_MIXED ? 0 : u);
     return g->opt.temp_spread * (lat + noise * (g->opt.zones == MG_ZONES_MIXED ? 2.5f : 1.0f)) + g->opt.temp;   // (the climate's range)
 }
 // A MOUNTAIN RANGE (the player 2026-11-24: "cliffs, mountain ranges, rivers flowing from the mountains, increased
@@ -3942,6 +3958,11 @@ internal void mg_steps(struct mg *g) {
     // the features by the land's area (MG_LAND_*): the ranges until their crest lines reach theirs, the others a count
     float land = 0;
     for (int i = 0; i < g->m * g->m; i++) land += g->f[i] > 0;
+    g->lat_lo = 1e9f; g->lat_hi = -1e9f;   // THE LAND'S NORTH AND SOUTH (mg_temp)
+    for (int y = 0; y <= n; y++)
+        for (int x = 0; x <= n; x++)
+            if (mg_f(g, x, y) > 0) { float u = (float)(x - y) / g->half; g->lat_lo = fminf(g->lat_lo, u); g->lat_hi = fmaxf(g->lat_hi, u); }
+    if (g->map && g_log) log_locked("# mapgen: the land from %.2f to %.2f of the map's north to south (-1 .. 1): the climate zones' ends\n", g->lat_lo, g->lat_hi);
     float crest = land / MG_LAND_CREST * g->opt.mountains / g->opt.mwide;
     float plat_owed = land * g->opt.pshare * g->opt.plateaus;   // (their tops' tiles: until the land's share is under them)
     for (int t = 0; plat_owed > 0.25f * MG_PLATEAU_MIN * MG_PLATEAU_MIN * 3.14159f && t < 40000; t++) plat_owed -= (float)mg_plateau(g, mg_feature_on(g, g->plateaus), t / 10000, plat_owed);
