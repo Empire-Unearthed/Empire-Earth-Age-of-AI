@@ -91,6 +91,14 @@
 #include "ee/EEModOverride.h"
 #include "api/layer.h"
 
+// his deque of epoch e's build requests (dll/ai/attack.c bq_entry reads it as game/world.c's deque_slot): OpenEE64 keeps
+// them in a vector by epoch, NULL past it
+extern "C" uint8_t *build_mgr_queue_at(const ee_build_mgr *bm, int e)
+{
+    EECPBuildManager* theManager = layer::obj<EECPBuildManager>(bm);
+    return e >= 0 && static_cast<size_t>(e) < theManager->mQueues.size() ? reinterpret_cast<uint8_t *>(&theManager->mQueues[e]) : NULL;
+}
+
 extern "C" uint8_t civ_mgr_get_flag(const ee_civ_mgr *cm, int i)
 {
     const EECPCivilizationManager* theManager = layer::obj<EECPCivilizationManager>(cm);
@@ -288,6 +296,14 @@ EEComplexUnit* EECPUnitManager::FindBuilder(GE2DPoint& inLocation, long inUnitCl
                                                         static_cast<int>(inUnitClass)));
 }
 
+// his deque of the gatherers of resource r (game/world.c's deque helpers read it)
+extern "C" uint8_t *resource_mgr_list_at(const ee_resource_mgr *rm, int r)
+{
+    EECPResourceManager* theManager = layer::obj<EECPResourceManager>(rm);
+    const int theLists = static_cast<int>(sizeof(theManager->mGatherers) / sizeof(theManager->mGatherers[0]));
+    return r >= 0 && r < theLists ? reinterpret_cast<uint8_t *>(&theManager->mGatherers[r]) : NULL;
+}
+
 // "the original" his hook_pick_builder calls (the function underneath)
 extern "C" ee_unit *unit_mgr_pick_builder(ee_unit_mgr *unit_mgr, float *pos, int type)
 {
@@ -375,6 +391,15 @@ bool EECPUnitManager::StartProduction(EECPUMRequest& inRequest, long& outMade)
     inRequest.mContinent = static_cast<unsigned short>(theRequest[3]);
     outMade = static_cast<long>(theMade);
     return (theResult & 0xFF) != 0;
+}
+
+// his deque of the unit requests of list i (dll/ai/army.c reads it as game/world.c's deque_slot): OpenEE64 keeps them
+// in a vector by epoch, NULL past it
+extern "C" uint8_t *unit_mgr_request_at(const ee_unit_mgr *um, int i)
+{
+    EECPUnitManager* theManager = layer::obj<EECPUnitManager>(um);
+    static_assert(sizeof(EECPUMRequest) == 16, "his request entries are 16 bytes");
+    return i >= 0 && static_cast<size_t>(i) < theManager->mRequests.size() ? reinterpret_cast<uint8_t *>(&theManager->mRequests[i]) : NULL;
 }
 
 // "the original" his train code calls (the function underneath); b: his unsigned for the count started, or 0

@@ -267,3 +267,8 @@ extern "C" uint32_t vertices_get_type(ee_vertices *vertices)
 {
     return layer::as<uint32_t>(layer::obj<GEVertexArray>(vertices)->GetType());
 }
+extern "C" void wstring_assign(void *to, const void *from)
+{
+    *layer::obj<UWideString>(to) = *static_cast<const UWideString*>(from);
+}
+

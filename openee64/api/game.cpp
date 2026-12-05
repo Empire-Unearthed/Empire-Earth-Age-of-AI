@@ -2,6 +2,7 @@
 // scripts/build/gen_openee64.py cannot make from the spec and a table (docs/openee64.md).
 #include <windows.h>
 #include "platform/PlatFile.h"
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include "lle/LowLevelEngineCore.h"
@@ -337,6 +338,12 @@ extern "C" float *damage_table(void)
     return &gWeaponToHitFactors[0][0];
 }
 
+extern "C" int *difficulty_var(void)
+{
+    static_assert(sizeof(gWorld.mGameOptions.mDifficulty) == sizeof(int), "his int and ours differ in size");
+    return reinterpret_cast<int *>(&gWorld.mGameOptions.mDifficulty);
+}
+
 extern "C" int end_epoch(void)
 {
     return layer::as<int>(gWorld.mGameOptions.mEpochEnd);
@@ -513,6 +520,13 @@ extern "C" ee_world *game_state(void)
     return layer::as<ee_world *>(&gWorld);
 }
 
+// his game type (0 random map, 1 scenario, 2 saved game): the options' load type
+extern "C" int *game_type_var(void)
+{
+    static_assert(sizeof(gWorld.mGameOptions.mLoadType) == sizeof(int), "his int and ours differ in size");
+    return reinterpret_cast<int *>(&gWorld.mGameOptions.mLoadType);
+}
+
 extern "C" int highest_human_epoch(void) {
     // EECPCivilizationManager::GetMaxEpoch's body: a member that never uses its object
     long theMax = 0;
@@ -678,15 +692,63 @@ extern "C" ee_unit *unit_by_id(unsigned id)
     return theUnit != NULL ? layer::as<ee_unit *>(theUnit->mComplexUnit) : NULL;
 }
 
+extern "C" void ustring_free(void *s)
+{
+    layer::obj<UString>(s)->~UString();
+}
+
+extern "C" void ustring_init(void *s)
+{
+    new (s) UString();
+}
+
 extern "C" void *ustring_set(void *s, const char *text)
 {
     *layer::obj<UString>(s) = text;
     return s;
 }
 
+extern "C" void *wstring_copy(void *s, const void *from)
+{
+    return new (s) UWideString(*static_cast<const UWideString*>(from));
+}
+
+// his wstring_format (a macro over the import on retail, dll/game/api/game.c): OpenEE64's sprintf has no va_list form,
+// so the text is made here and set
+extern "C" int wstring_format(void *s, const char *fmt, ...)
+{
+    va_list theArgs;
+    va_start(theArgs, fmt);
+    int theLength = vsnprintf(NULL, 0, fmt, theArgs);
+    va_end(theArgs);
+    std::string theText(theLength > 0 ? static_cast<size_t>(theLength) : 0, ' ');
+    va_start(theArgs, fmt);
+    vsnprintf(&theText[0], theText.size() + 1, fmt, theArgs);
+    va_end(theArgs);
+    return static_cast<int>(sprintf(*layer::obj<UWideString>(s), "%s", theText.c_str()));
+}
+
 extern "C" void wstring_free(void *s)
 {
     layer::obj<UWideString>(s)->~UWideString();
+}
+
+// his C keeps a string in a buffer of his own, as the game's code gives it: 32 bytes for a UWideString
+// (dll/game/api/types.h), which on x64 takes all of them
+static_assert(sizeof(UWideString) <= 32, "his UWideString buffers are 32 bytes");
+extern "C" void wstring_init(void *s)
+{
+    new (s) UWideString();
+}
+
+extern "C" void wstring_init_text(void *s, const char *text)
+{
+    new (s) UWideString(text);
+}
+
+extern "C" void wstring_reserve(void *s, unsigned long n)
+{
+    new (s) UWideString(n);
 }
 
 extern "C" void *wstring_set(void *s, const char *text)

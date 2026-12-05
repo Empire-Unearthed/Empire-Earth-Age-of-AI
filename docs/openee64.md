@@ -72,6 +72,21 @@ The changes to `dll/` are kept to the places where retail and OpenEE64 must diff
   folder where retail takes the exe's.
 - `X86_THUNK(...)` (`dll/base/lang.h`): his 15 asm thunks (a hook with no C type) are the asm on retail and `ud2` on
   OpenEE64. Their installers are left out (below), so none is reached.
+- The game's containers and strings, where his code reads them itself, are 64-bit's on OpenEE64 (`_WIN64`). Retail's
+  code stays as it was (`scripts/build/code_same.py`: 0 differ).
+  - `game/world.c`:
+    - the deque helpers read the Microsoft STL's layout;
+    - `deque_slot` gives an element of any size;
+    - `VECTOR_FIRST` and `VECTOR_LAST` are a vector's fields;
+    - `string_text` gives a UString's or UWideString's characters, which follow the virtual table's pointer.
+  - The places that walked a deque's blocks themselves take `deque_slot`: army.c's request lists, attack.c's route and
+    build queue.
+  - `struct ustring` and `struct wstring` are 32 bytes (`game/api/types.h`).
+  - `rtti_name` reads the 64-bit locator (offsets from the image's start).
+- On OpenEE64 only (`EE_MOD_NATIVE`):
+  - the display's windowing is off (the game owns its window);
+  - build.c and econ.c call the type's slot 29 by its name, `unit_type_goal_assigned`;
+  - `wstring_format` is a function the layer defines.
 
 ## Left out
 
@@ -100,6 +115,12 @@ The first test's log lists which of these are reached. Those are the next to wri
 for the generator.
 
 ## Not yet
+
+- `ag_launch` (ai/attack.c: a group of the game's own, army.c's sortie of outdated units) builds the game's task,
+  strategy and id list in C in the 32-bit layout. On OpenEE64 it launches no group and says so once in the log.
+- defence.c's `rb_find` walks a std::map in the 32-bit layout. Its hook (damage points) is not installed here.
+- The test pipe's commands (`dll/test/`, the control pipe off by default) still read some containers in the 32-bit
+  layout (scen.c, trace.c).
 
 - Linux and macOS: his diagnostics (the crash handler, the watch, the hold profile) and his dialogs use Win32 directly.
   They wait on a `base/os.h` of his.
