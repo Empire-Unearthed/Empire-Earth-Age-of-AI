@@ -120,7 +120,7 @@ struct sn_unit { ee_unit *u; int id; short ter; uint8_t pool, scout, post; int8_
 #define SN_LAST_WEAK 20000       // ... judged less this long: called off
 #define SN_CALLED_OFF 600000     // ... then no push from that territory this long
 struct sn_bh { int kind, type, state, bid; ee_unit *b; ivec2 p; uint32_t t; };   // kind 0 a tower, 1 a Hospital, 2 a Temple, 3 a production building, 4 a Town Center (else a Settlement); state 0 to lay (t: since), 1 going up, 2 standing, 3 dropped or destroyed
-struct sn_push { short from, into; int on; uint32_t end_t; ivec2 at, mmid; int mn;   // mmid, mn: the middle of its soldiers (no siege), how many (THE SIEGE'S ESCORT)
+struct sn_push { short from, into; int on; uint32_t end_t; ivec2 at, mmid; int mn, start_n;   // start_n: its soldiers when it set out (BEATEN); mmid, mn: the middle of its soldiers (no siege), how many (THE SIEGE'S ESCORT)
                  int across, left, over, waves; unsigned from_land, to_land; ivec2 beach; uint32_t start_t, wave_t;   // waves: set out so far, wave_t: the next one waits for transports since then (ferry.c ONE WAVE AT A TIME); ACROSS: over the water - its lands, the beach; soldiers of it still on the land it left, and over on the other
                  uint32_t way_t; int breach, round_, straight; ivec2 wall; uint32_t near_t, force_t, wait, hold_t; int near_d; ivec2 near_at;   // hold_t: THE CLEARED GROUND is held since then   // STUCK: near_d the nearest its middle came to near_at (squared), at near_t; force_t: a breach THE WAY did not find, since then; wait: before the next push from there (0: SN_PUSH_WAIT)   // THE WAY: looked at way_t; breach: a wall to bring down at `wall`; the walk round and through, in cells
                  struct ex_unit cit[SN_CITS]; int ncit, cits_want, nbh, sup_oc, recruits; struct sn_bh bh[SN_BH]; uint32_t bh_t, weak_t, judge_t; float judge_r; ivec2 sup_at; };   // THE BRIDGEHEAD: its citizens ashore, how many it takes along, its buildings, the last laid; THE LAST WORD: judged too weak since weak_t, last at judge_t (judge_r); THE SQUADRON AHEAD: the water off its beach, that sea
@@ -451,6 +451,7 @@ internal int sn_rams(ee_player *pl, unsigned idx, struct sn_st *z, int nn, int r
 #define SN_STUCK_AT 14          // ... and further from it than this (tiles): at it, it fights
 #define SN_STUCK_WALL 12        // the enemy wall to breach then: within this of its soldiers
 #define SN_STUCK_WAIT 600000    // none: before that territory pushes again
+#define SN_BEATEN 0.5f          // BEATEN: stuck with fewer than this share of the most soldiers it had
 // A SCENARIO'S TARGETS (scen_targets.c: the trigger Modify AI Military Target's lists): an attack target's territory is where
 // a push goes first, at the target (a unit's tile, an area's point; an area reached - SN_TARGET_AT - is pushed as any
 // other: its buildings, or the ground held), and of the neighbours of a territory that may push the one nearest an
@@ -500,10 +501,12 @@ internal int sn_way(ee_player *pl, unsigned idx, ivec2 from, ivec2 to, ivec2 *wa
 // breach as before. One piece a look.
 #define SN_OPEN_COST 60
 #define SN_OPEN_PAD 48
-internal int sn_own_open(ee_player *pl, unsigned idx, int k, ivec2 from, ivec2 to, uint32_t now) {
-    if (!rm_ready()) return 0;
+// the search: -1 no way found (the reach map not ready, the box too small), 0 a way with no piece on it, 1 one - the
+// first from the soldiers in *first, its tile in *at
+internal int sn_way_piece(ee_player *pl, ivec2 from, ivec2 to, ee_unit **first_, ivec2 *at) {
+    if (!rm_ready()) return -1;
     int size = g_reach.size;
-    if (size <= 0 || from.x < 0 || from.y < 0 || from.x >= size || from.y >= size) return 0;
+    if (size <= 0 || from.x < 0 || from.y < 0 || from.x >= size || from.y >= size) return -1;
     int x0 = (from.x < to.x ? from.x : to.x) - SN_OPEN_PAD, y0 = (from.y < to.y ? from.y : to.y) - SN_OPEN_PAD;
     int x1 = (from.x > to.x ? from.x : to.x) + SN_OPEN_PAD, y1 = (from.y > to.y ? from.y : to.y) + SN_OPEN_PAD;
     if (x0 < 0) x0 = 0;
@@ -513,7 +516,7 @@ internal int sn_own_open(ee_player *pl, unsigned idx, int k, ivec2 from, ivec2 t
     int w = x1 - x0 + 1, h = y1 - y0 + 1, nt = w * h;
     static int *dist, dist_cap, *prev, prev_cap, *heap, heap_cap, *hkey, hkey_cap;
     static ee_unit **piece; static int piece_cap;
-    if (!SN_SCRATCH(dist, nt) || !SN_SCRATCH(prev, nt) || !SN_SCRATCH(piece, nt) || !SN_SCRATCH(heap, nt * 4) || !SN_SCRATCH(hkey, nt * 4)) return 0;
+    if (!SN_SCRATCH(dist, nt) || !SN_SCRATCH(prev, nt) || !SN_SCRATCH(piece, nt) || !SN_SCRATCH(heap, nt * 4) || !SN_SCRATCH(hkey, nt * 4)) return -1;
     memset(piece, 0, (size_t)nt * sizeof *piece);
     for (struct grid_it it = grid_it_box((x0 + x1) / 2, (y0 + y1) / 2, (w > h ? w : h) / 2 + 1, 1); grid_it_next(&it); ) {   // the pieces standing
         int t = unit_type_get_id(it.td);
@@ -552,11 +555,22 @@ internal int sn_own_open(ee_player *pl, unsigned idx, int k, ivec2 from, ivec2 t
         }
     }
 #undef SN_OK
-    if (goal < 0) return 0;
+    if (goal < 0) return -1;
     ee_unit *first = NULL;
-    int fx = 0, fy = 0;
-    for (int c = goal; c >= 0; c = prev[c]) if (piece[c]) { first = piece[c]; fx = c % w + x0; fy = c / w + y0; }   // walking back: the last met is the first from the soldiers
-    if (!first || unit_get_owner(first) != pl) return 0;
+    for (int c = goal; c >= 0; c = prev[c]) if (piece[c]) { first = piece[c]; *at = iv2(c % w + x0, c / w + y0); }   // walking back: the last met is the first from the soldiers
+    *first_ = first;
+    return first != NULL;
+}
+// the first piece on the way its own: opened (1); an enemy's in *foe (when the caller asks), the search's answer in *res
+internal int sn_own_open(ee_player *pl, unsigned idx, int k, ivec2 from, ivec2 to, uint32_t now, ee_unit **foe, int *res) {
+    ee_unit *first = NULL;
+    ivec2 at = iv2(0, 0);
+    int r = sn_way_piece(pl, from, to, &first, &at);
+    if (res) *res = r;
+    if (foe) *foe = NULL;
+    if (r <= 0) return 0;
+    if (unit_get_owner(first) != pl) { if (foe) *foe = first; return 0; }
+    int fx = at.x, fy = at.y;
     int gtype = encl_gate_type(pl);
     for (int dir = 1; gtype && dir <= 4; dir++)
         for (int off = -2; off <= 2; off++) {
@@ -1876,7 +1890,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (!p->on) continue;
         if (p->across && p->ncit) sn_bridgehead(pl, idx, p, now);   // THE BRIDGEHEAD
         long sx = 0, sy = 0, msx = 0, msy = 0;
-        int cn = 0, bi = -1, bd = 0;
+        int cn = 0, bi = -1, bd = 0, front = 0x7FFFFFFF;   // front: its soldier nearest its building (squared; STUCK)
         st_side_clear(&g_sn_own);
         p->mn = 0;
         // those the ferry has taken (walking to its shore, aboard) are left out of the look (expand_has) but still of
@@ -1888,6 +1902,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             ivec2 q = unit_get_tile(z->m[i].u);
             if (p->across) { unsigned ql = area_id(q, 2); if (ql == p->to_land) p->over++; else { p->left++; continue; } }   // ACROSS: the middle and the strength of those over
             sx += q.x; sy += q.y; cn++;
+            if (ivec2_dist2(q, p->at) < front) front = ivec2_dist2(q, p->at);
             if (z->m[i].pool == SNP_MAIN) { msx += q.x; msy += q.y; p->mn++; }
             st_side_add(&g_sn_own, z->m[i].u);
         }
@@ -1951,20 +1966,40 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // for SN_STUCK - by a tenth of the way, and not standing at it - goes at the enemy wall or gate it has seen
         // nearest them (SN_STUCK_WALL tiles), THE WAY's breach without asking the route; with none there the push is
         // over, and SN_STUCK_WAIT passes before that territory pushes again.
+        // THE WALL ON THE WAY (the player's stalemate save 2026-12-05, "yes, do both"): the wall nearest its soldiers
+        // was not the one in their way - yellow's push, thrown back over the lake, was sent at magenta's walls at 96,90
+        // across the water from them. The piece to breach is the first on the way to its building (ITS OWN WALL IN THE
+        // WAY's search, an enemy's piece seen); the nearest one only where that search found no way at all.
+        // BEATEN (the same push: about 560 of its soldiers lost on the far shore, the rest back where they set out,
+        // over as "stuck" - not a lost push, so THE CALL AFTER A LOST PUSH did not come): stuck with fewer than
+        // SN_BEATEN of the most it had, the push is lost, "losing" as by the judgement.
+        if (cn + p->left > p->start_n) p->start_n = cn + p->left;   // the most it had (some join on the way)
+        // ITS FRONT (the same save, the next look: with both changes on yellow's push was over "stuck" at 239.3 just as
+        // its first soldiers stood 6 tiles from magenta's building - strung out round the lake, their middle lay on the
+        // water and came no nearer): how near it has come is its soldier nearest the building, not their middle.
         if (!end && !p->hold_t) {
-            int d = ivec2_dist2(mid, p->at);
+            int d = cn ? front : 0;
             if (!p->near_t || now < p->near_t || p->near_at.x != p->at.x || p->near_at.y != p->at.y || d * 10 < p->near_d * 8) { p->near_t = now ? now : 1; p->near_d = d; p->near_at = p->at; }
             else if (now - p->near_t >= SN_STUCK && d > SN_STUCK_AT * SN_STUCK_AT) {
-                ee_unit *piece = sn_wall_near(pl, lead, SN_STUCK_WALL);
                 p->near_t = now ? now : 1;
-                if (sn_own_open(pl, idx, k, lead, p->at, now)) p->way_t = 0;   // ITS OWN WALL IN THE WAY: opened - stuck no more
-                else if (piece) {
-                    p->breach = 1; p->wall = unit_get_tile(piece); p->force_t = now ? now : 1; p->way_t = now ? now : 1;
-                    z->breaches++;
-                    for (int i = 0; i < nn; i++) if (z->m[i].ter == p->from) z->m[i].order_t = 0;
-                    if (g_log) log_locked("# stations: P%u at %.1f min: the push from territory %d into %d is stuck (%d tiles from its building for %d s) - a breach at the wall at %d,%d\n",
-                                          idx, now / 60000.0, p->from, p->into, (int)sqrtf((float)d), SN_STUCK / 1000, p->wall.x, p->wall.y);
-                } else { end = "stuck, no way there"; z->lost++; p->wait = SN_STUCK_WAIT; }
+                ee_unit *piece = NULL;
+                int res = -1;
+                if ((float)(cn + p->left) < SN_BEATEN * (float)p->start_n) {
+                    end = "losing (beaten: stuck with few of its soldiers left)"; z->lost++; if (p->from >= 0 && p->from < PR_T) z->recall[p->from] = 1;
+                    if (g_log) log_locked("# stations: P%u at %.1f min: push %d beaten - %d of the %d it had, %d tiles from its building\n", idx, now / 60000.0, k, cn + p->left, p->start_n, (int)sqrtf((float)d));
+                }
+                else if (sn_own_open(pl, idx, k, lead, p->at, now, &piece, &res)) p->way_t = 0;   // ITS OWN WALL IN THE WAY: opened - stuck no more
+                else {
+                    if (piece && !seen_by(piece, pl)) piece = NULL;
+                    if (res < 0) piece = sn_wall_near(pl, lead, SN_STUCK_WALL);   // no way found at all: the nearest, as before
+                    if (piece) {
+                        p->breach = 1; p->wall = unit_get_tile(piece); p->force_t = now ? now : 1; p->way_t = now ? now : 1;
+                        z->breaches++;
+                        for (int i = 0; i < nn; i++) if (z->m[i].ter == p->from) z->m[i].order_t = 0;
+                        if (g_log) log_locked("# stations: P%u at %.1f min: the push from territory %d into %d is stuck (%d tiles from its building for %d s) - a breach at the wall at %d,%d (%s)\n",
+                                              idx, now / 60000.0, p->from, p->into, (int)sqrtf((float)d), SN_STUCK / 1000, p->wall.x, p->wall.y, res < 0 ? "the nearest, no way found" : "the first on the way");
+                    } else { end = res == 0 ? "stuck, its way open" : "stuck, no way there"; z->lost++; p->wait = SN_STUCK_WAIT; }
+                }
             }
         }
         if (!end && p->force_t && now >= p->force_t && now - p->force_t < SN_STUCK && sn_wall_at(pl, p->wall)) {   // the forced breach holds while a piece stands there
@@ -1978,7 +2013,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             ivec2 wall = p->wall;
             p->way_t = now ? now : 1;
             p->breach = sn_way(pl, idx, lead, p->at, &wall, &p->round_, &p->straight, now);
-            if (p->breach && sn_own_open(pl, idx, k, lead, p->at, now)) { p->breach = 0; p->way_t = 0; was = 0; }   // ITS OWN WALL IN THE WAY: opened, looked at again next time
+            if (p->breach && sn_own_open(pl, idx, k, lead, p->at, now, NULL, NULL)) { p->breach = 0; p->way_t = 0; was = 0; }   // ITS OWN WALL IN THE WAY: opened, looked at again next time
             ee_unit *piece = p->breach ? sn_wall_at(pl, wall) : NULL;
             if (!piece) p->breach = 0; else wall = unit_get_tile(piece);
             if (p->breach != was || (p->breach && (wall.x != p->wall.x || wall.y != p->wall.y))) {
@@ -2117,7 +2152,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (there * 4 < cn * 3) { SN_NOPUSH("into %d: still gathering, %d of %d there", into, there, cn); continue; }   // (after a lost push's call)
         struct sn_push *p = &z->push[slot];
         p->on = 1; p->from = (short)r; p->into = (short)into; p->at = aim; p->end_t = 0; p->way_t = 0; p->breach = 0; p->near_t = p->force_t = p->wait = p->hold_t = 0;
-        p->across = across; p->from_land = area_id(rally[r], 2); p->to_land = area_id(g_ter.t[into].c, 2); p->beach = beach; p->left = cn; p->over = 0; p->start_t = now ? now : 1; p->waves = 0; p->wave_t = 0;
+        p->across = across; p->from_land = area_id(rally[r], 2); p->to_land = area_id(g_ter.t[into].c, 2); p->beach = beach; p->left = cn; p->start_n = cn; p->over = 0; p->start_t = now ? now : 1; p->waves = 0; p->wave_t = 0;
         p->ncit = p->cits_want = p->nbh = p->sup_oc = p->recruits = 0; p->bh_t = p->weak_t = p->judge_t = 0; p->judge_r = ratio;
         z->pushes++;
         if (g_log) log_locked("# stations: P%u at %.1f min: territory %d pushes into %d%s - %d soldiers and siege at the %s at %d,%d, judged %.2f (enemy there: %d)%s\n",
