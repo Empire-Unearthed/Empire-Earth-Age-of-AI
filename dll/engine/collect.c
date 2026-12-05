@@ -1871,7 +1871,7 @@ __attribute__((used)) int __cdecl collect_at(uint8_t *f) {
 // was to be; after ours the update goes on past the game's walk (the stack as the game's left it: the call's return
 // dropped)
 __attribute__((naked, used)) void collect_thunk(void) {
-    __asm__("pushl %ebp\n\t"
+    X86_THUNK("pushl %ebp\n\t"
             "call _collect_at\n\t"
             "addl $4, %esp\n\t"
             "testl %eax, %eax\n\t"

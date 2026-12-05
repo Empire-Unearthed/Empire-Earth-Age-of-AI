@@ -419,7 +419,7 @@ internal void __thiscall hook_fire(ee_unit_type *cls, ee_unit *u) {
 __attribute__((used)) uintptr_t g_alert_fn, g_local_player_at;   // game_attack_alert(), local_player_index_at(): aim_install
 __attribute__((used)) volatile unsigned g_own_hits;
 __attribute__((naked, used)) void own_hit_alert_thunk(void) {
-    __asm__("movl 0x10(%ebp), %eax\n\t"
+    X86_THUNK("movl 0x10(%ebp), %eax\n\t"
             "pushl %ecx\n\t"
             "movl _g_local_player_at, %ecx\n\t"
             "cmpl (%ecx), %eax\n\t"

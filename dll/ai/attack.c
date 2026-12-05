@@ -1924,7 +1924,7 @@ __attribute__((used)) void __cdecl unit_node_free(uint8_t **node, ee_unit *u) {
 }
 __attribute__((used)) uintptr_t g_op_delete;   // game_op_delete(), set with the hooks
 __attribute__((naked, used)) void unit_node_free_thunk(void) {   // at the call of operator delete(node), ESI = the unit
-    __asm__ volatile (
+    X86_THUNK(
         "pushal\n\t"
         "pushl %esi\n\t"
         "pushl 40(%esp)\n\t"          // the node (the pushed argument: 32 pushal + 4 esi + 4 return address)
@@ -2013,7 +2013,7 @@ __attribute__((used)) uintptr_t __stdcall move_goal_null(ee_unit *u) {
 // called in place of mov ecx, [esi+0x1F0] (hooks.c patch_move_goal): ecx the goal object; with none the return goes to
 // the case's idle branch instead (move_goal_null's answer, written over the return address above pushal's 32 bytes)
 __attribute__((naked, used)) void move_goal_thunk(void) {
-    __asm__ volatile (
+    X86_THUNK(
         "movl 0x1F0(%esi), %ecx\n\t"
         "testl %ecx, %ecx\n\t"
         "jz 1f\n\t"

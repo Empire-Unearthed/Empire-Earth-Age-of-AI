@@ -22,7 +22,7 @@ __attribute__((used)) void __stdcall reload_aoc(ee_unit *u, int reload) {   // t
 }
 // at the four stores: the unit in esi, the reload in eax; every register kept, ZF set (the ticks' je skips their store)
 __attribute__((naked, used)) void reload_aoc_thunk(void) {
-    __asm__ volatile (
+    X86_THUNK(
         "pushal\n\t"
         "pushl %eax\n\t"
         "pushl %esi\n\t"

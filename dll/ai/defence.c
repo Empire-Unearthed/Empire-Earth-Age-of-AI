@@ -2543,7 +2543,7 @@ __attribute__((used)) int __thiscall hook_damage_points(ee_dmg_model *model, int
     return dmg_model_damage_points(model, index, state);
 }
 __attribute__((naked, used)) void damage_points_thunk(void) {
-    __asm__("movl %esi, _g_dmg_unit\n\t"
+    X86_THUNK("movl %esi, _g_dmg_unit\n\t"
             "jmp _hook_damage_points");
 }
 

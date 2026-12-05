@@ -289,7 +289,7 @@ __attribute__((used)) void goalset_fix(ee_unit *unit) {
     unit_set_state(unit, 5000);
 }
 __attribute__((naked, used)) void goalset_read_thunk(void) {
-    __asm__("cmpl $0, 0x1e8(%esi)\n\t"
+    X86_THUNK("cmpl $0, 0x1e8(%esi)\n\t"
             "jne 1f\n\t"
             "pushl %eax\n\t"
             "pushl %edx\n\t"

@@ -141,7 +141,7 @@ __attribute__((used)) int __stdcall stats_epoch_fix(uint8_t *range, int end) {
     return end;
 }
 __attribute__((naked, used)) void stats_epoch_thunk(void) {
-    __asm__ volatile ("pushal\n\t" "pushl %ecx\n\t" "pushl %eax\n\t"
+    X86_THUNK("pushal\n\t" "pushl %ecx\n\t" "pushl %eax\n\t"
         "call _stats_epoch_fix@8\n\t" "movl %eax, 24(%esp)\n\t"   // pushal's ecx
         "popal\n\t" "movl %ecx, 0x344(%eax)\n\t" "ret\n\t");
 }

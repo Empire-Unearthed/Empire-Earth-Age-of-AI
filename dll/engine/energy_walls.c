@@ -47,7 +47,7 @@ __attribute__((used)) void __stdcall ew_link(ee_energy_wall *f, ee_unit *n, floa
 // at the store (a call over its 7 bytes): the store itself, then ew_link(field esi, neighbour edi, the height's place
 // eax) with every register kept - the loop goes on at the next instruction
 __attribute__((naked, used)) void ew_link_thunk(void) {
-    __asm__ volatile (
+    X86_THUNK(
         "movl -8(%ebp), %eax\n\t"
         "faddp %st, %st(1)\n\t"
         "fstps (%eax)\n\t"

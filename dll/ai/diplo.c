@@ -471,7 +471,7 @@ __attribute__((used)) void __thiscall hook_kill_stat(ee_player_stats *stats, int
     player_stats_add(stats, n, d);
 }
 __attribute__((naked, used)) void kill_stat_thunk(void) {
-    __asm__("movl %esi, _g_kill_unit\n\t"
+    X86_THUNK("movl %esi, _g_kill_unit\n\t"
             "jmp _hook_kill_stat");
 }
 // the strongest player the AI is at war with (or 0)

@@ -170,7 +170,7 @@ __attribute__((used)) int __cdecl hif_counts(ee_player *cp, ee_intel_file *f, ee
 // in place of the jle (a call): the flags the hit points' cmp's, the file in esi, the unit in edi, the computer player at
 // [ebp+8] (the update's frame); returns to the unit, or leaves it out at the loop's end
 __attribute__((naked, used)) void hif_thunk(void) {
-    __asm__("pushl %eax\n\t"
+    X86_THUNK("pushl %eax\n\t"
             "pushl %ecx\n\t"
             "pushl %edx\n\t"
             "setg %al\n\t"
