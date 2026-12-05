@@ -275,7 +275,6 @@ internal uint32_t fy_way_ms(ee_unit *u, float d, uint32_t lo) {
     float ms = d * FY_WAY_DETOUR / v * 1000.0f + (float)FY_WAY_SLACK;
     return ms > (float)lo ? (ms < 3600000.0f ? (uint32_t)ms : 3600000u) : lo;
 }
-internal float fy_dist(ivec2 a, ivec2 b) { return sqrtf((float)ivec2_dist2(a, b)); }
 // THE SEA FIRST ([ai_base] sea_first (gone 2026-11-27: always on); the player 2026-11-22, of P3's soldiers wanted on land 240 across a sea the
 // enemy's warships and aircraft held - 12 trips a game went to the pick-up, were held there by the crossing's risk (10
 // to 200) and gave up when the boarding's time ran out: "do 1" (win the sea first), "we alredy have the excort, that was
@@ -469,8 +468,8 @@ internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_tr
     t->ship.u = best; t->ship.id = unit_get_serial(best);
     t->app_ms = FY_APPROACH; t->sea_ms = FY_SEA;
     {   // THE TIME BY THE WAY
-        t->app_ms = fy_way_ms(best, fy_dist(unit_get_tile(best), t->pick_w), FY_APPROACH);
-        t->sea_ms = fy_way_ms(best, t->has_via ? fy_dist(t->pick_w, t->via) + fy_dist(t->via, t->drop_w) : fy_dist(t->pick_w, t->drop_w), FY_SEA);
+        t->app_ms = fy_way_ms(best, ivec2_dist(unit_get_tile(best), t->pick_w), FY_APPROACH);
+        t->sea_ms = fy_way_ms(best, t->has_via ? ivec2_dist(t->pick_w, t->via) + ivec2_dist(t->via, t->drop_w) : ivec2_dist(t->pick_w, t->drop_w), FY_SEA);
     }
     t->phase = 1; t->since = now ? now : 1; t->load_t = 0; t->reissue = 0; t->there_t = 0; t->held_t = 0;
     f->trips++; f->last_kind = kind; t->no = f->trips;
@@ -958,7 +957,7 @@ internal void fy_trip_act(ee_player *pl, unsigned idx, struct fy_st *f, struct f
             }
             char why[200];
             snprintf(why, sizeof why, "boarding failed in time (phase %d; the transport at %d,%d, %.0f tiles off the pick-up water, there %s%.0f s; %d of %d passengers within 8 tiles of the pick-up, %.0f-%.0f off)",
-                     t->phase, t->at.x, t->at.y, (double)fy_dist(t->at, t->pick_w), t->there_t ? "after " : "never - ", (double)((t->there_t ? t->there_t : now) - t->since) / 1000.0,
+                     t->phase, t->at.x, t->at.y, (double)ivec2_dist(t->at, t->pick_w), t->there_t ? "after " : "never - ", (double)((t->there_t ? t->there_t : now) - t->since) / 1000.0,
                      close, t->npass, sqrt((double)dmin), sqrt((double)dmax));
             f->failed++; fy_end(pl, idx, t, now, why); return;
         }

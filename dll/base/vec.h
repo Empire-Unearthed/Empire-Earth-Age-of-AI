@@ -39,5 +39,6 @@ internal inline int ivec2_eq(ivec2 a, ivec2 b) { return a.x == b.x && a.y == b.y
 internal inline int ivec2_dot(ivec2 a, ivec2 b) { return a.x * b.x + a.y * b.y; }
 internal inline int ivec2_len2(ivec2 a) { return a.x * a.x + a.y * a.y; }
 internal inline int ivec2_dist2(ivec2 a, ivec2 b) { int dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy; }
+internal inline float ivec2_dist(ivec2 a, ivec2 b) { return sqrtf((float)ivec2_dist2(a, b)); }
 internal inline vec2 ivec2_centre(ivec2 t) { return v2((float)t.x + 0.5f, (float)t.y + 0.5f); }   // a tile's middle
 internal inline ivec2 vec2_tile(vec2 a) { return iv2((int)floorf(a.x), (int)floorf(a.y)); }       // the tile a point lies on

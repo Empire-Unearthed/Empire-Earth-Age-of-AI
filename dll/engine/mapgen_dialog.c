@@ -118,12 +118,6 @@ internal struct {
 } g_md;
 
 // a label's word, a space in: off its box's edge (the caller copies it before the next)
-internal const wchar_t *md_lead(const char *key) {
-    static wchar_t t[120];
-    t[0] = L' ';
-    lstrcpynW(t + 1, word_w(key), 119);
-    return t;
-}
 internal int *md_value(int row) { return (int *)((uint8_t *)&g_set + k_settings[MD_FIRST + row].off); }
 
 internal HWND md_ctl(HWND d, int id) {   // a control: the dialog's, else the rows' pane's (a row, a heading)
@@ -652,7 +646,7 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
         p = cpk_tpl_item(p, SS_OWNERDRAW | SS_NOTIFY, 8, (short)head_y[k], 222, 12, (WORD)(MD_HEAD + k), 0x82, L"");
     for (int i = 0; i < MD_ROWS; i++) {
         short y = (short)row_y[i];
-        p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, y, 80, 12, (WORD)(MD_LABEL + i), 0x82, md_lead(k_settings[MD_FIRST + i].key));
+        p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, y, 80, 12, (WORD)(MD_LABEL + i), 0x82, word_w_lead(k_settings[MD_FIRST + i].key));
         p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 90, y, 140, 100,
                          (WORD)(MD_COMBO + i), 0x85, L"");
     }

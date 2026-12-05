@@ -114,7 +114,7 @@ internal DWORD WINAPI hold_profile_thread(void *unused) {
         Sleep(100);
         LONGLONG at = hp_lock_at();
         DWORD shown = g_show_tick;
-        int hold = at && rd_qpc() - at >= rd_qpc_ms(start_ms);
+        int hold = at && qpc_ticks() - at >= rd_qpc_ms(start_ms);
         int stall = !hold && shown && (!g_headless || g_hp_min_ms != HP_MIN_MS) && GetTickCount() - shown >= (DWORD)start_ms;   // a headless test draws five frames a second on purpose: its frames only with EEAIMOD_LONG_HOLD_MS
         if ((!hold && !stall) || reports[stall] >= HP_REPORTS) continue;
         uintptr_t ret = g_rwl_write_ret;
@@ -129,7 +129,7 @@ internal DWORD WINAPI hold_profile_thread(void *unused) {
         GetProcessIoCounters(GetCurrentProcess(), &io0);
         int held = 0;
         while (hold ? hp_lock_at() == at : g_show_tick == shown) {
-            held = hold ? (int)((rd_qpc() - at) / rd_qpc_ms(1)) : (int)(GetTickCount() - shown);
+            held = hold ? (int)((qpc_ticks() - at) / rd_qpc_ms(1)) : (int)(GetTickCount() - shown);
             for (int i = 0; i < 2; i++) hp_sample(&g_hp[i], held);
             Sleep(10);
         }

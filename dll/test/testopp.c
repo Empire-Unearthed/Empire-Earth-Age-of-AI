@@ -138,17 +138,6 @@ internal int so_role(ee_unit_type *td) {
     int k = unit_type_get_weapon(td);
     return k == 1 ? SR_F : k == 34 ? SR_L : (k == 3 || k == 6) ? SR_A : k == 18 ? SR_S : -1;
 }
-internal float so_dps(ee_unit *u, ee_unit_type *td) {
-    ee_unit_stats *st = u ? unit_get_stats(u) : NULL;
-    float a = st ? unit_stats_get_attack(st) : (float)unit_type_get_attack(td);
-    int rl = unit_type_get_reload(td);
-    return a > 0 ? a * 1000.0f / (float)((rl > 0 ? rl : 2000) + 2000) : 0.0f;
-}
-internal float so_hpmax(ee_unit *u) {
-    ee_unit_stats *st = unit_get_stats(u);
-    int m = st ? unit_stats_get_hp(st) : 0;
-    return (float)(m > 0 ? m : unit_type_get_hp(unit_get_type_data(u)));
-}
 // the strength ratio of side a against side b (types, hit points, dps; player indices): sqrt(hpA dA / (hpB dB))
 struct so_side { int n; ee_unit_type *td[SO_MEM + SO_N]; float hp[SO_MEM + SO_N], dps[SO_MEM + SO_N]; int pi; };
 internal float so_eff(struct so_side *a, struct so_side *b) {   // a's damage a second at b, by the hit table
@@ -313,7 +302,7 @@ internal void so_scan(uint32_t now) {
         float r = 0, a;
         if (kind == 1) defence_stats(e->u, &r, &a);
         m->id = id; m->type = unit_type_get_id(e->td); m->x = e->x; m->y = e->y; m->kind = kind; m->t = now;
-        m->hp = (float)unit_get_hp(e->u); m->dps = so_dps(e->u, e->td); m->r = r;
+        m->hp = (float)unit_get_hp(e->u); m->dps = fl_dps(e->u, e->td); m->r = r;
     }
     // fishing grounds: where the AI's boats were seen
     for (int i = 0; i < g_sos.nu; i++) {
@@ -510,7 +499,7 @@ internal void so_side_ships(struct so_side *s, int grp) {   // P1's ships of a g
         if (grp < 0 || g_so.s[k].grp == grp) {
             ee_unit *u = g_so.s[k].u;
             ee_unit_type *td = unit_get_type_data(u);
-            so_side_add(s, td, (float)unit_get_hp(u), so_dps(u, td));
+            so_side_add(s, td, (float)unit_get_hp(u), fl_dps(u, td));
         }
 }
 internal void so_side_seen(struct so_side *s, int cx, int cy, int r) {   // the AI's warships seen within r (r < 0: all known)
@@ -520,7 +509,7 @@ internal void so_side_seen(struct so_side *s, int cx, int cy, int r) {   // the 
         for (int i = 0; i < g_sos.nu; i++) {
             struct so_eu *e = &g_sos.u[i];
             if (e->seen && e->cls == SC_WAR && so_d2(e->x, e->y, cx, cy) <= (float)(r * r))
-                so_side_add(s, e->td, (float)unit_get_hp(e->u), so_dps(e->u, e->td));
+                so_side_add(s, e->td, (float)unit_get_hp(e->u), fl_dps(e->u, e->td));
         }
         return;
     }
@@ -540,7 +529,7 @@ internal void so_group(int gi, uint32_t now) {
         if (g_so.s[k].grp != gi) continue;
         ee_unit *u = g_so.s[k].u;
         mem[n++] = u; sx += unit_get_x(u); sy += unit_get_y(u);
-        g->hp += (float)unit_get_hp(u); g->hpmax += so_hpmax(u);
+        g->hp += (float)unit_get_hp(u); g->hpmax += fl_hp_max(u);
     }
     g->n = n;
     if (!n) { g->why = "empty"; return; }
@@ -594,7 +583,7 @@ internal void so_group(int gi, uint32_t now) {
             int close = 0;
             for (int b = 0; b < g_sos.npb && !close; b++) close = so_d2(e->x, e->y, g_sos.pbx[b], g_sos.pby[b]) <= 225.0f;
             for (int q = 0; q < SO_G && !close; q++) close = q != SO_MAIN && g_so.g[q].n && so_d2(e->x, e->y, g_so.g[q].cx, g_so.g[q].cy) <= 100.0f;
-            if (close) { so_side_add(&nearby, e->td, (float)unit_get_hp(e->u), so_dps(e->u, e->td)); nx = e->x; ny = e->y; }
+            if (close) { so_side_add(&nearby, e->td, (float)unit_get_hp(e->u), fl_dps(e->u, e->td)); nx = e->x; ny = e->y; }
         }
         so_side_seen(&foe, 0, 0, -1);
         float all = so_ratio(&own, &foe);
@@ -633,7 +622,7 @@ internal void so_group(int gi, uint32_t now) {
         ee_unit *t = NULL;
         ee_unit *cur;
         if (so_flee(u)) continue;
-        if ((float)unit_get_hp(u) < 0.35f * so_hpmax(u)) { so_move(u, home_x, home_y, i); continue; }   // hurt: out of the fight
+        if ((float)unit_get_hp(u) < 0.35f * fl_hp_max(u)) { so_move(u, home_x, home_y, i); continue; }   // hurt: out of the fight
         if (gi == SO_PATROL) {
             static const int wp[SC_OTHER + 1] = { 4, 0, 6, 99, 99, 99, 99, 99, 99, 99 };
             t = so_pick(u, 1u << SC_TR, NULL, unit_get_x(u), unit_get_y(u), 25);
@@ -870,7 +859,7 @@ internal void so_report(uint32_t now) {
     float hp = 0, hpm = 0;
     for (int k = 0; k < g_so.ns; k++) {
         nr[g_so.s[k].role]++; ng[g_so.s[k].grp]++;
-        hp += (float)unit_get_hp(g_so.s[k].u); hpm += so_hpmax(g_so.s[k].u);
+        hp += (float)unit_get_hp(g_so.s[k].u); hpm += fl_hp_max(g_so.s[k].u);
     }
     int ai = g_so.ai, seen = 0, mem = 0;
     unsigned trl = 0;
@@ -922,7 +911,7 @@ internal void cmd_seaop(char *out, const char *args) {
             int x = unit_get_x(u), y = unit_get_y(u);
             so_cur_target(u, &cur);
             REPLY("  %s T%d at %d,%d hp %d/%.0f %s", g_so.s[k].grp == SO_RAID ? "raid" : g_so.s[k].grp == SO_MAIN ? "main" : "patrol",
-                  unit_type_get_id(unit_get_type_data(u)), x, y, unit_get_hp(u), so_hpmax(u), rtti_name(unit_get_goal(u)));
+                  unit_type_get_id(unit_get_type_data(u)), x, y, unit_get_hp(u), fl_hp_max(u), rtti_name(unit_get_goal(u)));
             if (cur) REPLY(" -> T%d at %d,%d", unit_type_get_id(unit_get_type_data(cur)), unit_get_x(cur), unit_get_y(cur));
             REPLY(" | near:");
             for (int i = 0; i < g_sos.nu; i++) {

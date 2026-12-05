@@ -696,7 +696,7 @@ internal void collect_fx_step(ee_map *map) {
         for (int i = 0; i < 5; i++) effect_queue_new(g_fx_p + i * 12), effect_queue_new(g_fx_r + i * 12);
         g_fx_made = 1;
     }
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     if (g_fx_retired) {
         fx_empty(g_fx_r, g_fx_map == map);   // of another map: its effects are gone with it - the references stay unpaid
         g_fx_retired = 0;
@@ -710,7 +710,7 @@ internal void collect_fx_step(ee_map *map) {
     if (fx_hold_make(effect_queues_at(), g_fx_retired ? g_fx_r : NULL)) fx_build(map);   // (no take now: not ready)
     memcpy(g_fx_cam, camera_transformation_at(game_camera()), sizeof g_fx_cam);
     g_fx_builds++;
-    g_fx_qpc += rd_qpc() - t0;
+    g_fx_qpc += qpc_ticks() - t0;
     EnterCriticalSection(&g_cp_cs);
     g_fx_state = FX_READY;
     LeaveCriticalSection(&g_cp_cs);
@@ -786,7 +786,7 @@ internal int cp_fits(const uc_copy *c, ee_map *map, ee_player *pl, int x0, int y
 // lock): the steps' copy of the frame's last view and UC_MARGIN round it, else the copy stale
 internal void collect_copy_written(uintptr_t ret) {
     if (!g_cp_on || !g_cp_cs_ok) return;
-    if (ret == (uintptr_t)engine_display_step_write_return_at()) cp_clock_moved(rd_qpc());
+    if (ret == (uintptr_t)engine_display_step_write_return_at()) cp_clock_moved(qpc_ticks());
     ee_map *map = game_map();
     if (ret != (uintptr_t)engine_display_step_write_return_at() || !g_cp_view[4] || !map || map != g_cp_view_map) {
         InterlockedExchange(&g_cp_stale, 1);
@@ -800,10 +800,10 @@ internal void collect_copy_written(uintptr_t ret) {
     if (unseen) g_cp_stale = 1, g_cp_skips++;
     LeaveCriticalSection(&g_cp_cs);
     if (unseen) { collect_fx_step(map); return; }
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     int ok = cp_make(&g_cp[i], map, me, g_cp_view[0] - UC_MARGIN, g_cp_view[1] - UC_MARGIN,
                      g_cp_view[2] + UC_MARGIN, g_cp_view[3] + UC_MARGIN, 1);
-    LONGLONG t1 = rd_qpc();
+    LONGLONG t1 = qpc_ticks();
     g_cp_step_qpc += t1 - t0;
     g_cp[i].at = t1;
     g_cp[i].dt = g_cp_last_at && t1 - g_cp_last_at < rd_qpc_ms(UC_SMOOTH_MAX_MS) ? t1 - g_cp_last_at : 0;   // none after a pause
@@ -825,9 +825,9 @@ internal uc_copy *cp_take(ee_map *map, ee_player *pl, int x0, int y0, int x1, in
     int i = c ? -1 : (g_cp_read = cp_spare());
     LeaveCriticalSection(&g_cp_cs);
     if (c) { g_cp_used++; return c; }
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     int m = g_cp_on ? UC_MARGIN : 0, ok = cp_make(&g_cp[i], map, pl, x0 - m, y0 - m, x1 + m, y1 + m, 2);
-    g_cp_frame_qpc += rd_qpc() - t0;
+    g_cp_frame_qpc += qpc_ticks() - t0;
     g_cp_by_frame++;
     EnterCriticalSection(&g_cp_cs);
     if (ok) g_cp_new = i, g_cp_stale = 0;

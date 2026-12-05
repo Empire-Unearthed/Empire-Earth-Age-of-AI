@@ -446,7 +446,6 @@ internal uint32_t *scale_frame(const DDSURFACEDESC2 *d, int dw, int dh) {
 // timing of the windowed present (ddinfo): readback (Lock), copy to the window (GDI, Direct3D or primary Blt), frame interval
 internal volatile LONG64 g_t_lock, g_t_blit, g_t_frame;
 internal volatile LONG g_t_count;
-internal LONGLONG qpc(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 
 #include "present_d3d.c"
 
@@ -489,7 +488,7 @@ internal int present_primary(ee_rasterizer *ras, unsigned screen, ee_screen *scr
     (void)back;
     window_hook(hwnd);
     static LONGLONG t_last;
-    LONGLONG t0 = qpc();
+    LONGLONG t0 = qpc_ticks();
     DDSURFACEDESC2 d = { .dwSize = sizeof d };
     if (g_shot_req == 1 && b->lpVtbl->Lock(b, NULL, &d, DDLOCK_WAIT | DDLOCK_READONLY, NULL) == DD_OK) {
         write_desc_bmp(&d, g_shot_path);
@@ -543,7 +542,7 @@ internal int present_primary(ee_rasterizer *ras, unsigned screen, ee_screen *scr
     }
     g_primary_hr = hr;
     if (hr != DD_OK) InterlockedIncrement(&g_primary_fail);
-    LONGLONG t1 = qpc();
+    LONGLONG t1 = qpc_ticks();
     if (t_last) {
         InterlockedAdd64(&g_t_blit, t1 - t0);
         InterlockedAdd64(&g_t_frame, t0 - t_last);
@@ -584,12 +583,12 @@ internal int present_to_window(ee_rasterizer *ras, unsigned screen) {
     // Lock, not GetDC: the GDI view of the 3D render target reads back black under current Windows' DirectDraw
     DDSURFACEDESC2 d = { .dwSize = sizeof d };
     static LONGLONG t_last;
-    LONGLONG t0 = qpc();
+    LONGLONG t0 = qpc_ticks();
     if (s->lpVtbl->Lock(s, NULL, &d, DDLOCK_WAIT | DDLOCK_READONLY, NULL) != DD_OK) {
         InterlockedIncrement(&g_present_fail);
         return 0;
     }
-    LONGLONG t1 = qpc();
+    LONGLONG t1 = qpc_ticks();
     if (g_shot_req == 1) {   // control pipe "shot": the finished frame as BMP
         write_desc_bmp(&d, g_shot_path);
         g_shot_req = 0;
@@ -611,7 +610,7 @@ internal int present_to_window(ee_rasterizer *ras, unsigned screen) {
     GetClientRect(hwnd, &cr);
     RECT v = view_rect(&cr, (int)d.dwWidth, (int)d.dwHeight);
     if (present_d3d(&d, hwnd, &cr, &v)) {
-        LONGLONG t2 = qpc();
+        LONGLONG t2 = qpc_ticks();
         if (t_last) {
             InterlockedAdd64(&g_t_lock, t1 - t0);
             InterlockedAdd64(&g_t_blit, t2 - t1);
@@ -647,7 +646,7 @@ internal int present_to_window(ee_rasterizer *ras, unsigned screen) {
         StretchDIBits(wdc, v.left, v.top, vw, vh, 0, 0, (int)d.dwWidth, (int)d.dwHeight, d.lpSurface,
                       (BITMAPINFO *)&bi, DIB_RGB_COLORS, SRCCOPY);
     }
-    LONGLONG t2 = qpc();
+    LONGLONG t2 = qpc_ticks();
     if (t_last) {
         InterlockedAdd64(&g_t_lock, t1 - t0);
         InterlockedAdd64(&g_t_blit, t2 - t1);
@@ -2437,13 +2436,13 @@ internal void cmd_ddpoke(char *out, const char *args) {
         for (int m = 0; m < 3; m++) {
             SetStretchBltMode(mdc, m == 0 ? HALFTONE : COLORONCOLOR);
             SetBrushOrgEx(mdc, 0, 0, NULL);
-            LONGLONG t = qpc();
+            LONGLONG t = qpc_ticks();
             for (int i = 0; i < 5; i++)
                 StretchDIBits(mdc, 0, 0, m == 2 ? (int)d.dwWidth : w, m == 2 ? (int)d.dwHeight : h, 0, 0, (int)d.dwWidth, (int)d.dwHeight,
                               d.lpSurface, (BITMAPINFO *)&bi, DIB_RGB_COLORS, SRCCOPY);
-            REPLY("%-20s %.2f ms per frame\n", names[m], (double)(qpc() - t) * 1000.0 / (double)f.QuadPart / 5);
+            REPLY("%-20s %.2f ms per frame\n", names[m], (double)(qpc_ticks() - t) * 1000.0 / (double)f.QuadPart / 5);
         }
-        LONGLONG t = qpc();
+        LONGLONG t = qpc_ticks();
         for (int i = 0; i < 5; i++) {
             AcquireSRWLockExclusive(&g_scale_lock);
             uint32_t *sc = scale_frame(&d, w, h);
@@ -2460,7 +2459,7 @@ internal void cmd_ddpoke(char *out, const char *args) {
             ReleaseSRWLockExclusive(&g_scale_lock);
         }
         REPLY("%-20s %.2f ms per frame (%d worker threads + this one)\n", "bilinear (mod)",
-              (double)(qpc() - t) * 1000.0 / (double)f.QuadPart / 5, g_scale_threads > 0 ? g_scale_threads : 0);
+              (double)(qpc_ticks() - t) * 1000.0 / (double)f.QuadPart / 5, g_scale_threads > 0 ? g_scale_threads : 0);
         b7->lpVtbl->Unlock(b7, NULL);
         SelectObject(mdc, prev);
         DeleteObject(bmp);

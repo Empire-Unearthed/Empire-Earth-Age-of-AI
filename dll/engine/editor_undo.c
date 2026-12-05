@@ -82,7 +82,6 @@ internal double eu_ms(LONGLONG since) {
     QueryPerformanceFrequency(&f);
     return (double)(now.QuadPart - since) * 1000.0 / (double)f.QuadPart;
 }
-internal LONGLONG eu_now(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 // the ground's data the undo keeps of the corners and tiles of a box, row by row
 internal void eu_ground_read(const ee_map *map, unsigned size, unsigned x0, unsigned x1, unsigned y0, unsigned y1, struct eu_ground *g) {
     ee_tile *const *tiles = map_tile_table_of(map);
@@ -198,7 +197,7 @@ internal void eu_ground_sync(const struct eu_step *s) {
 // the open step finished: what it changed kept, if anything
 internal void eu_close(void) {
     if (!g_eu_open) return;
-    LONGLONG t0 = eu_now();
+    LONGLONG t0 = qpc_ticks();
     g_eu_open = 0;
     g_eu_stroke_vt = NULL;
     struct eu_step s;
@@ -236,7 +235,7 @@ internal void eu_before(void *vt, int stroke, int units) {
     g_eu_stroke_at = now;
     if (same) return;
     eu_close();
-    LONGLONG t0 = eu_now();
+    LONGLONG t0 = qpc_ticks();
     g_eu_was = NULL, g_eu_was_n = 0;
     if (units) g_eu_was = eu_units(&g_eu_was_n);
     ee_map *map = game_map();

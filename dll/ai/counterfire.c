@@ -37,15 +37,11 @@ internal unsigned g_cf_sent[16], g_cf_sorties[16], g_cf_short[16];
 // the units sent, sorted by address (stage_committed asks for every unit the attack subgroups score)
 internal struct cf_list { struct cf_ent { ee_unit *u; int id; uint32_t until; } e[CF_N]; int n; } g_cf[16];
 
-internal int cf_cmp(const void *a, const void *b) {
-    uintptr_t x = (uintptr_t)*(ee_unit *const *)a, y = (uintptr_t)*(ee_unit *const *)b;
-    return x < y ? -1 : x > y;
-}
 internal int counter_fire_unit(ee_player *pl, ee_unit *u) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     struct cf_list *l = &g_cf[idx];
     if (!pl || !u || !l->n) return 0;
-    struct cf_ent *f = bsearch(&u, l->e, (size_t)l->n, sizeof *l->e, cf_cmp);   // the key and an entry both start with the unit
+    struct cf_ent *f = bsearch(&u, l->e, (size_t)l->n, sizeof *l->e, ptr_cmp);   // the key and an entry both start with the unit
     uint32_t now = game_time();
     return f && f->id == unit_get_serial(u) && now < f->until && f->until - now <= CF_HOLD;
 }
@@ -75,7 +71,7 @@ internal void cf_unit(ee_unit *u, void *ctx) {
     ee_goal *g = unit_get_goal(u);
     ee_unit *v = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
     if (!v || unit_get_owner(v) != s->pl || unit_get_hp(v) <= 0 || s->ns >= CF_SHOOTERS) return;
-    float r = st_range(u), vr = st_range(v) + 1.0f;
+    float r = unit_range(u), vr = unit_range(v) + 1.0f;
     if (r >= CF_RANGE && (float)ivec2_dist2(unit_get_tile(u), unit_get_tile(v)) > vr * vr) s->sh[s->ns++] = u;
 }
 
@@ -157,7 +153,7 @@ internal void counter_fire(ee_player *pl, unsigned idx, uint32_t now) {
     }
     if (added) {
         l->n += added;
-        qsort(l->e, (size_t)l->n, sizeof *l->e, cf_cmp);
+        qsort(l->e, (size_t)l->n, sizeof *l->e, ptr_cmp);
     }
     if (g_log && (now < logged[idx] || now - logged[idx] >= 60000)) {
         logged[idx] = now;

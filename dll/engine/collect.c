@@ -289,7 +289,7 @@ internal void pt_clock(void) {   // once a frame
     double newest = g_cp_clock, step = g_cp_step_ms, rate = g_cp_rate;
     LONGLONG at = g_cp_clock_at;
     LeaveCriticalSection(&g_cp_cs);
-    LONGLONG now = rd_qpc();
+    LONGLONG now = qpc_ticks();
     double per_ms = (double)rd_qpc_ms(1), aim = newest + (double)(now - at) / per_ms * rate - 1.5 * step, t = g_pt_show_ms;
     if (!at || !(rate > 0.0) || !(step > 0.0)) t = -1.0;
     else if (t < 0.0 || fabs(aim - t) > 6.0 * step + 100.0) t = aim;   // the first, or the time gone elsewhere (a load)

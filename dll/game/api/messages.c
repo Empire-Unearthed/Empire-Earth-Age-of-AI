@@ -107,7 +107,6 @@ internal struct pc_entry g_pc[PC_N];
 internal volatile LONG g_pc_pend;   // orders sent from the UI's thread, their units not taken yet
 internal unsigned g_pc_orders, g_pc_units, g_pc_kept;   // orders taken, units held by them, AI orders kept off
 internal ee_player *g_pc_pl;   // whose selection the orders were carried out on
-internal uint32_t pc_now(void) { ee_physics *c = game_physics(); return c ? physics_get_time(c) : 0; }
 internal struct pc_entry *pc_find(ee_unit *u, int add) {
     int id = unit_get_serial(u);
     unsigned h = ((unsigned)id * 2654435761u) & (PC_N - 1);
@@ -131,7 +130,7 @@ internal void pc_take(void) {
     ee_player *pl = g_pc_pl;
     void *grp = pl ? player_get_selected_group(pl) : NULL;
     if (!grp) return;
-    uint32_t now = pc_now();
+    uint32_t now = game_time();
     g_pc_orders++;
     for (unsigned i = 0, n = group_count(grp); i < n; i++) {
         ee_unit *u = group_get(grp, i);
@@ -147,7 +146,7 @@ internal int pc_held(ee_unit *u) {
     if (!u || !g_pc_units) return 0;
     struct pc_entry *e = pc_find(u, 0);
     if (!e) return 0;
-    if (pc_live(e, pc_now())) { g_pc_kept++; return 1; }
+    if (pc_live(e, game_time())) { g_pc_kept++; return 1; }
     memset(e, 0, sizeof *e);
     return 0;
 }

@@ -881,7 +881,7 @@ internal void dct_home(ee_player *pl, unsigned idx, struct as_st *s, uint32_t no
             float d2 = (float)ivec2_dist2(d->t[j].at, p);
             if (d2 > d->t[j].r * d->t[j].r) continue;
             here += d->t[j].dps; hk[d->t[j].kind & 3] += d->t[j].dps;
-            if (d->t[j].u && unit_get_hp(d->t[j].u) > 0) { float rg = st_range(d->t[j].u) + 0.5f; if (d2 <= rg * rg) hk[4] += d->t[j].dps; }
+            if (d->t[j].u && unit_get_hp(d->t[j].u) > 0) { float rg = unit_range(d->t[j].u) + 0.5f; if (d2 <= rg * rg) hk[4] += d->t[j].dps; }
         }
         // the guns' model against what they do: the fire expected on it since the last look, the hit points it lost
         if (h->hp_sec > 0 && h->hp_sec >= unit_get_hp(u)) {

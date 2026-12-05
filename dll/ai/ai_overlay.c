@@ -17,7 +17,6 @@
 internal int ao_kfmt(char *o, int cap, int v) {   // 950, 9.7k, 14k
     return v < 1000 ? snprintf(o, (size_t)cap, "%d", v) : v < 10000 ? snprintf(o, (size_t)cap, "%.1fk", v / 1000.0) : snprintf(o, (size_t)cap, "%dk", v / 1000);
 }
-internal vec2 ao_at(ivec2 p) { return v2((float)p.x + 0.5f, (float)p.y + 0.5f); }
 internal int ao_has(ivec2 p) { return p.x > 0 || p.y > 0; }
 internal vec2 ao_pos(ee_unit *u) { vec3 p = unit_get_pos(u); return v2(p.x, p.y); }   // where it is, not its tile: no jumps from tile to tile
 // the anchors (base/overlay.c overlay_anchor: their marks glide between the updates): a unit's its serial, an army's
@@ -92,7 +91,7 @@ internal void ao_territories(ee_player *pl, unsigned idx, uint32_t col, uint32_t
         struct tv_terr *t = &s->t[r];
         if (g_ter.t[r].water) {   // A SEA
             if (t->role == TVR_NONE && !t->coast && !t->ships && !t->open_sea) continue;
-            vec2 at = ao_at(g_ter.t[r].c);
+            vec2 at = ivec2_centre(g_ter.t[r].c);
             overlay_mark(at, OVM_CIRCLE | OVM_HOLLOW, 16, col);
             overlay_text(at, -1, col, "S%d %s", r, t->border ? "border sea" : t->open_sea ? "open sea" : t->role == TVR_FRONT ? "sea front" : t->role == TVR_BACK ? "back sea" : "sea not claimed");
             overlay_text(at, 0, 0xFFFFFFFF, "%d warships, %d enemy", t->ships, t->eships);
@@ -100,7 +99,7 @@ internal void ao_territories(ee_player *pl, unsigned idx, uint32_t col, uint32_t
             continue;
         }
         if (t->role == TVR_NONE && !stn[r]) continue;
-        vec2 at = ao_at(g_ter.t[r].c);
+        vec2 at = ivec2_centre(g_ter.t[r].c);
         overlay_mark(at, OVM_SQUARE | OVM_HOLLOW, 16, col);
         overlay_text(at, -1, col, "T%d %s", r, t->role == TVR_FRONT ? "front" : t->role == TVR_BACK ? "backland" : "not held");
         int line = 0, share = (g_pr_share[idx][r] + 5) / 10;
@@ -109,12 +108,12 @@ internal void ao_territories(ee_player *pl, unsigned idx, uint32_t col, uint32_t
         if (t->foe > 0) overlay_text(at, line, 0xFFFF6060, "under attack: %d enemy soldiers", t->foe);
     }
     for (int k = 0; k < nmv; k++)
-        if (mv[k].why != AOW_REINFORCE || mv[k].n >= AO_REINFORCE_MIN) ao_move(idx, ao_at(g_ter.t[mv[k].from].c), ao_at(g_ter.t[mv[k].to].c), mv[k].from * 131 + mv[k].to * 7 + mv[k].why, mv[k].why, mv[k].n, col, now);
+        if (mv[k].why != AOW_REINFORCE || mv[k].n >= AO_REINFORCE_MIN) ao_move(idx, ivec2_centre(g_ter.t[mv[k].from].c), ivec2_centre(g_ter.t[mv[k].to].c), mv[k].from * 131 + mv[k].to * 7 + mv[k].why, mv[k].why, mv[k].n, col, now);
     for (int k = 0; k < SN_PUSHES; k++) {
         struct sn_push *pu = &z->push[k];
         if (!pu->on || pu->from < 0 || pu->from >= n) continue;
-        overlay_mark(ao_at(pu->at), OVM_DIAMOND | OVM_HOLLOW, 18, col);
-        ao_move(idx, ao_at(g_ter.t[pu->from].c), ao_at(pu->at), pu->from * 131 + 5000 + k, AOW_PUSH, stn[pu->from], col, now);
+        overlay_mark(ivec2_centre(pu->at), OVM_DIAMOND | OVM_HOLLOW, 18, col);
+        ao_move(idx, ivec2_centre(g_ter.t[pu->from].c), ivec2_centre(pu->at), pu->from * 131 + 5000 + k, AOW_PUSH, stn[pu->from], col, now);
     }
 }
 internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
@@ -140,7 +139,7 @@ internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
         force_n = sum.n;
     }
     if (ms_base(pl, &base)) {
-        vec2 at = ao_at(base);
+        vec2 at = ivec2_centre(base);
         ee_tech_tree *tt = player_get_tech_tree(pl);
         const char *name = player_get_name(pl);
         overlay_mark(at, OVM_SQUARE, 32, col);
@@ -177,7 +176,7 @@ internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
             if (in) sx += p.x, sy += p.y, nm++;
             else bx += p.x, by += p.y, nb++;
         }
-        vec2 mid = nm ? v2((float)(sx / nm), (float)(sy / nm)) : ao_at(a->home);
+        vec2 mid = nm ? v2((float)(sx / nm), (float)(sy / nm)) : ivec2_centre(a->home);
         if (a->out && nb) {
             vec2 back = v2((float)(bx / nb), (float)(by / nb));
             overlay_anchor(ao_army_id(idx, 0xFFFFFF));
@@ -189,18 +188,18 @@ internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
         int hp = sum.hp_full > 0 ? (int)(100.0f * sum.hp / sum.hp_full + 0.5f) : 0;
         int away = !a->out && ao_has(a->home) && nm && (mid.x - a->home.x) * (mid.x - a->home.x) + (mid.y - a->home.y) * (mid.y - a->home.y) > 12.0f * 12.0f;
         int way = a->out && a->stage == 2 && a->nway > 0 && a->way_i < a->nway;   // the way round: its corners still ahead
-        vec2 dest = ao_at(a->dest);
+        vec2 dest = ivec2_centre(a->dest);
         if (a->out) overlay_mark(dest, OVM_DIAMOND | OVM_HOLLOW, 18, col);   // the places it goes to stand still
-        else if (away) overlay_mark(ao_at(a->home), OVM_TRIANGLE | OVM_HOLLOW, 14, col);
-        if (a->out && a->stage == 1 && ao_has(a->approach)) overlay_arrow(ao_at(a->approach), dest, 2, dim);
+        else if (away) overlay_mark(ivec2_centre(a->home), OVM_TRIANGLE | OVM_HOLLOW, 14, col);
+        if (a->out && a->stage == 1 && ao_has(a->approach)) overlay_arrow(ivec2_centre(a->approach), dest, 2, dim);
         if (way) {
-            for (int k = a->way_i; k + 1 < a->nway; k++) overlay_arrow(ao_at(a->way[k]), ao_at(a->way[k + 1]), 2, dim);
-            overlay_arrow(ao_at(a->way[a->nway - 1]), dest, 2, dim);
+            for (int k = a->way_i; k + 1 < a->nway; k++) overlay_arrow(ivec2_centre(a->way[k]), ivec2_centre(a->way[k + 1]), 2, dim);
+            overlay_arrow(ivec2_centre(a->way[a->nway - 1]), dest, 2, dim);
         }
         overlay_anchor(ao_army_id(idx, 0));   // the diamond first (the place its anchor glides by), its text and the arrow from it
         overlay_mark(mid, OVM_DIAMOND, 26, col);
-        if (a->out) overlay_arrow(mid, a->stage == 1 && ao_has(a->approach) ? ao_at(a->approach) : way ? ao_at(a->way[a->way_i]) : dest, 4, col);
-        else if (away) overlay_arrow(mid, ao_at(a->home), 2, dim);
+        if (a->out) overlay_arrow(mid, a->stage == 1 && ao_has(a->approach) ? ivec2_centre(a->approach) : way ? ivec2_centre(a->way[a->way_i]) : dest, 4, col);
+        else if (away) overlay_arrow(mid, ivec2_centre(a->home), 2, dim);
         if (a->out && nm < sum.n - sum.aboard) overlay_text(mid, 0, col, "force %d of %d out, health %d%%%s", nm, sum.n, hp, sum.siege ? ", siege" : "");
         else overlay_text(mid, 0, col, "force %d, health %d%%%s", sum.n, hp, sum.siege ? ", siege" : "");
         if (a->out == 1)
@@ -237,7 +236,7 @@ internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
         vec2 mid = v2((float)(mx / na), (float)(my / na));
         overlay_anchor(ao_army_id(idx, o->id));
         overlay_mark(mid, o->field == AVF_SEA ? OVM_CIRCLE : OVM_TRIANGLE, 22, col);
-        if (ao_has(o->dest)) overlay_arrow(mid, ao_at(o->dest), 3, dim);
+        if (ao_has(o->dest)) overlay_arrow(mid, ivec2_centre(o->dest), 3, dim);
         overlay_text(mid, 0, col, "%s %d", o->what ? o->what : k_av_kind[o->kind], sum.n);
         if (o->task) overlay_text(mid, 1, 0xFFE0E0E0, "%.40s", o->task);
         {
@@ -252,7 +251,7 @@ internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
     for (int i = 0; i < tn->n; i++) {
         struct tn_town *t = &tn->town[i];
         if (!t->state) continue;
-        vec2 at = ao_at(t->c);
+        vec2 at = ivec2_centre(t->c);
         overlay_mark(at, OVM_SQUARE | (t->state == 1 ? OVM_HOLLOW : 0), 20, col);
         overlay_text(at, 0, col, "%s%s, %d citizens", t->forward ? "forward base" : "town", t->state == 1 ? " (founding)" : "", t->ncit);
     }

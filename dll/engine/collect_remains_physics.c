@@ -667,7 +667,6 @@ internal void us_kick(uc_corpse *k, int32_t serial) {
 // 0.28 (0.44 - 0.76), the modern ships' 0.12 - 0.28 (as their boxes, but a destroyer's 0.19 of 0.33)
 #define US_HULL_VERTS 4096
 #define US_HULL_WELD 0.005f
-internal int us_hull_up(int *up, int k) { while (up[k] != k) k = up[k] = up[up[k]]; return k; }
 internal int us_hull_beam(ee_model *m, int frame, int x_long, const float *lo, const float *hi, float *hull) {
     static int up[US_HULL_VERTS], seen[US_HULL_VERTS];   // (the walk's thread alone sets wrecks up)
     static float P3[US_HULL_VERTS][3], bx[US_HULL_VERTS][6];
@@ -689,7 +688,7 @@ internal int us_hull_beam(ee_model *m, int frame, int x_long, const float *lo, c
     for (int i = 0; i < n; i++)   // welded by place
         for (int j = 0; j < i; j++)
             if (fabsf(P3[i][0] - P3[j][0]) < weld && fabsf(P3[i][1] - P3[j][1]) < weld && fabsf(P3[i][2] - P3[j][2]) < weld) {
-                int x = us_hull_up(up, i), y = us_hull_up(up, j);
+                int x = uf_find(up, i), y = uf_find(up, j);
                 if (x != y) up[x] = y;
             }
     for (int i = 0, at = 0; i < nm; at += (int)material_get_vertex_count(mats[i]), i++) {   // joined by its triangles
@@ -697,16 +696,16 @@ internal int us_hull_beam(ee_model *m, int frame, int x_long, const float *lo, c
         const WORD *ix = I + material_get_polygon_first(mats[i])[0] * 3;
         for (uint32_t t = 0; t < tris; t++) {
             if (ix[3 * t] >= nv || ix[3 * t + 1] >= nv || ix[3 * t + 2] >= nv) continue;
-            int x = us_hull_up(up, at + ix[3 * t]), y = us_hull_up(up, at + ix[3 * t + 1]);
+            int x = uf_find(up, at + ix[3 * t]), y = uf_find(up, at + ix[3 * t + 1]);
             if (x != y) up[x] = y;
-            int z = us_hull_up(up, at + ix[3 * t + 2]);
-            y = us_hull_up(up, at + ix[3 * t + 1]);
+            int z = uf_find(up, at + ix[3 * t + 2]);
+            y = uf_find(up, at + ix[3 * t + 1]);
             if (z != y) up[z] = y;
         }
     }
     for (int i = 0; i < n; i++) bx[i][0] = bx[i][1] = bx[i][2] = 1e30f, bx[i][3] = bx[i][4] = bx[i][5] = -1e30f, seen[i] = 0;
     for (int i = 0; i < n; i++) {   // each piece's box
-        int r = us_hull_up(up, i);
+        int r = uf_find(up, i);
         seen[r] = 1;
         for (int j = 0; j < 3; j++) bx[r][j] = fminf(bx[r][j], P3[i][j]), bx[r][3 + j] = fmaxf(bx[r][3 + j], P3[i][j]);
     }

@@ -994,7 +994,7 @@ internal int rg_build(void) {
         D3D_RELEASE(g_rg.tq_srv);
         D3D_RELEASE(g_rg.tq);
     }
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     g_rg.wcol = rg_bytes(g_rg.water_colour(g_rg.mesh, 0, 0), 0);
     for (int cy = 0; cy < g_rg.across; cy++) for (int cx = 0; cx < g_rg.across; cx++) rg_chunk_build(cx, cy, tris);
     free(tris);
@@ -1011,7 +1011,7 @@ internal int rg_build(void) {
     g_rg.fow_was[(size_t)g_rg.size * g_rg.size] = 1;   // differs: the first frame sends it
     g_rg.built = 1;
     log_locked("# ground: the map's %d x %d tiles in %d chunks, %ld triangles, %d textures, made in %.1f ms\n", g_rg.size, g_rg.size,
-               g_rg.across * g_rg.across, g_rg.tris, g_rg.nmat, (double)(rd_qpc() - t0) / (double)rd_qpc_ms(1));
+               g_rg.across * g_rg.across, g_rg.tris, g_rg.nmat, (double)(qpc_ticks() - t0) / (double)rd_qpc_ms(1));
     return 1;
 }
 // the cells' sight into the texture when it changed: 0, 1 or 2 and more as 0, a half, all. Only after a write to the world
@@ -1026,7 +1026,7 @@ internal void rg_fow(void) {
     static float seen_ms;
     static int seen_ok;
     LONG writes = g_rwl_writes;
-    LONGLONG now = rd_qpc();
+    LONGLONG now = qpc_ticks();
     ee_physics *ph = game_physics();
     float clock = ph ? physics_get_time_ms(ph) : -1.0f;
     if (g_rwl_writes_on && seen_ok && writes == seen && clock == seen_ms && !g_rg.fow_was[(size_t)g_rg.size * g_rg.size] && now - at < rd_qpc_ms(RG_FOW_MOST_MS)) return;
@@ -1077,7 +1077,7 @@ internal struct {
     int force, fail;     // the pipe's on / off (-1: the setting); no height could be made
     float soft, noise, scale;   // the pipe's (< 0: the settings')
     LONG made;
-    LONGLONG qpc;
+    LONGLONG qpc_ticks;
     float relief;                      // the pipe's (< 0: the setting's)
     ID3D11Texture2D *arr;              // the heights, a slice each material
     ID3D11ShaderResourceView *arr_srv;
@@ -1206,7 +1206,7 @@ internal void rgb_slopes(const uint32_t *px, int w, int h, int mat) {
 }
 // a texture's heights into material mat's slice, with their mip levels; 0: they can't be made
 internal int rgb_height(rd_surface *t, int mat) {
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     if (t->top) t = t->top;
     uint8_t *m = rd_mem(t);
     int w = (int)t->desc.dwWidth, h = (int)t->desc.dwHeight;
@@ -1256,7 +1256,7 @@ internal int rgb_height(rd_surface *t, int mat) {
         made = 1;
     }
     free(px); free(a); free(b); free(r); free(o);
-    if (made) { g_rgb.made++; g_rgb.qpc += rd_qpc() - t0; }
+    if (made) { g_rgb.made++; g_rgb.qpc_ticks += qpc_ticks() - t0; }
     else { g_rgb.fail = 1; log_locked("# ground: a texture's heights could not be made (%d x %d): its borders as the game's\n", w, h); }
     return made;
 }
@@ -1278,7 +1278,7 @@ internal int rgb_pipe(char *out, const char *mode, const char *arg) {
         *(!strcmp(mode, "gbsoft") ? &g_rgb.soft : !strcmp(mode, "gbnoise") ? &g_rgb.noise : &g_rgb.scale) = e;
     } else return 0;
     REPLY("the ground's borders %s, %ld textures' heights made in %.1f ms, soft %.2f, noise %.2f at %.2f a tile\n", rgb_on() ? "on" : "off", (long)g_rgb.made,
-          (double)g_rgb.qpc / (double)rd_qpc_ms(1), (double)rgb_soft(), (double)rgb_noise(), (double)g_rgb.scale);
+          (double)g_rgb.qpc_ticks / (double)rd_qpc_ms(1), (double)rgb_soft(), (double)rgb_noise(), (double)g_rgb.scale);
     return 1;
 }
 // a chunk wholly outside one plane of the view (a little beyond it: the wobble, and the camera moved at the list's replay)
@@ -1314,7 +1314,7 @@ internal double rg_water_ms(double real_ms) {
     if (!g_set.water_game_time) return real_ms;
     if (game_paused()) return 0;
     float r = g_cp_rate;
-    if (!(r > 0.0f) || !g_cp_clock_at || rd_qpc() - g_cp_clock_at > rd_qpc_ms(1000)) r = *game_speed_var();
+    if (!(r > 0.0f) || !g_cp_clock_at || qpc_ticks() - g_cp_clock_at > rd_qpc_ms(1000)) r = *game_speed_var();
     return r > 0.0f && r < 100.0f ? real_ms * (double)r : real_ms;
 }
 // the group whose texture the water's group 0 is drawn with now (+ j for group j, round the groups)
@@ -1340,7 +1340,7 @@ internal float rg_water_blend(void) {
     if (g_set.water_game_time) a = g_rg.wms / (double)per, a -= floor(a);
     else {
         unsigned f = mesh_water_frame(g_rg.mesh);
-        LONGLONG now = rd_qpc();
+        LONGLONG now = qpc_ticks();
         if (f != g_rg.wf_seen || !g_rg.wf_at) g_rg.wf_seen = f, g_rg.wf_at = now;
         a = (double)(now - g_rg.wf_at) / (double)rd_qpc_ms(1) / (double)per;
     }
@@ -1517,7 +1517,7 @@ internal void rg_draw_now(int water, int again) {
     const float *ws = (const float *)((const uint8_t *)g_rg.ras + 0x40);   // the movement's speed, the surface's strength, the seabed's
     if (!water) {
         if (again != 2) rg_fow();
-        LONGLONG now = rd_qpc();
+        LONGLONG now = qpc_ticks();
         if (g_rg.at) {
             double ms = rg_water_ms((double)(now - g_rg.at) * 1000.0 / (double)rd_qpc_ms(1000));
             g_rg.phase = fmod(g_rg.phase + (double)ws[0] * ms / 1000.0, 6.283185307179586 * 1024.0);

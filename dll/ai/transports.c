@@ -349,7 +349,6 @@ internal float tw_uncross(int n, float cost[16][16], int *slot) {
     }
     return saved;
 }
-internal float tw_way(ivec2 a, ivec2 b) { return sqrtf((float)ivec2_dist2(a, b)); }
 // two transports may trade slots: the same kind, ships on the same sea
 internal int tw_alike(ee_unit *a, ee_unit *b) {
     return tw_kind(a) == tw_kind(b) && (tw_kind(a) != TW_SEA || area_id(unit_get_tile(a), 1) == area_id(unit_get_tile(b), 1));
@@ -407,7 +406,7 @@ internal int tw_load_split(ee_player *pl, ee_unit **tr, int nt, ee_unit **us, in
         for (int s = 0; s < nt; s++) {
             int ok = s == k || (!busy[k] && !busy[s] && tw_alike(tr[k], tr[s]) && size[s] <= room0[k]);
             for (int i = 0; i < nu && ok && s != k; i++) ok = owner[i] != s || unit_type_can_carry(unit_get_type_data(tr[k]), tr[k], us[i]);
-            cost[k][s] = !ok ? TW_NO : m[s] ? tw_way(unit_get_tile(tr[k]), ctr[s]) : 0.0f;   // an empty group: it stays
+            cost[k][s] = !ok ? TW_NO : m[s] ? ivec2_dist(unit_get_tile(tr[k]), ctr[s]) : 0.0f;   // an empty group: it stays
         }
     float saved = tw_uncross(nt, cost, slot);
     for (int k = 0; k < nt; k++) swapped += slot[k] != k;
@@ -521,7 +520,7 @@ internal int tw_unload_spread(ee_player *pl, ee_unit **tr, int nt, ivec2 p, ivec
         slot[k] = k;
     }
     for (int k = 0; k < nt; k++)   // then who takes which: the shortest ways, none crossing (a ship's tile is at its sea)
-        for (int s = 0; s < nt; s++) cost[k][s] = s == k || tw_alike(tr[k], tr[s]) ? tw_way(unit_get_tile(tr[k]), tile[s]) : TW_NO;
+        for (int s = 0; s < nt; s++) cost[k][s] = s == k || tw_alike(tr[k], tr[s]) ? ivec2_dist(unit_get_tile(tr[k]), tile[s]) : TW_NO;
     float saved = tw_uncross(nt, cost, slot);
     for (int k = 0; k < nt; k++) {
         ivec2 o = tile[slot[k]];

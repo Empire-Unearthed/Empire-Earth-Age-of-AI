@@ -85,7 +85,6 @@ internal int g_ro_cur = -1;
 enum { RD_CH_VC = 1, RD_CH_RS = 2, RD_CH_TEX = 4, RD_CH_TARGET = 8 };   // transforms, viewport, lights, material: the vertex constants
 internal volatile LONG g_rd_draws, g_rd_frames;
 internal DWORD g_rd_minute_tick;
-internal LONGLONG rd_qpc(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 // time inside the draw calls (the game's thread) for the minute's line, by the processor's cycle counter: a
 // QueryPerformanceCounter costs about 55 ns, and two a draw were 1.2 ms of the frame zoomed out (11 000 parts a frame);
 // the line converts the cycles by the two counters' rate over its minute
@@ -1340,17 +1339,17 @@ internal volatile LONG g_rwl_writers, g_rwl_claim;   // the frame's decision aga
 internal void __thiscall rd_hook_read_unlock(void *lock) {
     if (g_rwl_pass && lock == g_rwl_world && GetCurrentThreadId() == g_rd_thread) return;
     if (GetCurrentThreadId() == g_rd_thread && g_rwl_read_depth > 0 && --g_rwl_read_depth == 0)
-        g_rwl_read_qpc += rd_qpc() - g_rwl_read_at;
+        g_rwl_read_qpc += qpc_ticks() - g_rwl_read_at;
     g_rwl_runlock(lock);
 }
 internal void __thiscall rd_hook_read_lock(void *lock) {
     if (GetCurrentThreadId() != g_rd_thread) { g_rwl_read(lock); return; }
     if (g_rwl_pass && lock == g_rwl_world) return;
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     g_rwl_read(lock);
     if (lock == g_rwl_world) g_rwl_claim = 0;   // the frame's read is in (the writers' wait, below)
     g_rwl_read_ret = (uintptr_t)__builtin_return_address(0);
-    LONGLONG t1 = rd_qpc();
+    LONGLONG t1 = qpc_ticks();
     if (g_rwl_read_depth++ == 0) g_rwl_read_at = t1;
     g_rwl_reads++;
     LONGLONG w = t1 - t0;
@@ -1400,24 +1399,24 @@ internal void __thiscall rd_hook_write_lock(void *lock) {
         for (DWORD t0 = GetTickCount(); (g_uc_in_during || g_rwl_pass) && GetTickCount() - t0 < RWL_CLAIM_MS;) Sleep(0);
     }
     if (other && g_rwl_want && g_rwl_taken) {
-        LONGLONG t0 = rd_qpc();
+        LONGLONG t0 = qpc_ticks();
         WaitForSingleObject(g_rwl_taken, RWL_HANDOFF_MS);
         g_rwl_want = 0;
         g_rwl_handoffs++;
-        g_rwl_handoff_qpc += rd_qpc() - t0;
+        g_rwl_handoff_qpc += qpc_ticks() - t0;
     }
-    LONGLONG w0 = other ? rd_qpc() : 0;
+    LONGLONG w0 = other ? qpc_ticks() : 0;
     if (other) {
         InterlockedIncrement(&g_rwl_writers);
         for (DWORD t0 = GetTickCount(); g_rwl_claim && GetTickCount() - t0 < RWL_CLAIM_MS;) Sleep(0);
     }
     g_rwl_write(lock);
-    if (other) { g_rwl_wwait_qpc += rd_qpc() - w0; g_rwl_wlocks++; }   // the holder alone writes them
+    if (other) { g_rwl_wwait_qpc += qpc_ticks() - w0; g_rwl_wlocks++; }   // the holder alone writes them
     if (lock == g_rwl_world) {
         g_rwl_counted = other;
         g_rwl_nonstep_held = nonstep;
         if (!other) g_rwl_claim = 0;   // the frame's own (update_objects' write mode)
-        g_rwl_write_at = rd_qpc();
+        g_rwl_write_at = qpc_ticks();
         g_rwl_write_ret = (uintptr_t)__builtin_return_address(0);
         g_sim_thread = GetCurrentThreadId();
     }
@@ -1454,7 +1453,7 @@ internal void __thiscall rd_hook_write_unlock(void *lock) {
         if (g_rwl_nonstep_held) { g_rwl_nonstep_held = 0; InterlockedDecrement(&g_rwl_nonstep); }
     }
     if (lock == g_rwl_world && g_rwl_write_at) {
-        LONGLONG h = rd_qpc() - g_rwl_write_at;
+        LONGLONG h = qpc_ticks() - g_rwl_write_at;
         g_rwl_held_qpc += h;
         g_rwl_write_at = 0;
         if (h >= rd_qpc_ms(RWL_LONG_MS)) {
@@ -1516,7 +1515,7 @@ internal void __thiscall rd_hook_graphics_update(ee_graphics *g) {
         after = g_rwl_during_handoff;   // the units come from the copy: only the ground, shadows and effects wait - not while the camera moves
     // headless: nobody watches - no step waits for a frame (at its five frames a second each handoff ran its whole
     // RWL_HANDOFF_MS: a fifth of a turbo test's simulation, 2026-11-16), but a record's
-    if (held && g_rwl_taken && (!g_headless || rec_busy()) && rd_qpc() - g_rwl_update_at >= rd_qpc_ms(after)) {
+    if (held && g_rwl_taken && (!g_headless || rec_busy()) && qpc_ticks() - g_rwl_update_at >= rd_qpc_ms(after)) {
         ResetEvent(g_rwl_taken);
         g_rwl_want = 1;
     }
@@ -1525,27 +1524,27 @@ internal void __thiscall rd_hook_graphics_update(ee_graphics *g) {
     else g_rwl_updates++;
     g_rwl_pass = skip;
     if (skip && g_rp_state == 3) g_rp_state = 2;   // the pipe's rprobe step
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     if (!g_rwl_bare_now) ee_graphics_update_objects(g);
     else g_rwl_bare++;
-    g_ct_part[3] += rd_qpc() - t0;
+    g_ct_part[3] += qpc_ticks() - t0;
     g_rwl_pass = 0;
     g_rwl_claim = 0;
     if (ui == 1) ui_lock_leave();
     if (!skip) {
-        g_rwl_update_at = rd_qpc();
+        g_rwl_update_at = qpc_ticks();
         memcpy(g_rwl_update_cam, camera_transformation_at(game_camera()), sizeof g_rwl_update_cam);
     }
     if (!skip && g_rwl_taken) SetEvent(g_rwl_taken);
-    g_ct_upd_end = rd_qpc();
+    g_ct_upd_end = qpc_ticks();
 }
 internal void __thiscall rd_hook_ro_terrain_update(ee_ro_terrain *o) {
     if (g_rwl_pass) return;
     shadow_hills_editor();   // render_shadows.c: here, under the read lock - a new map's writer frees what it reads
     rf_pull_begin();   // a zoom out under way: the ground made for the camera pulled back (render_frame.c)
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     ro_terrain_update(o);
-    g_ct_part[0] += rd_qpc() - t0;
+    g_ct_part[0] += qpc_ticks() - t0;
     rf_pull_end();
 }
 internal void collect_print(void);   // collect.c: the pipe's drawcount hash
@@ -1559,16 +1558,16 @@ internal void __thiscall rd_hook_ro_units_update(ee_ro_units *o) {
         }
         return;
     }
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     ro_units_update(o);
-    g_ct_part[1] += rd_qpc() - t0;
+    g_ct_part[1] += qpc_ticks() - t0;
     collect_print();
 }
 internal void __thiscall rd_hook_ro_shadows_update(ee_ro_shadows *o) {
     if (g_rwl_pass) return;
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     ro_shadows_update(o);
-    g_ct_part[2] += rd_qpc() - t0;
+    g_ct_part[2] += qpc_ticks() - t0;
 }
 internal void collect_fx_take(void), collect_fx_check(void);   // collect_copy.c: the effects' queues the simulation makes
 internal void vr_effects_update(ee_ro_effects *o);   // render_frame.c
@@ -1606,7 +1605,7 @@ internal int g_rp_skip;       // bit per render object: its draw skipped (the pi
 #define RO_DRAW(i, call) do { g_ro_obj[i] = (ee_render_object *)o; if (g_rp_skip & 1 << (i)) return; \
     int world_ = (i) != RO_UI; InterlockedIncrement(&g_rd_in_draw); if (world_) InterlockedIncrement(&g_rd_in_world); \
     if (g_rd_rebuild) { rd_draw_out(world_); return; } int was_ = g_ro_cur; g_ro_cur = (i); \
-    LONGLONG t_ = rd_qpc(); call; RD_LOCK(); in_cards_end(); rd3_flush(); RD_UNLOCK(); g_ro_qpc[i] += rd_qpc() - t_; g_ro_cur = was_; rd_draw_out(world_); } while (0)
+    LONGLONG t_ = qpc_ticks(); call; RD_LOCK(); in_cards_end(); rd3_flush(); RD_UNLOCK(); g_ro_qpc[i] += qpc_ticks() - t_; g_ro_cur = was_; rd_draw_out(world_); } while (0)
 // during a step the last real frame's ground instead of the game's draw, which in Art of Conquest draws its last lists
 // again (rprobe step: the same 73 draws) - the ground twice, its see-through layers twice as strong (render_frame.c
 // rf_ground_again)
@@ -1760,7 +1759,7 @@ internal void rd_frame_tick(void) {
     LONG fr = g_rd_frames - frames0, dr = g_rd_draws - draws0, ba = g_rb.batches - batches0;
     double k = fr > 0 ? 1000.0 / (double)f.QuadPart / fr : 0, secs = tick0 ? (double)(now - tick0) / 1000.0 : 0;
     static LONGLONG cyc0, qpc0;
-    LONGLONG cyc1 = rd_cyc(), qpc1 = rd_qpc();
+    LONGLONG cyc1 = rd_cyc(), qpc1 = qpc_ticks();
     double per_cyc = qpc0 && cyc1 > cyc0 ? (double)(qpc1 - qpc0) / (double)(cyc1 - cyc0) : 0;   // QPC ticks a cycle
     cyc0 = cyc1, qpc0 = qpc1;
     log_locked("# render: frames %ld, draws %ld (the last minute a frame: %ld draws in %ld batches, %.2f ms in them, %.2f ms in Present,"
@@ -1793,7 +1792,7 @@ internal void rd_frame_tick(void) {
     // the GDI text of the interface -, wherever they are) wait for it to finish the frame so far
     static LONGLONG rf0, rh0, rr0;
     static LONG rn0;
-    double rsum = 0, fms = fr > 0 ? secs * 1000.0 / fr : 0, lst = (double)(g_rf.qpc - rf0) * k,
+    double rsum = 0, fms = fr > 0 ? secs * 1000.0 / fr : 0, lst = (double)(g_rf.qpc_ticks - rf0) * k,
            hld = (double)(g_rwl_read_qpc - rh0) * k, prs = (double)(g_d3d_present_qpc - present0) * k;
     for (int i = 0; i < RO_N; i++) rsum += ro[i];
     if (secs > 0)
@@ -1801,7 +1800,7 @@ internal void rd_frame_tick(void) {
                    " lists to the GPU %.2f, Present %.2f, the rest (the game's own around them, waits) %.2f; reads back from the"
                    " GPU %.2f a frame, %.2f ms\n", fms, rsum, hld, lst, prs, fms - rsum - hld - lst - prs,
                    fr > 0 ? (double)(g_rd_reads - rn0) / fr : 0, (double)(g_rd_read_qpc - rr0) * k);
-    rf0 = g_rf.qpc; rh0 = g_rwl_read_qpc; rr0 = g_rd_read_qpc; rn0 = g_rd_reads;
+    rf0 = g_rf.qpc_ticks; rh0 = g_rwl_read_qpc; rr0 = g_rd_read_qpc; rn0 = g_rd_reads;
     log_locked("# render: draws of more than the display DLL's %u vertices (terrain, shadows, units, water, interface, none) %ld %ld"
                " %ld %ld %ld %ld, the most %lu; past our room, dropped %ld\n", display_vb_vertices(), (long)g_rd_vb_over[RO_TERRAIN],
                (long)g_rd_vb_over[RO_SHADOWS], (long)g_rd_vb_over[RO_UNITS], (long)g_rd_vb_over[RO_WATER],

@@ -201,7 +201,7 @@ internal void ter_shed(struct ter_work *w, int k) {
         for (int dd = 0; dd < 8; dd++) {
             int j = ter_step(w, x, y, dd, k);
             if (j < 0 || w->tl[j] < 0) continue;
-            int r = rm_find(w->up, w->tl[j]), seen = 0;
+            int r = uf_find(w->up, w->tl[j]), seen = 0;
             if ((int)w->d[j] > bd) { bd = w->d[j]; best = r; }
             for (int s = 0; s < nr; s++) seen |= roots[s] == r;
             if (!seen) roots[nr++] = r;
@@ -209,13 +209,13 @@ internal void ter_shed(struct ter_work *w, int k) {
         if (best < 0) {
             int r;
             if (w->nreg < w->cap) { r = w->nreg++; w->up[r] = r; w->peak[r] = w->d[i]; w->rsz[r] = 0; }
-            else r = rm_find(w->up, w->cap - 1);   // more regions than room (never seen): they share the last
+            else r = uf_find(w->up, w->cap - 1);   // more regions than room (never seen): they share the last
             w->rsz[r]++; w->tl[i] = r;
             continue;
         }
         w->tl[i] = best; w->rsz[best]++;
         for (int s = 0; s < nr; s++) {
-            int a = rm_find(w->up, best), b = rm_find(w->up, roots[s]);
+            int a = uf_find(w->up, best), b = uf_find(w->up, roots[s]);
             if (a == b) continue;
             int lo = w->peak[a] < w->peak[b] ? a : b, hi = lo == a ? b : a;
             if ((int)w->d[i] * 100 < g_ter_ratio * w->peak[lo] && w->rsz[lo] >= TER_TINY && w->peak[lo] >= TER_NOOK) continue;   // a border
@@ -456,7 +456,7 @@ internal void ter_mines(struct ter_work *w) {
             int j = ter_step(w, i % size, i / size, dd, TER_LAND);
             if (j < 0 || w->tl[j] < 0) continue;
             if (w->sub[j] >= 0) {   // two mines' grounds meet: one field when the mines are g_ter_field steps apart at most
-                int a = rm_find(up, w->sub[i]), b = rm_find(up, w->sub[j]);
+                int a = uf_find(up, w->sub[i]), b = uf_find(up, w->sub[j]);
                 if (a != b && w->dist[i] + w->dist[j] + 1 <= g_ter_field) up[a] = b;
                 continue;
             }
@@ -466,17 +466,17 @@ internal void ter_mines(struct ter_work *w) {
     }
     for (int k = 0; k < nm; k++) to[k] = -1;
     for (int k = 0; k < nm; k++) {   // each field's territory: where most of its mines stand (the first of those that tie)
-        int c = rm_find(up, k), most = 0;
+        int c = uf_find(up, k), most = 0;
         if (to[c] >= 0) continue;
         for (int a = 0; a < nm; a++) {
             int cnt = 0;
-            if (rm_find(up, a) != c) continue;
-            for (int b = 0; b < nm; b++) cnt += rm_find(up, b) == c && terr[b] == terr[a];
+            if (uf_find(up, a) != c) continue;
+            for (int b = 0; b < nm; b++) cnt += uf_find(up, b) == c && terr[b] == terr[a];
             if (cnt > most) { most = cnt; to[c] = terr[a]; }
         }
     }
     for (int q = 0; q < t; q++) {
-        int i = w->ord[q], want = to[rm_find(up, w->sub[i])];
+        int i = w->ord[q], want = to[uf_find(up, w->sub[i])];
         if (want >= 0 && w->tl[i] != want) { w->tl[i] = want; g_ter.moved++; }
     }
     free(up); free(terr); free(to);
@@ -612,7 +612,7 @@ internal int ter_build(ee_map *map) {
         for (int r = 0; r < w.nreg; r++) ids[r] = -1;
         for (int i = 0; i < n; i++) {
             if (w.tl[i] < 0) continue;
-            int r = rm_find(w.up, w.tl[i]);
+            int r = uf_find(w.up, w.tl[i]);
             if (ids[r] < 0) ids[r] = nr++;
             w.tl[i] = ids[r];
         }

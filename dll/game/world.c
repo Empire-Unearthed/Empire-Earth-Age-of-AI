@@ -61,10 +61,6 @@ internal inline int lay_wall(ee_player *pl, void *wall_mgr, int *a, int *b, int 
     return 1;
 }
 
-internal uint32_t game_time(void) {
-    ee_physics *clock = game_physics();
-    return clock ? physics_get_time(clock) : 0;
-}
 
 // WHAT A UNIT TAKES ON BY ITSELF: the auto-target search's candidate test (unit_functions.target_ok - a unit's idle scan,
 // an attack-move's look) with rules that strike a candidate out, from parts that can't call each other (ai/spoils.c:

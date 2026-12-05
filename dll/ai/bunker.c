@@ -503,10 +503,6 @@ internal int bk_let_out_ranked(ee_player *pl, unsigned pi, int store, int n, con
 internal unsigned g_bk_res_in[16], g_bk_res_out[16];
 internal uint32_t g_bk_res_load_t[16];
 internal int ou_members(ee_player *pl, ee_unit **out, int max);   // army.c
-internal int bk_ptr_cmp(const void *a, const void *b) {   // the members sorted by address, for bsearch
-    uintptr_t x = (uintptr_t)*(ee_unit *const *)a, y = (uintptr_t)*(ee_unit *const *)b;
-    return x < y ? -1 : x > y;
-}
 internal ee_unit *g_bk_mem[4096];
 internal int g_bk_nmem;
 internal int bk_room(ee_player *pl) {   // cap - population on the map (the fortresses' units left out)
@@ -527,7 +523,7 @@ internal void bk_free_unit(ee_unit *u, void *ctx) {
     ee_unit_type *td = unit_get_type_data(u);
     if (unit_get_owner(u) != f->pl || unit_get_hp(u) <= 0 || !td || f->n >= 64) return;
     if (ivec2_dist2(unit_get_tile(u), f->b) > 25 * 25 || !is_soldier(td) || is_ship_or_air(td)) return;
-    if (bsearch(&u, g_bk_mem, (size_t)g_bk_nmem, sizeof *g_bk_mem, bk_ptr_cmp)) return;
+    if (bsearch(&u, g_bk_mem, (size_t)g_bk_nmem, sizeof *g_bk_mem, ptr_cmp)) return;
     if (combat_mgr_unit_free(f->cm, unit_get_physics(u))) f->u[f->n++] = u;
 }
 internal void bk_reserve_tick(ee_player *pl, unsigned pi, uint32_t now) {
@@ -546,7 +542,7 @@ internal void bk_reserve_tick(ee_player *pl, unsigned pi, uint32_t now) {
         struct bk_free f = { pl, player_get_combat_mgr(pl), bm ? build_mgr_get_base(bm) : iv2(0, 0), 0, { 0 } };
         if (!f.cm || !bm) return;
         g_bk_nmem = ou_members(pl, g_bk_mem, 4096);
-        qsort(g_bk_mem, (size_t)g_bk_nmem, sizeof *g_bk_mem, bk_ptr_cmp);
+        qsort(g_bk_mem, (size_t)g_bk_nmem, sizeof *g_bk_mem, ptr_cmp);
         int best = -1, space = 0;
         grid_each(bk_free_unit, &f);
         for (int k = 0; k < g_bk[pi].nf; k++) {

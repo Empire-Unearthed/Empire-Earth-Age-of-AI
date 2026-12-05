@@ -64,7 +64,6 @@ internal float st_reload_t(ee_unit_type *atd, ee_unit_stats *ast) {   // seconds
 // 2026-10-17 (scripts/zz_duel.sh): machine gunners (reload 1 s) fired every 3.3-5.1 s, Mk V tanks (4 s) every
 // 4.6-7.1 s; about 2 s on every shot
 #define ST_SHOT_OVERHEAD 2.0f
-internal float st_range(ee_unit *u) { ee_unit_stats *st = unit_get_stats(u); return st ? unit_stats_get_range(st) : unit_type_get_range(unit_get_type_data(u)); }
 internal float st_speed(ee_unit *u) { ee_unit_stats *st = unit_get_stats(u); return st ? unit_stats_get_speed(st) : 0.0f; }   // tiles/s, 0 = cannot move
 internal int st_maxhp(ee_unit_type *td, ee_unit_stats *st) { return st && unit_stats_get_hp(st) > 0 ? unit_stats_get_hp(st) : unit_type_get_hp(td); }
 
@@ -437,7 +436,7 @@ internal void cmd_stats(char *out, const char *args) {
             ee_unit *c = cit[i], *best = NULL;
             float bd = 1e9f;
             for (int k = 0; k < nf; k++) {
-                float r = st_range(foe[k]) + 3.0f, d2 = (float)ivec2_dist2(unit_get_tile(foe[k]), unit_get_tile(c));
+                float r = unit_range(foe[k]) + 3.0f, d2 = (float)ivec2_dist2(unit_get_tile(foe[k]), unit_get_tile(c));
                 if (d2 <= r * r && d2 < bd && st_shot(foe[k], c) > 0) { bd = d2; best = foe[k]; }
             }
             if (!best) continue;
@@ -446,7 +445,7 @@ internal void cmd_stats(char *out, const char *args) {
             if (raiders_near(st_player(p), unit_get_tile(c), 6)) flagged++;
             int t = unit_type_get_id(unit_get_type_data(best)), j = 0;
             while (j < ntype && tt[j] != t) j++;
-            if (j == ntype && ntype < 32) { tt[ntype] = t; tr[ntype] = st_range(best); tf[ntype++] = unit_type_get_class_id(unit_get_type_data(best)); }
+            if (j == ntype && ntype < 32) { tt[ntype] = t; tr[ntype] = unit_range(best); tf[ntype++] = unit_type_get_class_id(unit_get_type_data(best)); }
             if (j < 32) tn[j]++;
         }
         int o = snprintf(out, 4096, "ok: P%d %d citizens, %d within an enemy's reach + 3 (%d of those enemies seen, %d flagged by raiders_near); nearest threat type(family) x n:",

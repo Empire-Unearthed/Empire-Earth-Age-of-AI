@@ -2441,7 +2441,6 @@ internal unsigned g_foreign_unload[8], g_ld_mgr_refused;
 // transport's goal, or was its goal and ended - then a "# ldforeign:" line: the soldiers aboard before and after and
 // where the landing itself wanted that transport (state 0 made, 1 given, 2 the transport's goal)
 internal struct ld_fu { ee_unit *sh; ee_goal *g; int site, p, x, y, aboard, state, phase; uint32_t t; } g_fu[16];
-internal uint32_t ld_clock(void) { ee_physics *c = game_physics(); return c ? physics_get_time(c) : 0; }
 internal void ld_fu_log(struct ld_fu *f, const char *what, int now_aboard) {
     struct landing *l = &g_ld[f->p & 15];
     int k = 0, lx = -1, ly = -1;
@@ -2497,7 +2496,7 @@ internal ee_goal *__thiscall hook_unload_ctor(ee_goal *g, ee_unit *tr, int x, in
                 while (j < 15 && g_fu[j].sh) j++;
                 if (r) {
                     if (g_fu[j].sh) ld_fu_log(&g_fu[j], "dropped from the list", g_fu[j].aboard);
-                    g_fu[j] = (struct ld_fu){ tr, r, site, p, x, y, unit_count_inside(tr), 0, g_ld[p].phase, ld_clock() };
+                    g_fu[j] = (struct ld_fu){ tr, r, site, p, x, y, unit_count_inside(tr), 0, g_ld[p].phase, game_time() };
                 }
                 return r;
             }

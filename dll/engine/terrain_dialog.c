@@ -38,12 +38,6 @@ internal void td_derive(void) {
 }
 
 // a label's word, a space in: off its box's edge (the caller copies it before the next)
-internal const wchar_t *td_lead(const char *key) {
-    static wchar_t t[120];
-    t[0] = L' ';
-    lstrcpynW(t + 1, word_w(key), 119);
-    return t;
-}
 internal void td_redraw(HWND d) {
     InvalidateRect(GetDlgItem(d, TD_STRIP), NULL, FALSE);
     cpk_redraw(d);
@@ -76,7 +70,7 @@ internal void td_update(HWND d) {
     if (g_td.n <= g_td.avail) word_fill_w(t + 1, 95, "slots_taken", g_td.n, g_td.avail);
     else word_fill_w(t + 1, 95, "slots_short", g_td.avail, 0);
     SetDlgItemTextW(d, TD_FREE, t);
-    SetDlgItemTextW(d, TD_HINT, td_lead(g_td.mode == TP_RAMP ? "hint_ramp" : g_td.mode == TP_EACH ? "hint_each" : "hint_flat"));
+    SetDlgItemTextW(d, TD_HINT, word_w_lead(g_td.mode == TP_RAMP ? "hint_ramp" : g_td.mode == TP_EACH ? "hint_each" : "hint_flat"));
     EnableWindow(GetDlgItem(d, IDOK), g_td.n <= g_td.avail);
     td_redraw(d);
 }
@@ -286,15 +280,15 @@ internal void td_open(int i, int sel) {
     p = cpk_tpl_item(p, BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 8, 6, 124, 12, TD_FLAT, 0x80, word_w("colour_flat"));
     p = cpk_tpl_item(p, BS_AUTORADIOBUTTON, 8, 20, 124, 12, TD_RAMP, 0x80, word_w("colour_ramp"));
     p = cpk_tpl_item(p, BS_AUTORADIOBUTTON, 8, 34, 124, 12, TD_EACH, 0x80, word_w("colour_each"));
-    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 140, 20, 30, 12, TD_BLEND_LABEL, 0x82, td_lead("blend"));   // the ramp's, beside it; the labels' texts a space in: off their boxes' edge, as a radio button's
+    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 140, 20, 30, 12, TD_BLEND_LABEL, 0x82, word_w_lead("blend"));   // the ramp's, beside it; the labels' texts a space in: off their boxes' edge, as a radio button's
     p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_TABSTOP | WS_GROUP, 172, 20, 80, 80, TD_BLEND, 0x85, L"");
-    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, 54, 30, 12, TD_SLOTS_LABEL, 0x82, td_lead("slots"));
+    p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, 54, 30, 12, TD_SLOTS_LABEL, 0x82, word_w_lead("slots"));
     p = cpk_tpl_item(p, CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 40, 54, 36, 160,
                 TD_COUNT, 0x85, L"");
     p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 86, 54, 166, 12, TD_FREE, 0x82, L"");
     p = cpk_tpl_item(p, SS_OWNERDRAW, 8, 72, 244, 24, TD_STRIP, 0x82, L"");
     p = cpk_tpl_item(p, SS_LEFT | SS_CENTERIMAGE, 8, 101, 244, 12, TD_HINT, 0x82, L"");
-    p = cpk_items(p, 8, 118, td_lead("recent"));   // the picker (td_rows: the square, bar and swatch as tall as the fields)
+    p = cpk_items(p, 8, 118, word_w_lead("recent"));   // the picker (td_rows: the square, bar and swatch as tall as the fields)
     INT_PTR r = game_dialog_show(dt, td_proc, &ctx);
     if (g_log) log_locked("# terrain palette: the colour dialog for %s %d (%s, %s, %d points): %s%s\n", i < 0 ? "a new type, from item" : "type", i < 0 ? sel : i,
                           g_gl.on ? "the game's look" : "plain, no game pictures", ctx ? "common controls 6" : "the old controls", points,

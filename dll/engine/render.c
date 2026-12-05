@@ -1315,7 +1315,7 @@ internal int render_present(IDirectDrawSurface7 *back, HWND hwnd) {
     LONG churn = g_rd_churn;
     LONGLONG w = g_rwl_write_at;
     g_present_no_wait = churn != churn_seen ||
-                        (w && g_rwl_write_ret != (uintptr_t)engine_display_step_write_return_at() && rd_qpc() - w > rd_qpc_ms(100));
+                        (w && g_rwl_write_ret != (uintptr_t)engine_display_step_write_return_at() && qpc_ticks() - w > rd_qpc_ms(100));
     churn_seen = churn;
     int ok = d3d_window_ready(hwnd, &cr) && d3d_draw_srv(s->srv, (int)s->tw, (int)s->th, &cr, &v);
     dpi_leave(dpi);

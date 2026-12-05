@@ -101,7 +101,6 @@ internal int rm_tile_ok(ee_map *map, int size, int x, int y) {
 // such a corner broke the corridor; and with no gate corner at all, crossing a gate diagonally - as units do through
 // its five tiles - was cut too, 2026-10-31)
 #define RM_CORNER(x, y, gk) (RM_W(x, y) && (RM_GATE_AT(x, y) == RM_NO_GATE || RM_GATE_AT(x, y) == (gk)))
-internal int rm_find(int *up, int a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; }
 // a gate's tile (x, y) numbered: the gate of a gate's tile before it (left, the row above), else a new one; -1 more
 // gates than kept. A gate here is its tiles that touch: the game's is five objects in a row, one a tile, and a unit
 // crosses it diagonally past its neighbours (RM_CORNER)
@@ -199,7 +198,7 @@ internal void rm_regions(int size, int side) {
             if (!(g_reach.link[i] >> b & 1)) continue;
             int d = b / 4, q = b % 4, j = ((cy + k_rm_dy[d]) * side + cx + k_rm_dx[d]) * RM_PIECES + q;
             if (g_reach.node_gate[j] >= 0) continue;
-            int a = rm_find(up, i), z = rm_find(up, j);
+            int a = uf_find(up, i), z = uf_find(up, j);
             if (a != z) up[a < z ? z : a] = a < z ? a : z;   // the lower root: the same labels whatever the order
         }
     }
@@ -207,7 +206,7 @@ internal void rm_regions(int size, int side) {
     for (int i = 0; i < n; i++) g_reach.region[i] = -1;
     for (int i = 0; i < n; i++) {
         if (!has[i] || g_reach.node_gate[i] >= 0) continue;   // a gate's node: none (rm_node_region_of: its player's)
-        int r = rm_find(up, i);
+        int r = uf_find(up, i);
         if (g_reach.region[r] < 0) g_reach.region[r] = regions++;   // the root's label, numbered in node order
         g_reach.region[i] = g_reach.region[r];
     }
@@ -349,11 +348,11 @@ internal void rm_players(void) {
                 int r = g_reach.region[j];
                 if (r < 0) continue;   // another gate's node
                 if (gate_root[k] < 0) { gate_root[k] = r; continue; }
-                int a = rm_find(up, gate_root[k]), z = rm_find(up, r);
+                int a = uf_find(up, gate_root[k]), z = uf_find(up, r);
                 if (a != z) up[a < z ? z : a] = a < z ? a : z;
             }
         }
-        for (int r = 0; r < regions; r++) pr[r] = rm_find(up, r);   // the lowest region of each join: deterministic
+        for (int r = 0; r < regions; r++) pr[r] = uf_find(up, r);   // the lowest region of each join: deterministic
     }
 }
 // the reach map of the current map, built on first use (0: none - no map, or bigger than 1024 tiles)

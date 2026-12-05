@@ -60,6 +60,13 @@ internal const wchar_t *word_w(const char *key) {
     }
     return g_word_w[i] ? g_word_w[i] : L"";
 }
+// ... with a space before it: a label's word off its box's edge (one buffer: the caller copies it before the next)
+internal const wchar_t *word_w_lead(const char *key) {
+    static wchar_t t[120];
+    t[0] = L' ';
+    lstrcpynW(t + 1, word_w(key), 119);
+    return t;
+}
 // out (cap wide characters) = the word with {1} and {2} written as these numbers
 internal void word_fill_w(wchar_t *out, int cap, const char *key, unsigned a, unsigned b) {
     int o = 0;

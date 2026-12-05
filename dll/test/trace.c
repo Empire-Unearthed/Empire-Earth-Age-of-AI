@@ -101,14 +101,6 @@ internal void *__thiscall tr_farms(ee_resource_mgr *rm, uintptr_t n, uintptr_t o
 
 // Purchases by the unit manager (cm+0x44): 0x49014F(request, ?) trains units (request: [0] unit type id,
 // [1] count, ...), 0x48EE84(?) is the citizen-training path. Logged with the player's stock deltas.
-internal void *um_player(void *um) {
-    for (int i = 0; i < 16; i++) {
-        ee_player *pl = g_players[i];
-        void *cm = pl ? player_get_civ_mgr(pl) : NULL;
-        if (cm && civ_mgr_get_unit_mgr(cm) == um) return pl;
-    }
-    return NULL;
-}
 internal void stock_delta(char *buf, size_t cap, ee_player *pl, const int *before) {
     size_t n = strlen(buf);
     snprintf(buf + n, cap - n, " spent(f,w,s,g,i)=%d,%d,%d,%d,%d", before[2] - player_get_stock(pl, 2),
@@ -130,7 +122,7 @@ internal void trace_train(ee_player *pl, int *req, uintptr_t r, const int *befor
 }
 
 internal uintptr_t __thiscall tr_train_citizens(ee_unit_mgr *um, uintptr_t a) {
-    ee_player *pl = um_player(um);
+    ee_player *pl = player_of_unit_mgr(um);
     int before[7];
     if (pl) memcpy(before, player_stock_at(pl), sizeof before);
     uintptr_t r = unit_mgr_train_citizens(um, a);

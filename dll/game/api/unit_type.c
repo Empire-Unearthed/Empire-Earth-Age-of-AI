@@ -17,6 +17,11 @@ internal inline int class_is_building(int c) { return c == CLS_BUILDING || c == 
 internal inline int class_is_structure(int c) {
     return class_is_building(c) || c == CLS_GATE || c == CLS_NAVAL_BUILDING || c == CLS_SPACE_BUILDING || c == CLS_BUILDING_PRIEST;
 }
+// a unit's range: its player's value of its type (upgrades in), else the type's
+internal inline float unit_range(ee_unit *u) {
+    ee_unit_stats *st = unit_get_stats(u);
+    return st ? unit_stats_get_range(st) : unit_type_get_range(unit_get_type_data(u));
+}
 
 // A UNIT TYPE'S VALUES FOR ONE PLAYER (a unit's +0x34, type_stats(pl, t)): the type's data with the player's upgrades
 // +0xE0 float[6] the armour against each damage class

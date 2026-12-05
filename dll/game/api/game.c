@@ -9,6 +9,8 @@
 // THE GAME'S DATA (spec/game/game.cs's): its globals read through these, typed - NULL / 0 before they exist
 internal inline ee_map *game_map(void) { return *(ee_map **)data_game_map; }                   // +0x1816FC its size in tiles
 internal inline ee_physics *game_physics(void) { return *(ee_physics **)data_api_world_clock; }       // EEPhysics: +0xD0 the game time
+// the game time in ms (0 before a game) - scripts/build/dup_check.py: three files had their own
+internal inline uint32_t game_time(void) { ee_physics *c = game_physics(); return c ? physics_get_time(c) : 0; }
 // where the game time is for another process (the test server reads it to tell a hung game, testd.py watch): the
 // address of the EEPhysics pointer and the time's offset in it
 internal inline uintptr_t game_clock_ptr_at(void) { return data_api_world_clock; }

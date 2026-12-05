@@ -138,11 +138,6 @@ internal int pd_piece(ee_particle3d *o) {
     if (!ok) { pd_close(); return pd_fell(PD_FELL); }
     return 1;
 }
-internal float pd_off(const float *a, const float *b, int n) {   // the largest difference, relative above 1
-    float w = 0.0f;
-    for (int i = 0; i < n; i++) w = fmaxf(w, fabsf(a[i] - b[i]) / fmaxf(1.0f, fabsf(b[i])));
-    return w;
-}
 // the comparison of a piece's two sides (render_units.c's notes: 0 the mod's, 1 the game's)
 internal void pd_compare(const void *o) {
     InterlockedIncrement(&g_pd.pieces);
@@ -153,10 +148,10 @@ internal void pd_compare(const void *o) {
         const ud_part *a = &g_ud.e[0][i], *b = &g_ud.e[1][i];
         bad[PD_KIND_MODEL] |= a->m != b->m || a->mat != b->mat;
         bad[PD_KIND_TEX] |= a->tex != b->tex;
-        bad[PD_KIND_POSE] |= a->p.frame != b->p.frame || a->p.next != b->p.next || pd_off(&a->p.frac, &b->p.frac, 2) > 1e-6f;
+        bad[PD_KIND_POSE] |= a->p.frame != b->p.frame || a->p.next != b->p.next || floats_off(&a->p.frac, &b->p.frac, 2) > 1e-6f;
         bad[PD_KIND_INDICES] |= a->idx != b->idx || a->ni != b->ni;
         bad[PD_KIND_STATES] |= a->st != b->st;
-        float w = pd_off(&a->w._11, &b->w._11, 16);
+        float w = floats_off(&a->w._11, &b->w._11, 16);
         worst = fmaxf(worst, w);
         bad[PD_KIND_PLACE] |= w > 1e-4f;
     }

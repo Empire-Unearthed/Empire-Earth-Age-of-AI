@@ -18,6 +18,23 @@ internal inline float ceil_exact(float x) {
 #define floorf(x) floor_exact(x)
 #define ceilf(x) ceil_exact(x)
 
+// COMMON SMALL TOOLS (scripts/build/dup_check.py: one of each)
+// qsort / bsearch over an array of pointers: by address
+internal int ptr_cmp(const void *a, const void *b) {
+    uintptr_t x = (uintptr_t)*(void *const *)a, y = (uintptr_t)*(void *const *)b;
+    return x < y ? -1 : x > y;
+}
+// a union-find's root of a (up[] its parents), the path halved on the way
+internal int uf_find(int *up, int a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; }
+// the largest difference of n floats a[] from b[], relative to b where b is above 1
+internal float floats_off(const float *a, const float *b, int n) {
+    float w = 0.0f;
+    for (int i = 0; i < n; i++) w = fmaxf(w, fabsf(a[i] - b[i]) / fmaxf(1.0f, fabsf(b[i])));
+    return w;
+}
+// the performance counter's ticks (QueryPerformanceFrequency a second)
+internal LONGLONG qpc_ticks(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
+
 // log2 with the same bits on every PC (lockstep multiplayer: every PC must decide alike) - no library call, whose
 // result can differ by a bit between CPUs
 internal float det_log2f(float x) {

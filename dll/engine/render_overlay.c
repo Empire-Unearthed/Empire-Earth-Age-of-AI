@@ -401,7 +401,7 @@ internal ro_glide_e *ro_glide_at(uint32_t id) {
     return &g_rgl[h];
 }
 internal void ro_glide(ov_shape *sh, int n) {
-    LONGLONG now = rd_qpc(), sec = rd_qpc_ms(1000);
+    LONGLONG now = qpc_ticks(), sec = rd_qpc_ms(1000);
     float dt = g_rgl_t && sec > 0 ? (float)(now - g_rgl_t) / (float)sec : 0.0f;
     g_rgl_t = now;
     dt = dt < 0 ? 0 : dt > 0.25f ? 0.25f : dt;

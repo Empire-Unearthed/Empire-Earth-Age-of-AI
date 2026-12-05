@@ -1,4 +1,4 @@
-// Economy fixes. Included by eeaimod.c (after control.c, so g_players/um_player-style helpers exist).
+// Economy fixes. Included by eeaimod.c (after control.c, so g_players/player_of_unit_mgr-style helpers exist).
 //
 // BUDGET: the unit manager trains units through one function, 0x49014F(request{type, count, ...}), called
 // from 5 places. It spends whatever is in the stockpile, so in the Prehistoric the AI turned ~70% of its
@@ -967,14 +967,6 @@ internal int idle_citizens(ee_player *pl) {
     return idle;
 }
 
-internal void *um_owner(void *um) {
-    for (int i = 0; i < 16; i++) {
-        ee_player *pl = g_players[i];
-        void *cm = pl ? player_get_civ_mgr(pl) : NULL;
-        if (cm && civ_mgr_get_unit_mgr(cm) == um) return pl;
-    }
-    return NULL;
-}
 
 // Resources the AI must not spend on units: the next epoch's cost (types 2..6 = food..iron), faded in over
 // the last g_reserve_window_ms before the AI's scheduled epoch attempt (civ manager +0x58) and held in
@@ -2641,7 +2633,7 @@ internal void train_account(ee_player *pl, unsigned idx, int *req, uintptr_t res
 }
 // noinline: it reads its own return address (the call site) - also when the mod calls it
 __attribute__((noinline)) internal uintptr_t __thiscall hook_train_units(ee_unit_mgr *um, int *req, uintptr_t b) {
-    ee_player *pl = um_owner(um);
+    ee_player *pl = player_of_unit_mgr(um);
     if (g_vanilla_mask) {   // a vanilla player's unit manager (before its first update too: the game's player array)
         void *own = pl;
         for (unsigned i = 1, n = game_player_count(); !own && i < n && i < 16; i++) {

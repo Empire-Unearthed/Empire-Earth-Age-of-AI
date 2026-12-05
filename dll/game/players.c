@@ -4,6 +4,15 @@ internal ee_player *g_players[16];   // EEComputerPlayer seen by the AI hooks, b
 internal void ctl_note_player(ee_player *pl) {
     g_players[(unsigned)player_get_index(pl) & 15] = pl;
 }
+// the player whose civilization manager's unit manager um is (the AI's managers know theirs only by it); NULL none
+internal void *player_of_unit_mgr(void *um) {
+    for (int i = 0; i < 16; i++) {
+        ee_player *pl = g_players[i];
+        void *cm = pl ? player_get_civ_mgr(pl) : NULL;
+        if (cm && civ_mgr_get_unit_mgr(cm) == um) return pl;
+    }
+    return NULL;
+}
 
 // VANILLA PLAYERS (autotest only): [autotest] vanilla_players = the player numbers (e.g. 3, or 23) that play the
 // game's own AI, unmodified - the benchmark "the mod's AI against the base game's (cheating) AI in one game". Every

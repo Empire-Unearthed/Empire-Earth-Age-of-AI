@@ -353,7 +353,6 @@ internal int cr_gatherers(ee_civ_mgr *cm, int res) {   // res: the stock's index
 // undecided with both sides out of stone).
 #define CR_RANK_MINE 3   // ... from this rank on: gold, stone
 struct cr_free { ee_unit *u; ivec2 p; int rank; };
-internal int cr_free_cmp(const void *a, const void *b) { uintptr_t x = (uintptr_t)*(ee_unit *const *)a, y = (uintptr_t)*(ee_unit *const *)b; return x < y ? -1 : x > y; }
 // A CITIZEN ON FOOD stays at it (the player 2026-11-30: "in creep mode it can pulls citezens from any task, since it
 // asumes that further resources gathering is useless anyways, a citezens that can gather food should be the critical
 // exception"): the food is what ends the stalemate, and cr_ranks knew no food list - a hunter ranked as an idle
@@ -375,11 +374,11 @@ internal void cr_ranks(ee_civ_mgr *cm, struct cr_free *f, int n) {
             ee_unit *u = deque_at(list, first + k);
             if (u) on[r][non[r]++] = u;
         }
-        qsort(on[r], (size_t)non[r], sizeof on[r][0], cr_free_cmp);
+        qsort(on[r], (size_t)non[r], sizeof on[r][0], ptr_cmp);
     }
     for (int k = 0; k < n; k++)
         for (int r = 3; r < 7; r++)
-            if (rank[r] > f[k].rank && bsearch(&f[k].u, on[r], (size_t)non[r], sizeof on[r][0], cr_free_cmp)) f[k].rank = rank[r];
+            if (rank[r] > f[k].rank && bsearch(&f[k].u, on[r], (size_t)non[r], sizeof on[r][0], ptr_cmp)) f[k].rank = rank[r];
 }
 // THE STALEMATE's other marks (the player 2026-11-28: "a special case meant for when the ai has mostly citecens left and
 // no food income, its a desperate attempt to bring a stalemate to an end and not a general tactic"): no food it could

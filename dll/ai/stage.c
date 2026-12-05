@@ -59,10 +59,6 @@ internal void wave_focus_new_game(void);
 #define SG_COMMIT 150000
 #define SG_NCOMMIT 1024
 internal struct { ee_unit *u[SG_NCOMMIT]; int id[SG_NCOMMIT]; int n; uint32_t until; } g_stc[16];   // sorted by address
-internal int stc_cmp(const void *a, const void *b) {
-    uintptr_t x = (uintptr_t)*(ee_unit *const *)a, y = (uintptr_t)*(ee_unit *const *)b;
-    return x < y ? -1 : x > y;
-}
 // cover.c, mass.c, attack.c hook_asgu_score: u goes in with the push - nothing holds it back
 internal int stage_committed(ee_player *pl, ee_unit *u) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
@@ -70,7 +66,7 @@ internal int stage_committed(ee_player *pl, ee_unit *u) {
     if (!pl || !u || !g_stc[idx].n) return 0;
     uint32_t now = game_time();
     if (now >= g_stc[idx].until || g_stc[idx].until - now > SG_COMMIT) { g_stc[idx].n = 0; return 0; }   // over (or a new game)
-    ee_unit **f = bsearch(&u, g_stc[idx].u, (size_t)g_stc[idx].n, sizeof *g_stc[idx].u, stc_cmp);
+    ee_unit **f = bsearch(&u, g_stc[idx].u, (size_t)g_stc[idx].n, sizeof *g_stc[idx].u, ptr_cmp);
     return f && g_stc[idx].id[f - g_stc[idx].u] == unit_get_serial(u);
 }
 internal void stage_new_game(void) { memset(g_stg, 0, sizeof g_stg); memset(g_stc, 0, sizeof g_stc); wave_focus_new_game(); }
@@ -183,7 +179,7 @@ internal void stage_push(ee_player *pl, unsigned idx, struct stage *st, uint32_t
             n++;
         }
     if (nc) {   // the committed: these, sorted by address for stage_committed's search
-        qsort(c, (size_t)nc, sizeof *c, stc_cmp);
+        qsort(c, (size_t)nc, sizeof *c, ptr_cmp);
         for (int k = 0; k < nc; k++) { g_stc[idx].u[k] = c[k].u; g_stc[idx].id[k] = c[k].id; }
         g_stc[idx].n = nc; g_stc[idx].until = now + SG_COMMIT;
     }

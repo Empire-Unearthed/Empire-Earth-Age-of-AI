@@ -244,11 +244,6 @@ internal const ub_entry *ub_get(ee_model *m, uint32_t f, const float *t) {
 // a record of the units' lists drawn by the mod: 1 drawn (or nothing to draw, as the game's draw would), 0 the game's
 // draw is to draw it (below the trees kept: it keeps records the same way)
 internal int ud_draw(void *rec);
-internal float ud_off(const float *a, const float *b, int n) {   // the largest difference, relative above 1
-    float w = 0.0f;
-    for (int i = 0; i < n; i++) w = fmaxf(w, fabsf(a[i] - b[i]) / fmaxf(1.0f, fabsf(b[i])));
-    return w;
-}
 // the comparison of a record's two sides (0 the mod's, 1 the game's); tree: a tree's record
 internal void ud_compare(void *rec, int tree) {
     InterlockedIncrement(&g_ud.recs);
@@ -260,10 +255,10 @@ internal void ud_compare(void *rec, int tree) {
         int k0 = bad[UD_MODEL] + bad[UD_TEX] + bad[UD_POSE] + bad[UD_PLACE] + bad[UD_INDICES] + bad[UD_STATES];
         bad[UD_MODEL] |= a->m != b->m || a->mat != b->mat;
         bad[UD_TEX] |= a->tex != b->tex;
-        bad[UD_POSE] |= a->p.frame != b->p.frame || a->p.next != b->p.next || ud_off(&a->p.frac, &b->p.frac, 2) > 1e-6f;
+        bad[UD_POSE] |= a->p.frame != b->p.frame || a->p.next != b->p.next || floats_off(&a->p.frac, &b->p.frac, 2) > 1e-6f;
         bad[UD_INDICES] |= a->idx != b->idx || a->ni != b->ni;
         bad[UD_STATES] |= a->st != b->st;
-        float w = ud_off(&a->w._11, &b->w._11, 16);
+        float w = floats_off(&a->w._11, &b->w._11, 16);
         worst = fmaxf(worst, w);
         bad[UD_PLACE] |= w > 1e-4f;
         if (first < 0 && bad[UD_MODEL] + bad[UD_TEX] + bad[UD_POSE] + bad[UD_PLACE] + bad[UD_INDICES] + bad[UD_STATES] > k0) first = i;
@@ -896,7 +891,6 @@ internal int uh_part(const in_ctx *c, ee_model *m, ee_material *mat, void *tex, 
 typedef struct { float n[3], d, up[3], across[3], cut[2], len, beam, deck; } uh_frame;
 internal uint32_t uh_cell(float x) { return (uint32_t)(int32_t)lrintf(x / UH_KEY); }
 internal int uh_same(const float *a, const float *b) { return uh_cell(a[0]) == uh_cell(b[0]) && uh_cell(a[1]) == uh_cell(b[1]) && uh_cell(a[2]) == uh_cell(b[2]); }
-internal int uh_up(int *up, int k) { while (up[k] != k) k = up[k] = up[up[k]]; return k; }
 // a point of the world into the root's space (w: the root's world, inv its 3 x 3's inverse)
 internal void uh_to_root(const float *w, const float *inv, const float *x, float *q) {
     float y[3] = { x[0] - w[12], x[1] - w[13], x[2] - w[14] };
@@ -1165,7 +1159,7 @@ internal int uh_pieces(const uh_frame *f, float *const *q, float *const *F, cons
                             for (int o = head[h]; o >= 0; o = next[o]) {
                                 float d2 = 0.0f;
                                 for (int a = 0; a < 3; a++) d2 += (qq[v][a] - qq[o][a]) * (qq[v][a] - qq[o][a]);
-                                if (d2 <= wd * wd) up[uh_up(up, (int)v)] = uh_up(up, o);
+                                if (d2 <= wd * wd) up[uf_find(up, (int)v)] = uf_find(up, o);
                             }
                             break;
                         }
@@ -1184,13 +1178,13 @@ internal int uh_pieces(const uh_frame *f, float *const *q, float *const *F, cons
             RD_UNLOCK();
             for (DWORD t = 0; t + 2 < cn[i]; t += 3) {
                 if (L[i][t] >= e->n || L[i][t + 1] >= e->n || L[i][t + 2] >= e->n) continue;
-                int a = uh_up(up, (int)(at[i] + L[i][t]));
-                up[uh_up(up, (int)(at[i] + L[i][t + 1]))] = a;
-                up[uh_up(up, (int)(at[i] + L[i][t + 2]))] = uh_up(up, a);
+                int a = uf_find(up, (int)(at[i] + L[i][t]));
+                up[uf_find(up, (int)(at[i] + L[i][t + 1]))] = a;
+                up[uf_find(up, (int)(at[i] + L[i][t + 2]))] = uf_find(up, a);
             }
         }
         for (uint32_t v = 0; v < N; v++) {
-            int r = uh_up(up, (int)v);
+            int r = uf_find(up, (int)v);
             const float *y = qq[v];
             float *p = st + r * 6, a = y[0] * f->across[0] + y[1] * f->across[1] + y[2] * f->across[2];
             float z = y[0] * f->up[0] + y[1] * f->up[1] + y[2] * f->up[2], Fv = *ff[v];
@@ -1199,7 +1193,7 @@ internal int uh_pieces(const uh_frame *f, float *const *q, float *const *F, cons
         }
         for (int i = 0; i < nt; i++)
             for (uint32_t j = 0; j < g_uh.t[i].n; j++) {
-                int r = uh_up(up, (int)(at[i] + j));
+                int r = uf_find(up, (int)(at[i] + j));
                 const float *p = st + r * 6;
                 float along = p[4] - p[3];
                 int crosses = (p[3] < f->cut[0] && p[4] >= f->cut[0]) || (p[3] < f->cut[1] && p[4] >= f->cut[1]);

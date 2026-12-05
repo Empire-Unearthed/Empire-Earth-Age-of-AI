@@ -207,11 +207,11 @@ internal unsigned g_god_resent_next;
 internal void god_resent_note(uint32_t id, int runs) {
     unsigned k = g_god_resent_next++ % GOD_RESENT_N;
     g_god_resent[k].id = id;
-    g_god_resent[k].at = pc_now();
+    g_god_resent[k].at = game_time();
     g_god_resent[k].left = runs;
 }
 internal int god_resent_take(uint32_t id) {
-    uint32_t now = pc_now();
+    uint32_t now = game_time();
     for (int i = 0; i < GOD_RESENT_N; i++)
         if (g_god_resent[i].left > 0 && g_god_resent[i].id == id && now - g_god_resent[i].at <= GOD_RESENT_MS) {
             g_god_resent[i].left--;

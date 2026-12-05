@@ -39,7 +39,7 @@ internal struct {
     int vc_new, pc_new;     // g_rd3.vc / pc changed since the last snapshot
     LONG replays, forced;   // lists drawn; of them inside a scene (not at its end) - the minute's line
     LONG wraps;             // the ring full within a scene
-    LONGLONG qpc;           // time in drawing the lists (rf_replay: the shadows' maps with them) - the minute's line
+    LONGLONG qpc_ticks;           // time in drawing the lists (rf_replay: the shadows' maps with them) - the minute's line
     int in_submit;
 } g_rf;
 
@@ -572,9 +572,9 @@ internal void rf_to_camera(int i, void *ras, void *mesh, void *viewport, float d
         // the near depth in the T&L DLL only: the other projects the vertices itself
         if (i == 1 && g_gm_near != 0 && g_gm_near < near0) *nd = fmaxf(g_gm_near, 0.05f);
     }
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     g_gm_to_camera[i](ras, mesh, viewport, dt, a, b);
-    g_ct_part[4] += rd_qpc() - t0;
+    g_ct_part[4] += qpc_ticks() - t0;
     g_kg_view_ground_ok = rf_camera_view(g_kg_view_ground, viewport_camera(viewport));   // its space (rf_pull_begin)
     if (kv > 1.0f) {
         memcpy(r, was, sizeof was);
@@ -965,7 +965,7 @@ internal void rf_wreck_walked(ee_unit *u, int32_t serial, const float *t) {
     memcpy(g_rwk.pose, t, sizeof g_rwk.pose);
     g_rwk.have = 1;
     g_rwk.poses++;
-    g_rwk.seen = rd_qpc();
+    g_rwk.seen = qpc_ticks();
     rf_follow_walked(t);
 }
 // The camera made (its eye kept 0.4 over the water's level by the game, 0x51CC45 - the eye under the water saw a wreck
@@ -998,13 +998,13 @@ internal int rf_wreck_frame(ee_camera *cam) {
     if (g_rwk_start) {
         g_rwk_start = 0;
         g_rwk.have = g_rwk.set_ok = 0;
-        g_rwk.seen = rd_qpc();
+        g_rwk.seen = qpc_ticks();
     }
     if (!g_rwk.u) return 0;
     float *at = camera_look_at(cam);
     int moved = g_rwk.set_ok && (fabsf(at[0] - g_rwk.set[0]) > 1e-3f || fabsf(at[1] - g_rwk.set[1]) > 1e-3f);
     if (moved || camera_get_follow_unit(cam) || camera_get_lock_unit(cam) || *game_cinematic_at() || !game_map()
-        || rd_qpc() - g_rwk.seen > rd_qpc_ms(RF_WRECK_LOST_MS)) {
+        || qpc_ticks() - g_rwk.seen > rd_qpc_ms(RF_WRECK_LOST_MS)) {
         g_rwk.u = NULL, g_cam_on_wreck = 0;
         return 0;
     }
@@ -1114,7 +1114,7 @@ internal void rf_follow_install(void) {
 internal void rf_follow(ee_camera *cam, ee_unit *u, int lock, float *m, const float *before, int before_ok) {
     float d[12], pt[3], turn;
     const float *at = camera_look_at(cam);
-    LONGLONG now = rd_qpc();
+    LONGLONG now = qpc_ticks();
     if (!rf_follow_record(u, pt, &turn)) g_rff.unrecorded++;
     else if (uc_follow_pose(u, d)) {
         float to[3];   // the point in the pose drawn
@@ -1187,7 +1187,7 @@ internal void rf_camera_frame(void) {
     else rf_wreck_frame(cam);   // on a dead unit's wreck: its look-at put there
     if (camera_fixed_view()) memcpy(g_cam_now, m, sizeof g_cam_now);
     else {
-        LONGLONG now = rd_qpc();
+        LONGLONG now = qpc_ticks();
         float b = camera_get_blend(cam), t;
         if (b != g_cam_blend_seen) {   // the step ran (or a new ride began)
             if (b < g_cam_blend_seen) g_cam_t = b;
@@ -1808,7 +1808,7 @@ internal void fp_present(void) {
         g_fp.busy += (double)(t[s->n - 1] - t[0]) * f;
         g_fp.frames++;
     }
-    LONGLONG now = rd_qpc();
+    LONGLONG now = qpc_ticks();
     if (g_fp.left > 0 || waiting) {
         if (g_fp.q0) { g_fp.qsum += now - g_fp.q0; g_fp.qn++; }
         g_fp.q0 = now;
@@ -1867,7 +1867,7 @@ internal void ro_ground_map(ID3D11DeviceContext *x);   // render_overlay.c
 internal void rf_replay(void) {
     if (!g_rf.n || g_rf.in_submit) return;
     g_rf.in_submit = 1;
-    LONGLONG t0 = rd_qpc();
+    LONGLONG t0 = qpc_ticks();
     ID3D11DeviceContext *x = g_d3d.ctx;
     fp_mark(x, FP_SHADOWS);
     for (int i = 0; i < g_rf.n; i++) if (g_rf.cmd[i].gvb) { ro_ground_map(x); break; }   // the overlay's picture before the ground reads it
@@ -2001,11 +2001,11 @@ internal void rf_replay(void) {
     g_rf.n = g_rf.nvc = g_rf.npc = 0;
     g_rf.vc_new = g_rf.pc_new = 1;   // the next batch's constants a snapshot of their own
     g_rf.replays++;
-    g_rf.qpc += rd_qpc() - t0;
+    g_rf.qpc_ticks += qpc_ticks() - t0;
     g_rd_epoch++;   // no surface is in the list now (rd_gpu_texture)
     g_rf.in_submit = 0;
 }
-internal LONGLONG rf_replay_qpc(void) { return g_rf.qpc; }
+internal LONGLONG rf_replay_qpc(void) { return g_rf.qpc_ticks; }
 // everything recorded drawn now: the batch so far into the list, the list
 internal void rd3_submit(void) {
     rd3_flush();

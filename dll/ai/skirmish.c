@@ -146,10 +146,6 @@ internal void sk_disband(struct armies_st *a, struct sk_st *s) {
     }
     s->n = 0; s->state = 0;
 }
-internal float sk_range(ee_unit *u) {
-    ee_unit_stats *st = unit_get_stats(u);
-    return st ? unit_stats_get_range(st) : unit_type_get_range(unit_get_type_data(u));
-}
 // the position the force can't take: the shooters' spot, else the target found too strong
 internal int sk_position(unsigned idx, struct armies_st *a, uint32_t now, ivec2 *pos) {
     struct as_st *as = &g_as[idx];
@@ -171,7 +167,7 @@ internal void sk_go(unsigned idx, struct armies_st *a, struct sk_st *s, uint32_t
         ee_unit *u = a->held[k].u;
         if (a->held[k].out || a->held[k].back || !cv_alive(u) || ivec2_dist2(unit_get_tile(u), a->home) > 4 * AR_HOME_R * AR_HOME_R) continue;
         if (unit_get_hp(u) * 100 < unit_type_get_hp(unit_get_type_data(u)) * SK_FIT) continue;
-        float rg = sk_range(u);
+        float rg = unit_range(u);
         if (rg < SK_RANGE && !(sh_gun(unit_get_type_data(u)) && rg >= (float)AF_GUN_D)) continue;   // its own field guns too (the ballista: range 6)
         int i = nc++;
         while (i > 0 && c[i - 1].rg < rg) { c[i] = c[i - 1]; i--; }
@@ -203,7 +199,7 @@ internal void sk_go(unsigned idx, struct armies_st *a, struct sk_st *s, uint32_t
 internal int sk_pick(ee_player *pl, struct sk_st *s, int k) {
     ee_unit *u = s->m[k].u, *best = NULL;
     ivec2 p = unit_get_tile(u);
-    int r = (int)sk_range(u) + SK_PICK, h = r > SK_HUNT ? r : SK_HUNT;
+    int r = (int)unit_range(u) + SK_PICK, h = r > SK_HUNT ? r : SK_HUNT;
     long bd = 0;
     for (struct grid_it it = grid_it_box(p.x, p.y, h, 1); grid_it_next(&it); ) {
         ee_unit *e = it.u;

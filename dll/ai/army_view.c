@@ -3,7 +3,7 @@
 // without ever looking at what is in it"; on how many: "if its smart enough it should be allowed as much as it needs
 // ... we should get away from hard limits"): what an army is, summed from its members, for the deciding parts to read
 // instead of the members. Step 1: the force's summary (armies.c), written to the log each minute; nothing decides on
-// it yet. Included by eeaimod.c after stats.c (st_shot_t, st_range ...) and before armies.c.
+// it yet. Included by eeaimod.c after stats.c (st_shot_t, unit_range ...) and before armies.c.
 //
 // What it is good against: its damage a second at each family (the game's "Family ID", kind.*: the armour and bonus
 // class its hit table reads as the target's row), from the game's own numbers (stats.c st_shot_t: attack x the damage
