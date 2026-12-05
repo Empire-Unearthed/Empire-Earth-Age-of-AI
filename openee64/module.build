@@ -1,0 +1,14 @@
+; The build of Age of AI's native module (OpenEE64's tools/build.py --native-mod reads this file; the built mod has no
+; copy of it). Its units: ageofai.c (the mod's one C translation unit, dll/eeaimod.c, as the retail build has it) and
+; api/ (the C++ layer: his game API's names over OpenEE64's classes, api/gen/ made by scripts/build/gen_openee64.py).
+; Access: the layer reads the game's objects as they are, private and protected members too.
+Access = all
+; dll/: eeaimod.c and the folders it includes by their paths from there
+Include = ../dll
+; His code reads the game's objects through whatever type a field has (dll/game/api/layout.h's FIELD): the optimizer
+; must not assume two pointer types never meet, as in his own build (scripts/build/build.sh). No warnings: his code is
+; free of them under his compiler and flags, and __thiscall on a 64-bit target is one per hook type.
+CFlags = -fno-strict-aliasing -w
+; The Windows libraries his own build links besides the game's (scripts/build/build.sh): his dialogs' themes and
+; subclassing, their blending, the window frame, the language model's HTTP, the renderer's interfaces' ids
+Libs.windows = winmm, winhttp, comctl32, uxtheme, dwmapi, msimg32, dxguid

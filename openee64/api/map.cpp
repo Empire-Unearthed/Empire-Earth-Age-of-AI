@@ -1,0 +1,394 @@
+// Age of AI on OpenEE64: the names of his game/api/map.c (and gen/map.c) that are written by hand - those
+// scripts/build/gen_openee64.py cannot make from the spec and a table (docs/openee64.md).
+#include <windows.h>
+#include <stdio.h>
+#include <math.h>
+#include <vector>
+#include <utility>
+#include "lle/LowLevelEngine.h"
+#include "lle/GE2DPoint.h"
+#include "lle/GE3DPoint.h"
+#include "lle/GEVector.h"
+#include "lle/GEColor.h"
+#include "lle/GETextureCoordinate.h"
+#include "lle/GE3DPlane.h"
+#include "lle/GETerrainMesh.h"
+#include "lle/GETextureSet.h"
+#include "lle/GE3DLine.h"
+#include "lle/GEViewport.h"
+#include "lle/GEPhysicalModel.h"
+#include "lle/U2DPoint.h"
+#include "lle/U2DRectangle.h"
+#include "lle/URandom.h"
+#include "lle/FSFile.h"
+#include "ee/EETileLocation.h"
+#include "ee/EETileCoordinate.h"
+#include "ee/EEPlayer.h"
+#include "ee/EEUnit.h"
+#include "ee/RTSWorld.h"
+#include "ee/EEWorld.h"
+#include "ee/EEMap.h"
+#include "ee/RTSRegionTable.h"
+#include "ee/EEEffectsTable.h"
+#include "ee/EEMiniMap.h"
+#include "ee/EEGraphics.h"
+#include "ee/EEDatabaseTables.h"
+#include "ee/EETerrainColorTable.h"
+#include "ee/EEPersistentTag.h"
+#include "ee/EEModOverride.h"
+#include <algorithm>
+#include <typeinfo>
+#include "lle/UMemoryPool.h"
+#include "ee/EEDoppelganger.h"
+#include "ee/EEDoppelgangerManager.h"
+#include <set>
+#include <map>
+#include "lle/GETransformation.h"
+#include "lle/U2DSparseArray.h"
+#include "lle/U2DPolygon.h"
+#include "lle/USingleton.h"
+#include "ee/EmpireEarth.h"
+#include "ee/EEPhysics.h"
+#include "ee/EEMapDimensions.h"
+#include "ee/EEAreaUtilities.h"
+#include "ee/AStarGraphableObjectBase.h"
+#include "ee/EEAIAStarStorage.h"
+#include "ee/EEInfluenceTable.h"
+#include "ee/EEAIArea.h"
+#include "ee/EEAIContinent.h"
+#include "ee/EEAIPathSubSector.h"
+#include "ee/EEAIContinentManager.h"
+#include "ee/EEUnitCollector.h"
+#include <string.h>
+#include "ee/EEAIFOUnitsToKillScoringBase.h"
+#include "ee/EECPUMGatherUnitsScreenBase.h"
+#include "ee/EECPILocation.h"
+#include "ee/EECPAGTask.h"
+#include "ee/EECPUnitSelector.h"
+#include <EEAIFunctionObjects.h>
+#include "ee/EEAIPathArea.h"
+#include "ee/EEAIPathSector.h"
+#include "ee/EEUnitUtilities.h"
+#include "ee/EEAIRectangleArea.h"
+#include "ee/EEAIForest.h"
+#include "ee/EEAIHill.h"
+#include "ee/EEAIChokePoint.h"
+#include "ee/EEDeleteVectorContents.h"
+#include "ee/EEAIAStarFastStorage.h"
+#include "ee/EEAIAStarTerrainStorage.h"
+#include "ee/EEAIAStarContinentStorage.h"
+#include "ee/EEAIAStarGoalBase.h"
+#include "ee/EEAIAStarContinentGoal.h"
+#include "ee/EEAIAStarHillStorage.h"
+#include "ee/EEAIAStarHillGoal.h"
+#include "ee/EEAIAStarPathAreaStorage.h"
+#include "ee/EEAIAStarPathAreaGoal.h"
+#include "ee/EEAIAStarPathSectorStorage.h"
+#include "ee/EEAIAStarPathSectorGoal.h"
+#include "ee/EEAIAStarGraphStorage.h"
+#include "ee/EEAIAStarGraphTerrainStorage.h"
+#include "ee/EEAIAStarGraphGoalBase.h"
+#include "ee/EEAIAStarGraphContinentalChainGoal.h"
+#include "ee/EEPathManager.h"
+#include "ee/EEScenarioManager.h"
+#include "ee/EESMArea.h"
+#include "ee/EECPIntelligence.h"
+#include "ee/EEAIAStarMachine.h"
+#include "ee/EEAIAStarMachineSteps.h"
+#include "ee/EEDebugTrace.h"
+#include <list>
+#include "lle/GERectangle.h"
+#include "lle/GESurface.h"
+#include "lle/GETextureManager.h"
+#include "lle/GETexture.h"
+#include "lle/Graphics Engine.h"
+#include "lle/TSCriticalSection.h"
+#include "lle/UList.h"
+#include "lle/GERhombus.h"
+#include "lle/GELine.h"
+#include "lle/GEBitmap.h"
+#include "lle/UIControl.h"
+#include "ee/EEColorTable.h"
+#include "ee/EEUIMiniMap.h"
+#include "lle/GERenderState.h"
+#include "lle/GEScreen.h"
+#include "lle/GEVertexArray.h"
+#include "lle/GERasterizer.h"
+#include "lle/FSFileSpec.h"
+#include "ee/EEWUnitsOffMapInfo.h"
+#include "ee/EEButtonObject.h"
+#include "ee/EEMedia.h"
+#include "ee/EEGraphicEffect.h"
+#include "ee/EEPPatrolGroup.h"
+#include "ee/UReferenceContainer.h"
+#include "ee/EEUserInterface.h"
+#include "lle/UResourceFile.h"
+#include "ee/EETown.h"
+#include "ee/EEComputerPlayer.h"
+#include "ee/EEUnitClassImprovement.h"
+#include "lle/NEMessage.h"
+#include "ee/EESavedGroup.h"
+#include "ee/EEAirTrafficControl.h"
+#include "ee/EEHerd.h"
+#include "ee/EEVectorIO.h"
+#include "ee/EEUnitSetManager.h"
+#include "ee/EETeam.h"
+#include "ee/EEUUUnitFunctor.h"
+#include "lle/UIEvent.h"
+#include "lle/UIForm.h"
+#include "lle/UIManager.h"
+#include "ee/EEUIManager.h"
+#include "ee/EEUIFMainGame.h"
+#include "ee/EEUIEHotKeyEvents.h"
+#include "ee/EEAnimal.h"
+#include "ee/EEStringIDs.h"
+#include "ee/EEModEvents.h"
+#include "ee/EEModProperties.h"
+#include "lle/ISKeyCode.h"
+#include "ee/EEGlobalConstants.h"
+#include "ee/EEAIKindIDs.h"
+#include "ee/EEModOverride.h"
+#include "api/layer.h"
+
+extern "C" ee_color_type *color_type(uint32_t id) {
+    return layer::as<ee_color_type*>(EETerrainTypeTable::Get(layer::as<unsigned long>(id)));
+}
+
+extern "C" void *continent_mgr_shore_to_unload(ee_continent_mgr *continent_mgr, ee_unit *transport)
+{
+    return layer::obj<EEAIContinentManager>(continent_mgr)->GetContinentAt(layer::obj<EEUnit>(transport));
+}
+
+extern "C" int dock_shore_ok(const ee_map *map, int x, int y, int s)
+{
+    EEMap* theMap = layer::obj<EEMap>(map);
+    int theSize = static_cast<int>(theMap->mSize);
+    int theLand = 0;
+    for (int theY = y - 1; theY <= y + s; theY++) {
+        for (int theX = x - 1; theX <= x + s; theX++) {
+            if (theX >= x && theX < x + s && theY >= y && theY < y + s)
+                continue;
+            if (theX < 0 || theY < 0 || theX >= theSize || theY >= theSize)
+                continue;
+            EETile* theTile = theMap->mTiles[theY * theSize + theX];
+            if (theTile == NULL)
+                continue;
+            long theType = theTile->mTerrainType;
+            if (theType != kTerrainDeepWater && theType != kTerrainShallowWater && theType != kTerrainCliff
+                && theType != kTerrainSpace)
+                theLand++;
+        }
+    }
+    // 3: his map.dock_shore_min, the same in both games
+    return theLand >= 3 ? 1 : 0;
+}
+
+extern "C" ee_grid_cell *grid_cell_at(ee_grid_cell *cells, int i)
+{
+    return layer::as<ee_grid_cell *>(layer::obj<RTSRegion<EEComplexUnit*> >(cells) + i);
+}
+
+extern "C" ee_unit **grid_cell_get_units_begin(const ee_grid_cell *o)
+{
+    return layer::as<ee_unit **>(layer::obj<RTSRegion<EEComplexUnit*> >(o)->data());
+}
+
+extern "C" ee_unit **grid_cell_get_units_end(const ee_grid_cell *o)
+{
+    RTSRegion<EEComplexUnit*>* theRegion = layer::obj<RTSRegion<EEComplexUnit*> >(o);
+    return layer::as<ee_unit **>(theRegion->data() + theRegion->size());
+}
+
+extern "C" int grid_get_cell_size(const ee_grid *o)
+{
+    return layer::as<int>(layer::obj<RTSRegionTable<EEComplexUnit*> >(o)->mRegionSize);
+}
+
+extern "C" ee_grid_cell *grid_get_cells(const ee_grid *o)
+{
+    return layer::as<ee_grid_cell *>(layer::obj<RTSRegionTable<EEComplexUnit*> >(o)->mRegions);
+}
+
+extern "C" int grid_get_nx(const ee_grid *o)
+{
+    return layer::as<int>(layer::obj<RTSRegionTable<EEComplexUnit*> >(o)->mRegionsX);
+}
+
+extern "C" int grid_get_ny(const ee_grid *o)
+{
+    return layer::as<int>(layer::obj<RTSRegionTable<EEComplexUnit*> >(o)->mRegionsY);
+}
+
+extern "C" unsigned short map_area(ivec2 p, int kind)
+{
+    long theX = static_cast<long>(p.x);
+    long theY = static_cast<long>(p.y);
+    EETileCoordinate theTile(theX, theY);
+    return gContinentManager.GetContinent(theTile, static_cast<long>(kind));
+}
+
+extern "C" ee_corner *map_corner(const ee_map *map, int x, int y)
+{
+    EEMap* theMap = layer::obj<EEMap>(map);
+    if (y < 0 || static_cast<uint32_t>(y) > static_cast<uint32_t>(theMap->mSize))
+        return NULL;
+    GETerrainMesh::GETMPointRow& theRow = theMap->mTerrainMesh.mPointRows[y];
+    uint32_t theIndex = static_cast<uint32_t>(x) - static_cast<uint32_t>(theRow.mStart);
+    if (theIndex >= static_cast<uint32_t>(theRow.mCount))
+        return NULL;
+    return layer::as<ee_corner *>(&theRow.mPoints[theIndex]);
+}
+
+extern "C" int map_has_space(const ee_map *m)
+{
+    if (m == NULL)
+        return 0;
+    return static_cast<int32_t>(layer::obj<EEMap>(m)->mTerrainMesh.mSpaceTileCount) > 0 ? 1 : 0;
+}
+
+extern "C" void map_place(ee_map *map, ee_unit *u)
+{
+    layer::obj<EEMap>(map)->PlaceUnitOnGround(layer::obj<EEUnit>(u));
+}
+
+extern "C" void *map_view_row(const ee_map *map, unsigned y)
+{
+    return &layer::obj<EEMap>(map)->mTerrainMesh.mTileRows[y];
+}
+
+// over: RTSMap::ExploreUnseen
+// RTSMap::ExploreUnseen: his patch_cp_explore_all (hook_cp_explore_all, dll/ai/intel.c:573)
+extern "C" { typedef void (*cp_explore_all_hook)(ee_map *, ee_player *); }
+static cp_explore_all_hook sHook_cp_explore_all;
+extern "C" int patch_cp_explore_all(cp_explore_all_hook h) { sHook_cp_explore_all = h; return 1; }
+extern "C" void (*sNext_cp_explore_all)(RTSMap*, EEPlayer*) __asm__(EE_MOD_DECORATED("?ExploreUnseen@RTSMap@@QEAAXPEAVEEPlayer@@@Z$next", "_ZN6RTSMap13ExploreUnseenEP8EEPlayer$next"));
+// counted by the override of EEComputerPlayer::Update (patch_cp_update's unit)
+extern thread_local int gLayerComputerPlayerUpdateDepth;
+
+// his patch is the one call in a computer player's first update: the cheat's and the world's calls stay the game's
+void RTSMap::ExploreUnseen(EEPlayer* inPlayer)
+{
+    if (sHook_cp_explore_all == NULL || gLayerComputerPlayerUpdateDepth == 0) {
+        sNext_cp_explore_all(this, inPlayer);
+        return;
+    }
+    sHook_cp_explore_all(layer::as<ee_map *>(this), layer::as<ee_player *>(inPlayer));
+}
+
+// the original his hook calls
+extern "C" void map_explore_all(ee_map *map, ee_player *pl)
+{
+    sNext_cp_explore_all(layer::obj<RTSMap>(map), layer::obj<EEPlayer>(pl));
+}
+
+// over: EEMiniMap::TellTileVisibility
+// EEMiniMap::TellTileVisibility: his patch_minimap_tile
+extern "C" { typedef void (*minimap_tile_hook)(void *, ee_tile *, int, int); }
+static minimap_tile_hook sHook_minimap_tile;
+extern "C" int patch_minimap_tile(minimap_tile_hook h) { sHook_minimap_tile = h; return 1; }
+extern "C" void (*sNext_minimap_tile)(EEMiniMap*, EETile*, long, long) __asm__(EE_MOD_DECORATED("?TellTileVisibility@EEMiniMap@@QEAAXPEAVEETile@@JJ@Z$next", "_ZN9EEMiniMap18TellTileVisibilityEP6EETilell$next"));
+
+// serves his hook_minimap_tile (dll/engine/sight.c): the game's count of the tile, then the rest of the 16-bit count
+void EEMiniMap::TellTileVisibility(EETile* inTile, long inX, long inY)
+{
+    if (sHook_minimap_tile == NULL) {
+        sNext_minimap_tile(this, inTile, inX, inY);
+        return;
+    }
+    sHook_minimap_tile(layer::as<void *>(this), layer::as<ee_tile *>(inTile), layer::as<int>(inX), layer::as<int>(inY));
+}
+
+// the original his hook calls
+extern "C" void minimap_tile(ee_minimap *minimap, ee_tile *tile, int x, int y) { sNext_minimap_tile(layer::obj<EEMiniMap>(minimap), layer::obj<EETile>(tile), layer::as<long>(x), layer::as<long>(y)); }
+
+// over: EEPlayer::RefreshTerrainVisibility
+// EEPlayer::RefreshTerrainVisibility: his patch_view_sight_copy
+extern "C" { typedef void (*view_sight_copy_hook)(ee_player *); }
+static view_sight_copy_hook sHook_view_sight_copy;
+extern "C" int patch_view_sight_copy(view_sight_copy_hook h) { sHook_view_sight_copy = h; return 1; }
+extern "C" void (*sNext_view_sight_copy)(EEPlayer*) __asm__(EE_MOD_DECORATED("?RefreshTerrainVisibility@EEPlayer@@QEAAXXZ$next", "_ZN8EEPlayer24RefreshTerrainVisibilityEv$next"));
+
+// serves his hook_view_sight_copy (dll/engine/sight.c): the game's fill, then each tile's whole 16-bit count
+void EEPlayer::RefreshTerrainVisibility()
+{
+    if (sHook_view_sight_copy == NULL) {
+        sNext_view_sight_copy(this);
+        return;
+    }
+    sHook_view_sight_copy(layer::as<ee_player *>(this));
+    if (gWorld.mMap != NULL)
+        gWorld.mMap->mTerrainMesh.NoteSightChanged();   // his hook writes the counts itself: the fog of war is told
+}
+
+// the original his hook calls (and godmode.c:90, sight.c's sightcount)
+extern "C" void player_view_sight_copy(ee_player *player) { sNext_view_sight_copy(layer::obj<EEPlayer>(player)); }
+
+extern "C" int space_dock_ok(const ee_map *map, int x, int y, int s)
+{
+    EEMap* theMap = layer::obj<EEMap>(map);
+    int theSize = static_cast<int>(theMap->mSize);
+    int theSpace = 0;
+    int theAll = 0;
+    for (int theY = y; theY < y + s; theY++) {
+        for (int theX = x; theX < x + s; theX++) {
+            if (theX < 0 || theY < 0 || theX >= theSize || theY >= theSize)
+                return 0;
+            EETile* theTile = theMap->mTiles[theY * theSize + theX];
+            if (theTile == NULL)
+                return 0;
+            theAll++;
+            if (theTile->mTerrainType == kTerrainSpace)
+                theSpace++;
+        }
+    }
+    return theSpace > 0 && theSpace < theAll && 2 * theSpace != theAll ? 1 : 0;
+}
+
+extern "C" void tile_change_kind(ee_tile *tile, int kind, int *pos, void *map)
+{
+    long theX = pos[0];
+    long theY = pos[1];
+    EETileLocation theLocation(theX, theY);
+    RTSMap* theMap = layer::obj<EEMap>(map);
+    layer::obj<EETile>(tile)->SetTerrainType(layer::as<long>(kind), theLocation, theMap);
+}
+
+extern "C" int tile_is_cliff(const ee_tile *t)
+{
+    return layer::obj<EETile>(t)->mTerrainType == kTerrainCliff ? 1 : 0;
+}
+
+extern "C" int tile_is_deep(const ee_tile *t)
+{
+    return layer::obj<EETile>(t)->mTerrainType == kTerrainDeepWater ? 1 : 0;
+}
+
+extern "C" int tile_is_shallows(const ee_tile *t)
+{
+    return layer::obj<EETile>(t)->mTerrainType == kTerrainShallowWater ? 1 : 0;
+}
+
+extern "C" void *tilenode_get_next(const void *node)
+{
+    return layer::obj<RTSTUnitList>(node)->mNext;
+}
+
+extern "C" ee_unit *tilenode_get_object(const void *node)
+{
+    return layer::as<ee_unit *>(layer::obj<RTSTUnitList>(node)->mUnit);
+}
+
+extern "C" unsigned unit_region(ee_unit *u)
+{
+    EEAIContinent* theContinent = gContinentManager.GetContinentAt(layer::obj<EEUnit>(u));
+    return theContinent != NULL ? static_cast<unsigned>(theContinent->mID) : 0;
+}
+
+extern "C" uint16_t *viewrow_count_at(const void *row, unsigned x)
+{
+    GETerrainMesh::GETMTileRow* theRow = layer::obj<GETerrainMesh::GETMTileRow>(row);
+    uint32_t theIndex = static_cast<uint32_t>(x) - static_cast<uint32_t>(theRow->mStart);
+    if (theIndex >= static_cast<uint32_t>(theRow->mCount))
+        return NULL;
+    return layer::as<uint16_t *>(&theRow->mTiles[theIndex].mReferenceCount);
+}

@@ -1,0 +1,569 @@
+// Age of AI on OpenEE64: the names of his game/api/player.c (and gen/player.c) that are written by hand - those
+// scripts/build/gen_openee64.py cannot make from the spec and a table (docs/openee64.md).
+#include <windows.h>
+#include <vector>
+#include <algorithm>
+#include "lle/LowLevelEngine.h"
+#include "lle/GEColor.h"
+#include "lle/GESurface.h"
+#include "lle/GETextureCoordinate.h"
+#include "lle/GETextureManager.h"
+#include "lle/GETexture.h"
+#include "lle/GEScreen.h"
+#include "lle/GEViewport.h"
+#include "lle/GEVertexArray.h"
+#include "lle/GERasterizer.h"
+#include "lle/GETerrainMesh.h"
+#include "ee/EETileLocation.h"
+#include "lle/FSFile.h"
+#include "lle/FSFileSpec.h"
+#include "ee/EmpireEarth.h"
+#include "ee/RTSWorld.h"
+#include "ee/EEWorld.h"
+#include "ee/EEPlayer.h"
+#include "ee/EEUnit.h"
+#include "ee/EEMap.h"
+#include "ee/EEMiniMap.h"
+#include "ee/EEWUnitsOffMapInfo.h"
+#include "ee/EEButtonObject.h"
+#include "ee/EEMedia.h"
+#include "ee/EEGraphicEffect.h"
+#include "ee/EEDoppelgangerManager.h"
+#include "ee/EEPPatrolGroup.h"
+#include "ee/UReferenceContainer.h"
+#include "ee/EEUserInterface.h"
+#include "ee/EEPhysics.h"
+#include "ee/EEAreaUtilities.h"
+#include "lle/U2DPoint.h"
+#include "lle/U2DSparseArray.h"
+#include "lle/U2DPolygon.h"
+#include "lle/UResourceFile.h"
+#include "ee/EEAIArea.h"
+#include "ee/EETown.h"
+#include "ee/EEComputerPlayer.h"
+#include "ee/EEAIContinentManager.h"
+#include "ee/EEDatabaseTables.h"
+#include "ee/EEUnitClassImprovement.h"
+#include "lle/NEMessage.h"
+#include "ee/EESavedGroup.h"
+#include "ee/EEAirTrafficControl.h"
+#include "ee/EEHerd.h"
+#include "ee/EEVectorIO.h"
+#include "ee/EEUnitSetManager.h"
+#include "ee/EETeam.h"
+#include "ee/EEUUUnitFunctor.h"
+#include "lle/UIEvent.h"
+#include "lle/UIForm.h"
+#include "lle/UIManager.h"
+#include "ee/EEUIManager.h"
+#include "ee/EEUIFMainGame.h"
+#include "ee/EEUIEHotKeyEvents.h"
+#include "lle/U2DRectangle.h"
+#include "ee/RTSRegionTable.h"
+#include "ee/EEInfluenceTable.h"
+#include "ee/EEAnimal.h"
+#include "ee/EEStringIDs.h"
+#include "ee/EEModEvents.h"
+#include "ee/EEModProperties.h"
+#include "lle/ISKeyCode.h"
+#include "ee/EEModOverride.h"
+#include <deque>
+#include <map>
+#include <math.h>
+#include "lle/GE2DPoint.h"
+#include "lle/GE3DPoint.h"
+#include "lle/GEVector.h"
+#include "lle/GE3DPlane.h"
+#include "lle/GE3DLine.h"
+#include "lle/GETransformation.h"
+#include "lle/GEPhysicalModel.h"
+#include "lle/USingleton.h"
+#include "ee/EEAIRandom.h"
+#include "ee/EECPCivilizationManager.h"
+#include "ee/EECPResourceManager.h"
+#include "ee/EECPResourceCenter.h"
+#include "ee/EECPResearchManager.h"
+#include "ee/EECPWallManager.h"
+#include "ee/EECPCombatManager.h"
+#include "ee/EECPDiplomacyManager.h"
+#include "ee/EECPPlayerInteractionManager.h"
+#include "ee/EECPUMGatherUnitsScreenBase.h"
+#include "ee/EECPUnitManager.h"
+#include "ee/EECPUnitSelector.h"
+#include "ee/EECPExplorationManager.h"
+#include "ee/EECPPersonnel.h"
+#include "ee/EECPDefenseCommander.h"
+#include "ee/EECPBuildManager.h"
+#include "ee/EEAIFOUnitsToKillScoringBase.h"
+#include <EEAIFunctionObjects.h>
+#include "ee/EECalamityManager.h"
+#include "ee/EECPUnitTileDistanceLess.h"
+#include "ee/EEVictoryCondition.h"
+#include "ee/EEVCWonder.h"
+#include "ee/EECPIntelligence.h"
+#include "ee/EEAIPathArea.h"
+#include "ee/EEUnitGoal.h"
+#include "ee/EEUnitVectorItem.h"
+#include "ee/EEGameOptions.h"
+#include "ee/EECPBehavior.h"
+#include "ee/EEModCivilizations.h"
+#include <stdio.h>
+#include "lle/ESChecksum.h"
+#include "ee/EEGraphicObject.h"
+#include "ee/EEDataPreLoading.h"
+#include "ee/EEWheel.h"
+#include "ee/EEGhostUnit.h"
+#include "ee/EEUCBuilding.h"
+#include "ee/EEUCGate.h"
+#include "ee/EEUnitPicker.h"
+#include "ee/EEAEManager.h"
+#include "ee/EEUnitUtilities.h"
+#include "ee/EEGhostUnit.h"
+#include <mbstring.h>
+#include "GEWindow.h"
+#include "lle/GERhombus.h"
+#include "lle/GEBitmap.h"
+#include "lle/FSArchive.h"
+#include "lle/FSPath.h"
+#include "lle/TMPoll.h"
+#include "lle/TSCriticalSection.h"
+#include "lle/TSScheduler.h"
+#include "lle/SESample.h"
+#include "lle/SESMInstanceNode.h"
+#include "lle/SESoundManager.h"
+#include "lle/Input System.h"
+#include "lle/ISKeyboard.h"
+#include "lle/ISMouse.h"
+#include "lle/UIControl.h"
+#include "lle/UIEntityGroup.h"
+#include "lle/UIBackground.h"
+#include "lle/UIFontTable.h"
+#include "lle/UIHotKey.h"
+#include "lle/UIIMECandidate.h"
+#include "lle/UIButton.h"
+#include "lle/NESynchronousCommunications.h"
+#include "ee/EEMessage.h"
+#include "ee/EECommunications.h"
+#include "lle/UITextLabel.h"
+#include "ee/EEUIFMGMainGroup.h"
+#include "ee/EEUnitBehavior.h"
+#include "ee/EEFormation.h"
+#include "ee/EEUICUnitIconBar.h"
+#include "ee/EEUIFMGStatusBox.h"
+#include "ee/EEUIFMGStatusButton.h"
+#include "ee/EEUIEMGHotKeyStatusButton.h"
+#include "ee/EECivilization.h"
+#include "lle/GEFont.h"
+#include "lle/GEText.h"
+#include "lle/UIScrollBar.h"
+#include "lle/UIListBox.h"
+#include "lle/UILBString.h"
+#include "ee/EECBUIListBox.h"
+#include "ee/EECivilizationManager.h"
+#include "ee/EEGameVariant.h"
+#include <string.h>
+#include <typeinfo>
+#include <functional>
+#include "lle/GEBoundingBox.h"
+#include "lle/GEModel.h"
+#include "lle/UReferenceCounter.h"
+#include "lle/LowLevelEngineCore.h"
+#include "ee/EEMathInline.h"
+#include "ee/EETileCoordinate.h"
+#include "ee/EEPhysicsModel.h"
+#include "ee/EESoundObject.h"
+#include "ee/EEGameSound.h"
+#include "ee/AStarGraphableObjectBase.h"
+#include "ee/EEAIAStarStorage.h"
+#include "ee/EEAIAStarFastStorage.h"
+#include "ee/EEAIAStarBoundedStorage.h"
+#include "ee/EEAIAStarGraphStorage.h"
+#include "ee/EEAIAStarGoalBase.h"
+#include "ee/EEAIAStarGraphGoalBase.h"
+#include "ee/EEAIPathGoalModifierBase.h"
+#include "ee/EEAIBoundedPathGoalModifierBase.h"
+#include "ee/EEAIAStarPathfindingGoalBase.h"
+#include "ee/EEAIAStarBoundedPathGoal.h"
+#include "ee/EECPILocation.h"
+#include "ee/EECPAttackSubGroup.h"
+#include "ee/EEAIAStarPathGraphGoal.h"
+#include "ee/EEAIPathSector.h"
+#include "ee/EEAIPathSubSector.h"
+#include "ee/EEAIContinent.h"
+#include "ee/EEAIPathGoalModifiers.h"
+#include "ee/EEPathManager.h"
+#include "ee/EEUGAttackUnit.h"
+#include "ee/EEUGGather.h"
+#include "ee/EEUGBuildRepair.h"
+#include "ee/EEUGCastCalamity.h"
+#include "ee/EECalamityClass.h"
+#include "ee/EEUCAmbient.h"
+#include "ee/EEUCTransport.h"
+#include "ee/EEUCAirplane.h"
+#include "ee/EEUCBasicPriest.h"
+#include "ee/EEDebugTrace.h"
+#include "ee/EERandomMapClass.h"
+#include "ee/EEAreaEffectTemplate.h"
+#include "ee/EEAreaEffect.h"
+#include "ee/EEEffectManager.h"
+#include "ee/EEFOFindNewTargetNearOldTarget.h"
+#include "ee/EEUIFScenarioEditor.h"
+#include "ee/EEUIFSEMainGroup.h"
+#include "ee/EESEUnit.h"
+#include "ee/EEFOLocationScreenBase.h"
+#include "ee/EEAIUnitTargetingTable.h"
+#include "ee/EEAutoPathRequest.h"
+#include "ee/EEMapDimensions.h"
+#include "ee/EEUnitCollector.h"
+#include "ee/EEModManager.h"
+#include "ee/EEAIForest.h"
+#include "ee/EEUGLoadContainer.h"
+#include "ee/EEUGLoadGarrison.h"
+#include "ee/EEUGLoadTransport.h"
+#include "ee/EEUGUnloadTransport.h"
+#include "ee/EEUCBasicCitizen.h"
+#include "ee/EEModOverride.h"
+#include "api/layer.h"
+
+extern "C" int airport_strip(int x, int y, ivec2 *q);
+
+static long AirportFitsPieceSize(unsigned long inUnitType)
+{
+    EEUnitClass* theClass = inUnitType < gUnitClassTableSize ? gUnitClassTable[inUnitType] : NULL;
+    return theClass != NULL && theClass->mTileSize > 0 ? theClass->mTileSize : 1;
+}
+
+extern "C" int airport_fits(ee_player *pl, int x, int y)
+{
+    ivec2 thePieces[3];
+    EEPlayer* thePlayer = layer::obj<EEPlayer>(pl);
+    long theRunwaySize = AirportFitsPieceSize(kUnitTypeAirportRunway);
+    long theHangarSize = AirportFitsPieceSize(kUnitTypeAirport);
+    int theCount = airport_strip(x, y, thePieces);
+    if (theCount == 0 || !EEPlayerBlockTakes(thePlayer, kUnitTypeAirport, layer::as<long>(x), layer::as<long>(y),
+                                             theHangarSize, theHangarSize, 0))
+        return 0;
+    for (int j = 0; j < theCount; j++) {
+        if (!EEPlayerBlockTakes(thePlayer, kUnitTypeAirportRunway, layer::as<long>(thePieces[j].x),
+                                layer::as<long>(thePieces[j].y), theRunwaySize, theRunwaySize, 0))
+            return 0;
+    }
+    return 1;
+}
+
+static int AirportStripPieceSize(unsigned long inUnitType)
+{
+    EEUnitClass* theClass = inUnitType < gUnitClassTableSize ? gUnitClassTable[inUnitType] : NULL;
+    return theClass != NULL && theClass->mTileSize > 0 ? layer::as<int>(theClass->mTileSize) : 1;
+}
+
+extern "C" int airport_strip(int x, int y, ivec2 *q)
+{
+    int theSize = AirportStripPieceSize(kUnitTypeAirportRunway);
+    long theFacing = EEGetFacingQuarter(layer::as<long>(x), layer::as<long>(y));
+    if (theFacing < 0 || theFacing > 3)
+        return 0;
+    for (int j = 1; j <= 3; j++) {
+        q[j - 1].x = x + (theFacing == 2 ? theSize * j : theFacing == 3 ? -theSize * j : 0);
+        q[j - 1].y = y + (theFacing == 0 ? theSize * j : theFacing == 1 ? -theSize * j : 0);
+    }
+    return 3;
+}
+
+extern "C" char can_build(ee_player *pl, int type)
+{
+    return layer::obj<EEPlayer>(pl)->CanProduceUnitType(layer::as<long>(type), 0x20, NULL) ? 1 : 0;
+}
+
+extern "C" char can_place_area(ee_player *pl, int type, int x, int y, int size)
+{
+    return EEPlayerBlockTakes(layer::obj<EEPlayer>(pl), layer::as<long>(type), layer::as<long>(x), layer::as<long>(y),
+                              layer::as<long>(size), layer::as<long>(size), 0) ? 1 : 0;
+}
+
+extern "C" int game_unit_limit(ee_player *pl)
+{
+    // EEPlayer's own text, not the computer player's override
+    return layer::as<int>(layer::obj<EEPlayer>(pl)->EEPlayer::GetPopulationLimit(0));
+}
+
+extern "C" char has_civ_power(void *powers, void *player, int power)
+{
+    (void)powers;
+    std::vector<unsigned short>& theUpgrades = layer::obj<EEPlayer>(player)->mCivilization.GetPurchasedUpgrades();
+    for (size_t i = 0; i < theUpgrades.size(); i++) {
+        unsigned long theCategory = 0;
+        unsigned long theIndex = 0;
+        gCivilizationManager.SplitAttribute(theUpgrades[i], &theCategory, &theIndex);
+        if (theIndex == static_cast<unsigned long>(power))
+            return 1;
+    }
+    return 0;
+}
+
+extern "C" int is_airport_type(int type)
+{
+    return type == kUnitTypeAirport;
+}
+
+// over: EEComputerPlayer::AddResource
+// EEComputerPlayer::AddResource: his patch_cp_add_resource (hook_add_resource, a computer player's income booked)
+extern "C" { typedef void (*cp_add_resource_hook)(ee_player *, int, int); }
+static cp_add_resource_hook sHook_cp_add_resource;
+extern "C" int patch_cp_add_resource(cp_add_resource_hook h) { sHook_cp_add_resource = h; return 1; }
+extern "C" void (*sNext_cp_add_resource)(EEComputerPlayer*, long, long) __asm__(EE_MOD_DECORATED("?AddResource@EEComputerPlayer@@UEAAXJJ@Z$next", "_ZN16EEComputerPlayer11AddResourceEll$next"));
+
+// serves his hook_add_resource: EEComputerPlayer's own slot
+void EEComputerPlayer::AddResource(long inIndex, long inAmount)
+{
+    if (sHook_cp_add_resource == NULL) {
+        sNext_cp_add_resource(this, inIndex, inAmount);
+        return;
+    }
+    sHook_cp_add_resource(layer::as<ee_player *>(this), static_cast<int>(inIndex), static_cast<int>(inAmount));
+}
+
+// "the original" his hook_add_resource calls (the function underneath)
+extern "C" void player_add_resource(ee_player *player, int type, int amount)
+{
+    sNext_cp_add_resource(layer::obj<EEComputerPlayer>(player), type, amount);
+}
+
+// over: EEComputerPlayer::Pay
+// EEComputerPlayer::Pay: his patch_cp_pay (hook_pay, dll/ai/econ.c:887)
+extern "C" { typedef void (*cp_pay_hook)(ee_player *, void *, int, int); }
+static cp_pay_hook sHook_cp_pay;
+extern "C" int patch_cp_pay(cp_pay_hook h) { sHook_cp_pay = h; return 1; }
+extern "C" void (*sNext_cp_pay)(EEComputerPlayer*, EETechnology*, long, float) __asm__(EE_MOD_DECORATED("?Pay@EEComputerPlayer@@UEAAXPEAVEETechTreeNode@@JM@Z$next", "_ZN16EEComputerPlayer3PayEP14EETechTreeNodelf$next"));
+
+static_assert(sizeof(int) == sizeof(float), "his third argument carries the float's bits");
+
+// his c is the 32-bit image of our fraction, handed through unchanged
+void EEComputerPlayer::Pay(EETechnology* inTechnology, long inUnitType, float inFraction)
+{
+    if (sHook_cp_pay == NULL) {
+        sNext_cp_pay(this, inTechnology, inUnitType, inFraction);
+        return;
+    }
+    int theFractionBits;
+    std::memcpy(&theFractionBits, &inFraction, sizeof(theFractionBits));
+    sHook_cp_pay(layer::as<ee_player *>(this), layer::as<void *>(inTechnology), static_cast<int>(inUnitType), theFractionBits);
+}
+
+// the original his hook calls
+extern "C" void player_pay(ee_player *player, void *what, int b, int c)
+{
+    float theFraction;
+    std::memcpy(&theFraction, &c, sizeof(theFraction));
+    sNext_cp_pay(layer::obj<EEComputerPlayer>(player), layer::obj<EETechnology>(what), static_cast<long>(b), theFraction);
+}
+
+// over: EEComputerPlayer::Update
+// EEComputerPlayer::Update: his patch_cp_update (hook_cp_update, dll/engine/scenario_ai.c:18)
+extern "C" { typedef void (*cp_update_hook)(ee_player *, uint32_t); }
+static cp_update_hook sHook_cp_update;
+extern "C" int patch_cp_update(cp_update_hook h) { sHook_cp_update = h; return 1; }
+extern "C" void (*sNext_cp_update)(EEComputerPlayer*, unsigned long) __asm__(EE_MOD_DECORATED("?Update@EEComputerPlayer@@QEAAXK@Z$next", "_ZN16EEComputerPlayer6UpdateEm$next"));
+// how deep the calling thread is inside the function underneath Update: for an override of a function Update calls
+// that must act only there (his patch_cp_explore_all: RTSMap::ExploreUnseen has two other callers)
+thread_local int gLayerComputerPlayerUpdateDepth;
+static void UpdateUnderneath(EEComputerPlayer* inPlayer, unsigned long inTime)
+{
+    gLayerComputerPlayerUpdateDepth++;
+    sNext_cp_update(inPlayer, inTime);
+    gLayerComputerPlayerUpdateDepth--;
+}
+void EEComputerPlayer::Update(unsigned long inTime)
+{
+    if (sHook_cp_update == NULL) {
+        UpdateUnderneath(this, inTime);
+        return;
+    }
+    sHook_cp_update(layer::as<ee_player *>(this), layer::give<uint32_t>(inTime));
+}
+// "the original" his hook calls (scenario_ai.c:24): the function underneath, never the override
+extern "C" void player_update(ee_player *o, uint32_t now) { UpdateUnderneath(layer::obj<EEComputerPlayer>(o), layer::arg(now)); }
+
+// over: EEMakeBuilding
+// over: EECPResourceManager::BuildSettlementFor
+// EEMakeBuilding: his patch_place_building. His two call sites are EEMBuildUnit::Execute and
+// EECPBuildManager::StartBuilding; the third caller of ours, EECPResourceManager::BuildSettlementFor (the AI's town
+// center), is not his site and is counted on the stack so that its call goes to the function underneath.
+extern "C" { typedef ee_unit *(*place_building_hook)(ee_player *, int, int, int); }
+static place_building_hook sHook_place_building;
+static thread_local long tInBuildSettlementFor;
+extern "C" int patch_place_building(place_building_hook h, int *of) { sHook_place_building = h; if (of != NULL) *of += 2; return 2; }
+extern "C" EEUnit* (*sNext_place_building)(EEPlayer*, long, long, long) __asm__(EE_MOD_DECORATED("?EEMakeBuilding@@YAPEAVEEUnit@@PEAVEEPlayer@@JJJ@Z$next", "_Z14EEMakeBuildingP8EEPlayerlll$next"));
+extern "C" bool (*sNext_build_settlement_for)(EECPResourceManager*, EEComplexUnit*) __asm__(EE_MOD_DECORATED("?BuildSettlementFor@EECPResourceManager@@QEAA_NPEAVEEComplexUnit@@@Z$next", "_ZN19EECPResourceManager18BuildSettlementForEP13EEComplexUnit$next"));
+
+// his patch_place_building: the caller his sites leave out
+bool EECPResourceManager::BuildSettlementFor(EEComplexUnit* inUnit)
+{
+    tInBuildSettlementFor++;
+    bool theResult = sNext_build_settlement_for(this, inUnit);
+    tInBuildSettlementFor--;
+    return theResult;
+}
+
+// his hook_place_building
+EEUnit* EEMakeBuilding(EEPlayer* inPlayer, long inUnitType, long inX, long inY)
+{
+    if (sHook_place_building == NULL || tInBuildSettlementFor > 0)
+        return sNext_place_building(inPlayer, inUnitType, inX, inY);
+    return layer::as<EEUnit*>(sHook_place_building(layer::as<ee_player *>(inPlayer), layer::give<int>(inUnitType), layer::give<int>(inX), layer::give<int>(inY)));
+}
+extern "C" ee_unit *place_foundation(ee_player *pl, int type, int x, int y) { return layer::as<ee_unit *>(sNext_place_building(layer::arg(pl), layer::arg(type), layer::arg(x), layer::arg(y))); }
+
+// over: EEComputerPlayer::WorkOutPopulation
+// EEComputerPlayer::WorkOutPopulation: his patch_pop_cap (hook_pop_cap, the population cap that follows the humans)
+extern "C" { typedef void (*player_update_pop_cap_fn)(ee_player *); }
+static player_update_pop_cap_fn sHook_pop_cap;
+// his three call sites are our three callers: all of them hooked
+extern "C" int patch_pop_cap(player_update_pop_cap_fn h, int *of)
+{
+    sHook_pop_cap = h;
+    if (of != NULL)
+        *of += 3;
+    return 3;
+}
+extern "C" void (*sNext_pop_cap)(EEComputerPlayer*) __asm__(EE_MOD_DECORATED("?WorkOutPopulation@EEComputerPlayer@@QEAAXXZ$next", "_ZN16EEComputerPlayer17WorkOutPopulationEv$next"));
+
+// serves his hook_pop_cap
+void EEComputerPlayer::WorkOutPopulation()
+{
+    if (sHook_pop_cap == NULL) {
+        sNext_pop_cap(this);
+        return;
+    }
+    sHook_pop_cap(layer::as<ee_player *>(this));
+}
+
+// "the original" his hook_pop_cap calls (the function underneath)
+extern "C" void player_update_pop_cap(ee_player *player)
+{
+    sNext_pop_cap(layer::obj<EEComputerPlayer>(player));
+}
+
+extern "C" void player_adopt(ee_player *player, int ids, char refresh)
+{
+    layer::obj<EEPlayer>(player)->AddPendingUnits(static_cast<unsigned char>(ids) != 0, refresh != 0);
+}
+
+extern "C" void player_call_off_attacks(ee_player *player, ee_player *target, int flag)
+{
+    layer::obj<EEComputerPlayer>(player)->EEComputerPlayer::NoticeTargetPlayer(layer::obj<EEPlayer>(target), static_cast<unsigned char>(flag) != 0);
+}
+
+extern "C" char player_can_have(ee_player *player, int tech, int flags, int p3, char pay, int p5, int p6)
+{
+    // p6 is where the reason text would go: an int cannot carry that pointer, and his caller passes 0
+    (void)p6;
+    return layer::obj<EEPlayer>(player)->CanProduce(static_cast<long>(tech), static_cast<long>(flags), static_cast<long>(p3), pay != 0, static_cast<long>(p5), NULL) ? 1 : 0;
+}
+
+extern "C" uint8_t player_get_chat_to_player(const ee_player *pl, int i)
+{
+    return layer::obj<EEPlayer>(pl)->mSendChatMessage[i] ? 1 : 0;
+}
+
+extern "C" ee_herd **player_get_herds_begin(const ee_player *o)
+{
+    return reinterpret_cast<ee_herd **>(layer::obj<EEPlayer>(o)->mHerds.data());
+}
+
+extern "C" ee_herd **player_get_herds_end(const ee_player *o)
+{
+    EEPlayer* thePlayer = layer::obj<EEPlayer>(o);
+    return reinterpret_cast<ee_herd **>(thePlayer->mHerds.data() + thePlayer->mHerds.size());
+}
+
+extern "C" uint8_t *player_get_list_begin(const ee_player *o)
+{
+    return reinterpret_cast<uint8_t *>(layer::obj<EEPlayer>(o)->mPendingUnits.data());
+}
+
+extern "C" uint8_t *player_get_list_end(const ee_player *o)
+{
+    EEPlayer* thePlayer = layer::obj<EEPlayer>(o);
+    return reinterpret_cast<uint8_t *>(thePlayer->mPendingUnits.data() + thePlayer->mPendingUnits.size());
+}
+
+extern "C" int player_get_stance(const ee_player *pl, int i)
+{
+    return layer::as<int>(layer::obj<EEPlayer>(pl)->mEnemies[i]);
+}
+
+extern "C" uint8_t player_get_toggle(const ee_player *pl, int i)
+{
+    // the bytes +0xf44 .. +0xf55, in order
+    static bool EEComputerPlayer::* const kToggles[18] = {
+        &EEComputerPlayer::mCanAttack, &EEComputerPlayer::mIsStarted, &EEComputerPlayer::mIsEnableTimeSet,
+        &EEComputerPlayer::mCitizenDamaged, &EEComputerPlayer::mBuildingDamaged, &EEComputerPlayer::mActive,
+        &EEComputerPlayer::mUsesFishing, &EEComputerPlayer::mIsCheating, &EEComputerPlayer::mCanBuild,
+        &EEComputerPlayer::mCanExplore, &EEComputerPlayer::mBF4E, &EEComputerPlayer::mCanGather,
+        &EEComputerPlayer::mCanDefend, &EEComputerPlayer::mIsCitizenPercentageSet, &EEComputerPlayer::mIgnoreOthers,
+        &EEComputerPlayer::mReplaceOnLoad, &EEComputerPlayer::mRegroupPending, &EEComputerPlayer::mAttackStarted
+    };
+    if (i < 0 || i >= 18) return 0;
+    return layer::obj<EEComputerPlayer>(pl)->*kToggles[i] ? 1 : 0;
+}
+
+extern "C" ee_zone **player_get_zones_begin(const ee_player *o)
+{
+    EEComputerPlayer* thePlayer = static_cast<EEComputerPlayer*>(layer::obj<EEPlayer>(o));
+    return reinterpret_cast<ee_zone **>(thePlayer->mResourceCenters.data());
+}
+
+extern "C" ee_zone **player_get_zones_end(const ee_player *o)
+{
+    EEComputerPlayer* thePlayer = static_cast<EEComputerPlayer*>(layer::obj<EEPlayer>(o));
+    return reinterpret_cast<ee_zone **>(thePlayer->mResourceCenters.data() + thePlayer->mResourceCenters.size());
+}
+
+extern "C" char player_is_human(ee_player *pl)
+{
+    return layer::obj<EEPlayer>(pl)->IsHuman() ? 1 : 0;
+}
+
+extern "C" ee_player *player_of_stats(ee_player_stats *s)
+{
+    // the player that holds these statistics; NULL when they are no player's
+    for (unsigned long i = 0; i < gWorld.mNumPlayers; i++) {
+        EEPlayer* thePlayer = gWorld.mPlayers[i];
+        if (thePlayer != NULL && &thePlayer->mSavedGroups == layer::obj<EEPlayerStatistics>(s))
+            return layer::as<ee_player *>(thePlayer);
+    }
+    return NULL;
+}
+
+extern "C" void player_set_chat_to_player(ee_player *pl, int i, uint8_t v)
+{
+    layer::obj<EEPlayer>(pl)->mSendChatMessage[i] = v != 0;
+}
+
+extern "C" ee_unit_stats **type_stats(ee_player *pl, int type)
+{
+    std::vector<EEUnitClassUpgrade*>& theUpgrades = layer::obj<EEPlayer>(pl)->mUnitClassUpgrades;
+    return layer::as<ee_unit_stats **>(theUpgrades.data() + type);
+}
+
+extern "C" unsigned type_stats_count(ee_player *pl)
+{
+    return layer::as<unsigned>(layer::obj<EEPlayer>(pl)->mUnitClassUpgrades.size());
+}
+
+extern "C" uint8_t **type_stats_game(void *p1, int p2) {
+    // the world's ghost units: the only vector his in-scope callers pass
+    std::vector<EEGhostUnit*>* theVector = layer::obj<std::vector<EEGhostUnit*> >(p1);
+    return layer::as<uint8_t**>(&(*theVector)[layer::as<size_t>(p2)]);
+}
+
+extern "C" int unit_limit(ee_player *pl)
+{
+    return layer::as<int>(layer::obj<EEPlayer>(pl)->GetPopulationLimit(0));
+}
+
+extern "C" uint32_t vector_size(void *p1) {
+    // the world's ghost units: the only vector his in-scope callers pass
+    return layer::as<uint32_t>(layer::obj<std::vector<EEGhostUnit*> >(p1)->size());
+}
