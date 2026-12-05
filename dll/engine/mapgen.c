@@ -351,7 +351,7 @@ internal int mg_opt_idle(const int *v, int row) {
 // oases and swamps as on any map.
 // THE PLANETS (Art of Conquest's; the player 2026-12-03: "a map with 2 planets, one earthlike and one alien, both cut by
 // water into two continents", "bothy layouts would be intresting, basiclya new world and two continents blown to
-// planitary sscale"): two planets in space, each rim pushed in and out by a noise, land out to the rim (a Space Dock
+// planitary sscale"): two planets in space, each rim round and jagged by a fine noise, land out to the rim (a Space Dock
 // stands half on land, half in space), cut by a sea across its middle - its middle line wound by a noise, the land
 // option its width. new_planet: side by side, each an ellipse 0.44 of the half across and 0.9 along, the players all on
 // the first planet's two continents, the other nobody's (mg_wild). planets (the player's drawing 2026-12-03: "pink the
@@ -775,9 +775,12 @@ internal int mg_planet(const struct mg *g, int x, int y, float *along, float *ri
         if (in > best) { best = in; d = di; p = i; }
     }
     int moon = g->body[p].moon, cut = g->bodies > 2;
-    float s = g->body[p].at > 0 ? 211.0f : 0, ra = g->body[p].ra * half, k = 3.0f / half, kr = moon ? 3 * k : k;
-    d += (mg_fbm((float)x * kr + 300 + s, (float)y * kr + 700, g->seed + 97) - 0.5f) * 0.18f;
-    *rim = (1 - d) * ra * 0.7071f;
+    float s = g->body[p].at > 0 ? 211.0f : 0, ra = g->body[p].ra * half, k = 3.0f / half;
+    // (the rim round from afar, jagged close up - the player 2026-12-05: "right now they just look misformed ... an
+    // edge thats perfectly round from afar but jagged from close up": a noise of a few tiles' wavelength, its reach
+    // in tiles, not a share of the radius - a moon's the less)
+    float jag = (mg_fbm((float)x * 0.22f + 300 + s, (float)y * 0.22f + 700, g->seed + 97) - 0.5f) * (moon ? 6.0f : 10.0f);   // (2 .. 3 tiles in and out)
+    *rim = (1 - d) * ra * 0.7071f + jag;
     if (!cut) *rim = fminf(*rim, (fabsf(v) - 4) * 0.7071f);
     if (!cut || moon) *rim = fminf(*rim, (fminf(half - fabsf(u), half - fabsf(v)) - 6) * 0.7071f);   // (a planet cut by the map's side: land to it)
     *along = moon ? 1e6f : u - g->body[p].al * half + (mg_fbm((float)x * k + 40 + s, (float)y * k + 900, g->seed + 98) - 0.5f) * (cut ? 0.3f : 0.5f) * half;
