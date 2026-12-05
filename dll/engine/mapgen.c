@@ -60,8 +60,9 @@ internal int __cdecl hook_random_map_types_load(void *path) {
 // casual play with ai or online trying to build up their nations"): a desert has gold and stone and next to no wood,
 // the tropics food and wood and few mines. A start still gets what a game can't begin without - its mines, two forage
 // patches, a herd and one forest of timber (in a biome without timber trees a grove of the nearest kind that has).
-#define MG_BIOMES 18         // the Earth's 9, then the alien planet's 9 in the same order (MG_L_PLANETS: mg_planet)
+#define MG_BIOMES 19         // the Earth's 9, then the alien planet's 9 in the same order (MG_L_PLANETS: mg_planet), then the Earth's moon
 #define MG_EARTH_BIOMES 9
+#define MG_MOON_BIOME 18     // (one of its own, no band's: mg_forest_rain)
 internal inline int mg_warm(int b) { return b % MG_EARTH_BIOMES >= 3; }
 internal inline int mg_band(int b) { return b % MG_EARTH_BIOMES / 3; }   // a biome's: 0 cold, 1 mild, 2 hot
 #define MG_CRYSTALS_BLACK "carbon_rock_1", "carbon_rock_2", "carbon_rock_3", "carbon_rock_4"
@@ -133,6 +134,11 @@ internal const struct mg_biome {
       { MG_CRYSTALS_AMBER }, { NULL }, 600, 14, 30, { NULL }, { 90, 70, 70, 70, 0 }, 0, 0 },
     { "alien lava", { "Mars - Lava Flow", "Mars - Red Volcanic", "Mars - Red Rocky", "Mars - Lava Flow", "Mars - Red Volcanic" }, { 45, 25, 15, 10, 5 }, "Mars - Water", "Mars - Orange Rocky", "Mars - Red Volcanic",
       { MG_CRYSTALS_AMBER }, { NULL }, 180, 40, 60, { NULL }, { 60, 50, 50, 100, 0 }, 0, 0 },
+    // THE EARTH'S MOON (the player 2026-12-05: "one of the two moons should be earth moon, using the 2 rock textures,
+    // ice and snowy cliff"): the Earth-like planet's moon (body 2, mg_biomes) - the other the alien rock as before -,
+    // grey rock with ice, the winter's cliffs (mg_steps), no trees, no animals
+    { "earth moon", { "Rock1", "Rock2", "Ice", "Rock1", "Rock2" }, { 45, 30, 15, 5, 5 }, "Ice", "Rock2", "Rock1",
+      { NULL }, { NULL }, 1200, 8, 18, { NULL }, { 90, 90, 80, 0, 0 }, 0, 0 },
 };
 
 // THE GENERATOR'S STATE. Tiles x, y (0 .. n - 1), corners 0 .. n: the map is the diamond of them the game made (a tile
@@ -543,9 +549,10 @@ internal void mg_forest_rain_of(struct mg *g, int b, const struct mg_biome *k, c
 internal void mg_forest_rain(struct mg *g, int how, float size_f) {
     g->opt.forest_f = size_f;
     for (int b = 0; b < MG_BIOMES; b++) {
-        const struct mg_biome *k = &k_mg_biome[b], *mid = &k_mg_biome[b / 3 * 3 + 1];
-        g->opt.trees_of[b] = how == 2 && b % 3 == 0 ? b + 1 : b;
-        if (!how) { g->opt.forest_tiles[b] = k->forest_tiles; g->opt.size_lo[b] = k->size_lo; g->opt.size_hi[b] = k->size_hi; }
+        int band = b < MG_MOON_BIOME;   // (the moon's in no band of three: as the table has it)
+        const struct mg_biome *k = &k_mg_biome[b], *mid = &k_mg_biome[band ? b / 3 * 3 + 1 : b];
+        g->opt.trees_of[b] = band && how == 2 && b % 3 == 0 ? b + 1 : b;
+        if (!how || !band) { g->opt.forest_tiles[b] = k->forest_tiles; g->opt.size_lo[b] = k->size_lo; g->opt.size_hi[b] = k->size_hi; }
         else mg_forest_rain_of(g, b, k, mid, how);
         if (size_f != 1) {
             g->opt.size_lo[b] = (int)((float)g->opt.size_lo[b] * size_f + 0.5f);
@@ -3219,6 +3226,7 @@ internal void mg_biomes(struct mg *g) {
             int body = mg_planets(g) ? mg_planet(g, x, y, &along, &rim) : 0;
             if (body >= 2) b = 3;   // (a moon: bare rock, the alien craters)
             if (body) b += MG_EARTH_BIOMES;   // (the second planet's the alien one)
+            if (body == 2) b = MG_MOON_BIOME;   // (the first planet's moon: the Earth's)
             g->clim[y * n + x] = (uint8_t)b;
             if (sea[y * n + x] != 2) g->marsh[y * n + x] = !wd[y * n + x] && hi < 0 && temp >= -0.3f;   // inland, all under water, not frozen
         }
@@ -3887,6 +3895,7 @@ internal const struct mg_scatter_set {
     { "alien dunes", 8, { MG_ROCKS } },
     { "alien rock", 14, { MG_ROCKS } },
     { "alien lava", 16, { MG_ROCKS } },
+    { "earth moon", 14, { MG_ROCKS } },
 };
 internal void mg_scatter(struct mg *g) {
     static const int8_t side[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
@@ -4019,7 +4028,7 @@ internal void mg_steps(struct mg *g) {
         for (int y = 0; y < n; y++)
             for (int x = 0, x0 = 0, type = -1; x <= n; x++) {
                 int r = x < n && (g->mt[y * g->m + x] > 0.3f || g->plat[y * g->m + x] > 0.3f) ? g->range[y * g->m + x] : 0;
-                int t = x == n ? -1 : r ? g->range_cliffs[r - 1] : mg_band(g->clim[y * n + x]) == 0 ? CLIFFS_WINTER : CLIFFS_DEFAULT;
+                int t = x == n ? -1 : g->clim[y * n + x] == MG_MOON_BIOME ? CLIFFS_WINTER : r ? g->range_cliffs[r - 1] : mg_band(g->clim[y * n + x]) == 0 ? CLIFFS_WINTER : CLIFFS_DEFAULT;
                 if (t == type) continue;
                 if (type >= 0 && g->map) map_cliffs_run(g->map, x0, x, y, type);
                 else if (type >= 0) mg_cliff_run(g, x0, x, y, type);
@@ -4318,7 +4327,8 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
                                                 { 95, 150, 70 }, { 226, 204, 150 }, { 196, 176, 100 }, { 70, 155, 70 },
                                                 // (the alien planet's: their textures' mean colours)
                                                 { 204, 203, 204 }, { 190, 190, 192 }, { 170, 120, 102 }, { 124, 88, 74 }, { 150, 90, 73 },
-                                                { 144, 107, 82 }, { 191, 157, 105 }, { 156, 105, 67 }, { 148, 82, 63 } };
+                                                { 144, 107, 82 }, { 191, 157, 105 }, { 156, 105, 67 }, { 148, 82, 63 },
+                                                { 150, 152, 156 } };   // (the Earth's moon: grey rock and ice)
     // the game's minimap colours (db\dbcolortable.dat; a unit type's entry its +0x5AC, dbobjects.dat's field the DB editor
     // calls "Interaction type", read by 0x5169F5): gold, iron, stone, forage, fish, -, animals. The game's forage bush
     // takes the Animals entry like the game; the table's Berries entry, unused by it, here - the player 2026-11-30: "on
