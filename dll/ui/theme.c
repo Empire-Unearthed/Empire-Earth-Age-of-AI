@@ -435,8 +435,39 @@ internal LRESULT theme_state(HWND c, int combo) {
     return SendMessageA(c, BM_GETSTATE, 0, 0) << 2 | SendMessageA(c, BM_GETCHECK, 0, 0);
 }
 
+// a dropdown typed in (CBS_DROPDOWN): Windows sizes its edit field for its own button, a scrollbar's width - the
+// game's knot is a square of the whole height, wider at a large font: the field ran over half of it (the player's
+// picture, 2026-12-05). The field fitted to end where the knot begins; a click anywhere on the knot opens the list
+// (left of Windows' own button it hit the dropdown itself, which opens nothing)
+internal int theme_combo_typed(HWND c) { return (GetWindowLongA(c, GWL_STYLE) & 3) == CBS_DROPDOWN; }
+internal void theme_combo_fit(HWND c) {
+    COMBOBOXINFO ci = { .cbSize = sizeof ci };
+    if (!GetComboBoxInfo(c, &ci) || !ci.hwndItem) return;
+    RECT r, e;
+    GetClientRect(c, &r);
+    GetWindowRect(ci.hwndItem, &e);
+    MapWindowPoints(NULL, c, (POINT *)&e, 2);
+    int x = theme_px(4), w = r.right - r.bottom - x - theme_px(2);
+    if (w > 0 && (e.left != x || e.right - e.left != w))
+        SetWindowPos(ci.hwndItem, NULL, x, e.top, w, e.bottom - e.top, SWP_NOZORDER | SWP_NOACTIVATE);
+}
 internal LRESULT CALLBACK theme_drawn_proc(HWND c, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR combo) {
     (void)id;
+    if (combo && msg == WM_LBUTTONDOWN && theme_combo_typed(c)) {
+        RECT r;
+        GetClientRect(c, &r);
+        if ((short)LOWORD(lp) >= r.right - r.bottom) {
+            SetFocus(c);
+            SendMessageA(c, CB_SHOWDROPDOWN, !SendMessageA(c, CB_GETDROPPEDSTATE, 0, 0), 0);
+            InvalidateRect(c, NULL, FALSE);
+            return 0;
+        }
+    }
+    if (combo && theme_combo_typed(c) && (msg == WM_SIZE || msg == WM_WINDOWPOSCHANGED || msg == WM_SETFONT || msg == CB_SETITEMHEIGHT)) {
+        LRESULT res = DefSubclassProc(c, msg, wp, lp);
+        theme_combo_fit(c);
+        return res;
+    }
     if (msg == BM_GETSTATE || msg == BM_GETCHECK || msg == CB_GETCURSEL || msg == CB_GETDROPPEDSTATE)
         return DefSubclassProc(c, msg, wp, lp);   // theme_state's own questions: straight through
     if (msg == WM_ERASEBKGND) return 1;
@@ -987,6 +1018,7 @@ internal void theme_control(HWND c, const char *cls) {   // a child: its dark th
             ReleaseDC(c, dc);
             SendMessageA(c, CB_SETITEMHEIGHT, 0, tm.tmHeight + theme_px(4));
         }
+        if (theme_combo_typed(c)) theme_combo_fit(c);
     }
     else if (!lstrcmpA(cls, WC_EDITA) && (GetWindowLongA(c, GWL_EXSTYLE) & WS_EX_CLIENTEDGE)) {
         SetWindowSubclass(c, theme_frame_proc, 1, 0);
