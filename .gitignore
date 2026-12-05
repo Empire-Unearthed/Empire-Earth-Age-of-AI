@@ -18,3 +18,5 @@ __pycache__/
 *.png
 /tests/bench/*.out
 /tests/lang/*.out
+# the OpenEE64 layer's generated names (scripts/build/gen_openee64.py): made from OpenEE64's tree, docs/openee64.md
+/openee64/api/gen/

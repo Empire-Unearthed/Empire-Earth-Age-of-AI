@@ -1,0 +1,2 @@
+# header	header: two headers of OpenEE64 that one unit of the layer cannot include both of (gen_openee64.py write)
+ee/EECalamityManager.h	ee/EEDeleteVectorContents.h	both define DeleteVectorContents
