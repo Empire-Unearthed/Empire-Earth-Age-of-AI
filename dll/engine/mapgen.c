@@ -566,7 +566,7 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     // most). Uniform none at all (the player, of a leftover 0.2 first: "remove the small remaining randomness from
     // uniform. cool & uniform just replicates cold & narrow right now"): one temperature all over, cold and hot deep
     // in their bands, cool and warm the temperate band's cool and warm side (-0.2, 0.2: spruce or maple woods, snow on
-    // the mountains from 3.4 or 9 steps up against normal's 6.3 - mg_biomes, mg_forest); one moisture, the rain's five
+    // the mountains from 6.4 or 12 steps up against normal's 9.3 - mg_biomes, mg_forest; MG_COOL_FROM); one moisture, the rain's five
     // told apart by the water's and the mountains' (0.22, 0.36, 0.5, 0.64, 0.78: arid medium only at the water's edge,
     // dry within 6 tiles of it, normal wet within 3, wet dry only in a deep rain shadow, lush not even there). Wide
     // (the player named them wide, narrow, uniform; first full, half, none): the maps as before.
@@ -1314,6 +1314,11 @@ internal float mg_start_dist(const struct mg *g, float x, float y);
 // Donut 28/40/32 -> 27/45/28, Archipelago 23/49/28 -> 21/56/22; poles Landlocked 38/42/20 -> 25/51/23, Two Continents
 // 16/53/31 -> 11/58/32 (0.6: Landlocked 25/57/18, the continents' hot down to 11-14)
 #define MG_LAT_SLOPE 0.75f
+#define MG_COOL_FROM 5.0f   // a tile colder by its height from this many steps up (mg_biomes, the forests)
+// ... by how much at a temperature t before its height (mg_temp): 0.07 a step where it is mild or cold, less the
+// hotter it is - a third at the hot band's heart (0.6; the player 2026-12-05: "height shoudlnt cool the same in every
+// climate, the biome should have a heigher weight so that colling down hot biomes is harder")
+internal float mg_cooling(float t, float hi) { return fmaxf(0, hi - MG_COOL_FROM) * 0.07f * (1 - 0.67f * mg_step(0, 0.6f, t)); }
 internal float mg_temp(const struct mg *g, int x, int y) {
     float k = 0.0125f * g->opt.biome, u = (float)(x - y) / g->half, noise;
     if (g->lat_hi > g->lat_lo) u = 2 * (u - g->lat_lo) / (g->lat_hi - g->lat_lo) - 1;
@@ -3188,7 +3193,7 @@ internal void mg_biomes(struct mg *g) {
             float lo = 0, hi = 0;
             mg_tile_span(g, x, y, &lo, &hi);
             int bare = g->range[y * g->m + x] && g->range[y * g->m + x] <= MG_RANGES && g->range_cliffs[g->range[y * g->m + x] - 1] != CLIFFS_WINTER;   // a hot range: no snow up there
-            float temp = mg_temp(g, x, y) - (bare ? 0 : fmaxf(0, hi - 2.0f) * 0.07f);
+            float t0 = mg_temp(g, x, y), temp = t0 - (bare ? 0 : mg_cooling(t0, hi));
             float by_water = 1 - (float)(wd[y * n + x] < 7 ? wd[y * n + x] : 7) / 7.0f;
             float wet = mg_wet0(g, x, y) + 0.22f * by_water;
             float up = 0, down = 0;
@@ -3570,7 +3575,8 @@ internal void mg_forest(struct mg *g, int x, int y, int grove) {
     if (kt->by_warmth && !other) {
         float lo, hi, warm;
         mg_tile_span(g, x, y, &lo, &hi);
-        warm = (mg_temp(g, x, y) - fmaxf(0, hi - 2.0f) * 0.07f + 0.3f) / 0.6f + (float)kt->lean / 100.0f + (mg_rnd(g) - 0.5f) * 0.5f;
+        float t0 = mg_temp(g, x, y);
+        warm = (t0 - mg_cooling(t0, hi) + 0.3f) / 0.6f + (float)kt->lean / 100.0f + (mg_rnd(g) - 0.5f) * 0.5f;
         int k = warm < 0.35f ? 0 : warm > 0.65f ? 2 : 1;
         if (g->nwood[k]) { trees = g->wood[k]; kinds = g->nwood[k]; g->wood_made[k]++; }    }
     if (!kinds) return;
