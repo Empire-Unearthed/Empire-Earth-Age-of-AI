@@ -1783,16 +1783,19 @@ internal void mg_hill_lands(struct mg *g) {
 // temperature and moisture are layers - says so, and as foothills within 12 tiles of a range: rolling hills of up to
 // 3 steps, some 14 tiles across, never a cliff (0.8 steps a tile at their steepest). The mountains (the ranges
 // before: g->mt) keep 5 tiles off the shore, a noise makes their sides rugged (0.75 .. 1.25 of their height).
-// SPACE, its corners level just over the water and below a step: no water, no cliff by its own (the rim's ground goes
-// down to it within 5 tiles, mg_heights) - again after all that digs (mg_steps). THE LIP: water beside it ends at a low
-// rock rim, a cliff over the water (a step up, 1.5 over the sea beside it): no way on foot round the sea's end
-#define MG_LIP 1.0f
+// SPACE, its corners at the water's level (0: dry - the game's water is under it): no water, no cliff by its own (the
+// rim's ground goes down to it within 5 tiles, mg_heights) - again after all that digs (mg_steps). THE LIP: a space
+// tile's corners beside the water raised to the level too, else the tile were water whatever its texture. Both 0 since
+// the player 2026-12-05: "space points should always be height 0, as should the thin land border around water on
+// planets" - until then space 0.1 and the lip a rock rim a step up, a cliff over the sea; the sea's end stays apart on
+// foot without it (space tiles are no walker's, mg_kinds; g->afoot in the log line)
+#define MG_LIP 0.0f
 internal void mg_space_keep(struct mg *g) {
     for (int y = 0; mg_planets(g) && y <= g->n; y++)
         for (int x = 0; x <= g->n; x++) {
             int c = y * g->m + x;
             if (!mg_space(g, x, y)) continue;
-            g->h[c] = 0.1f; g->bare[c] = 0.1f;
+            g->h[c] = 0; g->bare[c] = 0;
             g->mt[c] = g->mb[c] = g->plat[c] = g->hl[c] = g->foot[c] = 0;
             g->range[c] = g->pid[c] = 0;
         }
