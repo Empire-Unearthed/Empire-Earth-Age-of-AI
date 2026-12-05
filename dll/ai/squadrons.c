@@ -117,6 +117,20 @@
 #define SQ_SCREEN_R 16         //   THE SCREEN: enemy warships so near the loaded transport at sea, or its escort, are attacked
 #define SQ_SEAS 64
 #define SQ_T 4096
+// COMMITMENT (the player 2026-12-05: "i think ship movment and tasks is generally fucked, they never can commit to
+// anything"). Traced on the player's save (Art of Conquest, the planets, 188 min, 15 min played): a squadron's destination
+// held 8 s at the median - nearly every one of its orders went somewhere else: a push re-aimed each look at the nearest
+// enemy (416 of 416 orders), at the safe point toward it taken from the squadron's own middle (it moved on as the
+// squadron did), a push dropped back to rest and taken up again within 10 s 96 times, the scouts running and
+// scouting by turns 42 times. Now a squadron is sent again only when its goal moved SQ_RESEND tiles; a push keeps the
+// enemy it went after while that one is known, goes on to its last place for SQ_PUSH_KEEP when it is out of sight,
+// and holds on to a little less than it took to start (hit points, the sea's estimate); the safe point of a fight,
+// a push, a call for help is taken from the zone's anchor; scouts run until the warships are SQ_SCOUT_CLEAR off; out
+// of a fight, a push or a call for help a squadron waits SQ_LINGER where it ended before it sails home (sq_main).
+#define SQ_RESEND 8
+#define SQ_PUSH_KEEP 30000
+#define SQ_SCOUT_CLEAR 24
+#define SQ_LINGER 45000
 enum { SQK_MAIN, SQK_SCOUT, SQK_HUNT, SQK_STRIKE, SQK_N };
 internal const char *const k_sqk[SQK_N] = { "main", "scouts", "hunters", "strike" };
 enum { SQS_REST, SQS_ENGAGE, SQS_HOLD, SQS_HELP, SQS_PUSH, SQS_SCOUT, SQS_RAID, SQS_FLEE, SQS_HUNT, SQS_ESCORT, SQS_SCREEN, SQS_SUPPORT, SQS_SHELL, SQS_STRIKE, SQS_N };
@@ -156,6 +170,8 @@ struct sq {
     ivec2 look;                           // SCOUT: its goal now; look_on 1 beside the dark, 2 looked at longest ago
     unsigned engages, holds, helps, pushes, raids, scouted, flees, escorted, screens, shelled;
     ee_unit *shell; int shell_id;         // THE SHORE: the building it shells
+    ee_unit *push_u; ivec2 push_at; uint32_t push_t;   // A PUSH COMMITS: the enemy it went after (compared, never read), its last place, when it was known last
+    uint32_t linger_t;                    // COMMITMENT: when its last fight, push or help ended (0: none to wait out)
 };
 internal struct sq_st {
     struct sq s[SQ_MAX];
@@ -296,7 +312,7 @@ internal void sq_go(ee_player *pl, struct sq *q, ivec2 p, int fight, uint32_t no
     q->go = p;
     int far_ = 0;
     for (int i = 0; i < q->n; i++) far_ += ivec2_dist2(unit_get_tile(q->u[i]), p) > 64 && !unit_get_goal(q->u[i]);
-    if (ivec2_dist2(q->ordered, p) > 25 || (far_ && now - q->order_t >= 20000)) sq_move(pl, q, p, fight, now);
+    if (ivec2_dist2(q->ordered, p) > SQ_RESEND * SQ_RESEND || (far_ && now - q->order_t >= 20000)) sq_move(pl, q, p, fight, now);
 }
 internal void sq_state(struct sq *q, int st, uint32_t now) {
     if (q->state == st) return;
@@ -787,7 +803,7 @@ internal void sq_main(ee_player *pl, unsigned idx, int i, uint32_t now) {
         int ne = 0;
         for (int j = 0; j < g_fs.ne; j++) if (sel[j]) { e.x += g_fs.es[j].p.x; e.y += g_fs.es[j].p.y; ne++; }
         e = iv2(e.x / ne, e.y / ne);
-        if (q->state == SQS_HELP || q->ratio >= SQ_ENGAGE || (q->state == SQS_ENGAGE && q->ratio >= SQ_HOLD)) { sq_state(q, SQS_ENGAGE, now); sq_go(pl, q, sq_safe(c, e, q->ocean), 1, now); }
+        if (q->state == SQS_HELP || q->ratio >= SQ_ENGAGE || (q->state == SQS_ENGAGE && q->ratio >= SQ_HOLD)) { sq_state(q, SQS_ENGAGE, now); sq_go(pl, q, sq_safe(home, e, q->ocean), 1, now); }
         else { sq_state(q, SQS_HOLD, now); q->call = 1; sq_go(pl, q, sq_haven(q, e), 0, now); }
         return;
     }
@@ -799,7 +815,7 @@ internal void sq_main(ee_player *pl, unsigned idx, int i, uint32_t now) {
     if (q->help) {
         struct sq *h = &z->s[q->help - 1];
         sq_state(q, SQS_HELP, now);
-        sq_go(pl, q, sq_safe(c, sq_center(h), q->ocean), 1, now);
+        sq_go(pl, q, sq_safe(home, sq_center(h), q->ocean), 1, now);
         return;
     }
     if (q->escort) { sq_escort(pl, idx, q, now); return; }   // ESCORT: its zone quiet, with the transport
@@ -807,21 +823,36 @@ internal void sq_main(ee_player *pl, unsigned idx, int i, uint32_t now) {
     // not weaker than all it knows on the sea (CONCENTRATION)
     float whole = 99.0f;
     for (int k = 0; k < z->nsea; k++) if (z->sea[k].oc == q->ocean) whole = z->sea[k].ratio;
-    int far_ = sq_enemies(q->ocean, home, 2 * SQ_REACH, sel);
-    if (far_ && q->n >= SQ_MAIN_MIN && sq_hp_share(q) >= 0.6f && whole >= 1.0f) {
-        q->ratio = sq_ratio(q, sel);
-        if (q->ratio >= SQ_PUSH || (q->state == SQS_PUSH && q->ratio >= 1.1f)) {
-            ivec2 e = iv2(0, 0);
-            int bd = 0x7FFFFFFF;   // the nearest of them
-            for (int j = 0; j < g_fs.ne; j++) if (sel[j]) { int d = ivec2_dist2(g_fs.es[j].p, c); if (d < bd) { bd = d; e = g_fs.es[j].p; } }
+    int far_ = sq_enemies(q->ocean, home, 2 * SQ_REACH, sel), pushing = q->state == SQS_PUSH;
+    if ((far_ || pushing) && q->n >= SQ_MAIN_MIN && sq_hp_share(q) >= (pushing ? 0.5f : 0.6f) && whole >= (pushing ? 0.9f : 1.0f)) {
+        if (far_) q->ratio = sq_ratio(q, sel);
+        int go_on = far_ ? q->ratio >= SQ_PUSH || (pushing && q->ratio >= 1.1f)   // COMMITMENT: none known now - on to its last place
+                         : now - q->push_t < SQ_PUSH_KEEP && ivec2_dist2(c, q->push_at) > SQ_RESEND * SQ_RESEND;
+        if (go_on) {
+            if (far_) {   // the enemy it went after while it is among them, else the nearest
+                int bj = -1, bd = 0x7FFFFFFF;
+                for (int j = 0; j < g_fs.ne; j++) {
+                    if (!sel[j]) continue;
+                    if (pushing && q->push_u && g_fs.es[j].u == q->push_u) { bj = j; break; }
+                    int d = ivec2_dist2(g_fs.es[j].p, c);
+                    if (d < bd) { bd = d; bj = j; }
+                }
+                q->push_u = g_fs.es[bj].u; q->push_at = g_fs.es[bj].p; q->push_t = now ? now : 1;
+            }
             sq_state(q, SQS_PUSH, now);
-            sq_go(pl, q, sq_safe(c, e, q->ocean), 1, now);
+            sq_go(pl, q, sq_safe(home, q->push_at, q->ocean), 1, now);
             return;
         }
     }
     if (sq_shell(pl, idx, q, home, now)) return;   // THE SHORE: SHELLING
     q->shell = NULL;
+    // COMMITMENT: out of a fight, a push or a call for help it stays where that left it SQ_LINGER before it sails home
+    // (traced: a push ended, the squadron sailed the 150 tiles back to its anchor and the next push began a minute
+    // later halfway there - three times in 10 minutes); its ships finish the move they have
+    if (q->state == SQS_ENGAGE || q->state == SQS_PUSH || q->state == SQS_HELP) q->linger_t = now ? now : 1;
     sq_state(q, SQS_REST, now);
+    if (q->linger_t && now - q->linger_t < SQ_LINGER) return;
+    q->linger_t = 0;
     if (q->anchor >= 0) sq_go(pl, q, sq_safe(c, q->zc, q->ocean), 0, now);   // THE SHORE: a plain move
 }
 // the nearest main squadron's middle on q's sea (none: the haven)
@@ -964,7 +995,7 @@ internal void sq_scout(ee_player *pl, unsigned idx, int i, uint32_t now) {
     static unsigned char sel[FL_ES];
     ivec2 c = sq_center(q);
     if (sq_escort_sea(idx, q)) { sq_escort(pl, idx, q, now); return; }   // THE SCREEN: its transport at sea - it doesn't run
-    if (sq_enemies(q->ocean, c, SQ_SCOUT_FLEE, sel) && (q->ratio = sq_ratio(q, sel)) < SQ_SCOUT_FIGHT) {   // warships it doesn't beat: to the nearest main squadron
+    if (sq_enemies(q->ocean, c, q->state == SQS_FLEE ? SQ_SCOUT_CLEAR : SQ_SCOUT_FLEE, sel) && (q->ratio = sq_ratio(q, sel)) < SQ_SCOUT_FIGHT) {   // warships it doesn't beat: to the nearest main squadron
         sq_state(q, SQS_FLEE, now);
         sq_go(pl, q, sq_to_main(z, q, c), 0, now);
         return;

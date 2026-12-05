@@ -44,8 +44,23 @@
 #define CA_LEASH 8
 #define CA_PLANES 128
 #define CA_FOES 256
+// THE STATION (the player 2026-12-05, of the Space Carriers: "basicly never hold still for a second, never allowing
+// their fighters to recharge" - a plane refuels on its carrier's deck, landing at a point of it): BEHIND THE FLEET's
+// point follows the main group's middle, and every carrier was sent to the same tile of it - in the player's game
+// each of three Space Carriers got a new point every 2-3 s (28 a minute), shoving the others off it, and drifted away
+// from it without an order a third of the time. Now a carrier keeps a station: moved there only when it is CA_DRIFT
+// tiles off; the station itself moved only when the fleet's point is CA_SHIFT away from it (well inside its planes'
+// reach) or it lies in a danger zone or the enemy's anti-air; the carriers side by side, CA_SPREAD tiles apart
+// (k_ca_side by the station's slot, one per carrier and kept - by the scan's order, the first try, the sides changed
+// every look and the stations with them).
+#define CA_STATIONS 16
+#define CA_SHIFT 12
+#define CA_DRIFT 5
+#define CA_SPREAD 4
+internal const ivec2 k_ca_side[9] = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 } };
 internal struct ca_st {
     uint32_t t, train_t, log_t;
+    struct { int id; ivec2 at; } stn[CA_STATIONS]; int nstn; unsigned shifts;
     struct { int id, home, tgt; uint32_t t; } sent[CA_PLANES]; int nsent;
     unsigned moves, trained, queued, poor, refused, nowing, intercepts, strikes, risky, leashed; int last_wing;
     int planes, aboard, room;
@@ -169,15 +184,35 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
     if (!CARRIERS(idx) || !g_fs.ncv) memset(g_nv_carr_free[idx & 15], 0, sizeof g_nv_carr_free[0]);   // no carrier: the first may be bought
     if (!CARRIERS(idx) || !g_fs.ncv || (s->t && now - s->t < CA_EVERY)) return;
     s->t = now ? now : 1;
-    // BEHIND THE FLEET
+    // BEHIND THE FLEET: each carrier at its station (THE STATION)
     for (int k = 0; k < g_fs.ncv; k++) {
         ee_unit *c = g_fs.cv[k];
         if (unit_get_hp(c) <= 0 || unit_get_x(c) < 0) continue;
         if (fl_flee(f, c)) continue;
         ivec2 to;
-        if (!ca_place(pl, f, c, &to) || !cl_take(c, CLP_TASK, CLW_FLEET, 2 * CA_EVERY)) continue;
+        if (!ca_place(pl, f, c, &to)) continue;
+        int sid = unit_get_serial(c), j = 0, oc = fl_ship_ocean(c);
+        while (j < s->nstn && s->stn[j].id != sid) j++;
+        if (j == s->nstn) {
+            if (s->nstn == CA_STATIONS) {   // all taken: a sunk carrier's (none: shared)
+                j = k % CA_STATIONS;
+                for (int a = 0, alive = 1; a < CA_STATIONS && alive; a++) {
+                    alive = 0;
+                    for (int b = 0; b < g_fs.ncv && !alive; b++) alive = unit_get_serial(g_fs.cv[b]) == s->stn[a].id;
+                    if (!alive) j = a;
+                }
+            } else s->nstn++;
+            s->stn[j].id = sid;
+            s->stn[j].at = iv2(-1, -1);
+        }
+        ivec2 side = iv2(to.x + k_ca_side[j % 9].x * CA_SPREAD, to.y + k_ca_side[j % 9].y * CA_SPREAD), w;
+        if (j % 9 && oc && fl_water(side, (unsigned)oc, &w) && !fl_in_danger_m(w, 2.0f) && !ca_aa_near(pl, w)) to = w;
+        ivec2 *at = &s->stn[j].at;
+        if (at->x < 0 || ivec2_dist2(*at, to) > CA_SHIFT * CA_SHIFT || fl_in_danger_m(*at, 2.0f) || ca_aa_near(pl, *at)) { *at = to; s->shifts++; }
+        if (ivec2_dist2(unit_get_tile(c), *at) <= CA_DRIFT * CA_DRIFT) continue;   // there: it holds still
+        if (!cl_take(c, CLP_TASK, CLW_FLEET, 2 * CA_EVERY)) continue;
         unsigned o0 = f->orders;
-        fl_move(f, c, to, 0);
+        fl_move(f, c, *at, 0);
         s->moves += f->orders != o0;
     }
     // ITS PLANES: on the map, aboard
@@ -359,7 +394,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
     }
     if (g_log && g_autotest && (!s->log_t || now - s->log_t >= 60000)) {
         s->log_t = now ? now : 1;
-        log_locked("# carriers: P%u at %.1f min: %d carriers, %d planes (%d aboard), room %d | so far %u moves, %u planes ordered (%u of them into a carrier's own queue, %u not paid by the navy account, %u orders refused, plane %d; %u looks with no plane to make), %u intercepts, %u strikes, %u flights too risky, %u called back\n",
-                   idx, now / 60000.0, g_fs.ncv, np, aboard, room, s->moves, s->trained, s->queued, s->poor, s->refused, s->last_wing, s->nowing, s->intercepts, s->strikes, s->risky, s->leashed);
+        log_locked("# carriers: P%u at %.1f min: %d carriers, %d planes (%d aboard), room %d | so far %u moves (%u stations shifted), %u planes ordered (%u of them into a carrier's own queue, %u not paid by the navy account, %u orders refused, plane %d; %u looks with no plane to make), %u intercepts, %u strikes, %u flights too risky, %u called back\n",
+                   idx, now / 60000.0, g_fs.ncv, np, aboard, room, s->moves, s->shifts, s->trained, s->queued, s->poor, s->refused, s->last_wing, s->nowing, s->intercepts, s->strikes, s->risky, s->leashed);
     }
 }
