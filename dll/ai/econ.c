@@ -2515,13 +2515,15 @@ internal int g_train_queue = 3, g_v_train_queue = -1;
 #define TRAIN_QUEUE(idx) PV(idx, g_v_train_queue, g_train_queue)
 internal unsigned g_queue_cut[16];   // units cut off requests by it
 internal unsigned g_train_leak[16];  // units a training counted and never queued (train_call THE COUNTER'S LEAK)
-// the units pl's finished producers of type take before each holds depth; -1: none known (the game decides)
-internal int queue_room(ee_player *pl, void *um, int type, int depth) {
+// the units pl's finished producers of type in region (0: anywhere) take before each holds depth; -1: none known (the
+// game decides). *roomiest: the region of the producer with the most room (0: none has any)
+internal int queue_room(ee_player *pl, void *um, int type, int depth, unsigned region, unsigned *roomiest) {
     ee_unit_type *td = type_data(type);
     ee_tech_tree *tt = player_get_tech_tree(pl);
     ee_tech *t = td && tt ? tech_tree_lookup(tt, unit_type_get_tech(td)) : NULL;
     ee_tech_data *d = t ? tech_get_data(t) : NULL;
-    int *mb = d ? tech_data_get_makers_begin(d) : NULL, *me = d ? tech_data_get_makers_end(d) : NULL, room = 0, any = 0;
+    int *mb = d ? tech_data_get_makers_begin(d) : NULL, *me = d ? tech_data_get_makers_end(d) : NULL, room = 0, any = 0, most = 0;
+    if (roomiest) *roomiest = 0;
     for (int *p = mb; mb && me > mb && me - mb < 16 && p < me; p++) {
         if (p > mb && p[-1] == *p) continue;
         uint8_t *q = type_list(um, *p);
@@ -2529,10 +2531,13 @@ internal int queue_room(ee_player *pl, void *um, int type, int depth) {
             ee_unit *b = deque_at(q, f + j);
             ee_unit *bs = b ? unit_get_physics(b) : NULL;
             if (!b || unit_get_hp(b) <= 0 || !bs || !unit_get_finished(bs)) continue;
+            unsigned reg = region || roomiest ? unit_region(b) : 0;
+            if (region && reg != region) continue;
             int cur = unit_get_producing(b), *qb = unit_get_queue_begin(b), *qe = unit_get_queue_end(b);
             int n = (cur > 13 && cur != 100000) + (qb && qe > qb ? (int)(qe - qb) : 0);
             any = 1;
             if (n < depth) room += depth - n;
+            if (roomiest && reg && depth - n > most) { most = depth - n; *roomiest = reg; }
         }
     }
     return any ? room : -1;
@@ -2567,10 +2572,17 @@ internal uintptr_t train_call(void *um, ee_player *pl, unsigned idx, int *req, u
         // warships refused them for good (Small Islands, P2 with 340-680 wood: "can't train a transport" 24 times, the
         // ferry given up; the player 2026-11-16: "no transports or fishing ships got orderd")
         int depth = pl && !is_citizen_type(req[0]) && !is_transport(req[0]) && !is_fishing_boat(req[0]) && req[0] != UT(DOMESTIC_WOLF) ? TRAIN_QUEUE(idx) : 0;   // the Canine Scout too: a Town Center's queue is its citizens' (explore.c)
-        int qroom = depth > 0 ? queue_room(pl, um, req[0], depth) : -1;
+        // ONE REGION: the game hands a request to the producers of one region only (ee_unit_mgr::train: the one its
+        // fourth value names, else the one with the most producers), so the room is counted there - counted over every
+        // producer, the idle ones elsewhere let a request through into one building already full (the player
+        // 2026-12-05: an Archery Range of P3's 55 deep, its two others at home idle). Unnamed, the order goes to the
+        // region of the producer with the most room: the orders spread over the buildings
+        int saved_region = req[3];
+        if (depth > 0 && !req[3]) { unsigned r = 0; queue_room(pl, um, req[0], depth, 0, &r); if (r) req[3] = (int)r; }
+        int qroom = depth > 0 ? queue_room(pl, um, req[0], depth, (unsigned)req[3], NULL) : -1;
         if (qroom >= 0 && qroom < (req[1] > 0 ? req[1] : 1)) {   // the queues are deep enough
             g_queue_cut[idx] += (unsigned)((req[1] > 0 ? req[1] : 1) - qroom);
-            if (qroom <= 0) { *(unsigned *)b = 0; req[1] = saved_count; req[0] = saved_type; return 0; }
+            if (qroom <= 0) { *(unsigned *)b = 0; req[1] = saved_count; req[0] = saved_type; req[3] = saved_region; return 0; }
             req[1] = qroom;
         }
         unsigned pays0 = g_pays;
@@ -2598,6 +2610,7 @@ internal uintptr_t train_call(void *um, ee_player *pl, unsigned idx, int *req, u
         }
         req[1] = saved_count;
         req[0] = saved_type;
+        req[3] = saved_region;
     }
     return res;
 }

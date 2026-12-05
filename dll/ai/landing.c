@@ -140,7 +140,7 @@ internal int ld_air_ready(ee_player *pl) {
     void *cm = player_get_civ_mgr(pl);
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     int at = ld_air_transport_type(pl);
-    return at && um && queue_room(pl, um, at, 99) >= 0 ? at : 0;
+    return at && um && queue_room(pl, um, at, 99, 0, NULL) >= 0 ? at : 0;
 }
 internal int ld_order_type(ee_player *pl) { int at = ld_air_ready(pl); return at ? at : ld_transport_type(pl); }
 // ... and with one to be had and nowhere to train it, an Airport is wanted while a landing or an outpost is under way:

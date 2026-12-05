@@ -1,0 +1,17 @@
+// queue_depth.eeai: how deep the AIs' production buildings queue (econ.c QUEUE DEPTH, ONE REGION) - the player
+// 2026-12-05: an Archery Range of P3's 55 deep, its two others at home idle. Every 2 minutes from minute 4, the pipe's
+// `objs P T` for each AI and production kind (Barracks, Archery Range, Stable, Siege Factory, Dock, Tank Factory):
+// every building's "making X, queue N". Any base ini (random maps, 2-7 AIs); score: the "# setup: objs" replies
+// (scripts' first reply line holds every building of the kind).
+
+let kinds = [unit.b_barracks, unit.b_archery_range, unit.b_stable, unit.b_siege_factory, unit.b_dock, unit.b_tank_factory]
+
+every(2min, 4min, 600min, (run) => {
+    for i in 2..len(game.players) {
+        if game.players[i].alive {
+            for k in kinds {
+                objs(i, k)
+            }
+        }
+    }
+})
