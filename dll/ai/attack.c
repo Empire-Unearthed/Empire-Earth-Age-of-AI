@@ -1151,8 +1151,8 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
             }
         }
     else {   // its citizens on the map, the resource as work.c reads it; not those held for a landing or an outpost
-        int count = 0;
-        for (ee_unit *u = player_get_units(pl); u && count < 16384 && nc < 4096; u = unit_get_next(u), count++) {
+        FOR_PLAYER_UNITS(u, pl) {
+            if (nc >= 4096) break;
             ee_unit_type *td = unit_get_type_data(u);
             if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td)) || unit_get_frozen(u) || unit_get_ai_held(u)) continue;
             ee_goal *g = unit_get_goal(u);
@@ -1347,8 +1347,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
 // citizens already holds a build goal on the building. SAFE WAY (repair_safe_way): refused when enemy soldiers it
 // knows stand on the straight way or known enemy towers cover it (path_raided, route_covered).
 internal int repair_walker(ee_player *pl, ee_unit *b, ee_unit *self) {   // one of its units on its way to build b
-    int n = 0;
-    for (ee_unit *w = player_get_units(pl); w && n < 100000; w = unit_get_next(w), n++) {
+    FOR_PLAYER_UNITS(w, pl) {
         if (w == self || unit_get_hp(w) <= 0) continue;
         ee_goal *g = unit_get_goal(w);
         if (g && goal_is_build(g) && goal_get_building(g) == b) return 1;

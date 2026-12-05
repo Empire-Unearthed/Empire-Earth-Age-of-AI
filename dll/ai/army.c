@@ -243,8 +243,7 @@ internal const int *ap_family_counts(ee_player *pl, unsigned idx) {
     if (t[idx] == now + 1) return n[idx];
     t[idx] = now + 1;
     memset(n[idx], 0, sizeof n[idx]);
-    int count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !ap_mix_ok(unit_type_get_id(td))) continue;
         n[idx][unit_type_get_family(td)]++;

@@ -227,8 +227,8 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
     h->t = now ? now : 1;
     static ee_unit *pro[HL_UNITS], *pri[HL_UNITS];
     static ivec2 town[64];
-    int npro = 0, npri = 0, ntown = 0, temple = 0, count = 0, making = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    int npro = 0, npri = 0, ntown = 0, temple = 0, making = 0;
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int t = unit_type_get_id(td);

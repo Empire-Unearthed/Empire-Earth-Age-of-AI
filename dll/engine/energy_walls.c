@@ -78,7 +78,7 @@ internal void energy_walls_step(void) {
     int n = 0;
     for (unsigned i = 0; i < game_player_count() && i < 16; i++) {
         ee_player *pl = game_players()[i];
-        for (ee_unit *u = pl ? player_get_units(pl) : NULL; u; u = unit_get_next(u)) {
+        FOR_PLAYER_UNITS(u, pl) {
             if (energy_wall_wanted(u)) { energy_wall_make(u); n++; }
             int x = unit_get_x(u), y = unit_get_y(u);
             if (g && x >= 0 && y >= 0 && x < g_ew_n && y < g_ew_n && energy_wall_piece(u)) g[y * g_ew_n + x] = (uint8_t)(i + 1);

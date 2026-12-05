@@ -1304,7 +1304,7 @@ internal uint32_t g_last_attack[16];
 internal unsigned g_la_orders[16];
 internal int last_attack(ee_player *pl, int ai, uint32_t now) {   // 1: fighting on
     static struct { ivec2 p; unsigned land; uint8_t ship; } foe[LA_FOES];
-    int nf = 0, left = 0, sent = 0, count = 0;
+    int nf = 0, left = 0, sent = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && nf < LA_FOES; ) {
         ee_player *o = unit_get_owner(it.u);
         int fam = unit_type_get_class_id(it.td);
@@ -1312,7 +1312,7 @@ internal int last_attack(ee_player *pl, int ai, uint32_t now) {   // 1: fighting
         if (!class_is_building(fam) && fam != CLS_LAND && fam != CLS_NAVAL) continue;
         foe[nf].p = unit_get_tile(it.u); foe[nf].land = area_id(foe[nf].p, 2); foe[nf++].ship = fam == CLS_NAVAL;
     }
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);

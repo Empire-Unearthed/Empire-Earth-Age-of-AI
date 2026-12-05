@@ -351,8 +351,8 @@ internal void cmd_enqueue(char *out, const char *args) {
     ee_unit_type *td = type_data(t);
     if (!pl || !td || b <= 0) { REPLY("error: enqueue P B T\n"); return; }
     ee_unit *u = NULL;
-    int count = 0;
-    for (ee_unit *x = player_get_units(pl); x && count < 16384 && !u; x = unit_get_next(x), count++) {
+    FOR_PLAYER_UNITS(x, pl) {
+        if (u) break;
         ee_unit_type *xt = unit_get_type_data(x);
         if (xt && unit_type_get_id(xt) == b && unit_get_hp(x) > 0 && unit_is_built(x)) u = x;
     }

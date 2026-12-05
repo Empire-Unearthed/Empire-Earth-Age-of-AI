@@ -194,7 +194,7 @@ internal int tr_idle_empty(ee_player *pl, unsigned idx) {   // its transports on
     uint32_t now = game_time();
     if (c[idx].pl == pl && c[idx].t && now >= c[idx].t && now - c[idx].t < 2000) return c[idx].n;
     int n = 0;
-    for (ee_unit *u = player_get_units(pl); u; u = unit_get_next(u)) {
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (td && is_transport(unit_type_get_id(td)) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && !unit_get_goal(u) && unit_count_inside(u) <= 0) n++;
     }

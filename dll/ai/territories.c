@@ -554,7 +554,8 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
     int own = !GAME_AI(idx), open_ = 0;
     if (!bm || !ttype || e < 0 || e >= epoch_lists() || stock[4] < need_s || (!sink && stock[3] < need_w) || (!own && tower_queued(bm))) { g_bw[idx].why[0]++; return; }
     g_bw[idx].ntw = 0;   // its towers (and other defences) as they stand
-    for (ee_unit *u = player_get_units(pl); u && g_bw[idx].ntw < BW_TOWERS; u = unit_get_next(u)) {
+    FOR_PLAYER_UNITS(u, pl) {
+        if (g_bw[idx].ntw >= BW_TOWERS) break;
         float rng, att;
         ee_unit_type *td = unit_get_type_data(u);
         int fam = td ? unit_type_get_class_id(td) : 0;

@@ -201,8 +201,8 @@ internal void cmd_handover(char *out, const char *args) {
     static uint32_t ids[16384];
     int ni = 0, given = 0;
     for (int pass = 0; pass < 2; pass++) {
-        int count = 0;
-        for (ee_unit *u = player_get_units(h); u && count < 16384 && ni < 16384; u = unit_get_next(u), count++) {
+        FOR_PLAYER_UNITS(u, h) {
+            if (ni >= 16384) break;
             ee_unit_type *td = unit_get_type_data(u);
             ee_unit *ph = unit_get_physics(u);
             if (!td || unit_get_hp(u) <= 0 || fr_building(td) != pass || (ph && unit_get_chain(ph)) || ho_carried(u, h)) continue;

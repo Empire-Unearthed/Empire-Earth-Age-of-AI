@@ -1112,10 +1112,10 @@ internal unsigned sn_train_region(ee_player *pl, unsigned idx, int type, int pas
         }
     }
     struct tv_st *s = &g_tv[idx & 15];
-    int n = s->n < PR_T ? s->n : PR_T, best = 0, count = 0;
+    int n = s->n < PR_T ? s->n : PR_T, best = 0;
     unsigned area = 0;
     if (!n || s->version != g_ter.version) return 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_type_get_id(td) != pt || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !unit_is_built(u) || !sn_fp_short(u)) continue;   // A SHORT QUEUE
         unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
@@ -1644,11 +1644,11 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     int nst = scen_targets(pl, stg, SN_TARGETS), nat = 0;
     for (int i = 0; i < nst; i++) nat += !stg[i].defend;
     // its units: the soldiers with their stations, a place to stand in each territory, the territories it has stood in
-    int on = z->n, nn = 0, count = 0, neb = 0;
+    int on = z->n, nn = 0, neb = 0;
     if (!SN_SCRATCH(old, on)) on = 0;   // no room: every soldier as new
     if (on) memcpy(old, z->m, (size_t)on * sizeof *old);
     memset(anc, 0, (size_t)n);
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0) continue;
         if (unit_get_x(u) < 0) { sn_stance_back(old, on, u); continue; }
@@ -2199,8 +2199,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         for (int i = 0; i < nn; i++) nq += z->m[i].scout == 4 || unit_plagued(z->m[i].u);
         static ivec2 hosp[64], tmpl[64], cure[64];
         static int cure_rank[64];
-        int nh = 0, nt = 0, ncure = 0, cnt = 0;
-        for (ee_unit *u = nq ? player_get_units(pl) : NULL; u && cnt < 16384; u = unit_get_next(u), cnt++) {
+        int nh = 0, nt = 0, ncure = 0;
+        FOR_PLAYER_UNITS(u, nq ? pl : NULL) {
             ee_unit_type *td = unit_get_type_data(u);
             int t = td ? unit_type_get_id(td) : -1;
             if ((t != UT(B_HOSPITAL) && t != UT(B_TEMPLE)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !unit_is_built(u)) continue;

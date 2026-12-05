@@ -285,11 +285,11 @@ internal void god_click(char *out, int p) {
     static unsigned k;
     if (p < 0 || (unsigned)p >= game_player_count() || !game_players()[p]) { REPLY("error: godmode click P: no player %d\n", p); return; }
     unsigned n = 0;
-    for (ee_unit *u = player_get_units(game_players()[p]); u; u = unit_get_next(u)) n++;
+    FOR_PLAYER_UNITS(w, game_players()[p]) n++;
     if (!n) { REPLY("error: godmode click: P%d has no units\n", p); return; }
     unsigned want = k++ % n, i = 0;
-    ee_unit *u = player_get_units(game_players()[p]);
-    while (u && i < want) u = unit_get_next(u), i++;
+    ee_unit *u = NULL;
+    FOR_PLAYER_UNITS(w, game_players()[p]) if (i++ == want) { u = w; break; }
     if (!u || !select_unit_msg_send((unsigned)unit_get_serial(u))) { REPLY("error: godmode click: not sent\n"); return; }
     god_resent_note((uint32_t)unit_get_serial(u), 1);   // its first run (inside the send) was the click; the second not (as the UI's, once)
     REPLY("clicked unit %08X of P%d (%u of %u)\n", (unsigned)unit_get_serial(u), p, want + 1, n);

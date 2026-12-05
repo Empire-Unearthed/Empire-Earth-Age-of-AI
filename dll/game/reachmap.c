@@ -66,8 +66,7 @@ internal ee_unit *rm_citizen(void) {
     if (!walker) walker = type_data(UT(CITIZEN));
     for (int p = 0; p < RM_PLAYERS; p++) {
         ee_player *pl = player_at(p);
-        int n = 0;
-        for (ee_unit *u = pl ? player_get_units(pl) : NULL; u && n < 4096; u = unit_get_next(u), n++)
+        FOR_PLAYER_UNITS(u, pl)
             if (unit_get_type_data(u) == walker) return u;
     }
     return NULL;

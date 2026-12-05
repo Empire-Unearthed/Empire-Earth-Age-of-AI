@@ -208,7 +208,7 @@ internal void research_tick(ee_player *pl, uint32_t now) {
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     int *stock = player_stock_at(pl);
     if (!tt || !cm || !stock) return;
-    int ep = tech_tree_get_epoch(tt), nb = 0, nc = 0, count = 0, ncit = 0;
+    int ep = tech_tree_get_epoch(tt), nb = 0, nc = 0, ncit = 0;
     uint32_t *timer = civ_mgr_timers_at(cm);
     if (z->ep != ep + 1) {   // an epoch reached (or its first look): the next one's time, as the game draws it - its own draw is in its update
         if (z->ep && *timer <= now) civ_mgr_set_epoch_time(cm, now, 0);
@@ -217,7 +217,7 @@ internal void research_tick(ee_player *pl, uint32_t now) {
     }
     memset(cnt, 0, sizeof cnt);
     memset(held, 0, sizeof held);
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {   // what it has: units by type, its finished buildings and their queues
+    FOR_PLAYER_UNITS(u, pl) {   // what it has: units by type, its finished buildings and their queues
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);

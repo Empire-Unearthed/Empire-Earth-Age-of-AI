@@ -155,9 +155,9 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
     static ee_unit *hero[HR_UNITS];
     static int hk[HR_UNITS];
     static ivec2 sol[HR_SOLDIERS], town[64];
-    int nhero = 0, nsol = 0, ntown = 0, count = 0, have[HRK_N] = { 0, 0 }, making[HRK_N] = { 0, 0 }, centre = 0;
+    int nhero = 0, nsol = 0, ntown = 0, have[HRK_N] = { 0, 0 }, making[HRK_N] = { 0, 0 }, centre = 0;
     ee_tech_tree *tt = player_get_tech_tree(pl);
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int t = unit_type_get_id(td), k = hr_kind(tt, t);

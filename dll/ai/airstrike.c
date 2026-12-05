@@ -587,8 +587,8 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     for (int o = 1; o < nplayers(); o++) {
         ee_player *op = player_at(o);
         if (!op || !is_enemy(pl, op)) continue;
-        int count = 0, oi = player_get_index(op) & 15;
-        for (ee_unit *u = player_get_units(op); u && count < 16384; u = unit_get_next(u), count++) {
+        int oi = player_get_index(op) & 15;
+        FOR_PLAYER_UNITS(u, op) {
             ee_unit_type *td = unit_get_type_data(u);
             if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !seen_by(u, pl)) continue;
             int c = unit_type_get_class_id(td), t = unit_type_get_id(td);

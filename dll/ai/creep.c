@@ -222,8 +222,8 @@ internal int cr_prophets(ee_player *pl) {
     return n;
 }
 internal int cr_temple_covers(ee_player *pl, ivec2 a, ivec2 b) {
-    int r = bd_reach(pl, UT(B_TEMPLE)), count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    int r = bd_reach(pl, UT(B_TEMPLE));
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_type_get_id(td) != UT(B_TEMPLE) || unit_get_hp(u) <= 0 || !unit_is_built(u)) continue;
         ivec2 p = unit_get_tile(u);
@@ -390,8 +390,8 @@ internal void cr_ranks(ee_civ_mgr *cm, struct cr_free *f, int n) {
 // too (the Slinger, the Sampson, the bowmen: wood and gold) - counted only with one, the mode came on 7 times in 4 of 6
 // normal games (Continental from epoch 0, 1 and 3; an army of bowmen and 45 to 87 citizens)
 internal int cr_stalemate(ee_player *pl, int *ncit) {
-    int cits = 0, sold = 0, ctype = 0, count = 0, boats = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    int cits = 0, sold = 0, ctype = 0, boats = 0;
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0) continue;
         int type = unit_type_get_id(td);
@@ -421,8 +421,8 @@ internal void cr_scout(ee_player *pl, unsigned idx, struct cr_st *c, uint32_t no
     }
     if (best < 0) return;
     ivec2 to = g_ter.t[best].c;
-    ee_unit *sc = NULL; int sd = 0x7FFFFFFF, count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    ee_unit *sc = NULL; int sd = 0x7FFFFFFF;
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || !is_citizen_type(unit_type_get_id(td)) || !(citizen_free(u, 0) || citizen_free(u, 1)) || cr_on_food(u) || (land && area_id(unit_get_tile(u), 2) != land)) continue;   // A CITIZEN ON FOOD stays
         int d = ivec2_dist2(unit_get_tile(u), to);
@@ -697,8 +697,9 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
     if (prio_refuses(pl, ttype) || !bd_pays(pl, ttype, g_bd_com[idx]) || workforce(pl) < CR_CREW_LOW) return;   // no min_workforce kept back: without food the economy only piles up stone (two AIs sat 400 minutes on 30000-54000 of it, 42 and 49 at work, min_workforce 40)
     static ivec2 own[CR_OWN];
     static struct { ee_unit *u; int d; } cand[CR_CAND];
-    int nown = 0, ncand = 0, count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384 && nown < CR_OWN; u = unit_get_next(u), count++) {
+    int nown = 0, ncand = 0;
+    FOR_PLAYER_UNITS(u, pl) {
+        if (nown >= CR_OWN) break;
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int fam = unit_type_get_class_id(td);
@@ -720,8 +721,8 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
     // the crew's citizens: the free ones (gathering or idle), by their work (THE CREW'S CITIZENS)
     static struct cr_free free_[2048];
     int nfree = 0;
-    count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384 && nfree < 2048; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
+        if (nfree >= 2048) break;
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || !is_citizen_type(unit_type_get_id(td)) || !(citizen_free(u, 0) || citizen_free(u, 1)) || cr_on_food(u)) continue;   // A CITIZEN ON FOOD stays
         free_[nfree].u = u; free_[nfree].p = unit_get_tile(u); free_[nfree++].rank = 0;
@@ -833,8 +834,9 @@ internal int lay_in_reach(ee_player *pl, int type, int x, int y) {
 }
 internal void reach_unbuilt(ee_player *pl, unsigned idx, struct cr_st *c) {
     static ee_unit *hit[64];
-    int n = 0, count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384 && n < 64; u = unit_get_next(u), count++) {
+    int n = 0;
+    FOR_PLAYER_UNITS(u, pl) {
+        if (n >= 64) break;
         ee_unit_type *td = unit_get_type_data(u);
         int fam = td ? unit_type_get_class_id(td) : -1;
         if ((!class_is_building(fam)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_is_built(u)) continue;

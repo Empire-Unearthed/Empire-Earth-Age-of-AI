@@ -289,8 +289,8 @@ internal int xsea_docks(unsigned idx, uint32_t now) {
     typeof(g_xsea_dk[0]) *k = &g_xsea_dk[idx];
     if (k->t && now >= k->t && now - k->t < XSEA_DOCK_T) return k->n;
     k->t = now ? now : 1; k->n = 0;
-    int count = 0;
-    for (ee_unit *u = g_xp[idx].pl ? player_get_units(g_xp[idx].pl) : NULL; u && k->n < 16 && count < 16384; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, g_xp[idx].pl) {
+        if (k->n >= 16) break;
         ee_unit_type *td = unit_get_type_data(u);
         int ty = td ? unit_type_get_id(td) : 0;
         if (!td || (ty != UT(B_DOCK) && ty != UT(B_SPACE_DOCK)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !unit_is_built(u)) continue;
@@ -460,8 +460,8 @@ internal int xp_take(unsigned idx, ee_player *pl, int kind, ivec2 at, ivec2 base
     if (e->nu >= XP_UNITS) return 0;
     for (int pass = 0; pass < 2; pass++) {
         ee_unit *best = NULL;
-        int bd = 0, count = 0;
-        for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        int bd = 0;
+        FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
             if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
             if (unit_get_frozen(u) || unit_get_ai_held(u) || unit_get_busy(u) || expand_has(pl, u)) continue;
@@ -577,9 +577,9 @@ internal void explore_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     }
     // THE BASE SCOUT: its Canine Scouts (each one a scout, round its nearest town); none and unexplored land within
     // XP_SCOUT_R of a town: one ordered, or a citizen while none is to be had
-    int dogs = 0, scouts = 0, count = 0;
+    int dogs = 0, scouts = 0;
     if (ut_has(UT(DOMESTIC_WOLF)))
-        for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
             if (!td || unit_type_get_id(td) != UT(DOMESTIC_WOLF) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
             dogs++;

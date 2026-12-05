@@ -1,5 +1,14 @@
 // A PLAYER (ee_player: EEPlayer, EEComputerPlayer), the players' list and statistics: fields, functions, hooks.
 
+// A PLAYER'S UNITS, walked: FOR_PLAYER_UNITS(u, pl) { ... } - its list from player_get_units, at most PLAYER_UNITS_MAX
+// of them (a guard against a list run in a circle; buildings and wall pieces count, and walks that stopped at 8,192 of
+// a player's units counted fewer than others at 16,384 - scripts/build/dup_check.py: the one walk). pl may be NULL: no
+// units. A walk with a stop of its own breaks out of it first thing; break and continue work as in any for.
+#define PLAYER_UNITS_MAX 65536
+#define FOR_PLAYER_UNITS(u, pl) \
+    for (int u##_k_ = 0; u##_k_ >= 0; u##_k_ = -1) \
+        for (ee_unit *u = (pl) ? player_get_units(pl) : NULL; u && u##_k_ < PLAYER_UNITS_MAX; u = unit_get_next(u), u##_k_++)
+
 // FIELDS (engine-notes.md "Players", the AI settings table's fields: ai/settings.c)
 // +0x18 / +0x1C: a list of 4-byte entries - not known; the population check's log counts it
 internal inline const char *player_get_name(const ee_player *pl) { return wstring_text(player_name_at(pl)); }   // the name's text

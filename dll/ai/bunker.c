@@ -638,8 +638,8 @@ internal int bk_holds_soldiers(ee_unit *f) {   // the first unit inside is no ci
 }
 internal int shelf_citizens_out(ee_player *pl) {
     if (!GAME_AI((unsigned)player_get_index(pl) & 15)) {
-        int n = 0, count = 0;
-        for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        int n = 0;
+        FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
             n += td && is_citizen_type(unit_type_get_id(td)) && unit_get_hp(u) > 0 && unit_get_x(u) >= 0 && !bk_walking_into(u);
         }
@@ -780,8 +780,8 @@ internal void shelf_tick(ee_player *pl, unsigned pi, uint32_t now) {
     static ee_unit *cand[1024]; static uint8_t cres[1024];
     int ncand = 0, off = !GAME_AI(pi);
     if (off) {
-        int count = 0;
-        for (ee_unit *u = player_get_units(pl); u && count < 16384 && ncand < 1024; u = unit_get_next(u), count++) {
+        FOR_PLAYER_UNITS(u, pl) {
+            if (ncand >= 1024) break;
             ee_unit_type *td = unit_get_type_data(u);
             if (!td || !is_citizen_type(unit_type_get_id(td)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
             int r = shelf_res(u);

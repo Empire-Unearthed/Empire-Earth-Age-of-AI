@@ -1826,14 +1826,14 @@ internal void boats_work(ee_player *pl, unsigned idx, ee_resource_mgr *rm, uint3
     if (g_fbw[idx].t && now >= g_fbw[idx].t && now - g_fbw[idx].t < FB_WORK) return;
     g_fbw[idx].t = now ? now : 1;
     static unsigned at[256];   // the seas of the boats at work
-    int nf = 0, ni = 0, nat = 0, boats = 0, count = 0;
+    int nf = 0, ni = 0, nat = 0, boats = 0;
     for (struct grid_it it = grid_it_all(1); nf < 1024 && grid_it_next(&it); ) {
         if (unit_type_get_id(it.td) != UT(RES_FISH) || unit_get_amount(it.u) <= 0 || !explored_by(it.u, pl)) continue;
         ivec2 p = unit_get_tile(it.u);
         if (raiders_near(pl, p, FB_SAFE) || wk_danger(idx, p)) continue;
         fish[nf].u = it.u; fish[nf].p = p; fish[nf].area = area_id(p, 1); fish[nf++].n = 0;
     }
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || unit_type_get_class_id(td) != CLS_NAVAL_CITIZEN) continue;
         boats++;

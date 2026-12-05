@@ -178,9 +178,9 @@ internal int tb_town_side(ee_player *pl, int size, int x, int y, int s) {
     uint32_t now = game_time();
     if (!town[idx].t || now < town[idx].t || now - town[idx].t >= 30000) {
         static int reg[64], cnt[64], lx[64], ly[64];
-        int nr = 0, count = 0;
+        int nr = 0;
         town[idx].t = now ? now : 1; town[idx].region = -1; town[idx].land = 0;
-        for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
             int cls = td ? unit_type_get_class_id(td) : -1, bs = td ? unit_type_get_size(td) : 0, bx = unit_get_x(u), by = unit_get_y(u), r = -1;
             if (!td || unit_get_hp(u) <= 0 || bx < 0 || (!class_is_building(cls)) || is_wall(unit_type_get_id(td))) continue;
@@ -293,7 +293,7 @@ internal void tb_pockets(ee_player *pl, unsigned idx, uint32_t now) {
     if (!g_log || !size || !rm_ready() || now / 1200000 == last[idx] / 1200000) return;
     last[idx] = now;
     static int reg[64], cnt[64];
-    int nr = 0, count = 0;
+    int nr = 0;
 #define TP_REGION(u, td, out) do { \
         int s_ = unit_type_get_size(td), x_ = unit_get_x(u), y_ = unit_get_y(u), main_ = -1; (out) = -2; \
         if (s_ < 1 || s_ > 16) s_ = 1; \
@@ -307,7 +307,7 @@ internal void tb_pockets(ee_player *pl, unsigned idx, uint32_t now) {
             } \
     } while (0)
     int want_ = -1;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {   // the town's region
+    FOR_PLAYER_UNITS(u, pl) {   // the town's region
         ee_unit_type *td = unit_get_type_data(u);
         int cls = td ? unit_type_get_class_id(td) : -1, r;
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || (!class_is_building(cls)) || is_wall(unit_type_get_id(td))) continue;
@@ -322,16 +322,14 @@ internal void tb_pockets(ee_player *pl, unsigned idx, uint32_t now) {
     if (want_ < 0) return;
     unsigned land = 0;
     int shut_b = 0, shut_u = 0, all_b = 0, ex = -1, ey = -1;
-    count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {   // the town's continent
+    FOR_PLAYER_UNITS(u, pl) {   // the town's continent
         ee_unit_type *td = unit_get_type_data(u);
         int cls = td ? unit_type_get_class_id(td) : -1, r;
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || (!class_is_building(cls)) || is_wall(unit_type_get_id(td))) continue;
         TP_REGION(u, td, r);
         if (r == want_) { land = area_id(unit_get_tile(u), 2); break; }
     }
-    count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || area_id(unit_get_tile(u), 2) != land) continue;
         int cls = unit_type_get_class_id(td), r;
@@ -382,8 +380,8 @@ internal void tb_layout(ee_player *pl, unsigned idx, uint32_t now) {
     if (cm) bm = civ_mgr_get_build_mgr(cm);
     if (!g_log || !bm || now / 1200000 == last[idx] / 1200000 || build_mgr_get_base_x(bm) == -10000) return;
     last[idx] = now;
-    int x[TB_LAYOUT], y[TB_LAYOUT], s[TB_LAYOUT], n = 0, count = 0, shut = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 8192; u = unit_get_next(u), count++) {
+    int x[TB_LAYOUT], y[TB_LAYOUT], s[TB_LAYOUT], n = 0, shut = 0;
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (n == TB_LAYOUT || !td || unit_get_hp(u) <= 0 || !tb_type(unit_type_get_id(td))) continue;
         x[n] = unit_get_x(u); y[n] = unit_get_y(u); s[n] = unit_type_get_size(td); n++;

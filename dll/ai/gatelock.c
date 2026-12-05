@@ -211,8 +211,7 @@ internal void gate_lock_tick(ee_player *pl, unsigned idx, uint32_t now) {
     if (idx >= 16 || (g_gtl[idx].t && now >= g_gtl[idx].t && now - g_gtl[idx].t < GL_EVERY)) return;
     g_gtl[idx].t = now ? now : 1;
     uint8_t stands[GATE_LOCKS] = { 0 };
-    int count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 65536; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
         struct gl_gate g;
         if (!gl_gate_of(u, &g)) continue;
         int k = gate_lock_find(idx, unit_get_serial(u)), shut = unit_get_gate_locked(u);

@@ -186,8 +186,8 @@ internal void airbase_tick(ee_player *pl, unsigned idx, uint32_t now) {
     a->t = now ? now : 1;
     ivec2 at;
     if (!sn_need_at(idx, &at)) return;
-    int nap = 0, nair = 0, count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    int nap = 0, nair = 0;
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0) continue;
         int t = unit_type_get_id(td);
@@ -325,8 +325,8 @@ internal void sw_launch_role(ee_player *pl, unsigned idx, struct ag_st *g, ee_un
     for (int o = 1; o < nplayers(); o++) {
         ee_player *op = player_at(o);
         if (!op || !is_enemy(pl, op)) continue;
-        int count = 0, oi = player_get_index(op) & 15;
-        for (ee_unit *u = player_get_units(op); u && count < 16384; u = unit_get_next(u), count++) {
+        int oi = player_get_index(op) & 15;
+        FOR_PLAYER_UNITS(u, op) {
             ee_unit_type *td = unit_get_type_data(u);
             int fam = td ? unit_type_get_class_id(td) : -1;
             int air = is_air_class(fam);
@@ -489,8 +489,8 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
     if (!um || !bm) return;
     // what it has: its fighters, its anti-air buildings, its Airports, where its buildings stand; for THE AIR FORCE'S
     // SIZE its land soldiers and bombers, its Airports going up too
-    int nm = 0, have_b = 0, airports = 0, ap_all = 0, nb = 0, count = 0, land = 0, nbomb = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    int nm = 0, have_b = 0, airports = 0, ap_all = 0, nb = 0, land = 0, nbomb = 0;
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);

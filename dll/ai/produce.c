@@ -78,8 +78,8 @@ internal void produce_look(ee_player *pl, unsigned idx, uint32_t now) {
     int n = s->n < PR_T ? s->n : PR_T;
     if (!n || s->version != g_ter.version) return;
     memset(np, 0, sizeof np); memset(anc, 0, (size_t)n); memset(dist, 255, (size_t)n);
-    int count = 0, granaries = 0, total = 0, done = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {   // its production buildings and a building to build by, territory by territory
+    int granaries = 0, total = 0, done = 0;
+    FOR_PLAYER_UNITS(u, pl) {   // its production buildings and a building to build by, territory by territory
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);

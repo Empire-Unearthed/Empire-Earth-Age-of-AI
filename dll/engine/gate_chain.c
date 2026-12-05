@@ -26,8 +26,8 @@ internal void gate_chains_check(void) {
     static ee_unit *bad[256], *heads[32];
     int nbad = 0, nheads = 0;
     for (unsigned p = 1; pls && p < np && p < 16; p++) {
-        int count = 0;
-        for (ee_unit *u = pls[p] ? player_get_units(pls[p]) : NULL; u && count < 65536 && nbad < 256; u = unit_get_next(u), count++) {
+        FOR_PLAYER_UNITS(u, pls[p]) {
+            if (nbad >= 256) break;
             ee_unit_type *td = unit_get_type_data(u);
             if (!td || unit_type_get_class_id(td) != CLS_GATE) continue;
             if (!unit_get_chain(u) && !unit_get_chained(u)) continue;   // a piece on its own: going down already, or never chained

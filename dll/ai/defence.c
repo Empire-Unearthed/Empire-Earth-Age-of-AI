@@ -1179,8 +1179,9 @@ internal int rf_woodcut(int px, int py) {   // the pocket of (px, py) on what st
 // base's side - 1 when one was ordered
 internal int rf_free_pocket(ee_player *pl, unsigned idx, struct encl *e, uint32_t now) {
     static uint32_t logged[16], logged_wc[16];
-    int count = 0, px = -1, py = -1;
-    for (ee_unit *u = player_get_units(pl); u && count < 8192 && px < 0; u = unit_get_next(u), count++) {
+    int px = -1, py = -1;
+    FOR_PLAYER_UNITS(u, pl) {
+        if (px >= 0) break;
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0) continue;
         int t = unit_type_get_id(td), cls = unit_type_get_class_id(td), x = unit_get_x(u), y = unit_get_y(u);

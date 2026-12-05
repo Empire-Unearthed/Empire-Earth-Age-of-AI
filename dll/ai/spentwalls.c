@@ -423,9 +423,10 @@ internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, const int 
     if (!n || idx >= 16) return;
     int all = !g_scen_game && (!g_sw[idx].t || now < g_sw[idx].t || now - g_sw[idx].t >= SW_EVERY);   // the stretches' look (not in a scenario: its maker's walls are on no plan); the towers' every tick
     g_sww.n = 0; g_sw_stands.n = 0; g_sw_gseen.n = 0;
-    int count = 0, under = 0;
+    int under = 0;
     static ee_unit *fire[256];   // UNDER ENEMY TOWERS: taken up once the list is walked
-    for (ee_unit *u = player_get_units(pl); u && count < 65536 && g_sww.n < SW_PIECES; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
+        if (g_sww.n >= SW_PIECES) break;
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || !is_wall(unit_type_get_id(td))) continue;
         int x = unit_get_x(u), y = unit_get_y(u), fin = unit_is_built(u);

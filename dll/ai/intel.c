@@ -151,7 +151,7 @@ __attribute__((used)) int __cdecl hif_counts(ee_player *cp, ee_intel_file *f, ee
     int ai = cp ? player_get_index(cp) : -1, op = o ? player_get_index(o) : -1;
     if (ai <= 0 || ai >= 16 || op < 0 || op >= 16 || g_players[ai] != cp || is_vanilla(cp) || !g_honest_vision
         || !u || !is_enemy(cp, o)) return alive;
-    if (player_get_units(o) == u) {   // the walk's start: the known area as the file's reset leaves it, for the first unit counted
+    if (player_get_units(o) == u) {   // BASIC: the game's own walk, at its list's head - the walk's start: the known area as the file's reset leaves it, for the first unit counted
         g_hif_walk.f = f; g_hif_walk.seeded = 0;
         intel_file_set_area_left(f, 0); intel_file_set_area_right(f, 0); intel_file_set_area_top(f, 0); intel_file_set_area_bottom(f, 0);
         g_hif_n[ai][op].known = g_hif_n[ai][op].all = 0; g_hif_n[ai][op].walks++;

@@ -183,16 +183,15 @@ internal void cg_clear(ee_player *pl, unsigned idx, uint32_t now) {
     struct cg_st *g = &g_cg[idx];
     struct cg_want *c = NULL;
     if (!g->sum_t || now < g->sum_t || now - g->sum_t >= 300000) {   // what is disposable now, every 5 minutes (the log)
-        int kinds[PR_NK] = { 0 }, count = 0, nd[4] = { 0 }, nu[4] = { 0 };   // fields, granaries, Settlements, production: disposable, all
+        int kinds[PR_NK] = { 0 }, nd[4] = { 0 }, nu[4] = { 0 };   // fields, granaries, Settlements, production: disposable, all
         g->sum_t = now ? now : 1; g->ngran = 0;
-        for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
             int t = td && unit_get_hp(u) > 0 ? unit_type_get_id(td) : -1, k = t >= 0 ? pr_kind(t) : -1;
             if (k >= 0) kinds[k]++;
             g->ngran += t >= 0 && (t == UT(B_GRANARY) || t == UT(B_GRANARY_IMPROVED));
         }
-        count = 0;
-        for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+        FOR_PLAYER_UNITS(u, pl) {
             ee_unit_type *td = unit_get_type_data(u);
             int t = td && unit_get_hp(u) > 0 ? unit_type_get_id(td) : -1;
             int c4 = t < 0 ? -1 : is_field_type(t) ? 0 : t == UT(B_GRANARY) || t == UT(B_GRANARY_IMPROVED) ? 1 : t == UT(B_SETTLEMENT) ? 2 : pr_kind(t) >= 0 ? 3 : -1;
@@ -212,9 +211,9 @@ internal void cg_clear(ee_player *pl, unsigned idx, uint32_t now) {
     if (!c) return;
     int big = c->type == UT(B_AIRPORT) || c->type == UT(B_UNIVERSITY) || c->type == UT(B_HOSPITAL) || c->type == UT(B_TEMPLE) || pr_kind(c->type) >= 0;
     int limit = c->extreme && big && now - c->first >= CG_EXTREME ? c->type == UT(B_AIRPORT) ? 2 : 1 : 0;
-    int kinds[PR_NK] = { 0 }, count = 0;
+    int kinds[PR_NK] = { 0 };
     g->ngran = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         int k = td && unit_get_hp(u) > 0 ? pr_kind(unit_type_get_id(td)) : -1;
         if (k >= 0) kinds[k]++;

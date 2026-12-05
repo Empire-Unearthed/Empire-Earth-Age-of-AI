@@ -2418,8 +2418,8 @@ internal int sn_need_at(unsigned idx, ivec2 *at);   // stations.c
 internal void ar_need_own(ee_player *pl, struct armies_st *a, int off) {
     if (!off) { ar_side(a, 0, NULL); return; }
     st_side_clear(&g_ar_own);
-    int count = 0, cap = AR_SIEGE_CAP((unsigned)player_get_index(pl) & 15);
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    int cap = AR_SIEGE_CAP((unsigned)player_get_index(pl) & 15);
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0) continue;
         int t = unit_type_get_id(td);

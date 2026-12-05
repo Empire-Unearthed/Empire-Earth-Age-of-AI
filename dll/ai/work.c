@@ -563,11 +563,11 @@ internal unsigned g_wkh_to[3];   // stopped hunters sent to an animal, a bush, a
 internal void wk_hunters_check(ee_player *pl, ee_resource_mgr *rm) {
     int herds = g_herd_keep && !(current_epoch(pl) >= FARM_EPOCH && end_epoch() >= FARM_EPOCH);
     unsigned idx = (unsigned)player_get_index(pl) & 15;
-    int count = 0, fresh = 0;
+    int fresh = 0;
     // A CROWD ON ONE ANIMAL: its hunters counted first, by gather and by attack (site_gatherers knows the gathering only)
     static struct { ee_unit *a; int n; } prey_n[WK_PREY];
     int np = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
         ee_unit *prey = wk_hunted(u, unit_get_goal(u));
@@ -577,8 +577,8 @@ internal void wk_hunters_check(ee_player *pl, ee_resource_mgr *rm) {
         if (k == np) { if (np == WK_PREY) continue; prey_n[np].a = prey; prey_n[np++].n = 0; }
         prey_n[k].n++;
     }
-    count = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384 && np; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
+        if (!np) break;
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
         ee_unit *prey = wk_hunted(u, unit_get_goal(u));
@@ -734,10 +734,11 @@ internal int expand_has(ee_player *pl, ee_unit *u);   // expand.c: a passenger o
 internal int wk_ferry_pick(ee_player *pl, unsigned land, ivec2 toward, ee_unit **out, int max) {
     static ee_unit *c[WK_CITS];
     static int d[WK_CITS];
-    int nc = 0, count = 0, got = 0, over[7];
+    int nc = 0, got = 0, over[7];
     struct wk_st *w = &g_wk[player_get_index(pl) & 15];
     for (int r = 0; r < 7; r++) over[r] = w->want[3] > w->have[3] ? w->have[r] - w->want[r] : 0;   // WOOD ACROSS
-    for (ee_unit *u = player_get_units(pl); u && count < 16384 && nc < WK_CITS; u = unit_get_next(u), count++) {
+    FOR_PLAYER_UNITS(u, pl) {
+        if (nc >= WK_CITS) break;
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
         if (unit_get_frozen(u) || unit_get_ai_held(u) || unit_get_busy(u) || expand_has(pl, u) || area_id(unit_get_tile(u), 2) != land) continue;
@@ -849,9 +850,9 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         }
         }
     }
-    int count = 0, nhn = 0;
+    int nhn = 0;
     g_wkp_n = 0; w->crowd = w->crowd_bush = 0;
-    for (ee_unit *u = player_get_units(pl); u && count < 16384; u = unit_get_next(u), count++) {   // its citizens: what each does
+    FOR_PLAYER_UNITS(u, pl) {   // its citizens: what each does
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 || !is_citizen_type(unit_type_get_id(td))) continue;
         // ITS TERRITORY: the one it had, else where it stands; one that may not be worked: the nearest it holds
