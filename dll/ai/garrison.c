@@ -45,7 +45,7 @@ internal int gu_granary(ee_unit_type *td) { int t = unit_type_get_id(td); return
 #define GU_MINES_R 5
 #define GU_SAFE_R 12               // no enemy soldiers within this of the holder
 internal struct gu_st {
-    uint32_t t, log_t;
+    uint32_t t, log_t, np_t;                             // np_t: NO PRODUCER's last "none sent" line
     struct { int id; uint32_t t; } sent[32]; int nsent;   // holders ordered lately (gu_key: their tile - a building's id is no key here, and the upgrade is a new unit on it), when
     unsigned rounds, citizens, idle, wood;               // orders, citizens sent (of them idle, from wood)
 } g_gu[16];
@@ -130,12 +130,82 @@ internal void gu_note(struct gu_st *g, int id, uint32_t now) {
     }
     g->sent[k].id = id; g->sent[k].t = now;
 }
+// holder's garrison order to the n citizens in pick (the game's load goal, as its own AI gives it); 0: not given
+internal int gu_order(ee_unit *holder, ee_unit **pick, int n) {
+    uint8_t *vec[4] = { 0, (uint8_t *)pick, (uint8_t *)(pick + n), (uint8_t *)(pick + n) };
+    void *mem = goal_garrison_alloc();
+    ee_goal *gg = mem ? goal_garrison_init(mem, holder, vec) : NULL;
+    if (!gg || !unit_goal(holder, gg, 0, 0x2EE8)) return 0;   // the game's own AI's state for the holder (0x46CA7E)
+    for (int k = 0; k < n; k++) unit_goal(pick[k], goal_part(gg), 0, 0x1F40);
+    return 1;
+}
+// NO PRODUCER (a player's report 2026-12-05, a start with a Settlement in place of the Capitol: "the enemy AI citizens
+// never garrison their settlements to create town centers. They just keep gathering indefinetly"): with no finished
+// Town Center or Capitol nothing trains a citizen, so filling a Settlement - it becomes a Town Center - comes before any
+// work: the citizens it lacks, the nearest on its land whatever they do (builders last), into the safe Settlement with
+// the most inside. All of them or none: a citizen inside is used up, and a Settlement short of its last one is a dead
+// end for good. A SECOND PRODUCER sent the idle and the wood cutters only - tests/probes/start_settlement.eeai and
+// start_nomad.eeai, Continental, 3 AIs, 5 citizens: 2 or 4 of 5 went in and the rest stayed on food, none of 18 AIs
+// had a Town Center at minute 25, one with 4 inside and 1 citizen left. 1: the case is this one's (the rest of the
+// round not run)
+internal int gu_no_producer(ee_player *pl, unsigned idx, struct gu_st *g, uint32_t now) {
+    if (cz_producers(pl) > 0 || !ut_has(UT(B_TOWN_CENTER)) || !prio_buildable(pl, UT(B_TOWN_CENTER))) return 0;
+    ee_unit *best = NULL;
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
+        ee_unit *u = it.u;
+        if (gu_town(it.td) != 1 || unit_get_owner(u) != pl || !unit_is_built(u) || unit_get_hp(u) <= 0) continue;
+        ee_goal *hg = unit_get_goal(u);
+        if (hg && gu_held(g, u, hg, now)) return 1;   // its citizens on their way
+        if (raiders_near(pl, unit_get_tile(u), GU_SAFE_R)) continue;
+        if (!best || unit_get_garrisoned(u) > unit_get_garrisoned(best)) best = u;
+    }
+    if (!best) return 1;   // none yet (build.c lays one: a drop site by territory)
+    int need = unit_type_get_garrison_capacity(unit_get_type_data(best)) - unit_get_garrisoned(best);
+    if (need <= 0) return 1;   // full: the Town Center comes
+    if (need > GU_BATCH) need = GU_BATCH;
+    ivec2 bp = unit_get_tile(best);
+    unsigned land = map_area(bp, 2);
+    static ee_unit *cand[4096];
+    static int cd[4096];
+    int nc = 0;
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && nc < 4096; ) {
+        ee_unit *u = it.u;
+        if (unit_get_owner(u) != pl || !is_citizen_type(unit_type_get_id(it.td)) || unit_get_hp(u) <= 0 || unit_get_x(u) < 0 ||
+            unit_get_frozen(u) || unit_get_ai_held(u) || pc_held(u)) continue;
+        ivec2 p = unit_get_tile(u);
+        if (map_area(p, 2) != land || landing_has_unit(pl, u) || expand_has(pl, u) || tn_has_cit(idx, u)) continue;
+        cand[nc] = u; cd[nc] = ivec2_dist2(p, bp) + (unit_get_busy(u) ? 1000000 : 0); nc++;
+    }
+    if (nc < need) {
+        if (g_log && (!g->np_t || now - g->np_t >= 60000)) {
+            g->np_t = now ? now : 1;
+            fprintf(g_log, "# garrison: P%u at %.1f min: no producer - the Settlement at %d,%d lacks %d, %d citizens to send: none sent\n",
+                    idx, now / 60000.0, bp.x, bp.y, need, nc);
+        }
+        return 1;
+    }
+    ee_unit *pick[GU_BATCH];
+    for (int n = 0; n < need; n++) {   // the nearest need of them (a partial selection)
+        int b = n;
+        for (int k = n + 1; k < nc; k++) if (cd[k] < cd[b]) b = k;
+        ee_unit *tu = cand[n]; cand[n] = cand[b]; cand[b] = tu;
+        int td = cd[n]; cd[n] = cd[b]; cd[b] = td;
+        pick[n] = cand[n];
+    }
+    if (!gu_order(best, pick, need)) return 1;
+    gu_note(g, gu_key(best), now);
+    g->rounds++; g->citizens += (unsigned)need;
+    if (g_log) fprintf(g_log, "# garrison: P%u at %.1f min: no producer - %d citizens (of %d) into the Settlement at %d,%d (%d inside of %d)\n",
+                       idx, now / 60000.0, need, nc, bp.x, bp.y, unit_get_garrisoned(best), unit_get_garrisoned(best) + need);
+    return 1;
+}
 internal void garrison_tick(ee_player *pl, uint32_t now) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     struct gu_st *g = &g_gu[idx];
     if (now < g->t) memset(g, 0, sizeof *g);   // a new game
     if (!pl || (g->t && now - g->t < GU_EVERY)) return;
     g->t = now ? now : 1;
+    if (!GAME_AI(idx) && gu_no_producer(pl, idx, g, now)) return;
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     // the citizens wanted are cz_wanted's, not the request's hook: with own_citizens the hook answers "those there" (so
@@ -263,11 +333,7 @@ internal void garrison_tick(ee_player *pl, uint32_t now) {
     if (!n) { if (!GAME_AI(idx)) gu_note(g, gu_key(best), now); return; }   // nobody for it: the next holder's turn
     int idle_n = 0;
     for (int k = 0; k < n; k++) idle_n += cd[k] < 0;
-    uint8_t *vec[4] = { 0, (uint8_t *)pick, (uint8_t *)(pick + n), (uint8_t *)(pick + n) };
-    void *mem = goal_garrison_alloc();
-    ee_goal *gg = mem ? goal_garrison_init(mem, best, vec) : NULL;
-    if (!gg || !unit_goal(best, gg, 0, 0x2EE8)) return;   // the game's own AI's state for the holder (0x46CA7E)
-    for (int k = 0; k < n; k++) unit_goal(pick[k], goal_part(gg), 0, 0x1F40);
+    if (!gu_order(best, pick, n)) return;
     gu_note(g, gu_key(best), now);
     g->rounds++; g->citizens += (unsigned)n; g->idle += (unsigned)idle_n; g->wood += (unsigned)(n - idle_n);
     if (g_log) fprintf(g_log, "# garrison: P%u at %.1f min: %d citizens (%d idle, %d from wood; wood %d) into the %s at %d,%d (%d inside of %d, metal mines near: %d)\n",

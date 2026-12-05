@@ -1,0 +1,16 @@
+// start_nomad.eeai: the AIs start with no town at all - their Capitol gone, the citizens left (a nomad start; the
+// player 2026-12-05: "can you tell if our ai could cope with no capitol start? like nomad games in aoe"). The citizens
+// have to lay a Settlement or Town Center themselves and fill it. With start_settlement.eeai beside it. Any
+// random-map base ini (2+ AIs); every minute per AI its Settlements, Town Centers, Capitols, citizens and food.
+// Score: "# setup: ping start_probe:" lines.
+
+wait_until(0.1min)
+for i in 2..len(game.players) {
+    for c in player(i).units([unit.b_capitol, unit.b_town_center]) { c.remove() }
+}
+game.timer(1min, () => {
+    for i in 2..len(game.players) {
+        let p = player(i)
+        ping("start_probe: P{i} {game.minutes} min settlements {len(p.units(unit.b_settlement))} town centers {len(p.units(unit.b_town_center))} capitols {len(p.units(unit.b_capitol))} citizens {len(p.units(kind.citizen))} food {p.food} wood {p.wood}")
+    }
+})
