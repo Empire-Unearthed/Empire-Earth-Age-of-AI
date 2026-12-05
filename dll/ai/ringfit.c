@@ -263,12 +263,11 @@ internal void fit_grid(ee_player *pl, struct encl *e, ivec2 b, ee_map *map, int 
             for (void *node = tile_get_objects(tile); node; node = tilenode_get_next(node)) {
                 ee_unit *o = tilenode_get_object(node);
                 ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
-                ee_unit_stats *st = o ? unit_get_stats(o) : NULL;
                 ee_player *ow = td ? unit_get_owner(o) : NULL;
                 int cl = td ? unit_type_get_class_id(td) : -1;
                 // a felled tree has no hit points and stands in the way until its wood is gone (lets_pass): a tree - taken
                 // for something else at a tower's price, the line ran into the woods its citizens cut (2026-12-03)
-                if (!td || (!unit_alive(o) && cl != CLS_RESOURCE) || (st && unit_stats_get_speed(st) > 0)) continue;
+                if (!td || (!unit_alive(o) && cl != CLS_RESOURCE) || unit_moves(o)) continue;
                 // SHARED BORDERS: an ally's wall as its own - it stops the enemy alike, its gates open to it (the player
                 // 2026-12-02: "pulls it towards existing ally walls if they are near ... reuses exsiting infrastructure")
                 // - a trusted ally's only (diplo.c TRUST: an ally of a few minutes' walls are no shelter to count on)

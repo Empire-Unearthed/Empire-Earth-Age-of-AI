@@ -32,8 +32,7 @@ internal int ef_decide(int *selected) {
     if (g_ef_kind < 0) return 1;
     for (int i = 0; i < n && g_ef_n < FO_MAX; i++) {
         ee_unit *s = editor_selection_unit(g_ef_form, i), *u = s ? unit_get_physics(s) : NULL;
-        ee_unit_stats *st = u ? unit_get_stats(u) : NULL;
-        if (!st || unit_stats_get_speed(st) <= 0) continue;
+        if (!unit_moves(u)) continue;
         struct ef_unit *e = &g_ef[g_ef_n++];
         float size = unit_get_size(u);
         e->u = u;

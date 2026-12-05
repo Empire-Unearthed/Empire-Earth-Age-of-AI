@@ -201,7 +201,7 @@ internal ivec2 sq_center(const struct sq *q) {
 }
 internal float sq_hp_share(const struct sq *q) {
     float h = 0, m = 0;
-    for (int i = 0; i < q->n; i++) { h += (float)unit_get_hp(q->u[i]); m += fl_hp_max(q->u[i]); }
+    for (int i = 0; i < q->n; i++) { h += (float)unit_get_hp(q->u[i]); m += unit_hp_max(q->u[i]); }
     return m > 0 ? h / m : 0;
 }
 internal float sq_ratio(const struct sq *q, const unsigned char *sel) {
@@ -528,7 +528,7 @@ internal void sq_repair(ee_player *pl, unsigned idx, struct fleet *f) {
         ee_unit *u = f->u[k];
         int j = 0;
         while (j < f->ndocked && f->docked[j] != u) j++;
-        if (j == f->ndocked && (float)unit_get_hp(u) >= SQ_REPAIR * fl_hp_max(u)) continue;
+        if (j == f->ndocked && (float)unit_get_hp(u) >= SQ_REPAIR * unit_hp_max(u)) continue;
         int d = fl_repair_dock(unit_get_tile(u));
         ivec2 w;
         if (d < 0 || (int)ocean_near(g_fs.dk[d], 4, &w) != fl_ship_ocean(u)) continue;

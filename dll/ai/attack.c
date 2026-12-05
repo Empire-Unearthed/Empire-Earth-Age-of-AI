@@ -86,7 +86,7 @@ internal void threat_refresh(ee_player *pl, uint32_t now) {
         if (k < n) continue;
         struct defence *d = &g_threat[pi].d[n++];
         d->x = x; d->y = y; d->range = r; d->attack = a;
-        d->owner = player_get_index(unit_get_owner(u));
+        d->owner = unit_owner_index(u);
         d->type = unit_type_get_id(unit_get_type_data(u));
         d->u = u;
     }
@@ -350,7 +350,7 @@ internal void __thiscall hook_asg_route(ee_attack_subgroup *self, int *start, in
             if (g_log)
                 fprintf(g_log, "# weak spot: P%u goal %d,%d (threat %.1f, target kind %d id %d) -> type %d of P%d at %d,%d\n",
                         pi, dest[0], dest[1], t, location_get_kind(tg), location_get_unit_id(tg),
-                        unit_type_get_id(unit_get_type_data(u)), player_get_index(unit_get_owner(u)),
+                        unit_type_get_id(unit_get_type_data(u)), unit_owner_index(u),
                         unit_get_x(u), unit_get_y(u));
             dest[0] = unit_get_x(u); dest[1] = unit_get_y(u);
             location_set_unit(tg, dest[0], dest[1], unit_get_serial(u));
@@ -1898,7 +1898,7 @@ internal void __thiscall hook_wonder(ee_combat_mgr *cm, ee_unit *u) {
     int skip = !g_wonder_reactions && pl && !is_vanilla(pl);
     if (g_log && pl && u)
         fprintf(g_log, "# wonder: P%d at %.1f min: a Wonder (type %d) of P%d - the game's answer %s\n", player_get_index(pl),
-                game_time() / 60000.0, unit_type_get_id(unit_get_type_data(u)), player_get_index(unit_get_owner(u)), skip ? "left out" : "runs");
+                game_time() / 60000.0, unit_type_get_id(unit_get_type_data(u)), unit_owner_index(u), skip ? "left out" : "runs");
     if (!skip) combat_mgr_wonder(cm, u);
 }
 
@@ -2007,7 +2007,7 @@ internal unsigned g_move_goal_null;
 __attribute__((used)) uintptr_t __stdcall move_goal_null(ee_unit *u) {
     if (g_log && g_move_goal_null++ < 5)
         fprintf(g_log, "# engine guard: P%d's unit (type %d) moving without a goal at %.1f min - set idle\n",
-                unit_get_owner(u) ? player_get_index(unit_get_owner(u)) : -1, unit_get_type_data(u) ? unit_type_get_id(unit_get_type_data(u)) : -1,
+                unit_owner_index(u), unit_get_type_data(u) ? unit_type_get_id(unit_get_type_data(u)) : -1,
                 game_time() / 60000.0);
     return g_move_goal_idle;
 }
@@ -2124,7 +2124,7 @@ internal void cmd_attacks(char *out, const char *args) {
                     if (gl && goal_is_attack(gl)) t = goal_get_target(gl);
                     REPLY("       %d at %d,%d hp %d: %s", unit_type_get_id(unit_get_type_data(u)),
                           unit_get_x(u), unit_get_y(u), unit_get_hp(u), gl ? rtti_name(gl) : "-");
-                    if (t) REPLY(" P%d's %d (family %d) at %d,%d", player_get_index(unit_get_owner(t)),
+                    if (t) REPLY(" P%d's %d (family %d) at %d,%d", unit_owner_index(t),
                                  unit_type_get_id(unit_get_type_data(t)), unit_type_get_class_id(unit_get_type_data(t)),
                                  unit_get_x(t), unit_get_y(t));
                     REPLY(" rec+48 %08x\n", (unsigned)(uintptr_t)asg_unit_get_engaged(*r));

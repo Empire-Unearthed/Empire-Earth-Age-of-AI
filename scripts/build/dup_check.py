@@ -16,6 +16,7 @@ counts. Two rules:
     a player's unit list walked         FOR_PLAYER_UNITS(u, pl)                    (game/api/player.c)
     a unit alive (hp above 0)           unit_alive(u)                              (game/api/unit.c)
     a unit on the map (not aboard)      unit_on_map(u)                             (game/api/unit.c)
+    a unit's owner's index              unit_owner_index(u) (-1 none)              (game/api/player.c)
   A line that must do it itself (the map generator's own map before the game has it, a hot loop over a whole row
   that keeps its row) says why in a comment `// BASIC: <why>`.
 
@@ -34,6 +35,7 @@ BASICS = [
     (re.compile(r'\bplayer_get_units\s*\('), 'a player\'s units walked by hand: FOR_PLAYER_UNITS(u, pl)'),
     (re.compile(r'\bunit_get_hp\s*\(' + ARG + r'\)\s*(?:>|<=)\s*0(?![\w.])'), 'a unit alive tested by hand: unit_alive(u)'),
     (re.compile(r'\bunit_get_x\s*\(' + ARG + r'\)\s*(?:>=\s*0|<\s*0|[!=]=\s*-10000)(?![\w.])'), 'a unit on the map tested by hand: unit_on_map(u)'),
+    (re.compile(r'\bplayer_get_index\s*\(\s*unit_get_owner\s*\('), 'a unit\'s owner\'s index read by hand: unit_owner_index(u)'),
 ]
 HDR = re.compile(r'^internal\s+(?:inline\s+)?[\w\s\*]+?\b(\w+)\s*\(([^)]*)\)\s*\{(.*)$')
 

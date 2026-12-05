@@ -726,9 +726,8 @@ internal void ff_resume(void) {
     int n = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && n < FF_RESUME_MAX; ) {
         ee_unit *u = it.u;
-        ee_unit_stats *st = unit_get_stats(u);
         ee_player *pl = unit_get_owner(u);
-        if (!st || unit_stats_get_speed(st) <= 0 || !unit_alive(u) || !unit_on_map(u) || !pl || !player_get_index(pl)) continue;
+        if (!unit_moves(u) || !unit_alive(u) || !unit_on_map(u) || !pl || !player_get_index(pl)) continue;
         ee_goal *g = ff_res_goal(u);
         if (!g) continue;
         struct ff_unit *e = ff_find((uint32_t)unit_get_serial(u), 0);

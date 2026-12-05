@@ -64,8 +64,6 @@ internal float st_reload_t(ee_unit_type *atd, ee_unit_stats *ast) {   // seconds
 // 2026-10-17 (scripts/zz_duel.sh): machine gunners (reload 1 s) fired every 3.3-5.1 s, Mk V tanks (4 s) every
 // 4.6-7.1 s; about 2 s on every shot
 #define ST_SHOT_OVERHEAD 2.0f
-internal float st_speed(ee_unit *u) { ee_unit_stats *st = unit_get_stats(u); return st ? unit_stats_get_speed(st) : 0.0f; }   // tiles/s, 0 = cannot move
-internal int st_maxhp(ee_unit_type *td, ee_unit_stats *st) { return st && unit_stats_get_hp(st) > 0 ? unit_stats_get_hp(st) : unit_type_get_hp(td); }
 
 // --- a fight between two sides ------------------------------------------------------------------------------------
 // By unit type: units of one type and player share their stats, so the work grows with types x types (a late army
@@ -278,7 +276,7 @@ internal void cmd_stats(char *out, const char *args) {
             REPLY("%3d fam %2d class %d cat %2d weapon %2d%s: att %g hp %d reload %.2f s range %g (min %g) speed %g area %g armour", t,
                   unit_type_get_class_id(td), unit_type_get_damage_class(td), unit_type_get_family(td), unit_type_get_weapon(td),
                   unit_type_get_high_arc(td) ? " high arc" : unit_stats_get_lob(st) ? " lob" : "",
-                  unit_stats_get_attack(st), st_maxhp(td, st), st_reload_t(td, st), unit_stats_get_range(st), unit_type_get_min_range(td), unit_stats_get_speed(st), unit_stats_get_area(st));
+                  unit_stats_get_attack(st), unit_type_hp_max(td, st), st_reload_t(td, st), unit_stats_get_range(st), unit_type_get_min_range(td), unit_stats_get_speed(st), unit_stats_get_area(st));
             for (int c = 0; c < 6; c++) REPLY(" %g", unit_stats_get_armor(st, c));
             REPLY("\n");
         }
@@ -292,7 +290,7 @@ internal void cmd_stats(char *out, const char *args) {
         if (!atd || !btd) { REPLY("error: no type\n"); return; }
         for (int side = 0; side < 2; side++) {
             ee_unit_type *xt = side ? btd : atd; ee_unit_stats *xs = side ? bst : ast; ee_unit_type *yt = side ? atd : btd; ee_unit_stats *ys = side ? ast : bst;
-            int xp = side ? q : p, yp = side ? p : q, sh = st_shot_t(xt, xs, xp, yt, ys, yp), hp = st_maxhp(yt, ys);
+            int xp = side ? q : p, yp = side ? p : q, sh = st_shot_t(xt, xs, xp, yt, ys, yp), hp = unit_type_hp_max(yt, ys);
             float rl = st_reload_t(xt, xs);
             int shots = sh ? (hp + sh - 1) / sh : 0;
             REPLY("%d of P%d -> %d of P%d: factor %.3g x table %.3g, %d a shot, every %.2f s: %.2f per s, kills (%d hp) in %d shots, %.1f s\n",

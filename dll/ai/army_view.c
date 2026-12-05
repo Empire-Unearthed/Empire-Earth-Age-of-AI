@@ -38,7 +38,7 @@ internal void av_add_one(struct av_sum *s, ee_unit *u, ee_unit_type *td, ee_unit
     s->n++;
     if (p.x < 0) s->aboard++;   // aboard a transport: no place on the map (the middle and spread are those ashore's)
     else { s->sx += p.x; s->sy += p.y; s->sxx += (double)p.x * p.x; s->syy += (double)p.y * p.y; }
-    s->hp += (float)hp; s->hp_full += (float)st_maxhp(td, st);
+    s->hp += (float)hp; s->hp_full += (float)unit_type_hp_max(td, st);
     if (rg > s->reach) s->reach = rg;
     if (rg >= 2.0f) s->ranged++;
     if (sp > 0 && (s->slowest <= 0 || sp < s->slowest)) s->slowest = sp;
@@ -401,7 +401,7 @@ internal int fleet_need_pick(ee_player *pl, unsigned idx, const int *cand, int n
         for (int t = 0; t < G_TYPES_N; t++) {
             int n = (int)(want[t] + 0.5f);
             ee_unit_type *td = n > 0 ? type_data(t) : NULL;
-            int hp = td ? st_maxhp(td, st_rec(op, t)) : 0;
+            int hp = td ? unit_type_hp_max(td, st_rec(op, t)) : 0;
             for (int k = 0; k < n && hp > 0; k++) if (!st_side_add_rec(&g_fln_foe, t, o, hp, at.x, at.y)) break;
         }
     }
@@ -421,7 +421,7 @@ internal int fleet_need_pick(ee_player *pl, unsigned idx, const int *cand, int n
         if (n > 20) n = 20;
         fln_own(idx, at);
         ee_unit_stats *st = st_rec(pl, t);
-        int hp = st_maxhp(td, st);
+        int hp = unit_type_hp_max(td, st);
         for (int k = 0; k < n; k++) st_side_put(&g_fln_own, NULL, td, st, (int)idx, hp, at.x, at.y);
         float r = st_ratio(&g_fln_own, &g_fln_foe), g = (r - r0) * 1000.0f / (float)(n * cost);
         if (t == mix) gmix = g;

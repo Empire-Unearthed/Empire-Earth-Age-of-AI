@@ -173,8 +173,7 @@ internal int sr_pass_tile(ee_map *map, ee_unit *u, ee_unit_type *td, int size, i
     if (g_sr_ship == 1 && ((sea < 0 && mode != 0) || (sea > 0 && mode == 3))) return 0;   // the water's depth: not a spaceship's (space has no shallows - a capital ship's start had no tile to go to by this test)
     for (void *node = tile_get_objects(tile); node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);   // units that move are left to the movement (they won't be there)
-        ee_unit_stats *st = o && o != u ? unit_get_stats(o) : NULL;
-        if (o && o != u && !(st && unit_stats_get_speed(st) > 0) && !unit_lets_pass(o, u)) return 0;
+        if (o && o != u && !unit_moves(o) && !unit_lets_pass(o, u)) return 0;
     }
     g_sr.pass[i] = 1;
     return 1;
@@ -775,7 +774,7 @@ internal int sr_search(ee_unit *u, int *from, int *to, void *caller, int sectors
         ee_unit *site = lg && !strcmp(gname, "EEUGGather@@") ? goal_get_site(lg) : NULL;   // a gatherer's site: its resource and place
         ivec2 sp = site ? unit_get_tile(site) : (ivec2){ -1, -1 };
         fprintf(g_log, "# shiproute: %06x %d,%d -> %d,%d (from %p, sectors %d, P%d type %d, goal %s, state %u, site res %d at %d,%d): %d tiles (%d searched%s), %d legs, %d points:", unit_get_serial(u) & 0xFFFFFF, sx, sy,
-                tx, ty, caller, sectors & 0xFF, unit_get_owner(u) ? player_get_index(unit_get_owner(u)) : -1, unit_type_get_id(td),
+                tx, ty, caller, sectors & 0xFF, unit_owner_index(u), unit_type_get_id(td),
                 gname, unit_ai_state_id(u), site ? unit_get_resource(site) : -1, sp.x, sp.y, n, expanded, joined ? ", joined a kept route" : !whole ? ", a first piece" : "", corners, np);
         for (int k = 0; k < np && k < 40; k++) fprintf(g_log, " %.1f,%.1f", pts[k][0], pts[k][1]);
         fprintf(g_log, "\n");
@@ -1232,7 +1231,7 @@ internal void __thiscall hook_naval_step(ee_physics_model *model, ee_unit *u) {
     if (unit_get_goal_object(u)) { physics_model_naval_step(model, u); return; }
     if (g_log && told < 5) {
         told++;
-        fprintf(g_log, "# ship: P%d type %d at %.1f min has no goal in its step: left standing\n", unit_get_owner(u) ? player_get_index(unit_get_owner(u)) : -1,
+        fprintf(g_log, "# ship: P%d type %d at %.1f min has no goal in its step: left standing\n", unit_owner_index(u),
                 unit_get_type_data(u) ? unit_type_get_id(unit_get_type_data(u)) : -1, game_time() / 60000.0);
     }
 }

@@ -100,11 +100,10 @@ internal void cx_scan(ee_player *pl, unsigned idx, ee_unit_type *trtd, uint32_t 
         }
         if (player_get_index(o) <= 0 || !is_enemy(pl, o) || !seen_by(u, pl)) continue;
         if (is_storm(unit_type_get_id(it.td))) { cx_add(c, iv2(x, y), (float)ST_R, 100.0f, 0, 0, 0); continue; }   // storms.c: 100 a second to its owner's enemies within its reach
-        float f = ld_factor(it.td, ld_pidx(u), trtd, tpi);
+        float f = ld_factor(it.td, unit_owner_index(u), trtd, tpi);
         if (f <= 0) continue;
         int air = ld_is_air(u);
-        ee_unit_stats *st = unit_get_stats(u);
-        float v = st ? unit_stats_get_speed(st) : 0;
+        float v = unit_speed(u);
         if (class_is_building(fam)) {
             float r, a;
             if (defence_stats(u, &r, &a)) cx_add(c, iv2(x, y), r, fl_dps(u, it.td) * f, 0, 0, 0);
@@ -203,8 +202,7 @@ internal float crossing_rate(ee_player *pl, unsigned idx, ee_unit *sh, ivec2 a, 
     struct cx_st *c = &g_cx_st[idx & 15];
     uint32_t now = game_time();
     cx_scan(pl, idx, td, now);
-    ee_unit_stats *st = unit_get_stats(sh);
-    float vt = st ? unit_stats_get_speed(st) : 0, hp = (float)unit_get_hp(sh), secs;
+    float vt = unit_speed(sh), hp = (float)unit_get_hp(sh), secs;
     if (vt < 0.3f) vt = 0.3f;
     c->rated++;
     float best = cx_way(c, a, NULL, b, vt, hp, ocean, &secs), bscore = best + secs / 60.0f * CX_TIME, tdmg = g_cx_top_dmg;

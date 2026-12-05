@@ -265,7 +265,7 @@ internal int sw_survives(unsigned idx, ee_unit *u, ivec2 at) {
     struct dct_st *d = &g_dct[idx];
     ee_unit_type *td = unit_get_type_data(u);
     ee_unit_stats *st = unit_get_stats(u);
-    float sp = st ? unit_stats_get_speed(st) : 0.0f, mx = td ? (float)st_maxhp(td, st) : 0.0f;
+    float sp = unit_speed(u), mx = td ? (float)unit_type_hp_max(td, st) : 0.0f;
     if (d->ref < 0 || d->speed <= 0 || sp < 0.2f || mx <= 0) return 1;
     ivec2 p = unit_get_tile(u), home = p;
     int pk = dct_port(d, u);
@@ -314,7 +314,7 @@ internal void sw_launch_role(ee_player *pl, unsigned idx, struct ag_st *g, ee_un
     ee_unit_type *ftd = unit_get_type_data(rdy[0]);
     int ft = ftd ? unit_type_get_id(ftd) : -1;
     ee_unit_stats *fst = st_rec(pl, ft);
-    float fsp = fst ? unit_stats_get_speed(fst) : 0.0f, fhp = ftd ? (float)st_maxhp(ftd, fst) : 0.0f;
+    float fsp = fst ? unit_stats_get_speed(fst) : 0.0f, fhp = ftd ? (float)unit_type_hp_max(ftd, fst) : 0.0f;
     int fms = fst ? unit_stats_get_flight_ms(fst) : 0;
     if (!ftd || fsp < 0.2f || fhp <= 0) return;
     float reach = fms > 0 ? (float)fms / 1000.0f * fsp * SW_REACH : 60.0f, scale = d->speed / fsp;

@@ -5,6 +5,8 @@
 // a player's units counted fewer than others at 16,384 - scripts/build/dup_check.py: the one walk). pl may be NULL: no
 // units. A walk with a stop of its own breaks out of it first thing; break and continue work as in any for.
 #define PLAYER_UNITS_MAX 65536
+// the index of a unit's owner, -1 none (scripts/build/dup_check.py: the one place)
+internal inline int unit_owner_index(const ee_unit *u) { ee_player *o = u ? unit_get_owner(u) : NULL; return o ? player_get_index(o) : -1; }
 #define FOR_PLAYER_UNITS(u, pl) \
     for (int u##_k_ = 0; u##_k_ >= 0; u##_k_ = -1) \
         for (ee_unit *u = (pl) ? player_get_units(pl) : NULL; u && u##_k_ < PLAYER_UNITS_MAX; u = unit_get_next(u), u##_k_++)

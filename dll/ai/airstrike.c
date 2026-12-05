@@ -436,7 +436,7 @@ internal int g_v_as_reach = -1;
 internal int as_flying(ee_unit *u) { return unit_on_map(u) && unit_get_flight_ms(u) > 0; }
 internal float as_reach(unsigned idx, ee_unit *u, int whole) {   // tiles from where it starts (whole: a full flight time's, from an Airport)
     ee_unit_stats *st = unit_get_stats(u);
-    float sp = st ? unit_stats_get_speed(st) : 0.0f;
+    float sp = unit_speed(u);
     int ms = st ? unit_stats_get_flight_ms(st) : 0;
     if (!PV(idx, g_v_as_reach, 1) || sp <= 0 || ms <= 0) return 1.0e9f;   // (a type without a flight time: no bound)
     if (!whole && as_flying(u) && unit_get_flight_ms(u) < ms) ms = unit_get_flight_ms(u);
@@ -578,7 +578,7 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     ee_unit_stats *bst = st_rec(pl, best);
     d->speed = bst ? unit_stats_get_speed(bst) : 0.0f;
     if (d->speed < 0.2f) d->speed = 1.0f;
-    d->maxhp = (float)st_maxhp(btd, bst);
+    d->maxhp = (float)unit_type_hp_max(btd, bst);
     d->ammo = unit_type_get_uses_ammo(btd) ? (unit_type_get_ammo(btd) > 0 ? unit_type_get_ammo(btd) : 1) : AD_NOAMMO;
     d->cost = 0;
     for (int r = 2; r < 7; r++) d->cost += unit_cost(pl, best, r);
@@ -895,7 +895,7 @@ internal void dct_home(ee_player *pl, unsigned idx, struct as_st *s, uint32_t no
         if (pk < 0) continue;
         ivec2 home = d->port[pk];
         ee_unit_type *td = unit_get_type_data(u);
-        float hp = (float)unit_get_hp(u), res = AD_RESERVE * (float)st_maxhp(td, unit_get_stats(u));
+        float hp = (float)unit_get_hp(u), res = AD_RESERVE * (float)unit_type_hp_max(td, unit_get_stats(u));
         struct dct_acc acc;
         memset(&acc, 0, sizeof acc);
         dct_way(d, &acc, p, home, NULL);
@@ -1247,7 +1247,7 @@ internal void airstrike_tick(ee_player *pl, uint32_t now) {
             // THE DOCTRINE's books (every player): a sortie from the look it is out of its Airport to the look it is back in
             // one - the damage it took and was expected to, back with damage; the hit points repaired while it stands there
             __typeof__(s->held[0]) *h = &s->held[m - 1];
-            int hp = unit_get_hp(u), in = !unit_on_map(u), mx = st_maxhp(unit_get_type_data(u), unit_get_stats(u));
+            int hp = unit_get_hp(u), in = !unit_on_map(u), mx = unit_type_hp_max(unit_get_type_data(u), unit_get_stats(u));
             if (!in && !h->out) { h->out = 1; h->hp0 = h->hp_last > 0 ? h->hp_last : hp; s->sorties++; }
             else if (in && h->out) {
                 h->out = 0; h->nohome = 0;

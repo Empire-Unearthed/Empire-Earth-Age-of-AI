@@ -568,9 +568,8 @@ internal float ld_factor(ee_unit_type *atd, int api, ee_unit_type *ttd, int tpi)
     if (!atd || !ttd || unit_type_get_attack(atd) <= 0) return 0.0f;
     return attack_bonus(atd, ttd, api, tpi);
 }
-internal int ld_pidx(ee_unit *u) { ee_player *o = unit_get_owner(u); return o ? player_get_index(o) : -1; }
 internal int ld_hits(ee_unit *a, ee_unit *t) {   // can a hit t (the game's table)
-    return a && t && ld_factor(unit_get_type_data(a), ld_pidx(a), unit_get_type_data(t), ld_pidx(t)) > 0.0f;
+    return a && t && ld_factor(unit_get_type_data(a), unit_owner_index(a), unit_get_type_data(t), unit_owner_index(t)) > 0.0f;
 }
 // an enemy (seen) afloat or in the air that hits the transport type trtd (of player index tpi)
 internal int ld_sea_foe(ee_player *pl, ee_unit *u, ee_unit_type *trtd, int tpi) {
@@ -578,7 +577,7 @@ internal int ld_sea_foe(ee_player *pl, ee_unit *u, ee_unit_type *trtd, int tpi) 
     int x = unit_get_x(u), y = unit_get_y(u);
     if (!o || player_get_index(o) <= 0 || !unit_alive(u) || x < 0 || !is_enemy(pl, o)) return 0;
     if (!ld_is_air(u) && !area_id(iv2(x, y), 1)) return 0;   // on land: the beach's defence counts it
-    return ld_factor(unit_get_type_data(u), ld_pidx(u), trtd, tpi) > 0.0f && seen_by(u, pl);
+    return ld_factor(unit_get_type_data(u), unit_owner_index(u), trtd, tpi) > 0.0f && seen_by(u, pl);
 }
 // the threats on the way over: within 10 tiles of the line from `from` to the water in front of the beach, every
 // 5 tiles; aircraft within 25 of the beach too (a patrol)
@@ -594,7 +593,7 @@ internal void ld_sea_unit(ee_unit *u, void *ctx) {
     ee_unit_type *td = unit_get_type_data(u);
     int k = unit_type_get_family(td) & 63;
     c->t->h[k] += (float)unit_get_hp(u); c->t->a[k] += ld_attack(u);
-    if (!c->t->rep[k]) { c->t->rep[k] = td; c->t->rpi[k] = ld_pidx(u); }
+    if (!c->t->rep[k]) { c->t->rep[k] = td; c->t->rpi[k] = unit_owner_index(u); }
     c->t->n[air ? LDS_AIR : unit_type_get_class_id(td) == CLS_SUBMERGED_NAVAL ? LDS_SUB : LDS_SHIP]++;
 }
 internal void ld_sea_threat(ee_player *pl, ee_unit_type *trtd, ivec2 from, ivec2 water, ivec2 site, struct ld_sea *t) {
@@ -613,13 +612,13 @@ internal void ld_sea_threat(ee_player *pl, ee_unit_type *trtd, ivec2 from, ivec2
 }
 internal int ld_sea_useful(const struct ld_sea *e, ee_unit *u) {   // its weapon hits some threat on the way
     for (int k = 0; k < 64; k++)
-        if (e->rep[k] && ld_factor(unit_get_type_data(u), ld_pidx(u), e->rep[k], e->rpi[k]) > 0.0f) return 1;
+        if (e->rep[k] && ld_factor(unit_get_type_data(u), unit_owner_index(u), e->rep[k], e->rpi[k]) > 0.0f) return 1;
     return 0;
 }
 internal void ld_sea_add(struct ld_sea *o, const struct ld_sea *e, ee_unit *u) {   // u (own) against each category it hits
     if (!ld_alive(u)) return;
     for (int k = 0; k < 64; k++)
-        if (e->rep[k] && ld_factor(unit_get_type_data(u), ld_pidx(u), e->rep[k], e->rpi[k]) > 0.0f) {
+        if (e->rep[k] && ld_factor(unit_get_type_data(u), unit_owner_index(u), e->rep[k], e->rpi[k]) > 0.0f) {
             o->h[k] += (float)unit_get_hp(u); o->a[k] += ld_attack(u);
         }
 }
@@ -1382,7 +1381,7 @@ internal void ld_anti_unit(ee_unit *u, void *ctx) {   // enemy land units near t
     ee_unit_type *td = unit_get_type_data(u);
     if (unit_get_owner(u) != a->target || !unit_alive(u) || !td || unit_type_get_attack(td) <= 0) return;
     if (abs(unit_get_x(u) - a->x) > 16 || abs(unit_get_y(u) - a->y) > 16 || !seen_by(u, a->pl)) return;
-    if (ld_factor(td, ld_pidx(u), a->wtd, player_get_index(a->pl)) >= 1.5f) a->n++;
+    if (ld_factor(td, unit_owner_index(u), a->wtd, player_get_index(a->pl)) >= 1.5f) a->n++;
 }
 internal int ld_anti_ship(ee_player *pl, struct landing *l) {
     struct ld_anti a = { pl, l->target, l->war_type ? type_data(l->war_type) : NULL, l->site.x, l->site.y, 0 };
@@ -1423,7 +1422,7 @@ internal void ld_bomb_trace(ee_player *pl, unsigned pi, struct landing *l, uint3
         fprintf(g_log, "# ldbomb: P%u %.2f defence type %d hp %d/%d range %.1f attack %.0f at %d,%d seen %d", pi, now / 60000.0, unit_type_get_id(it.td), unit_get_hp(u),
                 unit_type_get_hp(it.td), r, a, unit_get_x(u), unit_get_y(u), seen_by(u, pl));
         if (ne) fprintf(g_log, " - nearest warship %.1f tiles (reaches it %d, it reaches the warship %d, factor %.2f)", bd, ld_range(ne) + 1.0f >= bd, r + 1.0f >= bd,
-                          ld_factor(unit_get_type_data(ne), ld_pidx(ne), it.td, ld_pidx(u)));
+                          ld_factor(unit_get_type_data(ne), unit_owner_index(ne), it.td, unit_owner_index(u)));
         fprintf(g_log, "\n");
     }
 }
@@ -1725,7 +1724,7 @@ internal int ld_phase_ships(ee_player *pl, unsigned pi, struct landing *l, ee_un
     // aircraft: those that hit a threat on the way or the beach's tower (a fighter that hits neither stays home)
     ee_unit_type *tw = type_data(UT(B_GUARD_TOWER_WW1));
     for (int k = 0; k < s->na && l->nesc < 14; k++)
-        if (ld_sea_useful(&e, s->air[k]) || ld_factor(unit_get_type_data(s->air[k]), ld_pidx(s->air[k]), tw, player_get_index(l->target)) > 0.0f)
+        if (ld_sea_useful(&e, s->air[k]) || ld_factor(unit_get_type_data(s->air[k]), unit_owner_index(s->air[k]), tw, player_get_index(l->target)) > 0.0f)
             l->esc[l->nesc++] = s->air[k];
     for (unsigned k = 0; k < cnt && k < 64; k++) {
         ee_attack_group *g = deque_at(dq, first + k);
@@ -2313,7 +2312,7 @@ internal void cmd_board(char *out, const char *args) {
         ee_unit *hit = NULL;
         if (!grid) return;
         for (struct grid_it it = grid_it_all(1); !hit && grid_it_next(&it); )
-            if (unit_type_get_id(it.td) == t && unit_get_owner(it.u) && player_get_index(unit_get_owner(it.u)) == rp) hit = it.u;
+            if (unit_type_get_id(it.td) == t && unit_owner_index(it.u) == rp) hit = it.u;
         if (!hit) { REPLY("no unit of type %d for P%d\n", t, rp); return; }
         ee_unit_type *td = unit_get_type_data(hit); ee_unit_stats *st = unit_get_stats(hit);
     ee_player *pl = unit_get_owner(hit);
@@ -2347,7 +2346,7 @@ internal void cmd_board(char *out, const char *args) {
             ee_unit *hit = NULL;
             if (!grid) break;
             for (struct grid_it it = grid_it_all(1); !hit && grid_it_next(&it); )
-                if (unit_type_get_id(it.td) == tt[j] && unit_get_owner(it.u) && player_get_index(unit_get_owner(it.u)) == 1 && unit_alive(it.u)) hit = it.u;
+                if (unit_type_get_id(it.td) == tt[j] && unit_owner_index(it.u) == 1 && unit_alive(it.u)) hit = it.u;
             ee_unit_stats *st = hit ? unit_get_stats(hit) : NULL;
             if (!st) { REPLY("type %d: none\n", tt[j]); continue; }
             REPLY("type %d:", tt[j]);
@@ -2478,7 +2477,7 @@ internal void ld_fu_check(uint32_t now) {
 internal ee_goal *__thiscall hook_unload_ctor(ee_goal *g, ee_unit *tr, int x, int y, int flag) {
     uintptr_t ret = (uintptr_t)__builtin_return_address(0) - 5;
     if (unload_from_rm(ret) && tr && expand_ship(tr)) return NULL;   // an outpost's ferry (expand.c): not the transport manager's crossing
-    if (unload_from_rm(ret) && own_transport(tr)) { g_cen[(unsigned)player_get_index(unit_get_owner(tr)) & 15].tr_crossings++; return NULL; }   // econ.c THE TRANSPORTS THE MOD'S
+    if (unload_from_rm(ret) && own_transport(tr)) { g_cen[(unsigned)unit_owner_index(tr) & 15].tr_crossings++; return NULL; }   // econ.c THE TRANSPORTS THE MOD'S
     for (int p = 0; p < 16 && tr && !is_vanilla(unit_get_owner(tr)); p++)   // a vanilla player's transport: never a landing's
         for (int k = 0; k < g_ld[p].nships && g_ld[p].phase; k++)
             if (g_ld[p].ships[k] == tr) {

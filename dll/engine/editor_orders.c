@@ -33,8 +33,7 @@ internal void editor_test_saved(const char *folder, const char *file) {
 internal int eo_orders(int halt) {
     int n = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
-        ee_unit_stats *st = unit_get_stats(it.u);
-        if (!st || unit_stats_get_speed(st) <= 0 || unit_orders(it.u) <= 0) continue;   // (a tree, a mine: no goal slots)
+        if (!unit_moves(it.u) || unit_orders(it.u) <= 0) continue;   // (a tree, a mine: no goal slots)
         if (halt) unit_halt(it.u);
         n++;
     }
@@ -140,7 +139,7 @@ internal int eo_order(vec2 at, float drag, unsigned target, int queued, int atta
         ee_player *o = st ? unit_get_owner(u) : NULL;
         // (the world player's - an animal - none: the game's messages find no sender for player 0, EEMPathTo's Execute
         // read through it and crashed)
-        if (!st || unit_stats_get_speed(st) <= 0 || !unit_alive(u) || !unit_on_map(u) || !o || !player_get_index(o)) continue;
+        if (!unit_moves(u) || !unit_alive(u) || !unit_on_map(u) || !o || !player_get_index(o)) continue;
         vec3 q = unit_get_pos(u);
         mid = vec2_add(mid, v2(q.x, q.y));
         us[m++] = u;
@@ -209,8 +208,7 @@ internal void editor_orders_clear(void) {
     int n = f ? editor_selection_n(f) : 0, k = 0, left = 0;
     for (int i = 0; i < n; i++) {
         ee_unit *s = editor_selection_unit(f, i), *u = s ? unit_get_physics(s) : NULL;
-        ee_unit_stats *st = u ? unit_get_stats(u) : NULL;
-        if (!st || unit_stats_get_speed(st) <= 0 || unit_orders(u) <= 0) continue;
+        if (!unit_moves(u) || unit_orders(u) <= 0) continue;
         unit_halt(u);
         k++;
         left += unit_orders(u) > 0;
@@ -283,8 +281,7 @@ internal int eo_cursor_for(unsigned target) {
     static const int rank[6] = { 0, 4, 1, 3, 2, 0 }, cursor[6] = { EO_CURSOR_ARROW, EO_CURSOR_GATHER, EO_CURSOR_ATTACK, EO_CURSOR_REPAIR, EO_CURSOR_ENTER, EO_CURSOR_ARROW };
     for (int i = 0; i < n; i++) {
         ee_unit *s = editor_selection_unit(f, i), *u = s ? unit_get_physics(s) : NULL;
-        ee_unit_stats *st = u ? unit_get_stats(u) : NULL;
-        if (!st || unit_stats_get_speed(st) <= 0 || !unit_get_owner(u) || !player_get_index(unit_get_owner(u))) continue;
+        if (!unit_moves(u) || unit_owner_index(u) <= 0) continue;
         if (unit_get_serial(u) == unit_get_serial(t)) return EO_CURSOR_ARROW;   // one of its own: a move
         int k = eo_kind(unit_get_owner(u), eo_citizen(u), t);
         if (rank[k] > rank[best]) best = k;

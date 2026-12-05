@@ -753,7 +753,7 @@ internal void bd_repairs(ee_player *pl, unsigned idx, const struct tv_st *s, uin
         int cl = unit_type_get_class_id(td), ty = unit_type_get_id(td);
         if ((!class_is_structure(cl)) || is_field_type(ty)) continue;
         if (!unit_is_built(u)) continue;
-        int mx = cv_hpmax(u), hp = unit_get_hp(u);
+        int mx = unit_hp_max(u), hp = unit_get_hp(u);
         if (mx <= 0 || hp >= mx) continue;
         for (int k = 0; k < nbuilt; k++) busy += built[k] == u;
         if ((float)hp >= BD_REP_BELOW * (float)mx) continue;

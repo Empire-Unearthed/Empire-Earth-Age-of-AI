@@ -83,8 +83,7 @@ internal int rm_tile_ok(ee_map *map, int size, int x, int y) {
     for (void *node = tile_get_objects(tile); node; node = tilenode_get_next(node)) {   // what stands there and doesn't move
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
-        ee_unit_stats *st = o ? unit_get_stats(o) : NULL;
-        if (!o || !otd || (st && unit_stats_get_speed(st) > 0)) continue;
+        if (!o || !otd || unit_moves(o)) continue;
         if (unit_type_get_class_id(otd) == CLS_GATE && unit_alive(o)) { gate = 1; continue; }
         if (unit_type_get_resource_type(otd) == 3) { g_reach.tree_x = (short)x; g_reach.tree_y = (short)y; }
         // the game's test as the route planner asks it, for a citizen (EEUnit::lets_pass 0x6167C7): a farm, rubble, the
@@ -460,7 +459,7 @@ internal int rm_walks_like_citizen(ee_unit *u) {
 }
 internal int rm_corridor(int sx, int sy, int tx, int ty, ee_unit *u) {
     ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
-    int p = u && unit_get_owner(u) ? player_get_index(unit_get_owner(u)) : -1;
+    int p = u && unit_owner_index(u);
     if (!rm_ready() || !rm_walks_like_citizen(u) || unit_type_get_id(td) == 0xD1) return -1;   // 0xD1 passes enemy gates too
     int ns = rm_node_near(sx, sy), nt = rm_node_near(tx, ty);   // a citizen at its tree, a target beside a mine
     if (ns < 0) return -2;

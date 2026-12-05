@@ -252,7 +252,6 @@ internal int tw_carrier(ee_player *pl, ee_unit *u) {   // pl's transport on the 
     return tw_kind(u) >= 0 && unit_get_owner(u) == pl && unit_alive(u) && unit_on_map(u);
 }
 internal int tw_dist2(ee_unit *a, ee_unit *b) { return ivec2_dist2(unit_get_tile(a), unit_get_tile(b)); }
-internal int tw_size(ee_unit *u) { int s = unit_type_get_transport_size(unit_get_type_data(u)); return s > 0 ? s : 1; }
 // How far two transports' spots stay apart, by their size (the user: ships need half the old 4 tiles, trucks far
 // less): the type's selection circle (TD_MARK_SIZE, tiles: copper transport 1.2, atomic 2.0, Chinook 1.0, Pegasus
 // 1.3, cargo truck 0.7) - the two's mean rounded up, a tile less where there is little room, 1 at least (another
@@ -376,17 +375,17 @@ internal int tw_load_split(ee_player *pl, ee_unit **tr, int nt, ee_unit **us, in
         busy[k] = g && goal_is_load(g) && goal_get_holder(g) == t;
         if (busy[k])   // a load under way: what it still awaits
             for (ee_unit **p = goal_get_pending_begin(g); p && p < goal_get_pending_end(g); p++)
-                if (*p && unit_alive(*p)) room -= tw_size(*p);
+                if (*p && unit_alive(*p)) room -= unit_transport_size(*p);
         room0[k] = room;
         while (room > 0) {   // its nearest unit that it can carry and that fits
             int best = -1, bd = 0;
             for (int i = 0; i < nu; i++) {
-                if (owner[i] >= 0 || tw_size(us[i]) > room || !unit_type_can_carry(ttd, t, us[i])) continue;
+                if (owner[i] >= 0 || unit_transport_size(us[i]) > room || !unit_type_can_carry(ttd, t, us[i])) continue;
                 int d = tw_dist2(us[i], t);
                 if (best < 0 || d < bd) { best = i; bd = d; }
             }
             if (best < 0) break;
-            owner[best] = (signed char)k; room -= tw_size(us[best]); m[k]++;
+            owner[best] = (signed char)k; room -= unit_transport_size(us[best]); m[k]++;
         }
         if (g_log) fprintf(g_log, "# tw: P%d load: transport %06x type %d (%s, size %.2f) at %d,%d - room %d, %d given, %d aboard\n", player_get_index(pl),
                            tw_id(t), unit_type_get_id(ttd), rtti_name(ttd), (double)tw_space(t), unit_get_x(t), unit_get_y(t), unit_get_room(t), m[k], unit_count_inside(t));
@@ -398,7 +397,7 @@ internal int tw_load_split(ee_player *pl, ee_unit **tr, int nt, ee_unit **us, in
     float cost[16][16];
     for (int s = 0; s < nt; s++) {
         int sx = 0, sy = 0;
-        for (int i = 0; i < nu; i++) if (owner[i] == s) { sx += unit_get_x(us[i]); sy += unit_get_y(us[i]); size[s] += tw_size(us[i]); }
+        for (int i = 0; i < nu; i++) if (owner[i] == s) { sx += unit_get_x(us[i]); sy += unit_get_y(us[i]); size[s] += unit_transport_size(us[i]); }
         ctr[s] = m[s] ? iv2(sx / m[s], sy / m[s]) : unit_get_tile(tr[s]);
         slot[s] = s;
     }

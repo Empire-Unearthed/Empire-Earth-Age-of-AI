@@ -22,6 +22,19 @@ internal inline float unit_range(ee_unit *u) {
     ee_unit_stats *st = unit_get_stats(u);
     return st ? unit_stats_get_range(st) : unit_type_get_range(unit_get_type_data(u));
 }
+// a type's full hit points for a player: its stats (upgrades in) where they have them, else the type's
+internal inline int unit_type_hp_max(ee_unit_type *td, ee_unit_stats *st) { return st && unit_stats_get_hp(st) > 0 ? unit_stats_get_hp(st) : unit_type_get_hp(td); }
+// a unit's full hit points (scripts/build/dup_check.py: four files had their own)
+internal inline int unit_hp_max(ee_unit *u) { return unit_type_hp_max(unit_get_type_data(u), unit_get_stats(u)); }
+// its speed in tiles a second; 0: it doesn't move (a building, a tree, a mine) - NULL-safe
+internal inline float unit_speed(ee_unit *u) { ee_unit_stats *st = u ? unit_get_stats(u) : NULL; return st ? unit_stats_get_speed(st) : 0.0f; }
+internal inline int unit_moves(ee_unit *u) { return unit_speed(u) > 0; }
+// the room it takes aboard a transport or in a building, at least 1 - NULL-safe
+internal inline int unit_transport_size(ee_unit *u) {
+    ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
+    int s = td ? unit_type_get_transport_size(td) : 1;
+    return s > 0 ? s : 1;
+}
 
 // A UNIT TYPE'S VALUES FOR ONE PLAYER (a unit's +0x34, type_stats(pl, t)): the type's data with the player's upgrades
 // +0xE0 float[6] the armour against each damage class

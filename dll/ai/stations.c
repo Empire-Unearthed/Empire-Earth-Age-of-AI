@@ -1541,7 +1541,7 @@ internal int sn_res_in(unsigned idx, struct sn_st *z, int n, const int *fn, int 
                 int ci = -1, cdist = 0;
                 for (int i = 0; i < z->n; i++) {
                     struct sn_unit *m = &z->m[i];
-                    if (m->ter != r || m->scout || m->pool == SNP_AA || (m->stash_t && now >= m->stash_t && now - m->stash_t < SN_RES_AGAIN) || bk_size(m->u) > left) continue;
+                    if (m->ter != r || m->scout || m->pool == SNP_AA || (m->stash_t && now >= m->stash_t && now - m->stash_t < SN_RES_AGAIN) || unit_transport_size(m->u) > left) continue;
                     ivec2 q = unit_get_tile(m->u);
                     if (!fland || area_id(q, 2) != fland) continue;   // of its land only: across the water the game waits for a transport nobody sends
                     int dup = 0;
@@ -1558,7 +1558,7 @@ internal int sn_res_in(unsigned idx, struct sn_st *z, int n, const int *fn, int 
                 }
                 if (ci < 0) break;
                 pi_[npk] = ci; pick[npk++] = z->m[ci].u;
-                left -= bk_size(z->m[ci].u);
+                left -= unit_transport_size(z->m[ci].u);
             }
             if (!npk || !bk_load(fo, pick, npk)) continue;
             g_bk[idx].store[best] = 2; g_bk[idx].walk[best] += npk;
@@ -2239,8 +2239,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             // outpost)
             ivec2 to = q;
             int bd = -1, br = -1, athosp = 0;
-            ee_unit_stats *qst = unit_get_stats(m->u);
-            float sp = qst ? unit_stats_get_speed(qst) : 0.0f, lives = (float)unit_get_hp(m->u) / SN_SICK_DMG, goes = sp * lives / SN_SICK_WAY;
+            float sp = unit_speed(m->u), lives = (float)unit_get_hp(m->u) / SN_SICK_DMG, goes = sp * lives / SN_SICK_WAY;
             unsigned ql = area_id(q, 2);
             for (int k = 0; k < ncure; k++) {
                 int d = ivec2_dist2(cure[k], q), rk = cure_rank[k] + (cure_rank[k] > 0 && (float)d <= goes * goes && (!ql || area_id(cure[k], 2) == ql) ? 4 : 0);

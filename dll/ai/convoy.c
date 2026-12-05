@@ -108,8 +108,8 @@ internal int cy_decide(unsigned idx, struct cy_st *c, struct cy_ship *e, int abo
         if (e->hp[j] > top) { top = e->hp[j]; top_t = e->t[j]; }
         if (now - e->t[j] >= 2000 && now - e->t[j] <= 3500) recent = e->hp[j];
     }
-    if (top <= hp || recent <= hp || now - top_t < 1500 || (float)(top - hp) < CY_HIT * fl_hp_max(u)) return 0;   // not losing hit points now, or a stray hit
-    float rate = (float)(top - hp) * 1000.0f / (float)(now - top_t), die = (float)hp / rate, speed = st_speed(u);
+    if (top <= hp || recent <= hp || now - top_t < 1500 || (float)(top - hp) < CY_HIT * unit_hp_max(u)) return 0;   // not losing hit points now, or a stray hit
+    float rate = (float)(top - hp) * 1000.0f / (float)(now - top_t), die = (float)hp / rate, speed = unit_speed(u);
     if (speed <= 0.1f) speed = 0.1f;
     ee_goal *g = unit_get_goal(u);
     ivec2 at = unit_get_tile(u), dest = at;
@@ -125,7 +125,7 @@ internal int cy_decide(unsigned idx, struct cy_st *c, struct cy_ship *e, int abo
     e->life = 1; e->beach = b; e->life_t = now ? now : 1; e->aboard = aboard; c->lifeboats++;
     unit_goal(u, ld_unload(u, b), 0, 0x1F40);
     cy_say(idx, now, "transport at %d,%d with %d aboard under fire - %d of %d hit points, losing %.0f a second: sunk in %.0f s, %s - to the beach at %d,%d (%.0f s)",
-           at.x, at.y, aboard, hp, (int)fl_hp_max(u), (double)rate, (double)die, has ? "where it goes too far" : "going nowhere", b.x, b.y, (double)(to_beach / speed));
+           at.x, at.y, aboard, hp, unit_hp_max(u), (double)rate, (double)die, has ? "where it goes too far" : "going nowhere", b.x, b.y, (double)(to_beach / speed));
     return 1;
 }
 internal void convoy_tick(ee_player *pl, unsigned idx, uint32_t now) {

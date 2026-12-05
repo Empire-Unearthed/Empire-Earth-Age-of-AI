@@ -489,7 +489,7 @@ internal void cmd_vis(char *out, const char *args) {
         hi[kind][bin] += (v >> 8) != 0;
         if (shown < 30 && kind != 0 && (strstr(args, "all") || ((v & 0xFF) != 0) != (d <= 12))) {
             shown++;
-            REPLY("  P%d type %d (%s) at %d,%d: value %04X, nearest eye of P%d %.1f tiles\n", player_get_index(unit_get_owner(u)),
+            REPLY("  P%d type %d (%s) at %d,%d: value %04X, nearest eye of P%d %.1f tiles\n", unit_owner_index(u),
                   unit_type_get_id(td), kinds[kind], x, y, v, p, d);
         }
     }

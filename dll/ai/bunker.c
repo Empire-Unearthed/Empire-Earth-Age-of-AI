@@ -22,15 +22,10 @@ internal int bk_held(ee_unit *u) { return unit_count_inside(u); }   // units ins
 // the room a unit takes inside (its type's transport size: a Phalanx 1, a Bronze Cavalry 2 - read in the player's game
 // of 2026-11-16), and what a holder has left of its capacity by them (a Fortress 40): its head count was no guide -
 // the reserve's Fortresses stood at 23-24 for 10 minutes, the next 5 ordered in every 10 s never got in
-internal int bk_size(ee_unit *u) {
-    ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
-    int s = td ? unit_type_get_transport_size(td) : 1;
-    return s > 0 ? s : 1;
-}
 internal int bk_space(ee_unit *f) {
     int n = bk_held(f), used = 0;
     ee_unit **in = n > 0 ? (ee_unit **)vector_first(unit_inside_at(f) - 4) : NULL;
-    for (int i = 0; in && i < n; i++) used += bk_size(in[i]);
+    for (int i = 0; in && i < n; i++) used += unit_transport_size(in[i]);
     return bk_capacity(f) - used;
 }
 

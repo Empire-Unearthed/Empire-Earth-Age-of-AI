@@ -1770,7 +1770,7 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
         if (!unit_alive(e) || abs(unit_get_x(e) - x) > 6 || abs(unit_get_y(e) - y) > 6) continue;
         enemies++;
         st_side_add(&g_mil_foe, e);
-        if (is_soldier(unit_get_type_data(e))) { soldiers++; if (st_speed(e) < fast) fast = st_speed(e); }
+        if (is_soldier(unit_get_type_data(e))) { soldiers++; if (unit_speed(e) < fast) fast = unit_speed(e); }
     }
     if (enemies < 1) {   // a foundation (no fight, only its hit points), an animal: it alone
         enemies = 1;
@@ -1797,7 +1797,7 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
         if (s->civ[c] && abs(s->cx[c] - x) <= 10 && abs(s->cy[c] - y) <= 10) {
             n++;
             st_side_add(&g_mil_own, s->civ[c]);
-            if (st_speed(s->civ[c]) > cspeed) cspeed = st_speed(s->civ[c]);
+            if (unit_speed(s->civ[c]) > cspeed) cspeed = unit_speed(s->civ[c]);
         }
     // EARLY MILITIA ([ai_base] early_militia (gone 2026-11-27: always on); dll/ai/early.c): against soldiers the citizens fight only next to their own
     // soldiers or under their own towers, and only where the estimate has them win without a loss - in the first
@@ -1983,7 +1983,7 @@ internal void militia(ee_player *pl, unsigned idx, struct cs_scan *s, uint32_t n
             size_t l = strlen(what);
             if (l < sizeof what - 32)
                 snprintf(what + l, sizeof what - l, " %s P%d type %d at %d,%d", why == 1 ? "builder" : "attacker",
-                         player_get_index(unit_get_owner(e)), unit_type_get_id(unit_get_type_data(e)), x, y);
+                         unit_owner_index(e), unit_type_get_id(unit_get_type_data(e)), x, y);
         }
     }
     if (!total) return;
@@ -2467,8 +2467,7 @@ internal void cmd_ringmap(char *out, const char *args) {
                 for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                     ee_unit *o = tilenode_get_object(node);
                     ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
-                    ee_unit_stats *st = o ? unit_get_stats(o) : NULL;
-                    if (!td || (st && unit_stats_get_speed(st) > 0) || !unit_alive(o)) continue;
+                    if (!td || unit_moves(o) || !unit_alive(o)) continue;
                     int t = unit_type_get_id(td), cls = unit_type_get_class_id(td);
                     ee_player *ow = unit_get_owner(o);
                     float fr, fa;
@@ -2535,7 +2534,7 @@ __attribute__((used)) int __thiscall hook_damage_points(ee_dmg_model *model, int
         if (g_log && logged < 20) {
             logged++;
             fprintf(g_log, "# engine guard: damage points of a model without them - unit type %d owner P%d at %d,%d, state %u index %d\n",
-                    td ? unit_type_get_id(td) : -1, u && unit_get_owner(u) ? player_get_index(unit_get_owner(u)) : -1,
+                    td ? unit_type_get_id(td) : -1, u && unit_owner_index(u),
                     u ? unit_get_x(u) : -1, u ? unit_get_y(u) : -1, state, index);
             fflush(g_log);
         }

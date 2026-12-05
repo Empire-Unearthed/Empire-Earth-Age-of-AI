@@ -133,8 +133,7 @@ internal int tb_neighbours_ok(ee_map *map, int size, int x, int y, int s, ee_pla
             for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                 ee_unit *o = tilenode_get_object(node);
                 ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
-                ee_unit_stats *st = o ? unit_get_stats(o) : NULL;
-                if (!otd || unit_get_owner(o) != pl || (st && unit_stats_get_speed(st) > 0) || unit_lets_pass(o, g_reach.walker)) continue;
+                if (!otd || unit_get_owner(o) != pl || unit_moves(o) || unit_lets_pass(o, g_reach.walker)) continue;
                 int k = 0;
                 while (k < n && seen[k] != o) k++;
                 if (k < n) continue;
@@ -358,8 +357,7 @@ internal void tb_pockets(ee_player *pl, unsigned idx, uint32_t now) {
                 for (void *node = c == '#' && tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                     ee_unit *o = tilenode_get_object(node);
                     ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
-                    ee_unit_stats *st = o ? unit_get_stats(o) : NULL;
-                    if (!td || (st && unit_stats_get_speed(st) > 0)) continue;
+                    if (!td || unit_moves(o)) continue;
                     int cls = unit_type_get_class_id(td);
                     c = cls == CLS_RESOURCE ? (unit_type_get_resource_type(td) == 3 ? 't' : 'm') : unit_type_get_is_wall(td) ? 'W'
                       : unit_get_owner(o) == pl ? 'B' : 'E';

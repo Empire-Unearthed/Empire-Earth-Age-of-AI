@@ -1100,8 +1100,7 @@ internal int ar_breach_look(ee_player *pl, unsigned idx, struct armies_st *a, ui
     for (int k = 0; k < a->n; k++) {
         ee_unit *u = a->held[k].u;
         if (!a->held[k].out || !cv_alive(u) || unit_get_hp(u) * 2 < unit_type_get_hp(unit_get_type_data(u))) continue;
-        ee_unit_stats *st = unit_get_stats(u);
-        float v = st ? unit_stats_get_speed(st) : 0.0f;
+        float v = unit_speed(u);
         if (kb < 0 || v > vb) { kb = k; vb = v; }
     }
     if (kb < 0) return 0;
@@ -1518,7 +1517,7 @@ internal void ar_at_home(ee_player *pl, unsigned idx, struct armies_st *a, uint3
         if (across) {
             if (!g_ar_lent[idx].ask_t || now < g_ar_lent[idx].ask_t || now - g_ar_lent[idx].ask_t > 300000) {
                 g_ar_lent[idx].asked++;
-                ar_log(idx, now, "the force of %d at %d,%d has no enemy known on its land - a landing asked on P%d", n, a->home.x, a->home.y, player_get_index(unit_get_owner(across)));
+                ar_log(idx, now, "the force of %d at %d,%d has no enemy known on its land - a landing asked on P%d", n, a->home.x, a->home.y, unit_owner_index(across));
             }
             g_ar_lent[idx].ask_t = now ? now : 1;
             landing_ask(pl, unit_get_owner(across), now);
@@ -1556,7 +1555,7 @@ internal void ar_at_home(ee_player *pl, unsigned idx, struct armies_st *a, uint3
                 g_ar_lent[idx].asked++;
                 landing_ask(pl, unit_get_owner(across), now);
                 ar_log(idx, now, "the attack time: the force of %d stays at %d,%d - the nearest enemy building known, %d,%d of P%d, lies across the water: a landing asked",
-                       n, a->home.x, a->home.y, fp.x, fp.y, player_get_index(unit_get_owner(across)));
+                       n, a->home.x, a->home.y, fp.x, fp.y, unit_owner_index(across));
                 return;
             }
         }
@@ -1993,11 +1992,11 @@ internal void ar_look_tick(ee_player *pl, unsigned idx, struct armies_st *a, uin
     for (int k = 0; k < a->n; k++) {
         ee_unit *u = a->held[k].u;
         if (a->held[k].out || a->held[k].back || !cv_alive(u) || !ar_fast(unit_get_type_data(u))) continue;
-        if (st_speed(u) > fast) { fast = st_speed(u); sc = u; }
+        if (unit_speed(u) > fast) { fast = unit_speed(u); sc = u; }
     }
     for (int k = 0; k < g_ar_group[idx].n; k++) {   // the raiders are where the cavalry is
         ee_unit *u = g_ar_group[idx].u[k];
-        if (cv_alive(u) && st_speed(u) > fast) { fast = st_speed(u); sc = u; }
+        if (cv_alive(u) && unit_speed(u) > fast) { fast = unit_speed(u); sc = u; }
     }
     int free_slot = 0;
     while (free_slot < AR_LOOK_N && l->u[free_slot]) free_slot++;
@@ -2046,7 +2045,7 @@ internal void ar_scout_tick(ee_player *pl, unsigned idx, struct armies_st *a, ui
         ee_unit *v = a->held[k].u;
         ee_unit_type *td = cv_alive(v) ? unit_get_type_data(v) : NULL;
         if (a->held[k].out || a->held[k].back || !td || is_siege(unit_type_get_id(td))) continue;
-        if (st_speed(v) > fast) { fast = st_speed(v); sc = v; }
+        if (unit_speed(v) > fast) { fast = unit_speed(v); sc = v; }
     }
     ivec2 to;
     if (!sc || !ar_look_cell(pl, idx, l, 0, a->home, &to, AR_SCOUT_STALE) || !ar_take(pl, sc)) return;
@@ -2110,7 +2109,7 @@ internal void ar_det_start(ee_player *pl, unsigned idx, struct armies_st *a, str
             int b = k;
             for (int j = k + 1; j < nf; j++) {
                 int rj = ar_fast(unit_get_type_data(home[j])), rb = ar_fast(unit_get_type_data(home[b]));
-                if (rj > rb || (rj == rb && st_speed(home[j]) > st_speed(home[b]))) b = j;
+                if (rj > rb || (rj == rb && unit_speed(home[j]) > unit_speed(home[b]))) b = j;
             }
             ee_unit *sw = home[k]; home[k] = home[b]; home[b] = sw;
         }
@@ -2442,7 +2441,7 @@ internal int ar_need_pick(ee_player *pl, unsigned idx, const int *vis, int fille
     // expects them (army_view.c WHAT THE ENEMY FIELDS): the land army each fields and its counters to what it saw of the
     // AI's, at the target beside what stage_foe has there already (the defenders it remembers, the towers)
     av_enemy_build(pl, now);
-    unsigned owners = tg && unit_get_owner(tg) ? 1u << (player_get_index(unit_get_owner(tg)) & 15) : 0;
+    unsigned owners = tg && unit_get_owner(tg) ? 1u << (unit_owner_index(tg) & 15) : 0;
     for (int j = 0; j < g_ave[idx].n; j++) {
         const struct av_enemy *e = &g_ave[idx].a[j];
         if (e->field == AVF_LAND && (e->mid.x < 0 || e->area == land) && e->owner > 0 && e->owner < 16) owners |= 1u << e->owner;
@@ -2457,7 +2456,7 @@ internal int ar_need_pick(ee_player *pl, unsigned idx, const int *vis, int fille
         for (int t = 0; t < G_TYPES_N; t++) {
             int n = (int)(want[t] + 0.5f);
             ee_unit_type *td = n > 0 ? type_data(t) : NULL;
-            int hp = td ? st_maxhp(td, st_rec(op, t)) : 0;
+            int hp = td ? unit_type_hp_max(td, st_rec(op, t)) : 0;
             for (int k = 0; k < n && hp > 0; k++) if (!st_side_add_rec(&g_sgs_foe, t, o, hp, at.x, at.y)) break;
         }
     }
@@ -2489,7 +2488,7 @@ internal int ar_need_pick(ee_player *pl, unsigned idx, const int *vis, int fille
         if (n > 40) n = 40;
         ar_need_own(pl, a, off);
         ee_unit_stats *st = st_rec(pl, ty);
-        int hp = st_maxhp(td, st);
+        int hp = unit_type_hp_max(td, st);
         for (int k = 0; k < n; k++) st_side_put(&g_ar_own, NULL, td, st, (int)idx, hp, home.x, home.y);
         float r = st_ratio(&g_ar_own, &g_sgs_foe), g = (r - r0) * 1000.0f / (float)(n * cost);
         if (ty == filled) gfill = g;

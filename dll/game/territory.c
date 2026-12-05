@@ -136,12 +136,11 @@ internal void ter_tiles(ee_map *map, struct ter_work *w) {
             for (void *node = tile_get_objects(tile); node; node = tilenode_get_next(node)) {
                 ee_unit *o = tilenode_get_object(node);
                 ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
-                ee_unit_stats *st = o ? unit_get_stats(o) : NULL;
                 int r = otd ? unit_type_get_resource_type(otd) : 0;
-                if (r < 2 || r > 6 || (st && unit_stats_get_speed(st) > 0)) continue;   // animals walk: no site
+                if (r < 2 || r > 6 || unit_moves(o)) continue;   // animals walk: no site
                 if (r == 3) { if (g_ter_trees && w->cls[i] == TER_LAND) w->cls[i] = TER_LAND | TER_TREE; continue; }
                 if (unit_get_x(o) != x || unit_get_y(o) != y) continue;   // a site of several tiles: once, at its own
-                if (unit_get_owner(o) && player_get_index(unit_get_owner(o)) > 0) continue;   // a player's farm is no site of the map
+                if (unit_owner_index(o) > 0) continue;   // a player's farm is no site of the map
                 if (!(g_ter.nsite & 255)) {
                     struct ter_site *ns = realloc(g_ter.site, (size_t)(g_ter.nsite + 256) * sizeof *ns);
                     if (!ns) continue;
@@ -1017,8 +1016,7 @@ internal int ship_water_tile(ee_map *map, ee_unit *u, ee_unit_type *td, int size
     if ((sea < 0 && mode != 0) || (sea > 0 && mode == 3)) return 0;
     for (void *node = tile_get_objects(tile); node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);   // units that move are left out (they won't stay there)
-        ee_unit_stats *st = o && o != u ? unit_get_stats(o) : NULL;
-        if (o && o != u && !(st && unit_stats_get_speed(st) > 0) && !unit_lets_pass(o, u)) return 0;
+        if (o && o != u && !unit_moves(o) && !unit_lets_pass(o, u)) return 0;
     }
     return 1;
 }

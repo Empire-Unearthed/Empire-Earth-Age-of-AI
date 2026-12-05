@@ -173,7 +173,7 @@ internal int ca_flight_ok(int pi, ee_unit_type *ptd, ee_unit_stats *pst, ivec2 f
         int over = (float)ivec2_dist2(unit_get_tile(e), p) <= (r + 2.0f) * (r + 2.0f);
         dmg += dps * (over ? CA_OVER_S : 0.0f) + dps * 2.0f * 2.0f * sqrtf(r * r - d2) / v;   // over the target, and across its reach in and out
     }
-    float hp = (float)n * (float)st_maxhp(ptd, pst) * (float)CA_READY_PCT / 100.0f;
+    float hp = (float)n * (float)unit_type_hp_max(ptd, pst) * (float)CA_READY_PCT / 100.0f;
     return dmg * CA_MARGIN < hp;
 }
 internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32_t now) {
@@ -323,8 +323,8 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
         int id = unit_get_serial(u), k = 0;
         while (k < s->nsent && s->sent[k].id != id) k++;
         if (k < s->nsent && now >= s->sent[k].t && now - s->sent[k].t < CA_AGAIN) continue;
-        if (!ca_ready(u, g_fs.cv[b]) || unit_get_hp(u) * 100 < st_maxhp(td, st) * CA_READY_PCT) continue;
-        float sp = st ? unit_stats_get_speed(st) : 0.0f;
+        if (!ca_ready(u, g_fs.cv[b]) || unit_get_hp(u) * 100 < unit_type_hp_max(td, st) * CA_READY_PCT) continue;
+        float sp = unit_speed(u);
         int fms = st ? unit_stats_get_flight_ms(st) : 0;
         float reach = fms > 0 && sp > 0.2f ? (float)fms / 1000.0f * sp * CA_REACH : CA_REACH_MAX;
         if (reach > CA_REACH_MAX) reach = CA_REACH_MAX;
@@ -354,7 +354,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
             int vid = unit_get_serial(v), q = 0;
             if (used[j] || base[j] != b || unit_type_get_id(unit_get_type_data(v)) != unit_type_get_id(td)) continue;
             while (q < s->nsent && s->sent[q].id != vid) q++;
-            if ((q < s->nsent && now >= s->sent[q].t && now - s->sent[q].t < CA_AGAIN) || !ca_ready(v, g_fs.cv[base[j]]) || unit_get_hp(v) * 100 < st_maxhp(td, st) * CA_READY_PCT) continue;
+            if ((q < s->nsent && now >= s->sent[q].t && now - s->sent[q].t < CA_AGAIN) || !ca_ready(v, g_fs.cv[base[j]]) || unit_get_hp(v) * 100 < unit_type_hp_max(td, st) * CA_READY_PCT) continue;
             fl[n++] = j;
         }
         for (int j = 0; j < n; j++) used[fl[j]] = 1;
@@ -382,7 +382,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
         if (!u || unit_get_serial(u) != s->sent[k].id || !unit_alive(u) || !unit_on_map(u) || unit_get_flight_ms(u) <= 0) continue;
         if (!c || unit_get_serial(c) != s->sent[k].home || !unit_alive(c) || !unit_on_map(c)) continue;
         ee_unit_stats *st = unit_get_stats(u);
-        float sp = st ? unit_stats_get_speed(st) : 0.0f;
+        float sp = unit_speed(u);
         int fms = st ? unit_stats_get_flight_ms(st) : 0;
         float reach = fms > 0 && sp > 0.2f ? (float)fms / 1000.0f * sp * CA_REACH : CA_REACH_MAX;
         if (reach > CA_REACH_MAX) reach = CA_REACH_MAX;

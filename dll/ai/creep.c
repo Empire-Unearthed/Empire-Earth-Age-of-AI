@@ -203,7 +203,6 @@ internal struct cr_st {
 internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building);   // build.c
 internal int bd_pays(ee_player *pl, int type, const int *com);
 internal int cr_alive(ee_player *pl, ee_unit *u, int id) { return u && unit_get_serial(u) == id && unit_get_owner(u) == pl && unit_alive(u) && unit_on_map(u); }
-internal int cr_hp_max(ee_unit *u) { ee_unit_stats *st = unit_get_stats(u); return st ? unit_stats_get_hp(st) : unit_type_get_hp(unit_get_type_data(u)); }
 internal int cr_is_bad(struct cr_st *c, int id, uint32_t now) {
     for (int k = 0; k < c->nbad && k < CR_BAD; k++) if (c->bad[k].id == id && now >= c->bad[k].t && now - c->bad[k].t < CR_BAD_WAIT) return 1;
     return 0;
@@ -669,7 +668,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         ee_unit *job = NULL;
         float worst = CR_REPAIR;
         for (int k = 0; k < c->ntow; k++) {
-            float f = unit_is_built(c->tow[k]) ? (float)unit_get_hp(c->tow[k]) / (float)(cr_hp_max(c->tow[k]) > 0 ? cr_hp_max(c->tow[k]) : 1) : 1.0f;
+            float f = unit_is_built(c->tow[k]) ? (float)unit_get_hp(c->tow[k]) / (float)(unit_hp_max(c->tow[k]) > 0 ? unit_hp_max(c->tow[k]) : 1) : 1.0f;
             if (f < worst) { worst = f; job = c->tow[k]; }
         }
         if (!job && c->temple) job = c->temple;   // THE TEMPLE first
@@ -677,7 +676,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         if (!job) {
             worst = 0.95f;
             for (int k = 0; k < c->ntow; k++) {
-                float f = (float)unit_get_hp(c->tow[k]) / (float)(cr_hp_max(c->tow[k]) > 0 ? cr_hp_max(c->tow[k]) : 1);
+                float f = (float)unit_get_hp(c->tow[k]) / (float)(unit_hp_max(c->tow[k]) > 0 ? unit_hp_max(c->tow[k]) : 1);
                 if (f < worst) { worst = f; job = c->tow[k]; }
             }
         }
@@ -769,7 +768,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         }
         c->started++;
         if (g_log) log_locked("# creep: P%u at %.1f min: a creep on %d at %d,%d (%s of P%d, %.0f tiles from its nearest building) from %d,%d, its crew behind at %d,%d, %d citizens (%d off stone and gold), tower %d (range %.1f, sight %.1f; the target's range %.1f, %.1f off)\n",
-                              idx, now / 60000.0, c->ttype, tp.x, tp.y, !tower ? "a building" : exposed ? "a defence, in its reach" : "a defence, from beyond its reach", player_get_index(unit_get_owner(tg)), sqrtf((float)tdist),
+                              idx, now / 60000.0, c->ttype, tp.x, tp.y, !tower ? "a building" : exposed ? "a defence, in its reach" : "a defence, from beyond its reach", unit_owner_index(tg), sqrtf((float)tdist),
                               at.x, at.y, bh.x, bh.y, c->ncrew, miners, ttype, (double)cr_range(pl, ttype), (double)(player_stats_of(pl, ttype) ? unit_stats_get_sight(player_stats_of(pl, ttype)) : 0.0f), (double)(tower ? r : 0.0f), (double)sqrtf((float)ivec2_dist2(at, tp)));
         c->t = now > CR_EVERY ? now - CR_EVERY : 1;   // its first tower at the next look
         return;

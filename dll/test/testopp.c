@@ -529,7 +529,7 @@ internal void so_group(int gi, uint32_t now) {
         if (g_so.s[k].grp != gi) continue;
         ee_unit *u = g_so.s[k].u;
         mem[n++] = u; sx += unit_get_x(u); sy += unit_get_y(u);
-        g->hp += (float)unit_get_hp(u); g->hpmax += fl_hp_max(u);
+        g->hp += (float)unit_get_hp(u); g->hpmax += unit_hp_max(u);
     }
     g->n = n;
     if (!n) { g->why = "empty"; return; }
@@ -622,7 +622,7 @@ internal void so_group(int gi, uint32_t now) {
         ee_unit *t = NULL;
         ee_unit *cur;
         if (so_flee(u)) continue;
-        if ((float)unit_get_hp(u) < 0.35f * fl_hp_max(u)) { so_move(u, home_x, home_y, i); continue; }   // hurt: out of the fight
+        if ((float)unit_get_hp(u) < 0.35f * unit_hp_max(u)) { so_move(u, home_x, home_y, i); continue; }   // hurt: out of the fight
         if (gi == SO_PATROL) {
             static const int wp[SC_OTHER + 1] = { 4, 0, 6, 99, 99, 99, 99, 99, 99, 99 };
             t = so_pick(u, 1u << SC_TR, NULL, unit_get_x(u), unit_get_y(u), 25);
@@ -859,7 +859,7 @@ internal void so_report(uint32_t now) {
     float hp = 0, hpm = 0;
     for (int k = 0; k < g_so.ns; k++) {
         nr[g_so.s[k].role]++; ng[g_so.s[k].grp]++;
-        hp += (float)unit_get_hp(g_so.s[k].u); hpm += fl_hp_max(g_so.s[k].u);
+        hp += (float)unit_get_hp(g_so.s[k].u); hpm += unit_hp_max(g_so.s[k].u);
     }
     int ai = g_so.ai, seen = 0, mem = 0;
     unsigned trl = 0;
@@ -910,8 +910,8 @@ internal void cmd_seaop(char *out, const char *args) {
             ee_unit *cur = NULL;
             int x = unit_get_x(u), y = unit_get_y(u);
             so_cur_target(u, &cur);
-            REPLY("  %s T%d at %d,%d hp %d/%.0f %s", g_so.s[k].grp == SO_RAID ? "raid" : g_so.s[k].grp == SO_MAIN ? "main" : "patrol",
-                  unit_type_get_id(unit_get_type_data(u)), x, y, unit_get_hp(u), fl_hp_max(u), rtti_name(unit_get_goal(u)));
+            REPLY("  %s T%d at %d,%d hp %d/%d %s", g_so.s[k].grp == SO_RAID ? "raid" : g_so.s[k].grp == SO_MAIN ? "main" : "patrol",
+                  unit_type_get_id(unit_get_type_data(u)), x, y, unit_get_hp(u), unit_hp_max(u), rtti_name(unit_get_goal(u)));
             if (cur) REPLY(" -> T%d at %d,%d", unit_type_get_id(unit_get_type_data(cur)), unit_get_x(cur), unit_get_y(cur));
             REPLY(" | near:");
             for (int i = 0; i < g_sos.nu; i++) {

@@ -269,8 +269,7 @@ internal int fy_reach_areas(unsigned idx, ee_unit **pass, int np, int *preg, int
 // serial another), and not aboard already
 // THE TIME BY THE WAY: ms for a way of d tiles by transport u (FY_WAY_DETOUR at its speed, FY_WAY_SLACK), at least lo
 internal uint32_t fy_way_ms(ee_unit *u, float d, uint32_t lo) {
-    ee_unit_stats *st = unit_get_stats(u);
-    float v = st ? unit_stats_get_speed(st) : 0.0f;
+    float v = unit_speed(u);
     if (v < 0.2f) v = 0.2f;
     float ms = d * FY_WAY_DETOUR / v * 1000.0f + (float)FY_WAY_SLACK;
     return ms > (float)lo ? (ms < 3600000.0f ? (uint32_t)ms : 3600000u) : lo;
@@ -422,7 +421,7 @@ internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_tr
     if (area >= 0) mid = rat[area];
     for (int k = 0; k < np && t->npass < lim; k++) {   // as many as fit (a gun or a rider takes more than one place)
         if (area >= 0 && preg[k] != reg[area]) { f->reach_left++; continue; }   // A PICK-UP BOTH REACH: another walking area's
-        int sz = tw_size(pass[k]);
+        int sz = unit_transport_size(pass[k]);
         if (room + sz > cap) continue;
         room += sz;
         t->pass[t->npass].u = pass[k]; t->pass[t->npass++].id = unit_get_serial(pass[k]);
@@ -747,11 +746,11 @@ internal void fy_look(ee_player *pl, unsigned idx, struct fy_st *f, uint32_t now
             int cw = 2 * ((left0 + cap - 1) / (cap > 0 ? cap : 10));
             p->cits_want = cw < SN_CITS ? cw : SN_CITS;
         }
-        // IN PLACES: a rider or a gun takes more than one of a transport's (tw_size) - counted by soldiers, the first waves
+        // IN PLACES: a rider or a gun takes more than one of a transport's (unit_transport_size) - counted by soldiers, the first waves
         // with room for all of them took 18.8 of 31.1 on average, and THE LAST WORD called off 36 of 51
         static ee_unit *lp[128];
         int nl = sn_push_pick(pl, k, p->beach, lp, 128), places = 0;
-        for (int j = 0; j < nl; j++) places += tw_size(lp[j]);
+        for (int j = 0; j < nl; j++) places += unit_transport_size(lp[j]);
         int need = (places > left0 ? places : left0) + (p->waves ? 0 : p->cits_want - p->ncit);
         for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) if (fy_free_ship(pl, it.u, it.td)) room += ld_cap(unit_type_get_id(it.td));
         // THE WHOLE PUSH FIRST: its first wave waits for room for all of it (a later one for three quarters) - the push

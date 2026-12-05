@@ -639,7 +639,6 @@ internal int ex_guard_want(unsigned idx, const struct ex_st *x) {
     if (x->foe_t && game_time() - x->foe_t < 300000 && g < 8) g = 8;
     return g < EX_GARRISON ? g : EX_GARRISON;
 }
-internal int tw_size(ee_unit *u);   // transports.c
 // where the ferry's transport waits at home and at the island: a ship on the water in front of the shore tile, a
 // transport helicopter (landing.c AIR TRANSPORT) on the shore tile itself
 internal ivec2 ex_tp_home(const struct ex_st *x) { return x->air ? x->home : x->home_w; }

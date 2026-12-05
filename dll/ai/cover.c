@@ -141,7 +141,6 @@ internal int cv_value(ee_player *pl, int type) {   // the base price, F+W+S+G+I 
     for (int r = 2; data && r < 7; r++) v += tech_data_get_cost(data, r);
     return v;
 }
-internal int cv_hpmax(ee_unit *u) { return st_maxhp(unit_get_type_data(u), unit_get_stats(u)); }
 // an enemy fighter in p's 8-tile cell or one around it (seen: only those pl sees)
 internal int cv_foe_near(ivec2 p, int seen) {
     int cx = p.x / CV_CELL, cy = p.y / CV_CELL;
@@ -428,7 +427,7 @@ internal void cv_sample(ee_player *pl, struct cv_pl *c, uint32_t now) {
         ee_unit *u = g_cv_units[i];
         struct cv_rec *r = cv_find(u, 1);
         if (!r) continue;
-        int hp = unit_get_hp(u), mx = cv_hpmax(u);
+        int hp = unit_get_hp(u), mx = unit_hp_max(u);
         ivec2 p = unit_get_tile(u);
         int land = cv_mil(unit_get_type_data(u)) == 1;
         if (r->seen && hp > r->hp) {   // regained: by an own Hospital / Dock within 5 tiles, else elsewhere
@@ -488,7 +487,7 @@ internal void cover_death(ee_unit *dead, int k) {
     int h = cv_held(c, dead);
     EnterCriticalSection(&g_lock);
     fprintf(g_log, "# cvd: P%u at %.1f min: %c%d val %d hp %d | eng %d %.0f | loc %d | tower %d near %d | low %.0f quiet %d | hosp %d dock %d | held %d | by P%d\n",
-            idx, now / 60000.0, line, t, cv_value(pl, t), cv_hpmax(dead), eng, eng >= 0 ? (now - r->eng_t) / 1000.0 : 0.0,
+            idx, now / 60000.0, line, t, cv_value(pl, t), unit_hp_max(dead), eng, eng >= 0 ? (now - r->eng_t) / 1000.0 : 0.0,
             loc > 99.0f ? 9900 : (int)(loc * 100.0f + 0.5f), cv_enemy_def(pl, p), nb,
             r && r->low_t && now >= r->low_t ? (now - r->low_t) / 1000.0 : 0.0, r ? r->quiet : 0,
             cv_nearest(c->h, c->nhs, p), cv_nearest(c->dk, c->ndk, p), h ? c->hold[h - 1].kind : 0, k);
@@ -667,7 +666,7 @@ internal void cv_behave(ee_player *pl, unsigned idx, struct cv_pl *c, uint32_t n
             int d2 = ivec2_dist2(unit_get_tile(u), h->t);
             if (h->kind != 1 && d2 <= 9 && !h->at) h->at = now ? now : 1;   // a Hospital's: IN ITS REACH, below
             if (h->kind == 1) {
-                int hp = unit_get_hp(u), mx = cv_hpmax(u), nb = 0;
+                int hp = unit_get_hp(u), mx = unit_hp_max(u), nb = 0;
                 for (int j = 0; j < c->nhs; j++) nb |= ivec2_dist2(c->h[j], h->t) <= 9;
                 if (hp * 10 >= mx * 9 || !nb || now - h->since > 240000) { go = 1; c->heal_done += hp * 10 >= mx * 9; }
             } else if (h->kind == 3) {   // gave up: until its attack is over (the group gone, or it no longer in it), 5 minutes at most
@@ -706,7 +705,7 @@ internal void cv_behave(ee_player *pl, unsigned idx, struct cv_pl *c, uint32_t n
         ee_unit_type *td = unit_get_type_data(u);
         if (cv_mil(td) != 1 || cv_held(c, u) || landing_has_unit(pl, u) || ou_sortie(pl, u) || stage_committed(pl, u)) continue;   // outdated units fight to the end (army.c), a push too (stage.c), a shore gun at its post (defence.c)
         ivec2 p = unit_get_tile(u);
-        int hp = unit_get_hp(u), mx = cv_hpmax(u);
+        int hp = unit_get_hp(u), mx = unit_hp_max(u);
         unsigned a = area_id(p, 2);
         if (!a) continue;
         if ((plan & 1) && c->nhs && mx > 0 && hp * 100 < mx * g_fb_hp && cv_value(pl, unit_type_get_id(td)) >= g_fb_value) {

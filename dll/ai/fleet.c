@@ -315,15 +315,15 @@ internal void fl_scan(ee_player *pl, unsigned idx) {
         }
         if (player_get_index(o) <= 0 || !is_enemy(pl, o) || !seen_by(u, pl)) continue;
         if (k == NV_WAR || k == NV_SUB) {
-            if (s->ne < FL_ES) { struct fl_ship *e = &s->es[s->ne++]; e->u = u; e->td = td; e->p = iv2(x, y); e->hp = unit_get_hp(u); e->pi = ld_pidx(u); e->seen = 1; e->dps = fl_dps(u, td); }
+            if (s->ne < FL_ES) { struct fl_ship *e = &s->es[s->ne++]; e->u = u; e->td = td; e->p = iv2(x, y); e->hp = unit_get_hp(u); e->pi = unit_owner_index(u); e->seen = 1; e->dps = fl_dps(u, td); }
             continue;
         }
         if (k == NV_FISH || k == NV_TRANSPORT || (k == NV_CARRIER && CARRIERS(idx))) {   // prey: an enemy carrier too, no gun of its own
-            if (s->nev < 64) { struct fl_ship *e = &s->ev[s->nev++]; e->u = u; e->td = td; e->p = iv2(x, y); e->hp = unit_get_hp(u); e->pi = ld_pidx(u); e->seen = 1; e->dps = 0; }
+            if (s->nev < 64) { struct fl_ship *e = &s->ev[s->nev++]; e->u = u; e->td = td; e->p = iv2(x, y); e->hp = unit_get_hp(u); e->pi = unit_owner_index(u); e->seen = 1; e->dps = 0; }
             continue;
         }
         if (f->ocean && s->nec < 96 && (class_is_building(fam) || is_soldier(td) || is_siege(unit_type_get_id(td))) && !is_wall(unit_type_get_id(td)) && fl_coast(iv2(x, y), f->ocean)) {
-            struct fl_ship *e = &s->ec[s->nec++]; e->u = u; e->td = td; e->p = iv2(x, y); e->hp = unit_get_hp(u); e->pi = ld_pidx(u); e->seen = 1; e->dps = 0;
+            struct fl_ship *e = &s->ec[s->nec++]; e->u = u; e->td = td; e->p = iv2(x, y); e->hp = unit_get_hp(u); e->pi = unit_owner_index(u); e->seen = 1; e->dps = 0;
         }
         if (class_is_building(fam)) {
             int d = ivec2_dist2(iv2(x, y), h);
@@ -397,11 +397,6 @@ internal float fl_hp(struct fleet *f) {
     float h = 0;
     for (int i = 0; i < f->n; i++) h += (float)unit_get_hp(f->u[i]);
     return h;
-}
-internal float fl_hp_max(ee_unit *u) {
-    ee_unit_stats *st = unit_get_stats(u);
-    int m = st ? unit_stats_get_hp(st) : 0;
-    return (float)(m > 0 ? m : unit_type_get_hp(unit_get_type_data(u)));
 }
 // the guard point: from the fishing boats' middle (the docks' with fewer than 2 boats) 5 tiles toward the nearest
 // known enemy building, on open water of the fleet's sea, out of danger (else nearer to the boats / docks)
@@ -560,7 +555,7 @@ internal void fl_orders(struct fleet *f, const unsigned char *sel, ivec2 p, int 
             struct fleet *m = &g_fl[g_fs.idx];
             int hp = unit_get_hp(u), j;
             for (j = 0; j < m->ndocked && m->docked[j] != u; j++) ;
-            if ((hp < 0.5f * fl_hp_max(u) || j < m->ndocked) && (dock = fl_repair_dock(unit_get_tile(u))) >= 0) {
+            if ((hp < 0.5f * unit_hp_max(u) || j < m->ndocked) && (dock = fl_repair_dock(unit_get_tile(u))) >= 0) {
                 if (j == m->ndocked && j < FL_MAX) { m->docked[j] = u; m->docked_hp[j] = hp; m->ndocked++; }
                 if (!cl_take(u, CLP_REPAIR, CLW_REPAIR, CL_REPAIR_T)) continue;   // ORDERS BY PRIORITY: the repair's, stand ground meanwhile (its own AI chased what it saw by the dock)
                 cl_stance(u, 1);
@@ -574,7 +569,7 @@ internal void fl_orders(struct fleet *f, const unsigned char *sel, ivec2 p, int 
         int leashed = 0;
         if (g_fl_lr && cur) leashed = ivec2_dist2(unit_get_tile(cur), g_fl_leash) > g_fl_lr * g_fl_lr;
         if (fl_attacking(u) && !leashed && !fl_in_danger(unit_get_tile(cur))) continue;   // keeps fighting
-        if (unit_get_hp(u) < 0.35f * fl_hp_max(u) && g_fs.nd) {   // to the dock (repair)
+        if (unit_get_hp(u) < 0.35f * unit_hp_max(u) && g_fs.nd) {   // to the dock (repair)
             int b = 0, bd = 0x7FFFFFFF;
             for (int k = 0; k < g_fs.nd; k++) { int d = ivec2_dist2(g_fs.dk[k], unit_get_tile(u)); if (d < bd) { bd = d; b = k; } }
             int j;
@@ -662,7 +657,7 @@ internal const signed char k_tf_fit[TF_N][NR_N] = {
 internal void fl_log(ee_player *pl, unsigned idx, struct fleet *f, uint32_t now, ivec2 c) {
     if (!g_log) return;
     float hp = fl_hp(f), hm = 0;
-    for (int i = 0; i < f->n; i++) hm += fl_hp_max(f->u[i]);
+    for (int i = 0; i < f->n; i++) hm += unit_hp_max(f->u[i]);
     uint32_t blost = 0, bsunk = 0;
     ee_combat_mgr *cbm = player_get_combat_mgr(pl); ee_attack_cmd *cmd = cbm ? combat_mgr_get_commander(cbm) : NULL;
     unsigned ngroups = cmd ? (unsigned)attack_cmd_get_group_count(cmd) : 0;   // the attack commander's groups (frozen ones pile up?)
@@ -1120,7 +1115,7 @@ internal int fl_decide(unsigned idx, struct fleet *f, uint32_t now, int flags) {
     ivec2 c = fl_center(f), t = f->g;
     fl_strength(f, c);
     float hp = fl_hp(f), hmax = 0;
-    for (int i = 0; i < f->n; i++) hmax += fl_hp_max(f->u[i]);
+    for (int i = 0; i < f->n; i++) hmax += unit_hp_max(f->u[i]);
     int task = FT_GUARD, prev = f->task;
     const char *why = "nothing to do";
     int r = 10, prey = 0;
@@ -1392,7 +1387,7 @@ internal int tf_decide(unsigned idx, int kind, struct fleet *f, struct fleet *ho
     ivec2 c = fl_center(f), t = f->g;
     fl_strength(f, c);
     float hp = fl_hp(f), hmax = 0;
-    for (int i = 0; i < f->n; i++) hmax += fl_hp_max(f->u[i]);
+    for (int i = 0; i < f->n; i++) hmax += unit_hp_max(f->u[i]);
     int task = FT_GUARD, prev = f->task, r = 12, prey = 0;
     int engaged = prev == FT_HUNT || prev == FT_RAID || prev == FT_PATROL || prev == FT_SCOUT;
     const char *why = "nothing to do";
@@ -1517,7 +1512,7 @@ internal void tf_log(unsigned idx, int k, struct fleet *f, uint32_t now) {
     if (!g_log) return;
     int ro[NR_N] = { 0 };
     float hp = fl_hp(f), hm = 0;
-    for (int i = 0; i < f->n; i++) { ro[nv_role(unit_get_type_data(f->u[i]))]++; hm += fl_hp_max(f->u[i]); }
+    for (int i = 0; i < f->n; i++) { ro[nv_role(unit_get_type_data(f->u[i]))]++; hm += unit_hp_max(f->u[i]); }
     ivec2 c = fl_center(f);
     EnterCriticalSection(&g_lock);
     fprintf(g_log, "# navy: P%u tf %s at %.1f min: %s (%s) | ships %d F%d L%d A%d S%d AA%d hp %.0f%% | at %d,%d -> %d,%d | ratio %.2f vs %d known, near %.2f vs %d"
@@ -1732,7 +1727,7 @@ internal void fleet_tick(ee_player *pl, uint32_t now) {
         if (k == f->n) { cl_end(u, CLW_REPAIR); f->docked[j] = f->docked[--f->ndocked]; f->docked_hp[j--] = f->docked_hp[f->ndocked]; continue; }
         int h = unit_get_hp(u);
         if (h > f->docked_hp[j]) { f->repaired += (unsigned)(h - f->docked_hp[j]); f->docked_hp[j] = h; }
-        if (h >= 0.8f * fl_hp_max(u)) { cl_end(u, CLW_REPAIR); f->docked[j] = f->docked[--f->ndocked]; f->docked_hp[j--] = f->docked_hp[f->ndocked]; }   // repaired: its stance back (claims.c)
+        if (h >= 0.8f * unit_hp_max(u)) { cl_end(u, CLW_REPAIR); f->docked[j] = f->docked[--f->ndocked]; f->docked_hp[j--] = f->docked_hp[f->ndocked]; }   // repaired: its stance back (claims.c)
     }
     ivec2 c = fl_center(f);
     fl_boats(f, c);
