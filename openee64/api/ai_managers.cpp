@@ -392,6 +392,15 @@ extern "C" int patch_train_units(unit_mgr_train_fn h, int *of)
 }
 extern "C" bool (*sNext_train_units)(EECPUnitManager*, EECPUMRequest&, long&) __asm__(EE_MOD_DECORATED("?StartProduction@EECPUnitManager@@QEAA_NAEAUEECPUMRequest@@AEAJ@Z$next", "_ZN15EECPUnitManager15StartProductionER13EECPUMRequestRl$next"));
 
+// his train_site (game/api/patching.c): which of the game's calls his train hook serves - 0 while the override below
+// runs it for the game's own requests (the game's five callers are not told apart), -1 for the mod's own orders (his C
+// calls hook_train_units itself). The address he passes, a return address, says nothing here
+static thread_local int sTrainSite = -1;
+extern "C" int train_site(uintptr_t)
+{
+    return sTrainSite;
+}
+
 // serves his train hook, entered here only for the game's own requests: the request as his int[4] (type, count,
 // town, continent) and the count started as his unsigned, both copied back
 bool EECPUnitManager::StartProduction(EECPUMRequest& inRequest, long& outMade)
@@ -404,7 +413,10 @@ bool EECPUnitManager::StartProduction(EECPUMRequest& inRequest, long& outMade)
     theRequest[2] = static_cast<int>(inRequest.mTownID);
     theRequest[3] = static_cast<int>(inRequest.mContinent);
     unsigned theMade = static_cast<unsigned>(outMade);
+    int theOuterSite = sTrainSite;
+    sTrainSite = 0;
     uintptr_t theResult = sHook_train_units(layer::as<ee_unit_mgr *>(this), theRequest, reinterpret_cast<uintptr_t>(&theMade));
+    sTrainSite = theOuterSite;
     inRequest.mUnitClass = static_cast<unsigned long>(theRequest[0]);
     inRequest.mCount = static_cast<unsigned long>(theRequest[1]);
     inRequest.mTownID = static_cast<long>(theRequest[2]);

@@ -958,9 +958,9 @@ internal int idle_citizens(ee_player *pl) {
     void *cm = player_get_civ_mgr(pl);
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
     if (!rm) return 0;
-    int idle = FIELD(resource_mgr_list_at(rm, 0), 0x10, int);   // list 0: not assigned to a resource
+    int idle = (int)deque_count(resource_mgr_list_at(rm, 0));   // list 0: not assigned to a resource
     for (int t = 2; t < 7; t++) {
-        int n = FIELD(resource_mgr_list_at(rm, t), 0x10, int), want = ((int *)resource_mgr_target_at(rm))[t];
+        int n = (int)deque_count(resource_mgr_list_at(rm, t)), want = ((int *)resource_mgr_target_at(rm))[t];
         if (n > want) idle += n - want;
     }
     return idle;
@@ -1042,7 +1042,7 @@ internal int workforce(ee_player *pl) {
     void *cm = player_get_civ_mgr(pl);
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
     int n = 0;
-    for (int t = 0; rm && t < 7; t++) n += FIELD(resource_mgr_list_at(rm, t), 0x10, int);
+    for (int t = 0; rm && t < 7; t++) n += (int)deque_count(resource_mgr_list_at(rm, t));
     return n;
 }
 
@@ -1623,7 +1623,7 @@ internal void econ_targets(ee_resource_mgr *rm) {
 // (0x48C204: free slot, explored, no enemy near, the citizen's continent) and assignment (0x48C81C: new gather
 // target, moves the citizen between the resource lists). Hysteresis: the targets jump with demand every 5 s.
 internal unsigned g_moved[16][7];
-internal int rm_count(ee_resource_mgr *rm, int t) { return FIELD(resource_mgr_list_at(rm, t), 0x10, int); }
+internal int rm_count(ee_resource_mgr *rm, int t) { return (int)deque_count(resource_mgr_list_at(rm, t)); }
 internal ee_unit *movable_gatherer(ee_resource_mgr *rm, int t) {
     uint8_t *dq = resource_mgr_list_at(rm, t);
     unsigned first = deque_front(dq), n = deque_count(dq);
@@ -2399,7 +2399,7 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
         void *cm = player_get_civ_mgr(pl);
         ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
         int total = 0;
-        for (int t = 0; rm && t < 7; t++) total += FIELD(resource_mgr_list_at(rm, t), 0x10, int);
+        for (int t = 0; rm && t < 7; t++) total += (int)deque_count(resource_mgr_list_at(rm, t));
         int idle = idle_citizens(pl);
         // never starve a small population; the first assignment pass runs only every 10 s
         // only matters while food is scarce: idle citizens are cheap (and builders) when it is plentiful

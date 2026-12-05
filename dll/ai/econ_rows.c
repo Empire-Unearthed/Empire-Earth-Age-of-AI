@@ -8,7 +8,7 @@ internal void log_state(void *rm, const char *phase, uint32_t now) {
     for (int i = 0; i < 7; i++) fprintf(g_log, ",%d", player_get_stock(pl, i));
     for (int i = 0; i < 7; i++) fprintf(g_log, ",%d", resource_mgr_get_demand(rm, i));
     for (int i = 0; i < 7; i++) fprintf(g_log, ",%u", resource_mgr_get_target(rm, i));
-    for (int i = 0; i < 7; i++) fprintf(g_log, ",%u", FIELD(resource_mgr_list_at(rm, i), 0x10, uint32_t));
+    for (int i = 0; i < 7; i++) fprintf(g_log, ",%u", deque_count(resource_mgr_list_at(rm, i)));
     fprintf(g_log, ",%d", resource_mgr_get_initialized(rm));
     for (int i = 0; i < 5; i++) fprintf(g_log, ",%u", resource_mgr_get_timer(rm, i));
     void *cm = resource_mgr_get_owner(rm);

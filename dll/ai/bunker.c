@@ -346,7 +346,7 @@ internal void bk_build(ee_player *pl, unsigned pi, uint32_t now) {
         void *o = game_player(q);
         air = o && o != pl && is_enemy(pl, o) && current_epoch(o) >= 9 && e >= 9;
     }
-    for (int t = 0; t < 7; t++) cit += FIELD(resource_mgr_list_at(rm, t), 0x10, int);
+    for (int t = 0; t < 7; t++) cit += (int)deque_count(resource_mgr_list_at(rm, t));
     int want = air || bk_hurt_recent(pi, 0, 0, 10000, 120000) >= 3 ? (cit >= 40 ? 2 : 1) : 0;
     if (g_bk_res >> pi & 1 && bk_room(pl) <= 5 && want < 1) want = 1;   // the reserve: near the population cap
     {   // the shelf, the reserve: full - the reserve asks for as many more as its room ahead takes (stations.c FORTRESSES AHEAD)

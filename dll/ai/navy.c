@@ -720,7 +720,7 @@ internal float nv_f(int kind, int cat) {   // the hit factor [cat][kind]; 0 outs
         }
     }
     if (!tb || kind < 0 || cat < 0 || kind >= g_nv_nk || cat >= g_nv_nc) return 0;
-    float *row = FIELD(tb, cat * 4, float *);
+    float *row = FIELD(tb, cat * sizeof(float *), float *);
     return row ? row[kind] : 0;
 }
 internal float nv_air_f(int kind) {   // the best factor against an aircraft category
@@ -1128,7 +1128,7 @@ internal void cmd_navy(char *out, const char *args) {
               hit_table_a(), hit_table_b(), game_mode());
         uint8_t *tb = hit_table();
         for (int c = 0; tb && c < nc; c++) {
-            float *row = FIELD(tb, c * 4, float *);
+            float *row = FIELD(tb, c * sizeof(float *), float *);
             REPLY("c%d:", c);
             for (int k = 0; row && k < nk; k++) REPLY(" %g", row[k]);
             REPLY("\n");

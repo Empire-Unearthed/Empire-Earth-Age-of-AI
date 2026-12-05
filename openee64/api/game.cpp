@@ -547,6 +547,12 @@ extern "C" int highest_human_epoch(void) {
 
 extern EE_DATA float** gU4E870C;
 
+// his hit table (navy.c nv_f): the damage factors by [family][weapon kind], a row pointer per family
+extern "C" uint8_t *hit_table(void)
+{
+    return reinterpret_cast<uint8_t *>(gU4E8708);
+}
+
 extern "C" void *hit_table_a(void)
 {
     return gU4E870C;
@@ -562,6 +568,13 @@ extern "C" void *hit_table_b(void)
 extern "C" unsigned local_player_index(void)
 {
     return layer::as<unsigned>(gWorld.mCurrentPlayer);
+}
+
+// its address: godmode.c's play-as switch and its save write it
+extern "C" uintptr_t local_player_index_at(void)
+{
+    static_assert(sizeof(gWorld.mCurrentPlayer) == sizeof(unsigned), "his code reads it as unsigned");
+    return reinterpret_cast<uintptr_t>(&gWorld.mCurrentPlayer);
 }
 
 extern "C" int net_hosting(void)

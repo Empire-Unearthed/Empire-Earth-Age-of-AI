@@ -245,7 +245,7 @@ internal void cmd_status(char *out) {
         void *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
         if (rm) {
             REPLY(" workers=");
-            for (int r = 2; r < 7; r++) REPLY("%d%s", FIELD(resource_mgr_list_at(rm, r), 0x10, int), r < 6 ? "," : "");
+            for (int r = 2; r < 7; r++) REPLY("%d%s", (int)deque_count(resource_mgr_list_at(rm, r)), r < 6 ? "," : "");
             REPLY(" targets=");
             for (int r = 2; r < 7; r++) REPLY("%u%s", resource_mgr_target_at(rm)[r], r < 6 ? "," : "");
             REPLY(" demand=");

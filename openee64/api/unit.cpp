@@ -872,3 +872,37 @@ extern "C" int unit_waypoint_at(ee_unit *u, int i, float *pt)
     pt[2] = theLocation.mZ;
     return 0;
 }
+
+// over: EEComplexUnit::StartProduction
+// his patch_queue_empty (engine/queue_refund.c, [patches] queue_refund): the game drops each unavailable entry at a queue's
+// front with a refund, but leaves the one that empties the queue unrefunded - exactly when the building is built and
+// every entry is unavailable. Retail patched the loop's exit; here the last entry is refunded after the original
+static bool sQueueRefund;
+extern "C" int patch_queue_empty(void (*thunk)(void), uintptr_t *end, uintptr_t *next)
+{
+    (void)thunk;
+    if (end != NULL)
+        *end = 0;
+    if (next != NULL)
+        *next = 0;
+    sQueueRefund = true;
+    return 1;
+}
+extern "C" void (*sNext_start_production)(EEComplexUnit*) __asm__(EE_MOD_DECORATED("?StartProduction@EEComplexUnit@@QEAAXXZ$next", "_ZN13EEComplexUnit15StartProductionEv$next"));
+void EEComplexUnit::StartProduction()
+{
+    EETechTreeNode* theLast = NULL;
+    if (sQueueRefund && this->mIsBuilt && !this->mBuildQueue.empty()) {
+        EETechTree* theTree = this->GetPlayer()->GetTechTree();
+        bool theNone = true;
+        for (size_t i = 0; i < this->mBuildQueue.size() && theNone; i++) {
+            EETechTreeNode* theNode = theTree->Get(this->mBuildQueue[i].mTechnology);
+            theNone = theNode != NULL && !theNode->GetIsAvailable();
+        }
+        if (theNone)
+            theLast = theTree->Get(this->mBuildQueue.back().mTechnology);
+    }
+    sNext_start_production(this);
+    if (theLast != NULL && this->mBuildQueue.empty())
+        this->GetPlayer()->RefundTechnology(theLast, this->GetUnitClass()->GetUnitType(), 1.0f);
+}
