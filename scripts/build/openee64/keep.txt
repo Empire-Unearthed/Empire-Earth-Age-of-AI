@@ -9,8 +9,14 @@ map_cliffs_run
 msg_as_begin
 msg_as_end
 msg_as_select
+pc_find
 pc_held
+pc_live
+pc_now
+pc_ordered
 pc_reset
+pc_take
+pc_unselect
 player_ai_toggle
 player_get_name
 sight_count

@@ -547,6 +547,12 @@ extern "C" int highest_human_epoch(void) {
 
 extern EE_DATA float** gU4E870C;
 
+// the units' behaviours (stances) by index: his unit_stance / unit_set_stance read rows 0..5 (game/api/unit.c)
+extern "C" void **behaviour_table(void)
+{
+    return EEUnitBehavior::sTable.size() < 6 ? NULL : reinterpret_cast<void **>(EEUnitBehavior::sTable.data());
+}
+
 // his hit table (navy.c nv_f): the damage factors by [family][weapon kind], a row pointer per family
 extern "C" uint8_t *hit_table(void)
 {

@@ -618,7 +618,6 @@ pick_entry_set_unit	unknown type name 'EEUnitPickerEntry'; did you mean 'EEUnitP
 pick_entry_unit_at	unknown type name 'EEUnitPickerEntry'; did you mean 'EEUnitPicker'?
 player_can_build	static assertion failed due to requirement 'sizeof(UWideString *) == 0': no plain way from his type to ours: a hand-written adapter
 player_civ_name_en_at	reinterpret_cast from 'char **' to 'const char **' casts away qualifiers
-player_select	read as adapter: I agree with the first reader. EEPlayer::SelectUnits (EEPlayer.cpp:3424, FUNCTION EXE 0x56a658; functions.tsv line 10117 gold_va 55b3fb) is his (aoc)0x0056A658 and the only overload, but it takes std::vector<long>& and calls size()/operator[]; only select.c:133 passes a real vector 
 player_set_civ_name_en	reinterpret_cast from 'const char *' to 'char *' casts away qualifiers
 player_set_diplomacy	static assertion failed due to requirement 'sizeof(EEMap *) == 0': no plain way from his type to ours: a hand-written adapter
 resource_mgr_assign_to_site	static assertion failed due to requirement 'sizeof(EEUnit *) == 0': no plain way from his type to ours: a hand-written adapter

@@ -23,7 +23,11 @@ internal void __thiscall hook_set_tile(ee_unit *u, uint32_t x, uint32_t y, char 
             fprintf(g_log, "# engine fix: P%d's unit (type %d, order %s) put off the map at %.1f min: from %d,%d to %d,%d (map %d) - "
                     "%d,%d instead; called from %06x\n", o ? player_get_index(o) : -1, td ? unit_type_get_id(td) : -1,
                     g ? rtti_name(g) : "none", game_time() / 60000.0, unit_get_x(u), unit_get_y(u), ix, iy, size, cx, cy,
+#if defined(_WIN64)
+                    0u);   // OpenEE64: the caller is the layer's EEUnit::MoveTo, not one of the game's call sites
+#else
                     (unsigned)(uintptr_t)__builtin_return_address(0) - 5);
+#endif
             fflush(g_log);
         }
         unit_set_matrix(u, 3, (float)cx + 0.5f);

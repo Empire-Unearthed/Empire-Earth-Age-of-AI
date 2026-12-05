@@ -1323,7 +1323,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
             fprintf(g_log, "# popcheck: P%u at %.1f min: cap %d, population %d (with production %d, list +0x18 %d), +0xB10 %d, +0xB1C %d +0xB20 %d, limit %d, AI's in production %d (queued %d); ordered with no room by call site 46cce6/490cac/490e12/490f1f/490fa9/mod: %u/%u/%u/%u/%u/%u; counted and never queued %u\n",
                     idx, now / 60000.0, unit_limit(pl),
                     player_population(pl, 0, 0), player_population(pl, 1, 0),
-                    v0 && v1 ? (int)((v1 - v0) / 4) : -1, player_get_pop_b10(pl), player_get_pop_b1c(pl), player_get_pop_b20(pl), pop_limit_setting(),
+                    v0 && v1 ? (int)((v1 - v0) / (int)sizeof(void *)) : -1, player_get_pop_b10(pl), player_get_pop_b1c(pl), player_get_pop_b20(pl), pop_limit_setting(),
                     ump ? unit_mgr_get_in_production(ump) : -1, units_queued(pl), g_noroom[idx][0], g_noroom[idx][1], g_noroom[idx][2], g_noroom[idx][3], g_noroom[idx][4], g_noroom[idx][5], g_train_leak[idx]);
         }
         fprintf(g_log, "# doing: P%u at %.1f min (list: gather/build/walk/nothing):%s; all citizens: gather %d build %d walk %d attack %d other %d (%s) none %d\n",

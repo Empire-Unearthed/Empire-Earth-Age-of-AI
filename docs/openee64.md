@@ -124,6 +124,9 @@ for the generator.
 - econ.c's census of who asks for a building (`g_on_build_ask`, test games only) is not told of the build manager's
   asks: the variable is internal to the C unit, and the layer's `build_mgr_request_one` / `build_mgr_queue_add` cannot
   reach it.
+- Reached in a skirmish and still without a body: the attack subgroups' queue pop (`game_asg_queue_pop`), the
+  move-goal and epoch-end statistics hooks, the game's operator delete, the attack alert, and the camera, display
+  and selection-UI hooks (their installers report FAILED in the log). None crashed a test game.
 - The pipe's `plan` (econ.c cmd_plan) walks the whole plan in type order; retail's walk followed the tree's left links
   and left it after the first entry.
 

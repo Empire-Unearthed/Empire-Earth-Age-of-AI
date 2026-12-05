@@ -588,3 +588,15 @@ extern "C" uint8_t *player_stats_get_end(const ee_player_stats *st, int k)
     std::vector<EEStatisticsPoint>& thePoints = theStats->mSeries[k].mPoints;
     return reinterpret_cast<uint8_t *>(thePoints.data() + thePoints.size());
 }
+
+// his selection (game/api/messages.c msg_as_select / msg_as_end): his own { NULL, first, end } of unit ids, as the
+// layer's select message reads it; the game's SelectUnits takes them as a vector of longs
+extern "C" void player_select(ee_player *player, void *selection)
+{
+    const uint32_t* const* theParts = static_cast<const uint32_t* const*>(selection);
+    std::vector<long> theIDs;
+    if (theParts != NULL && theParts[1] != NULL)
+        for (const uint32_t* p = theParts[1]; p != theParts[2]; ++p)
+            theIDs.push_back(static_cast<long>(static_cast<int32_t>(*p)));
+    layer::obj<EEPlayer>(player)->SelectUnits(theIDs);
+}
