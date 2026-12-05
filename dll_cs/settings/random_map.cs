@@ -159,6 +159,32 @@ class random_map
     }
     class Climate
     {
+        enum map_biome_size_choice
+        {
+            /// warm and cold, dry and wet places a twentieth as large: many small ones
+            tiny,
+            /// a quarter as large
+            small,
+            /// some 80 tiles across (until 2026-11-28 the largest)
+            normal,
+            /// four times as large
+            large,
+            /// twenty times as large: a few wide ones, on the largest maps
+            huge,
+        }
+        /// How large the biomes' patches are (the size of the weather's warm and cold, dry and wet places):
+        map_biome_size_choice map_biome_size = map_biome_size_choice.normal;
+        enum map_climate_zones_choice
+        {
+            /// cold in the far north, hot in the near south
+            north_south,
+            /// cold at both ends of the continents, hot along the middle of the map
+            poles,
+            /// no zones: warm and cold places mixed, wherever the weather has them
+            mixed,
+        }
+        /// Where it is cold and where hot:
+        map_climate_zones_choice map_climate_zones = map_climate_zones_choice.north_south;
         enum map_climate_choice
         {
             /// snow and ice over half the map
@@ -186,17 +212,6 @@ class random_map
         }
         /// How much the temperature varies over the map (the rain's the same below):
         range_choice map_climate_range = range_choice.wide;
-        enum map_climate_zones_choice
-        {
-            /// cold in the far north, hot in the near south
-            north_south,
-            /// cold at both ends of the continents, hot along the middle of the map
-            poles,
-            /// no zones: warm and cold places mixed, wherever the weather has them
-            mixed,
-        }
-        /// Where it is cold and where hot:
-        map_climate_zones_choice map_climate_zones = map_climate_zones_choice.north_south;
         enum map_rain_choice
         {
             /// deserts, steppes and tundra where it is dry
@@ -214,21 +229,6 @@ class random_map
         map_rain_choice map_rain = map_rain_choice.normal;
         /// How much the rain varies over the map - by the water and the mountains' rain shadow as much as ever:
         range_choice map_rain_range = range_choice.wide;
-        enum map_biome_size_choice
-        {
-            /// warm and cold, dry and wet places a twentieth as large: many small ones
-            tiny,
-            /// a quarter as large
-            small,
-            /// some 80 tiles across (until 2026-11-28 the largest)
-            normal,
-            /// four times as large
-            large,
-            /// twenty times as large: a few wide ones, on the largest maps
-            huge,
-        }
-        /// How large the biomes' patches are (the size of the weather's warm and cold, dry and wet places):
-        map_biome_size_choice map_biome_size = map_biome_size_choice.normal;
     }
     class Forests
     {
