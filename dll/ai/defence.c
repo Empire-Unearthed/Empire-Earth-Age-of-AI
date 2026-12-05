@@ -1725,12 +1725,32 @@ internal void cs_unit(ee_unit *u, void *ctx) {
 internal float g_militia_share = 1.0f;   // [ai_base] militia_caught_share: the share of the attackers caught citizens must still destroy
 internal unsigned g_militia_caught[16];
 internal unsigned g_militia_orders[16];
+internal unsigned g_militia_covered[16];   // answers refused with an enemy tower covering the target (UNDER AN ENEMY TOWER)
+internal unsigned g_militia_out[16];       // citizens called out of a fight in an enemy tower's reach
 internal float unit_power(ee_unit *u) {   // hit points x attack (live stats), a rough fighting strength
     ee_unit_stats *st = unit_get_stats(u);
     float a = st ? unit_stats_get_attack(st) : (float)unit_type_get_attack(unit_get_type_data(u));
     return (float)unit_get_hp(u) * (a > 0 ? a : 0);
 }
 internal struct st_side g_mil_own, g_mil_foe;   // fight_estimate (dll/ai/stats.c)
+// the enemy's finished defences, seen, whose reach (and a tile) takes in x, y - counted, and added to *foe when given
+// (UNDER AN ENEMY TOWER, militia_answer and militia)
+internal int mil_tower_cover(ee_player *pl, int x, int y, struct st_side *foe) {
+    ee_map *map = game_map();
+    ee_grid *grid = map ? map_get_grid(map) : NULL;
+    int n = 0;
+    for (struct grid_it it = grid_it_box(x, y, 12, 1); grid && grid_it_next(&it); ) {
+        ee_unit *b = it.u, *bs = unit_get_physics(b);
+        ee_player *o = unit_get_owner(b);
+        float r, a;
+        if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(b) <= 0 || !bs || !unit_get_finished(bs) ||
+            !defence_stats(b, &r, &a) || !seen_by(b, pl)) continue;
+        if ((float)ivec2_dist2(unit_get_tile(b), iv2(x, y)) > (r + 1.0f) * (r + 1.0f)) continue;
+        if (foe) st_side_add(foe, b);
+        n++;
+    }
+    return n;
+}
 internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // citizens -> t; returns the number ordered
     int x = unit_get_x(t), y = unit_get_y(t), enemies = 0, ordered = 0, have = 0;   // have: citizens on an animal already
     float fast = 1e9f, cspeed = 0;
@@ -1767,6 +1787,12 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
         enemies = 1;
         st_side_add(&g_mil_foe, t);
     }
+    // UNDER AN ENEMY TOWER (the player 2026-12-05, Old World / New World crowded, starts 16 tiles apart: "build that" -
+    // the side a neighbour's tower hits should deal with it, not feed it): the enemy's finished defences whose reach
+    // takes in the target fight too. Without them three citizens at a time went at a builder beside a neighbour's
+    // finished tower, every 2 s look again (seed 1: P3 18 citizens dead in 10 minutes, 1 left, the deaths "attack" at 1-3
+    // tiles from the tower). A tower still going up is no cover: its builders are what the militia is for.
+    int covered = animal ? 0 : mil_tower_cover(s->pl, x, y, &g_mil_foe);
     if (enemies > 6) return 0;
     if (!animal)   // NO CHASE: those on it already count - every 2 s three more went
         for (int c = 0; c < s->nc; c++) {
@@ -1807,13 +1833,13 @@ internal int militia_answer(struct cs_scan *s, ee_unit *t, int *nfree) {   // ci
             if (s->sold[k] && abs(unit_get_x(s->sold[k]) - x) <= 12 && abs(unit_get_y(s->sold[k]) - y) <= 12) st_side_add(&mil_sold, s->sold[k]);
         if (mil_sold.n && st_ratio(&mil_sold, &g_mil_foe) >= 1.0f) return 0;
         float stand = st_ratio(&g_mil_own, &g_mil_foe);
-        if (!soldiers) { if (stand < 1.0f) return 0; }   // builders, a foundation
+        if (!soldiers) { if (stand < 1.0f) { g_militia_covered[pi] += covered > 0; return 0; } }   // builders, a foundation
         else if (stand < 1.5f) {
             struct st_result r;   // caught: running is no way out - fight if the citizens still do some good
             st_estimate(&g_mil_own, &g_mil_foe, &r);
             float share = r.time[0] < 1e9f ? r.time[1] / (r.time[0] > 0.1f ? r.time[0] : 0.1f) : 0;
             int attacking = unit_get_goal(t) && goal_is_attack(unit_get_goal(t));
-            if (!attacking || fast <= cspeed * 1.1f || share < g_militia_share) return 0;
+            if (!attacking || fast <= cspeed * 1.1f || share < g_militia_share) { g_militia_covered[pi] += covered > 0; return 0; }
             g_militia_caught[(unsigned)player_get_index(s->pl) & 15]++;
         }
     }
@@ -1931,10 +1957,17 @@ internal void militia(ee_player *pl, unsigned idx, struct cs_scan *s, uint32_t n
         if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || unit_get_hp(t) <= 0 || pc_held(u)) continue;   // nature's: the hunt's; the player's orders first
         int tx = unit_get_x(t), ty = unit_get_y(t), close = 0;
         for (int b = 0; b < s->nb && !close; b++) close = abs(s->bx[b] - tx) <= MIL_LEASH && abs(s->by[b] - ty) <= MIL_LEASH;
+        // UNDER AN ENEMY TOWER: a fight in a finished enemy tower's reach is called off too - one sent at a builder
+        // before the tower beside it was finished fought on under it, and a citizen the tower shot hit back at it
+        // (the game's own answer, no order of the AI's): seed 1's P3 lost its citizens that way with the militia held
+        int under = mil_tower_cover(pl, unit_get_x(u), unit_get_y(u), NULL) || mil_tower_cover(pl, tx, ty, NULL);
         ivec2 d;
-        if (close || !nearest_drop(pl, unit_get_tile(u), 0, &d)) continue;
+        if ((close && !under) || !nearest_drop(pl, unit_get_tile(u), 0, &d)) continue;
         cl_end(u, CLW_MILITIA);
-        if (cl_take(u, CLP_TASK, CLW_SAFETY, CL_CIT_T) && unit_goal(u, goal_move((float)d.x + 0.5f, (float)d.y + 0.5f), 0, 0x1F40)) g_militia_leashed[idx]++;   // home, as the safety sends them (a halt in the fight crashed the game's land movement, 0x54DBED)
+        if (cl_take(u, CLP_TASK, CLW_SAFETY, CL_CIT_T) && unit_goal(u, goal_move((float)d.x + 0.5f, (float)d.y + 0.5f), 0, 0x1F40)) {   // home, as the safety sends them (a halt in the fight crashed the game's land movement, 0x54DBED)
+            if (under) g_militia_out[idx]++;
+            else g_militia_leashed[idx]++;
+        }
     }
     if (!s->nu) return;
     int nfree = s->nc, total = 0, targets = 0;
@@ -1966,7 +1999,7 @@ internal void militia(ee_player *pl, unsigned idx, struct cs_scan *s, uint32_t n
     }
     if (!total) return;
     g_militia_orders[idx] += (unsigned)total;
-    if (g_log) fprintf(g_log, "# militia: P%u at %.1f min: %d citizens against %d enemies:%s (caught so far %u, called off a chase so far %u)\n", idx, now / 60000.0, total, targets, what, g_militia_caught[idx], g_militia_leashed[idx]);
+    if (g_log) fprintf(g_log, "# militia: P%u at %.1f min: %d citizens against %d enemies:%s (caught so far %u, called off a chase so far %u, held back under an enemy tower %u, called out from under one %u)\n", idx, now / 60000.0, total, targets, what, g_militia_caught[idx], g_militia_leashed[idx], g_militia_covered[idx], g_militia_out[idx]);
 }
 internal void counter_fire(ee_player *pl, unsigned idx, uint32_t now);   // counterfire.c: shooters out of reach
 internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
@@ -3173,6 +3206,8 @@ internal void defence_new_game(void) {
     memset(g_csiege_skipped, 0, sizeof g_csiege_skipped);
     memset(g_militia_caught, 0, sizeof g_militia_caught);
     memset(g_militia_orders, 0, sizeof g_militia_orders);
+    memset(g_militia_covered, 0, sizeof g_militia_covered);
+    memset(g_militia_out, 0, sizeof g_militia_out);
     memset(g_home_trained, 0, sizeof g_home_trained);
     memset(g_mus, 0, sizeof g_mus);
     memset(g_aa_st, 0, sizeof g_aa_st);
