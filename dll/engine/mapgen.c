@@ -1319,12 +1319,20 @@ internal float mg_start_dist(const struct mg *g, float x, float y);
 // hotter it is - a third at the hot band's heart (0.6; the player 2026-12-05: "height shoudlnt cool the same in every
 // climate, the biome should have a heigher weight so that colling down hot biomes is harder")
 internal float mg_cooling(float t, float hi) { return fmaxf(0, hi - MG_COOL_FROM) * 0.07f * (1 - 0.67f * mg_step(0, 0.6f, t)); }
+// THE BORDERS' ROUGHNESS (the player 2026-12-05: "the biomes espacialy on large size look very smoth, give them some
+// roughness noise"): the zones' noise scales with the biome size - at Large its finest detail some 40 tiles across,
+// the borders between biomes long smooth curves. A noise of its own at a fixed scale (10, 5 and 2.5 tiles), added to
+// the temperature (MG_ROUGH_TEMP of it) and the moisture (mg_wet0), frays every border by a few tiles either way
+// whatever the biome size; the shares stay as they were (it averages out)
+#define MG_ROUGH_TEMP 0.35f
+#define MG_ROUGH_WET 0.3f
+internal float mg_rough(int x, int y, uint32_t s) { return mg_fbm((float)x * 0.1f + 17, (float)y * 0.1f + 61, s) - 0.5f; }
 internal float mg_temp(const struct mg *g, int x, int y) {
     float k = 0.0125f * g->opt.biome, u = (float)(x - y) / g->half, noise;
     if (g->lat_hi > g->lat_lo) u = 2 * (u - g->lat_lo) / (g->lat_hi - g->lat_lo) - 1;
     noise = mg_fbm((float)x * k + 90, (float)y * k + 40, g->seed + 20) - 0.5f;
     float lat = MG_LAT_SLOPE * (g->opt.zones == MG_ZONES_POLES ? 0.85f - 1.7f * fabsf(u) : g->opt.zones == MG_ZONES_MIXED ? 0 : u);
-    return g->opt.temp_spread * (lat + noise * (g->opt.zones == MG_ZONES_MIXED ? 2.5f : 1.0f)) + g->opt.temp;   // (the climate's range)
+    return g->opt.temp_spread * (lat + noise * (g->opt.zones == MG_ZONES_MIXED ? 2.5f : 1.0f) + MG_ROUGH_TEMP * mg_rough(x, y, g->seed + 23)) + g->opt.temp;   // (the climate's range)
 }
 // A MOUNTAIN RANGE (the player 2026-11-24: "cliffs, mountain ranges, rivers flowing from the mountains, increased
 // chance for mine in mountains"; then, of the first ones - 5 steps high, in terraces -: "the mountains inland still
@@ -2604,7 +2612,7 @@ internal void mg_basin(struct mg *g, int x0, int y0, int r, float deep) {
 // its scale the biome size's, as the temperature's
 internal float mg_wet0(const struct mg *g, int x, int y) {
     float k = 0.015f * g->opt.biome;
-    return 0.42f + g->opt.wet + g->opt.wet_spread * ((mg_fbm((float)x * k + 510, (float)y * k + 260, g->seed + 40) - 0.5f) * 1.5f);   // (the rain's range)
+    return 0.42f + g->opt.wet + g->opt.wet_spread * ((mg_fbm((float)x * k + 510, (float)y * k + 260, g->seed + 40) - 0.5f) * 1.5f + MG_ROUGH_WET * mg_rough(x, y, g->seed + 43));   // (the rain's range; the borders' roughness: mg_temp)
 }
 // is the ground round (x0, y0) plain land for a feature of r tiles: no mountain, foothill, plateau or water, `inside`
 // tiles inside the land, 14 from the lakes, oases and swamps so far
