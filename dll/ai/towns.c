@@ -472,7 +472,38 @@ internal int tn_free_slots(ee_player *pl, unsigned hc, struct tn_world *w) {
     return free;
 }
 // a forward base's wall: once its two front towers stand, 11 tiles straight across the enemy's side, 3 tiles in front
-// of them (defence.c's front wall)
+// of them (defence.c's front wall) - THE WAY OUT: not where it would shut the base's way to the front (the player's
+// stalemate save 2026-12-05: yellow's forward base by a lake, its wall's two pieces closed the 3-tile strip along the
+// map's edge that was its only land way to magenta - 800 of its soldiers stood 15 minutes on the shore, stations.c ITS
+// OWN WALL IN THE WAY). A walk four ways over what its builders walk (reachmap.c rm_tile_ok, its gates open) from the
+// base to within 3 tiles of the tile it faces, once as the ground is and once with the line's tiles shut: reached
+// only without them - no wall, tried no more.
+internal int tn_way_out(ee_player *pl, ivec2 from, ivec2 to, int ax, int ay, int sx, int sy, int len, int shut) {
+    ee_map *map = game_map();
+    int n = map ? (int)map_get_size(map) : 0, head = 0, tail = 0, found = 0;
+    if (n <= 0 || from.x < 0 || from.y < 0 || from.x >= n || from.y >= n) return 1;
+    uint8_t *seen = calloc((size_t)n * n, 1);
+    int *q = malloc((size_t)n * n * sizeof *q);
+    if (!seen || !q) { free(seen); free(q); return 1; }   // not known: as before
+    for (int k = 0; shut && k < len; k++) { int x = ax - sx * k, y = ay - sy * k; if (x >= 0 && y >= 0 && x < n && y < n) seen[y * n + x] = 1; }
+    static const int8_t nx4[4] = { 1, -1, 0, 0 }, ny4[4] = { 0, 0, 1, -1 };
+    seen[from.y * n + from.x] = 1; q[tail++] = from.y * n + from.x;
+    while (head < tail && !found) {
+        int c = q[head++];
+        for (int d = 0; d < 4 && !found; d++) {
+            int x = c % n + nx4[d], y = c / n + ny4[d];
+            if (x < 0 || y < 0 || x >= n || y >= n || seen[y * n + x]) continue;
+            seen[y * n + x] = 1;
+            int ok = rm_tile_ok(map, n, x, y);
+            if (ok == 2) { ee_unit *g = rm_gate_on(map_tile_at(x, y)); ok = g && gate_opens_for(g, pl); }
+            if (!ok) continue;
+            found = (x - to.x) * (x - to.x) + (y - to.y) * (y - to.y) <= 9;
+            q[tail++] = y * n + x;
+        }
+    }
+    free(seen); free(q);
+    return found;
+}
 internal int tn_far(ee_player *pl, unsigned idx, struct tn_town *t) {   // SPREAD: a resource town 60+ tiles from the base
     ee_civ_mgr *cm = player_get_civ_mgr(pl); ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     return (TOWNS(idx) & 16) && bm && build_mgr_get_base_x(bm) != -10000 && ivec2_dist2(t->c, build_mgr_get_base(bm)) >= TN_FAR_WALL * TN_FAR_WALL;
@@ -513,6 +544,11 @@ internal void tn_wall(ee_player *pl, unsigned idx, struct tn_town *t, uint32_t n
         land = qx >= 3 && qy >= 3 && qx < mn - 3 && qy < mn - 3 && area_id(iv2(qx, qy), 2) && !area_id(iv2(qx, qy), 1);
     }
     if (!land) return;
+    if (tn_way_out(pl, t->c, t->toward, a[0], a[1], sx, sy, 2 * h + 1, 0) && !tn_way_out(pl, t->c, t->toward, a[0], a[1], sx, sy, 2 * h + 1, 1)) {   // THE WAY OUT
+        t->wall_tries = 3;
+        tn_say(idx, now, "no wall in front of the forward base at %d,%d: from %d,%d to %d,%d it would shut its way to %d,%d", t->c.x, t->c.y, a[0], a[1], b[0], b[1], t->toward.x, t->toward.y);
+        return;
+    }
     if (!lay_wall(pl, wm, a, b, wtype)) return;
     t->wall[0] = (int16_t)a[0]; t->wall[1] = (int16_t)a[1]; t->wall[2] = (int16_t)b[0]; t->wall[3] = (int16_t)b[1];
     g_tn[idx].walls++;
