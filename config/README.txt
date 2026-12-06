@@ -21,9 +21,14 @@ It adds:
   ageofai.dll          the mod (the game loads it by itself)
   ageofai_config.exe   every setting in one window, with its explanation
   ageofai\             the settings (ageofai.ini), the AI personalities,
-                       the log, and this file
+                       the log, this file and CHANGELOG.txt
 
 Then start Empire Earth as usual.
+
+Updating from an older version: let the zip replace every file, ageofai.ini
+included - settings change between versions - and make your own changes to
+it again. What changed, and what to change in your own personalities:
+CHANGELOG.txt in this folder.
 
 Works with: the GOG version, the Steam Gold Edition, the Vanilla setup from
 empireearth.eu and NeoEE (Empire Earth 1.04), and The Art of Conquest
@@ -44,10 +49,13 @@ Multiplayer
 -----------
 
 Not ready yet: the main menu's Multiplayer button shows a box and stays in the
-menu. To try it anyway, every player needs the same version of the mod and the
-same settings, with multiplayer=1 in ageofai.ini - expect problems even then.
-Never in NeoEE's ranked games. To play multiplayer without the mod, set
-enabled=0.
+menu. To try it anyway, every player sets multiplayer=1 in ageofai.ini. The
+host's Start then waits until every PC has the same mod version,
+personalities and settings, and says what differs; a PC that differs gets a
+"Host's settings" button in the lobby. Expect problems even then. Never in
+NeoEE's ranked games. To play with players who don't have the mod, set
+vanilla_compatible=1 (the game plays as the original, the mod keeps only the
+picture, camera, sound and interface) or enabled=0.
 
 
 More

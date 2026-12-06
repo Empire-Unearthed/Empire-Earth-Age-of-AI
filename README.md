@@ -39,6 +39,9 @@ It is a single DLL dropped into the game folder; the game's own files stay untou
 - **It thinks in territories.** The map is split into regions. The AI works the land it holds, guards its borders,
   builds a Settlement and a tower by every mine, and sends soldiers where they are needed rather than leaving them in
   one heap.
+- **It plans.** Each AI follows a strategy from its personality - air power, sea power, pressure, economy first -
+  and changes it when it is losing. It walls its most valuable towns, locks the gates toward its enemies and keeps
+  its archers behind the wall.
 - **A real economy.** Citizens gather where it is safe and stay at their gold and iron until they are actually
   attacked. Farms, houses for morale, researched upgrades and epochs at a sensible pace.
 - **It fights like a player.** It pushes when it is winning and pulls back when it isn't. It brings siege against
@@ -65,6 +68,8 @@ It is a single DLL dropped into the game folder; the game's own files stay untou
 - **Movement:** straighter routes, units turning and colliding properly, formations that hold together, transports
   that share out their load.
 - **Walls** that follow the ground, a **scenario editor** that works at high resolutions, **more sound channels**.
+- **Its own random maps:** a map type with an options dialog and a live preview - continents, archipelagos, lakes,
+  mountains, rivers, climate zones, how players start - and map sizes past Gigantic.
 
 ![Zoomed out](docs/assets/farview.jpg)
 ![Ships](docs/assets/ships.jpg)
@@ -95,14 +100,16 @@ The mod is in active development.
 
 - **The computer player is being rebuilt.** Since November 2026 the mod's AIs no longer use the game's own AI at
   all; everything they do is the mod's own code. The economy, building, research, the army on land, priests and
-  prophets, and scenario targets are in. Ships and aircraft by role are still being written.
+  prophets, town walls, fleets with carriers, the air force, and scenario targets are in; Art of Conquest's space too.
+  It still needs playtesting against people more than anything.
 - **The game fixes:** windowed and borderless mode, the editor's resolution and the camera are confirmed in play;
   the rest is tested in automated games.
-- **Multiplayer** is not tested yet and blocked by default. Every PC would need the same settings, and nothing
-  checks that yet. With `vanilla_compatible=1` ([general]) the mod leaves the game itself as the original plays it -
-  its AI, its fixes and changes of the simulation, its map types - and keeps only what this PC sees (the picture, the
-  camera, the sound, the interface, the editor's tools); the Multiplayer button opens then. Not tried against a PC
-  without the mod yet.
+- **Multiplayer** is blocked by default and barely tested. Turned on (`multiplayer=1` on every PC), the host's Start
+  waits until every PC has the same mod build, personalities and settings, names what differs, and a PC that differs
+  gets a "Host's settings" button in the lobby. With `vanilla_compatible=1` ([general]) the mod leaves the game itself
+  as the original plays it - its AI, its fixes and changes of the simulation, its map types - and keeps only what this
+  PC sees (the picture, the camera, the sound, the interface, the editor's tools); the Multiplayer button opens then.
+  Not tried against a PC without the mod yet.
 
 What is confirmed, what is only tested in automated games, and what is experimental:
 [docs/installing.md](docs/installing.md#status). Found a bug or have an idea? See [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -1,0 +1,128 @@
+# Changelog
+
+## 0.2
+
+### Upgrading from 0.1
+
+- **Use the new `ageofai\ageofai.ini`.** Many settings were renamed, merged or removed (below). An old file still
+  loads - a key the mod no longer knows is ignored with a line in the log - but what it says may not mean what it did.
+  Most important: `[ai_base] game_ai=0` is now `aoai_enabled=1` (the meaning turned round: 1 = the mod's AI).
+- **Personalities written for 0.1 don't load any more**: the format changed (classes, namespaces, case-sensitive
+  names - see "For modders"). The shipped ones are updated; `ageofai_check.exe` names what to change in your own.
+
+### The AI
+
+- **Strategy plans:** each AI picks a plan from its personality (balanced, air power, sea power, guarded, pressure,
+  economy first) and switches when it is losing.
+- **Town walls:** the AI rings its most valuable towns with walls that follow the ground, gates on the roads, and
+  finishes what it starts. It locks the gates toward enemies, opens them for its own units, keeps archers behind the
+  wall, mends holes and takes down walls that no longer close anything. Towers along the coast and small forts by
+  its mines are on too.
+- **Economy:** farms are paid for before they are laid, builders are the citizens the economy misses least, no more
+  than six citizens on one forage patch, citizens trained before an epoch while the workforce is short, a second
+  production building sooner, queues spread over more buildings instead of dozens of units in one.
+- **Building:** the AI lays its buildings itself (no longer through the game's build queue), keeps out of the reach
+  of enemy defences, places buildings where they block the least ground, clears disposable ones when there is no room
+  left, and repairs damaged buildings, walls, towers and docks. Temples against earthquakes, Hospitals where the
+  fighting is heavy and for the plague's sick.
+- **Military:** a balanced army when it knows no counter, one strategist hero with an army (Battle Cry, healing),
+  pushes that go out through their own gates, breaches that go for the gate and escort their siege, bombers that stay
+  within their flight time, Airports moved toward the front, anti-air sized to the aircraft it has seen. Stalemates
+  are broken by creeping towers forward.
+- **Navy and space:** carriers with their planes, sea scouting like land scouting, ships that hold station and
+  finish what they start, warships stuck in a pocket of water leave the fleet. Art of Conquest: space is a sea to the
+  AI (Space Docks, transports, turrets, spaceships), the 15th epoch and its techs, Robotic Farms.
+- **Diplomacy:** an ally counts as its own side only once trusted - how soon by its caution, later after a betrayal.
+  Personalities' titles change with the game (Chieftain - King - General). AI-to-AI chat is readable in godview.
+
+### A map generator of its own
+
+- A new random map type, **Age of AI**, with an Options dialog (in the game setup and the scenario editor) and a
+  live preview: layouts (Twin Continents, Pangea, A New World, Donut, Archipelago, Landlocked, Lakeland; in Art of
+  Conquest Two Planets and New Planet with moons), climate and biomes, mountains, plateaus, hills, rivers with fords
+  and deltas, fjords, lakes, oases, swamps, forests by climate, resources and starts (town, nomads, off the coast,
+  up to 100 starting citizens, teams together). Every start is checked to be playable.
+- Map sizes past Gigantic: Enormous, Colossal and Titanic (`[general] map_sizes`).
+
+### Graphics
+
+- Glass and crystals drawn see-through in the right order; water tinted by depth, with refraction and soft
+  waterlines; sharper shadows up close; fog that fades distant land into the sky; terrain borders blended by height.
+- Menus at the screen's resolution, without switching the display.
+- A CRT look for the scaled picture (`[display] scaling = crt`).
+- Wrecks: floats break, rotors stop, broken ships keep flooding, wrecks come to rest instead of sliding.
+- Art of Conquest's space: lit cliffs, stars below the map, energy fields on space walls.
+- Shaders are cached (`ageofai\shaders\`): no stall in the first frames. Without Direct3D 11 the game says why it
+  closes and what to set instead.
+
+### Camera and interface
+
+- Free camera turn in play with the ^ / ` key, wheel zoom toward the mouse at any zoom, a smoother camera over rough
+  ground, the camera can go under water (`camera_above_water=1` keeps it above), a followed unit stays followed.
+- **Selection cards by kind:** one card per unit type with a count and the average health; left click keeps that
+  type, right click removes it. Production queues show their numbers the same way.
+- Faults the mod catches and gets round are shown on screen once and kept in `ageofai\ageofai_notices.txt` - send
+  that file with a bug report.
+- The mod's on-screen words in draft French, Spanish, Italian, Brazilian Portuguese, Polish and Russian.
+- Art of Conquest: civilization powers can be switched off for skirmishes (`skirmish_civ_powers`).
+- `ageofai_config.exe`: the main switches at the top, keys greyed while `vanilla_compatible` overrides them, decimal
+  numbers.
+
+### Scenario editor
+
+- Free camera turn, F2 view cycling, paint strokes show at once, no scroll stalls; the terrain palette is on by
+  default.
+
+### Multiplayer
+
+- Still blocked by default (`multiplayer=1` on every PC to try it). The host's Start now waits until every PC has
+  the same mod build, personalities and settings and names what differs; a PC that differs gets a "Host's settings"
+  button in the lobby. Age of AI map options are sent to every PC.
+- `[general] vanilla_compatible=1`: the game plays as the original (its AI, no simulation changes, its map types),
+  only what this PC sees stays - for playing with players who don't have the mod. Not tried against one yet.
+
+### Fixes
+
+- Crashes: loading a save made during a fight or one where a gate dies, quitting a long skirmish, after hours of play,
+  a foundation whose tech is missing, an attack called off during a capitulation, a wreck off the map, Random Map after
+  the editor changed the resolution, several in the scenario editor, the music thread, Art of Conquest started while
+  Empire Earth runs.
+- A render hang about a minute into a skirmish; camera scrolling with the mod's renderer; a cursor stuck after a menu;
+  lines and leftovers in menu panels; selection and orders after switching players in godview.
+- Ships no longer stall in straits or stack on one point; ships correct small errors sideways instead of turning
+  (`ship_drift`); animals no longer circle; a unit given its own order leaves its formation.
+- Art of Conquest no longer stops at the start when the original game's folder moved.
+
+### Performance
+
+- Trees kept on the graphics card in chunks (also in the editor and with tens of thousands in view); cheaper drawing
+  zoomed out, also on Titanic maps; no lag spikes from stranded citizens; faster map generation.
+
+### Settings
+
+- **Renamed:** `[ai_base] game_ai=0` -> `aoai_enabled=1` (turned round); `[general] scenario_ai` -> `[ai_base]
+  scenario_ai`; `[display] smooth_scaling` -> `scaling = nearest | linear | crt`; `[patches] wall_slopes` ->
+  `improved_walls` (with `wall_skirts` and `wall_build_preview` of their own).
+- **New defaults:** town walls (`base_ring=1`), coast towers and site forts (`coast_towers=2`, `site_forts=2`), the
+  editor's terrain palette.
+- **Removed:** about 150 of `[ai_base]`'s on/off switches. What they switched is now either always on (it measured
+  better) or gone (it measured worse, or belonged to the game's own AI, which the mod's AI no longer uses).
+- **New:** a `[random_map]` section (the map generator), `vanilla_compatible`, `map_sizes`, `selection_cards_by_kind`,
+  `queue_numbers`, `skirmish_civ_powers`, camera keys (`camera_free_turn`, `camera_above_water`, `camera_focus_stays`,
+  `camera_epic_angle`), display keys (`scaling`, `water_depth_tint`, `unit_transparency`, `menus_sharp`, the CRT
+  look's), AI keys (`strategy_plans`, `carriers`, `airport_forward`).
+
+### For modders (.eeai files)
+
+- Personalities are classes: `class name : computer;` with `override` and `merge` for a base's records;
+  `include()` and `register_personality()` are gone.
+- Namespaces: `using aoai.unitkinds;` for unit groups, the words are `aoai.word`; a file sees only its own names,
+  its includes' and its bases'.
+- Names are case-sensitive (`true`, not `TRUE`; `kind.`, `color.`, `resource.`, `epoch.` exactly).
+- A record's `key =` is data read once, `key =>` is worked out each time (lines, title, civilization, priorities);
+  the wrong one is an error. Titles and civilizations are worked out again every 10 s.
+- `class`, `abstract`, `override`, `merge`, `namespace` and `using` are reserved words.
+
+## 0.1 (2026-11-22)
+
+The first release.

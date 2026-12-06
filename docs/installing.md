@@ -107,12 +107,20 @@ differs from the GOG version:
 Off by default: the main menu's Multiplayer button shows a box saying why and stays in the menu. To try it anyway,
 every player sets `multiplayer=1` (`[general]`, or the switch in `ageofai_config.exe`) - and expect problems.
 
-Not tested yet. Every player needs the same `ageofai.dll`, the same `ageofai.ini` and the same personalities. The
-game is lockstep - every PC simulates everything - so different settings make the games drift apart; the mod's
-decisions use only the game's own state, math and random numbers for this. Nothing checks yet that every PC has the
-same; until the mod does (the host's settings for every PC), don't use it in online games - and not in NeoEE's
-ranked games at all: its rank system and cheat detector expect the original game, and how they treat the mod is a
-question for NeoEE's people, not something to try.
+Barely tested. Every player needs the same `ageofai.dll`, the same settings and the same personalities. The game is
+lockstep - every PC simulates everything - so different settings make the games drift apart; the mod's decisions use
+only the game's own state, math and random numbers for this. The host's Start checks it (since 0.2): every PC in the
+lobby sends a fingerprint of its build, its personalities and every setting that isn't only its own (the picture, the
+camera, the sound, the editor's tools), and Start shows the game's error box naming the PC and the keys while any
+differs or a PC sent none (no mod, or `vanilla_compatible`). A joined PC that differs gets a "Host's settings" button
+in the lobby: its click writes the host's values into its `ageofai.ini`, then that player restarts the game. Not in
+NeoEE's ranked games at all: its rank system and cheat detector expect the original game, and how they treat the mod
+is a question for NeoEE's people, not something to try.
+
+`vanilla_compatible=1` ([general]) is for playing with players who don't have the mod: everything that changes the
+game itself is off (the mod's AI, its simulation fixes, its map types and sizes, the population limit, the
+personalities), what only this PC sees stays (the picture, the camera, the sound, the interface, the editor's tools),
+and the Multiplayer button opens. Not tried against a PC without the mod yet.
 
 ## Status
 
