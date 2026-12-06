@@ -152,7 +152,7 @@ def vanilla_value(sec, k):   # [vanilla(x)]'s value as the file writes it, x of 
 
 def rows_h(secs):   # the file below its header
     fields, rows, groups, game, members, also, titles, easy, target, named, advanced, vanilla, root, under = [], [], [], [], [], [], [], [], [], [], [], [], [], []
-    local, value_names = [], []
+    local, value_names, old_ai = [], [], []
     arg = settings_read.arg_text
     seen = {}
     for sec in secs:
@@ -212,6 +212,10 @@ def rows_h(secs):   # the file below its header
             # (a test section's keys are a test's own: local too)
             if ('local' in k.attrs or sec.kind == 'TEST') and 'vanilla' not in k.attrs:
                 local.append('L(%s)' % k.name)
+            if 'old_ai' in k.attrs:
+                if sec.kind != 'ALL':
+                    raise SystemExit("%s: [old_ai] on a key of [%s]: the old AI's keys are [ai_base]'s" % (k.where, sec.name))
+                old_ai.append('O(%s)' % k.name)
             if 'under' in k.attrs:
                 to = settings_read.arg_text(k.attrs['under'][0]).strip('"')
                 before = [x.name for x in sec.keys[:sec.keys.index(k)]]
@@ -241,6 +245,7 @@ def rows_h(secs):   # the file below its header
     out += table('SETTING_UNDER', 'U', under)
     out += table('SETTING_VANILLA', 'W', vanilla)
     out += table('SETTING_LOCAL', 'L', local)
+    out += table('SETTING_OLD_AI', 'O', old_ai)
     out += table('SETTING_TITLES', 'K', titles)
     out += table('SETTING_NAMED', 'N', named)
     out += table('SETTING_VALUE_NAMES', 'Q', value_names)

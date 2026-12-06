@@ -141,6 +141,7 @@ def read_file(path):
     advanced = False   # in an [advanced] group: its keys are
     root = False   # in a [root] group: its keys are listed at the tool's top
     local = False   # in a [local] group: its keys are this PC's own in a multiplayer game
+    old_ai = False   # in an [old_ai] group: its keys tune the game's own computer player only
     inner = None   # an enum or struct written as a block: [kind, name, its doc, {member: file name} or [fields], {member: doc}]
     rel = os.path.relpath(path, ROOT).replace(os.sep, '/')
     for n, raw in enumerate(open(path, encoding='utf-8'), 1):
@@ -221,7 +222,7 @@ def read_file(path):
                 depth -= 1
                 continue
         if depth == 2 and cur and code == '}':   # a group ends
-            master, advanced, root, grp, local = None, False, False, None, False
+            master, advanced, root, grp, local, old_ai = None, False, False, None, False, False
             if doc:
                 raise SystemExit('%s: /// lines at the end of a group - they belong before a key, or after the group' % where)
             depth -= 1
@@ -246,6 +247,7 @@ def read_file(path):
             advanced = 'advanced' in named
             root = 'root' in named
             local = 'local' in named   # [local] on a group: every key in it
+            old_ai = 'old_ai' in named   # [old_ai] on a group: every key in it
             if 'master' in named:   # its own key first, its /// lines the class's
                 k = Key(snake(name), MASTER_TYPE, MASTER_TYPE + '.default', [], doc, where)
                 k.attrs['group'], group, k.grp = [group], None, grp
@@ -282,6 +284,8 @@ def read_file(path):
                 k.attrs['root'] = []
             if local or cur.has('local'):   # (a [local] group's or section's)
                 k.attrs['local'] = []
+            if old_ai:
+                k.attrs['old_ai'] = []
             cur.keys.append(k)
             attr_text, doc = '', []
         depth += code.count('{') - code.count('}')

@@ -74,6 +74,11 @@ TEXT = {
         "in a multiplayer game every PC keeps its own. Every other row must be alike on every PC there: the host's Start",
         "waits for it (engine/mp_settings.c); a [vanilla] row must be alike even in a [local] section.",
     ],
+    'SETTING_OLD_AI': [
+        "Rows marked [old_ai] (on the key or its group): they tune the old AI, the game's own computer player as the mod",
+        "fixes it - it plays with [ai_base] aoai_enabled=0, and in scenarios while game_ai_scenarios=1. The mod's AI never",
+        "reads them; ageofai_config.exe says so on their line and greys them out while neither plays.",
+    ],
     'SETTING_TITLES': [
         "Keys with a title of their own ([title(\"t\")]): ageofai_config.exe lists them by it, the key beside it on the",
         "setting's own line; a key without one is listed by its name.",

@@ -673,6 +673,16 @@ internal const char *vanilla_over(int row) {
     return NULL;
 }
 
+// a row of the old AI (rows.h SETTING_OLD_AI): 0 another row; 1 the old AI plays somewhere - with aoai_enabled=0
+// everywhere, else in scenarios (game_ai_scenarios=1): the status says only it reads the key; 2 it plays nowhere - greyed
+// out as the other build's are ([ai_base]'s values: the difficulties' sections are not looked at)
+internal int old_ai_of(int row) {
+    int old = 0;
+    for (int i = 0; i < SETTING_OLD_AI_N && !old; i++) old = k_settings_old_ai[i] == row;
+    if (!old) return 0;
+    return flag_on(&g_e[g_all_of[SETTING_aoai_enabled]]) && !flag_on(&g_e[g_all_of[SETTING_game_ai_scenarios]]) ? 2 : 1;
+}
+
 internal int also_on(int row, int p) {   // row is listed on page p too (SETTING_ALSO)
     for (int i = 0; i < SETTING_ALSO_N; i++) if (k_settings_also[i].row == row && !lstrcmpA(k_settings_also[i].sec, g_page_of[p].sec)) return 1;
     return 0;
@@ -776,7 +786,7 @@ internal void fill_item(int item, LPARAM p) {
     g_look[p].game = game_of(e->row) >= 0;   // the key sets one of the game's values directly
     g_look[p].own = g_look[p].game && game_keeps(e, game_of(e->row)) && entry_level(e) != CHECK_MISTAKE;
     g_look[p].level = (uint8_t)entry_level(e);
-    g_look[p].other = other_build(e->row) != NULL || vanilla_over(e->row);   // the other build's, vanilla_compatible's: key and value grey
+    g_look[p].other = other_build(e->row) != NULL || vanilla_over(e->row) || old_ai_of(e->row) == 2;   // the other build's, vanilla_compatible's, the old AI's where it never plays: key and value grey
     g_look[p].on = is_flag(e) && flag_on(e);
     g_look[p].member = (uint8_t)member_effect(e);
     g_look[p].reset = e->text[0] && (on_diff_page(e) || is_changed(e));   // the Default button: something to put back
@@ -1057,6 +1067,7 @@ internal void note_of(struct note *n) {
     n->level = CHECK_WARN;
     msg[0] = 0;
     const char *other = other_build(e->row), *vanilla = vanilla_over(e->row);
+    int old = old_ai_of(e->row);
     if (vanilla) {
         snprintf(msg, cap, "vanilla_compatible=1 sets it to %s, the game's own - the value set here doesn't count.", vanilla);
     } else if (other) {
@@ -1072,6 +1083,14 @@ internal void note_of(struct note *n) {
         if (c == CHECK_WARN) snprintf(msg, cap, "Warning: %s - the game uses it anyway.", why);
         else if (c == CHECK_MISTAKE) snprintf(msg, cap, "Mistake: %s - the game uses the default instead.", why);
     }
+    if (!msg[0] && old == 2)   // a mistake in its value told first; then that it is the old AI's
+        snprintf(msg, cap, "Old AI only: the game's own computer player reads it, and that plays nowhere here "
+                 "(aoai_enabled=1, game_ai_scenarios=0) - the key does nothing.");
+    else if (!msg[0] && old && !flag_on(&g_e[g_all_of[SETTING_aoai_enabled]]))
+        snprintf(msg, cap, "Old AI only: the game's own computer player reads it - it plays every game here (aoai_enabled=0).");
+    else if (!msg[0] && old)
+        snprintf(msg, cap, "Old AI only: the game's own computer player reads it - here only in scenarios and campaigns "
+                 "(game_ai_scenarios=1); Age of AI's own AI never does.");
 }
 
 internal void notes_of(void) {

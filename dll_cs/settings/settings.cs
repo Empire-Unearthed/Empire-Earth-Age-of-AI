@@ -103,6 +103,11 @@
 // file has it as any other key. On a group: every key in it (a [master] group's own key too). The AI's how is
 // advanced too, each of its routines (the player 2026-11-19: players care about general behaviour): in view stay only
 // what a player picks an opponent by - its price, epochs, population, vision, the game's AI or the mod's, diplomacy.
+// [old_ai] (on a group: every key in it) it tunes the old AI, the game's own computer player as the mod fixes it, which
+// plays only with [ai_base] aoai_enabled=0 and in scenarios and campaigns while game_ai_scenarios=1 (the default):
+// the mod's AI never reads it. The tool says so on its line, and greys it out while neither plays (the player
+// 2026-12-06, metal_pull in his file for weeks without effect: "update the flag so its clear its the old ai from now
+// on"). (rows.h SETTING_OLD_AI)
 
 global using static ageofai.settings.build;   // [target(aoc)]: the builds by their names
 using System;
@@ -151,6 +156,8 @@ public sealed class vanilla : Attribute {
 public sealed class target : Attribute { public target(build b) { } }
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Field)]
 public sealed class local : Attribute { }
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Field)]
+public sealed class old_ai : Attribute { }
 
 // the game's builds: Empire Earth (the 2017 update) and The Art of Conquest
 public enum build { ee, aoc }

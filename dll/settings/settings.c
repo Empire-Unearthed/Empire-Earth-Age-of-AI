@@ -73,6 +73,9 @@ internal const struct { int row; const char *build; } k_settings_target[] = { SE
 #define SET_ADVANCED(key) SETTING_##key,
 internal const int k_settings_advanced[] = { SETTING_ADVANCED(SET_ADVANCED) };   // [advanced]: the tool's Advanced box
 #define SETTING_ADVANCED_N ((int)(sizeof k_settings_advanced / sizeof *k_settings_advanced))
+#define SET_OLD_AI(key) SETTING_##key,
+internal const int k_settings_old_ai[] = { SETTING_OLD_AI(SET_OLD_AI) };   // [old_ai]: the game's own computer player's only
+#define SETTING_OLD_AI_N ((int)(sizeof k_settings_old_ai / sizeof *k_settings_old_ai))
 #define SET_ROOT(key) SETTING_##key,
 internal const int k_settings_root[] = { SETTING_ROOT(SET_ROOT) };   // [root]: the tool's tree, at its top
 #define SETTING_ROOT_N ((int)(sizeof k_settings_root / sizeof *k_settings_root))

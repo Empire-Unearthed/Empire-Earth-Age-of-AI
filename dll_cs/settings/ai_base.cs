@@ -15,8 +15,8 @@ class ai_base
 {
     /// AoAI enabled: 1 = Age of AI's own AI plays the computer players - their citizens' work, building, research and
     /// epochs, production and the soldiers by territory (default). 0 = the game's own computer player runs, led, vetted
-    /// and fed by the mod: the AI of the mod's earlier versions, which the keys of the group "Only with aoai_enabled =
-    /// 0" below tune. With vanilla_compatible the game's own, as without the mod
+    /// and fed by the mod: the old AI, of the mod's earlier versions, which the keys of the group "Old AI: the game's
+    /// own" below tune. With vanilla_compatible the game's own, as without the mod
     [title("AoAI Enabled"), vanilla(false)]
     bool aoai_enabled = true;
     /// Vanilla AI in scenarios: 1 = the game's own computer player plays the computer players of a scenario or a
@@ -745,12 +745,13 @@ class ai_base
         int site_max_distance = 20;
     }
 
-    [advanced, title("Only with aoai_enabled = 0")]
-    class OnlyWithTheGamesAI
+    [advanced, old_ai, title("Old AI: the game's own")]
+    class OldAI
     {
         ///
-        /// --- Only with aoai_enabled = 0 --- the game's own computer player tuned and fixed by the mod (the AI of its
-        /// earlier versions); with aoai_enabled = 1, the default, these keys change nothing
+        /// --- Old AI: the game's own --- the game's own computer player as the mod tunes and fixes it (the AI of the mod's
+        /// earlier versions). It plays every game with aoai_enabled = 0, and with aoai_enabled = 1 (the default) only in
+        /// scenarios and campaigns, while game_ai_scenarios = 1 (the default). Age of AI's own AI never reads these keys
         ///
         /// --- Attacks ---  (remove the ';' to use a line; without it the original value applies)
         /// minutes until the first attack (original 20 - 40)

@@ -123,6 +123,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   `improved_walls` (with `wall_skirts` and `wall_build_preview` of their own).
 - **New defaults:** town walls (`base_ring=1`), coast towers and site forts (`coast_towers=2`, `site_forts=2`), the
   editor's terrain palette.
+- **The old AI's keys** (the game's own computer player as the mod tunes it - it plays with `aoai_enabled=0` and in
+  scenarios) are a group of their own, "Old AI: the game's own"; `ageofai_config.exe` says on each that the mod's AI
+  never reads it, and greys them out where the old AI plays nowhere (`game_ai_scenarios=0`).
 - **Removed:** about 150 of `[ai_base]`'s on/off switches. What they switched is now either always on (it measured
   better) or gone (it measured worse, or belonged to the game's own AI, which the mod's AI no longer uses).
 - **New:** a `[random_map]` section (the map generator), `vanilla_compatible`, `map_sizes`, `selection_cards_by_kind`,

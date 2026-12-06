@@ -194,6 +194,7 @@ def analyse():
         rows = re.sub(r'\bZ\(\s*\w+\s*\)', blank, rows)   # SETTING_ADVANCED's: a key
         rows = re.sub(r'\bW\(\s*\w+\s*,', blank, rows)   # SETTING_VANILLA's: a key and its value
         rows = re.sub(r'\bL\(\s*\w+\s*\)', blank, rows)   # SETTING_LOCAL's: a key
+        rows = re.sub(r'\bO\(\s*\w+\s*\)', blank, rows)   # SETTING_OLD_AI's: a key
         code['settings/rows.h'] = re.sub(r'\b[DE]\(\s*\w+\s*,(\s*\w+\s*,)?', blank, rows)
     owner = collections.defaultdict(set)
     for f in files:
