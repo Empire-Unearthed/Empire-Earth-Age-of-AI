@@ -250,8 +250,12 @@ class Layer:
         self.needs[cls].add(owner)
         this = P if P and P not in [n for _, n in m.params] else "o"
         sig = ", ".join(["%s *%s" % (his, this)] + params)
+        # (a direct call of another class's text - a derived class's, as retail calls EECPASGLand::Update on any attack
+        # subgroup - through a pointer of that class: a qualified call names only a member of the pointer's class)
+        target = "layer::obj<%s>(%s)" % (cls, this) if owner == cls else \
+            "static_cast<%s *>(layer::obj<%s>(%s))" % (owner, cls, this)
         for x, call in ((virt, "layer::obj<%s>(%s)->%s(%s)" % (owner, this, func, ", ".join(args))),
-                        (direct, "layer::obj<%s>(%s)->%s::%s(%s)" % (cls, this, owner, func, ", ".join(args)))):
+                        (direct, "%s->%s::%s(%s)" % (target, owner, func, ", ".join(args)))):
             if x:
                 body = call + ";" if ret == "void" else "return layer::as<%s>(%s);" % (ret, call)
                 self.put(area, cls, x, "%s(%s) { %s }" % (gen_api.decl(ret, x), sig, body))
@@ -438,6 +442,7 @@ class Layer:
         stubs = self.left_out(defined)
         written["left_out.cpp"] = "\n".join([HEAD + "the installers no unit serves (docs/openee64.md \"Left out\"):",
                                              "// each installs nothing and returns 0.", '#include "api/layer.h"', "", *stubs]) + "\n"
+        written["next_slots.cpp"] = next_slots()
         written["game_api.h"] = GAME_API_H[0]
         hand_c = set()   # every C name a hand-written unit defines (its functions and installers)
         for f in sorted((MOD / "api").glob("*.cpp")):
@@ -459,6 +464,44 @@ class Layer:
         for name, text in written.items():
             (OUT / name).write_text(text, encoding="utf-8", newline="\n")
         return len(stubs)
+
+
+def next_slots():
+    """next_slots.cpp: the override slots the hand-written overrides call the game through (their `F$next`, a pointer
+    per function) where OpenEE64's builder makes none - its public releases (2026-12-06) export the game's own text as
+    `F$base` instead (ee/EEModOverride.h) and know no `$next`. Each slot points at F$base where the exe exports one
+    (F marked for override: the module's F is the game's, and calls its text through the slot), else it is NULL: F is
+    not marked there, the game never calls the module's F, and the slot is never read. The exe's exports from its
+    Windows build (exports.def); no slots where the builder has its own"""
+    entry = ROOT / "tools" / "override_entry.py"
+    if entry.exists() and "$next" in entry.read_text(encoding="utf-8", errors="replace"):
+        return HEAD + "OpenEE64's builder makes the $next slots itself (tools/override_entry.py): none here.\n"
+    exports_def = BUILD / "exe" / "lib" / "exports.def"
+    exports = {l.split()[0] for l in exports_def.read_text().splitlines()[1:] if l.strip()} if exports_def.exists() else set()
+    literal = r'(?:\s*"[^"]*")+'
+    slots = {}
+    for f in sorted((MOD / "api").glob("*.cpp")):
+        text = f.read_text(encoding="utf-8")
+        for a, b in re.findall(r'EE_MOD_DECORATED\((%s)\s*,(%s)\s*\)' % (literal, literal), text):
+            ms, it = "".join(re.findall(r'"([^"]*)"', a)), "".join(re.findall(r'"([^"]*)"', b))
+            if ms.endswith("$next") and it.endswith("$next"):
+                slots[ms] = it
+    lines = [HEAD + "the overrides' $next slots over an OpenEE64 that has none (gen_openee64.py next_slots):",
+             "// each the game's F$base where the exe exports it, else NULL (F not marked: never called).",
+             '#include "ee/EEModOverride.h"', ""]
+    based = 0
+    for k, (ms, it) in enumerate(sorted(slots.items())):
+        base_ms, base_it = ms[:-len("$next")] + "$base", it[:-len("$next")] + "$base"
+        if base_ms in exports:
+            based += 1
+            lines.append('extern "C" void ageofai_base_%d() __asm__(EE_MOD_DECORATED("%s", "%s"));' % (k, base_ms, base_it))
+            lines.append('extern "C" void (*ageofai_next_%d)() __asm__(EE_MOD_DECORATED("%s", "%s")) = ageofai_base_%d;'
+                         % (k, ms, it, k))
+        else:
+            lines.append('extern "C" void (*ageofai_next_%d)() __asm__(EE_MOD_DECORATED("%s", "%s")) = nullptr;   // not marked'
+                         % (k, ms, it))
+    print("gen_openee64.py: %d $next slots, %d over the game's $base, %d not marked here" % (len(slots), based, len(slots) - based))
+    return "\n".join(lines) + "\n"
 
 
 ROOT_FILE = {}   # OpenEE64's function -> the unit that defines it (marks.tsv's fourth column)

@@ -70,5 +70,6 @@ unit_spot
 unit_stance
 unit_transport_size
 unit_type_hp_max
+unit_type_id
 upgrade_table_price
 upgrade_table_step

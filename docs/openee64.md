@@ -58,6 +58,27 @@ cross-built game (`build/xbuild/linux-x86_64/game`, from `tools/xbuild.py game -
 `scripts/build/openee64_posix.py` calls OpenEE64's xbuild for the module. macOS goes the same way on a Mac
 (`macos-arm64`), not tried yet.
 
+**Against the public OpenEE64** (2026-12-06: upstream `develop`, after v1.0.5). The port was made against an
+OpenEE64 that has not been published; the public one lacks four things it used, and gets round them so:
+
+- its module step builds `.cpp` units only and reads none of `module.build`'s `Access`, `Include`, `CFlags` and
+  `Libs.windows`, and gives two units of one name (`api/attack.cpp`, `api/gen/attack.cpp`) one object; and two
+  tables its inline functions read (`gEventEffects`, `EEEvent::sEvents`) lack `EE_DATA`. These are OpenEE64's to
+  change: the branch `ageofai-native-c` of the player's OpenEE64 repository (f3ecefb, not pushed) has them. The
+  tree here: `local/openee64`, a worktree of that repository; LLVM (clang-cl, lld-link) in `local/tools/llvm-msvc`,
+  named by env `EE_LLVM`.
+- no `$next` slots: an override reaches the game's text as an exported `F$base` instead.
+  `gen_openee64.py next_slots` writes `api/gen/next_slots.cpp`, each slot the game's `F$base` where the exe exports
+  one, else NULL (F not marked there: the game never calls the module's F). Of 87 slots, 30 have a `$base`: the
+  other 57 overrides do nothing on the public OpenEE64.
+- no synced files (`ee/EEModSync.h`): `api/main.cpp` answers "none" without it, and the mod reads its personalities
+  from its own folder.
+- `LobbyCheckStart` is declared in its own unit only: `api/layer.h` declares it.
+
+To play it: OpenEE64's `tools/make_play_dir.py OUT --exe "build/clang-ee/exe/Empire Earth.exe"` (the game data
+converted from the installs; docs/PLAY_FROM_SOURCE.md there), the built `mods\Age of AI` copied into `OUT\Mods`, and
+the mod turned on in the Mods page.
+
 The mod finds its `ageofai\` in its own folder, as the retail DLL finds `<game>\ageofai\` (eeaimod.c install). The
 settings, the log and the dumps are there too.
 

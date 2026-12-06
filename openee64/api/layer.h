@@ -8,6 +8,10 @@
 #include <cstring>
 #include <type_traits>
 
+// OpenEE64's functions the exe exports that no header of its declares (their own .cpp does: the public OpenEE64 of
+// 2026-12-06), as their unit declares them
+bool LobbyCheckStart();   // src/Empire Earth/UI Events/EEUIELobbyEvents.cpp (his setup_functions.lobby_check)
+
 namespace layer {
 // the object behind his opaque pointer, as OpenEE64's class
 template <class C> inline C* obj(const void* inObject) { return static_cast<C*>(const_cast<void*>(inObject)); }

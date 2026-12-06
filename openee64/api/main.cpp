@@ -47,34 +47,54 @@ extern "C" int ageofai_mod_setting(const char* inKey, char* outText, int inSize)
 
 // the game's synced files (mod.ini's Sync; ee/EEModSync.h: the host's in a game with other players, this PC's own
 // else), as his dll/eeaimod.c game_synced_personalities mounts them at every game's start: how many, -1 none (no game
-// made since the last, the mod has no Sync)
+// made since the last, the mod has no Sync). An OpenEE64 without them (its public releases up to 2026-12-06 have
+// no ee/EEModSync.h): none, ever - the mod reads its personalities from its own folder, as before a game's set
+#if __has_include("ee/EEModSync.h")
+#define AGEOFAI_SYNCED_FILES 1
+#else
+#define AGEOFAI_SYNCED_FILES 0
+#endif
 extern "C" long ageofai_synced_count(void)
 {
+#if AGEOFAI_SYNCED_FILES
     if (layer::gModHost == NULL || layer::gMod == NULL)
         return -1;
     return layer::gModHost->mCountSyncedFiles(*layer::gMod);
+#else
+    return -1;
+#endif
 }
 
 // the inIndex-th one's path below the mod's folder ('/' between its parts) into outPath -> its length, 0 past the last
 // or when it does not fit
 extern "C" int ageofai_synced_name(long inIndex, char* outPath, int inSize)
 {
+#if AGEOFAI_SYNCED_FILES
     if (layer::gModHost == NULL || layer::gMod == NULL || inIndex < 0 || inSize <= 0)
         return 0;
     unsigned long theLength = layer::gModHost->mGetSyncedFileName(*layer::gMod, static_cast<unsigned long>(inIndex),
                                                                     outPath, static_cast<unsigned long>(inSize));
     return theLength > 0 && theLength < static_cast<unsigned long>(inSize) ? static_cast<int>(theLength) : 0;
+#else
+    (void)inIndex; (void)outPath; (void)inSize;
+    return 0;
+#endif
 }
 
 // the inIndex-th one's bytes, at most inSize of them into outData (NULL: none) -> its size, -1 past the last
 extern "C" long ageofai_synced_read(long inIndex, void* outData, long inSize)
 {
+#if AGEOFAI_SYNCED_FILES
     unsigned long theSize = 0;
     if (layer::gModHost == NULL || layer::gMod == NULL || inIndex < 0
         || !layer::gModHost->mReadSyncedFile(*layer::gMod, static_cast<unsigned long>(inIndex), outData,
                                              static_cast<unsigned long>(inSize > 0 ? inSize : 0), &theSize))
         return -1;
     return static_cast<long>(theSize);
+#else
+    (void)inIndex; (void)outData; (void)inSize;
+    return -1;
+#endif
 }
 
 EE_MOD_EXPORT long EEModMain(const EEModHost* inHost, const EEMod& inMod)
