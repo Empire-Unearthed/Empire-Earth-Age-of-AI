@@ -107,6 +107,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - Ships no longer stall in straits, stack on one point or slide in place at icebergs; ships correct small errors
   sideways instead of turning (`ship_drift`); animals no longer circle; a unit given its own order leaves its
   formation.
+- Scenarios and campaigns: their computer players keep the Cheat toggle and prices their maker gave them -
+  `cost_percent` switched every scenario AI's cheat off, and many are built on it, some with no economy at all.
+  `cost_percent` is for skirmishes and random maps.
 - Art of Conquest no longer stops at the start when the original game's folder moved; a crash where the ground under
   bent objects changed; the Robotic Farm no longer goes onto any hill; the prophet's Meteor Storm button no longer
   covers Hurricane.

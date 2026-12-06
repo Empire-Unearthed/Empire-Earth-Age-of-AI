@@ -146,6 +146,7 @@ internal int g_game_ai = 0, g_v_game_ai = -1;
 // scenario, 3 the editor's test play, 4 a campaign's), a saved game by what it was when it began (persist.c: the
 // game's own flags don't tell a saved scenario from a saved skirmish; a save without the mod's file: aoai_enabled alone)
 internal uint8_t g_scen_game;
+internal int scen_game(void) { return g_scen_game; }
 internal void game_ai_new_game(int mode, int loading) {   // loading: before a saved game's file is read (its block sets it)
     if (loading) { g_scen_game = 0; return; }
     if (mode != 2) g_scen_game = mode == 1 || mode == 3 || mode == 4;

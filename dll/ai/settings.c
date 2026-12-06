@@ -152,11 +152,16 @@ internal void settings_load(void) {
     }
 }
 
-// Once per AI player per game (first AI update).
+internal int scen_game(void);   // econ.c: a scenario's or a campaign's game (a saved one too: persist.c)
+
+// Once per AI player per game (first AI update). The price: cost_percent in a skirmish or random map; a scenario's and
+// a campaign's computer players keep the Cheat toggle and prices their maker gave them (the editor's player dialog,
+// the trigger Set AI Toggle) - the player 2026-12-06: "many scenarios are tuned on that asumption, often the scenario
+// ai dosnt even has an economy at all". Until then cost_percent=100% switched every scenario AI's cheat off.
 internal void settings_apply(ee_player *pl) {
     const struct ai_cfg *c = cfg_of(pl);
     int d = player_get_difficulty(pl);
-    if (c->cost_percent > 0) {
+    if (c->cost_percent > 0 && !scen_game()) {
         player_set_cheat(pl, c->cost_percent != 100);
         if (d == 0) player_set_cost_easy(pl, c->cost_percent);
         else if (d == 2) player_set_cost_hard(pl, c->cost_percent);

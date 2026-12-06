@@ -37,6 +37,8 @@ class ai_base
         /// Resource discount: what the AI pays, in percent of the real price.
         ///   100% = fair (same prices as you), 75% = a quarter cheaper, 50% = half price.
         ///   0    = don't touch it: use the game's "Cheat" setting (scenario editor / data files).
+        /// Skirmishes and random maps only: a scenario's and a campaign's computer players keep the Cheat toggle their
+        /// maker gave them - many are built on it, some with no economy of their own.
         [range(0, 10), game("the price the AI pays, in percent of the real one (with the game's Cheat toggle)", "100%", 0)]
         share cost_percent = 1;
         /// Damage by difficulty: the game's easy and hard change how hard units hit between humans and computer players -
