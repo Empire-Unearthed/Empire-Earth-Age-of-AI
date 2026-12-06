@@ -4033,8 +4033,9 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // starting resources, the default is "per player" using the games count, but it also acapts custom values") -
 //   CAPITOL - the Capitol, the citizens in a crowd round its front, turned away from it (mg_start_capitol; "town"
 //     until 2026-12-06, the player: "rename tow to capitol. town i would use for actualy generating a starting town");
-//   TOWN - the Capitol and a town round it (mg_start_town: a farm, a production building of each kind, a Settlement
-//     and towers by the start's mine), the citizens as CAPITOL's, off its buildings;
+//   TOWN - the Capitol and a town round it (mg_start_town: farms, a production building of each kind, a Settlement
+//     and towers by each of the start's mines), the citizens at work there (THE WORK), the rest as CAPITOL's, off
+//     its buildings;
 //   NOMADS - no town: each citizen anywhere on the start's own land (the player 2026-12-06: "they should spread fully
 //     random over their landmass, i dont care about clumping or even distrubiution, or mixing with enemy citezens,
 //     only that they stay on there starting landmass is important"; 10 - 25 tiles from it and 3 apart before):
@@ -4219,18 +4220,34 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
     return made;
 }
 // THE TOWN (the player 2026-12-06: "town i would use for actualy generating a starting town (settlment and towers near
-// start mine, a farm and one of each production building etc)"): CAPITOL's Capitol, then round it what the player's
-// epoch has of - a Farm beside it, one of each land production building (Barracks, Archery Range, Stable, Siege
-// Factory, Tank Factory, Cyber Factory: no Dock or Airport, whose places are the shore's and a runway's), a Settlement
-// by the start's mine (its nearest gold mine, else iron, else stone) and two towers of its epoch's line flanking that
-// mine - all built and paid for, as the Capitol is; then the citizens round the Capitol's front, off their tiles.
+// start mine, a farm and one of each production building etc)", then of the first one: "i meant setlemnts and towers
+// for every starting mine. farms are also missing. the citezens also should be placed at workspots and have workorders
+// alredy, only whats over gets placed by the capitol" - farms from the Copper Age only, as the game has them: the
+// player's choice): CAPITOL's Capitol, then round it what the game's start epoch has of - at every one of the start's
+// mines a Settlement and two towers of its epoch's line flanking the mine (a mine within MG_TOWN_SHARE of one laid
+// already shares them; the Settlement within 8 tiles of the mine, else 10), one of each land production building
+// (Barracks, Archery Range, Stable, Siege Factory, Tank Factory, Cyber Factory: no Dock or Airport, whose places are
+// the shore's and a runway's) and farms (a farmer each of the food's share, MG_TOWN_FARMS_MIN - MG_TOWN_FARMS) beside
+// the Capitol, within MG_TOWN_R, else 4 tiles more - in that order: the farms take any slope, the others want level
+// ground (with 8 farms laid first a small map's town had no room for any production building). All built and paid
+// for, as the Capitol is. Then its citizens at work (THE WORK), the rest round the
+// Capitol's front as CAPITOL's, off the buildings' tiles.
+// The start's mines: every gold, iron and stone mine within MG_TOWN_OWN_R (its own are laid 13 - 20 out: mg_starts_own)
+// its citizens reach, nearer it than any other start (a small map's starts 18 tiles apart shared one); none such: the
+// nearest one within MG_TOWN_MINE_R - and never one another town's building stands within 3 tiles of.
 // The buildings keep off the Capitol's front (the crowd's side, MG_CROWD_CAMERA) where they can, a tile apart from each
-// other, the Capitol and every mine and forage patch (a walk round each, miners' room), on the start's own land
-// (mg_walk_open's, nothing of the world's on it) and - but for towers and farms, which the game lets stand on any
-// slope - level as the game's placement asks (each tile's corners within 0.7 height steps). Whole numbers only: every
-// PC places them alike. A building with no room is left out (the log says so)
-#define MG_TOWN_R 14        // the Farm and the production buildings within so many tiles of the Capitol's middle
-#define MG_TOWN_MINE_R 24   // the start's mine so far out at most (its own laid 13 - 20: mg_starts_own)
+// other (the farms a block), the Capitol and every mine and forage patch (a walk round each, miners' room), on the
+// start's own land (mg_walk_open's, nothing of the world's on it) and - but for towers and farms, which the game lets
+// stand on any slope - level as the game's placement asks (each tile's corners within 0.7 height steps). Whole numbers
+// only: every PC places them alike. A building with no room is left out (the log says so)
+#define MG_TOWN_R 14        // the farms and the production buildings within so many tiles of the Capitol's middle
+#define MG_TOWN_OWN_R 20    // the start's mines within so many tiles
+#define MG_TOWN_MINE_R 24   // none of its own there: the nearest within so many
+#define MG_TOWN_MINES 16
+#define MG_TOWN_SHARE 5     // a mine so near a Settlement of the town's (its middle) shares it
+#define MG_TOWN_FARMS_MIN 4
+#define MG_TOWN_FARMS 8
+#define MG_TOWN_FARM_TOOK 0x80   // (took: a farm's tile - the town's number below it)
 #define MG_TOWN_FRONT 144   // the Capitol's front costs a building as much as being 12 tiles further out (squared)
 // may pl have a building of type at the start: its tech's epoch (0 the Prehistoric) the game's start epoch at the
 // latest. Not the tech tree's own word: while the map is made it isn't set up yet - its epoch 0 in a game started
@@ -4241,19 +4258,22 @@ internal int mg_town_has(ee_player *pl, int type, int epoch) {
     ee_tech *x = tt ? tech_tree_lookup(tt, unit_type_get_tech(td)) : NULL;
     return x && tech_get_epoch(x) <= epoch;
 }
-// may a building of size s stand with its low corner at x, y (TOWN's rules); flat: the slope rule too
+// may a building of size s stand with its low corner at x, y (TOWN's rules); flat: 1 the slope rule too, 2 a farm (the
+// other farms may touch it: a block of them, MG_TOWN_FARM_TOOK)
 internal int mg_town_fits(const struct mg *g, const uint8_t *seen, const uint8_t *took, int x, int y, int s, int flat) {
     int n = g->n;
     for (int ty = y - 1; ty <= y + s; ty++)
         for (int tx = x - 1; tx <= x + s; tx++) {
-            if (tx < 0 || ty < 0 || tx >= n || ty >= n || took[ty * n + tx]) return 0;
+            int ring = tx < x || ty < y || tx >= x + s || ty >= y + s;
+            if (tx < 0 || ty < 0 || tx >= n || ty >= n) return 0;
+            if (took[ty * n + tx] && !(ring && (flat & 2) && (took[ty * n + tx] & MG_TOWN_FARM_TOOK))) return 0;
             int o = g->obj[ty * n + tx] - 1;
-            if (tx < x || ty < y || tx >= x + s || ty >= y + s) {   // (the ring round it)
+            if (ring) {   // (the ring round it)
                 if (o == MG_GOLD || o == MG_IRON || o == MG_STONE || o == MG_FORAGE) return 0;
                 continue;
             }
             float lo, hi;
-            if (seen[ty * n + tx] != 1 || o >= 0 || !mg_tile_span(g, tx, ty, &lo, &hi) || lo < 0.3f || (flat && hi - lo > 0.7f)) return 0;
+            if (seen[ty * n + tx] != 1 || o >= 0 || !mg_tile_span(g, tx, ty, &lo, &hi) || lo < 0.3f || ((flat & 1) && hi - lo > 0.7f)) return 0;
         }
     return 1;
 }
@@ -4274,23 +4294,86 @@ internal int mg_town_spot(const struct mg *g, const uint8_t *seen, const uint8_t
         }
     return best >= 0;
 }
-// a building of type made at low corner x, y and its tiles taken -> 1 made. create_at stands a building on the middle
-// of the tile it is asked onto, its footprint from (size - 1) / 2 tiles before that tile on (read with ringmap: a 2x2
-// asked at 44.0 stood at 44.5 on 44 and 45; the Capitol asked at the corner sx stands on sx and sx + 1)
-internal int mg_town_lay(struct mg *g, ee_player *pl, uint8_t *took, int type, int x, int y, int s) {
+// a building of type made at low corner x, y and its tiles taken for town me (its start + 1) -> 1 made. create_at
+// stands a building on the middle of the tile it is asked onto, its footprint from (size - 1) / 2 tiles before that
+// tile on (read with ringmap: a 2x2 asked at 44.0 stood at 44.5 on 44 and 45; the Capitol asked at the corner sx
+// stands on sx and sx + 1)
+internal int mg_town_lay(struct mg *g, ee_player *pl, uint8_t *took, int me, int type, int x, int y, int s) {
     ee_unit *u = mapgen_unit(type, pl, (float)(x + (s - 1) / 2) + 0.5f, (float)(y + (s - 1) / 2) + 0.5f, g->map);
     if (!u) return 0;
     for (int ty = y; ty < y + s; ty++)
-        for (int tx = x; tx < x + s; tx++) took[ty * g->n + tx] = 1;
+        for (int tx = x; tx < x + s; tx++) took[ty * g->n + tx] = (uint8_t)me;
     return 1;
 }
 internal int mg_type_size(int type) { ee_unit_type *td = ut_has(type) ? type_data(type) : NULL; return td && unit_type_get_size(td) > 0 ? unit_type_get_size(td) : 1; }
-// the town of start `start` (g->sx, g->sy: its Capitol's middle, a tile corner) for the game's start epoch; took: the
-// buildings' tiles (the Capitol's with a tile round it, the others' own) for the citizens to keep off -> the buildings made
-internal int mg_start_town(struct mg *g, ee_player *pl, int start, int epoch, uint8_t *took) {
+// x, y nearer start than any other start
+internal int mg_town_nearest(const struct mg *g, int start, int x, int y) {
+    long d2 = (long)(x - g->sx[start]) * (x - g->sx[start]) + (long)(y - g->sy[start]) * (y - g->sy[start]);
+    for (int j = 0; j < g->np; j++)
+        if (j != start && (long)(x - g->sx[j]) * (x - g->sx[j]) + (long)(y - g->sy[j]) * (y - g->sy[j]) <= d2) return 0;
+    return 1;
+}
+// a tile beside x, y (or it) of the start's own ground: its citizens reach what stands there
+internal int mg_town_reached(const struct mg *g, const uint8_t *seen, int x, int y) {
+    for (int k = 0; k < 9; k++) {
+        int tx = x + k % 3 - 1, ty = y + k / 3 - 1;
+        if (tx >= 0 && ty >= 0 && tx < g->n && ty < g->n && seen[ty * g->n + tx] == 1) return 1;
+    }
+    return 0;
+}
+// THE WORK: the town's citizens at its places of work - beside them on its own ground, turned to them, and sent to
+// gather there at the game's first safe point (mapgen_safe_point: the gather order a player's right-click gives; its
+// objects have no ids while the map is made). By the shares k_mg_work (food, wood, gold, stone, iron: 4 3 2 1 1) - a
+// citizen to the share furthest under its part that has room left: a farm takes a farmer, a forage bush, a mine
+// MG_TOWN_MINERS (the player's six a mine), a tree at the forest's edge within MG_TOWN_WOOD_R a woodcutter. Food the
+// farms first, then the bushes; the miners spread over the mines of their kind; the trees nearest the Capitol first.
+// Those the places have no room for stand round the Capitol (mg_start_capitol).
+enum { MG_W_FOOD, MG_W_WOOD, MG_W_GOLD, MG_W_STONE, MG_W_IRON, MG_W_N };
+internal const int k_mg_work[MG_W_N] = { 4, 3, 2, 1, 1 };
+#define MG_TOWN_MINERS 6
+#define MG_TOWN_WOOD_R 20   // (a start's grove laid 10 - 15 out, others to 21: mg_starts_own)
+#define MG_TOWN_TREES 48
+#define MG_TOWN_SITES 96
+#define MG_TOWN_FARM 255   // (a place's kind: a farm; else its MG_ kind)
+struct mg_site { int16_t x, y; uint8_t s, kind, res, cap, n; };   // low corner x, y, size s; cap: the citizens it takes, n: sent
+// a citizen at work, sent at the safe point: to the object on tile x, y - the farm of pl's there, else the world's
+// resource with some left
+internal struct mg_work { ee_unit *cit; ee_player *pl; int16_t x, y; uint8_t farm; } g_mg_work[MG_PLAYERS * MG_CITIZENS_MAX];
+internal int g_mg_works;
+internal void mg_site_add(struct mg_site *w, int *nw, int x, int y, int s, int kind, int res, int cap) {
+    if (*nw < MG_TOWN_SITES) w[(*nw)++] = (struct mg_site){ (int16_t)x, (int16_t)y, (uint8_t)s, (uint8_t)kind, (uint8_t)res, (uint8_t)cap, 0 };
+}
+// the j-th tile round place w (j beyond them: round again) of the start's own ground and no building's, nearest the
+// Capitol (its middle doubled: cx2, cy2) first -> 1, *ox *oy
+internal int mg_work_tile(const struct mg *g, const uint8_t *seen, const uint8_t *took, const struct mg_site *w, int j, int cx2, int cy2, int *ox, int *oy) {
+    int n = g->n, nt = 0, at_x[32], at_y[32];
+    long key[32];
+    for (int ty = w->y - 1; ty <= w->y + w->s; ty++)
+        for (int tx = w->x - 1; tx <= w->x + w->s; tx++) {
+            if ((tx >= w->x && ty >= w->y && tx < w->x + w->s && ty < w->y + w->s) || nt >= 32) continue;
+            if (tx < 0 || ty < 0 || tx >= n || ty >= n || seen[ty * n + tx] != 1 || took[ty * n + tx]) continue;
+            long dx = 2 * tx + 1 - cx2, dy = 2 * ty + 1 - cy2, d = dx * dx + dy * dy;
+            int i = nt++;
+            for (; i > 0 && key[i - 1] > d; i--) { key[i] = key[i - 1]; at_x[i] = at_x[i - 1]; at_y[i] = at_y[i - 1]; }
+            key[i] = d; at_x[i] = tx; at_y[i] = ty;
+        }
+    if (!nt) return 0;
+    *ox = at_x[j % nt]; *oy = at_y[j % nt];
+    return 1;
+}
+// the heading of a unit facing the way (dx, dy) - its signs only (mg_start_capitol's atan2(-x, y), as numbers)
+internal float mg_heading_to(int dx, int dy) {
+    static const float h[3][3] = { { 2.3561945f, 3.1415927f, -2.3561945f }, { 1.5707964f, 0.0f, -1.5707964f }, { 0.7853982f, 0.0f, -0.7853982f } };   // [dy][dx], -1 0 1
+    return h[(dy > 0) - (dy < 0) + 1][(dx > 0) - (dx < 0) + 1];
+}
+// the town of start `start` (g->sx, g->sy: its Capitol's middle, a tile corner) for the game's start epoch and its
+// want citizens; took: the buildings' tiles, each town's its start + 1 (the Capitol's with a tile round it, the others'
+// own) for the citizens to keep off -> the buildings and citizens made, *working the citizens it took (made or not)
+internal int mg_start_town(struct mg *g, ee_player *pl, int start, int epoch, int want, uint8_t *took, int *working) {
     static const enum ut_name prod[] = { UT_B_BARRACKS, UT_B_ARCHERY_RANGE, UT_B_STABLE, UT_B_SIEGE_FACTORY, UT_B_TANK_FACTORY, UT_B_CYBER_FACTORY };
     static const enum ut_name towers[] = { UT_TOWER_LINE };
-    int n = g->n, made = 0, x, y, wx = 1, wy = -1, sx = g->sx[start], sy = g->sy[start];   // (the front: MG_CROWD_CAMERA's way, +x -y)
+    int n = g->n, made = 0, x, y, wx = 1, wy = -1, sx = g->sx[start], sy = g->sy[start], me = start + 1;   // (the front: MG_CROWD_CAMERA's way, +x -y)
+    *working = 0;
     uint8_t *seen = calloc((size_t)(n * n), 1);
     int *queue = seen ? malloc((size_t)(n * n) * sizeof *queue) : NULL;
     if (!seen || !queue) { free(seen); free(queue); return 0; }
@@ -4299,62 +4382,138 @@ internal int mg_start_town(struct mg *g, ee_player *pl, int start, int epoch, ui
     int cx2 = 2 * (sx + c0 + 1) + sc, cy2 = 2 * (sy + c0 + 1) + sc;   // (its middle, doubled)
     for (int ty = sy + c0; ty <= sy + c0 + sc + 1; ty++)
         for (int tx = sx + c0; tx <= sx + c0 + sc + 1; tx++)
-            if (tx >= 0 && ty >= 0 && tx < n && ty < n) took[ty * n + tx] = 1;
-    char what[400];
+            if (tx >= 0 && ty >= 0 && tx < n && ty < n) took[ty * n + tx] = (uint8_t)me;
+    struct mg_site site[MG_TOWN_SITES];
+    int ns = 0;
+    char what[1024];
     int at = snprintf(what, sizeof what, "# mapgen: P%d's town of epoch %d round its Capitol at %d,%d -", player_get_index(pl), epoch, sx, sy);
     #define MG_TOWN_SAY(...) do { if (at > 0 && at < (int)sizeof what) at += snprintf(what + at, sizeof what - (size_t)at, __VA_ARGS__); } while (0)
-    if (mg_town_has(pl, UT(B_FARM), epoch)) {   // the Farm by the Capitol
-        int s = mg_type_size(UT(B_FARM));
-        if (mg_town_spot(g, seen, took, s, 0, cx2, cy2, 8, cx2, cy2, wx, wy, &x, &y) && mg_town_lay(g, pl, took, UT(B_FARM), x, y, s)) { made++; MG_TOWN_SAY(" farm at %d,%d", x, y); }
-        else MG_TOWN_SAY(" farm: NO ROOM");
+    int nm = 0, mxs[MG_TOWN_MINES], mys[MG_TOWN_MINES];   // THE MINES, the nearest first
+    long mds[MG_TOWN_MINES];
+    for (int pass = 0; pass < 2 && !nm; pass++) {
+        int r = pass ? MG_TOWN_MINE_R : MG_TOWN_OWN_R;
+        for (int ty = sy - r; ty <= sy + r; ty++)
+            for (int tx = sx - r; tx <= sx + r; tx++) {
+                long d2 = (long)(tx - sx) * (tx - sx) + (long)(ty - sy) * (ty - sy);
+                int o = tx >= 0 && ty >= 0 && tx < n && ty < n ? g->obj[ty * n + tx] - 1 : -1, free_ = 1;
+                if ((o != MG_GOLD && o != MG_IRON && o != MG_STONE) || d2 > (long)r * r || !mg_town_reached(g, seen, tx, ty)) continue;
+                if (!pass && !mg_town_nearest(g, start, tx, ty)) continue;
+                for (int k = 0; k < 49 && free_; k++) {   // (no other town's building within 3)
+                    int qx = tx + k % 7 - 3, qy = ty + k / 7 - 3;
+                    free_ = qx < 0 || qy < 0 || qx >= n || qy >= n || !took[qy * n + qx] || (took[qy * n + qx] & ~MG_TOWN_FARM_TOOK) == me;
+                }
+                if (!free_) continue;
+                if (pass) { if (!nm || d2 < mds[0]) { nm = 1; mds[0] = d2; mxs[0] = tx; mys[0] = ty; } continue; }
+                if (nm == MG_TOWN_MINES && mds[nm - 1] <= d2) continue;   // (the nearest so many)
+                int i = nm < MG_TOWN_MINES ? nm++ : MG_TOWN_MINES - 1;
+                for (; i > 0 && mds[i - 1] > d2; i--) { mds[i] = mds[i - 1]; mxs[i] = mxs[i - 1]; mys[i] = mys[i - 1]; }
+                mds[i] = d2; mxs[i] = tx; mys[i] = ty;
+            }
+    }
+    if (!nm) MG_TOWN_SAY(" | no mine within %d", MG_TOWN_MINE_R);
+    int tw = -1, nb = 0, bx2[MG_TOWN_MINES], by2[MG_TOWN_MINES];   // the newest tower of the line the epoch has; the mines' anchors (doubled)
+    for (int k = 0; k < (int)(sizeof towers / sizeof *towers); k++)
+        if (mg_town_has(pl, g_ut[towers[k]], epoch)) tw = g_ut[towers[k]];
+    for (int m = 0; m < nm; m++) {
+        int mx = mxs[m], my = mys[m], m2x = 2 * mx + 1, m2y = 2 * my + 1, o = g->obj[my * n + mx] - 1, by = -1;
+        const char *kind = o == MG_GOLD ? "gold" : o == MG_IRON ? "iron" : "stone";
+        mg_site_add(site, &ns, mx, my, 1, o, o == MG_GOLD ? MG_W_GOLD : o == MG_IRON ? MG_W_IRON : MG_W_STONE, MG_TOWN_MINERS);
+        for (int j = 0; j < nb && by < 0; j++)   // one by a Settlement of the town's (or a mine without one) shares it
+            if ((long)(bx2[j] - m2x) * (bx2[j] - m2x) + (long)(by2[j] - m2y) * (by2[j] - m2y) <= 4L * MG_TOWN_SHARE * MG_TOWN_SHARE) by = j;
+        if (by >= 0) { MG_TOWN_SAY(" | %s at %d,%d shares", kind, mx, my); continue; }
+        int ux = 0, uy = 0;   // the way from the mine to its Settlement (the Capitol's when there is none)
+        bx2[nb] = m2x; by2[nb] = m2y;
+        MG_TOWN_SAY(" | %s at %d,%d:", kind, mx, my);
+        if (mg_town_has(pl, UT(B_SETTLEMENT), epoch)) {   // the Settlement by it, on the Capitol's side
+            int s = mg_type_size(UT(B_SETTLEMENT));
+            if ((mg_town_spot(g, seen, took, s, 1, m2x, m2y, 8, cx2, cy2, 0, 0, &x, &y) || mg_town_spot(g, seen, took, s, 1, m2x, m2y, 10, cx2, cy2, 0, 0, &x, &y))
+                && mg_town_lay(g, pl, took, me, UT(B_SETTLEMENT), x, y, s)) {
+                made++; MG_TOWN_SAY(" settlement at %d,%d", x, y);
+                ux = 2 * x + s - m2x; uy = 2 * y + s - m2y;
+                bx2[nb] = 2 * x + s; by2[nb] = 2 * y + s;
+            } else MG_TOWN_SAY(" settlement: NO ROOM");
+        }
+        nb++;
+        if (!ux && !uy) { ux = cx2 - m2x; uy = cy2 - m2y; }
+        for (int side = 0; side < 2 && tw >= 0; side++) {   // two towers, one each side across that way
+            int s = mg_type_size(tw), px = side ? uy : -uy, py = side ? -ux : ux;
+            if (mg_town_spot(g, seen, took, s, 0, m2x, m2y, 6, m2x + 2 * px, m2y + 2 * py, 0, 0, &x, &y) && mg_town_lay(g, pl, took, me, tw, x, y, s)) { made++; MG_TOWN_SAY(" tower %d at %d,%d", tw, x, y); }
+            else MG_TOWN_SAY(" tower %d: NO ROOM", tw);
+        }
     }
     for (int k = 0; k < (int)(sizeof prod / sizeof *prod); k++) {   // the production buildings
         int t = g_ut[prod[k]], s = mg_type_size(t);
         if (!mg_town_has(pl, t, epoch)) continue;
-        if (mg_town_spot(g, seen, took, s, 1, cx2, cy2, MG_TOWN_R, cx2, cy2, wx, wy, &x, &y) && mg_town_lay(g, pl, took, t, x, y, s)) { made++; MG_TOWN_SAY(" %d at %d,%d", t, x, y); }
+        if ((mg_town_spot(g, seen, took, s, 1, cx2, cy2, MG_TOWN_R, cx2, cy2, wx, wy, &x, &y) || mg_town_spot(g, seen, took, s, 1, cx2, cy2, MG_TOWN_R + 4, cx2, cy2, wx, wy, &x, &y))
+            && mg_town_lay(g, pl, took, me, t, x, y, s)) { made++; MG_TOWN_SAY(" %d at %d,%d", t, x, y); }
         else MG_TOWN_SAY(" %d: NO ROOM", t);
     }
-    int mx = -1, my = -1;   // the start's mine: its nearest gold mine its citizens reach, else iron, else stone - none
-                            // nearer another start (a small map's starts 18 tiles apart shared one), then without that
-                            // rule - and never one another town's building stands within 3 tiles of
-    for (int pass = 0; pass < 2 && mx < 0; pass++)
-    for (int kind = MG_GOLD; kind <= MG_STONE && mx < 0; kind++) {
-        long best = -1;
-        for (int ty = sy - MG_TOWN_MINE_R; ty <= sy + MG_TOWN_MINE_R; ty++)
-            for (int tx = sx - MG_TOWN_MINE_R; tx <= sx + MG_TOWN_MINE_R; tx++) {
-                long d2 = (long)(tx - sx) * (tx - sx) + (long)(ty - sy) * (ty - sy);
-                if (tx < 1 || ty < 1 || tx >= n - 1 || ty >= n - 1 || g->obj[ty * n + tx] != kind + 1 || d2 > (long)MG_TOWN_MINE_R * MG_TOWN_MINE_R || (best >= 0 && d2 >= best)) continue;
-                int by = 0;
-                for (int k = 0; k < 9 && !by; k++) by = seen[(ty + k / 3 - 1) * n + tx + k % 3 - 1] == 1;
-                for (int j = 0; j < g->np && by && !pass; j++) by = j == start || (long)(tx - g->sx[j]) * (tx - g->sx[j]) + (long)(ty - g->sy[j]) * (ty - g->sy[j]) > d2;
-                for (int k = 0; k < 49 && by; k++) {
-                    int qx = tx + k % 7 - 3, qy = ty + k / 7 - 3;
-                    by = qx < 0 || qy < 0 || qx >= n || qy >= n || !took[qy * n + qx];
+    if (mg_town_has(pl, UT(B_FARM), epoch)) {   // the farms by the Capitol: a farmer each of the food's share
+        int s = mg_type_size(UT(B_FARM)), all = 0, nf = 0, wf;
+        for (int r = 0; r < MG_W_N; r++) all += k_mg_work[r];
+        wf = (want * k_mg_work[MG_W_FOOD] + all - 1) / all;
+        wf = wf < MG_TOWN_FARMS_MIN ? MG_TOWN_FARMS_MIN : wf > MG_TOWN_FARMS ? MG_TOWN_FARMS : wf;
+        for (; nf < wf; nf++) {
+            if ((!mg_town_spot(g, seen, took, s, 2, cx2, cy2, MG_TOWN_R, cx2, cy2, wx, wy, &x, &y) && !mg_town_spot(g, seen, took, s, 2, cx2, cy2, MG_TOWN_R + 4, cx2, cy2, wx, wy, &x, &y))
+                || !mg_town_lay(g, pl, took, me | MG_TOWN_FARM_TOOK, UT(B_FARM), x, y, s)) { MG_TOWN_SAY(" farm: NO ROOM"); break; }
+            mg_site_add(site, &ns, x, y, s, MG_TOWN_FARM, MG_W_FOOD, 1);
+            made++;
+        }
+        MG_TOWN_SAY(" %d farms", nf);
+    }
+    for (int ty = sy - 12; ty <= sy + 12; ty++)   // the forage bushes (its own laid within 12: mg_starts_own)
+        for (int tx = sx - 12; tx <= sx + 12; tx++)
+            if (tx >= 0 && ty >= 0 && tx < n && ty < n && g->obj[ty * n + tx] == MG_FORAGE + 1 && (tx - sx) * (tx - sx) + (ty - sy) * (ty - sy) <= 144
+                && mg_town_reached(g, seen, tx, ty) && mg_town_nearest(g, start, tx, ty))
+                mg_site_add(site, &ns, tx, ty, 1, MG_FORAGE, MG_W_FOOD, MG_TOWN_MINERS);
+    {   // the trees at the forest's edge (a side its own ground, no building's), the nearest the Capitol first
+        int nt = 0, tx_[MG_TOWN_TREES], ty_[MG_TOWN_TREES];
+        long td[MG_TOWN_TREES];
+        for (int ty = sy - MG_TOWN_WOOD_R - 1; ty <= sy + MG_TOWN_WOOD_R; ty++)
+            for (int tx = sx - MG_TOWN_WOOD_R - 1; tx <= sx + MG_TOWN_WOOD_R; tx++) {
+                if (tx < 1 || ty < 1 || tx >= n - 1 || ty >= n - 1 || g->obj[ty * n + tx] != MG_TREE + 1) continue;
+                long dx = 2 * tx + 1 - cx2, dy = 2 * ty + 1 - cy2, d = dx * dx + dy * dy;
+                int edge = 0;
+                for (int k = 0; k < 4 && !edge; k++) {
+                    int q = (ty + (k == 2) - (k == 3)) * n + tx + (k == 0) - (k == 1);
+                    edge = seen[q] == 1 && !took[q];
                 }
-                if (by) { best = d2; mx = tx; my = ty; }
+                if (!edge || d > 4L * MG_TOWN_WOOD_R * MG_TOWN_WOOD_R || !mg_town_nearest(g, start, tx, ty)) continue;
+                if (nt == MG_TOWN_TREES && td[nt - 1] <= d) continue;
+                int i = nt < MG_TOWN_TREES ? nt++ : MG_TOWN_TREES - 1;
+                for (; i > 0 && td[i - 1] > d; i--) { td[i] = td[i - 1]; tx_[i] = tx_[i - 1]; ty_[i] = ty_[i - 1]; }
+                td[i] = d; tx_[i] = tx; ty_[i] = ty;
             }
+        for (int i = 0; i < nt; i++) mg_site_add(site, &ns, tx_[i], ty_[i], 1, MG_TREE, MG_W_WOOD, 1);
     }
-    if (mx < 0) MG_TOWN_SAY(" no mine within %d", MG_TOWN_MINE_R);
-    else {
-        int ux = 0, uy = 0;   // the way from the mine to its Settlement (the Capitol's when there is none)
-        MG_TOWN_SAY(" | its mine (%s) at %d,%d:", g->obj[my * n + mx] == MG_GOLD + 1 ? "gold" : g->obj[my * n + mx] == MG_IRON + 1 ? "iron" : "stone", mx, my);
-        if (mg_town_has(pl, UT(B_SETTLEMENT), epoch)) {   // the Settlement by it, on the Capitol's side
-            int s = mg_type_size(UT(B_SETTLEMENT));
-            if (mg_town_spot(g, seen, took, s, 1, 2 * mx + 1, 2 * my + 1, 8, cx2, cy2, 0, 0, &x, &y) && mg_town_lay(g, pl, took, UT(B_SETTLEMENT), x, y, s)) {
-                made++; MG_TOWN_SAY(" settlement at %d,%d", x, y);
-                ux = 2 * x + s - (2 * mx + 1); uy = 2 * y + s - (2 * my + 1);
-            } else MG_TOWN_SAY(" settlement: NO ROOM");
-        }
-        if (!ux && !uy) { ux = cx2 - (2 * mx + 1); uy = cy2 - (2 * my + 1); }
-        int tw = -1;   // the newest tower of the line the epoch has
-        for (int k = 0; k < (int)(sizeof towers / sizeof *towers); k++)
-            if (mg_town_has(pl, g_ut[towers[k]], epoch)) tw = g_ut[towers[k]];
-        for (int side = 0; side < 2 && tw >= 0; side++) {   // two towers, one each side across that way
-            int s = mg_type_size(tw), px = side ? uy : -uy, py = side ? -ux : ux;
-            if (mg_town_spot(g, seen, took, s, 0, 2 * mx + 1, 2 * my + 1, 6, 2 * mx + 1 + 2 * px, 2 * my + 1 + 2 * py, 0, 0, &x, &y) && mg_town_lay(g, pl, took, tw, x, y, s)) { made++; MG_TOWN_SAY(" tower %d at %d,%d", tw, x, y); }
-            else MG_TOWN_SAY(" tower %d: NO ROOM", tw);
+    int got[MG_W_N] = { 0 }, room[MG_W_N] = { 0 }, k = 0, sent = 0;   // THE WORK
+    for (int i = 0; i < ns; i++) room[site[i].res] += site[i].cap;
+    uint32_t rs = g->seed ^ ((uint32_t)sx * 2654435761u) ^ ((uint32_t)sy * 40503u) ^ 0x70776eu;
+    if (!rs) rs = 1;
+    while (k < want && k < MG_CITIZENS_MAX) {
+        int r = -1, b = -1, tx, ty;
+        for (int q = 0; q < MG_W_N; q++)   // the share furthest under its part with room left
+            if (got[q] < room[q] && (r < 0 || (got[q] + 1) * k_mg_work[r] < (got[r] + 1) * k_mg_work[q])) r = q;
+        if (r < 0) break;
+        for (int i = 0; i < ns; i++)   // its place: food and wood the first with room, a mine the one with the fewest
+            if (site[i].res == r && site[i].n < site[i].cap && (b < 0 || (r >= MG_W_GOLD && site[i].n < site[b].n))) b = i;
+        struct mg_site *w = &site[b];
+        if (!mg_work_tile(g, seen, took, w, w->n, cx2, cy2, &tx, &ty)) { room[r] -= w->cap - w->n; w->n = w->cap; continue; }   // (no room round it)
+        w->n++; got[r]++;
+        float fx = (float)tx + 0.5f + (mg_own_rnd(&rs) - 0.5f) * 0.4f, fy = (float)ty + 0.5f + (mg_own_rnd(&rs) - 0.5f) * 0.4f;
+        ee_unit *c = mapgen_unit_facing(k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), pl, fx, fy, g->map, mg_heading_to(2 * w->x + w->s - 2 * tx - 1, 2 * w->y + w->s - 2 * ty - 1));
+        k++;
+        if (!c) continue;
+        made++;
+        if (g_mg_works < (int)(sizeof g_mg_work / sizeof *g_mg_work)) {
+            int farm = w->kind == MG_TOWN_FARM;
+            g_mg_work[g_mg_works++] = (struct mg_work){ unit_get_physics(c), pl, (int16_t)(w->x + (farm ? (w->s - 1) / 2 : 0)), (int16_t)(w->y + (farm ? (w->s - 1) / 2 : 0)), (uint8_t)farm };
+            sent++;
         }
     }
+    *working = k;
+    MG_TOWN_SAY(" | at work: food %d wood %d gold %d stone %d iron %d (%d to be sent), %d left for the Capitol", got[MG_W_FOOD], got[MG_W_WOOD], got[MG_W_GOLD],
+                got[MG_W_STONE], got[MG_W_IRON], sent, (want < MG_CITIZENS_MAX ? want : MG_CITIZENS_MAX) - k);
     #undef MG_TOWN_SAY
     if (g_log) log_locked("%s\n", what);
     free(seen); free(queue);
@@ -4542,7 +4701,7 @@ internal void mapgen_safe_point(int running) {
     if (!g_mg_board_ready) return;
     if (g_mg_board_editor ? !g_ws_ed_seen || (LONG)((DWORD)g_ws_ed_seen - g_mg_board_made) <= 0 : !running || game_time() <= 0) return;
     InterlockedExchange(&g_mg_board_ready, 0);
-    int taken = 0, n = g_mg_boards, fall_ships = 0, fall_want = 0;
+    int taken = 0, n = g_mg_boards, fall_ships = 0, fall_want = 0, nw = g_mg_works, sent = 0, sent_ai = 0;
     ee_unit *last = NULL;   // PLANETFALL's transport made last
     for (int i = 0; i < n; i++) {
         struct mg_board *b = &g_mg_board[i];
@@ -4560,7 +4719,31 @@ internal void mapgen_safe_point(int running) {
     }
     g_mg_boards = 0;
     if (fall_want && g_log) log_locked("# mapgen: planetfall - %d of %d space transports made\n", fall_ships, fall_want);
-    if (g_log) log_locked("# mapgen: the starts' citizens taken aboard: %d of %d\n", taken, n);
+    if (n && g_log) log_locked("# mapgen: the starts' citizens taken aboard: %d of %d\n", taken, n);
+    // THE WORK: each town's citizen sent to its place - the gather order a player's right-click gives (editor_orders.c
+    // eo_send: its message carried out for its player at once, every PC's alike here), the place found again among its
+    // tile's objects (a mine, a tree, a bush is in no cell of the unit grid: none was found there)
+    for (int i = 0; i < nw; i++) {
+        struct mg_work *w = &g_mg_work[i];
+        ee_unit *c = w->cit, *t = NULL;
+        ee_tile *tile = c && unit_alive(c) ? map_tile_at(w->x, w->y) : NULL;
+        for (void *node = tile ? tile_get_objects(tile) : NULL; node && !t; node = tilenode_get_next(node)) {
+            ee_unit *o = tilenode_get_object(node);
+            ee_unit_type *td = o ? unit_get_type_data(o) : NULL;
+            if (!td || unit_moves(o) || !unit_alive(o)) continue;
+            if (w->farm ? unit_get_owner(o) == w->pl && unit_type_get_id(td) == UT(B_FARM) : unit_type_get_class_id(td) == CLS_RESOURCE && unit_get_amount(o) > 0) t = o;
+        }
+        if (!t) continue;
+        // a computer player's through its resource manager, as its work's own (ai/work.c): the game's lists then know
+        // the citizen at work - by the order alone they kept it in the idle list, its AI moved most of them anew
+        void *cm = player_is_human(w->pl) ? NULL : player_get_civ_mgr(w->pl);
+        ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
+        if (rm) resource_mgr_assign(rm, c, t);
+        else { uint32_t id = (uint32_t)unit_get_serial(c); eo_send(w->pl, &id, 1, 1, t, v2(0, 0), 0.0f, 0, 0); }
+        sent++; sent_ai += rm != NULL;
+    }
+    g_mg_works = 0;
+    if (nw && g_log) log_locked("# mapgen: the towns' citizens sent to work: %d of %d (%d by a computer player's resource manager)\n", sent, nw, sent_ai);
 }
 
 // THE GENERATOR for a map of n tiles a side and np players: its state and arrays (map: the game's new map, NULL a
@@ -4779,7 +4962,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     }
     g_mg_host.got = 0;   // this game's (the next game's options come with its own Start)
     InterlockedExchange(&g_mg_board_ready, 0);   // (a map before that never ran)
-    g_mg_boards = 0;
+    g_mg_boards = 0; g_mg_works = 0;
     int editor = g_mg_editor;
     g_mg_editor = 0;
     mg_steps(g);
@@ -4813,15 +4996,16 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
             vx = (float)wx[i] + 0.5f; vy = (float)wy[i] + 0.5f;
         } else {
             units += mapgen_unit(UT(B_CAPITOL), pl, cx, cy, map) != NULL;
-            if (took) units += mg_start_town(g, pl, seat[i], setup_get_start_epoch(setup), took);
-            units += mg_start_capitol(g, pl, g->sx[seat[i]], g->sy[seat[i]], want, took);
+            int working = 0;
+            if (took) units += mg_start_town(g, pl, seat[i], setup_get_start_epoch(setup), want, took, &working);
+            units += mg_start_capitol(g, pl, g->sx[seat[i]], g->sy[seat[i]], want - working, took);
         }
         g->started[how]++;
         if (i + 1 == human) { start[0] = vx; start[1] = vy; }
     }
     free(took);
     start[2] = ground_at(map, start[0], start[1]);
-    if (g_mg_boards) {   // (the boarding's list complete: mapgen_safe_point)
+    if (g_mg_boards || g_mg_works) {   // (the boarding's and the work's lists complete: mapgen_safe_point)
         g_mg_board_editor = editor;
         g_mg_board_made = GetTickCount();
         InterlockedExchange(&g_mg_board_ready, 1);
