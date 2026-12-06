@@ -390,6 +390,19 @@ internal inline ee_unit *unit_type_create_on(ee_unit_type *unit_type, ee_player 
 // EEComplexUnit.set_built (1, 0, 0) and paid_for on their physics. NULL: none made
 typedef ee_unit *(__thiscall *unit_type_create_at_fn)(ee_unit_type *, ee_player *, float, float, ee_map *, float);
 internal inline ee_unit *unit_type_create_at(ee_unit_type *unit_type, ee_player *pl, float x, float y, ee_map *map, float angle) { return ((unit_type_create_at_fn)(*(void ***)unit_type)[slot_unit_type_create_at])(unit_type, pl, x, y, map, angle); }
+// a new unit's ground, what create, place_at, create_on and create_at (vf12 - vf15) ask before they make it:
+// thiscall(type, the map's mesh (map + 0x1C), tile x, y, float *z) - a building on land (is_land_building) of 2
+// tiles a side or more, but a farm (type_farm: its field follows the ground) and the camera marker
+// (type_camera_marker), has the corners of tiles x .. x + size - 1, y ... that are not under the water (0 and up)
+// set to the lowest of them (SetZ) and those tiles' heights with them, *z that level + 0.01 (the 2017 update's
+// float 0x832078, AoC's an immediate); a granary (type_granary, type_granary_improved) only *z: its corners' mean
+// + 0.01; one of a tile its corner's height. Without a running map (game.map 0) it returns at once, so the random map's start buildings - made
+// into a map not yet the game's - stand on the ground as it is (measured 2026-12-06: the mod's town start's
+// Settlements on slopes of 0.4 tiles, the same before and after create_at); the mod levels them itself
+// (game/api/random_map.c building_level_ground). The tile is floor(x), floor(y) of the point asked
+typedef void (__thiscall *unit_type_level_ground_fn)(ee_unit_type *, void *, uint32_t, uint32_t, float *);
+internal unit_type_level_ground_fn fn_unit_type_level_ground;
+internal inline void unit_type_level_ground(ee_unit_type *unit_type, void *mesh, uint32_t x, uint32_t y, float *z) { fn_unit_type_level_ground(unit_type, mesh, x, y, z); }
 // vf1: thiscall(type, float pos[3]) - the units' fill moves an object without a complex unit's place by it (its
 // tile's middle and the ground's height in) [guess: what it changes]
 typedef void (__thiscall *unit_type_place_drawn_fn)(ee_unit_type *, float *);
@@ -649,6 +662,11 @@ internal inline int unit_type_airport_facing_aoc(int x, int y) { return fn_unit_
 // the Airport's type id, as the game's code names it (the ghosts' create 0x5F4608 and preview, vf17, the
 // facing's callers; AoC the same): its hangar, the piece the player and the AI lay
 // the runway piece's type id (b_airport_runway), three of them beside an Airport's hangar
+// the farm's type id (b_farm) as the game's code names it: EEUnitClass.level_ground leaves its ground as it is
+// (both builds; AoC's Robotic Farm, another id, is levelled)
+// the camera marker's type id (x_camera_object): level_ground leaves its ground as it is
+// the granaries' type ids (b_granary, b_granary_improved): level_ground stands them on their corners' mean height
+// and moves no corner (the player 2026-11-16: "silos and house can be placed on uneven ground")
 
 // the running build's values (spec_select, with addr_select): how many it hasn't got
 internal int spec_unit_type_select(int build) {
@@ -736,6 +754,7 @@ internal int spec_unit_type_select(int build) {
         slot_unit_type_place_at = 13;
         slot_unit_type_create_on = 14;
         slot_unit_type_create_at = 15;
+        fn_unit_type_level_ground = (unit_type_level_ground_fn)0x0061D80B;
         slot_unit_type_place_drawn = 1;
         slot_unit_type_is_land_building = 21;
         slot_unit_type_next_behaviour = 29;
@@ -793,6 +812,10 @@ internal int spec_unit_type_select(int build) {
         fn_unit_type_airport_facing_aoc = (unit_type_airport_facing_aoc_fn)0;
         value_unit_type_type_airport = 66;
         value_unit_type_type_runway = 240;
+        value_unit_type_type_farm = 42;
+        value_unit_type_type_camera_marker = 366;
+        value_unit_type_type_granary = 52;
+        value_unit_type_type_granary_improved = 698;
         return 2;
     case 1:   // aoc
         of_unit_type_vtable = 0x0;
@@ -877,6 +900,7 @@ internal int spec_unit_type_select(int build) {
         slot_unit_type_place_at = 13;
         slot_unit_type_create_on = 14;
         slot_unit_type_create_at = 15;
+        fn_unit_type_level_ground = (unit_type_level_ground_fn)0x0063094B;
         slot_unit_type_place_drawn = 1;
         slot_unit_type_is_land_building = 21;
         slot_unit_type_next_behaviour = 29;
@@ -934,6 +958,10 @@ internal int spec_unit_type_select(int build) {
         fn_unit_type_airport_facing_aoc = (unit_type_airport_facing_aoc_fn)0x0060EBDA;
         value_unit_type_type_airport = 66;
         value_unit_type_type_runway = 240;
+        value_unit_type_type_farm = 42;
+        value_unit_type_type_camera_marker = 366;
+        value_unit_type_type_granary = 52;
+        value_unit_type_type_granary_improved = 698;
         return 4;
     }
     return 0;
@@ -948,6 +976,7 @@ internal int spec_unit_type_check(void) {
     bad += spec_call(calls_fire[1], (uintptr_t)fn_unit_type_fire, "EEUnitClass.fire [call_site fire 1]");
     bad += spec_call(calls_fire[2], (uintptr_t)fn_unit_type_fire, "EEUnitClass.fire [call_site fire 2]");
     bad += spec_call(calls_fire[3], (uintptr_t)fn_unit_type_fire, "EEUnitClass.fire [call_site fire 3]");
+    bad += spec_code((uintptr_t)fn_unit_type_level_ground, "EEUnitClass.level_ground");
     bad += spec_vtable(vt_eeuc_missile, ".?AVEEUCMissile@@", "EEUCMissile [vtable]");
     bad += spec_code((uintptr_t)fn_eeuc_missile_launch, "EEUCMissile.launch");
     bad += spec_slot(vt_eeuc_missile, slot_unit_type_launch, (uintptr_t)fn_eeuc_missile_launch, "EEUCMissile.launch [slot]");

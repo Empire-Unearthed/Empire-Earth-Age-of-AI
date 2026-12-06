@@ -388,6 +388,19 @@ unsafe struct EEUnitClass
     [slot(15)]
     extern EEUnit* create_at(EEPlayer* pl, float32 x, float32 y, EEMap* map, float32 angle);
 
+    /// a new unit's ground, what create, place_at, create_on and create_at (vf12 - vf15) ask before they make it:
+    /// thiscall(type, the map's mesh (map + 0x1C), tile x, y, float *z) - a building on land (is_land_building) of 2
+    /// tiles a side or more, but a farm (type_farm: its field follows the ground) and the camera marker
+    /// (type_camera_marker), has the corners of tiles x .. x + size - 1, y ... that are not under the water (0 and up)
+    /// set to the lowest of them (SetZ) and those tiles' heights with them, *z that level + 0.01 (the 2017 update's
+    /// float 0x832078, AoC's an immediate); a granary (type_granary, type_granary_improved) only *z: its corners' mean
+    /// + 0.01; one of a tile its corner's height. Without a running map (game.map 0) it returns at once, so the random map's start buildings - made
+    /// into a map not yet the game's - stand on the ground as it is (measured 2026-12-06: the mod's town start's
+    /// Settlements on slopes of 0.4 tiles, the same before and after create_at); the mod levels them itself
+    /// (game/api/random_map.c building_level_ground). The tile is floor(x), floor(y) of the point asked
+    [address((ee)0x0061D80B, (aoc)0x0063094B)]
+    extern void level_ground(void* mesh, uint32 x, uint32 y, float32* z);
+
     /// vf1: thiscall(type, float pos[3]) - the units' fill moves an object without a complex unit's place by it (its
     /// tile's middle and the ground's height in) [guess: what it changes]
     [slot(1)]
@@ -749,4 +762,20 @@ static unsafe class unit_type
     /// the runway piece's type id (b_airport_runway), three of them beside an Airport's hangar
     [value(0xF0)]
     static uint32 type_runway;
+
+    /// the farm's type id (b_farm) as the game's code names it: EEUnitClass.level_ground leaves its ground as it is
+    /// (both builds; AoC's Robotic Farm, another id, is levelled)
+    [value(0x2A)]
+    static uint32 type_farm;
+
+    /// the camera marker's type id (x_camera_object): level_ground leaves its ground as it is
+    [value(0x16E)]
+    static uint32 type_camera_marker;
+
+    /// the granaries' type ids (b_granary, b_granary_improved): level_ground stands them on their corners' mean height
+    /// and moves no corner (the player 2026-11-16: "silos and house can be placed on uneven ground")
+    [value(0x34)]
+    static uint32 type_granary;
+    [value(0x2BA)]
+    static uint32 type_granary_improved;
 }

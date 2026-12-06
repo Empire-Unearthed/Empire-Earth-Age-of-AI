@@ -66,6 +66,44 @@ internal void map_ground_set(ee_map *map, const float *h) {
         for (int x = 0; x < n; x++)
             if (tiles[y * n + x]) mesh_compute_shorelines(mesh, (unsigned long)x, (unsigned long)y);
 }
+// THE GROUND UNDER A NEW BUILDING (the player 2026-12-06, the town start's Settlements and towers standing in slopes:
+// "the buildings arent properly placed, flattening the ground or refusing if not possible ... shouldnt there be a
+// single path of how to place a building that would prevent this?"): what every create of the game's does first
+// (EEUnitClass.level_ground) on a map being made, where the game's returns at once - it levels only the running
+// game's map. A building on land of 2 tiles a side or more, but a farm, a granary and the camera marker, gets the
+// corners of its footprint (tiles x .. x + size - 1, y ...: the low tile) that are not under the water set to the
+// lowest of them; then, as map_ground_set leaves the ground, the normals of those corners and the ones round them,
+// the heights (their lowest corner) and shorelines of the tiles they touch. Before the unit is made: its create
+// stands it on the ground there. -> 1 levelled, 0 its ground left as it is (the game's rule: a tower on a slope)
+internal int building_level_ground(ee_map *map, ee_unit_type *td, int x, int y) {
+    int s = td ? unit_type_get_size(td) : 0, id = td ? unit_type_get_id(td) : -1, n = map ? (int)map_get_size(map) : 0;
+    if (s < 2 || x < 0 || y < 0 || x + s > n || y + s > n || !unit_type_is_land_building(td)) return 0;
+    if (id == (int)value_unit_type_type_farm || id == (int)value_unit_type_type_camera_marker || id == (int)value_unit_type_type_granary
+        || id == (int)value_unit_type_type_granary_improved) return 0;
+    float lo = -1;
+    for (int cy = y; cy <= y + s; cy++)
+        for (int cx = x; cx <= x + s; cx++) {
+            float h = ground_corner(map, cx, cy);
+            if (h >= 0 && (lo < 0 || h < lo)) lo = h;
+        }
+    if (lo < 0) lo = 0;   // (the game's: all of it under the water)
+    void *mesh = map_mesh_at(map);
+    for (int cy = y; cy <= y + s; cy++)
+        for (int cx = x; cx <= x + s; cx++)
+            if (ground_corner(map, cx, cy) >= 0) mesh_set_z(mesh, (unsigned long)cx, (unsigned long)cy, lo);
+    for (int cy = y - 1; cy <= y + s + 1; cy++)
+        for (int cx = x - 1; cx <= x + s + 1; cx++)
+            if (cx >= 0 && cy >= 0 && map_corner(map, cx, cy)) mesh_compute_normal(mesh, (unsigned long)cx, (unsigned long)cy);
+    for (int ty = y - 1; ty <= y + s; ty++)
+        for (int tx = x - 1; tx <= x + s; tx++) {
+            ee_tile *t = map_tile_of(map, tx, ty);
+            float a = ground_corner(map, tx, ty), b = ground_corner(map, tx + 1, ty), c = ground_corner(map, tx, ty + 1), d = ground_corner(map, tx + 1, ty + 1);
+            if (!t || a != a || b != b || c != c || d != d) continue;
+            tile_set_height(t, fminf(fminf(a, b), fminf(c, d)));
+            mesh_compute_shorelines(mesh, (unsigned long)tx, (unsigned long)ty);
+        }
+    return 1;
+}
 // THE CLIFFS of a run of a row's tiles (x_lo .. x_hi - 1 of row y), of one of the data's cliff types (CLIFFS_*): the
 // game's cliff pass over them with the map's cliff type set to it for the call - the pass knows one type a map, a map
 // of the mod's has snowed-on cliffs in the cold and rock in the mountains. Rows from 0 up, a row's runs from the left:

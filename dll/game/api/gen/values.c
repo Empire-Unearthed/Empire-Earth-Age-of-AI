@@ -3914,6 +3914,10 @@ internal uint32_t value_unit_type_slot_type_assign;
 internal uint32_t value_unit_type_slot_type_can_carry;
 internal uint32_t value_unit_type_type_airport;
 internal uint32_t value_unit_type_type_runway;
+internal uint32_t value_unit_type_type_farm;
+internal uint32_t value_unit_type_type_camera_marker;
+internal uint32_t value_unit_type_type_granary;
+internal uint32_t value_unit_type_type_granary_improved;
 
 // world.cs
 internal uint32_t of_dmg_model_map;
