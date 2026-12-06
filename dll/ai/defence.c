@@ -70,6 +70,41 @@ internal void ap_laid(unsigned idx, ivec2 p, uint32_t now) {   // build.c: an Ai
     for (int k = 1; k < 6; k++) if (g_ap_pend[idx & 15][k].t < g_ap_pend[idx & 15][o].t) o = k;
     g_ap_pend[idx & 15][o].p = p; g_ap_pend[idx & 15][o].t = now ? now : 1;
 }
+// A DOCK ACROSS THE WATER (the player 2026-12-06: "the ai often blocks rivers off with docks, they should use the same
+// check used for building on land for the water to ensure they are not in the way"): the land's test (packing.c NO
+// SHUT-IN PLACES, its ring one unbroken arc) on the water - the tiles a ship may sail (water or shallows, space for a
+// Space Dock; no building on them) round the footprint must be one unbroken arc, so what sailed past the spot sails
+// round the dock. Asked on the ring round the footprint and on the one a tile further out: a dock that leaves a channel
+// a tile wide by the far bank is in the way too (a ship is wider than a citizen).
+internal int dock_sail_tile(ee_map *map, int n, int x, int y, int space) {
+    if (x < 0 || y < 0 || x >= n || y >= n) return 0;
+    ee_tile *t = map_tile_of(map, x, y);
+    if (!t || (space ? !tile_is_space(t) : !(tile_is_deep(t) || tile_is_shallows(t)))) return 0;
+    for (void *node = tile_get_objects(t); node; node = tilenode_get_next(node)) {
+        ee_unit *o = tilenode_get_object(node);
+        ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
+        if (otd && !unit_moves(o) && class_is_structure(unit_type_get_class_id(otd))) return 0;
+    }
+    return 1;
+}
+internal int dock_water_open(ee_map *map, int x, int y, int s, int space) {
+    int n = (int)map_get_size(map);
+    for (int r = 1; r <= 2; r++) {
+        int x0 = x - r, y0 = y - r, w = s + 2 * r - 1, arcs = 0, first = -1, prev = -1;   // the ring's square x0..x0+w, y0..y0+w
+        for (int i = 0; i < 4 * w; i++) {   // round it: along the top, down the right, back along the bottom, up the left
+            int side = i / w, j = i % w;
+            int tx = side == 0 ? x0 + j : side == 1 ? x0 + w : side == 2 ? x0 + w - j : x0;
+            int ty = side == 0 ? y0 : side == 1 ? y0 + j : side == 2 ? y0 + w : y0 + w - j;
+            int ok = dock_sail_tile(map, n, tx, ty, space);
+            if (first < 0) first = ok;
+            arcs += ok && prev == 0;
+            prev = ok;
+        }
+        arcs += first && prev == 0;   // the arc through the ring's start
+        if (arcs > 1) return 0;
+    }
+    return 1;
+}
 internal int can_place(ee_player *pl, int type, ivec2 p) {
     ee_unit_type *td = type_data(type);
     ee_map *map = game_map();
@@ -81,6 +116,7 @@ internal int can_place(ee_player *pl, int type, ivec2 p) {
     // land beside them - "there has to be some check by the game"; map.c dock_shore_ok)
     if ((type == UT(B_DOCK) || type == UT(B_NAVY_YARD)) && !dock_shore_ok(map, p.x, p.y, sz)) return 0;
     if (type == UT(B_SPACE_DOCK) && !space_dock_ok(map, p.x, p.y, sz)) return 0;   // part land, part space (map.c)
+    if ((type == UT(B_DOCK) || type == UT(B_NAVY_YARD) || type == UT(B_SPACE_DOCK)) && !dock_water_open(map, p.x, p.y, sz, type == UT(B_SPACE_DOCK))) return 0;   // A DOCK ACROSS THE WATER
     ivec2 q[3];
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     uint32_t now = game_time();
