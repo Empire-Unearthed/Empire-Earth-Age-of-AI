@@ -166,6 +166,26 @@ internal int sst_near_town(const struct sst_st *s, ivec2 p) {
 }
 internal struct sst_place *g_sst_pl;   // the places of the AI whose cells were counted last (sst_scan: each look before its picks)
 internal int g_sst_npl;
+// THE OTHERS AT A PLACE (the player 2026-12-06, after planetfall tests: three AIs settled one place at once and fought
+// it out, 4 of 20 resigned by minute 6 - 12): what sst_scan saw of the other players - their buildings on tiles it has
+// explored (the cells' taken flag before alone: the Town Center goes up to BD_SEA_R from the spot, in another cell
+// than the spot's) and their citizens it sees now (two parties landing together have no building yet). A place is
+// taken with a building within SST_TAKEN_R of its spot, or SST_TAKEN_CITS citizens of one player there - a scout
+// passing is no settler; an AI settled already yields to buildings only (two settled on one place left it both).
+#define SST_TAKEN_R (BD_SEA_R + 4)
+#define SST_TAKEN_CITS 3
+#define SST_OTHERS 1024
+internal struct { ivec2 at; uint8_t owner, building; } g_sst_other[SST_OTHERS];
+internal int g_sst_nother;
+internal int sst_others_at(ivec2 spot, int citizens) {
+    int cits[16] = { 0 };
+    for (int i = 0; i < g_sst_nother; i++) {
+        if (ivec2_dist2(g_sst_other[i].at, spot) > SST_TAKEN_R * SST_TAKEN_R) continue;
+        if (g_sst_other[i].building) return 1;
+        if (citizens && ++cits[g_sst_other[i].owner & 15] >= SST_TAKEN_CITS) return 1;
+    }
+    return 0;
+}
 internal struct { ivec2 at; unsigned land; } g_sst_edge[SST_EDGES];   // the edges of the lands (sst_scan: the same AI's)
 internal int g_sst_nedge;
 
@@ -243,11 +263,19 @@ internal int sst_scan(struct sst_st *s, ee_player *pl, unsigned idx) {
         int rank = r == 5 ? 3 : r == 4 ? 2 : 1;   // the gold first, then the stone
         if (rank > c->mine_res) { c->mine_res = (uint8_t)rank; c->mine = iv2(x, y); }
     }
+    g_sst_nother = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {   // the animals: they walk, no site; another's buildings
         ee_unit *u = it.u;
         if (unit_owner_index(u) > 0 && unit_get_owner(u) != pl && class_is_building(unit_type_get_class_id(it.td))) {   // its tile explored
             int x = unit_get_x(u), y = unit_get_y(u);   // (explored_by said no of a Town Center beside which one settled: start_sea.eeai seed 1)
-            if (x >= 0 && y >= 0 && x < size && y < size && tiles[y * size + x] && xp_known(tiles[y * size + x], idx)) s->cell[y / XP_CELL * s->n + x / XP_CELL].taken = 1;
+            if (x >= 0 && y >= 0 && x < size && y < size && tiles[y * size + x] && xp_known(tiles[y * size + x], idx)) {
+                s->cell[y / XP_CELL * s->n + x / XP_CELL].taken = 1;
+                if (g_sst_nother < SST_OTHERS) { g_sst_other[g_sst_nother].at = iv2(x, y); g_sst_other[g_sst_nother].owner = (uint8_t)unit_owner_index(u); g_sst_other[g_sst_nother++].building = 1; }
+            }
+            continue;
+        }
+        if (unit_owner_index(u) > 0 && unit_get_owner(u) != pl && is_citizen_type(unit_type_get_id(it.td)) && unit_on_map(u) && seen_by(u, pl)) {   // THE OTHERS AT A PLACE
+            if (g_sst_nother < SST_OTHERS) { g_sst_other[g_sst_nother].at = unit_get_tile(u); g_sst_other[g_sst_nother].owner = (uint8_t)unit_owner_index(u); g_sst_other[g_sst_nother++].building = 0; }
             continue;
         }
         if (unit_type_get_resource_type(it.td) != 2 || !unit_moves(u) || unit_get_amount(u) <= 0 || food_fierce(unit_type_get_id(it.td)) ||
@@ -263,7 +291,10 @@ internal int sst_scan(struct sst_st *s, ee_player *pl, unsigned idx) {
         if (!np) return 0;
         g_sst_pl = np; g_sst_npl = nc;
     }
-    for (int k = 0; k < nc; k++) sst_place_of(s, k, &g_sst_pl[k]);
+    for (int k = 0; k < nc; k++) {
+        sst_place_of(s, k, &g_sst_pl[k]);
+        if (g_sst_pl[k].land) g_sst_pl[k].taken |= sst_others_at(g_sst_pl[k].spot, 0) ? 1 : sst_others_at(g_sst_pl[k].spot, 1) ? 2 : 0;   // THE OTHERS AT A PLACE (2: their citizens alone)
+    }
     return 1;
 }
 // the place round cell k: it and the 8 round it of its land
@@ -377,6 +408,7 @@ internal int sst_pick(struct sst_st *s, ivec2 from, int level, unsigned land, iv
             struct sst_place bp = g_sst_pl[best];
             ivec2 o;
             if (ocean && !sst_shore(bp.land, ocean, bp.spot, SST_SHORE_R, &o)) continue;
+            if (ocean && sst_bad(s, bp.land, o)) continue;   // (its shore given up: a place 24 tiles inland from it had the same one again for 12 minutes, 2026-12-06)
             if (ocean) *shore = o;
             *out = bp; *lv = as_look ? -1 : l;
             return 1;
@@ -886,7 +918,7 @@ internal void sst_settled(ee_player *pl, unsigned idx, struct sst_st *s, uint32_
         s->log_t = now ? now : 1;
         sst_say(idx, now, "settled at %d,%d %.1f min ago, no town laid yet (wood %d)", s->spot.x, s->spot.y, (now - s->since) / 60000.0, player_get_stock(pl, 3));
     }
-    if (s->spot.x < 0 || s->spot.y < 0 || s->spot.x >= s->size || s->spot.y >= s->size || !sst_spot_taken(s, s->spot)) return;
+    if (s->spot.x < 0 || s->spot.y < 0 || s->spot.x >= s->size || s->spot.y >= s->size || !(sst_spot_taken(s, s->spot) & 1)) return;   // (by a building: THE OTHERS AT A PLACE)
     struct sst_place p;
     ivec2 o;
     int lv;
