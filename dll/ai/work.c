@@ -766,7 +766,7 @@ internal int wk_ferry_pick(ee_player *pl, unsigned land, ivec2 toward, ee_unit *
 #define WK_DROPS 128
 #define WK_DROP_WAIT 60000
 internal struct { int n; struct { int id, site; uint32_t t; uint8_t r; } e[WK_DROPS]; } g_wkdrop[16];
-internal unsigned g_wkd_sent[16], g_wkd_moved[16], g_wkd_lapsed[16];   // the log
+internal unsigned g_wkd_sent[16], g_wkd_moved[16], g_wkd_lapsed[16], g_wkd_full[16];   // the log
 internal int wk_drop_at(unsigned idx, int id) {
     for (int k = 0; k < g_wkdrop[idx].n; k++) if (g_wkdrop[idx].e[k].id == id) return k;
     return -1;
@@ -805,7 +805,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct wk_st *w = &g_wk[idx];
     struct tv_st *s = &g_tv[idx];
-    if (now < w->t) { memset(w, 0, sizeof *w); g_wkdrop[idx].n = 0; g_wkd_sent[idx] = g_wkd_moved[idx] = g_wkd_lapsed[idx] = 0; }
+    if (now < w->t) { memset(w, 0, sizeof *w); g_wkdrop[idx].n = 0; g_wkd_sent[idx] = g_wkd_moved[idx] = g_wkd_lapsed[idx] = g_wkd_full[idx] = 0; }
     wk_drops_check(pl, rm, idx, now);   // ITS LOAD FIRST, the drop-off
     wk_hunters_check(pl, rm);   // THE HUNTER'S OWN NEXT ANIMAL
     if (w->t && now - w->t < WK_EVERY) return;
@@ -884,7 +884,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         int gather = g && !strcmp(rtti_name(g), "EEUGGather@@");
         if (g && !gather) { w->busy++; continue; }   // building, repairing, walking on an order
         ee_unit *site = gather ? goal_get_site(g) : NULL;
-        int field = site && unit_get_type_data(site) && is_field_type(unit_type_get_id(unit_get_type_data(site))) && unit_alive(site);
+        int field = site && unit_get_type_data(site) && is_field_type(unit_type_id(site)) && unit_alive(site);
         int r = field ? 2 : site && unit_get_amount(site) > 0 ? unit_get_resource(site) : 0;
         if (r < 2 || r > 6) { r = 0; site = NULL; }
         if (r == 2 && wk_crowd(site)) { r = 0; site = NULL; w->crowd++; }   // A CROWD ON ONE ANIMAL: one beyond its places is idle
@@ -1035,6 +1035,16 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 if (load && lr != r && !drop) w->load_lost += (unsigned)load;   // idle with a load, none of its resource to be had
                 if (bk >= 0) { bush[bk].n++; if (bush[bk].cap > 1) aim_add(idx, site); }   // a bush, not a field: sites.c A BUSH THE SAME
                 if (!drop) { resource_mgr_assign(rm, c->u, site); wk_prey_add(site); }
+                // ITS LOAD UNLOADED FIRST (the player 2026-12-06: "the currently selected citizen is stuck, occasionally
+                // switching to its moving animation without actually moving"): a new gather goal has no storage (the
+                // AI's assignment leaves it to the citizen's FindStorage state, which runs when it gets full while
+                // gathering) - and a citizen already full of the resource it is sent to never gets there: the goal
+                // sends it to its own tile (no storage, not gathering: EEUGGather vf2), it can take no more, the goal
+                // ends where it stands. Seen on the player's save: 15 of 15 food beside its Capitol, sent to a bush
+                // every 9 s and by the game's own idle search between, for minutes; its load set to 0 by hand, it went
+                // to work at once. An idle one with a load of that resource is sent to unload first (the drop-off
+                // order, as ITS LOAD FIRST): it goes back to the resource from there
+                if (!drop && !c->res && load && lr == r && unit_drop_off(c->u)) g_wkd_full[idx]++;
                 if (c->res) { w->have[c->res]--; w->moved++; moves++; } else { w->idle--; w->assigned++; }
                 w->have[r]++;
                 if (mk >= 0 && mine[mk].n < 255) mine[mk].n++;
@@ -1106,9 +1116,9 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         int worked = 0;
         for (int r = 0; r < s->n; r++) worked += !g_ter.t[r].water && s->t[r].bld >= 1 && s->t[r].state != TV_UNSAFE;
         log_locked("# work: P%u at %.1f min: %d citizens free for work (%d idle, %d more building or held), shares %s | at food %d wood %d stone %d gold %d iron %d | wanted %d %d %d %d %d | "
-                   "%d mines and %d bushes in reach of %d worked territories (places stone %d gold %d iron %d) | so far %u sent to work, %u moved, %u given another territory, %u back from one not to be worked, no site for food %u wood %u stone %u gold %u iron %u | its load first: %u sent to unload before a move (%u moved once empty, %u still loaded after a minute), %u moves held for a load, %u lost | a crowd on one animal: %d of the idle, so far %u next animals refused, %u hunters taken off | beyond a bush's places: %d of the idle\n",
+                   "%d mines and %d bushes in reach of %d worked territories (places stone %d gold %d iron %d) | so far %u sent to work, %u moved, %u given another territory, %u back from one not to be worked, no site for food %u wood %u stone %u gold %u iron %u | its load first: %u sent to unload before a move (%u moved once empty, %u still loaded after a minute), %u moves held for a load, %u lost, %u idle with a load of it unloaded first | a crowd on one animal: %d of the idle, so far %u next animals refused, %u hunters taken off | beyond a bush's places: %d of the idle\n",
                    idx, now / 60000.0, nc, w->idle, w->busy, w->by_need ? "by need" : "by the plain rule", w->have[2], w->have[3], w->have[4], w->have[5], w->have[6], w->want[2], w->want[3], w->want[4], w->want[5], w->want[6],
-                   nm, nb, worked, w->places[4], w->places[5], w->places[6], w->assigned, w->moved, w->xfers, w->retreats, w->none[2], w->none[3], w->none[4], w->none[5], w->none[6], g_wkd_sent[idx], g_wkd_moved[idx], g_wkd_lapsed[idx], w->delivering, w->load_lost, w->crowd, g_wkh_crowd[0], g_wkh_crowd[1], w->crowd_bush);
+                   nm, nb, worked, w->places[4], w->places[5], w->places[6], w->assigned, w->moved, w->xfers, w->retreats, w->none[2], w->none[3], w->none[4], w->none[5], w->none[6], g_wkd_sent[idx], g_wkd_moved[idx], g_wkd_lapsed[idx], w->delivering, w->load_lost, g_wkd_full[idx], w->crowd, g_wkh_crowd[0], g_wkh_crowd[1], w->crowd_bush);
         static uint32_t wild_t;
         if (g_autotest && (!wild_t || now < wild_t || now - wild_t >= 60000)) {   // HERDS KEPT's measure: the map's living food animals once a minute
             wild_t = now ? now : 1;
@@ -1134,7 +1144,7 @@ internal int work_idle(unsigned idx) {
 internal void work_new_game(void) {
     memset(g_wk, 0, sizeof g_wk); memset(g_wn, 0, sizeof g_wn); memset(g_wkd, 0, sizeof g_wkd);
     memset(g_wkdrop, 0, sizeof g_wkdrop); memset(g_wkd_sent, 0, sizeof g_wkd_sent); memset(g_wkd_moved, 0, sizeof g_wkd_moved);
-    memset(g_wkd_lapsed, 0, sizeof g_wkd_lapsed); memset(g_wkt, 0, sizeof g_wkt); memset(g_wkl, 0, sizeof g_wkl);
+    memset(g_wkd_lapsed, 0, sizeof g_wkd_lapsed); memset(g_wkd_full, 0, sizeof g_wkd_full); memset(g_wkt, 0, sizeof g_wkt); memset(g_wkl, 0, sizeof g_wkl);
 }
 // THE POOL for bunker.c's shelf: the citizens beyond what its resources need - sp[2], sp[3] those of them on food and
 // on wood (the ones a fortress may take), the return their sum; under 0: that many citizens short of the need (the
