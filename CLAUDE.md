@@ -54,7 +54,9 @@ and the runners, eectl, the MCP server), `results/` (log readers, scorers), `re/
   junction to the game folder's on the player's PC (2026-11-13: one ini, log and personalities for both).
 - A release: `local/venv/Scripts/python.exe scripts/build/pack_release.py` - HEAD built from a clean archive, zipped
   as the game folder lays it out (ageofai.dll, ageofai_config.exe, ageofai/ with ageofai.ini and personalities/) into
-  `local/work/release/`, ageofai_check.exe beside the zip (a download of its own).
+  `local/work/release/`, ageofai_check.exe beside the zip (a download of its own). A change a player or modder
+  notices (a feature, a default, a setting renamed or removed, a fix of what players hit, a format change) gets a
+  line in `docs/changelog.md`'s topmost section in the same commit - the file ships as `ageofai\changelog.md`.
 - Every commit installs itself (the user's rule: the install is for testing the newest changes, a crash is welcome
   news): `.git/hooks/post-commit` (local) starts `scripts/build/install_latest.sh` in the background -
   install.sh at once (a file in use - a running game's DLL - is moved aside, not waited for: the running game keeps its

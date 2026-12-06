@@ -21,14 +21,14 @@ It adds:
   ageofai.dll          the mod (the game loads it by itself)
   ageofai_config.exe   every setting in one window, with its explanation
   ageofai\             the settings (ageofai.ini), the AI personalities,
-                       the log, this file and CHANGELOG.txt
+                       the log, this file and changelog.md
 
 Then start Empire Earth as usual.
 
 Updating from an older version: let the zip replace every file, ageofai.ini
 included - settings change between versions - and make your own changes to
 it again. What changed, and what to change in your own personalities:
-CHANGELOG.txt in this folder.
+changelog.md in this folder.
 
 Works with: the GOG version, the Steam Gold Edition, the Vanilla setup from
 empireearth.eu and NeoEE (Empire Earth 1.04), and The Art of Conquest

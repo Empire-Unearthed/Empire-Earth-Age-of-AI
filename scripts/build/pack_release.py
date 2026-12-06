@@ -5,8 +5,9 @@ Empire Earth.exe) it is the mod as docs/installing.md "Installing" lays it out:
     ageofai/README.txt, ageofai/LICENSE.txt     for the player (config/README.txt, the repository's LICENSE: the GPL
                                                 asks its text to go with the binaries); not in the game folder's root
                                                 (the player 2026-10-27: only the DLL and the config exe there)
-    ageofai/CHANGELOG.txt                       the repository's CHANGELOG.md, from the second release on (the
-                                                player 2026-11-18: the first binary release needed none)
+    ageofai/changelog.md                        docs/changelog.md, the notable changes between releases, from the
+                                                second release on (the player 2026-11-18: the first needed none;
+                                                2026-12-06: in docs/, shipped as changelog.md, the README freed of it)
 and beside the zip ageofai_check.exe, the .eeai checker - a download of its own on the release page, never in the zip
 (the player 2026-11-02: for modders) - and SHA256SUMS.txt, a SHA-256 for the zip, the checker and each file in the zip
 as it lies unpacked (the first request of the release page's issue 1, 2026-11-19), to paste into the release notes with
@@ -63,7 +64,7 @@ with Zip(out, 'w') as z:
     z.write(os.path.join(build, 'config', 'language.eeai'), 'ageofai/language.eeai')
     z.write(os.path.join(build, 'config', 'setup.eeai'), 'ageofai/setup.eeai')
     z.write(os.path.join(build, 'config', 'README.txt'), 'ageofai/README.txt')
-    z.write(os.path.join(build, 'CHANGELOG.md'), 'ageofai/CHANGELOG.txt')
+    z.write(os.path.join(build, 'docs', 'changelog.md'), 'ageofai/changelog.md')
     z.write(os.path.join(build, 'LICENSE'), 'ageofai/LICENSE.txt')
     pers = os.path.join(build, 'config', 'personalities')
     for d, _, files in os.walk(pers):

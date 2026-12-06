@@ -1,5 +1,9 @@
 # Changelog
 
+What changed between releases that a player or a modder notices: new features, changed defaults, renamed or removed
+settings, fixes of what players ran into, and what an upgrade needs. The topmost section is the release being made;
+each release ships this file as `ageofai\changelog.md`. The day-to-day detail is in the commits.
+
 ## 0.2
 
 ### Upgrading from 0.1
@@ -40,8 +44,13 @@
 - A new random map type, **Age of AI**, with an Options dialog (in the game setup and the scenario editor) and a
   live preview: layouts (Twin Continents, Pangea, A New World, Donut, Archipelago, Landlocked, Lakeland; in Art of
   Conquest Two Planets with moons), climate and biomes, mountains, plateaus, hills, rivers with fords
-  and deltas, fjords, lakes, oases, swamps, forests by climate, resources and starts (a Capitol, a town, nomads, off the coast,
-  up to 100 starting citizens, teams together). Every start is checked to be playable.
+  and deltas, fjords, lakes, oases, swamps, forests by climate, resources, animals (on the alien planet too) and teams
+  together. Every start is checked to be playable.
+- **Starts:** a Capitol; a built town (a Granary amid its farms, a production building of each kind, a Temple, a
+  Hospital, a University, a Settlement and two towers at every mine, the citizens at work); nomads; off the coast
+  aboard a transport; in Art of Conquest planetfall from space. Up to 100 starting citizens. An AI without a town -
+  nomads, a landing, or every town lost - explores its land and founds one where it is worth it; AIs that want the
+  same place fight for it.
 - Map sizes past Gigantic: Enormous, Colossal and Titanic (`[general] map_sizes`).
 
 ### Graphics
@@ -81,6 +90,12 @@
 - `[general] vanilla_compatible=1`: the game plays as the original (its AI, no simulation changes, its map types),
   only what this PC sees stays - for playing with players who don't have the mod. Not tried against one yet.
 
+### OpenEE64
+
+- A first test build: Age of AI also builds as a native mod of OpenEE64 (Empire Earth rebuilt from source as a
+  64-bit program; the mod's module for Windows, Linux and macOS), its AI, random map and patch settings on OpenEE64's
+  Mods page, the host's personalities on every PC ([openee64.md](openee64.md)). Not part of this zip.
+
 ### Fixes
 
 - Crashes: loading a save made during a fight or one where a gate dies, quitting a long skirmish, after hours of play,
@@ -89,9 +104,12 @@
   Empire Earth runs.
 - A render hang about a minute into a skirmish; camera scrolling with the mod's renderer; a cursor stuck after a menu;
   lines and leftovers in menu panels; selection and orders after switching players in godview.
-- Ships no longer stall in straits or stack on one point; ships correct small errors sideways instead of turning
-  (`ship_drift`); animals no longer circle; a unit given its own order leaves its formation.
-- Art of Conquest no longer stops at the start when the original game's folder moved.
+- Ships no longer stall in straits, stack on one point or slide in place at icebergs; ships correct small errors
+  sideways instead of turning (`ship_drift`); animals no longer circle; a unit given its own order leaves its
+  formation.
+- Art of Conquest no longer stops at the start when the original game's folder moved; a crash where the ground under
+  bent objects changed; the Robotic Farm no longer goes onto any hill; the prophet's Meteor Storm button no longer
+  covers Hurricane.
 
 ### Performance
 

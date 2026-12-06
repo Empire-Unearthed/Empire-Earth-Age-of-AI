@@ -96,26 +96,20 @@ blocked unless you turn it on): [docs/installing.md](docs/installing.md).
 
 ## Status
 
-The mod is in active development.
+The mod is in active development. What changed in each release: [docs/changelog.md](docs/changelog.md).
 
-- **The computer player is being rebuilt.** Since November 2026 the mod's AIs no longer use the game's own AI at
-  all; everything they do is the mod's own code. The economy, building, research, the army on land, priests and
-  prophets, town walls, fleets with carriers, the air force, and scenario targets are in; Art of Conquest's space too.
-  It still needs playtesting against people more than anything.
+- **The computer player** is the mod's own code throughout. It still needs playtesting against people more than
+  anything.
 - **The game fixes:** windowed and borderless mode, the editor's resolution and the camera are confirmed in play;
   the rest is tested in automated games.
-- **Multiplayer** is blocked by default and barely tested. Turned on (`multiplayer=1` on every PC), the host's Start
-  waits until every PC has the same mod build, personalities and settings, names what differs, and a PC that differs
-  gets a "Host's settings" button in the lobby. With `vanilla_compatible=1` ([general]) the mod leaves the game itself
-  as the original plays it - its AI, its fixes and changes of the simulation, its map types - and keeps only what this
-  PC sees (the picture, the camera, the sound, the interface, the editor's tools); the Multiplayer button opens then.
-  Not tried against a PC without the mod yet.
+- **Multiplayer** is blocked by default and barely tested ([docs/installing.md](docs/installing.md#multiplayer)).
 
 What is confirmed, what is only tested in automated games, and what is experimental:
 [docs/installing.md](docs/installing.md#status). Found a bug or have an idea? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Learn more
 
+- [What changed in each release](docs/changelog.md)
 - [What the AI does](docs/ai-features.md) and [diplomacy and personalities](docs/diplomacy.md)
 - [The game fixes and their settings](docs/game-fixes.md)
 - [Writing your own personalities](config/personalities/README.md) and [scripts](docs/scripts.md)
