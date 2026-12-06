@@ -88,6 +88,10 @@
 // min_workforce, the epoch's reserve as before): A TOWN OF ITS OWN sought by one party an AI (the bank's 213 wood pays
 // two Town Centers), found by 2 of 6 (the others none within SST_TOWN_T), its Town Center laid at once and training
 // from minutes 8-10 - laid only at 7.7, 9.5, 13.6 minutes and never paid before priority.c held its price.
+// THE LAND THEY STAND ON, a planetfall start (AoC, map_layout=planets, 4 AIs, 20 citizens, 12 minutes, seeds 1-3):
+// citizens ashore on another land than the one landed for 4 times, that land explored at once (13 of 13 out); citizens
+// trained 62 (67 before) - the ones before settled 2 parties more, on places of level 3 by "nobody aboard" (5 trees,
+// no food: they trained nobody). The planets offer few places: 0 of level 0-1 known to most AIs in 12 minutes.
 #define SST_EVERY 3000
 #define SST_QUICK 500         // a look early, this long after the last at least, when one is due (sst_due)
 #define SST_START_T 100
@@ -102,7 +106,8 @@
 #define SST_STUCK_T 45000    // SSP_LAND's transport no nearer the shore this long: that shore given up
 #define SST_LOAD_T 120000
 #define SST_SHIPS XP_OTHERS   // the parties: a transport each (its goal at sea noted in explore.c's g_xp_other)
-#define SST_CREW 16           // the citizens of a party exploring a land at once
+#define SST_CREW 32           // the citizens of a party exploring a land at once (a transport of 20: 4 stood by at 16)
+#define SST_ASHORE_R 12       // THE LAND THEY STAND ON: its citizens this near the transport
 #define SST_LOOK_MIN 5000     // ashore this long at least before a land counts as explored (the sight of those just off)
 #define SST_LOOK_MAX 900000   // a land looked at this long: done (an explorer that never runs out of goals)
 #define SST_EDGES 16384       // the lands' edge tiles known at once
@@ -502,6 +507,29 @@ internal int sst_crew(ee_player *pl, unsigned land, ee_unit **list, int max) {
     }
     return n;
 }
+// THE LAND THEY STAND ON (the player 2026-12-06, a space start: "p3 unloaded on a mountain side and locked itself, it can
+// neither move nor tries it to pack it citezens again" - its unload at the first shore, given up as not done, went through
+// as the transport set off for the next: 20 citizens on land 35, the party looking for them on land 54 found nobody and
+// the sea start ended, the citizens with no order for good; a planet is many lands apart by its cliffs): the land with
+// most of its citizens within SST_ASHORE_R of the transport at `at` (0: none)
+internal unsigned sst_ashore_land(ee_player *pl, ivec2 at) {
+    unsigned land[8] = { 0 };
+    int cnt[8] = { 0 }, nl = 0;
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
+        ee_unit *u = it.u;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !is_citizen_type(unit_type_get_id(it.td))) continue;
+        if (ivec2_dist2(unit_get_tile(u), at) > SST_ASHORE_R * SST_ASHORE_R) continue;
+        unsigned l = sst_land_at(unit_get_x(u), unit_get_y(u), 1);
+        if (!l) continue;
+        int j = 0;
+        while (j < nl && land[j] != l) j++;
+        if (j == nl) { if (nl == 8) continue; land[nl++] = l; }
+        cnt[j]++;
+    }
+    int b = -1;
+    for (int j = 0; j < nl; j++) if (b < 0 || cnt[j] > cnt[b]) b = j;
+    return b < 0 ? 0 : land[b];
+}
 internal void sst_free_crew(struct sst_st *s, ee_player *pl, int k) {   // party k's claims on its crew ended (on its land)
     struct sst_party *a = &s->pa[k];
     ee_unit *crew[64];
@@ -693,6 +721,13 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
     int lv;
     if (a->phase == SSP_SAIL) {
         if (ex_cargo_citizens(sh) <= 0 && unit_on_map(sh)) {   // nobody aboard any more (unloaded by another hand)
+            unsigned on = sst_ashore_land(pl, at);
+            if (on && !sst_busy(s, on, k)) {   // THE LAND THEY STAND ON: they explore it (the sea start ended here, 20 citizens left standing for good)
+                sst_say(idx, now, "ship %d: nobody aboard, its citizens ashore by it on land %u - that land explored", k + 1, on);
+                a->phase = SSP_LOOK; a->since = now ? now : 1; a->log_t = 0; a->idle = 0; a->land = on; a->shore = at;
+                for (int j = 0; j < SST_CREW; j++) { a->sc[j].u = NULL; a->sc[j].g = iv2(-1, -1); }
+                return;
+            }
             if (sst_active(s, k)) sst_done(pl, idx, s, k, now, "nobody aboard");
             else if (s->phase == SST_SEEK && sst_pick(s, at, SST_ANY, 0, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) sst_settle(pl, idx, s, now, k, &p, lv, "nobody aboard");   // those ashore settle
             else sst_end(pl, idx, s, now, "nobody aboard");
@@ -732,6 +767,11 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
         return;
     }
     if (a->phase == SSP_LAND && ex_cargo(sh) <= 0) {   // all ashore
+        unsigned on = sst_ashore_land(pl, at);
+        if (on && on != a->land) {   // THE LAND THEY STAND ON: not the one landed for - that one looked at
+            sst_say(idx, now, "ship %d: its citizens ashore on another land than the one landed for at %d,%d (%u, not %u) - that one explored", k + 1, a->shore.x, a->shore.y, on, a->land);
+            a->land = on; a->look_first = 1;
+        }
         if (!a->look_first && sst_pick(s, a->spot, 0, a->land, iv2(0, 0), 0, 0, 0, k, &p, &o, &lv)) sst_found(pl, idx, s, now, k, &p, lv, "seen from the sea");
         else {
             a->phase = SSP_LOOK; a->since = now ? now : 1; a->log_t = 0; a->idle = 0;
@@ -765,6 +805,8 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
     if (a->phase == SSP_LOOK) {
         ee_unit *crew[64];
         int n = sst_crew(pl, a->land, crew, 64);
+        unsigned on = n || !sh ? 0 : sst_ashore_land(pl, at);
+        if (on) { a->land = on; n = sst_crew(pl, a->land, crew, 64); }   // THE LAND THEY STAND ON
         if (!n) {   // nobody ashore (back aboard, lost): on
             if (sh) { a->phase = SSP_SAIL; a->since = now ? now : 1; }
             else sst_done(pl, idx, s, k, now, "nobody left ashore, no transport");
