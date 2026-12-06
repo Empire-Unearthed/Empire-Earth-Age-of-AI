@@ -22,7 +22,9 @@
 //     with half the trees and half the food; at level 2 with SST_TREES_L2 trees and some food (a Town Center with no
 //     food in reach trains nobody: one settled on 18 trees and an iron mine after 10 minutes at sea); at level 3 with
 //     SST_TREES_MIN trees. Level 1 opens after SST_LEVEL_T at sea, level 2 after twice that, level 3 only when no sea is
-//     left to explore; the strictest level with a place comes first, the nearest place of that level. The edges: every
+//     left to explore - or each level with a land explored to its ends with no place (A POOR MAP: sst_level; the land
+//     explored counts for its own look, the second settles at level 2); the strictest level with a place comes first,
+//     the nearest place of that level. The edges: every
 //     tile of a land (its ground or its trees) explored beside one not explored - the land goes on in the dark.
 //   SAILING - the transport (claimed, CLP_TASK) sweeps the sea (sst_sweep): of 16 headings the one whose ray of SST_RAY
 //     tiles crosses the most it hasn't explored before a land it knows or the map's edge, the way it holds kept while it
@@ -50,8 +52,9 @@
 //     XP_FORGET. All of them claimed: the work and the food search leave them alone. A place on it that lives at
 //     level 0: settled at once. Nobody with an edge to go to two looks running, SST_LOOK_MIN ashore at least (the land
 //     explored to its ends, as far as it can be walked), or SST_LOOK_MAX gone: the best place of the strictest level
-//     open, level 1 at least, is settled; none - the land is given up whole (its places still counted once a level
-//     opens) and the citizens board again (the load every SST_REISSUE, SST_LOAD_T at most: those not aboard then stay).
+//     open, level 1 at least (the lands explored before and this one at least), is settled; none - the land is given up
+//     whole (its places, and their shores, still counted once a level opens) and the citizens board again (the load
+//     every SST_REISSUE, SST_LOAD_T at most: those not aboard then stay).
 //     Nobody aboard, no transport left to board: settled where they are, the best place there at any level - when no
 //     other party is out.
 //   SETTLED - the town held until then (priority.c THE FIRST TOWN refuses every building while a party sails, lands,
@@ -92,6 +95,9 @@
 // citizens ashore on another land than the one landed for 4 times, that land explored at once (13 of 13 out); citizens
 // trained 62 (67 before) - the ones before settled 2 parties more, on places of level 3 by "nobody aboard" (5 trees,
 // no food: they trained nobody). The planets offer few places: 0 of level 0-1 known to most AIs in 12 minutes.
+// A POOR MAP and NO ROOM (planetfall as above, 15 minutes, seeds 1-5, 20 AIs): settled 16 (12 before), citizens trained
+// 258 (186); Small Islands large (start_sea.eeai, seeds 1-3, 9 AIs) the same games to the tick. Of the 4 never settled
+// 3 lost their citizens to the towers of another's town on the lands they explored (17 of 18 killed by buildings).
 #define SST_EVERY 3000
 #define SST_QUICK 500         // a look early, this long after the last at least, when one is due (sst_due)
 #define SST_START_T 100
@@ -130,6 +136,8 @@
 #define SST_ANY 3   // every level
 #define SST_BUSH 3
 #define SST_BAD 16
+#define SST_NOROOM 6          // NO ROOM: build.c's looks for the first Town Center that found no spot for it, then the place given up
+#define SST_NOROOMS 8
 #define SST_BAD_R 16          // a shore not landed on: none within this landed on again
 enum { SST_NONE, SST_SEEK, SST_SETTLED };   // the AI's
 enum { SSP_NONE, SSP_SAIL, SSP_LAND, SSP_LOOK, SSP_BOARD, SSP_GATHER, SSP_DONE };   // a party's
@@ -150,7 +158,9 @@ internal struct sst_st {
     uint32_t t, t0, start, since, log_t, sail_log_t;   // t0: THE START's last check
     ivec2 spot; unsigned land; int level, settler;      // settler: the party that settled (-1 none)
     int np; struct sst_party pa[SST_SHIPS];
-    int nbad; struct { unsigned land; ivec2 at; int whole; } bad[SST_BAD];   // given up: a land explored (whole), a shore not landed on
+    int nbad; struct { unsigned land; ivec2 at; int whole; } bad[SST_BAD];   // given up: a shore not landed on (whole 0), a land explored (1), a land taken (2)
+    int nexplored;   // lands explored to their ends with no place at the level open then (sst_level)
+    int noroom, nnoroom; ivec2 noroom_at[SST_NOROOMS];   // NO ROOM: build.c's looks without a spot since settling; the places given up so
     int ngbad; struct { ivec2 g; uint32_t t; } gbad[SST_GBAD];             // edge tiles given up as goals
     int nopen; unsigned open[SST_LANDS];   // the lands with an edge (sst_scan): more of them to see
     struct sst_cell *cell; int n, size; ee_map *map;
@@ -321,6 +331,7 @@ internal void sst_place_of(const struct sst_st *s, int k, struct sst_place *p) {
 // taken came back as "the one instead", start_boat.eeai seed 3)
 internal int sst_spot_taken(const struct sst_st *s, ivec2 spot) {
     if (spot.x < 0 || spot.y < 0 || spot.x >= s->size || spot.y >= s->size) return 1;
+    for (int k = 0; k < s->nnoroom; k++) if (ivec2_dist2(spot, s->noroom_at[k]) <= 4) return 2;   // NO ROOM (sst_settled)
     return g_sst_pl[spot.y / XP_CELL * s->n + spot.x / XP_CELL].taken;
 }
 // A SHORE to put citizens off at: a tile of `land` nearest p within r, no cliff, with room (ld_tile_free) and the sea
@@ -357,6 +368,13 @@ internal int sst_viable(const struct sst_place *p, int level) {
 internal int sst_bad(const struct sst_st *s, unsigned land, ivec2 p) {   // p on land: the land given up, or a shore by p
     for (int k = 0; k < s->nbad; k++)
         if (s->bad[k].land == land && (s->bad[k].whole || ivec2_dist2(s->bad[k].at, p) <= SST_BAD_R * SST_BAD_R)) return 1;
+    return 0;
+}
+// a shore o on land given up: one not landed on by it, or the land taken - not a land explored (its places live once a
+// level opens: A POOR MAP in sst_level)
+internal int sst_shore_bad(const struct sst_st *s, unsigned land, ivec2 o) {
+    for (int k = 0; k < s->nbad; k++)
+        if (s->bad[k].land == land && (s->bad[k].whole == 2 || (!s->bad[k].whole && ivec2_dist2(s->bad[k].at, o) <= SST_BAD_R * SST_BAD_R))) return 1;
     return 0;
 }
 internal int sst_open(const struct sst_st *s, unsigned land) {
@@ -408,7 +426,7 @@ internal int sst_pick(struct sst_st *s, ivec2 from, int level, unsigned land, iv
             struct sst_place bp = g_sst_pl[best];
             ivec2 o;
             if (ocean && !sst_shore(bp.land, ocean, bp.spot, SST_SHORE_R, &o)) continue;
-            if (ocean && sst_bad(s, bp.land, o)) continue;   // (its shore given up: a place 24 tiles inland from it had the same one again for 12 minutes, 2026-12-06)
+            if (ocean && sst_shore_bad(s, bp.land, o)) continue;   // (its shore given up: a place 24 tiles inland from it had the same one again for 12 minutes, 2026-12-06)
             if (ocean) *shore = o;
             *out = bp; *lv = as_look ? -1 : l;
             return 1;
@@ -416,9 +434,14 @@ internal int sst_pick(struct sst_st *s, ivec2 from, int level, unsigned land, iv
     }
     return 0;
 }
+// A POOR MAP (the player 2026-12-06: "not having an overabundance of food is something the ai must be able to deal
+// with"): a level opens with each land explored to its ends with no place, not only with the time at sea - on the
+// planets of a planetfall start 9 of 24 AIs knew no place of level 0 - 2 after 12 minutes at sea and never settled,
+// level 3 waiting for a sea explored that space never is
 internal int sst_level(const struct sst_st *s, uint32_t now) {
     int l = (int)((now - s->start) / SST_LEVEL_T);
     if (l > 2) l = 2;
+    if (s->nexplored > l) l = s->nexplored < SST_ANY ? s->nexplored : SST_ANY;
     return l > s->level ? l : s->level;   // s->level: SST_ANY once the sea is explored
 }
 // an edge tile given up as a goal (not reached, or still an edge when reached): avoided for XP_FORGET
@@ -859,11 +882,13 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
         if (going && now - a->since < SST_LOOK_MAX) { a->idle = 0; return; }
         if (now - a->since < SST_LOOK_MIN) return;
         if (going == 0 && !a->idle++ && now - a->since < SST_LOOK_MAX) return;
-        int level = sst_level(s, now);
-        if (!a->own && sst_pick(s, a->shore, level > 1 ? level : 1, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) { sst_settle(pl, idx, s, now, k, &p, lv, "the land explored"); return; }
+        int level = sst_level(s, now), here = s->nexplored + 1;   // this land counts (A POOR MAP): the second explored settles at level 2
+        if (here > level) level = here < SST_ANY ? here : SST_ANY;
+        if (!a->own && sst_pick(s, a->shore, level, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) { sst_settle(pl, idx, s, now, k, &p, lv, "the land explored"); return; }
         sst_give_up(s, a->land, a->shore, 1);
+        if (!a->own) s->nexplored++;
         sst_say(idx, now, "ship %d: the land of %d,%d explored in %.0f s (%d tiles of it beside the dark left, none to be walked to): no place to live (level %d open) - %s",
-                k + 1, a->shore.x, a->shore.y, (now - a->since) / 1000.0, sst_edges_of(a->land), level > 1 ? level : 1, sh ? "aboard again" : "no transport");
+                k + 1, a->shore.x, a->shore.y, (now - a->since) / 1000.0, sst_edges_of(a->land), level, sh ? "aboard again" : "no transport");
         if (!sh) {   // nothing to board: the best there at any level, when no other party is out
             if (s->phase == SST_SEEK && !sst_active(s, k) && sst_pick(s, a->shore, SST_ANY, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) sst_settle(pl, idx, s, now, k, &p, lv, "no transport to board");
             else sst_done(pl, idx, s, k, now, "no transport to board: they stay");
@@ -912,25 +937,38 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
     }
 }
 // SETTLED, no town laid yet: the place taken by another - the nearest other on that land, else the settling party
-// aboard again and the search on
+// aboard again and the search on. NO ROOM the same: build.c found no spot for the Town Center SST_NOROOM looks running
+// with its price in the bank (a planet's place of 9 trees and 9 food, cramped by cliffs: 162 looks without a spot in 6
+// minutes, its 20 citizens idle, 2026-12-06 planetfall)
+internal void sst_no_room(unsigned idx) {
+    struct sst_st *s = &g_sst[idx & 15];
+    if (s->phase == SST_SETTLED) s->noroom++;
+}
 internal void sst_settled(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t now) {
     if (now - s->since >= 120000 && (!s->log_t || now - s->log_t >= 60000)) {
         s->log_t = now ? now : 1;
         sst_say(idx, now, "settled at %d,%d %.1f min ago, no town laid yet (wood %d)", s->spot.x, s->spot.y, (now - s->since) / 60000.0, player_get_stock(pl, 3));
     }
-    if (s->spot.x < 0 || s->spot.y < 0 || s->spot.x >= s->size || s->spot.y >= s->size || !(sst_spot_taken(s, s->spot) & 1)) return;   // (by a building: THE OTHERS AT A PLACE)
+    int noroom = s->noroom >= SST_NOROOM;
+    if (noroom) {
+        s->noroom = 0;
+        int b = s->nnoroom < SST_NOROOMS ? s->nnoroom++ : SST_NOROOMS - 1;
+        s->noroom_at[b] = s->spot;
+    } else if (s->spot.x < 0 || s->spot.y < 0 || s->spot.x >= s->size || s->spot.y >= s->size || !(sst_spot_taken(s, s->spot) & 1)) return;   // (by a building: THE OTHERS AT A PLACE)
+    const char *why = noroom ? "no room for its Town Center" : "taken by another";
     struct sst_place p;
     ivec2 o;
     int lv;
     if (sst_pick(s, s->spot, SST_ANY, s->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) {
-        sst_say(idx, now, "the place at %d,%d taken by another - the one at %d,%d instead", s->spot.x, s->spot.y, p.spot.x, p.spot.y);
+        sst_say(idx, now, "the place at %d,%d %s - the one at %d,%d instead", s->spot.x, s->spot.y, why, p.spot.x, p.spot.y);
         s->spot = p.spot;
+        bd_look_now(idx);
         return;
     }
     struct sst_party *a = s->settler >= 0 ? &s->pa[s->settler] : NULL;
     if (!a || !sst_alive(a->ship, a->ship_id, pl)) return;
-    sst_give_up(s, s->land, a->shore, 1);
-    sst_say(idx, now, "the place at %d,%d taken by another, no other on its land - ship %d aboard again", s->spot.x, s->spot.y, s->settler + 1);
+    sst_give_up(s, s->land, a->shore, 2);   // (taken: no place on it at any level)
+    sst_say(idx, now, "the place at %d,%d %s, no other on its land - ship %d aboard again", s->spot.x, s->spot.y, why, s->settler + 1);
     s->phase = SST_SEEK; s->since = now ? now : 1;
     a->phase = SSP_BOARD; a->land = s->land; a->since = now ? now : 1; a->reissue = 0;
     ee_unit *crew[64];   // ITS CLAIMS again: sst_settle ended them

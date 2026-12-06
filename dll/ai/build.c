@@ -59,6 +59,7 @@
 internal int sst_spot(unsigned idx, ivec2 *p);   // seastart.c
 internal int sst_town_due(ee_player *pl, unsigned idx, uint32_t now, ivec2 *p);   // seastart.c A TOWN OF ITS OWN
 internal int sst_town_at(unsigned idx, ivec2 at);
+internal void sst_no_room(unsigned idx);   // seastart.c NO ROOM
 #define BD_DSITES 2048
 #define BD_AP_SAVE 300000
 #define BD_GUARD 7
@@ -1289,7 +1290,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         ivec2 ssp;
         int sea = sst_spot(idx, &ssp);
         if (!type && !placed && (sbest < 0x7FFFFFFF || sea) && !wait[1] && ut_has(UT(B_TOWN_CENTER)) && !towns_laid(pl, 0) && can_build(pl, UT(B_TOWN_CENTER)) && bd_pays(pl, UT(B_TOWN_CENTER), com)) {
-            if (bd_spot(pl, idx, UT(B_TOWN_CENTER), sea ? ssp : sp, 2, sea ? BD_SEA_R : 6, &at)) { type = UT(B_TOWN_CENTER); what = sea ? "the first Town Center at the place the sea start settled on" : "the first Town Center by a mine (no citizen producer)"; } else b->no_spot++;
+            if (bd_spot(pl, idx, UT(B_TOWN_CENTER), sea ? ssp : sp, 2, sea ? BD_SEA_R : 6, &at)) { type = UT(B_TOWN_CENTER); what = sea ? "the first Town Center at the place the sea start settled on" : "the first Town Center by a mine (no citizen producer)"; } else { b->no_spot++; if (sea) sst_no_room(idx); }
         }
         // A TOWN OF ITS OWN (seastart.c): a party of the sea start settled on a place of its own - its Town Center there
         ivec2 own;
