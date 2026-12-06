@@ -4123,7 +4123,7 @@ internal void mg_round_square(float h, float d, float t, float *ox, float *oy, f
     int k = (int)(t / side);
     t -= (float)k * side;
     if (t < 2 * h) { x = h + d; y = t - h; ux = 1; uy = 0; }
-    else { float a = (t - 2 * h) / d; ux = cosf(a); uy = sinf(a); x = h + d * ux; y = h + d * uy; }
+    else { float a = (t - 2 * h) / d; ux = sim_cosf(a); uy = sim_sinf(a); x = h + d * ux; y = h + d * uy; }
     for (k &= 3; k > 0; k--) {   // (the next side a quarter turn on)
         float x0 = x, u0 = ux;
         x = -y; y = x0;
@@ -4151,7 +4151,7 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
     reach += 1.0f;
     int lo = (int)floorf(-reach) - 1, hi = (int)ceilf(reach) + 1, open[16], most = 0, way = MG_CROWD_CAMERA;
     for (int w = 0; w < 16; w++) {   // the start's own ground in each way's half
-        float ux = cosf((float)w * 0.39269908f), uy = sinf((float)w * 0.39269908f);
+        float ux = sim_cosf((float)w * 0.39269908f), uy = sim_sinf((float)w * 0.39269908f);
         open[w] = 0;
         for (int dy = lo; dy <= hi; dy++)
             for (int dx = lo; dx <= hi; dx++) {
@@ -4168,14 +4168,14 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
     }
     float key[MG_CROWD_SLOTS], at_x[MG_CROWD_SLOTS], at_y[MG_CROWD_SLOTS], at_nx[MG_CROWD_SLOTS], at_ny[MG_CROWD_SLOTS];
     uint8_t at_first[MG_CROWD_SLOTS];
-    float front = (float)way * 0.39269908f, fx = cosf(front), fy = sinf(front);
+    float front = (float)way * 0.39269908f, fx = sim_cosf(front), fy = sim_sinf(front);
     for (int row = 0; row < MG_CROWD_ROWS; row++) {   // the slots: the front's half of each row
         float d = MG_CROWD_GAP + (float)row * MG_CROWD_STEP, len = 8 * h + d * 6.2831853f;
         int m = (int)(len / MG_CROWD_STEP);
         for (int j = 0; j < m && ns < MG_CROWD_SLOTS; j++) {
             float ox, oy, nx, ny;
             mg_round_square(h, d, ((float)j + 0.5f) * len / (float)m, &ox, &oy, &nx, &ny);
-            float r = sqrtf(ox * ox + oy * oy), off = atan2f(fx * oy - fy * ox, fx * ox + fy * oy);   // (its way from the front's)
+            float r = sqrtf(ox * ox + oy * oy), off = sim_atan2f(fx * oy - fy * ox, fx * ox + fy * oy);   // (its way from the front's)
             if (fabsf(off) > 1.5707964f) continue;
             key[ns] = fabsf(off) * r + (float)row * 1.2f + (float)ns * 1e-5f;   // (no two alike: the order the same on every PC)
             at_x[ns] = ox; at_y[ns] = oy; at_nx[ns] = nx; at_ny[ns] = ny; at_first[ns] = row == 0;
@@ -4201,7 +4201,7 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
             y = cy + at_y[s_best] + jy;
             int tx = (int)floorf(x), ty = (int)floorf(y);
             if (tx < 0 || ty < 0 || tx >= n || ty >= n || seen[ty * n + tx] != 1) continue;
-            heading = atan2f(-nx, ny) + turn;
+            heading = sim_atan2f(-nx, ny) + turn;
             got = 1;
         }
         if (!got) {   // the rows full: the nearest land of that ground off the Capitol, then one taken already
@@ -4218,7 +4218,7 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
                 }
             if (closest < 0) continue;
             x = (float)bx + 0.5f; y = (float)by + 0.5f;
-            heading = atan2f(-(x - cx), y - cy);
+            heading = sim_atan2f(-(x - cx), y - cy);
             if (placed < MG_CITIZENS_MAX) { px[placed] = bx; py[placed] = by; placed++; }
         }
         made += mapgen_unit_facing(type, pl, x, y, g->map, heading) != NULL;
