@@ -48,16 +48,36 @@ The script finds OpenEE64's tree from env `OPENEE64`, else from the line in `loc
 is env `OPENEE64_BUILD`, default `build/clang-ee`, and needs an exe built in it first: the module links against the
 exe's exports. The script:
 
-1. runs the generator;
+1. runs the generators (the layer's names, the Mods page's settings);
 2. runs OpenEE64's `tools/build.py --native-mod openee64`;
-3. moves the built folder to `mods\Age of AI`, then lays out `ageofai\` there as a release does: the shipped ageofai.ini,
-   the .eeai files and the personalities.
+3. moves the built folder to `mods\Age of AI`, then lays out `ageofai\` there as a release does: ageofai.ini without
+   the page's keys (below, "Settings"), the .eeai files and the personalities.
 
 The mod finds its `ageofai\` in its own folder, as the retail DLL finds `<game>\ageofai\` (eeaimod.c install). The
 settings, the log and the dumps are there too.
 
 The retail build (`sh build.sh`) knows none of this. On retail `EE_MOD_NATIVE` is not defined, and every change below
 is the retail code as before.
+
+## Settings
+
+OpenEE64 shows a mod's settings on its Mods page from a `config.ini` beside `mod.ini`, keeps the player's values in
+`Mods\Age of AI.ini`, and sends the host's to the players of a multiplayer game. `scripts/build/gen_openee64_settings.py`
+splits ageofai.ini's keys between that page and the ini:
+
+- On the page (`openee64/config.ini`, git-ignored): the keys of [ai_base], [random_map] and [patches] that a toggle, a
+  slider or a choice can show, each section and group under a heading, the advanced keys after the others. Shares and
+  factors are sliders in percent. A number without a range gets bounds made from its default (the generator's
+  docstring).
+- Every one is `Startup = 1`: the module reads its settings once, as it starts, so a change takes effect at the
+  game's next start. A startup setting counts in the mods' checksum, so a player whose values differ from the host's
+  cannot join: the players of a game play the same AI and fixes.
+- In the mod's `ageofai\ageofai.ini`: everything else. That is [ai_base]'s word lists (FLAGS), Art of Conquest's keys,
+  this PC's sections (display, camera, sound, general, editor, llm), and [ai_easy] / [ai_hard]. A key there for one
+  difficulty still wins over the page's value.
+
+`dll/settings/settings.c` asks the page first, through `g_set_mod` (set by eeaimod.c ageofai_start, answered by
+`api/main.cpp` from the host's `mGetSetting`), and the log names "the Mods page" as the value's source.
 
 ## His code on OpenEE64
 

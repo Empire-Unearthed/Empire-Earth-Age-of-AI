@@ -1044,7 +1044,9 @@ internal void install(HMODULE self) {
 // folder (EEMod::mDirectory: the game's form, relative to the game folder or absolute). No exe to recognise: the build
 // is the game's own, Empire Earth's column of the spec's (the names are OpenEE64's functions, not its addresses).
 // Returns 0 when the mod is installed.
+int ageofai_mod_setting(const char *key, char *out, int cap);   // openee64/api/main.cpp: a key of the Mods page
 int ageofai_start(const char *mod_dir) {
+    g_set_mod = ageofai_mod_setting;
     if (!GetFullPathNameA(mod_dir, sizeof g_mod_dir, g_mod_dir, NULL)) lstrcpynA(g_mod_dir, mod_dir, sizeof g_mod_dir);
     size_t n = strlen(g_mod_dir);
     if (n && g_mod_dir[n - 1] != '\\' && g_mod_dir[n - 1] != '/' && n + 1 < sizeof g_mod_dir) lstrcatA(g_mod_dir, "\\");

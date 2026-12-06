@@ -19,6 +19,16 @@ const EEModHost* gModHost;
 const EEMod* gMod;
 }
 
+// his settings' key on the Mods page (dll/settings/settings.c g_set_mod): its value as the page keeps it (the player's,
+// else config.ini's default) into out; 0 when the page has no such key or the value does not fit
+extern "C" int ageofai_mod_setting(const char* inKey, char* outText, int inSize)
+{
+    if (layer::gModHost == NULL || layer::gMod == NULL || inSize <= 0)
+        return 0;
+    unsigned long theLength = layer::gModHost->mGetSetting(*layer::gMod, inKey, outText, static_cast<unsigned long>(inSize));
+    return theLength > 0 && theLength < static_cast<unsigned long>(inSize) ? 1 : 0;
+}
+
 EE_MOD_EXPORT long EEModMain(const EEModHost* inHost, const EEMod& inMod)
 {
     layer::gModHost = inHost;
