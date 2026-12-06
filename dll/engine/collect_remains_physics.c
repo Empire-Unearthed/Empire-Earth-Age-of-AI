@@ -124,10 +124,15 @@ internal int us_ground_at(const void *mesh, float x, float y) {
 // THE SINKING ONLY UNDER WATER (the player, 2026-11-29: "i noticed that the ground sinking meses things up a bit, ground
 // sinking only for underwater - start gradualy and let it reach full strength by -4 depth"): how deep point i goes into
 // its ground at height ground - its drawn dig (k->dig) by the ground's depth, none at 0 and above (land: an aircraft
-// on it, a ship on a beach), all of it from US_DIG_FULL down, plus how deep it already lay (k->dug: never pushed out)
-#define US_DIG_FULL 4.0f
+// on it, a ship on a beach), all of it from US_DIG_FULL down, plus how deep it already lay (k->dug: never pushed out).
+// US_DIG_FULL in the editor's height units (half the map's height step, 0.204 tiles; the player, 2026-12-06: "is it
+// editor height?" ... "yes, try -2 editor units") - 4 tiles (about 20 of them) before: the bay's seabed 0.4 - 2.6 tiles
+// down gave the wrecks 10 - 65 % of their dig, few ever all of it
+#define US_DIG_FULL 2.0f
 internal float us_dig(const uc_corpse *k, int i, float ground) {
-    float f = -ground / US_DIG_FULL;
+    ee_map *map = game_map();
+    float unit = map ? 0.5f * map_get_height_step(map) : 0.0f;
+    float f = unit > 0.0f ? -ground / (US_DIG_FULL * unit) : 1.0f;   // (no map: no ground to dig into either)
     return k->dig[i] * (f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f) + k->dug[i];
 }
 // WATER ONLY OVER A SEABED (the player, the same day: "the water colliders have a similar problem, planes falling into
