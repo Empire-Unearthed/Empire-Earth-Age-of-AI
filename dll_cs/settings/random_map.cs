@@ -280,7 +280,7 @@ class random_map
         {
             /// a Capitol with the citizens beside it
             capitol,
-            /// a Capitol and a town round it, built: farms (from the Copper Age), one of each production building on
+            /// a Capitol and a town round it, built: a granary amid its farms (from the Copper Age), one of each production building on
             /// land the epoch has, a Temple, a Hospital and a University, a Settlement and two towers by each of the start's mines - the citizens at work on
             /// the farms, mines, forage and trees, those left over beside the Capitol
             town,

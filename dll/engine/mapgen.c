@@ -4036,10 +4036,9 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // starting resources, the default is "per player" using the games count, but it also acapts custom values") -
 //   CAPITOL - the Capitol, the citizens in a crowd round its front, turned away from it (mg_start_capitol; "town"
 //     until 2026-12-06, the player: "rename tow to capitol. town i would use for actualy generating a starting town");
-//   TOWN - the Capitol and a town round it (mg_start_town: farms, a production building of each kind, a Temple, a
-//     Hospital and a University, a Settlement
-//     and towers by each of the start's mines), the citizens at work there (THE WORK), the rest as CAPITOL's, off
-//     its buildings;
+//   TOWN - the Capitol and a town round it (mg_start_town: a granary amid its farms, a production building of each
+//     kind, a Temple, a Hospital and a University, a Settlement and towers by each of the start's mines), the citizens
+//     at work there (THE WORK), the rest as CAPITOL's, off its buildings;
 //   NOMADS - no town: each citizen anywhere on the start's own land (the player 2026-12-06: "they should spread fully
 //     random over their landmass, i dont care about clumping or even distrubiution, or mixing with enemy citezens,
 //     only that they stay on there starting landmass is important"; 10 - 25 tiles from it and 3 apart before):
@@ -4231,13 +4230,22 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
 // mines a Settlement and two towers of its epoch's line flanking the mine (a mine within MG_TOWN_SHARE of one laid
 // already shares them; the Settlement within 8 tiles of the mine, else 10), one of each land production building
 // (Barracks, Archery Range, Stable, Siege Factory, Tank Factory, Cyber Factory: no Dock or Airport, whose places are
-// the shore's and a runway's), farms (a farmer each of the food's share, MG_TOWN_FARMS_MIN - MG_TOWN_FARMS, a block)
-// and a Temple, a Hospital and a University (the player 2026-12-06: "also place temples hospitals and universities")
-// beside the Capitol, within MG_TOWN_R, else 4 tiles more - in that order: what a cramped town has no room for is
-// what comes last (with 8 farms laid first a small map's town had no room for any production building; with the
-// Hospital and University before the farms two of 20 towns had no farm). All built and paid
-// for, as the Capitol is. Then its citizens at work (THE WORK), the rest round the
-// Capitol's front as CAPITOL's, off the buildings' tiles.
+// the shore's and a runway's), a silo (THE SILO: a granary amid its farms) and a Temple, a Hospital and a University
+// (the player 2026-12-06: "also place temples hospitals and universities") beside the Capitol, within MG_TOWN_R, else
+// 4 tiles more - in that order: what a cramped town has no room for is what comes last (with 8 farms laid first a
+// small map's town had no room for any production building; with the Hospital and University before the farms two
+// of 20 towns had no farm). All built and paid for, as the Capitol is. Then its citizens at work (THE WORK), the rest
+// round the Capitol's front as CAPITOL's, off the buildings' tiles.
+// THE SILO (the player 2026-12-06: "it also would make more sence to find a spot for a full silo and place that
+// instead", of the loose block of farms before): a Granary (the Improved one when the data has no plain one: that
+// one comes by research) in the middle of a 3 x 3 block of cells, a farm in each of the other 8 - as the game lays a
+// granary's farms with it when a player places one (ghost_unit.create: max(its size, 3)^2 - 1 farms), as the AI's
+// build.c lays them (2 tiles apart). The block within MG_TOWN_R + 8 of the Capitol where all 8 have room, the
+// nearest first; none such: the one with room for the most, MG_TOWN_FARMS_MIN at least. Made at the game's first
+// safe point (mapgen_safe_point, THE FIELDS). Laid after the production buildings still: first, it took their room
+// (2 small test maps, 2026-12-06: 8 farms more, 3 production buildings and a University fewer, one more); 8 tiles
+// further out than they look, as one block it found a place in 8 of 10 towns where 4 tiles found it in 7 - the
+// others' room taken by a neighbour's town on maps of 116 tiles a side for 5 players (a looser slope found none more).
 // The start's mines: every gold, iron and stone mine within MG_TOWN_OWN_R (its own are laid 13 - 20 out: mg_starts_own)
 // its citizens reach, nearer it than any other start (a small map's starts 18 tiles apart shared one); none such: the
 // nearest one within MG_TOWN_MINE_R - and never one another town's building stands within 3 tiles of.
@@ -4255,8 +4263,7 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
 #define MG_TOWN_MINE_R 24   // none of its own there: the nearest within so many
 #define MG_TOWN_MINES 16
 #define MG_TOWN_SHARE 5     // a mine so near a Settlement of the town's (its middle) shares it
-#define MG_TOWN_FARMS_MIN 4
-#define MG_TOWN_FARMS 8
+#define MG_TOWN_FARMS_MIN 4   // a silo with room for fewer farms is none
 #define MG_TOWN_LEVEL 0.7f    // (height steps: a footprint's corners within it - the game's placement's rule for a tile)
 #define MG_TOWN_FARM_TOOK 0x80   // (took: a farm's tile - the town's number below it)
 #define MG_TOWN_FRONT 144   // the Capitol's front costs a building as much as being 12 tiles further out (squared)
@@ -4307,6 +4314,29 @@ internal int mg_town_spot(const struct mg *g, const uint8_t *seen, const uint8_t
         }
     return best >= 0;
 }
+// THE SILO's best block (cells of cs tiles a side, its low corner *ox, *oy): the granary of size gs (0: none) in the
+// middle cell, a farm of size fs in each other cell with room (*cells: bit c the cell c % 3, c / 3), the block's middle
+// within hi tiles of the point near (doubled) - the most farms first, then as mg_town_spot (the nearest, the side of
+// way (wx, wy) costing MG_TOWN_FRONT more); 0: none with room for MG_TOWN_FARMS_MIN
+internal int mg_town_silo(const struct mg *g, const uint8_t *seen, const uint8_t *took, int gs, int fs, int cs, int nx2, int ny2, int hi,
+                          int wx, int wy, int *ox, int *oy, int *cells) {
+    long long best = -1;
+    int b = 3 * cs;
+    for (int y = ny2 / 2 - hi - b; y <= ny2 / 2 + hi; y++)
+        for (int x = nx2 / 2 - hi - b; x <= nx2 / 2 + hi; x++) {
+            int dx = 2 * x + b - nx2, dy = 2 * y + b - ny2, nf = 0, got = 0;
+            long d2 = (long)dx * dx + (long)dy * dy;
+            if (d2 > 4L * hi * hi) continue;
+            long long score = d2 + ((long)dx * wx + (long)dy * wy > 0 ? 4L * MG_TOWN_FRONT : 0);
+            if ((best >= 0 && score >= best) || (gs && !mg_town_fits(g, seen, took, x + cs, y + cs, gs, 1))) continue;   // (8 farms couldn't beat it)
+            for (int c = 0; c < 9; c++)
+                if (c != 4 && mg_town_fits(g, seen, took, x + c % 3 * cs, y + c / 3 * cs, fs, 1)) { nf++; got |= 1 << c; }
+            score += (long long)(8 - nf) << 32;
+            if (nf < MG_TOWN_FARMS_MIN || (best >= 0 && score >= best)) continue;
+            best = score; *ox = x; *oy = y; *cells = got | (gs ? 1 << 4 : 0);
+        }
+    return best >= 0;
+}
 // the generator's heights of corners x .. x + s, y ... read back from the game's map (a building's levelled ground:
 // building_level_ground) - the town's next places are tested on them
 internal void mg_heights_read(struct mg *g, int x, int y, int s) {
@@ -4326,6 +4356,22 @@ internal int mg_town_lay(struct mg *g, ee_player *pl, uint8_t *took, int me, int
     ee_unit *u = mapgen_unit(type, pl, (float)(x + (s - 1) / 2) + 0.5f, (float)(y + (s - 1) / 2) + 0.5f, g->map);
     if (!u) return 0;
     mg_heights_read(g, x, y, s);
+    for (int ty = y; ty < y + s; ty++)
+        for (int tx = x; tx < x + s; tx++) took[ty * g->n + tx] = (uint8_t)me;
+    return 1;
+}
+// THE FIELDS: a farm made with the map has no crops drawn - neither its ground nor its stalks (the player 2026-12-06's
+// shot: "the farms you placed arent displaying"; a farm spawned in that game, as a scenario's Create makes one, had
+// them) - and a granary made with it crashed the game as it began (0x52E706, reading a NULL's +0x464: set_built
+// sends a granary's message by its id, none given while the map is made). So the silo is made at the game's first
+// safe point (mapgen_safe_point) as that Create makes one - kept till then as pl's type at low corner x, y, its tiles
+// taken for the town now (a granary's ground isn't levelled: EEUnitClass.level_ground stands it on its corners' mean)
+#define MG_FIELDS_MAX (MG_PLAYERS * 8)
+internal struct mg_field { ee_player *pl; int type, x, y, s; } g_mg_field[MG_FIELDS_MAX];
+internal int g_mg_fields;
+internal int mg_field_lay(struct mg *g, ee_player *pl, uint8_t *took, int me, int type, int x, int y, int s) {
+    if (g_mg_fields >= MG_FIELDS_MAX || !ut_has(type)) return 0;
+    g_mg_field[g_mg_fields++] = (struct mg_field){ pl, type, x, y, s };
     for (int ty = y; ty < y + s; ty++)
         for (int tx = x; tx < x + s; tx++) took[ty * g->n + tx] = (uint8_t)me;
     return 1;
@@ -4471,19 +4517,19 @@ internal int mg_start_town(struct mg *g, ee_player *pl, int start, int epoch, in
     // the production buildings, the farms, then the Temple, Hospital and University (the farms before those: a cramped
     // town's room went to them and left it no farm)
     for (int pass = 0; pass < 3; pass++) {
-        if (pass == 1) {   // the farms by the Capitol: a farmer each of the food's share
+        if (pass == 1) {   // THE SILO by the Capitol
             if (!mg_town_has(pl, UT(B_FARM), epoch)) continue;
-            int s = mg_type_size(UT(B_FARM)), all = 0, nf = 0, wf;
-            for (int r = 0; r < MG_W_N; r++) all += k_mg_work[r];
-            wf = (want * k_mg_work[MG_W_FOOD] + all - 1) / all;
-            wf = wf < MG_TOWN_FARMS_MIN ? MG_TOWN_FARMS_MIN : wf > MG_TOWN_FARMS ? MG_TOWN_FARMS : wf;
-            for (; nf < wf; nf++) {
-                if ((!mg_town_spot(g, seen, took, s, 1, cx2, cy2, MG_TOWN_R, cx2, cy2, wx, wy, &x, &y) && !mg_town_spot(g, seen, took, s, 1, cx2, cy2, MG_TOWN_R + 4, cx2, cy2, wx, wy, &x, &y))
-                    || !mg_town_lay(g, pl, took, me | MG_TOWN_FARM_TOOK, UT(B_FARM), x, y, s)) { MG_TOWN_SAY(" farm: NO ROOM"); break; }
-                mg_site_add(site, &ns, x, y, s, MG_TOWN_FARM, MG_W_FOOD, 1);
-                made++;
+            int gt = mg_town_has(pl, UT(B_GRANARY), epoch) ? UT(B_GRANARY) : mg_town_has(pl, UT(B_GRANARY_IMPROVED), epoch) ? UT(B_GRANARY_IMPROVED) : -1;
+            int fs = mg_type_size(UT(B_FARM)), gs = gt >= 0 ? mg_type_size(gt) : 0, cs = fs > gs ? fs : gs, cells = 0, nf = 0;
+            if (!mg_town_silo(g, seen, took, gs, fs, cs, cx2, cy2, MG_TOWN_R + 8, wx, wy, &x, &y, &cells)) { MG_TOWN_SAY(" silo: NO ROOM"); continue; }
+            if (gt >= 0 && mg_field_lay(g, pl, took, me | MG_TOWN_FARM_TOOK, gt, x + cs, y + cs, gs)) MG_TOWN_SAY(" granary %d at %d,%d", gt, x + cs, y + cs);
+            for (int c = 0; c < 9; c++) {
+                int fx = x + c % 3 * cs, fy = y + c / 3 * cs;
+                if (c == 4 || !(cells >> c & 1) || !mg_field_lay(g, pl, took, me | MG_TOWN_FARM_TOOK, UT(B_FARM), fx, fy, fs)) continue;
+                mg_site_add(site, &ns, fx, fy, fs, MG_TOWN_FARM, MG_W_FOOD, 1);
+                nf++;
             }
-            MG_TOWN_SAY(" %d farms", nf);
+            MG_TOWN_SAY(" %d farms round it", nf);
             continue;
         }
         const enum ut_name *list = pass ? civic : prod;
@@ -4731,8 +4777,8 @@ internal int mg_start_aboard(struct mg *g, ee_player *pl, int x, int y, int want
     return made;
 }
 // the safe point between the loop's passes (test/control.c hook_sim_receive, a game's or the editor's): the start's
-// citizens aboard - in a game once it runs (running: the simulation's, control.c sim_started) and its clock does, in
-// the editor once it has drawn the map
+// citizens aboard, the towns' silos made (THE FIELDS) and their citizens sent to work (THE WORK) - in a game once it
+// runs (running: the simulation's, control.c sim_started) and its clock does, in the editor once it has drawn the map
 internal void mapgen_safe_point(int running) {
     if (!g_mg_board_ready) return;
     if (g_mg_board_editor ? !g_ws_ed_seen || (LONG)((DWORD)g_ws_ed_seen - g_mg_board_made) <= 0 : !running || game_time() <= 0) return;
@@ -4756,6 +4802,17 @@ internal void mapgen_safe_point(int running) {
     g_mg_boards = 0;
     if (fall_want && g_log) log_locked("# mapgen: planetfall - %d of %d space transports made\n", fall_ships, fall_want);
     if (n && g_log) log_locked("# mapgen: the starts' citizens taken aboard: %d of %d\n", taken, n);
+    int nfl = g_mg_fields, fields = 0, field_off = 0;   // THE FIELDS, before their farmers are sent
+    for (int i = 0; i < nfl; i++) {
+        struct mg_field *f = &g_mg_field[i];
+        ee_unit *u = unit_create(type_data(f->type), f->x + (f->s - 1) / 2, f->y + (f->s - 1) / 2, player_get_index(f->pl));
+        if (!u) continue;
+        fields++;
+        vec3 p = unit_spot(u);   // (its footprint as laid: its middle that of tiles x .. x + s)
+        field_off += fabsf(p.x - ((float)f->x + 0.5f * (float)f->s)) > 0.01f || fabsf(p.y - ((float)f->y + 0.5f * (float)f->s)) > 0.01f;
+    }
+    g_mg_fields = 0;
+    if (nfl && g_log) log_locked("# mapgen: the towns' granaries and farms made: %d of %d, %d off their place\n", fields, nfl, field_off);
     // THE WORK: each town's citizen sent to its place - the gather order a player's right-click gives (editor_orders.c
     // eo_send: its message carried out for its player at once, every PC's alike here), the place found again among its
     // tile's objects (a mine, a tree, a bush is in no cell of the unit grid: none was found there)
@@ -4998,7 +5055,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     }
     g_mg_host.got = 0;   // this game's (the next game's options come with its own Start)
     InterlockedExchange(&g_mg_board_ready, 0);   // (a map before that never ran)
-    g_mg_boards = 0; g_mg_works = 0;
+    g_mg_boards = 0; g_mg_works = 0; g_mg_fields = 0;
     int editor = g_mg_editor;
     g_mg_editor = 0;
     mg_steps(g);
@@ -5042,7 +5099,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     }
     free(took);
     start[2] = ground_at(map, start[0], start[1]);
-    if (g_mg_boards || g_mg_works) {   // (the boarding's and the work's lists complete: mapgen_safe_point)
+    if (g_mg_boards || g_mg_works || g_mg_fields) {   // (the boarding's, the fields' and the work's lists complete: mapgen_safe_point)
         g_mg_board_editor = editor;
         g_mg_board_made = GetTickCount();
         InterlockedExchange(&g_mg_board_ready, 1);
