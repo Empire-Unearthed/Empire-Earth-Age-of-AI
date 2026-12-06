@@ -2362,6 +2362,48 @@ internal void prod_sync(ee_player *pl, unsigned idx, uint32_t now) {
     if (g_log && (abs(q - was) > 5 || !g_prod_synced[idx])) fprintf(g_log, "# production: P%u at %.1f min: in production %d, queued %d - set\n", idx, now / 60000.0, was, q);
     g_prod_synced[idx]++;
 }
+// A RIVAL AT HOME (the player 2026-12-06, after planetfall tests in which three AIs settled one place: "its ok if the
+// ais fight for a start and one drops out early, but they have to put effort into competing, towers, temples, barracks
+// etc"): the one of them whose barracks stood from minute 5 trained no soldier in the 10 minutes after - every Clubman
+// and Rock Thrower asked for refused, their 30 iron or gold held for the next epoch (400 of each, 200 in stock, no mine
+// on that land). While an enemy's home it has seen (a Town Center or Capitol, standing or going up) stands within RV_R
+// tiles of its base on the base's land - one place, as the sea start's SST_TAKEN_R (the three there 4 - 7 tiles apart) -
+// its soldiers pass every row of the priority list but "air" and
+// "laid" (priority.c S_RIVAL), and their account's cap on all but food (the citizens' food stays theirs; a start's
+// gold and iron came in with the map, never as income the account had a share of): the place is fought for, not saved
+// through. Looked at every RV_EVERY; "# rival:" when it begins and ends. Not wider: at 24 tiles, with Settlements
+// counted, 7 of 8 AIs on one_continent from the start (4 AIs, seeds 1, 3) had a rival - the neighbours' Settlements by
+// the mines between, and two home towns 18 tiles apart on a cramped map.
+#define RV_R 14
+#define RV_EVERY 5000u
+internal int seen_by(ee_unit *u, ee_player *pl);   // attack.c
+internal struct { uint32_t t; int on; ivec2 at; } g_rv[16];
+internal int rival_at_home(ee_player *pl, unsigned idx, uint32_t now) {
+    if (g_rv[idx].t && now >= g_rv[idx].t && now - g_rv[idx].t < RV_EVERY) return g_rv[idx].on;
+    if (now < g_rv[idx].t) g_rv[idx].on = 0;   // a new game
+    g_rv[idx].t = now ? now : 1;
+    int was = g_rv[idx].on;
+    g_rv[idx].on = 0;
+    ee_civ_mgr *cm = player_get_civ_mgr(pl);
+    ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
+    ivec2 base = bm ? build_mgr_get_base(bm) : iv2(-1, -1);
+    unsigned land = build_mgr_has_base(bm) && base.x >= 0 && base.y >= 0 ? area_id(base, 2) : 0;
+    for (struct grid_it it = grid_it_box(base.x, base.y, RV_R, 1); land && grid_it_next(&it); ) {
+        ee_unit *u = it.u;
+        ivec2 p = unit_get_tile(u);
+        if (!UT_IN(unit_type_get_id(it.td), UT_B_TOWN_CENTER, UT_B_CAPITOL) || !unit_alive(u) || !is_enemy(pl, unit_get_owner(u)) || !seen_by(u, pl) ||
+            ivec2_dist2(p, base) > RV_R * RV_R || area_id(p, 2) != land) continue;
+        g_rv[idx].on = 1 + unit_owner_index(u);
+        g_rv[idx].at = p;
+        break;
+    }
+    if (!g_rv[idx].on != !was && g_log) {
+        if (g_rv[idx].on) log_locked("# rival: P%u at %.1f min: P%d's town at %d,%d, within %d tiles of its base at %d,%d - its soldiers pass the savings\n",
+                                     idx, now / 60000.0, g_rv[idx].on - 1, g_rv[idx].at.x, g_rv[idx].at.y, RV_R, base.x, base.y);
+        else log_locked("# rival: P%u at %.1f min: no enemy town within %d tiles of its base any more\n", idx, now / 60000.0, RV_R);
+    }
+    return g_rv[idx].on;
+}
 // the budget's part of a training request: what the AI may spend on it (visibles), how many it pays for (afford,
 // blocked when none), a substitute soldier (sub_type) - reserve gets the stock held back
 internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg, const int *req, int military, int req_unit, int ship,
@@ -2382,7 +2424,8 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
                          // start: wood at 50-220 all game, the navy taking half the income, no artillery ever paid)
     g_sv_order = req[0];   // THE SAVINGS (savings.c): its own saving holds nothing from it
     sv_log(idx, now);
-    prio_hold(pl, (military ? S_MIL : 0) | (ship ? S_SHIP : 0) | (req_unit ? S_REQ : 0) | (g_priority_mil || g_landing_order ? S_ORDER : 0) |
+    int rival = military && !req_unit && !ship && !g_priority_mil && rival_at_home(pl, idx, now);   // A RIVAL AT HOME
+    prio_hold(pl, (rival ? S_RIVAL : 0) | (military ? S_MIL : 0) | (ship ? S_SHIP : 0) | (req_unit ? S_REQ : 0) | (g_priority_mil || g_landing_order ? S_ORDER : 0) |
                   (tr_econ ? S_TR_ECON : 0) | (prio_air_type(idx, req[0]) ? S_AIR : 0) | (!military && (is_citizen_type(req[0]) || req[0] == UT(DOMESTIC_WOLF)) ? S_CIT : 0), reserve, sp);   // what's above this order (priority.c)
     g_sv_order = -1;
     for (int r = 2; r < 7; r++) reserve[r] += sp[r];
@@ -2438,11 +2481,12 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
             allowed -= ship ? svh[3] + svh[5] + svh[6] : svh[r];   // THE SAVINGS (the navy's account is one pool)
             int excess = stock[r] - reserve[r] - (r >= 4 ? PV(idx, g_v_hoard_mineral, g_hoard_cap_mineral) : g_hoard_cap);   // never hoard beyond the cap
             if (excess > allowed) allowed = excess;
+            if (rival && r != 2) allowed = stock[r];   // A RIVAL AT HOME: all but food
             if (visible > allowed) visible = allowed;
         }
         if (g_expand_order) visible = stock[r];
         if (recover && cit) visible = stock[r];   // RECOVERY: the whole stock for citizens
-        if (recover && military && !req_unit && !g_priority_mil && !base_threatened(idx)) visible = 0;   // and no soldiers
+        if (recover && military && !req_unit && !g_priority_mil && !base_threatened(idx) && !rival) visible = 0;   // and no soldiers
         if (no_work) visible = 0;
         if (visible < 0) visible = 0;
         if (visible > stock[r]) visible = stock[r];

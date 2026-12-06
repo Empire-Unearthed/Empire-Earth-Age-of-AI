@@ -22,6 +22,7 @@
 #define S_RESEARCH   2048u  // ... that is a research building the row "research" itself asks for: a University, a Hospital, a Temple
 #define S_CIT        4096u  // a citizen (the row "research" leaves its food alone: the economy first)
 #define S_DEF        8192u  // ... a tower the defence code orders itself (the row "towers")
+#define S_RIVAL      16384u // a soldier while a rival's town stands at its base (econ.c A RIVAL AT HOME): every row but "air" and "laid" passed
 // THE SAVINGS (savings.c): each pool's one saving - the soldiers', the warships'
 enum { SV_ARMY, SV_NAVY, SV_N };
 internal void sv_hold(ee_player *pl, unsigned spender, int r[7]);
@@ -169,30 +170,30 @@ internal const struct prio_row {
     { "air",       prio_air,      S_AIR | S_FOOD,                                0,              0 },
     { "laid",      prio_laid,     S_AIR,                                         0,              0 },
     // the tower creep's next tower in a stalemate (creep.c THE STONE): what work.c sends citizens to stone for; buildings may use it
-    { "creep",     prio_creep,    S_TR_ECON | S_BUILD,                           0,              0 },
-    { "research",  prio_research, S_TR_ECON | S_FOOD | S_RESEARCH | S_CIT,       0,              0 },
+    { "creep",     prio_creep,    S_TR_ECON | S_BUILD | S_RIVAL,                 0,              0 },
+    { "research",  prio_research, S_TR_ECON | S_FOOD | S_RESEARCH | S_CIT | S_RIVAL, 0,              0 },
     // apart: a warship with a target sees the stock but the rows marked so - the epoch is one (the player 2026-11-16: "p2 spends
     // all its iron it would need for aging up on ships right now": Islands from epoch 1, P2 due the Copper Age from minute
     // 108, its food and gold in, iron 2-140 for 50 minutes - 17875 of its 18999 iron paid for 141 warships)
-    { "epoch",     prio_epoch,    S_BUILD,                                       0,              1 },
-    { "farms",     prio_farms,    S_TR_ECON | S_BUILD_ECON,                      0,              0 },
-    { "wants",     prio_wants,    S_TR_ECON | S_BUILD_ECON | S_WANTED,           0,              0 },
-    { "temples",   prio_temples,  S_TR_ECON | S_BUILD_ECON | S_RESEARCH | S_CIT, 0,              0 },
-    { "hero",      prio_hero,     S_ORDER | S_TR_ECON | S_BUILD_ECON | S_RESEARCH | S_CIT, 0,    0 },
-    { "landing",   prio_landing,  S_TR_ECON | S_BUILD,                           0,              0 },
-    { "outpost",   prio_outpost,  S_TR_ECON | S_PLAN,                            0,              0 },
-    { "fortress",  prio_fortress, S_TR_ECON | S_BUILD,                           0,              0 },
+    { "epoch",     prio_epoch,    S_BUILD | S_RIVAL,                             0,              1 },
+    { "farms",     prio_farms,    S_TR_ECON | S_BUILD_ECON | S_RIVAL,            0,              0 },
+    { "wants",     prio_wants,    S_TR_ECON | S_BUILD_ECON | S_WANTED | S_RIVAL, 0,              0 },
+    { "temples",   prio_temples,  S_TR_ECON | S_BUILD_ECON | S_RESEARCH | S_CIT | S_RIVAL, 0,              0 },
+    { "hero",      prio_hero,     S_ORDER | S_TR_ECON | S_BUILD_ECON | S_RESEARCH | S_CIT | S_RIVAL, 0,    0 },
+    { "landing",   prio_landing,  S_TR_ECON | S_BUILD | S_RIVAL,                 0,              0 },
+    { "outpost",   prio_outpost,  S_TR_ECON | S_PLAN | S_RIVAL,                  0,              0 },
+    { "fortress",  prio_fortress, S_TR_ECON | S_BUILD | S_RIVAL,                 0,              0 },
     // the rows "research" and "temples" stand above the ring and the towers: what they save for passes those two (a Hospital
     // or Temple in the bank was refused for minutes while the ring held every stone, seeds 1-3 of 2026-12-02)
-    { "ring",      prio_ring,     S_TR_ECON | S_BUILD_ECON | S_RESEARCH,         0,              0 },
-    { "towers",    prio_towers,   S_TR_ECON | S_BUILD_ECON | S_DEF | S_RESEARCH, 0,              0 },
-    { "forest",    prio_forest,   S_TR_ECON | S_PLAN | S_BUILD,                  0,              0 },
-    { "upgrades",  prio_upgrades, S_BUILD,                                       S_MIL | S_PLAN, 0 },
-    { "navy",      prio_navy,     S_SHIP | S_REQ | S_ORDER | S_TR_ECON | S_BUILD, 0,             0 },
-    { "special",   prio_special,  S_REQ | S_ORDER | S_BUILD,                     S_MIL,          1 },
+    { "ring",      prio_ring,     S_TR_ECON | S_BUILD_ECON | S_RESEARCH | S_RIVAL, 0,              0 },
+    { "towers",    prio_towers,   S_TR_ECON | S_BUILD_ECON | S_DEF | S_RESEARCH | S_RIVAL, 0,              0 },
+    { "forest",    prio_forest,   S_TR_ECON | S_PLAN | S_BUILD | S_RIVAL,        0,              0 },
+    { "upgrades",  prio_upgrades, S_BUILD | S_RIVAL,                             S_MIL | S_PLAN, 0 },
+    { "navy",      prio_navy,     S_SHIP | S_REQ | S_ORDER | S_TR_ECON | S_BUILD | S_RIVAL, 0,             0 },
+    { "special",   prio_special,  S_REQ | S_ORDER | S_BUILD | S_RIVAL,           S_MIL,          1 },
     // a soldier's or warship's order leaves its pool's saving alone (savings.c; apart: the warships that see the stock past
     // the rows see it too)
-    { "savings",   sv_hold,       S_REQ | S_ORDER | S_BUILD,                     S_MIL | S_SHIP, 1 },
+    { "savings",   sv_hold,       S_REQ | S_ORDER | S_BUILD | S_RIVAL,           S_MIL | S_SHIP, 1 },
 };
 #define PRIO_N ((int)(sizeof g_prio / sizeof g_prio[0]))
 

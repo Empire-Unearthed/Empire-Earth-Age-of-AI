@@ -820,6 +820,27 @@ internal void bd_repairs(ee_player *pl, unsigned idx, const struct tv_st *s, uin
                    idx, now / 60000.0, z->due, 100.0 * (double)BD_REP_BELOW, busy, room, z->sent, z->danger, z->nobody, z->vain);
     }
 }
+// THE BASE AT ITS FIRST TOWN (econ.c THE BASE AT THE MAIN TOWN moves it to a finished town only): a Town Center or
+// Capitol laid with no other town of its, standing or going up, within BD_BASE_R tiles of the base takes the base at
+// once. A sea start's base is where its transports set out, at sea or out in space, and until its Town Center stood
+// the defence laid its towers there while the citizens built 40 tiles off (2026-12-06, planetfall: P3's first towers
+// at 55,27 and 61,28, its town at 27,61 - their stone spent, no builder ever there), and the build manager's buildings
+// went by it.
+#define BD_BASE_R 20
+internal void bd_base_first(ee_player *pl, ee_build_mgr *bm, unsigned idx, ivec2 at, uint32_t now) {
+    ivec2 base = build_mgr_get_base(bm);
+    if (build_mgr_has_base(bm) && ivec2_dist2(base, at) <= 3 * 3) return;   // there already (a foundation laid again)
+    if (build_mgr_has_base(bm) && base.x >= 0 && base.y >= 0)
+        for (struct grid_it it = grid_it_box(base.x, base.y, BD_BASE_R, 1); grid_it_next(&it); ) {
+            ivec2 p = unit_get_tile(it.u);
+            if (unit_get_owner(it.u) == pl && unit_alive(it.u) && UT_IN(unit_type_get_id(it.td), UT_TOWNS) &&
+                ivec2_dist2(p, at) > 3 * 3 && ivec2_dist2(p, base) <= BD_BASE_R * BD_BASE_R) return;   // (not the one just laid)
+        }
+    build_mgr_set_base_x(bm, at.x);
+    build_mgr_set_base_y(bm, at.y);
+    if (g_log) log_locked("# base: P%u at %.1f min: base %d,%d with no town within %d tiles - moved to the Town Center laid at %d,%d\n",
+                          idx, now / 60000.0, base.x, base.y, BD_BASE_R, at.x, at.y);
+}
 internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     static ee_unit *freec[384], *built[192], *builder[192], *openb[96], *openw[256], *idlec[384];   // builder: built[]'s citizen   // idlec: citizens with no order (HOLDING THE GROUND - freec has gatherers only)
     static ivec2 fld[512], gran[BD_GRANARIES + 8], def[512];
@@ -1668,6 +1689,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         else ok = hook_place(bm, type, at.x, at.y);
         if (!ok) b->refused++;
         else {
+            if (type == UT(B_TOWN_CENTER) || type == UT(B_CAPITOL)) bd_base_first(pl, bm, idx, at, now);   // THE BASE AT ITS FIRST TOWN
             int k = type == UT(B_GRANARY) || type == UT(B_GRANARY_IMPROVED) ? 0 : type == UT(B_SETTLEMENT) ? 1 : type == rb[0] || type == rb[1] || type == rb[2] ? 3 : pr_kind(type) >= 0 ? 4 : type == UT(B_AIRPORT) ? 5 : 2;
             if (type == UT(B_HOUSE)) b->houses++;
             else if (k == 0) b->granaries++; else if (k == 1) b->settlements++; else if (k == 3) b->research++; else if (k == 4) { b->production++; g_pr[idx].type = 0; if (type == g_pr_more[idx]) g_pr_more[idx] = 0; } else if (k == 2) b->towers++;
