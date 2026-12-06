@@ -537,7 +537,7 @@ internal void md_idle(HWND d) {
         v[i] = k >= 0 ? (int)k : *md_value(i);
         if (md_is_number(i)) md_number(d, i, &v[i]);
     }
-    // A START THE LAYOUT CAN'T HAVE (mg_start_avail: at sea on Landlocked, no water at all): its choice red and OK
+    // A START THE LAYOUT CAN'T HAVE (mg_start_avail: at sea on Landlocked, no water at all; from space off the planets): its choice red and OK
     // refused - never played as another start (the player 2026-12-05: "it should be clear from the map layout if a
     // start is availabe")
     int sr = SETTING_map_start - MD_FIRST, bad = !mg_start_avail(v[SETTING_map_layout - MD_FIRST], v[sr]);
@@ -576,6 +576,7 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
                 char name[40], key[48];
                 setting_choice_name(r->choices, k, name, sizeof name);
                 if (!name[0] || (MD_FIRST + i == SETTING_map_layout && k >= MG_L_PLANETS && !mg_space_here())) break;   // (the planets, the last ones: Art of Conquest's)
+                if (MD_FIRST + i == SETTING_map_start && k >= MG_START_PLANETFALL && !mg_space_here()) break;   // (planetfall, the last: the same)
                 snprintf(key, sizeof key, "map_v_%s", name);
                 SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)word_w(key));
             }

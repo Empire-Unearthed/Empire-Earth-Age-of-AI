@@ -272,19 +272,23 @@ class random_map
     {
         // how a player begins (the player 2026-12-05: "start layout options, like only citezens spread randomly on the
         // landmass their town would have started. or a ship with the citezens spanwing far away fron any land", built
-        // as town / nomads / off the coast first): the start's place and its own resources as ever, its town or not
+        // as town / nomads / off the coast first; "next add a planetfall start (spaceships)" 2026-12-06): the start's
+        // place and its own resources as ever, its town or not
         // (mapgen.c THE START). The AI lays its first town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL)
         enum map_start_choice
         {
             /// a Capitol with the citizens beside it
             town,
-            /// no town: the citizens scattered over the land 10 - 25 tiles round where it would have stood - they lay
-            /// their first town themselves
+            /// no town: the citizens anywhere on the land where it would have stood, at random - they lay their
+            /// first town themselves
             nomads,
             /// no town: the citizens aboard a transport on the water nearest that place, as far off the land as every
             /// player's water allows - the same distance for all (Lakeland: a lake) - not on Landlocked, which has no
             /// water
             off_the_coast,
+            /// no town: the citizens aboard a Space Transport in space, as far off the planets and moons as every
+            /// player's space allows - the same distance for all; only on Planets and New Planet (Art of Conquest)
+            planetfall,
         }
         /// How every player starts:
         map_start_choice map_start = map_start_choice.town;

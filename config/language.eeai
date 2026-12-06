@@ -934,6 +934,16 @@ map_v_off_the_coast = {
     pl = "U wybrzeża",
     ru = "У побережья",
 }
+map_v_planetfall = {
+    en = "Planetfall",
+    de = "Landung aus dem All",
+    fr = "Atterrissage planétaire",
+    es = "Aterrizaje planetario",
+    it = "Atterraggio planetario",
+    pt_br = "Pouso planetário",
+    pl = "Lądowanie na planecie",
+    ru = "Высадка на планету",
+}
 map_start_citizens = {
     en = "Citizens",
     de = "Bürger",

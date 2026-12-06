@@ -208,7 +208,7 @@ struct mg {
     int placed;               // the starts placed: 0 until the land is made (mg_starts), then np
     int start_how[5];         // the starts placed at each of mg_starts' levels (0: where it looked first ... 4: forced)
     int topped[6];            // what the starts' own gave them beyond the map's near them: forage, gold, iron, stone, forests, herds
-    int started[3];           // the players' starts by how they began (MG_START_*: a town where the others found no place)
+    int started[4];           // the players' starts by how they began (MG_START_*: a town where the others found no place)
     int short_own[4];        // the starts' own not laid for want of a free place: forage, gold, iron, stone (mg_starts_own)
     struct { int x, y; } spot[MG_SPOTS];  // the mines', forests' and herds' places: kept apart from each other
     int nspot;
@@ -649,7 +649,7 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
         const struct setting_row *r = &k_settings[SETTING_map_start_forage + k];
         g->opt.start_own[k] = from[k] < r->a ? r->a : from[k] > r->b ? r->b : from[k];
     }
-    g->opt.start = (unsigned)s.map_start < 3 ? s.map_start : 0;
+    g->opt.start = (unsigned)s.map_start < 4 ? s.map_start : 0;
     const struct setting_row *cr = &k_settings[SETTING_map_start_citizens];   // (a host's byte: per_player 0, else its range)
     g->opt.citizens = s.map_start_citizens <= 0 ? 0 : s.map_start_citizens < cr->a ? cr->a : s.map_start_citizens > cr->b ? cr->b : s.map_start_citizens;
     static const float forest_size[3] = { 0.5f, 1, 2 };
@@ -4022,14 +4022,24 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 //     player's water allows, the same for all (mg_start_ships), the citizens put aboard at the game's first safe
 //     point (unit_board, as the load goal does when one comes aboard: mapgen_safe_point; another transport on the
 //     nearest water 2 tiles from the others when one is full: mg_ship_beside); the view on the ship.
+//   PLANETFALL (the player 2026-12-06: "next add a planetfall start (spaceships)") - off the coast in space: Space
+//     Transports (mg_space_transport) out in space as far off every planet and moon as every player's space allows,
+//     the same for all, the citizens aboard as at sea - the transports made at the first safe point (THE BOARDING: one
+//     made with the map crashed, EE-AOC.exe+21a300). Only where there is space: Art of Conquest's Planets and New
+//     Planet. The AI's sea start (ai/seastart.c) takes a space transport for a ship and space for a sea (ai/forces.c
+//     SPACE AS A SEA): it sails out, lands and explores the planets as it does the islands.
 // No fallback of one player's start to another (the player 2026-12-05: "silently falling back to a game that wast
 // selected will come of weired, worse when its only for some players"): a layout without water at all can't have
-// a start at sea - Landlocked (mg_start_avail: the options' dialog refuses it, red); asked for all the same (an ini,
-// a host's choice) every player starts in a town, the player told on the screen (notice). The AI lays its first
-// town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL).
-enum { MG_START_TOWN, MG_START_NOMADS, MG_START_COAST };
+// a start at sea - Landlocked -, one without space none from space - any but the planets, and every layout in the
+// 2017 update (mg_start_avail: the options' dialog refuses it, red; the 2017 update's lists planetfall not at all);
+// asked for all the same (an ini, a host's choice) every player starts in a town, the player told on the screen
+// (notice). The AI lays its first town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL).
+enum { MG_START_TOWN, MG_START_NOMADS, MG_START_COAST, MG_START_PLANETFALL };
 #define MG_CITIZENS_MAX 100  // (map_start_citizens' range; the game's own count at most so many too)
-internal int mg_start_avail(int lay, int start) { return !(start == MG_START_COAST && lay == MG_L_LAND); }
+internal int mg_start_avail(int lay, int start) {
+    if (start == MG_START_PLANETFALL) return (lay == MG_L_PLANETS || lay == MG_L_NEW_PLANET) && mg_space_here();
+    return !(start == MG_START_COAST && lay == MG_L_LAND);
+}
 // the nomads: each on a tile of the start's own ground drawn at random, every tile alike, a point in it and a heading
 // at random too (the map's draws: every PC places them alike) - two on a tile or beside another player's are all right.
 // That ground is mg_walk_open's from the start's place: the game's land area of it (the citizen in another one of
@@ -4197,14 +4207,24 @@ internal int mg_start_ship(ee_player *pl) {
         if (e >= epoch[k] && ut_has(type[k])) best = type[k];
     return best;
 }
-// the distance off the land over the water, 8 ways (mg_start_ships)
-internal uint8_t *mg_land_dist(const struct mg *g) {   // [tile] tiles off the nearest land over the water (255: 255 or more), NULL no memory
+// a tile a start's ship may stand on: space - a space tile (the game's map's; a preview's by mg_kinds' rule), else
+// water - deep water only, or any
+internal int mg_ship_tile(const struct mg *g, int x, int y, int space, int deep) {
+    if (space) {
+        ee_tile *t = g->map ? mg_tile(g, x, y) : NULL;
+        return g->map ? t && tile_is_space(t) : g->tex_space >= 0 && mg_on(g, x, y) && mg_kind(g, x, y) == MG_K_OFF && mg_space_tile(g, x, y);
+    }
+    int k = mg_kind(g, x, y);
+    return k == MG_K_DEEP || (!deep && k == MG_K_SHALLOWS);
+}
+// the distance off the land over the water (space: over space, off a planet's or moon's land and water), 8 ways
+// (mg_start_ships)
+internal uint8_t *mg_land_dist(const struct mg *g, int space) {   // [tile] tiles off the nearest land over the water (255: 255 or more), NULL no memory
     int n = g->n, *queue = malloc((size_t)(n * n) * sizeof *queue), head = 0, tail = 0;
     uint8_t *d = malloc((size_t)(n * n));
     if (!queue || !d) { free(queue); free(d); return NULL; }
     for (int i = 0; i < n * n; i++) {
-        int k = mg_kind(g, i % n, i / n);
-        d[i] = k == MG_K_DEEP || k == MG_K_SHALLOWS ? 255 : 0;
+        d[i] = mg_ship_tile(g, i % n, i / n, space, 0) ? 255 : 0;
         if (!d[i]) queue[tail++] = i;
     }
     while (head < tail) {
@@ -4224,15 +4244,16 @@ internal uint8_t *mg_land_dist(const struct mg *g) {   // [tile] tiles off the n
 // start than any other's (a lake on Lakeland may be in nobody's but one's: a player without water of its own looks
 // over the whole map, 8 tiles from the ships placed before); d, the distance off the land every ship gets, the
 // largest every player's water has (the least of their deepest); each ship on the tile of its water d off the land
-// nearest its start. Deep water - the map having none, any water. -> d (0: no water)
+// nearest its start. Deep water - the map having none, any water. space: the same in space (PLANETFALL: a player's
+// space the space nearer its start than any other's). -> d (0: no water)
 #define MG_SHIPS_APART 8
-internal int mg_start_ships(const struct mg *g, const uint8_t *dl, const int *seat, int *wx, int *wy) {
+internal int mg_start_ships(const struct mg *g, const uint8_t *dl, const int *seat, int *wx, int *wy, int space) {
     int n = g->n, np = g->np, deepest[MG_PLAYERS], d = 0;
     for (int deep = 1; deep >= 0 && !d; deep--) {
         int any = 0;
         for (int p = 0; p < np; p++) deepest[p] = 0;
         for (int i = 0; i < n * n; i++) {   // each player's deepest water of its own, any's
-            if (!dl[i] || (deep && mg_kind(g, i % n, i / n) != MG_K_DEEP)) continue;
+            if (!dl[i] || (deep && !mg_ship_tile(g, i % n, i / n, space, 1))) continue;
             int x = i % n, y = i / n, own = 0;
             long od = -1;
             for (int p = 0; p < np; p++) {
@@ -4249,7 +4270,7 @@ internal int mg_start_ships(const struct mg *g, const uint8_t *dl, const int *se
             int sx = g->sx[seat[p]], sy = g->sy[seat[p]];
             long best = -1;
             for (int i = 0; i < n * n; i++) {
-                if (dl[i] != d || (deep && mg_kind(g, i % n, i / n) != MG_K_DEEP)) continue;
+                if (dl[i] != d || (deep && !mg_ship_tile(g, i % n, i / n, space, 1))) continue;
                 int x = i % n, y = i / n, own = 0, ok = 1;
                 long q0 = (long)(x - sx) * (x - sx) + (long)(y - sy) * (y - sy), od = -1;
                 if (best >= 0 && q0 >= best) continue;
@@ -4276,48 +4297,76 @@ internal int mg_start_ships(const struct mg *g, const uint8_t *dl, const int *se
 // Conquest the unit object the creation hands back isn't the one the game keeps - its physics pointer read 1 at the
 // first step (a crash); the physics stays. The scenario editor's map (g_mg_editor: its clock never runs) once the
 // editor has drawn a frame of it (walls.c g_ws_ed_seen, after the map was made): the scenario holds them aboard.
+// PLANETFALL's transports are made there, before their citizens board: a Space Transport made with the map crashed in
+// its own code (EE-AOC.exe+21a300, called from 0x61AA82, reading a table at the tile's x and y - the space regions,
+// not made yet: 5 of 5 games, 2026-12-06) - as a scenario's Create makes one in a running game (unit_create: made with
+// the map's call then, it was on no cell of the unit grid - nobody saw it, its AI resigned at minute 1 with its
+// citizens aboard). Its citizens are made with the map, on its tile, as at sea: with none made yet every player had
+// lost at minute 0 (the game's end check before the first safe point).
 #define MG_BOARD_MAX (MG_PLAYERS * MG_CITIZENS_MAX)
 // The list handed over once the map is made (g_mg_board_ready, interlocked) and boarded once the game's clock runs: Art
 // of Conquest's simulation thread passes its safe point while the main thread still makes the map - it read a
 // half-written list there (a NULL ship) and crashed
-internal struct { ee_unit *ship, *cargo; } g_mg_board[MG_BOARD_MAX];
+internal struct mg_board {
+    ee_unit *ship, *cargo;
+    ee_player *pl;            // PLANETFALL's: the transport made at the safe point - pl's, on tile x, y; ship_type a new one (0: the last one made)
+    int ship_type, x, y;
+} g_mg_board[MG_BOARD_MAX];
 internal int g_mg_boards, g_mg_editor, g_mg_board_editor;
 internal volatile long g_mg_board_ready;
 internal DWORD g_mg_board_made;   // GetTickCount when the list was handed over
-// another ship of a start's beside its first (x, y): the nearest water 2 tiles from its others (ox, oy: ships of
-// them), within 12 -> 1, *wx *wy
-internal int mg_ship_beside(const struct mg *g, int x, int y, const int *ox, const int *oy, int ships, int *wx, int *wy) {
+// another ship of a start's beside its first (x, y): the nearest water (space: space) 2 tiles from its others (ox,
+// oy: ships of them), within 12 -> 1, *wx *wy
+internal int mg_ship_beside(const struct mg *g, int x, int y, const int *ox, const int *oy, int ships, int *wx, int *wy, int space) {
     int best = -1;
     for (int dy = -12; dy <= 12; dy++)
         for (int dx = -12; dx <= 12; dx++) {
-            int tx = x + dx, ty = y + dy, d2 = dx * dx + dy * dy, k, ok = 1;
+            int tx = x + dx, ty = y + dy, d2 = dx * dx + dy * dy, ok = 1;
             if (tx < 0 || ty < 0 || tx >= g->n || ty >= g->n || (best >= 0 && d2 >= best)) continue;
-            k = mg_kind(g, tx, ty);
-            if (k != MG_K_DEEP && k != MG_K_SHALLOWS) continue;
+            if (!mg_ship_tile(g, tx, ty, space, 0)) continue;
             for (int j = 0; j < ships && ok; j++) ok = (tx - ox[j]) * (tx - ox[j]) + (ty - oy[j]) * (ty - oy[j]) >= 4;
             if (ok) { best = d2; *wx = tx; *wy = ty; }
         }
     return best >= 0;
 }
-internal int mg_start_aboard(struct mg *g, ee_player *pl, int x, int y, int want) {
-    int ship = mg_start_ship(pl), made = 0, room = 0, ships = 0, sx[MG_CITIZENS_MAX], sy[MG_CITIZENS_MAX];
+// PLANETFALL's transport: the data's space transport (class 33) of the highest tech - Art of Conquest's Space
+// Transport, a data mod's own too; 0 none
+internal int mg_space_transport(void) {
+    int best = 0, bt = -1;
+    for (int t = 0; t < G_TYPES_N; t++) {
+        ee_unit_type *td = type_data(t);
+        if (!td || !is_transport(t) || unit_type_get_class_id(td) != CLS_SPACE_TRANSPORT || (int)unit_type_get_tech(td) <= bt) continue;
+        bt = (int)unit_type_get_tech(td); best = t;
+    }
+    return best;
+}
+// a start's citizens aboard at x, y: transports of the player's epoch on the water, space: space transports in space
+// (space: the transports made at the first safe point - counted)
+internal int mg_start_aboard(struct mg *g, ee_player *pl, int x, int y, int want, int space) {
+    int ship = space ? mg_space_transport() : mg_start_ship(pl), made = 0, room = 0, ships = 0, fresh = 0, sx[MG_CITIZENS_MAX], sy[MG_CITIZENS_MAX];
     ee_unit *t = NULL;
+    if (!ship) return 0;
     for (int k = 0; k < want && k < MG_CITIZENS_MAX; k++) {
         int c_type = k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), size = ut_has(c_type) && unit_type_get_transport_size(type_data(c_type)) > 0 ? unit_type_get_transport_size(type_data(c_type)) : 1;
-        if (!t || room < size) {   // a ship (another beside the others when it is full: its type's room)
+        if (!ships || room < size) {   // a ship (another beside the others when it is full: its type's room)
             int wx = x, wy = y;
-            if (ships && !mg_ship_beside(g, x, y, sx, sy, ships, &wx, &wy)) break;
-            t = mapgen_unit(ship, pl, (float)wx + 0.5f, (float)wy + 0.5f, g->map);
-            if (!t) break;
+            if (ships && !mg_ship_beside(g, x, y, sx, sy, ships, &wx, &wy, space)) break;
+            if (!space && !(t = mapgen_unit(ship, pl, (float)wx + 0.5f, (float)wy + 0.5f, g->map))) break;
             sx[ships] = wx; sy[ships] = wy;
-            ships++; made++;
+            ships++; made++; fresh = 1;
             room = unit_type_get_transport_capacity(type_data(ship));   // (its garrison capacity is a building's: 0, a ship a citizen)
         }
-        ee_unit *c = mapgen_unit(c_type, pl, (float)sx[ships - 1] + 0.5f, (float)sy[ships - 1] + 0.5f, g->map);
+        float cx = (float)sx[ships - 1] + 0.5f, cy = (float)sy[ships - 1] + 0.5f;
+        if (g_mg_boards >= MG_BOARD_MAX) break;
+        struct mg_board *b = &g_mg_board[g_mg_boards];
+        ee_unit *c = mapgen_unit(c_type, pl, cx, cy, g->map);
         if (!c) continue;
-        made++;
+        memset(b, 0, sizeof *b);
+        b->cargo = unit_get_physics(c);
+        if (space) { b->pl = pl; b->ship_type = fresh ? ship : 0; b->x = sx[ships - 1]; b->y = sy[ships - 1]; }
+        else b->ship = unit_get_physics(t);
+        g_mg_boards++; made++; fresh = 0;
         room -= size;
-        if (g_mg_boards < MG_BOARD_MAX) { g_mg_board[g_mg_boards].ship = unit_get_physics(t); g_mg_board[g_mg_boards].cargo = unit_get_physics(c); g_mg_boards++; }
     }
     return made;
 }
@@ -4328,15 +4377,24 @@ internal void mapgen_safe_point(int running) {
     if (!g_mg_board_ready) return;
     if (g_mg_board_editor ? !g_ws_ed_seen || (LONG)((DWORD)g_ws_ed_seen - g_mg_board_made) <= 0 : !running || game_time() <= 0) return;
     InterlockedExchange(&g_mg_board_ready, 0);
-    int taken = 0, n = g_mg_boards;
+    int taken = 0, n = g_mg_boards, fall_ships = 0, fall_want = 0;
+    ee_unit *last = NULL;   // PLANETFALL's transport made last
     for (int i = 0; i < n; i++) {
-        if (!g_mg_board[i].ship || !g_mg_board[i].cargo) continue;
-        ee_unit *s = g_mg_board[i].ship, *c = g_mg_board[i].cargo;
+        struct mg_board *b = &g_mg_board[i];
+        if (b->pl && b->ship_type) {   // PLANETFALL: a new transport
+            ee_unit *t = unit_create(type_data(b->ship_type), b->x, b->y, player_get_index(b->pl));
+            last = t ? unit_get_physics(t) : NULL;
+            fall_want++; fall_ships += last != NULL;
+        }
+        if (b->pl) b->ship = last;
+        if (!b->ship || !b->cargo) continue;
+        ee_unit *s = b->ship, *c = b->cargo;
         int r = unit_alive(s) && unit_alive(c) ? unit_board(s, c, 1) : -1;
         taken += r == 0;
         if (r != 0 && g_log) log_locked("# mapgen: a start's citizen not taken aboard (%d): left where it stands\n", r);
     }
     g_mg_boards = 0;
+    if (fall_want && g_log) log_locked("# mapgen: planetfall - %d of %d space transports made\n", fall_ships, fall_want);
     if (g_log) log_locked("# mapgen: the starts' citizens taken aboard: %d of %d\n", taken, n);
 }
 
@@ -4564,22 +4622,27 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     mg_seats(g, setup, seat, team);
     start[0] = start[1] = g->half + 0.5f;
     // THE START: one for every player (mg_start_avail) - each one's water found first, the map having none: towns
-    int how = g->opt.start, wx[MG_PLAYERS], wy[MG_PLAYERS], off = 0;
-    uint8_t *dl = how == MG_START_COAST && mg_start_avail(g->opt.lay, how) ? mg_land_dist(g) : NULL;
-    if (dl) off = mg_start_ships(g, dl, seat, wx, wy);
-    if (how == MG_START_COAST && !off) {
-        notice("mapgen", "\"%s\": a start off the coast needs water, this map has %s - every player starts in a town", MG_NAME,
-               !mg_start_avail(g->opt.lay, how) ? "none (Landlocked)" : dl ? "none" : "no memory to look for it");
+    int how = g->opt.start, wx[MG_PLAYERS], wy[MG_PLAYERS], off = 0, space = how == MG_START_PLANETFALL, aboard = how == MG_START_COAST || space;
+    int avail = aboard && mg_start_avail(g->opt.lay, how) && (!space || mg_space_transport());
+    uint8_t *dl = avail ? mg_land_dist(g, space) : NULL;
+    if (dl) off = mg_start_ships(g, dl, seat, wx, wy, space);
+    if (aboard && !off) {
+        if (space)
+            notice("mapgen", "\"%s\": a start from space needs space, this map has %s - every player starts in a town", MG_NAME,
+                   !mg_start_avail(g->opt.lay, how) ? "none (only Art of Conquest's Planets and New Planet have it)" : !mg_space_transport() ? "no Space Transport in the game's data" : dl ? "none" : "no memory to look for it");
+        else
+            notice("mapgen", "\"%s\": a start off the coast needs water, this map has %s - every player starts in a town", MG_NAME,
+                   !mg_start_avail(g->opt.lay, how) ? "none (Landlocked)" : dl ? "none" : "no memory to look for it");
         how = MG_START_TOWN;
-    } else if (how == MG_START_COAST && g_log) log_locked("# mapgen: the ships %d tiles off the land\n", off);
+    } else if (aboard && g_log) log_locked("# mapgen: the %s %d tiles off the land\n", space ? "space transports" : "ships", off);
     free(dl);
     for (int i = 0; i < g->np; i++) {
         ee_player *pl = pb[i + 1];
         float cx = (float)g->sx[seat[i]], cy = (float)g->sy[seat[i]], vx = cx + 0.5f, vy = cy + 0.5f;
         int want = g->opt.citizens ? g->opt.citizens : (int)player_get_start_citizens(pl);   // (per_player: the game's count)
         if (how == MG_START_NOMADS) units += mg_start_nomads(g, pl, g->sx[seat[i]], g->sy[seat[i]], want, &vx, &vy);
-        else if (how == MG_START_COAST) {
-            units += mg_start_aboard(g, pl, wx[i], wy[i], want);
+        else if (how == MG_START_COAST || how == MG_START_PLANETFALL) {
+            units += mg_start_aboard(g, pl, wx[i], wy[i], want, how == MG_START_PLANETFALL);
             vx = (float)wx[i] + 0.5f; vy = (float)wy[i] + 0.5f;
         } else {
             units += mapgen_unit(UT(B_CAPITOL), pl, cx, cy, map) != NULL;
@@ -4610,9 +4673,9 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
         for (int i = 0; i < g->np; i++) fprintf(g_log, " %s", k_mg_biome[g->clim[g->sy[seat[i]] * n + g->sx[seat[i]]]].name);
         fprintf(g_log, "; the starts placed where they looked first %d, further out %d, with a smaller yard %d, with the smallest %d, forced %d;"
                        " their own laid beyond what the land had near them: forage %d gold %d iron %d stone %d forests %d herds %d"
-                       " (short of their own still: forage %d gold %d iron %d stone %d); the players began - in a town %d, as nomads %d, off the coast %d\n",
+                       " (short of their own still: forage %d gold %d iron %d stone %d); the players began - in a town %d, as nomads %d, off the coast %d, from space %d\n",
                 g->start_how[0], g->start_how[1], g->start_how[2], g->start_how[3], g->start_how[4],
-                g->topped[0], g->topped[1], g->topped[2], g->topped[3], g->topped[4], g->topped[5], g->short_own[0], g->short_own[1], g->short_own[2], g->short_own[3], g->started[0], g->started[1], g->started[2]);
+                g->topped[0], g->topped[1], g->topped[2], g->topped[3], g->topped[4], g->topped[5], g->short_own[0], g->short_own[1], g->short_own[2], g->short_own[3], g->started[0], g->started[1], g->started[2], g->started[3]);
         LeaveCriticalSection(&g_lock);
         char ground[600] = "# mapgen";
         mg_ground_report(g, ground, (int)sizeof ground - 2);
