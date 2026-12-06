@@ -281,8 +281,9 @@ class random_map
             /// no town: the citizens scattered over the land 10 - 25 tiles round where it would have stood - they lay
             /// their first town themselves
             nomads,
-            /// no town: the citizens aboard a transport 4 - 7 tiles off the coast nearest that place (Lakeland: on the
-            /// nearest lake) - not on Landlocked, which has no water
+            /// no town: the citizens aboard a transport on the water nearest that place, as far off the land as every
+            /// player's water allows - the same distance for all (Lakeland: a lake) - not on Landlocked, which has no
+            /// water
             off_the_coast,
         }
         /// How every player starts:
