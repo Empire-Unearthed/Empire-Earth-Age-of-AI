@@ -231,9 +231,9 @@ internal PRINTF_LIKE(3, 4) void found_say(unsigned idx, uint32_t now, const char
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# founding: P%u at %.1f min: %s\n", idx, now / 60000.0, buf);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 // party k in the log: "ship 2" (it set out aboard a transport), "on foot 3" (on its land from the start)
 internal const char *found_who(const struct found_st *s, int k) {
@@ -555,7 +555,7 @@ internal int found_edges_of(unsigned land) {
     for (int i = 0; i < g_found_nedge; i++) n += g_found_edge[i].land == land;
     return n;
 }
-internal int found_alive(ee_unit *u, int id, ee_player *pl) { return u && unit_get_serial(u) == id && unit_alive(u) && unit_get_owner(u) == pl; }
+internal int found_alive(ee_unit *u, int id, ee_player *pl) { return unit_same(u, id) && unit_alive(u) && unit_get_owner(u) == pl; }
 internal const char *const k_found_phase[] = { "-", "sailing", "landing", "exploring", "boarding", "gathering", "done" };
 // what it knows, once a minute at sea: the places of each level (the cells' - neighbours count the same ground again),
 // the lands it may land on to look at, the lands given up, the explored cells; each party
@@ -587,7 +587,7 @@ internal int found_sweep(struct found_st *s, int k, unsigned idx, ivec2 at, ivec
     int size = s->size, best = -1, bscore = 0;
     if (!tiles || size <= 2) return 0;
     for (int h = 0; h < FOUND_HEADINGS; h++) {
-        float an = (float)h * 6.2831853f / FOUND_HEADINGS, dx = cosf(an), dy = sinf(an);
+        float an = (float)h * 6.2831853f / FOUND_HEADINGS, dx = sim_cosf(an), dy = sim_sinf(an);
         int dark = 0;
         ivec2 end = at;
         for (int d = 2; d <= FOUND_RAY; d += 2) {
@@ -710,7 +710,7 @@ internal void found_done(ee_player *pl, unsigned idx, struct found_st *s, int k,
     struct found_party *a = &s->pa[k];
     if (a->phase == FOUNDP_LOOK || a->phase == FOUNDP_BOARD) found_free_crew(s, pl, k);
     if (a->ship && found_alive(a->ship, a->ship_id, pl)) cl_end(a->ship, CLW_EXPLORE);
-    g_xp_other[idx][k].who = NULL;
+    g_xp_other[idx][k].who = 0;
     if (why) found_say(idx, now, "%s: done (%s): %u lands looked at, %u boardings, %u goals at sea", found_who(s, k), why, a->lands, a->boards, a->goals);
     a->phase = FOUNDP_DONE;
 }
@@ -772,7 +772,7 @@ internal void found_take(ee_player *pl, unsigned idx, struct found_st *s, uint32
     a->land = p->land; a->own = 0;
     found_free_crew(s, pl, k);
     if (a->ship && found_alive(a->ship, a->ship_id, pl)) cl_end(a->ship, CLW_EXPLORE);
-    g_xp_other[idx][k].who = NULL;
+    g_xp_other[idx][k].who = 0;
     a->phase = FOUNDP_DONE;
 }
 // the place p settled on (party k's, -1 none): the party there done, those on another land aboard again, the
@@ -791,7 +791,7 @@ internal void found_settle(ee_player *pl, unsigned idx, struct found_st *s, uint
             found_free_crew(s, pl, m);
             if (a->ship && found_alive(a->ship, a->ship_id, pl)) cl_end(a->ship, CLW_EXPLORE);
             a->phase = FOUNDP_DONE;
-            g_xp_other[idx][m].who = NULL;
+            g_xp_other[idx][m].who = 0;
             continue;
         }
         int mine = found_party_cits(pl, a);
@@ -840,7 +840,7 @@ internal int found_scouts(ee_player *pl, unsigned idx, struct found_st *s, int k
         if (!a->sc[j].u) {   // a citizen ashore that explores nothing yet
             for (int c = 0; c < n && !a->sc[j].u; c++) {
                 int has = 0;
-                for (int i = 0; i < FOUND_CREW && !has; i++) has = a->sc[i].u == crew[c];
+                for (int i = 0; i < FOUND_CREW && !has; i++) has = a->sc[i].u == crew[c] && a->sc[i].id == unit_get_serial(crew[c]);   // (the serial too: crew[c] is live, the other may be gone)
                 if (!has) { a->sc[j].u = crew[c]; a->sc[j].id = unit_get_serial(crew[c]); a->sc[j].g = iv2(-1, -1); }
             }
             if (!a->sc[j].u) continue;
@@ -913,7 +913,7 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
         ivec2 shore;
         if (ocean && found_pick(s, at, a->own ? 0 : found_level(s, now), 0, iv2(0, 0), 0, ocean, 1, k, &p, &shore, &lv)) {
             found_land(idx, s, k, now, &p, shore, lv, at);
-            g_xp_other[idx][k].who = NULL;
+            g_xp_other[idx][k].who = 0;
             unit_goal(sh, ld_unload(sh, shore), 0, 0x1F40);
             a->reissue = now ? now : 1;
             return;
@@ -929,7 +929,7 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
         if (a->goal.x < 0) {
             ivec2 g;
             int sweep = found_sweep(s, k, idx, at, &g);
-            if (sweep || (ocean && xp_goal_on(idx, pl, at, at, 0, -1, sh, 1, (unsigned)ocean, &g))) {
+            if (sweep || (ocean && xp_goal_on(idx, pl, at, at, 0, -1, xp_who(sh), 1, (unsigned)ocean, &g))) {
                 a->goal = g; a->goal_t = now ? now : 1; a->goals++; a->sweep = sweep;
                 unit_goal(sh, goal_move((float)g.x + 0.5f, (float)g.y + 0.5f), 0, 0x1F40);
             } else if (s->level < FOUND_ANY) {   // the sea explored (as far as it goes): every level open
@@ -940,7 +940,7 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
                 found_say(idx, now, "%s: the sea explored, no land with %d trees seen - the transport waits at %d,%d", found_who(s, k), FOUND_TREES_MIN, at.x, at.y);
             }
         } else if (!unit_get_goal(sh)) unit_goal(sh, goal_move((float)a->goal.x + 0.5f, (float)a->goal.y + 0.5f), 0, 0x1F40);
-        if (a->goal.x >= 0) { g_xp_other[idx][k].who = sh; g_xp_other[idx][k].g = a->goal; g_xp_other[idx][k].t = now; }   // the other parties keep away
+        if (a->goal.x >= 0) { g_xp_other[idx][k].who = xp_who(sh); g_xp_other[idx][k].g = a->goal; g_xp_other[idx][k].t = now; }   // the other parties keep away
         return;
     }
     if (a->phase == FOUNDP_LAND && ex_cargo(sh) <= 0) {   // all ashore
@@ -1200,11 +1200,11 @@ internal int found_spot(unsigned idx, ivec2 *p) {
     *p = g_found[idx & 15].spot;
     return 1;
 }
-// expand.c LANDFALL: a transport of a party out
+// expand.c LANDFALL: a transport of a party out (the serial too: a lost transport's address may be another's)
 internal int found_ship(unsigned idx, ee_unit *u) {
     const struct found_st *s = &g_found[idx & 15];
     for (int k = 0; s->phase && k < s->np; k++)
-        if (s->pa[k].ship == u && s->pa[k].phase >= FOUNDP_SAIL && s->pa[k].phase <= FOUNDP_GATHER) return 1;
+        if (u && s->pa[k].ship == u && s->pa[k].ship_id == unit_get_serial(u) && s->pa[k].phase >= FOUNDP_SAIL && s->pa[k].phase <= FOUNDP_GATHER) return 1;
     return 0;
 }
 internal void founding_tick(ee_player *pl, uint32_t now) {

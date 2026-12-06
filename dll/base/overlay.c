@@ -27,7 +27,7 @@ typedef struct {
     uint32_t id;      // its anchor (overlay_anchor; 0: none)
 } ov_shape;
 internal struct {
-    CRITICAL_SECTION cs;
+    os_lock cs;
     int ready;
     char names[OV_LAYERS][24];
     int n_layers;
@@ -47,7 +47,7 @@ internal struct {
 
 internal void ov_init(void) {
     if (g_ov.ready) return;
-    InitializeCriticalSection(&g_ov.cs);
+    os_lock_init(&g_ov.cs);
     g_ov.ready = 1;
 }
 // name in the comma list w ("all": every one; "-name": not that one whatever else the list says - overlay_toggle's)
@@ -68,35 +68,35 @@ internal int ov_wanted(const char *name) { return ov_wanted_in(g_ov.want, name);
 // the layer's number (made on its first use), -1 when all 16 are taken
 internal int overlay_layer(const char *name) {
     ov_init();
-    EnterCriticalSection(&g_ov.cs);
+    os_lock_enter(&g_ov.cs);
     int i = 0;
     while (i < g_ov.n_layers && strcmp(g_ov.names[i], name)) i++;
     if (i == g_ov.n_layers) {
         if (i == OV_LAYERS) i = -1;
         else {
-            lstrcpynA(g_ov.names[i], name, sizeof g_ov.names[i]);
+            os_strcpyn(g_ov.names[i], name, sizeof g_ov.names[i]);
             g_ov.n_layers++;
             if (ov_wanted(name)) g_ov.on |= 1u << i;
         }
     }
-    LeaveCriticalSection(&g_ov.cs);
+    os_lock_leave(&g_ov.cs);
     return i;
 }
 // the layers to show, a comma list of names ("routes,waves", "all", "" none)
 internal void overlay_show(const char *names) {
     ov_init();
-    EnterCriticalSection(&g_ov.cs);
-    lstrcpynA(g_ov.want, names ? names : "", sizeof g_ov.want);
+    os_lock_enter(&g_ov.cs);
+    os_strcpyn(g_ov.want, names ? names : "", sizeof g_ov.want);
     g_ov.on = g_ov.kept;
     for (int i = 0; i < g_ov.n_layers; i++) if (ov_wanted(g_ov.names[i])) g_ov.on |= 1u << i;
-    LeaveCriticalSection(&g_ov.cs);
+    os_lock_leave(&g_ov.cs);
 }
 // one layer on or off, the others as they are (the pipe's overlay <name> - the player, 2026-11-13: "overlay ai, should
 // be a toggle for that flag only"); 1 it is on now. The list loses the name and its "-name", then gets the name (on and
 // not asked for otherwise) or "-name" (off but still asked for by "all") - a layer that hasn't drawn yet stays in "all".
 internal int overlay_toggle(const char *name) {
     ov_init();
-    EnterCriticalSection(&g_ov.cs);
+    os_lock_enter(&g_ov.cs);
     int on = !ov_wanted(name);
     char w[sizeof g_ov.want] = "";
     size_t n = 0, len = strlen(name);
@@ -111,7 +111,7 @@ internal int overlay_toggle(const char *name) {
     }
     if (n < sizeof w && on != ov_wanted_in(w, name))
         snprintf(w + n, sizeof w - n, "%s%s%s", n ? "," : "", on ? "" : "-", name);
-    LeaveCriticalSection(&g_ov.cs);
+    os_lock_leave(&g_ov.cs);
     overlay_show(w);
     return on;
 }
@@ -119,18 +119,18 @@ internal int overlay_toggle(const char *name) {
 internal void overlay_keep(int layer, int on) {
     if (layer < 0) return;
     ov_init();
-    EnterCriticalSection(&g_ov.cs);
+    os_lock_enter(&g_ov.cs);
     uint32_t bit = 1u << layer;
     if (on) g_ov.kept |= bit, g_ov.on |= bit;
     else { g_ov.kept &= ~bit; if (!ov_wanted(g_ov.names[layer])) g_ov.on &= ~bit; }
-    LeaveCriticalSection(&g_ov.cs);
+    os_lock_leave(&g_ov.cs);
 }
 internal int overlay_on(int layer) { return layer >= 0 && (g_ov.on >> layer & 1); }
 
 // key's shapes of layer anew from here to overlay_end; now: the game time, ttl: how long they stay (0: until replaced)
 internal void overlay_begin(int layer, uintptr_t key, uint32_t now, uint32_t ttl) {
     ov_init();
-    EnterCriticalSection(&g_ov.cs);
+    os_lock_enter(&g_ov.cs);
     int k = 0;
     for (int i = 0; i < g_ov.n; i++)
         if (g_ov.s[i].layer != layer || g_ov.s[i].key != key) g_ov.s[k++] = g_ov.s[i];
@@ -148,11 +148,11 @@ internal void overlay_anchor(uint32_t id) { g_ov.open_id = id; }
 // which starts over, so they would never drop out. The layers and what is shown stay.
 internal void overlay_clear(void) {
     ov_init();
-    EnterCriticalSection(&g_ov.cs);
+    os_lock_enter(&g_ov.cs);
     g_ov.n = 0;
-    LeaveCriticalSection(&g_ov.cs);
+    os_lock_leave(&g_ov.cs);
 }
-internal void overlay_end(void) { LeaveCriticalSection(&g_ov.cs); }
+internal void overlay_end(void) { os_lock_leave(&g_ov.cs); }
 internal ov_shape *ov_add(int kind, uint32_t argb, float width) {
     if (g_ov.n == OV_SHAPES) { g_ov.dropped++; return NULL; }   // full: the rest of this plan isn't shown (counted: the pipe's overlay)
     ov_shape *s = &g_ov.s[g_ov.n++];
@@ -236,7 +236,7 @@ internal uint32_t overlay_player_argb(int player, unsigned alpha) {
 // the shapes of the layers shown and still due at now, copied out for drawing (the renderer's thread); their count
 internal int overlay_copy(ov_shape *out, int cap, uint32_t now) {
     if (!g_ov.ready || !g_ov.on) return 0;
-    EnterCriticalSection(&g_ov.cs);
+    os_lock_enter(&g_ov.cs);
     int n = 0, k = 0;
     for (int i = 0; i < g_ov.n; i++) {
         ov_shape *s = &g_ov.s[i];
@@ -245,6 +245,6 @@ internal int overlay_copy(ov_shape *out, int cap, uint32_t now) {
         if (n < cap && overlay_on(s->layer)) out[n++] = *s;
     }
     g_ov.n = k;
-    LeaveCriticalSection(&g_ov.cs);
+    os_lock_leave(&g_ov.cs);
     return n;
 }

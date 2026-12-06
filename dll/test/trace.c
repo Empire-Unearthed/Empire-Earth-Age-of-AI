@@ -20,10 +20,10 @@ internal void trace_obj(char *buf, size_t cap, const char *tag, void *o) {
 
 internal void trace_emit(const char *line) {
     if (!g_log) return;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# T %u %s\n", game_time(), line);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 #define CALLER() ((uintptr_t)__builtin_return_address(0) - 5)
@@ -114,7 +114,9 @@ internal int trace_pl(ee_player *pl) {
 // Called by econ.c's hook_train_units after every unit-training call.
 internal void trace_train(ee_player *pl, int *req, uintptr_t r, const int *before, const int *reserve) {
     if (!trace_pl(pl)) return;
-    if (!memcmp(before, player_stock_at(pl), 7 * sizeof(int)) && r == 0) return;   // nothing happened
+    int now[7];
+    for (int k = 0; k < 7; k++) now[k] = player_get_stock(pl, k);
+    if (!memcmp(before, now, sizeof now) && r == 0) return;   // nothing happened
     char buf[300];
     snprintf(buf, sizeof buf, "train_units type=%d count=%d -> %u reserve_food=%d", req[0], req[1], (unsigned)r, reserve[2]);
     stock_delta(buf, sizeof buf, pl, before);
@@ -124,9 +126,11 @@ internal void trace_train(ee_player *pl, int *req, uintptr_t r, const int *befor
 internal uintptr_t __thiscall tr_train_citizens(ee_unit_mgr *um, uintptr_t a) {
     ee_player *pl = player_of_unit_mgr(um);
     int before[7];
-    if (pl) memcpy(before, player_stock_at(pl), sizeof before);
+    if (pl) for (int k = 0; k < 7; k++) before[k] = player_get_stock(pl, k);
     uintptr_t r = unit_mgr_train_citizens(um, a);
-    if (trace_pl(pl) && memcmp(before, player_stock_at(pl), sizeof before)) {
+    int now[7] = { 0 };
+    if (trace_pl(pl)) for (int k = 0; k < 7; k++) now[k] = player_get_stock(pl, k);
+    if (trace_pl(pl) && memcmp(before, now, sizeof before)) {
         char buf[300];
         snprintf(buf, sizeof buf, "@%06x train_citizens arg=%u -> %u", (unsigned)CALLER(), (unsigned)a, (unsigned)r);
         stock_delta(buf, sizeof buf, pl, before);
@@ -170,10 +174,10 @@ internal void __thiscall hook_start_exec(ee_start_msg *msg) {
     ee_physics *phys = game_physics(); ee_ui *world = game_get_ui();
     unsigned map_seed = world ? ui_get_seed(world) : 0;
     start_msg_execute(msg);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     if (g_sync) fprintf(g_sync, "start message: seed %u (generator %u, world+0x54 was %u)\n", start_msg_get_seed(msg),
                         phys ? physics_get_seed(phys) : 0, map_seed);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 internal int start_hook(void) {
     static int done;
@@ -210,10 +214,12 @@ internal DWORD g_sync_tid;
 internal server_send_fn g_srv_send;
 internal void __thiscall sync_srv_send(ee_server *srv, ee_msg *msg, int to) {
     uintptr_t ret = (uintptr_t)__builtin_return_address(0);
-    DWORD tid = GetCurrentThreadId();
-    EnterCriticalSection(&g_lock);
-    if (g_sync) fprintf(g_sync, "  m type %u from %06x %s%lu\n", msg ? ((uint8_t *)msg)[8] : 0, (unsigned)ret, tid == g_sync_tid ? "S" : "thread ", tid == g_sync_tid ? 0 : tid);
-    LeaveCriticalSection(&g_lock);
+    DWORD tid = os_thread_id();
+    os_lock_enter(&g_lock);
+    if (g_sync)   // (unsigned long): %lu, and DWORD is 32 bits on Linux/macOS
+        fprintf(g_sync, "  m type %u from %06x %s%lu\n", msg ? ((uint8_t *)msg)[8] : 0, (unsigned)ret,
+                tid == g_sync_tid ? "S" : "thread ", (unsigned long)(tid == g_sync_tid ? 0 : tid));
+    os_lock_leave(&g_lock);
     g_srv_send(srv, msg, to);
 }
 internal void sync_hook_server(void) {
@@ -225,7 +231,7 @@ internal void sync_hook_server(void) {
     if (g_log) fprintf(g_log, "# sync trace: server messages hooked (vtable %p)\n", *(void **)srv);
 }
 internal void sync_step(void *phys) {   // after each step (control.c hook_phys_step)
-    g_sync_tid = GetCurrentThreadId();
+    g_sync_tid = os_thread_id();
     sync_hook_server();
     if (!g_sync || !g_sync_left) return;
     uint32_t h = 2166136261u;
@@ -235,11 +241,12 @@ internal void sync_step(void *phys) {   // after each step (control.c hook_phys_
         if (!pl) continue;
         // the resources only, [2] food .. [6] iron: [0] and [1] are none, memory a joiner's copy of the host's player
         // can hold garbage in for its first steps (two first-step "desyncs" were that alone)
-        for (int k = 2 * 4; k < 7 * 4; k++) h = (h ^ ((uint8_t *)player_stock_at(pl))[k]) * 16777619u;
+        for (int k = 2 * 4; k < 7 * 4; k++)   // its bytes, the low one first, as the game's memory holds them
+            h = (h ^ (uint8_t)((uint32_t)player_get_stock(pl, k / 4) >> (k % 4 * 8))) * 16777619u;
     }
     struct sync_units su = { 0, 0 };
     grid_each(sync_unit, &su);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_sync, "%u %u %u %u %08x %u %08x\n", physics_get_steps(phys), physics_get_time(phys),
             physics_get_seed(phys), input_msgs_done(), h, su.n, su.h);
     fflush(g_sync);   // whole to the last step when the game quits (two PCs' traces are diffed to the shorter one)
@@ -248,13 +255,13 @@ internal void sync_step(void *phys) {   // after each step (control.c hook_phys_
             ee_player *pl = game_players()[i];
             if (!pl) continue;
             fprintf(g_sync, "  p P%u", i);
-            for (int k = 0; k < 7; k++) fprintf(g_sync, " %08x", ((uint32_t *)player_stock_at(pl))[k]);
+            for (int k = 0; k < 7; k++) fprintf(g_sync, " %08x", (uint32_t)player_get_stock(pl, k));
             fprintf(g_sync, "\n");
         }
         grid_each(sync_unit_dump, NULL);
     }
     if (!--g_sync_left) { fclose(g_sync); g_sync = NULL; }
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 internal void sync_trace_start(const char *ini) {
@@ -262,11 +269,11 @@ internal void sync_trace_start(const char *ini) {
     if (!g_sync_left) return;
     char path[MAX_PATH];
     snprintf(path, sizeof path, "%s", ini);
-    char *slash = strrchr(path, '\\');
+    char *slash = strrchr(path, OS_SEP_C);
     snprintf(slash ? slash + 1 : path, sizeof path - (slash ? (size_t)(slash + 1 - path) : 0), "synctrace.txt");
-    g_sync = fopen(path, "w");
+    g_sync = os_fopen(path, "w");
     char dump[40];
-    GetPrivateProfileStringA("autotest", "sync_dump", "", dump, sizeof dump, ini);
+    os_ini_get("autotest", "sync_dump", "", dump, sizeof dump, ini);
     if (dump[0]) { g_sync_dump0 = (uint32_t)strtoul(dump, NULL, 10); const char *m = strchr(dump, '-'); g_sync_dump1 = m ? (uint32_t)strtoul(m + 1, NULL, 10) : g_sync_dump0; }
     int ok = g_sync && phys_step_hooked_by(hook_phys_step);   // control.c's, autotest
     if (ok) g_step_after = sync_step;

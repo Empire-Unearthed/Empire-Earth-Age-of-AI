@@ -9,6 +9,7 @@
 // morph) and the instance stream counts up from where the batch's entries lie, so they are uploaded list by list.
 // What the replacement can't do is left to the DLL as a whole model: anything but a unit's record, a model bent for this
 // draw, vertices with colours of their own, a transformation pushed by someone else, the probe.
+#ifdef _WIN32   // Direct3D 11 and a patch of the retail DX7HRTnLDisplay.dll: Windows only (stand-ins at the end)
 #define IN_INDICES (1u << 23)    // the pool: 32 MB; full, it starts over (the list drawn first)
 #define IN_SLOTS 16384           // the lists known, open addressing; three quarters full it starts over too
 #define IN_LIST_MAX (1u << 18)   // a list's indices
@@ -357,8 +358,8 @@ internal uint32_t in_cover_of(ee_model *m, ee_material *mat, const float *v, flo
         ee_material *o = mats[i];
         if (o == mat) continue;
         const float *ov = base + material_get_vertex_first(o) * 8;
-        uint32_t on = material_get_vertex_count(o), tris = material_get_polygon_count(o)[0];
-        const WORD *oi = indices + material_get_polygon_first(o)[0] * 3;
+        uint32_t on = material_get_vertex_count(o), tris = material_lod_count(o, 0);
+        const WORD *oi = indices + material_lod_first(o, 0) * 3;
         for (uint32_t t = 0; t < tris && nc < IN_COVER_TRIS; t++) {
             WORD a = oi[t * 3], b = oi[t * 3 + 1], c = oi[t * 3 + 2];
             if (a >= on || b >= on || c >= on) continue;
@@ -676,9 +677,9 @@ internal void in_node(const in_ctx *c, ee_model *m, const float *parent, float p
         ee_material **mats = model_get_materials(m);
         for (uint32_t i = 0, nm = model_get_material_count(m); i < nm; i++) {
             ee_material *mat = mats[i];
-            uint32_t tris = material_get_polygon_count(mat)[lod];
+            uint32_t tris = material_lod_count(mat, lod);
             if (tris || g_kt_cap || g_uh_on) in_part(c, m, mat, r && !r->mat_tex ? in_tex(r, mat, i, depth) : material_get_textures(mat)[c->screen], p, &world,
-                              indices + material_get_polygon_first(mat)[lod] * 3, tris * 3);
+                              indices + material_lod_first(mat, lod) * 3, tris * 3);
         }
     }
     ee_model **ch = model_get_children(m);
@@ -696,7 +697,7 @@ internal int in_model_ok(ee_model *m, const in_pose *p, int own) {
     ee_material **mats = model_get_materials(m);
     for (uint32_t i = 0, nm = model_get_material_count(m); i < nm; i++) {
         uint32_t n = material_get_vertex_count(mats[i]);
-        if (!n || n > MO_MAX_VERTS || material_get_polygon_count(mats[i])[0] * 3 > IN_LIST_MAX) return 0;
+        if (!n || n > MO_MAX_VERTS || material_lod_count(mats[i], 0) * 3 > IN_LIST_MAX) return 0;
     }
     ee_model **ch = model_get_children(m);
     for (uint32_t i = 0, nc = model_get_child_count(m); i < nc; i++) if (!in_model_ok(ch[i], own ? p : NULL, own)) return 0;
@@ -729,7 +730,7 @@ internal int in_model_why(ee_model *m) {
     ee_material **mats = model_get_materials(m);
     for (uint32_t i = 0, nm = model_get_material_count(m); i < nm; i++) {
         uint32_t n = material_get_vertex_count(mats[i]);
-        if (!n || n > MO_MAX_VERTS || material_get_polygon_count(mats[i])[0] * 3 > IN_LIST_MAX) return INW_MATERIAL;
+        if (!n || n > MO_MAX_VERTS || material_lod_count(mats[i], 0) * 3 > IN_LIST_MAX) return INW_MATERIAL;
     }
     ee_model **ch = model_get_children(m);
     for (uint32_t i = 0, nc = model_get_child_count(m); i < nc; i++) { int w = in_model_why(ch[i]); if (w >= 0) return w; }
@@ -804,3 +805,7 @@ internal int in_display_loaded(HMODULE m, const char *name) {
     g_in.orig = (in_model_fn)o;
     return 1;
 }
+#else   // Linux, macOS: no Direct3D, no instanced draw; walls.c asks for the record being drawn - never one
+typedef struct { int decal; } in_rec;
+internal const in_rec *g_in_rec;
+#endif

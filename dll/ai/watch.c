@@ -50,7 +50,13 @@ internal int wt_in_sight(ee_player *pl, ivec2 p) {
     ee_tile *t = map_tile_at(p.x, p.y);
     return t && sight_count(tile_get_sight(t)[player_get_index(pl)]) >= 2;
 }
-internal int wt_patch_cmp(const void *a, const void *b) { return ((const struct wt_patch *)b)->cells - ((const struct wt_patch *)a)->cells; }
+// largest first, then by the middle (a cell of the patch: no two patches share it) - by size alone the order of equal
+// ones, and which a full list cut, was the C library sort's (lockstep: every PC must keep the same patches)
+internal int wt_patch_cmp(const void *a, const void *b) {
+    const struct wt_patch *p = a, *q = b;
+    if (p->cells != q->cells) return q->cells - p->cells;
+    return p->at.y != q->at.y ? p->at.y - q->at.y : p->at.x - q->at.x;
+}
 // the patches of the cells marked 1 in mark (8 ways, min cells at least) into out, largest first (cap at most)
 internal int wt_patches(struct wt_st *w, uint8_t *mark, int *q, int min, struct wt_patch *out, int cap) {
     static struct wt_patch all[1024];
@@ -79,7 +85,7 @@ internal int wt_patches(struct wt_st *w, uint8_t *mark, int *q, int min, struct 
         ivec2 at = iv2((b % cn) * WT_CELL + WT_CELL / 2, (b / cn) * WT_CELL + WT_CELL / 2);
         all[na].at = at; all[na].cells = (short)(qt < 32767 ? qt : 32767); all[na++].ter = (short)ter_near(at.x, at.y);
     }
-    qsort(all, (size_t)na, sizeof *all, wt_patch_cmp);
+    sim_sort(all, (size_t)na, sizeof *all, wt_patch_cmp);
     if (na > cap) na = cap;
     memcpy(out, all, (size_t)na * sizeof *out);
     return na;

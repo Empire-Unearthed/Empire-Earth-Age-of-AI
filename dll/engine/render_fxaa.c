@@ -7,6 +7,7 @@
 // copied into a texture of its own and drawn back through the filter: the present's triangle over the viewport
 // (present_d3d.c's vertex shader), every state the list binds set again after it. The anisotropy is the samplers'
 // (rd3_mk_samp: the game's linear minifying with mip levels).
+#ifdef _WIN32   // Direct3D 11 of the own renderer, render_ao.c with it: Windows only (the pipe's stand-in at the end)
 internal struct {
     int on, aniso;
     float edge;                     // the luma range an edge has at least, of its brightest (the pipe: picture edge)
@@ -234,9 +235,12 @@ internal void rd3_fxaa(ID3D11RenderTargetView *rtv, const D3D11_VIEWPORT *vp, ID
 internal int ud_pipe(char *out, const char *mode, const char *arg);   // render_units.c
 internal int g_rwl_free, g_rwl_handoff_after; internal LONG g_rwl_skips;   // render_3d.c: the frame during a step (below its lock hooks)
 internal int collect_anim_mode(int on), collect_own(int on), collect_opacity(int how), collect_drawn(int how), collect_fill_mode(int how), collect_ghost(int type, float x, float y), collect_copy_mode(int how), collect_smooth_mode(int how), collect_during_mode(int on, int ms), collect_effects_mode(int how);
+#endif
+// on every system: collect.c's remains read these before collect.c's own lines
 internal LONG g_uc_walks;   // collect.c: the units' walk, its fills
 internal volatile int g_cp_on;   // collect_copy.c: the world's copy the walk reads
 extern volatile int g_uc_own; internal volatile int g_uc_opacity, g_uc_drawn, g_uc_fill;
+#ifdef _WIN32
 // the pipe: picture [cost] [aa on | off] [aadepth on | off] [aajump | aacontrast | aasub <0..1>] [aniso <1..16>] [edge <0..1>] [steps on | off] [handoff <ms>] [morph on | off] [skyfog on | off] [ovnear on | off] [text on | off] [margin <0..2>] [fog <0..0.95>] [objects <0..0.5>] [depths on | off] [collect own | game | opacity | drawn game | check | own | fill game | check | own | ghost <type> <x> <y> | copy off | on | check]
 internal void in_why_text(char *out);   // render_instance.c: why models were left to the display DLL
 internal void cmd_picture(char *out, const char *args) {
@@ -391,3 +395,9 @@ internal void cmd_picture(char *out, const char *args) {
           g_uc_fill == 2 ? "the mod's" : g_uc_fill == 1 ? "the game's, the trees', doppelgangers' and ghosts' held against the mod's" : "the game's",
           g_cp_on == 2 ? "the simulation's, held against the frame's" : g_cp_on ? "the simulation's" : "the frame's own");
 }
+#else   // Linux, macOS: no own renderer (and the units' walk is never hooked there): the pipe's command says so
+internal void cmd_picture(char *out, const char *args) {
+    (void)args;
+    REPLY("error: picture needs the own renderer (Windows only)\n");
+}
+#endif

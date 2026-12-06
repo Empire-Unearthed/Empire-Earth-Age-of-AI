@@ -163,6 +163,10 @@ internal inline void game_player_out(int flag, int index) { fn_world_player_out(
 // the local player resigns (the menu's message sent), the exit dialog's confirmation (the originals of diplo.c's hooks)
 // the game's rand() (msvcrt's, through its import): the generator every PC of a game shares
 internal inline int game_rand(void) { return (*(int (__cdecl **)(void))data_game_iat_rand)(); }
+// the seed the game's start message brought every PC (EEMStartLoading: the simulation's generator seeded with it, the
+// front end's +0x54 set to it), the same on every PC of a game from its start on - a generator of the mod's seeded
+// with it draws alike on every PC (OpenEE64's game_rand is one: openee64/api/world.cpp)
+internal inline uint32_t game_start_seed(void) { ee_ui *ui = game_get_ui(); return ui ? ui_get_seed(ui) : 0; }
 
 // THE GAME'S STRINGS: its runtime's UWideString and UString (16 bytes, the text at +4; the code gives them 32 bytes,
 // aligned 8) through the game's imports - made, set, freed as the game does
@@ -173,12 +177,18 @@ internal inline const char *wstring_text(const void *s) { return FIELD(s, 4, con
 internal inline void *wstring_copy(void *s, const void *from) { return ((void *(__thiscall *)(void *, const void *))*(void **)data_game_iat_wstring_copy)(s, from); }
 internal inline void *wstring_set(void *s, const char *text) { return ((void *(__thiscall *)(void *, const char *))*(void **)data_game_iat_wstring_assign)(s, text); }
 internal inline void wstring_reserve(void *s, unsigned long n) { ((void (__thiscall *)(void *, unsigned long))*(void **)data_game_iat_wstring_reserve)(s, n); }
+#ifdef EE_MOD_NATIVE
+// OPENEE64: a function (openee64/api/game.cpp), the macro's call through the import having nothing to call
+int wstring_format(void *s, const char *fmt, ...);
+#else
 #define wstring_format(s, ...) ((int (__cdecl *)(void *, const char *, ...))*(void **)data_game_iat_wstring_format)((s), __VA_ARGS__)
+#endif
 internal inline void wstring_free(void *s) { ((void (__thiscall *)(void *))*(void **)data_game_iat_wstring_dtor)(s); }
 // the game's error box with text, over the UI manager as the game's own calls give it
 internal void error_box_text(const char *text) {
-    __attribute__((aligned(8))) uint8_t w[32];   // a struct wstring's 16 bytes are too few: its constructor wrote over
-    wstring_init_text(w, text);                   // the caller's saved registers
+    // a struct wstring's 16 bytes are too few: its constructor wrote over the caller's saved registers
+    __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
+    wstring_init_text(w, text);
     error_box(ui_manager(), w, 1, 0, NULL, 1);
     wstring_free(w);
 }
@@ -201,7 +211,8 @@ internal inline void *save_action_alloc(void) { return game_new(value_game_size_
 internal inline ee_join_action *join_action_new(int mode, const char *player, const char *game) {
     ee_join_action *act = game_new(value_game_size_join_action);
     if (!act) return NULL;
-    __attribute__((aligned(8))) uint8_t p[32], g[32];   // as the game's code gives them (voice/chat.c)
+    // as the game's code gives them (voice/chat.c)
+    __attribute__((aligned(8))) uint8_t p[GAME_STRING_ROOM], g[GAME_STRING_ROOM];
     wstring_init_text(p, player);
     wstring_init_text(g, game);
     join_action_init(act, mode, (struct wstring *)p, (struct wstring *)g);

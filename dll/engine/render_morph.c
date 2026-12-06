@@ -8,6 +8,9 @@
 // and the fraction - whose vertex shader blends them (rd3 "morph"). The copy functions are hooked: they note what they
 // would copy and copy nothing; the draw that follows takes the note, or has it copied after all where its vertices are
 // read on the CPU (a tree's shadow card, the probe, a draw without depth) - and so does a note no draw took.
+// Windows only, as render.c.
+
+#ifdef _WIN32
 #define MO_POOL_VERTS (1u << 21)   // 64 MB; full, it starts over (the list drawn first)
 #define MO_SLOTS 16384             // the runs known, open addressing; three quarters full it starts over too
 #define MO_MAX_VERTS 4096          // a draw's vertices: the index's 12 bits
@@ -179,3 +182,7 @@ internal int mo_display_loaded(HMODULE m, const char *name) {
     g_mo_smooth = (mo_copy_fn)os;
     return 2;
 }
+#else
+// Linux, macOS: no own renderer - walls.c's bent model marked for a draw nobody blends
+internal int g_mo_off;
+#endif

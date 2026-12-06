@@ -10,6 +10,7 @@ internal struct { int skip_intro, scenario_mode, turbo, game_seed; double quit_m
 // no running game holds - its name says nothing of the slot, and the log nothing of the process. The game holds its own
 // open, so it is found among this process's file handles and named in the mod's log; run_test.ps1 moves it into the
 // slot's folder once the game has ended (the game folder keeps only the player's). By the first tick ddraw is loaded.
+#ifdef _WIN32
 internal void slot_ddrawcompat_log(void) {
     static int done;
     if (!g_slot || done) return;
@@ -26,6 +27,9 @@ internal void slot_ddrawcompat_log(void) {
         return;
     }
 }
+#else
+internal void slot_ddrawcompat_log(void) {}   // Linux/macOS have no DDrawCompat (no ddraw at all)
+#endif
 
 internal void autotest_first_tick(ee_player *pl) {
     if (g_autotest) randmap_ai_toggles(pl);
@@ -33,14 +37,14 @@ internal void autotest_first_tick(ee_player *pl) {
 }
 
 internal void load_autotest(const char *ini) {
-    g_autotest = GetFileAttributesA(ini) != INVALID_FILE_ATTRIBUTES;
+    g_autotest = os_file_attr(ini) != INVALID_FILE_ATTRIBUTES;
     if (!g_autotest) return;
     g_auto.skip_intro = ini_int("autotest", "skip_intro", 1, ini);
     g_auto.quit_minutes = ini_num("autotest", "quit_minutes", 0, ini);   // 3.2: 3 minutes 12 seconds
     g_auto.scenario_mode = ini_int("autotest", "scenario_mode", 0, ini);
     g_auto.turbo = ini_int("autotest", "turbo", 0, ini);
     g_auto.game_seed = ini_int("autotest", "game_seed", 0, ini);
-    GetPrivateProfileStringA("autotest", "setup", "", g_setup_path, sizeof g_setup_path, ini);
+    os_ini_get("autotest", "setup", "", g_setup_path, sizeof g_setup_path, ini);
     mp_load(ini);   // before randmap_load: the unit limit counts the humans
     randmap_load(ini);
     g_auto.speed = (float)ini_num("autotest", "speed", 0, ini);
@@ -68,6 +72,7 @@ internal BOOL skip_intro_movies(void) { return patch_skip_intro(); }
 // ProcessLocalUserInput). So a player's game looks whether the ports are free (a bind of its own, at once let go) and,
 // held, takes the first free pair past the test slots' (slot 31 on), with a notice: a game it hosts isn't found by other
 // PCs, which look on the standard ports; one it joins it still finds (its connects stay on them).
+#ifdef _WIN32
 typedef uintptr_t (WINAPI *ws_socket_fn)(int af, int type, int proto);
 typedef int (WINAPI *ws_bind_fn)(uintptr_t s, const void *addr, int len);
 typedef int (WINAPI *ws_close_fn)(uintptr_t s);
@@ -123,6 +128,9 @@ internal void slot_ports(void) {
                "(%d of 8 patched) - a multiplayer game it hosts isn't found by other PCs (test/autotest.c slot_ports)",
                33334 + add, 33335 + add, n);
 }
+#else
+internal void slot_ports(void) {}   // Linux/macOS have no retail TCP Protocol.dll to move the ports in
+#endif
 internal char __cdecl hook_parse_cmdline(const char *cmd) {
     slot_ports();
     log_line("# cmdline parse: \"%s\"\n", cmd ? cmd : "(null)");
@@ -170,21 +178,21 @@ internal void autotest_tick(uint32_t now) {
     if (g_auto.speed > 0 && (cur < g_auto.speed - 0.01f || cur > g_auto.speed + 0.01f)) {
         apply_game_speed(g_auto.speed);
         if (g_log) {
-            EnterCriticalSection(&g_lock);
+            os_lock_enter(&g_lock);
             fprintf(g_log, "# autotest: game speed %.2f -> %.2f at t=%u\n", cur, g_auto.speed, now);
             fflush(g_log);
-            LeaveCriticalSection(&g_lock);
+            os_lock_leave(&g_lock);
         }
     }
     if (g_auto.quit_minutes <= 0 || now < (uint32_t)(g_auto.quit_minutes * 60000.0 + 0.5)) return;
-    EnterCriticalSection(&g_lock);   // the pipe, the LLM worker and the render thread write the log too
+    os_lock_enter(&g_lock);   // the pipe, the LLM worker and the render thread write the log too
     if (g_log) {
         fprintf(g_log, "# autotest: reached %g game minutes, exiting\n", g_auto.quit_minutes);
         fclose(g_log);
         g_log = NULL;
     }
-    LeaveCriticalSection(&g_lock);
-    TerminateProcess(GetCurrentProcess(), 0);   // ExitProcess crashes in the game's other threads
+    os_lock_leave(&g_lock);
+    os_exit_now(0);   // ExitProcess crashes in the game's other threads
 }
 
 // Autotest game_seed: starting a game from the menu (EEUIELEStart::vf1 0x5C9B91, 0x67E1D6) seeds the C library

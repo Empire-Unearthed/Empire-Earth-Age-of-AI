@@ -26,7 +26,7 @@ __attribute__((used)) ee_unit *__cdecl asg_queue_unit(ee_unit *u) {
     return NULL;
 }
 __attribute__((naked, used)) void asg_queue_pop_thunk(void) {   // at the call of the pop: ECX the queue, EDI its front unit
-    __asm__ volatile (
+    X86_THUNK(
         "movl _g_asg_queue_pop, %eax\n\t"
         "call *%eax\n\t"                // the pop (thiscall, no arguments); EAX, ECX, EDX are free after it
         "pushl %edi\n\t"

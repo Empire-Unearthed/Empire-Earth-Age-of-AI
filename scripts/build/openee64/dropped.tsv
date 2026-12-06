@@ -1,0 +1,779 @@
+# his name	why the generator makes no body for it (a compile error against OpenEE64's headers, or a reader's verdict)
+ai_turns_refresh	not yet (not reached in a game): Simplest fix: a layer ai_turns_refresh() that runs `if (gArtificialIntelligence) gArtificialIntelligence->CollectComputerPlayers();` (gArtificialIntelligence is an EE_DATA export, EEArtificialIntelligence.h:38). Alternatively, serve player_ai_turns_at as &gArtificial
+attack_cmd_new_group	read as adapter: Agree with the first reader: EECPAttackCommander::CreateGroupFromStrategy is the function at 0x451d8e (EECPAttackCommander.cpp:203, functions.tsv gold 0x45106c matches his ee address), but its third parameter is std::vector<long>& and his ids is a hand-built 16-byte retail vector {a
+attack_goal_dest_z_at	expected unqualified-id
+attack_goal_get_dest_z	expected unqualified-id
+attack_goal_set_dest_z	expected unqualified-id
+attack_subgroup_get_move_player	static assertion failed due to requirement 'sizeof(int) == 0': no plain way from his type to ours: a hand-written adapter
+attack_subgroup_move_player_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mFlags) == sizeof(int)': his type and ours differ in size
+attack_subgroup_set_move_player	static assertion failed due to requirement 'sizeof(EECPASGFlags) == 0': no plain way from his type to ours: a hand-written adapter
+box_set_max	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+box_set_min	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+build_goal_dest_z_at	expected unqualified-id
+build_goal_get_center	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+build_goal_get_dest_z	expected unqualified-id
+build_goal_set_center	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+build_goal_set_dest_z	expected unqualified-id
+build_try	retail only: retail exe spec check by column against the exe file; OpenEE64 has no exe recognition (ageofai_start sets g_exe_build=0).
+button_object_init	no matching function for call to 'as'
+call_site_target	retail only: decodes x86 call instructions at retail code addresses; only the retail units-walk/view patches use it.
+camera_fixed_view	retail only: used only by the own renderer (render_frame.c), which is never installed on OpenEE64 (display_mode forced 0).
+camera_get_eye	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+camera_set_eye	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+campaign_form_manager_init	no matching function for call to 'as'
+cast_goal_dest_z_at	expected unqualified-id
+cast_goal_get_dest_z	expected unqualified-id
+cast_goal_set_dest_z	expected unqualified-id
+center_camera_init	'EESEEAreaCheck::ProcessEvent' is not a member of class 'EEACenterCamera'
+cheat_codes_parse	no viable conversion from 'Arg<int *>' to 'long'
+circle_texture_dds	retail only: DX7 DirectDraw surface for the own renderer's overlay (render_overlay.c), never installed on OpenEE64.
+combat_mgr_attack_plan_ok	read as adapter: Agree: 0x47360A is EECPCombatManager::IsValidTask(EECPAGTask&, EECPCombatStrategy&, std::vector<long>&) (EECPCombatManager.h:62 '// 0x7360a', functions.tsv row 47360a, single overload, bool to char survives), but his third argument (attack.c:755-760) is a hand-built 16-byte retail v
+combat_mgr_targets	used only by combat_mgr_target and combat_mgr_target_count, which the layer defines (openee64/api/attack.cpp)
+continent_mgr_area_at	call to member function 'GetPathAreaAt' is ambiguous
+continent_mgr_region	call to member function 'GetContinent' is ambiguous
+dmg_model_damage_points	static assertion failed due to requirement 'sizeof(int) == 0': no plain way from his type to ours: a hand-written adapter
+dmg_model_get_shadow_key	static assertion failed due to requirement 'sizeof(unsigned int) == 0': no plain way from his type to ours: a hand-written adapter
+dmg_model_loading_at	reinterpret_cast from 'volatile bool *' to 'uint8_t *' (aka 'unsigned char *') casts away qualifiers
+dmg_model_set_shadow_key	static assertion failed due to requirement 'sizeof(GETexture *) == 0': no plain way from his type to ours: a hand-written adapter
+dmg_model_shadow_key_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mShadowTexture) == sizeof(unsigned int)': his type and ours differ in size
+draw_record_get_color	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+draw_record_get_tint	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+draw_record_set_color	static assertion failed due to requirement 'sizeof(GEColor) == 0': no plain way from his type to ours: a hand-written adapter
+draw_record_set_tint	static assertion failed due to requirement 'sizeof(GEColor) == 0': no plain way from his type to ours: a hand-written adapter
+draw_small_record_get_pos	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+draw_small_record_opacity	not yet (not reached in a game): Layer: &((EERenderShadow*)rec)->mOpacity (fields.tsv already maps ee_draw_small_record.opacity -> EERenderShadow::mOpacity). Its only caller is collect.c's units walk, entered through collect_thunk / patch_insn6_call. That patch is not installed on OpenEE64 (engine_d
+draw_small_record_set_pos	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+dropoff_check	read as adapter: Agree. EXE 0x48fd38 / EE 0x48b367 is EECPResourceManager::BuildSettlementFor(EEComplexUnit*) (functions.tsv; exe text at src/Empire Earth/AI Thread/EECPResourceManager.cpp:589 marked EE_OVERRIDABLE(ai), AoC's text at src/Art of Conquest/Empire Earth/AI Thread/EECPResourceManager.cpp
+edit_box_line_new	not yet (not reached in a game): A layer edit_box_make(id, chars, multi_line, rect, form, index) that runs `new UIEditBox(...)` with the editor font and bumps *index. After that this wrapper is KEEP. Callers are editor_place.c and terrain_filter.c. Their hooks (patch_se_unit_init/update, patch_map_p
+edit_box_new	not yet (not reached in a game): A layer edit_box_make over UIEditBox's constructor. After that this wrapper is KEEP. Its caller editor_search.c also needs edit_box_vtable_copy (missing) and patch_se_unit_list_add (not served).
+editor_form_init	call to member function 'EEUIFScenarioEditor' is ambiguous
+editor_selection_n	not yet (not reached in a game): Serve editor_form_selection_at as &EEUIFScenarioEditor::mSelectedUnits (std::vector<EEUnit*>, EEUIFScenarioEditor.h:114), or a layer editor_selection_n = mSelectedUnits.size(). Callers editor_formation.c / editor_orders.c depend on patch_se_command_move / patch_edito
+editor_selection_unit	not yet (not reached in a game): Same as editor_selection_n: EEUIFScenarioEditor::mSelectedUnits[i], or serve editor_form_selection_at. The editor hooks that reach it are not served.
+ee_complex_doppelganger_has_transform	'EEUnitClass::IsPickable' is not a member of class 'EEComplexDoppelganger'
+ee_computer_player_computer_is_human	'EEUnitGoal::IsLoadGoal' is not a member of class 'EEComputerPlayer'
+ee_doppelganger_anim	'EEUnitGoal::GetStartAction' is not a member of class 'EEDoppelganger'
+ee_doppelganger_dead	'EEUnitGoal::IsLoadGoal' is not a member of class 'EEDoppelganger'
+ee_doppelganger_finished	'EEUnitClass::IsPickable' is not a member of class 'EEDoppelganger'
+ee_doppelganger_frame	'EEUnitGoal::GetStartAction' is not a member of class 'EEDoppelganger'
+ee_doppelganger_has_transform	'EEUnitGoal::IsLoadGoal' is not a member of class 'EEDoppelganger'
+ee_doppelganger_transform	'RTSUnit::CopyFrom' is not a member of class 'EEDoppelganger'
+eecbui_list_box_init	no matching member function for call to 'EECBUIListBox'
+eedsui_adjust_attack_sound_one_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eedsui_adjust_attack_sound_two_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eedsui_adjust_command_sound_one_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eedsui_adjust_command_sound_two_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eedsui_adjust_created_sound_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eedsui_adjust_dying_sound_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eedsui_adjust_selected_sound_one_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eedsui_adjust_selected_sound_two_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eedsui_adjust_walk_sound_one_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eedsui_adjust_walk_sound_two_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eedsui_hide_debug_sound_panel_execute	'EEUIEWNSCancel::ProcessEvent' is not a member of class 'EEDSUIHideDebugSoundPanel'
+eepgs_form_manager_init	no matching function for call to 'as'
+eese_instructions_init	no matching member function for call to 'EESEInstructions'
+eese_player_screen_init	no matching member function for call to 'EESEPlayerScreen'
+eese_tab_init	no matching function for call to 'as'
+eese_trigger_screen_init	no matching member function for call to 'EESETriggerScreen'
+eese_unit_destroy	too many arguments to function call, expected 0, have 1
+eesea_exit_scenario_init	no matching function for call to 'as'
+eesea_lasso_init	'EESETSOUnitList::ChangeSelectionIndex' is not a member of class 'EESEALasso'
+eesea_mouse_click_init	'EESETSOUnitList::ChangeSelectionIndex' is not a member of class 'EESEAMouseClick'
+eesea_quick_save_load_init	'EEUIFScenarioEditor::CreateToolbarButtons' is not a member of class 'EESEAQuickSaveLoad'
+eeseb_select_init	no matching function for call to 'as'
+eesecb_max_player_init	no matching function for call to 'as'
+eesee_alpha_sort_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_area_check_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_center_camera_on_area_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_change_condition_type_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_change_effect_action_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_change_effect_type_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_change_start_epoch_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_change_viewport_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_check_display_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_clear_add_line_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_condition_player_resource_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_dec_priority_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_delete_entry_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_display_epoch_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_duplicate_entry_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_exit_scenario_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_face_area_object_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_find_text_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_game_unit_limit_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_hide_ui_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_inc_priority_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_load_scenario_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_move_area_object_execute	'EESEEUseAreaObject::ProcessEvent' is not a member of class 'EESEEMoveAreaObject'
+eesee_new_entry_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_object_check_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_object_detail_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_object_unit_select_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_place_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_quick_load_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_quick_save_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_save_scenario_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_select_entry_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_select_name_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_show_debug_i_ds_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_show_tab_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_slider_change_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_test_scenario_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_trigger_change_index_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_trigger_condition_timer_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_trigger_operator_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_trigger_remove_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_use_area_object_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesee_use_object_area_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeseie_export_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeseie_import_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeseps_set_players_init	no matching function for call to 'as'
+eeserb_unit_types_init	no matching function for call to 'as'
+eesets_area_init	no matching member function for call to 'EESETSArea'
+eesets_condition_init	no matching member function for call to 'EESETSCondition'
+eesets_effect_init	no matching member function for call to 'EESETSEffect'
+eesets_object_init	no matching member function for call to 'EESETSObject'
+eesets_show_i_ds_check_box_init	'EESETriggerScreen::EESETriggerScreen' is not a member of class 'EESETSShowIDsCheckBox'
+eesets_trigger_init	no matching member function for call to 'EESETSTrigger'
+eesets_trigger_ui_combo_box_init	too many arguments to function call, expected 0, have 15
+eesetsa_combo_box_init	no matching function for call to 'as'
+eesetsc_combo_box_init	no matching member function for call to 'EESETSCComboBox'
+eesetsct_always_true_init	'EESETSCondition::EESETSCondition' is not a member of class 'EESETSCTAlwaysTrue'
+eesetsct_diplomacy_init	'EESETSCondition::EESETSCondition' is not a member of class 'EESETSCTDiplomacy'
+eesetsct_game_init	'EESETSCondition::EESETSCondition' is not a member of class 'EESETSCTGame'
+eesetsct_trigger_attribute_init	'EESETSCondition::EESETSCondition' is not a member of class 'EESETSCTTriggerAttribute'
+eesetse_combo_box_init	no matching member function for call to 'EESETSEComboBox'
+eesetse_scenario_combo_box_init	no matching member function for call to 'EESETSEScenarioComboBox'
+eesetset_build_object_init	'EESETSETAI::EESETSETAI' is not a member of class 'EESETSETBuildObject'
+eesetset_game_init	no matching function for call to 'as'
+eesetset_kill_object_init	'EESETSETObject::EESETSETObject' is not a member of class 'EESETSETKillObject'
+eesetset_log_object_init	'EESETSETObject::EESETSETObject' is not a member of class 'EESETSETLogObject'
+eesetset_maintain_object_init	'EESETSETAI::EESETSETAI' is not a member of class 'EESETSETMaintainObject'
+eesetset_media_init	no matching function for call to 'as'
+eesetset_mini_map_flare_init	'EESETSETPlayer::EESETSETPlayer' is not a member of class 'EESETSETMiniMapFlare'
+eesetset_object_init	no matching function for call to 'as'
+eesetset_player_civ_point_init	'EESETSETPlayer::EESETSETPlayer' is not a member of class 'EESETSETPlayerCivPoint'
+eesetset_player_diplomacy_init	'EESETSETPlayer::EESETSETPlayer' is not a member of class 'EESETSETPlayerDiplomacy'
+eesetset_player_init	no matching function for call to 'as'
+eesetset_player_resource_init	'EESETSETPlayer::EESETSETPlayer' is not a member of class 'EESETSETPlayerResource'
+eesetset_player_view_init	'EESETSETPlayer::EESETSETPlayer' is not a member of class 'EESETSETPlayerView'
+eesetset_remove_object_init	'EESETSETObject::EESETSETObject' is not a member of class 'EESETSETRemoveObject'
+eesetset_set_favorite_unit_init	'EESETSETBuildObject::Store' is not a member of class 'EESETSETSetFavoriteUnit'
+eesetset_set_object_attribute_init	'EESETSETObject::EESETSETObject' is not a member of class 'EESETSETSetObjectAttribute'
+eesetset_set_object_class_attribute_init	'EESETSETObject::EESETSETObject' is not a member of class 'EESETSETSetObjectClassAttribute'
+eesetset_set_object_name_init	'EESETSETObject::EESETSETObject' is not a member of class 'EESETSETSetObjectName'
+eesetset_set_object_stance_init	no matching function for call to 'as'
+eesetset_toggle_ai_init	'EESETSETAI::EESETSETAI' is not a member of class 'EESETSETToggleAI'
+eesetsetai_init	no matching function for call to 'as'
+eesetsetcamg_modify_object_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesetsetmsd_camera_scroll_change_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesetsetp_camera_fade_in_init	'EESETSETPlayer::EESETSETPlayer' is not a member of class 'EESETSETPCameraFadeIn'
+eesetsetp_camera_fade_out_init	'EESETSETPlayer::EESETSETPlayer' is not a member of class 'EESETSETPCameraFadeOut'
+eesetsetsaa_attribute_change_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eesetso_unit_list_init	'EESETSObject::EESETSObject' is not a member of class 'EESETSOUnitList'
+eesetsuicb_player_init	no matching member function for call to 'EESETSUICBPlayer'
+eeseui_build_wall_init	'EESEUnit::EESEUnit' is not a member of class 'EESEUIBuildWall'
+eeseui_tech_list_box_init	no matching member function for call to 'EESEUITechListBox'
+eeseui_terrain_type_lb_init	'EEUIFSETRBPaintType::EEUIFSETRBPaintType' is not a member of class 'EESEUITerrainTypeLB'
+eeseui_terrain_type_lb_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EESEUITerrainTypeLB'
+eeseui_terrain_type_lb_mouse_r_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EESEUITerrainTypeLB'
+eeseuib_diplomacy_init	no matching function for call to 'as'
+eeseuic_command_units_get_press_at	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+eeseuic_command_units_init	no matching function for call to 'as'
+eeseuic_command_units_set_press_at	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+eeseuic_trigger_select_units_init	no matching function for call to 'as'
+eeug_explore_dest_z_at	expected unqualified-id
+eeug_explore_get_dest_z	expected unqualified-id
+eeug_explore_get_tile_x	static assertion failed due to requirement 'sizeof(int) == 0': no plain way from his type to ours: a hand-written adapter
+eeug_explore_set_dest_z	expected unqualified-id
+eeug_explore_set_tile_x	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
+eeug_explore_tile_x_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mTile) == sizeof(int)': his type and ours differ in size
+eeug_gather_dest_z_at	expected unqualified-id
+eeug_gather_get_dest_z	expected unqualified-id
+eeug_gather_set_dest_z	expected unqualified-id
+eeug_unload_transport_dest_z_at	expected unqualified-id
+eeug_unload_transport_get_dest_z	expected unqualified-id
+eeug_unload_transport_get_first_cargo_tile	static assertion failed due to requirement 'sizeof(ivec2) == 0': no plain way from his type to ours: a hand-written adapter
+eeug_unload_transport_get_unload_tile_x	static assertion failed due to requirement 'sizeof(int) == 0': no plain way from his type to ours: a hand-written adapter
+eeug_unload_transport_set_dest_z	expected unqualified-id
+eeug_unload_transport_set_first_cargo_tile	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
+eeug_unload_transport_set_unload_tile_x	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
+eeug_unload_transport_unload_tile_x_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mDestination) == sizeof(int)': his type and ours differ in size
+eeui_build_gate_init	'EEUIFMainGame::EEUIFMainGame' is not a member of class 'EEUIBuildGate'
+eeui_end_cinematic_mode_event_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeui_file_combo_box_init	no matching member function for call to 'EEUIFileComboBox'
+eeui_manager_init	no matching member function for call to 'EEUIManager'
+eeui_mini_map_init	no matching function for call to 'as'
+eeui_mini_map_tabbed_from	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUIMiniMap'
+eeui_mini_map_tabbed_to	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUIMiniMap'
+eeui_mini_map_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class 'EEUIMiniMap'
+eeuib_color_init	no matching function for call to 'as'
+eeuib_generic_background_init	no matching function for call to 'as'
+eeuib_saved_group_init	no matching member function for call to 'EEUIBSavedGroup'
+eeuib_upgrade_can_buy	no viable conversion from 'Arg<ee_unit **>' to 'EEUnit *'
+eeuib_upgrade_init	no matching function for call to 'as'
+eeuic_chat_line_init	no matching member function for call to 'EEUICChatLine'
+eeuic_chat_line_mouse_l_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICChatLine'
+eeuic_chat_line_mouse_l_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICChatLine'
+eeuic_chat_line_mouse_move	too many arguments to function call, expected 0, have 1
+eeuic_chat_line_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICChatLine'
+eeuic_chat_line_mouse_r_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICChatLine'
+eeuic_chat_line_tabbed_from	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICChatLine'
+eeuic_chat_line_tabbed_to	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICChatLine'
+eeuic_chat_line_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICChatLine'
+eeuic_command_units_get_press_at	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+eeuic_command_units_get_tabable	'EEUnitGoal::IsLoadGoal' is not a member of class 'EEUICCommandUnits'
+eeuic_command_units_init	no matching function for call to 'as'
+eeuic_command_units_mouse_l_button_double_pressed	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICCommandUnits'
+eeuic_command_units_mouse_l_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICCommandUnits'
+eeuic_command_units_mouse_l_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICCommandUnits'
+eeuic_command_units_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICCommandUnits'
+eeuic_command_units_set_press_at	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+eeuic_command_units_tabbed_from	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICCommandUnits'
+eeuic_command_units_tabbed_to	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICCommandUnits'
+eeuic_command_units_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICCommandUnits'
+eeuic_ping_get_tabable	'EEUnitGoal::IsLoadGoal' is not a member of class 'EEUICPing'
+eeuic_ping_init	no matching function for call to 'as'
+eeuic_ping_mouse_l_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICPing'
+eeuic_ping_mouse_l_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICPing'
+eeuic_ping_mouse_move	'EEUICChatLine::~EEUICChatLine' is not a member of class 'EEUICPing'
+eeuic_ping_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICPing'
+eeuic_ping_mouse_r_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICPing'
+eeuic_ping_tabbed_from	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICPing'
+eeuic_ping_tabbed_to	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICPing'
+eeuic_ping_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICPing'
+eeuic_portrait_init	no matching function for call to 'as'
+eeuic_portrait_mouse_r_button_down	too few arguments to function call, single argument 'inUnit' was not specified
+eeuic_portrait_tabbed_from	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICPortrait'
+eeuic_portrait_tabbed_to	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICPortrait'
+eeuic_portrait_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICPortrait'
+eeuic_select_units_get_tabable	'EEUnitGoal::IsLoadGoal' is not a member of class 'EEUICSelectUnits'
+eeuic_select_units_init	no matching function for call to 'as'
+eeuic_select_units_mouse_l_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICSelectUnits'
+eeuic_select_units_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICSelectUnits'
+eeuic_select_units_mouse_r_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICSelectUnits'
+eeuic_select_units_tabbed_from	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICSelectUnits'
+eeuic_select_units_tabbed_to	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICSelectUnits'
+eeuic_select_units_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICSelectUnits'
+eeuic_won_net_games_box_init	no matching function for call to 'as'
+eeuic_won_net_games_box_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICWonNetGamesBox'
+eeuic_won_net_games_box_mouse_r_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICWonNetGamesBox'
+eeuic_won_net_rooms_box_init	no matching function for call to 'as'
+eeuic_won_net_rooms_box_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICWonNetRoomsBox'
+eeuic_won_net_rooms_box_mouse_r_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICWonNetRoomsBox'
+eeuic_won_net_stat_box_init	no matching function for call to 'as'
+eeuic_won_net_stat_box_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICWonNetStatBox'
+eeuic_won_net_stat_box_mouse_r_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICWonNetStatBox'
+eeuie_disable_mouse_move_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_elevation_tool_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_enable_mouse_move_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_formation_change_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_grab_scroll_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_hot_key_zoom_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_keyboard_scroll_execute	static assertion failed due to requirement 'sizeof(UIForm *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_load_scenario_triggers_only_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_new_player_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_open_civ_builder_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_return_to_home_rotation_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_revolve_camera_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_rotate_camera_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_save_scenario_triggers_only_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_select_closest_aircraft_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_terrain_color_change_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_terrain_type_change_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuie_wheel_zoom_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_accept_change_name_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_accept_changes_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_accept_load_civilization_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_accept_save_civilization_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_cancel_change_name_execute	'EEUIECBCancelSaveCivDialog::ProcessEvent' is not a member of class 'EEUIECBCancelChangeName'
+eeuiecb_cancel_changes_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_cancel_load_civ_dialog_execute	'EEUIECBCancelSaveCivDialog::ProcessEvent' is not a member of class 'EEUIECBCancelLoadCivDialog'
+eeuiecb_cancel_save_civ_dialog_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_clean_up_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_display_delete_civ_dialog_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_potential_upgrade_selected_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_purchased_upgrade_selected_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_save_name_selected_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_show_change_name_dialog_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_show_load_civ_dialog_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_show_or_hide_buttons_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_show_save_civ_dialog_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_update_controls_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIECBUpdateControls'
+eeuiecb_upgrade_purchase_attempt_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecb_upgrade_returned_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieccce_cancel_execute	'EEUIESLECancelSave::ProcessEvent' is not a member of class 'EEUIECCCECancel'
+eeuieccce_form_close_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIECCCEFormClose'
+eeuieccce_form_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieccce_ok_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieccce_select_campaign_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_add_scenario_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_campaign_delete_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_campaign_name_changed_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIECECampaignNameChanged'
+eeuiece_campaign_new_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_campaign_save_continued_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_campaign_save_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_campaign_selected_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_cancel_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_change_send_message_type_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_change_user_chat_type_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_close_chat_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_close_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIECEClose'
+eeuiece_main_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_move_scenario_down_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_move_scenario_up_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_open_chat_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_password_entered_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_remove_scenario_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_scenario_editor_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiece_send_message_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecle_close_chat_log_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecle_form_manager_init	no matching function for call to 'as'
+eeuiecle_mouse_pressed_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecle_open_chat_log_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecsse_back_execute	'EEUIESLECancelSave::ProcessEvent' is not a member of class 'EEUIECSSEBack'
+eeuiecsse_form_close_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIECSSEFormClose'
+eeuiecsse_form_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecsse_select_campaign_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecsse_select_difficulty_level_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecsse_select_scenario_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiecsse_start_scenario_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieds_allied_check_box_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIEDSAlliedCheckBox'
+eeuieds_cancel_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieds_clear_tribute_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieds_custom_chat_check_box_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIEDSCustomChatCheckBox'
+eeuieds_tribute_l_click_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieds_tribute_r_click_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiedsok_button_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieeee_civ_builder_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieeee_editor_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieeee_main_menu_execute	'EEUIESPLECancel::ProcessEvent' is not a member of class 'EEUIEEEEMainMenu'
+eeuieeee_scenario_editor_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuieeee_sub_menu_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_advanced_graphics_settings_changed_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_audio_tab_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_cancel_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_graphics_quality_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_in_game_ok_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_in_game_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_interface_tab_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_music_quality_radio_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_music_volume_slider_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_out_of_game_ok_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_out_of_game_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_rendering_system_list_box_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_restore_default_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_sound_volume_slider_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_test_sound_volume_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_video_card_combo_box_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiegse_video_tab_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiehk_add_selection_to_group_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiehk_create_group_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiehk_player_event_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiehk_select_group_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiehk_unit_selection_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_cancel_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_cancel_load_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_change_citizen_bonus_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_change_player_type_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_change_ready_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_change_team_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_change_victory_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_chat_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_dec_change_color_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_epoch_end_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_cheat_codes_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_difficulty_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_epoch_start_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_lock_speed_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_lock_teams_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_map_size_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_record_games_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_resources_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_reveal_map_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_speed_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_team_islands_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_unit_limit_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_variant_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_game_wonders_for_victory_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_inc_change_color_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_load_saved_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_load_scenario_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_open_load_saved_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_open_load_scenario_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiele_start_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_attack_player_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_cancel_ui_mode_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_cancel_update_state_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_display_chat_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_display_civ_builder_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_display_diplomacy_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_display_options_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_display_scenario_intro_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_display_statistics_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_dump_loaded_media_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_end_scenario_dialog_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_enter_scenario_editor_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_enter_shift_mode_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_exit_shift_mode_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_flare_mode_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_follow_unit_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_hot_key_status_button_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_in_game_load_and_save_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_increment_rally_timer_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_kill_units_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_pause_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_show_previous_messages_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_toggle_game_clock_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_toggle_perspective_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_toggle_show_hidden_units_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemg_unit_behavior_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_close_options_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIEMGOECloseOptions'
+eeuiemgoe_exit_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_game_briefing_execute	'EEUIEMGDisplayScenarioIntro::ProcessEvent' is not a member of class 'EEUIEMGOEGameBriefing'
+eeuiemgoe_game_settings_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_load_saved_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_load_scenario_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_open_options_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_pause_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_previous_messages_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_resign_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_restart_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_return_to_editor_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_return_to_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemgoe_save_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiems_open_multiplayer_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemse_exit_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemse_game_settings_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemse_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemse_single_player_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiemse_test_button_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIEMSETestButton'
+eeuiepce_back_to_single_player_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepce_campaign1_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepce_campaign2_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepce_campaign3_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepce_custom_campaign_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepce_form_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepce_learning_campaign_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepce_mouse_over_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepdcs_cancel_execute	'EEUIESPLECancel::ProcessEvent' is not a member of class 'EEUIEPDCSCancel'
+eeuiepdcs_form_close_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIEPDCSFormClose'
+eeuiepdcs_form_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepdcs_load_civ_execute	'EEUIEPDCSOk::ProcessEvent' is not a member of class 'EEUIEPDCSLoadCiv'
+eeuiepdcs_ok_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepdcs_select_civ_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_close_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_exit_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_next_graph_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_player_checked_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_player_un_checked_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_tab_economy_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_tab_epoch_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_tab_military_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_tab_misc_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_tab_society_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_tab_summary_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiepgse_tab_time_line_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiescl_load_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiescle_cancel_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiescle_load_file_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiescle_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesie_back_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesie_briefing_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesie_close_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesie_hints_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesie_history_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesie_map_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesie_movie_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesie_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesie_sound_over_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesie_start_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesl_display_new_file_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesl_load_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesl_save_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesle_activate_form_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesle_cancel_save_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesle_delete_file_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesle_load_file_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesle_save_file_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiespe_campaign_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiespe_civ_campaign_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiespe_learning_scenarios_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUIESPELearningScenarios'
+eeuiespe_load_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiespe_main_menu_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiespe_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiespe_random_map_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiespl_load_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesple_cancel_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesple_load_file_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesple_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiesse_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_activate_form_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_back_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_check_password_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_click_game_filter_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_close_form_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_deactivate_form_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_doubleclick_user_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_host_or_join_game_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_open_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_send_chat_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_toggle_host_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_toggle_join_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnag_update_form_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnar_activate_form_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnar_back_execute	'EEUIEWNMUACancel::ProcessEvent' is not a member of class 'EEUIEWNARBack'
+eeuiewnar_click_update_account_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnar_deactivate_form_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnar_double_click_room_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnar_join_room_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnar_open_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnar_update_form_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnmua_cancel_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnmua_open_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnmua_submit_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewns_cancel_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewns_open_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnss_cancel_execute	'EEUIEWNMUACancel::ProcessEvent' is not a member of class 'EEUIEWNSSCancel'
+eeuiewnss_ok_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuiewnss_open_screen_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuif_error_init	call to member function 'EEUIFError' is ambiguous
+eeuifmg_attribute_init	no matching function for call to 'as'
+eeuifmg_attribute_tabbed_from	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUIFMGAttribute'
+eeuifmg_attribute_tabbed_to	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUIFMGAttribute'
+eeuifmg_attribute_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class 'EEUIFMGAttribute'
+eeuifmg_error_log_init	no matching function for call to 'as'
+eeuifmg_group_init	call to member function 'EEUIFMGGroup' is ambiguous
+eeuifmgg_chat_init	call to member function 'EEUIFMGGChat' is ambiguous
+eeuifmgg_civ_builder_init	call to member function 'EEUIFMGGCivBuilder' is ambiguous
+eeuifmgg_diplomacy_init	call to member function 'EEUIFMGGDiplomacy' is ambiguous
+eeuifmgg_options_init	call to member function 'EEUIFMGGOptions' is ambiguous
+eeuifmgg_statistics_init	call to member function 'EEUIFMGGStatistics' is ambiguous
+eeuifse_elevation_destroy	too many arguments to function call, expected 0, have 1
+eeuifse_main_button_init	no matching function for call to 'as'
+eeuifse_map_init	no matching member function for call to 'EEUIFSEMap'
+eeuifse_paint_elevation_init	no matching function for call to 'as'
+eeuifse_paint_init	no matching function for call to 'as'
+eeuifse_paint_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EEUIFSEPaint'
+eeuifse_paint_mouse_r_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EEUIFSEPaint'
+eeuifse_paint_tabbed_from	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUIFSEPaint'
+eeuifse_paint_tabbed_to	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUIFSEPaint'
+eeuifse_paint_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class 'EEUIFSEPaint'
+eeuifse_redo_button_up	'EEUIFSEUndo::ButtonUp' is not a member of class 'EEUIFSERedo'
+eeuifse_redo_init	no matching function for call to 'as'
+eeuifse_terrain_destroy	too many arguments to function call, expected 0, have 1
+eeuifse_undo_init	no matching function for call to 'as'
+eeuifsee_map_type_execute	static assertion failed due to requirement 'sizeof(UIEntity *) == 0': no plain way from his type to ours: a hand-written adapter
+eeuifsees_elevation_init	no matching function for call to 'as'
+eeuifserb_brush_init	no matching function for call to 'as'
+eeuifsetrb_paint_type_init	no matching function for call to 'as'
+eeuipgs_line_graph_init	no matching function for call to 'as'
+eeuisie_mouse_out_button_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUISIEMouseOutButton'
+eeuisie_mouse_over_button_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUISIEMouseOverButton'
+effect_mgr_remove	static assertion failed due to requirement 'sizeof(EEEffectHandle) == 0': no plain way from his type to ours: a hand-written adapter
+effect_node_at	retail only: own renderer's effect queues (render_effects.c), retail 32-bit map node / deque layout; own renderer not installed on OpenEE64.
+effect_node_count	retail only: own renderer's effect queues, retail 32-bit map/deque layout; not installed on OpenEE64.
+effect_node_key	retail only: own renderer's effect queues, retail 32-bit map node layout; not installed on OpenEE64.
+effect_node_next	retail only: own renderer's effect queues, retail 32-bit std::map tree walk; not installed on OpenEE64.
+effect_queue_first	retail only: own renderer's effect queues, retail 32-bit std::map head; not installed on OpenEE64.
+effect_queue_head	retail only: the mod's own renderer's effect queues, a retail 32-bit std::map; that renderer (a DirectDraw wrapper) never runs on OpenEE64
+effect_queue_of	retail only: a 32-bit std::map stride in the effect queues of the mod's own renderer and frame copy (collect_copy.c), neither installed on OpenEE64
+effect_queues_each	retail only: the effect queues walked for the mod's frame copy and own renderer (Low-Level Engine.dll exports, ddraw wrapper), not installed on OpenEE64
+effect_reference	retail only: an effect's reference count at retail +4, used only by the mod's frame copy (collect_copy.c), not installed on OpenEE64
+effect_references	retail only: an effect's reference count at retail +4, used only by the mod's frame copy (collect_copy.c), not installed on OpenEE64
+effect_regions_height	retail only: the map's effect-region table at retail offsets, used only by the mod's frame copy (collect_copy.c fx_build), not installed on OpenEE64
+effect_regions_size	retail only: the map's effect-region table at retail offsets, used only by the mod's frame copy (collect_copy.c fx_build), not installed on OpenEE64
+effect_regions_width	retail only: the map's effect-region table at retail offsets, used only by the mod's frame copy (collect_copy.c fx_build), not installed on OpenEE64
+exe_file_at	retail only: reads the retail exe file's PE image (IMAGE_NT_HEADERS32) for the spec's import-slot check; OpenEE64 has no retail exe to check
+exe_file_read	retail only: reads the exe file to identify the retail build (game_build) and for the 32-bit settings tool; OpenEE64 has no exe to identify
+exe_hash	retail only: hashes the retail exe's sections to match k_exe_builds; OpenEE64 has no exe build to recognise
+exe_import_slot	retail only: finds the retail exe's import slots by name for the spec check; OpenEE64 has no import slots to patch
+formation_set_center	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+fs_archive_count	retail only: AoC's data search order over Low-Level Engine.dll's FSPath exports (data_order.c, AoC builds only); not installed on OpenEE64
+fs_dir_count	retail only: AoC's data search order over Low-Level Engine.dll's FSPath exports (data_order.c, AoC builds only); not installed on OpenEE64
+fs_export	retail only: finds retail Low-Level Engine.dll's 32-bit exports by mangled name; OpenEE64 has no such DLL
+fs_path_add	retail only: adds the 2017 update's folder to AoC's search path through Low-Level Engine.dll exports (data_order.c, AoC builds only)
+fs_path_of	retail only: AoC's data search order over Low-Level Engine.dll's FSPath exports (data_order.c, AoC builds only); not installed on OpenEE64
+fs_spec_free	not yet (not reached in a game): A layer function over OpenEE64's FSFileSpec (Low-Level Engine): call layer::obj<FSFileSpec>(spec)->~FSFileSpec(). It only matters once patch_editor_open (editor_orders.c) is served; otherwise dropped.tsv: the editor's back-from-test reread, whose hook is not served
+fs_spec_init	not yet (not reached in a game): A layer function over OpenEE64's FSFileSpec: new (spec) FSFileSpec(UString(path)), with a static_assert that sizeof(FSFileSpec) <= 0x100. It only matters once patch_editor_open and patch_se_quick_read (editor_orders.c / editor_undo.c hook_eu_read) are served; otherwi
+game_build	retail only: recognises the retail exe build by file hash and checks the spec against it; OpenEE64 is the game's own code (ageofai_start sets g_exe_build=0)
+garrison_goal_dest_z_at	expected unqualified-id
+garrison_goal_get_dest_z	expected unqualified-id
+garrison_goal_init	no matching function for call to 'as'
+garrison_goal_set_dest_z	expected unqualified-id
+ghost_unit_init	no matching function for call to 'as'
+ghost_units_drop_last	retail only: retail-only: editor block placement (EEGhostUnit vector internals); patch_se_ghost_preview not served
+ghost_units_set_end	retail only: retail-only: editor block placement vector surgery; patch_se_ghost_preview not served
+ghosts_enter	retail only: retail-only: editor block-placement lock via 32-bit TSCriticalSection import; patch_se_ghost_preview not served
+ghosts_leave	retail only: retail-only: editor block-placement lock; patch_se_ghost_preview not served
+goal_dest_z_at	expected unqualified-id
+goal_get_dest_z	expected unqualified-id
+goal_move_at_game	'EEUGLocation::EEUGLocation' is not a member of class 'EEUnitGoal'
+goal_set_dest_z	expected unqualified-id
+graphic_effect_colour_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mParam5) == sizeof(vec3)': his type and ours differ in size
+graphic_effect_get_colour	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+graphic_effect_set_colour	static assertion failed due to requirement 'sizeof(float) == 0': no plain way from his type to ours: a hand-written adapter
+graphics_anim_key	not yet (not reached in a game): layer: EEGraphicObject::mTextures[anim] as a key (pointer-sized, or a key the sort maps accept)
+graphics_anim_model	not yet (not reached in a game): layer: EEGraphicObject::mModels[anim]
+graphics_anim_texture	not yet (not reached in a game): layer: EEGraphicObject::mTextures[anim]
+graphics_held_at	reinterpret_cast from 'volatile bool *' to 'uint8_t *' (aka 'unsigned char *') casts away qualifiers
+graphics_lock	retail only: retail render lock for drawlist.c hook_acquire (patch_acquire has no override on OpenEE64)
+graphics_message	static assertion failed due to requirement 'sizeof(void *) == 0': no plain way from his type to ours: a hand-written adapter
+ground_point	too many arguments to function call, expected 0, have 2
+ground_tell	retail only: retail-only: editor undo's ground notification; patch_se_* editor installers not served
+hook_messages_register	retail only: retail-only: call-site patch of messages_register; OpenEE64 registers via messages.cpp mod_msg_install
+icon_bar_init	no matching member function for call to 'EEUICUnitIconBar'
+icon_bar_mouse_l_button_down	'EEUIMiniMap::MouseLButtonDown' is not a member of class 'EEUICUnitIconBar'
+icon_bar_mouse_r_button_down	'EEUIMiniMap::MouseLButtonDown' is not a member of class 'EEUICUnitIconBar'
+icon_bar_tabbed_from	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICUnitIconBar'
+icon_bar_tabbed_to	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUICUnitIconBar'
+icon_bar_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICUnitIconBar'
+influence_add	no matching function for call to 'as'
+key_scroll_execute	static assertion failed due to requirement 'sizeof(UIForm *) == 0': no plain way from his type to ours: a hand-written adapter
+limit_site_holds	retail only: retail-only: byte check of retail code sites for patch_limit_steps
+load_goal_dest_z_at	expected unqualified-id
+load_goal_get_dest_z	expected unqualified-id
+load_goal_init	no matching function for call to 'as'
+load_goal_set_dest_z	expected unqualified-id
+load_saved	use of undeclared identifier 'EELoadGameFromCommandLine'
+lobby_start	call to non-static member function without an object argument
+location_goal_dest_z_at	expected unqualified-id
+location_goal_get_dest_z	expected unqualified-id
+location_goal_init	call to member function 'EEUGLocation' is ambiguous
+location_goal_set_dest_z	expected unqualified-id
+location_set_tile	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
+main_form_init	no matching function for call to 'as'
+main_form_main_group_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mGroups) == sizeof(ee_main_group *)': his type and ours differ in size
+main_form_set_help_text_popup_location	'RTSPlayer::Clear' is not a member of class 'EEUIFMainGame'
+main_form_set_main_group	no matching function for call to 'as'
+main_group_init	call to member function 'EEUIFMGMainGroup' is ambiguous
+make_energy_wall	read as adapter: Agree. EXE 0x64f8c0 is EECreateSpaceWallEnergyWall(EEComplexUnit*), but include/ee/EEUnitUtilities.h:95-96 says 'Art of Conquest's function, declared in both games (the base game has no body)' and the only definition is src/Art of Conquest/Empire Earth/User Interface Thread/EEFOFind
+map_corner_row	not yet (not reached in a game): layer: EEMap::mTerrainMesh.mPointRows[y] (GETerrainMesh::GETMPointRow)
+marker_place	no viable conversion from 'Arg<float **>' to 'EEComplexUnitWaypoint *'
+material_get_colour	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+material_get_polygon_count	refused: his uint32_t* over the material's unsigned longs per level of detail (8 bytes on Linux and macOS) - his code reads and sets them one at a time: material_lod_first/_count, material_set_lod_first/_count
+material_get_polygon_first	refused: his uint32_t* over the material's unsigned longs per level of detail (8 bytes on Linux and macOS) - his code reads and sets them one at a time: material_lod_first/_count, material_set_lod_first/_count
+material_set_colour	static assertion failed due to requirement 'sizeof(GEColor) == 0': no plain way from his type to ours: a hand-written adapter
+mesh_set_color_index	not yet (not reached in a game): layer: GETerrainMesh::SetColorFromColorTableIndex(x, y, index) on the mesh object
+mesh_surface_z	not yet (not reached in a game): layer: GETerrainMesh::GetMeshZ and GETerrainMesh::GetWaterInfo (bit 0x80), plus serve mesh_z and mesh_has_tile
+mod_msg_build	retail only: retail factory for the mod message; OpenEE64 registers layer::ModMessage (kind 0xaf) through EEModRegisterClass instead
+mod_msg_execute	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::Execute (openee64/api/messages.cpp)
+mod_msg_export	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::ExportMessage
+mod_msg_import	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::ImportMessage
+mod_msg_name	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::GetMessageLabel
+mod_msg_size	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::ExportSize
+model_get_center	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+model_set_center	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+mouse_cursor_at	reinterpret_cast from 'volatile long *' to 'int *' casts away qualifiers
+mouse_mode_at	reinterpret_cast from 'volatile long *' to 'int *' casts away qualifiers
+mouse_wheel_notches	not yet (not reached in a game): layer: ISMouse's Z axis (the wheel) for this update through OpenEE64's input system, by name rather than vtable index; or serve input_mouse
+msg_export_header	retail only: retail IAT call of NEMessage::ExportHeader; only used by the retail mod message
+msg_import_header	retail only: retail IAT call of NEMessage::ImportHeader; only used by the retail mod message
+new_unit_msg_init	'EEUIFMGUnitHack::FillComboBox' is not a member of class 'EEMHackANewUnit'
+object_release	read as wrong: Agree with the first reader. functions.tsv names EEACalamity::Virtual8 for 0x401db4, but EEACalamity.cpp:137-148 shows that address is the folded inline RTSUnit::Dereference (count above 1 -> UReferenceCounter::Dereference, else the virtual LastDereference at +0x34, matching his 'coun
+parse_cmdline	use of undeclared identifier 'EEParseCommandLine'
+patch_shore_to_unload	no matching function for call to 'as'
+pick_entry_get_unit	unknown type name 'EEUnitPickerEntry'; did you mean 'EEUnitPicker'?
+pick_entry_set_unit	unknown type name 'EEUnitPickerEntry'; did you mean 'EEUnitPicker'?
+pick_entry_unit_at	unknown type name 'EEUnitPickerEntry'; did you mean 'EEUnitPicker'?
+player_can_build	static assertion failed due to requirement 'sizeof(UWideString *) == 0': no plain way from his type to ours: a hand-written adapter
+player_civ_name_en_at	reinterpret_cast from 'char **' to 'const char **' casts away qualifiers
+player_set_civ_name_en	reinterpret_cast from 'const char *' to 'char *' casts away qualifiers
+player_set_diplomacy	static assertion failed due to requirement 'sizeof(EEMap *) == 0': no plain way from his type to ours: a hand-written adapter
+player_stance_to	not yet (not reached in a game): layer: EEPlayer::GetEnemy(index), i.e. mEnemies[index] (safe as a KEEP on Windows only)
+research_mgr_epoch_at	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_get_pool_begin	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_get_pool_end	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_pool_begin_at	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_pool_end_at	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_set_pool_begin	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_set_pool_end	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+resource_mgr_assign_to_site	static assertion failed due to requirement 'sizeof(EEUnit *) == 0': no plain way from his type to ours: a hand-written adapter
+resource_mgr_unbuilt_farms	no viable conversion from 'Arg<unsigned long long>' to 'std::vector<EEComplexUnit *>'
+ro_units_drawn	read as adapter: Agree with the first reader: EERenderObject::IsUnitDrawn is the function at 0x50b3b3 (functions.tsv EXE 50b3b3, gold 5008b8; header comment 0x10b3b3; single overload, default inViewTest=true is the original path), but its third parameter is std::set<EEUnit*>& while his met is the ga
+ro_units_fill_doppelganger	no viable conversion from 'Arg<unsigned int *>' to 'unsigned long'
+ro_units_fill_doppelganger_object	no viable conversion from 'Arg<unsigned int *>' to 'unsigned long'
+ro_units_fill_object	read as adapter: Agree with the first reader: EERenderObject::FillObject is the function at 0x50cba3 (functions.tsv EXE 50cba3, gold 501dff; EERenderObject.cpp:1008), but it takes EERenderShadow*, EERenderShadowMap& (ours is EERenderList = std::vector of entries plus mSorted, EERenderLists.h:140-149
+ro_units_opacity	no viable conversion from 'Arg<float *>' to 'float'
+rts_graphics_message	static assertion failed due to requirement 'sizeof(void *) == 0': no plain way from his type to ours: a hand-written adapter
+save_action_init	variable has incomplete type 'struct ustring'
+scen_mgr_effect	'EESETSEffect::Deactivate' is not a member of class 'EEScenarioManager'
+scen_mgr_object	'EESETSETObjectToArea::Store' is not a member of class 'EEScenarioManager'
+scenario_read	use of undeclared identifier 'LoadSavedGameFile'
+se_blank_map_init	no matching function for call to 'as'
+se_color_list_add_colors	not yet (not reached in a game): layer: EESEUITerrainColorLB's add of an item, given a std::vector<GEColor> built from n rgb triples
+se_color_list_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EESEUITerrainColorLB'
+se_color_list_mouse_r_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EESEUITerrainColorLB'
+se_delete_init	no matching function for call to 'as'
+se_delete_init_2	call to member function 'EESEADeleteUnit' is ambiguous
+se_elevation_destroy	too many arguments to function call, expected 0, have 1
+se_elevation_init	no matching member function for call to 'EEUIFSEElevation'
+se_paint_area_init	no matching function for call to 'as'
+se_random_map_init	no matching function for call to 'as'
+se_save_init	no matching function for call to 'as'
+se_terrain_color_type_push	not yet (not reached in a game): layer: push_back on EEUIFSETerrain's colour-type vector (the member behind se_terrain_color_types_at)
+se_terrain_destroy	too many arguments to function call, expected 0, have 1
+se_terrain_init	no matching member function for call to 'EEUIFSETerrain'
+se_test_init	no matching function for call to 'as'
+se_unit_delete_by_id	not yet (not reached in a game): layer: construct a real EESEADeleteUnit with mUnitId and mPlayer set, then call its Virtual4 (run)
+se_unit_destroy	too many arguments to function call, expected 0, have 1
+se_unit_init	no matching member function for call to 'EESEUnit'
+sel_pack	use of undeclared identifier 'CompressUnits'
+select_msg_init	read as adapter: Agree. EEMSelectUnits(const GERectangle&, long, unsigned char) is // FUNCTION: EXE 0x4c5d7f (EEMessage.cpp:6831, the only 3-argument rectangle constructor) and float[4] is a GERectangle, but his storage is the retail 0x138 (game_new(size_eem_select_units), messages.c:201; static mem
+server_sent_at	reinterpret_cast from 'volatile unsigned long *' to 'uint32_t *' (aka 'unsigned int *') casts away qualifiers
+spec_call	retail only: spec check of retail call sites against the running exe; OpenEE64 has no retail image (g_exe_build set directly in ageofai_start)
+spec_check	retail only: spec checks against the retail exe; not run on OpenEE64 (no exe to recognise)
+spec_code	retail only: retail exe address check; meaningless on OpenEE64
+spec_data	retail only: retail exe data address check; meaningless on OpenEE64
+spec_import	retail only: retail import-table lookup; OpenEE64 is one exe without Low-Level Engine.dll
+spec_in_image	retail only: retail image bounds; on OpenEE64 only the test pipe could reach it (off by default), where an RTTI-name fallback would serve
+spec_log	retail only: start-log of retail spec values; the layer's api_log replaces it
+spec_scenario_lists_check	retail only: generated retail spec check, only from spec_check
+spec_select	retail only: retail build column selection; OpenEE64 sets g_exe_build=0 itself
+spec_slot	retail only: retail vtable slot check; meaningless on 64-bit
+spec_stubs_check	retail only: generated retail spec check, only from spec_check
+spec_stubs_select	retail only: generated retail value selection, only from spec_select
+spec_vtable	retail only: retail 32-bit RTTI locator walk; meaningless on OpenEE64
+status_button_init	no matching member function for call to 'EEUIFMGStatusButton'
+strategy_init	read as adapter: Agree: 0x477084 is the default ctor (EECPCombatStrategy.h:15 '// 0x77084', functions.tsv row 477084), but ag_launch (attack.c:742-746) constructs into uint8_t strat_mem[0x50] while our 64-bit EECPCombatStrategy is 0x58 bytes (vptr 8 + std::vector 24 + 4 floats + long + short + 7 lon
+task_init	read as adapter: Agree with the first reader: 0x44162F is the default ctor (EECPAGTask.h:13 '// 0x4162f', functions.tsv row 44162f; the empty argument list cannot pick the copy ctor), but ag_launch (dll/ai/attack.c:742-744) constructs into uint8_t task_mem[0x40] while our 64-bit EECPAGTask is 0x48 b
+terrain_pool_move	retail only: x86 code patch in retail Low-Level Engine.dll; OpenEE64 has its own renderer
+terrain_refresh	not yet (not reached in a game): a layer terrain_refresh (or map_terrain_current_at) over OpenEE64's terrain mesh: the flag/static GETerrainMesh::UpdateVisibleTerrain checks before re-reading the corner colours (spec/game/map.cs:550 terrain_current), i.e. mark the visible terrain dirty so the colour
+tile_has_tree	use of undeclared identifier 'GetTileHasTree'
+transform_mul_export	retail only: retail Low-Level Engine.dll export; collect_install calls it unconditionally at install, so the missing.h stub logs once, and the NULL it returns is the right answer
+ts_cs_import	retail only: retail Low-Level Engine.dll export; the UI and ghost locks need layer versions of ui_lock_try/ui_lock_leave/ghosts_enter, not this
+ui_form_control_by_event	not yet (not reached in a game): a layer ui_form_control_by_event over UIForm::mControls and each UIControl's trigger events (OpenEE64 UIControl's event list for the code), matching the event's class by dynamic_cast/typeid (EEUIELEGameMapType, EEUIELECancel) instead of a retail vt_* address. Alterna
+ui_lock_leave	retail only: the retail engine's TSCriticalSection::Leave, imported by its 32-bit name from Low-Level Engine.dll; its only caller is the mod's own D3D renderer hook (render_3d.c), which OpenEE64 does not install
+ui_lock_try	retail only: the retail engine's TSCriticalSection::Enter, imported by its 32-bit name from Low-Level Engine.dll; its only caller is the mod's own D3D renderer hook (render_3d.c), which OpenEE64 does not install
+unit_attack_anim	calls EEGetAttackFrameSet, which the exe does not export
+unit_board	not yet (not reached in a game): unit_take_in served by the layer over OpenEE64's take-in function, the retail spec's unit.cs take_in on the physics unit (EEComplexUnit). The AoC variant is not needed while build_is("aoc") is false. After that unit_board is KEEP.
+unit_contacts_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mContacts) == sizeof(void *)': his type and ours differ in size
+unit_get_collision_tile	static assertion failed due to requirement 'sizeof(ivec2) == 0': no plain way from his type to ours: a hand-written adapter
+unit_get_contacts	static assertion failed due to requirement 'sizeof(void *) == 0': no plain way from his type to ours: a hand-written adapter
+unit_get_guard_pos	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+unit_get_projectile_start	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+unit_get_tint	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+unit_get_yaw	static assertion failed due to requirement 'sizeof(float) == 0': no plain way from his type to ours: a hand-written adapter
+unit_goal_queue	'EEComplexUnit::GetQueueGoals' is not a member of class 'EEUnit'
+unit_mgr_train_citizens	no matching function for call to 'as'
+unit_mgr_type_list	read as adapter: Agree with the first reader: EECPUnitManager::GetUnits(long) is the function at 0x494608 (EECPUnitManager.cpp:525, header '// 0x94608', functions.tsv gold 0x48f8af matches his ee address) and has a single overload, but it returns our std::deque<EEComplexUnit*>* while his callers rea
+unit_push_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mPushVelocityX) == sizeof(vec2)': his type and ours differ in size
+unit_reload_wait	calls EEComplexUnit::Fn1FEA22, which the exe does not export
+unit_set_collision_tile	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
+unit_set_contacts	static assertion failed due to requirement 'sizeof(UList<EEComplexUnit *>) == 0': no plain way from his type to ours: a hand-written adapter
+unit_set_guard_pos	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+unit_set_projectile_start	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+unit_set_tint	static assertion failed due to requirement 'sizeof(GEColor) == 0': no plain way from his type to ours: a hand-written adapter
+unit_set_yaw	static assertion failed due to requirement 'sizeof(GEOrientation) == 0': no plain way from his type to ours: a hand-written adapter
+unit_type_priest_can_convert	no matching function for call to 'EECanConvert'
+unit_vis_doppelganger_count	too few arguments to function call, single argument 'inIndex' was not specified
+unit_yaw_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mOrientation) == sizeof(float)': his type and ours differ in size
+vector_end	retail only: a 32-bit MSVC vector's end at +8; used only by render_units.c, the mod's own D3D unit renderer, which does not run on OpenEE64 (world.c VECTOR_LAST covers 64-bit vectors)
+wall_extend	read as adapter: Agree. FUNCTION EXE 0x647bef is EEExtendWallLine(std::vector<EETileCoordinate>&, EEPlayer*, EEUnitClass*, std::vector<EETileCoordinate>&) (tsv 647bef), and its only caller walls.c:1266 passes his own 'void *line[4]/built[4] = {NULL}' (commented 'the runtime library's vectors', begin
+wall_layout	read as adapter: Agree. FUNCTION EXE 0x64cca5 is EEPickWallPieces(std::vector<EETileCoordinate>&, std::vector<long>& outCorners, EEMap*) (header comment 0x24cca5, tsv 64cca5), and the only call walls.c:1267 passes his hand-made 'void *built[4]' and 'void *laid[4] = {NULL}' retail-layout vectors, lat
+wall_line	read as adapter: Agree. FUNCTION EXE 0x64b747 is EEGetWallLineXY(const GE2DPoint&, const GE2DPoint&, std::vector<EETileCoordinate>&) (tsv 64b747, exact); his float from[2]/to[2] are valid GE2DPoint objects, but the out vector at the only call walls.c:1265 is his own 'void *line[4] = {NULL}' retail-l
+wall_place	use of undeclared identifier 'EEPieceVisibility'
+wall_preview	use of undeclared identifier 'EEPreviewWall'
+wheel_zoom_free	retail only: EEUIEWheelZoom's conditions read from retail globals; only the mod's own renderer's wheel and the zoom hooks ask it, and neither is installed on OpenEE64
+won_net_available_game_form_manager_init	no matching function for call to 'as'

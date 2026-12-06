@@ -177,6 +177,7 @@ and the runners, eectl, the MCP server), `results/` (log readers, scorers), `re/
 | names the text files know (values, situations, keys) | `scripts/build/gen_vscode_grammar.py`, then `scripts/build/pack_vscode.py` |
 | situations, the format help | `scripts/build/gen_persona.py` (`_template.eeai`), `scripts/build/gen_eeai_readme.py` (personalities README tables) |
 | the game data's unit types | `scripts/re/gen_units.py` (docs/units.md) |
+| a setting, for OpenEE64's Mods page | `sh scripts/build/openee64.sh` (gen_openee64_settings.py: openee64/config.ini and the mod's ageofai.ini, docs/openee64.md "Settings") |
 
 Python: `local/venv/Scripts/python.exe`.
 

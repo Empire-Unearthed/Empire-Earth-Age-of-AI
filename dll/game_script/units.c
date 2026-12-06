@@ -199,9 +199,16 @@ internal int x_unit_set(struct xctx *c, const struct xval *o, const char *name, 
     return c->script;
 }
 // player pl's units on the map now (p.units(filter) - all without one), by id: a list the same on every PC
+#ifdef EE_MOD_NATIVE
+struct x_units_scan { void *owner; const unsigned char *sel; unsigned *ids; int n, cap, seen; };
+#else
 struct x_units_scan { void *owner; const unsigned char *sel; unsigned *ids; int n, cap; };
+#endif
 internal void x_units_add(ee_unit *u, void *ctx) {
     struct x_units_scan *s = ctx;
+#ifdef EE_MOD_NATIVE
+    s->seen++;
+#endif
     if (unit_get_owner(u) != s->owner || !unit_alive(u)) return;
     int t = unit_type_id(u);
     if (s->sel && ((unsigned)t >= G_TYPES_N || !s->sel[t])) return;
@@ -222,7 +229,18 @@ internal int x_units_of(struct xctx *c, int pl, const struct xval *a, int na, st
     }
     x_units_settle(c->script);   // the spawns and effects asked for done
     grid_each(x_units_add, &s);
-    qsort(s.ids, (size_t)s.n, sizeof *s.ids, x_id_order);
+#ifdef EE_MOD_NATIVE
+    // each unit on the map looked at is a round of the evaluation's (X_LOOP_STEPS): units() in a loop - a host's file
+    // runs on every PC - must not hold the game, nor fill its memory with lists kept until the evaluation ends
+    if (c->steps && (*c->steps += s.seen) > X_LOOP_STEPS) {
+        free(s.ids);
+        xnothing(v);
+        x_host_fail(c, "units(): %d units looked at and loop rounds run without waiting - units() in a loop?",
+                    X_LOOP_STEPS);
+        return 1;
+    }
+#endif
+    sim_sort(s.ids, (size_t)s.n, sizeof *s.ids, x_id_order);
     struct xval *it = s.n ? x_alloc((size_t)s.n * sizeof *it) : NULL;
     xnothing(v);
     for (int i = 0; it && i < s.n; i++) x_unit(&it[i], unit_by_id(s.ids[i]));

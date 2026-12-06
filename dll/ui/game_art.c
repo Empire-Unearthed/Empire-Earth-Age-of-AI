@@ -9,6 +9,7 @@
 struct art_entry { char name[64]; uint32_t first, last; };
 internal struct art_entry *g_art_dir;
 internal int g_art_n;
+#ifdef _WIN32
 internal HANDLE g_art_file = INVALID_HANDLE_VALUE;
 
 internal int art_read_at(uint32_t at, void *buf, uint32_t n) {
@@ -17,10 +18,22 @@ internal int art_read_at(uint32_t at, void *buf, uint32_t n) {
     DWORD got = 0;
     return ReadFile(g_art_file, buf, n, &got, &o) && got == n;
 }
+#else
+internal FILE *g_art_file;   // NULL: none open
+
+internal int art_read_at(uint32_t at, void *buf, uint32_t n) {
+    return !fseek(g_art_file, (long)at, SEEK_SET) && fread(buf, 1, n, g_art_file) == n;
+}
+#endif
 
 internal void art_close(void) {   // the archive closed, its directory forgotten (another one opened next)
+#ifdef _WIN32
     if (g_art_file != INVALID_HANDLE_VALUE) CloseHandle(g_art_file);
     g_art_file = INVALID_HANDLE_VALUE;
+#else
+    if (g_art_file) fclose(g_art_file);
+    g_art_file = NULL;
+#endif
     free(g_art_dir);
     g_art_dir = NULL;
     g_art_n = 0;
@@ -29,9 +42,14 @@ internal void art_close(void) {   // the archive closed, its directory forgotten
 // the archive <game>\Data\data.ssa opened and its directory read: 1, else 0 (art_close after either)
 internal int art_open(const char *folder) {
     char path[MAX_PATH];
-    snprintf(path, sizeof path, "%s\\Data\\data.ssa", folder);
+    snprintf(path, sizeof path, "%s" OS_SEP "Data" OS_SEP "data.ssa", folder);
+#ifdef _WIN32
     g_art_file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (g_art_file == INVALID_HANDLE_VALUE) return 0;
+#else
+    g_art_file = fopen(path, "rb");
+    if (!g_art_file) return 0;
+#endif
     uint8_t head[16];
     uint32_t end;
     if (!art_read_at(0, head, 16) || memcmp(head, "rass", 4)) return 0;
@@ -148,7 +166,7 @@ internal int art_explode(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t c
 // the archive's file by name (textures\uicontrols.sst, any case), unpacked: malloc'd, *size its bytes; NULL none
 internal uint8_t *art_load(const char *name, uint32_t *size) {
     for (int i = 0; i < g_art_n; i++) {
-        if (lstrcmpiA(g_art_dir[i].name, name)) continue;
+        if (os_strcmpi(g_art_dir[i].name, name)) continue;
         uint32_t n = g_art_dir[i].last - g_art_dir[i].first + 1;
         if (g_art_dir[i].last < g_art_dir[i].first || n > (32u << 20)) return NULL;
         uint8_t *raw = malloc(n);
@@ -199,6 +217,7 @@ internal uint32_t *art_texture(const char *name, int *w, int *h) {
     return px;
 }
 
+#ifdef _WIN32   // GDI bitmaps: theme.c's Win32 windows only
 internal HBITMAP art_bitmap(const uint32_t *px, int w, int h) {   // the pixels as a DIB section
     BITMAPINFO bi = { 0 };
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
@@ -231,3 +250,4 @@ internal HBITMAP art_picture(const char *name, int rows, int cols, int *w, int *
     free(all);
     return bm;
 }
+#endif

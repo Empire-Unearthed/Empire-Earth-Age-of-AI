@@ -56,6 +56,7 @@ internal int mps_size(const struct setting_row *r, const uint8_t *at) {
     default: return 4;
     }
 }
+#ifndef EE_MOD_NATIVE   // (retail's DLL: on OpenEE64 the game matches the mods itself, by version - mps_install)
 internal uint32_t mps_dll_hash(void) {
     HMODULE self = NULL;
     char path[MAX_PATH];
@@ -70,10 +71,13 @@ internal uint32_t mps_dll_hash(void) {
     CloseHandle(f);
     return h;
 }
+#endif
 internal void mps_fp_make(struct mps_fp *fp) {
     memset(fp, 0, sizeof *fp);
     fp->format = MPS_FORMAT;
+#ifndef EE_MOD_NATIVE
     if (!g_mps.dll) g_mps.dll = mps_dll_hash();
+#endif
     fp->dll = g_mps.dll;
     fp->persona = g_mps_persona_hash ? g_mps_persona_hash() : 0;
     uint32_t all = 2166136261u;
@@ -128,7 +132,7 @@ internal int mps_pack(uint8_t *out, int cap) {   // -> the bytes (out NULL: coun
 }
 internal void mps_values_send(void) {
     static uint8_t blob[MPS_CHUNKS * MPS_CHUNK], msg[6 + MPS_CHUNK];
-    DWORD now = GetTickCount();
+    DWORD now = os_ticks();
     if (g_mps.values_sent && now - g_mps.values_sent < 5000) return;
     int n = mps_pack(blob, sizeof blob), chunks = (n + MPS_CHUNK - 1) / MPS_CHUNK;
     if (n > (int)sizeof blob || n > 0xFFFF) return;
@@ -211,8 +215,8 @@ internal int mps_take(void) {
                 const uint8_t *at = host + (r->kind == SETK_STR_P ? p * r->a : 0);
                 mps_text(&one, at, v, sizeof v);
                 if (r->kind == SETK_STR_P) snprintf(key, sizeof key, "%s%d", g_autotest ? r->name : r->key, p);
-                else lstrcpynA(key, g_autotest ? r->name : r->key, sizeof key);
-                WritePrivateProfileStringA(sec, key, v, file);
+                else os_strcpyn(key, g_autotest ? r->name : r->key, sizeof key);
+                os_ini_set(sec, key, v, file);
                 // (read back as the file will be: alike, or told)
                 if (one.kind != SETK_STR && mps_raw(&one) <= (int)sizeof tmp && setting_value(&one, file, sec, key, v, tmp) && memcmp(tmp, at, (size_t)mps_raw(&one))) odd++;
             }
@@ -241,7 +245,7 @@ internal void cmd_mptake(char *out, const char *args) {
 internal void mps_lobby_tick(void) {
     if (!g_mps.on || !g_mps.lobby || !game_server()) return;
     if (game_time()) { g_mps.lobby = 0; return; }   // (the game runs: the lobby is over - nothing more in its turns)
-    DWORD now = GetTickCount();
+    DWORD now = os_ticks();
     if (g_mps.sent && now - g_mps.sent < 5000) return;
     struct mps_fp fp;
     mps_fp_make(&fp);
@@ -315,13 +319,20 @@ internal int mps_host_start(int humans) {
 internal int mps_refused(void) { return g_mps.refused[0] != 0; }
 
 internal void mps_install(void) {
-    for (int i = 0; i < SETTING_N; i++) g_mps_row[i] = lstrcmpA(k_settings[i].sec, "random_map") != 0;   // (the map options: mapgen.c's)
+    for (int i = 0; i < SETTING_N; i++) g_mps_row[i] = os_strcmp(k_settings[i].sec, "random_map") != 0;   // (the map options: mapgen.c's)
 #define MPS_LOCAL(key) g_mps_row[SETTING_##key] = 0;
     SETTING_LOCAL(MPS_LOCAL)
 #undef MPS_LOCAL
     g_mps_keys = 0;
     for (int i = 0; i < SETTING_N; i++) g_mps_keys += g_mps_row[i];
     if (g_set.vanilla_compatible) { if (g_log) fprintf(g_log, "# mp settings: off (vanilla_compatible)\n"); return; }
+#ifdef EE_MOD_NATIVE
+    // OpenEE64 matches every PC's mods itself: the same mods at the same version, and the Mods page's settings, which
+    // the host's game gives the others (docs/openee64.md "Settings"). A file's bytes are no part of it: the same
+    // version is the same mod on every system
+    if (g_log) fprintf(g_log, "# mp settings: off (OpenEE64 matches the mods by version)\n");
+    return;
+#endif
     mod_msg_on(MOD_MSG_FINGERPRINT, mps_fp_seen);
     mod_msg_on(MOD_MSG_HOST_VALUES, mps_values_seen);
     g_mps.on = 1;

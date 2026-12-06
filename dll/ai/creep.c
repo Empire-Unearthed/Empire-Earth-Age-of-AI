@@ -202,7 +202,11 @@ internal struct cr_st {
 } g_cr[16];
 internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building);   // build.c
 internal int bd_pays(ee_player *pl, int type, const int *com);
-internal int cr_alive(ee_player *pl, ee_unit *u, int id) { return u && unit_get_serial(u) == id && unit_get_owner(u) == pl && unit_alive(u) && unit_on_map(u); }
+// a unit of the creep's list still that unit (its serial: the address of one freed may be another's by now), its,
+// alive and on the map
+internal int cr_alive(ee_player *pl, ee_unit *u, int id) {
+    return unit_same(u, id) && unit_get_owner(u) == pl && unit_alive(u) && unit_on_map(u);
+}
 internal int cr_is_bad(struct cr_st *c, int id, uint32_t now) {
     for (int k = 0; k < c->nbad && k < CR_BAD; k++) if (c->bad[k].id == id && now >= c->bad[k].t && now - c->bad[k].t < CR_BAD_WAIT) return 1;
     return 0;
@@ -240,8 +244,10 @@ internal void cr_end(unsigned idx, struct cr_st *c, uint32_t now, const char *wh
     if (why && g_log) log_locked("# creep: P%u   why: %s\n", idx, why);
     // dropped: its towers going up removed, refunded (vf24 (0, 0, 0), as towns.c removes a town's) - a foundation left
     // in another's land drew build.c's builders to it
-    for (int k = 0; why && k < c->ntow; k++) if (!unit_is_built(c->tow[k])) unit_destroy(c->tow[k], 0, 0, 0);
-    if (why && c->temple && unit_get_serial(c->temple) == c->temple_id && unit_alive(c->temple) && !unit_is_built(c->temple)) unit_destroy(c->temple, 0, 0, 0);
+    for (int k = 0; why && k < c->ntow; k++)
+        if (unit_same(c->tow[k], c->tow_id[k]) && !unit_is_built(c->tow[k])) unit_destroy(c->tow[k], 0, 0, 0);
+    if (why && unit_same(c->temple, c->temple_id) && unit_alive(c->temple) && !unit_is_built(c->temple))
+        unit_destroy(c->temple, 0, 0, 0);
     c->temple = NULL; c->temple_id = 0; c->temple_t = 0;
     c->target = NULL; c->ntow = 0; c->ncrew = 0; c->end_t = now ? now : 1;
 }
@@ -269,7 +275,9 @@ internal int cr_soldiers(ee_player *pl, ivec2 p, int r) {
 internal int cr_covered(unsigned idx, ivec2 q, ee_unit *skip) {
     for (int k = 0; k < g_threat[idx].n; k++) {
         struct defence *d = &g_threat[idx].d[k];
-        if (d->u == skip) continue;
+        // the target's entry by its tile (one defence a tile there; a building stays put): d->u is up to 5 s old
+        // (threat_refresh) - by its address alone a defence freed since could be skipped as the target
+        if (skip && d->x == unit_get_x(skip) && d->y == unit_get_y(skip)) continue;
         float r = d->range + CR_MARGIN, dx = (float)(q.x - d->x), dy = (float)(q.y - d->y);
         if (dx * dx + dy * dy <= r * r) return 1;
     }
@@ -361,9 +369,11 @@ internal int cr_on_food(ee_unit *u) {
     ee_unit *site = g && !strcmp(rtti_name(g), "EEUGGather@@") ? goal_get_site(g) : NULL;
     return site && unit_get_resource(site) == 2;
 }
+// the lists hold the citizens' serials, not their addresses (lockstep: a unit's address is its PC's allocator's, no
+// key to look up by - the serial is the same on every PC; ter_int_cmp: serials are positive, the difference fits)
 internal void cr_ranks(ee_civ_mgr *cm, struct cr_free *f, int n) {
     static const int rank[7] = { 0, 0, 0, 2, 4, 3, 1 };   // by the stock's index: food 0, wood 2, stone 4, gold 3, iron 1
-    static ee_unit *on[7][1024];
+    static int on[7][1024];
     static int non[7];
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
     for (int r = 3; r < 7; r++) {
@@ -371,13 +381,16 @@ internal void cr_ranks(ee_civ_mgr *cm, struct cr_free *f, int n) {
         non[r] = 0;
         for (unsigned k = 0, first = list ? deque_front(list) : 0, cnt = list ? deque_count(list) : 0; k < cnt && k < 1024; k++) {
             ee_unit *u = deque_at(list, first + k);
-            if (u) on[r][non[r]++] = u;
+            if (u) on[r][non[r]++] = unit_get_serial(u);
         }
-        qsort(on[r], (size_t)non[r], sizeof on[r][0], ptr_cmp);
+        sim_sort(on[r], (size_t)non[r], sizeof on[r][0], ter_int_cmp);
     }
-    for (int k = 0; k < n; k++)
+    for (int k = 0; k < n; k++) {
+        int id = unit_get_serial(f[k].u);
         for (int r = 3; r < 7; r++)
-            if (rank[r] > f[k].rank && bsearch(&f[k].u, on[r], (size_t)non[r], sizeof on[r][0], ptr_cmp)) f[k].rank = rank[r];
+            if (rank[r] > f[k].rank && sim_bsearch(&id, on[r], (size_t)non[r], sizeof on[r][0], ter_int_cmp))
+                f[k].rank = rank[r];
+    }
 }
 // THE STALEMATE's other marks (the player 2026-11-28: "a special case meant for when the ai has mostly citecens left and
 // no food income, its a desperate attempt to bring a stalemate to an end and not a general tactic"): no food it could
@@ -399,8 +412,9 @@ internal int cr_stalemate(ee_player *pl, int *ncit) {
     }
     *ncit = cits;
     if (boats || sold * 100 >= cits * CR_ARMY_PCT) return 0;
-    if (can_build(pl, UT(B_FARM)) && player_stock_at(pl)[3] >= unit_cost(pl, UT(B_FARM), 3)) return 0;   // a farm: its food comes back
-    return !ctype || player_stock_at(pl)[2] < unit_cost(pl, ctype, 2);
+    if (can_build(pl, UT(B_FARM)) && player_get_stock(pl, 3) >= unit_cost(pl, UT(B_FARM), 3))
+        return 0;   // a farm: its food comes back
+    return !ctype || player_get_stock(pl, 2) < unit_cost(pl, ctype, 2);
 }
 // THE SCOUT: no enemy building known within reach - one free citizen walks to the open land on its own land looked at
 // longest ago (never first, then the nearest), one place after the other (a stalemate of 500 minutes: 111 citizens and
@@ -498,10 +512,9 @@ internal void cr_slingers(ee_player *pl, unsigned idx, struct cr_st *c, ee_civ_m
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     if (!um) return;
     cr_sl_building(pl, idx, c, cm, um, now);
-    const int *stock = player_stock_at(pl);
     int res[7] = { 0 }, vis[7] = { 0 };
     prio_hold(pl, S_MIL | S_ORDER, res, NULL);
-    for (int r = 3; r < 7; r++) vis[r] = r == 4 ? 0 : stock[r] - res[r] - CR_SL_KEEP;
+    for (int r = 3; r < 7; r++) vis[r] = r == 4 ? 0 : player_get_stock(pl, r) - res[r] - CR_SL_KEEP;
     int room = unit_limit(pl) - unit_mgr_get_in_production(um) - player_population(pl, 1, 0) - 2;
     int t = room > 0 ? cr_light_type(pl, vis) : 0, n = CR_SL_N;
     for (int r = 3; t && r < 7; r++) { int cst = unit_cost(pl, t, r); if (cst > 0 && vis[r] / cst < n) n = vis[r] / cst; }
@@ -513,7 +526,10 @@ internal void cr_slingers(ee_player *pl, unsigned idx, struct cr_st *c, ee_civ_m
     hook_train_units(um, req, (uintptr_t)&got);
     g_priority_mil = 0;
     c->slingers += got;
-    if (g_log && got) log_locked("# creep: P%u at %.1f min: %u of type %d ordered from its wood and gold (%u so far; bank wood %d gold %d iron %d)\n", idx, now / 60000.0, got, t, c->slingers, stock[3], stock[5], stock[6]);
+    if (g_log && got)
+        log_locked("# creep: P%u at %.1f min: %u of type %d ordered from its wood and gold (%u so far; bank wood %d "
+                   "gold %d iron %d)\n", idx, now / 60000.0, got, t, c->slingers, player_get_stock(pl, 3),
+                   player_get_stock(pl, 5), player_get_stock(pl, 6));
 }
 // RETREAT (the player 2026-11-30: "if the tower fails, they should retreat imediatly, not just stand around confused
 // until the are killed"): a creep dropped sends its crew home to its base - before, a dropped creep let its crew go
@@ -547,7 +563,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         float want = cz_nonstop_food(pl), rate = g_rate[idx].rate[2], back = CR_FOOD_BACK * want;
         if (back > CR_FOOD_MIN) back = CR_FOOD_MIN;
         c->can = ttype != 0;   // ITS TOWER: one it may build, paid or not yet
-        c->wood = player_stock_at(pl)[3] >= CR_WOOD || cr_gatherers(cm, 3) > 0;
+        c->wood = player_get_stock(pl, 3) >= CR_WOOD || cr_gatherers(cm, 3) > 0;
         c->prophets = c->mode && cr_prophets(pl) > 0;
         if (!c->fed_t || (!c->mode && (cr_gatherers(cm, 2) || !stale))) c->fed_t = now ? now : 1;
         if (!c->mode || rate < back || back <= 0) c->rich_t = 0;
@@ -574,14 +590,19 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         c->ntow = m; m = 0;
         for (int k = 0; k < c->ncrew; k++) if (cr_alive(pl, c->crew[k], c->crew_id[k])) { c->crew[m] = c->crew[k]; c->crew_id[m++] = c->crew_id[k]; }
         c->ncrew = m;
-        ee_player *to = unit_get_serial(c->target) == c->tid ? unit_get_owner(c->target) : NULL;
+        // the target still that unit by its serial before anything of it is read: the address of one freed since the
+        // last look may be another's (the heap reuses addresses differently on each PC)
+        ee_unit *tg = unit_same(c->target, c->tid) ? c->target : NULL;
+        ee_player *to = tg ? unit_get_owner(tg) : NULL;
         int stood = 0, going = -1;
         for (int k = 0; k < c->ntow; k++) { if (unit_is_built(c->tow[k])) stood++; else going = k; }
-        if (stood && !c->stood_t) { c->stood_t = now ? now : 1; c->hp_stood = unit_get_hp(c->target); }
+        if (stood && !c->stood_t) { c->stood_t = now ? now : 1; c->hp_stood = tg ? unit_get_hp(tg) : 0; }
         // the owner's citizens in its towers' reach: they shoot those first (a tower 3.6 off a Barracks, 6 a shot, left
         // it at full hp for a minute with 9 of the owner's units about) - the minute for the target starts again
-        if (c->stood_t && cr_cits(pl, c->spot, (int)cr_reach(pl, ttype) + 2)) { c->stood_t = now ? now : 1; c->hp_stood = unit_get_hp(c->target); }
-        if (!to || !unit_alive(c->target) || !is_enemy(pl, to)) { cr_end(idx, c, now, NULL); return; }
+        if (c->stood_t && cr_cits(pl, c->spot, (int)cr_reach(pl, ttype) + 2)) {
+            c->stood_t = now ? now : 1; c->hp_stood = tg ? unit_get_hp(tg) : 0;
+        }
+        if (!to || !unit_alive(tg) || !is_enemy(pl, to)) { cr_end(idx, c, now, NULL); return; }
         const char *why = c->exposed && lost ? "its tower in the enemy tower's reach was destroyed" :   // RETREAT
                           c->ncrew < (c->crew0 < CR_CREW_MIN ? c->crew0 : CR_CREW_MIN) && !stood ? "its crew is gone" :
                           !stood && cr_soldiers(pl, c->spot, CR_FOE_R) > CR_FOES ? "enemy soldiers came before a tower stood" :
@@ -839,7 +860,7 @@ internal void reach_unbuilt(ee_player *pl, unsigned idx, struct cr_st *c) {
         int fam = td ? unit_type_get_class_id(td) : -1;
         if ((!class_is_building(fam)) || !unit_alive(u) || !unit_on_map(u) || unit_is_built(u)) continue;
         int mine = 0;
-        for (int k = 0; k < c->ntow; k++) mine |= c->tow[k] == u;
+        for (int k = 0; k < c->ntow; k++) mine |= c->tow[k] == u && c->tow_id[k] == unit_get_serial(u);
         if (!mine && in_reach(idx, unit_type_get_id(td), unit_get_x(u), unit_get_y(u))) hit[n++] = u;
     }
     for (int k = 0; k < n; k++) {   // collected first: taking one up changes the list

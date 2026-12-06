@@ -30,7 +30,9 @@ internal const char *const k_words[] = {
 };
 #define N_WORDS (int)(sizeof k_words / sizeof *k_words)
 internal char *g_word[N_WORDS];
-internal wchar_t *g_word_w[N_WORDS];
+#ifdef _WIN32
+internal wchar_t *g_word_w[N_WORDS];   // the Win32 dialogs' texts: Linux/macOS have no such dialogs
+#endif
 
 internal int word_index(const char *key) {
     for (int i = 0; i < N_WORDS; i++) if (!strcmp(k_words[i], key)) return i;
@@ -38,15 +40,18 @@ internal int word_index(const char *key) {
 }
 internal void word_set(int i, const char *text) {
     free(g_word[i]);
-    g_word[i] = _strdup(text);
+    g_word[i] = os_strdup(text);
+#ifdef _WIN32
     free(g_word_w[i]);
     g_word_w[i] = NULL;
+#endif
 }
 // a word in the game's language (its key when the file has none - told when it was read)
 internal const char *word(const char *key) {
     int i = word_index(key);
     return i >= 0 && g_word[i] ? g_word[i] : key;
 }
+#ifdef _WIN32
 // the same for a Win32 control's text; made once, kept till the word changes
 internal const wchar_t *word_w(const char *key) {
     int i = word_index(key);
@@ -78,3 +83,4 @@ internal void word_fill_w(wchar_t *out, int cap, const char *key, unsigned a, un
     }
     out[o] = 0;
 }
+#endif

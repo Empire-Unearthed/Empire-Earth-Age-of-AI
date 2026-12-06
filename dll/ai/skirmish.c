@@ -95,7 +95,7 @@ internal struct { struct { int id; ivec2 at; } u[64]; int n; uint32_t t; } g_sk_
 
 internal int sk_alive(struct sk_st *s, int k) {
     ee_unit *u = s->m[k].u;
-    return u && unit_get_serial(u) == s->m[k].id && cv_alive(u);
+    return unit_same(u, s->m[k].id) && cv_alive(u);
 }
 // the party's middle and hit points (the live members into g_sk_own)
 internal int sk_side(struct sk_st *s, ivec2 *mid) {
@@ -165,7 +165,8 @@ internal void sk_go(unsigned idx, struct armies_st *a, struct sk_st *s, uint32_t
     int nc = 0;
     for (int k = 0; k < a->n; k++) {
         ee_unit *u = a->held[k].u;
-        if (a->held[k].out || a->held[k].back || !cv_alive(u) || ivec2_dist2(unit_get_tile(u), a->home) > 4 * AR_HOME_R * AR_HOME_R) continue;
+        if (a->held[k].out || a->held[k].back || !ar_live(a, k)) continue;   // by serial: its own timer, between prunes
+        if (ivec2_dist2(unit_get_tile(u), a->home) > 4 * AR_HOME_R * AR_HOME_R) continue;
         if (unit_get_hp(u) * 100 < unit_type_get_hp(unit_get_type_data(u)) * SK_FIT) continue;
         float rg = unit_range(u);
         if (rg < SK_RANGE && !(sh_gun(unit_get_type_data(u)) && rg >= (float)AF_GUN_D)) continue;   // its own field guns too (the ballista: range 6)
@@ -225,7 +226,7 @@ internal int sk_is_spotter(ee_unit *u) {
 }
 internal int sp_type(ee_unit_type *td) { int t = td ? unit_type_get_id(td) : -1; return t >= 0 && (t == UT(INF08_SHARPSHOOTER) || t == UT(INF10_SNIPER)); }
 internal void sk_spotter(ee_player *pl, unsigned idx, struct armies_st *a, struct sk_st *s, uint32_t now) {
-    if (s->sp && (unit_get_serial(s->sp) != s->sp_id || !cv_alive(s->sp) || unit_get_owner(s->sp) != pl)) {
+    if (s->sp && (!unit_same(s->sp, s->sp_id) || !cv_alive(s->sp) || unit_get_owner(s->sp) != pl)) {
         ar_log(idx, now, "skirmish: the spotter at %d,%d is lost", s->sp_at.x, s->sp_at.y);
         s->sp = NULL; s->sp_lost++;
     }
@@ -246,7 +247,7 @@ internal void sk_spotter(ee_player *pl, unsigned idx, struct armies_st *a, struc
         long bd = 0;
         for (int k = 0; k < a->n; k++) {
             ee_unit *u = a->held[k].u;
-            if (a->held[k].out || !cv_alive(u) || !sp_type(unit_get_type_data(u))) continue;
+            if (a->held[k].out || !ar_live(a, k) || !sp_type(unit_get_type_data(u))) continue;
             long d = ivec2_dist2(unit_get_tile(u), a->home);
             if (best < 0 || d < bd) { best = k; bd = d; }
         }

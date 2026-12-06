@@ -4,6 +4,7 @@
 // thread re-applies the debug registers to every thread of the process every 20 ms, which also catches
 // threads created later. Included by eeaimod.c.
 
+#ifdef _WIN32
 internal uintptr_t g_watch_addr;
 internal int g_watch_len = 1;
 internal volatile LONG g_watch_hits;
@@ -14,25 +15,25 @@ internal LONG CALLBACK watch_handler(EXCEPTION_POINTERS *ep) {
     CONTEXT *c = ep->ContextRecord;
     if (!(c->Dr6 & 1)) return EXCEPTION_CONTINUE_SEARCH;
     c->Dr6 = 0;
-    if (InterlockedIncrement(&g_watch_hits) <= WATCH_MAX_HITS && g_log) {
+    if (os_atomic_inc(&g_watch_hits) <= WATCH_MAX_HITS && g_log) {
         uint32_t v = 0;
         memcpy(&v, (void *)g_watch_addr, (size_t)g_watch_len);
         char line[400];
-        int n = wsprintfA(line, "# watch %08lx: after eip=%08lx value=%lu thread=%lu stack:", (unsigned long)g_watch_addr,
-                          (unsigned long)c->Eip, (unsigned long)v, GetCurrentThreadId());
+        int n = os_sprintf(line, "# watch %08lx: after eip=%08lx value=%lu thread=%lu stack:",
+                           (unsigned long)g_watch_addr, (unsigned long)c->Eip, (unsigned long)v, os_thread_id());
         uintptr_t *fp = (uintptr_t *)c->Ebp;
         for (int d = 0; d < 8 && fp; d++) {
             uintptr_t pair[2];
             SIZE_T got;
             if (!ReadProcessMemory(GetCurrentProcess(), fp, pair, sizeof pair, &got)) break;
-            n += wsprintfA(line + n, " %08lx", (unsigned long)pair[1]);
+            n += os_sprintf(line + n, " %08lx", (unsigned long)pair[1]);
             if (pair[0] <= (uintptr_t)fp) break;
             fp = (uintptr_t *)pair[0];
         }
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "%s\n", line);
         fflush(g_log);
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
     return EXCEPTION_CONTINUE_EXECUTION;
 }
@@ -62,12 +63,12 @@ internal void watch_apply_all(DWORD self) {
     CloseHandle(snap);
 }
 
-internal DWORD WINAPI watch_thread(LPVOID unused) {
+internal OS_THREAD(watch_thread, unused) {
     (void)unused;
-    DWORD self = GetCurrentThreadId();
+    DWORD self = os_thread_id();
     for (;;) {
         watch_apply_all(self);
-        Sleep(20);
+        os_sleep(20);
     }
 }
 
@@ -80,7 +81,7 @@ internal void watch_set(uintptr_t addr, int len) {
     if (!started) {
         started = 1;
         AddVectoredExceptionHandler(1, watch_handler);
-        CloseHandle(CreateThread(NULL, 0, watch_thread, NULL, 0, NULL));
+        os_thread_close(os_thread_new(watch_thread, NULL));
     }
     if (g_log) fprintf(g_log, "# watch: write watchpoint on %08lx len %d\n", (unsigned long)g_watch_addr, g_watch_len);
 }
@@ -90,8 +91,8 @@ internal void watch_set(uintptr_t addr, int len) {
 internal void apply_ini_patches(const char *ini) {
     for (int i = 1; i <= 16; i++) {
         char key[16], val[160];
-        wsprintfA(key, "patch%d", i);
-        GetPrivateProfileStringA("autotest", key, "", val, sizeof val, ini);
+        os_sprintf(key, "patch%d", i);
+        os_ini_get("autotest", key, "", val, sizeof val, ini);
         if (!val[0]) continue;
         char *c1 = strchr(val, ':'), *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
         uint8_t orig[64], repl[64];
@@ -117,22 +118,33 @@ internal void apply_ini_patches(const char *ini) {
 internal void watch_start(const char *ini) {
     apply_ini_patches(ini);
     char buf[32];
-    GetPrivateProfileStringA("autotest", "watch", "", buf, sizeof buf, ini);
+    os_ini_get("autotest", "watch", "", buf, sizeof buf, ini);
     if (!buf[0]) return;
     g_watch_addr = (uintptr_t)strtoul(buf, NULL, 16);
     g_watch_len = ini_int("autotest", "watch_len", 1, ini);
     if (g_watch_len != 2 && g_watch_len != 4) g_watch_len = 1;
     g_watch_addr &= ~(uintptr_t)(g_watch_len - 1);   // debug registers need aligned addresses
     AddVectoredExceptionHandler(1, watch_handler);
-    CloseHandle(CreateThread(NULL, 0, watch_thread, NULL, 0, NULL));
+    os_thread_close(os_thread_new(watch_thread, NULL));
     if (g_log) fprintf(g_log, "# watch: write watchpoint on %08lx len %d\n", (unsigned long)g_watch_addr, g_watch_len);
 }
+#else   // Linux/macOS: no debug registers set from here, and no retail code for the ini's byte patches - said, not done
+internal void watch_set(uintptr_t addr, int len) {
+    if (g_log) fprintf(g_log, "# watch: no write watchpoint on this system (%08lx len %d)\n", (unsigned long)addr, len);
+}
+internal void watch_start(const char *ini) {
+    char buf[32];
+    os_ini_get("autotest", "watch", "", buf, sizeof buf, ini);
+    if (buf[0] && g_log) fprintf(g_log, "# watch: no write watchpoint on this system (%s)\n", buf);
+}
+#endif
 
 // Crash log: the first access violations / illegal instructions with module+offset and an EBP-chain
 // backtrace. First-chance, so exceptions the game handles itself show up too: each code address is logged once,
 // at most 8 different ones a session (handled exceptions repeating at one place - IsBadReadPtr probes raise them - used up
 // the old cap of 8 lines before the real crash came). Everything under g_lock with static buffers: a stack overflow
 // (0xC00000FD) leaves the handler a few KB of stack - for it one short line without formatting functions.
+#ifdef _WIN32
 #define CRASH_SITES 8
 internal uintptr_t g_crash_eip[CRASH_SITES];
 internal int g_crash_n;
@@ -189,11 +201,11 @@ internal LONG CALLBACK crash_handler(EXCEPTION_POINTERS *ep) {
     if (!g_log) return EXCEPTION_CONTINUE_SEARCH;
     CONTEXT *c = ep->ContextRecord;
     int fatal = ((code == 0xC0000005 && c->Eip < 0x10000) || code == 0xC0000002) && g_crash_fatal;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     int i = 0;
     while (i < g_crash_n && g_crash_eip[i] != c->Eip) i++;
     if (i < g_crash_n || g_crash_n == CRASH_SITES || !g_log) {
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
         return fatal ? g_crash_fatal(ep) : EXCEPTION_CONTINUE_SEARCH;
     }
     g_crash_eip[g_crash_n++] = c->Eip;
@@ -209,12 +221,12 @@ internal LONG CALLBACK crash_handler(EXCEPTION_POINTERS *ep) {
         *p++ = 10; *p = 0;
         fputs(line, g_log);
         fflush(g_log);
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
         return EXCEPTION_CONTINUE_SEARCH;
     }
     char *at = g_crash_at;
     crash_addr(at, sizeof g_crash_at, c->Eip);
-    int n = snprintf(line, sizeof g_crash_line, "# exception %08lx at %s thread %lu", code, at, GetCurrentThreadId());
+    int n = snprintf(line, sizeof g_crash_line, "# exception %08lx at %s thread %lu", code, at, os_thread_id());
     if (code == 0xC0000005 && ep->ExceptionRecord->NumberParameters >= 2)   // access violation: what and where
         n += snprintf(line + n, sizeof g_crash_line - n, ", %s %08lx",
                       ep->ExceptionRecord->ExceptionInformation[0] == 8 ? "execute"
@@ -256,6 +268,10 @@ internal LONG CALLBACK crash_handler(EXCEPTION_POINTERS *ep) {
     }
     fprintf(g_log, "%s\n", line);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     return fatal ? g_crash_fatal(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
+#else   // Linux/macOS: no exception handler of the mod's (a signal handler would be one); a code address as a number
+// alone - its module and offset would need dladdr, which glibc declares only under _GNU_SOURCE
+internal void crash_addr(char *buf, size_t cap, uintptr_t a) { snprintf(buf, cap, "%08lx", (unsigned long)a); }
+#endif

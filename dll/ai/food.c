@@ -137,8 +137,7 @@ internal void food_hunt(ee_resource_mgr *rm) {
     if (!pl) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     if (!(FOOD_PLAN(idx) & 8) || current_epoch(pl) >= FARM_EPOCH) return;
-    uint32_t *target = resource_mgr_target_at(rm);
-    int room = (int)target[2] - rm_count(rm, 2);
+    int room = (int)resource_mgr_get_target(rm, 2) - rm_count(rm, 2);
     uint8_t *dq = resource_mgr_list_at(rm, 0);   // list 0: idle
     for (unsigned k = deque_count(dq), first = deque_front(dq); k-- > 0 && room > 0; ) {
         ee_unit *u = deque_at(dq, first + k);
@@ -160,12 +159,11 @@ internal void food_pull(ee_resource_mgr *rm) {
     if (!pl) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     if (!(FOOD_PLAN(idx) & 2)) return;
-    uint32_t *target = resource_mgr_target_at(rm);
     int pre = current_epoch(pl) < FARM_EPOCH, moves = 0, dry = 0, r6 = player_get_dropoff_distance(pl);
-    while (moves < 4 && (int)target[2] - rm_count(rm, 2) >= 2) {
+    while (moves < 4 && (int)resource_mgr_get_target(rm, 2) - rm_count(rm, 2) >= 2) {
         int d = -1, best = 1;
         for (int t = 3; t < 7; t++) {
-            int s = rm_count(rm, t) - (int)target[t];
+            int s = rm_count(rm, t) - (int)resource_mgr_get_target(rm, t);
             if (!(dry >> t & 1) && s > best) { best = s; d = t; }
         }
         if (d < 0) break;
@@ -195,7 +193,7 @@ internal void food_plan_needs(ee_player *pl, ee_resource_mgr *rm, int *need, con
     int queued = 0, nq = 0;
     for (int e = 0; bm && e <= current_epoch(pl) && e < epoch_lists() && nq < 3; e++)
         for (unsigned i = 0; nq < 3; i++) {
-            int *ent = bq_entry(bm, e, i);
+            int ent_v[3], *ent = build_queue_entry(build_mgr_queue_at(bm, e), i, ent_v);   // by its own type
             if (!ent) break;
             int c = unit_cost(pl, ent[0], 3);
             if (c > 0) { queued += c; nq++; }
@@ -271,11 +269,11 @@ internal void food_camp(ee_player *pl, unsigned idx, uint32_t now) {
                 build_mgr_queue_add(bm, e, entry);
                 g_camp[idx].n++;
                 if (g_log) {
-                    EnterCriticalSection(&g_lock);
+                    os_lock_enter(&g_lock);
                     fprintf(g_log, "# food: P%u at %.1f min: a Settlement queued at %d,%d by %d wild food (cost F%d W%d S%d G%d I%d)\n", idx,
                             now / 60000.0, x, y, bf, unit_cost(pl, UT(B_SETTLEMENT), 2), unit_cost(pl, UT(B_SETTLEMENT), 3), unit_cost(pl, UT(B_SETTLEMENT), 4),
                             unit_cost(pl, UT(B_SETTLEMENT), 5), unit_cost(pl, UT(B_SETTLEMENT), 6));
-                    LeaveCriticalSection(&g_lock);
+                    os_lock_leave(&g_lock);
                 }
                 return;
             }
@@ -287,10 +285,10 @@ internal void food_log(ee_player *pl, unsigned idx, uint32_t now) {
     if (now / 300000 == last[idx] / 300000 && last[idx]) return;
     last[idx] = now ? now : 1;
     (void)pl;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# food: P%u at %u min: plan %d, pulled %u, hunters sent %u, nearest bushes %u\n", idx, now / 60000,
             FOOD_PLAN(idx), g_fd[idx].pulled, g_fd[idx].hunt_sent, g_fd[idx].near_pick);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 internal void food_install(const char *autotest_ini) {
     g_food_plan = SETTING_BITS(g_set_ai[1].food_plan);

@@ -816,11 +816,11 @@ internal int sr_request(ee_unit *u, int *from, int *to, void *caller, int sector
     if (sr_wants(u) && from && to) {
         int land = !sr_is_ship(u);
         LARGE_INTEGER t0, t1, f;
-        QueryPerformanceCounter(&t0);
+        os_perf_count(&t0);
         unsigned tiles0 = g_sr_tiles;
         int done = sr_route(u, from, to, caller, sectors);
-        QueryPerformanceCounter(&t1);
-        QueryPerformanceFrequency(&f);
+        os_perf_count(&t1);
+        os_perf_freq(&f);
         double ms = (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart;
         if (land) {
             g_lr_routes++;
@@ -917,6 +917,7 @@ internal unsigned g_st_skipped;          // waypoints dropped
 internal unsigned g_st_steered;          // ticks steered at a point on the route
 internal unsigned g_st_passing;          // ticks a leg's end was passed through (another move queued)
 internal ee_unit *g_st_aim_unit;         // this tick's unit steered at a point and its distance (for the speed's turn)
+internal int g_st_aim_id;                 // its serial: a unit freed since and another at its address isn't it
 internal float g_st_aim_dist, g_st_aim_x, g_st_aim_y;
 
 // the stamp of the tiles' cache once a step: the clear lines of all ships in a step share it (a route search takes
@@ -1149,7 +1150,7 @@ internal void __thiscall hook_ship_turn_towards(void *model, ee_unit *u, float *
             g_st_steered++;
         } else if (!unit_waypoint(u, aim)) to = aim;   // the current one (it may have moved on)
         float dx = to[0] - pos[0], dy = to[1] - pos[1];
-        g_st_aim_unit = u;
+        g_st_aim_unit = u; g_st_aim_id = unit_get_serial(u);
         g_st_aim_dist = sqrtf(dx * dx + dy * dy);
         g_st_aim_x = to[0];
         g_st_aim_y = to[1];
@@ -1184,7 +1185,8 @@ internal float __thiscall hook_ship_speed_step(void *model, ee_unit *u, float di
 }
 
 internal int __thiscall hook_ship_speed(void *model, ee_unit *u, float dist, float angle) {
-    int d = physics_model_speed_decide(model, u, dist, angle), aimed = u && u == g_st_aim_unit;
+    int d = physics_model_speed_decide(model, u, dist, angle);
+    int aimed = u && u == g_st_aim_unit && unit_get_serial(u) == g_st_aim_id;
     float e = fabsf(angle), wp[3], onward[3];
     if (aimed) {   // the turn steered at another point this tick: the arc's distance and side are to it
         dist = g_st_aim_dist;
@@ -1194,7 +1196,7 @@ internal int __thiscall hook_ship_speed(void *model, ee_unit *u, float dist, flo
     if (!g_st_on || !u || e <= 0.7853982f || (unit_get_waypoints_left(u) < 2 && !st_pass_through(u, onward)) || dist <= 0) return d;
     ee_physics *ph = game_physics();
     float w = unit_max_turn(u), v = unit_get_speed(u), top = unit_max_speed(u), step = ph ? physics_get_step_s(ph) * unit_accel(u) : 0;
-    float s = sinf(e), keep = s > 0.001f ? ST_SPARE * w * dist / (2 * s) : top;
+    float s = sim_sinf(e), keep = s > 0.001f ? ST_SPARE * w * dist / (2 * s) : top;   // the physics: every PC alike
     if (keep > top) keep = top;
     // the circle it would sweep must be free (water it may enter, no other ship in it): else a tighter, slower one, at
     // the least the game's crawl - a U-turn at speed out of a packed fleet ran into the others and the game gave up

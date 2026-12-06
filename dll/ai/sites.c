@@ -30,7 +30,7 @@ internal int route_safe(void *bm, ivec2 base, ivec2 to) {
 
 // Drop sites of a player from the unit grid: Town Center, Capitol, Settlement (also the single player one) take
 // everything, Granary (also the improved one) only food. Up to `max` entries.
-struct drop { ivec2 p; int food; ee_unit *u; };   // a drop site: its tile, a granary (food only), the building
+struct drop { ivec2 p; int food; ee_unit *u; int id; };   // a drop site: its tile, a granary (food only), the building
 internal int drop_sites(ee_player *pl, struct drop *out, int max) {
     ee_map *map = game_map();
     ee_grid *grid = map ? map_get_grid(map) : NULL;
@@ -42,7 +42,7 @@ internal int drop_sites(ee_player *pl, struct drop *out, int max) {
         if (!td || unit_get_owner(u) != pl || n >= max) continue;
         int t = unit_type_get_id(td), food = t == UT(B_GRANARY) || t == UT(B_GRANARY_IMPROVED);
         if (!food && !UT_IN(t, UT_TOWNS, UT_X_SINGLE_PLAYER_SETTLEMENT)) continue;
-        out[n].p = unit_get_tile(u); out[n].food = food; out[n].u = u;
+        out[n].p = unit_get_tile(u); out[n].food = food; out[n].u = u; out[n].id = unit_get_serial(u);
         n++;
     }
     return n;
@@ -55,6 +55,13 @@ internal int drop_dist(const struct drop *d, int nd, ivec2 p, int food) {   // w
         if (r < best) best = r;
     }
     return best;
+}
+// a cached drop site's building if it still stands: found among the units on its tile's grid cell with its serial -
+// the address alone may be another unit's by now (g_drops is up to 5 s old), and a gone one's memory isn't read
+internal ee_unit *drop_unit(const struct drop *d) {
+    for (struct grid_it it = grid_it_box(d->p.x, d->p.y, 0, 1); d->u && grid_it_next(&it); )
+        if (it.u == d->u) return unit_get_serial(it.u) == d->id && unit_alive(it.u) ? it.u : NULL;
+    return NULL;
 }
 
 // MINE CHOICE (no switch since 2026-11-27; it was [ai_base] mine_choice): the original mine search takes the first acceptable mine in
@@ -79,7 +86,8 @@ internal int aim_site(ee_unit *s) {   // a site the aim counts: a mine, a forage
     int r = s ? unit_get_resource(s) : 0;
     return (r >= 4 && r <= 6) || (r == 2 && unit_type_id(s) == UT(RES_FORAGE_BUSH));
 }
-internal struct aim_st { uint32_t t; int n; ee_unit *s[512]; uint16_t c[512]; } g_aim[16];
+// a site by its address and serial (id): a gone bush's address may be another site's before the next count
+internal struct aim_st { uint32_t t; int n; ee_unit *s[512]; int id[512]; uint16_t c[512]; } g_aim[16];
 internal void aim_count(ee_player *pl, unsigned pi) {
     struct aim_st *a = &g_aim[pi & 15];
     uint32_t now = game_time();
@@ -92,22 +100,23 @@ internal void aim_count(ee_player *pl, unsigned pi) {
         ee_goal *g = unit_get_goal(u);
         ee_unit *s = g && !strcmp(rtti_name(g), "EEUGGather@@") ? goal_get_site(g) : NULL;
         if (!aim_site(s)) continue;
-        int k;
-        for (k = 0; k < a->n && a->s[k] != s; k++) ;
-        if (k == a->n) { if (a->n == 512) continue; a->s[k] = s; a->c[k] = 0; a->n++; }
+        int k, id = unit_get_serial(s);
+        for (k = 0; k < a->n && (a->s[k] != s || a->id[k] != id); k++) ;
+        if (k == a->n) { if (a->n == 512) continue; a->s[k] = s; a->id[k] = id; a->c[k] = 0; a->n++; }
         a->c[k]++;
     }
 }
 internal unsigned aim_of(unsigned pi, ee_unit *s) {
     struct aim_st *a = &g_aim[pi & 15];
-    for (int k = 0; k < a->n; k++) if (a->s[k] == s) return a->c[k];
+    int id = s ? unit_get_serial(s) : 0;
+    for (int k = 0; k < a->n; k++) if (a->s[k] == s && a->id[k] == id) return a->c[k];
     return 0;
 }
 internal void aim_add(unsigned pi, ee_unit *s) {
     struct aim_st *a = &g_aim[pi & 15];
-    int k;
-    for (k = 0; k < a->n && a->s[k] != s; k++) ;
-    if (k == a->n) { if (a->n == 512) return; a->s[k] = s; a->c[k] = 0; a->n++; }
+    int k, id = s ? unit_get_serial(s) : 0;
+    for (k = 0; k < a->n && (a->s[k] != s || a->id[k] != id); k++) ;
+    if (k == a->n) { if (a->n == 512) return; a->s[k] = s; a->id[k] = id; a->c[k] = 0; a->n++; }
     a->c[k]++;
 }
 internal struct { ee_player *pl; uint32_t t; int n; struct drop d[512]; } g_drops[16];
@@ -348,18 +357,18 @@ internal ee_unit *__thiscall hook_find_food(ee_resource_mgr *rm, uintptr_t need_
     return s;
 }
 
-// The assignment's lists (std::vector out: +4 begin, +8 end): finished fields without farmer (0x48BFD0, called at
+// The assignment's lists (std::vector out: game/world.c VECTOR_FIRST begin, VECTOR_LAST end): finished fields without farmer (0x48BFD0, called at
 // 0x48AC54), unfinished fields (0x48BF4F at 0x48B0FD), game to hunt (0x48BA3B at 0x48ACE4, 0x48AFC4) - the
 // dangerous entries are taken out, as the searches refuse dangerous sites.
 internal void list_filter(ee_resource_mgr *rm, uint8_t *v, int food) {
     ee_player *pl = resource_mgr_player(rm);
-    void **b = v ? FIELD(v, 4, void **) : NULL, **e = v ? FIELD(v, 8, void **) : NULL, **w = b;
+    void **b = v ? FIELD(v, VECTOR_FIRST, void **) : NULL, **e = v ? FIELD(v, VECTOR_LAST, void **) : NULL, **w = b;
     if (!pl || !b || is_vanilla(pl)) return;   // a vanilla player: the game's list
     for (void **i = b; i < e; i++) {
         if (site_danger(pl, *i, food)) { g_site_refused[(unsigned)player_get_index(pl) & 15]++; continue; }
         *w++ = *i;
     }
-    FIELD(v, 8, void **) = w;
+    FIELD(v, VECTOR_LAST, void **) = w;
 }
 internal void *__thiscall hook_farms(ee_resource_mgr *rm, uintptr_t n, uintptr_t out) {
     void *r = resource_mgr_farms(rm, n, out);

@@ -34,16 +34,23 @@ internal int afs_owns_fighters(unsigned idx);    // airguard.c THE AIR FORCE'S S
 internal void af_request(ee_player *pl, ee_unit *u, uint32_t now);   // ... it is asked to strike them (a run if it finds one worth it)
 
 internal unsigned g_cf_sent[16], g_cf_sorties[16], g_cf_short[16];
-// the units sent, sorted by address (stage_committed asks for every unit the attack subgroups score)
+// the units sent, sorted by serial (stage_committed asks for every unit the attack subgroups score) - not by address:
+// a unit dead and a new one at its address within CF_HOLD gave two entries of one key, and which the search found
+// was the C library's (lockstep: every PC must find the same; a serial is never another unit's)
 internal struct cf_list { struct cf_ent { ee_unit *u; int id; uint32_t until; } e[CF_N]; int n; } g_cf[16];
+internal int cf_ent_order(const void *a, const void *b) {
+    const struct cf_ent *x = a, *y = b;
+    return x->id < y->id ? -1 : x->id > y->id;
+}
 
 internal int counter_fire_unit(ee_player *pl, ee_unit *u) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     struct cf_list *l = &g_cf[idx];
     if (!pl || !u || !l->n) return 0;
-    struct cf_ent *f = bsearch(&u, l->e, (size_t)l->n, sizeof *l->e, ptr_cmp);   // the key and an entry both start with the unit
+    struct cf_ent key = { u, unit_get_serial(u), 0 };
+    struct cf_ent *f = sim_bsearch(&key, l->e, (size_t)l->n, sizeof *l->e, cf_ent_order);
     uint32_t now = game_time();
-    return f && f->id == unit_get_serial(u) && now < f->until && f->until - now <= CF_HOLD;
+    return f && f->u == u && now < f->until && f->until - now <= CF_HOLD;
 }
 
 struct cf_scan {
@@ -153,7 +160,7 @@ internal void counter_fire(ee_player *pl, unsigned idx, uint32_t now) {
     }
     if (added) {
         l->n += added;
-        qsort(l->e, (size_t)l->n, sizeof *l->e, ptr_cmp);
+        sim_sort(l->e, (size_t)l->n, sizeof *l->e, cf_ent_order);
     }
     if (g_log && (now < logged[idx] || now - logged[idx] >= 60000)) {
         logged[idx] = now;

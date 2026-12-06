@@ -136,19 +136,21 @@ internal void cmd_mapoptions(char *out, const char *args); // engine/mapgen_butt
 internal void cmd_mapkeep(char *out, const char *args);    // engine/mapgen_button.c
 internal void cmd_ddpoke(char *out, const char *args);
 internal void cmd_headless(const char *verb, const char *args, char *out);
+#ifdef _WIN32
 internal BOOL CALLBACK close_own_window(HWND w, LPARAM lp);
+#endif
 internal void cmd_profile(const char *args, char *out);
 internal void mem_command(const char *verb, const char *args, char *out);
 internal struct {
     char cmd[512];
     char out[REPLY_CAP];
     volatile LONG state;            // 0 idle, 1 pending, 2 running, 3 done, 4 cancelled
-    HANDLE done;
+    os_event done;
 } g_req;
 
 internal PRINTF_LIKE(1, 2) void ctl_log(const char *fmt, ...) {
     if (!g_log) return;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fputs("# control: ", g_log);
     va_list ap;
     va_start(ap, fmt);
@@ -156,7 +158,7 @@ internal PRINTF_LIKE(1, 2) void ctl_log(const char *fmt, ...) {
     va_end(ap);
     fputc('\n', g_log);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 
@@ -189,9 +191,9 @@ internal void (__thiscall *g_ctl_save_run)(void *);
 internal volatile LONG g_ctl_saving;     // the pipe's save action runs (the action queue's thread)
 internal int g_ctl_save_hooked;          // hook_save_done_pop in (ctl_start)
 internal void __thiscall ctl_save_run(void *act) {
-    InterlockedExchange(&g_ctl_saving, 1);
+    os_atomic_xchg(&g_ctl_saving, 1);
     g_ctl_save_run(act);
-    InterlockedExchange(&g_ctl_saving, 0);
+    os_atomic_xchg(&g_ctl_saving, 0);
 }
 internal void __thiscall hook_save_done_pop(ee_ui *ui, void *form) {
     if (g_ctl_saving) { ctl_log("save: the pipe's save done - no dialog to close"); return; }
@@ -204,10 +206,10 @@ internal void cmd_save(char *out, const char *args) {
     if (!name[0] || strpbrk(name, "\\/:-")) { REPLY("error: usage: save <name> (no \\ / : -)\n"); return; }
     (void)n;
     // bare file name; 0x540B4A joins <startup dir> + folder + file
-    wsprintfA(path, "%s%s", name, strstr(name, ".ees") ? "" : ".ees");
+    os_sprintf(path, "%s%s", name, strstr(name, ".ees") ? "" : ".ees");
     struct ustring upath, udir;
     ustring_init(&upath); ustring_set(&upath, path);
-    ustring_init(&udir); ustring_set(&udir, "data\\Saved Games\\");   // relative to the game folder
+    ustring_init(&udir); ustring_set(&udir, "data" OS_SEP "Saved Games" OS_SEP);   // relative to the game folder
     ee_save_action *act = save_action_alloc();
     if (!act) { ustring_free(&upath); ustring_free(&udir); REPLY("error: out of memory\n"); return; }
     // the ctor takes the folder by value and destroys its copy: ownership passes with the bytes
@@ -215,7 +217,7 @@ internal void cmd_save(char *out, const char *args) {
     ustring_free(&upath);
     if (!g_ctl_save_hooked) {   // without the hook its pop would close the game's screen: no save from here then
         REPLY("error: save not hooked (its pop would close the game's screen)\n");
-        ((void (__thiscall *)(void *, int))(*(void ***)act)[0])(act, 1);   // vf0: the destructor, freed
+        OBJ_DELETE(act);   // vf0: the destructor, freed
         return;
     }
     void **vt = *(void ***)act;
@@ -241,16 +243,16 @@ internal void cmd_status(char *out) {
             tt ? tech_tree_get_epoch(tt) : -1, player_get_difficulty(pl), player_get_cheat(pl),
             unit_limit(pl), player_get_pop_cap(pl), pop_limit_setting(),
             player_get_citizen_share(pl));
-        for (int r = 2; r < 7; r++) REPLY("%d%s", (player_stock_at(pl))[r], r < 6 ? "," : "");
+        for (int r = 2; r < 7; r++) REPLY("%d%s", player_get_stock(pl, r), r < 6 ? "," : "");
         void *cm = player_get_civ_mgr(pl);
         void *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
         if (rm) {
             REPLY(" workers=");
-            for (int r = 2; r < 7; r++) REPLY("%d%s", FIELD(resource_mgr_list_at(rm, r), 0x10, int), r < 6 ? "," : "");
+            for (int r = 2; r < 7; r++) REPLY("%d%s", (int)deque_count(resource_mgr_list_at(rm, r)), r < 6 ? "," : "");
             REPLY(" targets=");
-            for (int r = 2; r < 7; r++) REPLY("%u%s", resource_mgr_target_at(rm)[r], r < 6 ? "," : "");
+            for (int r = 2; r < 7; r++) REPLY("%u%s", resource_mgr_get_target(rm, r), r < 6 ? "," : "");
             REPLY(" demand=");
-            for (int r = 2; r < 7; r++) REPLY("%d%s", resource_mgr_demand_at(rm)[r], r < 6 ? "," : "");
+            for (int r = 2; r < 7; r++) REPLY("%d%s", resource_mgr_get_demand(rm, r), r < 6 ? "," : "");
         }
         REPLY("\n");
     }
@@ -428,14 +430,14 @@ internal void cmd_costs(char *out, const char *args) {
     for (int e = ep + 1; e <= ep + 2 && e <= 13; e++) {
         ee_tt_epoch *rec = tech_tree_epoch_rec_at(tt, e);
         char tag[48];
-        wsprintfA(tag, "epoch %d tech (req %d)", e, tt_epoch_get_needed(rec));
+        os_sprintf(tag, "epoch %d tech (req %d)", e, tt_epoch_get_needed(rec));
         print_costs(out, tag, tt_epoch_get_tech_data(rec));
     }
     const char *a = args + n;
     int type, k;
     while (sscanf(a, "%d%n", &type, &k) == 1) {
         char tag[32];
-        wsprintfA(tag, "unit %d", type);
+        os_sprintf(tag, "unit %d", type);
         ee_unit_type *obj = type_data(type);
         ee_tech *tech = obj ? tech_tree_lookup(tt, unit_type_get_tech(obj)) : NULL;
         print_costs(out, tag, tech ? tech_get_data(tech) : NULL);   // costs live in the unit's tech
@@ -652,15 +654,19 @@ internal void execute(const char *cmd, char *out) {
     else if (!strcmp(verb, "wmclose")) {
         // WM_CLOSE to the game's windows - the game's own way out, with its teardown (quit and the autotest's end
         // terminate the process and never run it)
+#ifdef _WIN32
         struct { DWORD pid; int n; } c = { GetCurrentProcessId(), 0 };
         EnumWindows(close_own_window, (LPARAM)&c);
         REPLY("ok: WM_CLOSE posted to %d windows\n", c.n);
+#else
+        REPLY("error: wmclose is Windows' (Linux/macOS have no WM_CLOSE to post)\n");
+#endif
     }
     else if (!strcmp(verb, "quit")) {
-        EnterCriticalSection(&g_lock);   // the LLM worker and the pipe thread write the log too
+        os_lock_enter(&g_lock);   // the LLM worker and the pipe thread write the log too
         if (g_log) { fprintf(g_log, "# control: quit\n"); fclose(g_log); g_log = NULL; }
-        LeaveCriticalSection(&g_lock);
-        TerminateProcess(GetCurrentProcess(), 0);
+        os_lock_leave(&g_lock);
+        os_exit_now(0);
     }
     else REPLY("error: unknown command '%s' (ping status camera [x y] speed [s] pause resume quit peek poke)\n", verb);
 }
@@ -711,7 +717,7 @@ internal int chat_console(const char *text) {   // the simulation thread; 1: the
         system_line("console: too many commands at once - this one is dropped", 10000);
         return 1;
     }
-    lstrcpynA(g_console_cmd[g_console_tail++ % CONSOLE_QUEUE], text, sizeof g_console_cmd[0]);
+    os_strcpyn(g_console_cmd[g_console_tail++ % CONSOLE_QUEUE], text, sizeof g_console_cmd[0]);
     return 1;
 }
 internal void console_run(void) {
@@ -743,7 +749,7 @@ internal void console_run(void) {
             }
             if (shown < CONSOLE_LINES) {
                 char line[CONSOLE_WIDTH + 1];
-                lstrcpynA(line, p, (int)take + 1);
+                os_strcpyn(line, p, (int)take + 1);
                 for (char *t = line; *t; t++) if (*t == '\t' || *t == '\r') *t = ' ';
                 system_line(line, ms);
                 shown++;
@@ -791,10 +797,10 @@ internal long __thiscall hook_sim_receive(void *thread, void *a, void *b, void *
     mapgen_safe_point(sim_started());   // (a game's once it runs, the editor's once it drew the map: its own test)
     sound_tick(game_time());
     notices_show();
-    if (g_req.state == 1 && InterlockedCompareExchange(&g_req.state, 2, 1) == 1) {
+    if (g_req.state == 1 && os_atomic_cas(&g_req.state, 2, 1) == 1) {
         execute(g_req.cmd, g_req.out);
         g_req.state = 3;
-        SetEvent(g_req.done);
+        os_event_set(g_req.done);
     }
     if (g_console_head != g_console_tail) console_run();
     return ts_receive(thread, a, b, c);
@@ -836,7 +842,7 @@ internal long __thiscall hook_sim_wait(void *ev, unsigned long ms) {
 internal volatile LONG g_in_step, g_handed, g_handed_at_tick;
 internal server_send_fn g_srv_send_next;
 internal void __thiscall hook_srv_send(ee_server *srv, ee_msg *msg, int to) {
-    InterlockedIncrement(&g_handed);
+    os_atomic_inc(&g_handed);
     g_srv_send_next(srv, msg, to);
 }
 internal void hook_server_send(void) {   // the server's send slot (with trace.c's sync_srv_send: whichever comes second calls the first)
@@ -861,6 +867,7 @@ internal volatile LONGLONG g_step_t0;
 internal volatile DWORD g_step_thread;
 internal volatile LONG g_step_n;
 internal struct { uintptr_t eip, game, own; } g_step_smp[STEP_SAMPLES];
+#ifdef _WIN32
 internal DWORD WINAPI step_watch(void *arg) {
     (void)arg;
     LARGE_INTEGER f;
@@ -900,6 +907,10 @@ internal DWORD WINAPI step_watch(void *arg) {
     }
     return 0;
 }
+#else
+// Linux/macOS have no thread suspend and context read: no slow step's samples (g_step_n stays 0)
+internal OS_THREAD(step_watch, arg) { (void)arg; return 0; }
+#endif
 internal void step_samples_log(void) {
     int n = (int)g_step_n;
     if (!n || !g_log) { g_step_n = 0; return; }
@@ -908,8 +919,8 @@ internal void step_samples_log(void) {
     for (int k = 0; k < n && len < (int)sizeof line - 200; k++) {
         char a[64], b[64], c[64];
         crash_addr(a, sizeof a, g_step_smp[k].eip);
-        if (g_step_smp[k].game) crash_addr(b, sizeof b, g_step_smp[k].game); else lstrcpyA(b, "-");
-        if (g_step_smp[k].own) crash_addr(c, sizeof c, g_step_smp[k].own); else lstrcpyA(c, "-");
+        if (g_step_smp[k].game) crash_addr(b, sizeof b, g_step_smp[k].game); else os_strcpy(b, "-");
+        if (g_step_smp[k].own) crash_addr(c, sizeof c, g_step_smp[k].own); else os_strcpy(c, "-");
         len += snprintf(line + len, sizeof line - (size_t)len, " [%s / %s / %s]", a, b, c);
     }
     log_locked("%s\n", line);
@@ -919,22 +930,22 @@ internal void step_samples_log(void) {
 internal void __thiscall hook_phys_step(ee_physics *phys) {
     if (!g_srv_send_next) hook_server_send();
     static int watching;
-    if (!watching) { watching = 1; CloseHandle(CreateThread(NULL, 0, step_watch, NULL, 0, NULL)); }
+    if (!watching) { watching = 1; os_thread_close(os_thread_new(step_watch, NULL)); }
     LARGE_INTEGER t0, t1, f;
-    QueryPerformanceCounter(&t0);
-    g_step_thread = GetCurrentThreadId();
+    os_perf_count(&t0);
+    g_step_thread = os_thread_id();
     g_step_t0 = t0.QuadPart;
     gate_chains_check();   // engine/gate_chain.c: a gate cut short would be read through in this step
-    InterlockedExchange(&g_in_step, 1);
+    os_atomic_xchg(&g_in_step, 1);
     physics_step(phys);
     if (g_step_load_ms > 0) {   // the pipe's stepload: the step held that long at least, as a heavy game's (no game change)
         LARGE_INTEGER n, fq;
-        QueryPerformanceFrequency(&fq);
-        do QueryPerformanceCounter(&n); while ((double)(n.QuadPart - t0.QuadPart) * 1000.0 / (double)fq.QuadPart < g_step_load_ms);
+        os_perf_freq(&fq);
+        do os_perf_count(&n); while ((double)(n.QuadPart - t0.QuadPart) * 1000.0 / (double)fq.QuadPart < g_step_load_ms);
     }
-    InterlockedExchange(&g_in_step, 0);
-    QueryPerformanceCounter(&t1);
-    QueryPerformanceFrequency(&f);
+    os_atomic_xchg(&g_in_step, 0);
+    os_perf_count(&t1);
+    os_perf_freq(&f);
     sr_step_timed((double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart);
     step_samples_log();
     if (g_step_after) g_step_after(phys);
@@ -956,6 +967,7 @@ internal int sim_started(void) { ee_physics *phys = game_physics(); return phys 
 // handed in them missed it (1 of 8 Small Islands runs parted at minute 0.8, 2026-10-22). So a due tick waits the same
 // way: for the simulation to have used up every tick sent and for the messages handed since the last one. A test game
 // slower than real time then runs slower instead of moving its inputs.
+#ifdef _WIN32
 internal DWORD WINAPI hook_send_wait(DWORD n, const HANDLE *h, BOOL all, DWORD ms) {
     if (!sim_started()) return WaitForMultipleObjects(n, h, all, ms);   // the game's own wait till the simulation runs
     if (!g_turbo || !game_time()) {
@@ -995,33 +1007,53 @@ internal DWORD WINAPI hook_send_wait(DWORD n, const HANDLE *h, BOOL all, DWORD m
         if (r != WAIT_TIMEOUT) return r;
     }
 }
+#else
+// Linux/macOS have no WaitForMultipleObjects of the server's thread to stand in for (patch_send_wait puts in nothing)
+internal DWORD WINAPI hook_send_wait(DWORD n, const HANDLE *h, BOOL all, DWORD ms) {
+    (void)n; (void)h; (void)all; (void)ms;
+    return WAIT_TIMEOUT;
+}
+#endif
 
 
 internal void run_on_game_thread(const char *cmd, char *reply, size_t cap) {
     // one still running from an earlier request (timed out after 15 s) reads g_req.cmd and writes g_req.out until it
     // ends: the next one waits for it - written over, the old command ran on with the new text and replied to it
-    if (g_req.state == 2 && WaitForSingleObject(g_req.done, 15000) != WAIT_OBJECT_0) {
+    if (g_req.state == 2 && os_event_wait(g_req.done, 15000) != WAIT_OBJECT_0) {
         ctl_log("command '%s' refused: the one before still running", cmd);
         snprintf(reply, cap, "error: the previous command is still running\n");
         return;
     }
-    lstrcpynA(g_req.cmd, cmd, sizeof g_req.cmd);
+    os_strcpyn(g_req.cmd, cmd, sizeof g_req.cmd);
     g_req.out[0] = 0;
-    ResetEvent(g_req.done);
+    os_event_reset(g_req.done);
     g_req.state = 1;
-    if (WaitForSingleObject(g_req.done, 5000) != WAIT_OBJECT_0) {
-        if (InterlockedCompareExchange(&g_req.state, 4, 1) == 1) {
+    if (os_event_wait(g_req.done, 5000) != WAIT_OBJECT_0) {
+        if (os_atomic_cas(&g_req.state, 4, 1) == 1) {
             snprintf(reply, cap, "error: simulation loop not running (menu or loading screen?)\n");
             return;
         }
-        if (WaitForSingleObject(g_req.done, 10000) != WAIT_OBJECT_0) {   // already running: give it a bit more
+        if (os_event_wait(g_req.done, 10000) != WAIT_OBJECT_0) {   // already running: give it a bit more
             ctl_log("command '%s' still running after 15 s", cmd);
             snprintf(reply, cap, "error: command still running after 15 s\n");
             return;
         }
     }
-    lstrcpynA(reply, g_req.out, (int)cap);
+    os_strcpyn(reply, g_req.out, (int)cap);
 }
+
+#ifndef _WIN32
+// Linux/macOS have no Read/WriteProcessMemory: the bytes go through a pipe of the process's own - the kernel copies
+// them and says EFAULT where a page isn't there (or isn't writable), where a plain copy would fault. 1: all copied
+internal int mem_copy_safe(void *to, const void *from, unsigned len) {
+    int fd[2];
+    if (pipe(fd)) return 0;
+    int ok = write(fd[1], from, len) == (ssize_t)len && read(fd[0], to, len) == (ssize_t)len;   // <= 4096: one write
+    close(fd[0]);
+    close(fd[1]);
+    return ok;
+}
+#endif
 
 // peek <hexaddr> <len>      -> hex dump (16 bytes per line)
 // poke <hexaddr> <hexbytes> -> writes bytes
@@ -1029,14 +1061,20 @@ internal void mem_command(const char *verb, const char *args, char *out) {
     unsigned addr = 0;
     int n = 0;
     if (sscanf(args, "%x %n", &addr, &n) < 1) { REPLY("error: usage %s <hexaddr> ...\n", verb); return; }
+#ifdef _WIN32
     HANDLE self = GetCurrentProcess();
+#endif
     if (verb[1] == 'e') {
         unsigned len = (unsigned)atoi(args + n);
         if (len == 0) len = 64;
         if (len > 4096) len = 4096;
         uint8_t buf[4096];
+#ifdef _WIN32
         SIZE_T got = 0;
         if (!ReadProcessMemory(self, (void *)(uintptr_t)addr, buf, len, &got) || got != len) { REPLY("error: unreadable\n"); return; }
+#else
+        if (!mem_copy_safe(buf, (void *)(uintptr_t)addr, len)) { REPLY("error: unreadable\n"); return; }
+#endif
         for (unsigned i = 0; i < len; i += 16) {
             REPLY("%08x:", addr + i);
             for (unsigned j = i; j < i + 16 && j < len; j++) REPLY(" %02x", buf[j]);
@@ -1048,12 +1086,17 @@ internal void mem_command(const char *verb, const char *args, char *out) {
         const char *p = args + n;
         int k;
         while (len < sizeof buf && sscanf(p, "%2x%n", &b, &k) == 1) { buf[len++] = (uint8_t)b; p += k; while (*p == ' ') p++; }
+#ifdef _WIN32
         SIZE_T put = 0;
         if (!len || !WriteProcessMemory(self, (void *)(uintptr_t)addr, buf, len, &put) || put != len) { REPLY("error: write failed\n"); return; }
+#else
+        if (!len || !mem_copy_safe((void *)(uintptr_t)addr, buf, len)) { REPLY("error: write failed\n"); return; }
+#endif
         REPLY("ok: wrote %u bytes at %08x\n", len, addr);
     }
 }
 
+#ifdef _WIN32
 internal BOOL CALLBACK close_own_window(HWND w, LPARAM lp) {   // wmclose: the game's own top-level windows
     struct { DWORD pid; int n; } *c = (void *)lp;
     DWORD pid = 0;
@@ -1118,18 +1161,26 @@ internal DWORD WINAPI pipe_thread(LPVOID unused) {
         CloseHandle(p);
     }
 }
+#else
+// Linux/macOS have no named pipe \\.\pipe\eeaimod (eectl.py's): the console in the chat ('>' lines) is the way in
+internal OS_THREAD(pipe_thread, unused) {
+    (void)unused;
+    ctl_log("pipe: none on Linux/macOS (the console in the chat takes the commands)");
+    return 0;
+}
+#endif
 
 // Autotest: when the game is decided (local player +0xA30 != 0, set when a game ends - 1 won, 2 lost; the end
 // screen then pauses the lockstep server, so the simulation never reaches quit_minutes), log it and exit.
-internal DWORD WINAPI gameover_watch(LPVOID unused) {
+internal OS_THREAD(gameover_watch, unused) {
     (void)unused;
     for (;;) {
-        Sleep(500);
+        os_sleep(500);
         unsigned me = local_player_index();
         ee_player *pl = me < 16 ? game_players()[me] : NULL;
         if (!pl || !game_time() || !player_get_result(pl)) continue;
         if (g_log) {
-            EnterCriticalSection(&g_lock);
+            os_lock_enter(&g_lock);
             fprintf(g_log, "# autotest: game over at %.1f min:", game_time() / 60000.0);
             for (int i = 1; i < 16; i++) {
                 ee_player *p = game_players()[i];
@@ -1138,9 +1189,9 @@ internal DWORD WINAPI gameover_watch(LPVOID unused) {
             fputc(10, g_log);
             fclose(g_log);
             g_log = NULL;
-            LeaveCriticalSection(&g_lock);
+            os_lock_leave(&g_lock);
         }
-        TerminateProcess(GetCurrentProcess(), 0);
+        os_exit_now(0);
     }
 }
 
@@ -1150,7 +1201,7 @@ internal void ctl_start(int pipe) {
     ctl_log("sim loop hook %s", patch_sim_loop() ? "ok" : "FAILED");
     g_ctl_save_hooked = patch_save_done_pop(hook_save_done_pop);
     ctl_log("save's dialog pop hook %s", g_ctl_save_hooked ? "ok" : "FAILED (the pipe's save refused)");
-    if (g_autotest) CloseHandle(CreateThread(NULL, 0, gameover_watch, NULL, 0, NULL));
+    if (g_autotest) os_thread_close(os_thread_new(gameover_watch, NULL));
     if (g_autotest) {
         g_turbo = g_auto.turbo;
         int a = patch_sim_wait(hook_sim_wait), b = patch_send_wait(hook_send_wait);
@@ -1158,10 +1209,10 @@ internal void ctl_start(int pipe) {
         ctl_log("turbo hooks: sim wait %s, tick send %s, step %s; turbo %d", a ? "ok" : "FAILED", b ? "ok" : "FAILED",
                 c ? "ok" : "FAILED", g_turbo);
     }
-    g_req.done = CreateEventA(NULL, TRUE, FALSE, NULL);
+    g_req.done = os_event_new(TRUE, FALSE);
     g_console_on = pipe;
     ctl_log("pipe %s", pipe ? "on (and the console in the chat: '>' lines)" : "off (ageofai.ini [general] control_pipe=0)");
-    if (pipe) CloseHandle(CreateThread(NULL, 0, pipe_thread, NULL, 0, NULL));
+    if (pipe) os_thread_close(os_thread_new(pipe_thread, NULL));
 }
 
 // controls [from]: the current form's controls from that index on (as many as the reply holds) - each its class, its

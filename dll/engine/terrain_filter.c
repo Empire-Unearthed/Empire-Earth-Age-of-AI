@@ -42,7 +42,7 @@ internal int tf_read(void) {
     for (int i = 0; i < TF_FIELDS; i++)
         if (g_tf_box[i]) {
             const char *t = edit_text(g_tf_box[i]);
-            lstrcpynA(g_tf_text[i], t ? t : "", sizeof g_tf_text[i]);
+            os_strcpyn(g_tf_text[i], t ? t : "", sizeof g_tf_text[i]);
         }
     if (g_tf_combo) {
         uint32_t line = ui_combo_box_get_current_selection((ui_combo_box *)g_tf_combo);
@@ -150,7 +150,7 @@ internal int8_t hook_tf_can_place(void *players, int32_t type, int32_t x, int32_
 
 internal ee_ui_control *tf_label(unsigned id, const char *text, float left, float top, ee_ui_form *form, int *index, void *font) {
     float rect[4] = { top + TF_HEIGHT, left, left + TF_LABEL, top };   // bottom, left, right, top
-    __attribute__((aligned(8))) uint8_t w[32];
+    __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
     wstring_init_text(w, text);
     ee_ui_control *label = text_label_new(id, w, font, rect, form, index);
     wstring_free(w);
@@ -160,7 +160,7 @@ internal ee_ui_control *tf_label(unsigned id, const char *text, float left, floa
     return label;
 }
 internal void tf_set_text(ee_ui_control *box, const char *text) {
-    __attribute__((aligned(8))) uint8_t w[32];
+    __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
     wstring_init_text(w, text);
     edit_box_set_text(box, w);
     wstring_free(w);
@@ -183,7 +183,7 @@ internal void tf_list(float left, float top, ee_ui_form *form, int *index, void 
     if (!g_tf_combo) return;
     ui_combo_box *box = (ui_combo_box *)g_tf_combo;
     for (int i = 0; i < TF_CLIFF_MODES; i++) {
-        __attribute__((aligned(8))) uint8_t w[32];
+        __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
         wstring_init_text(w, word(k_tf_cliffs_word[i]));
         combo_box_append(box, w);
         wstring_free(w);
@@ -232,7 +232,7 @@ internal void tf_cmd_limits(char *out, const char *args) {
     int n = sscanf(args, "%15s %15s %15s %15s %15s %15s", v[0], v[1], v[2], v[3], v[4], v[5]);
     static const int order[TF_FIELDS] = { TF_HEIGHT_MIN, TF_HEIGHT_MAX, TF_SLOPE_MIN, TF_SLOPE_MAX, TF_WATER };
     for (int i = 0; i < n && i < TF_FIELDS; i++) {
-        lstrcpynA(g_tf_text[order[i]], strcmp(v[i], "_") ? v[i] : "", sizeof g_tf_text[0]);
+        os_strcpyn(g_tf_text[order[i]], strcmp(v[i], "_") ? v[i] : "", sizeof g_tf_text[0]);
         if (g_tf_box[order[i]]) tf_set_text(g_tf_box[order[i]], g_tf_text[order[i]]);
     }
     if (n > TF_FIELDS) {

@@ -71,12 +71,12 @@ internal int cl_bit(ee_unit *u) {
     return !td ? 4 : is_citizen_type(unit_type_get_id(td)) ? 2 : is_ship_or_air(td) ? 1 : 4;
 }
 internal int cl_live(const struct cl_entry *e, uint32_t now) {
-    return e->u && unit_get_serial(e->u) == e->id && unit_alive(e->u) && now < e->until;
+    return unit_same(e->u, e->id) && unit_alive(e->u) && now < e->until;   // (a freed unit's address: not read)
 }
 internal unsigned cl_owner(ee_unit *u) { ee_player *o = unit_get_owner(u); return o ? (unsigned)player_get_index(o) & 15 : 0; }
 internal int cl_on(ee_unit *u) { return (PV(cl_owner(u), g_v_cl, g_cl_on) & cl_bit(u)) != 0; }
 internal void cl_free(struct cl_entry *e) {
-    if (e->u && e->stance0 >= 0 && unit_get_serial(e->u) == e->id && unit_alive(e->u)) unit_set_stance(e->u, e->stance0);
+    if (e->stance0 >= 0 && unit_same(e->u, e->id) && unit_alive(e->u)) unit_set_stance(e->u, e->stance0);
     memset(e, 0, sizeof *e);
     e->stance0 = -1;
 }

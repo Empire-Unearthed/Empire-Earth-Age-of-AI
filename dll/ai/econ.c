@@ -75,7 +75,7 @@ internal void spend_log(unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (!g_log || now / 300000 == last[idx] / 300000) return;
     last[idx] = now;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# spend: P%u at %u min:", idx, now / 60000);
     for (int k = 0; k < 24 && g_spend[idx][k].n; k++)
         fprintf(g_log, " %06x/%c=%u(%u)", (unsigned)g_spend[idx][k].site, "..FWSGI"[g_spend[idx][k].type],
@@ -83,7 +83,7 @@ internal void spend_log(unsigned idx, uint32_t now) {
     fprintf(g_log, "; income F%d W%d S%d G%d I%d\n", g_bud[idx].income[2], g_bud[idx].income[3], g_bud[idx].income[4],
             g_bud[idx].income[5], g_bud[idx].income[6]);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 // BUILD QUEUE FIX: the build manager (0x468540, every 3 s) takes the first queue (one per epoch) whose front entry it
@@ -409,8 +409,8 @@ internal int mod_order(ee_player *pl, ee_build_mgr *bm, int e, int type, int x, 
         build_mgr_queue_add(bm, e, entry);
         return 1;
     }
-    const int *stock = player_stock_at(pl);
-    for (int r = 2; r < 7; r++) if (stock[r] - g_bd_com[idx][r] < unit_cost(pl, type, r)) { g_own_not[idx]++; return 0; }
+    for (int r = 2; r < 7; r++)
+        if (player_get_stock(pl, r) - g_bd_com[idx][r] < unit_cost(pl, type, r)) { g_own_not[idx]++; return 0; }
     if (prio_refuses(pl, type) || !ai_may_lay(pl, type)) { g_own_not[idx]++; return 0; }
     if ((x || y) && !can_place(pl, type, iv2(x, y))) x = y = 0;   // taken meanwhile: another spot
     if (!x && !y && is_tower_type(type)) defence_spot(pl, type, &x, &y);
@@ -426,14 +426,14 @@ internal void place_log(unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (!g_log || now / 300000 == last[idx] / 300000) return;
     last[idx] = now;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# place: P%u at %u min (type tries/failed/dropped):", idx, now / 60000);
     for (int k = 0; k < 64 && g_place[idx][k].tries; k++)
         fprintf(g_log, " %d %u/%u/%u", g_place[idx][k].type, g_place[idx][k].tries, g_place[idx][k].fails, g_place[idx][k].dropped);
     if (own_orders(idx)) fprintf(g_log, "; own orders laid %u, not now %u; towers due %u", g_own_laid[idx], g_own_not[idx], g_tw_asked[idx]);   // THE OWN ORDER
     fputc('\n', g_log);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 // GATHERING RESEARCH (no switch since 2026-11-27; it was [ai_base] gather_research): the research manager (cm+0x40) researches what is
@@ -470,13 +470,13 @@ internal void gather_research(ee_player *pl, unsigned idx, uint32_t now) {
     ee_research_mgr *rs = cm ? civ_mgr_get_research_mgr(cm) : NULL;
     ee_tech_tree *tt = player_get_tech_tree(pl);
     if (!rs || !tt || workforce(pl) < 10) return;
-    int *b = research_mgr_get_pool_begin(rs), *e = research_mgr_get_pool_end(rs);
-    for (int *q = b; b && q < e && e - b < 500; q++) {
-        ee_tech *t = tech_tree_lookup(tt, *q);
+    // the pool by index (game/api research_mgr_pool_*): OpenEE64 keeps it as longs, which an int* can't walk there
+    int n = research_mgr_pool_count(rs);
+    for (int q = 0; q < n && n < 500; q++) {
+        int id = research_mgr_pool_at(rs, q);
+        ee_tech *t = tech_tree_lookup(tt, id);
         if (!t || tech_get_researched(t) || !tech_get_available(t) || !is_gather_tech(t)) continue;
-        int id = *q;
-        memmove(q, q + 1, (size_t)(e - q - 1) * sizeof *q);   // out of the pool, as the planner does
-        research_mgr_set_pool_end(rs, e - 1);
+        research_mgr_pool_remove(rs, q);   // out of the pool, as the planner does
         research_mgr_schedule(rs, id);
         g_researched[idx]++;
         if (g_log) fprintf(g_log, "# research: P%u schedules gathering tech %d at %.1f min\n", idx, id, now / 60000.0);
@@ -645,9 +645,12 @@ internal void citizens_home(ee_player *pl, unsigned idx, uint32_t now) {
     }
     // (2) the citizens
     for (int i = 0; i < nt; i++) { land[i] = map_area(town[i], 2); safe[i] = -1; }
-    static ee_unit *was_idle[16][64];   // idle away at the last pass: idle twice in a row is sent (between two jobs is not)
+    // idle away at the last pass: idle twice in a row is sent (between two jobs is not) - by serial: a citizen dead
+    // since can leave its address to a new one, which each PC's allocator decides differently (a lockstep game parts
+    // ways)
+    static int was_idle[16][64];
     static int nwas[16];
-    ee_unit *now_idle[64];
+    int now_idle[64];
     int idle = 0, to_base = 0, stay = 0, nnow = 0;
     ivec2 ex_from = iv2(0, 0), ex_to = iv2(0, 0);
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
@@ -666,8 +669,8 @@ internal void citizens_home(ee_player *pl, unsigned idx, uint32_t now) {
         if ((why == 1 && nd <= 15 * 15) || landing_has_unit(pl, u) || expand_has(pl, u) || tn_has_cit(idx, u)) continue;
         if (why == 1) {
             int k = 0;
-            if (nnow < 64) now_idle[nnow++] = u;
-            while (k < nwas[idx] && was_idle[idx][k] != u) k++;
+            if (nnow < 64) now_idle[nnow++] = unit_get_serial(u);
+            while (k < nwas[idx] && was_idle[idx][k] != unit_get_serial(u)) k++;
             if (k == nwas[idx]) continue;
         }
         unsigned c = map_area(p, 2);
@@ -734,7 +737,7 @@ internal void upgrades_retry(ee_player *pl, unsigned idx, uint32_t now) {
         }
     }
     char ids[256] = "";
-    int n = 0, nh = 0, ep = tech_tree_get_epoch(tt), *stock = player_stock_at(pl);
+    int n = 0, nh = 0, ep = tech_tree_get_epoch(tt);
     memset(g_upg_hold[idx], 0, sizeof g_upg_hold[idx]);
     for (int id = 1000; id < G_TECH_IDS; id++) {
         ee_tech *t = tech_tree_lookup(tt, id);
@@ -749,7 +752,7 @@ internal void upgrades_retry(ee_player *pl, unsigned idx, uint32_t now) {
         }
         if (ap_rs_has(rs, id)) continue;
         int pay = 1;   // else the building refuses it again, and each schedule adds its price to the demand (0x48B9E9)
-        for (int r = 2; r < 7; r++) if (stock[r] < tech_data_get_cost(d, r)) pay = 0;
+        for (int r = 2; r < 7; r++) if (player_get_stock(pl, r) < tech_data_get_cost(d, r)) pay = 0;
         if (!pay) continue;
         int stuck = !tech_get_queueable(t);
         if (stuck) { tech_set_queueable(t, 1); g_upg_stuck[idx]++; }
@@ -781,12 +784,12 @@ internal void attention_note(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (!g_log || now / 600000 == last[idx] / 600000) return;
     last[idx] = now;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# attention: P%u at %u min, E20=%d A28=%d, on %%:", idx, now / 60000, player_get_attention(pl), player_get_strategy(pl));
     for (int i = 0; i < 9; i++) fprintf(g_log, " %d:%u", i, g_att[idx].ticks ? g_att[idx].on[i] * 100 / g_att[idx].ticks : 0);
     fputc('\n', g_log);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     memset(&g_att[idx], 0, sizeof g_att[idx]);
 }
 
@@ -820,7 +823,6 @@ internal void tech_log_tick(ee_player *pl, unsigned idx, uint32_t now) {
     if (!g_tech_log || !g_log || (now >= last[idx] && now - last[idx] < 1000)) return;
     last[idx] = now;
     ee_tech_tree *tt = player_get_tech_tree(pl);
-    int *stock = player_stock_at(pl);
     if (!tt) return;
     char buf[1024];
     int o = 0, n = 0, cost[7] = { 0 };
@@ -835,6 +837,8 @@ internal void tech_log_tick(ee_player *pl, unsigned idx, uint32_t now) {
         }
         seen[idx][id] = (uint8_t)done;
     }
+    int stock[7];   // read by index: OpenEE64 keeps the stock as longs, which an int* can't walk there
+    for (int r = 0; r < 7; r++) stock[r] = player_get_stock(pl, r);
     if (n && now > 2000)
         fprintf(g_log, "# techlog: P%u at %.2f min epoch %d: %d new:%s | cost %d/%d/%d/%d/%d | stock %d/%d/%d/%d/%d -> %d/%d/%d/%d/%d\n",
                 idx, now / 60000.0, tech_tree_get_epoch(tt), n, buf, cost[2], cost[3], cost[4], cost[5], cost[6],
@@ -857,7 +861,7 @@ internal void gather_log(ee_player *pl, unsigned idx, uint32_t now) {
     static struct drop d[64];
     int nd = drop_sites(pl, d, 64), ndrop = 0;
     for (int i = 0; i < nd; i++) ndrop += !d[i].food;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# gather: P%u at %u min, drop sites %d (+%d granaries):", idx, now / 60000, ndrop, nd - ndrop);
     for (int r = 2; r < 7; r++) {
         uint8_t *dq = resource_mgr_list_at(rm, r);
@@ -876,7 +880,7 @@ internal void gather_log(ee_player *pl, unsigned idx, uint32_t now) {
     }
     fputc('\n', g_log);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 internal void mt_paid(ee_player *pl, ee_tech *what, const int *before, const int *stock);   // metal.c: what the gold and iron buy
@@ -884,9 +888,10 @@ internal void mt_income(ee_player *pl, int type, int amount);
 internal unsigned g_pays;   // the computer players' payments so far (train_call: the units a training really queued)
 internal int g_pay_hooked;  // hook_pay sees them
 internal void __thiscall hook_pay(ee_player *pl, void *what, int b, int c) {
-    int *stock = player_stock_at(pl), before[7];
-    memcpy(before, stock, sizeof before);
+    int stock[7], before[7];   // read by index: OpenEE64 keeps the stock as longs, which an int* can't walk there
+    for (int r = 0; r < 7; r++) before[r] = player_get_stock(pl, r);
     player_pay(pl, what, b, c);
+    for (int r = 0; r < 7; r++) stock[r] = player_get_stock(pl, r);
     g_pays++;
     uintptr_t site = (uintptr_t)__builtin_return_address(0);
     for (int r = 2; r < 7; r++) {
@@ -959,9 +964,9 @@ internal int idle_citizens(ee_player *pl) {
     void *cm = player_get_civ_mgr(pl);
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
     if (!rm) return 0;
-    int idle = FIELD(resource_mgr_list_at(rm, 0), 0x10, int);   // list 0: not assigned to a resource
+    int idle = (int)deque_count(resource_mgr_list_at(rm, 0));   // list 0: not assigned to a resource
     for (int t = 2; t < 7; t++) {
-        int n = FIELD(resource_mgr_list_at(rm, t), 0x10, int), want = ((int *)resource_mgr_target_at(rm))[t];
+        int n = (int)deque_count(resource_mgr_list_at(rm, t)), want = (int)resource_mgr_get_target(rm, t);
         if (n > want) idle += n - want;
     }
     return idle;
@@ -1043,7 +1048,7 @@ internal int workforce(ee_player *pl) {
     void *cm = player_get_civ_mgr(pl);
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
     int n = 0;
-    for (int t = 0; rm && t < 7; t++) n += FIELD(resource_mgr_list_at(rm, t), 0x10, int);
+    for (int t = 0; rm && t < 7; t++) n += (int)deque_count(resource_mgr_list_at(rm, t));
     return n;
 }
 
@@ -1149,8 +1154,7 @@ internal int unit_cost(ee_player *pl, int type, int r);   // below
 // (34 of 55 overdrafts in 24 games, 60 min, Continental; 81 of 2700 player-minutes with the wood below zero, one AI
 // for 8 minutes under siege with no wood cutter out)
 internal int can_pay(ee_player *pl, int type) {
-    const int *stock = player_stock_at(pl);
-    for (int r = 2; r < 7; r++) if (unit_cost(pl, type, r) > stock[r]) return 0;
+    for (int r = 2; r < 7; r++) if (unit_cost(pl, type, r) > player_get_stock(pl, r)) return 0;
     return 1;
 }
 internal void retry_dropped(ee_player *pl, unsigned idx, uint32_t now) {
@@ -1158,7 +1162,6 @@ internal void retry_dropped(ee_player *pl, unsigned idx, uint32_t now) {
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
-    int *stock = player_stock_at(pl);
     if (!bm || !um) return;
     for (int k = 0; k < 16; k++) {
         int type = g_retry[idx][k].type;
@@ -1167,7 +1170,7 @@ internal void retry_dropped(ee_player *pl, unsigned idx, uint32_t now) {
         uint8_t *dq = unit_mgr_type_list(um, type);
         if (dq && deque_count(dq) > 0) { g_retry[idx][k].type = 0; continue; }   // it has one now
         int pay = 1;
-        for (int r = 2; r < 7; r++) if (unit_cost(pl, type, r) > stock[r]) pay = 0;
+        for (int r = 2; r < 7; r++) if (unit_cost(pl, type, r) > player_get_stock(pl, r)) pay = 0;
         if (!pay || prio_refuses(pl, type)) { g_retry[idx][k].next = now + 30000; continue; }
         char ok = lay_queued(bm, type, 0, 0);
         int give_up = !ok && ++g_retry[idx][k].tries >= 5;
@@ -1255,8 +1258,8 @@ internal void econ_tick(ee_player *pl, uint32_t now) {
                 now / 60000.0, ep, held ? "held" : "free to advance", highest_human_epoch(), human_count());
     held_at[ai] = held ? (int8_t)ep : -1;
     if (held) {
-        uint32_t *t = cm ? civ_mgr_timers_at(cm) : NULL;
-        if (t && *t < now + 60000) *t = now + 60000;
+        // the timer read by index (timer 0): OpenEE64 keeps it as an unsigned long, which a uint32_t* can't point at
+        if (cm && civ_mgr_get_timers(cm, 0) < now + 60000) civ_mgr_set_timers(cm, 0, now + 60000);
         return;
     }
     // pull the attempt forward: before farms with the copper plan, in every epoch with epoch_pacing=rush, and with
@@ -1275,14 +1278,13 @@ internal void econ_tick(ee_player *pl, uint32_t now) {
         }
     } else pending_since[pi] = 0;
     if (!cm || !epoch_tech(pl, ep + 1)) return;
-    int *stock = player_stock_at(pl);
     for (int r = 2; r < 7; r++)
-        if (stock[r] < epoch_cost(pl, ep + 1, r)) return;
-    uint32_t *t_epoch = civ_mgr_timers_at(cm);
-    if (*t_epoch > now + 5000) {
+        if (player_get_stock(pl, r) < epoch_cost(pl, ep + 1, r)) return;
+    uint32_t t_epoch = civ_mgr_get_timers(cm, 0);
+    if (t_epoch > now + 5000) {
         if (g_log) fprintf(g_log, "# epoch plan: P%d can pay epoch %d at %.1f min, attempt moved up from %.1f min\n",
-                           player_get_index(pl), ep + 1, now / 60000.0, *t_epoch / 60000.0);
-        *t_epoch = now;
+                           player_get_index(pl), ep + 1, now / 60000.0, t_epoch / 60000.0);
+        civ_mgr_set_timers(cm, 0, now);
     }
     // diagnostic: while it can pay but hasn't advanced, every 30 s - requirement techs needed/done (epoch record
     // +0x40/+0x48), requirement request pending (cm+0x76), epoch research scheduled (cm+0x78), attention cm+0x7A
@@ -1295,12 +1297,14 @@ internal void econ_tick(ee_player *pl, uint32_t now) {
                 pi, now / 60000.0, ep + 1, tt_epoch_get_done(rec), tt_epoch_get_needed(rec), civ_mgr_get_request_out(cm), civ_mgr_get_unknown_78(cm), civ_mgr_get_att_epoch_techs(cm));
         // the research manager's list of this epoch: tech id (* researched) building +0x6C, cost food..iron
         ee_research_mgr *rs = civ_mgr_get_research_mgr(cm);
-        int *b = rs ? research_mgr_get_epoch_begin(rs, ep) : NULL, *en = rs ? research_mgr_get_epoch_end(rs, ep) : NULL;
-        for (int *q = b; b && en > b && en - b < 100 && q < en; q++) {
-            ee_tech *t = tech_tree_lookup(tt, *q);
+        int ne = rs ? research_mgr_epoch_count(rs, ep) : 0;   // by index: OpenEE64 keeps the list as longs
+        for (int q = 0; ne < 100 && q < ne; q++) {
+            int id = research_mgr_epoch_id(rs, ep, q);
+            ee_tech *t = tech_tree_lookup(tt, id);
             ee_tech_data *d = t ? tech_get_data(t) : NULL;
-            if (d) fprintf(g_log, " %d%s@%d(%d/%d/%d/%d/%d)", *q, tech_get_researched(t) ? "*" : "", tech_data_get_unit_type(d), tech_data_get_cost(d, 2),
-                           tech_data_get_cost(d, 3), tech_data_get_cost(d, 4), tech_data_get_cost(d, 5), tech_data_get_cost(d, 6));
+            if (d) fprintf(g_log, " %d%s@%d(%d/%d/%d/%d/%d)", id, tech_get_researched(t) ? "*" : "",
+                           tech_data_get_unit_type(d), tech_data_get_cost(d, 2), tech_data_get_cost(d, 3),
+                           tech_data_get_cost(d, 4), tech_data_get_cost(d, 5), tech_data_get_cost(d, 6));
         }
         fputc('\n', g_log);
     }
@@ -1379,7 +1383,6 @@ internal int wild_food(ee_player *pl) {
 // to half the fields. Not in the default (7): antiair save at 55 min 100 soldiers vs 70, but late-start A/B, 3
 // maps x 6 seeds, 50 min: alive 70% vs 75% (with the cut to 6 farmers also 70%) - idle fields cost income the AI
 // misses when citizens or the epoch need food. The fields pass sends no farmers beyond food's target.
-internal int *bq_entry(ee_build_mgr *bm, int e, unsigned i);   // attack.c: the build queue of epoch e
 internal int rm_count(ee_resource_mgr *rm, int t);                 // below: citizens on resource t
 internal int unit_cost(ee_player *pl, int type, int r);       // below
 internal int g_late_targets = 7;
@@ -1462,9 +1465,16 @@ internal void econ_targets(ee_resource_mgr *rm) {
     int late = current_epoch(pl) >= FARM_EPOCH;
     int lt = PV(player_get_index(pl), g_v_late, g_late_targets);
     if (late && !(lt & 1)) return;
-    int *stock = player_stock_at(pl);
-    int *demand = resource_mgr_demand_at(rm);
-    uint32_t *target = resource_mgr_target_at(rm);
+    // the stock, the demand and the targets copied in by index (OpenEE64 keeps them as longs, which an int* can't walk
+    // there): nothing this pass calls reads or writes them in the game, so the targets go back at each return that
+    // follows a change (TARGETS STORED)
+    int stock[7], demand[7];
+    uint32_t target[7];
+    for (int r = 0; r < 7; r++) {
+        stock[r] = player_get_stock(pl, r);
+        demand[r] = resource_mgr_get_demand(rm, r);
+        target[r] = resource_mgr_get_target(rm, r);
+    }
     int reserve[7];
     budget_reserve(pl, reserve);
     special_reserve(pl, reserve);   // gathered for too
@@ -1480,6 +1490,7 @@ internal void econ_targets(ee_resource_mgr *rm) {
             target[from]--;
             target[2]++;
         }
+        for (int r = 0; r < 7; r++) resource_mgr_set_target(rm, r, target[r]);   // TARGETS STORED
         return;
     }
     if (late) {
@@ -1492,7 +1503,7 @@ internal void econ_targets(ee_resource_mgr *rm) {
         int queued = 0, nq = 0;
         for (int e = 0; bm && e <= current_epoch(pl) && e < epoch_lists() && nq < 3; e++)
             for (unsigned i = 0; nq < 3; i++) {
-                int *ent = bq_entry(bm, e, i);
+                int ent_v[3], *ent = build_queue_entry(build_mgr_queue_at(bm, e), i, ent_v);   // by its own type
                 if (!ent) break;
                 int c = unit_cost(pl, ent[0], 3);
                 if (c > 0) { queued += c; nq++; }
@@ -1588,6 +1599,7 @@ internal void econ_targets(ee_resource_mgr *rm) {
                 target[4]++;
             }
         }
+        for (int r = 0; r < 7; r++) resource_mgr_set_target(rm, r, target[r]);   // TARGETS STORED
         return;
     }
     need[2] = reserve[2] + 300 - stock[2];
@@ -1631,6 +1643,7 @@ internal void econ_targets(ee_resource_mgr *rm) {
             target[2]++;
         }
     }
+    for (int r = 0; r < 7; r++) resource_mgr_set_target(rm, r, target[r]);   // TARGETS STORED
 }
 
 // WORKER REBALANCE (after every AssignCitizens pass, 10 s): AssignCitizens only hands out idle citizens and never
@@ -1640,7 +1653,7 @@ internal void econ_targets(ee_resource_mgr *rm) {
 // (0x48C204: free slot, explored, no enemy near, the citizen's continent) and assignment (0x48C81C: new gather
 // target, moves the citizen between the resource lists). Hysteresis: the targets jump with demand every 5 s.
 internal unsigned g_moved[16][7];
-internal int rm_count(ee_resource_mgr *rm, int t) { return FIELD(resource_mgr_list_at(rm, t), 0x10, int); }
+internal int rm_count(ee_resource_mgr *rm, int t) { return (int)deque_count(resource_mgr_list_at(rm, t)); }
 internal ee_unit *movable_gatherer(ee_resource_mgr *rm, int t) {
     uint8_t *dq = resource_mgr_list_at(rm, t);
     unsigned first = deque_front(dq), n = deque_count(dq);
@@ -1974,20 +1987,23 @@ internal void econ_fields(ee_resource_mgr *rm) {   // before the citizen assignm
         unit_assign_goal(best, goal, 0, 0);
         unit_set_state(best, 0x1F51);
         ee_unit_type *td = unit_get_type_data(best);
+#ifdef EE_MOD_NATIVE
+        unit_type_goal_assigned(td, best);   // OPENEE64: the same slot by its name (the API's)
+#else
         (*(void (__thiscall **)(void *, void *))(unit_type_get_vtable(td) + 0x74))(td, best);
+#endif
         ordered++;
         wood -= 50;
     }
-    uint32_t *target = resource_mgr_target_at(rm);
     // no more farmers than food's target: with the food pile's ceiling (late_targets bit 8) fields stand idle on
     // purpose - filled again from the mines here, the farmers the rebalance had moved came straight back
-    int room = (int)target[2] - rm_count(rm, 2);
+    int room = (int)resource_mgr_get_target(rm, 2) - rm_count(rm, 2);
     for (int i = 0; i < nd && farmers < room; i++) {   // farmers for finished fields
         ee_unit *best = NULL;
         int fx = unit_get_x(done[i]), fy = unit_get_y(done[i]), bd = 0x7FFFFFFF;
         for (int pass = 0; pass < 2 && !best; pass++)
             for (int r = pass ? 4 : 0; r < 7; r++) {
-                if (pass && rm_count(rm, r) <= (int)target[r]) continue;   // only a surplus
+                if (pass && rm_count(rm, r) <= (int)resource_mgr_get_target(rm, r)) continue;   // only a surplus
                 uint8_t *list = resource_mgr_list_at(rm, r);
                 for (unsigned k = 0, first = deque_front(list), cnt = deque_count(list); k < cnt; k++) {
                     ee_unit *u = deque_at(list, first + k);
@@ -2012,16 +2028,15 @@ internal void econ_rebalance(ee_resource_mgr *rm) {
     mine_crowds(rm);   // sites.c: the citizens beyond a mine's cap to free mines
     if (!pl) return;
     unsigned idx = (unsigned)player_get_index(pl) & 15;
-    uint32_t *target = resource_mgr_target_at(rm);
     int moves = 0, dry = 0, most = (PV(idx, g_v_mine_fill, g_mine_fill) & 1) || (PV(idx, g_v_cit_plan, g_cit_plan) & 1) ? 4 : 2;   // dry: donor lists without a movable citizen; mine_fill, citizen_plan: 4
     // wood too with late_targets (the game's own wood search, 0x48C060(1, unit), sites.c's danger check): 38 on gold
     // above their target stayed there for good while wood had 3
     int first = (PV(idx, g_v_late, g_late_targets) & 2) && current_epoch(pl) >= FARM_EPOCH ? 3 : 4;
     for (int r = first; r < 7 && moves < most; r++) {
-        while (moves < most && (int)target[r] - rm_count(rm, r) >= 2) {
+        while (moves < most && (int)resource_mgr_get_target(rm, r) - rm_count(rm, r) >= 2) {
             int d = -1, best = 2;
             for (int t = 2; t < 7; t++) {
-                int s = rm_count(rm, t) - (int)target[t];
+                int s = rm_count(rm, t) - (int)resource_mgr_get_target(rm, t);
                 if (t != r && !(dry >> t & 1) && s > best) { best = s; d = t; }
             }
             if (d < 0) break;
@@ -2130,10 +2145,9 @@ internal void spend_reserve(ee_player *pl, unsigned idx, int reserve[7], float *
     if (remaining > 10 * 60000) return;
     float until = remaining > 0 ? (float)remaining / 60000.0f : 0;   // minutes until the attempt
     for (int r = 2; r < 7; r++) reserve[r] = epoch_cost(pl, next, r);
-    int *stock = player_stock_at(pl);
     float t = 0;
     for (int r = 2; r < 7; r++) {
-        int miss = reserve[r] - stock[r];
+        int miss = reserve[r] - player_get_stock(pl, r);
         if (miss <= 0) continue;
         float tr = g_rate[idx].rate[r] > 1.0f ? (float)miss / g_rate[idx].rate[r] : 10.0f;
         if (tr > t) t = tr;
@@ -2458,7 +2472,7 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
         void *cm = player_get_civ_mgr(pl);
         ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
         int total = 0;
-        for (int t = 0; rm && t < 7; t++) total += FIELD(resource_mgr_list_at(rm, t), 0x10, int);
+        for (int t = 0; rm && t < 7; t++) total += (int)deque_count(resource_mgr_list_at(rm, t));
         int idle = idle_citizens(pl);
         // never starve a small population; the first assignment pass runs only every 10 s
         // only matters while food is scarce: idle citizens are cheap (and builders) when it is plentiful
@@ -2699,12 +2713,12 @@ internal void train_account(ee_player *pl, unsigned idx, int *req, uintptr_t res
         uint32_t now = game_time();
         if (g_log && (now < last_log[idx] || now - last_log[idx] >= 60000)) {
             last_log[idx] = now;
-            EnterCriticalSection(&g_lock);
+            os_lock_enter(&g_lock);
             fprintf(g_log, "# B %u P%u food=%d reserve=%d mil_account=%.0f income=%d mil_spent=%d idle=%d cit_blocked=%d moved S%u G%u I%u\n",
                     now, idx, stock[2], reserve[2], g_bud[idx].mil[2], g_bud[idx].income[2], g_bud[idx].mil_spent[2],
                     idle_citizens(pl), g_bud[idx].cit_blocked, g_moved[idx][4], g_moved[idx][5], g_moved[idx][6]);
             fflush(g_log);
-            LeaveCriticalSection(&g_lock);
+            os_lock_leave(&g_lock);
         }
     }
 }
@@ -2730,9 +2744,12 @@ __attribute__((noinline)) internal uintptr_t __thiscall hook_train_units(ee_unit
             return r;
         }
     }
-    int *stock = pl ? player_stock_at(pl) : NULL;
+    // the stock read by index into stock_v (OpenEE64 keeps it as longs, which an int* can't walk there): read again
+    // right before each part that looks at it - the budget, the citizens' note, and after the training, which pays
+    // (hook_pay); the parts between pay nothing, so each sees what the game's stock holds then
+    int stock_v[7], *stock = pl ? stock_v : NULL;
     int before[7] = { 0 }, reserve[7] = { 0 }, visibles[7] = { 0 }, blocked = 0, afford = 0, sub_type = 0;
-    if (stock) memcpy(before, stock, sizeof before);
+    if (stock) for (int r = 0; r < 7; r++) before[r] = player_get_stock(pl, r);
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     uintptr_t ra = (uintptr_t)__builtin_return_address(0) - 5;   // the call site: read here, in the hook
     // the fleet mix (navy.c): a warship the game asks for at its own sites is trained as the type the mix wants; the
@@ -2747,6 +2764,7 @@ __attribute__((noinline)) internal uintptr_t __thiscall hook_train_units(ee_unit
     int ship = military && pl && navy_pays(idx, req[0]);
     int req_unit = military && pl && requirement_unit(pl, req[0]);   // counts for the next epoch
     const struct ai_cfg *cfg = pl ? cfg_of(pl) : NULL;
+    if (stock) for (int r = 0; r < 7; r++) stock_v[r] = player_get_stock(pl, r);
     if (stock) train_budget(pl, idx, cfg, req, military, req_unit, ship, stock, reserve, visibles, &blocked, &afford, &sub_type);
     else if (stock) memcpy(visibles, stock, sizeof visibles);
     // own_soldiers: a land soldier for one of the game's groups is the force's to order (EVERY UNIT THE MOD'S)
@@ -2759,11 +2777,13 @@ __attribute__((noinline)) internal uintptr_t __thiscall hook_train_units(ee_unit
         if (!(g_tr_idle_refused[idx]++ % 200) && g_log) fprintf(g_log, "# transports: P%u at %.1f min: no transport for the game's order - %d of its transports stand empty with nothing to do (refused %u times so far)\n", idx, game_time() / 60000.0, tr_idle_empty(pl, idx), g_tr_idle_refused[idx]);
     }
     if (pl && game_site && !g_priority_mil && !g_landing_order && !g_expand_order && OWN_TRANSPORTS(idx) && is_transport(req[0])) { blocked = 1; g_cen[idx].refused_tr++; }   // THE TRANSPORTS THE MOD'S
+    if (stock) for (int r = 0; r < 7; r++) stock_v[r] = player_get_stock(pl, r);
     if (stock && !military && is_citizen_type(req[0])) cz_budget_note(pl, idx, req, stock, visibles, blocked, afford);
     unsigned got_local = 0;
     if (!b) b = (uintptr_t)&got_local;   // train_call did the same; army.c reads the count
     int req0 = req[0], req1 = req[1];
     uintptr_t res = train_call(um, pl, idx, req, b, blocked, afford, sub_type, ra, military, ship);
+    if (stock) for (int r = 0; r < 7; r++) stock_v[r] = player_get_stock(pl, r);   // after what it paid
     if (g_autotest && g_log && pl && is_transport(req0)) {   // DIAG: the transport orders - who asks, what is paid
         char at[96];
         crash_addr(at, sizeof at, ra);
@@ -2820,7 +2840,7 @@ internal void econ_install(const char *autotest_ini) {
     g_food_floor = g_set_ai[1].food_floor;
     if (autotest_ini) {
         char vp[32];
-        GetPrivateProfileStringA("autotest", "variant_players", "", vp, sizeof vp, autotest_ini);
+        os_ini_get("autotest", "variant_players", "", vp, sizeof vp, autotest_ini);
         for (char *c = vp; *c; c++) if (*c >= '0' && *c <= '9') g_var_mask |= 1u << (*c - '0');
         g_v_copper = ini_int("autotest", "v_copper_plan", -1, autotest_ini);
         g_v_late = ini_int("autotest", "v_late_targets", -1, autotest_ini);

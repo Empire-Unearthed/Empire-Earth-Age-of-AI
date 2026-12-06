@@ -229,7 +229,12 @@ internal unsigned g_fo_queued_n;        // group moves laid out from the units' 
 // the move (EEMPathTo's Execute, the formation's slots laid out within it): whether it is queued - then the formation is
 // laid out from where each unit's last order leaves it, not where it stands
 internal int g_fo_forced = 1;   // the move's forced flag (0: an attack-move) - for the log line
+internal void fo_unmarch(ee_unit *u);
 internal void __thiscall hook_path_execute(ee_path_msg *msg) {
+    ee_player *pl = game_player((uint8_t)path_msg_get_from(msg));
+    void *grp = pl ? player_get_selected_group(pl) : NULL;   // the units it moves: the sender's selection, as a stop's
+    unsigned n = grp ? group_count(grp) : 0;
+    for (unsigned i = 0; i < n; i++) fo_unmarch(group_get(grp, i));
     g_fo_queued = path_msg_get_queued(msg);
     g_fo_forced = path_msg_get_goal_30(msg);
     path_msg_execute(msg);
@@ -265,6 +270,16 @@ internal void __thiscall hook_group_speeds(ee_active_group *grp) {
             if (fo_marched(i, grp)) active_group_set_speed(grp, active_group_get_speed_min(grp));
             return;
         }
+}
+// A move hands its units a new group, which the game may make at a marched group's freed address: an entry that holds
+// one of them would take it for the marched one (its unit is in the group at that address). The groups have no id of
+// their own (EEActiveGroup, unlike the attack groups), so every entry of a moved unit is dropped at the move - a group
+// marched here gets its entry again from fo_march after this
+internal void fo_unmarch(ee_unit *u) {
+    uint32_t id = u ? (uint32_t)unit_get_serial(u) : 0;
+    for (int i = 0; i < FO_MARCHED && id; i++)
+        for (int k = 0; k < FO_MARCH_IDS && g_fo_marched[i].grp; k++)
+            if (g_fo_marched[i].id[k] == id) g_fo_marched[i].grp = NULL;
 }
 internal void fo_march(ee_active_group *grp) {
     unsigned at = g_fo_marched_n++ % FO_MARCHED;
@@ -340,14 +355,17 @@ internal void fo_march(ee_active_group *grp) {
 #define FF_HOME_TRIES 3        // walks back at most in a linger (a spot it can't reach - behind a wall - isn't tried for ever)
 #define FF_HOME_EVERY 10       // steps: the idle units looked at this often
 // fwd: the formation's final facing, way: where it goes, face: its facing now, reach: its outermost unit's distance from
-// the leader, goal: the leader's goal of this move (NULL: not known - its group
-// tells), live: on its way this step (else queued behind the leader's current order), lead_off: the leader's spot from
+// the leader, goal: set once the leader's goal of this move is known (NULL: not known - its group tells; only a flag,
+// never read or compared: the goal may be freed and another made at its address, which differs PC by PC), goal_at,
+// goal_yaw: that goal's key (ff_is_goal), live: on its way this step (else queued behind the leader's current order),
+// lead_off: the leader's spot from
 // the formation's point in its frame, through: a queued march goes on from it in the same formation (it doesn't end
 // short of the leader's spot), onward: then the next leg's way, passed: the anchor past the leader's spot then; anchor:
 // the point the formation hangs on (ff_leader), way its heading, vel its speed, turning its share of the tightest turn
 // (eased over the leader steps: FF_TURN_EASE), started: set out (prev: the march it went on from, else -1), t0 the step then, linger the step it arrived
 // (0: not yet, or not arrived - given another order)
-struct ff_group { uint32_t leader; ee_group *grp; ee_goal *goal; vec2 fwd, way, face, end, lead_off, onward, anchor, way_from, face_from, way_rot, face_rot; vec2 lead_shift; int need; float speed, reach, area, turn_r, acc, pace, pace_next, jam, jam_next, vel, vel_from, turning, dt, side; uint32_t step, t0, linger, at_ms; float sp, front, rear, fw, col_w, col_rear; int n, cols; int on, live, through, passed, started, prev, reform, arc, pivot, naval, in_place, kind; uint32_t settled; vec2 trail[FF_TRAIL]; int trail_n, trail_at; uint32_t drain, rel_at; int stopped, attack, fight; float narrow_to, line_t[FF_ROOM_TILES + 1], line_room[FF_ROOM_TILES + 1]; int line_n; vec2 line_at; float conv, line_l[FF_ROOM_TILES + 1], line_r[FF_ROOM_TILES + 1]; vec2 foe[FF_FOES]; int foe_n; float ranged_r; };   // foe: where the enemies its fighters attack stand (ff_fighting); ranged_r: the longest range of its ranged fighters then (its melee units help that much further out)   // in_place: a re-form within the formation's own size - 1 no march, each unit on its own route, the formation sorted out at the end as after a march; 2 a formation moved as it stands: a march straight to its end, facing its final facing from the start, to FF_END_PLACE of its end; settled: the step its last unit came to rest after it arrived (0: not yet)   // sp: its members' mean spacing, front: the front rank's offset, fw: the formation's width, n: its units, cols: narrowed (ff_fill_column: col_w the width its column is packed to, col_rear its last rank's offset; 0: as laid out)   // arc: it goes on from prev in the same formation (else it re-forms on the move: pivot - its anchor turns onto the new leg sharply); naval: ships   // side: how far right of the leader's route the formation's line runs (ff_side: off an edge the route hugs)   // stopped: the march ended with no unit on its move - the player's stop (the linger puts back only the pushed-off); attack: an attack-move (its units take on what they meet, the formation holds while they fight; fight: how many fought at the last step)   // drain: the step the anchor reached its end with the column still in a narrow (0: not draining), rel_at the step a unit was last let go, narrow_to how far along the line (ff_progress's measure) the narrow ends (ff_narrow); line_t, line_room: the line's points as last measured (how far along, the room across: -1 none), line_n of them
+struct ff_group { uint32_t leader; ee_group *grp; ee_goal *goal; vec2 goal_at; uint32_t goal_yaw;
+    vec2 fwd, way, face, end, lead_off, onward, anchor, way_from, face_from, way_rot, face_rot; vec2 lead_shift; int need; float speed, reach, area, turn_r, acc, pace, pace_next, jam, jam_next, vel, vel_from, turning, dt, side; uint32_t step, t0, linger, at_ms; float sp, front, rear, fw, col_w, col_rear; int n, cols; int on, live, through, passed, started, prev, reform, arc, pivot, naval, in_place, kind; uint32_t settled; vec2 trail[FF_TRAIL]; int trail_n, trail_at; uint32_t drain, rel_at; int stopped, attack, fight; float narrow_to, line_t[FF_ROOM_TILES + 1], line_room[FF_ROOM_TILES + 1]; int line_n; vec2 line_at; float conv, line_l[FF_ROOM_TILES + 1], line_r[FF_ROOM_TILES + 1]; vec2 foe[FF_FOES]; int foe_n; float ranged_r; };   // foe: where the enemies its fighters attack stand (ff_fighting); ranged_r: the longest range of its ranged fighters then (its melee units help that much further out)   // in_place: a re-form within the formation's own size - 1 no march, each unit on its own route, the formation sorted out at the end as after a march; 2 a formation moved as it stands: a march straight to its end, facing its final facing from the start, to FF_END_PLACE of its end; settled: the step its last unit came to rest after it arrived (0: not yet)   // sp: its members' mean spacing, front: the front rank's offset, fw: the formation's width, n: its units, cols: narrowed (ff_fill_column: col_w the width its column is packed to, col_rear its last rank's offset; 0: as laid out)   // arc: it goes on from prev in the same formation (else it re-forms on the move: pivot - its anchor turns onto the new leg sharply); naval: ships   // side: how far right of the leader's route the formation's line runs (ff_side: off an edge the route hugs)   // stopped: the march ended with no unit on its move - the player's stop (the linger puts back only the pushed-off); attack: an attack-move (its units take on what they meet, the formation holds while they fight; fight: how many fought at the last step)   // drain: the step the anchor reached its end with the column still in a narrow (0: not draining), rel_at the step a unit was last let go, narrow_to how far along the line (ff_progress's measure) the narrow ends (ff_narrow); line_t, line_room: the line's points as last measured (how far along, the room across: -1 none), line_n of them
 internal struct ff_group g_ff[FF_GROUPS];
 internal unsigned g_ff_next;
 internal int g_ff_first, g_ff_count;   // the marches started by the move being dispatched, for their leaders' goals
@@ -360,10 +378,38 @@ internal unsigned g_ff_wait_gave_up;   // stragglers the formation stopped waiti
 internal int g_ff_watch;   // `fmove watch 1` (test): every march's anchor logged every leader step (# ffwatch: its speed, the slowdowns)
 // a queued move's march a unit joins once it sets out (its offset, its spot and facing at the goal, its goal in that move),
 // after (1-based) the one queued behind it - a unit had one, so a third waypoint's took the second's place and from the
-// second on each unit went its own way (a tank at its own top speed)
+// second on each unit went its own way (a tank at its own top speed); goal only a flag (set: its goal known), the goal
+// itself told by its key goal_at, goal_yaw (ff_is_goal)
 #define FF_PEND 4096
-struct ff_pend { uint32_t id; int g, after, order; vec2 off, home; float w; uint32_t yaw; ee_goal *goal; };
+struct ff_pend { uint32_t id; int g, after, order; vec2 off, home; float w; uint32_t yaw; ee_goal *goal; vec2 goal_at;
+                 uint32_t goal_yaw; };
 internal struct ff_pend g_ff_p[FF_PEND];
+// A remembered goal is told by its content, not its address: a goal freed (the unit's order done or replaced) and
+// another made where it was would pass an address test on one PC and fail it on another (the allocators reuse memory
+// differently), and the march go on on one and end on the other. The key: the location goal's point and facing
+// (EEUGLocation sets both in its constructors only - the dispatch's from the slot's point and facing, as
+// hook_slot_goal hands them on). Two live goals with the same key are the same move to the same spot facing the same
+// way; the first of them in the unit's orders is taken
+internal void ff_goal_key(ee_goal *g, vec2 *at, uint32_t *yaw) {
+    float y = location_goal_get_yaw((ee_location_goal *)g);
+    *at = v2(goal_get_dest_x(g), goal_get_dest_y(g));
+    memcpy(yaw, &y, sizeof *yaw);
+}
+// is the live goal g the one of key at, yaw
+internal int ff_is_goal(ee_goal *g, vec2 at, uint32_t yaw) {
+    if (!g || !goal_is_location(g)) return 0;
+    vec2 a;
+    uint32_t y;
+    ff_goal_key(g, &a, &y);
+    return a.x == at.x && a.y == at.y && y == yaw;
+}
+// gr's leader's goal of its move now g (live: its key read now)
+internal void ff_set_goal(struct ff_group *gr, ee_goal *g) {
+    gr->goal = g;
+    gr->goal_at = v2(0, 0);
+    gr->goal_yaw = 0;
+    if (g && goal_is_location(g)) ff_goal_key(g, &gr->goal_at, &gr->goal_yaw);
+}
 internal unsigned g_ff_p_next;
 internal int g_ff_on;
 internal unsigned g_ff_flows;   // queued re-forms that took the march before's anchor over
@@ -441,7 +487,7 @@ internal void ff_start_block(void *group, const int *idx, int k, vec2 c, vec2 fw
     for (int i = 0; i < FF_PEND; i++) if (g_ff_p[i].id && g_ff_p[i].g == gi) g_ff_p[i].id = 0;
     gr->leader = (uint32_t)unit_get_serial(g_fo[lead].u);
     gr->grp = (ee_group *)group;
-    gr->goal = NULL;
+    ff_set_goal(gr, NULL);
     gr->fwd = fwd;
     vec2 to = vec2_sub(g_fo[lead].at, g_fo[lead].from);
     float tl = vec2_len(to);
@@ -527,6 +573,8 @@ internal void ff_start_block(void *group, const int *idx, int k, vec2 c, vec2 fw
             int pi = (int)(g_ff_p_next++ % FF_PEND);
             struct ff_pend *p = &g_ff_p[pi], *last = ff_pend_last(e);
             p->id = e->id; p->g = gi; p->after = 0; p->off = off; p->order = rank_of[j]; p->w = g_fo[i].w; p->home = g_fo[i].at; p->yaw = g_fo[i].facing; p->goal = NULL;
+            p->goal_at = v2(0, 0);
+            p->goal_yaw = 0;
             if (last) last->after = pi + 1;
             else e->pend = pi + 1;
             continue;
@@ -710,7 +758,7 @@ internal void ff_resume_move(const int *idx, int k) {
     ff_start(NULL, k, c, fwd, v2(fwd.y, -fwd.x), 0, -1);
     for (int m = 0; m < g_ff_count; m++) {   // each march by its leader's goal (hook_slot_goal's for a move given now)
         struct ff_group *gr = &g_ff[(g_ff_first + m) % FF_GROUPS];
-        for (int j = 0; j < k; j++) if (g_ffr[idx[j]].serial == gr->leader) gr->goal = g_ffr[idx[j]].g;
+        for (int j = 0; j < k; j++) if (g_ffr[idx[j]].serial == gr->leader) ff_set_goal(gr, g_ffr[idx[j]].g);
         g_ff_resumed_marches++;
         g_ff_resumed_units += (unsigned)gr->n;
     }
@@ -743,7 +791,7 @@ internal void ff_resume(void) {
         r->w = s < FO_MIN_SIZE ? FO_MIN_SIZE : s;
     }
     if (!n) return;
-    qsort(g_ffr, (size_t)n, sizeof *g_ffr, ff_res_cmp);
+    sim_sort(g_ffr, (size_t)n, sizeof *g_ffr, ff_res_cmp);
     unsigned marches = g_ff_resumed_marches, units = g_ff_resumed_units;
     for (int a = 0; a < n; ) {
         int b = a + 1;
@@ -848,12 +896,14 @@ internal void ff_finish_leg(ee_unit *u) {
 }
 
 // is the leader on the march's move now (1), still before it in its orders (0, queued), or neither (-1: given another
-// order, or the move done)
+// order, or the move done). The leader's goal by its key (ff_is_goal). Not known (no slot of the dispatch matched the
+// leader's point): its group tells - the one test left by address: the group has no serial, and its goal's point is
+// the slot's own then, not gr->end (a key from it would end marches the address test keeps)
 internal int ff_on_move(struct ff_group *gr, ee_unit *l) {
     if (!gr->goal) return unit_get_group(l) == gr->grp && unit_get_goal(l) && goal_is_location(unit_get_goal(l)) ? 1 : -1;
     int n = unit_orders(l);
     for (int i = 0; i < n; i++) {
-        if (unit_order_at(l, i) != gr->goal) continue;
+        if (!ff_is_goal(unit_order_at(l, i), gr->goal_at, gr->goal_yaw)) continue;
         for (int k = 0; k < i; k++) if (!goal_is_attack(unit_order_at(l, k))) return 0;   // behind another move: queued
         return 1;   // current - or behind the attacks of an attack-move: on it, fighting (the formation holds, ff_leader)
     }
@@ -1241,7 +1291,7 @@ internal int ff_send_home(struct ff_group *gr, struct ff_unit *e, ee_unit *u) {
     unit_assign_goal(u, g, 0, 0);
     unit_set_state(u, 0x1F40);
     unit_type_goal_assigned(unit_get_type_data(u), u);
-    if (e->id == gr->leader) gr->goal = unit_get_goal(u);
+    if (e->id == gr->leader) ff_set_goal(gr, unit_get_goal(u));
     return 1;
 }
 internal void ff_trade(struct ff_group *gr) {
@@ -1607,7 +1657,7 @@ internal ee_unit *ff_hand_over(struct ff_group *gr, const char *why) {
     gr->lead_shift = vec2_sub(gr->end, best->home);
     if (vec2_len(gr->lead_shift) > gr->reach * 2 + FF_END) gr->lead_shift = v2(0, 0);   // no further than across the formation: its spot is one of this march's
     gr->leader = best->id;
-    gr->goal = unit_get_goal(bu);
+    ff_set_goal(gr, unit_get_goal(bu));
     g_ff_handed++;
     return bu;
 }
@@ -1658,7 +1708,7 @@ internal ee_unit *ff_leader(struct ff_group *gr, uint32_t step) {
     }
     if (l && gr->goal && gr->started && !gr->drain && unit_alive(l) && ff_on_move(gr, l) < 0) {   // the leader sent on again to its spot (ff_linger_tick, its move dropped) before this step saw it idle: it leads on by its new goal (else "another order", and the march ended for good)
         struct ff_unit *le = ff_find(gr->leader, 0);
-        if (le && ff_on_this(le, l)) gr->goal = unit_get_goal(l);
+        if (le && ff_on_this(le, l)) ff_set_goal(gr, unit_get_goal(l));
     }
     if (l && gr->started && !gr->drain && !gr->naval && unit_alive(l) && !ff_near(gr, l)) {   // the leader far from its formation: one near it leads on, none - the march ends (each unit on to its spot)
         ee_unit *nl = ff_hand_over(gr, "far from its formation");
@@ -2099,7 +2149,8 @@ internal struct ff_group *ff_march(struct ff_unit *e, ee_unit *u, uint32_t step,
     if (p) {
         struct ff_group *n = &g_ff[p->g];
         if (ff_leader(n, step)) {   // its leg before ended where it stands, if it hasn't reached it
-            if (p->goal && unit_orders(u) >= 2 && unit_order_at(u, 0) != p->goal && unit_order_at(u, 1) == p->goal) ff_finish_leg(u);
+            if (p->goal && unit_orders(u) >= 2 && !ff_is_goal(unit_order_at(u, 0), p->goal_at, p->goal_yaw)
+                && ff_is_goal(unit_order_at(u, 1), p->goal_at, p->goal_yaw)) ff_finish_leg(u);
             e->g = p->g; e->off = p->off; e->order = p->order; e->w = p->w; e->home = p->home; e->yaw = p->yaw; e->tries = e->resent = 0; e->step = ~0u; e->pend = p->after; e->out = 0; e->rel = 0; e->prog_at = 0; e->lag_at = 0; ff_grace_from(e);
         }
         else if (!n->on) e->pend = p->after;   // given up: on to the one behind it
@@ -2110,7 +2161,8 @@ internal struct ff_group *ff_march(struct ff_unit *e, ee_unit *u, uint32_t step,
     ee_goal *cur = unit_get_goal(u);
     if (cur && goal_is_attack(cur)) { e->lag_at = 0; *l = NULL; return NULL; }   // fighting (an attack-move's target on top of its move): the game's own movement, steered to its spot again once the fight is over (not stuck meanwhile: the drop-out's clock reset)
     struct ff_pend *q = ff_pend_of(e, e->pend);
-    return *l && (e->id == gr->leader || unit_get_group(u) == unit_get_group(*l) || (q && q->goal && unit_get_goal(u) == q->goal)
+    return *l && (e->id == gr->leader || unit_get_group(u) == unit_get_group(*l)
+                  || (q && q->goal && ff_is_goal(unit_get_goal(u), q->goal_at, q->goal_yaw))
                   || ff_on_this(e, u)) ? gr : NULL;   // or on its move by a goal of its own: draining (the leader's move is done and its group may be gone), or sent on again after the game dropped its move (ff_linger_tick)
 }
 
@@ -2604,7 +2656,9 @@ internal void groupmove_new_game(void) {
 internal void __thiscall hook_formation_slots(void *f, void *group, void *slots) {
     formation_slots(f, group, slots);
     g_fo_slots = NULL;
+    g_fo_group = NULL;   // a dispatch before that never reached hook_slot_goal leaves no group of its own behind
     int n = formation_slot_count(slots), kind = g_set.formation_kind >= 0 ? g_set.formation_kind : formation_get_kind(f);   // (tests: a kind's layout without its button)
+    for (int i = 0; i < n; i++) fo_unmarch(fslot_get_unit(formation_slot(slots, i)));   // the units of the new group
     if (!g_fo_on || n < 2 || n > FO_MAX || kind < 0 || kind > FORMATION_OUTWARD_CIRCLE) return;
     vec3 c3 = formation_get_center(f);
     vec2 c = v2(c3.x, c3.y), mean = v2(0, 0), now = v2(0, 0);   // now: where they stand
@@ -2811,15 +2865,24 @@ internal void *__thiscall hook_slot_goal(ee_goal *g, float *pt, uint32_t a, uint
             vec3 p = fslot_get_pos(s);
             if (p.x != pt[0] || p.y != pt[1]) continue;
             ee_unit *u = fslot_get_unit(s);
-            struct ff_unit *fe = u && g_ff_count ? ff_find((uint32_t)unit_get_serial(u), 0) : NULL;
-            struct ff_pend *fp = fe ? ff_pend_last(fe) : NULL;
-            if (fp && (unsigned)(fp->g - g_ff_first + FF_GROUPS) % FF_GROUPS < (unsigned)g_ff_count) fp->goal = g;   // the goal of the queued march it joins (this move's)
-            for (int m = 0; m < g_ff_count && u; m++) {   // a march goes by its leader's goal
-                struct ff_group *gr = &g_ff[(g_ff_first + m) % FF_GROUPS];
-                if ((uint32_t)unit_get_serial(u) == gr->leader) gr->goal = g;
-            }
             for (int k = 0; k < g_fo_n; k++)
                 if (g_fo[k].u == u) { pt[0] = g_fo[k].at.x; pt[1] = g_fo[k].at.y; facing = g_fo[k].facing; break; }
+            // the goal's key: the point and facing it is built from below (goal_move_at copies both as they are)
+            vec2 at = v2(pt[0], pt[1]);
+            struct ff_unit *fe = u && g_ff_count ? ff_find((uint32_t)unit_get_serial(u), 0) : NULL;
+            struct ff_pend *fp = fe ? ff_pend_last(fe) : NULL;
+            if (fp && (unsigned)(fp->g - g_ff_first + FF_GROUPS) % FF_GROUPS < (unsigned)g_ff_count) {
+                fp->goal = g;   // the goal of the queued march it joins (this move's)
+                fp->goal_at = at;
+                fp->goal_yaw = facing;
+            }
+            for (int m = 0; m < g_ff_count && u; m++) {   // a march goes by its leader's goal
+                struct ff_group *gr = &g_ff[(g_ff_first + m) % FF_GROUPS];
+                if ((uint32_t)unit_get_serial(u) != gr->leader) continue;
+                gr->goal = g;
+                gr->goal_at = at;
+                gr->goal_yaw = facing;
+            }
             break;
         }
     if (g_fo_group && g_set.formation_march && !g_ff_on) fo_march(g_fo_group);

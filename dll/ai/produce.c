@@ -180,7 +180,8 @@ internal void produce_look(ee_player *pl, unsigned idx, uint32_t now) {
     // measured against all its 12 producers training without a pause (1285 food a minute) it was never fed, a Barracks
     // and one other building all game
     float nonstop = cz_feed_food(pl);
-    int fed = granaries >= 2 || g_rate[idx].rate[2] >= nonstop || (float)player_stock_at(pl)[2] >= PR_FED_BANK * nonstop;
+    int fed = granaries >= 2 || g_rate[idx].rate[2] >= nonstop ||
+              (float)player_get_stock(pl, 2) >= PR_FED_BANK * nonstop;
     z->fed = fed; z->nonstop = (int)nonstop; z->rate = (int)g_rate[idx].rate[2];
     int ter = -1, type = 0;
     const char *why = NULL;

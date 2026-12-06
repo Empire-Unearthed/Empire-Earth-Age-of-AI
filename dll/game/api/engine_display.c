@@ -44,6 +44,21 @@ internal inline const char *model_texture_name(const ee_model *m, uint32_t k) {
     const char *s = ustring_get_text((const ee_ustring *)((const uint8_t *)model_get_texture_names(m) + (size_t)k * size_u_string));
     return s ? s : "";
 }
+// a material's triangles at a level of detail: the first one's index and their count, read and set one at a time -
+// OpenEE64 keeps them as unsigned longs (8 bytes on Linux and macOS), which a uint32_t* cannot step through there
+// (openee64/api/engine_display.cpp)
+internal inline uint32_t material_lod_first(const ee_material *m, unsigned lod) {
+    return material_get_polygon_first(m)[lod];
+}
+internal inline uint32_t material_lod_count(const ee_material *m, unsigned lod) {
+    return material_get_polygon_count(m)[lod];
+}
+internal inline void material_set_lod_first(ee_material *m, unsigned lod, uint32_t v) {
+    material_get_polygon_first(m)[lod] = v;
+}
+internal inline void material_set_lod_count(ee_material *m, unsigned lod, uint32_t v) {
+    material_get_polygon_count(m)[lod] = v;
+}
 internal inline uint32_t display_vb_vertices(void) { return value_engine_display_vb_vertices; }
 // a display DLL's LockVB started anew at `room` vertices instead of display_vb_vertices: 1 done, 0 other code
 internal inline int display_lock_vb_room(HMODULE m, uint32_t room) {
@@ -560,7 +575,7 @@ internal inline ee_ghost_unit *ghost_unit_add(int type, ee_player *pl) {
 internal inline void ghost_units_drop_last(void) {
     ee_ghost_unit ***end = (ee_ghost_unit ***)((uint8_t *)ghost_units() + 8);
     ee_ghost_unit *g = *--*end;
-    ((void (__thiscall *)(void *, int))(*(void ***)g)[0])(g, 1);
+    OBJ_DELETE(g);
 }
 // the vector's end moved to its first n, the ones behind it kept: for a call inside the ghosts' lock, put back after it
 internal inline void ghost_units_set_end(uint32_t n) {

@@ -85,8 +85,15 @@ internal void mine_fill(ee_resource_mgr *rm) {
     memset(m->add, 0, sizeof m->add);
     if (!(MINE_FILL(idx) & 1) || !mf_active(pl, now)) return;
     mf_scan(pl, idx, now);
-    uint32_t *target = resource_mgr_target_at(rm);
-    int *stock = player_stock_at(pl), *demand = resource_mgr_demand_at(rm), reserve[7];
+    // the targets, the stock and the demand copied in by index (OpenEE64 keeps them as longs, which an int* can't walk
+    // there): nothing this pass calls reads or writes them in the game, so the targets go back once, at its end
+    uint32_t target[7];
+    int stock[7], demand[7], reserve[7];
+    for (int r = 0; r < 7; r++) {
+        target[r] = resource_mgr_get_target(rm, r);
+        stock[r] = player_get_stock(pl, r);
+        demand[r] = resource_mgr_get_demand(rm, r);
+    }
     budget_reserve(pl, reserve);
     int low = player_get_pop_cap(pl) < 120, gap = 0, want[7] = { 0 };
     for (int r = 4; r < 7; r++) {
@@ -125,6 +132,7 @@ internal void mine_fill(ee_resource_mgr *rm) {
         if (g > taken) g = taken;
         target[r] += (uint32_t)g; m->add[r] += g; taken -= g;
     }
+    for (int r = 0; r < 7; r++) resource_mgr_set_target(rm, r, target[r]);
 }
 // pl's build manager when a Settlement can be queued now: none queued (queued: those count too), none going up, it
 // can build and pay for one; *stuck (may be NULL) the one going up that stops it
@@ -163,10 +171,10 @@ internal void mine_drops(ee_player *pl, unsigned idx, uint32_t now) {
                 build_mgr_queue_add(bm, e, entry);
                 m->drops_queued++;
                 if (g_log) {
-                    EnterCriticalSection(&g_lock);
+                    os_lock_enter(&g_lock);
                     fprintf(g_log, "# mines: P%u at %.1f min: a Settlement queued at %d,%d for the mine (%d) at %d,%d\n", idx, now / 60000.0,
                             x, y, m->far_r, m->far_x, m->far_y);
-                    LeaveCriticalSection(&g_lock);
+                    os_lock_leave(&g_lock);
                 }
                 return;
             }
@@ -233,11 +241,11 @@ internal void wood_drops(ee_player *pl, unsigned idx, uint32_t now) {
     }
     if (why && g_log && (!told[idx] || now < told[idx] || now - told[idx] >= 300000)) {
         told[idx] = now ? now : 1;
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "# wood: P%u at %.1f min: %d woodcutters 15+ tiles from a drop site, %d of them at the trees by %d,%d - waits: %s\n",
                 idx, now / 60000.0, nf, bn, mid.x, mid.y, why);
         if (stuck) fprintf(g_log, "# wood: P%u: the Settlement going up at %d,%d (hp %d)\n", idx, unit_get_x(stuck), unit_get_y(stuck), unit_get_hp(stuck));
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
     if (why) return;
     for (int r = 2; r <= 12; r++)
@@ -250,11 +258,11 @@ internal void wood_drops(ee_player *pl, unsigned idx, uint32_t now) {
                 // vanished within seconds for P6 (epoch 11) without ever reaching the placement
                 char ok = hook_place(bm, UT(B_SETTLEMENT), p.x, p.y);
                 if (g_log) {
-                    EnterCriticalSection(&g_lock);
+                    os_lock_enter(&g_lock);
                     fprintf(g_log, "# wood: P%u at %.1f min: %d woodcutters 15+ tiles from a drop site, %d of them at the trees by %d,%d (the "
                             "nearest drop site %d tiles) - a Settlement %s at %d,%d\n", idx, now / 60000.0, nf, bn, mid.x, mid.y,
                             (int)sqrtf((float)drop_nearest(idx, mid, 0, NULL)), ok ? "laid" : "not placed", p.x, p.y);
-                    LeaveCriticalSection(&g_lock);
+                    os_lock_leave(&g_lock);
                 }
                 return;
             }
@@ -266,11 +274,11 @@ internal void mines_log(ee_player *pl, unsigned idx, uint32_t now) {
     last[idx] = now ? now : 1;
     struct mf_st *m = &g_mf[idx];
     mf_scan(pl, idx, now);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# mines: P%u at %u min: fill %d, slots S%d G%d I%d (home S%d G%d I%d), gatherers S%d G%d I%d, added S%d G%d I%d, "
             "settlements queued %d\n", idx, now / 60000, MINE_FILL(idx), m->slots[4], m->slots[5], m->slots[6], m->home_slots[4],
             m->home_slots[5], m->home_slots[6], m->g[4], m->g[5], m->g[6], m->add[4], m->add[5], m->add[6], m->drops_queued);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 internal void mines_install(const char *autotest_ini) {
     g_mine_fill = SETTING_BITS(g_set_ai[1].mine_fill);

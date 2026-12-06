@@ -5,6 +5,13 @@
 // for (struct tech_kids k = tech_kids(node); (c = tech_kid_next(&k)); ) ...
 // Included by eeaimod.c.
 
+#ifdef EE_MOD_NATIVE
+// OPENEE64: the children by their index (openee64/api/tech.cpp tech_kid_at: the base game's vector or Art of Conquest's
+// map, whichever is filled), where retail walks the node's own storage in the 32-bit layout
+struct tech_kids { ee_tech *node; int i; };
+internal struct tech_kids tech_kids(ee_tech *node) { struct tech_kids k = { node, 0 }; return k; }
+internal ee_tech *tech_kid_next(struct tech_kids *k) { return k->node ? tech_kid_at(k->node, k->i++) : NULL; }
+#else
 struct tech_kids { uint8_t *pos, *end; int tree; };
 
 internal struct tech_kids tech_kids(ee_tech *node) {
@@ -34,3 +41,4 @@ internal ee_tech *tech_kid_next(struct tech_kids *k) {   // the next child, NULL
     }
     return FIELD(n, 0x10, ee_tech *);
 }
+#endif

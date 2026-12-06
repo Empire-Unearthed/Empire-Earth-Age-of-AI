@@ -113,8 +113,8 @@ internal int __thiscall hook_route_cost(ee_route_planner *self, int *edge, ee_ro
     unsigned pi = (unsigned)route_planner_get_player_index(self) & 15;     // planner +0x48 = own player index
     ee_player *pl = is_vanilla_idx((int)pi) ? NULL : g_players[pi];   // a vanilla player: the game's cost
     if (!g_route_thread) {
-        g_route_thread = GetCurrentThreadId();
-        if (g_log) fprintf(g_log, "# routes: cost hook runs on thread %lu\n", g_route_thread);
+        g_route_thread = os_thread_id();
+        if (g_log) fprintf(g_log, "# routes: cost hook runs on thread %lu\n", (unsigned long)g_route_thread);
     }
     if (!pl || !node) return cost;
     g_route_stats[pi].calls++;
@@ -178,19 +178,30 @@ internal ee_unit *find_weak_spot(ee_player *pl, unsigned pi, const int *start, c
 // crosses a known enemy wall, the subgroup first attacks a wall segment outside known tower range, the one with
 // the shortest detour along that wall (find_breach); the scorer makes that segment the units' target (walls score
 // below zero otherwise). Walls are tough: without siege the breach takes long or fails.
-// The owner is kept with the entry: a subgroup the game deleted (its attack over) is never read again.
-internal struct { ee_attack_subgroup *sg; ee_player *pl; int x, y; } g_breaches[64];   // subgroup (of player pl) -> wall tile it is to breach
+// The owner is kept with the entry: a subgroup the game deleted (its attack over) is never read again. An entry,
+// subgroup (of player pl) -> the wall tile it is to breach, is its subgroup by address, owner and id
+// (attack_subgroup_get_id, never reused within a player's combat manager): a new subgroup at a deleted one's address
+// took over its breach, and the heap reuses addresses differently on each PC.
+internal struct { ee_attack_subgroup *sg; ee_player *pl; uint32_t sgid; int x, y; } g_breaches[64];
+internal int breach_is(int k, ee_player *pl, ee_attack_subgroup *sg) {   // entry k is live subgroup sg of player pl's
+    return g_breaches[k].sg == sg && g_breaches[k].pl == pl && g_breaches[k].sgid == attack_subgroup_get_id(sg);
+}
 
 internal void breach_note(ee_player *pl, ee_attack_subgroup *sg, int x, int y) {
     int free_k = -1;
     for (int k = 0; k < 64; k++) {
-        if (g_breaches[k].sg == sg) { g_breaches[k].x = x; g_breaches[k].y = y; if (x < 0) g_breaches[k].sg = NULL; return; }
+        if (g_breaches[k].sg && breach_is(k, pl, sg)) {
+            g_breaches[k].x = x; g_breaches[k].y = y;
+            if (x < 0) g_breaches[k].sg = NULL;
+            return;
+        }
         if (!g_breaches[k].sg && free_k < 0) free_k = k;
     }
     if (x < 0) return;
     static int next;
     if (free_k < 0) free_k = next++ & 63;   // full: overwrite one in turn (not by the subgroup's address: the heap differs between runs)
-    g_breaches[free_k].sg = sg; g_breaches[free_k].pl = pl; g_breaches[free_k].x = x; g_breaches[free_k].y = y;
+    g_breaches[free_k].sg = sg; g_breaches[free_k].pl = pl; g_breaches[free_k].sgid = attack_subgroup_get_id(sg);
+    g_breaches[free_k].x = x; g_breaches[free_k].y = y;
 }
 
 // THE FORCE'S BREACH (armies.c AR_BREACH): the mod's force stands off before a defended position on its way - focus
@@ -204,16 +215,20 @@ internal void breach_forget(ee_player *pl) {
         if (g_breaches[k].sg && g_breaches[k].pl == pl) g_breaches[k].sg = NULL;
 }
 // every AI tick: breaches of subgroups no longer in pl's attack groups (the attack ended, the subgroup was deleted -
-// nothing told the table, and a phantom breach kept siege_want at 2 and the siege firing at that wall for good)
+// nothing told the table, and a phantom breach kept siege_want at 2 and the siege firing at that wall for good) or
+// whose address is another subgroup's now (its id differs: asg_live found it, so reading it is safe)
 internal int asg_live(ee_player *pl, ee_attack_subgroup *sg);   // forces.c
 internal void breach_prune(ee_player *pl) {
     for (int k = 0; k < 64; k++)
-        if (g_breaches[k].sg && g_breaches[k].pl == pl && !asg_live(pl, g_breaches[k].sg)) g_breaches[k].sg = NULL;
+        if (g_breaches[k].sg && g_breaches[k].pl == pl &&
+            (!asg_live(pl, g_breaches[k].sg) || attack_subgroup_get_id(g_breaches[k].sg) != g_breaches[k].sgid))
+            g_breaches[k].sg = NULL;
 }
 
-internal int breach_of(ee_attack_subgroup *sg, int *x, int *y) {
+internal int breach_of(ee_attack_subgroup *sg, int *x, int *y) {   // sg: a live subgroup (the scorer's)
+    ee_player *pl = attack_subgroup_get_player(sg);
     for (int k = 0; k < 64; k++)
-        if (g_breaches[k].sg == sg) { *x = g_breaches[k].x; *y = g_breaches[k].y; return 1; }
+        if (g_breaches[k].sg && breach_is(k, pl, sg)) { *x = g_breaches[k].x; *y = g_breaches[k].y; return 1; }
     return 0;
 }
 
@@ -326,7 +341,7 @@ internal void citizen_attack_scan(ee_player *pl, uint32_t now) {
 }
 struct wv;
 internal struct wv *wave_focus(ee_player *pl, unsigned pi, ee_attack_subgroup *sg, int *start, int *dest);   // stage.c
-internal void wave_focus_weak(struct wv *w, ivec2 at, int id);
+internal void wave_focus_weak(struct wv *w, ee_unit *u);
 internal void __thiscall hook_asg_route(ee_attack_subgroup *self, int *start, int *dest) {
     ee_player *pl = attack_subgroup_get_player(self);
     if (is_vanilla(pl)) pl = NULL;   // the game's own route: no weak spot, breach, call-off, nor its log
@@ -354,7 +369,7 @@ internal void __thiscall hook_asg_route(ee_attack_subgroup *self, int *start, in
                         unit_get_x(u), unit_get_y(u));
             dest[0] = unit_get_x(u); dest[1] = unit_get_y(u);
             location_set_unit(tg, dest[0], dest[1], unit_get_serial(u));
-            if (wave) wave_focus_weak(wave, iv2(dest[0], dest[1]), unit_get_serial(u));   // the wave's goal now
+            if (wave) wave_focus_weak(wave, u);   // the wave's goal now
         }
     }
     if (pl && start && dest) {
@@ -511,15 +526,10 @@ internal float __thiscall hook_asgu_score(ee_asg_unit *self, ee_asgu_info *info)
     return 0.0f;
 }
 
-// Waypoint i of the route deque at asg+0x60 (std::deque of {x, y, ?}, 0x155 per block: +4 map, +8 map size,
-// +0xC first index, +0x10 count).
-internal int *route_waypoint(ee_attack_subgroup *asg, unsigned i) {
-    uint8_t *dq = attack_subgroup_route_at(asg);
-    unsigned idx = deque_front(dq) + i, blk = idx / 0x155, msz = deque_map_size(dq);
-    uint8_t **map = FIELD(dq, 4, uint8_t **);
-    if (!map || !msz) return NULL;
-    if (blk >= msz) blk -= msz;
-    return map[blk] ? (int *)(map[blk] + (idx % 0x155) * 12) : NULL;
+// Waypoint i of the route deque at asg+0x60 (std::deque of {x, y, ?}): its {x, y} into out, NULL past the route's
+// end - game/world.c's route_point, which reads the deque as its own type (OpenEE64 holds the points as longs)
+internal int *route_waypoint(ee_attack_subgroup *asg, unsigned i, int *out) {
+    return route_point(attack_subgroup_route_at(asg), i, out);
 }
 
 // overlay layer "routes" ([display] overlay): a subgroup's route as its player's line from waypoint to waypoint, a
@@ -534,7 +544,7 @@ internal void route_overlay(ee_attack_subgroup *sg) {
     overlay_begin(layer, (uintptr_t)sg, game_time(), 180000);
     vec2 prev = v2(0, 0);
     for (unsigned i = 0; i < n && i < 400; i++) {
-        int *w = route_waypoint(sg, i);
+        int wv[2], *w = route_waypoint(sg, i, wv);
         if (!w) break;
         vec2 p = v2((float)w[0] + 0.5f, (float)w[1] + 0.5f);
         if (i) overlay_line(prev, p, col, 0.25f);
@@ -584,7 +594,7 @@ internal void __thiscall hook_asg_route_done(ee_attack_subgroup *self) {
         unsigned pi = (unsigned)player_get_index(pl) & 15, n = attack_subgroup_get_waypoints(self), hot = 0;
         char buf[600]; int len = 0;
         for (unsigned i = 0; i < n && i < 400; i++) {
-            int *w = route_waypoint(self, i);
+            int wv[2], *w = route_waypoint(self, i, wv);
             if (!w) break;
             int h = threat_at(pi, iv2(w[0], w[1])) > 0;
             hot += h;
@@ -624,7 +634,8 @@ internal int army_size(ee_player *pl) {
 internal struct {
     int tx, ty, ttype, px, py; uint32_t last; unsigned logged;
     int wave;                    // a wave is out: newcomers wait at the gathering point
-    void *prev[24]; int nprev;   // the siege weapons at the last look (losses: those gone)
+    int prev_id[24], nprev;      // the siege weapons' serials at the last look (losses: those gone; by serial, as an
+                                 // address of a dead one is reused by a new unit differently on each PC)
     uint32_t loss_t[3];          // the last 3 losses; all within 10 min: training paused
     uint32_t pause_until, seen_t;
     unsigned waves, lost, pauses, held, logged_min;
@@ -653,7 +664,7 @@ internal int unit_goal(ee_unit *u, ee_goal *goal, int append, unsigned state) {
     // beside a hospital in hold position mode, they should not try to chase or get attack commands")
     if (!unit_alive(u) || !unit_on_map(u) || ((char)unit_get_frozen(u)) || pc_held(u) ||   // pc_held: the player's order stands (messages.c)
         (!g_sg_order && uo && tn_garrison((unsigned)player_get_index(uo) & 15, u))) {
-        ((void (__thiscall *)(void *, int))(*(void ***)goal)[0])(goal, 1);
+        OBJ_DELETE(goal);
         return 0;
     }
     unit_assign_goal(u, goal, append, 0);
@@ -738,6 +749,13 @@ internal ee_attack_group *ag_launch(ee_player *pl, const int *serials, int n, ee
     ee_attack_cmd *cmd = cm ? combat_mgr_get_commander(cm) : NULL;
     *ok = 0; *nsg = 0;
     if (!cmd || n <= 0 || !target) return NULL;
+#ifdef EE_MOD_NATIVE
+    // OPENEE64: not yet - the task, the strategy and the id list below are the game's objects laid out by hand as the
+    // 32-bit game has them (docs/openee64.md "Not yet"): no group
+    static int told;
+    if (!told && g_log) { told = 1; log_line("# openee64: ag_launch not yet - no group of the game's own launched\n"); }
+    return NULL;
+#endif
     ee_player *tpl = unit_get_owner(target);
     __attribute__((aligned(8))) uint8_t task_mem[0x40], loc_mem[0x20], strat_mem[0x50];
     ee_task *task = (ee_task *)task_mem; ee_strategy *strat = (ee_strategy *)strat_mem; ee_location *loc = (ee_location *)loc_mem;
@@ -973,7 +991,7 @@ internal void flee_point(ee_player *pl, int x, int y, float rx, float ry, float 
 #define HURT_N 64
 #define HURT_SEEN_MS 20000
 internal struct { unsigned at; struct { int x, y; uint32_t t; uint8_t seen; } h[HURT_N]; } g_hurt[16];
-internal struct { ee_unit *u; int hp; } g_cit_hp[16][512];
+internal struct { int id, hp; uint8_t on; } g_cit_hp[16][512];   // by the unit's serial (hurt_note)
 internal unsigned g_hurt_count[16];
 internal int hurt_live(typeof(&g_hurt[0].h[0]) r, uint32_t now, uint32_t ms) {   // a spot still counting (ms: its full time)
     return r->t && now >= r->t && now - r->t <= (r->seen ? HURT_SEEN_MS : ms);
@@ -991,11 +1009,13 @@ internal int hurt_by_animal(ee_unit *u) {
     return 0;
 }
 internal void hurt_note(ee_player *pl, unsigned pi, ee_unit *u, uint32_t now, int mark) {   // remembers u's hit points; a loss marks its spot
-    int hp = unit_get_hp(u);
-    unsigned h = (unsigned)((uintptr_t)u >> 4) & 511;
+    // keyed by the serial, not the address: a new citizen at a dead one's address took over its hit points, and the
+    // heap reuses addresses differently on each PC (the table's filling too followed the addresses)
+    int hp = unit_get_hp(u), id = unit_get_serial(u);
+    unsigned h = (unsigned)id & 511;
     for (int k = 0; k < 512; k++) {
         typeof(&g_cit_hp[0][0]) e = &g_cit_hp[pi][(h + k) & 511];
-        if (e->u == u) {
+        if (e->on && e->id == id) {
             if (hp < e->hp && mark && !hurt_by_animal(u)) {
                 typeof(&g_hurt[0].h[0]) r = &g_hurt[pi].h[g_hurt[pi].at++ % HURT_N];
                 r->x = unit_get_x(u); r->y = unit_get_y(u); r->t = now ? now : 1;
@@ -1005,7 +1025,7 @@ internal void hurt_note(ee_player *pl, unsigned pi, ee_unit *u, uint32_t now, in
             e->hp = hp;
             return;
         }
-        if (!e->u) { e->u = u; e->hp = hp; return; }
+        if (!e->on) { e->on = 1; e->id = id; e->hp = hp; return; }
     }
     memset(g_cit_hp[pi], 0, sizeof g_cit_hp[pi]);   // full (dead citizens' entries): start over
 }
@@ -1304,7 +1324,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
             int k = !g ? 5 : !strcmp(gd, "EEUGGather@@") ? 0 : !strcmp(gd, "EEUGBuildRepair@@") ? 1 :
                     goal_is_location(g) ? 2 : goal_is_attack(g) ? 3 : 4;
             all[k]++;
-            if (k == 4 && !other[0]) lstrcpynA(other, gd, sizeof other);
+            if (k == 4 && !other[0]) os_strcpyn(other, gd, sizeof other);
         }
         {   // the population as the buildings' start check sees it (0x624DF8: cap vf31 < population (1, 0) + the unit -> wait)
             ee_civ_mgr *cmp = player_get_civ_mgr(pl); void *ump = cmp ? civ_mgr_get_unit_mgr(cmp) : NULL;
@@ -1312,7 +1332,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
             fprintf(g_log, "# popcheck: P%u at %.1f min: cap %d, population %d (with production %d, list +0x18 %d), +0xB10 %d, +0xB1C %d +0xB20 %d, limit %d, AI's in production %d (queued %d); ordered with no room by call site 46cce6/490cac/490e12/490f1f/490fa9/mod: %u/%u/%u/%u/%u/%u; counted and never queued %u\n",
                     idx, now / 60000.0, unit_limit(pl),
                     player_population(pl, 0, 0), player_population(pl, 1, 0),
-                    v0 && v1 ? (int)((v1 - v0) / 4) : -1, player_get_pop_b10(pl), player_get_pop_b1c(pl), player_get_pop_b20(pl), pop_limit_setting(),
+                    v0 && v1 ? (int)((v1 - v0) / (int)sizeof(void *)) : -1, player_get_pop_b10(pl), player_get_pop_b1c(pl), player_get_pop_b20(pl), pop_limit_setting(),
                     ump ? unit_mgr_get_in_production(ump) : -1, units_queued(pl), g_noroom[idx][0], g_noroom[idx][1], g_noroom[idx][2], g_noroom[idx][3], g_noroom[idx][4], g_noroom[idx][5], g_train_leak[idx]);
         }
         fprintf(g_log, "# doing: P%u at %.1f min (list: gather/build/walk/nothing):%s; all citizens: gather %d build %d walk %d attack %d other %d (%s) none %d\n",
@@ -1364,7 +1384,7 @@ internal void __thiscall hook_repair_goal(ee_unit *u, ee_goal *goal, int8_t appe
         else if (repair_walker(pl, b, u)) { g_repair_walking[pi]++; refuse = 1; }
     }
     if (refuse) {
-        ((void (__thiscall *)(void *, int))(*(void ***)goal)[0])(goal, 1);
+        OBJ_DELETE(goal);
         return;
     }
     unit_assign_goal(u, goal, append, prio);
@@ -1392,15 +1412,13 @@ internal const struct { enum ut_name type; int epoch; } k_siege_types[] = {
 internal struct { uint32_t last_try, factory_req; unsigned trained, failed, no_factory; } g_siege_train[16];
 
 // Entry i of the build manager's queue for epoch e (bm +4 + e*0x14: deque of {type, x, y}, 0x155 per block), NULL
-// past the end. 14 queues (epochs 0..13); the placement area follows at +0x11C.
+// past the end. 14 queues (epochs 0..13); the placement area follows at +0x11C. Read by game/world.c's
+// build_queue_entry as its own type (OpenEE64 holds the entries as longs: a 12-byte read split them on Linux and
+// macOS) into a copy: valid until the next call - every caller reads an entry before it asks for the next
+internal int g_bq_entry[3];
 internal int *bq_entry(ee_build_mgr *bm, int e, unsigned i) {
-    uint8_t *dq = build_mgr_queue_at(bm, e);
-    unsigned first = deque_front(dq), n = deque_count(dq), msz = deque_map_size(dq);
-    uint8_t **map = FIELD(dq, 4, uint8_t **);
-    if (e < 0 || e >= epoch_lists() || i >= n || !map || !msz || first >= msz * 0x155 || n > msz * 0x155) return NULL;
-    unsigned idx = first + i, blk = idx / 0x155;
-    if (blk >= msz) blk -= msz;
-    return map[blk] ? (int *)(map[blk] + (idx % 0x155) * 12) : NULL;
+    if (e < 0 || e >= epoch_lists()) return NULL;
+    return build_queue_entry(build_mgr_queue_at(bm, e), i, g_bq_entry);
 }
 internal int bq_has(ee_build_mgr *bm, int type) {
     for (int e = 0; e < 14; e++)
@@ -1502,7 +1520,7 @@ internal void siege_tick(ee_player *pl, uint32_t now) {
     }
     for (int i = 0; i < g_siege_st[pi].nprev; i++) {
         int alive = 0;
-        for (int j = 0; j < ns && !alive; j++) alive = siege[j] == g_siege_st[pi].prev[i];
+        for (int j = 0; j < ns && !alive; j++) alive = unit_get_serial(siege[j]) == g_siege_st[pi].prev_id[i];
         if (alive) continue;
         g_siege_st[pi].lost++;
         g_siege_st[pi].loss_t[0] = g_siege_st[pi].loss_t[1];
@@ -1517,7 +1535,7 @@ internal void siege_tick(ee_player *pl, uint32_t now) {
         }
     }
     g_siege_st[pi].nprev = ns;
-    for (int i = 0; i < ns; i++) g_siege_st[pi].prev[i] = siege[i];
+    for (int i = 0; i < ns; i++) g_siege_st[pi].prev_id[i] = unit_get_serial(siege[i]);
     g_siege_st[pi].seen_t = now;
     siege_train(pl, pi, ns, now);
     // the game's computer player off: its siege is stations.c's (the pool SIEGE, with the force - THE SIEGE'S ESCORT);
@@ -1796,8 +1814,9 @@ internal void attack_log(ee_player *pl, uint32_t now) {
         ee_player_stats *st = player_stats_at(pl);
         for (int k = 0; k < 30; k++) {
             uint8_t *b = player_stats_get_begin(st, k), *e = player_stats_get_end(st, k);
-            int ok = b && e > b && (e - b) % 8 == 0 && e - b < (1 << 20) && mem_readable(e - 8, 8);
-            fprintf(g_log, " %d", ok ? FIELD(e, -8, int) : 0);
+            int ok = b && e > b && (e - b) % STAT_POINT_BYTES == 0 && e - b < (1 << 20) &&
+                     mem_readable(e - STAT_POINT_BYTES, 8);
+            fprintf(g_log, " %d", ok ? FIELD(e, -STAT_POINT_BYTES, int) : 0);
         }
         fputc('\n', g_log);
         fflush(g_log);
@@ -1924,7 +1943,7 @@ __attribute__((used)) void __cdecl unit_node_free(uint8_t **node, ee_unit *u) {
 }
 __attribute__((used)) uintptr_t g_op_delete;   // game_op_delete(), set with the hooks
 __attribute__((naked, used)) void unit_node_free_thunk(void) {   // at the call of operator delete(node), ESI = the unit
-    __asm__ volatile (
+    X86_THUNK(
         "pushal\n\t"
         "pushl %esi\n\t"
         "pushl 40(%esp)\n\t"          // the node (the pushed argument: 32 pushal + 4 esi + 4 return address)
@@ -2013,7 +2032,7 @@ __attribute__((used)) uintptr_t __stdcall move_goal_null(ee_unit *u) {
 // called in place of mov ecx, [esi+0x1F0] (hooks.c patch_move_goal): ecx the goal object; with none the return goes to
 // the case's idle branch instead (move_goal_null's answer, written over the return address above pushal's 32 bytes)
 __attribute__((naked, used)) void move_goal_thunk(void) {
-    __asm__ volatile (
+    X86_THUNK(
         "movl 0x1F0(%esi), %ecx\n\t"
         "testl %ecx, %ecx\n\t"
         "jz 1f\n\t"

@@ -242,7 +242,8 @@ internal void sp_roam(uint32_t now) {
             uint32_t h = (uint32_t)unit_get_serial(lead) * 2654435761u ^ (now / SP_ROAM_MS) * 40503u;
             for (int t = 0; t < 8; t++, h = h * 1103515245u + 12345u) {
                 int a = (int)(h >> 8) % 360;
-                ivec2 p = iv2(c.x + (int)(SP_WANDER * cosf(a * 0.0174533f)), c.y + (int)(SP_WANDER * sinf(a * 0.0174533f)));
+                ivec2 p = iv2(c.x + (int)(SP_WANDER * sim_cosf(a * 0.0174533f)),
+                              c.y + (int)(SP_WANDER * sim_sinf(a * 0.0174533f)));
                 if (sp_on_map(p) && (short)map_area(p, 2) == area) { to = p; break; }
             }
         }

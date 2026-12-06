@@ -212,8 +212,8 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
         // HR_ARMY land soldiers of its on the map - then its price is the priority list's row "hero" until it is ordered
         if (due && nsol < HR_ARMY) { due = 0; h->small++; }
         for (int r = 0; r < 7; r++) g_hr_want[idx][r] = due && r >= 2 ? unit_cost(pl, type, r) : 0;
-        const int *stock = player_stock_at(pl);
-        for (int r = 2; r < 7 && due; r++) if (stock[r] < HR_BANK * unit_cost(pl, type, r)) { due = 0; h->poor++; }
+        for (int r = 2; r < 7 && due; r++)
+            if (player_get_stock(pl, r) < HR_BANK * unit_cost(pl, type, r)) { due = 0; h->poor++; }
         ee_civ_mgr *cm = player_get_civ_mgr(pl);
         ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
         if (due && um && can_build(pl, type)) {

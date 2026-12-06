@@ -4,6 +4,7 @@
 // (the tiles' heights, bilinear between their centres, a little above), tiles as quads, rings as the game's command
 // circle (below); depth tested so hills and buildings hide them, not written; blended by their alpha; under the
 // interface drawn after them.
+#ifdef _WIN32   // Direct3D 11 of the own renderer: Windows only (the pipe's stand-in at the end)
 
 #define RO_VERTS 131072      // 3 MB of 24-byte vertices at first: about 21000 ribbon quads a frame - grown as a frame needs
 #define RO_VERTS_MAX 2097152 // ... to 48 MB at most: past it the rest is cut (counted). A fixed room cut what came last,
@@ -710,3 +711,6 @@ internal void rd3_overlay_frame_end(rd_device *d) {
     if (g_rd3.scene_seen && !g_rd3.overlay_done) rd3_overlay(d);
     g_rd3.scene_seen = g_rd3.overlay_done = 0;
 }
+#else   // Linux, macOS: no own renderer, so the overlay is never drawn - the pipe's overlay counts no vertices
+internal void ro_counts(int *last, int *cap, int *cut) { *last = 0; *cap = 0; *cut = 0; }
+#endif

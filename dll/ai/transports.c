@@ -25,7 +25,10 @@ internal int g_tw_log = 0;   // [autotest] transport_log
 #define TW_IDLE 5000u
 #define TW_PREPARE_TO_MOVE 8000u
 #define TW_WAIT_FOR_PASSENGERS 12010u
-internal struct tw { ee_unit *u; int pi, kicks; unsigned st; ivec2 at; uint32_t since, said, seen; int stalled; } g_tw[TW_N];
+// id: the serial (a new transport at a sunk one's address is not it - lockstep: whether one is is the PC's allocator's)
+internal struct tw {
+    ee_unit *u; int id, pi, kicks; unsigned st; ivec2 at; uint32_t since, said, seen; int stalled;
+} g_tw[TW_N];
 internal int g_tw_n;
 internal uint32_t g_tw_last;
 internal unsigned g_tw_dropped, g_tw_kicked;   // the watchdog's steps this game
@@ -164,7 +167,8 @@ internal void tw_unit(ee_unit *u, void *ctx) {
     ee_unit_type *td = unit_get_type_data(u);
     if (!td || !is_transport(unit_type_get_id(td)) || !unit_alive(u) || !unit_on_map(u)) return;
     struct tw *t = NULL;
-    for (int k = 0; k < g_tw_n && !t; k++) if (g_tw[k].u == u) t = &g_tw[k];
+    int id = unit_get_serial(u);
+    for (int k = 0; k < g_tw_n && !t; k++) if (g_tw[k].u == u && g_tw[k].id == id) t = &g_tw[k];
     unsigned st = unit_ai_state_id(u);
     ivec2 at = unit_get_tile(u);
     ee_player *o = unit_get_owner(u);
@@ -172,7 +176,7 @@ internal void tw_unit(ee_unit *u, void *ctx) {
         if (g_tw_n >= TW_N) return;
         t = &g_tw[g_tw_n++];
         memset(t, 0, sizeof *t);
-        t->u = u; t->st = st; t->at = at; t->since = s->now;
+        t->u = u; t->id = id; t->st = st; t->at = at; t->since = s->now;
     }
     t->pi = o ? player_get_index(o) : -1;   // a transport converted by a priest: its new owner
     t->seen = s->now;

@@ -101,3 +101,7 @@ internal int space_buttons_apart(ee_tech_tree *tt) {
     }
     return done == 4;
 }
+#ifdef EE_MOD_NATIVE
+// OPENEE64: a function (openee64/api/tech.cpp): an epoch node's child i, NULL past the last
+ee_tech *tech_kid_at(const ee_tech *o, int i);
+#endif

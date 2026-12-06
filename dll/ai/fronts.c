@@ -227,14 +227,14 @@ internal void fronts_look(ee_player *pl, unsigned idx, uint32_t now) {
     }
     if (g_log && g_set.fronts_log && (!s->log_t || now < s->log_t || now - s->log_t >= 300000)) {
         s->log_t = now ? now : 1;
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         int nl = 0, ns = 0;
         for (int i = 0; i < n; i++) { nl += g_fr_land[i]; ns += g_fr_own[i] == 1; }
         fprintf(g_log, "# fronts: P%u at %.1f min: map %d cells (%d land), its buildings in %d, territory %d cells, border %d, %d fronts", idx, now / 60000.0, n, nl, ns, terr, border, nf);
         for (int j = 0; j < nf; j++)
             fprintf(g_log, " | %d,%d width %d threat %d value %d share %.0f%%", f[j].c.x, f[j].c.y, f[j].width, f[j].threat, f[j].value, 100 * f[j].share);
         fputc('\n', g_log);
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
     #undef FR_IDX
 }

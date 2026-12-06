@@ -245,7 +245,7 @@ internal void navy_log_all(uint32_t now) {
             c[w].foe_home++; c[w].foe_home_hp += unit_get_hp(it.u);
         }
     }
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     for (int p = 1; p < nplayers(); p++) {
         ee_player *pl = player_at(p);
         if (!pl || is_out(pl) || !g_players[p]) continue;   // the AIs only
@@ -255,7 +255,6 @@ internal void navy_log_all(uint32_t now) {
             lost += g_kills[j][p][K_NAVY]; sunk += g_kills[p][j][K_NAVY];
             blost += g_nv_boat_kills[j][p]; bsunk += g_nv_boat_kills[p][j];
         }
-        const int *st = player_stock_at(pl);
         fprintf(g_log, "# navy: P%d at %u min: docks %d yards %d | fishing %d food %d (fish left %d) | war %d hp %d [",
                 p, now / 60000, m->docks, m->yards, m->n[NV_FISH], g_nv_fish_food[p], g_nv_fish_left, m->n[NV_WAR], m->hp[NV_WAR]);
         for (int j = 0; j < m->nt; j++) fprintf(g_log, "%s%dx%d", j ? " " : "", m->wt[j].type, m->wt[j].n);
@@ -273,10 +272,11 @@ internal void navy_log_all(uint32_t now) {
                        " | income F%d W%d S%d G%d I%d | stock F%d W%d S%d G%d I%d\n",
                 m->n[NV_SUB], m->n[NV_CARRIER], m->n[NV_TRANSPORT], m->home, m->away, m->foe_home, m->foe_home_hp,
                 lost, sunk, blost, bsunk, g_bud[p].income[2], g_bud[p].income[3], g_bud[p].income[4], g_bud[p].income[5],
-                g_bud[p].income[6], st[2], st[3], st[4], st[5], st[6]);
+                g_bud[p].income[6], player_get_stock(pl, 2), player_get_stock(pl, 3), player_get_stock(pl, 4),
+                player_get_stock(pl, 5), player_get_stock(pl, 6));
     }
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 // WATER MAP (docs/navy.md stage 1), once per AI and game from the map itself, 10 s in (the start buildings stand):
@@ -563,7 +563,7 @@ internal void navy_budget_log(ee_player *pl, unsigned idx, uint32_t now) {
     last[idx] = now;
     struct nv_orders *o = &g_nv_ord[idx];
     struct nv_own *w = &g_nv_own[idx];
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# navy: P%u budget at %u min: share %.0f%% account W%.0f G%.0f I%.0f | paid W%u G%u I%u | ship orders paid %u refused %u [",
             idx, now / 60000, 100.0f * navy_share(idx), g_nv_acc[idx][3], g_nv_acc[idx][5], g_nv_acc[idx][6], o->spent[3], o->spent[5],
             o->spent[6], o->paid, o->refused);
@@ -573,7 +573,7 @@ internal void navy_budget_log(ee_player *pl, unsigned idx, uint32_t now) {
     navy_mix_log(pl, idx, now);
     navy_nodes_log(idx, now);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 // own warships (with submarines and carriers), docks (36, also unfinished) and fishing boats of every player
 internal void navy_count(void) {
@@ -720,7 +720,7 @@ internal float nv_f(int kind, int cat) {   // the hit factor [cat][kind]; 0 outs
         }
     }
     if (!tb || kind < 0 || cat < 0 || kind >= g_nv_nk || cat >= g_nv_nc) return 0;
-    float *row = FIELD(tb, cat * 4, float *);
+    float *row = FIELD(tb, cat * sizeof(float *), float *);
     return row ? row[kind] : 0;
 }
 internal float nv_air_f(int kind) {   // the best factor against an aircraft category
@@ -883,7 +883,6 @@ internal int nv_mix_pick(ee_player *pl, unsigned idx, int asked) {
     if (wsum <= 0) return 0;
     // the role furthest below its share - or, when its type can't be paid now, the next one below its share that can
     // (h2h, 160 games: waiting for the first choice cost the AI with the mix a ship an hour)
-    const int *st = player_stock_at(pl);
     int pool = need ? 0x7FFFFFFF : navy_account(idx, 3), done[NR_N] = { 0 }, held[7] = { 0 }, held_all = 0;
     for (int pass = 0; pass < NR_N; pass++) {
         int r0 = 0;
@@ -901,11 +900,17 @@ internal int nv_mix_pick(ee_player *pl, unsigned idx, int asked) {
         done[r0] = 1;
         if (!pass) br = r0;
         int pay = 1, total = 0;
-        for (int q = 2; q < 7; q++) { int c = unit_cost(pl, best[r0], q); total += c; pay &= c <= st[q] - held[q]; }
+        for (int q = 2; q < 7; q++) {
+            int c = unit_cost(pl, best[r0], q);
+            total += c; pay &= c <= player_get_stock(pl, q) - held[q];
+        }
         if (pay && total <= pool - held_all) { if (r0 != br) pk->cheaper++; return best[r0]; }
         if (!pass) {   // THE SAVINGS (savings.c): the first choice saved for - the others only from what lies beyond it
             float hv = total > 0 && pool < 0x7FFFFFFF ? (float)pool / (float)total : 1.0f;
-            for (int q = 2; q < 7; q++) { int c = unit_cost(pl, best[r0], q); if (c > 0 && (float)st[q] / (float)c < hv) hv = (float)st[q] / (float)c; }
+            for (int q = 2; q < 7; q++) {
+                int c = unit_cost(pl, best[r0], q), st = player_get_stock(pl, q);
+                if (c > 0 && (float)st / (float)c < hv) hv = (float)st / (float)c;
+            }
             if (sv_want(idx, SV_NAVY, best[r0], hv, 0)) {
                 for (int q = 2; q < 7; q++) held[q] = unit_cost(pl, best[r0], q);
                 held_all = pool < 0x7FFFFFFF ? total : 0;
@@ -933,10 +938,12 @@ internal int navy_pick(ee_player *pl, unsigned idx, int asked) {
     }
     int need = fleet_need_pick(pl, idx, cand, nc, mix, now);
     if (!need || need == mix) return mix;
-    const int *st = player_stock_at(pl);
     int pay = 1, total = 0, sh[7] = { 0 };
     sv_held(pl, idx, SV_NAVY, need, sh);   // THE SAVINGS: not out of the navy's saving
-    for (int q = 2; q < 7; q++) { int c = unit_cost(pl, need, q); total += c; pay &= c <= st[q] - sh[q]; }
+    for (int q = 2; q < 7; q++) {
+        int c = unit_cost(pl, need, q);
+        total += c; pay &= c <= player_get_stock(pl, q) - sh[q];
+    }
     return pay && total <= navy_account(idx, 3) - (sh[3] + sh[5] + sh[6]) ? need : mix;
 }
 // stage 4 (fleet.c fl_build): the type of the mod's own warship order - the mix's choice, asked as its first ship type
@@ -1128,7 +1135,7 @@ internal void cmd_navy(char *out, const char *args) {
               hit_table_a(), hit_table_b(), game_mode());
         uint8_t *tb = hit_table();
         for (int c = 0; tb && c < nc; c++) {
-            float *row = FIELD(tb, c * 4, float *);
+            float *row = FIELD(tb, c * sizeof(float *), float *);
             REPLY("c%d:", c);
             for (int k = 0; row && k < nk; k++) REPLY(" %g", row[k]);
             REPLY("\n");

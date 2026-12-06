@@ -14,6 +14,7 @@
 // game to the menu (the player, 2026-11-08) holds the world's lock for 150 ms of it, the rest is the main thread's alone.
 // From 400 ms on, the clock's time in the line, 40 of each kind a game: the hiccups of a playing game (the player, 2026-11-08:
 // "a 0.5 to 1 second hickup where noting moves"), which no test showed, the player's camera and clicks being his own.
+#ifdef _WIN32
 enum { HP_START_MS = 500, HP_MIN_MS = 400, HP_KEYS = 1024, HP_SHOW = 40, HP_TOPS = 16, HP_REPORTS = 40 };
 typedef struct { uintptr_t a; int n, first, last; } hp_key;
 typedef struct {
@@ -157,3 +158,8 @@ internal void hold_profile_install(void) {
     HANDLE t = CreateThread(NULL, 0, hold_profile_thread, NULL, 0, NULL);
     if (t) CloseHandle(t);
 }
+#else
+// Linux and macOS have no way to suspend a thread and read its stack: no long-hold profile (the lock's hooks are the
+// own renderer's, Windows' too)
+internal void hold_profile_install(void) {}
+#endif

@@ -101,10 +101,12 @@ internal void sound_tick(uint32_t now) {
     if (!hooked) {
         hooked = 1;
         int a = patch_snd_play(hook_snd_play, &g_snd_play);
+#ifdef _WIN32   // (Linux and macOS: no Low-Level Engine.dll exporting the manager's queries - why a drop, unknown)
         HMODULE lle = GetModuleHandleA(LLE_DLL);
         int q = 0;
         for (int i = 0; lle && i < SM_QUERIES; i++) q += (g_sm_query[i] = (sm_query_fn)(void *)GetProcAddress(lle, k_sm_query[i])) != NULL;
         if (q != SM_QUERIES) memset(g_sm_query, 0, sizeof g_sm_query);
+#endif
         ee_sound_cat **cv = sound_mgr_get_cats_begin(sm), **ce = sound_mgr_get_cats_end(sm);
         for (int i = 0; cv && cv + i < ce; i++)   // categories: share, max channels, in use, priority
             if (cv[i]) fprintf(g_log, "# sound: category %d: %.2f of the channels = %d, in use %d, priority %d\n", i,
@@ -119,9 +121,11 @@ internal void sound_tick(uint32_t now) {
             *mixer_fn_at(mx, MIXER_PLAY_CHANNEL) = (void *)hook_mix_play;
             g_mix_vol = (mix_vol_fn)*mixer_fn_at(mx, MIXER_SET_SAMPLE_VOLUME);   // SPIMSetSampleVolume
             *mixer_fn_at(mx, MIXER_SET_SAMPLE_VOLUME) = (void *)hook_mix_vol;
+#ifdef _WIN32   // (Linux and macOS have no Miles modules: the channels' Miles status unknown, -1)
             g_mss_mixer = (uintptr_t)GetModuleHandleA("Miles Sound System Mixer.dll");
             HMODULE mss = GetModuleHandleA("mss32.dll");
             if (mss) g_ail_status = (int (__stdcall *)(void *))GetProcAddress(mss, "_AIL_sample_status@4");
+#endif
         }
         fprintf(g_log, "# sound: log on, %u channels, why a play was dropped: %s\n", sound_mgr_get_channels(sm),
                 g_sm_query[0] ? "known" : "not known (the manager's queries not exported)");
@@ -176,6 +180,7 @@ internal int __thiscall hook_set_max_channels(ee_sound_mgr *sm, uint32_t n) {
     static int raised;
     ee_mixer *mx = sm ? sound_mgr_get_mixer(sm) : NULL;
     uint8_t *get_max = mx ? (uint8_t *)*mixer_fn_at(mx, MIXER_GET_MAX_CHANNELS) : NULL;   // SPIMGetMaximumChannelCount
+#ifdef _WIN32   // (Linux and macOS have no Miles mixer's x86 code to raise the maximum in: the count clamped only)
     if (!raised && get_max && g_sound_channels >= 8 && g_sound_channels <= 63 && get_max[0] == 0xA1 && get_max[5] == 0xC3) {
         raised = 1;
         uint32_t *gmax = *(uint32_t **)(get_max + 1);
@@ -187,6 +192,7 @@ internal int __thiscall hook_set_max_channels(ee_sound_mgr *sm, uint32_t n) {
             if (g_log) fprintf(g_log, "# sound: mixer maximum %u -> %d channels\n", was, g_sound_channels);
         }
     }
+#endif
     if (raised) {   // the game's count used the old maximum: percent x the new one, at least 8 as the game does
         float pct = sound_percent();
         int want = (int)(pct * (float)g_sound_channels + 0.5f);
@@ -221,13 +227,14 @@ internal int32_t __thiscall hook_set_music_folder(void *conductor, const void *f
     int32_t r = set_music_folder(conductor, folder);
     if (!r || !g_game_dir[0]) return r;
     const char *was = wstring_text(folder);
-    static const char *const tries[] = { "Data\\Music\\", "..\\Empire Earth\\Data\\Music\\" };   // after g_game_dir (its backslash at the end)
+    static const char *const tries[] = { "Data" OS_SEP "Music" OS_SEP,   // after g_game_dir (its separator at the end)
+                                         ".." OS_SEP "Empire Earth" OS_SEP "Data" OS_SEP "Music" OS_SEP };
     for (size_t i = 0; i < sizeof tries / sizeof *tries; i++) {
         char dir[MAX_PATH * 2];
         snprintf(dir, sizeof dir, "%s%s", g_game_dir, tries[i]);
-        DWORD a = GetFileAttributesA(dir);
+        DWORD a = os_file_attr(dir);
         if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) continue;
-        __attribute__((aligned(8))) uint8_t s[32];   // a UWideString, as the game's code gives it room
+        __attribute__((aligned(8))) uint8_t s[GAME_STRING_ROOM];   // a UWideString, as the game's code gives it room
         wstring_init_text(s, dir);
         int32_t r2 = set_music_folder(conductor, s);
         wstring_free(s);

@@ -1,0 +1,88 @@
+# installer	OpenEE64's function opened for override	its definition's first line	its unit (gen_openee64.py overrides)
+patch_route_cost	EEAIGPGModifierLandAttackSubGroupRoutePlanner::GetCost	long EEAIGPGModifierLandAttackSubGroupRoutePlanner::GetCost(EEAIAStarGraphNode* inFrom, EEAIPathSubSector* inTo)	src/Empire Earth/AI Thread/EEAIAStarBoundedPathGoalModifiers.cpp
+patch_shore_to_unload	EECPPersonnel::UnloadTransport	void EECPPersonnel::UnloadTransport(EEComplexUnit* inUnit)	src/Empire Earth/AI Thread/EECPPersonnel.cpp
+patch_asg_air_update	EECPASGAir::Update	void EECPASGAir::Update(long inTime)	src/Empire Earth/AI Thread/EECPASGAir.cpp
+patch_asg_give_goal	EECPASGAir::GiveGoal	bool EECPASGAir::GiveGoal(EEComplexUnit* inUnit, EEUnitGoal* inGoal, bool inKeepCurrent, long inAction)	src/Empire Earth/AI Thread/EECPASGAir.cpp
+patch_asg_route	EECPASGLand::RequestPath	void EECPASGLand::RequestPath(void* inFrom, void* inTo)	src/Empire Earth/AI Thread/EECPASGLand.cpp
+patch_asg_land_stats	EECPASGLand::BuildMoveMask	void EECPASGLand::BuildMoveMask()	src/Empire Earth/AI Thread/EECPASGLand.cpp
+patch_asg_update	EECPASGLand::Update	void EECPASGLand::Update(long inTime)	src/Empire Earth/AI Thread/EECPASGLand.cpp
+patch_asg_sea_update	EECPASGSea::Update	void EECPASGSea::Update(long inTime)	src/Empire Earth/AI Thread/EECPASGSea.cpp
+patch_asg_sea_transport_update	EECPASGSeaTransport::Update	void EECPASGSeaTransport::Update(long inTime)	src/Empire Earth/AI Thread/EECPASGSeaTransport.cpp
+patch_group_stat	EECPASGStats::Add	void EECPASGStats::Add(EEComplexUnit* inUnit)	src/Empire Earth/AI Thread/EECPASGSpaceTransport.cpp
+patch_unit_to_group	EECPAttackCommander::TakeUnit	bool EECPAttackCommander::TakeUnit(EEComplexUnit* inUnit)	src/Empire Earth/AI Thread/EECPAttackCommander.cpp
+patch_asg_stats	EECPAttackSubGroup::BuildMoveMask	void EECPAttackSubGroup::BuildMoveMask()	src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp
+patch_asg_give_goal	EECPAttackSubGroup::GiveGoal	bool EECPAttackSubGroup::GiveGoal(EEComplexUnit* inUnit, EEUnitGoal* inGoal, bool inKeepCurrent, long inAction)	src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp
+patch_foundation_check	EECPBuildManager::BuildingAbandoned	void EECPBuildManager::BuildingAbandoned(EEComplexUnit* inUnit)	src/Empire Earth/AI Thread/EECPBuildManager.cpp
+patch_fish_type	EECPCivilizationManager::GetFishingBoatClass	long EECPCivilizationManager::GetFishingBoatClass()	src/Empire Earth/AI Thread/EECPCivilizationManager.cpp
+patch_wonder	EECPCombatManager::RespondToUnit	void EECPCombatManager::RespondToUnit(EEComplexUnit* inUnit)	src/Empire Earth/AI Thread/EECPCombatManager.cpp
+patch_native_chat	EECPPlayerInteractionManager::SendChat	bool EECPPlayerInteractionManager::SendChat(long inStringID, long inType)	src/Empire Earth/AI Thread/EECPPlayerInteractionManager.cpp
+patch_farms	EECPResourceManager::GetIdleFarms	void EECPResourceManager::GetIdleFarms(long inMax, std::vector<EEComplexUnit*>& outUnits)	src/Empire Earth/AI Thread/EECPResourceManager.cpp
+patch_rm_compute_targets	EECPResourceManager::UpdateWantedGatherers	bool EECPResourceManager::UpdateWantedGatherers()	src/Empire Earth/AI Thread/EECPResourceManager.cpp
+patch_rm_update	EECPResourceManager::Update	void EECPResourceManager::Update(unsigned long inTime)	src/Empire Earth/AI Thread/EECPResourceManager.cpp
+patch_pick_builder	EECPUnitManager::FindBuilder	EEComplexUnit* EECPUnitManager::FindBuilder(GE2DPoint& inLocation, long inUnitClass)	src/Empire Earth/AI Thread/EECPUnitManager.cpp
+patch_citizens_wanted	EECPUnitManager::GetWantedCitizens	long EECPUnitManager::GetWantedCitizens()	src/Empire Earth/AI Thread/EECPUnitManager.cpp
+patch_citizens_wanted	EECPUnitManager::Update	void EECPUnitManager::Update(unsigned long inTime)	src/Empire Earth/AI Thread/EECPUnitManager.cpp
+patch_wall_update	EECPWallManager::Update	void EECPWallManager::Update(unsigned long inTime)	src/Empire Earth/AI Thread/EECPWallManager.cpp
+patch_unload_retry_give	EECPResourceManager::TransportIdle	void EECPResourceManager::TransportIdle(EEComplexUnit* inUnit)	src/Empire Earth/AI Thread/EECPResourceManager.cpp
+patch_cp_pay	EEComputerPlayer::Pay	void EEComputerPlayer::Pay(EETechnology* inTechnology, long inUnitType, float inFraction)	src/Empire Earth/AI Thread/EEComputerPlayer.cpp
+patch_cp_add_resource	EEComputerPlayer::AddResource	void EEComputerPlayer::AddResource(long inIndex, long inAmount)	src/Empire Earth/AI Thread/EEComputerPlayer.cpp
+patch_pop_cap	EEComputerPlayer::WorkOutPopulation	void EEComputerPlayer::WorkOutPopulation()	src/Empire Earth/AI Thread/EEComputerPlayer.cpp
+patch_epoch_catch_up	EEComputerPlayer::CatchUpEpoch	void EEComputerPlayer::CatchUpEpoch(EEPlayer* inPlayer)	src/Empire Earth/AI Thread/EEComputerPlayer.cpp
+patch_cp_update	EEComputerPlayer::Update	void EEComputerPlayer::Update(unsigned long inTime)	src/Empire Earth/AI Thread/EEComputerPlayer.cpp
+patch_cp_update	EEComputerPlayer::Update	void EEComputerPlayer::Update(unsigned long inTime)	src/Empire Earth/AI Thread/EEComputerPlayer.cpp
+patch_maint_delete	EEComputerPlayer::ChooseUnitsToKill	long EEComputerPlayer::ChooseUnitsToKill(EEAIFOUnitsToKillScoringBase& inScorer, bool inKill)	src/Empire Earth/AI Thread/EEComputerPlayer.cpp
+patch_civ_powers	EECivilizationManager::ApplyUpgrade	bool EECivilizationManager::ApplyUpgrade(unsigned short inUpgrade, long inPlayer)	src/Empire Earth/Civilization Builder/EECivilizationManager.cpp
+patch_unload_marks	EESendGroupCommand	void EESendGroupCommand(EEGroup* inGroup, EEUnit* inTarget, unsigned long inPlayerID, long inCommand, long inGoalQueue)	src/Empire Earth/Communications/EEClient.cpp
+patch_msg_unload	EEMUnloadTransport::Execute	void EEMUnloadTransport::Execute()	src/Empire Earth/Communications/EEMessage.cpp
+patch_msg_pay_tribute	EEMPayTribute::Execute	void EEMPayTribute::Execute()	src/Empire Earth/Communications/EEMessage.cpp
+patch_msg_ingame_chat	EEMInGameChat::Execute	void EEMInGameChat::Execute()	src/Empire Earth/Communications/EEMessage.cpp
+patch_msg_resign	EEMResign::Execute	void EEMResign::Execute()	src/Empire Earth/Communications/EEMessage.cpp
+patch_msg_game_speed	EEMGameSpeed::Execute	void EEMGameSpeed::Execute()	src/Empire Earth/Communications/EEMessage.cpp
+patch_msg_stop	EEMStopActiveGroup::Execute	void EEMStopActiveGroup::Execute()	src/Empire Earth/Communications/EEMessage.cpp
+patch_msg_halt	EEMHaltSelectedGroup::Execute	void EEMHaltSelectedGroup::Execute()	src/Empire Earth/Communications/EEMessage.cpp
+patch_damage_tables	EEToHitTable::GetAttackFactor	float EEToHitTable::GetAttackFactor(long inKind, EEUnitClass* inClass, unsigned long inPlayer, unsigned long inTargetPlayer)	src/Empire Earth/Database/EETerrainTypeTable.cpp
+patch_map_dims	EEGameOptions::GetMapDimensions	void EEGameOptions::GetMapDimensions(long& outWidth, long& outHeight)	src/Empire Earth/Empire Earth/EEGameOptions.cpp
+patch_formation_slots	EEFormation::Arrange	void EEFormation::Arrange(EEGroup* inGroup, std::vector<EEFormationSlot>& outSlots)	src/Empire Earth/Formations/EEFormation.cpp
+patch_click_mark	EEEffectManager::CreateEffect	long EEEffectManager::CreateEffect(EEUnit* inUnit, GE3DPoint& inLocation, EEGraphicEffect* inEffect,	src/Empire Earth/Graphics Thread/EEEffectManager.cpp
+patch_draw_record_fill	EERenderObject::FillUnit	void EERenderObject::FillUnit(EEUnit* inUnit, EERenderUnit* outUnit, EERenderUnitMap& ioMap, EERenderFrameInfo& ioInfo)	src/Empire Earth/Graphics Thread/EERenderObject.cpp
+patch_minimap_tile	EEMiniMap::TellTileVisibility	void EEMiniMap::TellTileVisibility(EETile* inTile, long inX, long inY)	src/Empire Earth/Map/EEMiniMap.cpp
+patch_save_game	SaveGame	long SaveGame(const UString& inFileName, unsigned long inTime, bool inFlag, UString inDescription)	src/Empire Earth/Persistent/EESaveLoad.cpp
+patch_naval_step	EEPMNaval::Step1	void EEPMNaval::Step1(EEComplexUnit* inUnit)	src/Empire Earth/Physics Thread/EEPMNaval.cpp
+patch_day_cycle_step	EEPhysics::UpdateWeather	void EEPhysics::UpdateWeather()	src/Empire Earth/Physics Thread/EEPhysics.cpp
+patch_collide	EEPhysicsModel::AfterStep	void EEPhysicsModel::AfterStep(EEComplexUnit* inUnit)	src/Empire Earth/Physics Thread/EEPhysicsModel.cpp
+patch_land_speed_step	EEPhysicsModel::Accelerate	double EEPhysicsModel::Accelerate(EEComplexUnit* inUnit, float inDistance, float inTurn)	src/Empire Earth/Physics Thread/EEPhysicsModel.cpp
+patch_ship_speed_step	EEPhysicsModel::Accelerate	double EEPhysicsModel::Accelerate(EEComplexUnit* inUnit, float inDistance, float inTurn)	src/Empire Earth/Physics Thread/EEPhysicsModel.cpp
+patch_land_turn_towards	EEPhysicsModel::TurnToward	void EEPhysicsModel::TurnToward(EEComplexUnit* inUnit, const GE3DPoint& inFrom, const GE3DPoint& inTo, float* outA, float* outB, float* outC, bool inUseFacingOffset)	src/Empire Earth/Physics Thread/EEPhysicsModel.cpp
+patch_ship_turn_towards	EEPhysicsModel::TurnToward	void EEPhysicsModel::TurnToward(EEComplexUnit* inUnit, const GE3DPoint& inFrom, const GE3DPoint& inTo, float* outA, float* outB, float* outC, bool inUseFacingOffset)	src/Empire Earth/Physics Thread/EEPhysicsModel.cpp
+patch_ship_speed_decide	EEPhysicsModel::SpeedMode	long EEPhysicsModel::SpeedMode(EEComplexUnit* inUnit, float inDistance, float inTurn)	src/Empire Earth/Physics Thread/EEPhysicsModel.cpp
+patch_view_sight_copy	EEPlayer::RefreshTerrainVisibility	void EEPlayer::RefreshTerrainVisibility()	src/Empire Earth/Player/EEPlayer.cpp
+patch_random_map_create	EERandomMap::CreateRandomMap	long EERandomMap::CreateRandomMap(EEGameOptions* inOptions, std::vector<EEPlayer*>& inPlayers, unsigned long inPlayer,	src/Empire Earth/Random Map/EERandomMap.cpp
+patch_diplomacy_open	EEUIEDSOpen::ProcessEvent	long EEUIEDSOpen::ProcessEvent(UIForm* inForm, UIEntity* inEntity)	src/Empire Earth/UI Events/EEUIEDiplomacyEvents.cpp
+patch_lobby_check	LobbyCheckStart	bool LobbyCheckStart()	src/Empire Earth/UI Events/EEUIELobbyEvents.cpp
+patch_le_activate_host	EEUIELEActivateMultiPlayerServer::ProcessEvent	long EEUIELEActivateMultiPlayerServer::ProcessEvent(UIForm* inForm, UIEntity* inEntity)	src/Empire Earth/UI Events/EEUIELobbyEvents.cpp
+patch_le_activate_client	EEUIELEActivateMultiPlayerClient::ProcessEvent	long EEUIELEActivateMultiPlayerClient::ProcessEvent(UIForm* inForm, UIEntity* inEntity)	src/Empire Earth/UI Events/EEUIELobbyEvents.cpp
+patch_le_activate_sp	EEUIELEActivateSinglePlayer::ProcessEvent	long EEUIELEActivateSinglePlayer::ProcessEvent(UIForm* inForm, UIEntity* inEntity)	src/Empire Earth/UI Events/EEUIELobbyEvents.cpp
+patch_le_game_type	EEUIELEGameType::ProcessEvent	long EEUIELEGameType::ProcessEvent(UIForm* inForm, UIEntity* inEntity)	src/Empire Earth/UI Events/EEUIELobbyEvents.cpp
+patch_le_map_type	EEUIELEGameMapType::ProcessEvent	long EEUIELEGameMapType::ProcessEvent(UIForm* inForm, UIEntity* inEntity)	src/Empire Earth/UI Events/EEUIELobbyEvents.cpp
+patch_setup_screen_refresh	LobbyUpdateForm	void LobbyUpdateForm()	src/Empire Earth/UI Events/EEUIELobbyEvents.cpp
+patch_speed_key	EEUIEMGChangeGameSpeed::ProcessEvent	long EEUIEMGChangeGameSpeed::ProcessEvent(UIForm* inForm, UIEntity* inEntity)	src/Empire Earth/UI Events/EEUIEMainGameEvents.cpp
+patch_group_speeds	EEActiveGroup::ComputeValues	void EEActiveGroup::ComputeValues()	src/Empire Earth/Units/EEActiveGroup.cpp
+patch_unit_release	EEComplexUnit::LastDereference	void EEComplexUnit::LastDereference()	src/Empire Earth/Units/EEComplexUnit.cpp
+patch_goalset_read	EEComplexUnit::SetGoal	void EEComplexUnit::SetGoal(EEUnitGoal* inGoal, bool inKeepCurrent, long inIndex)	src/Empire Earth/Units/EEComplexUnit.cpp
+patch_wall_ghosts	EEBuildWallGhosts	void EEBuildWallGhosts(std::vector<EETileCoordinate>& inTiles, std::vector<long>& inCorners,	src/Empire Earth/Units/EEGhostUnit.cpp
+patch_group_sector_route	EEGroup::RequestPath	void EEGroup::RequestPath(const EETileCoordinate& inFrom, const EETileCoordinate& inTo, EEGroupCluster* inCluster)	src/Empire Earth/Units/EEGroup.cpp
+patch_citizen_next_resource	EEUCBasicCitizen::FindNextResource	EEUnit* EEUCBasicCitizen::FindNextResource(EEComplexUnit* inUnit, EEUnit* inResource, unsigned long inKind,	src/Empire Earth/Units/EEUCBasicCitizen.cpp
+patch_build_replaced	EEUGBuildRepair::ReplaceUnit	void EEUGBuildRepair::ReplaceUnit(EEComplexUnit* inOld, EEComplexUnit* inNew, EEComplexUnit*)	src/Empire Earth/Units/EEUGBuildRepair.cpp
+patch_goal_fits	EEComplexUnit::StepAside	bool EEComplexUnit::StepAside(EEPlayer* inPlayer, EEUnitClass* inClass, long inX, long inY, bool inForce)	src/Empire Earth/Units/EEComplexUnit.cpp
+patch_unload_ctor	EECPResourceManager::FerryGatherers	bool EECPResourceManager::FerryGatherers(std::vector<EEComplexUnit*>& inUnits, EEComplexUnit* inTransport, EEUnit* inResource)	src/Empire Earth/AI Thread/EECPResourceManager.cpp
+patch_set_tile	EEUnit::MoveTo	void EEUnit::MoveTo(long inX, long inY, bool inUpdateTiles)	src/Empire Earth/Units/EEUnit.cpp
+patch_goalset_ask	EEUnitAction::Evaluate	long EEUnitAction::Evaluate(EEComplexUnit* inUnit, EEUnitAction*& outAction)	src/Empire Earth/Units/EEUnitAction.cpp
+patch_ripple_speed	EEComplexUnit::GetInverseMaxVelocity	float EEComplexUnit::GetInverseMaxVelocity()	src/Empire Earth/Units/EEUnitClass.cpp
+patch_wall_piece	EEShapeWall	void EEShapeWall(EEComplexUnit* inUnit, long inCorner, long inRaisedCorners)	src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp
+patch_wall_joints	EEMakeWallJunctions	void EEMakeWallJunctions(std::vector<EEComplexUnit*>& inUnits, std::vector<EETileCoordinate>& inTiles, EEPlayer* inPlayer,	src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp
+patch_place_building	EEMakeBuilding	EEUnit* EEMakeBuilding(EEPlayer* inPlayer, long inUnitType, long inX, long inY)	src/Empire Earth/User Interface Thread/EEFOFindNewTargetNearOldTarget.cpp
+patch_cp_explore_all	RTSMap::ExploreUnseen	void RTSMap::ExploreUnseen(EEPlayer* inPlayer)	src/RTS Engine/Map/RTSMap.cpp
+patch_attack_alert	RTSMiniMap::Ping	void RTSMiniMap::Ping(const GE2DPoint& inPoint)	src/RTS Engine/Map/RTSMiniMap.cpp
+patch_tile_sight	RTSTile::AddSight	void RTSTile::AddSight(EEPlayer* inPlayer)	src/RTS Engine/Map/RTSTile.cpp
+patch_tile_sight	RTSTile::RemoveSight	void RTSTile::RemoveSight(EEPlayer* inPlayer)	src/RTS Engine/Map/RTSTile.cpp
+patch_unit_node_free	RTSUnit::FreeNode	void RTSUnit::FreeNode()	src/RTS Engine/Units/RTSUnit.cpp

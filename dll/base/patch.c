@@ -4,6 +4,7 @@
 // the section that holds BaseOfCode: the 2017 update flags every section as data (AoC's .text says code), and NeoEE's
 // copy protection layout shuffles the names (its game code is a section named .data)
 internal uintptr_t g_code_lo, g_code_hi, g_image_lo, g_image_hi;
+#ifdef _WIN32
 internal void image_ranges(void) {
     uint8_t *b = (uint8_t *)GetModuleHandleA(NULL);
     IMAGE_NT_HEADERS32 *nt = (IMAGE_NT_HEADERS32 *)(b + *(uint32_t *)(b + 0x3C));
@@ -40,9 +41,21 @@ internal int iat_hook(uintptr_t slot, const char *dll, const char *name, void *f
     VirtualProtect((void *)slot, 4, old, &old);
     return 1;
 }
+#else   // Linux/macOS have no retail exe to patch: no image read, every patch fails (the installers' "differs")
+internal void image_ranges(void) {}
+internal int patch_code32(uintptr_t at, uint32_t expected, uint32_t val) {
+    (void)at; (void)expected; (void)val;
+    return 0;
+}
+internal int iat_hook(uintptr_t slot, const char *dll, const char *name, void *fn, void **orig) {
+    (void)slot; (void)dll; (void)name; (void)fn; (void)orig;
+    return 0;
+}
+#endif
 
 // `n` bytes at p readable, from the page table (IsBadReadPtr probes by raising access violations: each one went
 // through the crash log's first-chance handler)
+#ifdef _WIN32
 internal int mem_readable(const void *p, size_t n) {
     uintptr_t a = (uintptr_t)p, end = a + n;
     if (!p || end < a) return 0;
@@ -55,7 +68,34 @@ internal int mem_readable(const void *p, size_t n) {
     }
     return 1;
 }
+#else
+// Linux/macOS have no page table query of their own: a byte of each page written into a pipe - the kernel reads it, and
+// an unreadable page fails that write with EFAULT instead of raising a fault; the byte is read back out at once (the
+// pipe holds at most one byte per thread asking, never full)
+internal int g_mem_pipe[2] = { -1, -1 };
+internal pthread_once_t g_mem_pipe_once = PTHREAD_ONCE_INIT;
+internal void mem_pipe_open(void) {
+    if (pipe(g_mem_pipe)) { g_mem_pipe[0] = g_mem_pipe[1] = -1; return; }
+    fcntl(g_mem_pipe[0], F_SETFD, FD_CLOEXEC);
+    fcntl(g_mem_pipe[1], F_SETFD, FD_CLOEXEC);
+}
+internal int mem_readable(const void *p, size_t n) {
+    uintptr_t a = (uintptr_t)p, end = a + n;
+    if (!p || end < a) return 0;
+    pthread_once(&g_mem_pipe_once, mem_pipe_open);
+    if (g_mem_pipe[1] < 0) return 0;
+    uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
+    while (a < end) {
+        char c;
+        if (write(g_mem_pipe[1], (const void *)a, 1) != 1) return 0;
+        if (read(g_mem_pipe[0], &c, 1) != 1) return 0;
+        a = (a & ~(page - 1)) + page;
+    }
+    return 1;
+}
+#endif
 
+#ifdef _WIN32
 // Redirect an E8 rel32 call, verifying it currently targets `expected`.
 internal BOOL patch_call(uintptr_t site, uintptr_t expected, void *hook) {
     uint8_t *p = (uint8_t *)site;
@@ -146,12 +186,37 @@ internal void write_code32(uint32_t *p, uint32_t v) {
     VirtualProtect(p, 4, old, &old);
     FlushInstructionCache(GetCurrentProcess(), p, 4);
 }
+#else   // Linux/macOS have no retail code to patch: each patch fails as on code that differs
+internal BOOL patch_call(uintptr_t site, uintptr_t expected, void *hook) {
+    (void)site; (void)expected; (void)hook;
+    return FALSE;
+}
+internal int patch_vtable(uintptr_t vt, int slot, uintptr_t expected, void *hook) {
+    (void)vt; (void)slot; (void)expected; (void)hook;
+    return 0;
+}
+internal int patch_entry(uintptr_t fn, const uint8_t *prologue, int n, void *hook, void **orig) {
+    (void)fn; (void)prologue; (void)n; (void)hook; (void)orig;
+    return 0;
+}
+internal int patch_insn6_call(uintptr_t at, const uint8_t expected[6], void *hook) {
+    (void)at; (void)expected; (void)hook;
+    return 0;
+}
+internal int patch_insns_call(uintptr_t at, const uint8_t *expected, int n, void *hook) {
+    (void)at; (void)expected; (void)n; (void)hook;
+    return 0;
+}
+internal int patch_byte(uintptr_t at, uint8_t expected, uint8_t val) { (void)at; (void)expected; (void)val; return 0; }
+internal void write_code32(uint32_t *p, uint32_t v) { (void)p; (void)v; }
+#endif
 
 // A MODULE'S LOAD: fn(base) for the module of that file name once it is in - at once if it is already, else when the
 // loader maps it (ntdll's LdrRegisterDllNotification: before its DllMain, before anyone calls it). The engine loads the
 // game folder's DLLs one by one in the order of their names, so those after ageofai.dll (Miles Sound System Mixer.dll)
 // aren't there yet when the mod installs. At most 8 watched; 0: it can't watch (no such loader function).
 typedef void (*module_load_fn)(uintptr_t base);
+#ifdef _WIN32
 internal struct { const char *name; module_load_fn fn; } g_mod_watch[8];
 internal int g_mod_watches;
 typedef struct { USHORT len, cap; PWSTR buf; } ldr_ustr;
@@ -186,3 +251,6 @@ internal int on_module_load(const char *name, module_load_fn fn) {
     g_mod_watch[g_mod_watches++].fn = fn;
     return 1;
 }
+#else   // Linux/macOS have no such loader notice, and the watched DLLs are retail's (OpenEE64 loads none): can't watch
+internal int on_module_load(const char *name, module_load_fn fn) { (void)name; (void)fn; return 0; }
+#endif

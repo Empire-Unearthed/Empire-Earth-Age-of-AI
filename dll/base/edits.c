@@ -9,9 +9,9 @@ internal int g_edits_n;
 // path's text as the editor has it - a copy, malloc'd, its length in *n - or NULL: the file's own
 internal char *edit_text_of(const char *path, size_t *n) {
     char full[MAX_PATH];
-    if (!g_edits_n || !GetFullPathNameA(path, MAX_PATH, full, NULL)) return NULL;
+    if (!g_edits_n || !os_full_path(path, MAX_PATH, full)) return NULL;
     for (int i = 0; i < g_edits_n; i++)
-        if (!lstrcmpiA(g_edits[i].path, full)) {
+        if (!os_strcmpi(g_edits[i].path, full)) {
             char *t = malloc(g_edits[i].n + 1);
             if (t) { memcpy(t, g_edits[i].text, g_edits[i].n + 1); *n = g_edits[i].n; }
             return t;

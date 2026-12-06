@@ -15,6 +15,7 @@
 // picture draw check compares, record by record, the parts this draw would hand over (noted, not drawn) with those the
 // game's draw then hands over and draws: the same model, material, texture, pose, indices, the place within float
 // rounding (the turns' order of operations differs).
+#ifdef _WIN32   // through render_instance.c's Direct3D 11 and Direct3D 7's states: Windows only (stand-ins below)
 #define UD_NOTES 256
 enum { UD_PARTS, UD_MODEL, UD_TEX, UD_POSE, UD_PLACE, UD_INDICES, UD_STATES, UD_KINDS };
 internal const char *const k_ud_kind[UD_KINDS] = { "parts", "model or material", "texture", "pose", "place", "indices", "states" };
@@ -648,9 +649,12 @@ internal int kt_draw(float *at, void *rec) {
     if (g_tc_taking) g_tc_cap = 1, g_tc_took = 1, g_tc_kt = k, g_tc_lod = lod;   // its parts into the chunk being made (render_tree_chunks.c)
     for (uint32_t i = 0; i < k->np; i++) {
         kt_part *e = &g_kt.part[k->part + i];
-        uint32_t l = e->root ? lod : 0, tris = material_get_polygon_count(e->mat)[l];
+        uint32_t l = e->root ? lod : 0, tris = material_lod_count(e->mat, l);
         g_in_corners = e->cn, g_in_corners_w = &e->w;
-        if (tris) in_part(&c, e->m, e->mat, e->tex, &r.pose, &e->w, polygons_get_indices(model_get_polygons(e->m)[l]) + material_get_polygon_first(e->mat)[l] * 3, tris * 3);
+        if (tris) {
+            const WORD *ix = polygons_get_indices(model_get_polygons(e->m)[l]) + material_lod_first(e->mat, l) * 3;
+            in_part(&c, e->m, e->mat, e->tex, &r.pose, &e->w, ix, tris * 3);
+        }
     }
     g_in_corners = NULL;
     g_tc_cap = 0;
@@ -690,9 +694,12 @@ internal int kr_parts(kt_tree *k, const in_rec *r, float bias) {
     g_sh_decal = k->decal;
     for (uint32_t i = 0; i < k->np; i++) {
         const kt_part *e = &g_kt.part[k->part + i];
-        uint32_t l = e->root ? lod : 0, tris = material_get_polygon_count(e->mat)[l];
+        uint32_t l = e->root ? lod : 0, tris = material_lod_count(e->mat, l);
         p.va = e->va;
-        if (tris) in_part(&c, e->m, e->mat, e->tex, &p, &e->w, polygons_get_indices(model_get_polygons(e->m)[l]) + material_get_polygon_first(e->mat)[l] * 3, tris * 3);
+        if (tris) {
+            const WORD *ix = polygons_get_indices(model_get_polygons(e->m)[l]) + material_lod_first(e->mat, l) * 3;
+            in_part(&c, e->m, e->mat, e->tex, &p, &e->w, ix, tris * 3);
+        }
     }
     g_sh_decal = 0;
     if (cs) g_in.cs_leave(cs);
@@ -866,14 +873,14 @@ internal int uh_part(const in_ctx *c, ee_model *m, ee_material *mat, void *tex, 
     uh_half *h = g_uh.cur;
     if (!h) return 0;
     if (g_uh.take) {
-        uint32_t tris = material_get_polygon_count(mat)[0];
+        uint32_t tris = material_lod_count(mat, 0);
         if (!tris || g_uh.nt >= UH_PARTS) return 1;
         uh_taken *e = &g_uh.t[g_uh.nt++];
         ee_vertices **fr = model_get_vertices(m);
         e->m = m, e->mat = mat, e->w = *world;
         e->n = material_get_vertex_count(mat);
         e->v = (p->va ? p->va : (const float *)vertices_get_data(fr[p->frame])) + material_get_vertex_first(mat) * 8;
-        e->idx = polygons_get_indices(model_get_polygons(m)[0]) + material_get_polygon_first(mat)[0] * 3;
+        e->idx = polygons_get_indices(model_get_polygons(m)[0]) + material_lod_first(mat, 0) * 3;
         e->ni = tris * 3;
         return 1;
     }
@@ -1422,6 +1429,16 @@ internal int ut_record(ee_ro_units *ro, float *at, void *rec) {
     if (mine && !g_ud.over) ud_compare(rec, 1);
     return 1;
 }
+#else   // Linux, macOS: no own renderer; what collect.c, its remains and drawlist.c call of the record draw, all off
+internal int ud_mode(void) { return 0; }   // the game's draw
+internal ee_texture *g_ud_death_tex;
+internal void kt_gfx_loads(ee_dmg_model *g) { (void)g; }
+internal void ud_clip_tag(const void *rec, uint32_t gen, uint32_t serial, uint32_t cuts, int half, const float *pl,
+                          float lo, float hi, float deck) {
+    (void)rec; (void)gen; (void)serial; (void)cuts; (void)half; (void)pl; (void)lo; (void)hi; (void)deck;
+}
+internal int ud_cuts(void) { return 0; }
+#endif
 // THE TREES' OWN LIST (the pipe: picture trees on | off | (nothing: its counts); with the kept trees). The walk of the
 // units' update (collect.c collect_walk) tested every tree on the view's tiles against the view, made its record and put
 // it into two of the game's sort maps (the trees' and the shadows'), and the game's tree loop (EEROUnits.draw_trees, EE
@@ -1457,7 +1474,11 @@ internal struct {
     int ngfx;
     LONG walks, listed, fogged, drawn, normal, full;
 } g_tl = { .force = -1 };
+#ifdef _WIN32
 internal int tl_on(void) { return (g_tl.force < 0 ? 1 : g_tl.force) && kt_on(); }
+#else
+internal int tl_on(void) { return 0; }   // Linux, macOS: no own renderer to draw the list; the list itself is plain C
+#endif
 // a graphics drawn from the list: a user of it held until the next walk
 internal int tl_hold(ee_dmg_model *g) {
     for (int i = 0; i < g_tl.ngfx; i++) if (g_tl.gfx[i] == g) return 1;
@@ -1474,6 +1495,7 @@ internal void tl_clear(void) {
     g_tl.anchor[0] = g_tl.anchor[1] = NULL;
     g_tl.want[0] = g_tl.want[1] = 0;
 }
+#ifdef _WIN32   // the list's draw and the pipe: the own renderer's (render_silhouette.c, render_fxaa.c)
 // the list's trees of an anchor drawn after it (render_silhouette.c's tree hook): the sort map's order by key - few
 // keys, each's trees in the order listed
 internal inline int tl_of(uint32_t i, int fog) { return (draw_small_record_get_flag(g_tl.rec + (size_t)i * DRAW_SMALL_REC) != 0) == fog; }
@@ -1559,3 +1581,4 @@ internal int ud_pipe(char *out, const char *mode, const char *arg) {
     REPLY("the bent objects' models noted %d (of %d graphics; models left out, the table full: %ld)\n", bm, bg, bleft);
     return 1;
 }
+#endif

@@ -6,7 +6,7 @@ internal int g_x_logged;   // expression errors written to the log (at most 60)
 // found while the game runs (an unknown name, a text in arithmetic ...) as a system line in the game (x_errors_show,
 // from the AIs' updates).
 internal int g_strict;
-internal CRITICAL_SECTION g_x_lock;   // the queue: filled on the game's thread, read by the startup box's (x_errors_box)
+internal os_lock g_x_lock;   // the queue: filled on the game's thread, read by the startup box's (x_errors_box)
 internal char g_x_queue[8][240];
 internal int g_x_queued, g_x_total, g_x_dropped;
 internal char *g_x_capture;   // texts corpus: every mistake's message appended here too (each time, not once)
@@ -31,12 +31,12 @@ internal PRINTF_LIKE(1, 2) void x_error(const char *fmt, ...) {
     if (g_x_told) { g_x_told(msg); return; }
     if (g_log && g_x_logged < 60) { g_x_logged++; fprintf(g_log, "# texts: %s\n", msg); }
     if (!g_strict) return;
-    EnterCriticalSection(&g_x_lock);
+    os_lock_enter(&g_x_lock);
     g_x_total++;
     int seen = 0;   // the same mistake again (a line tried three times): once
     for (int i = 0; i < g_x_queued; i++) seen |= !strcmp(g_x_queue[i], msg);
     if (seen) g_x_total--;
-    else if (g_x_queued < 8) lstrcpynA(g_x_queue[g_x_queued++], msg, sizeof g_x_queue[0]);
+    else if (g_x_queued < 8) os_strcpyn(g_x_queue[g_x_queued++], msg, sizeof g_x_queue[0]);
     else g_x_dropped++;
-    LeaveCriticalSection(&g_x_lock);
+    os_lock_leave(&g_x_lock);
 }

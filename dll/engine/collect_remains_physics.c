@@ -697,8 +697,8 @@ internal int us_hull_beam(ee_model *m, int frame, int x_long, const float *lo, c
                 if (x != y) up[x] = y;
             }
     for (int i = 0, at = 0; i < nm; at += (int)material_get_vertex_count(mats[i]), i++) {   // joined by its triangles
-        uint32_t tris = material_get_polygon_count(mats[i])[0], nv = material_get_vertex_count(mats[i]);
-        const WORD *ix = I + material_get_polygon_first(mats[i])[0] * 3;
+        uint32_t tris = material_lod_count(mats[i], 0), nv = material_get_vertex_count(mats[i]);
+        const WORD *ix = I + material_lod_first(mats[i], 0) * 3;
         for (uint32_t t = 0; t < tris; t++) {
             if (ix[3 * t] >= nv || ix[3 * t + 1] >= nv || ix[3 * t + 2] >= nv) continue;
             int x = uf_find(up, at + ix[3 * t]), y = uf_find(up, at + ix[3 * t + 1]);
@@ -1633,7 +1633,7 @@ internal void us_space_go(uc_corpse *k, const float *now, const float *was, floa
 internal void us_snap(uc_corpse *k, float t, int floor) {
     k->snap_t = -1.0f, k->floor_snap = 0;
     static LONG logged;
-    if (floor && g_log && InterlockedIncrement(&logged) <= 16)
+    if (floor && g_log && os_atomic_inc(&logged) <= 16)
         log_locked("# wrecks: a ship (serial %d) broke on the seabed %.1f s after its death, going down at %.2f tiles/s\n", (int)k->serial, (double)t, (double)k->hit_v);
     int three = k->cut2 > k->cut;
     if (g_kc_n + (three ? 2u : 1u) > UC_CORPSES) return;

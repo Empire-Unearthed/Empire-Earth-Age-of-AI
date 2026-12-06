@@ -16,6 +16,7 @@
 // unit is a kind of its own: no silhouette and no shadow (render_shadows.c), either would show where it is.
 enum { SIL_UNIT = 1, SIL_BUILDING = 2, SIL_CLOAKED = 3, SIL_WRECK = 4, SIL_BURNT = 5 };   // (a burnt wreck, a burnt
 // machine's corpse: no silhouette, render_units.c)
+#ifdef _WIN32   // Direct3D 11 of the own renderer: Windows only (what collect.c calls of it stands in at the end)
 #define SIL_TABLE (1u << 16)
 typedef struct { const void *rec; uint32_t gen; int tag; } sil_e;
 internal sil_e g_sil_t[SIL_TABLE];
@@ -214,3 +215,8 @@ internal void rd3_silhouettes(ID3D11DeviceContext *x, rf_cmd *b, int *first) {
     *first = 1;
     b->topo = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
 }
+#else   // Linux, macOS: no own renderer, so no silhouettes: buildings see-through as the game has them
+// inline: no warning where a caller is left out too
+internal inline int sil_on(void) { return 0; }
+internal inline void sil_tag(const void *rec, uint32_t gen, int tag) { (void)rec; (void)gen; (void)tag; }
+#endif

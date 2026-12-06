@@ -78,8 +78,8 @@ internal struct eu_unit *eu_units(int *n) {
 }
 internal double eu_ms(LONGLONG since) {
     LARGE_INTEGER now, f;
-    QueryPerformanceCounter(&now);
-    QueryPerformanceFrequency(&f);
+    os_perf_count(&now);
+    os_perf_freq(&f);
     return (double)(now.QuadPart - since) * 1000.0 / (double)f.QuadPart;
 }
 // the ground's data the undo keeps of the corners and tiles of a box, row by row
@@ -229,9 +229,14 @@ internal void eu_close(void) {
 internal void eu_before(void *vt, int stroke, int units) {
     if (g_eu_depth++ || g_eu_busy) return;
     eu_settle();
-    DWORD now = GetTickCount();
+    DWORD now = os_ticks();
     // (the button held: a pause in the stroke doesn't end it)
+#ifdef _WIN32
     int same = stroke && vt == g_eu_stroke_vt && g_eu_open && (stroke == 2 || now - g_eu_stroke_at < EU_STROKE_MS || GetAsyncKeyState(stroke == 3 ? VK_RBUTTON : VK_LBUTTON) < 0);
+#else
+    // (Linux/macOS have no mouse button state to poll here: the pause alone tells)
+    int same = stroke && vt == g_eu_stroke_vt && g_eu_open && (stroke == 2 || now - g_eu_stroke_at < EU_STROKE_MS);
+#endif
     g_eu_stroke_at = now;
     if (same) return;
     eu_close();
@@ -348,7 +353,7 @@ internal void eu_ground_set(const struct eu_step *s, int side) {
 }
 // the step taken back (undo) or done again: units first gone, then those brought back, then the moved, then the ground
 internal void eu_apply(struct eu_step *s, int undo) {
-    DWORD t0 = GetTickCount();
+    DWORD t0 = os_ticks();
     struct eu_unit *take = undo ? s->made : s->gone, *bring = undo ? s->gone : s->made;
     int nt = undo ? s->nmade : s->ngone, nb = undo ? s->ngone : s->nmade;
     g_eu_busy = 1;
@@ -359,7 +364,7 @@ internal void eu_apply(struct eu_step *s, int undo) {
     eu_ground_set(s, !undo);
     eu_ground_sync(s);
     g_eu_busy = 0;
-    if (g_log) log_locked("# editor undo: %s: %d taken, %d brought back, %d moved, %d of the ground, %lu ms\n", undo ? "undo" : "redo", nt, nb, s->nmoved, s->ncells, GetTickCount() - t0);
+    if (g_log) log_locked("# editor undo: %s: %d taken, %d brought back, %d moved, %d of the ground, %lu ms\n", undo ? "undo" : "redo", nt, nb, s->nmoved, s->ncells, (unsigned long)(os_ticks() - t0));
 }
 internal void __thiscall hook_eu_undo(ee_se_undo *a) {
     (void)a;

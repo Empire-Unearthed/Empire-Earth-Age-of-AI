@@ -17,8 +17,8 @@ internal void texfix_read_file(const char *path, const char *shown) {
 }
 internal void texfix_read(void) {
     char path[MAX_PATH];
-    lstrcpynA(path, g_aimod_ini, sizeof path - 16);
-    char *slash = strrchr(path, '\\');
-    lstrcpyA(slash ? slash + 1 : path, "texfix.eeai");
+    os_strcpyn(path, g_aimod_ini, sizeof path - 16);
+    char *slash = strrchr(path, OS_SEP_C);
+    os_strcpy(slash ? slash + 1 : path, "texfix.eeai");
     texfix_read_file(path, "texfix.eeai");
 }

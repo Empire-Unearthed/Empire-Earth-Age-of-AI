@@ -17,7 +17,10 @@
 // back (only what is locked) and writes it again at the unlock. All under one lock: the device context is single
 // threaded, the game and the mod's own code call from more than one thread.
 // render_3d.c: Direct3D 7, the device, vertex buffers.
+// Linux and macOS have no DirectDraw or Direct3D: the renderer is Windows only (the #else at the end: what other files
+// call of it, doing nothing). render_3d.c is included outside the #if: its files give their own stand-ins.
 
+#ifdef _WIN32
 // g_rd_on: display.c (its present path asks it first)
 // g_rd_cs: display.c (its pipe command "profile stacks" names the owner)
 #define RD_LOCK() EnterCriticalSection(&g_rd_cs)
@@ -1258,9 +1261,11 @@ internal HRESULT WINAPI rd_enumerate_ex(dd_enum_ex_cb cb, void *ctx, DWORD flags
     cb(NULL, "Primary Display Driver", "display", ctx, NULL);
     return DD_OK;
 }
+#endif
 
 #include "render_3d.c"
 
+#ifdef _WIN32
 // the mod's ShowScene hook, windowed: the target into the window (shot: read back for the pipe's "shot")
 internal int render_present(IDirectDrawSurface7 *back, HWND hwnd) {
     rd_surface *s = (rd_surface *)back;
@@ -1588,3 +1593,20 @@ internal void rd_shaders_warm_start(void) {
     HANDLE t = CreateThread(NULL, 0, rd_shaders_warm, NULL, 0, NULL);
     if (t) { SetThreadPriority(t, THREAD_PRIORITY_BELOW_NORMAL); CloseHandle(t); }
 }
+#else
+// Linux, macOS: no own renderer (g_rd_on stays 0) - nothing to install, no target, the menus at their own size.
+// render_present takes a DirectDraw surface: its caller is Windows only. inline: no warning where a caller is left out.
+internal inline void render_install(const char *autotest_ini) { (void)autotest_ini; }
+internal inline void render_display_loaded(HMODULE m, const char *name) { (void)m; (void)name; }
+internal inline void rd_scale_set(int lw, int lh, int rw, int rh) { (void)(lw | lh | rw | rh); }
+internal inline int rd_menu_view(int lw, int lh) { (void)lw; (void)lh; return 0; }
+internal inline void rd_menu_view_off(void) {}
+internal inline int rd_text_target(const void *p) { (void)p; return 0; }
+internal inline int rd_text_scale(const void *p, float *sx, float *sy) { (void)p; (void)sx; (void)sy; return 0; }
+internal inline void rd_text_room(const void *p, DWORD *w, DWORD *h) { (void)p; (void)w; (void)h; }
+internal inline int rd_text_layer(void *p, const RECT *r, const uint8_t *b, const uint8_t *w, int pitch) {
+    (void)p; (void)r; (void)b; (void)w; (void)pitch;
+    return 0;
+}
+internal inline void rd_shaders_warm_start(void) {}
+#endif

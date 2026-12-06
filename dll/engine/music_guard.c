@@ -10,6 +10,7 @@
 // image (a COM object's always do, freed memory's don't). A bad one: no GetSegment (the piece unnamed: the callback
 // gets -1, as for a piece the engine doesn't know) and no Release (it is freed already), and a notice. It narrows the
 // race, it can't close it: the state may still go between the check and the call.
+#ifdef _WIN32
 internal volatile LONG g_music_bad;
 internal int music_com_ok(void *obj, int slot) {
     HMODULE m;
@@ -39,14 +40,14 @@ __attribute__((used)) void __cdecl music_release(void *state) {
 // in place of `push edx; push eax; call [ecx+0x10]` (eax the state, edx where its segment goes) and of
 // `mov ecx,[eax]; push eax; call [ecx+8]` (eax the state): the C functions keep ebx, esi, edi as the handler needs
 __attribute__((naked, used)) void music_get_segment_thunk(void) {
-    __asm__("pushl %edx\n\t"
+    X86_THUNK("pushl %edx\n\t"
             "pushl %eax\n\t"
             "call _music_get_segment\n\t"
             "addl $8, %esp\n\t"
             "ret");
 }
 __attribute__((naked, used)) void music_release_thunk(void) {
-    __asm__("pushl %eax\n\t"
+    X86_THUNK("pushl %eax\n\t"
             "call _music_release\n\t"
             "addl $4, %esp\n\t"
             "ret");
@@ -55,3 +56,7 @@ internal void music_guard_install(void) {
     if (!patch_music_guard((void *)music_get_segment_thunk, (void *)music_release_thunk) && g_log)
         fprintf(g_log, "# music guard: the music thread's segment lookup not as expected - not guarded\n");
 }
+#else
+// Linux and macOS have no Low-Level Engine.dll music thread, no DirectMusic and no loaded module to check a table by
+internal void music_guard_install(void) {}
+#endif

@@ -24,7 +24,7 @@ __attribute__((used)) void __stdcall queue_refund_check(ee_unit *b, ee_tech *nod
 // at the test: the building in esi, the node in ebx, the queue in edi; called (the return dropped) - every register
 // kept, on to g_qr_go
 __attribute__((naked, used)) void queue_refund_thunk(void) {
-    __asm__ volatile (
+    X86_THUNK(
         "addl $4, %esp\n\t"
         "pushal\n\t"
         "pushl %ebx\n\t"

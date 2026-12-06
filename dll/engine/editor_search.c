@@ -38,7 +38,7 @@ internal int es_has(const char *s, const char *w) {
     return 0;
 }
 internal void es_set_text(const char *t) {
-    lstrcpynA(g_es_text, t, sizeof g_es_text);
+    os_strcpyn(g_es_text, t, sizeof g_es_text);
     g_es_words = 0;
     for (const char *p = g_es_text; *p && g_es_words < ES_WORDS;) {
         while (*p == ' ') p++;
@@ -55,11 +55,11 @@ internal int es_match(int type) {
     char shown[128] = "";
     void *res = string_resources();
     if (res) {
-        __attribute__((aligned(8))) uint8_t w[32];
+        __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
         wstring_init(w);
         resource_string(res, unit_type_get_name_text(td), w);
-        const char *s = FIELD(w, 4, const char *);
-        if (s) lstrcpynA(shown, s, sizeof shown);
+        const char *s = string_text(w);
+        if (s) os_strcpyn(shown, s, sizeof shown);
         wstring_free(w);
     }
     for (int i = 0; i < g_es_words; i++)
@@ -76,7 +76,7 @@ internal int __thiscall hook_es_keyboard(ee_ui_control *box) {
     int r = g_es_keyboard(box);
     const char *t = box == g_es_box && g_es_panel ? edit_text(box) : NULL;
     char now[sizeof g_es_text];
-    lstrcpynA(now, t ? t : "", sizeof now);
+    os_strcpyn(now, t ? t : "", sizeof now);
     if (t && strcmp(now, g_es_text)) {
         es_set_text(now);
         unsigned before = g_es_left_out;
@@ -114,7 +114,7 @@ internal void *__thiscall hook_es_init(ee_se_unit *p, int *index, ee_ui_form *fo
 internal void *__thiscall hook_es_delete(ee_se_unit *p, uint8_t flags) {
     ep_panel_delete(p);
     if (p == g_es_panel) {
-        if (g_es_box) ((void (__thiscall *)(void *, int))(*(void ***)g_es_box)[0])(g_es_box, 1);
+        if (g_es_box) OBJ_DELETE(g_es_box);
         g_es_box = NULL;
         g_es_panel = NULL;
         if (g_log) log_locked("# editor: unit search box deleted with the panel (%u searches)\n", g_es_refills);

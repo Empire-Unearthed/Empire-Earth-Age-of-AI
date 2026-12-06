@@ -67,8 +67,8 @@ internal uint32_t block_layout(const char *tag) {   // 0: no hash (k_var_blocks:
 }
 
 internal int ees_stamp(const char *ees, uint64_t *size, FILETIME *t) {
-    WIN32_FILE_ATTRIBUTE_DATA a;
-    if (!GetFileAttributesExA(ees, GetFileExInfoStandard, &a)) return 0;
+    os_file_data a;
+    if (!os_file_info(ees, &a)) return 0;
     *size = ((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow;
     *t = a.ftLastWriteTime;
     return 1;
@@ -76,13 +76,13 @@ internal int ees_stamp(const char *ees, uint64_t *size, FILETIME *t) {
 // <game dir>\<folder><file> with .ees, and the same with .ageofai
 internal void persist_paths(const char *folder, const char *file, char *ees, char *side) {
     char dir[MAX_PATH];
-    lstrcpynA(dir, g_game_dir, MAX_PATH);   // not the config's folder: under autotest that can be _aimod\config
-    wsprintfA(ees, "%s%s%s", dir, folder ? folder : "", file);
+    os_strcpyn(dir, g_game_dir, MAX_PATH);   // not the config's folder: under autotest that can be _aimod\config
+    os_sprintf(ees, "%s%s%s", dir, folder ? folder : "", file);
     size_t n = strlen(file);
-    int has_ext = n > 4 && !lstrcmpiA(file + n - 4, ".ees");
-    if (!has_ext) lstrcatA(ees, ".ees");
-    lstrcpyA(side, ees);
-    lstrcpyA(side + strlen(side) - 4, ".ageofai");
+    int has_ext = n > 4 && !os_strcmpi(file + n - 4, ".ees");
+    if (!has_ext) os_strcat(ees, ".ees");
+    os_strcpy(side, ees);
+    os_strcpy(side + strlen(side) - 4, ".ageofai");
 }
 
 internal void persist_write(const char *folder, const char *file) {
@@ -93,12 +93,12 @@ internal void persist_write(const char *folder, const char *file) {
         if (g_log) fprintf(g_log, "# persist: saved game %s not found - no state file\n", ees);
         return;
     }
-    FILE *f = fopen(side, "wb");
+    FILE *f = os_fopen(side, "wb");
     if (!f) { if (g_log) fprintf(g_log, "# persist: can't write %s\n", side); return; }
     fwrite(&h, sizeof h, 1, f);
     for (size_t i = 0; i < sizeof k_blocks / sizeof *k_blocks; i++) {
         char tag[32] = { 0 };
-        lstrcpynA(tag, k_blocks[i].tag, sizeof tag);
+        os_strcpyn(tag, k_blocks[i].tag, sizeof tag);
         uint32_t n = (uint32_t)k_blocks[i].n, lay = block_layout(tag);
         fwrite(tag, sizeof tag, 1, f);
         fwrite(&n, sizeof n, 1, f);
@@ -111,7 +111,7 @@ internal void persist_write(const char *folder, const char *file) {
         if (!mp) continue;
         char tag[32] = { 0 };
         uint32_t lay = 0;
-        lstrcpynA(tag, k_var_blocks[i].tag, sizeof tag);
+        os_strcpyn(tag, k_var_blocks[i].tag, sizeof tag);
         fwrite(tag, sizeof tag, 1, f);
         fwrite(&mn, sizeof mn, 1, f);
         fwrite(&lay, sizeof lay, 1, f);
@@ -121,33 +121,34 @@ internal void persist_write(const char *folder, const char *file) {
     fclose(f);
     if (g_log) { fprintf(g_log, "# persist: state saved with %s at %.1f min\n", side, h.game_time / 60000.0); fflush(g_log); }
     // the game deletes old autosaves: drop state files whose save is gone
-    char pat[MAX_PATH * 2], *slash = strrchr(side, '\\');
+    char pat[MAX_PATH * 2], *slash = strrchr(side, OS_SEP_C);
     if (!slash) return;
     int dl = (int)(slash - side) + 1;   // (wsprintf has no %.*s)
-    lstrcpynA(pat, side, dl + 1);
-    lstrcatA(pat, "*.ageofai");
-    WIN32_FIND_DATAA fd;
-    HANDLE fh = FindFirstFileA(pat, &fd);
-    for (int more = fh != INVALID_HANDLE_VALUE; more; more = FindNextFileA(fh, &fd)) {
+    os_strcpyn(pat, side, dl + 1);
+    os_strcat(pat, "*.ageofai");
+    os_find_data fd;
+    os_find fh = os_find_first(pat, &fd);
+    for (int more = fh != INVALID_HANDLE_VALUE; more; more = os_find_next(fh, &fd)) {
         char other[MAX_PATH * 2];
-        lstrcpynA(other, side, dl + 1);
-        lstrcatA(other, fd.cFileName);
-        lstrcpyA(other + strlen(other) - 8, ".ees");
-        if (GetFileAttributesA(other) == INVALID_FILE_ATTRIBUTES) {
-            lstrcpyA(other + strlen(other) - 4, ".ageofai");
-            if (DeleteFileA(other) && g_log) fprintf(g_log, "# persist: removed %s (its save is gone)\n", fd.cFileName);
+        os_strcpyn(other, side, dl + 1);
+        os_strcat(other, fd.cFileName);
+        os_strcpy(other + strlen(other) - 8, ".ees");
+        if (os_file_attr(other) == INVALID_FILE_ATTRIBUTES) {
+            os_strcpy(other + strlen(other) - 4, ".ageofai");
+            if (os_file_delete(other) && g_log)
+                fprintf(g_log, "# persist: removed %s (its save is gone)\n", fd.cFileName);
         }
     }
-    if (fh != INVALID_HANDLE_VALUE) FindClose(fh);
+    if (fh != INVALID_HANDLE_VALUE) os_find_close(fh);
 }
 
 internal void god_save_begin(void), god_save_end(void);   // engine/godmode.c
 internal int __cdecl hook_save_game(void *file, int a, int b, struct ustring folder) {
     // the folder is passed by value and destroyed by the original: read both names first
     char fname[MAX_PATH] = "", dname[MAX_PATH] = "";
-    const char *fp = file ? FIELD(file, 4, const char *) : NULL, *dp = FIELD(folder.raw, 4, const char *);
-    if (fp) lstrcpynA(fname, fp, MAX_PATH);
-    if (dp) lstrcpynA(dname, dp, MAX_PATH);
+    const char *fp = file ? string_text(file) : NULL, *dp = string_text(folder.raw);
+    if (fp) os_strcpyn(fname, fp, MAX_PATH);
+    if (dp) os_strcpyn(dname, dp, MAX_PATH);
     god_save_begin();   // switched by godmode / playas: saved as this PC's own player
     int r = save_game(file, a, b, folder);
     god_save_end();
@@ -161,8 +162,8 @@ internal int __cdecl hook_save_game(void *file, int a, int b, struct ustring fol
 internal void persist_load(const char *name) {
     if (!g_persist || !name || !name[0]) return;
     char ees[MAX_PATH * 2], side[MAX_PATH * 2];
-    persist_paths("data\\Saved Games\\", name, ees, side);
-    FILE *f = fopen(side, "rb");
+    persist_paths("data" OS_SEP "Saved Games" OS_SEP, name, ees, side);
+    FILE *f = os_fopen(side, "rb");
     if (!f) { if (g_log) fprintf(g_log, "# persist: no state file for %s\n", name); return; }
     struct persist_head h, now;
     int ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.magic, "EEAIMOD", 8);
@@ -174,7 +175,12 @@ internal void persist_load(const char *name) {
     }
     int v1 = ok && h.version == 1;   // format 1 (saves made before): no layout word, blocks matched by tag and size
     ok = ok && ees_stamp(ees, &now.ees_size, &now.ees_time) && h.ees_size == now.ees_size &&
+#ifdef _WIN32
          !CompareFileTime(&h.ees_time, &now.ees_time);
+#else
+         h.ees_time.dwLowDateTime == now.ees_time.dwLowDateTime &&
+         h.ees_time.dwHighDateTime == now.ees_time.dwHighDateTime;   // (CompareFileTime's 0: the same time)
+#endif
     if (!ok) {
         fclose(f);
         if (g_log) fprintf(g_log, "# persist: %s doesn't belong to this save (made without the mod?) - ignored\n", side);

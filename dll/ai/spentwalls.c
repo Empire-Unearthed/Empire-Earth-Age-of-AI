@@ -92,11 +92,11 @@ internal int sw_tile_cmp(const void *a, const void *b) { uint32_t p = *(const ui
 internal uint32_t sw_tile(int x, int y) { return (uint32_t)y << 16 | (uint32_t)x; }
 internal int sw_standing(int x, int y) {
     uint32_t t = sw_tile(x, y);
-    return bsearch(&t, g_sw_stands.t, (size_t)g_sw_stands.n, sizeof t, sw_tile_cmp) != NULL;
+    return sim_bsearch(&t, g_sw_stands.t, (size_t)g_sw_stands.n, sizeof t, sw_tile_cmp) != NULL;
 }
 internal void sw_holes(unsigned idx) {   // this look's: the holes a piece stands in again out, the new ones in
     typeof(&g_sw_lost[0]) l = &g_sw_lost[idx];
-    qsort(g_sw_stands.t, (size_t)g_sw_stands.n, sizeof g_sw_stands.t[0], sw_tile_cmp);
+    sim_sort(g_sw_stands.t, (size_t)g_sw_stands.n, sizeof g_sw_stands.t[0], sw_tile_cmp);
     int j = 0;
     for (int i = 0; i < l->n; i++) if (!sw_standing(l->t[i].x, l->t[i].y)) l->t[j++] = l->t[i];
     if (j < l->n) l->at = 0;
@@ -111,7 +111,8 @@ internal void sw_holes(unsigned idx) {   // this look's: the holes a piece stand
     g_sw_stood[idx] = g_sw_stands;
 }
 internal void sw_not_lost(unsigned idx, int x, int y) {   // it takes the piece down itself
-    uint32_t t = sw_tile(x, y), *at = bsearch(&t, g_sw_stood[idx].t, (size_t)g_sw_stood[idx].n, sizeof t, sw_tile_cmp);
+    uint32_t t = sw_tile(x, y);
+    uint32_t *at = sim_bsearch(&t, g_sw_stood[idx].t, (size_t)g_sw_stood[idx].n, sizeof t, sw_tile_cmp);
     if (!at) return;
     memmove(at, at + 1, (size_t)(g_sw_stood[idx].t + g_sw_stood[idx].n - at - 1) * sizeof t);
     g_sw_stood[idx].n--;
@@ -171,9 +172,15 @@ internal int sw_hole(unsigned idx, int x, int y) {   // a gap a border wall left
     for (int k = 0; k < g_sw_keep[idx].nhole; k++) if (g_sw_keep[idx].hole[k].x == x && g_sw_keep[idx].hole[k].y == y) return 1;
     return 0;
 }
+// by tile (y, x), then the standing piece before a shot hole on its tile, then the serial: one order on every PC
+// (lockstep: a piece laid again on a hole, not finished yet, shares its tile with it - by tile alone which of the two
+// sw_find met was the C library sort's)
 internal int sw_cmp(const void *a, const void *b) {
     const struct sw_piece *p = a, *q = b;
-    return p->y != q->y ? p->y - q->y : p->x - q->x;
+    if (p->y != q->y) return p->y - q->y;
+    if (p->x != q->x) return p->x - q->x;
+    if (p->lost != q->lost) return p->lost - q->lost;
+    return p->serial < q->serial ? -1 : p->serial > q->serial;
 }
 internal int sw_find(int x, int y) {   // the piece on x, y (g_sww.p sorted), -1 none
     int lo = 0, hi = g_sww.n - 1;
@@ -329,14 +336,14 @@ internal struct { int n; uint32_t t[SW_ONCE]; } g_sw_once[16];   // ONCE CLOSED:
 internal unsigned g_sw_kept[16][2];   // ONCE CLOSED: stretches kept that close nothing now (looks), pieces laid on their lines
 internal int sw_once_at(unsigned idx, int x, int y) {
     uint32_t t = sw_tile(x, y);
-    return bsearch(&t, g_sw_once[idx].t, (size_t)g_sw_once[idx].n, sizeof t, sw_tile_cmp) != NULL;
+    return sim_bsearch(&t, g_sw_once[idx].t, (size_t)g_sw_once[idx].n, sizeof t, sw_tile_cmp) != NULL;
 }
 internal void sw_once_add(unsigned idx) {   // g_sww.st's stretch closes something: its tiles remembered (sorted after the look)
     for (int k = 0; k < g_sww.nst && g_sw_once[idx].n < SW_ONCE; k++) {
         const struct sw_piece *p = &g_sww.p[g_sww.st[k]];
         if (!sw_once_at(idx, p->x, p->y)) g_sw_once[idx].t[g_sw_once[idx].n++] = sw_tile(p->x, p->y);
     }
-    qsort(g_sw_once[idx].t, (size_t)g_sw_once[idx].n, sizeof g_sw_once[idx].t[0], sw_tile_cmp);
+    sim_sort(g_sw_once[idx].t, (size_t)g_sw_once[idx].n, sizeof g_sw_once[idx].t[0], sw_tile_cmp);
 }
 internal void sw_once_prune(unsigned idx) {   // only the tiles a piece of its (or a shot hole) is on still
     int j = 0;
@@ -417,7 +424,7 @@ internal void sw_mend_gates(ee_player *pl, unsigned idx) {   // a lost gate whos
         if (g_log) fprintf(g_log, "# spent walls: P%u lays its gate %d at %d,%d again (%u pieces, %u gates so far)\n", idx, gtype, g->x, g->y, g_sw_mended[idx][0], g_sw_mended[idx][1]);
     }
 }
-internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, const int *have_stock, uint32_t now) {
+internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, uint32_t now) {
     ee_map *map = game_map();
     int n = map ? (int)map_get_size(map) : 0;
     if (!n || idx >= 16) return;
@@ -455,18 +462,18 @@ internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, const int 
     }
     if (!all) return;
     g_sw[idx].t = now ? now : 1;
-    qsort(g_sww.p, (size_t)g_sww.n, sizeof g_sww.p[0], sw_cmp);
+    sim_sort(g_sww.p, (size_t)g_sww.n, sizeof g_sww.p[0], sw_cmp);
     sw_remember(idx);
     sw_holes(idx);
     sw_gates(pl, idx, now);
     int stock[7], left = SW_MEND;   // MENDED: what its orders leave
-    memcpy(stock, have_stock, sizeof stock);
+    for (int r = 0; r < 7; r++) stock[r] = player_get_stock(pl, r);   // by index: OpenEE64 keeps the stock as longs
     for (int k = 0; k < g_sw_lost[idx].n && g_sww.n < SW_PIECES; k++) {
         struct sw_piece *p = &g_sww.p[g_sww.n++];
         p->x = g_sw_lost[idx].t[k].x; p->y = g_sw_lost[idx].t[k].y; p->u = NULL; p->serial = 0;
         p->done = p->finished = 0; p->lost = 1;
     }
-    qsort(g_sww.p, (size_t)g_sww.n, sizeof g_sww.p[0], sw_cmp);
+    sim_sort(g_sww.p, (size_t)g_sww.n, sizeof g_sww.p[0], sw_cmp);
     for (int i = 0; i < g_sww.n; i++) g_sww.p[i].keep = (uint8_t)sw_planned(pl, idx, g_sww.p[i].x, g_sww.p[i].y);
     static struct { uint32_t serial, first; } marks[SW_MARK];
     int nmarks = 0;

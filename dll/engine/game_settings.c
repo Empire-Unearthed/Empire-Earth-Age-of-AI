@@ -9,6 +9,9 @@
 // the game uses the registry as before. The first start without the file copies the registry's values into it.
 // EEAIMOD_SETTINGS_FILE tells the log (render.c) which one is in use. (Was dinput.dll's, a stand-in for the system's
 // DirectInput that Windows loaded first - another program's file name, now gone.)
+// Windows only: Linux and macOS have no registry and no engine imports to point elsewhere (and only retail's DllMain
+// starts this: OpenEE64 keeps the game's settings itself).
+#ifdef _WIN32
 
 // ---- the settings: keys with their values, in memory; the file is written when the game has changed them ----
 internal const char *const k_gs_roots[] = { "HKCU\\Software\\SSSI\\Empire Earth", "HKCU\\Software\\Neo\\Empire Earth",
@@ -83,7 +86,7 @@ internal int gs_save(void) {   // 1: written (or nothing to write)
     if (!g_gs_dirty) return 1;
     char tmp[MAX_PATH + 8];
     wsprintfA(tmp, "%s.new", g_gs_file);
-    FILE *f = fopen(tmp, "wb");
+    FILE *f = os_fopen(tmp, "wb");
     if (!f) return 0;
     fputs("; Empire Earth's settings - kept here by Empire Earth: Age of AI instead of the registry.\r\n"
           "; The game writes this file when it closes. ageofai_config.exe (Game) switches it off: the registry again.\r\n"
@@ -114,7 +117,7 @@ internal int gs_save(void) {   // 1: written (or nothing to write)
     return ok;
 }
 internal int gs_load(void) {   // 1: read; 0: not there or not readable
-    FILE *f = fopen(g_gs_file, "rb");
+    FILE *f = os_fopen(g_gs_file, "rb");
     if (!f) return 0;
     char line[2048];
     struct gs_key *k = NULL;
@@ -389,3 +392,5 @@ internal void game_settings_start(HINSTANCE self) {
     SetEnvironmentVariableA("EEAIMOD_SETTINGS_FILE", why);
 }
 internal void game_settings_end(void) { if (g_gs_on) gs_save(); }   // the process ends: what is left unwritten
+
+#endif   // _WIN32

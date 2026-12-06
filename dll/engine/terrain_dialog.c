@@ -6,6 +6,7 @@
 // nearer the click, the slots between follow) -, the slots free for it. The picker (ui/color_picker.c) is part of the dialog, not a
 // window of its own (the theme has one background at a time), and the strip follows it as the mouse moves; OK makes the type (terrain_palette.c
 // tp_type_put), Delete takes it out. A modal dialog over the game's window in the game's look (game_dialog.c).
+#ifdef _WIN32
 #define TD_FLAT 101
 #define TD_RAMP 102
 #define TD_EACH 103
@@ -331,3 +332,10 @@ internal int __thiscall hook_td_double(ee_se_color_list *list) {
 internal int terrain_dialog_install(void) {
     return patch_terrain_color_change(hook_td_change) + patch_se_color_list_double_click(hook_td_double);
 }
+
+#else   // Linux, macOS: no Win32 dialog over the game's window - the colour list's own item opens nothing
+
+internal void td_open(int i, int sel) { (void)i; (void)sel; }
+internal int terrain_dialog_install(void) { return 0; }
+
+#endif

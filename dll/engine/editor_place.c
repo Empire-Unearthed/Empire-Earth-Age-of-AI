@@ -272,7 +272,7 @@ internal long __thiscall hook_ep_mouse_up(ee_ui_control *box) {
 // a label (its word) or a number field holding 1, next on the line; hidden until the panel is placing
 internal void ep_field_add(int i, const char *label, float *left, float width, float top, ee_ui_form *form, int *index) {
     float rect[4] = { top + EP_HEIGHT, *left, *left + width, top };   // bottom, left, right, top
-    __attribute__((aligned(8))) uint8_t w[32];
+    __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
     wstring_init_text(w, label ? word(label) : "1");
     ee_ui_control *c = label ? text_label_new((unsigned)(EP_ID + 1 + i), w, ui_get_font_label(), rect, form, index)
                              : edit_box_line_new((unsigned)(EP_ID + 1 + i), EP_FIELD_CHARS, rect, form, index);
@@ -296,7 +296,7 @@ internal void ep_field_add(int i, const char *label, float *left, float width, f
 // the formation list with its label, on the strip's last line
 internal void ep_form_add(float left, float top, ee_ui_form *form, int *index) {
     float rect[4] = { top + EP_HEIGHT, left, left + EP_LABEL_FORM, top };   // bottom, left, right, top
-    __attribute__((aligned(8))) uint8_t w[32];
+    __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
     wstring_init_text(w, word("formation"));
     g_ep_form_label = text_label_new(EP_ID + 1 + EP_FIELDS, w, ui_get_font_label(), rect, form, index);
     wstring_free(w);
@@ -351,7 +351,7 @@ internal void ep_panel_init(ee_se_unit *p, ee_ui_control *list, ee_ui_form *form
     ep_form_add(ui_control_get_left(list) + 6.0f, ui_control_get_bottom(list) + EP_FORM_DOWN, form, index);
     float top = ui_control_get_bottom(list) + EP_GAP, left = ui_control_get_left(list) + 6.0f;
     float rect[4] = { top + EP_HEIGHT, left, left + EP_WIDTH, top };   // bottom, left, right, top
-    __attribute__((aligned(8))) uint8_t w[32];
+    __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
     wstring_init_text(w, word("sanity_check"));
     ee_ui_control *box = check_box_new(EP_ID, w, rect, form, index);
     wstring_free(w);
@@ -399,7 +399,7 @@ internal void ep_panel_delete(ee_se_unit *p) {
         if (*form[i]) ((void (__thiscall *)(void *, int))(*(void ***)*form[i])[0])(*form[i], 1);
         *form[i] = NULL;
     }
-    if (g_ep_box) ((void (__thiscall *)(void *, int))(*(void ***)g_ep_box)[0])(g_ep_box, 1);
+    if (g_ep_box) OBJ_DELETE(g_ep_box);
     for (int i = 0; i < EP_FIELDS; i++) {
         if (g_ep_field[i]) ((void (__thiscall *)(void *, int))(*(void ***)g_ep_field[i])[0])(g_ep_field[i], 1);
         g_ep_field[i] = NULL;

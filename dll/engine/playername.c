@@ -16,7 +16,7 @@ internal void keep_player_name(ee_ui_form *screen) {
     const char *cur = *(const char **)((uint8_t *)player_name_wstring() + 4);
     if (!t || !*t || (cur && !strcmp(cur, t))) return;
     char name[64];
-    lstrcpynA(name, t, sizeof name);
+    os_strcpyn(name, t, sizeof name);
     wstring_set(player_name_wstring(), name);   // UWideString =
     settings_save();
     if (g_log) log_locked("# player name: \"%s\" kept (settings saved)\n", name);

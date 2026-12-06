@@ -1307,10 +1307,10 @@ internal int encl_gate_tile(struct encl *e, int x, int y) {   // the planned gat
 }
 // The ring's walls and gates (defence_tick): up to two runs a tick, the stone above a tower's 100 kept back.
 internal void encl_lay(ee_player *pl, unsigned idx, struct encl *e, ivec2 base, void *wm, int *stock, uint32_t now, int flight, int runs, const char *what);
-internal void encl_walls(ee_player *pl, unsigned idx, struct def_plan *p, void *wm, const int *have_stock, uint32_t now) {
+internal void encl_walls(ee_player *pl, unsigned idx, struct def_plan *p, void *wm, uint32_t now) {
     struct encl *e = &g_encs[idx][0];
     int stock[7];   // what this tick's runs leave (the game takes it as they are built)
-    memcpy(stock, have_stock, sizeof stock);
+    for (int r = 0; r < 7; r++) stock[r] = player_get_stock(pl, r);
     encl_plan(pl, idx, p, now);
     int ord[RING_N], no = ring_order(idx, ord);
     if (e->pl != pl || !no) { for (int r = 0; r < RING_N; r++) g_encs[idx][r].ready = 0; return; }
@@ -1542,16 +1542,18 @@ internal void towers_due(ee_player *pl, unsigned idx, int type, int stone, uint3
     g_tw_hold_t[idx] = now ? now : 1;
     g_tw_asked[idx]++;
 }
-internal int sf_build(ee_player *pl, unsigned idx, struct sfort *f, ee_build_mgr *bm, void *wm, const int *stock, uint32_t now) {
+internal int sf_build(ee_player *pl, unsigned idx, struct sfort *f, ee_build_mgr *bm, void *wm, uint32_t now) {
     int ttype = tower_newest(pl), e = current_epoch(pl);
     if (f->towers < 4) {   // the corner towers
-        if (!ttype || (!own_orders(idx) && tower_queued(bm)) || stock[4] < unit_cost(pl, ttype, 4) + 100 || e < 0 || e >= epoch_lists()) {
+        if (!ttype || (!own_orders(idx) && tower_queued(bm)) || player_get_stock(pl, 4) < unit_cost(pl, ttype, 4) + 100
+            || e < 0 || e >= epoch_lists()) {
             if (ttype && (own_orders(idx) || !tower_queued(bm)) && e >= 0 && e < epoch_lists()) towers_due(pl, idx, ttype, unit_cost(pl, ttype, 4) + 100, now);   // THE TOWERS DUE
             static uint32_t logged[16];
             if (g_log && (!logged[idx] || now - logged[idx] >= 120000)) {
                 logged[idx] = now ? now : 1;
                 fprintf(g_log, "# fort: P%u waits for its corner tower %d: tower type %d, %s, stone %d of %d\n", idx, f->towers, ttype,
-                        tower_queued(bm) ? "a tower queued" : "none queued", stock[4], ttype ? unit_cost(pl, ttype, 4) + 100 : 0);
+                        tower_queued(bm) ? "a tower queued" : "none queued", player_get_stock(pl, 4),
+                        ttype ? unit_cost(pl, ttype, 4) + 100 : 0);
             }
             return 1;
         }
@@ -1574,6 +1576,8 @@ internal int sf_build(ee_player *pl, unsigned idx, struct sfort *f, ee_build_mgr
         f->towers++;   // no room at that corner: the next
         return 1;
     }
+    int stock[7];   // by index (OpenEE64 keeps the stock as longs): sf_walls reads it before it lays anything
+    for (int r = 0; r < 7; r++) stock[r] = player_get_stock(pl, r);
     return sf_walls(pl, idx, f, wm, stock, now);
 }
 // the fort's walls, a run at a time (also an outpost's fort, expand.c): 1 ordered or waiting
@@ -1613,11 +1617,11 @@ internal int sf_walls(ee_player *pl, unsigned idx, struct sfort *f, void *wm, co
     (void)now;
     return 0;   // its walls stand (or can't)
 }
-internal void site_forts_tick(ee_player *pl, unsigned idx, ee_build_mgr *bm, void *wm, const int *stock, uint32_t now) {
+internal void site_forts_tick(ee_player *pl, unsigned idx, ee_build_mgr *bm, void *wm, uint32_t now) {
     if (!g_site_forts) return;
     int busy = 0;
     for (int f = 0; f < g_sf_n[idx] && !busy; f++)
-        if (now - g_sf[idx][f].t < 1800000) busy = sf_build(pl, idx, &g_sf[idx][f], bm, wm, stock, now);   // 30 minutes a fort
+        if (now - g_sf[idx][f].t < 1800000) busy = sf_build(pl, idx, &g_sf[idx][f], bm, wm, now);   // 30 minutes a fort
     if (!busy && g_sf_n[idx] < g_site_forts && g_sf_n[idx] < SF_MAX) sf_pick(pl, idx, now);
 }
 internal void site_forts_new_game(void) { memset(g_sf_n, 0, sizeof g_sf_n); }
@@ -1642,7 +1646,7 @@ internal int sf_stone(ee_player *pl) {   // the towers still to order and three 
 }
 
 // Walls: per AI every 20 s (econ_tick). Best wall type the player can build now (0x555710: available, affordable).
-internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, const int *have_stock, uint32_t now);   // spentwalls.c
+internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, uint32_t now);   // spentwalls.c
 internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (g_def_off[idx] || (now >= last[idx] && now - last[idx] < 20000)) return;
@@ -1654,7 +1658,6 @@ internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
     void *cm = player_get_civ_mgr(pl), *wm = cm ? civ_mgr_get_wall_mgr(cm) : NULL;
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     if (!wm || !bm) return;
-    int *stock = player_stock_at(pl);
     // Towers of our own: the game's plan asks for few (P3: none in the first 15 minutes of a Bronze start, with 685
     // stone in stock - stone has hardly another use). While a slot of the plan is free and the stone allows (100 kept
     // back), one tower per minute goes into the build queue with its position; nothing while one is still queued.
@@ -1665,25 +1668,31 @@ internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
         int owed = encl_owed(pl);   // enclose: the open ring's walls first
         owed = owed > 400 ? 400 : owed;
         int need = ttype ? unit_cost(pl, ttype, 4) + 100 + owed : 0;
-        if (!queued && ttype && stock[4] >= need && e >= 0 && e < 14 && defence_spot(pl, ttype, &x, &y)) {
+        if (!queued && ttype && player_get_stock(pl, 4) >= need && e >= 0 && e < 14 &&
+            defence_spot(pl, ttype, &x, &y)) {
             last_tower[idx] = now ? now : 1;
             g_def_ordering = 1;   // priority.c S_DEF: the row "towers" held this stone for it
             int ok = mod_order(pl, bm, e, ttype, x, y);   // econ.c THE OWN ORDER
             g_def_ordering = 0;
             if (ok) {
-                if (g_log) fprintf(g_log, "# defence: P%u %s tower %d at %d,%d (stone %d)\n", idx, own_orders(idx) ? "lays" : "queues", ttype, x, y, stock[4]);
-                ai_say(pl, CHAT_TOWER, "[ai] extra tower (type %d) at %d,%d, stone %d", ttype, x, y, stock[4]);
+                if (g_log)
+                    fprintf(g_log, "# defence: P%u %s tower %d at %d,%d (stone %d)\n", idx,
+                            own_orders(idx) ? "lays" : "queues", ttype, x, y, player_get_stock(pl, 4));
+                ai_say(pl, CHAT_TOWER, "[ai] extra tower (type %d) at %d,%d, stone %d", ttype, x, y,
+                       player_get_stock(pl, 4));
             }
-        } else if (!queued && ttype && stock[4] < need && e >= FARM_EPOCH && e < 14) {
+        } else if (!queued && ttype && player_get_stock(pl, 4) < need && e >= FARM_EPOCH && e < 14) {
             g_def_dry = 1;   // THE TOWERS DUE: a spot there - its stone held (priority.c the row "towers")
             int due = defence_spot(pl, ttype, &x, &y);
             g_def_dry = 0;
             if (due) towers_due(pl, idx, ttype, need, now);
         }
     }
-    site_forts_tick(pl, idx, bm, wm, stock, now);
-    if (encl_on(idx)) encl_walls(pl, idx, p, wm, stock, now);
-    spent_walls_tick(pl, idx, wm, stock, now);   // spentwalls.c: its walls on no plan that close nothing taken down, those under enemy towers up
+    // the stock is read by index where each looks at it (OpenEE64 keeps it as longs, which an int* can't walk there)
+    site_forts_tick(pl, idx, bm, wm, now);
+    if (encl_on(idx)) encl_walls(pl, idx, p, wm, now);
+    // spentwalls.c: its walls on no plan that close nothing taken down, those under enemy towers up
+    spent_walls_tick(pl, idx, wm, now);
 }
 
 // COUNTER-TOWER (same switch): a player walks citizens up to an AI's mine or berries and puts a tower beside it - the
@@ -2580,7 +2589,7 @@ __attribute__((used)) int __thiscall hook_damage_points(ee_dmg_model *model, int
     return dmg_model_damage_points(model, index, state);
 }
 __attribute__((naked, used)) void damage_points_thunk(void) {
-    __asm__("movl %esi, _g_dmg_unit\n\t"
+    X86_THUNK("movl %esi, _g_dmg_unit\n\t"
             "jmp _hook_damage_points");
 }
 
@@ -2918,7 +2927,8 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
         for (int i = 0; i < g_drops[pi].n && i < 64; i++) {
             const struct drop *d = &g_drops[pi].d[i];
             if (used[i] || d->food) continue;
-            int town = aa_is_town(d->u), dd = ivec2_dist2(d->p, base);
+            ee_unit *du = drop_unit(d);   // the cache's unit only if it still stands (sites.c): not a reused address
+            int town = du ? aa_is_town(du) : 0, dd = ivec2_dist2(d->p, base);
             if (bi < 0 || town > btown || (town == btown && dd < bd)) { bi = i; bd = dd; btown = town; }
         }
         if (bi < 0) break;
@@ -2939,7 +2949,7 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
     int nf = 0, going = 0;
     for (int k = 0; k < z->nf; k++) {
         ee_unit *f = z->fnd[k].u;
-        int live = f && unit_get_serial(f) == z->fnd[k].id && unit_get_owner(f) == pl;
+        int live = unit_same(f, z->fnd[k].id) && unit_get_owner(f) == pl;
         if (live && unit_is_built(f)) { z->done++; continue; }   // standing: the scan counts it
         if (!live || now - z->fnd[k].t > AAS_FOUND_MS) { z->gave_up += live; continue; }
         if (!z->fnd[k].b_t || now - z->fnd[k].b_t >= 15000) { z->fnd[k].b_t = now ? now : 1; bk_builders(pl, f, AAS_BUILDERS); }
@@ -2979,16 +2989,15 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
     // epoch 10 held the Tank Factory all game, so queued() said yes and the ask never went out; the game's request adds
     // nothing for a type already listed either. Its list works only its front entry each 3 s, one building a round, an
     // entry it can't build now to the back - in ordinary games its entries go up within 1 - 8 minutes)
-    ee_unit *pf = z->pf_u && unit_get_serial(z->pf_u) == z->pf_id && unit_get_owner(z->pf_u) == pl ? z->pf_u : NULL;
+    ee_unit *pf = unit_same(z->pf_u, z->pf_id) && unit_get_owner(z->pf_u) == pl ? z->pf_u : NULL;
     if (pf && unit_is_built(pf)) pf = NULL, z->pf_u = NULL;   // standing: am_bld counts it
     if (pf && now - z->pf_t > AAS_FOUND_MS) pf = NULL, z->pf_u = NULL, z->gave_up++;
     if (pf && (!z->pf_b_t || now - z->pf_b_t >= 15000)) { z->pf_b_t = now ? now : 1; bk_builders(pl, pf, AAS_BUILDERS + 1); }
     if (!pf) z->pf_u = NULL;
     if (bm && prod && !prod_have && !pf && a->have_u < want_u && prio_buildable(pl, prod) && (!z->prod_t || now - z->prod_t >= AAS_EVERY)) {
         z->prod_t = now ? now : 1;
-        const int *stock = player_stock_at(pl);
         int pay = 1;
-        for (int r = 2; r < 7; r++) pay &= unit_cost(pl, prod, r) <= stock[r];
+        for (int r = 2; r < 7; r++) pay &= unit_cost(pl, prod, r) <= player_get_stock(pl, r);
         ivec2 spot[1];
         if (pay && !prio_refuses(pl, prod) && aa_block_at(pl, prod, base, 1, spot, AAS_R_MAKER)) {
             ee_unit *f = lay_foundation(pl, prod, spot[0].x, spot[0].y);
@@ -3018,10 +3027,9 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
         ivec2 p = g_drops[pi].d[want_site].p, spot[4];
         int n = aa_block_at(pl, bt, p, block, spot, AAS_R), laid = 0;
         if (!n && block == 4) n = aa_block_at(pl, bt, p, block = 2, spot, AAS_R);
-        const int *stock = player_stock_at(pl);
         for (int k = 0; k < n && z->nf < AAS_FOUNDS; k++) {
             int pay = 1;
-            for (int r = 2; r < 7; r++) pay &= unit_cost(pl, bt, r) <= stock[r];
+            for (int r = 2; r < 7; r++) pay &= unit_cost(pl, bt, r) <= player_get_stock(pl, r);
             if (!pay || prio_refuses(pl, bt)) break;   // the row "air" lets it through under a real threat
             ee_unit *f = lay_foundation(pl, bt, spot[k].x, spot[k].y);
             if (!f) continue;
@@ -3042,9 +3050,9 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
                 idx, now / 60000.0, threat, z->w_near, z->w_all, ex, ex_all, ex_cn, least, port ? ", an enemy airport known" : "", covered, sites, block, a->have_b, a->have_u, want_u, ut, prod, prod_have,
                 z->blocks, z->queued, z->done, going, z->gave_up, z->trained, z->prods);
         // where the game's own build lists hold that building (one list per epoch; queued() looks through all 14)
-        for (int e2 = 0; bm && prod && !prod_have && e2 < 14; e2++)
+        for (int e2 = 0; bm && prod && !prod_have && e2 < 14 && e2 < epoch_lists(); e2++)
             for (unsigned i = 0, n2 = 0; ; i++) {
-                int *ent = bq_entry(bm, e2, i);
+                int buf[3], *ent = build_queue_entry(build_mgr_queue_at(bm, e2), i, buf);   // {type, x, y}
                 if (!ent) { if (n2) fprintf(g_log, "# anti-air: P%u at %.1f min strong: the game's list of epoch %d (its epoch now %d) holds the type %d, %u of %u entries\n", idx, now / 60000.0, e2 + 1, current_epoch(pl) + 1, prod, n2, i); break; }
                 n2 += ent[0] == prod;
             }

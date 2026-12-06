@@ -26,6 +26,7 @@
 // then, the frame holds the world's read lock. The scenario editor paints through paths of its own: what it looks at is made
 // again a few times a second and the rest of the map a chunk at a time.
 // Art of Conquest's maps with space tiles draw their edges and cliffs as its engine does (ART OF CONQUEST'S SPACE MAPS below).
+#ifdef _WIN32   // Direct3D 11 over the retail display DLLs and Low-Level Engine.dll: Windows only (stand-ins at end)
 #define RG_CHUNK 32
 #define RG_MATERIALS 1024
 #define RG_LAYERS 4     // a quad's textures at most
@@ -1715,3 +1716,11 @@ internal int rg_display_loaded(HMODULE m, const char *name) {
     return (replace_rdata_ptr(m, li, i ? (void *)rg_light_hook1 : (void *)rg_light_hook0) > 0) + (replace_rdata_ptr(m, fn, i ? (void *)rg_hook1 : (void *)rg_hook0) > 0)
          + (replace_rdata_ptr(m, wa, i ? (void *)rg_water_hook1 : (void *)rg_water_hook0) > 0);
 }
+#else   // Linux, macOS: no Direct3D, so no own ground; what the rest of the mod calls of it
+internal volatile LONG g_render_maps;
+internal void render_new_map(void) {
+    os_atomic_inc(&g_render_maps);   // still counted: walls.c's kept copies go by it, renderer or not
+}
+internal void rg_changed_box(int x0, int y0, int x1, int y1) { (void)(x0 | y0 | x1 | y1); }
+internal int rg_space_tile(const void *mesh, int x, int y) { (void)mesh; (void)x; (void)y; return 0; }
+#endif

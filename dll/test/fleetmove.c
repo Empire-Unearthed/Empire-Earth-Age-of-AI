@@ -191,7 +191,9 @@ internal void cmd_fmove(char *out, const char *args) {
         msg_as_select(qpl, sel);
         memset(qmem, 0, sizeof qmem);
         path_msg_make((ee_path_msg *)qmem, msg_as_begin(qpl), (float)x + 0.5f, (float)y + 0.5f, 0, 1);
-        path_msg_set_facing((ee_path_msg *)qmem, atan2f(-((float)x + 0.5f - cx / (float)n), (float)y + 0.5f - cy / (float)n));
+        // the order's facing goes into the formation every PC lays out: the same bits on each (detmath.h)
+        float fx = -((float)x + 0.5f - cx / (float)n), fy = (float)y + 0.5f - cy / (float)n;
+        path_msg_set_facing((ee_path_msg *)qmem, sim_atan2f(fx, fy));
         msg_execute((ee_msg *)qmem);
         msg_as_end(qpl);
         REPLY("fmove: %d units of P%d then to %d,%d (queued)\n", n, p, x, y);

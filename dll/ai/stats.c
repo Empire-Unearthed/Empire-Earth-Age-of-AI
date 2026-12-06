@@ -248,7 +248,7 @@ internal void st_scan_unit(ee_unit *u, void *ctx) {
 }
 internal double st_ms(LARGE_INTEGER a, LARGE_INTEGER b) {
     LARGE_INTEGER fq;
-    QueryPerformanceFrequency(&fq);
+    os_perf_freq(&fq);
     return (double)(b.QuadPart - a.QuadPart) * 1000.0 / (double)fq.QuadPart;
 }
 internal struct st_side g_st_sides[16];
@@ -310,9 +310,9 @@ internal void cmd_stats(char *out, const char *args) {
         f.r2 = r * r;
         for (int p = 1; p < 16; p++) { st_side_clear(&g_st_sides[p]); f.side[p] = &g_st_sides[p]; }
         LARGE_INTEGER t0, t1, t2;
-        QueryPerformanceCounter(&t0);
+        os_perf_count(&t0);
         grid_each(st_scan_unit, &f);
-        QueryPerformanceCounter(&t1);
+        os_perf_count(&t1);
         for (int p = 1; p < 16 && bench; p++) {   // repeat the units found to N
             struct st_side *s = &g_st_sides[p];
             int n0 = s->n;
@@ -328,9 +328,9 @@ internal void cmd_stats(char *out, const char *args) {
             for (int b = a + 1; b < 16; b++) {
                 if (!g_st_sides[b].n || !game_player(a) || !is_enemy(game_player(a), game_player(b))) continue;
                 struct st_result e;
-                QueryPerformanceCounter(&t1);
+                os_perf_count(&t1);
                 st_estimate(&g_st_sides[a], &g_st_sides[b], &e);
-                QueryPerformanceCounter(&t2);
+                os_perf_count(&t2);
                 float ta = e.time[0], tb = e.time[1];
                 REPLY("P%d (%d units in %d types, %.0f hp, %.1f dmg/s, at contact %.1f, %.0f s closing) vs P%d (%d in %d, %.0f hp, %.1f/s, %.1f, %.0f s): "
                       "P%d needs %.0f s, P%d %.0f s -> P%d (%.2f); scan %.3f ms, estimate %.3f ms\n", a, g_st_sides[a].n, g_st_sides[a].ng,

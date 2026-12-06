@@ -2,13 +2,13 @@
 internal void log_state(void *rm, const char *phase, uint32_t now) {
     ee_player *pl = resource_mgr_player(rm);
     if (!g_log || !pl) return;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "%u,%d,%s,%d,%d", now, player_get_index(pl), phase,
             player_get_difficulty(pl), player_get_cheat(pl));
     for (int i = 0; i < 7; i++) fprintf(g_log, ",%d", player_get_stock(pl, i));
     for (int i = 0; i < 7; i++) fprintf(g_log, ",%d", resource_mgr_get_demand(rm, i));
     for (int i = 0; i < 7; i++) fprintf(g_log, ",%u", resource_mgr_get_target(rm, i));
-    for (int i = 0; i < 7; i++) fprintf(g_log, ",%u", FIELD(resource_mgr_list_at(rm, i), 0x10, uint32_t));
+    for (int i = 0; i < 7; i++) fprintf(g_log, ",%u", deque_count(resource_mgr_list_at(rm, i)));
     fprintf(g_log, ",%d", resource_mgr_get_initialized(rm));
     for (int i = 0; i < 5; i++) fprintf(g_log, ",%u", resource_mgr_get_timer(rm, i));
     void *cm = resource_mgr_get_owner(rm);
@@ -20,7 +20,7 @@ internal void log_state(void *rm, const char *phase, uint32_t now) {
     for (int i = 0; i < PL_TOGGLES_LEN; i++) fprintf(g_log, "%02x", player_get_toggle(pl, i));
     fprintf(g_log, ",%d\n", tech_tree_get_epoch(player_get_tech_tree(pl)));
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 internal void log_header(void) {

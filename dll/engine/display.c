@@ -9,9 +9,14 @@
 // unused) - with a fixed 800 x 600 (call sites 0x6601F1 and 0x65FD6D). AoC uses 1024 x 768 in both places;
 // games use [0x9193FC] x [0x9193F8].
 
+// Linux and macOS (OpenEE64 owns the window and draws itself): the game's resolution switches, the menu view's and the
+// editor's sizes and the pipe's portable commands; the DirectDraw/Direct3D present, the window, its mouse and focus
+// fixes and the thread profiler are Windows' only, each under #ifdef _WIN32 with stand-ins for its outside users.
+#ifdef _WIN32
 #include <ddraw.h>
 #include <d3d.h>   // Direct3D 7: the own renderer (render.c). Its D3DCOLORVALUE has no guard; DXGI's (present_d3d.c) has:
 #define D3DCOLORVALUE_DEFINED
+#endif
 
 
 internal int g_editor_layout;                         // a resolution set: the form's layout moved before it is built
@@ -169,7 +174,7 @@ internal long mv_form_op(int op, void *uim, void *edx, ee_ui_form *f) {
     if (out) ui_form_set_bottom(out, ob), ui_form_set_left(out, ol), ui_form_set_right(out, orr), ui_form_set_top(out, ot);
     if (win) window_set_width(win, w), window_set_height(win, h);
     mv_after(uim);
-    InterlockedExchange(&g_redraw_whole, 4);   // (the new screen on: its first frames drawn whole)
+    os_atomic_xchg(&g_redraw_whole, 4);   // (the new screen on: its first frames drawn whole)
     return r;
 }
 internal long __fastcall hook_ui_push(void *uim, void *edx, ee_ui_form *f) { return mv_form_op(0, uim, edx, f); }
@@ -183,7 +188,7 @@ internal long __fastcall hook_ui_pop(void *uim, void *edx) { return mv_form_op(3
 internal void __stdcall hook_editor_resolution(int w, int h, int force, int flag) {
     mv_leave();   // (the menu view: the game's own size and target first)
     memset(g_players, 0, sizeof g_players);   // into the editor (also back from a test run): the game's players are gone
-    if (!g_editor_layout) { set_resolution(w, h, force, flag); InterlockedIncrement(&g_res_switches); return; }   // the build's own size
+    if (!g_editor_layout) { set_resolution(w, h, force, flag); os_atomic_inc(&g_res_switches); return; }   // the build's own size
     int pw = w, ph = h;
     editor_picture_size(&pw, &ph);
     editor_size(&w, &h);
@@ -193,7 +198,7 @@ internal void __stdcall hook_editor_resolution(int w, int h, int force, int flag
     if (g_log) { log_locked("# editor: resolution %dx%d, the picture %dx%d, layout patches %d/%d\n", w, h, pw, ph, lay, (int)N_LAYOUT + 6); }
     rd_scale_set(w, h, pw, ph);   // before the switch makes the surfaces
     set_resolution(w, h, force, flag);
-    InterlockedIncrement(&g_res_switches);
+    os_atomic_inc(&g_res_switches);
 }
 
 // every other resolution switch (game, menus, test play from the editor): the original minimap factors; the menus
@@ -207,7 +212,7 @@ internal void __stdcall hook_other_resolution(int w, int h, int force, int flag)
     rd_scale_set(menus ? w : 0, menus ? h : 0, pw, ph);   // before the switch makes the surfaces
     if (g_log) log_locked("# display: resolution %dx%d (flag %d), drawn at %dx%d\n", w, h, flag, pw, ph);
     set_resolution(w, h, force, flag);
-    InterlockedIncrement(&g_res_switches);
+    os_atomic_inc(&g_res_switches);
 }
 
 // The editor's main form (constructor 0x58D3E1) is built once, on first use (0x65B9F5) - before the resolution
@@ -252,6 +257,7 @@ internal volatile DWORD g_show_tick;      // GetTickCount of the last ShowScene 
 internal volatile DWORD g_sim_thread;      // thread that last took the world's write lock (profile sim; own renderer)
 internal int g_diag;   // diagnostic sampling (ageofai.ini [display] display_diag=1 or autotest diag_hooks=1)
 
+#ifdef _WIN32
 // Windowed present: ShowScene (DX7Rasterizer vtable slot 66, in DX7HRDisplay.dll and DX7HRTnLDisplay.dll)
 // blits the back buffer to the primary surface at the window's screen position. On current Windows the primary a
 // DDSCL_NORMAL app gets is an emulated 1024x768 one, so that Blt fails (DDERR_INVALIDRECT) and the window stays
@@ -271,6 +277,7 @@ internal struct { const char *dll; uintptr_t lo, hi; ShowSceneFn show; SetModeFn
 };
 #define DISPLAY_DLL(obj) (*(uintptr_t *)(obj) >= g_show[0].lo && *(uintptr_t *)(obj) < g_show[0].hi ? 0 : 1)
 internal volatile LONG g_present_frames, g_present_fail;
+#endif
 
 // Borderless fullscreen and DPI. ageofai.ini [display] windowed = borderless: a frameless window over the whole
 // monitor; Alt+Enter switches between that and a normal window. The game keeps rendering at its resolution
@@ -283,8 +290,11 @@ internal volatile LONG g_present_frames, g_present_fail;
 internal int g_headless;
 internal volatile LONG g_shot_req, g_shot_done;
 internal char g_shot_path[MAX_PATH];
+#ifdef _WIN32
 internal int write_desc_bmp(const DDSURFACEDESC2 *d, const char *path);
+#endif
 internal int g_borderless;   // current mode: 1 borderless, 0 normal window
+#ifdef _WIN32
 internal int g_smooth;       // [display] scaling = linear or crt: filtered scaling (HALFTONE) instead of nearest pixel
 internal int g_dpi_windows;
 internal void window_hook(HWND hwnd);
@@ -344,6 +354,7 @@ internal int patch_iat(HMODULE m, const char *dll, const char *fn, void *hook) {
     }
     return 0;
 }
+#endif
 
 // where the game image goes in the client area: scaled to fit, aspect kept
 internal RECT view_rect(const RECT *cr, int w, int h) {
@@ -361,6 +372,7 @@ internal RECT view_rect(const RECT *cr, int w, int h) {
     return r;
 }
 
+#ifdef _WIN32
 // smooth = 1: bilinear scaling of the 32-bit frame on the CPU, rows split over worker threads, then a 1:1 copy.
 // GDI's HALFTONE costs ~33 ms per frame at 2560x1440 -> 2405x1353 (measured with ddpoke bench), this a few ms.
 internal struct {
@@ -554,9 +566,11 @@ internal int present_primary(ee_rasterizer *ras, unsigned screen, ee_screen *scr
     InterlockedIncrement(&g_present_frames);
     return 1;
 }
+#endif
 
 internal int g_rd_on;   // [display] renderer = own (render.c): its render target goes into the window as it is
-internal CRITICAL_SECTION g_rd_cs;   // render.c: around everything of the own renderer
+internal os_lock g_rd_cs;   // render.c: around everything of the own renderer
+#ifdef _WIN32
 internal int render_present(IDirectDrawSurface7 *back, HWND hwnd);
 internal int present_to_window(ee_rasterizer *ras, unsigned screen) {
     ee_screen_state *st = rasterizer_get_screen_state(ras, screen);
@@ -1011,24 +1025,29 @@ internal RECT normal_window_rect(HWND h, int cw, int ch) {
 // player's own resizing (frame, maximize) is kept, coming back from borderless returns to it. Headless test windows
 // keep the game's sizes (shots at its resolution).
 internal int g_win_cw, g_win_ch;   // the client kept (0: not yet)
+#endif
 internal void game_resolution(int *w, int *h) {   // the settings' (eesettings.ini, else the registry), else the window's
     char file[MAX_PATH];
     *w = *h = 0;
-    if (GetEnvironmentVariableA("EEAIMOD_SETTINGS_FILE", file, sizeof file)) {
-        *w = (int)GetPrivateProfileIntA("HKCU\\Software\\SSSI\\Empire Earth", "Game Window Width", 0, file);
-        *h = (int)GetPrivateProfileIntA("HKCU\\Software\\SSSI\\Empire Earth", "Game Window Height", 0, file);
-    } else {
+    if (os_getenv("EEAIMOD_SETTINGS_FILE", file, sizeof file)) {
+        *w = (int)os_ini_int("HKCU\\Software\\SSSI\\Empire Earth", "Game Window Width", 0, file);
+        *h = (int)os_ini_int("HKCU\\Software\\SSSI\\Empire Earth", "Game Window Height", 0, file);
+    }
+#ifdef _WIN32   // (Linux and macOS have no registry: the window's size)
+    else {
         DWORD v, n = sizeof v;
         if (!RegGetValueA(HKEY_CURRENT_USER, "Software\\SSSI\\Empire Earth", "Game Window Width", RRF_RT_REG_DWORD, NULL, &v, &n)) *w = (int)v;
         n = sizeof v;
         if (!RegGetValueA(HKEY_CURRENT_USER, "Software\\SSSI\\Empire Earth", "Game Window Height", RRF_RT_REG_DWORD, NULL, &v, &n)) *h = (int)v;
     }
+#endif
     if (*w < 320 || *h < 240) {
         ee_window *win = game_window();
         *w = win ? window_get_width(win) : 1024;
         *h = win ? window_get_height(win) : 768;
     }
 }
+#ifdef _WIN32
 internal RECT window_rect_for(HWND h) {
     if (g_borderless) {
         MONITORINFO mi = { .cbSize = sizeof mi };
@@ -1393,6 +1412,7 @@ internal int cursor_over_game(POINT pt) {
     DWORD pid = 0;
     return w && GetWindowThreadProcessId(w, &pid) && pid == GetCurrentProcessId();
 }
+#endif
 
 // virtual mouse (headless): position in game coordinates from the control pipe; a click increments the button's
 // transition counter (ISMouse +0x18 + button: odd = down; JustPressed compares it with last frame's copy +0x1C,
@@ -1403,6 +1423,7 @@ internal int cursor_over_game(POINT pt) {
 #define VM_DRAG_MS 600
 internal volatile LONG g_vm_x = -1, g_vm_y = -1, g_vm_button = -1, g_vm_step, g_vm_clicks;
 internal volatile LONG g_vm_to_x = -1, g_vm_to_y = -1;   // a drag's end, -1 a click
+#ifdef _WIN32
 internal void virtual_mouse(ee_mouse *m, int frozen) {
     ee_input_mouse *ms = is_mouse();
     static LONG at_x = -1, at_y = -1;
@@ -1512,6 +1533,10 @@ internal void __thiscall hook_mouse_update(ee_mouse *m) {
     mouse_set_frozen(m, frozen);
     window_mouse(m, frozen);
 }
+#else
+// Linux and macOS have no window of the mod's to follow (OpenEE64 owns it): the game's own update
+internal void hook_mouse_update(ee_mouse *m) { mouse_update(m); }
+#endif
 
 
 // The graphics thread (0x50FE16, RTSGraphics') takes a message, draws a frame unless paused or inactive, and sleeps 1 ms
@@ -1527,12 +1552,12 @@ internal int g_frame_wait;
 internal volatile DWORD g_fwait_frame;   // the last frame's GetTickCount
 internal int g_frame_mouse;                    // the drawing call hooked: 1 on to the game's, 2 on to the input hook
 internal void __thiscall hook_frame_mouse(ee_mouse *m) {
-    g_fwait_frame = GetTickCount();
+    g_fwait_frame = os_ticks();
     if (g_frame_mouse == 2) hook_mouse_update(m);
     else mouse_update(m);
 }
 internal void __stdcall hook_frame_sleep(DWORD ms) {
-    Sleep(g_frame_wait == 1 || GetTickCount() - g_fwait_frame < 100 ? 0 : ms);
+    os_sleep(g_frame_wait == 1 || os_ticks() - g_fwait_frame < 100 ? 0 : ms);
 }
 // [display] vertex_sysmem: DX7HRTnLDisplay.dll's vertex buffer in system memory (DDrawCompat's issue 251: with
 // hardware T&L every lock of the video memory one waits for the graphics card - 105 vs 315 fps natively, 18 vs 170
@@ -1542,6 +1567,7 @@ internal void tnl_loaded(uintptr_t base) {
     log_locked("# display: T&L vertex buffer in system memory: %s\n",
                ok == 2 ? "already set (another mod)" : ok ? "ok" : "NOT patched (the DLL's code differs)");
 }
+#ifdef _WIN32
 // THE INTERFACE'S DIRTY RECTANGLES ([patches] interface_redraw): every frame EEGraphics asks the rasterizer whether the
 // screen keeps its back buffer (GetDirtyRectangleSupport, a byte of the rasterizer's screen); where not, it redraws
 // the whole interface (UIManager::RedrawAll: every bar, its text through GDI) instead of what changed. DX7Rasterizer's
@@ -1599,6 +1625,9 @@ internal void tnl_pick_install(void) {
              patch_iat(GetModuleHandleA(NULL), "Low-Level Engine.dll", "??8@YA_NABVUString@@0@Z", (void *)hook_ustr_eq);
     if (g_log) fprintf(g_log, "# display: the T&L rasterizer with the own renderer: %s\n", ok ? "hooked" : "NOT hooked");
 }
+#else
+internal void dirty_rects_loaded(uintptr_t base) { (void)base; }   // Linux and macOS have no display DLLs: never loaded
+#endif
 internal void frame_install(void) {
     g_frame_wait = g_set.frame_wait;
     const char *names[] = { "game", "yield", "auto" };
@@ -1613,6 +1642,7 @@ internal void frame_install(void) {
         fprintf(g_log, "# display: interface_redraw - module loads not watchable, the game's\n");
 }
 
+#ifdef _WIN32
 internal int install_windowed_input(void) {
     int n = 0;
     HMODULE lle = GetModuleHandleA("Low-Level Engine.dll");
@@ -1625,6 +1655,7 @@ internal int install_windowed_input(void) {
     n += patch_no_minimize();
     return n;
 }
+#endif
 
 internal void player_name_install(void);
 internal void render_install(const char *autotest_ini);
@@ -1635,6 +1666,7 @@ internal void render_install(const char *autotest_ini);
 // largest 4:3 the monitor holds (render.c g_uis, as the editor's editor_uiscale draws it): the texts and the lines sharp,
 // the menus' pictures as sharp as their 1024 x 768 art. Borderless only: a normal window's client is the told size.
 internal int g_other_res;   // hook_other_resolution is in
+#ifdef _WIN32
 internal int menus_picture(int w, int h, int flag, int *pw, int *ph) {
     if (!g_set.menus_sharp || !g_rd_on || !g_borderless || w != 1024 || h != 768 || flag) return 0;
     MONITORINFO mi = { .cbSize = sizeof mi };
@@ -1647,19 +1679,34 @@ internal int menus_picture(int w, int h, int flag, int *pw, int *ph) {
     *pw = ow, *ph = oh;
     return 1;
 }
+#else
+// Linux and macOS: no borderless window of the mod's (OpenEE64 owns it) - the menus at their own size
+internal int menus_picture(int w, int h, int flag, int *pw, int *ph) {
+    (void)w; (void)h; (void)flag; (void)pw; (void)ph;
+    return 0;
+}
+#endif
 internal void display_install(const char *autotest_ini) {
     player_name_install();   // (defined at the end of this file)
     frame_install();
     int dmode = g_set.display_mode;   // [display] display_mode: native 0, windowed 1, borderless 2 (rows.h)
     if (autotest_ini) g_headless = ini_int("autotest", "headless", 0, autotest_ini);
     if (g_headless) { dmode = 1; headless_windows(); }   // a normal (off-screen) window, never activated
+#ifdef EE_MOD_NATIVE
+    dmode = 0;   // OPENEE64: the game's own window and its modes (docs/openee64.md): none of this windowing applies
+#endif
     g_borderless = dmode == 2;
     int windowed = dmode != 0;
+#ifdef _WIN32   // (Linux and macOS: OpenEE64 only, dmode 0 above - the window, its present, its diagnostics Windows')
     int parts = g_set.display_start.probes || g_set.display_start.black || g_set.display_start.popup || g_set.display_start.front;
     if (windowed && !g_headless && parts) play_windows();   // the start without flicker, by its parts ([display] display_start)
+#endif
     if (autotest_ini) g_present_every = ini_int("autotest", "present_every", 0, autotest_ini);
+#ifdef _WIN32
     if (autotest_ini) g_diag_skip = ini_int("autotest", "diag_skip", 0, autotest_ini);
+#endif
     g_diag = (autotest_ini && ini_int("autotest", "diag_hooks", 0, autotest_ini)) || g_set.display_diag;
+#ifdef _WIN32
     if (windowed) {
         uint8_t was = *fullscreen_var();
         if (was == 1) *fullscreen_var() = g_fullscreen = 0;
@@ -1708,6 +1755,9 @@ internal void display_install(const char *autotest_ini) {
         g_show_logged = 1;
         if (g_log) fprintf(g_log, "# display: fullscreen, diagnostic hooks %d\n", hooks);
     }
+#else
+    (void)windowed;
+#endif
 
     g_mv_on = g_set.menus_sharp && g_rd_on;
     if (g_mv_on || g_set.interface_redraw) {   // the screen changes: the menu view, the interface redrawn whole after one
@@ -1751,6 +1801,7 @@ internal void display_install(const char *autotest_ini) {
     if (g_log) fprintf(g_log, "# editor: minimap scale operands %d/6, other resolution switches %d/7\n", mm, other);
 }
 
+#ifdef _WIN32
 // ddinfo [blit]: state of the DirectDraw presentation (for the windowed mode work). Rasterizer [0x919794],
 // per-screen state +0x20[screen [0x919428]]: +0x2A8 DX7Screen (+0x30 IDirectDraw7, +0x3C attached to desktop,
 // +0x3D fullscreen), +0x2AC front GESurface, +0x2B0 back GESurface (DX7Surface +0x48 IDirectDrawSurface7),
@@ -1782,7 +1833,7 @@ internal int write_desc_bmp(const DDSURFACEDESC2 *dp, const char *path) {   // l
     }
     HGDIOBJ prev = SelectObject(mdc, bmp);
     StretchDIBits(mdc, 0, 0, w, h, 0, 0, w, h, d.lpSurface, (BITMAPINFO *)&src, DIB_RGB_COLORS, SRCCOPY);
-    FILE *f = fopen(path, "wb");
+    FILE *f = os_fopen(path, "wb");
     if (f) {
         BITMAPFILEHEADER fh = { 0x4D42, (DWORD)(sizeof fh + sizeof bi + bi.biSizeImage), 0, 0, sizeof fh + sizeof bi };
         fwrite(&fh, sizeof fh, 1, f);
@@ -2154,6 +2205,13 @@ internal void cmd_profile(const char *args, char *out) {
     }
     for (int i = 0; i < nt; i++) CloseHandle(th[i].h);
 }
+#else
+// Linux and macOS have no other thread to suspend and read the registers of: no sampling profiler
+internal void cmd_profile(const char *args, char *out) {
+    (void)args;
+    REPLY("error: profile samples threads through Windows (Linux/macOS have no such sampling here)\n");
+}
+#endif
 
 // The game writes a map shot as the next free EE###.bmp (.jpg with "Take JPG Screenshots") in the game folder: it
 // creates the name empty (FSFileSpec::Create, the next free number), renders, then GESurface::Save fills it. The
@@ -2161,27 +2219,47 @@ internal void cmd_profile(const char *args, char *out) {
 // dst - a player's own F9 at the same moment could be taken instead.
 internal void mapshot_take(int size, ULARGE_INTEGER since, char *dst, char *out) {
     for (int i = 0; i < 1200; i++) {   // 60 s: a 4096 map renders in tiles, the BMP is 24 MB
-        Sleep(50);
-        WIN32_FIND_DATAA f;
-        HANDLE h = FindFirstFileA("EE???.*", &f);
+        os_sleep(50);
+        os_find_data f;
+        os_find h = os_find_first("EE???.*", &f);
         if (h == INVALID_HANDLE_VALUE) continue;
         char got[MAX_PATH] = "";
         do {
+#ifdef _WIN32
             ULARGE_INTEGER t = { .LowPart = f.ftLastWriteTime.dwLowDateTime, .HighPart = f.ftLastWriteTime.dwHighDateTime };
             const char *ext = f.cFileName + 5;
-            if (strlen(f.cFileName) == 9 && t.QuadPart >= since.QuadPart && (f.nFileSizeLow || f.nFileSizeHigh) && (!_stricmp(ext, ".bmp") || !_stricmp(ext, ".jpg"))) lstrcpynA(got, f.cFileName, sizeof got);
-        } while (!got[0] && FindNextFileA(h, &f));
-        FindClose(h);
+            if (strlen(f.cFileName) == 9 && t.QuadPart >= since.QuadPart && (f.nFileSizeLow || f.nFileSizeHigh) && (!os_stricmp(ext, ".bmp") || !os_stricmp(ext, ".jpg"))) os_strcpyn(got, f.cFileName, sizeof got);
+#else
+            os_file_data fa = { 0 };   // (Linux and macOS: a folder's listing has no time and size, the file's own)
+            os_file_info(f.cFileName, &fa);
+            ULARGE_INTEGER t = { .LowPart = fa.ftLastWriteTime.dwLowDateTime,
+                                 .HighPart = fa.ftLastWriteTime.dwHighDateTime };
+            const char *ext = f.cFileName + 5;
+            if (strlen(f.cFileName) == 9 && t.QuadPart >= since.QuadPart && (fa.nFileSizeLow || fa.nFileSizeHigh) &&
+                (!os_stricmp(ext, ".bmp") || !os_stricmp(ext, ".jpg")))
+                os_strcpyn(got, f.cFileName, sizeof got);
+#endif
+        } while (!got[0] && os_find_next(h, &f));
+        os_find_close(h);
         if (!got[0]) continue;
+#ifdef _WIN32
         // still being written while the game holds it open
         HANDLE x = CreateFileA(got, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
         if (x == INVALID_HANDLE_VALUE) continue;
         CloseHandle(x);
-        if (_stricmp(got + 5, ".jpg") == 0) memcpy(dst + strlen(dst) - 4, ".jpg", 4);
+#endif   // (Linux and macOS lock no open file against a reader: its content is all there is to go by)
+        if (os_stricmp(got + 5, ".jpg") == 0) memcpy(dst + strlen(dst) - 4, ".jpg", 4);
+#ifdef _WIN32
         if (!MoveFileExA(got, dst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
             REPLY("error: %s written, not moved (%lu)\n", got, GetLastError());
             return;
         }
+#else
+        if (rename(got, dst) && !(os_file_copy(got, dst, 0) && os_file_delete(got))) {   // (another disk: a copy)
+            REPLY("error: %s written, not moved (%d)\n", got, errno);
+            return;
+        }
+#endif
         REPLY("ok: %s (size %d, %.1f s)\n", dst, size, (i + 1) * 0.05);
         return;
     }
@@ -2208,15 +2286,20 @@ internal void cmd_mapshot(const char *args, char *out) {
     if (size != 1024 && size != 2048 && size != 4096) { REPLY("error: size 1024, 2048 or 4096 (and/or all)\n"); return; }
     ee_ui *w = game_get_ui();
     if (!w || !game_map() || !game_physics()) { REPLY("error: no game running\n"); return; }
-    CreateDirectoryA(g_dump_dir, NULL);
+    os_mkdir(g_dump_dir);
     char dir[MAX_PATH], dst[MAX_PATH];
-    DWORD dn = GetFullPathNameA(g_dump_dir, sizeof dir, dir, NULL);
-    if (!dn || dn >= sizeof dir || snprintf(dst, sizeof dst, "%s\\%s.bmp", dir, name) >= (int)sizeof dst) {
+    DWORD dn = os_full_path(g_dump_dir, sizeof dir, dir);
+    if (!dn || dn >= sizeof dir || snprintf(dst, sizeof dst, "%s" OS_SEP "%s.bmp", dir, name) >= (int)sizeof dst) {
         REPLY("error: the picture's path is too long\n");
         return;
     }
     FILETIME t0;
+#ifdef _WIN32
     GetSystemTimeAsFileTime(&t0);
+#else
+    uint64_t ft = ((uint64_t)time(NULL) + 11644473600ull) * 10000000ull;   // FILETIME's count: 100 ns since 1601
+    t0.dwLowDateTime = (DWORD)ft, t0.dwHighDateTime = (DWORD)(ft >> 32);
+#endif
     ULARGE_INTEGER since = { .LowPart = t0.dwLowDateTime, .HighPart = t0.dwHighDateTime };
     since.QuadPart -= 20000000;   // 2 s: the file system's write times are coarse
     ee_player *me = local_player();
@@ -2238,10 +2321,10 @@ internal void cmd_headless(const char *verb, const char *args, char *out) {
     if (!strcmp(verb, "shot")) {
         char name[64] = "shot";
         sscanf(args, "%63s", name);
-        CreateDirectoryA(g_dump_dir, NULL);
+        os_mkdir(g_dump_dir);
         char dir[MAX_PATH];
-        DWORD dn = GetFullPathNameA(g_dump_dir, sizeof dir, dir, NULL);
-        if (!dn || dn >= sizeof dir || snprintf(g_shot_path, sizeof g_shot_path, "%s\\%s.bmp", dir, name) >= (int)sizeof g_shot_path) {
+        DWORD dn = os_full_path(g_dump_dir, sizeof dir, dir);
+        if (!dn || dn >= sizeof dir || snprintf(g_shot_path, sizeof g_shot_path, "%s" OS_SEP "%s.bmp", dir, name) >= (int)sizeof g_shot_path) {
             REPLY("error: the picture's path is too long\n");   // (a deep game folder)
             return;
         }
@@ -2251,14 +2334,14 @@ internal void cmd_headless(const char *verb, const char *args, char *out) {
         }
         LONG before = g_shot_done;
         g_shot_req = strstr(args, " window") ? 2 : 1;   // window: what the window gets (present_d3d.c), not the game's picture
-        for (int i = 0; i < 300 && g_shot_done == before; i++) Sleep(10);
+        for (int i = 0; i < 300 && g_shot_done == before; i++) os_sleep(10);
         if (g_shot_done != before) REPLY("ok: %s\n", g_shot_path);
         else { g_shot_req = 0; REPLY("error: no frame presented within 3 s\n"); }
         return;
     }
     if (!strcmp(verb, "vwheel")) {   // vwheel N: the wheel turned N notches as the mouse hook counts it (camera.c)
         int n = atoi(args);
-        InterlockedExchangeAdd(&g_wheel, n * WHEEL_DELTA);
+        os_atomic_add(&g_wheel, n * WHEEL_DELTA);
         REPLY("ok: wheel %d (the render thread's zoom: %s, zooms so far %ld)\n", n,
               g_rd_on && g_cam_smooth ? "on" : "off - the own renderer's only", g_wheel_zooms);
         return;
@@ -2277,7 +2360,7 @@ internal void cmd_headless(const char *verb, const char *args, char *out) {
         g_mm_test_at[3] = y2;
         g_mm_test_n = n;
         g_mm_test = n;
-        for (int i = 0; i < 100 + n * 10 && g_mm_test; i++) Sleep(10);
+        for (int i = 0; i < 100 + n * 10 && g_mm_test; i++) os_sleep(10);
         if (!g_minimap) REPLY("error: no minimap control seen yet\n");
         else REPLY("ok: minimap %s, %ld points (its rectangle %.0f..%.0f x %.0f..%.0f, the point %.1f %.1f)\n",
                    g_mm_runs != before ? "run" : "not run - outside it or not the game's screen", g_mm_runs - before,
@@ -2288,6 +2371,7 @@ internal void cmd_headless(const char *verb, const char *args, char *out) {
     }
     if (!strncmp(args, "off", 3)) { g_vm_x = g_vm_y = -1; REPLY("ok: real mouse\n"); return; }
     if (!strcmp(verb, "wtype")) {   // wtype TEXT: the characters as WM_CHAR to the game window (edit boxes; tests)
+#ifdef _WIN32
         ee_window *win = game_window();
         HWND hwnd = win ? window_get_hwnd(win) : NULL;
         if (!hwnd) { REPLY("error: no window\n"); return; }
@@ -2297,6 +2381,9 @@ internal void cmd_headless(const char *verb, const char *args, char *out) {
             Sleep(30);
         }
         REPLY("ok: posted %d characters\n", n);
+#else
+        REPLY("error: wtype posts Windows' messages (Linux/macOS have no window messages to post)\n");
+#endif
         return;
     }
     if (!strcmp(verb, "vdrag")) {   // vdrag x0 y0 x1 y1 [right]: the left (or right) button down at x0, y0, carried to x1, y1, up there
@@ -2304,12 +2391,12 @@ internal void cmd_headless(const char *verb, const char *args, char *out) {
         char which[16] = "";
         if (sscanf(args, "%d %d %d %d %15s", &x0, &y0, &x1, &y1, which) < 4 || x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0) { REPLY("usage: vdrag x0 y0 x1 y1 [right]\n"); return; }
         g_vm_x = x0; g_vm_y = y0;
-        Sleep(100);   // a frame at the start first (hover)
+        os_sleep(100);   // a frame at the start first (hover)
         LONG before = g_vm_clicks;
         g_vm_to_x = x1; g_vm_to_y = y1;
         g_vm_step = 0;
         g_vm_button = !strcmp(which, "right") ? 1 : 0;
-        for (int i = 0; i < 400 && g_vm_clicks == before; i++) Sleep(10);
+        for (int i = 0; i < 400 && g_vm_clicks == before; i++) os_sleep(10);
         REPLY(g_vm_clicks != before ? "ok: dragged %d,%d to %d,%d\n" : "error: drag not taken within 4 s (%d,%d to %d,%d)\n", x0, y0, x1, y1);
         return;
     }
@@ -2317,6 +2404,7 @@ internal void cmd_headless(const char *verb, const char *args, char *out) {
     char which[16] = "";
     if (sscanf(args, "%d %d %15s", &x, &y, which) < 2 || x < 0 || y < 0) { REPLY("usage: %s x y%s\n", verb, *verb == 'v' && verb[1] == 'c' ? " [right|mid]" : ""); return; }
     if (!strcmp(verb, "wclick")) {   // window messages (WONAPI screens such as the civ builder read those, not the game cursor)
+#ifdef _WIN32
         ee_window *win = game_window();
         HWND hwnd = win ? window_get_hwnd(win) : NULL;
         if (!hwnd) { REPLY("error: no window\n"); return; }
@@ -2331,22 +2419,26 @@ internal void cmd_headless(const char *verb, const char *args, char *out) {
         Sleep(150);
         PostMessageA(hwnd, WM_LBUTTONUP, 0, lp);
         REPLY("ok: posted click at client %d,%d\n", cx, cy);
+#else
+        REPLY("error: wclick posts Windows' messages (Linux/macOS have no window messages to post)\n");
+#endif
         return;
     }
     g_vm_x = x;
     g_vm_y = y;
     if (!strcmp(verb, "vclick")) {
-        Sleep(50);   // a frame at the new position first (hover)
+        os_sleep(50);   // a frame at the new position first (hover)
         LONG before = g_vm_clicks;
         g_vm_step = 0;
         g_vm_button = !strcmp(which, "right") ? 1 : !strcmp(which, "mid") ? 2 : 0;
-        for (int i = 0; i < 300 && g_vm_clicks == before; i++) Sleep(10);
+        for (int i = 0; i < 300 && g_vm_clicks == before; i++) os_sleep(10);
         REPLY(g_vm_clicks != before ? "ok: clicked %d,%d\n" : "error: click not taken within 3 s (%d,%d)\n", x, y);
         return;
     }
     REPLY("ok: cursor %d,%d\n", x, y);
 }
 
+#ifdef _WIN32
 internal void dd_surface(char *out, const char *name, ee_surface *ges) {
     IDirectDrawSurface7 *s = ges ? surface_get_dds(ges) : NULL;
     if (!s) { REPLY("%s: none\n", name); return; }
@@ -2471,6 +2563,13 @@ internal void cmd_ddpoke(char *out, const char *args) {
         DeleteDC(mdc);
     } else REPLY("usage: ddpoke z|back|front|mode|cursor x y|bench [w h]\n");
 }
+#else
+// Linux and macOS have no DirectDraw surfaces of the game's (OpenEE64 draws itself)
+internal void cmd_ddpoke(char *out, const char *args) {
+    (void)args;
+    REPLY("error: ddpoke reads DirectDraw's surfaces (Linux/macOS have none)\n");
+}
+#endif
 
 // topbar [0|1|2]: the in-game top bar, drawn by FUN_0064FD4E of EEUIFMainGame (the current form of the UI manager
 // [0x9197A0] while playing, UIManager::GetCurrentForm import 0x823D60): +0x5D8 = 0 the age, 1 the game clock,
@@ -2496,6 +2595,7 @@ internal void cmd_form(char *out, const char *args) {
     else REPLY("form 0 none\n");
 }
 
+#ifdef _WIN32
 internal void cmd_ddinfo(char *out, const char *args) {
     ee_rasterizer *ras = rasterizer();
     int idx = screen_index();
@@ -2648,7 +2748,7 @@ internal void cmd_ddinfo(char *out, const char *args) {
             HBITMAP bmp = CreateDIBSection(mdc, (BITMAPINFO *)&bi, DIB_RGB_COLORS, &bits, NULL, 0);
             HGDIOBJ prev = SelectObject(mdc, bmp);
             BitBlt(mdc, 0, 0, w, h, wdc, 0, 0, SRCCOPY);
-            FILE *f = bits ? fopen(path, "wb") : NULL;   // no DIB (no memory, an empty client area): nothing to write
+            FILE *f = bits ? os_fopen(path, "wb") : NULL;   // no DIB (no memory, an empty client area): none written
             if (f) {
                 BITMAPFILEHEADER fh = { 0x4D42, (DWORD)(sizeof fh + sizeof bi + bi.biSizeImage), 0, 0, sizeof fh + sizeof bi };
                 fwrite(&fh, sizeof fh, 1, f);
@@ -2679,5 +2779,20 @@ internal void cmd_textlog(char *out, const char *args) {
     InterlockedExchange(&g_textlog, n > 0 ? n : 100);
     REPLY("logging the next %ld text draws (fonts cached %d, dropped %d)\n", g_textlog, g_fbm_n, g_fbm_dropped);
 }
+#else
+// Linux and macOS have no display DLLs of the game's, nor their text: the presentation and the text draws are Windows'
+internal void cmd_ddinfo(char *out, const char *args) {
+    (void)args;
+    REPLY("error: ddinfo reads DirectDraw's presentation (Linux/macOS have none)\n");
+}
+internal void cmd_textstate(char *out, const char *args) {
+    (void)args;
+    REPLY("error: textstate sets the display DLLs' text state (Linux/macOS have none)\n");
+}
+internal void cmd_textlog(char *out, const char *args) {
+    (void)args;
+    REPLY("error: textlog logs the display DLLs' text draws (Linux/macOS have none)\n");
+}
+#endif
 
 #include "render.c"   // the own renderer ([display] renderer = own): present_to_window and show_loaded call it

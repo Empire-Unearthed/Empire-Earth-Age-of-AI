@@ -52,7 +52,7 @@ internal ee_trigger *sm_find_trigger(const char *arg, int *idx) {
     if (end != arg && (*end == 0 || *end == ' ')) { *idx = (int)i; return sm_at(scen_mgr_triggers_at(m), (int)i); }
     for (int k = 0; k < sm_count(scen_mgr_triggers_at(m)); k++) {
         ee_trigger *t = sm_at(scen_mgr_triggers_at(m), k);
-        if (t && !_stricmp(sm_text(trigger_name_at(t), name, sizeof name), arg)) { *idx = k; return t; }
+        if (t && !os_stricmp(sm_text(trigger_name_at(t), name, sizeof name), arg)) { *idx = k; return t; }
     }
     return NULL;
 }

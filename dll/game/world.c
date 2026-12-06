@@ -98,14 +98,99 @@ internal ee_player *resource_mgr_player(ee_resource_mgr *rm) {
 }
 
 // RTTI class name of a polymorphic object (MSVC: vtable[-1] -> complete object locator, +0xC type
-// descriptor, name at +8 like ".?AVEEUGGather@@").
+// descriptor, name at +8 like ".?AVEEUGGather@@"). 64-bit (OpenEE64): the locator's fields are 32-bit offsets from
+// the image's start, which its own offset at +0x14 gives, and the name is at +0x10 of the descriptor.
+// Linux and macOS (OpenEE64, Itanium's C++ ABI): vtable[-1] is the class's std::type_info, its mangled name after
+// its own virtual table's pointer ("10EEUGGather"); given as MSVC's text ("EEUGGather@@"), each class's made once and
+// kept (callers keep the text).
+#if defined(EE_MOD_NATIVE) && !defined(_WIN32)
+internal const char *rtti_name(void *obj) {
+    if (!obj) return "none";
+    const char *m = *(const char **)(((uint8_t **)*(void **)obj)[-1] + sizeof(void *));
+    static struct { const char *m; char n[80]; } seen[512];
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    unsigned h = (unsigned)(((uintptr_t)m >> 3) % 512u);
+    pthread_mutex_lock(&lock);
+    for (unsigned k = 0; k < 512; k++, h = (h + 1) % 512u) {
+        if (seen[h].m == m) break;
+        if (seen[h].m) continue;
+        const char *s = m;
+        char *o = seen[h].n;
+        if (*s == 'N') s++;   // a nested name: its parts joined by ::
+        for (int first = 1; *s >= '0' && *s <= '9'; first = 0) {
+            long n = strtol(s, (char **)&s, 10);
+            int room = (int)(sizeof seen[h].n - 3 - (size_t)(o - seen[h].n));
+            if (!first && room > 2) { *o++ = ':'; *o++ = ':'; room -= 2; }
+            int c = n < room ? (int)n : room;
+            memcpy(o, s, (size_t)c);
+            o += c;
+            s += n;
+        }
+        if (o == seen[h].n) { os_strcpyn(o, m, (int)sizeof seen[h].n - 3); o += strlen(o); }
+        memcpy(o, "@@", 3);
+        seen[h].m = m;
+        break;
+    }
+    pthread_mutex_unlock(&lock);
+    return seen[h].m == m ? seen[h].n : m;
+}
+#else
 internal const char *rtti_name(void *obj) {
     if (!obj) return "none";
     uint8_t *col = ((uint8_t **)*(void **)obj)[-1];
+#if defined(EE_MOD_NATIVE)
+    uint8_t *image = col - *(int32_t *)(col + 0x14);
+    const char *n = (const char *)(image + *(int32_t *)(col + 0xC)) + 0x10;
+#else
     const char *n = *(const char **)(col + 0xC) + 8;
+#endif
     return n[0] == '.' && n[1] == '?' && n[2] == 'A' ? n + 4 : n;
 }
+#endif
 
+// a record of a player's statistics series, {value, time} (player_stats_get_begin): two unsigned longs, 8 bytes each
+// on Linux and macOS (the value the low half of the first)
+#if defined(EE_MOD_NATIVE) && !defined(_WIN32)
+#define STAT_POINT_BYTES 16
+#else
+#define STAT_POINT_BYTES 8
+#endif
+
+// The characters of the game's UString or UWideString: their pointer follows the virtual table's (+4; 64-bit +8)
+internal inline const char *string_text(const void *s) { return FIELD(s, sizeof(void *), const char *); }
+
+#if defined(EE_MOD_NATIVE)
+// OPENEE64 (Windows, Linux and macOS alike): the game's containers are its C++ library's (Microsoft's, libstdc++,
+// libc++). A std::vector of pointers is read in place, +0 first and +8 last on all three. A std::deque never is: the
+// layer reads it as the std::deque it is (openee64/api/world.cpp) - an index counts from the front (deque_front is 0),
+// its count goes by its elements' size (deque_count_sized; deque_count is a deque of pointers'), and a deque of
+// numbers is read by a typed reader that narrows them to ints (below).
+#define VECTOR_FIRST 0
+#define VECTOR_LAST 8
+unsigned deque_count_sized(const void *dq, unsigned size);
+uint8_t *deque_slot(const void *dq, unsigned off, unsigned size);
+internal inline unsigned deque_count(const void *dq) { return deque_count_sized(dq, (unsigned)sizeof(void *)); }
+internal inline unsigned deque_front(const void *dq) { (void)dq; return 0; }
+internal inline unsigned deque_map_size(const void *dq) { return dq ? 1 : 0; }
+internal void *deque_at(uint8_t *dq, unsigned off) {
+    void **e = (void **)deque_slot(dq, off, sizeof(void *));
+    return e ? *e : NULL;
+}
+// THE DEQUES OF NUMBERS (OpenEE64 holds them as longs, 8 bytes on Linux and macOS): each read by the layer as its own
+// type (openee64/api/ai_managers.cpp, attack.cpp), i counting from the front; the entry is narrowed to ints into out,
+// which is returned, NULL past the end. A build manager's queue of an epoch (build_mgr_queue_at): {type, x, y}
+unsigned build_queue_count(const void *dq);
+int *build_queue_entry(const void *dq, unsigned i, int *out);
+// a unit manager's request list (unit_mgr_request_at): {type, count, town, continent}
+unsigned um_request_count(const void *dq);
+int *um_request(const void *dq, unsigned i, int *out);
+// an attack subgroup's route (attack_subgroup_route_at): its tile {x, y}
+unsigned route_count(const void *dq);
+int *route_point(const void *dq, unsigned i, int *out);
+#else
+// A std::vector of the runtime library's: +4 first, +8 last, +0xC the storage's end
+#define VECTOR_FIRST 4
+#define VECTOR_LAST 8
 // An MSVC std::deque (the runtime library's, the same in both builds): +4 its map of blocks, +8 the map's size, +0xC
 // the front element's index, +0x10 the count - its elements' size sets how many a block holds.
 internal inline unsigned deque_map_size(const void *dq) { return FIELD(dq, 8, unsigned); }
@@ -119,3 +204,50 @@ internal void *deque_at(uint8_t *dq, unsigned off) {
     if (blk >= mapsz) blk -= mapsz;
     return FIELD(dq, 4, void ***)[blk][off & 1023];
 }
+// its count: an MSVC deque keeps it apart from its elements, whatever their size
+internal inline unsigned deque_count_sized(const void *dq, unsigned size) {
+    (void)size;
+    return dq ? deque_count(dq) : 0;
+}
+
+// THE DEQUES OF NUMBERS, as OpenEE64 reads them (above): i counts from the front, the entry is copied into out, which
+// is returned, NULL past the end. A build manager's queue of an epoch (build_mgr_queue_at): {type, x, y}, 12 bytes,
+// 0x155 to a block
+internal inline unsigned build_queue_count(const void *dq) { return dq ? deque_count(dq) : 0; }
+internal inline int *build_queue_entry(const void *dq, unsigned i, int *out) {
+    if (!dq) return NULL;
+    unsigned first = deque_front(dq), n = deque_count(dq), msz = deque_map_size(dq);
+    uint8_t **map = FIELD(dq, 4, uint8_t **);
+    if (i >= n || !map || !msz || first >= msz * 0x155 || n > msz * 0x155) return NULL;
+    unsigned idx = first + i, blk = idx / 0x155;
+    if (blk >= msz) blk -= msz;
+    if (!map[blk]) return NULL;
+    memcpy(out, map[blk] + (idx % 0x155) * 12, 12);
+    return out;
+}
+// a unit manager's request list (unit_mgr_request_at): {type, count, town, continent}, 16 bytes, 256 to a block
+// (0x4910BD)
+internal inline unsigned um_request_count(const void *dq) { return dq ? deque_count(dq) : 0; }
+internal inline int *um_request(const void *dq, unsigned i, int *out) {
+    if (!dq || i >= deque_count(dq)) return NULL;
+    unsigned off = deque_front(dq) + i, blk = off >> 8, mapsz = deque_map_size(dq);
+    uint8_t **map = FIELD(dq, 4, uint8_t **);
+    if (!map) return NULL;
+    if (mapsz && blk >= mapsz) blk -= mapsz;
+    if (!map[blk]) return NULL;
+    memcpy(out, map[blk] + (off & 255) * 16, 16);
+    return out;
+}
+// an attack subgroup's route (attack_subgroup_route_at): {x, y, ?}, 12 bytes, 0x155 to a block; out gets x, y
+internal inline unsigned route_count(const void *dq) { return dq ? deque_count(dq) : 0; }
+internal inline int *route_point(const void *dq, unsigned i, int *out) {
+    if (!dq || i >= deque_count(dq)) return NULL;
+    unsigned idx = deque_front(dq) + i, blk = idx / 0x155, msz = deque_map_size(dq);
+    uint8_t **map = FIELD(dq, 4, uint8_t **);
+    if (!map || !msz) return NULL;
+    if (blk >= msz) blk -= msz;
+    if (!map[blk]) return NULL;
+    memcpy(out, map[blk] + (idx % 0x155) * 12, 8);
+    return out;
+}
+#endif

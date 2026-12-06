@@ -1,0 +1,294 @@
+// Age of AI on OpenEE64: the names of his game/api/engine_display.c (and gen/engine_display.c) that are written by hand - those
+// scripts/build/gen_openee64.py cannot make from the spec and a table (docs/openee64.md).
+#include <windows.h>
+#include "gx/GX.h"
+#include "lle/LowLevelEngine.h"
+#include "lle/GEColor.h"
+#include "lle/GETextureCoordinate.h"
+#include "dx7/DX7StandardVertexArray.h"
+#include "gx/GX.h"
+#include <cstddef>
+#include "lle/GEVertexArray.h"
+#include "lle/LowLevelEngineCore.h"
+#include "lle/UString.h"
+#include "lle/UWideString.h"
+#include "lle/URandom.h"
+#include "lle/GE2DPoint.h"
+#include "lle/GEVector.h"
+#include "lle/GE3DPoint.h"
+#include "lle/GE3DLine.h"
+#include "lle/GE3DPlane.h"
+#include "lle/GEOrientation.h"
+#include "lle/GETransformation.h"
+#include "lle/TSScheduler.h"
+#include "lle/UReferenceCounter.h"
+#include "lle/FSFileSpec.h"
+#include "lle/GESurface.h"
+#include "lle/GETextureManager.h"
+#include "lle/GETexture.h"
+#include "GEWindow.h"
+#include "lle/GEScreen.h"
+#include "lle/GEViewport.h"
+#include "lle/U2DRectangle.h"
+#include "lle/GERasterizer.h"
+#include "lle/GE2DVertex.h"
+#include "lle/GEBitmap.h"
+#include "lle/GEBoundingBox.h"
+#include "lle/GEFont.h"
+#include "lle/GELight.h"
+#include "lle/GELine.h"
+#include "lle/GEPolygonGroup.h"
+#include "lle/GEMaterial.h"
+#include "lle/GEPolygon.h"
+#include "lle/GEPolygonArray.h"
+#include "lle/GEVertex.h"
+#include "lle/GEModel.h"
+#include "lle/GEModelManager.h"
+#include "lle/GEMovie.h"
+#include "lle/GEPhysicalModel.h"
+#include "lle/GEPoint.h"
+#include "lle/GEQuaternion.h"
+#include "lle/GERhombus.h"
+#include "lle/GETextureSet.h"
+#include "lle/U2DFractal.h"
+#include "lle/GETerrainMesh.h"
+#include "lle/GEText.h"
+#include <math.h>
+#include <stdint.h>
+#include <float.h>
+#include "dx7/DX7Rasterizer.h"
+#include "dx7/DX7PolygonArray.h"
+#include "dx7/DX7Surface.h"
+#include "dx7/DX7Screen.h"
+#include "dx7/DX7Movie.h"
+#include <vector>
+#include <algorithm>
+#include "ee/EETileLocation.h"
+#include "lle/FSFile.h"
+#include "ee/EmpireEarth.h"
+#include "ee/RTSWorld.h"
+#include "ee/EEWorld.h"
+#include "ee/EEPlayer.h"
+#include "ee/EEUnit.h"
+#include "ee/EEMap.h"
+#include "ee/EEMiniMap.h"
+#include "ee/EEWUnitsOffMapInfo.h"
+#include "ee/EEButtonObject.h"
+#include "ee/EEMedia.h"
+#include "ee/EEGraphicEffect.h"
+#include "ee/EEDoppelgangerManager.h"
+#include "ee/EEPPatrolGroup.h"
+#include "ee/UReferenceContainer.h"
+#include "ee/EEUserInterface.h"
+#include "ee/EEPhysics.h"
+#include "ee/EEAreaUtilities.h"
+#include "lle/U2DPoint.h"
+#include "lle/U2DSparseArray.h"
+#include "lle/U2DPolygon.h"
+#include "lle/UResourceFile.h"
+#include "ee/EEAIArea.h"
+#include "ee/EETown.h"
+#include "ee/EEComputerPlayer.h"
+#include "ee/EEAIContinentManager.h"
+#include "ee/EEDatabaseTables.h"
+#include "ee/EEUnitClassImprovement.h"
+#include "lle/NEMessage.h"
+#include "ee/EESavedGroup.h"
+#include "ee/EEAirTrafficControl.h"
+#include "ee/EEHerd.h"
+#include "ee/EEVectorIO.h"
+#include "ee/EEUnitSetManager.h"
+#include "ee/EETeam.h"
+#include "ee/EEUUUnitFunctor.h"
+#include "lle/UIEvent.h"
+#include "lle/UIForm.h"
+#include "lle/UIManager.h"
+#include "ee/EEUIManager.h"
+#include "ee/EEUIFMainGame.h"
+#include "ee/EEUIEHotKeyEvents.h"
+#include "ee/RTSRegionTable.h"
+#include "ee/EEInfluenceTable.h"
+#include "ee/EEAnimal.h"
+#include "ee/EEStringIDs.h"
+#include "ee/EEModEvents.h"
+#include "ee/EEModProperties.h"
+#include "lle/ISKeyCode.h"
+#include "ee/EEModOverride.h"
+#include <stdio.h>
+#include <string.h>
+#include <typeinfo>
+#include "lle/UMemoryPool.h"
+#include "lle/UList.h"
+#include "lle/SESMInstanceNode.h"
+#include "lle/SESoundManager.h"
+#include "lle/NESynchronousCommunications.h"
+#include "ee/EEDataPreLoading.h"
+#include "ee/EEUnitUtilities.h"
+#include "ee/EEUCAirplane.h"
+#include "ee/EEUCTransport.h"
+#include "ee/EEUnitGoal.h"
+#include "ee/EEUGBuildRepair.h"
+#include "ee/EEUnitVectorItem.h"
+#include "ee/EEAEManager.h"
+#include "ee/EEAIContinent.h"
+#include "ee/EEMapDimensions.h"
+#include "ee/EEAreaEffectTemplate.h"
+#include "ee/EEAIRandom.h"
+#include "ee/EEWheel.h"
+#include "ee/EEGraphicObject.h"
+#include "ee/EEPathManager.h"
+#include "ee/EECPILocation.h"
+#include "ee/EECPAttackSubGroup.h"
+#include "ee/EEGameSound.h"
+#include "ee/EEUCBuilding.h"
+#include "ee/EEUCGate.h"
+#include "ee/EEUGLocation.h"
+#include "ee/EEUGCastCalamity.h"
+#include "ee/EEGroupPathRequest.h"
+#include "ee/EEAutoPathRequest.h"
+#include "ee/EEMessage.h"
+#include "ee/EECommunications.h"
+#include "ee/EEUnitAction.h"
+#include "ee/EEUnitBehavior.h"
+#include "ee/EEFleeFromLocationScreenBase.h"
+#include "ee/EEUGAttackUnit.h"
+#include "ee/EEUGAttackGround.h"
+#include "ee/EEUGUnloadTransport.h"
+#include "ee/EEUGGather.h"
+#include "ee/EEAIPathSector.h"
+#include "ee/EECPCombatManager.h"
+#include "ee/EECPAttackCommander.h"
+#include "ee/EECPAttackSubGroupUnit.h"
+#include "ee/EECPASGUProphetCalamityAnalyzerBase.h"
+#include "ee/EECPASGUProphet.h"
+#include "lle/ESChecksum.h"
+#include "ee/EEGhostUnit.h"
+#include "ee/EEUnitPicker.h"
+#include "ee/EEModOverride.h"
+#include "api/layer.h"
+
+extern "C" vec3 box_get_max(const ee_box *o)
+{
+    const GE3DPoint& thePoint = layer::obj<GEBoundingBox>(o)->mTopRightBack;
+    vec3 theResult = { thePoint.mX, thePoint.mY, thePoint.mZ };
+    return theResult;
+}
+
+extern "C" vec3 box_get_min(const ee_box *o)
+{
+    const GE3DPoint& thePoint = layer::obj<GEBoundingBox>(o)->mBottomLeftFront;
+    vec3 theResult = { thePoint.mX, thePoint.mY, thePoint.mZ };
+    return theResult;
+}
+
+extern "C" uint32_t display_vb_vertices(void)
+{
+    // the vertex buffer's room in the one exe (DX7Rasterizer.cpp:748 built without EE_AOC): no name of ours
+    return 0x98a;
+}
+
+extern "C" void *ghost_units(void)
+{
+    return &gWorld.mGhostUnits;
+}
+
+extern "C" const char *model_texture_name(const ee_model *m, uint32_t k)
+{
+    const char* theText = layer::obj<GEModel>(m)->mTextureFilenames[k].mString;
+    return theText ? theText : "";
+}
+
+extern "C" ee_unit_stats *player_stats_of(const ee_player *p, int type_id)
+{
+    return layer::as<ee_unit_stats *>(layer::obj<EEPlayer>(p)->mUnitClassUpgrades[layer::as<size_t>(type_id)]);
+}
+
+extern "C" void *vector_first(const void *v)
+{
+    // v is unit_inside_at(f) - 4: unit_inside_at's image is { begin, end, capacity }, so + 4 is its begin
+    return *reinterpret_cast<void *const *>(static_cast<const uint8_t *>(v) + 4);
+}
+
+extern "C" ee_vertex *vertex_at(ee_vertex *data, uint32_t i)
+{
+    return layer::as<ee_vertex *>(layer::obj<GXVERTEX>(data) + i);
+}
+
+extern "C" float vertex_get_u(const ee_vertex *o)
+{
+    return layer::obj<GXVERTEX>(o)->tu;
+}
+
+extern "C" float vertex_get_v(const ee_vertex *o)
+{
+    return layer::obj<GXVERTEX>(o)->tv;
+}
+
+extern "C" vec3 *vertex_normal_at(const ee_vertex *o)
+{
+    static_assert(offsetof(GXVERTEX, nx) == 12 && offsetof(GXVERTEX, ny) == 16 && offsetof(GXVERTEX, nz) == 20, "nx, ny, nz are his vec3");
+    static_assert(sizeof(vec3) == 12, "his vec3 is three floats");
+    return reinterpret_cast<vec3 *>(&layer::obj<GXVERTEX>(o)->nx);
+}
+
+extern "C" vec3 *vertex_point_at(const ee_vertex *o)
+{
+    static_assert(offsetof(GXVERTEX, x) == 0 && offsetof(GXVERTEX, y) == 4 && offsetof(GXVERTEX, z) == 8, "x, y, z are his vec3");
+    static_assert(sizeof(vec3) == 12 && sizeof(GXVERTEX) == 32, "his vertex is eight floats");
+    return reinterpret_cast<vec3 *>(&layer::obj<GXVERTEX>(o)->x);
+}
+
+extern "C" void vertex_set_u(ee_vertex *o, float v)
+{
+    layer::obj<GXVERTEX>(o)->tu = v;
+}
+
+extern "C" void vertex_set_v(ee_vertex *o, float v)
+{
+    layer::obj<GXVERTEX>(o)->tv = v;
+}
+
+extern "C" uint32_t vertex_size(void)
+{
+    return layer::as<uint32_t>(sizeof(GXVERTEX));
+}
+
+extern "C" uint32_t vertices_get_count(const ee_vertices *o)
+{
+    return layer::as<uint32_t>(layer::obj<GEVertexArray>(o)->GetSize());
+}
+
+extern "C" ee_vertex *vertices_get_data(const ee_vertices *o)
+{
+    return layer::as<ee_vertex *>(layer::obj<DX7StandardVertexArray>(o)->mVertices);
+}
+
+extern "C" uint32_t vertices_get_type(ee_vertices *vertices)
+{
+    return layer::as<uint32_t>(layer::obj<GEVertexArray>(vertices)->GetType());
+}
+extern "C" void wstring_assign(void *to, const void *from)
+{
+    *layer::obj<UWideString>(to) = *static_cast<const UWideString*>(from);
+}
+
+
+// a material's triangles per level of detail (his material_lod_first / _count, set_): OpenEE64 keeps them as
+// unsigned longs (8 bytes on Linux and macOS), which his uint32_t* cannot step through - one value at a time instead,
+// the same names on the retail build (dll/game/api/engine_display.c)
+extern "C" uint32_t material_lod_first(const ee_material *m, unsigned lod)
+{
+    return static_cast<uint32_t>(layer::obj<GEMaterial>(m)->mPolygonStartingIndices[lod]);
+}
+extern "C" uint32_t material_lod_count(const ee_material *m, unsigned lod)
+{
+    return static_cast<uint32_t>(layer::obj<GEMaterial>(m)->mPolygonRangeLengths[lod]);
+}
+extern "C" void material_set_lod_first(ee_material *m, unsigned lod, uint32_t v)
+{
+    layer::obj<GEMaterial>(m)->mPolygonStartingIndices[lod] = v;
+}
+extern "C" void material_set_lod_count(ee_material *m, unsigned lod, uint32_t v)
+{
+    layer::obj<GEMaterial>(m)->mPolygonRangeLengths[lod] = v;
+}

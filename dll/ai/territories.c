@@ -292,10 +292,10 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
         if ((was == TV_UNSAFE) == (t->state == TV_UNSAFE)) continue;
         s->turned += t->state == TV_UNSAFE;
         if (g_log && g_autotest) {
-            EnterCriticalSection(&g_lock);
+            os_lock_enter(&g_lock);
             fprintf(g_log, "# tview: P%u at %.1f min: territory %d at %d,%d %s: %d enemy soldiers against %d soldiers and %d defences (ratio %.2f), %d citizens there\n", idx, now / 60000.0, r,
                     g_ter.t[r].c.x, g_ter.t[r].c.y, t->state == TV_UNSAFE ? "is being lost" : "safe again", t->foe, t->sold, t->def, (double)t->ratio, t->cit);
-            LeaveCriticalSection(&g_lock);
+            os_lock_leave(&g_lock);
         }
     }
     for (int r = 0; r < s->n; r++) {   // the guard a held one would want (read only so far)
@@ -363,7 +363,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
         s->log_t = now ? now : 1;
         int unsafe = 0, foes = 0;
         for (int r = 0; r < s->n; r++) { unsafe += s->t[r].state == TV_UNSAFE; foes += s->t[r].state == TV_FOES; }
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "# tview: P%u at %.1f min: %d territories, %d with enemy soldiers, %d being lost; so far %u turned unsafe, %u citizens into a fortress, %u sent to a refuge, %u sites refused, %u looks a fortress was kept shut, %u passes with more than %d to judge (%u at most)\n",
                 idx, now / 60000.0, s->n, foes, unsafe, s->turned, s->sheltered, s->refuge, s->refused, s->kept_in, s->crowded, TV_HOT, s->crowd_max);
         fprintf(g_log, "# tview: P%u at %.1f min: holds", idx, now / 60000.0);
@@ -400,7 +400,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
             if (k == g_tvs[idx].n - 1) fprintf(g_log, " | its land's border with land of others %d tiles (%d land territories held)", g_tvs[idx].land_front, g_tvs[idx].held);
         }
         fprintf(g_log, "%s\n", g_tvs[idx].n ? "" : " none");
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
 }
 // ---- THE SEAS ([ai_base] sea_fishing (gone 2026-11-27: always on), sea_fleet; [autotest] v_sea_fishing, v_sea_fleet; navy.c, fleet.c read them) ----
@@ -528,8 +528,9 @@ internal int tv_sea_best(unsigned idx, unsigned *ocean) {
 internal struct { uint32_t t, log_t; unsigned queued, no_place, why[6]; int ntw; ivec2 tw[BW_TOWERS]; struct { ivec2 p; uint32_t t; } bad[32]; int nbad; } g_bw[16];   // bad: places a tower was queued for or none could be put by, not tried again for 5 minutes
 internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
     struct tv_st *s = &g_tv[idx];
-    const int *stock = player_stock_at(pl);
-    int sink = !GAME_AI(idx) && stock[4] >= BW_SINK, space = sink ? BW_SINK_SPACE : BW_SPACE;   // THE STONE SINK
+    // the stock read by index where it is looked at (OpenEE64 keeps it as longs, which an int* can't walk there)
+    int sink = !GAME_AI(idx) && player_get_stock(pl, 4) >= BW_SINK;   // THE STONE SINK
+    int space = sink ? BW_SINK_SPACE : BW_SPACE;
     // plans.c: its plan's defences - the pace divided by it, and above 1 the spacing too (down to the sink's); below 1
     // the bank they start from grows by it, above 1 it stays: the surplus used faster and denser, not the stone the
     // claims' and the mines' towers want (plans.c MEASURED: from 750 the fortress plan's seats lost 22-32 workers)
@@ -543,7 +544,7 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
         g_bw[idx].log_t = now ? now : 1;
         unsigned *w = g_bw[idx].why;
         log_locked("# border: P%u at %.1f min: the stone sink (stone %d): %u towers queued so far; looks that laid none: %u not in the epoch or the bank, %u with towers going up, %u no open border left, %u raiders by the place, %u not paid (held back), %u no spot by it\n",
-                   idx, now / 60000.0, stock[4], g_bw[idx].queued, w[0], w[1], w[2], w[3], w[4], w[5]);
+                   idx, now / 60000.0, player_get_stock(pl, 4), g_bw[idx].queued, w[0], w[1], w[2], w[3], w[4], w[5]);
     }
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
@@ -552,7 +553,8 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
     // the mod's placement as build.c's are (its builders come to the foundation), one going up at a time - before, one
     // entry was queued, never built, and its being queued (tower_queued) stopped every other for the rest of the game
     int own = !GAME_AI(idx), open_ = 0;
-    if (!bm || !ttype || e < 0 || e >= epoch_lists() || stock[4] < need_s || (!sink && stock[3] < need_w) || (!own && tower_queued(bm))) { g_bw[idx].why[0]++; return; }
+    if (!bm || !ttype || e < 0 || e >= epoch_lists() || player_get_stock(pl, 4) < need_s ||
+        (!sink && player_get_stock(pl, 3) < need_w) || (!own && tower_queued(bm))) { g_bw[idx].why[0]++; return; }
     g_bw[idx].ntw = 0;   // its towers (and other defences) as they stand
     FOR_PLAYER_UNITS(u, pl) {
         if (g_bw[idx].ntw >= BW_TOWERS) break;
@@ -593,8 +595,12 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
                 else build_mgr_queue_add(bm, e, entry);
                 g_bw[idx].queued++;
                 g_bw[idx].bad[g_bw[idx].nbad++ & 31].p = best; g_bw[idx].bad[(g_bw[idx].nbad - 1) & 31].t = now ? now : 1;   // not standing yet: the same place was queued three times
-                if (g_log && (g_autotest || !(g_bw[idx].queued % 10))) fprintf(g_log, "# border: P%u at %.1f min: tower %d queued at %d,%d on the outside border of its territory %u%s (stone %d, wood %d in the bank; %d towers standing, %u queued so far)\n",
-                                                                                 idx, now / 60000.0, ttype, q.x, q.y, g_ter.lab[best.y * size + best.x], sink ? " - the stone sink" : "", stock[4], stock[3], g_bw[idx].ntw, g_bw[idx].queued);
+                if (g_log && (g_autotest || !(g_bw[idx].queued % 10)))
+                    fprintf(g_log, "# border: P%u at %.1f min: tower %d queued at %d,%d on the outside border of its"
+                            " territory %u%s (stone %d, wood %d in the bank; %d towers standing, %u queued so far)\n",
+                            idx, now / 60000.0, ttype, q.x, q.y, g_ter.lab[best.y * size + best.x],
+                            sink ? " - the stone sink" : "", player_get_stock(pl, 4), player_get_stock(pl, 3),
+                            g_bw[idx].ntw, g_bw[idx].queued);
                 return;
             }
     g_bw[idx].bad[g_bw[idx].nbad++ & 31].p = best; g_bw[idx].bad[(g_bw[idx].nbad - 1) & 31].t = now ? now : 1;   // no place for a tower by it: the next one the next time
@@ -903,7 +909,7 @@ internal void tv_border_walls(ee_player *pl, unsigned idx, uint32_t now) {
     void *cm = player_get_civ_mgr(pl), *wm = cm ? civ_mgr_get_wall_mgr(cm) : NULL;
     int wtype = bwl_wall_type(pl), stock[7];
     if (!wm || !wtype) return;
-    memcpy(stock, player_stock_at(pl), sizeof stock);
+    for (int r = 0; r < 7; r++) stock[r] = player_get_stock(pl, r);   // by index: OpenEE64 keeps the stock as longs
     if (g_bwl[idx].on && (g_bwl[idx].version != g_ter.version || e->pl != pl)) g_bwl[idx].on = 0;   // the map split anew, a loaded game
     if (g_bwl[idx].on) {
         unsigned r = (unsigned)g_bwl[idx].r, o = (unsigned)g_bwl[idx].o;

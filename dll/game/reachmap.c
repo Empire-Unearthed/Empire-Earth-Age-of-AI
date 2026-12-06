@@ -37,6 +37,7 @@ internal struct {
     uint32_t built, version;               // game time it was built; counted up with each change of its regions
     uint8_t kind_on_map[256];              // the terrain kinds the map has (rm_walks_like_citizen compares those)
     ee_unit *walker;                       // a citizen on the map, during a build or a scan (rm_tile_ok asks for it)
+    int walker_id;                         // its serial: rm_walker confirms it before the game reads it
     short tree_x, tree_y;                  // a tile a tree stood on (rm_walks_like_citizen asks it), -1 none
     uint8_t walk[1024 * 1024];             // per tile: walkable (rm_tile_ok), this build's
     uint16_t gate_at[1024 * 1024];         // per tile: its gate (index into gate), RM_NO_GATE none
@@ -71,6 +72,15 @@ internal ee_unit *rm_citizen(void) {
     }
     return NULL;
 }
+// the walker to ask the game with: the one kept while it is still that unit, else another citizen (kept with its
+// serial). None left: NULL, the old pointer kept - only rm_scan changes its nullness (its rebuild test), the same on
+// every PC; a freed unit's address may be reused differently on each, so it is never handed to the game.
+internal ee_unit *rm_walker(void) {
+    if (!g_reach.walker || unit_same(g_reach.walker, g_reach.walker_id)) return g_reach.walker;
+    ee_unit *c = rm_citizen();
+    if (c) { g_reach.walker = c; g_reach.walker_id = unit_get_serial(c); }
+    return c;
+}
 // may a citizen stand there: 0 no, 1 yes, 2 a gate's tile (rm_gate_open says for whom)
 internal int rm_tile_ok(ee_map *map, int size, int x, int y) {
     if (x < 0 || y < 0 || x >= size || y >= size) return 0;
@@ -88,7 +98,7 @@ internal int rm_tile_ok(ee_map *map, int size, int x, int y) {
         if (unit_type_get_resource_type(otd) == 3) { g_reach.tree_x = (short)x; g_reach.tree_y = (short)y; }
         // the game's test as the route planner asks it, for a citizen (EEUnit::lets_pass 0x6167C7): a farm, rubble, the
         // dead pass, a tree only for a type that "Can walk through trees" (the asker's type decides: not a citizen)
-        if (unit_lets_pass(o, g_reach.walker)) continue;
+        if (unit_lets_pass(o, rm_walker())) continue;
         return 0;
     }
     return gate ? 2 : 1;
@@ -220,9 +230,10 @@ internal void rm_build(ee_map *map) {
     if (size <= 0 || size > 1024) { g_reach.map = map; g_reach.size = 0; return; }   // a bigger map: none (rm_ready says so)
     int side = (size + RM_CELL - 1) / RM_CELL;
     LARGE_INTEGER t0, t1, hz;   // the log's only: nothing decided by time
-    QueryPerformanceCounter(&t0);
+    os_perf_count(&t0);
     g_reach.map = map; g_reach.size = size; g_reach.side = side;
-    g_reach.walker = rm_citizen(); g_reach.tree_x = g_reach.tree_y = -1;
+    g_reach.walker = rm_citizen(); g_reach.walker_id = g_reach.walker ? unit_get_serial(g_reach.walker) : 0;
+    g_reach.tree_x = g_reach.tree_y = -1;
     memset(g_reach.kind_on_map, 0, sizeof g_reach.kind_on_map);
     memset(g_reach.gate_at, 0xFF, (size_t)size * (size_t)size * sizeof *g_reach.gate_at);
     g_reach.gates = 0;
@@ -244,7 +255,7 @@ internal void rm_build(ee_map *map) {
         for (int cx = 0; cx < side; cx++) rm_cell_links(size, side, cx, cy);
     rm_regions(size, side);
     g_reach.scan_row = 0; g_reach.scan_at = g_reach.built;
-    QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&hz);
+    os_perf_count(&t1); os_perf_freq(&hz);
     g_reach.builds++;
     g_reach.build_us += (uint32_t)((t1.QuadPart - t0.QuadPart) * 1000000 / hz.QuadPart);
     static ee_map *logged;   // once a map
@@ -262,11 +273,15 @@ internal void rm_scan(ee_map *map, uint32_t now) {
     if (rows <= 0) return;
     if (rows > size) rows = size;
     LARGE_INTEGER t0, t1, hz;   // the log's only
-    QueryPerformanceCounter(&t0);
+    os_perf_count(&t0);
     g_reach.scan_at = now;
     ee_unit *walker = rm_citizen();
-    if (!walker != !g_reach.walker) { g_reach.walker = walker; rm_build(map); return; }   // the first citizen, the last gone: trees count otherwise
-    g_reach.walker = walker;
+    if (!walker != !g_reach.walker) {   // the first citizen, the last gone: trees count otherwise
+        g_reach.walker = walker; g_reach.walker_id = walker ? unit_get_serial(walker) : 0;
+        rm_build(map);
+        return;
+    }
+    g_reach.walker = walker; g_reach.walker_id = walker ? unit_get_serial(walker) : 0;
     static uint8_t dirty[RM_SIDE_MAX * RM_SIDE_MAX];
     int changed = 0, gates = 0;
     for (int k = 0; k < rows; k++) {
@@ -299,7 +314,7 @@ internal void rm_scan(ee_map *map, uint32_t now) {
         rm_regions(size, side);
         g_reach.updates++;
     }
-    QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&hz);
+    os_perf_count(&t1); os_perf_freq(&hz);
     g_reach.scan_us += (uint32_t)((t1.QuadPart - t0.QuadPart) * 1000000 / hz.QuadPart);
     if (g_log && now - g_reach.logged_at >= 60000) {   // once a game minute
         g_reach.logged_at = now;

@@ -145,7 +145,7 @@ typedef struct {
 } uc_corpse;
 internal uc_corpse g_kc[UC_CORPSES];
 internal uint32_t g_kc_n, g_kc_full, g_kc_drawn;
-internal CRITICAL_SECTION g_kc_cs;
+internal os_lock g_kc_cs;
 internal int g_kc_cs_ok;
 internal int32_t uc_kc_n(uint32_t n) { return (int32_t)(n < UC_KC_PARTS ? n : UC_KC_PARTS); }
 #include "collect_remains_physics.c"   // the wrecks' floats: a ship's sinking, an aircraft's fall
@@ -178,7 +178,7 @@ internal float uc_settle_rnd(uint32_t *h) {   // 0 .. 1
 internal int uc_death_named(ee_ustring *n) {
     const char *s = n ? ustring_get_text(n) : NULL, *f = s ? strrchr(s, '\\') : NULL;
     f = f ? f + 1 : s;
-    return f && !_strnicmp(f, "gen_death", 9);
+    return f && !os_strnicmp(f, "gen_death", 9);
 }
 internal void uc_settle_look(uc_corpse *k) {
     k->settle_seen = 1;
@@ -226,7 +226,7 @@ internal int uc_burn_tag(const uc_corpse *k) {
 // its entry made or brought up to date, the record's turns its held ones, and a ship's pose its floats'
 internal void uc_corpse_saw(const uc_copy *c, const uc_obj *o, uint8_t *rec, float *t, double d, int ship) {
     if (!g_kc_cs_ok || g_uc_now < 0.0 || !o->gfx) return;
-    EnterCriticalSection(&g_kc_cs);
+    os_lock_enter(&g_kc_cs);
     uc_corpse *k = NULL;
     // by its object and id: one kept long after the game freed it must not be taken for a new one at the same address
     for (uint32_t i = 0; i < g_kc_n && !k; i++) if (g_kc[i].u == o->u && g_kc[i].serial == o->serial && !g_kc[i].twin) k = &g_kc[i];
@@ -283,7 +283,7 @@ internal void uc_corpse_saw(const uc_copy *c, const uc_obj *o, uint8_t *rec, flo
         if (uc_burn_tag(k)) sil_tag(rec, g_uc_walk_gen, uc_burn_tag(k));
         k->gen = g_uc_walk_gen, k->gone = 0;
     }
-    LeaveCriticalSection(&g_kc_cs);
+    os_lock_leave(&g_kc_cs);
 }
 // A CRASHED HELICOPTER BURNT OUT (the player, 2026-11-12: "could you generate wreck models for the helicopters? swaping
 // the textures for the games generc bunrt out texture and removing the rotor completly"). The game has no burnt
@@ -322,12 +322,12 @@ internal ee_texture *us_death_texture(ee_player *pl) {
 internal int us_burnt(const uc_corpse *k) { return k->ship && k->burnt && us_death_texture(k->owner); }
 internal void uc_corpses_clear(void) {
     if (!g_kc_cs_ok) return;
-    EnterCriticalSection(&g_kc_cs);
+    os_lock_enter(&g_kc_cs);
     for (uint32_t i = 0; i < g_kc_n; i++) graphics_release(g_kc[i].gfx);
     g_kc_n = 0;
     if (g_us_dgfx) graphics_release(g_us_dgfx);
     g_us_dgfx = NULL, g_ud_death_tex = NULL, g_us_dlooked = 0;
-    LeaveCriticalSection(&g_kc_cs);
+    os_lock_leave(&g_kc_cs);
 }
 // a kept corpse into the record rec at its age d, as uc_fill_dopp fills a remembered building: whole or see-through by
 // its fade, fogged out of the player's sight, never picked, no silhouette, its parts as last seen; 0 when outside the view
@@ -461,7 +461,7 @@ internal int us_alive_known(void) { return g_us_alive_known && us_effects_on(); 
 // The walk's end: those not met kept, those whose time is up let go, the kept ones drawn - a wreck's by its floats' middle
 internal void uc_corpses_walk(const uc_copy *c, uint8_t *recs, uint32_t *n, uint32_t room, uint8_t *maps, int free_cam) {
     if (!g_kc_cs_ok || g_uc_now < 0.0) return;
-    EnterCriticalSection(&g_kc_cs);
+    os_lock_enter(&g_kc_cs);
     double end = uc_end_ms();
     int known = us_alive_known();
     uint32_t j = 0;
@@ -487,7 +487,7 @@ internal void uc_corpses_walk(const uc_copy *c, uint8_t *recs, uint32_t *n, uint
         j++;
     }
     g_kc_n = j;
-    LeaveCriticalSection(&g_kc_cs);
+    os_lock_leave(&g_kc_cs);
 }
 // THE EFFECTS OF ITS FALL, on the simulation's thread (above us_fx): the wrecks are the mod's while its fills are on and
 // the corpses go down by their floats
@@ -506,9 +506,9 @@ internal int __thiscall us_hook_remove_effect(ee_effect_mgr *m, ee_unit *unit, v
     int ours = 0;
     if (g_kc_cs_ok && us_effects_on()) {
         int32_t s = unit_get_serial(unit);
-        EnterCriticalSection(&g_kc_cs);
+        os_lock_enter(&g_kc_cs);
         for (uint32_t i = 0; i < g_kc_n && !ours; i++) ours = g_kc[i].ship && g_kc[i].serial == s;
-        LeaveCriticalSection(&g_kc_cs);
+        os_lock_leave(&g_kc_cs);
     }
     return ours ? 0 : effect_mgr_add_on_unit(m, unit, effect, handle, keeps, tag, goal);
 }
@@ -526,11 +526,11 @@ internal void __thiscall us_hook_effects_step(ee_effect_mgr *m) {
     uint32_t n = 0;
     // where the ground changed under a farm, its meshes made again (ground_change.c) - under the lock the farms' draw
     // holds while it moves their stalks' tops (collect.c fsw_hook_draw)
-    EnterCriticalSection(&g_fx_remake_cs);
+    os_lock_enter(&g_fx_remake_cs);
     ground_effects_tell();
-    LeaveCriticalSection(&g_fx_remake_cs);
+    os_lock_leave(&g_fx_remake_cs);
     if (g_kc_cs_ok && us_effects_on()) {
-        EnterCriticalSection(&g_kc_cs);
+        os_lock_enter(&g_kc_cs);
         for (uint32_t i = 0; i < g_kc_n && n < UC_CORPSES; i++) {
             uc_corpse *k = &g_kc[i];
             if (!k->ship) continue;
@@ -563,7 +563,7 @@ internal void __thiscall us_hook_effects_step(ee_effect_mgr *m) {
             k->fx_due = k->pt_due = 0;
         }
         g_us_alive_known = 1;
-        LeaveCriticalSection(&g_kc_cs);
+        os_lock_leave(&g_kc_cs);
     }
     effect_mgr_step(m);
     for (uint32_t i = 0; i < n; i++) memcpy(g_us_put[i], g_us_kept[i], sizeof g_us_kept[i]);

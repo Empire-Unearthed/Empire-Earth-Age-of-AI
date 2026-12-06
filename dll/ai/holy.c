@@ -275,8 +275,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
         int want_c = npri < wc && hl_lost(h, 1, now) < HL_LOSS_MAX;
         int type = npro < wp && hl_lost(h, 0, now) < HL_LOSS_MAX ? UT(PROPHET) : want_c ? UT(PRIEST) : 0;
         if (type == UT(PROPHET) && hl_cost(pl, HLP_QUAKE) < 0) type = want_c ? UT(PRIEST) : 0;   // no powers for it
-        const int *stock = player_stock_at(pl);
-        for (int r = 2; type && r < 7; r++) if (stock[r] < HL_BANK * unit_cost(pl, type, r)) type = 0;
+        for (int r = 2; type && r < 7; r++) if (player_get_stock(pl, r) < HL_BANK * unit_cost(pl, type, r)) type = 0;
         ee_civ_mgr *cm = player_get_civ_mgr(pl);
         ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
         if (type && um && ut_has(type) && can_build(pl, type)) {

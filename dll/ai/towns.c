@@ -142,16 +142,16 @@ internal PRINTF_LIKE(3, 4) void tn_say(unsigned idx, uint32_t now, const char *f
     if (!g_log) return;
     va_list ap;
     va_start(ap, fmt);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# towns: P%u at %.1f min: ", idx, now / 60000.0);
     vfprintf(g_log, fmt, ap);
     fputc('\n', g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     va_end(ap);
 }
 internal int tn_alive(struct tn_proj *p) {
     ee_unit *b = p->b;
-    return b && unit_get_type_data(b) && unit_alive(b) && unit_get_serial(b) == p->id;
+    return unit_same(b, p->id) && unit_get_type_data(b) && unit_alive(b);
 }
 // its buildings laid but not finished removed (vf24 (0, 0, 0): refunded, as econ.c removes stacked ones): their 1-hp
 // foundations drew the game's repair round's citizens to them (attack.c ONE AT A TIME); the count
@@ -398,11 +398,14 @@ internal int tn_free_cit(ee_unit *u, unsigned hc) {
     return 1;
 }
 internal struct tn_crew { ee_unit *u[TN_CREW]; int id[TN_CREW], n; uint32_t t; } g_tn_crew[16];   // TAKE MINES: the citizens behind the push
+// by address and serial: a new unit at a dead citizen's address is not it (lockstep: whether one is, is the PC's
+// allocator's)
 internal int tn_has_cit(unsigned idx, ee_unit *u) {
-    for (int j = 0; j < g_tn_crew[idx].n; j++) if (g_tn_crew[idx].u[j] == u) return 1;
+    int id = u ? unit_get_serial(u) : 0;
+    for (int j = 0; j < g_tn_crew[idx].n; j++) if (g_tn_crew[idx].u[j] == u && g_tn_crew[idx].id[j] == id) return 1;
     for (int k = 0; k < TN_MAX; k++) {
         struct tn_town *t = &g_tn[idx].town[k];
-        if (t->state) for (int j = 0; j < t->ncit; j++) if (t->cit[j] == u) return 1;
+        if (t->state) for (int j = 0; j < t->ncit; j++) if (t->cit[j] == u && t->cid[j] == id) return 1;
     }
     return 0;
 }
@@ -512,13 +515,12 @@ internal void tn_wall(ee_player *pl, unsigned idx, struct tn_town *t, uint32_t n
     if (front < 2) return;
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     void *wm = cm ? civ_mgr_get_wall_mgr(cm) : NULL;
-    int *stock = player_stock_at(pl);
-    if (!wm || !stock) return;
+    if (!wm) return;
     static const enum ut_name wline[] = { UT_WALL_LINE };   // oldest first
     int wtype = 0;
     for (int i = 5; i >= 0 && !wtype; i--) if (ut_has(g_ut[wline[i]]) && can_build(pl, g_ut[wline[i]])) wtype = g_ut[wline[i]];
     if (!wtype) return;
-    for (int r = 2; r < 7; r++) if (stock[r] < 11 * unit_cost(pl, wtype, r)) return;
+    for (int r = 2; r < 7; r++) if (player_get_stock(pl, r) < 11 * unit_cost(pl, wtype, r)) return;
     float dx = (float)(t->toward.x - t->c.x), dy = (float)(t->toward.y - t->c.y), l = sqrtf(dx * dx + dy * dy);
     if (l < 1) return;
     dx /= l; dy /= l;
@@ -792,8 +794,11 @@ internal int tn_garrison(unsigned idx, ee_unit *u) {
     if (!u) return 0;
     if (TN_RAID(idx) && ar_det_has(idx, u)) return 1;
     if (!TN_FORT(idx) && !TN_PARTY(idx)) return 0;
-    for (int k = 0; k < TN_MAX; k++)
-        for (int j = 0; g_tn[idx].town[k].state && j < g_tn[idx].town[k].ngar; j++) if (g_tn[idx].town[k].gar[j] == u) return 1;
+    int id = unit_get_serial(u);   // its serial too, as tn_has_cit
+    for (int k = 0; k < TN_MAX; k++) {
+        const struct tn_town *t = &g_tn[idx].town[k];
+        for (int j = 0; t->state && j < t->ngar; j++) if (t->gar[j] == u && t->gid[j] == id) return 1;
+    }
     return 0;
 }
 // the garrison back to the game (the force takes it up as any free soldier)
@@ -801,7 +806,9 @@ internal void tn_crew_alive(ee_player *pl, unsigned idx) {
     struct tn_crew *c = &g_tn_crew[idx];
     int m = 0;
     for (int k = 0; k < c->n; k++)
-        if (c->u[k] && unit_alive(c->u[k]) && unit_get_serial(c->u[k]) == c->id[k] && unit_get_owner(c->u[k]) == pl) { c->u[m] = c->u[k]; c->id[m++] = c->id[k]; }
+        if (unit_same(c->u[k], c->id[k]) && unit_alive(c->u[k]) && unit_get_owner(c->u[k]) == pl) {
+            c->u[m] = c->u[k]; c->id[m++] = c->id[k];
+        }
     c->n = m;
 }
 // a push at a drop site by mines sets out: its citizens, the free ones nearest at
@@ -846,7 +853,7 @@ internal void tn_gar_release(ee_player *pl, struct tn_town *t) {
     ee_combat_mgr *cm = player_get_combat_mgr(pl);
     for (int k = 0; k < t->ngar; k++) {
         ee_unit *u = t->gar[k];
-        if (!u || !unit_alive(u) || unit_get_serial(u) != t->gid[k] || unit_get_owner(u) != pl) continue;
+        if (!unit_same(u, t->gid[k]) || !unit_alive(u) || unit_get_owner(u) != pl) continue;
         unit_set_ai_held(u, 0);
         if (cm) combat_mgr_register_unit(cm, u);
     }
@@ -856,7 +863,9 @@ internal void tn_garrison_run(ee_player *pl, unsigned idx, struct tn_st *s, stru
     int m = 0;
     for (int k = 0; k < t->ngar; k++) {
         ee_unit *u = t->gar[k];
-        if (u && unit_alive(u) && unit_get_serial(u) == t->gid[k] && unit_get_owner(u) == pl) { t->gar[m] = u; t->gid[m++] = t->gid[k]; }
+        if (unit_same(u, t->gid[k]) && unit_alive(u) && unit_get_owner(u) == pl) {
+            t->gar[m] = u; t->gid[m++] = t->gid[k];
+        }
     }
     t->ngar = m;
     int foe = raiders_near(pl, t->c, 15);
@@ -942,10 +951,15 @@ internal void tn_fort_walls(ee_player *pl, unsigned idx, struct tn_town *t, uint
     int up = 0;
     for (int j = 0; j < t->nproj; j++) up += t->proj[j].kind == TK_TOWER && t->proj[j].state == 2;
     void *wm = civ_mgr_get_wall_mgr(player_get_civ_mgr(pl));
-    if (up >= 2 && wm) { t->fwall_t = now ? now : 1; sf_walls(pl, idx, &t->fort, wm, player_stock_at(pl), now); }
+    if (!(up >= 2 && wm)) return;
+    t->fwall_t = now ? now : 1;
+    int st[7];   // by index (OpenEE64 keeps the stock as longs): sf_walls reads it before it lays anything
+    for (int r = 0; r < 7; r++) st[r] = player_get_stock(pl, r);
+    sf_walls(pl, idx, &t->fort, wm, st, now);
 }
 internal void tn_lost(unsigned idx, struct tn_st *s, struct tn_town *t, uint32_t now) {
-    ee_unit *any_gar = t->ngar ? t->gar[0] : NULL;
+    ee_unit *any_gar = NULL;   // the first of its garrison still there (a remembered one may be freed)
+    for (int g = 0; !any_gar && g < t->ngar; g++) if (unit_same(t->gar[g], t->gid[g])) any_gar = t->gar[g];
     if (any_gar && unit_get_owner(any_gar)) tn_gar_release(unit_get_owner(any_gar), t);
     int k;
     for (k = 0; k < s->nbad && ivec2_dist2(s->bad[k].c, t->c) >= 12 * 12; k++) ;
@@ -963,7 +977,9 @@ internal void tn_escort_run(ee_player *pl, unsigned idx, struct tn_st *s, struct
     int m = 0;
     for (int k = 0; k < t->ngar; k++) {
         ee_unit *u = t->gar[k];
-        if (u && unit_alive(u) && unit_get_serial(u) == t->gid[k] && unit_get_owner(u) == pl) { t->gar[m] = u; t->gid[m++] = t->gid[k]; }
+        if (unit_same(u, t->gid[k]) && unit_alive(u) && unit_get_owner(u) == pl) {
+            t->gar[m] = u; t->gid[m++] = t->gid[k];
+        }
     }
     t->ngar = m;
     if (t->ngar < TN_ESCORT && (!t->gar_t || now - t->gar_t >= 20000) && !base_threatened(idx)) {
@@ -1029,7 +1045,7 @@ internal void tn_run(ee_player *pl, unsigned idx, struct tn_st *s, struct tn_tow
     }
     if (t->forward) drop_ok = 1;   // none: its buildings go up at once
     for (int j = 0; j < t->ncit; j++)   // its citizens alive
-        if (!t->cit[j] || !unit_alive(t->cit[j]) || unit_get_serial(t->cit[j]) != t->cid[j]) {
+        if (!unit_same(t->cit[j], t->cid[j]) || !unit_alive(t->cit[j])) {
             t->cit[j] = t->cit[t->ncit - 1]; t->cid[j] = t->cid[t->ncit - 1]; t->sent_mine[j] = t->sent_mine[t->ncit - 1]; t->ncit--; j--;
             t->hurt_t = now ? now : 1;
         }
@@ -1117,11 +1133,11 @@ internal void tn_run(ee_player *pl, unsigned idx, struct tn_st *s, struct tn_tow
             if (p->kind == TK_TOWER) {   // 5 tiles from the drop site, towards the enemy it knows (else round it)
                 ivec2 d0 = !t->forward && t->proj[0].state ? t->proj[0].p : t->c;
                 float ax = (float)(t->toward.x - d0.x), ay = (float)(t->toward.y - d0.y), l = sqrtf(ax * ax + ay * ay);
-                float ang = l > 1 ? atan2f(ay, ax) : 0;
+                float ang = l > 1 ? sim_atan2f(ay, ax) : 0;
                 int nth = 0;
                 for (int k = 0; k < j; k++) nth += t->proj[k].kind == TK_TOWER;
                 ang += (nth & 1 ? 1 : -1) * (0.6f + 0.6f * (float)(nth / 2)) * (l > 1 ? 1.0f : 2.6f);
-                c = iv2(d0.x + (int)lroundf(5 * cosf(ang)), d0.y + (int)lroundf(5 * sinf(ang)));
+                c = iv2(d0.x + (int)lroundf(5 * sim_cosf(ang)), d0.y + (int)lroundf(5 * sim_sinf(ang)));
             }
             if (p->kind == TK_TOWER && TN_FORTS(idx, t) && !t->forward && t->proj[0].state) {   // FORT: the first four on its corners
                 tn_fort_set(pl, idx, t, hc, now);
@@ -1302,7 +1318,7 @@ internal int tn_front(struct tn_world *w, ivec2 base, ivec2 p, int *df) {   // t
     return front;
 }
 internal void tn_scout(ee_player *pl, unsigned idx, struct tn_st *s, ivec2 base, unsigned hc, struct tn_world *w, uint32_t now) {
-    if (s->scout && unit_alive(s->scout) && unit_get_serial(s->scout) == s->scout_id && now - s->scout_t < 90000) return;
+    if (unit_same(s->scout, s->scout_id) && unit_alive(s->scout) && now - s->scout_t < 90000) return;
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0, best = 0x7FFFFFFF;
     ivec2 to = base;
@@ -1332,7 +1348,7 @@ internal void tn_scout(ee_player *pl, unsigned idx, struct tn_st *s, ivec2 base,
 // the scout on its way: an enemy soldier in sight or a known defence over it - home
 internal void tn_scout_watch(ee_player *pl, unsigned idx, struct tn_st *s, ivec2 base) {
     ee_unit *sc = s->scout;
-    if (!sc || !unit_alive(sc) || unit_get_serial(sc) != s->scout_id) { s->scout = NULL; return; }
+    if (!unit_same(sc, s->scout_id) || !unit_alive(sc)) { s->scout = NULL; return; }
     ivec2 at = unit_get_tile(sc);
     int seen = threat_at(idx, at) > 0;
     for (struct grid_it it = grid_it_box(at.x, at.y, TN_SCOUT_SIGHT, 1); grid_it_next(&it) && !seen; ) {
@@ -1359,10 +1375,9 @@ internal void tn_scout_watch(ee_player *pl, unsigned idx, struct tn_st *s, ivec2
 internal void tn_grow(ee_player *pl, unsigned idx, struct tn_st *s, unsigned hc, uint32_t now) {
     if (s->grow_t && now >= s->grow_t && now - s->grow_t < 30000) return;
     s->grow_t = now ? now : 1;
-    int res[7], *stock = player_stock_at(pl);
-    if (!stock) return;
+    int res[7];
     spend_reserve(pl, idx, res, NULL);
-    if (stock[3] - res[3] < TN_GROW_WOOD || stock[4] - res[4] < TN_GROW_STONE) return;
+    if (player_get_stock(pl, 3) - res[3] < TN_GROW_WOOD || player_get_stock(pl, 4) - res[4] < TN_GROW_STONE) return;
     struct tn_town *best = NULL;
     int fewest = 0x7FFFFFFF;
     for (int k = 0; k < TN_MAX; k++) {
@@ -1396,16 +1411,16 @@ internal void tn_grow(ee_player *pl, unsigned idx, struct tn_st *s, unsigned hc,
     if (best->ncit < 3) tn_take_cits(pl, idx, best, 3, hc);
     s->grown++;
     tn_say(idx, now, "grows the town at %d,%d: a %s%s%d (wood %d, stone %d beyond the reserve)", best->c.x, best->c.y, k_tk[kind],
-           want ? " of type " : "", want, stock[3] - res[3], stock[4] - res[4]);
+           want ? " of type " : "", want, player_get_stock(pl, 3) - res[3], player_get_stock(pl, 4) - res[4]);
 }
 internal int idle_citizens(ee_player *pl);   // econ.c: unassigned ones plus those beyond their resource's target
 // SPREAD's pace: citizens to spare (a town's towns_citizens idle or beyond their resource's target) and twice a Town
 // Center's price in stock
 internal int tn_surplus(ee_player *pl) {
     if (idle_citizens(pl) < g_tn_cits) return 0;
-    int *stock = player_stock_at(pl), tc = UT(B_TOWN_CENTER);
-    for (int r = 2; r < 7 && stock; r++) if (stock[r] < 2 * unit_cost(pl, tc, r)) return 0;
-    return stock != NULL;
+    int tc = UT(B_TOWN_CENTER);
+    for (int r = 2; r < 7; r++) if (player_get_stock(pl, r) < 2 * unit_cost(pl, tc, r)) return 0;
+    return 1;
 }
 // FORT: its continent isn't fully claimed - an enemy building it knows on it, or an explored mine no drop site is near
 internal int tn_open(ee_player *pl, unsigned hc, struct tn_world *w) {
@@ -1447,7 +1462,7 @@ internal void tn_plan(ee_player *pl, unsigned idx, struct tn_st *s, unsigned hc,
         int nm = 0, done = 0;
         ex_outmatched(pl, &mine, &theirs);
         if (TOWNS(idx) & 8) {   // a forward base where the army gathers, under its cover
-            int rich = 1, *st = player_stock_at(pl);
+            int rich = 1;
             rich = ld_kind_type(pl, LDB_TOWER) != 0;   // a tower it can pay now: the rest as the money comes (the game spends it as it comes)
             int army = stage_army(idx, &c, &front), clear = 1;
             if (army < 8) army = tn_army_spot(pl, idx, base, hc, &c, &front);
@@ -1461,7 +1476,7 @@ internal void tn_plan(ee_player *pl, unsigned idx, struct tn_st *s, unsigned hc,
             else if (army < 8) why = "no group of 8 soldiers out in the field";
             else if (!clear) why = "its army within 32 tiles of its base or a town";
             else if (mine < 0.8f * theirs) why = "its army under 0.8 x the enemy's";
-            else if (!st || !rich) {
+            else if (!rich) {
                 why = "saving for a forward base";
                 if (!s->fsave || now - s->fsave > 240000) s->fsave = now ? now : 1;   // 3 minutes of saving, then a minute's pause
             }
@@ -1534,7 +1549,7 @@ internal void towns_install(const char *autotest_ini) {
     if (g_tn_towers > TN_PROJ - 1) g_tn_towers = TN_PROJ - 1;
     if (autotest_ini) {   // v_towns=resource_towns|spread (the same names; a number: the bits)
         char v[128];
-        GetPrivateProfileStringA("autotest", "v_towns", "", v, sizeof v, autotest_ini);
+        os_ini_get("autotest", "v_towns", "", v, sizeof v, autotest_ini);
         int f[16] = { 0 };   // as many as the setting has parts (8: setting_flags wrote past it)
         char why[96];
         if (!v[0]) g_v_towns = -1;

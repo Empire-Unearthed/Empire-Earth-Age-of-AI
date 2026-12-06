@@ -134,12 +134,13 @@ internal void cmd_rlist(char *out, const char *args) {
     int cur = research_mgr_get_current(rs);
     REPLY("P%d research epoch %d\n", p, cur);
     for (int e = -1; e <= 13; e++) {   // -1: the list at +8
-        int *b = research_mgr_get_epoch_begin(rs, e), *en = research_mgr_get_epoch_end(rs, e);
-        if (!b || en <= b || en - b > 500) continue;
+        int n = research_mgr_epoch_count(rs, e);
+        if (n <= 0 || n > 500) continue;
         REPLY("list %d:", e);
-        for (int *q = b; q < en; q++) {
-            ee_tech *t = tech_tree_lookup(tt, *q);
-            REPLY(" %d%s", *q, t && tech_get_researched(t) ? "*" : "");
+        for (int i = 0; i < n; i++) {
+            int id = research_mgr_epoch_id(rs, e, i);
+            ee_tech *t = tech_tree_lookup(tt, id);
+            REPLY(" %d%s", id, t && tech_get_researched(t) ? "*" : "");
         }
         REPLY("\n");
     }
@@ -335,9 +336,9 @@ internal void cmd_give(char *out, const char *args) {
     int p = 0, amount = 0, r = -1;
     ee_player *pl = sscanf(args, "%d %d %d", &p, &amount, &r) == 3 && p >= 0 && p < 16 ? g_players[p] : NULL;
     if (!pl || r < 0 || r > 5) { REPLY("error: give P amount R (R: 0 all, 1 food .. 5 iron - resource.all, resource.gold ...)\n"); return; }
-    int *stock = player_stock_at(pl);
-    for (int k = 2; k < 7; k++) if (!r || k == r + 1) stock[k] += amount;
-    REPLY("P%d: stock %d/%d/%d/%d/%d\n", p, stock[2], stock[3], stock[4], stock[5], stock[6]);
+    for (int k = 2; k < 7; k++) if (!r || k == r + 1) player_set_stock(pl, k, player_get_stock(pl, k) + amount);
+    REPLY("P%d: stock %d/%d/%d/%d/%d\n", p, player_get_stock(pl, 2), player_get_stock(pl, 3), player_get_stock(pl, 4),
+          player_get_stock(pl, 5), player_get_stock(pl, 6));
 }
 
 // train P type [count] (test): AI P orders count (default 1) units of a type through its own unit manager, as a
@@ -357,16 +358,15 @@ internal void cmd_enqueue(char *out, const char *args) {
         if (xt && unit_type_get_id(xt) == b && unit_alive(x) && unit_is_built(x)) u = x;
     }
     if (!u) { REPLY("P%d: no finished unit of type %d\n", p, b); return; }
-    const int *stock = player_stock_at(pl);
     int before[7];
-    for (int r = 0; r < 7; r++) before[r] = stock[r];
+    for (int r = 0; r < 7; r++) before[r] = player_get_stock(pl, r);
     ee_tech_tree *tt = player_get_tech_tree(pl);
     ee_tech *x = tt ? tech_tree_lookup(tt, unit_type_get_tech(td)) : NULL;
     REPLY("P%d: %d at %d,%d (room %d) queues %d (tech %d: node %p, available %d, queueable %d, researched %d), the priority list refuses %d | stock",
           p, b, unit_get_x(u), unit_get_y(u), unit_get_room(u), t, unit_type_get_tech(td), (void *)x, x ? tech_available(x) : -1,
           x ? tech_get_queueable(x) : -1, x ? tech_get_researched(x) : -1, prio_refuses(pl, t));
     unit_enqueue(u, unit_type_get_tech(td), 0);
-    for (int r = 2; r < 7; r++) REPLY(" %d->%d", before[r], stock[r]);
+    for (int r = 2; r < 7; r++) REPLY(" %d->%d", before[r], player_get_stock(pl, r));
     REPLY(" | node queueable now %d\n", x ? tech_get_queueable(x) : -1);
 }
 internal void cmd_train(char *out, const char *args) {
@@ -602,11 +602,12 @@ internal void cmd_bqueue(char *out, const char *args) {
     void *cm = pl ? player_get_civ_mgr(pl) : NULL;
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     if (!bm) { REPLY("error: no AI player %d\n", p); return; }
-    for (int e = 0; e < 14; e++) {
-        int *ent = bq_entry(bm, e, 0);
-        if (!ent) continue;
+    for (int e = 0; e < 14 && e < epoch_lists(); e++) {   // entries read by the layer's typed reader (game/world.c)
+        uint8_t *dq = build_mgr_queue_at(bm, e);
+        int ent[3];
+        if (!build_queue_entry(dq, 0, ent)) continue;
         REPLY("epoch %d:", e);
-        for (unsigned i = 1; ent && i <= 60; ent = bq_entry(bm, e, i++))
+        for (unsigned i = 0; i < 60 && build_queue_entry(dq, i, ent); i++)
             REPLY(" %d%s", ent[0], can_build(pl, ent[0]) ? "$" : "");
         REPLY("\n");
     }
@@ -1138,10 +1139,10 @@ internal void charge_tick(uint32_t now) {
     charge_pass(now - g_charge.logged >= 60000 ? line : NULL, g_charge.a, g_charge.d);
     if (line[0] && g_log) {
         g_charge.logged = now;
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "# %.1f min %s", now / 60000.0, line);
         fflush(g_log);
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
 }
 internal void cmd_army(char *out, const char *args) {

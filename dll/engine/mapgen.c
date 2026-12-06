@@ -34,14 +34,14 @@ internal struct { int on; uint32_t seed; } g_mg_keep;
 #define MG_OPTS (MG_OPT_LAST - MG_OPT_FIRST + 1)
 internal struct { int got; uint8_t v[MG_OPTS]; int keep; uint32_t seed; } g_mg_host;
 
-internal int mapgen_is_ours(const char *name) { return name && !lstrcmpiA(name, MG_NAME); }
+internal int mapgen_is_ours(const char *name) { return name && !os_strcmpi(name, MG_NAME); }
 
 // the mod's types pushed into the game's list, once, when the game has made its own
 internal void mapgen_types_add(void) {
     if (g_mapgen_added || !map_types_count()) return;
     g_mapgen_added = 1;
     const char *title = word("map_age_of_ai");   // the list's line, in the game's language (English before the words are read)
-    map_types_add(MG_NAME, lstrcmpA(title, "map_age_of_ai") ? title : MG_NAME, "Default");
+    map_types_add(MG_NAME, os_strcmp(title, "map_age_of_ai") ? title : MG_NAME, "Default");
     if (g_log) log_locked("# mapgen: \"%s\" added to the game's %u map types\n", MG_NAME, map_types_count() - 1);
 }
 internal int __cdecl hook_random_map_types_load(void *path) {
@@ -715,7 +715,7 @@ internal uint8_t __cdecl hook_lobby_check(void) {
     ee_setup *s = setup_lobby_at();
     // (every PC's mod and settings alike first, whatever the map: mp_settings.c - refused, nobody's game starts)
     if (ok && net_hosting() && mg_humans(s) > 1 && !mps_host_start(mg_humans(s))) return 0;
-    const char *map = ok && net_hosting() && *game_type_var() == 0 && mg_humans(s) > 1 ? FIELD(setup_map_name_at(s), 4, const char *) : NULL;   // (the UString's characters)
+    const char *map = ok && net_hosting() && *game_type_var() == 0 && mg_humans(s) > 1 ? string_text(setup_map_name_at(s)) : NULL;   // (the UString's characters)
     if (map && mapgen_is_ours(map)) mg_host_send();
     return ok;
 }
@@ -1445,7 +1445,10 @@ internal int mg_plateau_lay(struct mg *g, int k) {
     float r = g->plateau[k].rr, base = g->plateau[k].base, high = g->plateau[k].high, rx[8], ry[8], a0 = mg_rnd(g) * 6.2831853f, area = 0;
     int ramps = 2 + (int)(r / 12), x0 = g->plateau[k].x, y0 = g->plateau[k].y, reach = (int)(r * 1.45f) + 8;
     ramps = ramps > 8 ? 8 : ramps;
-    for (int j = 0; j < ramps; j++) { rx[j] = cosf(a0 + 6.2831853f * (float)j / (float)ramps); ry[j] = sinf(a0 + 6.2831853f * (float)j / (float)ramps); }
+    for (int j = 0; j < ramps; j++) {   // every PC builds the map from the seed: the same bits on each (detmath.h)
+        float a = a0 + 6.2831853f * (float)j / (float)ramps;
+        rx[j] = sim_cosf(a), ry[j] = sim_sinf(a);
+    }
     for (int cy = y0 - reach; cy <= y0 + reach; cy++)
         for (int cx = x0 - reach; cx <= x0 + reach; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
@@ -1471,7 +1474,8 @@ internal int mg_plateau_add(struct mg *g, int x0, int y0, float r, float high, f
     return k;
 }
 internal int mg_plateau(struct mg *g, int continent, int tight, float owed) {
-    float hi = fmaxf(MG_PLATEAU_MIN + 2, (float)g->n * g->opt.psize), r = MG_PLATEAU_MIN * powf(hi / MG_PLATEAU_MIN, mg_rnd(g));
+    float hi = fmaxf(MG_PLATEAU_MIN + 2, (float)g->n * g->opt.psize);
+    float r = MG_PLATEAU_MIN * sim_powf(hi / MG_PLATEAU_MIN, mg_rnd(g));
     r = fmaxf(MG_PLATEAU_MIN, fminf(r, sqrtf(fmaxf(owed, 0) * 1.2f / 3.14159f)));
     int x0 = mg_int(g, 0, g->n), y0 = mg_int(g, 0, g->n), ir = (int)r;
     if (g->plateaus >= MG_PLATEAUS || mg_side(g, x0, y0) != continent || mg_f(g, x0, y0) < fminf(0.5f * r, 30.0f) + (float)(10 - 2 * tight)) return 0;
@@ -1593,7 +1597,7 @@ internal void mg_fjords(struct mg *g) {
             float side = mg_rnd(g) < 0.5f ? -1.0f : 1.0f, turn = side * (0.6f + 0.4f * mg_rnd(g));
             float dx = px[0][at + 1] - px[0][at - 1], dy = py[0][at + 1] - py[0][at - 1], dl = sqrtf(dx * dx + dy * dy);
             dx /= dl; dy /= dl;
-            float c = cosf(turn), s = sinf(turn), hw = hw0 + (hw1 - hw0) * (float)at / (float)(n0 - 1);
+            float c = sim_cosf(turn), s = sim_sinf(turn), hw = hw0 + (hw1 - hw0) * (float)at / (float)(n0 - 1);
             int n1 = mg_fjord_way(g, px[0][at], py[0][at], dx * c - dy * s, dx * s + dy * c, mg_int(g, 6, 12), 0, 0, 0, MG_FJORD_HEAD * g->opt.peak, px[1], py[1]);
             if (n1 > 2) mg_fjord_cut(g, px[1], py[1], n1, hw * 0.8f, 0.8f);
         }
@@ -1669,10 +1673,10 @@ internal void mg_erosion(struct mg *g) {
                 x = bx; y = by;
             }
             if (k < 4) continue;
-            float bed[MG_GULLY_MAX], way = 0;
+            float bed[MG_GULLY_MAX], way = 0, deep = MG_GULLY_DEEP * sim_powf(g->opt.peak, 0.7f);
             for (int j = 0; j < k; j++) {
                 if (j) way += (px[j] != px[j - 1] && py[j] != py[j - 1]) ? 1.4142f : 1.0f;
-                bed[j] = fmaxf(0.3f + g->mb[py[j] * g->m + px[j]], was[j] - fminf(MG_GULLY_DEEP * powf(g->opt.peak, 0.7f), 0.15f * way) * fade[j]);
+                bed[j] = fmaxf(0.3f + g->mb[py[j] * g->m + px[j]], was[j] - fminf(deep, 0.15f * way) * fade[j]);
                 if (j && bed[j] > bed[j - 1]) bed[j] = bed[j - 1];
             }
             for (int j = 0; j + 1 < k; j++)
@@ -4782,7 +4786,7 @@ internal int mg_start_aboard(struct mg *g, ee_player *pl, int x, int y, int want
 internal void mapgen_safe_point(int running) {
     if (!g_mg_board_ready) return;
     if (g_mg_board_editor ? !g_ws_ed_seen || (LONG)((DWORD)g_ws_ed_seen - g_mg_board_made) <= 0 : !running || game_time() <= 0) return;
-    InterlockedExchange(&g_mg_board_ready, 0);
+    os_atomic_xchg(&g_mg_board_ready, 0);
     int taken = 0, n = g_mg_boards, fall_ships = 0, fall_want = 0, nw = g_mg_works, sent = 0, sent_ai = 0;
     ee_unit *last = NULL;   // PLANETFALL's transport made last
     for (int i = 0; i < n; i++) {
@@ -5030,7 +5034,7 @@ internal void mg_seats(const struct mg *g, const ee_setup *setup, int *seat, int
 // THE GAME'S MAP MADE. players: the game's vector of the players that play, the world first; human: this PC's index in
 // it (0: none); start: where its view begins
 internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32_t seed, ee_map *map, float *start) {
-    ee_player **pb = FIELD(players, 4, ee_player **), **pe = FIELD(players, 8, ee_player **);
+    ee_player **pb = FIELD(players, VECTOR_FIRST, ee_player **), **pe = FIELD(players, VECTOR_LAST, ee_player **);
     int count = pb ? (int)(pe - pb) : 0, n = (int)map_get_size(map), units = 0;
     struct mg *g = count > 1 ? mg_new(map, n, count - 1, seed, setup) : NULL;
     if (!g) {
@@ -5054,7 +5058,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
         seed = g->seed = keep; g->rng = seed * 2654435761u | 1;
     }
     g_mg_host.got = 0;   // this game's (the next game's options come with its own Start)
-    InterlockedExchange(&g_mg_board_ready, 0);   // (a map before that never ran)
+    os_atomic_xchg(&g_mg_board_ready, 0);   // (a map before that never ran)
     g_mg_boards = 0; g_mg_works = 0; g_mg_fields = 0;
     int editor = g_mg_editor;
     g_mg_editor = 0;
@@ -5101,11 +5105,11 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     start[2] = ground_at(map, start[0], start[1]);
     if (g_mg_boards || g_mg_works || g_mg_fields) {   // (the boarding's, the fields' and the work's lists complete: mapgen_safe_point)
         g_mg_board_editor = editor;
-        g_mg_board_made = GetTickCount();
-        InterlockedExchange(&g_mg_board_ready, 1);
+        g_mg_board_made = os_ticks();
+        os_atomic_xchg(&g_mg_board_ready, 1);
     }
     if (g_log) {
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d%% of the land hill land, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off, %d ramps cut to it), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, %d gullies (%d more in the plateaus' rims), the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
                 MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->hill_share, g->lakes, g->rivers, g->joined, g->short_off, g->gorges, g->deltas, g->fords_ok, g->mended, g->ramps, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->gullies, g->rim_gullies, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
         for (int i = 0; i < g->np; i++) {
@@ -5123,7 +5127,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
                        " (short of their own still: forage %d gold %d iron %d stone %d); the players began - with a Capitol %d, in a town %d, as nomads %d, off the coast %d, from space %d\n",
                 g->start_how[0], g->start_how[1], g->start_how[2], g->start_how[3], g->start_how[4],
                 g->topped[0], g->topped[1], g->topped[2], g->topped[3], g->topped[4], g->topped[5], g->short_own[0], g->short_own[1], g->short_own[2], g->short_own[3], g->started[0], g->started[1], g->started[2], g->started[3], g->started[4]);
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
         char ground[600] = "# mapgen";
         mg_ground_report(g, ground, (int)sizeof ground - 2);
         log_locked("%s (%d ramps cut down to the sea)\n", ground, g->shore_ramps);
@@ -5182,10 +5186,15 @@ internal void mg_ground_load(void) {
     if (g_mg_ground_done) return;
     g_mg_ground_done = 1;
     char dir[3][MAX_PATH], *s;
+#ifdef _WIN32
     GetModuleFileNameA(NULL, dir[0], MAX_PATH);
     if ((s = strrchr(dir[0], '\\'))) *s = 0;
-    lstrcpynA(dir[1], g_aimod_ini, MAX_PATH);
-    for (int up = 0; up < 2; up++) if ((s = strrchr(dir[1], '\\'))) *s = 0;
+#else
+    // the game folder: OpenEE64's two above the mod's (<game>/mods/Age of AI/, g_game_dir there), no exe path asked
+    snprintf(dir[0], MAX_PATH, "%s..%s..", g_game_dir, OS_SEP);
+#endif
+    os_strcpyn(dir[1], g_aimod_ini, MAX_PATH);
+    for (int up = 0; up < 2; up++) if ((s = strrchr(dir[1], OS_SEP_C))) *s = 0;
     int dirs = theme_original_dir(g_aimod_ini, dir[2], MAX_PATH) ? 3 : 2, pal_ok = 0, left = 0;
     static float pal[256][3];
     uint8_t *db = NULL, *ty = NULL;
@@ -5209,7 +5218,7 @@ internal void mg_ground_load(void) {
             base[len] = 0;
             const uint8_t *r = db + at + 4 + len;
             at += 4 + len + 0xCC;
-            lstrcpynA(name, (const char *)r, sizeof name);
+            os_strcpyn(name, (const char *)r, sizeof name);
             int t = name[0] && base[0] ? terrain_named(name) : -1, type = *(const int32_t *)(r + 0x88);
             int w = *(const int32_t *)(r + 0x7C), h = *(const int32_t *)(r + 0x80);
             if (t < 0 || t >= MG_TERRAINS || g_mg_ground[t][3] || w < 1 || h < 1) continue;
@@ -5343,7 +5352,7 @@ internal int mapgen_preview(int n, int np, uint32_t seed, uint32_t *px, int size
 }
 
 internal int __cdecl hook_random_map_create(ee_setup *setup, void *players, int human, void *name, uint32_t seed, ee_map *map, float *start) {
-    if (mapgen_is_ours(name ? FIELD(name, 4, const char *) : NULL)) return mapgen_make(setup, players, human, seed, map, start);
+    if (mapgen_is_ours(name ? string_text(name) : NULL)) return mapgen_make(setup, players, human, seed, map, start);
     int r = random_map_create(setup, players, human, name, seed, map, start);
     if (g_log) log_locked("# mapgen: the game's own map made (%d): its flags %u\n", r, map_get_flags(map));
     return r;

@@ -133,7 +133,7 @@ internal int tb_neighbours_ok(ee_map *map, int size, int x, int y, int s, ee_pla
             for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
                 ee_unit *o = tilenode_get_object(node);
                 ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
-                if (!otd || unit_get_owner(o) != pl || unit_moves(o) || unit_lets_pass(o, g_reach.walker)) continue;
+                if (!otd || unit_get_owner(o) != pl || unit_moves(o) || unit_lets_pass(o, rm_walker())) continue;
                 int k = 0;
                 while (k < n && seen[k] != o) k++;
                 if (k < n) continue;

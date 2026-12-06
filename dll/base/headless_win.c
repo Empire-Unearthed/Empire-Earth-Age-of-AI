@@ -7,6 +7,7 @@
 // every activation refused. Installed at the process start when ageofai.dll is loaded with the engine (the game's
 // settings in a file: eeaimod.c early_start) and run_test.ps1 sets EEAIMOD_HEADLESS=1 - before the display DLLs load -
 // and with headless=1 (display.c) when the engine's DLL scan loads it, for a game without that.
+#ifdef _WIN32
 internal HHOOK g_hl_cbt;
 internal LRESULT CALLBACK hl_cbt(int code, WPARAM w, LPARAM l) {
     if (code == HCBT_CREATEWND) {
@@ -23,3 +24,6 @@ internal LRESULT CALLBACK hl_cbt(int code, WPARAM w, LPARAM l) {
 internal void headless_windows(void) {   // this thread's windows (the engine's: it loads the DLLs and creates the windows)
     if (!g_hl_cbt) g_hl_cbt = SetWindowsHookExA(WH_CBT, hl_cbt, NULL, GetCurrentThreadId());
 }
+#else
+internal void headless_windows(void) {}   // Linux/macOS have no such hook: OpenEE64 owns its window, its headless mode
+#endif

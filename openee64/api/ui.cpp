@@ -1,0 +1,732 @@
+// Age of AI on OpenEE64: the names of his game/api/ui.c (and gen/ui.c) that are written by hand - those
+// scripts/build/gen_openee64.py cannot make from the spec and a table (docs/openee64.md).
+#include <windows.h>
+#include "lle/LowLevelEngine.h"
+#include "lle/GE2DPoint.h"
+#include "lle/GE3DPoint.h"
+#include "lle/GEVector.h"
+#include "lle/GEColor.h"
+#include "lle/GETextureCoordinate.h"
+#include "lle/GE3DPlane.h"
+#include "lle/GE3DLine.h"
+#include "lle/GEOrientation.h"
+#include "lle/GETransformation.h"
+#include "lle/GETerrainMesh.h"
+#include "lle/GESurface.h"
+#include "lle/GETextureManager.h"
+#include "lle/GETexture.h"
+#include "lle/GEScreen.h"
+#include "lle/GEViewport.h"
+#include "lle/GEVertexArray.h"
+#include "lle/GERasterizer.h"
+#include "lle/GEMaterial.h"
+#include "lle/GEModel.h"
+#include "lle/SESoundManager.h"
+#include "ee/EmpireEarth.h"
+#include "ee/EEMap.h"
+#include "ee/EEUnit.h"
+#include "ee/EEPlayer.h"
+#include "ee/RTSWorld.h"
+#include "ee/EEWorld.h"
+#include "ee/EEPhysics.h"
+#include "ee/RTSGraphics.h"
+#include "ee/EEGraphics.h"
+#include "ee/EEMedia.h"
+#include "ee/EEGameSound.h"
+#include "ee/EEGraphicEffect.h"
+#include "ee/EEGraphicObject.h"
+#include "ee/EERenderObject.h"
+#include "ee/EEEffect.h"
+#include "ee/EEEffect2D.h"
+#include "ee/EEEffect3D.h"
+#include <vector>
+#include "lle/GE3DLine.h"
+#include "ee/EETileCoordinate.h"
+#include "ee/EEWorld.h"
+#include "ee/EEEffectManager.h"
+#include "ee/EEE2DExplosion.h"
+#include "ee/EEE2DFire.h"
+#include "ee/EEE2DMuzzleFlash.h"
+#include "ee/EEE2DImpact.h"
+#include "ee/EEE2DImpactBlood.h"
+#include "ee/EEE2DShockwave.h"
+#include "ee/EEE2DExhaustTrail.h"
+#include "ee/EEE2DFireTrail.h"
+#include "ee/EEE2DPlasmaPulse.h"
+#include "ee/EEE2DLightGlow.h"
+#include "ee/EEE2DLightning.h"
+#include "ee/EEE2DMarchingIcons.h"
+#include "ee/EEE2DCircularMarchingIcons.h"
+#include "ee/EEE2DSquareMarchingIcons.h"
+#include "ee/EEE2DParticle.h"
+#include "ee/EEE2DPulseWave.h"
+#include "ee/EEE2DSmokePlume.h"
+#include "ee/EEE2DSmokeMuzzleBlast.h"
+#include "ee/EEE2DWinterBreath.h"
+#include "ee/EEE2DLinearProjectile.h"
+#include "ee/EEE2DWaterRipple.h"
+#include "ee/EEE2DVortex.h"
+#include "ee/EEE2DVelocityParticle.h"
+#include "ee/EEE3DIcon.h"
+#include "ee/EEE3DBlastWave.h"
+#include "ee/EEE3DNuclearExplosion.h"
+#include "ee/EEE3DAdditivePass.h"
+#include "ee/EEE3DHurricane.h"
+#include "ee/EEE3DDisease.h"
+#include "ee/EEE3DSmokeGenerator.h"
+#include "ee/EEE3DDestructionSmoke.h"
+#include "ee/EEE3DFarm.h"
+#include "ee/EEE3DDamageSmoke.h"
+#include "ee/EEE3DParticleEmitter.h"
+#include "ee/EEE3DMultiEffect.h"
+#include "ee/EEEDamagedEffect.h"
+#include "ee/EEE3DTeleport.h"
+#include "ee/EEE3DCommandConfirmation.h"
+#include "ee/EEE3DVirus.h"
+#include "ee/EEE3DTimeWarp.h"
+#include "ee/EEE3DShield.h"
+#include "ee/EEE3DTracerBeam.h"
+#include "ee/EEE3DTracers.h"
+#include "ee/EEE3DLinearProjectile.h"
+#include "ee/EEE3DEarthquake.h"
+#include "ee/EEE3DMarchingLine.h"
+#include "ee/EEE3DVolcano.h"
+#include "ee/EEE3DWaterSplash.h"
+#include "ee/EEE3DGoal.h"
+#include "ee/EEE3DStorm.h"
+#include "ee/EEE3DSnow.h"
+#include "ee/EEE3DRain.h"
+#include "ee/EEE3DPulseCannonBall.h"
+#include "ee/EEE3DParticle.h"
+#include "ee/EEModOverride.h"
+#include "GEWindow.h"
+#include "lle/U2DRectangle.h"
+#include "lle/GERhombus.h"
+#include "lle/GELine.h"
+#include "lle/TSCriticalSection.h"
+#include "lle/UResourceFile.h"
+#include "lle/Input System.h"
+#include "lle/UIControl.h"
+#include "lle/UIEvent.h"
+#include "lle/UIEntityGroup.h"
+#include "lle/UIForm.h"
+#include "lle/UIManager.h"
+#include "lle/UIAnchor.h"
+#include "lle/GERectangle.h"
+#include "lle/UIControlsTable.h"
+#include "lle/UIEntity.h"
+#include <stdio.h>
+#include <string.h>
+#include <deque>
+#include <map>
+#include "lle/NEMessage.h"
+#include "lle/U2DPoint.h"
+#include "lle/GEBitmap.h"
+#include "lle/GEModelManager.h"
+#include "lle/FSFileSpec.h"
+#include "lle/FSFile.h"
+#include "lle/FSMemoryFile.h"
+#include "lle/ESChecksum.h"
+#include "lle/TSScheduler.h"
+#include "lle/USingleton.h"
+#include "lle/UIBackground.h"
+#include "lle/UIFontTable.h"
+#include "lle/ISKeyboard.h"
+#include "lle/ISMouse.h"
+#include "lle/UIHotKey.h"
+#include "lle/UIFormManager.h"
+#include "lle/FSRestorable.h"
+#include "lle/FSPersistent.h"
+#include "lle/NESynchronousClient.h"
+#include "lle/NESynchronousServer.h"
+#include "ee/EEGhostUnit.h"
+#include "ee/EEHumanPlayer.h"
+#include "ee/EEComputerPlayer.h"
+#include "ee/EETeam.h"
+#include "ee/EEGameState.h"
+#include "ee/EEGameOptions.h"
+#include "ee/EEStatisticsRecord.h"
+#include "ee/EEDatabase.h"
+#include "ee/EEDatabaseTables.h"
+#include "ee/EEColorTable.h"
+#include "ee/EEEnvironmentManager.h"
+#include "ee/EECampaignFormManager.h"
+#include "ee/EEScenarioManager.h"
+#include "ee/EEPCalamityHelper.h"
+#include "lle/FSArchive.h"
+#include "lle/FSPath.h"
+#include "lle/URandom.h"
+#include "lle/TSReadWriteLock.h"
+#include "ee/EEUserInterface.h"
+#include "ee/EESaveLoad.h"
+#include "ee/EESaveGameFiles.h"
+#include "ee/EEGameStateLoader.h"
+#include "ee/EERandomMapClass.h"
+#include "ee/EEStartingResources.h"
+#include "ee/EEStringIDs.h"
+#include "ee/EEGameOptions.h"
+#include <mbstring.h>
+#include <algorithm>
+#include "lle/TMPoll.h"
+#include "lle/SESample.h"
+#include "lle/SESMInstanceNode.h"
+#include "lle/UIIMECandidate.h"
+#include "lle/UIButton.h"
+#include "lle/NESynchronousCommunications.h"
+#include "lle/UITextLabel.h"
+#include "lle/UIEditBox.h"
+#include "lle/UIListBox.h"
+#include "lle/GEFont.h"
+#include "lle/GEText.h"
+#include "lle/UILBString.h"
+#include "lle/UIComboBox.h"
+#include "lle/UIFileComboBox.h"
+#include "lle/UISlider.h"
+#include "lle/UICheckBox.h"
+#include "lle/UIRadioButton.h"
+#include "lle/UITriStateCheckBox.h"
+#include "ee/EEAction.h"
+#include "ee/EEUIManager.h"
+#include "ee/EECivilization.h"
+#include "ee/EEUIFScenarioEditor.h"
+#include "ee/EEUIFSEMainGroup.h"
+#include "ee/EESMEffect.h"
+#include "ee/EESETSBaseObject.h"
+#include "ee/EESETriggerScreen.h"
+#include "ee/EESEEChangeEffectAction.h"
+#include "ee/EESEEGCPlace.h"
+#include "ee/EESEEPlace.h"
+#include "ee/EESEEvents.h"
+#include "ee/EECalamityClass.h"
+#include "ee/EECalamityManager.h"
+#include "ee/EESETSEScenarioComboBox.h"
+#include "ee/EESETSUICBPlayer.h"
+#include "ee/EESETSEffectControls.h"
+#include "ee/EESETSEffectType.h"
+#include "ee/EEMouse.h"
+#include "ee/EEAScroll.h"
+#include "ee/EEUIFSEBrushGroup.h"
+#include "ee/EESMArea.h"
+#include "ee/EEUnitSetManager.h"
+#include "ee/EESMObject.h"
+#include "ee/EESEPlayerScreen.h"
+#include "ee/EEMessage.h"
+#include "ee/EESETSConditionControls.h"
+#include "ee/EEALasso.h"
+#include "ee/EEAMouseClick.h"
+#include "ee/EESEALasso.h"
+#include "ee/EESEAMouseClick.h"
+#include "ee/EESETSAMouseClick.h"
+#include "ee/EESETSALasso.h"
+#include "ee/EEUICSelectUnits.h"
+#include "ee/EESEUICTriggerSelectUnits.h"
+#include "ee/EESETSOUnitList.h"
+#include "ee/EESETSAComboBox.h"
+#include "ee/EESETSAEditBox.h"
+#include "ee/EESETSObject.h"
+#include "lle/UIESliderChange.h"
+#include "ee/EEUIFSEBrushGroup.h"
+#include "lle/TMPoll.h"
+#include "ee/EESEPlayerScreen.h"
+#include "ee/EESEATechTree.h"
+#include "ee/EESEBSelect.h"
+#include "ee/EESETSConditionControls.h"
+#include <string>
+#include <list>
+#include "platform/PlatWindow.h"
+#include "ee/EECommunications.h"
+#include "ee/EEUIFMainGame.h"
+#include "ee/EEUIFMGMainGroup.h"
+#include "ee/EEAreaUtilities.h"
+#include "lle/UIScrollBar.h"
+#include "lle/UITLScrolling.h"
+#include "ee/EEServer.h"
+#include "ee/EEUIBSavedGroup.h"
+#include "ee/EESMMediaStrings.h"
+#include "ee/EEUIFMGMainGroup.h"
+#include <locale.h>
+#include "lle/UIStatusBar.h"
+#include "lle/UIBlinkingButton.h"
+#include "lle/SECD.h"
+#include "lle/SEMixer.h"
+#include "ee/EEClient.h"
+#include "ee/EEWonNet.h"
+#include "ee/EEROUserInterface.h"
+#include "ee/EEGamePreferences.h"
+#include "ee/EEDataPreLoading.h"
+#include "ee/EEMusicManager.h"
+#include "ee/EEAmbientSoundManager.h"
+#include "ee/EEPathManager.h"
+#include "ee/EEAIContinentManager.h"
+#include "ee/EEArtificialIntelligence.h"
+#include "ee/EEMiniMap.h"
+#include "ee/EEPSaveGameHeader.h"
+#include "ee/EESMDialogMessage.h"
+#include "ee/EEUIEChatLogEvents.h"
+#include "ee/EECBUIListBox.h"
+#include "ee/EECivilizationManager.h"
+#include "ee/EECivilizationBuilder.h"
+#include "ee/EEUIEPDCSEvents.h"
+#include "ee/EEUIEWonNetServerSelectEvents.h"
+#include "ee/EEUIFError.h"
+#include "ee/EEABootClientFromCanceledGame.h"
+#include "ee/RTSMousePointer.h"
+#include "ee/EEAQuickSaveLoad.h"
+#include "ee/EEModCivilizations.h"
+#include "ee/EEModEvents.h"
+#include "lle/UILayoutUtility.h"
+#include "lle/UIEMouseWheelScroll.h"
+#include "lle/UIFileListBox.h"
+#include "lle/UIBitmap.h"
+#include "ee/EEARemovePlayer.h"
+#include "ee/EEGameVariant.h"
+#include "ee/EERandomMapGenerators.h"
+#include "ee/EEUICPing.h"
+#include "ee/EEUIELobbyEvents.h"
+#include "ee/EEUIEPostGameSummaryEvents.h"
+#include "ee/EETechTreeTechID.h"
+#include <typeinfo>
+#include "lle/UIBFull.h"
+#include "ee/EEUIAnchorRules.h"
+#include "lle/SEConductor.h"
+#include "ee/EEUIECameraEvents.h"
+#include "ee/EEUIECampaignEditorEvents.h"
+#include "ee/EEUIECampaignSelectScreenEvents.h"
+#include "ee/EEUIEChatEvents.h"
+#include "ee/EEUIEChooseCustomCampaignEvents.h"
+#include "ee/EEUIECivilizationBuilderEvents.h"
+#include "ee/EEUIEDiplomacyEvents.h"
+#include "ee/EEUIEEmpireEarthEditorsEvents.h"
+#include "ee/EEUIEFormationChange.h"
+#include "ee/EEUIEGameSettingsEvents.h"
+#include "ee/EEUIEGrabScroll.h"
+#include "ee/EEUIEHotKeyEvents.h"
+#include "ee/EEUIEHotKeyZoom.h"
+#include "ee/EEUIEKeyboardScroll.h"
+#include "ee/EEUIEMainGameEvents.h"
+#include "ee/EEUIEMainGameOptionsEvents.h"
+#include "ee/EEUIEMainScreenEvents.h"
+#include "ee/EEUIEPlayCampaignEvents.h"
+#include "ee/EEUIEProcessTimerExpired.h"
+#include "ee/EEUIESLLoadScreen.h"
+#include "ee/EEUIESLSaveScreen.h"
+#include "ee/EEUIESaveLoadEvents.h"
+#include "ee/EEUIEScenarioIntroEvents.h"
+#include "ee/EEUIEScenarioLoadEvents.h"
+#include "ee/EEUIESinglePlayerEvents.h"
+#include "ee/EEUIESinglePlayerLoadEvents.h"
+#include "ee/EEUIEWheelZoom.h"
+#include "ee/EEUIEWonNetArenaGameEvents.h"
+#include "ee/EEUIEWonNetArenaRoomEvents.h"
+#include "ee/EEUIEWonNetModifyUserAccountEvents.h"
+#include "ee/EEUIEWonNetStatsEvents.h"
+#include "ee/EEUIECivilizationBuilderEvents.h"
+#include "ee/EEDSUIEvents.h"
+#include "lle/UIBitmapBackground.h"
+#include "ee/EEUIFMGUnitHack.h"
+#include "ee/EEUIBGenericBackground.h"
+#include "ee/EEUIManagerEvents.h"
+#include "ee/EEFormEventID.h"
+#include "ee/EEControlEventID.h"
+#include <stdint.h>
+#include <math.h>
+#include "lle/UMemoryPool.h"
+#include "lle/UList.h"
+#include "ee/EEUUUnitFunctor.h"
+#include "ee/EEUnitUtilities.h"
+#include "ee/EEUCAirplane.h"
+#include "ee/EEUCTransport.h"
+#include "ee/EEUnitGoal.h"
+#include "ee/EEUGBuildRepair.h"
+#include "ee/EEWUnitsOffMapInfo.h"
+#include "ee/EEUnitVectorItem.h"
+#include "ee/EEAEManager.h"
+#include "lle/U2DSparseArray.h"
+#include "lle/U2DPolygon.h"
+#include "ee/EEAIContinent.h"
+#include "ee/EETown.h"
+#include "ee/EEMapDimensions.h"
+#include "ee/EEAreaEffectTemplate.h"
+#include "ee/EEPPatrolGroup.h"
+#include "ee/EEAIRandom.h"
+#include "ee/EEWheel.h"
+#include "ee/EECPILocation.h"
+#include "ee/EECPAttackSubGroup.h"
+#include "ee/EEUCBuilding.h"
+#include "ee/EEUCGate.h"
+#include "ee/EEUGLocation.h"
+#include "ee/EEUGCastCalamity.h"
+#include "ee/EEAirTrafficControl.h"
+#include "ee/EEGroupPathRequest.h"
+#include "ee/EEAutoPathRequest.h"
+#include "ee/EEUnitAction.h"
+#include "ee/EEUnitBehavior.h"
+#include "ee/EEFleeFromLocationScreenBase.h"
+#include "ee/EEUGAttackUnit.h"
+#include "ee/EEUGAttackGround.h"
+#include "ee/EEUGUnloadTransport.h"
+#include "ee/EEUGGather.h"
+#include "ee/EEAIPathSector.h"
+#include "ee/EECPCombatManager.h"
+#include "ee/EECPAttackCommander.h"
+#include "ee/EECPAttackSubGroupUnit.h"
+#include "ee/EECPASGUProphetCalamityAnalyzerBase.h"
+#include "ee/EECPASGUProphet.h"
+#include "ee/EEUnitPicker.h"
+#include "ee/EEDoppelganger.h"
+#include "ee/EEAIArea.h"
+#include "ee/EEHerd.h"
+#include "ee/EECPPlayerInteractionManager.h"
+#include "ee/EEModOverride.h"
+#include "ee/EECheatCodes.h"
+#include "api/layer.h"
+
+extern "C" ee_ui_control *button_new(unsigned long id, void *normal, void *focused, void *pressed, const float rect[4], ee_ui_form *form, unsigned long index, unsigned long border)
+{
+    UIButton* theButton = new UIButton(id, static_cast<GEBitmap*>(normal), static_cast<GEBitmap*>(focused), static_cast<GEBitmap*>(pressed),
+                                       *reinterpret_cast<const GERectangle*>(rect), layer::obj<UIForm>(form), index, border);
+    return layer::as<ee_ui_control *>(static_cast<UIControl*>(theButton));
+}
+
+extern "C" void button_set_text(ee_ui_control *b, const void *wstr, void *font)
+{
+    layer::obj<UIButton>(b)->SetText(*static_cast<const UWideString*>(wstr), static_cast<GEFont*>(font));
+}
+
+extern "C" int click_mark_on_id(const void *on)
+{
+    return layer::as<int>(layer::obj<RTSUnit>(on)->mUnitID);
+}
+
+extern "C" int effect_mgr_add_at(ee_effect_mgr *effect_mgr, float *pos, void *effect, int *handle)
+{
+    EEEffectHandle theHandle = kNoEffectHandle;
+    if (handle)
+        theHandle.mValue = (unsigned long)(uint32_t)*handle;
+    long theResult = layer::obj<EEEffectManager>(effect_mgr)->EEEffectManager::CreatePlacedEffect(
+        *layer::obj<GE3DPoint>(pos), layer::obj<EEGraphicEffect>(effect), handle ? &theHandle : NULL);
+    if (handle)
+        *handle = (int)theHandle.mValue;
+    return (int)theResult;
+}
+
+extern "C" ee_gfx *effect_mgr_get(ee_effect_mgr *effect_mgr, int handle)
+{
+    EEEffectHandle theHandle = { (unsigned long)(uint32_t)handle };
+    return layer::as<ee_gfx *>(layer::obj<EEEffectManager>(effect_mgr)->EEEffectManager::GetEffect(theHandle));
+}
+
+extern "C" void *game_color_rgb(uint32_t idx)
+{
+    return const_cast<GEColor*>(&EEGetPlayerColor(layer::as<unsigned long>(idx)));
+}
+
+extern "C" int gfx_alive(int handle)
+{
+    EEEffectHandle theHandle = { static_cast<unsigned long>(static_cast<uint32_t>(handle)) };
+    return gEffectManager != NULL && gEffectManager->GetEffect(theHandle) != NULL ? 1 : 0;
+}
+
+// his enum (dll/game/api/ui.c:481): only its value crosses
+enum gfx_kind : unsigned int;
+
+// the game's own CreateEffect past his click hook (layer/_override_click_mark.cpp)
+extern "C" int effect_mgr_add(ee_effect_mgr *effect_mgr, void *on, float *pos, void *kind, int *handle, int arg);
+
+extern "C" void gfx_mark(enum gfx_kind k, const ee_unit_type *size_of, int x, int y, int owner)
+{
+    EEEffectManager* theManager = gEffectManager;
+    EEGraphicEffect* theKind = EEGraphicEffect::Get(static_cast<unsigned long>(k));
+    EEMap* theMap = gWorld.GetMap();
+    long theSize = theMap != NULL ? theMap->mSize : 0;
+    if (theManager == NULL || theKind == NULL || x < 0 || y < 0 || x >= theSize || y >= theSize)
+        return;
+    EETile* theTile = theMap->mTiles[static_cast<size_t>(y) * static_cast<size_t>(theSize) + static_cast<size_t>(x)];
+    float thePosition[3] = { static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f,
+                             theTile != NULL && theTile->mHeight > 0.0f ? theTile->mHeight : 0.0f };
+    int theNumber = 0;
+    effect_mgr_add(layer::as<ee_effect_mgr *>(theManager), NULL, thePosition, theKind, &theNumber, 0);
+    EEEffectHandle theHandle = { static_cast<unsigned long>(static_cast<uint32_t>(theNumber)) };
+    EEEffect* theEffect = theNumber != 0 ? theManager->GetEffect(theHandle) : NULL;
+    if (theEffect == NULL)
+        return;
+    EEE3DCommandConfirmation* theMark = dynamic_cast<EEE3DCommandConfirmation*>(theEffect);
+    if (size_of != NULL && theMark != NULL) {
+        float theScale = layer::obj<EEUnitClass>(size_of)->mSelectionSize * 1.25f;
+        theMark->mStartSize *= theScale;
+        theMark->mEndSize = theScale;
+    }
+    theEffect->mIsLocalOnly = true;
+    theEffect->mPlayer = static_cast<long>(owner);
+    theEffect->mIsSaved = false;
+}
+
+extern "C" void gfx_remove(int handle)
+{
+    EEEffectHandle theHandle = { static_cast<unsigned long>(static_cast<uint32_t>(handle)) };
+    if (gEffectManager != NULL && gEffectManager->GetEffect(theHandle) != NULL)
+        gEffectManager->DestroyEffect(theHandle);
+}
+
+extern "C" void label_set_text(void *label, void *wstr)
+{
+    layer::obj<UITextLabel>(label)->SetText(*static_cast<const UWideString*>(wstr), true);
+}
+
+// over: EEAMouseClick::Execute
+// over: EEEffectManager::CreateEffect
+// EEAMouseClick::Execute and EEEffectManager::CreateEffect: his patch_click_mark (the click's one call of his
+// effect_mgr_add: CreateEffect has other callers, so it listens only while the click's function runs)
+extern "C" { typedef int (*click_mark_hook)(ee_effect_mgr *, void *, float *, void *, int *, int); }
+static click_mark_hook sHook_click_mark;
+extern "C" int patch_click_mark(click_mark_hook h) { sHook_click_mark = h; return 1; }
+extern "C" void (*sNext_click_mark_click)(EEAMouseClick*, float, float, bool, unsigned long, bool, float, bool) __asm__(EE_MOD_DECORATED("?Execute@EEAMouseClick@@UEAAXMM_NK0M0@Z$next", "_ZN13EEAMouseClick7ExecuteEffbmbfb$next"));
+extern "C" long (*sNext_click_mark)(EEEffectManager*, EEUnit*, GE3DPoint&, EEGraphicEffect*, EEEffectHandle*, long) __asm__(EE_MOD_DECORATED("?CreateEffect@EEEffectManager@@QEAAJPEAVEEUnit@@AEAVGE3DPoint@@PEAVEEGraphicEffect@@PEAUEEEffectHandle@@J@Z$next", "_ZN15EEEffectManager12CreateEffectEP6EEUnitR9GE3DPointP15EEGraphicEffectP14EEEffectHandlel$next"));
+// set while a click's function runs on this thread and has not made its confirmation effect yet
+static thread_local bool tClickMarkDue;
+
+// Serves hook_click_mark (transports.c): says that the click's confirmation is the next one made on this thread
+void EEAMouseClick::Execute(float inX, float inY, bool inMove, unsigned long inModifiers, bool inIsRotating, float inFacing,
+                            bool inForceMove)
+{
+    bool theOuter = tClickMarkDue;
+    tClickMarkDue = sHook_click_mark != NULL;
+    sNext_click_mark_click(this, inX, inY, inMove, inModifiers, inIsRotating, inFacing, inForceMove);
+    tClickMarkDue = theOuter;
+}
+
+// Serves hook_click_mark (transports.c): the click's confirmation effect (one of its two kinds, the first made while
+// the click's function runs) goes through his hook, every other effect is the game's. His handle is an int: ours
+// crosses through one by value
+long EEEffectManager::CreateEffect(EEUnit* inUnit, GE3DPoint& inLocation, EEGraphicEffect* inEffect, EEEffectHandle* outHandle,
+                                   long inUnknown)
+{
+    if (sHook_click_mark == NULL || !tClickMarkDue
+        || (inEffect != EEGraphicEffect::Get(kGraphicEffectCommandConfirmationMouseClickUnit)
+            && inEffect != EEGraphicEffect::Get(kGraphicEffectCommandConfirmationMouseClickNoUnit)))
+        return sNext_click_mark(this, inUnit, inLocation, inEffect, outHandle, inUnknown);
+    tClickMarkDue = false;
+    int theHandle = outHandle != NULL ? (int)outHandle->mValue : 0;
+    long theResult = layer::as<long>(sHook_click_mark(layer::as<ee_effect_mgr *>(this), layer::give<void *>(inUnit), layer::give<float *>(inLocation),
+                                                      layer::give<void *>(inEffect), outHandle != NULL ? &theHandle : NULL,
+                                                      layer::give<int>(inUnknown)));
+    if (outHandle != NULL)
+        outHandle->mValue = (unsigned long)(unsigned int)theHandle;
+    return theResult;
+}
+
+// the original his hook calls (and his own effects): the handle left as it was when no effect is made, as the game
+// leaves it
+extern "C" int effect_mgr_add(ee_effect_mgr *effect_mgr, void *on, float *pos, void *kind, int *handle, int arg)
+{
+    EEEffectHandle theHandle;
+    theHandle.mValue = handle != NULL ? (unsigned long)(unsigned int)*handle : 0;
+    long theResult = sNext_click_mark(layer::obj<EEEffectManager>(effect_mgr), layer::arg(on), layer::arg(pos), layer::arg(kind),
+                                      handle != NULL ? &theHandle : NULL, layer::arg(arg));
+    if (handle != NULL)
+        *handle = (int)theHandle.mValue;
+    return layer::as<int>(theResult);
+}
+
+// over: EECPPlayerInteractionManager::SendChat
+// EECPPlayerInteractionManager::SendChat(long, long): his patch_native_chat (hook_native_chat, dll/voice/persona.c:1668)
+extern "C" { typedef char (*native_chat_hook)(ee_native_chat *, int, int); }
+static native_chat_hook sHook_native_chat;
+// his installer adds its five call sites to *of and gives the number redirected
+extern "C" int patch_native_chat(native_chat_hook h, int *of)
+{
+    sHook_native_chat = h;
+    if (of != NULL)
+        *of += 5;
+    return 5;
+}
+extern "C" bool (*sNext_native_chat)(EECPPlayerInteractionManager*, long, long) __asm__(EE_MOD_DECORATED("?SendChat@EECPPlayerInteractionManager@@QEAA_NJJ@Z$next", "_ZN28EECPPlayerInteractionManager8SendChatEll$next"));
+bool EECPPlayerInteractionManager::SendChat(long inStringID, long inType)
+{
+    if (sHook_native_chat == NULL)
+        return sNext_native_chat(this, inStringID, inType);
+    return sHook_native_chat(layer::as<ee_native_chat *>(this), layer::give<int>(inStringID), layer::give<int>(inType)) != 0;
+}
+// "the original" his hook calls (persona.c:1677): the function underneath, never the override
+extern "C" char native_chat_say(ee_native_chat *o, int base, int ms)
+{
+    return sNext_native_chat(layer::obj<EECPPlayerInteractionManager>(o), layer::arg(base), layer::arg(ms)) ? 1 : 0;
+}
+
+extern "C" ee_ui_control *setup_screen_cancel(const ee_ui_form *f)
+{
+    UIForm* theForm = layer::obj<UIForm>(f);
+    if (theForm == NULL || theForm->mControls == NULL)
+        return NULL;
+    for (long i = 0; i < theForm->mControlCount; i++) {
+        UIControl* theControl = theForm->mControls[i];
+        UIEvent* theEvent = theControl != NULL ? theControl->GetTriggerEvent(kControlTriggerButtonUp) : NULL;
+        if (theEvent != NULL && typeid(*theEvent) == typeid(EEUIELECancel))
+            return layer::as<ee_ui_control *>(theControl);
+    }
+    return NULL;
+}
+
+extern "C" ee_ui_control *setup_screen_map_list(const ee_ui_form *f)
+{
+    UIForm* theForm = layer::obj<UIForm>(f);
+    if (theForm == NULL || theForm->mControls == NULL)
+        return NULL;
+    for (long i = 0; i < theForm->mControlCount; i++) {
+        UIControl* theControl = theForm->mControls[i];
+        UIEvent* theEvent = theControl != NULL ? theControl->GetTriggerEvent(kControlTriggerSelectionChanged) : NULL;
+        if (theEvent != NULL && typeid(*theEvent) == typeid(EEUIELEGameMapType))
+            return layer::as<ee_ui_control *>(theControl);
+    }
+    return NULL;
+}
+
+extern "C" void ui_button_on_click(ee_ui_control *b, void *ev)
+{
+    layer::obj<UIControl>(b)->SetTriggerEvent(kControlTriggerButtonUp, static_cast<UIEvent*>(ev));
+}
+
+extern "C" int ui_control_bg(const ee_ui_control *c, float color[3], float *opacity)
+{
+    const UIControl* theControl = layer::obj<UIControl>(c);
+    theControl->GetBgColor(*reinterpret_cast<GEColor*>(color));
+    *opacity = theControl->GetBgOpacity();
+    return 1;
+}
+
+extern "C" void ui_control_fire_click(ee_ui_control *c)
+{
+    layer::obj<UIControl>(c)->FireTriggerEvent(kControlTriggerButtonUp);
+}
+
+extern "C" void ui_control_release_captured_keyboard(ee_ui_control *ui_control)
+{
+    layer::obj<UIControl>(ui_control)->ReleaseCapturedKeyboard();
+}
+
+extern "C" void ui_control_release_captured_mouse(ee_ui_control *ui_control)
+{
+    layer::obj<UIControl>(ui_control)->ReleaseCapturedMouse();
+}
+
+extern "C" void ui_control_set_bg_color(ee_ui_control *ui_control, void *color)
+{
+    layer::obj<UIControl>(ui_control)->SetBgColor(*static_cast<const GEColor*>(color));
+}
+
+extern "C" void ui_control_set_bg_opacity(ee_ui_control *ui_control, float opacity)
+{
+    layer::obj<UIControl>(ui_control)->SetBgOpacity(opacity);
+}
+
+extern "C" void ui_control_set_dirty(ee_ui_control *ui_control, uint8_t dirty)
+{
+    layer::obj<UIControl>(ui_control)->SetDirty(dirty != 0);
+}
+
+extern "C" void ui_control_set_display_mode(ee_ui_control *ui_control, uint32_t mode)
+{
+    layer::obj<UIControl>(ui_control)->SetDisplayMode(static_cast<unsigned long>(mode));
+}
+
+extern "C" void ui_control_set_rectangle(ee_ui_control *ui_control, void *rect)
+{
+    layer::obj<UIControl>(ui_control)->SetRectangle(*static_cast<const GERectangle*>(rect));
+}
+
+extern "C" ee_ui_form *ui_current_form(void *uim)
+{
+    return layer::as<ee_ui_form *>(layer::obj<UIManager>(uim)->GetCurrentForm());
+}
+
+extern "C" uint32_t ui_event_execute(ee_ui_event *ui_event, ee_ui_form *form, uint32_t arg)
+{
+    // the second argument is the entity the event is for: his 32-bit value can only be 0 here
+    UIEntity* theEntity = reinterpret_cast<UIEntity*>(static_cast<uintptr_t>(arg));
+    return static_cast<uint32_t>(layer::obj<UIEvent>(ui_event)->ProcessEvent(layer::as<UIForm*>(form), theEntity));
+}
+
+extern "C" ee_ui_event *ui_event_new(int creator, ee_ui_form *form, int id)
+{
+    if (gUIManager == NULL || creator < 0 || static_cast<size_t>(creator) >= gUIManager->mControlEventCallbacks.size())
+        return NULL;
+    // his list is the order the game registers its creators in
+    return layer::as<ee_ui_event *>(gUIManager->mControlEventCallbacks[creator](layer::obj<UIForm>(form), static_cast<unsigned long>(id)));
+}
+
+namespace layer {
+// his event of his own: what it does is his exec(event, form, arg)
+class OwnEvent : public UIEvent {
+public:
+    OwnEvent(void* inExec) : mExec(inExec) {}
+    virtual ~OwnEvent() {}
+    virtual long ProcessEvent(UIForm* inForm, UIEntity* inEntity)
+    {
+        typedef uint32_t (*Exec)(void*, ee_ui_form*, uint32_t);
+        (void)inEntity;   // does not fit his 32-bit argument: 0
+        return static_cast<long>(reinterpret_cast<Exec>(this->mExec)(this, layer::as<ee_ui_form *>(inForm), 0));
+    }
+    void* mExec;
+};
+}
+
+extern "C" void *ui_event_own(void **vt, void *exec)
+{
+    (void)vt;
+    return static_cast<UIEvent*>(new layer::OwnEvent(exec));
+}
+
+extern "C" void ui_form_add_control(ee_ui_form *form, ee_ui_control *c, unsigned long group)
+{
+    layer::obj<UIForm>(form)->AddControl(layer::obj<UIControl>(c), group);
+}
+
+extern "C" int ui_form_group_of(const ee_ui_form *f, const ee_ui_control *c)
+{
+    UIForm* theForm = layer::obj<UIForm>(f);
+    UIEntity* theControl = layer::obj<UIControl>(c);
+    if (theForm->mEntityGroups == NULL)
+        return -1;
+    for (long theGroup = 0; theGroup < theForm->mControlGroupCount; theGroup++) {
+        UIEntityGroup* theEntities = theForm->mEntityGroups[theGroup];
+        if (theEntities == NULL)
+            continue;
+        for (size_t i = 0; i < theEntities->mEntities.size(); i++)
+            if (theEntities->mEntities[i] == theControl)
+                return static_cast<int>(theGroup);
+    }
+    return -1;
+}
+
+extern "C" void *ui_get_font_label(void)
+{
+    return gU531934;
+}
+
+extern "C" void ui_show_line(void *ui, const void *rgb, void *name, void *line, int ms)
+{
+    layer::obj<EEUserInterface>(ui)->AddChatLogEntry(*static_cast<const GEColor*>(rgb), *static_cast<const UWideString*>(name),
+                                                     *static_cast<const UWideString*>(line), static_cast<unsigned long>(ms), 0);
+}
+
+// his code and arg are ints, OpenEE64's are longs: parsed into longs and copied back. They start as his values because
+// ParseCheatCode leaves the parameter alone unless the line ends in a number, as retail did with his own ints
+extern "C" void cheat_codes_parse(ee_cheat_codes *cheat_codes, void *wtext, int *code, int *arg)
+{
+    long theCode = *code;
+    long theParameter = *arg;
+    layer::obj<EECheatCodes>(cheat_codes)->ParseCheatCode(*layer::obj<UWideString>(wtext), theCode, theParameter);
+    *code = layer::as<int>(theCode);
+    *arg = layer::as<int>(theParameter);
+}
+
+// his effect_mgr_add_on_unit: the handle his code passes is the game's own, handed to his hook of the same call
+// (dll/engine/collect_remains.c), or NULL - an EEEffectHandle's address his spec types int*, passed on as it is
+extern "C" int effect_mgr_add_on_unit(ee_effect_mgr *effect_mgr, ee_unit *unit, void *effect, int *handle,
+                                      int keeps_unit, int tag_point, int goal)
+{
+    EEEffectManager *theManager = layer::obj<EEEffectManager>(effect_mgr);
+    return static_cast<int>(theManager->EEEffectManager::CreateUnitEffect(
+        layer::obj<EEUnit>(unit), static_cast<EEGraphicEffect*>(effect), reinterpret_cast<EEEffectHandle*>(handle),
+        keeps_unit != 0, tag_point, goal));
+}

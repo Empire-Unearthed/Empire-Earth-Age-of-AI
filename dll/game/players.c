@@ -23,6 +23,10 @@ internal void *player_of_unit_mgr(void *um) {
 // vanilla_cheat - randmap.c). What stays on for everyone: the engine guards (pure crash fixes: the unit list and
 // double release, subgroup members without their unit, damage points, goal sets after a dropped goal, the field
 // without foundation, no unit offered to groups during the mod's own call-off) and the test plumbing.
+// a unit remembered with its serial, if it is still that unit: the game's lookup of the serial gives this address -
+// never a read of the remembered memory, which may be freed, and a new unit at its address is another one (the heap
+// reuses addresses differently on each system). A unit that changed hands is gone too: its player's table lost it
+internal int unit_same(ee_unit *u, int id) { return u && id && unit_by_id((unsigned)id) == u; }
 internal unsigned g_vanilla_mask;
 internal int is_vanilla_idx(int idx) { return (g_vanilla_mask >> (idx & 15)) & 1; }
 internal int is_vanilla(const ee_player *pl) { return pl && g_vanilla_mask && is_vanilla_idx(player_get_index(pl)); }
@@ -88,7 +92,7 @@ internal const char *const k_color_names[17][3] = {
 internal int color_index(const char *s) {   // by its name; -1: none
     for (int c = 0; c < 17; c++)
         for (int k = 0; k < 3; k++)
-            if (k_color_names[c][k][0] && !lstrcmpiA(s, k_color_names[c][k])) return c;
+            if (k_color_names[c][k][0] && !os_strcmpi(s, k_color_names[c][k])) return c;
     return -1;
 }
 internal int color_index_exact(const char *s) {   // the same, written as it is - a name of the text language (color.red)

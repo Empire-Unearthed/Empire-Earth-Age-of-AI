@@ -294,8 +294,15 @@ internal int ar_det_out(unsigned idx);   // MINE RAIDS: a detachment is out (it 
 internal int ar_on(ee_player *pl, unsigned idx) { return pl && !is_vanilla(pl) && GAME_AI(idx) && (navy_land(idx) || (navy_islands(idx))); }
 internal struct { unsigned lent, back, asked; uint32_t look_t, ask_t; } g_ar_lent[16];   // OVER THE SEA: the landing's counts; the soldiers it has are an army of their own (army_view.c AV_LANDING)
 internal int ar_held(struct armies_st *a, ee_unit *u) {
-    for (int k = 0; k < a->n; k++) if (a->held[k].u == u) return a->held[k].id == unit_get_serial(u);
+    int id = unit_get_serial(u);   // pointer and serial together: a dead member's entry at its address hides nothing
+    for (int k = 0; k < a->n; k++) if (a->held[k].u == u && a->held[k].id == id) return 1;
     return 0;
+}
+// member k still the unit held (its serial first: a dead member's address may be freed or another unit's by now) and
+// alive on the map - for every reader that may run between armies_tick's prunes (AR_TICK): army.c's training by need
+// (ar_side), skirmish.c's own timer (ar_judge, ar_count, ar_go, its parties and spotter), the overlay
+internal int ar_live(struct armies_st *a, int k) {
+    return unit_same(a->held[k].u, a->held[k].id) && cv_alive(a->held[k].u);
 }
 // attack.c hook_unit_to_group: the commander's offer of a freed unit to its groups - refused for a land soldier of a
 // mod-army player (it stays free; the next tick holds it)
@@ -317,11 +324,11 @@ __attribute__((format(printf, 3, 4))) internal void ar_log(unsigned idx, uint32_
     if (!g_log) return;
     va_list ap;
     va_start(ap, fmt);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# armies: P%u at %.1f min: ", idx, now / 60000.0);
     vfprintf(g_log, fmt, ap);
     fputc('\n', g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     va_end(ap);
 }
 // THE ASSUMED ENEMY (AR_ASSUME, the player: "I don't need to see the enemy after an hour of playing to know he
@@ -335,7 +342,8 @@ internal int ar_stat(ee_player *pl, int k) {   // the player's statistics series
     ee_player_stats *st = player_stats_at(pl);
     if (!st) return 0;
     uint8_t *b = player_stats_get_begin(st, k), *e = player_stats_get_end(st, k);
-    return b && e > b && (e - b) % 8 == 0 && e - b < (1 << 20) && mem_readable(e - 8, 8) ? FIELD(e, -8, int) : 0;
+    return b && e > b && (e - b) % STAT_POINT_BYTES == 0 && e - b < (1 << 20) && mem_readable(e - STAT_POINT_BYTES, 8)
+        ? FIELD(e, -STAT_POINT_BYTES, int) : 0;
 }
 internal void ar_window(ee_player *pl, struct armies_st *a, uint32_t now) {   // a sample a minute: series 3 units killed, 4 units lost
     if (a->win_t && now >= a->win_t && now - a->win_t < 60000) return;
@@ -722,7 +730,7 @@ internal int ar_side(struct armies_st *a, int out, ivec2 *mid) {
     st_side_clear(&g_ar_own);
     for (int k = 0; k < a->n; k++) {
         ee_unit *u = a->held[k].u;
-        if ((out && !a->held[k].out) || !cv_alive(u)) continue;
+        if ((out && !a->held[k].out) || !ar_live(a, k)) continue;
         ivec2 p = unit_get_tile(u);
         sx += p.x; sy += p.y; n++;
         st_side_add(&g_ar_own, u);
@@ -794,7 +802,7 @@ internal int ar_enemy_band(ee_player *pl, ivec2 d, int r) {   // enemy land figh
     return n;
 }
 internal void ar_order(struct armies_st *a, int k, ee_goal *g, uint32_t now) {
-    if (!unit_goal(a->held[k].u, g, 0, 0x1F40)) return;
+    if (!unit_same(a->held[k].u, a->held[k].id) || !unit_goal(a->held[k].u, g, 0, 0x1F40)) return;   // ar_go's too
     a->held[k].order_t = now ? now : 1;
     a->orders++;
 }
@@ -857,13 +865,14 @@ internal void ar_go(ee_player *pl, unsigned idx, struct armies_st *a, int kind, 
         if (dist > (float)(AR_APPROACH + 2 * AR_DONE)) {
             a->approach = iv2(d.x - (int)(dx / dist * (float)AR_APPROACH), d.y - (int)(dy / dist * (float)AR_APPROACH));
             a->stage = 1; a->stage_t = now ? now : 1; a->approaches++;
-            for (int k = 0; k < a->n; k++) a->held[k].out = cv_alive(a->held[k].u);
+            for (int k = 0; k < a->n; k++) a->held[k].out = ar_live(a, k);
             ar_group_move(pl, a, 0, a->approach, now);
         }
     }
     if (!a->stage && kind == 1 && !out_only && a->nway) {   // the way round: to its first corner
         a->stage = 2; a->way_i = 0; a->stage_t = now ? now : 1;
-        for (int k = 0; k < a->n; k++) if ((a->held[k].out = (uint8_t)cv_alive(a->held[k].u))) ar_order(a, k, ar_goal_at(a->way[0], k, 1), now);
+        for (int k = 0; k < a->n; k++)
+            if ((a->held[k].out = (uint8_t)ar_live(a, k))) ar_order(a, k, ar_goal_at(a->way[0], k, 1), now);
     }
     if (!a->stage) ar_attack_out(a, out_only, now);
     if (!out_only) { ar_side(a, 1, NULL); a->out_hp = g_ar_own.hp; }
@@ -882,7 +891,7 @@ internal int ar_group_move(ee_player *pl, struct armies_st *a, int which, ivec2 
     long sx = 0, sy = 0;
     for (int k = 0; k < a->n; k++) {
         ee_unit *u = a->held[k].u;
-        if (!(which == 1 ? a->held[k].back : which == 2 ? a->held[k].pick : a->held[k].out) || !cv_alive(u)) continue;
+        if (!(which == 1 ? a->held[k].back : which == 2 ? a->held[k].pick : a->held[k].out) || !ar_live(a, k)) continue;
         ivec2 p = unit_get_tile(u);
         sx += p.x; sy += p.y;
         ids[n++] = (uint32_t)unit_get_serial(u);
@@ -894,7 +903,8 @@ internal int ar_group_move(ee_player *pl, struct armies_st *a, int which, ivec2 
     memset(mem, 0, sizeof mem);
     float x = (float)d.x + 0.5f, y = (float)d.y + 0.5f;
     path_msg_make((ee_path_msg *)mem, msg_as_begin(pl), x, y, 0, 0);
-    path_msg_set_facing((ee_path_msg *)mem, atan2f(-(x - (float)sx / (float)n), y - (float)sy / (float)n));
+    // the facing sets the formation's slots: sim_atan2f gives the same bits on every PC
+    path_msg_set_facing((ee_path_msg *)mem, sim_atan2f(-(x - (float)sx / (float)n), y - (float)sy / (float)n));
     msg_execute((ee_msg *)mem);
     msg_as_end(pl);
     a->orders++; a->group_moves++;
@@ -988,7 +998,7 @@ internal void ar_way_home(ee_player *pl, unsigned idx, struct armies_st *a, uint
 internal int ar_idle(ee_unit *u) { return unit_ai_state_id(u) == 5000 && !unit_get_goal(u); }
 internal int ar_count(struct armies_st *a, int out) {
     int n = 0;
-    for (int k = 0; k < a->n; k++) n += (!out || a->held[k].out) && cv_alive(a->held[k].u);
+    for (int k = 0; k < a->n; k++) n += (!out || a->held[k].out) && ar_live(a, k);
     return n;
 }
 // a fire mark at e's tile, d tiles from what it hit (AR_FIRE)
@@ -1234,7 +1244,8 @@ internal void ar_out(ee_player *pl, unsigned idx, struct armies_st *a, uint32_t 
     for (int k = 0; k < a->n && !there; k++) there = a->held[k].out && cv_alive(a->held[k].u) && ivec2_dist2(unit_get_tile(a->held[k].u), a->dest) <= AR_DONE * AR_DONE;
     int done;
     if (a->out == 2) { a->clear = ar_enemy_near(pl, a->dest, SG_FOE, 0) ? 0 : a->clear + 1; done = a->clear >= 2; }
-    else done = (a->target && (unit_get_serial(a->target) != a->target_id || !cv_alive(a->target))) || (there && !ar_enemy_near(pl, a->dest, 3, 1));
+    else done = (a->target && (!unit_same(a->target, a->target_id) || !cv_alive(a->target)))
+        || (there && !ar_enemy_near(pl, a->dest, 3, 1));
     if (done && a->out == 1 && (TN_TAKE(idx) || (TN_RAID(idx) && (g_ar_site_set[idx] || site_wants_army(idx, a->dest))))) {   // TAKE MINES: the razed mine becomes its own, the force over it until it stands
         if (!g_ar_site_set[idx] && tn_mine_near(pl, a->dest, 12)) { g_ar_site[idx] = a->dest; g_ar_site_set[idx] = 1; }
         ee_unit *nb = g_ar_site_set[idx] && !g_ar_claim_t[idx] ? ar_near_building(pl, g_ar_site[idx], 22) : NULL;
@@ -1609,7 +1620,8 @@ internal void armies_resolve(void) {
 internal struct ar_group { ee_unit *u[AR_GROUP]; int id[AR_GROUP], n; uint32_t t; } g_ar_group[16];
 internal int ar_group_has(unsigned idx, ee_unit *u) {
     struct ar_group *g = &g_ar_group[idx & 15];
-    for (int k = 0; k < g->n; k++) if (g->u[k] == u) return 1;
+    int id = unit_get_serial(u);   // u live: a raider dead since the last tick may have left it its address
+    for (int k = 0; k < g->n; k++) if (g->u[k] == u && g->id[k] == id) return 1;
     return 0;
 }
 internal int ar_take(ee_player *pl, ee_unit *u) {
@@ -1635,8 +1647,10 @@ internal int armies_home_soldiers(ee_player *pl, unsigned idx, ee_unit **out, in
     if (!ar_on(pl, idx) || a->out) return 0;
     int n = 0;
     for (int k = 0; k < a->n && n < max; k++) {
-        ee_unit *u = a->held[k].u;
-        if (!a->held[k].back && cv_alive(u) && unit_on_map(u) && ivec2_dist2(unit_get_tile(u), a->home) <= 4 * AR_HOME_R * AR_HOME_R) out[n++] = u;
+        ee_unit *u = a->held[k].u;   // still the unit held (its serial): its address may be another unit's by now
+        if (!a->held[k].back && unit_same(u, a->held[k].id) && cv_alive(u) && unit_on_map(u) &&
+            ivec2_dist2(unit_get_tile(u), a->home) <= 4 * AR_HOME_R * AR_HOME_R)
+            out[n++] = u;
     }
     return n;
 }
@@ -1644,8 +1658,9 @@ internal int armies_home_soldiers(ee_player *pl, unsigned idx, ee_unit **out, in
 internal void armies_lend(ee_player *pl, ee_unit *u, uint32_t now) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct armies_st *a = &g_armies[idx];
+    int id = unit_get_serial(u);   // u: live (the landing's pick); one at its address with another serial isn't it
     for (int k = 0; k < a->n; k++) {
-        if (a->held[k].u != u) continue;
+        if (a->held[k].u != u || a->held[k].id != id) continue;
         a->held[k] = a->held[--a->n];
         struct av_army *l = av_of(idx, AV_LANDING);   // a split: the landing's army, made with its first soldier
         if (!l) l = av_new(idx, AV_LANDING, now);
@@ -1727,7 +1742,8 @@ internal struct ar_det {
 } g_ar_det[16];
 internal int ar_det_has(unsigned idx, ee_unit *u) {
     struct ar_det *d = &g_ar_det[idx & 15];
-    for (int k = 0; d->state && k < d->n; k++) if (d->u[k] == u) return 1;
+    int id = unit_get_serial(u);   // u live (towns.c's look between the ticks too): its serial, as ar_held
+    for (int k = 0; d->state && k < d->n; k++) if (d->u[k] == u && d->id[k] == id) return 1;
     return 0;
 }
 internal void ar_det_order(struct ar_det *d, int idle_only, int fight) {
@@ -1900,7 +1916,11 @@ internal void ar_group_tick(ee_player *pl, unsigned idx, struct armies_st *a, st
     struct ar_group *g = &g_ar_group[idx];
     ee_combat_mgr *cm = player_get_combat_mgr(pl);
     int m = 0;
-    for (int k = 0; k < g->n; k++) if (unit_get_serial(g->u[k]) == g->id[k] && unit_get_owner(g->u[k]) == pl && cv_alive(g->u[k])) { if (!unit_get_ai_held(g->u[k])) player_hold_unit(pl, g->u[k]); g->u[m] = g->u[k]; g->id[m++] = g->id[k]; }
+    for (int k = 0; k < g->n; k++) {
+        if (!unit_same(g->u[k], g->id[k]) || unit_get_owner(g->u[k]) != pl || !cv_alive(g->u[k])) continue;
+        if (!unit_get_ai_held(g->u[k])) player_hold_unit(pl, g->u[k]);
+        g->u[m] = g->u[k]; g->id[m++] = g->id[k];
+    }
     g->n = m;
     if (base_threatened(idx)) {
         for (int k = 0; k < g->n; k++) { unit_set_ai_held(g->u[k], 0); if (cm) combat_mgr_register_unit(cm, g->u[k]); }
@@ -1935,7 +1955,12 @@ internal void ar_group_tick(ee_player *pl, unsigned idx, struct armies_st *a, st
 #define AR_LOOK_LIFE 480000
 #define AR_LOOK_LEG 120000         // a leg it doesn't finish: the next place
 internal struct ar_look { ee_unit *u[AR_LOOK_N]; int id[AR_LOOK_N]; ivec2 to[AR_LOOK_N]; uint32_t t[AR_LOOK_N], leg[AR_LOOK_N], last; int known; unsigned sent, died, home; } g_ar_look[16];
-internal int ar_look_has(unsigned idx, ee_unit *u) { struct ar_look *l = &g_ar_look[idx & 15]; for (int k = 0; k < AR_LOOK_N; k++) if (l->u[k] == u) return 1; return 0; }
+internal int ar_look_has(unsigned idx, ee_unit *u) {
+    struct ar_look *l = &g_ar_look[idx & 15];
+    int id = unit_get_serial(u);   // u live: a rider killed since its tick may have left it its address
+    for (int k = 0; k < AR_LOOK_N; k++) if (l->u[k] == u && l->id[k] == id) return 1;
+    return 0;
+}
 internal int ar_look_cell(ee_player *pl, unsigned idx, struct ar_look *l, int self, ivec2 home, ivec2 *o, uint32_t stale) {   // stale: not looked at for that long
     static ivec2 foe[32];
     ee_map *map = game_map();
@@ -1972,7 +1997,7 @@ internal void ar_look_tick(ee_player *pl, unsigned idx, struct armies_st *a, uin
     for (int k = 0; k < AR_LOOK_N; k++) {
         ee_unit *u = l->u[k];
         if (!u) continue;
-        if (unit_get_serial(u) != l->id[k] || unit_get_owner(u) != pl || !cv_alive(u)) { l->u[k] = NULL; l->died++; continue; }
+        if (!unit_same(u, l->id[k]) || unit_get_owner(u) != pl || !cv_alive(u)) { l->u[k] = NULL; l->died++; continue; }
         busy++;
         if (ivec2_dist2(unit_get_tile(u), l->to[k]) > 16 && now - l->leg[k] < AR_LOOK_LEG) continue;
         ivec2 nx;
@@ -2022,7 +2047,7 @@ internal void ar_scout_tick(ee_player *pl, unsigned idx, struct armies_st *a, ui
     if (now < l->last) memset(l, 0, sizeof *l);
     ee_unit *u = l->u[0];
     if (u) {
-        if (unit_get_serial(u) != l->id[0] || unit_get_owner(u) != pl || !cv_alive(u)) { l->u[0] = NULL; l->died++; return; }
+        if (!unit_same(u, l->id[0]) || unit_get_owner(u) != pl || !cv_alive(u)) { l->u[0] = NULL; l->died++; return; }
         if (ivec2_dist2(unit_get_tile(u), l->to[0]) > 16 && now - l->leg[0] < AR_LOOK_LEG) return;
         ivec2 nx;
         if (now - l->t[0] < AR_SCOUT_LIFE && ar_look_cell(pl, idx, l, 0, a->home, &nx, AR_SCOUT_STALE)) { l->to[0] = nx; l->leg[0] = now ? now : 1; ar_look_order(u, nx); return; }
@@ -2215,7 +2240,7 @@ internal void armies_tick(ee_player *pl, uint32_t now) {
     int m = 0;
     for (int k = 0; k < a->n; k++) {
         ee_unit *u = a->held[k].u;
-        if (unit_get_serial(u) == a->held[k].id && unit_get_owner(u) == pl && unit_alive(u)) a->held[m++] = a->held[k];
+        if (unit_same(u, a->held[k].id) && unit_get_owner(u) == pl && unit_alive(u)) a->held[m++] = a->held[k];
     }
     a->n = m;
     ar_lent_back(pl, idx, a);

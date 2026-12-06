@@ -146,13 +146,114 @@ internal uint32_t rnd32(void) { g_rnd ^= g_rnd << 13; g_rnd ^= g_rnd >> 17; g_rn
 internal unsigned g_rnd_draws;   // how many draws so far (texts bench)
 internal int rnd(int n) { g_rnd_draws++; return n > 0 ? (int)(rnd32() % (unsigned)n) : 0; }
 
+// THE GAME'S CODE PAGE, a character's class and case (here and in llm.c): in the retail DLL the ANSI code page's,
+// Windows' own calls; in OpenEE64 (EE_MOD_NATIVE) Windows-1252 on every OS, Windows too, the ANSI page of the
+// languages the game ships in Latin letters, and its conversions to and from UTF-16 and UTF-8 below (base/os.h has
+// none yet) - the .eeai files' texts are compared, hashed and named in decisions every PC makes alike, so their bytes
+// must not depend on a Windows PC's system code page (CP_SYSTEM: the retail DLL's)
+#if defined _WIN32 && !defined EE_MOD_NATIVE
+#define CP_SYSTEM 1
+#define cp_alpha(c) IsCharAlphaA(c)
+#define cp_lower(s) CharLowerA(s)
+#define cp_lead_byte(c) IsDBCSLeadByte(c)
+#else
+// 0x80 .. 0x9F (the rest of the page is Unicode's first 256)
+internal const uint16_t k_cp1252_80[32] = {
+    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D,
+    0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A,
+    0x0153, 0x009D, 0x017E, 0x0178 };
+internal WCHAR cp_wide(char c) {
+    unsigned char u = (unsigned char)c;
+    return u >= 0x80 && u < 0xA0 ? k_cp1252_80[u - 0x80] : u;
+}
+internal char cp_narrow(unsigned w) {   // '?' for what the page has not
+    if (w < 0x80 || (w >= 0xA0 && w < 0x100)) return (char)w;
+    for (int i = 0; i < 32; i++) if (k_cp1252_80[i] == w) return (char)(0x80 + i);
+    return '?';
+}
+internal int cp_alpha(char c) {
+    unsigned char u = (unsigned char)c;
+    return (unsigned)((u | 32) - 'a') < 26u || u == 0x83 || u == 0x8A || u == 0x8C || u == 0x8E || u == 0x9A ||
+           u == 0x9C || u == 0x9E || u == 0x9F || u == 0xAA || u == 0xB5 || u == 0xBA || (u >= 0xC0 && u != 0xD7 && u != 0xF7);
+}
+internal char *cp_lower(char *s) {
+    for (unsigned char *p = (unsigned char *)s; *p; p++) {
+        if ((*p >= 'A' && *p <= 'Z') || (*p >= 0xC0 && *p <= 0xDE && *p != 0xD7)) *p += 32;
+        else if (*p == 0x8A || *p == 0x8C || *p == 0x8E) *p += 16;
+        else if (*p == 0x9F) *p = 0xFF;
+    }
+    return s;
+}
+#define cp_lead_byte(c) ((void)(c), 0)   // a page of one byte a character
+// the code page's text (with its ending 0) as UTF-16, as MultiByteToWideChar(CP_ACP, 0, s, -1, out, cap): the count
+// written, 0 out too small; cap 0: the count needed
+internal int cp_acp_to_w(const char *s, WCHAR *out, int cap) {
+    int n = (int)strlen(s) + 1;
+    if (!cap) return n;
+    if (n > cap) return 0;
+    for (int i = 0; i < n; i++) out[i] = cp_wide(s[i]);
+    return n;
+}
+// n bytes of UTF-8 (-1: up to and with the ending 0) as UTF-16, as MultiByteToWideChar(CP_UTF8, ...): the count
+// written, 0 out too small; cap 0: the count needed; strict (MB_ERR_INVALID_CHARS): 0 for a byte that is no UTF-8,
+// else U+FFFD in its place
+internal int cp_utf8_to_w(const char *s, int n, WCHAR *out, int cap, int strict) {
+    const unsigned char *p = (const unsigned char *)s, *end = p + (n < 0 ? strlen(s) + 1 : (size_t)n);
+    int o = 0;
+    while (p < end) {
+        unsigned c = *p++, need = 0, lo = 0;
+        if (c >= 0xF0 && c < 0xF5) need = 3, c &= 7, lo = 0x10000;
+        else if (c >= 0xE0 && c < 0xF0) need = 2, c &= 15, lo = 0x800;
+        else if (c >= 0xC2 && c < 0xE0) need = 1, c &= 31, lo = 0x80;
+        else if (c >= 0x80) need = 9;   // a byte no sequence starts with
+        for (; need && need < 9 && p < end && (*p & 0xC0) == 0x80; need--) c = c << 6 | (*p++ & 63);
+        if (need || c < lo || (c >= 0xD800 && c < 0xE000) || c > 0x10FFFF) {
+            if (strict) return 0;
+            c = 0xFFFD;
+        }
+        int k = c >= 0x10000 ? 2 : 1;
+        if (cap && o + k > cap) return 0;
+        if (cap && k == 2) out[o] = (WCHAR)(0xD800 + ((c - 0x10000) >> 10)), out[o + 1] = (WCHAR)(0xDC00 + (c & 0x3FF));
+        else if (cap) out[o] = (WCHAR)c;
+        o += k;
+    }
+    return o;
+}
+// n UTF-16 characters (-1: up to and with the ending 0) in the code page, as WideCharToMultiByte(CP_ACP, 0, ...)
+// with '?' for what it has not: the bytes written, 0 out too small; cap 0: the count needed
+internal int cp_w_to_acp(const WCHAR *w, int n, char *out, int cap) {
+    if (n < 0) for (n = 0; w[n++]; ) {}
+    int o = 0;
+    for (int i = 0; i < n; i++, o++) {
+        unsigned c = w[i];
+        if (c >= 0xD800 && c < 0xDC00 && i + 1 < n && w[i + 1] >= 0xDC00 && w[i + 1] < 0xE000) i++;   // a pair: one '?'
+        if (cap && o >= cap) return 0;
+        if (cap) out[o] = cp_narrow(c);
+    }
+    return o;
+}
+#endif
+
 
 // whole file as text in the ANSI code page (UTF-8 converted), malloc'd, or NULL
 internal char *read_text_acp(const char *path) {
     size_t en = 0;
+#ifdef EE_MOD_NATIVE
+    // OpenEE64: a game's synced file first (base/os.h MOUNTED FOLDERS, eeaimod.c game_synced_personalities), before an
+    // editor's unsaved text: the synced bytes are what every PC of the game plays, an editor's this PC's alone. A
+    // mounted folder's name that is none of the game's files is no file - neither the editor's nor the disk's
+    const char *mounted;
+    int in = os_mount_file(path, &mounted, &en);
+    if (!in) return NULL;
+    char *raw = in > 0 ? malloc(en + 1) : edit_text_of(path, &en);   // an editor's unsaved text (base/edits.c)
+    if (in > 0 && !raw) return NULL;
+    if (in > 0) memcpy(raw, mounted, en);
+#else
     char *raw = edit_text_of(path, &en);   // an editor's unsaved text (base/edits.c)
+#endif
     DWORD size = (DWORD)en;
     if (!raw) {
+#ifdef _WIN32
         HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
         if (h == INVALID_HANDLE_VALUE) return NULL;
         DWORD got = 0;
@@ -160,17 +261,36 @@ internal char *read_text_acp(const char *path) {
         raw = size < (1u << 20) ? malloc(size + 1) : NULL;
         if (raw && (!ReadFile(h, raw, size, &got, NULL) || got != size)) { free(raw); raw = NULL; }
         CloseHandle(h);
+#else
+        FILE *f = os_fopen(path, "rb");
+        if (!f) return NULL;
+        long n = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
+        rewind(f);
+        size = n > 0 ? (DWORD)n : 0;
+        raw = n >= 0 && size < (1u << 20) ? malloc(size + 1) : NULL;
+        if (raw && fread(raw, 1, size, f) != size) { free(raw); raw = NULL; }
+        fclose(f);
+#endif
     }
     if (!raw) return NULL;
     raw[size] = 0;
     char *src = raw;
     if (size >= 3 && (uint8_t)raw[0] == 0xEF && (uint8_t)raw[1] == 0xBB && (uint8_t)raw[2] == 0xBF) src += 3;
+#ifdef CP_SYSTEM
     int wn = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, src, -1, NULL, 0);
     if (wn <= 0) return raw;   // not UTF-8: already ANSI
     wchar_t *w = malloc((size_t)wn * sizeof *w);
     int an = w ? (MultiByteToWideChar(CP_UTF8, 0, src, -1, w, wn), WideCharToMultiByte(CP_ACP, 0, w, -1, NULL, 0, NULL, NULL)) : 0;
     char *a = an > 0 ? malloc((size_t)an) : NULL;
     if (a) WideCharToMultiByte(CP_ACP, 0, w, -1, a, an, NULL, NULL);
+#else
+    int wn = cp_utf8_to_w(src, -1, NULL, 0, 1);
+    if (wn <= 0) return raw;   // not UTF-8: already the code page's
+    WCHAR *w = malloc((size_t)wn * sizeof *w);
+    int an = w ? (cp_utf8_to_w(src, -1, w, wn, 0), cp_w_to_acp(w, -1, NULL, 0)) : 0;
+    char *a = an > 0 ? malloc((size_t)an) : NULL;
+    if (a) cp_w_to_acp(w, -1, a, an);
+#endif
     free(w);
     if (!a) return raw;
     free(raw);
@@ -194,11 +314,11 @@ internal const char *const k_lang_alias[][4] = {
 };
 internal int lang_matches(const char *tag) {
     if (!g_lang[0]) return 0;
-    if (!lstrcmpiA(tag, g_lang)) return 1;
+    if (!os_strcmpi(tag, g_lang)) return 1;
     for (size_t r = 0; r < sizeof k_lang_alias / sizeof *k_lang_alias; r++) {
         int row = 0;
-        for (int k = 0; k < 4 && k_lang_alias[r][k][0]; k++) row |= !lstrcmpiA(g_lang, k_lang_alias[r][k]);
-        for (int k = 0; k < 4 && row && k_lang_alias[r][k][0]; k++) if (!lstrcmpiA(tag, k_lang_alias[r][k])) return 1;
+        for (int k = 0; k < 4 && k_lang_alias[r][k][0]; k++) row |= !os_strcmpi(g_lang, k_lang_alias[r][k]);
+        for (int k = 0; k < 4 && row && k_lang_alias[r][k][0]; k++) if (!os_strcmpi(tag, k_lang_alias[r][k])) return 1;
     }
     return 0;
 }
@@ -206,6 +326,7 @@ internal int lang_matches(const char *tag) {
 // Game/<lang>/EE/Language.rc; de and en also checked in the retail German and the Steam English Language.dll):
 // the first age's name identifies each language exactly; "Hostile" (29514) only as a fallback where no other
 // language shares it (en/fr "Hostile" and es/pt-BR "Hostil" do).
+#ifdef _WIN32
 internal void lang_detect(void) {
     static const struct { const wchar_t *first_age, *hostile; const char *code; } k_known[] = {
         { L"Vorzeit", L"Feindselig", "de" },
@@ -235,6 +356,11 @@ internal void lang_detect(void) {
     if (g_log) fprintf(g_log, "# persona: Language.dll %s: first age \"%ls\", hostile \"%ls\" -> language '%s'\n",
                        h ? "read" : "NOT FOUND", age, hostile, g_lang);
 }
+#else   // Linux and macOS have no Language.dll to read a resource of: [general] language alone says it
+internal void lang_detect(void) {
+    if (g_log) fprintf(g_log, "# persona: no Language.dll off Windows - language '%s' ([general] language)\n", g_lang);
+}
+#endif
 
 // FILES: every .eeai of the folder (not its subfolders) is read the same way (the format: expr.c): personality = {
 // name, civilization, character (strings), color (an expression: a list of colours, worked out at the game start -
@@ -284,7 +410,7 @@ internal int x_code_record(const char *sec) {
 internal int x_code_arrow(const char *file, const char *sec, const char *key) {
     static const char *const again[] = { "priorities", "decide", "lines", "prompt", "system" };
     size_t n = strcspn(sec, ".");
-    if (file && !lstrcmpiA(file, "language.eeai")) return 0;
+    if (file && !os_strcmpi(file, "language.eeai")) return 0;
     for (size_t i = 0; i < sizeof again / sizeof *again; i++) if (strlen(again[i]) == n && !strncmp(sec, again[i], n)) return 1;
     if (n == 11 && !strncmp(sec, "personality", n)) return !strcmp(key, "title") || !strcmp(key, "civilization");
     if (n == 5 && !strncmp(sec, "style", n)) return 0;
@@ -335,16 +461,16 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
     }
     if (!strcmp(sec, "let")) {   // let name = value: a field (key "name" or "name:type")
         char name[40];
-        lstrcpynA(name, key, (int)(strcspn(key, ":") < 39 ? strcspn(key, ":") : 39) + 1);
+        os_strcpyn(name, key, (int)(strcspn(key, ":") < 39 ? strcspn(key, ":") : 39) + 1);
         if (xvars_find(&p->vars, name) >= 0) { tl_error(l, "a field (let) of a name the file has - one of them"); return; }
         for (int i = 0; i < p->nfield; i++) if (!strcmp(p->field_name[i], name)) { tl_error(l, "a field twice"); return; }
         if (p->nfield == PFIELDS) { tl_error(l, "more than 24 fields"); return; }
         int t = key[strlen(name)] == ':' ? x_type_named(key + strlen(name) + 1) : -1;
         const struct x_kind *kd = t > 0 && X_TBASE(t) < XT_INT ? g_x_host.kind(X_TBASE(t)) : NULL;
         if (kd && strcmp(kd->name, "player")) { tl_error(l, "of the game's objects a field keeps a player only (player?: kept by its number)"); return; }
-        lstrcpyA(p->field_name[p->nfield], name);
-        lstrcpynA(p->field_type[p->nfield], key[strlen(name)] == ':' ? key + strlen(name) + 1 : "", sizeof p->field_type[0]);
-        p->field_src[p->nfield++] = _strdup(v->src);
+        os_strcpy(p->field_name[p->nfield], name);
+        os_strcpyn(p->field_type[p->nfield], key[strlen(name)] == ':' ? key + strlen(name) + 1 : "", sizeof p->field_type[0]);
+        p->field_src[p->nfield++] = os_strdup(v->src);
         return;
     }
     if (!strcmp(sec, "personality")) {
@@ -352,7 +478,7 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
             struct name_read nr = { l, 0 };
             x_plain_strings(v->src, name_check, &nr);
             free(p->name);
-            p->name = _strdup(v->src);
+            p->name = os_strdup(v->src);
             return;
         }
         if (!strcmp(key, "title") || !strcmp(key, "civilization")) {   // expressions of the game (THE SHOWN NAME)
@@ -360,19 +486,19 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
             x_plain_strings(v->src, name_check, &nr);
             char **at = key[0] == 't' || key[0] == 'T' ? &p->title : &p->civ;
             free(*at);
-            *at = _strdup(v->src);
+            *at = os_strdup(v->src);
             return;
         }
         if (!strcmp(key, "character")) {
             if (v->kind != TV_STRING) { tl_error(l, "a string expected (\"...\")"); return; }
-            lstrcpynA(p->character, v->text, sizeof p->character);
+            os_strcpyn(p->character, v->text, sizeof p->character);
             return;
         }
         if (!strcmp(key, "color") || !strcmp(key, "colour") || !strcmp(key, "farbe")) {
             struct color_read cr = { l, v->line };
             x_plain_strings(v->src, color_check, &cr);
             free(p->color);
-            p->color = _strdup(v->src);
+            p->color = os_strdup(v->src);
             return;
         }
         for (int t = 0; t < T_N; t++)
@@ -399,7 +525,7 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
         tl_error(l, "an unknown key in personality");
     } else if (!strcmp(sec, "style")) {
         if (style_key(key) < 0) { tl_error(l, "an unknown style key"); return; }
-        if (p->nstyle < 16) { p->style_key[p->nstyle] = _strdup(key); p->style_val[p->nstyle++] = _strdup(v->src); }
+        if (p->nstyle < 16) { p->style_key[p->nstyle] = os_strdup(key); p->style_val[p->nstyle++] = os_strdup(v->src); }
     } else if (!strcmp(sec, "priorities")) {
         if (prio_row(key) < 0) {   // a building: its identifier, known once the game has read its data
             if (strncmp(key, "b_", 2)) { tl_error(l, "neither a row of the priority list nor a building's identifier (b_stable => 2)"); return; }
@@ -408,19 +534,19 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
                 unit_name_later(key, l->file, l->line);
             }
         }
-        if (p->nprio < 16) { p->prio_key[p->nprio] = _strdup(key); p->prio_val[p->nprio++] = _strdup(v->src); }
+        if (p->nprio < 16) { p->prio_key[p->nprio] = os_strdup(key); p->prio_val[p->nprio++] = os_strdup(v->src); }
     } else if (!strcmp(sec, "decide")) {
         int k = decide_key(key);
         if (k == D_N) { tl_error(l, "an unknown decision (peace_score, seek_ally, ally_score)"); return; }
         free(p->decide[k]);
-        p->decide[k] = _strdup(v->src);
+        p->decide[k] = os_strdup(v->src);
     } else if (!strcmp(sec, "lines")) {
         int k = 0;
         while (k < L_N && strcmp(key, k_lines[k].key)) k++;
         if (k == L_N) { tl_error(l, "an unknown situation"); return; }
         if (v->kind == TV_NUMBER) { tl_error(l, "a string or a list of them expected"); return; }
         free(p->line[k]);
-        p->line[k] = _strdup(v->src);
+        p->line[k] = os_strdup(v->src);
     } else if (!strcmp(sec, "prompt")) persona_prompt_key(p, key, v, l);
     else if (!x_code_record(sec)) {   // a record of the file's own (colors = { ... }): its members are names, colors.dark
         char k[200];
@@ -435,22 +561,34 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
 internal struct { char sub[16], dir[MAX_PATH]; int ok; } g_ai_folders[AI_FOLDERS];
 internal int g_ai_nfolders;
 internal char g_ai_link_why[MAX_PATH + 160];   // the first link mistake (texts_missing_box says it)
+#ifdef EE_MOD_NATIVE
+internal char g_ai_sync_dir[MAX_PATH];   // OpenEE64: the game's synced personalities' folder (mounted), "" none yet
+internal int g_handler_fails;   // OpenEE64: handlers' mistakes logged this game (persona_on)
+#define PFIELD_TEXT 4096   // OpenEE64: a text field's characters at most (persona_field_set)
+#define PFIELD_TEXT_S "4096"
+#endif
 // sub ("" or "mod\\") of the personality folder -> out (MAX_PATH), through the links; 0: a mistake (told), out the
 // folder as named
 internal int ai_folder(const char *sub, char *out) {
+#ifdef EE_MOD_NATIVE
+    // OpenEE64: the game's synced personalities (persona_reload) are the mod's own folder's, as the engine read them -
+    // never ai_dir nor a folder.link, which are this PC's: they must not change what a game plays, nor point its reads
+    // anywhere else
+    if (g_ai_sync_dir[0]) { snprintf(out, MAX_PATH, "%s%s", g_ai_sync_dir, sub); return 1; }
+#endif
     for (int i = 0; i < g_ai_nfolders; i++)
-        if (!lstrcmpiA(g_ai_folders[i].sub, sub)) { lstrcpyA(out, g_ai_folders[i].dir); return g_ai_folders[i].ok; }
+        if (!os_strcmpi(g_ai_folders[i].sub, sub)) { os_strcpy(out, g_ai_folders[i].dir); return g_ai_folders[i].ok; }
     char why[MAX_PATH + 160] = "", named[MAX_PATH];
     snprintf(named, sizeof named, "%s%s", g_ai_dir, sub);
     int ok = link_folder(g_ai_dir, sub, out, why, sizeof why);
     if (!ok) {
         x_error("%s", why);
-        if (!g_ai_link_why[0]) lstrcpyA(g_ai_link_why, why);
-        lstrcpyA(out, named);
-    } else if (lstrcmpiA(out, named) && g_log) fprintf(g_log, "# texts: %s is %s (%s)\n", named, out, LINK_FILE);
+        if (!g_ai_link_why[0]) os_strcpy(g_ai_link_why, why);
+        os_strcpy(out, named);
+    } else if (os_strcmpi(out, named) && g_log) fprintf(g_log, "# texts: %s is %s (%s)\n", named, out, LINK_FILE);
     if (g_ai_nfolders < AI_FOLDERS && strlen(sub) < sizeof g_ai_folders[0].sub) {
-        lstrcpyA(g_ai_folders[g_ai_nfolders].sub, sub);
-        lstrcpyA(g_ai_folders[g_ai_nfolders].dir, out);
+        os_strcpy(g_ai_folders[g_ai_nfolders].sub, sub);
+        os_strcpy(g_ai_folders[g_ai_nfolders].dir, out);
         g_ai_folders[g_ai_nfolders++].ok = ok;
     }
     return ok;
@@ -460,7 +598,7 @@ internal void ai_file(const char *file, char *path) {
     char sub[MAX_PATH] = "";
     const char *slash = strrchr(file, '/'), *bs = strrchr(file, '\\');
     if (bs > slash) slash = bs;
-    if (slash && slash - file < (int)sizeof sub - 1) { memcpy(sub, file, (size_t)(slash - file)); lstrcpyA(sub + (slash - file), "\\"); }
+    if (slash && slash - file < (int)sizeof sub - 1) { memcpy(sub, file, (size_t)(slash - file)); os_strcpy(sub + (slash - file), OS_SEP); }
     ai_folder(sub, path);
     snprintf(path + strlen(path), MAX_PATH - strlen(path), "%s", slash ? slash + 1 : file);
 }
@@ -472,7 +610,7 @@ internal int persona_parse(const char *file, struct persona *p) {
     char *text = read_text_acp(path);
     if (!text) return 0;
     memset(p, 0, sizeof *p);
-    lstrcpynA(p->file, file, sizeof p->file);
+    os_strcpyn(p->file, file, sizeof p->file);
     char *dot = strrchr(p->file, '.');
     if (dot) *dot = 0;
     for (int t = 0; t < T_N; t++) p->trait[t] = 50;
@@ -482,7 +620,7 @@ internal int persona_parse(const char *file, struct persona *p) {
     tfile_parse_at(path, file, text, persona_key, p);
     x_view_end();
     char base[MAX_PATH];   // its class's base: its one layer, the base's own after it (expr.c CLASSES)
-    if (x_scan_base_file(file, base) && strlen(base) < sizeof p->inc.name[0]) { lstrcpyA(p->inc.name[0], base); p->inc.n = 1; }
+    if (x_scan_base_file(file, base) && strlen(base) < sizeof p->inc.name[0]) { os_strcpy(p->inc.name[0], base); p->inc.n = 1; }
     p->registered = x_scan_is_personality(file, "mod/computer.eeai");
     for (int r = 0; r < (int)(sizeof k_st_rec / sizeof *k_st_rec); r++) {
         char m = x_class_rec_mod(file, k_st_rec[r]);
@@ -501,13 +639,13 @@ internal void persona_layers(struct persona *p, int depth);
 internal void prompt_check(const struct persona *p);   // texts.c
 internal struct persona *lib_get(const char *file, const char *by, int depth) {
     for (int i = 0; i < g_nlibs; i++)
-        if (!lstrcmpiA(g_libs[i]->file, file) || (!_strnicmp(g_libs[i]->file, file, strlen(g_libs[i]->file)) && !lstrcmpiA(file + strlen(g_libs[i]->file), ".eeai"))) {
+        if (!os_strcmpi(g_libs[i]->file, file) || (!os_strnicmp(g_libs[i]->file, file, strlen(g_libs[i]->file)) && !os_strcmpi(file + strlen(g_libs[i]->file), ".eeai"))) {
             if (g_libs[i]->resolving) { x_error("%s: include \"%s\": a circle", by, file); return NULL; }
             return g_libs[i];
         }
     if (depth > 4) { x_error("%s: include \"%s\": more than 4 deep", by, file); return NULL; }
     if (g_nlibs == MAX_LIBS) { x_error("%s: include \"%s\": more than %d included files", by, file, MAX_LIBS); return NULL; }
-    struct persona *p = !lstrcmpiA(file, "mod/computer.eeai") ? &g_computer : !lstrcmpiA(file, "mod/prompt.eeai") ? &g_prompt :
+    struct persona *p = !os_strcmpi(file, "mod/computer.eeai") ? &g_computer : !os_strcmpi(file, "mod/prompt.eeai") ? &g_prompt :
                         malloc(sizeof *p);
     if (!persona_parse(file, p)) {
         x_error("%s: include \"%s\": no such file in the personality folder", by, file);
@@ -537,7 +675,7 @@ internal void persona_layers(struct persona *p, int depth) {
     unsigned stop = p->stop;   // the records overridden so far down the chain: the layers below leave them out (CLASSES)
     char ovr[LAYERS_MAX * 8 + 8][40];   // the own records overridden so far: their members from below left out
     int novr = 0;
-    for (int k = 0; k < p->novr; k++) lstrcpyA(ovr[novr++], p->ovr_rec[k]);
+    for (int k = 0; k < p->novr; k++) os_strcpy(ovr[novr++], p->ovr_rec[k]);
     for (int i = 0; i < p->nlayer; i++) {
         const struct persona *q = p->layer[i];
         for (int k = 0; k < q->vars.n; k++) {   // its names where p has no such name (a function too: p's own wins)
@@ -549,34 +687,34 @@ internal void persona_layers(struct persona *p, int depth) {
             if (p->vars.n == XVARS_MAX) { x_error("%s: more than %d names (vars) with its bases", p->file, XVARS_MAX); break; }
             xvars_set_own(&p->vars, q->vars.key[k], q->vars.val[k], xvars_ns_at(&q->vars, k));   // (with its file's usings)
         }
-        if (!(stop & ST_DECIDE)) for (int k = 0; k < D_N; k++) if (!p->decide[k] && q->decide[k]) p->decide[k] = _strdup(q->decide[k]);
+        if (!(stop & ST_DECIDE)) for (int k = 0; k < D_N; k++) if (!p->decide[k] && q->decide[k]) p->decide[k] = os_strdup(q->decide[k]);
         if (!(stop & ST_PERSONALITY)) {
             for (int t = 0; t < T_N; t++) if (!(p->trait_set >> t & 1) && (q->trait_set >> t & 1)) { p->trait[t] = q->trait[t]; p->trait_set |= 1u << t; }
             for (int t = 0; t < LN_N; t++) if (!(p->lean_set >> t & 1) && (q->lean_set >> t & 1)) { p->lean[t] = q->lean[t]; p->lean_set |= 1u << t; }
-            if (!p->name && q->name) p->name = _strdup(q->name);
-            if (!p->title && q->title) p->title = _strdup(q->title);
-            if (!p->civ && q->civ) p->civ = _strdup(q->civ);
-            if (!p->character[0]) lstrcpyA(p->character, q->character);
-            if (!p->color && q->color) p->color = _strdup(q->color);
+            if (!p->name && q->name) p->name = os_strdup(q->name);
+            if (!p->title && q->title) p->title = os_strdup(q->title);
+            if (!p->civ && q->civ) p->civ = os_strdup(q->civ);
+            if (!p->character[0]) os_strcpy(p->character, q->character);
+            if (!p->color && q->color) p->color = os_strdup(q->color);
         }
         if (!(stop & ST_STYLE))
             for (int k = 0; k < q->nstyle; k++) {
                 int have = 0;
                 for (int m = 0; m < p->nstyle && !have; m++) have = !strcmp(p->style_key[m], q->style_key[k]);
-                if (!have && p->nstyle < 16) { p->style_key[p->nstyle] = _strdup(q->style_key[k]); p->style_val[p->nstyle++] = _strdup(q->style_val[k]); }
+                if (!have && p->nstyle < 16) { p->style_key[p->nstyle] = os_strdup(q->style_key[k]); p->style_val[p->nstyle++] = os_strdup(q->style_val[k]); }
             }
         if (!(stop & ST_PRIORITIES)) {
             if (!p->nprio)   // none of its own: its base's list as a whole
-                for (int k = 0; k < q->nprio && k < 16; k++) { p->prio_key[k] = _strdup(q->prio_key[k]); p->prio_val[k] = _strdup(q->prio_val[k]); p->nprio = k + 1; }
+                for (int k = 0; k < q->nprio && k < 16; k++) { p->prio_key[k] = os_strdup(q->prio_key[k]); p->prio_val[k] = os_strdup(q->prio_val[k]); p->nprio = k + 1; }
             else if (p->prio_merge)   // merge priorities = { ... }: its rows first, the base's others after them
                 for (int k = 0; k < q->nprio && p->nprio < 16; k++) {
                     int have = 0;
                     for (int m = 0; m < p->nprio && !have; m++) have = !strcmp(p->prio_key[m], q->prio_key[k]);
-                    if (!have) { p->prio_key[p->nprio] = _strdup(q->prio_key[k]); p->prio_val[p->nprio++] = _strdup(q->prio_val[k]); }
+                    if (!have) { p->prio_key[p->nprio] = os_strdup(q->prio_key[k]); p->prio_val[p->nprio++] = os_strdup(q->prio_val[k]); }
                 }
         }
         stop |= q->stop;
-        for (int k = 0; k < q->novr && novr < (int)(sizeof ovr / sizeof *ovr); k++) lstrcpyA(ovr[novr++], q->ovr_rec[k]);
+        for (int k = 0; k < q->novr && novr < (int)(sizeof ovr / sizeof *ovr); k++) os_strcpy(ovr[novr++], q->ovr_rec[k]);
     }
 }
 // THE CHAIN of p for the records worked out by situation (lines, decide, prompt): p, then its layers - up to the first
@@ -593,7 +731,7 @@ internal int layer_has(const struct persona *p, int k) {   // a line for situati
 internal void persona_must_check(const struct persona *p) {   // every situation of k_must has a line somewhere
     char miss[400] = "";
     for (size_t i = 0; i < sizeof k_must / sizeof *k_must; i++)
-        if (!layer_has(p, k_must[i]) && strlen(miss) < sizeof miss - 30) { lstrcatA(miss, " "); lstrcatA(miss, k_lines[k_must[i]].key); }
+        if (!layer_has(p, k_must[i]) && strlen(miss) < sizeof miss - 30) { os_strcat(miss, " "); os_strcat(miss, k_lines[k_must[i]].key); }
     if (miss[0]) x_error("%s.eeai: no line for%s - a personality must have one (its own or a layer's: mod/computer.eeai)", p->file, miss);
 }
 internal void personas_load(void) {
@@ -614,8 +752,11 @@ internal void personas_load(void) {
     persona_must_check(&g_computer);   // the AIs without a personality speak with it
     ai_folder("", dir);
     snprintf(pat, sizeof pat, "%s*.eeai", dir);
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA(pat, &fd);
+    // g_personas[] in os_find's order, which persona_random indexes with the decisions' generator: OpenEE64's builds
+    // list a folder sorted by one rule on every OS and file system (base/os.h, chars.h fold_order), so every PC holds
+    // its personalities at the same places
+    os_find_data fd;
+    os_find h = os_find_first(pat, &fd);
     if (h == INVALID_HANDLE_VALUE) return;
     static struct persona p;
     do {
@@ -630,8 +771,8 @@ internal void personas_load(void) {
         persona_layers(&g_personas[g_npersonas], 0);
         persona_must_check(&g_personas[g_npersonas]);
         g_npersonas++;
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
+    } while (os_find_next(h, &fd));
+    os_find_close(h);
 }
 
 // expr.c x_scan_file: the names, functions, fields and includes of every file in the folder and in mod\ (by their
@@ -639,24 +780,24 @@ internal void personas_load(void) {
 internal void x_fn_scan_folder(const char *dir, const char *sub) {
     char pat[MAX_PATH], path[MAX_PATH], id[64];
     snprintf(pat, sizeof pat, "%s*.eeai", dir);
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA(pat, &fd);
+    os_find_data fd;
+    os_find h = os_find_first(pat, &fd);
     if (h == INVALID_HANDLE_VALUE) return;
     do {
         snprintf(path, sizeof path, "%s%s", dir, fd.cFileName);
         snprintf(id, sizeof id, "%s%s", sub, fd.cFileName);
         char *text = read_text_acp(path);
         if (text) { x_scan_file(id, text); free(text); }
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
+    } while (os_find_next(h, &fd));
+    os_find_close(h);
 }
 // the personalities' files - the folder's *.eeai and mod\'s, names and bytes - as one hash (FNV-1a): every AI runs on
 // every PC of a multiplayer game, so theirs must be alike (engine/mp_settings.c)
 internal uint32_t persona_folder_hash(uint32_t h, const char *dir) {
     char pat[MAX_PATH], path[MAX_PATH];
     snprintf(pat, sizeof pat, "%s*.eeai", dir);
-    WIN32_FIND_DATAA fd;
-    HANDLE f = FindFirstFileA(pat, &fd);
+    os_find_data fd;
+    os_find f = os_find_first(pat, &fd);
     if (f == INVALID_HANDLE_VALUE) return h;
     do {
         snprintf(path, sizeof path, "%s%s", dir, fd.cFileName);
@@ -664,15 +805,15 @@ internal uint32_t persona_folder_hash(uint32_t h, const char *dir) {
         char *text = read_text_acp(path);
         for (const char *c = text; c && *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
         free(text);
-    } while (FindNextFileA(f, &fd));
-    FindClose(f);
+    } while (os_find_next(f, &fd));
+    os_find_close(f);
     return h;
 }
 internal uint32_t persona_files_hash(void) {
     char dir[MAX_PATH];
     ai_folder("", dir);
     uint32_t h = persona_folder_hash(2166136261u, dir);
-    ai_folder("mod\\", dir);
+    ai_folder("mod" OS_SEP, dir);
     return persona_folder_hash(h, dir);
 }
 internal char g_words_path[MAX_PATH];   // language.eeai as read (texts.c words_read_file): scanned with the rest
@@ -685,7 +826,7 @@ internal void x_fn_scan_dir(void) {
     }
     ai_folder("", dir);   // <game>\ageofai\personalities\, [general] ai_dir or [autotest] ai_dir - through its links
     x_fn_scan_folder(dir, "");
-    ai_folder("mod\\", dir);
+    ai_folder("mod" OS_SEP, dir);
     x_fn_scan_folder(dir, "mod/");
 }
 // WHAT A FILE OF THE FOLDER SEES while it is checked (expr.c x_view_begin, NAMESPACES, CLASSES): its own names, its
@@ -742,7 +883,7 @@ internal void line_ctx_init(struct line_ctx *l, ee_player *pl, ee_player *other,
     tribute_text(g_say_tribute, l->trib, sizeof l->trib);
     int total = 0;
     for (int r = 2; r < 7; r++) total += g_say_tribute[r] > 0 ? g_say_tribute[r] : 0;
-    wsprintfA(l->trib_total, "%d", total);
+    os_sprintf(l->trib_total, "%d", total);
     l->pn[0] = "tribute";   // what a capitulation offers / a tribute brought, by resource ("200 gold, 800 iron")
     l->pv[0] = l->trib;
     l->pn[1] = "tribute_total";   // the same in all, a number
@@ -770,7 +911,11 @@ internal void persona_priorities(ee_player *pl, unsigned idx) {
         if (!x.w || !x.has_n || x.obj) { x_error("priorities %s of %s: not a number or a condition", p->prio_key[k], p->file); continue; }
         int row = prio_row(p->prio_key[k]);
         if (row >= 0) prio_row_set(idx, row, x.n != 0);
-        else prio_want_add(idx, unit_type_named(p->prio_key[k], (int)strlen(p->prio_key[k])), (int)(x.n + 0.5));
+        else {   // a count beyond an int, or NaN: x86's conversion gives INT32_MIN (dropped) - so on every target
+            double w = x.n + 0.5;
+            int n = w > -2147483649.0 && w < 2147483648.0 ? (int)w : INT32_MIN;
+            prio_want_add(idx, unit_type_named(p->prio_key[k], (int)strlen(p->prio_key[k])), n);
+        }
     }
 }
 internal double persona_decide(ee_player *pl, int k, ee_player *them, ee_player *enemy) {
@@ -859,7 +1004,7 @@ internal int g_setup_persona[16];
 internal struct pcolor g_setup_color[16];
 internal void persona_setup_clear(void) { for (int i = 0; i < 16; i++) { g_setup_persona[i] = -1; g_setup_color[i].idx = -2; } }
 internal int persona_find(const char *file) {   // a personality by its file's name (fuchs), -1 none
-    for (int i = 0; i < g_npersonas; i++) if (!lstrcmpiA(g_personas[i].file, file)) return i;
+    for (int i = 0; i < g_npersonas; i++) if (!os_strcmpi(g_personas[i].file, file)) return i;
     return -1;
 }
 internal const char *persona_file_of(const char *file) { int i = persona_find(file); return i < 0 ? NULL : g_personas[i].file; }
@@ -870,7 +1015,7 @@ internal struct pcolor g_ai_colors[16];
 internal int persona_forced(int player) {
     if (player >= 0 && player < 16 && g_setup_persona[player] >= 0) return g_setup_persona[player];   // a script's setup's
     for (int i = 0; i < g_npersonas && player >= 0 && player < 16 && g_persona_force[player][0]; i++)
-        if (!lstrcmpiA(g_personas[i].file, g_persona_force[player])) return i;
+        if (!os_strcmpi(g_personas[i].file, g_persona_force[player])) return i;
     return -1;
 }
 internal int persona_random(void) {
@@ -958,6 +1103,14 @@ internal void persona_new_game(ee_setup *setup) {
     int humans = 0;
     for (int s = 0; s < 16; s++) humans += setup_slot_get_type(setup_slot_at(setup, s)) == 1;
     g_mp = humans > 1; g_mp_seeded = 0;
+#ifdef EE_MOD_NATIVE
+    // OpenEE64: the decisions' generator from the seed the game's start message brought every PC (game_start_seed,
+    // gUserInterface->mRandomSeed - set before the game state is made, a skirmish's, a scenario's and a saved game's
+    // start alike), in single player as in multiplayer: never the clock, so the AIs decide alike on every PC and OS
+    // and again from the same seed; marked seeded, so game/random.c's first draw does not seed it again
+    g_rnd_game = (game_start_seed() * 2654435761u ^ 0x2545F491u) | 1;
+    g_mp_seeded = 1;
+#endif
     // multiplayer: no planning here (each PC would pick on its own, and the colours are the lobby's) - the
     // personalities are picked at the AIs' first updates from the game generator, the same on every PC
     if (!g_npersonas || setup_get_mode(setup) != 0 || g_mp || g_set.vanilla_compatible) return;   // (vanilla_compatible: the game's names and colours)
@@ -1034,7 +1187,7 @@ internal int name_taken(const char *name, const ee_player *self) {   // another 
     ee_player **pls = game_players();
     unsigned n = game_player_count();
     for (unsigned i = 0; pls && i < n && i < 16; i++)   // an AI with a personality by its name, not its title
-        if (pls[i] && pls[i] != self && !lstrcmpiA(g_pname[i][0] && g_persona_of[i] >= 0 ? g_pname[i] : player_name(pls[i]), name)) return 1;
+        if (pls[i] && pls[i] != self && !os_strcmpi(g_pname[i][0] && g_persona_of[i] >= 0 ? g_pname[i] : player_name(pls[i]), name)) return 1;
     return 0;
 }
 internal int persona_name(struct persona *p, const ee_player *pl, char *out, int cap) {   // 0: none (no name =, a mistake)
@@ -1058,7 +1211,7 @@ internal int persona_name(struct persona *p, const ee_player *pl, char *out, int
             continue;
         }
         if (!first) first = it->s;
-        if (!name_taken(it->s, pl)) { lstrcpynA(out, it->s, cap); return 1; }
+        if (!name_taken(it->s, pl)) { os_strcpyn(out, it->s, cap); return 1; }
     }
     if (!first) return 0;
     for (int k = 0; k < N_NAME_NUMS; k++) {
@@ -1074,9 +1227,9 @@ internal void name_find_one(const char *t, struct name_find *f) {
     size_t n = strlen(t);
     for (const char *s = f->name; *s && !f->hit; s++) {
         if (s != f->name && s[-1] != ' ') continue;   // the name's start, or a word's after the title
-        if (!lstrcmpiA(s, t)) f->hit = 1;
+        if (!os_strcmpi(s, t)) f->hit = 1;
         for (int k = 0; k < N_NAME_NUMS && !f->hit; k++)
-            if (!_strnicmp(s, t, n) && s[n] == ' ' && !lstrcmpiA(s + n + 1, k_name_nums[k])) f->hit = 1;
+            if (!os_strnicmp(s, t, n) && s[n] == ' ' && !os_strcmpi(s + n + 1, k_name_nums[k])) f->hit = 1;
     }
 }
 internal int persona_has_name(const struct persona *p, const char *name) {
@@ -1150,7 +1303,7 @@ internal int persona_show_text(const struct persona *p, int civ, ee_player *pl, 
         x_error("%s: a %s is a text - not %s in %.100s", p->file, civ ? "civilization" : "title", t, src);
         return 0;
     }
-    lstrcpynA(out, v.s, cap);
+    os_strcpyn(out, v.s, cap);
     return 1;
 }
 internal void persona_show(ee_player *pl, unsigned idx, int say) {
@@ -1164,9 +1317,9 @@ internal void persona_show(ee_player *pl, unsigned idx, int say) {
         }
         if (strcmp(t, g_ptitle[idx])) {
             char full[96];
-            lstrcpyA(g_ptitle[idx], t);
+            os_strcpy(g_ptitle[idx], t);
             if (t[0]) snprintf(full, sizeof full, "%s %s", t, g_pname[idx]);
-            else lstrcpyA(full, g_pname[idx]);
+            else os_strcpy(full, g_pname[idx]);
             wstring_set(player_name_at(pl), full);
             if (g_log) log_locked("# persona: P%u is called %s\n", idx, full);
             if (say) persona_say(pl, L_TITLE, NULL, NULL);
@@ -1175,13 +1328,15 @@ internal void persona_show(ee_player *pl, unsigned idx, int say) {
     // its civilization's name as the game shows it: the UString at +0x488 (the text at +0x48C) - the database's own
     // name at +0x7AC stays (X.civilization_en)
     if (p->civ && player_civ(pl) && persona_show_text(p, 1, pl, idx, t, sizeof t) && t[0] && strcmp(t, g_pciv[idx])) {
-        lstrcpyA(g_pciv[idx], t);
+        os_strcpy(g_pciv[idx], t);
         wstring_set(player_civ_name_at(pl), t);
         if (g_log && say) log_locked("# persona: P%u's civilization is called %s\n", idx, t);
     }
 }
+internal struct pinst *pinst_of(ee_player *pl);
 internal void persona_tick(ee_player *pl, unsigned idx, uint32_t now) {   // every step of an AI with one (eeaimod.c rm_tick)
     idx &= 15;
+    pinst_of(pl);   // its fields made at its first step, alike on every PC - not when a line shown here reads one
     if (g_persona_of[idx] < 0 || (g_pshow_t[idx] && now >= g_pshow_t[idx] && now - g_pshow_t[idx] < PT_EVERY)) return;
     g_pshow_t[idx] = now ? now : 1;
     persona_show(pl, idx, 1);
@@ -1270,13 +1425,13 @@ internal const char *color_name(int c) {   // in the game's language: the German
 internal void epoch_text_n(int e, char *out, int cap) {   // epoch e (0 Prehistoric) by name
     static char known[15][96];   // the game's names, each asked for once (its resource strings stay; a text's p.epoch asks every time)
     void *res = string_resources();
-    lstrcpynA(out, epoch_name(e), cap);
+    os_strcpyn(out, epoch_name(e), cap);
     if (!res || e < 0 || e > 14) return;
-    if (known[e][0]) { lstrcpynA(out, known[e], cap); return; }
-    __attribute__((aligned(8))) uint8_t s[32];
+    if (known[e][0]) { os_strcpyn(out, known[e], cap); return; }
+    __attribute__((aligned(8))) uint8_t s[GAME_STRING_ROOM];
     wstring_init(s);
     resource_string(res, 30145 + e, s);
-    if (FIELD(s, 4, const char *)) { lstrcpynA(out, FIELD(s, 4, const char *), cap); lstrcpynA(known[e], FIELD(s, 4, const char *), sizeof known[e]); }
+    if (string_text(s)) { os_strcpyn(out, string_text(s), cap); os_strcpyn(known[e], string_text(s), sizeof known[e]); }
     wstring_free(s);
 }
 internal void epoch_text(ee_player *pl, char *out, int cap) { epoch_text_n(current_epoch(pl), out, cap); }
@@ -1302,9 +1457,9 @@ internal void tribute_text(const int *amount, char *buf, int cap) {
     buf[0] = 0;
     for (int r = 2; r < 7; r++) {
         if (amount[r] <= 0 || o > cap - 48) continue;
-        o += wsprintfA(buf + o, "%s%d %.24s", o ? ", " : "", amount[r], sys_text(key[r]));
+        o += os_sprintf(buf + o, "%s%d %.24s", o ? ", " : "", amount[r], sys_text(key[r]));
     }
-    if (!o) lstrcpynA(buf, sys_text("nothing"), cap);
+    if (!o) os_strcpyn(buf, sys_text("nothing"), cap);
 }
 internal int llm_line(ee_player *pl, enum line_kind k, ee_player *other, ee_player *third, const char *fixed);   // llm.c
 internal void llm_heard(ee_player *pl, ee_player *other, const char *text);
@@ -1319,9 +1474,10 @@ internal void line_show(ee_player *pl, enum line_kind k, ee_player *other, const
 internal const char *g_say_instead;
 
 // PERSONALITY STATE: a personality is a class, each AI that plays it an instance - its fields (let name = ... at the
-// top of its file and of its layers', its own first) made the first time the AI's code needs one in a game, from the
+// top of its file and of its layers', its own first) made at the AI's first step in a game (persona_tick), from the
 // values written there (data: every PC makes the same), and dropped with the game (persona_new_game). Read in any line
-// or name (field_get), set only in statements - a function's { } body, an on_<situation>() handler (field_set) - each
+// or name (field_get), set only in statements of a decision - a function's { } body or an on_<situation>() handler run
+// by the AI, never by a line being shown, which differs from PC to PC (field_set) - each
 // to a value of its type: a number field an int (whole), a float or a bool, a text field a text, a player field
 // (player?, starting as null) a player or null; a dict field keeps its table (its entries are set: name[key] = value).
 // Its dicts are its own (g_xdict_keep), not the language's list.
@@ -1339,26 +1495,46 @@ internal void pinst_add(struct pinst *in, ee_player *pl, const struct persona *q
     struct pfield *f = &in->f[in->n];
     struct line_ctx l;
     struct xval v;
+    // a decision's value with nobody as them, its draws from a generator of its own seeded by the field, the AI and
+    // the file (as persona_show_text): the same on every PC whenever a line or a handler first needs it, and the
+    // decisions' generator untouched
     line_ctx_init(&l, pl, NULL, NULL);
+    l.c.other = NULL;
+    l.c.game = 1;
     l.c.vars[0] = &q->vars;
+    uint32_t keep = g_rnd_game;
+    int seeded = g_mp_seeded;
+    unsigned idx = (unsigned)player_get_index(pl) & 15;
+    g_rnd_game = (text_hash(q->field_name[i]) * 2654435761u ^ (idx + 1) * 0x9E3779B9u
+                  ^ text_hash(q->file) * 0x85EBCA6Bu) | 1;
+    g_mp_seeded = 1;
     g_xdict_keep = 1;
     int ok = x_eval(q->field_src[i], &l.c, &v);
     g_xdict_keep = 0;
+    g_rnd_game = keep;
+    g_mp_seeded = seeded;
     const struct xunit *u = x_compiled(q->field_src[i]);
     const struct xnode *r = u->ok ? u->root : NULL;
     if (xn_null(r)) {   // let name: player? = null
         memset(f, 0, sizeof *f);
-        lstrcpyA(f->name, q->field_name[i]);
+        os_strcpy(f->name, q->field_name[i]);
         f->type = X_TBASE(x_type_named(q->field_type[i]));
         in->n++;
         return;
     }
     if (!ok || !v.w) { x_error("%s: let %s: no value here - the field left out", q->file, q->field_name[i]); return; }
     memset(f, 0, sizeof *f);
-    lstrcpyA(f->name, q->field_name[i]);
+    os_strcpy(f->name, q->field_name[i]);
     if (r && r->k == XN_NEG) r = r->a;
     if (v.kind == XV_DICT) f->dict = v.dict;
-    else if (r && r->k == XN_STR) { f->type = XT_TEXT; f->text = _strdup(v.s); }
+#ifdef EE_MOD_NATIVE
+    else if (r && r->k == XN_STR && strlen(v.s) > PFIELD_TEXT) {
+        x_error("%s: let %s: a text field of more than %d characters - the field left out", q->file, q->field_name[i],
+                PFIELD_TEXT);
+        return;
+    }
+#endif
+    else if (r && r->k == XN_STR) { f->type = XT_TEXT; f->text = os_strdup(v.s); }
     else {
         f->type = q->field_type[i][0] ? x_type_named(q->field_type[i]) : r && r->op == 'b' ? XT_BOOL : r && r->op == 'f' ? XT_FLOAT : XT_INT;
         f->n = v.n;
@@ -1491,7 +1667,7 @@ internal void pinst_restore(struct pinst *in, unsigned idx) {   // the saved rec
     uint16_t nf = 0;
     int got = 0, left = 0;
     pr_get(&r, &nf, 2);
-    if (!r.bad && file && lstrcmpiA(file, in->p->file)) {
+    if (!r.bad && file && os_strcmpi(file, in->p->file)) {
         if (g_log) fprintf(g_log, "# persona: P%u's saved fields are %s's, it plays %s now - they start afresh\n", idx, file, in->p->file);
         nf = 0;
     }
@@ -1585,6 +1761,8 @@ internal int persona_field_get(struct xctx *c, const char *name, struct xval *v)
 internal int persona_field_set(struct xctx *c, const char *name, const struct xval *v, const char **why) {   // field_set
     struct pfield *f = pinst_field(c, name);
     if (!f) return 0;
+    // a line runs on the PCs that show it only (its chance, its pauses): a field it set would differ between PCs
+    if (!c->game) { *why = "a line can't set a field - only a handler or a decision"; return 1; }
     int plain = v->w && !v->obj && !v->kind && !v->ln;
     if (f->dict) *why = "a dict field keeps its table - set its entries: name[key] = value";
     else if (f->type < XT_INT) {
@@ -1593,7 +1771,11 @@ internal int persona_field_set(struct xctx *c, const char *name, const struct xv
         else *why = "a player field takes a player or null";
     } else if (f->type == XT_TEXT) {
         if (!plain || !v->has_s) *why = "a text field takes a text";
-        else { free(f->text); f->text = _strdup(v->s); }
+#ifdef EE_MOD_NATIVE
+        // (OpenEE64: a host's file runs on every PC - what a field keeps for the game is bounded)
+        else if (strlen(v->s) > PFIELD_TEXT) *why = "a text field of more than " PFIELD_TEXT_S " characters";
+#endif
+        else { free(f->text); f->text = os_strdup(v->s); }
     } else if (!plain || !v->has_n) *why = "a number field takes a number";
     else if (f->type == XT_INT && v->n != floor(v->n)) *why = "an int field takes a whole number - round(...), int(...)";
     else f->n = f->type == XT_BOOL ? v->n != 0 : v->n;
@@ -1601,7 +1783,10 @@ internal int persona_field_set(struct xctx *c, const char *name, const struct xv
 }
 // a situation's handler, on_<situation>() { ... }: run every time the situation happens - said or not (no line, its
 // chance, the talk off, the model's words) - and after its line, so the line saw the state before it; the first of the
-// AI's own file and its layers that has one, with that file's names
+// AI's own file and its layers that has one, with that file's names. A decision's context, not a line's: its fields
+// are what the AI's decide expressions read, so them is only the given other (not this PC's player or a spectator's
+// stand-in) and chance(), a list's item draw from the decisions' generator - every PC runs it and must get the same.
+// Its callers raise it on every PC alike (the situation from game state, not from who plays at this PC).
 internal void persona_on(ee_player *pl, enum line_kind k, ee_player *other, ee_player *third) {
     const struct persona *p = pl ? persona_of(pl) : NULL;
     if (pl && !p && g_has_computer) p = &g_computer;
@@ -1615,9 +1800,16 @@ internal void persona_on(ee_player *pl, enum line_kind k, ee_player *other, ee_p
         struct line_ctx l;
         struct xval v;
         line_ctx_init(&l, pl, other, third);
+        l.c.other = other;
+        l.c.game = 1;
         l.c.vars[0] = &q->vars;
-        lstrcatA(name, "()");
+        os_strcat(name, "()");
+#ifdef EE_MOD_NATIVE
+        // (OpenEE64: a host's file whose handlers always fail must not fill the log: the first 100 of a game)
+        if (!x_eval(name, &l.c, &v) && g_log && g_handler_fails++ < 100)
+#else
         if (!x_eval(name, &l.c, &v) && g_log)
+#endif
             fprintf(g_log, "# persona: P%d %s.%s: a mistake (told above)\n", player_get_index(pl) & 15, q->file, name);
         return;
     }
@@ -1711,7 +1903,9 @@ internal char __thiscall hook_native_chat(ee_native_chat *pim, int base, int ms)
             base == 12300 ? L_HELP_LAND : base == 12330 ? L_HELP_AIR : base == 12360 ? L_HELP_NAVAL :
             base == 12400 ? L_HELP_NONE : base == 12500 ? L_WAR_DECLARED : -1;
     if (k >= 0 && !is_vanilla(pl) && persona_has(pl, (enum line_kind)k)) {
-        if (k != L_WAR_DECLARED) persona_say(pl, (enum line_kind)k, NULL, NULL);
+        // the line only, no on_<situation>(): the game raises these on the PC whose player is the one asked alone
+        // (EECPCombatManager: its current player the target), so a handler there would draw and write on one PC
+        if (k != L_WAR_DECLARED) persona_say_line(pl, (enum line_kind)k, NULL, NULL);
         return 1;
     }
     return native_chat_say(pim, base, ms);
@@ -1733,7 +1927,7 @@ internal void cmd_persona(char *out, const char *args) {
     sscanf(args, "%d %39s", &p, name);
     if (p >= 0 && p < 16 && name[0]) {
         for (int i = 0; i < g_npersonas; i++)
-            if (!lstrcmpiA(g_personas[i].file, name)) {
+            if (!os_strcmpi(g_personas[i].file, name)) {
                 if (g_players[p]) { g_persona_assigned[p] = 1; persona_apply(g_players[p], (unsigned)p, i); }   // name, civilization, style as at the start
                 else g_persona_given[p] = i;   // its first update applies it (persona_assign)
                 REPLY("P%d is now %s\n", p, name);
@@ -1753,35 +1947,43 @@ internal void cmd_persona(char *out, const char *args) {
 }
 
 // the mod's files aren't there (g_texts_missing): told once, at startup - not only in the log nobody reads
-internal DWORD WINAPI texts_missing_box(LPVOID arg) {
+internal OS_THREAD(texts_missing_box, arg) {
     (void)arg;
     char text[1100];
-    wsprintfA(text, "Age of AI's text files are missing: %smod\\ needs computer.eeai, prompt.eeai, units.eeai and system.eeai.\n\n"
+    os_sprintf(text, "Age of AI's text files are missing: %smod\\ needs computer.eeai, prompt.eeai, units.eeai and system.eeai.\n\n"
               "The computer players play on, but without personalities, AI voice and diplomacy. Copy the mod's personality "
               "folder (config\\personalities) into the folder ageofai next to Empire Earth.exe again (or set ai_dir in ageofai.ini).%s%s",
               g_ai_dir, g_ai_link_why[0] ? "\n\nA folder link is wrong: " : "", g_ai_link_why);
+#ifdef _WIN32
     MessageBoxA(NULL, text, "Empire Earth: Age of AI", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+#else   // no message box of the mod's own off Windows: the terminal the game was started from
+    fprintf(stderr, "Empire Earth: Age of AI: %s\n", text);
+#endif
     return 0;
 }
 // strict parsing: the mistakes in the files, at startup
-internal DWORD WINAPI x_errors_box(LPVOID arg) {
+internal OS_THREAD(x_errors_box, arg) {
     (void)arg;
     char text[2400];
-    int o = wsprintfA(text, "%d mistake%s in the personality files (strict_parsing=1 in ageofai.ini) - the keys are skipped:\n\n",
+    int o = os_sprintf(text, "%d mistake%s in the personality files (strict_parsing=1 in ageofai.ini) - the keys are skipped:\n\n",
                       g_x_total, g_x_total == 1 ? "" : "s");
-    EnterCriticalSection(&g_x_lock);
-    for (int i = 0; i < g_x_queued && o < (int)sizeof text - 260; i++) o += wsprintfA(text + o, "%s\n", g_x_queue[i]);
-    if (g_x_dropped) wsprintfA(text + o, "... and %d more (ageofai_log.csv, # texts:)\n", g_x_dropped);
+    os_lock_enter(&g_x_lock);
+    for (int i = 0; i < g_x_queued && o < (int)sizeof text - 260; i++) o += os_sprintf(text + o, "%s\n", g_x_queue[i]);
+    if (g_x_dropped) os_sprintf(text + o, "... and %d more (ageofai_log.csv, # texts:)\n", g_x_dropped);
     g_x_queued = g_x_dropped = 0;   // said: not again in the game
-    LeaveCriticalSection(&g_x_lock);
+    os_lock_leave(&g_x_lock);
+#ifdef _WIN32
     MessageBoxA(NULL, text, "Empire Earth: Age of AI", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+#else   // no message box of the mod's own off Windows: the terminal the game was started from
+    fprintf(stderr, "Empire Earth: Age of AI: %s\n", text);
+#endif
     return 0;
 }
 // strict parsing: the mistakes found while the game runs, as system lines (from the AIs' updates: the game's thread)
 internal void x_errors_show(void) {
     if (!g_strict || !g_x_queued) return;
     char line[300];
-    EnterCriticalSection(&g_x_lock);
+    os_lock_enter(&g_x_lock);
     for (int i = 0; i < g_x_queued; i++) {
         snprintf(line, sizeof line, "Age of AI texts: %s", g_x_queue[i]);
         system_line(line, 30000);
@@ -1789,7 +1991,7 @@ internal void x_errors_show(void) {
     if (g_x_dropped) { snprintf(line, sizeof line, "Age of AI texts: ... and %d more (ageofai_log.csv, # texts:)", g_x_dropped); system_line(line, 30000); }
     if (g_log) fprintf(g_log, "# texts: strict parsing: %d mistake(s) shown in the game\n", g_x_queued + g_x_dropped);
     g_x_queued = g_x_dropped = 0;
-    LeaveCriticalSection(&g_x_lock);
+    os_lock_leave(&g_x_lock);
 }
 internal void persona_install(const char *test_ini) {
     g_ai_talk = g_set.ai_lines;
@@ -1797,13 +1999,15 @@ internal void persona_install(const char *test_ini) {
     g_ai_style = g_set.ai_style;
     g_prio_refresh = persona_priorities;
     g_strict = g_set.strict_parsing;
-    InitializeCriticalSection(&g_x_lock);
-    for (int i = 0; i < 16; i++) lstrcpynA(g_persona_force[i], g_set.personality_P[i], sizeof g_persona_force[i]);
+    os_lock_init(&g_x_lock);
+    for (int i = 0; i < 16; i++) os_strcpyn(g_persona_force[i], g_set.personality_P[i], sizeof g_persona_force[i]);
     if (test_ini) g_personas_only_computer = !ini_int("autotest", "personas", 1, test_ini);
-    g_rnd ^= test_ini ? 0x5EED : GetTickCount();
-    g_rnd_game ^= test_ini ? 0x5EED : GetTickCount() * 2654435761u;
+    g_rnd ^= test_ini ? 0x5EED : os_ticks();   // the display generator: the clock (what is only shown)
+#ifndef EE_MOD_NATIVE   // (OpenEE64: seeded at every game start from the game's seed - persona_new_game)
+    g_rnd_game ^= test_ini ? 0x5EED : os_ticks() * 2654435761u;
+#endif
     if (!g_rnd) g_rnd = 1;
-    lstrcpynA(g_lang, g_set.language, sizeof g_lang);
+    os_strcpyn(g_lang, g_set.language, sizeof g_lang);
     if (!g_lang[0]) lang_detect();
     words_read();   // first: word.x are names of the files read next
     personas_load();
@@ -1812,14 +2016,76 @@ internal void persona_install(const char *test_ini) {
         g_npersonas = 0;
         g_has_computer = 0;
         if (g_log) fprintf(g_log, "# texts: the mod's files are missing in %smod\\ - no personalities, no AI voice, no AI diplomacy\n", g_ai_dir);
-        HANDLE t = test_ini ? NULL : CreateThread(NULL, 0, texts_missing_box, NULL, 0, NULL);
-        if (t) CloseHandle(t);
+        os_thread t = test_ini ? 0 : os_thread_new(texts_missing_box, NULL);
+        if (t) os_thread_close(t);
     }
     if (g_strict && g_x_total && !test_ini) {   // at startup: a message box (its own thread - this runs in DllMain)
-        HANDLE t = CreateThread(NULL, 0, x_errors_box, NULL, 0, NULL);
-        if (t) CloseHandle(t);
+        os_thread t = os_thread_new(x_errors_box, NULL);
+        if (t) os_thread_close(t);
     }
     int van = g_set.vanilla_compatible;   // (the game's colours and lines: no personality plays)
     int okc = !van && patch_player_color(hook_player_color), ok = van ? 0 : patch_native_chat(hook_native_chat, NULL);
     if (g_log) fprintf(g_log, "# persona: %d personalities, mod/computer.eeai %d, language '%s', talk %d, names %d, native line hooks %d/5, colour hook %d\n", g_npersonas, g_has_computer, g_lang, g_ai_talk, g_ai_names, ok, okc);
 }
+
+#ifdef EE_MOD_NATIVE
+// OPENEE64: THE GAME'S PERSONALITIES READ AGAIN - from the game's synced files, mounted in dir (eeaimod.c
+// game_synced_personalities: the host's in a multiplayer game), at every game's start, with the texts' cache emptied
+// before (expr.c x_compiled_drop). Every AI runs on every PC, so every PC must hold after this what a program holds
+// that read these files at a game's start, whatever it read before - its own folder at its start, other games' files:
+// everything made of the files goes first, then
+// they are read as persona_install reads them. Made of them: the personalities and the included files (freed: no AI
+// plays one now - the instances are dropped, persona_new_game plans anew), mod/system.eeai's texts and names, the
+// words' choices (language.eeai is this PC's, read again: its names are in the namespaces' tables), the files' scan,
+// the namespaces' tables, g_texts_missing. Their mistakes go to the log and, with strict parsing, to the game's lines
+// (x_errors_show) - no box at a game's start.
+internal void texts_forget(void);               // texts.c
+internal void prompt_free(struct persona *p);   // texts.c: a file's prompt texts
+internal void persona_free(struct persona *p) {
+    free(p->name);
+    free(p->title);
+    free(p->civ);
+    free(p->color);
+    for (int i = 0; i < p->nstyle; i++) { free(p->style_key[i]); free(p->style_val[i]); }
+    for (int i = 0; i < p->nprio; i++) { free(p->prio_key[i]); free(p->prio_val[i]); }
+    for (int k = 0; k < L_N; k++) free(p->line[k]);
+    for (int k = 0; k < D_N; k++) free(p->decide[k]);
+    for (int i = 0; i < p->nfield; i++) free(p->field_src[i]);
+    prompt_free(p);
+    xvars_free(&p->vars);
+    memset(p, 0, sizeof *p);
+}
+internal void persona_reload(const char *dir) {
+    os_strcpyn(g_ai_sync_dir, dir, sizeof g_ai_sync_dir);   // (ai_folder: the mounted folder from now on)
+    g_handler_fails = 0;
+    for (int i = 0; i < 16; i++) { pinst_clear(&g_pinst[i]); g_persona_of[i] = -1; }   // (they point into the old)
+    pinst_clear(&g_pinst_corpus);
+    g_pinst_corpus_on = 0;
+    for (int i = 0; i < g_npersonas; i++) persona_free(&g_personas[i]);
+    g_npersonas = 0;
+    for (int i = 0; i < g_nlibs; i++)
+        if (g_libs[i] != &g_computer && g_libs[i] != &g_prompt) { persona_free(g_libs[i]); free(g_libs[i]); }
+    g_nlibs = 0;
+    persona_free(&g_computer);   // (also when its file was missing: what it held before is no layer now)
+    persona_free(&g_prompt);
+    g_has_computer = 0;
+    g_texts_missing = 0;
+    texts_forget();
+    x_ns_reset();
+    g_xfn_scanned = 0;   // the words' file is checked with the game's files scanned, as at the start
+    words_read();
+    personas_load();
+    texts_load();
+    if (g_texts_missing) {   // as persona_install: nobody speaks - emptied on every PC alike, each holds the host's set
+        for (int i = 0; i < g_npersonas; i++) persona_free(&g_personas[i]);
+        g_npersonas = 0;
+        g_has_computer = 0;   // (g_computer is freed when they are read again)
+        notice("the game's synced files lack the mod's",
+               "%smod" OS_SEP " - the host's mod folder lacks them, or the engine left them out over its limits "
+               "(Mods" OS_SEP "mods.log): no personalities this game", dir);
+    }
+    if (g_log)
+        fprintf(g_log, "# persona: read again from the game's synced files: %d personalities, mod/computer.eeai %d\n",
+                g_npersonas, g_has_computer);
+}
+#endif

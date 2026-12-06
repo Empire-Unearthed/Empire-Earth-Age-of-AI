@@ -171,10 +171,10 @@ internal PRINTF_LIKE(1, 2) void so_log(const char *fmt, ...) {
     if (!g_log) return;
     va_list ap;
     va_start(ap, fmt);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     vfprintf(g_log, fmt, ap);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     va_end(ap);
 }
 internal void so_spawn(int type, int x, int y, int n) {
@@ -449,7 +449,7 @@ internal int so_flee(ee_unit *u) {
         if (d < 0.5f) dx = 1, dy = 0, d = 1;
         for (int a = 0; a < 5; a++) {   // straight away, then 45 / -45 / 90 / -90 degrees off
             static const float ang[5] = { 0.0f, 0.785f, -0.785f, 1.571f, -1.571f };
-            float c = cosf(ang[a]), s = sinf(ang[a]), ux = (dx * c - dy * s) / d, uy = (dx * s + dy * c) / d;
+            float c = sim_cosf(ang[a]), s = sim_sinf(ang[a]), ux = (dx * c - dy * s) / d, uy = (dx * s + dy * c) / d;
             int fx = g_sos.zx[k] + (int)(ux * (r + 3.0f)), fy = g_sos.zy[k] + (int)(uy * (r + 3.0f));
             if (so_is_water(fx, fy, 0)) { so_go(u, fx, fy); g_so.flees++; return 1; }
         }

@@ -11,6 +11,9 @@
 // The upload buffers are a ring written without overwrite: a recorded batch's vertices stay where they are until the
 // list is drawn - the ring starts over (discard) only with the list empty: at a scene's end once less than a quarter is
 // left (a frame of the busiest base is below a tenth), within one only when it is full (the list drawn first).
+// Windows only, as render.c (the #else at the end: what other files use of it).
+
+#ifdef _WIN32
 typedef struct {
     ID3D11RenderTargetView *rtv;
     ID3D11DepthStencilView *dsv;
@@ -2069,3 +2072,26 @@ internal void rf_scene_end(void) {
         was[k] = *pos[k] == RD3_RESTART ? 0 : *pos[k];
     }
 }
+#else
+// Linux, macOS: no own renderer, so no frame of its own - the camera as the game makes it, the units' rows the game's
+// (vr_: no list of the renderer's), no ray or look-at from a drawn frame, no follow or wreck to move it onto.
+// inline: no warning where a caller is left out too.
+internal ee_unit *g_cf_unit;
+internal float g_cf_walked[12];
+internal int g_cf_walked_ok;
+internal int g_kg_skip;
+internal inline unsigned long vr_rows(const void *mesh) { return terrain_rows(mesh); }
+internal inline void vr_row(const void *mesh, unsigned long i, long *y, long *x0, long *x1) {
+    terrain_row(mesh, i, y, x0, x1);
+}
+internal inline int rf_screen_ray(const float *m, float mx, float my, float *eye, float *d) {
+    (void)m; (void)mx; (void)my; (void)eye; (void)d;
+    return 0;
+}
+internal inline float rf_look_at_off(const float *m, const float *at) { (void)m; (void)at; return -1; }
+internal inline void rf_follow_walked(const float *t) { (void)t; }
+internal inline void rf_wreck_walked(ee_unit *u, int32_t serial, const float *t) { (void)u; (void)serial; (void)t; }
+internal inline int rf_follow_cmd(char *out, const char *args) { (void)out; (void)args; return 0; }
+internal inline LONGLONG rf_replay_qpc(void) { return 0; }
+internal inline void fp_present(void) {}
+#endif

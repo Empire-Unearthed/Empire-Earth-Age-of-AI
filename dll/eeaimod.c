@@ -12,11 +12,15 @@
 #include <stddef.h>
 #include <stdarg.h>
 #include <math.h>
+#ifdef _WIN32
 #include <tlhelp32.h>
 #include <io.h>      // _chsize (log_rotate)
 #include <psapi.h>   // types only (K32GetProcessMemoryInfo by GetProcAddress)
+#endif
 
 #include "base/lang.h"   // the C the code is written in: internal, PRINTF_LIKE
+#include "base/os.h"     // the operating system: locks, atomics, the clock, threads, files (Win32 itself on Windows)
+#include "base/detmath.h"   // sim_sinf, sim_powf ...: the same bits on every PC (OpenEE64; retail: the library)
 struct ustring;
 #include "base/log.c"
 #include "base/patch.c"
@@ -52,6 +56,9 @@ internal void econ_tick(ee_player *pl, uint32_t now);
 internal void persona_new_game(ee_setup *setup);
 internal void modmsg_test_seen(int from, const uint8_t *data, int n);   // testcmd.c: `modmsg`'s messages arriving
 internal void scripts_new_game(ee_setup *setup);   // test/scripts.c
+#ifdef EE_MOD_NATIVE
+internal void game_synced_personalities(void);   // OpenEE64: the game's personalities (below)
+#endif
 internal void persona_assign(ee_player *pl);
 internal void persona_tick(ee_player *pl, unsigned idx, uint32_t now);   // voice/persona.c THE SHOWN NAME
 internal void diplo_new_game(void);
@@ -270,11 +277,11 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
                 research_mgr_initialized_at(civ_mgr_get_research_mgr(cm)),
             };
             if (g_log) {
-                EnterCriticalSection(&g_lock);
+                os_lock_enter(&g_lock);
                 fprintf(g_log, "# start: P%d t=%u flags cm75=%d bm148=%d rs118=%d\n",
                         idx, now, *flags[0], *flags[1], *flags[2]);
                 fflush(g_log);
-                LeaveCriticalSection(&g_lock);
+                os_lock_leave(&g_lock);
             }
             autotest_first_tick(pl);   // test overrides (after settings_apply above)
         }
@@ -350,6 +357,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
 #define LOG_ROTATE_BYTES (20u << 20)
 internal char g_log_path[MAX_PATH];
 internal BOOL log_copy(const char *from, const char *to) {   // CopyFile can't: the log is open for writing
+#ifdef _WIN32
     HANDLE a = CreateFileA(from, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
     if (a == INVALID_HANDLE_VALUE) return FALSE;
     HANDLE b = CreateFileA(to, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
@@ -360,30 +368,50 @@ internal BOOL log_copy(const char *from, const char *to) {   // CopyFile can't: 
     if (b != INVALID_HANDLE_VALUE) CloseHandle(b);
     CloseHandle(a);
     return ok;
+#else   // Linux/macOS: a file open for writing reads as any other (no share modes)
+    FILE *a = os_fopen(from, "rb");
+    if (!a) return FALSE;
+    FILE *b = os_fopen(to, "wb");
+    BOOL ok = b != NULL;
+    static char buf[65536];
+    size_t got;
+    while (ok && (got = fread(buf, 1, sizeof buf, a)) > 0) ok = fwrite(buf, 1, got, b) == got;
+    if (b && fclose(b)) ok = FALSE;
+    fclose(a);
+    return ok;
+#endif
 }
 internal void log_rotate(void) {
-    WIN32_FILE_ATTRIBUTE_DATA fa;
-    if (g_autotest || !g_log_path[0] || !GetFileAttributesExA(g_log_path, GetFileExInfoStandard, &fa)
+    os_file_data fa;
+    if (g_autotest || !g_log_path[0] || !os_file_info(g_log_path, &fa)
         || (!fa.nFileSizeHigh && fa.nFileSizeLow < LOG_ROTATE_BYTES)) return;
     char old[MAX_PATH];
-    lstrcpynA(old, g_log_path, sizeof old - 8);
+    os_strcpyn(old, g_log_path, sizeof old - 8);
     char *dot = strrchr(old, '.');
     if (!dot) return;
-    lstrcpyA(dot, ".old.csv");
-    EnterCriticalSection(&g_lock);
+    os_strcpy(dot, ".old.csv");
+    os_lock_enter(&g_lock);
     BOOL ok;
-    if (!g_log) ok = MoveFileExA(g_log_path, old, MOVEFILE_REPLACE_EXISTING);   // the session start: not open yet
+    if (!g_log) ok = os_file_move(g_log_path, old);   // the session start: not open yet
     else {
+#ifdef _WIN32
         _lock_file(g_log);
         fflush(g_log);
         ok = log_copy(g_log_path, old) && !_chsize(_fileno(g_log), 0);   // "a": the next write goes to the (new) end
         _unlock_file(g_log);
+#else
+        flockfile(g_log);
+        fflush(g_log);
+        ok = log_copy(g_log_path, old) && !ftruncate(fileno(g_log), 0);   // "a": the next write goes to the (new) end
+        funlockfile(g_log);
+#endif
     }
     if (g_log) {
-        fprintf(g_log, "# log: %lu MB moved to %s%s\n", fa.nFileSizeLow >> 20, old, ok ? "" : " - FAILED");
+        fprintf(g_log, "# log: %lu MB moved to %s%s\n", (unsigned long)(fa.nFileSizeLow >> 20), old,
+                ok ? "" : " - FAILED");
         fflush(g_log);
     }
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 internal int unit_types_load(void);   // unitnames.c
@@ -392,12 +420,12 @@ internal void day_night_new_game(int mode);   // engine/day_night.c
 internal void game_ai_new_game(int mode, int loading);   // ai/econ.c: the game's computer player in a scenario
 internal void civ_powers_new_game(int mode, int loading);   // engine/civ_powers.c: AoC's civilization powers in a skirmish
 internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, void *p2) {
-    char *name = FIELD(setup_map_name_at(setup), 4, char *);   // the UString's characters
+    char *name = (char *)string_text(setup_map_name_at(setup));   // the UString's characters
     int mode = setup_get_mode(setup);
     log_rotate();
     crash_box_again();   // the crash box's filter in front again (a filter set since replaced)
     if (g_log) {
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "# game start: mode=%d name=\"%s\" game_type=%d\n", mode, name ? name : "(null)", *game_type_var());
         // raw setup struct (16 player slots of 0x38 bytes, then game settings up to ~0x410)
         for (int o = 0; o < 0x420; o += 32) {
@@ -405,13 +433,13 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
             for (int k = 0; k < 32; k++) fprintf(g_log, "%s%02x", (k & 3) ? "" : " ", ((uint8_t *)setup)[o + k]);
             fputc('\n', g_log);
         }
-        for (int i = 0; i < 16; i++) {   // the slot's name: a UString (its characters at +4)
-            const char *pn = FIELD(setup_slot_name_at(setup_slot_at(setup, i)), 4, const char *);
+        for (int i = 0; i < 16; i++) {   // the slot's name: a UString (string_text: its characters)
+            const char *pn = string_text(setup_slot_name_at(setup_slot_at(setup, i)));
             fprintf(g_log, "# setup slot %d type=%d name=\"%s\"\n", i, setup_slot_get_type(setup_slot_at(setup, i)), pn ? pn : "");
         }
         fprintf(g_log, "# setup seed(world+0x54)=%u\n", game_get_ui() ? ui_get_seed(game_get_ui()) : 0);
         fflush(g_log);
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
     // a test's random map: from the -loadgame start's setup, or (multiplayer, test/netgame.c) the lobby's
     // - a fresh game now (mode 0) under a new name: the name's old characters are freed by its ustring_set, so both are
@@ -419,13 +447,13 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     // every enemy building at minute 1; persist_load on the freed name)
     if (g_autotest && g_rm.map[0] && (mode == 2 || g_net.mode)) {
         randmap_rewrite(setup);
-        name = FIELD(setup_map_name_at(setup), 4, char *);
+        name = (char *)string_text(setup_map_name_at(setup));
         mode = setup_get_mode(setup);
     }
     if (g_autotest) mp_game_start();
     if (g_autotest && g_auto.scenario_mode && mode == 2 && name) {
         size_t n = strlen(name);
-        if (n > 4 && !lstrcmpiA(name + n - 4, ".ees")) memcpy(name + n - 4, ".scn", 4);   // same length, in place
+        if (n > 4 && !os_strcmpi(name + n - 4, ".ees")) memcpy(name + n - 4, ".scn", 4);   // same length, in place
         setup_set_mode(setup, 1);
         mode = 1;   // a scenario's start from here on, as one from the menu: no save's paths
         log_line("# game start: switched to scenario mode, loading Scenarios\\%s\n", name);
@@ -435,6 +463,9 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     // crashed in world_scan on a stale g_players entry for a slot the new game has no AI in
     memset(g_players, 0, sizeof g_players);
     memset(g_settings_done, 0, sizeof g_settings_done);
+#ifdef EE_MOD_NATIVE
+    game_synced_personalities();   // the game's own (the host's in multiplayer), before anything plans with them
+#endif
     scripts_new_game(setup);   // a test's scripts: their game.setup blocks choose for the planning below
     persona_new_game(setup);   // personalities and their colours, before the game creates the players
     if (!g_set.vanilla_compatible) {   // (vanilla_compatible: a PC without the mod knows no such message)
@@ -457,7 +488,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     groupmove_new_game();
     build_retry_new_game();
     walls_new_game();
-    InterlockedIncrement(&g_game_starts);
+    os_atomic_inc(&g_game_starts);
     editor_undo_new_game();
     overlay_clear();        // the last game's shapes (base/overlay.c)
     editor_orders_hide();   // the editor's selected units' orders not drawn over a game (the editor's panel draws them again)
@@ -521,7 +552,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     // keep what it made then (the bent objects, the kept records) under the count from above - and the new map often
     // takes the old one's address, so that check passes too (the player's game of 2026-11-13: a save loaded from
     // inside another game, bent copies of the last game's models drawn with the new ones' vertex counts)
-    InterlockedIncrement(&g_game_starts);
+    os_atomic_inc(&g_game_starts);
     log_line("# game start returned %d\n", r);
     return r;
 }
@@ -687,12 +718,16 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 // other DLLs' detach handlers, which would run under the loader lock.
 internal void config_missing(const char *ini) {
     char msg[MAX_PATH + 512];
-    wsprintfA(msg, "Empire Earth: Age of AI (ageofai.dll) needs its settings file:\n\n%s\n\n"
+    os_sprintf(msg, "Empire Earth: Age of AI (ageofai.dll) needs its settings file:\n\n%s\n\n"
                    "Copy ageofai.ini from the mod's config folder into the folder ageofai next to Empire Earth.exe, or "
                    "delete ageofai.dll to play without the mod.\n\nEmpire Earth will close now.", ini);
     if (!g_autotest)   // a headless test has nobody to click the box: it quits at once (run_test.ps1 checks first)
+#ifdef _WIN32
         MessageBoxA(NULL, msg, "Empire Earth: Age of AI - ageofai.ini missing", MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
-    TerminateProcess(GetCurrentProcess(), 1);
+#else   // Linux/macOS: no message box of the mod's - the terminal's error output
+        fprintf(stderr, "%s\n", msg);
+#endif
+    os_exit_now(1);
 }
 
 // Autotest: [autotest] config = the ageofai.ini to play with, ai_dir = the personality folder, each absolute or
@@ -705,9 +740,15 @@ internal void config_missing(const char *ini) {
 // the folder once the settings are read.
 internal char g_ai_dir_why[MAX_PATH + 64];
 internal void game_path(const char *v, char *out, int cap) {   // absolute, or relative to the game folder; '/' as '\'
-    if (v[1] == ':' || (v[0] == '\\' && v[1] == '\\')) lstrcpynA(out, v, cap);
+#ifdef _WIN32
+    if (v[1] == ':' || (v[0] == '\\' && v[1] == '\\')) os_strcpyn(out, v, cap);
     else snprintf(out, cap, "%s%s", g_game_dir, v);
     for (char *c = out; *c; c++) if (*c == '/') *c = '\\';
+#else   // absolute from /; a path written on Windows (..\..\x) read with this system's separator
+    if (v[0] == '/') os_strcpyn(out, v, cap);
+    else snprintf(out, cap, "%s%s", g_game_dir, v);
+    for (char *c = out; *c; c++) if (*c == '\\') *c = '/';
+#endif
 }
 // THE GAME'S COMPUTER PLAYER OFF ([ai_base] aoai_enabled = 1; [autotest] v_game_ai for the variant players). The player,
 // 2026-11-14: "can we disabel the ingame ai flat now? even if many thing wont work directly, i wnat a clean slate, we
@@ -760,7 +801,7 @@ internal void ai_step_end(void) {
 internal void config_paths(void) {
     char v[MAX_PATH];
     if (g_autotest) {
-        GetPrivateProfileStringA("autotest", "config", "", v, sizeof v, g_ini);
+        os_ini_get("autotest", "config", "", v, sizeof v, g_ini);
         if (v[0]) game_path(v, g_aimod_ini, MAX_PATH);
     }
 }
@@ -770,14 +811,14 @@ internal void config_ai_dir(void) {
     char dir[MAX_PATH];
     game_path(g_set.ai_dir, dir, MAX_PATH - 1);
     size_t n = strlen(dir);
-    while (n > 3 && (dir[n - 1] == '\\' || dir[n - 1] == ' ')) dir[--n] = 0;
-    DWORD a = GetFileAttributesA(dir);
+    while (n > 3 && (dir[n - 1] == OS_SEP_C || dir[n - 1] == ' ')) dir[--n] = 0;
+    DWORD a = os_file_attr(dir);
     if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) {
         snprintf(g_ai_dir_why, sizeof g_ai_dir_why, "[%s] ai_dir %s: no such folder", from, dir);
         return;
     }
-    lstrcatA(dir, "\\");
-    lstrcpyA(g_ai_dir, dir);
+    os_strcat(dir, OS_SEP);
+    os_strcpy(g_ai_dir, dir);
 }
 
 // THE TEXT LANGUAGE'S HOST (script/host.h): what it asks the game - its values and relations (diplo.c), constants
@@ -814,52 +855,103 @@ internal void x_host_install(void) {
     g_ini_eval_vec2 = x_const_vec2;
 }
 
+#ifdef EE_MOD_NATIVE
+internal char g_mod_dir[MAX_PATH];   // OpenEE64: the mod's folder, absolute, with its trailing '\' (ageofai_start)
+// OPENEE64: THE GAME'S PERSONALITIES (mod.ini's Sync: ageofai/personalities/*.eeai, its mod/*.eeai; OpenEE64's
+// ee/EEModSync.h). Every AI runs on every PC of a game, and its personality's files decide what it does: as a game is
+// made the engine puts its synced files together - the host's in a multiplayer game, sent to each player as he joins,
+// this PC's own otherwise - and every PC plays those, whatever its own folder holds. At every game's start they are
+// mounted where the mod reads its personalities (base/os.h MOUNTED FOLDERS: that folder lists them alone, its disk
+// unread), and read again - every game, the same files too: what a PC worked out before (the texts' cache, expr.c
+// x_compiled_drop) must not make its game differ, so each starts as a program that read only them (persona.c
+// persona_reload). No set (-1: the engine made no game since the last, or the mod has no Sync): what is loaded stays.
+long ageofai_synced_count(void);                             // openee64/api/main.cpp
+int ageofai_synced_name(long index, char *out, int cap);
+long ageofai_synced_read(long index, void *out, long cap);
+internal void game_synced_personalities(void) {
+    long n = ageofai_synced_count();
+    if (n < 0) { log_line("# synced files: none for this game - the personalities loaded stay\n"); return; }
+    char dir[MAX_PATH], sub[MAX_PATH], rel[MAX_PATH], path[MAX_PATH];
+    snprintf(dir, sizeof dir, "%sageofai" OS_SEP "personalities" OS_SEP, g_mod_dir);
+    snprintf(sub, sizeof sub, "%smod" OS_SEP, dir);
+    os_mount_begin();
+    int left = !os_mount_dir(dir) || !os_mount_dir(sub);
+    for (long i = 0; i < n; i++) {   // each by its path below the mod's folder, '/' between its parts
+        rel[0] = 0;
+        long size = ageofai_synced_name(i, rel, sizeof rel) ? ageofai_synced_read(i, NULL, 0) : -1;
+        char *bytes = size >= 0 ? malloc((size_t)size + 1) : NULL;
+        if (bytes && ageofai_synced_read(i, bytes, size) != size) { free(bytes); bytes = NULL; }
+        for (char *c = rel; *c; c++) if (*c == '/') *c = OS_SEP_C;
+        int fits = snprintf(path, sizeof path, "%s%s", g_mod_dir, rel) < (int)sizeof path;
+        if (!bytes || !fits || !os_mount_add(path, bytes, (size_t)size)) {   // (no memory: this PC's alone)
+            left++;
+            log_line("# synced files: %ld (%s) not mounted - left out\n", i, rel);
+        }
+        free(bytes);
+    }
+    int changed = os_mount_end();
+    log_line("# synced files: %ld mounted in %s%s%s\n", n, dir, left ? " - some left out" : "",
+             changed ? ", not the last game's" : "");
+    if (left)   // (each such game: the log has every one, the screen the session's first, the notices' file 5)
+        notice("the game's synced files not all mounted",
+               "%d left out in %s - this PC may play its AIs otherwise than the others (the log's # synced files: "
+               "which)", left, dir);
+    x_compiled_drop();   // (before they are read: nothing worked out in earlier games or menus kept)
+    persona_reload(dir);
+}
+#endif
 internal void install(HMODULE self) {
     x_host_install();
     g_ov_player_rgb = player_rgb;   // the overlay's shapes in the players' own colours
     // The engine may FreeLibrary() DLLs that aren't render plugins; our hooks must outlive that.
+#ifdef _WIN32
     HMODULE pinned;
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
                        (LPCSTR)&install, &pinned);
+#endif   // Linux/macOS: OpenEE64 keeps its module loaded while the game runs
 
     char path[MAX_PATH], dir[MAX_PATH];
+#ifdef EE_MOD_NATIVE
+    os_strcpy(path, g_mod_dir);   // OpenEE64: the mod's folder holds what the game folder holds on retail (ageofai\)
+#else
     GetModuleFileNameA(NULL, path, MAX_PATH);   // the game folder: the exe's (a test run's own DLL is elsewhere)
-    char *slash = strrchr(path, '\\');
+#endif
+    char *slash = strrchr(path, OS_SEP_C);
     if (slash) {
         slash[1] = 0;
-        lstrcpyA(g_game_dir, path);
-        wsprintfA(g_ai_dir, "%sageofai\\personalities\\", path);
-        lstrcpyA(dir, path);
+        os_strcpy(g_game_dir, path);
+        os_sprintf(g_ai_dir, "%sageofai" OS_SEP "personalities" OS_SEP, path);
+        os_strcpy(dir, path);
         slot_dir(dir);   // the test ini, the log and the dumps: <game>\ageofai\, a test slot's own folder
-        wsprintfA(g_dump_dir, "%sageofai_dumps", dir);
-        wsprintfA(path, "%sageofai_autotest.ini", dir);
+        os_sprintf(g_dump_dir, "%sageofai_dumps", dir);
+        os_sprintf(path, "%sageofai_autotest.ini", dir);
         load_autotest(path);
-        lstrcpyA(g_ini, path);
-        wsprintfA(g_aimod_ini, "%sageofai\\ageofai.ini", g_game_dir);
+        os_strcpy(g_ini, path);
+        os_sprintf(g_aimod_ini, "%sageofai" OS_SEP "ageofai.ini", g_game_dir);
         config_paths();
         // required: missing -> error and quit; [general] enabled=0 -> no hooks
-        if (GetFileAttributesA(g_aimod_ini) == INVALID_FILE_ATTRIBUTES) config_missing(g_aimod_ini);
+        if (os_file_attr(g_aimod_ini) == INVALID_FILE_ATTRIBUTES) config_missing(g_aimod_ini);
         settings_read(g_aimod_ini, g_autotest ? g_ini : NULL);
         config_ai_dir();
-        wsprintfA(g_log_path, "%sageofai_log.csv", dir);
-        wsprintfA(g_notice_path, "%sageofai_notices.txt", dir);
+        os_sprintf(g_log_path, "%sageofai_log.csv", dir);
+        os_sprintf(g_notice_path, "%sageofai_notices.txt", dir);
         if (!g_set.enabled) {
-            FILE *f = fopen(g_log_path, "a");
+            FILE *f = os_fopen(g_log_path, "a");
             if (f) { fputs("# eeaimod: switched off in ageofai.ini (enabled=0) - nothing installed\n", f); fclose(f); }
             return;
         }
         g_fix_scenario_ai = g_set_ai[1].scenario_ai;   // [ai_base]: its Skirmish Mode, the medium AI's value
         g_mem_dumps = g_autotest || g_set.memory_dumps;
         if (g_mem_dumps || g_autotest || g_set.control_pipe)
-            CreateDirectoryA(g_dump_dir, NULL);   // memory dumps, shot / ddinfo pictures
+            os_mkdir(g_dump_dir);   // memory dumps, shot / ddinfo pictures
     }
-    g_session = GetTickCount();
-    InitializeCriticalSection(&g_lock);
+    g_session = os_ticks();
+    os_lock_init(&g_lock);
     log_rotate();
-    g_log = fopen(g_log_path, "a");
+    g_log = os_fopen(g_log_path, "a");
     if (g_log) {
         SYSTEMTIME st;
-        GetLocalTime(&st);
+        os_local_time(&st);
         fprintf(g_log, "# session %04d-%02d-%02d %02d:%02d:%02d\n",
                 st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
         log_header();
@@ -869,18 +961,27 @@ internal void install(HMODULE self) {
         fprintf(g_log, "# config: %s (personalities: %s%s%s)\n", g_aimod_ini, g_ai_dir, g_ai_dir_why[0] ? " - " : "", g_ai_dir_why);
         texfix_read();
         char me[MAX_PATH];
+#ifdef _WIN32
         WIN32_FILE_ATTRIBUTE_DATA fa;
         SYSTEMTIME bt;   // the file's time, not __DATE__ / __TIME__: the same source builds the same bytes (scripts/build/build.sh REPRO)
-        if (GetEnvironmentVariableA("EEAIMOD_DLL", me, sizeof me) && GetModuleFileNameA(self, me, sizeof me)
+        if (os_getenv("EEAIMOD_DLL", me, sizeof me) && GetModuleFileNameA(self, me, sizeof me)
             && GetFileAttributesExA(me, GetFileExInfoStandard, &fa) && FileTimeToSystemTime(&fa.ftLastWriteTime, &bt))
             fprintf(g_log, "# dll: %s (the test run's own, written %04d-%02d-%02d %02d:%02d:%02d UTC)\n", me,
                     bt.wYear, bt.wMonth, bt.wDay, bt.wHour, bt.wMinute, bt.wSecond);
+#else   // Linux/macOS: the module EEAIMOD_DLL names, its time from stat (no module handle to ask)
+        (void)self;
+        struct stat ms;
+        struct tm bt;
+        if (os_getenv("EEAIMOD_DLL", me, sizeof me) && !stat(me, &ms) && gmtime_r(&ms.st_mtime, &bt))
+            fprintf(g_log, "# dll: %s (the test run's own, written %04d-%02d-%02d %02d:%02d:%02d UTC)\n", me,
+                    bt.tm_year + 1900, bt.tm_mon + 1, bt.tm_mday, bt.tm_hour, bt.tm_min, bt.tm_sec);
+#endif
         if (g_slot) fprintf(g_log, "# slot: %d (pipe eeaimod%d, ports %d/%d, files in %s)\n", g_slot, g_slot,
                             33334 + 2 * g_slot, 33335 + 2 * g_slot, dir);
         // the game's settings: eesettings.ini when ageofai.dll is loaded with the engine (engine/game_settings.c), else
         // the registry
         char gs[MAX_PATH + 64];
-        if (!GetEnvironmentVariableA("EEAIMOD_SETTINGS_FILE", gs, sizeof gs)) lstrcpyA(gs, "registry (ageofai.dll not loaded with the engine: ageofai_config.exe, Game)");
+        if (!os_getenv("EEAIMOD_SETTINGS_FILE", gs, sizeof gs)) os_strcpy(gs, "registry (ageofai.dll not loaded with the engine: ageofai_config.exe, Game)");
         fprintf(g_log, "# game settings: %s\n", gs);
     }
 
@@ -911,7 +1012,7 @@ internal void install(HMODULE self) {
         if (g_autotest)
             fprintf(g_log, "# autotest: skip_intro=%s quit_minutes=%g cmdline=%s\n",
                     g_auto.skip_intro ? (skip_intro_movies() ? "ok" : "FAILED") : "off",
-                    g_auto.quit_minutes, GetCommandLineA());
+                    g_auto.quit_minutes, os_command_line());
         if (g_vanilla_mask) {
             fprintf(g_log, "# vanilla: players");
             for (int i = 1; i < 16; i++) if (is_vanilla_idx(i)) fprintf(g_log, " %d", i);
@@ -1031,11 +1132,30 @@ internal void install(HMODULE self) {
     if (g_autotest && g_log)   // the test server reads it from outside: a hung game is one whose time stands still (testd.py watch)
         fprintf(g_log, "# autotest: game clock at [%08lx]+%lx\n", (unsigned long)game_clock_ptr_at(), (unsigned long)game_clock_offset());
     if (g_autotest) { watch_start(g_ini); trace_start(g_ini); sync_trace_start(g_ini); mp_start(); dx_probe_start(g_ini); }
+#ifdef _WIN32   // Linux/macOS: no crash log of the mod's (base/watch.c)
     AddVectoredExceptionHandler(1, crash_handler);   // logs the first exceptions (module+offset, backtrace) - also in normal play
+#endif
     crash_box_install(g_log_path);   // [general] crash_dialog (not in test runs)
 }
 
 
+#ifdef EE_MOD_NATIVE
+// OPENEE64: the game starts the mod's module (EEModMain, openee64/api/main.cpp), which calls this once with the mod's
+// folder (EEMod::mDirectory: the game's form, relative to the game folder or absolute). No exe to recognise: the build
+// is the game's own, Empire Earth's column of the spec's (the names are OpenEE64's functions, not its addresses).
+// Returns 0 when the mod is installed.
+int ageofai_mod_setting(const char *key, char *out, int cap);   // openee64/api/main.cpp: a key of the Mods page
+int ageofai_start(const char *mod_dir) {
+    g_set_mod = ageofai_mod_setting;
+    if (!os_full_path(mod_dir, sizeof g_mod_dir, g_mod_dir)) os_strcpyn(g_mod_dir, mod_dir, sizeof g_mod_dir);
+    size_t n = strlen(g_mod_dir);
+    if (n && g_mod_dir[n - 1] != '\\' && g_mod_dir[n - 1] != '/' && n + 1 < sizeof g_mod_dir)
+        os_strcat(g_mod_dir, OS_SEP);
+    g_exe_build = 0;
+    install(NULL);
+    return 0;
+}
+#else
 // A test run's own DLL (run_test.ps1 -Dll; docs/testing.md): EEAIMOD_DLL names a copy outside the game folder (the
 // engine loads every DLL in there, so it can't sit beside this one). The game folder's ageofai.dll then loads that
 // file and installs nothing itself; the copy pins itself in install() and takes the game folder from the exe. A copy
@@ -1057,7 +1177,7 @@ internal int run_other_dll(HINSTANCE self) {
     if (slash) slash[1] = 0; else dir[0] = 0;
     slot_dir(dir);
     wsprintfA(path, "%sageofai_log.csv", dir);
-    FILE *f = fopen(path, "a");
+    FILE *f = os_fopen(path, "a");
     if (f) { fprintf(f, "# eeaimod: EEAIMOD_DLL %s didn't load (error %lu) - nothing installed\n", full, err); fclose(f); }
     return 1;
 }
@@ -1124,3 +1244,4 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
     } else if (reason == DLL_PROCESS_DETACH) game_settings_end();
     return TRUE;
 }
+#endif

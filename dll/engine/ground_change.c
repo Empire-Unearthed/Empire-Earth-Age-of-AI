@@ -33,8 +33,8 @@ internal void ground_changed_box(int x0, int y0, int x1, int y1) {
     if (x1 >= GC_ACROSS) x1 = GC_ACROSS - 1;
     if (y1 >= GC_ACROSS) y1 = GC_ACROSS - 1;
     for (int y = y0; y <= y1; y++)
-        for (int x = x0; x <= x1; x++) InterlockedIncrement(&g_gc_cell[y * GC_ACROSS + x]);
-    InterlockedIncrement(&g_gc_gen);
+        for (int x = x0; x <= x1; x++) os_atomic_inc(&g_gc_cell[y * GC_ACROSS + x]);
+    os_atomic_inc(&g_gc_gen);
 }
 // the whole map (made anew in the editor: a new map may have the old one's address)
 internal void ground_changed_all(void) { ground_changed_box(0, 0, 1 << 16, 1 << 16); }
