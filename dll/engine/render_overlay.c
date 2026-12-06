@@ -526,7 +526,34 @@ internal void ro_bind(ID3D11DeviceContext *x) {
 // picture of the ground's visible chunks - its tiles as rg_draw_now found them this frame -, once a frame, before the
 // list's first ground batch reads it. Premultiplied: each shape's colour times its alpha over what lies under it, the
 // alpha joined (one, 1 - its alpha), on a clear picture.
-internal struct { ID3D11Texture2D *t; ID3D11RenderTargetView *rtv; ID3D11BlendState *blend; LONG frame; int fail, drawn; } g_rgm;
+internal struct { ID3D11Texture2D *t, *tn; ID3D11RenderTargetView *rtv, *rtvn; ID3D11BlendState *blend; LONG frame; int fail, drawn, nfail; } g_rgm;   // tn: the near one
+// the picture's shapes (g_ro.vb: the plain ones first, the rings' after) into rtv: the tiles from x0, y0 over w x h pixels, ppt a tile
+internal void ro_ground_draw(ID3D11DeviceContext *x, ID3D11RenderTargetView *rtv, float x0, float y0, float w, float h, float ppt, int plain,
+                             ID3D11ShaderResourceView *ring) {
+    // from above: the map's x, y to the picture's (y down its rows), the region's tiles over its pixels
+    struct { float vp[16], px[4]; } c;
+    memset(&c, 0, sizeof c);
+    c.vp[0] = 2.0f * ppt / w; c.vp[12] = -1.0f - 2.0f * ppt * x0 / w;
+    c.vp[5] = -2.0f * ppt / h; c.vp[13] = 1.0f + 2.0f * ppt * y0 / h;
+    c.vp[14] = 0.5f; c.vp[15] = 1.0f;
+    ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_ro.cb, 0, NULL, &c, 0, 0);
+    D3D11_VIEWPORT port = { 0, 0, w, h, 0, 1 };
+    ID3D11DeviceContext_OMSetRenderTargets(x, 1, &rtv, NULL);
+    ID3D11DeviceContext_RSSetViewports(x, 1, &port);
+    ID3D11DeviceContext_OMSetBlendState(x, g_rgm.blend, NULL, 0xFFFFFFFF);
+    ID3D11DeviceContext_OMSetDepthStencilState(x, rd3_cache(g_rd3.depths, &g_rd3.n_depth, 32, 0, rd3_mk_depth), 0);
+    ID3D11DeviceContext_RSSetState(x, rd3_cache(g_rd3.rasters, &g_rd3.n_raster, 8, D3DCULL_NONE, rd3_mk_raster));
+    if (plain) {
+        ID3D11DeviceContext_PSSetShader(x, g_ro.ps, NULL, 0);
+        ID3D11DeviceContext_Draw(x, (UINT)plain, 0);
+    }
+    if (g_ro.n > plain) {
+        ID3D11DeviceContext_PSSetShader(x, g_ro.pst, NULL, 0);
+        ID3D11DeviceContext_PSSetShaderResources(x, 0, 1, &ring);
+        ID3D11DeviceContext_PSSetSamplers(x, 0, 1, &g_ro.samp);
+        ID3D11DeviceContext_Draw(x, (UINT)(g_ro.n - plain), (UINT)plain);
+    }
+}
 internal void ro_ground_map(ID3D11DeviceContext *x) {
     g_rgm.drawn = 0;
     if (!g_ov.on || g_ov.flat || !g_rg.ov_on || g_rgm.fail || !ro_init()) return;
@@ -560,6 +587,19 @@ internal void ro_ground_map(ID3D11DeviceContext *x) {
     int n = overlay_copy(g_ro.shapes, OV_SHAPES, game_time());
     g_ro.tiles = map_tile_table();
     g_ro.size = (int)map_get_size(map);
+    if (g_rg.ovn_on && !g_rgm.tn && !g_rgm.nfail) {   // the near picture (render_ground.c THE OVERLAY'S NEAR PICTURE), when first wanted
+        D3D11_TEXTURE2D_DESC td = { RG_OV_SIDE, RG_OV_SIDE, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM, { 1, 0 }, D3D11_USAGE_DEFAULT,
+                                    D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, 0 };
+        HRESULT hr = ID3D11Device_CreateTexture2D(g_d3d.dev, &td, NULL, &g_rgm.tn);
+        if (SUCCEEDED(hr)) hr = ID3D11Device_CreateRenderTargetView(g_d3d.dev, (ID3D11Resource *)g_rgm.tn, NULL, &g_rgm.rtvn);
+        if (SUCCEEDED(hr)) hr = ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_rgm.tn, NULL, &g_rg_ovn_srv);
+        if (FAILED(hr)) {
+            D3D_RELEASE(g_rg_ovn_srv); D3D_RELEASE(g_rgm.rtvn); D3D_RELEASE(g_rgm.tn);
+            g_rgm.nfail = 1;
+            rd_fail("the overlay's near picture of the ground", hr);
+        }
+    }
+    if (g_rgm.rtvn) ID3D11DeviceContext_ClearRenderTargetView(x, g_rgm.rtvn, none);
     if (!n || !g_ro.tiles || g_ro.size <= 0) return;
     float vp[16];
     ro_camera_vp(vp);
@@ -570,30 +610,11 @@ internal void ro_ground_map(ID3D11DeviceContext *x) {
     ro_map_shapes(vp, n, ring, &plain);
     if (!g_ro.n || !ro_upload(x)) return;
     if (plain > g_ro.n) plain = g_ro.n;
-    // from above: the map's x, y to the picture's (y down its rows), the region's tiles over its pixels
-    float w = g_rg.ov[2], h = g_rg.ov[3], ppt = g_rg.ov_ppt;
-    struct { float vp[16], px[4]; } c;
-    memset(&c, 0, sizeof c);
-    c.vp[0] = 2.0f * ppt / w; c.vp[12] = -1.0f - 2.0f * ppt * g_rg.ov[0] / w;
-    c.vp[5] = -2.0f * ppt / h; c.vp[13] = 1.0f + 2.0f * ppt * g_rg.ov[1] / h;
-    c.vp[14] = 0.5f; c.vp[15] = 1.0f;
-    ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_ro.cb, 0, NULL, &c, 0, 0);
-    D3D11_VIEWPORT port = { 0, 0, w, h, 0, 1 };
-    ID3D11DeviceContext_OMSetRenderTargets(x, 1, &g_rgm.rtv, NULL);
-    ID3D11DeviceContext_RSSetViewports(x, 1, &port);
-    ID3D11DeviceContext_OMSetBlendState(x, g_rgm.blend, NULL, 0xFFFFFFFF);
-    ID3D11DeviceContext_OMSetDepthStencilState(x, rd3_cache(g_rd3.depths, &g_rd3.n_depth, 32, 0, rd3_mk_depth), 0);
-    ID3D11DeviceContext_RSSetState(x, rd3_cache(g_rd3.rasters, &g_rd3.n_raster, 8, D3DCULL_NONE, rd3_mk_raster));
     ro_bind(x);
-    if (plain) {
-        ID3D11DeviceContext_PSSetShader(x, g_ro.ps, NULL, 0);
-        ID3D11DeviceContext_Draw(x, (UINT)plain, 0);
-    }
-    if (g_ro.n > plain) {
-        ID3D11DeviceContext_PSSetShader(x, g_ro.pst, NULL, 0);
-        ID3D11DeviceContext_PSSetShaderResources(x, 0, 1, &ring);
-        ID3D11DeviceContext_PSSetSamplers(x, 0, 1, &g_ro.samp);
-        ID3D11DeviceContext_Draw(x, (UINT)(g_ro.n - plain), (UINT)plain);
+    ro_ground_draw(x, g_rgm.rtv, g_rg.ov[0], g_rg.ov[1], g_rg.ov[2], g_rg.ov[3], g_rg.ov_ppt, plain, ring);
+    if (g_rg.ovn_on && g_rgm.rtvn) {
+        float e = floorf(g_rg.ovn[2] * g_rg.ovn_ppt);
+        ro_ground_draw(x, g_rgm.rtvn, g_rg.ovn[0], g_rg.ovn[1], e, e, g_rg.ovn_ppt, plain, ring);
     }
     ID3D11RenderTargetView *nort = NULL;
     ID3D11DeviceContext_OMSetRenderTargets(x, 1, &nort, NULL);

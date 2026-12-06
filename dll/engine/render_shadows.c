@@ -27,6 +27,9 @@ enum { SH_NONE, SH_RECEIVE, SH_CAST, SH_TINT, SH_DECAL, SH_BLOB, SH_WATER, SH_AW
 #define SH_HILL_STEP 0.36f // ... the hills'
 #define SH_SUN_JUMP 5.0f   // ... a turn farther than this at once is no step: taken as it is, nothing blended
 #define SH_BLOCK 8   // tiles a block of the ground's highest and lowest (g_sh.bmax)
+#define SH_NEAR 2          // THE CASCADES (sh_map_draw): the near maps, finest first
+#define SH_NEAR_SIZE 2048
+#define SH_NEAR_GAIN 1.5f  // a near map is drawn only when its texels are this much finer than the next map's
 internal struct {
     int on;          // [display] shadows (the pipe's shadows switches it)
     float strength;  // how much of the sun a shadow takes away (1: all but the ambient light)
@@ -116,13 +119,21 @@ internal struct {
     float shb[16];           // the map's u, v and depth -> map_a's
     float amb[3], diff[3];   // the units' ambient (global + the light's) and the sun's colour
     float view[16];          // the units' camera, the last seen
-    float vp[16];            // ... times its projection (sh_view_bounds); vp_ok: one seen
+    float vp[16];            // ... times its projection (view_bounds); vp_ok: one seen
     int vp_ok;
     float screen_low;        // the ground's lowest under the game's rows (shr_hook_rows: its blocks'; 1e30 not known)
     // the map: world -> u, v, depth; camera space (the ground's) -> the same, and -> the world (gw: its height); the
     // colour a shadow leaves; the water (rd3_vcb shl); on while a map of the frame's casters is drawn
     float shm[16], gm[16], gw[16], shk[4], shl[4], inv_depth;
     float span[3];   // the map's size in tiles across and along the sun's rays, held (sh_span)
+    // THE CASCADES (sh_map_draw): the near maps of this sun step ([0]) and of the older one ([1], with map_a), side by
+    // side in one texture (shader model 4.0 compares no texture array's texels); nk a near map's u, v from its main map's (scale, offset; x 0: not drawn this frame), their
+    // spans held as the main map's; n_ready as a_ready; nwide the last maps' widths across the rays (the pipe's shadows)
+    ID3D11Texture2D *nt[2];
+    ID3D11DepthStencilView *ndsv[2];
+    ID3D11ShaderResourceView *nsrv[2];
+    int n_ready[2], nooff;   // nooff: the pipe's shadows cascades off
+    float nk[2][SH_NEAR][4], nspan[2][SH_NEAR][3], nwide[SH_NEAR + 1], nsplit[SH_NEAR + 1];
     int valid;
     LONG passes;
     int last_cast, last_ground;   // the last map's (the pipe's shadows)
@@ -204,6 +215,26 @@ internal int sh_map_a(void) {
     if (SUCCEEDED(hr)) hr = ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_sh.map_a, &sd, &g_sh.srv_a);
     if (FAILED(hr)) { if (g_log) log_locked("# shadows: no second map (hr %08lx) - the sun's steps not blended\n", (unsigned long)hr); return 0; }
     g_sh.a_ready = 1;
+    return 1;
+}
+// the near maps of a sun step (THE CASCADES), when first drawn
+internal int sh_near_init(int set) {
+    if (g_sh.n_ready[set]) return g_sh.n_ready[set] > 0;
+    g_sh.n_ready[set] = -1;
+    D3D11_TEXTURE2D_DESC td = { SH_NEAR * SH_NEAR_SIZE, SH_NEAR_SIZE, 1, 1, DXGI_FORMAT_R32_TYPELESS, { 1, 0 }, D3D11_USAGE_DEFAULT,
+                                D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE, 0, 0 };
+    D3D11_DEPTH_STENCIL_VIEW_DESC dd = { .Format = DXGI_FORMAT_D32_FLOAT, .ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D };
+    D3D11_SHADER_RESOURCE_VIEW_DESC sd = { .Format = DXGI_FORMAT_R32_FLOAT, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D };
+    sd.Texture2D.MipLevels = 1;
+    HRESULT hr = ID3D11Device_CreateTexture2D(g_d3d.dev, &td, NULL, &g_sh.nt[set]);
+    if (SUCCEEDED(hr)) hr = ID3D11Device_CreateDepthStencilView(g_d3d.dev, (ID3D11Resource *)g_sh.nt[set], &dd, &g_sh.ndsv[set]);
+    if (SUCCEEDED(hr)) hr = ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_sh.nt[set], &sd, &g_sh.nsrv[set]);
+    if (FAILED(hr)) {
+        if (g_log) log_locked("# shadows: no near maps (hr %08lx) - one map over the whole view\n", (unsigned long)hr);
+        D3D_RELEASE(g_sh.nsrv[set]); D3D_RELEASE(g_sh.ndsv[set]); D3D_RELEASE(g_sh.nt[set]);
+        return 0;
+    }
+    g_sh.n_ready[set] = 1;
     return 1;
 }
 // the angle between two directions near each other (degrees; their chord: a dot product near 1 has no digits left for it)
@@ -761,10 +792,11 @@ internal float shadow_dusk(void) {
 // player, 2026-11-09: "the shadows also flicker on terrain"). So the size goes in steps and stays while the casters fit
 // it (not too loosely: the texels' size), and the place goes by whole texels.
 #define SH_SPAN_STEP 4.0f
-internal float sh_span(float *held, float w) {
-    if (w > *held || w < *held - 2 * SH_SPAN_STEP) *held = ceilf(w / SH_SPAN_STEP) * SH_SPAN_STEP;
+internal float sh_span_by(float *held, float w, float step) {   // (a near map's in steps of its own)
+    if (w > *held || w < *held - 2 * step) *held = ceilf(w / step) * step;
     return *held;
 }
+internal float sh_span(float *held, float w) { return sh_span_by(held, w, SH_SPAN_STEP); }
 // THE MAP FITTED TO THE VIEW: a shadow lies on its ray from the caster away from the sun, and the map is taken along
 // those rays - a caster and the ground it darkens are one texel of it. So the map needs to cover only what the screen
 // shows, across the rays: the casters' box alone was the whole of the game's rows (they reach well past the screen's
@@ -795,9 +827,15 @@ internal int sh_inverse4(double *o, const float *m) {
         for (int j = 0; j < 4; j++) o[i * 4 + j] = a[i][4 + j];
     return 1;
 }
-internal int sh_view_bounds(const float *r, const float *u, float zlo, float zhi, float *lo, float *hi) {
+// vp: the camera's view x projection (the units'; the overlay's: render_overlay.c ro_ground_map). A slice of the view
+// (THE CASCADES): d0 .. d1 its distances from the eye along the view's axis (the clip space's w), d1 <= 0 all of it; dr
+// (may be NULL) the nearest and farthest of the volume taken.
+internal float view_depth(const float *vp, const double *p) {
+    return fabsf((float)(p[0] * vp[3] + p[1] * vp[7] + p[2] * vp[11] + vp[15]));
+}
+internal int view_bounds(const float *vp, const float *r, const float *u, float zlo, float zhi, float d0, float d1, float *lo, float *hi, float *dr) {
     double iv[16];
-    if (!g_sh.vp_ok || !sh_inverse4(iv, g_sh.vp)) return 0;
+    if (!sh_inverse4(iv, vp)) return 0;
     // The view's volume (the screen's corners on the near and the far plane) clipped to the slab between the two
     // heights: its corners inside the slab and its edges' crossings of the planes. Each screen corner's ray cut at the
     // planes alone, as it was, lost a view tilted up to the horizon (the player's, 2026-11-19: the top corners' rays never
@@ -809,6 +847,19 @@ internal int sh_view_bounds(const float *r, const float *u, float zlo, float zhi
         for (int j = 0; j < 4; j++) q[j] = n[0] * iv[j] + n[1] * iv[4 + j] + n[2] * iv[8 + j] + iv[12 + j];
         if (fabs(q[3]) < 1e-12) return 0;
         for (int j = 0; j < 3; j++) p[c][j] = q[j] / q[3];
+    }
+    if (d1 > 0) {   // the near and the far plane moved in: along each corner's ray the distance is linear
+        float n = view_depth(vp, p[0]), f = view_depth(vp, p[4]);
+        if (fabsf(f - n) < 1e-6f) return 0;
+        float t0 = fmaxf(0, fminf(1, (d0 - n) / (f - n))), t1 = fmaxf(0, fminf(1, (d1 - n) / (f - n)));
+        for (int c = 0; c < 4; c++) {
+            double a[3], b[3];
+            for (int j = 0; j < 3; j++) {
+                a[j] = p[c][j] + (p[c | 4][j] - p[c][j]) * t0;
+                b[j] = p[c][j] + (p[c | 4][j] - p[c][j]) * t1;
+            }
+            memcpy(p[c], a, sizeof a); memcpy(p[c | 4], b, sizeof b);
+        }
     }
     lo[0] = lo[1] = 1e30f; hi[0] = hi[1] = -1e30f;
     double pts[8 + 12 * 2][3];
@@ -828,7 +879,9 @@ internal int sh_view_bounds(const float *r, const float *u, float zlo, float zhi
                 np++;
             }
         }
+    if (dr) dr[0] = 1e30f, dr[1] = 0;
     for (int i = 0; i < np; i++) {
+        if (dr) { float d = view_depth(vp, pts[i]); dr[0] = fminf(dr[0], d); dr[1] = fmaxf(dr[1], d); }
         float a = (float)(pts[i][0] * r[0] + pts[i][1] * r[1] + pts[i][2] * r[2]), b = (float)(pts[i][0] * u[0] + pts[i][1] * u[1] + pts[i][2] * u[2]);
         if (a < lo[0]) lo[0] = a;
         if (a > hi[0]) hi[0] = a;
@@ -837,41 +890,18 @@ internal int sh_view_bounds(const float *r, const float *u, float zlo, float zhi
     }
     return np && isfinite(lo[0]) && isfinite(lo[1]) && isfinite(hi[0]) && isfinite(hi[1]) && lo[0] <= hi[0] && lo[1] <= hi[1];
 }
-// the list's casters along f into a map (its size held in span), m: the world -> its u, v and depth
-internal void sh_map_draw(const float *f, float *span, ID3D11DepthStencilView *dsv, float *m) {
-    // the map's axes: r and u across the sun's rays, f along them (depth: farther from the sun)
-    float r[3] = { f[1], -f[0], 0 };   // f x up
-    float rl = sqrtf(r[0] * r[0] + r[1] * r[1]);
-    if (rl < 1e-4f) { r[0] = 1; r[1] = 0; } else { r[0] /= rl; r[1] /= rl; }
-    float u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] };
-    float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
-    for (int c = 0; c < 8; c++) {
-        float p[3] = { c & 1 ? g_sh.hi[0] : g_sh.lo[0], c & 2 ? g_sh.hi[1] : g_sh.lo[1], c & 4 ? g_sh.hi[2] : g_sh.lo[2] };
-        float q[3] = { p[0] * r[0] + p[1] * r[1] + p[2] * r[2], p[0] * u[0] + p[1] * u[1] + p[2] * u[2],
-                       p[0] * f[0] + p[1] * f[1] + p[2] * f[2] };
-        for (int a = 0; a < 3; a++) { if (q[a] < mn[a]) mn[a] = q[a]; if (q[a] > mx[a]) mx[a] = q[a]; }
-    }
-    float vl[2], vh[2];   // across the rays no more than the view (sh_view_bounds)
-    if (sh_view_bounds(r, u, fminf(g_sh.lo[2], g_sh.screen_low), g_sh.hi[2], vl, vh))
-        for (int a = 0; a < 2; a++) {
-            mn[a] = fmaxf(mn[a], vl[a]); mx[a] = fminf(mx[a], vh[a]);
-            if (mn[a] > mx[a]) mx[a] = mn[a];   // (no caster before the view: nothing to cast)
-        }
-    for (int a = 0; a < 3; a++) { mn[a] -= 1; mx[a] += 1; }   // a tile around, the comparisons' reach
-    mn[2] = floorf(mn[2] / SH_SPAN_STEP) * SH_SPAN_STEP;
-    float wx = sh_span(&span[0], mx[0] - mn[0] + 0.5f), wy = sh_span(&span[1], mx[1] - mn[1] + 0.5f), wz = sh_span(&span[2], mx[2] - mn[2]);
-    mn[0] = floorf(mn[0] * SH_SIZE / wx) * wx / SH_SIZE;
-    mx[1] = ceilf(mx[1] * SH_SIZE / wy) * wy / SH_SIZE;
-    float to[16] = { r[0] / wx, -u[0] / wy, f[0] / wz, 0, r[1] / wx, -u[1] / wy, f[1] / wz, 0,
-                    r[2] / wx, -u[2] / wy, f[2] / wz, 0, -mn[0] / wx, mx[1] / wy, -mn[2] / wz, 1 };
+// the list's casters into dsv (cleared first if clear), size texels a side from texel vx on, through to, the world -> its
+// u, v and depth; r across the sun's rays
+internal void sh_casters(ID3D11DepthStencilView *dsv, int clear, int vx, int size, const float *to, const float *r) {
     ID3D11DeviceContext *x = g_d3d.ctx;
-    ID3D11ShaderResourceView *none = NULL;
-    ID3D11DeviceContext_VSSetShaderResources(x, 2, 1, &none);   // the maps are targets now
-    ID3D11DeviceContext_PSSetShaderResources(x, 2, 1, &none);
-    ID3D11DeviceContext_PSSetShaderResources(x, 22, 1, &none);
+    ID3D11ShaderResourceView *none[2] = { NULL, NULL };
+    ID3D11DeviceContext_VSSetShaderResources(x, 2, 1, none);   // the maps are targets now
+    ID3D11DeviceContext_PSSetShaderResources(x, 2, 1, none);
+    ID3D11DeviceContext_PSSetShaderResources(x, 22, 1, none);
+    ID3D11DeviceContext_PSSetShaderResources(x, 29, 2, none);
     ID3D11DeviceContext_OMSetRenderTargets(x, 0, NULL, dsv);
-    ID3D11DeviceContext_ClearDepthStencilView(x, dsv, D3D11_CLEAR_DEPTH, 1, 0);
-    D3D11_VIEWPORT vp = { 0, 0, SH_SIZE, SH_SIZE, 0, 1 };
+    if (clear) ID3D11DeviceContext_ClearDepthStencilView(x, dsv, D3D11_CLEAR_DEPTH, 1, 0);
+    D3D11_VIEWPORT vp = { (float)vx, 0, (float)size, (float)size, 0, 1 };
     ID3D11DeviceContext_RSSetViewports(x, 1, &vp);
     ID3D11DeviceContext_OMSetDepthStencilState(x, g_sh.depth, 0);
     ID3D11DeviceContext_OMSetBlendState(x, NULL, NULL, 0xFFFFFFFF);
@@ -893,13 +923,13 @@ internal void sh_map_draw(const float *f, float *span, ID3D11DepthStencilView *d
     ID3D11DeviceContext_PSSetConstantBuffers(x, 2, 1, &g_sh.cb);
     ID3D11DeviceContext_PSSetSamplers(x, 0, 1, &g_sh.samp);
     float cb[24];
-    memcpy(m, to, sizeof to);
-    memcpy(cb, to, sizeof to);
-    for (int k = 18; k < 24; k++) cb[k] = 0;
+    memcpy(cb, to, 16 * sizeof *to);
+    for (int k = 16; k < 24; k++) cb[k] = 0;
     // across this sun's rays, on the side of the screen's x axis: the cards' way
     cb[20] = r[0]; cb[21] = r[1];
     if (r[0] * g_sh.view[0] + r[1] * g_sh.view[4] < 0) cb[20] = -r[0], cb[21] = -r[1];
     float aref = -2;
+    int first = 1;
     ID3D11ShaderResourceView *srv = (ID3D11ShaderResourceView *)1;
     for (int i = 0; i < g_rf.n; i++) {
         const rf_cmd *c = &g_rf.cmd[i];
@@ -907,13 +937,86 @@ internal void sh_map_draw(const float *f, float *span, ID3D11DepthStencilView *d
         const rd3_pcb *pc = &g_rf.pcs[c->pc];
         float a = pc->aop[3] && c->srv ? pc->misc[0] / 255.0f : -1;   // alpha tested: its texture's alpha
         float card = c->role == SH_CARD ? 1.0f : 0.0f;
-        if (a != aref || card != cb[22]) {
+        if (first || a != aref || card != cb[22]) {
+            first = 0;
             aref = a; cb[22] = card;
             cb[16] = a; cb[17] = a >= 0 ? 1.0f : 0.0f;
             ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_sh.cb, 0, NULL, cb, 0, 0);
         }
         if (c->srv != srv) { srv = c->srv; ID3D11DeviceContext_PSSetShaderResources(x, 0, 1, &srv); }
         rf_call(x, c);
+    }
+}
+// THE CASCADES (the player, 2026-12-06: "the shadows and also territory effect lose noticable in qualithy when zooming
+// in to the horizontal far view"): the map over the whole view has its texels spread over all of it - toward the
+// horizon a few hundred tiles across, a texel or two a tile near the eye. So the view's nearer parts get maps of their
+// own, from the eye out to a distance between the even and the even-by-ratio split of the view's depth (SH_NEAR of
+// them, nested: the finest the nearest), each fitted across the rays as the main map is, along them the same - a near
+// map's depth is the main map's, its u and v the main map's scaled and moved (nk), so a pixel finds its place in them
+// from the main map's. The pixel shader reads the finest that holds the pixel, faded into the next over a band at its
+// edge (render_3d.c shlook). A near map no finer than the next by SH_NEAR_GAIN isn't drawn: looking down, the view's
+// depth is short and the main map alone is fine enough.
+// The list's casters along f into a map (its size held in span), m: the world -> its u, v and depth; its near maps
+// (set: this sun step's or the older one's)
+internal void sh_map_draw(const float *f, float *span, ID3D11DepthStencilView *dsv, float *m, int set) {
+    // the map's axes: r and u across the sun's rays, f along them (depth: farther from the sun)
+    float r[3] = { f[1], -f[0], 0 };   // f x up
+    float rl = sqrtf(r[0] * r[0] + r[1] * r[1]);
+    if (rl < 1e-4f) { r[0] = 1; r[1] = 0; } else { r[0] /= rl; r[1] /= rl; }
+    float u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] };
+    float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
+    for (int c = 0; c < 8; c++) {
+        float p[3] = { c & 1 ? g_sh.hi[0] : g_sh.lo[0], c & 2 ? g_sh.hi[1] : g_sh.lo[1], c & 4 ? g_sh.hi[2] : g_sh.lo[2] };
+        float q[3] = { p[0] * r[0] + p[1] * r[1] + p[2] * r[2], p[0] * u[0] + p[1] * u[1] + p[2] * u[2],
+                       p[0] * f[0] + p[1] * f[1] + p[2] * f[2] };
+        for (int a = 0; a < 3; a++) { if (q[a] < mn[a]) mn[a] = q[a]; if (q[a] > mx[a]) mx[a] = q[a]; }
+    }
+    float cmn[2] = { mn[0], mn[1] }, cmx[2] = { mx[0], mx[1] };   // the casters' alone
+    float vl[2], vh[2], dr[2], zlo = fminf(g_sh.lo[2], g_sh.screen_low), zhi = g_sh.hi[2];   // across the rays no more than the view (view_bounds)
+    int view = g_sh.vp_ok && view_bounds(g_sh.vp, r, u, zlo, zhi, 0, 0, vl, vh, dr);
+    if (view)
+        for (int a = 0; a < 2; a++) {
+            mn[a] = fmaxf(mn[a], vl[a]); mx[a] = fminf(mx[a], vh[a]);
+            if (mn[a] > mx[a]) mx[a] = mn[a];   // (no caster before the view: nothing to cast)
+        }
+    for (int a = 0; a < 3; a++) { mn[a] -= 1; mx[a] += 1; }   // a tile around, the comparisons' reach
+    mn[2] = floorf(mn[2] / SH_SPAN_STEP) * SH_SPAN_STEP;
+    float wx = sh_span(&span[0], mx[0] - mn[0] + 0.5f), wy = sh_span(&span[1], mx[1] - mn[1] + 0.5f), wz = sh_span(&span[2], mx[2] - mn[2]);
+    mn[0] = floorf(mn[0] * SH_SIZE / wx) * wx / SH_SIZE;
+    mx[1] = ceilf(mx[1] * SH_SIZE / wy) * wy / SH_SIZE;
+    float to[16] = { r[0] / wx, -u[0] / wy, f[0] / wz, 0, r[1] / wx, -u[1] / wy, f[1] / wz, 0,
+                    r[2] / wx, -u[2] / wy, f[2] / wz, 0, -mn[0] / wx, mx[1] / wy, -mn[2] / wz, 1 };
+    memcpy(m, to, sizeof to);
+    sh_casters(dsv, 1, 0, SH_SIZE, to, r);
+    for (int k = 0; k < SH_NEAR; k++) g_sh.nk[set][k][0] = 0;
+    if (!set) {
+        g_sh.nwide[SH_NEAR] = fmaxf(wx, wy);
+        for (int k = 0; k < SH_NEAR; k++) g_sh.nwide[k] = g_sh.nsplit[k] = 0;
+        g_sh.nsplit[SH_NEAR] = view ? dr[1] : 0;
+    }
+    if (!view || g_sh.nooff || !sh_near_init(set)) return;
+    int drawn = 0;
+    float d0 = fmaxf(dr[0], 1), d1 = dr[1], coarser = fmaxf(wx, wy) / SH_SIZE;   // the next map's texel (tiles)
+    if (d1 < d0 * 1.5f) return;
+    for (int k = SH_NEAR - 1; k >= 0; k--) {
+        float s = (float)(k + 1) / (SH_NEAR + 1), d = 0.75f * d0 * powf(d1 / d0, s) + 0.25f * (d0 + (d1 - d0) * s);
+        float nl[2], nh[2];
+        if (!view_bounds(g_sh.vp, r, u, zlo, zhi, 0, d, nl, nh, NULL)) continue;
+        for (int a = 0; a < 2; a++) {
+            nl[a] = fmaxf(nl[a], cmn[a]) - 1; nh[a] = fminf(nh[a], cmx[a]) + 1;
+            if (nl[a] > nh[a]) nh[a] = nl[a];
+        }
+        float *sp = g_sh.nspan[set][k];
+        float kx = sh_span_by(&sp[0], nh[0] - nl[0] + 0.5f, 1), ky = sh_span_by(&sp[1], nh[1] - nl[1] + 0.5f, 1);
+        if (fmaxf(kx, ky) / SH_NEAR_SIZE * SH_NEAR_GAIN > coarser) continue;
+        float l0 = floorf(nl[0] * SH_NEAR_SIZE / kx) * kx / SH_NEAR_SIZE, h1 = ceilf(nh[1] * SH_NEAR_SIZE / ky) * ky / SH_NEAR_SIZE;
+        float tk[16] = { r[0] / kx, -u[0] / ky, f[0] / wz, 0, r[1] / kx, -u[1] / ky, f[1] / wz, 0,
+                         r[2] / kx, -u[2] / ky, f[2] / wz, 0, -l0 / kx, h1 / ky, -mn[2] / wz, 1 };
+        sh_casters(g_sh.ndsv[set], !drawn++, k * SH_NEAR_SIZE, SH_NEAR_SIZE, tk, r);
+        float *nk = g_sh.nk[set][k];
+        nk[0] = wx / kx; nk[1] = wy / ky; nk[2] = (mn[0] - l0) / kx; nk[3] = (h1 - mx[1]) / ky;
+        coarser = fmaxf(kx, ky) / SH_NEAR_SIZE;
+        if (!set) g_sh.nwide[k] = fmaxf(kx, ky), g_sh.nsplit[k] = d;
     }
 }
 // Before the frame's list is drawn (rf_replay): its casters from the sun into the map, each batch drawn from where it
@@ -977,8 +1080,8 @@ internal void rd3_shadow_frame(void) {
     float m[16];
     g_sh.a_on = !g_sh.sun_cut && g_sh.sun_mix < 1 && sh_map_a();
     float ma[16];
-    if (g_sh.a_on) sh_map_draw(g_sh.sun_a, g_sh.span_a, g_sh.dsv_a, ma);
-    sh_map_draw(g_sh.sun, g_sh.span, g_sh.dsv, m);
+    if (g_sh.a_on) sh_map_draw(g_sh.sun_a, g_sh.span_a, g_sh.dsv_a, ma, 1);
+    sh_map_draw(g_sh.sun, g_sh.span, g_sh.dsv, m, 0);
     if (g_sh.a_on) {
         double im[16];
         g_sh.a_on = sh_inverse4(im, m);
@@ -1047,6 +1150,10 @@ internal void rd3_shadow_pc(rd3_pcb *pc) {
     pc->sht[2] = 0.15f * g_sh.inv_depth;   // a caster against its own shape in the map: the low-poly faces' slopes
     pc->sht[3] = g_sh.valid && g_sh.a_on ? 1 - g_sh.sun_mix : 0;   // the older step's map's share
     memcpy(pc->shb, g_sh.shb, sizeof pc->shb);
+    memcpy(pc->shn, g_sh.nk, sizeof pc->shn);   // the near maps (THE CASCADES): their texels' spacing, the band faded at their edge
+    pc->shq[0] = 1.5f / SH_NEAR_SIZE;
+    pc->shq[1] = 0.06f;
+    pc->shq[2] = 1.0f / SH_NEAR;   // a near map's share of the texture's width
     // the hills' map: the world's x, y -> its u, v; the shadow's soft edge and its bias (tiles: the ground's triangles
     // and the map's texels differ a little); on
     pc->shh[0] = g_sh.hn ? 1.0f / (float)(g_sh.hn / g_sh.hr) : 0;
@@ -1062,6 +1169,7 @@ internal void rd3_shadow_bind(ID3D11DeviceContext *x) {
     ID3D11DeviceContext_PSSetShaderResources(x, 2, 1, &srv);
     ID3D11DeviceContext_PSSetShaderResources(x, 4, 1, &hsrv);
     ID3D11DeviceContext_PSSetShaderResources(x, 22, 1, &g_sh.srv_a);
+    ID3D11DeviceContext_PSSetShaderResources(x, 29, 2, g_sh.nsrv);
     if (g_sh.ready > 0) {
         ID3D11DeviceContext_PSSetSamplers(x, 1, 1, &g_sh.cmp);
         ID3D11DeviceContext_PSSetSamplers(x, 2, 1, &g_sh.lin);
@@ -1378,9 +1486,12 @@ internal void cmd_shadows(char *out, const char *args) {
     } else if (!strcmp(mode, "moon")) {
         if (s >= 0 && s <= 1) g_sh.moon = s;
         else { REPLY("error: usage: shadows moon <a shadow's share by moonlight, 0..1>\n"); return; }
+    } else if (!strcmp(mode, "cascades")) {
+        if (!strcmp(arg, "on") || !strcmp(arg, "off")) g_sh.nooff = arg[1] != 'n';
+        else { REPLY("error: usage: shadows cascades on | off\n"); return; }
     } else if (!strcmp(mode, "game")) g_sh.on = 0;
     else if (!strcmp(mode, "dynamic")) g_sh.on = 1;
-    else if (mode[0]) { REPLY("error: usage: shadows [game | dynamic] [strength 0..1] | fade <depth> | water <0..1> | moon <0..1> | sun <degrees> | height <degrees> | turn <degrees> | hour <0..24> | reach on | off | cards on | off | all on | off | hills on | off | hillsoft <tiles> | tint on | off\n"); return; }
+    else if (mode[0]) { REPLY("error: usage: shadows [game | dynamic] [strength 0..1] | fade <depth> | water <0..1> | moon <0..1> | sun <degrees> | height <degrees> | turn <degrees> | hour <0..24> | reach on | off | cards on | off | all on | off | hills on | off | hillsoft <tiles> | tint on | off | cascades on | off\n"); return; }
     if ((!strcmp(mode, "game") || !strcmp(mode, "dynamic")) && s >= 0 && s <= 1) g_sh.strength = s;
     REPLY("shadows: %s, strength %.2f, %s, %ld maps drawn; the last: %d casting batches, %d of ground;"
           " the casters' box %.1f %.1f %.1f - %.1f %.1f %.1f, the map %.0f x %.0f tiles across the rays, the sun %.2f %.2f %.2f, a shadow's colour %.2f %.2f %.2f, the light's %.2f %.2f %.2f, the hour %.2f;"
@@ -1397,4 +1508,10 @@ internal void cmd_shadows(char *out, const char *args) {
           !g_shr.on ? "not (no hooks)" : g_shr.off ? "off" : "collected", (double)g_shr.reach, (double)g_sh.tall, (double)g_shr.rise, g_shr.last_own, g_shr.last_extra, g_sh.last_off,
           (double)g_sh.ground_mean[0], (double)g_sh.ground_mean[1], (double)g_sh.ground_mean[2],
           g_sh.nohills ? "off" : g_sh.hill_ok ? "on" : "not made", (double)g_sh.hsoft, g_sh.hn, g_sh.hn, g_sh.hr, (long)g_sh.hill_made, (double)g_sh.hill_ms);
+    // the cascades: each map's width across the rays and how far from the eye it reaches (the main map's: the view's depth)
+    REPLY("the cascades: %s;", g_sh.nooff ? "off" : g_sh.n_ready[0] < 0 ? "FAILED (the log says why)" : "on");
+    for (int k = 0; k <= SH_NEAR; k++)
+        if (g_sh.nwide[k] > 0) REPLY(" %s %.0f tiles wide (%.1f texels a tile) to %.0f tiles from the eye;", k < SH_NEAR ? "near" : "main",
+                                     (double)g_sh.nwide[k], (double)((k < SH_NEAR ? SH_NEAR_SIZE : SH_SIZE) / g_sh.nwide[k]), (double)g_sh.nsplit[k]);
+    REPLY("\n");
 }

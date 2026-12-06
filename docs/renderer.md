@@ -1548,7 +1548,7 @@ tells the last map's casters, ground batches, box, sun and shadow colour), engin
   this frame's, from the batches where they lie in the upload buffers (no copies). The terrain, the decals and the
   fields then receive in the main pixel shader (3x3 comparisons; a layer of the terrain blends SRCALPHA/INVSRCALPHA, so
   each layer times the shadow is the ground times it).
-  The map is fitted across the sun's rays to no more than the view (2026-11-12, sh_view_bounds): a caster and the
+  The map is fitted across the sun's rays to no more than the view (2026-11-12, view_bounds): a caster and the
   ground it darkens lie on one ray, one texel of the map, so only what the screen shows needs to be in it - the
   screen's corners, widened by a quarter (frames during a step have the eye moved), down to the planes of the ground's
   lowest under the game's rows and the casters' highest. The casters' box alone was all of the game's rows, which reach
@@ -1557,6 +1557,20 @@ tells the last map's casters, ground batches, box, sun and shadow colour), engin
   player: "the shadows are heigher qualithy at the top of the map than in the middle/bottom"). On their save after: 48
   by 36 tiles in the middle, 36 by 24 at the edge; the helicopters' shadows show their rotors, the shadows of those
   above the screen's top edge still there. The pipe's `shadows` tells the map's size.
+- The cascades (2026-12-06, the player: "the shadows and also territory effect lose noticable in qualithy when zooming
+  in to the horizontal far view"; render_shadows.c THE CASCADES, the pipe: `shadows cascades on | off`): with the camera
+  low over the ground a tile under the eye fills hundreds of the screen's pixels, and the one map over the whole view
+  gave it 60 texels - a tree's shading by its neighbours broke into square blotches. Two near maps (2048 texels a side,
+  side by side in one texture: shader model 4.0 compares no texture array's texels) cover the view from the eye out to
+  a third and two thirds of its depth (between the even and the even-by-ratio split), each fitted across the sun's rays
+  as the main map is, its depth the main map's - a pixel finds its place in a near map from its main map's u and v,
+  scaled and moved (render_3d.c `shlook`: the finest map that holds it, faded into the next over the band at its edge).
+  A near map no finer than the next by 1.5 isn't drawn: looking down from the usual zoom or farther (2.2: 92 tiles
+  across, 44 texels a tile) the main map alone is drawn, as before. The older sun step's map (THE SUN IN STEPS) has
+  near maps of its own. Measured on Continental seed 5, paused, the same frame both ways: at zoom 0.6 a near map 16
+  tiles wide, 128 texels a tile (the main map 64); at 0.3 11 tiles, 186. The overlay's picture of the ground has a
+  near one too (render_ground.c THE OVERLAY'S NEAR PICTURE, `picture ovnear on | off`): a square of the view's near
+  half by ratio, up to 128 pixels a tile against the whole picture's 32.
 - The ground's vertices are the game's own transform into the camera's space (its view only swaps y and z - measured:
   ground vertex (-0.7, 31.2, -6.8) with the camera at tile 73,86), so their place in the world needs the camera the
   units are drawn with - later in the frame, known when the list is drawn: the terrain's constants get the map's

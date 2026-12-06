@@ -146,6 +146,8 @@ typedef struct {
     float wav[4];    // the water's surface: its movement's phase and strength (render_ground.c), for the split at it (ps)
     float cau[4], cat[4];   // the caustics: strength (0 none), the pattern's units a tile, the wind's way (cos, sin); their time, the refraction's and the reflections' shift by the waves (tiles a unit of slope), the caustics on objects times this (render_water.c)
     float shb[16];   // the casters' map's u, v and depth -> the older sun step's
+    float shn[4][4]; // the near maps' u, v from their main map's (scale, offset; x 0 none): this step's two, the older step's two (render_shadows.c THE CASCADES)
+    float shq[4];    // ... their texels' spacing for the comparisons, the band at their edge faded into the next map, a map's share of their texture's width
 } rd3_pcb;
 // a draw's entry in the batch's table (the shaders' wt, 8 rows): its world matrix (_14: a tinted caster's size -
 // render_shadows.c), its material's diffuse, ambient and emissive, and a blended draw's runs (render_morph.c). The
@@ -173,14 +175,15 @@ internal const char k_rd3_shader[] =
     " float4 ldir[8]; float4 ldiff[8]; float4 lamb[8]; float4 gamb; int4 lit; int4 src; float4 fog;"
     " float4 vp; row_major float4x4 shm; float4 shk; float4 shp; float4 shx; float4 shy; float4 shz; float4 shl; float4 shs; float4 sha; float4 shf; };\n"
     "cbuffer p : register(b1) { int4 op; int4 aop; float4 fogc; float4 tf; float4 misc; float4 pshk; float4 shd; float4 sht;"
-    " float4 shh; float4 wat; float4 sea; float4 wop; float4 wfc; float4 rfa; float4 rfb; float4 wav; float4 cau; float4 cat; row_major float4x4 shb; };\n"
-    "cbuffer g : register(b3) { float4 gnd; float4 gla; float4 gld[8]; float4 glc[8]; float4 gbl; float4 gov; float4 grl; };\n"   // the ground from the map (render_ground.c): on, the wobble's phase and strength, all seen; the game's lights: ambient and how many, toward each, each's colour; its borders: on, soft, noise's share, noise per tile; the overlay's place; the relief: a full brightness's height in tiles (0 none), a slice's texels across
+    " float4 shh; float4 wat; float4 sea; float4 wop; float4 wfc; float4 rfa; float4 rfb; float4 wav; float4 cau; float4 cat; row_major float4x4 shb; float4 shn[4]; float4 shq; };\n"
+    "cbuffer g : register(b3) { float4 gnd; float4 gla; float4 gld[8]; float4 glc[8]; float4 gbl; float4 gov; float4 grl; float4 gon; };\n"   // the ground from the map (render_ground.c): on, the wobble's phase and strength, all seen; the game's lights: ambient and how many, toward each, each's colour; its borders: on, soft, noise's share, noise per tile; the overlay's place; the relief: a full brightness's height in tiles (0 none), a slice's texels across; the overlay's near picture's place, its side
     "Texture2D<float> gf : register(t7);\n"   // its cells' sight: 0, a half, all
     "Texture2DArray<float> ght : register(t13);\n"   // the ground's textures' heights, a slice each material (render_ground.c rgb_height)
     "Texture2D<uint4> gtq : register(t18); Buffer<float> gmn : register(t19); SamplerState ghw : register(s3);\n"   // a tile's corners' materials, a material's share a tile (render_ground.c rg_quad); repeating
     "Texture2DArray<float2> gnm : register(t20);\n"   // the relief: the ground's textures' slopes, a slice each material (render_ground.c rgb_slopes)
     "Texture2D gcc : register(t21);\n"   // the map's points' colours, alpha 1 the water's by depth (render_ground.c THE CORNERS' COLOURS; with gtq)
     "Texture2D gom : register(t15);\n"   // the overlay's picture of the ground (premultiplied; render_ground.c, gov: its tiles' origin, its share a tile)
+    "Texture2D gomn : register(t31);\n"  // ... the near one (render_ground.c THE OVERLAY'S NEAR PICTURE; gon: its origin, share a tile, side; z 0 none)
     "Texture2D wnx : register(t14);\n"   // the water's: its animation's next frame, blended in by gbl.y (render_ground.c rg_water_blend)
     "cbuffer e : register(b2) { float4 edp; };\n"   // which part of a texture this draw is (render_frame.c rf_edges); y: by the material's alpha too (render_oit.c)
     "cbuffer wp : register(b5) { float4 wsp; };\n"   // x: which side of the water's level this draw is, 1 under it, -1 not; z: the split that much higher; w: 1 not bent by the vertex shader (render_frame.c rf_water_part)
@@ -208,6 +211,15 @@ internal const char k_rd3_shader[] =
     "Texture2D<float> sm : register(t2); SamplerComparisonState sc : register(s1);\n"   // the dynamic shadows' maps:
     "Texture2D rfl : register(t6); Texture2D wsc : register(t8); Texture2D<float> wsd : register(t9);\n"
     "Texture2D<float> sma : register(t22);\n"   // the casters' of the older sun step (render_shadows.c THE SUN IN STEPS)
+    "Texture2D<float> smn : register(t29); Texture2D<float> smna : register(t30);\n"   // ... their near maps, side by side (THE CASCADES)
+    // a shadow's share at q (a main map's u, v and depth), 0 .. 9, less the bias b: the finest near map that holds it (k0,
+    // k1: their u, v from q), faded into the next over the band at its edge, the main map last (render_shadows.c THE CASCADES)
+    "float shlook(Texture2D<float> m, Texture2D<float> n, float4 k0, float4 k1, float3 q, float b) { float z = min(q.z, 0.9999) - b, w = 1, l = 0;"
+    " [unroll] for (int j = 0; j < 2; j++) { float4 k = j ? k1 : k0; [branch] if (k.x > 0 && w > 0) { float2 u = q.xy * k.xy + k.zw;"
+    "  float a = saturate((0.5 - max(abs(u.x - 0.5), abs(u.y - 0.5)) - shq.x * 2) / shq.y); [branch] if (a > 0) { float s = 0;"
+    "   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { float2 v = u + float2(x, y) * shq.x; s += n.SampleCmpLevelZero(sc, float2((v.x + j) * shq.z, v.y), z); } l += w * a * s; w *= 1 - a; } } }"
+    " [branch] if (w > 0) { float s = 0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += m.SampleCmpLevelZero(sc, q.xy + float2(x, y) * shd.y, z); l += w * s; }"
+    " return l; }\n"
     "Texture2D<float2> hm : register(t4); SamplerState hs : register(s2);\n"   // the casters', the hills' (render_shadows.c)
     "struct I { float3 p : POSITION; float3 n : NORMAL; float4 c : COLOR; float2 t : TEXCOORD; uint w : WORLD; uint inst : INST; };\n"
     RD3_MORPH_HLSL
@@ -499,10 +511,8 @@ internal const char k_rd3_shader[] =
     "  float cd = sea.z - i.w.z; c.rgb = max(0, c.rgb * (1 + caus(i.w, cd, cd * 6) * cat.w)); }"
     " bool g = shd.x == 1 || shd.x == 4 || shd.x == 6, rc = sht.y > 0 && (shd.x == 2 || shd.x == 3 || shd.x == 9);"
     " if ((g || rc) && (shd.z > 0 || shh.w > 0)) { float z = min(i.q.z, 0.9999), l = 9, b = g ? shd.w : sht.z, hl = 0;"
-    "  if (shd.z > 0) { l = 0; for (int y = -1; y <= 1; y++) for (int u = -1; u <= 1; u++)"
-    "   l += sm.SampleCmpLevelZero(sc, i.q.xy + float2(u, y) * shd.y, z - b);"
-    "   if (sht.w > 0) { float3 qa = mul(float4(i.q.xyz, 1), shb).xyz; float la = 0; for (int y2 = -1; y2 <= 1; y2++) for (int u2 = -1; u2 <= 1; u2++)"
-    "    la += sma.SampleCmpLevelZero(sc, qa.xy + float2(u2, y2) * shd.y, min(qa.z, 0.9999) - b); l = lerp(l, la, sht.w); } }"
+    "  if (shd.z > 0) { l = shlook(sm, smn, shn[0], shn[1], i.q.xyz, b);"
+    "   if (sht.w > 0) l = lerp(l, shlook(sma, smna, shn[2], shn[3], mul(float4(i.q.xyz, 1), shb).xyz, b), sht.w); }"
     // The ground and what lies on it read how far the map's own ground is under the ceiling (its second number, 0 where
     // the sun reaches): no comparison of the map's texels with the ground's triangles, which part on a slope, so the edge
     // can be sharp everywhere - where a hill's shadow lands and a unit on top of the hill must meet it (a fade from the
@@ -540,6 +550,8 @@ internal const char k_rd3_shader[] =
     // strong over the seabed behind it as on land
     " if (gnd.x > 0 && gov.z > 0 && (gnd.x > 1.5 || i.gw.z >= -0.02)) { float2 ou = (i.gw.xy - gov.xy) * gov.zw;"
     "  if (all(ou >= 0) && all(ou <= 1)) { float4 o = gom.SampleLevel(s, ou, 0);"
+    "   if (gon.z > 0) { float2 nu = (i.gw.xy - gon.xy) * gon.z, nm = min(nu, gon.w - nu); float na = saturate(min(nm.x, nm.y) / (gon.w * 0.05));"
+    "    if (na > 0) o = lerp(o, gomn.SampleLevel(s, nu, 0), na); }"
     "   if (gnd.x > 1.5) { float a = 1 - (1 - c.a) * (1 - o.a); if (a > 0) c.rgb = (c.rgb * c.a * (1 - o.a) + o.rgb) / a; c.a = a; }"
     "   else c.rgb = c.rgb * (1 - o.a) + o.rgb; } }"
     " return c; }\n"

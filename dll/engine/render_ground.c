@@ -77,12 +77,18 @@ typedef struct {
 // water's level takes none (the line is the surface's, not the seabed's seen through it).
 #define RG_OV_SIDE 4096
 #define RG_OV_PPT 32.0f
+#define RG_OV_PPT_NEAR 128.0f   // ... the near picture's (rg_ov_near)
 internal ID3D11ShaderResourceView *g_rg_ov_srv;   // the picture (render_overlay.c); NULL none
+internal ID3D11ShaderResourceView *g_rg_ovn_srv;  // ... the near one (rg_ov_near); NULL none
+#define RG_OV_GAIN 1.5f   // the near picture made only when its pixels are this much finer
 internal struct {
     int on, api, built, dll, flag;
     int space;   // the map was made as Art of Conquest's space map (rg_space_quad)
     int ov_on;   // the overlay's picture this frame: its tiles from (ov[0], ov[1]), ov[2] x ov[3] pixels, ov_ppt a tile
     float ov[4], ov_ppt;
+    int ovn_off; // the pipe's picture ovnear off
+    int ovn_on;  // the near picture this frame (rg_ov_near): its tiles from (ovn[0], ovn[1]), ovn[2] a side, ovn_ppt pixels a tile
+    float ovn[3], ovn_ppt;
     float vis_t[4];   // the visible chunks' tiles this frame: x0, y0, x1, y1 (ends out), as of frame vis_at
     LONG vis_at;
     rg_states st[2];
@@ -1005,7 +1011,7 @@ internal int rg_build(void) {
     if (!g_rg.fow_was || !g_rg.fow_now || FAILED(ID3D11Device_CreateTexture2D(g_d3d.dev, &td, NULL, &g_rg.fow))
         || FAILED(ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_rg.fow, NULL, &g_rg.fow_srv))) { rg_free(); return 0; }
     if (!g_rg.cb) {
-        D3D11_BUFFER_DESC bd = { 84 * sizeof(float), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
+        D3D11_BUFFER_DESC bd = { 88 * sizeof(float), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
         if (FAILED(ID3D11Device_CreateBuffer(g_d3d.dev, &bd, NULL, &g_rg.cb)) || FAILED(ID3D11Device_CreateBuffer(g_d3d.dev, &bd, NULL, &g_rg.cbw))) { rg_free(); return 0; }
     }
     g_rg.fow_was[(size_t)g_rg.size * g_rg.size] = 1;   // differs: the first frame sends it
@@ -1262,6 +1268,12 @@ internal int rgb_height(rd_surface *t, int mat) {
 }
 // the pipe: picture gb on | off, gbsoft <0.02..1>, gbnoise <0..1>, gbscale <per tile>, relief <0..4> (1 is 100%)
 internal int rgb_pipe(char *out, const char *mode, const char *arg) {
+    if (!strcmp(mode, "ovnear")) {   // THE OVERLAY'S NEAR PICTURE
+        if (!strcmp(arg, "on") || !strcmp(arg, "off")) g_rg.ovn_off = arg[1] != 'n';
+        REPLY("the overlay's near picture: %s; the last frame's: %s, %.0f tiles a side at %.1f pixels a tile (the whole one %.1f)\n", g_rg.ovn_off ? "off" : "on",
+              g_rg.ovn_on ? "drawn" : "none", (double)g_rg.ovn[2], (double)g_rg.ovn_ppt, (double)g_rg.ov_ppt);
+        return 1;
+    }
     if (!strcmp(mode, "relief")) {
         float e = (float)atof(arg);
         if (arg[0] && (e < 0 || e > 4)) { REPLY("error: usage: picture relief <0..4>, 1 is 100%%\n"); return 1; }
@@ -1400,6 +1412,28 @@ internal void rg_bind_unlocked(int i, void *tex) {
     g_rg.bind[i](g_rg.ras, tex, g_rg.screen);
     for (LONG k = 0; k < depth; k++) EnterCriticalSection(&g_rd_cs);
 }
+// THE OVERLAY'S NEAR PICTURE (the player, 2026-12-06: "the shadows and also territory effect lose noticable in qualithy
+// when zooming in to the horizontal far view"): toward the horizon the visible chunks are a few hundred tiles across
+// and the picture of them a few pixels a tile - the territories' borders blurred steps under the eye. As the shadows'
+// near maps (render_shadows.c THE CASCADES): the view from the eye out to the middle of its depth by ratio (vpm: the
+// ground's camera; zlo, zhi its visible chunks' lowest and highest) gets a picture of its own, a square of whole tiles,
+// its side in steps of 8 (its pixels a tile stay while the camera pans), up to RG_OV_PPT_NEAR pixels a tile (with the
+// camera low over the ground a tile under the eye is hundreds of the screen's pixels: the whole one's 32 blur), at least
+// RG_OV_GAIN finer than the whole one's; the pixels read it where it holds them, faded into the whole one at its edge
+// (render_3d.c gomn)
+internal void rg_ov_near(const float *vpm, float zlo, float zhi) {
+    static const float r[3] = { 1, 0, 0 }, u[3] = { 0, 1, 0 };
+    float lo[2], hi[2], dr[2];
+    if (!view_bounds(vpm, r, u, zlo, zhi, 0, 0, lo, hi, dr)) return;
+    float d0 = fmaxf(dr[0], 1), d1 = dr[1];
+    if (d1 < d0 * 1.5f || !view_bounds(vpm, r, u, zlo, zhi, 0, d0 * sqrtf(d1 / d0), lo, hi, NULL)) return;
+    float x0 = floorf(lo[0]) - 1, y0 = floorf(lo[1]) - 1, e = ceilf((fmaxf(hi[0] - lo[0], hi[1] - lo[1]) + 3) / 8) * 8;
+    float ppt = fminf(RG_OV_PPT_NEAR, floorf((float)RG_OV_SIDE / e));
+    if (ppt < g_rg.ov_ppt * RG_OV_GAIN) return;
+    g_rg.ovn[0] = x0; g_rg.ovn[1] = y0; g_rg.ovn[2] = e;
+    g_rg.ovn_ppt = ppt;
+    g_rg.ovn_on = 1;
+}
 internal void rg_draw_now(int water, int again) {
     rd_device *d = g_rd3.prep_dev;
     if (!g_rg.ras || !rg_build()) return;
@@ -1431,15 +1465,17 @@ internal void rg_draw_now(int water, int again) {
     }
     if (!water) {   // the overlay's picture: the visible chunks' tiles (render_overlay.c ro_ground_map draws it)
         int across = g_rg.across, x0 = across, y0 = across, x1 = -1, y1 = -1;
+        float zlo = 1e30f, zhi = -1e30f;
         for (int k = 0; k < nc; k++)
             if (vis[k]) {
                 int cx = k % across, cy = k / across;
+                zlo = fminf(zlo, g_rg.c[k].p[0].lo[2]); zhi = fmaxf(zhi, g_rg.c[k].p[0].hi[2]);
                 if (cx < x0) x0 = cx;
                 if (cy < y0) y0 = cy;
                 if (cx > x1) x1 = cx;
                 if (cy > y1) y1 = cy;
             }
-        g_rg.ov_on = 0;
+        g_rg.ov_on = g_rg.ovn_on = 0;
         if (x1 >= 0) {   // the overlay's shapes outside them are left out (render_overlay.c ro_cull)
             g_rg.vis_t[0] = (float)(x0 * RG_CHUNK); g_rg.vis_t[1] = (float)(y0 * RG_CHUNK);
             g_rg.vis_t[2] = (float)((x1 + 1) * RG_CHUNK); g_rg.vis_t[3] = (float)((y1 + 1) * RG_CHUNK);
@@ -1457,6 +1493,7 @@ internal void rg_draw_now(int water, int again) {
                 g_rg.ov[2] = floorf((float)ex * ppt); g_rg.ov[3] = floorf((float)ey * ppt);
                 g_rg.ov_ppt = ppt;
                 g_rg.ov_on = 1;
+                if (!g_rg.ovn_off) rg_ov_near(vpm, zlo, zhi);
             }
         }
     }
@@ -1531,7 +1568,7 @@ internal void rg_draw_now(int water, int again) {
     // "add an option to disable the terrain wobble underwater that tries to fake refraction")
     float wstr = g_rw_still ? 0.0f : ws[1];   // the surface's movement (the pipe's water still: none)
     g_wa.wave[0] = (float)g_rg.phase; g_wa.wave[1] = wstr;   // for the split of what is drawn around it (render_3d.c ps)
-    float cb[84] = { water ? 2.0f : 1.0f, (float)g_rg.phase, water ? wstr : g_set.seabed_wobble ? ws[2] : 0.0f, st->revealed };
+    float cb[88] = { water ? 2.0f : 1.0f, (float)g_rg.phase, water ? wstr : g_set.seabed_wobble ? ws[2] : 0.0f, st->revealed };
     int blend = !water && rgb_on();
     if (blend) { cb[72] = 1; cb[73] = rgb_soft(); cb[74] = rgb_noise(); cb[75] = g_rgb.scale; }
     // the relief (grl): a full brightness's height in tiles (RGB_RELIEF at 100%), the slices' texels across
@@ -1551,6 +1588,10 @@ internal void rg_draw_now(int water, int again) {
     if (g_rg.ov_on) {   // the overlay's picture (gov): the map's place -> its texture's
         cb[76] = g_rg.ov[0]; cb[77] = g_rg.ov[1];
         cb[78] = cb[79] = g_rg.ov_ppt / (float)RG_OV_SIDE;
+        if (g_rg.ovn_on) {   // ... the near one's (gon): its origin, its share a tile, its side's
+            cb[84] = g_rg.ovn[0]; cb[85] = g_rg.ovn[1];
+            cb[86] = g_rg.ovn_ppt / (float)RG_OV_SIDE; cb[87] = g_rg.ovn[2] * cb[86];
+        }
     }
     memcpy(cb + 4, g_rg.lights.amb, sizeof g_rg.lights.amb);
     cb[7] = (float)g_rg.lights.n;
@@ -1599,6 +1640,7 @@ internal void rg_replay(ID3D11DeviceContext *x, const rf_cmd *c) {
     ID3D11DeviceContext_PSSetShaderResources(x, 13, 1, &g_rgb.arr_srv);
     ID3D11DeviceContext_PSSetShaderResources(x, 14, 1, &c->gwn);
     ID3D11DeviceContext_PSSetShaderResources(x, 15, 1, &g_rg_ov_srv);
+    ID3D11DeviceContext_PSSetShaderResources(x, 31, 1, &g_rg_ovn_srv);
     ID3D11ShaderResourceView *bt[4] = { g_rg.tq_srv, g_rgb.inv_srv, g_rgb.nrm_srv, g_rg.cc_srv }, *nbt[4] = { NULL, NULL, NULL, NULL };
     ID3D11DeviceContext_PSSetShaderResources(x, 18, 4, bt);
     ID3D11DeviceContext_PSSetSamplers(x, 3, 1, &g_rgb.samp);
@@ -1610,6 +1652,7 @@ internal void rg_replay(ID3D11DeviceContext *x, const rf_cmd *c) {
     ID3D11DeviceContext_PSSetShaderResources(x, 13, 1, &nos);
     ID3D11DeviceContext_PSSetShaderResources(x, 14, 1, &nos);
     ID3D11DeviceContext_PSSetShaderResources(x, 15, 1, &nos);
+    ID3D11DeviceContext_PSSetShaderResources(x, 31, 1, &nos);
     ID3D11DeviceContext_PSSetShaderResources(x, 18, 4, nbt);
 }
 internal int g_rw_fx_only;   // a frame during a step: the water's draw for its effects alone (render_3d.c rd_hook_ro_water)
