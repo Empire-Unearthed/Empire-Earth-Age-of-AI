@@ -20,6 +20,7 @@
 
 #include "base/lang.h"   // the C the code is written in: internal, PRINTF_LIKE
 #include "base/os.h"     // the operating system: locks, atomics, the clock, threads, files (Win32 itself on Windows)
+#include "base/detmath.h"   // sim_sinf, sim_powf ...: the same bits on every PC (OpenEE64; retail: the library)
 struct ustring;
 #include "base/log.c"
 #include "base/patch.c"
@@ -365,9 +366,9 @@ internal BOOL log_copy(const char *from, const char *to) {   // CopyFile can't: 
     CloseHandle(a);
     return ok;
 #else   // Linux/macOS: a file open for writing reads as any other (no share modes)
-    FILE *a = fopen(from, "rb");
+    FILE *a = os_fopen(from, "rb");
     if (!a) return FALSE;
-    FILE *b = fopen(to, "wb");
+    FILE *b = os_fopen(to, "wb");
     BOOL ok = b != NULL;
     static char buf[65536];
     size_t got;
@@ -884,7 +885,7 @@ internal void install(HMODULE self) {
         os_sprintf(g_log_path, "%sageofai_log.csv", dir);
         os_sprintf(g_notice_path, "%sageofai_notices.txt", dir);
         if (!g_set.enabled) {
-            FILE *f = fopen(g_log_path, "a");
+            FILE *f = os_fopen(g_log_path, "a");
             if (f) { fputs("# eeaimod: switched off in ageofai.ini (enabled=0) - nothing installed\n", f); fclose(f); }
             return;
         }
@@ -896,7 +897,7 @@ internal void install(HMODULE self) {
     g_session = os_ticks();
     os_lock_init(&g_lock);
     log_rotate();
-    g_log = fopen(g_log_path, "a");
+    g_log = os_fopen(g_log_path, "a");
     if (g_log) {
         SYSTEMTIME st;
         os_local_time(&st);
@@ -1124,7 +1125,7 @@ internal int run_other_dll(HINSTANCE self) {
     if (slash) slash[1] = 0; else dir[0] = 0;
     slot_dir(dir);
     wsprintfA(path, "%sageofai_log.csv", dir);
-    FILE *f = fopen(path, "a");
+    FILE *f = os_fopen(path, "a");
     if (f) { fprintf(f, "# eeaimod: EEAIMOD_DLL %s didn't load (error %lu) - nothing installed\n", full, err); fclose(f); }
     return 1;
 }

@@ -101,14 +101,21 @@ def by_hand():
 
 
 def used_names():
-    """the names his code outside his game API (dll/game/api) calls: an accessor's name found in its text"""
+    """the names his code calls on OpenEE64: every word of his code outside his game API (dll/game/api), and of the
+    bodies keep.txt keeps there (KEPT, filled by game_api_h, which main runs first)"""
     if not hasattr(used_names, "names"):
         api = REPO / "dll" / "game" / "api"
         used_names.names = set()
         for f in (REPO / "dll").rglob("*.[ch]"):
             if api not in f.parents:
-                used_names.names |= set(re.findall(r"\b\w+_at\b", f.read_text(encoding="latin-1")))
+                used_names.names |= set(re.findall(r"\b[A-Za-z_]\w*\b", f.read_text(encoding="latin-1")))
+        for body in KEPT.values():
+            used_names.names |= set(re.findall(r"\b[A-Za-z_]\w*\b", body))
     return used_names.names
+
+
+# his pointer types whose pointee his code steps through as numbers (not a byte: a raw address, a text, a flag)
+NUMBER_POINTER = re.compile(r"^(?:const\s+)?(?:unsigned|int|short|long|float|double|u?int(?:16|32|64)_t)\s*\*$")
 
 
 class Layer:
@@ -157,25 +164,47 @@ class Layer:
             x = n(m.name + "_at")
             return self.put(area, cls, x, "%s(const %s *o) { return reinterpret_cast<%s>(&%s); }" % (gen_api.decl(p, x), his, p, o))
         get, put, at = n("get_" + m.name), n("set_" + m.name), n(m.name + "_at")
+        member = "std::remove_reference_t<decltype((%s))>" % o
+        used = used_names()
         if m.fixed:   # his array: OpenEE64's array, or its member that is those numbers in a row
-            f = "layer::first<%s>(%s)" % (c, o)
             self.put(area, cls, get, "%s(const %s *o, int i) { return layer::item<%s>(%s, i); }"
                      % (gen_api.decl(c, get), his, c, o))
             self.put(area, cls, put, "void %s(%s *o, int i, %s) { layer::set_item<%s>(%s, i, v); }"
                      % (put, his, gen_api.decl(c, "v"), c, o))
-            self.put(area, cls, at, "%s(const %s *o) { return %s; }" % (gen_api.decl(p, at), his, f))
+            # his pointer to the array: one his code uses must be right (exactly his N values of his type's size in
+            # a row, layer::holds_array) or the build fails - his code reads it by index then (get, set); one it
+            # does not use is NULL where it cannot be right
+            if at in used:
+                body = ('static_assert(layer::holds_array<%s, %d, %s>(), "%s: his %d values and OpenEE64\'s member '
+                        'differ in layout - his code reads them by index (%s, %s)"); return reinterpret_cast<%s>(&%s);'
+                        % (c, m.fixed, member, at, m.fixed, get, put, p, o))
+            else:
+                body = "return layer::first<%s>(%s);" % (c, o)
+            self.put(area, cls, at, "%s(const %s *o) { %s }" % (gen_api.decl(p, at), his, body))
             return
-        self.put(area, cls, get, "%s(const %s *o) { return layer::as<%s>(%s); }" % (gen_api.decl(c, get), his, c, o))
-        self.put(area, cls, put, "void %s(%s *o, %s) { %s = layer::as<std::remove_reference_t<decltype((%s))>>(v); }"
-                 % (put, his, gen_api.decl(c, "v"), o, o))
-        # his pointer to the value: where his type and ours differ in size (Linux, macOS: a long for his int, a
-        # struct of longs) one his code uses fails the build; one it does not is NULL there
-        fits = "layer::fits<std::remove_reference_t<decltype((%s))>, %s>()" % (o, c)
-        if at in used_names():
-            body = ("static_assert(%s, \"his type and OpenEE64's differ in size\"); return reinterpret_cast<%s>(&%s);"
-                    % (fits, p, o))
+        # his pointer to values his code does not use: NULL where it cannot stand for ours (layer::as_or_null); one
+        # it uses fails the build there (layer::as)
+        if c.endswith("*") and get not in used:
+            self.put(area, cls, get, "%s(const %s *o) { return layer::as_or_null<%s>(%s); }"
+                     % (gen_api.decl(c, get), his, c, o))
         else:
-            body = "if constexpr (%s) return reinterpret_cast<%s>(&%s); else return nullptr;" % (fits, p, o)
+            self.put(area, cls, get, "%s(const %s *o) { return layer::as<%s>(%s); }"
+                     % (gen_api.decl(c, get), his, c, o))
+        if c.endswith("*") and put not in used:
+            self.put(area, cls, put, "void %s(%s *o, %s) { layer::set_if_same(%s, v); }"
+                     % (put, his, gen_api.decl(c, "v"), o))
+        else:
+            self.put(area, cls, put, "void %s(%s *o, %s) { %s = layer::as<%s>(v); }"
+                     % (put, his, gen_api.decl(c, "v"), o, member))
+        # his pointer to the value: one his code uses must point at exactly his type's size and kind
+        # (layer::same_storage - not his int at the low half of a long) or the build fails; one it does not is NULL
+        # where it cannot be right
+        same = "layer::same_storage<%s, %s>()" % (member, c)
+        if at in used:
+            body = ('static_assert(%s, "%s: his type and OpenEE64\'s member differ in size or kind - his code reads it '
+                    'by %s, %s"); return reinterpret_cast<%s>(&%s);' % (same, at, get, put, p, o))
+        else:
+            body = "if constexpr (%s) return reinterpret_cast<%s>(&%s); else return nullptr;" % (same, p, o)
         self.put(area, cls, at, "%s(const %s *o) { %s }" % (gen_api.decl(p, at), his, body))
 
     def embedded(self, m):
@@ -306,6 +335,14 @@ class Layer:
             direct = "%s_%s" % (S, m.name) if own else g.name(P, m.name)
             if direct in self.hand:   # "the original" is written by hand: the override with it (openee64/api/)
                 continue
+            # his pointer to numbers handed OpenEE64's void*: what it points at is not known here (a U2DPoint<long>,
+            # 8-byte coordinates off Windows, for his int[2]): a hand-written adapter copies the values in and back.
+            # A pointee of another layout behind a typed parameter fails the build instead (layer::give, layer::arg)
+            for ht, pt in zip(hpar[1 if his else 0:], ptypes):
+                if NUMBER_POINTER.match(ht.strip()) and re.sub(r"\s+", "", pt) in ("void*", "constvoid*"):
+                    sys.exit("gen_openee64.py: %s hands his %s a void* of %s (%s): a hand-written adapter in "
+                             "openee64/api/ that copies the values (as path.cpp does for RequestUnitPath)"
+                             % (installer, ht.strip(), ours, line.strip()))
             this_t = ("const %s*" % cls if const else "%s*" % cls) if cls else None
             down = ", ".join((["this"] if cls else []) + pnames)
             up = ", ".join((["layer::as<%s>(this)" % hpar[0]] if cls and his else []) +
@@ -401,7 +438,7 @@ class Layer:
         stubs = self.left_out(defined)
         written["left_out.cpp"] = "\n".join([HEAD + "the installers no unit serves (docs/openee64.md \"Left out\"):",
                                              "// each installs nothing and returns 0.", '#include "api/layer.h"', "", *stubs]) + "\n"
-        written["game_api.h"] = game_api_h()
+        written["game_api.h"] = GAME_API_H[0]
         hand_c = set()   # every C name a hand-written unit defines (its functions and installers)
         for f in sorted((MOD / "api").glob("*.cpp")):
             hand_c |= set(re.findall(r'extern "C"\s+[^;{=()]*?\b(\w+)\s*\([^;{]*\)\s*\{', f.read_text(encoding="utf-8")))
@@ -583,13 +620,20 @@ def strip_bodies(text, keep, shared, done):
             if last == ")":
                 head = text[stmt:i]
                 if function_name(head) in keep:   # his plain C, whole: visible to the C++ side too
+                    KEPT[function_name(head)] = text[i:j]
                     emit(stmt)
                     out.append(re.sub(r"\b(?:internal|inline)\s+", "", head))
                     start = i
                 else:
                     BODIES[function_name(head)] = text[i:j]
                     emit(stmt)
-                    decl = re.sub(r"\b(internal|inline)\s+", "", head)
+                    if function_name(head) in REFUSED:   # no declaration: a call of his does not build
+                        out.append("\n// %s: refused on OpenEE64 (scripts/build/openee64/dropped.tsv)"
+                                   % function_name(head))
+                        start = stmt = i = j
+                        last = "}"
+                        continue
+                    decl =re.sub(r"\b(internal|inline)\s+", "", head)
                     decl = re.sub(r"__attribute__\s*\(\(\s*naked\s*\)\)\s*", "", decl).rstrip()
                     out.append(decl + ";")
                     DECLS[function_name(head)] = decl
@@ -607,6 +651,12 @@ def strip_bodies(text, keep, shared, done):
 
 DECLS = {}   # his API's functions stripped to a declaration: name -> the declaration (strip_bodies)
 BODIES = {}   # and their bodies, for plain_c
+KEPT = {}   # the bodies keep.txt keeps (what they call is used on OpenEE64: used_names)
+GAME_API_H = [""]   # game_api.h's text, made first (main)
+# his API's names refused on OpenEE64 (dropped.tsv's "refused" rows): not declared in game_api.h, so a call of his fails
+# to build instead of reading the zeros of missing.h - a pointer of his that cannot stand for OpenEE64's storage (his
+# int* over a std::vector<long>), whose values he reads by another name
+REFUSED = set()
 # what makes a body the game's own access, not plain C over the API's names: a generated value (an offset, a
 # function's or a variable's address, a slot, a size, a call site), a raw offset into an object, asm
 GAME_ACCESS = re.compile(r"\b(?:of|fn|data|vt|size|slot|value|call|calls|code)_\w+|\bFIELD\s*\([^,]*,\s*(?:0x)?[0-9]|"
@@ -658,6 +708,7 @@ def function_name(head):
 
 
 def game_api_h():
+    REFUSED.update(p[0] for p in tsv("dropped.tsv") if len(p) > 1 and p[1].startswith("refused"))
     keep = {x.split()[0] for x in (TABLES / "keep.txt").read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")}
     api = (API / "api.c").read_text(encoding="latin-1")
     retail = re.search(r"#else\r?\n(.*?)#endif", api, re.S)   # (api.c's retail half, below its #ifdef EE_MOD_NATIVE)
@@ -676,6 +727,7 @@ def main():
     for p in tsv("marks.tsv"):
         if len(p) > 3:
             ROOT_FILE[p[1]] = p[3]
+    GAME_API_H[0] = game_api_h()
     layer = Layer()
     layer.make()
     layer.overrides()

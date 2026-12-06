@@ -66,7 +66,7 @@ internal char *script_read(const char *path) {
     size_t en;
     char *e = edit_text_of(path, &en);   // an editor's unsaved text (base/edits.c)
     if (e) return e;
-    FILE *f = fopen(path, "rb");
+    FILE *f = os_fopen(path, "rb");
     if (!f) return NULL;
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
@@ -497,7 +497,7 @@ internal void cmd_script(char *out, const char *args) {
         uint8_t *b = from ? (uint8_t *)script_read(file) : scripts_state_save(&n);
         if (!b) { REPLY(from ? "error: %s can't be read\n" : "error: no script to save\n", file); return; }
         if (to || from) {
-            FILE *f = fopen(file, to ? "wb" : "rb");
+            FILE *f = os_fopen(file, to ? "wb" : "rb");
             if (f && to) fwrite(b, 1, n, f);
             if (f && from) { fseek(f, 0, SEEK_END); n = (uint32_t)ftell(f); }
             if (f) fclose(f);
@@ -519,7 +519,7 @@ internal void cmd_script(char *out, const char *args) {
     const char *why = "can't be read";
     int line = 0;
     if (!text || !script_compile(file, text, &u, &code, &why, &line)) { REPLY("error: %s:%d: %s\n", file, line, why); free(text); return; }
-    g_dry_out = fopen(dst, "wb");
+    g_dry_out = os_fopen(dst, "wb");
     if (!g_dry_out) { REPLY("error: can't write %s\n", dst); free(text); return; }
     struct xregion reg = { 0 }, *r0 = g_xr;
     reg.busy = 1;

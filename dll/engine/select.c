@@ -36,7 +36,9 @@ internal unsigned __cdecl hook_sel_pack(uint8_t *list, uint32_t player_byte, uin
         }
         if (n) {
             memcpy(g_sel_ids, v, n * sizeof *v);
-            qsort(g_sel_ids, n, sizeof g_sel_ids[0], sel_cmp);   // runs of the same bits 8..23 (the game groups them in a map)
+            // runs of the same bits 8..23 (the game groups them in a map); the mod's own sort on OpenEE64, so the
+            // message's bytes are the same on every OS
+            sim_sort(g_sel_ids, n, sizeof g_sel_ids[0], sel_cmp);
         }
         g_sel_n = n;
         g_sel_at = 0;

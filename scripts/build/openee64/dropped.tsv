@@ -652,6 +652,8 @@ make_energy_wall	read as adapter: Agree. EXE 0x64f8c0 is EECreateSpaceWallEnergy
 map_corner_row	not yet (not reached in a game): layer: EEMap::mTerrainMesh.mPointRows[y] (GETerrainMesh::GETMPointRow)
 marker_place	no viable conversion from 'Arg<float **>' to 'EEComplexUnitWaypoint *'
 material_get_colour	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+material_get_polygon_count	refused: his uint32_t* over the material's unsigned longs per level of detail (8 bytes on Linux and macOS) - his code reads and sets them one at a time: material_lod_first/_count, material_set_lod_first/_count
+material_get_polygon_first	refused: his uint32_t* over the material's unsigned longs per level of detail (8 bytes on Linux and macOS) - his code reads and sets them one at a time: material_lod_first/_count, material_set_lod_first/_count
 material_set_colour	static assertion failed due to requirement 'sizeof(GEColor) == 0': no plain way from his type to ours: a hand-written adapter
 mesh_set_color_index	not yet (not reached in a game): layer: GETerrainMesh::SetColorFromColorTableIndex(x, y, index) on the mesh object
 mesh_surface_z	not yet (not reached in a game): layer: GETerrainMesh::GetMeshZ and GETerrainMesh::GetWaterInfo (bit 0x80), plus serve mesh_z and mesh_has_tile
@@ -680,6 +682,13 @@ player_civ_name_en_at	reinterpret_cast from 'char **' to 'const char **' casts a
 player_set_civ_name_en	reinterpret_cast from 'const char *' to 'char *' casts away qualifiers
 player_set_diplomacy	static assertion failed due to requirement 'sizeof(EEMap *) == 0': no plain way from his type to ours: a hand-written adapter
 player_stance_to	not yet (not reached in a game): layer: EEPlayer::GetEnemy(index), i.e. mEnemies[index] (safe as a KEEP on Windows only)
+research_mgr_epoch_at	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_get_pool_begin	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_get_pool_end	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_pool_begin_at	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_pool_end_at	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_set_pool_begin	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
+research_mgr_set_pool_end	refused: his int* over the research manager's std::vector<long> (8-byte longs on Linux and macOS) - his code reads the lists by index: research_mgr_pool_count/_at/_remove, research_mgr_epoch_count/_id
 resource_mgr_assign_to_site	static assertion failed due to requirement 'sizeof(EEUnit *) == 0': no plain way from his type to ours: a hand-written adapter
 resource_mgr_unbuilt_farms	no viable conversion from 'Arg<unsigned long long>' to 'std::vector<EEComplexUnit *>'
 ro_units_drawn	read as adapter: Agree with the first reader: EERenderObject::IsUnitDrawn is the function at 0x50b3b3 (functions.tsv EXE 50b3b3, gold 5008b8; header comment 0x10b3b3; single overload, default inViewTest=true is the original path), but its third parameter is std::set<EEUnit*>& while his met is the ga

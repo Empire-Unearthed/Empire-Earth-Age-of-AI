@@ -419,7 +419,7 @@ internal void corpus_fill(const char *tag, const char *tmpl, ee_player *pl, ee_p
 }
 internal void texts_corpus(char *out, const char *path) {
     texts_load();
-    g_corpus = fopen(path, "wb");
+    g_corpus = os_fopen(path, "wb");
     if (!g_corpus) { REPLY("error: cannot write %s\n", path); return; }
     int np = nplayers(), n0 = 0;
     void *pls[16];
@@ -516,7 +516,7 @@ internal void texts_corpus(char *out, const char *path) {
         char cp[MAX_PATH], ln[1024], repo[MAX_PATH];   // the repository: EEAIMOD_REPO (run_test.ps1), else <game>\_aimod
         if (!os_getenv("EEAIMOD_REPO", repo, sizeof repo) || !repo[0]) os_sprintf(repo, "%s_aimod", g_game_dir);
         snprintf(cp, sizeof cp, "%s" OS_SEP "tests" OS_SEP "text_engine_cases.txt", repo);
-        FILE *cf = fopen(cp, "rb");
+        FILE *cf = os_fopen(cp, "rb");
         int no = 0;
         while (cf && fgets(ln, sizeof ln, cf)) {
             for (char *e = ln + strlen(ln); e > ln && (e[-1] == '\n' || e[-1] == '\r'); ) *--e = 0;
@@ -532,7 +532,7 @@ internal void texts_corpus(char *out, const char *path) {
         if (cf) fclose(cf);
     }
     {   // ageofai.ini's numbers: every key's value as the ini reader works it out
-        FILE *ini = fopen(g_aimod_ini, "rb");
+        FILE *ini = os_fopen(g_aimod_ini, "rb");
         char ln[512], sec[64] = "";
         while (ini && fgets(ln, sizeof ln, ini)) {
             char *s = ln;

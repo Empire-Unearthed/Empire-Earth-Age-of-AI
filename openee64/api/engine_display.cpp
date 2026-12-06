@@ -272,3 +272,23 @@ extern "C" void wstring_assign(void *to, const void *from)
     *layer::obj<UWideString>(to) = *static_cast<const UWideString*>(from);
 }
 
+
+// a material's triangles per level of detail (his material_lod_first / _count, set_): OpenEE64 keeps them as
+// unsigned longs (8 bytes on Linux and macOS), which his uint32_t* cannot step through - one value at a time instead,
+// the same names on the retail build (dll/game/api/engine_display.c)
+extern "C" uint32_t material_lod_first(const ee_material *m, unsigned lod)
+{
+    return static_cast<uint32_t>(layer::obj<GEMaterial>(m)->mPolygonStartingIndices[lod]);
+}
+extern "C" uint32_t material_lod_count(const ee_material *m, unsigned lod)
+{
+    return static_cast<uint32_t>(layer::obj<GEMaterial>(m)->mPolygonRangeLengths[lod]);
+}
+extern "C" void material_set_lod_first(ee_material *m, unsigned lod, uint32_t v)
+{
+    layer::obj<GEMaterial>(m)->mPolygonStartingIndices[lod] = v;
+}
+extern "C" void material_set_lod_count(ee_material *m, unsigned lod, uint32_t v)
+{
+    layer::obj<GEMaterial>(m)->mPolygonRangeLengths[lod] = v;
+}

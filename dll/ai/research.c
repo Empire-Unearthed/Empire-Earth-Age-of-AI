@@ -135,8 +135,10 @@ internal int rs_effect_on(ee_tech_data *d, int type) {
         if (ids[k] < 2000 && effect_get_type(tech_effect(ids[k])) == type) return 1;
     return 0;
 }
-internal int rs_pays(const int *stock, const int *hold, const int *cost) {
-    for (int r = 2; r < 7; r++) if (cost[r] > 0 && stock[r] - hold[r] < cost[r]) return 0;
+// pl's stock read by index at each test (OpenEE64 keeps it as longs, which an int* can't walk there): a buy before it
+// has paid already
+internal int rs_pays(ee_player *pl, const int *hold, const int *cost) {
+    for (int r = 2; r < 7; r++) if (cost[r] > 0 && player_get_stock(pl, r) - hold[r] < cost[r]) return 0;
     return 1;
 }
 // handed to the building: 1 when it took it (the node is marked queued then)
@@ -206,13 +208,13 @@ internal void research_tick(ee_player *pl, uint32_t now) {
     z->t = now ? now : 1;
     ee_tech_tree *tt = player_get_tech_tree(pl);
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
-    int *stock = player_stock_at(pl);
-    if (!tt || !cm || !stock) return;
+    if (!tt || !cm) return;
     int ep = tech_tree_get_epoch(tt), nb = 0, nc = 0, ncit = 0;
-    uint32_t *timer = civ_mgr_timers_at(cm);
+    // the next epoch's time read by index each time (timer 0: OpenEE64 keeps it as an unsigned long)
     if (z->ep != ep + 1) {   // an epoch reached (or its first look): the next one's time, as the game draws it - its own draw is in its update
-        if (z->ep && *timer <= now) civ_mgr_set_epoch_time(cm, now, 0);
-        if (g_log) log_locked("# research: P%u at %.1f min: epoch %d, the next one due at %.1f min\n", idx, now / 60000.0, ep, *timer / 60000.0);
+        if (z->ep && civ_mgr_get_timers(cm, 0) <= now) civ_mgr_set_epoch_time(cm, now, 0);
+        if (g_log) log_locked("# research: P%u at %.1f min: epoch %d, the next one due at %.1f min\n",
+                              idx, now / 60000.0, ep, civ_mgr_get_timers(cm, 0) / 60000.0);
         z->ep = ep + 1;
     }
     memset(cnt, 0, sizeof cnt);
@@ -242,7 +244,9 @@ internal void research_tick(ee_player *pl, uint32_t now) {
     int next = ep + 1, miss = requirements_missing(pl);
     ee_tech_data *ed = epoch_tech(pl, next);
     int pacing = cfg_of(pl)->pacing;
-    int due = ed && !follow_held(pl) && (now >= *timer || pacing == PACE_RUSH || (pacing == PACE_FOLLOW && human_count()) || (copper_mode(pl) && ep < FARM_EPOCH));
+    int due = ed && !follow_held(pl) && (now >= civ_mgr_get_timers(cm, 0) || pacing == PACE_RUSH ||
+                                         (pacing == PACE_FOLLOW && human_count()) ||
+                                         (copper_mode(pl) && ep < FARM_EPOCH));
     z->due = due; z->miss = miss;
     for (int id = 14; id < RS_IDS; id++) {   // the candidates (0 .. 13: the epochs)
         ee_tech *t = tech_tree_lookup(tt, id);
@@ -276,7 +280,7 @@ internal void research_tick(ee_player *pl, uint32_t now) {
         if (nc < RS_CAND) cand[nc++] = c;
     }
     nc = rs_improvements(pl, idx, tt, cnt, cand, nc);
-    qsort(cand, (size_t)nc, sizeof *cand, rs_cmp);
+    sim_sort(cand, (size_t)nc, sizeof *cand, rs_cmp);   // rs_cmp ends on the id: one order on every PC
     int hold[7] = { 0 }, waits[5] = { 0 }, buys = 0;
     int bw = g_rs_want[idx] - 1;   // build.c: the University, Hospital or Temple it saves for comes first - the techs are researched there (not its first production building: research does not wait for that)
     if (bw >= 0 && pr_kind(bw) >= 0) bw = -1;
@@ -289,8 +293,9 @@ internal void research_tick(ee_player *pl, uint32_t now) {
         if (c->rank > RS_LINE) break;
         z->left[c->rank]++;
         if (z->next[c->rank] < 0) z->next[c->rank] = c->id;
-        struct rs_bld *m = !c->ut && rs_pays(stock, hold, c->cost) ? rs_maker(tech_get_data(c->t), bl, nb) : NULL;
-        if (buys < 4 && (c->ut ? rs_pays(stock, hold, c->cost) && rs_buy_imp(pl, z, c, c->rank) : m && rs_buy(z, m, c, c->rank))) {
+        struct rs_bld *m = !c->ut && rs_pays(pl, hold, c->cost) ? rs_maker(tech_get_data(c->t), bl, nb) : NULL;
+        if (buys < 4 && (c->ut ? rs_pays(pl, hold, c->cost) && rs_buy_imp(pl, z, c, c->rank)
+                               : m && rs_buy(z, m, c, c->rank))) {
             size_t l = strlen(told);
             if (l < sizeof told - 20) snprintf(told + l, sizeof told - l, " %d(rank %d)", c->id, c->rank);
             buys++; c->rank = 0;
@@ -319,7 +324,7 @@ internal void research_tick(ee_player *pl, uint32_t now) {
                 for (int r = 2; r < 7; r++) sum += cand[k].cost[r];
                 if (cand[k].rank && cand[k].counts && sum < bsum) { bsum = sum; best = &cand[k]; }
             }
-            struct rs_bld *m = best && rs_pays(stock, hold, best->cost) ? rs_maker(tech_get_data(best->t), bl, nb) : NULL;
+            struct rs_bld *m = best && rs_pays(pl, hold, best->cost) ? rs_maker(tech_get_data(best->t), bl, nb) : NULL;
             if (m && rs_buy(z, m, best, RS_EPOCH)) {
                 size_t l = strlen(told);
                 if (l < sizeof told - 32) snprintf(told + l, sizeof told - l, " %d(for the epoch)", best->id);
@@ -329,7 +334,7 @@ internal void research_tick(ee_player *pl, uint32_t now) {
             if (!tech_get_queueable(et)) tech_set_queueable(et, 1);   // nothing holds it (ein): lost on its way, as the others
             struct rs_cand c = { .id = tech_data_get_id(ed), .t = et };
             for (int r = 2; r < 7; r++) c.cost[r] = epoch_cost(pl, next, r);
-            struct rs_bld *m = rs_pays(stock, hold, c.cost) ? rs_maker(ed, bl, nb) : NULL;
+            struct rs_bld *m = rs_pays(pl, hold, c.cost) ? rs_maker(ed, bl, nb) : NULL;
             if (m && rs_buy(z, m, &c, RS_EPOCH)) {
                 size_t l = strlen(told);
                 if (l < sizeof told - 24) snprintf(told + l, sizeof told - l, " epoch %d", next);
@@ -345,9 +350,9 @@ internal void research_tick(ee_player *pl, uint32_t now) {
         if (z->next[RS_REST] < 0) z->next[RS_REST] = c->id;
         if (buys >= 4) continue;
         if (!any4++) prio_hold(pl, S_PLAN, rows, NULL);
-        if (c->ut) { if (!rs_pays(stock, rows, c->cost) || !rs_buy_imp(pl, z, c, RS_REST)) continue; }
+        if (c->ut) { if (!rs_pays(pl, rows, c->cost) || !rs_buy_imp(pl, z, c, RS_REST)) continue; }
         else {
-            struct rs_bld *m = rs_pays(stock, rows, c->cost) ? rs_maker(tech_get_data(c->t), bl, nb) : NULL;
+            struct rs_bld *m = rs_pays(pl, rows, c->cost) ? rs_maker(tech_get_data(c->t), bl, nb) : NULL;
             if (!m || !rs_buy(z, m, c, RS_REST)) continue;
         }
         buys++;
@@ -362,7 +367,8 @@ internal void research_tick(ee_player *pl, uint32_t now) {
         log_locked("# research: P%u at %.1f min, epoch %d: to buy rank 1 %d (next %d), rank 2 %d (next %d), rank 4 %d (next %d) | epoch %d: %s, due at %.1f min, requirements missing %d | "
                    "held back F%d W%d S%d G%d I%d | bought so far %u / %u / %u epochs and for them / %u (%u of them units' improvements), %u not taken, %u set free\n",
                    idx, now / 60000.0, ep, z->left[1], z->next[1], z->left[2], z->next[2], z->left[4], z->next[4], next, !ed ? "none" : due ? "due" : "not due",
-                   *timer / 60000.0, miss, hold[2], hold[3], hold[4], hold[5], hold[6], z->bought[1], z->bought[2], z->bought[3], z->bought[4], z->improved, z->refused, z->freed);
+                   civ_mgr_get_timers(cm, 0) / 60000.0, miss, hold[2], hold[3], hold[4], hold[5], hold[6], z->bought[1],
+                   z->bought[2], z->bought[3], z->bought[4], z->improved, z->refused, z->freed);
     }
 }
 internal void research_install(void) {

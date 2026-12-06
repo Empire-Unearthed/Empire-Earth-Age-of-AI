@@ -508,7 +508,7 @@ internal void settings_read(const char *ini, const char *test_ini) {
     for (int s = 0; s < SETTING_SECTION_N; s++)
         if (k_setting_sections[s].kind != SECK_TEST) settings_unknown(ini, k_setting_sections[s].sec);
     static char names[4096];   // and the sections that are none (an old [medium]: the medium AI plays [ai_base])
-#ifdef _WIN32
+#if defined _WIN32 && !defined EE_MOD_NATIVE   // (OpenEE64's builds read the ini by the mod's own rules, Windows too)
     DWORD n = GetPrivateProfileSectionNamesA(names, sizeof names, ini);
 #else   // os_ini_get with no section gives the section names, as GetPrivateProfileSectionNamesA does
     DWORD n = os_ini_get(NULL, NULL, "", names, sizeof names, ini);

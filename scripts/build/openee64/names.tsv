@@ -40,8 +40,10 @@ field	EECPAGTask.danger_weight	EECPAGTask::mAggression
 field	EECPAGTask.location	EECPAGTask::mLocation	
 field	EECPAGTask.target_player	EECPAGTask::mPlayer	
 field	EECPAGTask.target_unit	EECPAGTask::mUnit	
+field	EECPAttackGroup.id	EECPAttackGroup::mID	
 field	EECPAttackSubGroup.group	EECPAttackSubGroup::mGroup	
 field	EECPAttackSubGroup.hold_until	EECPAttackSubGroup::mNextScanTime	
+field	EECPAttackSubGroup.id	EECPAttackSubGroup::mID	
 field	EECPAttackSubGroup.move_player	EECPAttackSubGroup::mFlags	
 field	EECPAttackSubGroup.next_update	EECPAttackSubGroup::mNextUpdateTime	
 field	EECPAttackSubGroup.owner	EECPAttackSubGroup::mPlayer	

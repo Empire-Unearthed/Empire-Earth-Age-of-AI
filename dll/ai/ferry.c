@@ -105,7 +105,7 @@ internal void squadrons_support(unsigned idx, int k, ivec2 at, int oc, uint32_t 
 internal int squadrons_support_state(unsigned idx, int k);
 #define FY_BH_TRIP 2   // THE BRIDGEHEAD (stations.c): a push's citizens a transport of its first wave takes at most
 internal int fy_is_cit(const struct ex_unit *e) {   // a passenger that is a citizen (a push's bridgehead)
-    ee_unit_type *td = e->u && unit_get_serial(e->u) == e->id ? unit_get_type_data(e->u) : NULL;
+    ee_unit_type *td = unit_same(e->u, e->id) ? unit_get_type_data(e->u) : NULL;
     return td && is_citizen_type(unit_type_get_id(td));
 }
 internal int fy_trip_cits(const struct fy_trip *t) {
@@ -340,7 +340,7 @@ internal float ferry_way_value(unsigned idx, int oc, ivec2 p, uint32_t now) {
 }
 internal int fy_scout_ok(ee_player *pl, unsigned idx, int k) {
     ee_unit *u = g_sn_sx[idx & 15][k].u;
-    return u && unit_get_serial(u) == g_sn_sx[idx & 15][k].id && unit_get_owner(u) == pl && unit_alive(u) && !expand_has(pl, u);
+    return unit_same(u, g_sn_sx[idx & 15][k].id) && unit_get_owner(u) == pl && unit_alive(u) && !expand_has(pl, u);
 }
 internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_trip *t, int kind, int imp, unsigned a, unsigned b, int n, ivec2 dest, int push, uint32_t now) {
     ee_unit *pass[16];
@@ -350,7 +350,8 @@ internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_tr
     int pn = (kind == 1 || kind == 2) ? 16 : n, lim = pn > n ? n : 16;
     int np = kind == 1 ? sn_ferry_pick(pl, push >= 0 && push < SNP_N ? push : SNP_MAIN, a, dest, pass, pn) : kind == 3 ? sn_push_pick(pl, push, dest, pass, n) : kind >= 4 ? 0 : wk_ferry_pick(pl, a, dest, pass, pn);
     if (kind == 4 && push >= 0 && push < SN_SX && fy_scout_ok(pl, idx, push)) { pass[0] = g_sn_sx[idx & 15][push].u; np = 1; }   // SCOUTS ACROSS
-    if (kind == 5 && push >= 0 && push < FY_HX && g_fy_hx[idx & 15][push].u && unit_get_serial(g_fy_hx[idx & 15][push].u) == g_fy_hx[idx & 15][push].id && unit_alive(g_fy_hx[idx & 15][push].u)) {   // PROPHETS ACROSS: it and its escort
+    if (kind == 5 && push >= 0 && push < FY_HX && unit_same(g_fy_hx[idx & 15][push].u, g_fy_hx[idx & 15][push].id)
+        && unit_alive(g_fy_hx[idx & 15][push].u)) {   // PROPHETS ACROSS: it and its escort
         pass[0] = g_fy_hx[idx & 15][push].u;
         np = 1 + sn_escort_units(idx, a, pass + 1, n - 1);
         int m = 1;
@@ -837,7 +838,8 @@ internal void fy_look(ee_player *pl, unsigned idx, struct fy_st *f, uint32_t now
     }
     for (int k = 0; k < FY_HX && !held; k++) {   // PROPHETS ACROSS (holy.c): one transport a prophet and its escort
         ee_unit *u = g_fy_hx[idx][k].u;
-        if (!g_fy_hx[idx][k].t || now - g_fy_hx[idx][k].t > 10000 || !u || unit_get_serial(u) != g_fy_hx[idx][k].id || !unit_alive(u)) continue;
+        if (!g_fy_hx[idx][k].t || now - g_fy_hx[idx][k].t > 10000) continue;
+        if (!unit_same(u, g_fy_hx[idx][k].id) || !unit_alive(u)) continue;
         if (fy_carries_id(idx, g_fy_hx[idx][k].id) || !unit_on_map(u) || bk_land_of(unit_get_tile(u)) != g_fy_hx[idx][k].from) continue;   // taken, or no longer where it asked from
         struct fy_trip *t = NULL;
         for (int i = 0; i < FY_TRIPS && !t; i++) if (!f->t[i].phase) t = &f->t[i];
@@ -900,7 +902,9 @@ internal int fy_last_word(ee_player *pl, unsigned idx, struct fy_st *f, struct f
     for (int i = 0; i < FY_TRIPS; i++) {
         struct fy_trip *o = &f->t[i];
         if (o->phase != 2 || o->kind != 3 || o->push != t->push) continue;
-        for (int k = 0; k < o->npass; k++) if (!unit_on_map(o->pass[k].u) && !fy_is_cit(&o->pass[k])) u[n++] = o->pass[k].u;
+        for (int k = 0; k < o->npass; k++)   // another trip's list, not pruned this tick: its serial first
+            if (unit_same(o->pass[k].u, o->pass[k].id) && !unit_on_map(o->pass[k].u) && !fy_is_cit(&o->pass[k]))
+                u[n++] = o->pass[k].u;
     }
     int r = sn_last_word(pl, idx, t->push, u, n, now), k = t->push;
     if (r >= 0) return r;

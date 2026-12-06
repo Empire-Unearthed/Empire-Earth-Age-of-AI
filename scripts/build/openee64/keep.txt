@@ -8,6 +8,7 @@ class_is_ship
 class_is_structure
 error_box_text
 game_player
+game_start_seed
 game_steps
 game_time
 gate_lock_find

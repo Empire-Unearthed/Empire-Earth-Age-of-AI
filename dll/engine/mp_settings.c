@@ -56,7 +56,7 @@ internal int mps_size(const struct setting_row *r, const uint8_t *at) {
     default: return 4;
     }
 }
-#ifdef _WIN32
+#ifndef EE_MOD_NATIVE   // (retail's DLL: on OpenEE64 the game matches the mods itself, by version - mps_install)
 internal uint32_t mps_dll_hash(void) {
     HMODULE self = NULL;
     char path[MAX_PATH];
@@ -71,30 +71,13 @@ internal uint32_t mps_dll_hash(void) {
     CloseHandle(f);
     return h;
 }
-#else
-// the module's file: in the mod's folder (g_game_dir on OpenEE64: eeaimod.c install), named by mod.ini's Native, the
-// suffix OpenEE64 gives a module here
-internal uint32_t mps_dll_hash(void) {
-    char path[MAX_PATH + 32];
-#ifdef __APPLE__
-    snprintf(path, sizeof path, "%sageofai.dylib", g_game_dir);
-#else
-    snprintf(path, sizeof path, "%sageofai.so", g_game_dir);
-#endif
-    FILE *f = fopen(path, "rb");
-    if (!f) return 0;
-    uint32_t h = 2166136261u;
-    static uint8_t buf[65536];
-    size_t got;
-    while ((got = fread(buf, 1, sizeof buf, f)) > 0) h = mps_fnv(h, buf, got);
-    fclose(f);
-    return h;
-}
 #endif
 internal void mps_fp_make(struct mps_fp *fp) {
     memset(fp, 0, sizeof *fp);
     fp->format = MPS_FORMAT;
+#ifndef EE_MOD_NATIVE
     if (!g_mps.dll) g_mps.dll = mps_dll_hash();
+#endif
     fp->dll = g_mps.dll;
     fp->persona = g_mps_persona_hash ? g_mps_persona_hash() : 0;
     uint32_t all = 2166136261u;
@@ -343,6 +326,13 @@ internal void mps_install(void) {
     g_mps_keys = 0;
     for (int i = 0; i < SETTING_N; i++) g_mps_keys += g_mps_row[i];
     if (g_set.vanilla_compatible) { if (g_log) fprintf(g_log, "# mp settings: off (vanilla_compatible)\n"); return; }
+#ifdef EE_MOD_NATIVE
+    // OpenEE64 matches every PC's mods itself: the same mods at the same version, and the Mods page's settings, which
+    // the host's game gives the others (docs/openee64.md "Settings"). A file's bytes are no part of it: the same
+    // version is the same mod on every system
+    if (g_log) fprintf(g_log, "# mp settings: off (OpenEE64 matches the mods by version)\n");
+    return;
+#endif
     mod_msg_on(MOD_MSG_FINGERPRINT, mps_fp_seen);
     mod_msg_on(MOD_MSG_HOST_VALUES, mps_values_seen);
     g_mps.on = 1;

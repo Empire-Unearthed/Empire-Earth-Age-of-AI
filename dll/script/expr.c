@@ -161,14 +161,16 @@ internal int xb_is(const struct xval *v) { return v->kind == XV_REC && v->w && v
 // when read (xhl_out) - a set or a removal frees what was there, so a value read before must not point into it. A
 // list nobody holds any more is freed by the marking from every machine (xhl_sweep - the runner names them,
 // g_x_machines) and with the game (x_triggers_reset).
-struct xhlist { struct xhlist *next; struct xval *it; int n, cap, mark, num; };
+// field: held by a personality's field (A FIELD'S ENTRIES, below DICTS)
+struct xhlist { struct xhlist *next; struct xval *it; int n, cap, mark, num, field; };
 internal struct xhlist *g_xhl;
 // a dict's entry (DICTS): its key - kobj an object's number, kn an int, ks a text (malloc'd) -, its value - vn, vs
 // (malloc'd) of the four plain types, else xv: a value of the dict's own (as a list's item: xo_copy, malloc'd)
 struct xdent { int kobj; double kn; char *ks; double vn; char *vs; int vhas_s; struct xval *xv; };
 // ix: THE INDEX (xdict_find) - nix places, an entry's number + 1 in each; nidx: the entries in it so far; odd: a text
-// key among them that isn't plain (x_plain); mark: the sweep's (as a list's)
-struct xdict { struct xdict *next; int kt, vt, n, cap; struct xdent def, *e; int *ix, nix, nidx, odd, mark; };
+// key among them that isn't plain (x_plain); mark: the sweep's (as a list's); field: a personality's field or held by
+// one (A FIELD'S ENTRIES)
+struct xdict { struct xdict *next; int kt, vt, n, cap; struct xdent def, *e; int *ix, nix, nidx, odd, mark, field; };
 internal struct xdict *g_xdicts;
 internal int g_xdict_n;   // the dicts in g_xdicts
 internal int g_xhl_n, g_xhl_made;   // lists, made since the last sweep
@@ -245,11 +247,13 @@ internal const char *x_strdup(const char *s, size_t n) {   // n bytes of s as a 
 
 // a vars function whose body is statements, name(a, b) { ... }: its value is X_BODY, then "(a, b) => { ... }" (tfile_parse)
 #define X_BODY '\x01'
-// two texts the same, their case ignored - exactly as lstrcmpiA tells it (the user's language: an umlaut's
-// capital and small letter the same), but without asking it while every character is plain ASCII (x_plain_char):
-// Windows' compare takes ~100 ns, and a name looked up by its letters meets dozens of names on its way (a builtin's
-// was found after up to 22 of them). Not plain: a character above 0x7E or below a space (Windows ignores some, folds
-// others), the apostrophe and the hyphen (its word order weighs them apart from the letters)
+// two texts the same, their case ignored - exactly as os_strcmpi tells it (the retail DLL: lstrcmpiA, the user's
+// language - an umlaut's capital and small letter the same; OpenEE64's builds: base/chars.h fold_icmp, Windows-1252's
+// letters folded by one rule on every OS, as a decision every PC makes must), but without asking it while every
+// character is plain ASCII (x_plain_char): Windows' compare takes ~100 ns, and a name looked up by its letters meets
+// dozens of names on its way (a builtin's was found after up to 22 of them). Not plain: a character above 0x7E or below
+// a space (Windows ignores some, folds others), the apostrophe and the hyphen (its word order weighs them apart from
+// the letters)
 internal int x_plain_char(unsigned c) { return c - 0x20u <= 0x5Eu && c != '-' && c != 39; }
 internal int x_plain(const char *s) {   // a text of plain characters only
     for (; *s; s++) if (!x_plain_char((unsigned char)*s)) return 0;
@@ -807,14 +811,14 @@ internal void x_scan_file(const char *id, const char *text) {
     for (const char *s = text; *s; ) {
         while (*s == ' ' || *s == '\t') s++;
         const char *b = s;
-        while (isalnum((unsigned char)*s) || *s == '_') s++;
+        while (x_isalnum((unsigned char)*s) || *s == '_') s++;
         size_t n = (size_t)(s - b);
         char mod = 0;   // override name ..., merge rec = { (CLASSES) - the name after it
         if (!depth && ((n == 8 && !strncmp(b, "override", 8)) || (n == 5 && !strncmp(b, "merge", 5))) && (*s == ' ' || *s == '\t')) {
             mod = *b;
             while (*s == ' ' || *s == '\t') s++;
             b = s;
-            while (isalnum((unsigned char)*s) || *s == '_') s++;
+            while (x_isalnum((unsigned char)*s) || *s == '_') s++;
             n = (size_t)(s - b);
         }
         int abst = 0;
@@ -843,7 +847,7 @@ internal void x_scan_file(const char *id, const char *text) {
             const char *f = s;
             while (*f == ' ' || *f == '	') f++;
             const char *fb = f;
-            while (isalnum((unsigned char)*f) || *f == '_') f++;
+            while (x_isalnum((unsigned char)*f) || *f == '_') f++;
             x_scan_field(fi, fb, (size_t)(f - fb));
         } else if (!depth && ((n == 9 && !strncmp(b, "namespace", 9)) || (n == 5 && !strncmp(b, "using", 5))) && (*s == ' ' || *s == '	')) {
             const char *q = s;   // namespace a.b; / using a.b; (the file reader checks them: tfile_parse_at, scripts)
@@ -1003,6 +1007,13 @@ internal void xdual_kept(struct xval *v, double n, const char *s) {   // the sam
 #define XV_IS_NUM(v) ((v)->has_n && (v)->w && !(v)->has_s && !(v)->ln && !(v)->kind && !(v)->obj && !(v)->miss)
 internal int xis_num(const struct xval *v, double *n) { if (v->has_n) *n = v->n; return v->has_n; }
 internal double xto_num(const struct xval *v) { return v->has_n ? v->n : 0; }
+// x toward 0, as a whole number: what x86's conversion to a 64-bit integer gives on every target - beyond its range
+// and for NaN the "integer indefinite" (INT64_MIN), where C leaves it undefined and arm64 saturates (NaN 0). A
+// decision's round(), floor(), int() and ceil() must come out alike on every PC.
+internal double x_trunc(double x) {
+    if (!(x >= -9223372036854775808.0 && x < 9223372036854775808.0)) return (double)INT64_MIN;
+    return (double)(long long)x;
+}
 internal int xtrue(const struct xval *v) { return v->w && (v->ln || v->obj || v->kind || (v->has_n ? v->n != 0 : v->s[0] != 0)); }   // a list, a player, a function: true
 // n to dec decimals, a half away from 0 (0.625 -> 0.63, 62.5 -> 63) - printf's own rounding takes a half to the even
 // digit (0.62, 62), which nobody writing a text expects
@@ -1015,7 +1026,7 @@ internal double x_round_dec(double n, int dec) {
 }
 internal void xnum_text(double n, char *out, int cap) {   // a number as a text: whole, or up to 2 decimals
     double r = n < 0 ? -n : n;
-    if (r - (double)(long long)r < 1e-9 && r < 1e15) {   // (its digits by hand: printf takes ~100 ns, and most numbers said are whole)
+    if (r < 1e15 && r - (double)(long long)r < 1e-9) {   // (its digits by hand: printf takes ~100 ns, and most numbers said are whole)
         char t[24];
         long long x = (long long)n;
         unsigned long long u = x < 0 ? 0ull - (unsigned long long)x : (unsigned long long)x;
@@ -1267,9 +1278,10 @@ internal void xst_scan(const char *src) {
         while (*q == ' ' || *q == '\t') q++;
         int k = 0;
         char name[40];
-        while ((isalnum((unsigned char)*q) || *q == '_') && k < 39) name[k++] = *q++;
+        while ((x_isalnum((unsigned char)*q) || *q == '_') && k < 39) name[k++] = *q++;
         name[k] = 0;
-        if (!k || isalnum((unsigned char)*q) || *q == '_' || g_xst_n == XST_MAX) continue;   // (told when it is parsed)
+        if (!k || x_isalnum((unsigned char)*q) || *q == '_' || g_xst_n == XST_MAX)
+            continue;   // (told when it is parsed)
         os_strcpyn(g_xst[g_xst_n].name, name, sizeof g_xst[0].name);
         g_xst[g_xst_n].iface = w == 9;
         g_xst[g_xst_n++].decl = NULL;
@@ -1337,7 +1349,8 @@ internal int xps_type_scan(const char **ps, char *out, int cap) {
     for (; *s && k < cap - 1; s++) {
         if (*s == '<') depth++;
         else if (*s == '>' && depth > 0) depth--;
-        else if (!(isalnum((unsigned char)*s) || *s == '_' || *s == '?' || (depth > 0 && (*s == ',' || *s == ' ')))) break;
+        else if (!(x_isalnum((unsigned char)*s) || *s == '_' || *s == '?' || (depth > 0 && (*s == ',' || *s == ' '))))
+            break;
         out[k++] = *s;
     }
     out[k] = 0;
@@ -1411,7 +1424,7 @@ internal int xps_newline_before(struct xps *p) { return p->nl && p->nl_pos == p-
 internal int xps_word(struct xps *p, const char *w) {   // a keyword (return, in ...), not the start of a longer name
     xps_space(p);
     size_t n = strlen(w);
-    if (strncmp(p->s, w, n) || isalnum((unsigned char)p->s[n]) || p->s[n] == '_') return 0;
+    if (strncmp(p->s, w, n) || x_isalnum((unsigned char)p->s[n]) || p->s[n] == '_') return 0;
     p->s += n;
     return 1;
 }
@@ -1583,11 +1596,12 @@ internal const char *xps_lambda_head(const char *s, char names[8][24], char type
     if (*s != ')') for (;;) {
         int isref = !strncmp(s, "ref", 3) && (s[3] == ' ' || s[3] == '\t');   // ref name: type - a place, not a value (its type "&type")
         if (isref) for (s += 3; *s == ' ' || *s == '\t'; s++) {}
-        if ((!isalpha((unsigned char)*s) && *s != '_') || *n >= 8) return NULL;   // (a 9th: no head - before names[8])
+        if ((!x_isalpha((unsigned char)*s) && *s != '_') || *n >= 8)
+            return NULL;   // (a 9th: no head - before names[8])
         int k = 0;
-        while ((isalnum((unsigned char)*s) || *s == '_') && k < 23) names[*n][k++] = *s++;
+        while ((x_isalnum((unsigned char)*s) || *s == '_') && k < 23) names[*n][k++] = *s++;
         names[*n][k] = 0;
-        if (isalnum((unsigned char)*s) || *s == '_' || *s == '.') return NULL;
+        if (x_isalnum((unsigned char)*s) || *s == '_' || *s == '.') return NULL;
         types[*n][0] = isref ? '&' : 0;
         types[*n][isref] = 0;
         while (*s == ' ' || *s == '\t') s++;
@@ -1804,9 +1818,13 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
                 if (!p->err && !xps_op(p, "]")) { p->err = 1; p->why = "{ [key] = value }: a ] missing"; }
                 if (p->err) break;
             } else {
-                if (!isalpha((unsigned char)*ks) && *ks != '_') { p->err = 1; p->why = "{ name = value } or { [key] = value }"; break; }
-                while ((isalnum((unsigned char)*p->s) || *p->s == '_') && k < 39) key[k++] = *p->s++;
-                if (isalnum((unsigned char)*p->s) || *p->s == '_') { p->err = 1; p->why = "a name over 39 characters"; break; }
+                if (!x_isalpha((unsigned char)*ks) && *ks != '_') {
+                    p->err = 1; p->why = "{ name = value } or { [key] = value }"; break;
+                }
+                while ((x_isalnum((unsigned char)*p->s) || *p->s == '_') && k < 39) key[k++] = *p->s++;
+                if (x_isalnum((unsigned char)*p->s) || *p->s == '_') {
+                    p->err = 1; p->why = "a name over 39 characters"; break;
+                }
             }
             key[k] = 0;
             for (int i = 0; i < n && !p->err && k; i++)
@@ -1860,8 +1878,10 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
             o = XOFF(p, o);
         } else {
             if (*e == '%') { n /= 100; e++; fl = 1; }   // 70% = 0.7
-            else if (*e == 's' && !isalnum((unsigned char)e[1]) && e[1] != '_') { e++; fl = 1; }   // 20s: seconds
-            else if (!strncmp(e, "min", 3) && !isalnum((unsigned char)e[3]) && e[3] != '_') { n *= 60; e += 3; fl = 1; }   // 19.5min
+            else if (*e == 's' && !x_isalnum((unsigned char)e[1]) && e[1] != '_') { e++; fl = 1; }   // 20s: seconds
+            else if (!strncmp(e, "min", 3) && !x_isalnum((unsigned char)e[3]) && e[3] != '_') {   // 19.5min
+                n *= 60; e += 3; fl = 1;
+            }
             p->s = e;
             o = xn_new(p, XN_NUM, s);
             if (!o) return;
@@ -1869,10 +1889,11 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
             o->op = (unsigned char)(fl ? 'f' : 'i');   // its type: a float or an int (the check's)
             o = XOFF(p, o);
         }
-    } else if (isalpha((unsigned char)*s) || *s == '_') {
+    } else if (x_isalpha((unsigned char)*s) || *s == '_') {
         char name[40];
         int n = 0;
-        while ((isalnum((unsigned char)*s) || *s == '_' || (*s == '.' && isalpha((unsigned char)s[1]))) && n < 39) name[n++] = *s++;
+        while ((x_isalnum((unsigned char)*s) || *s == '_' || (*s == '.' && x_isalpha((unsigned char)s[1]))) && n < 39)
+            name[n++] = *s++;
         name[n] = 0;
         p->s = s;
         if (x_name_eq(name, "true") || x_name_eq(name, "false")) {
@@ -1987,11 +2008,11 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
             o = XOFF(p, x);
             continue;
         }
-        if (!(p->s[0] == '.' && isalpha((unsigned char)p->s[1]) && k != XN_NAME && k != XN_NUM)) break;
+        if (!(p->s[0] == '.' && x_isalpha((unsigned char)p->s[1]) && k != XN_NAME && k != XN_NUM)) break;
         const char *at = p->s++;
         char name[24];
         int n = 0;
-        while ((isalnum((unsigned char)*p->s) || *p->s == '_') && n < 23) name[n++] = *p->s++;
+        while ((x_isalnum((unsigned char)*p->s) || *p->s == '_') && n < 23) name[n++] = *p->s++;
         name[n] = 0;
         uintptr_t *it = NULL;
         int na = 0, cap = 0;
@@ -2145,8 +2166,8 @@ internal void xps_expr(struct xps *p, struct xnode **out) {   // an expression, 
 internal int xps_name(struct xps *p, char name[40], int must) {
     xps_space(p);
     const char *q = p->s;
-    if (!isalpha((unsigned char)*q) && *q != '_') return 0;
-    while (isalnum((unsigned char)*q) || *q == '_') q++;
+    if (!x_isalpha((unsigned char)*q) && *q != '_') return 0;
+    while (x_isalnum((unsigned char)*q) || *q == '_') q++;
     if (q - p->s >= 40) { if (must) { p->err = 1; p->why = "a name over 39 characters"; } return 0; }
     os_strcpyn(name, p->s, (int)(q - p->s) + 1);
     if (x_word_reserved(name)) { if (must) { p->err = 1; p->why = "a word of the language is no name"; } return 0; }
@@ -2185,7 +2206,7 @@ internal int xps_iface_named(const char *t) {
     char b[40];
     int k = 0;
     if (*t == '&') t++;
-    while ((isalnum((unsigned char)*t) || *t == '_') && k < 39) b[k++] = *t++;
+    while ((x_isalnum((unsigned char)*t) || *t == '_') && k < 39) b[k++] = *t++;
     b[k] = 0;
     if (*t == '?') t++;
     int si = k && !*t ? xst_find(b) : -1;
@@ -2198,13 +2219,13 @@ internal const char *xps_tparams(const char *s, char tn[XG_MAX][24], char tb[XG_
     for (s++;;) {
         int k = 0;
         while (*s == ' ') s++;
-        while ((isalnum((unsigned char)*s) || *s == '_') && k < 23) tn[*n][k++] = *s++;
+        while ((x_isalnum((unsigned char)*s) || *s == '_') && k < 23) tn[*n][k++] = *s++;
         tn[*n][k] = 0;
         while (*s == ' ') s++;
-        if (!k || isdigit((unsigned char)tn[*n][0]) || *s++ != ':' || *n == XG_MAX) return NULL;
+        if (!k || x_isdigit((unsigned char)tn[*n][0]) || *s++ != ':' || *n == XG_MAX) return NULL;
         while (*s == ' ') s++;
         k = 0;
-        while ((isalnum((unsigned char)*s) || *s == '_') && k < 39) tb[*n][k++] = *s++;
+        while ((x_isalnum((unsigned char)*s) || *s == '_') && k < 39) tb[*n][k++] = *s++;
         tb[*n][k] = 0;
         while (*s == ' ') s++;
         if (!k) return NULL;
@@ -2266,7 +2287,7 @@ internal void xps_stmt(struct xps *p, struct xnode **out) {
         // moved to the script's top (xps_stmts): known in the whole file, never set anew
         const char *q = p->s;
         int k = 0;
-        while ((isalnum((unsigned char)*q) || *q == '_') && k < 39) name[k++] = *q++;
+        while ((x_isalnum((unsigned char)*q) || *q == '_') && k < 39) name[k++] = *q++;
         name[k] = 0;
         char pn[8][24], pt[8][64], tn[XG_MAX][24], tb[XG_MAX][40];
         int npn, ntp = 0;
@@ -2274,7 +2295,8 @@ internal void xps_stmt(struct xps *p, struct xnode **out) {
             const char *e = xps_tparams(q, tn, tb, &ntp);
             if (e && *e == '(') q = e; else ntp = -1;   // (none of the form: no declaration - what it is the rest tells)
         }
-        const char *body = k && ntp >= 0 && !isdigit((unsigned char)name[0]) && *q == '(' && !x_word_reserved(name) ? xps_lambda_head(q, pn, pt, &npn, 1) : NULL;
+        const char *body = k && ntp >= 0 && !x_isdigit((unsigned char)name[0]) && *q == '(' && !x_word_reserved(name)
+                           ? xps_lambda_head(q, pn, pt, &npn, 1) : NULL;
         if (body) {
             int tt[XG_MAX];
             char ret[64];
@@ -3415,7 +3437,7 @@ internal char g_xr_path[MAX_PATH], g_xr_qpath[MAX_PATH];   // the file being che
 internal const char *g_xr_text, *g_xr_pathc;   // its text; its path kept (a declaration's)
 internal int *g_xr_ls, g_xr_nls, g_xr_utf8, g_xr_busy;   // its lines' starts; UTF-8 (a script) or the code page's (a text file)
 internal int g_xr_qline = -1, g_xr_qcol, g_xr_qdone;
-internal int xr_wc(char c) { return isalnum((unsigned char)c) || c == '_'; }
+internal int xr_wc(char c) { return x_isalnum((unsigned char)c) || c == '_'; }
 internal void xr_push(struct xr_ctx *c) { c->up = g_xrc; g_xrc = c; }
 internal void xr_file(const char *path, const char *text, int utf8) {   // the file a check reads now
     if (!g_xr_out) return;
@@ -4060,7 +4082,8 @@ internal int xg_canon(const struct xgen *g, const char *t, const int *map, char 
         int hit = -1;
         for (int j = 0; g && j < g->n && hit < 0; j++) {
             size_t wl = strlen(g->name[j]);
-            if (!strncmp(q, g->name[j], wl) && (q == t || !(isalnum((unsigned char)q[-1]) || q[-1] == '_')) && !(isalnum((unsigned char)q[wl]) || q[wl] == '_')) hit = j;
+            if (!strncmp(q, g->name[j], wl) && (q == t || !(x_isalnum((unsigned char)q[-1]) || q[-1] == '_'))
+                && !(x_isalnum((unsigned char)q[wl]) || q[wl] == '_')) hit = j;
         }
         if (hit < 0) { out[o++] = *q++; continue; }
         o += snprintf(out + o, (size_t)(cap - o), "$%d", map ? map[hit] : hit);
@@ -4253,7 +4276,8 @@ internal int xg_unify(const struct xgen *g, const char *t, int ta, int *bind, ch
     for (int j = 0; j < g->n; j++) {   // a type parameter where its type can't be read off (func<T, int>)
         const char *w = strstr(b, g->name[j]);
         size_t wl = strlen(g->name[j]);
-        if (w && (w == b || !(isalnum((unsigned char)w[-1]) || w[-1] == '_')) && !(isalnum((unsigned char)w[wl]) || w[wl] == '_')) {
+        if (w && (w == b || !(x_isalnum((unsigned char)w[-1]) || w[-1] == '_'))
+            && !(x_isalnum((unsigned char)w[wl]) || w[wl] == '_')) {
             snprintf(why, (size_t)cap, "%s can't be read off a%s %s - name it in a parameter of its own (T, T?, seq<T>, list<T>, dict<K, V>)", g->name[j],
                      xan(xty_name(ta, tn, sizeof tn)), tn);
             return 0;
@@ -4405,7 +4429,7 @@ internal int x_check_struct(struct xcheck *k, const struct xnode *n, struct xsco
         while (*w == ' ' || *w == ',' || *w == '\t') w++;
         char nm[40], why[200];
         int q = 0;
-        while ((isalnum((unsigned char)*w) || *w == '_') && q < 39) nm[q++] = *w++;
+        while ((x_isalnum((unsigned char)*w) || *w == '_') && q < 39) nm[q++] = *w++;
         nm[q] = 0;
         if (!q) { if (*w) return xc_fail(k, n, "struct name: an interface, another { ... } - the interfaces' names after the :"); break; }
         int si = xst_find(nm);
@@ -5429,6 +5453,31 @@ internal struct xhlist *xhl_new(void) {
     return h;
 }
 internal void xhl_value(struct xval *v, struct xhlist *h) { xnothing(v); if (h) { v->w = 1; v->kind = XV_HLIST; v->hl = h; } }
+// A FIELD'S ENTRIES: a personality's dict field is made while g_xdict_keep holds (xop_dict), and every list or dict put
+// into it, at any depth, is marked as the field's too - a handle, shared: d[a][b] = v and l = d[a]; l[1] = v set the
+// field through another value. A line runs on the PCs that show it only (its chance, its pauses), so an entry it set
+// would differ between PCs: only a handler or a decision (c->game) sets one, as persona_field_set the field itself.
+// A list or dict once a field's stays marked when taken out again (whoever still holds it may be the field).
+internal void xo_field(const struct xval *v) {
+    if (v->kind == XV_HLIST && v->hl && !v->hl->field) {
+        v->hl->field = 1;
+        for (int i = 0; i < v->hl->n; i++) xo_field(&v->hl->it[i]);
+    }
+    if (v->kind == XV_DICT && v->dict && !v->dict->field) {
+        struct xdict *d = v->dict;
+        d->field = 1;
+        if (d->def.xv) xo_field(d->def.xv);
+        for (int i = 0; i < d->n; i++) if (d->e[i].xv) xo_field(d->e[i].xv);
+    }
+    for (int i = 0; v->it && i < v->ln; i++) xo_field(&v->it[i]);
+    for (int i = 0; v->kind == XV_REC && v->rec && i < v->rec->n; i++) xo_field(&v->rec->val[i]);
+}
+// a list or dict of a field's (field) set here: 0 and told in a line, which may not
+internal int xo_field_ok(struct xe *e, int field, const char *what) {
+    if (!field || e->c->game) return 1;
+    x_fail(e, "%s: a line can't set a field's entry - only a handler or a decision", what);
+    return 0;
+}
 internal int xhl_room(struct xe *e, struct xhlist *h, int n) {
     if (n <= h->cap) return 1;
     int cap = h->cap ? h->cap * 2 : 8;
@@ -5451,9 +5500,11 @@ internal int xhl_put(struct xe *e, struct xhlist *h, int i, const struct xval *v
         xo_copy(&t, v);
         xo_free(&h->it[i]);
         h->it[i] = t;
+        if (h->field) xo_field(&h->it[i]);   // (a list of a field's: what it holds is the field's too)
         return 1;
     }
     xo_copy(&h->it[i], v);
+    if (h->field) xo_field(&h->it[i]);
     return 1;
 }
 internal void xhl_free(struct xhlist *h) {
@@ -5521,6 +5572,11 @@ internal void xhl_method(struct xe *e, int id, struct xval *l, struct xval *a, i
     if (!h) { x_fail(e, ".%s(...): %s - no list", k[id], l->w ? xtext_of(l) : "null"); return; }
     for (int i = 0; i < na; i++) x_use(e, &a[i]);
     if (e->err) return;
+    if (h->field && id >= XHM_ADD && id <= XHM_CLEAR) {   // (A FIELD'S ENTRIES)
+        char what[24];
+        snprintf(what, sizeof what, ".%s(...)", k[id]);
+        if (!xo_field_ok(e, 1, what)) return;
+    }
     int i = id == XHM_INSERT || id == XHM_REMOVE_AT ? (int)a[0].n : 0;
     if ((id == XHM_INSERT || id == XHM_REMOVE_AT) && (!x_numeric_ok(e, &a[0]) || (double)i != a[0].n || i < 1 || i > h->n + (id == XHM_INSERT))) {
         if (!e->err) x_fail(e, ".%s(%s%s): no such place - the list has %d (the first is 1%s)", k[id], xtext_of(&a[0]), id == XHM_INSERT ? ", ..." : "", h->n, id == XHM_INSERT ? ", one past the last: at its end" : "");
@@ -5665,10 +5721,10 @@ internal int xdict_fit(struct xe *e, int t, const struct xval *v, struct xdent *
     return 0;
 }
 // THE INDEX: a dict of more than a few entries finds one by its key's hash, not by walking them all (a text key was a
-// compare of Windows' with every entry). Made and added to when the dict is asked (entries come from xdict_set, a
-// saved game's xdict_put, a personality's fields read back: nidx tells what is new). A text key is the same as
-// lstrcmpiA tells it - which no hash knows for a key that isn't plain ASCII: with one such in the dict (odd), or
-// asked for, it is walked as before
+// compare of Windows' with every entry). Made and added to when the dict is asked (entries come from xdict_set, a saved
+// game's xdict_put, a personality's fields read back: nidx tells what is new). A text key is the same as os_strcmpi
+// tells it (x_ieq) - which no hash knows for a key that isn't plain ASCII: with one such in the dict (odd), or asked
+// for, it is walked as before
 internal unsigned xdict_hash(const struct xdict *d, const struct xdent *k) {
     unsigned h = 2166136261u;
     if (d->kt < XT_INT) h = (unsigned)k->kobj;
@@ -5753,6 +5809,7 @@ internal void xdict_set(struct xe *e, struct xdict *d, const struct xval *key, c
         *x = k;
     }
     x->vn = nv.vn; x->vs = nv.vs; x->vhas_s = nv.vhas_s; x->xv = nv.xv;
+    if (d->field && x->xv) xo_field(x->xv);   // (a dict of a field's: what it holds is the field's too)
 }
 
 // the triggers (TRIGGERS below): t.on, t.fired, t.name read here
@@ -6059,7 +6116,7 @@ internal int x_cmd_arg(struct xe *e, const char *verb, const struct xval *v, cha
     }
     else if (v->has_n) {
         double r = v->n < 0 ? -v->n : v->n;
-        if (r - (double)(long long)r < 1e-9 && r < 1e15) snprintf(out, (size_t)cap, "%lld", (long long)v->n);
+        if (r < 1e15 && r - (double)(long long)r < 1e-9) snprintf(out, (size_t)cap, "%lld", (long long)v->n);
         else snprintf(out, (size_t)cap, "%.6g", v->n);
     } else {
         if (strchr(v->s, '\n')) { x_fail(e, "%s(...): a line break in a command's argument", verb); return 0; }
@@ -6549,8 +6606,8 @@ internal void x_call_apply(struct xe *e, const char *name, struct xval *a, int n
         for (int i = 1; i < na; i++) { double x = xto_num(&a[i]); if (mx ? x > r : x < r) r = x; }
         xnum(v, r);
     } else if (f == 3) { double x = xto_num(&a[0]); xnum(v, x < 0 ? -x : x); }
-    else if (f == 4) { double x = xto_num(&a[0]); xnum(v, (double)(long long)(x < 0 ? x - 0.5 : x + 0.5)); }
-    else if (f == 6) { double x = xto_num(&a[0]), r = (double)(long long)x; xnum(v, r > x ? r - 1 : r); }   // down: floor(-1.5) -2
+    else if (f == 4) { double x = xto_num(&a[0]); xnum(v, x_trunc(x < 0 ? x - 0.5 : x + 0.5)); }
+    else if (f == 6) { double x = xto_num(&a[0]), r = x_trunc(x); xnum(v, r > x ? r - 1 : r); }   // down: floor(-1.5) -2
     else if (f == 15) { *v = a[0]; x_pick(e->c, v); xb_unbox(v); }   // pick(l): one of its items at random (a value: itself)
     else if (f == 12 || f == 13) {   // str(x): its text only (epoch: "Copper Age"); number(x): its number - a text
         double x;                        // that is one ("12"), else nothing (number(t) ?? 0)
@@ -6579,8 +6636,8 @@ internal void x_call_apply(struct xe *e, const char *name, struct xval *a, int n
         xnum(v, hit);
     }
     else if (f == 14) xnum(v, det_log2f((float)xto_num(&a[0])));   // the same bits on every PC (base/math.c)
-    else if (f == 20) xnum(v, (double)(long long)xto_num(&a[0]));   // int(x): toward 0 (int(-2.5) -2), int(epoch) its number
-    else if (f == 21) { double x = xto_num(&a[0]), r = (double)(long long)x; xnum(v, r < x ? r + 1 : r); }   // ceil(1.2) 2
+    else if (f == 20) xnum(v, x_trunc(xto_num(&a[0])));   // int(x): toward 0 (int(-2.5) -2), int(epoch) its number
+    else if (f == 21) { double x = xto_num(&a[0]), r = x_trunc(x); xnum(v, r < x ? r + 1 : r); }   // ceil(1.2) 2
     else xnum(v, x_rnd01(e->c) * (na ? xto_num(&a[0]) : 1));   // rnd(n): 0 <= x < n, rnd(): 0 <= x < 1
     if (hlv && (f == 8 || f == 9 || f == 11 || f == 15)) { struct xval t = *v; xvm_copy(v, &t); }   // (an item of a list: copied out)
 }
@@ -6677,6 +6734,8 @@ internal void xop_dict(struct xe *e, int types, const struct xval *d, struct xva
     t->vt = types & 0xFFFF;
     if (!g_xdict_keep) { t->next = g_xdicts; g_xdicts = t; g_xdict_n++; g_xhl_made++; }   // (the sweep's to free)
     if (!xdict_val(e, t, d, &t->def, "dict<K, V>(default)")) { if (g_xdict_keep) x_dict_free(t); return; }
+    t->field = g_xdict_keep;   // (a personality's field: A FIELD'S ENTRIES)
+    if (t->field && t->def.xv) xo_field(t->def.xv);
     xnothing(v);
     v->w = 1; v->kind = XV_DICT; v->dict = t; v->s = "a dict";
 }
@@ -6762,6 +6821,7 @@ internal void xop_seti(struct xe *e, int op, const struct xval *d, const struct 
         int i = (int)key->n;
         if (!x_numeric_ok(e, &kk)) return;
         if (!key->w || (double)i != key->n || i < 1 || i > d->hl->n) { x_fail(e, "[%s]: no such item - the list has %d (the first is [1])", xtext_of(key), d->hl->n); return; }
+        if (!xo_field_ok(e, d->hl->field, "[...] = ...")) return;   // (A FIELD'S ENTRIES)
         if (op) {
             struct xval cur;
             xhl_out(d->hl, i - 1, &cur);
@@ -6774,6 +6834,7 @@ internal void xop_seti(struct xe *e, int op, const struct xval *d, const struct 
         return;
     }
     if (d->kind != XV_DICT) { x_fail(e, "[...] = ...: %.40s is no dict - a seq's item is set where the check knows the seq (let l: seq<int> = ..., a parameter's type)", xtext_of(d)); return; }
+    if (!xo_field_ok(e, d->dict->field, "[...] = ...")) return;   // (A FIELD'S ENTRIES)
     if (op) {   // d[k] += 1: what it holds now (or the default), op the value
         struct xval cur;
         xdict_get(e, d->dict, key, &cur);
@@ -6956,7 +7017,8 @@ internal int x_fills_ok(const char *text, const char **why, struct xcheck *k, st
             src[n = f] = 0;
         }
         int expr = strpbrk(src, " <>=?\"'(+[!&|") != NULL;
-        int name = !expr && n && strspn(src, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.") == (size_t)n && !isdigit((unsigned char)*src);
+        const char *letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.";
+        int name = !expr && n && strspn(src, letters) == (size_t)n && !x_isdigit((unsigned char)*src);
         // (the language server's record: the placeholder's place in the string's text - x_check XN_STR, tl_value)
         struct xr_ctx xp = { XR_SUB, NULL, 0, NULL, (long)(s + 1 - text), 0, NULL, NULL, NULL };
         if (g_xrc && g_xrc->kind == XR_STR && g_xrc->code == text) xr_push(&xp);
@@ -7115,10 +7177,10 @@ internal int tl_key_line(const char *t) {   // a line that starts a key ("name =
     while (*t == ' ' || *t == '\t') t++;
     if (!strncmp(t, "let", 3) && (t[3] == ' ' || t[3] == '\t')) return 1;
     const char *k = t;
-    while (*t && (isalnum((unsigned char)*t) || strchr("_:.-", *t))) t++;
+    while (*t && (x_isalnum((unsigned char)*t) || strchr("_:.-", *t))) t++;
     if (t == k) return 0;
     if (*t == '(') {   // a function's parameters: names and commas
-        for (t++; *t && *t != ')'; t++) if (!isalnum((unsigned char)*t) && !strchr("_, ", *t)) return 0;
+        for (t++; *t && *t != ')'; t++) if (!x_isalnum((unsigned char)*t) && !strchr("_, ", *t)) return 0;
         if (*t++ != ')') return 0;
         while (*t == ' ' || *t == '\t') t++;
         if (*t == '{') return 1;
@@ -7348,9 +7410,9 @@ internal void tl_let(struct tlex *l, tfile_fn fn, void *arg, const char *file) {
     char name[40], type[48] = "", why[200], what[64];
     int k = 0;
     tl_blank(l, 0);
-    while ((isalnum((unsigned char)*l->s) || *l->s == '_') && k < 39) name[k++] = *l->s++;
+    while ((x_isalnum((unsigned char)*l->s) || *l->s == '_') && k < 39) name[k++] = *l->s++;
     name[k] = 0;
-    if (!k || isdigit((unsigned char)name[0]) || x_word_reserved(name)) { tl_error(l, "let name = value"); return; }
+    if (!k || x_isdigit((unsigned char)name[0]) || x_word_reserved(name)) { tl_error(l, "let name = value"); return; }
     tl_blank(l, 0);
     if (*l->s == ':') {   // its type as written: let n: float = 0, let g: dict<player, int> = ...
         int t = 0;
@@ -7414,8 +7476,8 @@ internal int tl_ns_name(const char *s, size_t *n) {   // a.b.c: names, dots betw
     size_t k = 0;
     for (;;) {
         size_t m = 0;
-        while (isalnum((unsigned char)s[k + m]) || s[k + m] == '_') m++;
-        if (!m || isdigit((unsigned char)s[k])) return 0;
+        while (x_isalnum((unsigned char)s[k + m]) || s[k + m] == '_') m++;
+        if (!m || x_isdigit((unsigned char)s[k])) return 0;
         char w[64];
         os_strcpyn(w, s + k, (int)(m < 63 ? m : 63) + 1);
         if (x_word_reserved(w)) return 0;
@@ -7555,7 +7617,7 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
         } else {
             char key[160];
             int n = 0;
-            while (*l.s && (isalnum((unsigned char)*l.s) || *l.s == '_') && n < 47) key[n++] = *l.s++;
+            while (*l.s && (x_isalnum((unsigned char)*l.s) || *l.s == '_') && n < 47) key[n++] = *l.s++;
             key[n] = 0;
             if (!depth && ((n == 9 && !strcmp(key, "namespace")) || (n == 5 && !strcmp(key, "using"))) && (*l.s == ' ' || *l.s == '\t')) {
                 tl_ns_line(&l, key, &ns_seen, uses, &nuse);   // namespace a.b; using c.d; (NAMESPACES)
@@ -7571,7 +7633,7 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
                 mod = key[0];
                 while (*l.s == ' ' || *l.s == '\t') l.s++;
                 n = 0;
-                while (*l.s && (isalnum((unsigned char)*l.s) || *l.s == '_') && n < 47) key[n++] = *l.s++;
+                while (*l.s && (x_isalnum((unsigned char)*l.s) || *l.s == '_') && n < 47) key[n++] = *l.s++;
                 key[n] = 0;
                 if (!n) { tl_error(&l, mod == 'o' ? "override name => ... - the name it replaces" : "merge rec = { ... } - the record it adds to"); goto next; }
             }
@@ -7602,9 +7664,11 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
                     if (*l.s == ')' && !np) break;
                     char pnm[24];
                     int k = 0;
-                    while ((isalnum((unsigned char)*l.s) || *l.s == '_') && k < 23) pnm[k++] = *l.s++;
+                    while ((x_isalnum((unsigned char)*l.s) || *l.s == '_') && k < 23) pnm[k++] = *l.s++;
                     pnm[k] = 0;
-                    if (!k || isdigit((unsigned char)pnm[0])) { why = "a parameter must be a name: name(a, b) = ..."; break; }
+                    if (!k || x_isdigit((unsigned char)pnm[0])) {
+                        why = "a parameter must be a name: name(a, b) = ..."; break;
+                    }
                     char look[27];   // ",a,": a whole name among the earlier ones, "(a,b," - (count, t) has no t twice
                     const char *par = key + strcspn(key, "(");
                     os_sprintf(look, ",%s,", pnm);
@@ -8537,6 +8601,7 @@ internal void xvm_ref_put(struct xvm *m, struct xe *e, struct xvframe *f, const 
     const struct xref *r = rv->ref;
     struct xview *w = r->w;
     if (r->hl) {   // a list's item: made anew there (a row's place set whole: a row again)
+        if (!xo_field_ok(e, r->hl->field, "a ref's place = ...")) return;   // (A FIELD'S ENTRIES)
         const struct xval *cur = &r->hl->it[r->slot];
         if (!xref_build(e, cur, r->path, r->np, nv, &built)) return;
         if (!r->np && xb_is(cur) && !xb_is(&built)) xb_box(&built);

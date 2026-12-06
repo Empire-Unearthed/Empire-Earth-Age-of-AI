@@ -534,3 +534,108 @@ extern "C" void task_set_unknown_30(ee_task *task, uint8_t v)
 {
     layer::obj<EECPAGTask>(task)->mIsActive = v != 0;
 }
+
+// over: EECPASGLand::RequestPath
+// EECPASGLand::RequestPath: his patch_asg_route (hook_asg_route, dll/ai/attack.c). OpenEE64 hands the two tiles as
+// void* to EETileCoordinates, U2DPoint<long> (8-byte coordinates on Linux and macOS): his hook gets them copied into
+// his int[2] {x, y}, and what it changed (the goal moved onto a weak spot or a breach) is written back, as retail's
+// hook writes the caller's tile itself
+extern "C" { typedef void (*asg_route_hook)(ee_attack_subgroup *, int *, int *); }
+static asg_route_hook sHook_asg_route;
+extern "C" int patch_asg_route(asg_route_hook h) { sHook_asg_route = h; return 1; }
+extern "C" void (*sNext_asg_route)(EECPASGLand*, void*, void*) __asm__(EE_MOD_DECORATED(
+    "?RequestPath@EECPASGLand@@UEAAXPEAX0@Z$next", "_ZN11EECPASGLand11RequestPathEPvS0_$next"));
+void EECPASGLand::RequestPath(void* inFrom, void* inTo)
+{
+    if (sHook_asg_route == NULL) {
+        sNext_asg_route(this, inFrom, inTo);
+        return;
+    }
+    EETileCoordinate* theFrom = static_cast<EETileCoordinate*>(inFrom);
+    EETileCoordinate* theTo = static_cast<EETileCoordinate*>(inTo);
+    int theStart[2] = { 0, 0 };
+    int theDest[2] = { 0, 0 };
+    if (theFrom != NULL) {
+        theStart[0] = static_cast<int>(theFrom->mX);
+        theStart[1] = static_cast<int>(theFrom->mY);
+    }
+    if (theTo != NULL) {
+        theDest[0] = static_cast<int>(theTo->mX);
+        theDest[1] = static_cast<int>(theTo->mY);
+    }
+    sHook_asg_route(layer::as<ee_attack_subgroup *>(this), theFrom != NULL ? theStart : NULL,
+                    theTo != NULL ? theDest : NULL);
+    if (theFrom != NULL) {
+        theFrom->mX = static_cast<long>(theStart[0]);
+        theFrom->mY = static_cast<long>(theStart[1]);
+    }
+    if (theTo != NULL) {
+        theTo->mX = static_cast<long>(theDest[0]);
+        theTo->mY = static_cast<long>(theDest[1]);
+    }
+}
+// the original his hook calls: his int[2] tiles as the EETileCoordinates the function underneath reads, and what it
+// may change of them written back into his
+extern "C" void attack_subgroup_plan_route(ee_attack_subgroup *o, int *start, int *dest)
+{
+    long theStartX = start != NULL ? start[0] : 0;
+    long theStartY = start != NULL ? start[1] : 0;
+    long theDestX = dest != NULL ? dest[0] : 0;
+    long theDestY = dest != NULL ? dest[1] : 0;
+    EETileCoordinate theStart(theStartX, theStartY);
+    EETileCoordinate theDest(theDestX, theDestY);
+    sNext_asg_route(layer::obj<EECPASGLand>(o), start != NULL ? &theStart : NULL, dest != NULL ? &theDest : NULL);
+    if (start != NULL) {
+        start[0] = static_cast<int>(theStart.mX);
+        start[1] = static_cast<int>(theStart.mY);
+    }
+    if (dest != NULL) {
+        dest[0] = static_cast<int>(theDest.mX);
+        dest[1] = static_cast<int>(theDest.mY);
+    }
+}
+
+// over: EEAIGPGModifierLandAttackSubGroupRoutePlanner::GetCost
+// EEAIGPGModifierLandAttackSubGroupRoutePlanner::GetCost: his patch_route_cost (hook_route_cost, dll/ai/attack.c).
+// His int *edge is the A* node his hook only hands back to route_planner_cost, never reads: the node's address as
+// that handle (layer::as refuses his int* for an object of its own, which his code would step through)
+extern "C" { typedef int (*route_cost_hook)(ee_route_planner *, int *, ee_route_node *); }
+static route_cost_hook sHook_route_cost;
+extern "C" int patch_route_cost(route_cost_hook h) { sHook_route_cost = h; return 1; }
+extern "C" long (*sNext_route_cost)(EEAIGPGModifierLandAttackSubGroupRoutePlanner*, EEAIAStarGraphNode*,
+                                    EEAIPathSubSector*) __asm__(EE_MOD_DECORATED(
+    "?GetCost@EEAIGPGModifierLandAttackSubGroupRoutePlanner@@UEAAJPEAUEEAIAStarGraphNode@@PEAVEEAIPathSubSector@@@Z"
+    "$next",
+    "_ZN45EEAIGPGModifierLandAttackSubGroupRoutePlanner7GetCostEP18EEAIAStarGraphNodeP17EEAIPathSubSector$next"));
+long EEAIGPGModifierLandAttackSubGroupRoutePlanner::GetCost(EEAIAStarGraphNode* inFrom, EEAIPathSubSector* inTo)
+{
+    if (sHook_route_cost == NULL)
+        return sNext_route_cost(this, inFrom, inTo);
+    return static_cast<long>(sHook_route_cost(layer::as<ee_route_planner *>(this), reinterpret_cast<int *>(inFrom),
+                                              layer::as<ee_route_node *>(inTo)));
+}
+// the original his hook calls: the handle back as the node it is
+extern "C" int route_planner_cost(ee_route_planner *o, int *edge, ee_route_node *node)
+{
+    return static_cast<int>(sNext_route_cost(layer::obj<EEAIGPGModifierLandAttackSubGroupRoutePlanner>(o),
+                                             reinterpret_cast<EEAIAStarGraphNode*>(edge),
+                                             layer::as<EEAIPathSubSector*>(node)));
+}
+
+// an attack subgroup's route (his attack_subgroup_route_at): its points' count, and point i from the front as his
+// {x, y} - OpenEE64's std::deque<EECPASGPathPoint> read as itself (its tile's coordinates are longs, 8 bytes on
+// Linux and macOS), NULL past the end
+extern "C" unsigned route_count(const void *dq)
+{
+    return dq != NULL ? static_cast<unsigned>(static_cast<const std::deque<EECPASGPathPoint>*>(dq)->size()) : 0;
+}
+extern "C" int *route_point(const void *dq, unsigned i, int *out)
+{
+    const std::deque<EECPASGPathPoint>* thePath = static_cast<const std::deque<EECPASGPathPoint>*>(dq);
+    if (thePath == NULL || i >= thePath->size())
+        return NULL;
+    const EECPASGPathPoint& thePoint = (*thePath)[i];
+    out[0] = static_cast<int>(thePoint.mTile.mX);
+    out[1] = static_cast<int>(thePoint.mTile.mY);
+    return out;
+}

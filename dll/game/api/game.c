@@ -163,6 +163,10 @@ internal inline void game_player_out(int flag, int index) { fn_world_player_out(
 // the local player resigns (the menu's message sent), the exit dialog's confirmation (the originals of diplo.c's hooks)
 // the game's rand() (msvcrt's, through its import): the generator every PC of a game shares
 internal inline int game_rand(void) { return (*(int (__cdecl **)(void))data_game_iat_rand)(); }
+// the seed the game's start message brought every PC (EEMStartLoading: the simulation's generator seeded with it, the
+// front end's +0x54 set to it), the same on every PC of a game from its start on - a generator of the mod's seeded
+// with it draws alike on every PC (OpenEE64's game_rand is one: openee64/api/world.cpp)
+internal inline uint32_t game_start_seed(void) { ee_ui *ui = game_get_ui(); return ui ? ui_get_seed(ui) : 0; }
 
 // THE GAME'S STRINGS: its runtime's UWideString and UString (16 bytes, the text at +4; the code gives them 32 bytes,
 // aligned 8) through the game's imports - made, set, freed as the game does

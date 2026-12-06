@@ -252,7 +252,7 @@ internal int ws_found_of(ee_model *t, struct ws_found *f) {
     for (uint32_t k = 0; k < model_get_material_count(t); k++) {
         if (!mat[k]) continue;
         uint32_t vf = material_get_vertex_first(mat[k]), vc = material_get_vertex_count(mat[k]);
-        uint32_t pf = material_get_polygon_first(mat[k])[0], pc = material_get_polygon_count(mat[k])[0];
+        uint32_t pf = material_lod_first(mat[k], 0), pc = material_lod_count(mat[k], 0);
         for (uint32_t i = pf; i < pf + pc; i++) {
             ee_vertex *p[3];
             float z[3];
@@ -322,9 +322,9 @@ internal int ws_skirt_make(ee_rasterizer *ras, ee_model *m, ee_model *tower, uns
     for (uint32_t l = 0; l < nl; l++) {
         uint32_t pat = 0;
         for (uint32_t k = 0; k < nm; k++) {
-            uint32_t pc = material_get_polygon_count(ord[k])[l];
+            uint32_t pc = material_lod_count(ord[k], l);
             if (!pc) continue;
-            if (!pa[l] || material_get_polygon_first(ord[k])[l] != pat) return -1;
+            if (!pa[l] || material_lod_first(ord[k], l) != pat) return -1;
             pat += pc;
         }
         if (pa[l] && pat > polygons_get_count(pa[l])) return -1;
@@ -353,7 +353,7 @@ internal int ws_skirt_make(ee_rasterizer *ras, ee_model *m, ee_model *tower, uns
     for (uint32_t l = 0; ok && l < nl; l++)
         for (uint32_t k = 0; ok && k < nm; k++) {
             uint32_t vf = material_get_vertex_first(ord[k]), vc = material_get_vertex_count(ord[k]);
-            uint32_t pf = material_get_polygon_first(ord[k])[l], pc = material_get_polygon_count(ord[k])[l];
+            uint32_t pf = material_lod_first(ord[k], l), pc = material_lod_count(ord[k], l);
             const uint16_t *ix = pc ? polygons_get_indices(pa[l]) : NULL;
             for (uint32_t t = pf; ok && t < pf + pc; t++) {
                 uint16_t c[3] = { ix[t * 3], ix[t * 3 + 1], ix[t * 3 + 2] };
@@ -473,7 +473,7 @@ internal int ws_skirt_make(ee_rasterizer *ras, ee_model *m, ee_model *tower, uns
             uint16_t *dst = polygons_get_indices(npa[l]);
             uint32_t to = 0, own = 0;
             for (uint32_t k = 0; k < nm; k++) {
-                uint32_t pf = material_get_polygon_first(ord[k])[l], pc = material_get_polygon_count(ord[k])[l];
+                uint32_t pf = material_lod_first(ord[k], l), pc = material_lod_count(ord[k], l);
                 memcpy(dst + to * 3, src + pf * 3, (size_t)pc * 3 * sizeof *dst);
                 to += pc; own += pc;
                 for (uint32_t i = 0; i < bd.tri_n; i++)
@@ -487,14 +487,13 @@ internal int ws_skirt_make(ee_rasterizer *ras, ee_model *m, ee_model *tower, uns
             for (uint32_t l = 0; l < nl; l++) if (npa[l]) pa[l] = npa[l];
             uint32_t pto[16] = { 0 };
             for (uint32_t k = 0; k < nm; k++) {
-                uint32_t *pf = material_get_polygon_first(ord[k]), *pc = material_get_polygon_count(ord[k]);
                 for (uint32_t l = 0; l < nl; l++) {
-                    uint32_t add = 0;
+                    uint32_t add = 0, pc = material_lod_count(ord[k], l);
                     for (uint32_t i = 0; i < bd.tri_n; i++) add += bd.tri[i].l == l && bd.tri[i].k == k;
-                    if (!pc[l] && !add) continue;
-                    pf[l] = pto[l];
-                    pc[l] += add;
-                    pto[l] += pc[l];
+                    if (!pc && !add) continue;
+                    material_set_lod_first(ord[k], l, pto[l]);
+                    material_set_lod_count(ord[k], l, pc + add);
+                    pto[l] += pc + add;
                 }
                 material_set_vertex_first(ord[k], start[k]);
                 material_set_vertex_count(ord[k], material_get_vertex_count(ord[k]) + extra[k]);

@@ -222,7 +222,7 @@ internal int x_units_of(struct xctx *c, int pl, const struct xval *a, int na, st
     }
     x_units_settle(c->script);   // the spawns and effects asked for done
     grid_each(x_units_add, &s);
-    qsort(s.ids, (size_t)s.n, sizeof *s.ids, x_id_order);
+    sim_sort(s.ids, (size_t)s.n, sizeof *s.ids, x_id_order);
     struct xval *it = s.n ? x_alloc((size_t)s.n * sizeof *it) : NULL;
     xnothing(v);
     for (int i = 0; it && i < s.n; i++) x_unit(&it[i], unit_by_id(s.ids[i]));

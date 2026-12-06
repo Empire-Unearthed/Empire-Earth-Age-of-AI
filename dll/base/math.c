@@ -19,11 +19,6 @@ internal inline float ceil_exact(float x) {
 #define ceilf(x) ceil_exact(x)
 
 // COMMON SMALL TOOLS (scripts/build/dup_check.py: one of each)
-// qsort / bsearch over an array of pointers: by address
-internal int ptr_cmp(const void *a, const void *b) {
-    uintptr_t x = (uintptr_t)*(void *const *)a, y = (uintptr_t)*(void *const *)b;
-    return x < y ? -1 : x > y;
-}
 // a union-find's root of a (up[] its parents), the path halved on the way
 internal int uf_find(int *up, int a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; }
 // the largest difference of n floats a[] from b[], relative to b where b is above 1

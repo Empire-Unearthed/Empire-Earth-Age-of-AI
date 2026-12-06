@@ -35,7 +35,7 @@ internal void dump_player(void *rm, uint32_t now) {
     // (unsigned long): POSIX's sprintf checks %lx, DWORD is 32 bits there - the same width as on Windows, no new code
     os_sprintf(path, "%s" OS_SEP "s%08lx_r%u_P%d_t%06u.bin", g_dump_dir, (unsigned long)g_session, run,
                player_get_index(pl), now);
-    FILE *f = fopen(path, "wb");
+    FILE *f = os_fopen(path, "wb");
     if (!f) return;
     dump_region(f, "player", pl, 0x1000);
     dump_region(f, "civmgr", cm, 0x100);

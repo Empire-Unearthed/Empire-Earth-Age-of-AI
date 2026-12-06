@@ -49,8 +49,11 @@ internal void *x_player_of(const struct xval *v) {   // the player a value is - 
     if (v->obj) return v->okind == XK_PLAYER ? player_at(v->obj - 1) : NULL;
     return v->has_s ? x_player_named(v->s) : NULL;
 }
+// a colour's text: its name in this PC's language where it is shown, the fixed English one in a decision (c->game),
+// which every PC works out alike whatever language its game is in
+internal const char *x_color_text(const struct xctx *c, int k) { return c->game ? k_color_names[k][0] : color_name(k); }
 // member m of player px
-internal void x_member(void *px, const struct xmember *m, struct xval *v) {
+internal void x_member(const struct xctx *c, void *px, const struct xmember *m, struct xval *v) {
     xnothing(v);
     if (!px) return;
     int x = pidx(px);
@@ -80,9 +83,19 @@ internal void x_member(void *px, const struct xmember *m, struct xval *v) {
     if (!strcmp(n, "stock")) { xnum(v, r); return; }
     if (!strcmp(n, "name")) { xstr(v, player_name(px)); return; }
     if (!strcmp(n, "title")) { const char *s = persona_title(x); if (s) xstr(v, s); return; }   // voice/persona.c THE SHOWN NAME
-    if (!strcmp(n, "epoch")) { char ep[96]; epoch_text(px, ep, sizeof ep); xdual(v, current_epoch(px) + 1, ep); return; }
-    if (!strcmp(n, "color")) { int c = player_color(px); if (c >= 0) xdual(v, c + 1, color_name(c)); return; }
-    if (!strcmp(n, "civilization") || !strcmp(n, "civilization_en")) { const char *s = player_civ_of(px, n[12] == '_'); if (s) xstr(v, s); return; }
+    if (!strcmp(n, "epoch")) {   // its text as the colour's: the game's localized one, the English one in a decision
+        char ep[96];
+        if (c->game) os_strcpyn(ep, epoch_name(current_epoch(px)), sizeof ep);
+        else epoch_text(px, ep, sizeof ep);
+        xdual(v, current_epoch(px) + 1, ep);
+        return;
+    }
+    if (!strcmp(n, "color")) { int k = player_color(px); if (k >= 0) xdual(v, k + 1, x_color_text(c, k)); return; }
+    if (!strcmp(n, "civilization") || !strcmp(n, "civilization_en")) {   // a decision: the English name on every PC
+        const char *s = player_civ_of(px, n[12] == '_' || c->game);
+        if (s) xstr(v, s);
+        return;
+    }
     if (!strcmp(n, "soldiers")) r = g_ws.soldiers[x];
     else if (!strcmp(n, "citizens")) r = g_ws.citizens[x];
     else if (!strcmp(n, "population")) r = g_ws.soldiers[x] + g_ws.citizens[x];
@@ -91,12 +104,13 @@ internal void x_member(void *px, const struct xmember *m, struct xval *v) {
     else if (!strcmp(n, "walls")) r = g_ws.walls[x];
     else if (!strcmp(n, "centers")) r = g_ws.centers[x];
     else if (!strcmp(n, "territories")) r = news_territories(x);   // ai/news.c THE HOLDERS
-    else if (!strcmp(n, "strength")) r = (double)(long)g_ws.power[x];
+    else if (!strcmp(n, "strength")) r = (double)(int32_t)g_ws.power[x];   // int32_t: a long is 8 bytes on Linux
     else if (!strcmp(n, "rank")) { r = 1; for (int j = 1; j < nplayers(); j++) r += j != x && x_alive(j) && g_ws.power[j] > g_ws.power[x]; }
     else if (!strcmp(n, "alive")) r = !is_out(px);
     else if (!strcmp(n, "unit_limit")) r = game_unit_limit(px);
     else if (!strcmp(n, "map_revealed")) r = player_get_explore_all(px) != 0;
-    else if (!strcmp(n, "human")) r = (unsigned)x == (unsigned)own_player();
+    // the human at this PC - in a decision (c->game) any human's player, which every PC sees alike
+    else if (!strcmp(n, "human")) r = c->game ? player_is_human(px) : (unsigned)x == (unsigned)own_player();
     else if (!strcmp(n, "vassals")) for (int j = 1; j < nplayers(); j++) r += j != x && x_alive(j) && g_lord[j] == x;
     else if (!strcmp(n, "allies") || !strcmp(n, "enemies"))
         for (int j = 1; j < nplayers(); j++) r += j != x && x_alive(j) && (n[0] == 'a' ? allied_with(x, j) : stance_of(px, j) != 0);
@@ -213,7 +227,7 @@ internal int x_builtin(struct xctx *c, const char *name, struct xval *v) {
         if (!m || m->kind == XM_REL || m->kind == XM_FILTER || m->kind == XM_DO) return 0;   // a relation needs its other player: them.opinion(me)
         if (!p) { x_missing(c, who); xnothing(v); return 1; }   // lord.soldiers without a lord
         if (m->kind == XM_LINK) { x_player(v, x_lord(p), name); return 1; }   // them.lord: a player, to be checked
-        x_member(p, m, v);
+        x_member(c, p, m, v);
         return 1;
     }
     void *p = x_path(c, name, (int)strlen(name), &ok, who);
@@ -228,9 +242,11 @@ internal int x_builtin(struct xctx *c, const char *name, struct xval *v) {
     if (g < N_XGLOBALS) {
         double r = 0;
         if (!strcmp(name, "minutes")) r = (double)(game_time() / 60000u);
-        else if (!strcmp(name, "language")) { xstr(v, g_lang); return 1; }
-        else if (!strcmp(name, "llm_equal")) r = g_llm_equal;
-        else if (!strcmp(name, "llm_constrained")) r = g_llm_constrained;
+        // this PC's language: none in a decision (c->game), which every PC works out alike
+        else if (!strcmp(name, "language")) { xstr(v, c->game ? "" : g_lang); return 1; }
+        // this PC's [llm] keys: none in a multiplayer game's decision (no language model plays one, llm.c)
+        else if (!strcmp(name, "llm_equal")) r = c->game && g_mp ? 0 : g_llm_equal;
+        else if (!strcmp(name, "llm_constrained")) r = c->game && g_mp ? 0 : g_llm_constrained;
         else if (!strcmp(name, "population_limit")) r = pop_limit_setting();   // the game setting (econ.c)
         else if (!strcmp(name, "max_population")) {
             for (int j = 1; j < nplayers(); j++) if (x_alive(j) && g_ws.soldiers[j] + g_ws.citizens[j] > r) r = g_ws.soldiers[j] + g_ws.citizens[j];
@@ -241,7 +257,7 @@ internal int x_builtin(struct xctx *c, const char *name, struct xval *v) {
     }
     const struct xmember *m = x_find_member(name, (int)strlen(name));   // without "me.": my epoch, traits, allies, enemies
     if (!x_mine(name)) return 0;
-    x_member(c->pl, m, v);
+    x_member(c, c->pl, m, v);
     return 1;
 }
 // a name that is a value of its own - a player, a game value, one of mine without "me." - and no placeholder may
@@ -455,7 +471,7 @@ internal int x_slot_member(struct xctx *c, const struct xval *o, const char *nam
         if (pc->idx == -1) { double d[3] = { pc->rgb[0], pc->rgb[1], pc->rgb[2] }; xvec(v, d, 3); }
         else {
             int k = pc->idx >= 0 ? pc->idx : setup_slot_get_color(setup_slot_at(g_x_setup, s));
-            if (k >= 0 && k < 17) xdual(v, k + 1, color_name(k));
+            if (k >= 0 && k < 17) xdual(v, k + 1, x_color_text(c, k));
         }
     } else return 0;
     return 1;
@@ -535,7 +551,7 @@ internal int x_player_set(struct xctx *c, const struct xval *o, const char *name
     os_sprintf(t, "player %d.%s = %ld", i, name, (long)v->n);
     if (x_did(c, t)) return c->script;
     if (limit) player_set_pop_b1c(p, player_get_pop_b1c(p) + (int)v->n - game_unit_limit(p));
-    else player_stock_at(p)[r] = (int)v->n;
+    else player_set_stock(p, r, (int)v->n);
     return c->script;
 }
 
@@ -587,7 +603,7 @@ internal int x_obj_get(struct xctx *c, const struct xval *o, int mi, struct xval
     if (o->okind != XK_PLAYER || mi < 0 || mi >= N_XMEMBERS || k_xmembers[mi].kind != XM_PLAYER || mi == XMI_UNITS) return 0;
     void *p = player_at(o->obj - 1);
     if (!p) return 0;
-    x_member(p, &k_xmembers[mi], v);
+    x_member(c, p, &k_xmembers[mi], v);
     return 1;
 }
 // o.name, o.name(a ...) (expr.c x_obj_member: a member of its kind, its arguments counted)
@@ -607,7 +623,7 @@ internal int x_obj_member_of(struct xctx *c, const struct xval *o, const char *n
         const struct xmember *m = x_find_member(name, (int)strlen(name));
         if (!m) return 0;
         if (!strcmp(name, "units")) x_units_of(c, o->obj - 1, a, na, v);
-        else if (m->kind == XM_PLAYER) x_member(p, m, v);
+        else if (m->kind == XM_PLAYER) x_member(c, p, m, v);
         else if (m->kind == XM_LINK) x_player(v, x_lord(p), "lord");
         else if (m->kind == XM_FILTER) x_count_of(c, p, "player", name, &a[0], v);
         else if (m->kind == XM_DO) x_player_do(c, o->obj - 1, name, a, na, v);

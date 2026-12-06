@@ -184,7 +184,7 @@ internal void av_enemy_build(ee_player *pl, uint32_t now) {
         }
     avx_update(pl, idx, now);   // what it expects each enemy to field, what each has seen of its own (below)
     for (int i = 0; i < e->nr; i++) e->r[i].army = ave_root(e->up, i) * 4096 + i;   // the army's lowest record, then the memory's order
-    qsort(e->r, (size_t)e->nr, sizeof *e->r, ave_cmp);
+    sim_sort(e->r, (size_t)e->nr, sizeof *e->r, ave_cmp);   // stable: past 4096 records the keys can tie
     for (int i = 0; i < e->nr; ) {
         int j = i, root = e->r[i].army / 4096;
         while (j < e->nr && e->r[j].army / 4096 == root) j++;
@@ -548,7 +548,7 @@ internal int av_put(struct av_army *a, ee_unit *u) {   // a member at the end; 0
     return 1;
 }
 internal int av_live(const struct av_member *m, ee_player *pl) {   // still the unit it was, pl's and alive
-    return unit_get_serial(m->u) == m->id && unit_get_owner(m->u) == pl && unit_alive(m->u);
+    return unit_same(m->u, m->id) && unit_get_owner(m->u) == pl && unit_alive(m->u);
 }
 internal void av_end(unsigned idx, struct av_army *a) {   // the army gone (its members already given elsewhere or dead)
     idx &= 15;

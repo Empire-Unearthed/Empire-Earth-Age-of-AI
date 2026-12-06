@@ -24,7 +24,7 @@
 #define ST_OUT 12          // sailed to this far from the storm's middle
 #define ST_MAX 16          // storms at a time
 #define ST_IN 48           // ships of an AI in reach at a time (followed for the losses)
-internal struct st_world { struct { ee_unit *u; ivec2 p; ee_player *o; } s[ST_MAX]; int n; uint32_t t; } g_st;
+internal struct st_world { struct { ee_unit *u; int id; ivec2 p; ee_player *o; } s[ST_MAX]; int n; uint32_t t; } g_st;
 internal struct st_st {
     struct { ee_unit *u; int id; ivec2 p; } in[ST_IN]; int nin;
     ee_unit *known[8]; int ki;            // the storms counted lately
@@ -38,20 +38,30 @@ internal void st_find(uint32_t now) {
     g_st.n = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         if (!is_storm(unit_type_get_id(it.td)) || !unit_alive(it.u) || !unit_on_map(it.u) || g_st.n == ST_MAX) continue;
-        g_st.s[g_st.n].u = it.u; g_st.s[g_st.n].p = unit_get_tile(it.u); g_st.s[g_st.n++].o = unit_get_owner(it.u);
+        g_st.s[g_st.n].u = it.u; g_st.s[g_st.n].id = unit_get_serial(it.u); g_st.s[g_st.n].p = unit_get_tile(it.u);
+        g_st.s[g_st.n++].o = unit_get_owner(it.u);
     }
 }
-internal int st_hits(ee_player *pl, int k) { return is_enemy(g_st.s[k].o, pl) && seen_by(g_st.s[k].u, pl); }
+// storm k still blows: found on its tile's grid cell with its serial - the list is up to ST_LOOK old, a storm that
+// ended since is not read (its address may be another unit's by now)
+internal int st_live(int k) {
+    for (struct grid_it it = grid_it_box(g_st.s[k].p.x, g_st.s[k].p.y, 0, 1); grid_it_next(&it); )
+        if (it.u == g_st.s[k].u) return unit_get_serial(it.u) == g_st.s[k].id && unit_alive(it.u);
+    return 0;
+}
+internal int st_hits(ee_player *pl, int k) {
+    return is_enemy(g_st.s[k].o, pl) && st_live(k) && seen_by(g_st.s[k].u, pl);
+}
 // a point of the sea oc ST_OUT from the storm k's middle, the way from it to the ship first, then turning by 30
 // degrees either way; none in reach of another storm that hits pl
 internal int st_way_out(ee_player *pl, int k, ivec2 at, int oc, ivec2 *out) {
     ivec2 c = g_st.s[k].p;
     float dx = (float)(at.x - c.x), dy = (float)(at.y - c.y), len = sqrtf(dx * dx + dy * dy);
     if (len < 0.5f) { dx = 1.0f; dy = 0.0f; len = 1.0f; }
-    float a0 = atan2f(dy, dx);
+    float a0 = sim_atan2f(dy, dx);
     for (int i = 0; i <= 10; i++) {   // 0, +30, -30, +60 ... 180
         float a = a0 + (float)((i + 1) / 2) * (i & 1 ? 0.5236f : -0.5236f);
-        ivec2 q = iv2(c.x + (int)lroundf(cosf(a) * ST_OUT), c.y + (int)lroundf(sinf(a) * ST_OUT));
+        ivec2 q = iv2(c.x + (int)lroundf(sim_cosf(a) * ST_OUT), c.y + (int)lroundf(sim_sinf(a) * ST_OUT));
         if ((int)area_id(q, 1) != oc) continue;
         int bad = 0;
         for (int j = 0; j < g_st.n && !bad; j++) bad = j != k && st_hits(pl, j) && ivec2_dist2(g_st.s[j].p, q) <= ST_R * ST_R;

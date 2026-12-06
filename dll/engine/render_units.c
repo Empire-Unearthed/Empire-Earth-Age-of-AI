@@ -640,9 +640,12 @@ internal int kt_draw(float *at, void *rec) {
     if (g_tc_taking) g_tc_cap = 1, g_tc_took = 1, g_tc_kt = k, g_tc_lod = lod;   // its parts into the chunk being made (render_tree_chunks.c)
     for (uint32_t i = 0; i < k->np; i++) {
         kt_part *e = &g_kt.part[k->part + i];
-        uint32_t l = e->root ? lod : 0, tris = material_get_polygon_count(e->mat)[l];
+        uint32_t l = e->root ? lod : 0, tris = material_lod_count(e->mat, l);
         g_in_corners = e->cn, g_in_corners_w = &e->w;
-        if (tris) in_part(&c, e->m, e->mat, e->tex, &r.pose, &e->w, polygons_get_indices(model_get_polygons(e->m)[l]) + material_get_polygon_first(e->mat)[l] * 3, tris * 3);
+        if (tris) {
+            const WORD *ix = polygons_get_indices(model_get_polygons(e->m)[l]) + material_lod_first(e->mat, l) * 3;
+            in_part(&c, e->m, e->mat, e->tex, &r.pose, &e->w, ix, tris * 3);
+        }
     }
     g_in_corners = NULL;
     g_tc_cap = 0;
@@ -682,9 +685,12 @@ internal int kr_parts(kt_tree *k, const in_rec *r, float bias) {
     g_sh_decal = k->decal;
     for (uint32_t i = 0; i < k->np; i++) {
         const kt_part *e = &g_kt.part[k->part + i];
-        uint32_t l = e->root ? lod : 0, tris = material_get_polygon_count(e->mat)[l];
+        uint32_t l = e->root ? lod : 0, tris = material_lod_count(e->mat, l);
         p.va = e->va;
-        if (tris) in_part(&c, e->m, e->mat, e->tex, &p, &e->w, polygons_get_indices(model_get_polygons(e->m)[l]) + material_get_polygon_first(e->mat)[l] * 3, tris * 3);
+        if (tris) {
+            const WORD *ix = polygons_get_indices(model_get_polygons(e->m)[l]) + material_lod_first(e->mat, l) * 3;
+            in_part(&c, e->m, e->mat, e->tex, &p, &e->w, ix, tris * 3);
+        }
     }
     g_sh_decal = 0;
     if (cs) g_in.cs_leave(cs);
@@ -858,14 +864,14 @@ internal int uh_part(const in_ctx *c, ee_model *m, ee_material *mat, void *tex, 
     uh_half *h = g_uh.cur;
     if (!h) return 0;
     if (g_uh.take) {
-        uint32_t tris = material_get_polygon_count(mat)[0];
+        uint32_t tris = material_lod_count(mat, 0);
         if (!tris || g_uh.nt >= UH_PARTS) return 1;
         uh_taken *e = &g_uh.t[g_uh.nt++];
         ee_vertices **fr = model_get_vertices(m);
         e->m = m, e->mat = mat, e->w = *world;
         e->n = material_get_vertex_count(mat);
         e->v = (p->va ? p->va : (const float *)vertices_get_data(fr[p->frame])) + material_get_vertex_first(mat) * 8;
-        e->idx = polygons_get_indices(model_get_polygons(m)[0]) + material_get_polygon_first(mat)[0] * 3;
+        e->idx = polygons_get_indices(model_get_polygons(m)[0]) + material_lod_first(mat, 0) * 3;
         e->ni = tris * 3;
         return 1;
     }

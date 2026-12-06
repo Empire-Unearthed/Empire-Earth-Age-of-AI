@@ -17,7 +17,7 @@ internal int ee_constant(const char *name, struct xval *v) {
         return 1;
     }
     if (!strncmp(name, "color.", 6)) {   // color.red: a colour's number 1..17, as X.color has it
-        int k = isalpha((unsigned char)name[6]) ? color_index_exact(name + 6) : -1;
+        int k = x_isalpha((unsigned char)name[6]) ? color_index_exact(name + 6) : -1;
         if (k < 0) return 0;
         xnum(v, k + 1);
         return 2;

@@ -342,8 +342,10 @@ internal int g_bd_ap_fwd_on = 0, g_v_bd_ap_fwd = -1;
 #define BD_AP_FWD_GAIN 20
 #define BD_AIRPORTS 128   // its Airports' places kept (more: no Airport moves up - which territories have one is not known)
 internal int bd_pays(ee_player *pl, int type, const int *com) {
-    const int *stock = player_stock_at(pl);
-    for (int r = 2; r < 7; r++) { int c = unit_cost(pl, type, r); if (c > 0 && stock[r] - com[r] < c) return 0; }
+    for (int r = 2; r < 7; r++) {
+        int c = unit_cost(pl, type, r);
+        if (c > 0 && player_get_stock(pl, r) - com[r] < c) return 0;
+    }
     return 1;
 }
 // SCARCE GROUND ([ai_base] compact_build, on for good and the key gone 2026-11-28 (stats.c); the player 2026-11-23: "on larger maps it doesnt matter, there is always more
@@ -642,7 +644,7 @@ internal int bd_quar_on(unsigned idx, uint32_t now) { return g_bd_quar[idx].t &&
 // the Hospital going up for them, NULL none (stations.c: where they go)
 internal ee_unit *bd_quar_site(unsigned idx) {
     ee_unit *u = g_bd_quar[idx].site;
-    return u && unit_get_serial(u) == g_bd_quar[idx].id && unit_alive(u) && unit_on_map(u) ? u : NULL;
+    return unit_same(u, g_bd_quar[idx].id) && unit_alive(u) && unit_on_map(u) ? u : NULL;
 }
 internal int bd_quar_crew(unsigned idx, ee_player *pl, ee_unit *site, int want, ee_unit **c, int *n) {   // the nearest free citizens sent, as many as want
     ivec2 p = unit_get_tile(site);
@@ -1578,7 +1580,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     // THE STONE SINK ([ai_base] stone_sink (gone 2026-11-27: always on); territories.c BORDER TOWERS has its towers): with BD_STONE_SINK stone in the
     // bank the kinds that cost stone too - the Hospital, the Temple, the University - are laid by these rules without
     // BD_SINK wood (the price itself still in the bank: bd_pays)
-    int wsink = player_stock_at(pl)[3] >= BD_SINK, ssink = player_stock_at(pl)[4] >= BD_STONE_SINK;
+    int wsink = player_get_stock(pl, 3) >= BD_SINK, ssink = player_get_stock(pl, 4) >= BD_STONE_SINK;
     if (!type && !placed && (wsink || ssink) && open_sink < BD_SINK_OPEN && (!b->sink_t || now < b->sink_t || now - b->sink_t >= BD_SINK_EVERY)) {
         int kinds[4 + PR_NK], nk = 0;
         kinds[nk++] = rb[1]; kinds[nk++] = rb[2]; kinds[nk++] = rb[0]; kinds[nk++] = UT(B_AIRPORT);   // the area's three (BD_AOE), an Airport near the front: the planes' reach

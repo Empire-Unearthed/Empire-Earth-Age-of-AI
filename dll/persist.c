@@ -93,7 +93,7 @@ internal void persist_write(const char *folder, const char *file) {
         if (g_log) fprintf(g_log, "# persist: saved game %s not found - no state file\n", ees);
         return;
     }
-    FILE *f = fopen(side, "wb");
+    FILE *f = os_fopen(side, "wb");
     if (!f) { if (g_log) fprintf(g_log, "# persist: can't write %s\n", side); return; }
     fwrite(&h, sizeof h, 1, f);
     for (size_t i = 0; i < sizeof k_blocks / sizeof *k_blocks; i++) {
@@ -163,7 +163,7 @@ internal void persist_load(const char *name) {
     if (!g_persist || !name || !name[0]) return;
     char ees[MAX_PATH * 2], side[MAX_PATH * 2];
     persist_paths("data" OS_SEP "Saved Games" OS_SEP, name, ees, side);
-    FILE *f = fopen(side, "rb");
+    FILE *f = os_fopen(side, "rb");
     if (!f) { if (g_log) fprintf(g_log, "# persist: no state file for %s\n", name); return; }
     struct persist_head h, now;
     int ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.magic, "EEAIMOD", 8);

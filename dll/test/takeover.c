@@ -164,8 +164,7 @@ internal void cmd_handover(char *out, const char *args) {
             int want = player_improvement_level(h, t, a), guard = 0;
             while (want > 1 && player_improvement_level(p, t, a) > 0 && player_improvement_level(p, t, a) < want && guard++ < 16) { player_apply_improvement(p, t, a, 0); imps++; }
         }
-    int *hs = player_stock_at(h), *ps = player_stock_at(p);
-    for (int r = 0; r < 7; r++) ps[r] = hs[r];
+    for (int r = 0; r < 7; r++) player_set_stock(p, r, player_get_stock(h, r));
     player_set_extra_gold_iron(p, 0);   // the first update's gift: the stock is the human's
     player_set_civ_chosen(p, 1);
     player_set_cheat(p, 0);
@@ -215,7 +214,7 @@ internal void cmd_handover(char *out, const char *args) {
     }
     if (game_physics()) physics_step_end(game_physics());
     player_adopt(p, 0, 1);
-    for (int r = 0; r < 7; r++) hs[r] = 0;
+    for (int r = 0; r < 7; r++) player_set_stock(h, r, 0);
     player_ai_start(p);
     ai_turns_refresh();
     // THE HUMAN: an observer, kept in

@@ -59,8 +59,11 @@ internal struct mass {
     unsigned samples, sold, iso, away, isoaway, eng, engiso, sg, out, asg, strag;   // sums over the samples
     unsigned die, die_iso, die_away, die_isoaway, die_outn;
     unsigned dsg[5];   // land soldiers killed: in an out subgroup's pack (within 12 tiles of its middle), ahead of it, behind it, behind at home, none
-    struct { ee_unit *u; ee_attack_subgroup *sg; uint32_t since; } hold[MS_HOLD]; int nh;
-    struct { ee_unit *u; uint32_t t; } gone[MS_HOLD]; int ng;   // released: not held again for 3 minutes
+    // each unit with its serial: an entry outlives its unit (gone: 3 minutes), and a new unit at its address is
+    // another - the heap reuses addresses differently on each PC; so each subgroup with its id (attack_subgroup_get_id,
+    // never reused within the player's combat manager: the table is per player)
+    struct { ee_unit *u; int id; ee_attack_subgroup *sg; uint32_t sgid, since; } hold[MS_HOLD]; int nh;
+    struct { ee_unit *u; int id; uint32_t t; } gone[MS_HOLD]; int ng;   // released: not held again for 3 minutes
     ivec2 r;                                       // GATHER: the rally
     uint32_t wait0, wait_until;                    // WAIT: the first postponement of this attack, the time it was due
     unsigned held, released, refused, waits, waited, goes;   // since the last line (refused: the subgroups' orders)
@@ -69,7 +72,7 @@ internal struct mass {
     // tiles apart), samples with 2+ out; the subgroups' orders (vf57) per class: moves, attacks
     unsigned dm[4], dsh[4], dsa[4], dsb[4], fronts, multi, omv[4], oat[4];
     // TETHER / REGROUP (16 / 32): the subgroups out and their members' middle (every 2 s); targets skipped, regroup orders
-    struct { ee_attack_subgroup *sg; ivec2 c; } tc[MS_SG]; int ntc;
+    struct { ee_attack_subgroup *sg; uint32_t sgid; ivec2 c; } tc[MS_SG]; int ntc;
     unsigned tethered, regrouped, joined;
 } g_mss[16];
 internal void mass_new_game(void) { memset(g_mss, 0, sizeof g_mss); }
@@ -100,7 +103,8 @@ internal int ms_near(ee_player *pl, ee_unit *u, ivec2 p, int r, int *en) {
     return n;
 }
 // the land attack subgroups of pl (attack commander player +0xB8C +0x48, groups' subgroup vectors +8..+0xC)
-internal struct ms_sg { ee_attack_subgroup *sg; int n, na, state, out; ivec2 c; } g_msg[MS_SG];   // c: its members' middle
+// c: its members' middle; sgid: the subgroup's id (mass's tables keep it to tell a new subgroup at an old address)
+internal struct ms_sg { ee_attack_subgroup *sg; uint32_t sgid; int n, na, state, out; ivec2 c; } g_msg[MS_SG];
 internal int ms_subgroups(ee_player *pl, ivec2 b) {
     int ns = 0;
     ee_combat_mgr *cbm = player_get_combat_mgr(pl); ee_attack_cmd *cmd = cbm ? combat_mgr_get_commander(cbm) : NULL;
@@ -114,7 +118,8 @@ internal int ms_subgroups(ee_player *pl, ivec2 b) {
             if (!sg || !attack_subgroup_is_land(sg)) continue;
             struct ms_sg *s = &g_msg[ns++];
             float x = 0, y = 0, ax = 0, ay = 0;
-            s->sg = sg; s->n = s->na = 0; s->state = attack_subgroup_get_state(sg);
+            s->sg = sg; s->sgid = attack_subgroup_get_id(sg);
+            s->n = s->na = 0; s->state = attack_subgroup_get_state(sg);
             for (ee_asg_unit **r = attack_subgroup_get_units_begin(sg); r && r < attack_subgroup_get_units_end(sg); r++) {
                 ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
                 if (!u || !unit_alive(u) || !unit_on_map(u)) continue;
@@ -226,8 +231,12 @@ internal void ms_rally(ee_player *pl, struct mass *m, ivec2 b, ivec2 t) {
         m->r = iv2(p.x + (el >= 1 ? (int)(2.0f * ex / el) : 0), p.y + (el >= 1 ? (int)(2.0f * ey / el) : 0));
     }
 }
-internal int ms_held(struct mass *m, ee_unit *u, ee_attack_subgroup *sg) {
-    for (int k = 0; k < m->nh; k++) if (m->hold[k].u == u && (!sg || m->hold[k].sg == sg)) return k + 1;
+internal int ms_held(struct mass *m, ee_unit *u, ee_attack_subgroup *sg) {   // u, sg: live (sg NULL: any)
+    int id = unit_get_serial(u);
+    uint32_t sgid = sg ? attack_subgroup_get_id(sg) : 0;
+    for (int k = 0; k < m->nh; k++)
+        if (m->hold[k].u == u && m->hold[k].id == id && (!sg || (m->hold[k].sg == sg && m->hold[k].sgid == sgid)))
+            return k + 1;
     return 0;
 }
 // landing.c hook_asg_give_goal: a land subgroup's order to a member held at the rally
@@ -259,9 +268,11 @@ internal void ms_gather(ee_player *pl, unsigned idx, struct mass *m, uint32_t no
                 landing_has_unit(pl, u)) continue;
             int h = ms_held(m, u, s->sg);
             int g = 0;
-            for (int j = 0; j < m->ng && !g; j++) g = m->gone[j].u == u && now - m->gone[j].t < 180000;
+            for (int j = 0; j < m->ng && !g; j++)
+                g = m->gone[j].u == u && m->gone[j].id == unit_get_serial(u) && now - m->gone[j].t < 180000;
             if (!h && !g && m->nh < MS_HOLD) {
-                m->hold[m->nh].u = u; m->hold[m->nh].sg = s->sg; m->hold[m->nh].since = now ? now : 1;
+                m->hold[m->nh].u = u; m->hold[m->nh].id = unit_get_serial(u);
+                m->hold[m->nh].sg = s->sg; m->hold[m->nh].sgid = s->sgid; m->hold[m->nh].since = now ? now : 1;
                 h = ++m->nh; m->held++;
             }
             if (h) keep[h - 1] = 1;
@@ -273,21 +284,25 @@ internal void ms_gather(ee_player *pl, unsigned idx, struct mass *m, uint32_t no
     if (!m->tr || now < m->tr || now - m->tr >= 20000) { m->tr = now ? now : 1; ms_rally(pl, m, b, front); }
     for (int k = 0; k < m->nh; k++) {   // release a subgroup's held members together
         ee_attack_subgroup *sg = m->hold[k].sg;
+        uint32_t sgid = m->hold[k].sgid;
         int n = 0;
         uint32_t oldest = 0;
         for (int j = 0; j < m->nh; j++)
-            if (m->hold[j].sg == sg) { n++; if (now - m->hold[j].since > oldest) oldest = now - m->hold[j].since; }
+            if (m->hold[j].sg == sg && m->hold[j].sgid == sgid) {
+                n++;
+                if (now - m->hold[j].since > oldest) oldest = now - m->hold[j].since;
+            }
         if (n >= g_mass_group || (n >= 3 && oldest >= (uint32_t)g_mass_hold * 1000u) || oldest >= (uint32_t)g_mass_hold * 2000u) {
             if (g_log && g_autotest) fprintf(g_log, "# mass: P%u at %.1f min: %d reinforcements go together (held %.1f min)\n", idx, now / 60000.0, n, oldest / 60000.0);
             ivec2 join = iv2(-1, -1);   // 64 JOIN: they walk to the subgroup's pack (its members away from the base)
             for (int i = 0; i < ns && (ARMY_MASS(idx) & 64); i++)
-                if (g_msg[i].sg == sg && g_msg[i].na >= 2) join = g_msg[i].c;
-            for (int j = m->nh - 1; j >= 0; j--) if (m->hold[j].sg == sg) {
+                if (g_msg[i].sg == sg && g_msg[i].sgid == sgid && g_msg[i].na >= 2) join = g_msg[i].c;
+            for (int j = m->nh - 1; j >= 0; j--) if (m->hold[j].sg == sg && m->hold[j].sgid == sgid) {
                 if (join.x >= 0) m->joined += unit_goal(m->hold[j].u, goal_move((float)join.x + 0.5f + (float)(j % 3) - 1.0f, (float)join.y + 0.5f + (float)(j / 3 % 3) - 1.0f), 0, 0x1F40) != 0;
                 int o = 0;   // a free slot of the released list, else its oldest
                 if (m->ng < MS_HOLD) o = m->ng++;
                 else for (int i = 1; i < MS_HOLD; i++) if (m->gone[i].t < m->gone[o].t) o = i;
-                m->gone[o].u = m->hold[j].u; m->gone[o].t = now ? now : 1;
+                m->gone[o].u = m->hold[j].u; m->gone[o].id = m->hold[j].id; m->gone[o].t = now ? now : 1;
                 m->hold[j] = m->hold[--m->nh]; m->released++;
             }
             k = -1;
@@ -345,7 +360,7 @@ internal void ms_tether(ee_player *pl, struct mass *m, int plan, ivec2 b) {
     for (int k = 0; k < ns; k++) {
         struct ms_sg *s = &g_msg[k];
         if (!s->out || s->na < 2) continue;
-        m->tc[m->ntc].sg = s->sg; m->tc[m->ntc].c = s->c; m->ntc++;
+        m->tc[m->ntc].sg = s->sg; m->tc[m->ntc].sgid = s->sgid; m->tc[m->ntc].c = s->c; m->ntc++;
         if (!(plan & 32) || s->state < 3000 || s->state >= 4000) continue;
         for (ee_asg_unit **r = attack_subgroup_get_units_begin(s->sg); r && r < attack_subgroup_get_units_end(s->sg); r++) {
             ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
@@ -368,7 +383,8 @@ internal int mass_tether(ee_attack_subgroup *sg, ee_unit *me, ee_unit *enemy) {
     ee_unit_type *etd = unit_get_type_data(enemy);   // 128: buildings only - enemy units are fought wherever they are
     if ((plan & 128) && (!etd || (!class_is_building(unit_type_get_class_id(etd))))) return 0;
     int k = 0;
-    while (k < m->ntc && m->tc[k].sg != sg) k++;
+    uint32_t sgid = attack_subgroup_get_id(sg);   // sg: the scorer's, live
+    while (k < m->ntc && !(m->tc[k].sg == sg && m->tc[k].sgid == sgid)) k++;
     if (k == m->ntc) return 0;
     ivec2 e = unit_get_tile(enemy);
     if (ivec2_dist2(e, m->tc[k].c) <= g_mass_tether * g_mass_tether) return 0;

@@ -464,7 +464,7 @@ internal float dx_float(uint32_t v) { float f; memcpy(&f, &v, 4); return f; }
 internal char g_dx_path[MAX_PATH];
 internal DWORD g_dx_t0;
 internal void dx_write(void) {
-    FILE *f = fopen(g_dx_path, "w");
+    FILE *f = os_fopen(g_dx_path, "w");
     if (!f) return;
     LONG frames = g_dx_calls[DX_ID(DXI_DEV, DV_END_SCENE)][0];
     double per = frames > 0 ? 1.0 / frames : 0;

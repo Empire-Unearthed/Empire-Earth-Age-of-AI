@@ -67,6 +67,8 @@
 
 // over: EERenderObject::FillUnit
 // EERenderObject::FillUnit: his patch_draw_record_fill
+// his draw record (float *record) is the EERenderUnit's address: his code reads its GETransformation, the 16 floats
+// it starts with (+0x00), and passes the rest on - an address, not a run of numbers past them
 extern "C" { typedef void (*draw_record_fill_hook)(void *, ee_unit *, float *, void *, void *); }
 static draw_record_fill_hook sHook_draw_record_fill;
 extern "C" int patch_draw_record_fill(draw_record_fill_hook h) { sHook_draw_record_fill = h; return 1; }
@@ -77,6 +79,11 @@ void EERenderObject::FillUnit(EEUnit* inUnit, EERenderUnit* outUnit, EERenderUni
         sNext_draw_record_fill(this, inUnit, outUnit, ioMap, ioInfo);
         return;
     }
-    sHook_draw_record_fill(layer::as<void *>(this), layer::as<ee_unit *>(inUnit), layer::as<float *>(outUnit), layer::give<void *>(ioMap), layer::give<void *>(ioInfo));
+    sHook_draw_record_fill(layer::as<void *>(this), layer::as<ee_unit *>(inUnit), reinterpret_cast<float *>(outUnit),
+                           layer::give<void *>(ioMap), layer::give<void *>(ioInfo));
 }
-extern "C" void draw_record_fill(void *collection, ee_unit *u, float *record, void *p3, void *p4) { sNext_draw_record_fill(layer::obj<EERenderObject>(collection), layer::arg(u), layer::arg(record), layer::arg(p3), layer::arg(p4)); }
+extern "C" void draw_record_fill(void *collection, ee_unit *u, float *record, void *p3, void *p4)
+{
+    sNext_draw_record_fill(layer::obj<EERenderObject>(collection), layer::arg(u),
+                           reinterpret_cast<EERenderUnit*>(record), layer::arg(p3), layer::arg(p4));
+}

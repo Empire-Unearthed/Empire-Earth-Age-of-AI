@@ -1833,7 +1833,7 @@ internal int write_desc_bmp(const DDSURFACEDESC2 *dp, const char *path) {   // l
     }
     HGDIOBJ prev = SelectObject(mdc, bmp);
     StretchDIBits(mdc, 0, 0, w, h, 0, 0, w, h, d.lpSurface, (BITMAPINFO *)&src, DIB_RGB_COLORS, SRCCOPY);
-    FILE *f = fopen(path, "wb");
+    FILE *f = os_fopen(path, "wb");
     if (f) {
         BITMAPFILEHEADER fh = { 0x4D42, (DWORD)(sizeof fh + sizeof bi + bi.biSizeImage), 0, 0, sizeof fh + sizeof bi };
         fwrite(&fh, sizeof fh, 1, f);
@@ -2743,7 +2743,7 @@ internal void cmd_ddinfo(char *out, const char *args) {
             HBITMAP bmp = CreateDIBSection(mdc, (BITMAPINFO *)&bi, DIB_RGB_COLORS, &bits, NULL, 0);
             HGDIOBJ prev = SelectObject(mdc, bmp);
             BitBlt(mdc, 0, 0, w, h, wdc, 0, 0, SRCCOPY);
-            FILE *f = bits ? fopen(path, "wb") : NULL;   // no DIB (no memory, an empty client area): nothing to write
+            FILE *f = bits ? os_fopen(path, "wb") : NULL;   // no DIB (no memory, an empty client area): none written
             if (f) {
                 BITMAPFILEHEADER fh = { 0x4D42, (DWORD)(sizeof fh + sizeof bi + bi.biSizeImage), 0, 0, sizeof fh + sizeof bi };
                 fwrite(&fh, sizeof fh, 1, f);

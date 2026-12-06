@@ -237,10 +237,9 @@ internal int prio_first_town(ee_player *pl, int type, int *first) {
     if (sst_hold((unsigned)player_get_index(pl) & 15)) return 1;   // THE SEA START: no town before it settles on a place
     if (type == UT(B_SETTLEMENT) || type == UT(B_TOWN_CENTER)) return 0;
     if (towns_laid(pl, 1) > 0) return 0;   // one stands or is laid
-    int *stock = player_stock_at(pl);
     for (int r = 2; r < 7; r++) {
         int c = unit_cost(pl, type, r), need = unit_cost(pl, UT(B_SETTLEMENT), r);
-        if (c > 0 && need > 0 && stock[r] - c < need) return 1;
+        if (c > 0 && need > 0 && player_get_stock(pl, r) - c < need) return 1;
     }
     return 0;
 }
@@ -265,13 +264,13 @@ internal int prio_refuses(ee_player *pl, int type) {
     // against 17 / 14 / 15 before; the nuclear bombers' 6 / 3 / 0 as before
     if (UT_IN(type, UT_B_GRANARY, UT_B_GRANARY_IMPROVED, UT_B_FARM)) s |= S_FOOD;
     if (UT_IN(type, UT_B_UNIVERSITY, UT_B_HOSPITAL, UT_B_TEMPLE) || type == g_rs_want[idx] - 1) s |= S_RESEARCH;   // ... or the building the row saves for itself (build.c: its first production building)
-    int hold[7] = { 0 }, *stock = player_stock_at(pl), held = -1, row = 0;
+    int hold[7] = { 0 }, held = -1, row = 0;
     for (; row < PRIO_N && held < 0; row++) {
         if (!prio_applies(idx, row, s)) continue;
         g_prio[row].hold(pl, s, hold);
         for (int r = 2; r < 7 && held < 0; r++) {
             int c = unit_cost(pl, type, r);
-            if (c > 0 && hold[r] > 0 && stock[r] - c < hold[r]) held = r;
+            if (c > 0 && hold[r] > 0 && player_get_stock(pl, r) - c < hold[r]) held = r;
         }
     }
     if (held < 0) return 0;
@@ -281,7 +280,7 @@ internal int prio_refuses(ee_player *pl, int type) {
     if (g_log && now - log_t[idx] >= 60000) {
         os_lock_enter(&g_lock);
         fprintf(g_log, "# priority: P%u at %.1f min: %u buildings held back so far, now type %d for the %s - resource %d: stock %d, held %d\n", idx, now / 60000.0,
-                refused[idx], type, g_prio[row - 1].name, held, stock[held], hold[held]);
+                refused[idx], type, g_prio[row - 1].name, held, player_get_stock(pl, held), hold[held]);
         os_lock_leave(&g_lock);
         log_t[idx] = now ? now : 1;
     }

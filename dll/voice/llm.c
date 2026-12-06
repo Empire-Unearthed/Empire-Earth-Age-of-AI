@@ -312,14 +312,14 @@ internal PRINTF_LIKE(2, 3) void sb_printf(struct sbuf *b, const char *fmt, ...) 
     if (n > 0) sb_put(b, t, (size_t)n < sizeof t ? (size_t)n : sizeof t - 1);
 }
 internal void sb_json(struct sbuf *b, const char *acp) {   // a JSON string literal
-#ifdef _WIN32
+#ifdef CP_SYSTEM
     int n = MultiByteToWideChar(CP_ACP, 0, acp, -1, NULL, 0);
 #else
-    int n = cp_acp_to_w(acp, NULL, 0);   // (persona.c: the code page off Windows)
+    int n = cp_acp_to_w(acp, NULL, 0);   // (persona.c: Windows-1252, the code page of OpenEE64's builds)
 #endif
     WCHAR *w = n > 0 ? malloc((size_t)n * sizeof *w) : NULL;
     sb_puts(b, "\"");
-#ifdef _WIN32
+#ifdef CP_SYSTEM
     if (w && MultiByteToWideChar(CP_ACP, 0, acp, -1, w, n))
 #else
     if (w && cp_acp_to_w(acp, w, n))
@@ -392,7 +392,7 @@ internal int json_content(const char *resp, WCHAR *out, int cap) {
             u8[nu8++] = *s;
             int need = (u8[0] & 0xE0) == 0xC0 ? 2 : (u8[0] & 0xF0) == 0xE0 ? 3 : 4;
             if (nu8 == need || nu8 == (int)sizeof u8) {
-#ifdef _WIN32
+#ifdef CP_SYSTEM
                 o += MultiByteToWideChar(CP_UTF8, 0, u8, nu8, out + o, cap - 2 - o);
 #else
                 o += cp_utf8_to_w(u8, nu8, out + o, cap - 2 - o, 0);
@@ -484,7 +484,7 @@ internal size_t llm_wlen(const WCHAR *w) {
 }
 internal int llm_wis(const WCHAR *w, const char *what) {
     for (; *what; w++, what++)
-        if (*w >= 0x80 || tolower(*w) != tolower((unsigned char)*what)) return 0;
+        if (*w >= 0x80 || x_tolower(*w) != x_tolower((unsigned char)*what)) return 0;
     return !*w;
 }
 #endif
@@ -513,7 +513,7 @@ internal void llm_clean(const WCHAR *in, const char *speaker, char *out, int cap
     while (o && w[o - 1] == ' ') o--;
     w[o] = 0;
     char a[4 * sizeof w / sizeof *w];   // a double-byte code page takes 2 bytes a character (1000 of them did not fit 1024)
-#ifdef _WIN32
+#ifdef CP_SYSTEM
     int n = WideCharToMultiByte(CP_ACP, 0, w, -1, a, sizeof a, "?", NULL);
 #else
     int n = cp_w_to_acp(w, -1, a, sizeof a);
@@ -1184,13 +1184,14 @@ internal int tribute_cap(int have) { return have <= 0 ? 0 : g_llm_constrained ? 
 // a tribute the model chose (send_tribute): amt by resource (stock index 2..6), each capped by tribute_cap, moved from
 // pl's stock to ph's; the total paid (noted in the history, what = the amounts' text) or 0
 internal int llm_pay(ee_player *pl, void *ph, int ai, int h, const int *amt, uint32_t now, char *what, int wcap, int *paid) {
-    int *from = player_stock_at(pl), *to = player_stock_at(ph), total = 0;
+    ee_player *to = (ee_player *)ph;
+    int total = 0;
     memset(paid, 0, 7 * sizeof *paid);   // by resource (stock index 2..6)
     for (int r = 2; r < 7; r++) {
-        int n = amt[r], cap = tribute_cap(from[r]);
+        int n = amt[r], cap = tribute_cap(player_get_stock(pl, r));
         n = n < 0 ? 0 : n > cap ? cap : n;
-        from[r] -= n;
-        to[r] += n;
+        player_set_stock(pl, r, player_get_stock(pl, r) - n);
+        player_set_stock(to, r, player_get_stock(to, r) + n);
         paid[r] = n;
         total += n;
     }

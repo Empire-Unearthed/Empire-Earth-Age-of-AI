@@ -165,12 +165,14 @@ struct sq {
     ivec2 zc, go, ordered;                // the anchor's middle, where it goes, where it was sent last
     int want, n, state, help, look_on, call, escort, support;   // call: it asks for help; help: whom it helps (+1); escort: convoy.c's wish (+1); support: the push it goes ahead of (+1, THE SQUADRON AHEAD)
     ee_unit *u[FL_MAX];
+    int uid[FL_MAX];                      // their serials: sq_center reads u between looks (sq_repair, sq_zones)
     float ratio, zvalue, zway;            // zway: of its zone's worth, THE SEA FIRST's (ferry.c: the ways held for the risk)
     uint32_t order_t, state_t, look_t;
     ivec2 look;                           // SCOUT: its goal now; look_on 1 beside the dark, 2 looked at longest ago
     unsigned engages, holds, helps, pushes, raids, scouted, flees, escorted, screens, shelled;
     ee_unit *shell; int shell_id;         // THE SHORE: the building it shells
     ee_unit *push_u; ivec2 push_at; uint32_t push_t;   // A PUSH COMMITS: the enemy it went after (compared, never read), its last place, when it was known last
+    int push_id;                          // ... push_u's serial: its address may be another unit's by now
     uint32_t linger_t;                    // COMMITMENT: when its last fight, push or help ended (0: none to wait out)
 };
 internal struct sq_st {
@@ -194,10 +196,12 @@ internal float sq_sea_value(unsigned idx, const struct tv_st *s, int r, uint32_t
     if (v <= 0 && !recent) return way;
     return v * (recent ? 2.0f : 1.0f) + (recent ? 20.0f : 0.0f) + way;
 }
-internal ivec2 sq_center(const struct sq *q) {
+internal ivec2 sq_center(const struct sq *q) {   // of its ships still those by their serials (one freed: left out)
     long x = 0, y = 0;
-    for (int i = 0; i < q->n; i++) { x += unit_get_x(q->u[i]); y += unit_get_y(q->u[i]); }
-    return q->n ? iv2((int)(x / q->n), (int)(y / q->n)) : q->zc;
+    int n = 0;
+    for (int i = 0; i < q->n; i++)
+        if (unit_same(q->u[i], q->uid[i])) { x += unit_get_x(q->u[i]); y += unit_get_y(q->u[i]); n++; }
+    return n ? iv2((int)(x / n), (int)(y / n)) : q->zc;
 }
 internal float sq_hp_share(const struct sq *q) {
     float h = 0, m = 0;
@@ -301,7 +305,8 @@ internal void sq_move(ee_player *pl, struct sq *q, ivec2 p, int fight, uint32_t 
     float x = (float)p.x + 0.5f, y = (float)p.y + 0.5f;
     path_msg_make((ee_path_msg *)mem, msg_as_begin(pl), x, y, 1, 0);
     path_msg_set_forced((ee_path_msg *)mem, !fight);
-    path_msg_set_facing((ee_path_msg *)mem, atan2f(-(x - (float)c.x), y - (float)c.y));
+    // the facing sets the formation's slots: sim_atan2f gives the same bits on every PC
+    path_msg_set_facing((ee_path_msg *)mem, sim_atan2f(-(x - (float)c.x), y - (float)c.y));
     msg_execute((ee_msg *)mem);
     msg_as_end(pl);
     q->ordered = p; q->order_t = now ? now : 1;
@@ -478,9 +483,7 @@ internal void sq_assign(unsigned idx, struct fleet *f, uint32_t now) {
         for (int k = 0; k < f->n; k++) {
             ee_unit *u = f->u[k];
             int oc = fl_ship_ocean(u), role = nv_role(unit_get_type_data(u)), q = -1;
-            int docked = 0;
-            for (int j = 0; j < f->ndocked; j++) docked |= f->docked[j] == u;
-            if (docked) continue;
+            if (fl_docked(f, u) < f->ndocked) continue;
             if (pass == 0) {   // its squadron still, while that one has room for it
                 q = was[k];
                 if (q < 0 || q >= SQ_MAX || !z->s[q].on || z->s[q].ocean != oc || !sq_fits(z->s[q].kind, role) || !sq_room(&z->s[q], role) || z->s[q].n >= z->s[q].want + 2) continue;
@@ -504,7 +507,7 @@ internal void sq_assign(unsigned idx, struct fleet *f, uint32_t now) {
             }
             kept[k] = pass == 0;
             struct sq *t = &z->s[q];
-            if (t->n < FL_MAX) t->u[t->n++] = u;
+            if (t->n < FL_MAX) { t->uid[t->n] = unit_get_serial(u); t->u[t->n++] = u; }
             if (nm < FL_MAX) { z->m[nm].u = u; z->m[nm].id = unit_get_serial(u); z->m[nm++].sq = (signed char)q; }
         }
     z->nm = nm;
@@ -526,13 +529,12 @@ internal void sq_repair(ee_player *pl, unsigned idx, struct fleet *f) {
     struct sq_st *z = &g_sq[idx];
     for (int k = 0; k < f->n; k++) {
         ee_unit *u = f->u[k];
-        int j = 0;
-        while (j < f->ndocked && f->docked[j] != u) j++;
+        int j = fl_docked(f, u);
         if (j == f->ndocked && (float)unit_get_hp(u) >= SQ_REPAIR * unit_hp_max(u)) continue;
         int d = fl_repair_dock(unit_get_tile(u));
         ivec2 w;
         if (d < 0 || (int)ocean_near(g_fs.dk[d], 4, &w) != fl_ship_ocean(u)) continue;
-        if (j == f->ndocked) { if (j >= FL_MAX) continue; f->docked[j] = u; f->docked_hp[j] = unit_get_hp(u); f->ndocked++; z->repairs++; }
+        if (j == f->ndocked) { if (j >= FL_MAX) continue; fl_dock(f, u, unit_get_hp(u)); z->repairs++; }
         if (!cl_take(u, CLP_REPAIR, CLW_REPAIR, CL_REPAIR_T)) continue;   // ORDERS BY PRIORITY (claims.c): the repair's, out of a storm first
         cl_stance(u, 1);   // stand ground till repaired: its own AI chased what it saw by the dock and was called back again and again
         // BEHIND THE SQUADRON: under fire (an enemy warship seen within SQ_BEHIND_E), first behind the nearest main
@@ -567,9 +569,7 @@ internal void sq_care(unsigned idx, struct fleet *f) {
     struct sq_st *z = &g_sq[idx];
     for (int k = 0; k < f->n; k++) {
         ee_unit *u = f->u[k];
-        int docked = 0;
-        for (int j = 0; j < f->ndocked; j++) docked |= f->docked[j] == u;
-        if (docked) continue;
+        if (fl_docked(f, u) < f->ndocked) continue;
         int id = unit_get_serial(u);
         struct sq *mq = NULL;
         for (int j = 0; j < z->nm; j++)
@@ -666,7 +666,7 @@ internal void sq_convoys(unsigned idx, uint32_t now) {
     for (int k = 0; k < c->nw; k++) {
         struct cy_wish *w = &c->w[k];
         w->state = 0;
-        if (!w->t || now - w->t >= CY_WISH || !w->u || unit_get_serial(w->u) != w->id || !unit_alive(w->u)) continue;
+        if (!w->t || now - w->t >= CY_WISH || !unit_same(w->u, w->id) || !unit_alive(w->u)) continue;
         ivec2 p = unit_get_tile(w->u);
         int oc = fl_ship_ocean(w->u), best = -1, bd = 0x7FFFFFFF;
         for (int pass = 0; pass < 2 && best < 0; pass++)
@@ -722,8 +722,8 @@ internal void sq_escort(ee_player *pl, unsigned idx, struct sq *q, uint32_t now)
 // THE SHORE: SHELLING - 1 while q shells (its orders given), 0 not
 internal int sq_shell(ee_player *pl, unsigned idx, struct sq *q, ivec2 home, uint32_t now) {
     static ee_unit *def[SQ_SHELL_N];
-    ee_unit *closest = NULL, *t = q->shell && unit_get_serial(q->shell) == q->shell_id && unit_alive(q->shell) && unit_get_owner(q->shell) &&
-                               is_enemy(pl, unit_get_owner(q->shell)) ? q->shell : NULL;
+    ee_unit *closest = NULL, *t = unit_same(q->shell, q->shell_id) && unit_alive(q->shell) && unit_get_owner(q->shell)
+                               && is_enemy(pl, unit_get_owner(q->shell)) ? q->shell : NULL;
     ivec2 c = sq_center(q);
     int nd = 0;
     if (t) {
@@ -783,7 +783,7 @@ internal void sq_main(ee_player *pl, unsigned idx, int i, uint32_t now) {
         static ivec2 tp[CY_SHIPS];   // ESCORT: its loaded transports
         for (int j = 0; j < g_cy[idx].n; j++) {
             struct cy_ship *e = &g_cy[idx].s[j];
-            if (e->aboard > 0 && unit_get_serial(e->u) == e->id && unit_alive(e->u)) tp[nt++] = unit_get_tile(e->u);
+            if (e->aboard > 0 && unit_same(e->u, e->id) && unit_alive(e->u)) tp[nt++] = unit_get_tile(e->u);
         }
         for (int k = 0; k < g_fs.nd + g_fs.nb + nt; k++) {
             ivec2 b = k < g_fs.nd ? g_fs.dk[k] : k < g_fs.nd + g_fs.nb ? unit_get_tile(g_fs.boat[k - g_fs.nd]) : tp[k - g_fs.nd - g_fs.nb];
@@ -833,11 +833,17 @@ internal void sq_main(ee_player *pl, unsigned idx, int i, uint32_t now) {
                 int bj = -1, bd = 0x7FFFFFFF;
                 for (int j = 0; j < g_fs.ne; j++) {
                     if (!sel[j]) continue;
-                    if (pushing && q->push_u && g_fs.es[j].u == q->push_u) { bj = j; break; }
+                    // es[j].u is seen now (a live unit): its serial is readable
+                    ee_unit *e = g_fs.es[j].u;
+                    if (pushing && q->push_u && e == q->push_u && unit_get_serial(e) == q->push_id) {
+                        bj = j;
+                        break;
+                    }
                     int d = ivec2_dist2(g_fs.es[j].p, c);
                     if (d < bd) { bd = d; bj = j; }
                 }
-                q->push_u = g_fs.es[bj].u; q->push_at = g_fs.es[bj].p; q->push_t = now ? now : 1;
+                q->push_u = g_fs.es[bj].u; q->push_id = q->push_u ? unit_get_serial(q->push_u) : 0;
+                q->push_at = g_fs.es[bj].p; q->push_t = now ? now : 1;
             }
             sq_state(q, SQS_PUSH, now);
             sq_go(pl, q, sq_safe(home, q->push_at, q->ocean), 1, now);
@@ -1033,11 +1039,17 @@ internal void sq_scout(ee_player *pl, unsigned idx, int i, uint32_t now) {
     } else if (now - q->look_t < SQ_LOOK_AGAIN && q->look_t) goto none;
     if (!q->look_on) {
         ivec2 at = q->n ? unit_get_tile(q->u[0]) : c;   // a ship's tile: the middle of a group may lie on land
-        q->look_on = xsea_goal(idx, pl, at, (unsigned)q->ocean, 0, q, now, &q->look) ? 1 : xsea_stale(idx, pl, at, (unsigned)q->ocean, q, now, &q->look) ? 2 : 0;
+        // the squadron to explore.c as -(1 + its index) (xp_who): a unit's serial is never negative
+        q->look_on = xsea_goal(idx, pl, at, (unsigned)q->ocean, 0, -(1 + i), now, &q->look) ? 1 :
+                     xsea_stale(idx, pl, at, (unsigned)q->ocean, -(1 + i), now, &q->look) ? 2 : 0;
         q->look_t = now ? now : 1;
         q->ordered = iv2(-1000, -1000);   // the next goal may lie by the last: ordered all the same
     }
-    if (q->look_on) { xsea_note(idx, q, q->look, now); sq_state(q, SQS_SCOUT, now); sq_go(pl, q, sq_safe(c, q->look, q->ocean), 0, now); return; }   // THE SHORE: a plain move
+    if (q->look_on) {   // THE SHORE: a plain move
+        xsea_note(idx, -(1 + i), q->look, now); sq_state(q, SQS_SCOUT, now);
+        sq_go(pl, q, sq_safe(c, q->look, q->ocean), 0, now);
+        return;
+    }
 none:
     // nothing to look at: with the nearest main squadron
     for (int j = 0; j < SQ_MAX; j++)
@@ -1097,7 +1109,8 @@ internal void sq_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32_t now
             while (k < z->nsea && z->sea[k].oc != oceans[o]) k++;
             if (k == z->nsea) { if (k == 4) continue; z->sea[k].oc = oceans[o]; z->sea[k].split = 0; z->nsea++; }
             struct sq all = { 0 };
-            for (int j = 0; j < f->n && all.n < FL_MAX; j++) if (fl_ship_ocean(f->u[j]) == oceans[o]) all.u[all.n++] = f->u[j];
+            for (int j = 0; j < f->n && all.n < FL_MAX; j++)
+                if (fl_ship_ocean(f->u[j]) == oceans[o]) { all.uid[all.n] = f->id[j]; all.u[all.n++] = f->u[j]; }
             sq_enemies(oceans[o], iv2(0, 0), 30000, sel);
             float r = sq_ratio(&all, sel);
             z->sea[k].ratio = r;
@@ -1132,11 +1145,10 @@ internal void sq_lost(unsigned idx, ee_unit *dead) {   // diplo.c's kill hook, e
     if (k != NV_WAR && k != NV_SUB) return;
     struct sq_st *z = &g_sq[idx & 15];
     struct fleet *f = &g_fl[idx & 15];
-    for (int j = 0; j < f->ndocked; j++)
-        if (f->docked[j] == dead) {
-            z->lost_repair++;
-            return;
-        }
+    if (fl_docked(f, dead) < f->ndocked) {
+        z->lost_repair++;
+        return;
+    }
     ee_player *o = unit_get_owner(dead);
     if (o && landing_has_unit(o, dead)) { z->lost_landing++; return; }   // landing.c's: not the fleet's
     int id = unit_get_serial(dead);

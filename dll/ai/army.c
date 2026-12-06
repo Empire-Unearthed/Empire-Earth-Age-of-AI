@@ -65,25 +65,14 @@ internal void am_bld(void *um, int type, int *have, int *busy) {
     }
 }
 // soldiers the game wants: the unit manager's 14 request lists (um +0xC + i*0x14 deques of 16-byte {type, count, ..},
-// 256 a block - 0x4910BD), every entry but citizens
+// 256 a block - 0x4910BD), every entry but citizens. Read by game/world.c's um_request on every build: OpenEE64 holds
+// the entries as longs, which a raw 16-byte read gets wrong on Linux and macOS
 internal int am_wishes(ee_unit_mgr *um) {
     int n = 0;
     for (int i = 0; i < 14; i++) {
         uint8_t *dq = unit_mgr_request_at(um, i);
-        unsigned first = deque_front(dq), cnt = deque_count(dq), mapsz = deque_map_size(dq);
-#if defined(EE_MOD_NATIVE)
-        uint8_t **map = dq ? FIELD(dq, 0, uint8_t **) : NULL;   // OPENEE64: the entries by deque_slot (game/world.c)
-#else
-        int **map = FIELD(dq, 4, int **);
-#endif
-        for (unsigned k = 0; map && k < cnt && k < 512; k++) {
-#if defined(EE_MOD_NATIVE)
-            int ev[4], *e = um_request(dq, first + k, ev);
-#else
-            unsigned off = first + k, blk = off >> 8;
-            if (mapsz && blk >= mapsz) blk -= mapsz;
-            int *e = (int *)((uint8_t *)map[blk] + (off & 255) * 16);
-#endif
+        for (unsigned k = 0, cnt = um_request_count(dq); k < cnt && k < 512; k++) {
+            int ev[4], *e = um_request(dq, k, ev);
             if (e && !is_citizen_type(e[0]) && e[1] > 0) n += e[1];
         }
     }
@@ -169,20 +158,8 @@ internal int ar_fill_type(ee_player *pl, unsigned idx, const int *vis, int own, 
 internal int ap_type(ee_player *pl, unsigned idx, ee_unit_mgr *um, const int *vis) {
     for (int i = 0; i < 14; i++) {
         uint8_t *dq = unit_mgr_request_at(um, i);
-        unsigned first = deque_front(dq), cnt = deque_count(dq), mapsz = deque_map_size(dq);
-#if defined(EE_MOD_NATIVE)
-        uint8_t **map = dq ? FIELD(dq, 0, uint8_t **) : NULL;   // OPENEE64: the entries by deque_slot (game/world.c)
-#else
-        int **map = FIELD(dq, 4, int **);
-#endif
-        for (unsigned k = 0; map && k < cnt && k < 512; k++) {
-#if defined(EE_MOD_NATIVE)
-            int ev[4], *e = um_request(dq, first + k, ev), ok = 1;
-#else
-            unsigned off = first + k, blk = off >> 8;
-            if (mapsz && blk >= mapsz) blk -= mapsz;
-            int *e = (int *)((uint8_t *)map[blk] + (off & 255) * 16), ok = 1;
-#endif
+        for (unsigned k = 0, cnt = um_request_count(dq); k < cnt && k < 512; k++) {
+            int ev[4], *e = um_request(dq, k, ev), ok = 1;   // the entry as its own type (am_wishes)
             if (!e || e[1] <= 0 || !land_soldier(e[0]) || soldier_score(e[0]) <= 0) continue;
             for (int r = 2; r < 7; r++) if (vis[r] < unit_cost(pl, e[0], r)) ok = 0;
             if (ok && can_build(pl, e[0])) return e[0];
@@ -212,9 +189,11 @@ internal int ap_trains_now(ee_player *pl, int type) {
 #define AP_CIT_FOOD 4   // CITIZENS FIRST: the missing citizens whose food the soldiers' orders leave
 internal int ap_pays_more(ee_player *pl, unsigned idx, int type) {
     int res[7] = { 0 };
-    const int *stock = player_stock_at(pl);
     am_reserve(pl, idx, res);
-    for (int r = 2; r < 7; r++) { int c = unit_cost(pl, type, r); if (c > 0 && stock[r] - res[r] < c * AP_MORE_UNITS) return 0; }
+    for (int r = 2; r < 7; r++) {
+        int c = unit_cost(pl, type, r);
+        if (c > 0 && player_get_stock(pl, r) - res[r] < c * AP_MORE_UNITS) return 0;
+    }
     return 1;
 }
 // stations.c THE RESERVE's FULL STEAM: the bank pays for training on - AP_MORE_UNITS of FILL's last type above the reserves
@@ -328,7 +307,10 @@ internal int g_ou_nsent[16];
 internal int ou_sortie(ee_player *pl, ee_unit *u) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     if (!pl || !u || !g_ou_nsent[idx]) return 0;
-    for (int k = 0; k < g_ou_nsent[idx]; k++) if (g_ou_sent[idx][k].u == u) return g_ou_sent[idx][k].id == unit_get_serial(u);
+    // pointer and serial together: a dead unit's entry at a reused address must not hide the new unit's later one (the
+    // heap reuses addresses differently on each PC)
+    int id = unit_get_serial(u);
+    for (int k = 0; k < g_ou_nsent[idx]; k++) if (g_ou_sent[idx][k].u == u && g_ou_sent[idx][k].id == id) return 1;
     return 0;
 }
 // a subgroup of a sortie: one of its members sent
@@ -410,7 +392,8 @@ internal void outdated_attack(ee_player *pl, unsigned idx, uint32_t now) {
         int m = 0;
         for (int k = 0; k < g_ou_nsent[idx]; k++) {
             ee_unit *v = g_ou_sent[idx][k].u;
-            if (unit_get_serial(v) == g_ou_sent[idx][k].id && unit_get_owner(v) == pl && unit_alive(v)) g_ou_sent[idx][m++] = g_ou_sent[idx][k];
+            if (unit_same(v, g_ou_sent[idx][k].id) && unit_get_owner(v) == pl && unit_alive(v))
+                g_ou_sent[idx][m++] = g_ou_sent[idx][k];
         }
         for (int k = 0; k < n && m < 256; k++) { g_ou_sent[idx][m].u = sent[k]; g_ou_sent[idx][m].id = unit_get_serial(sent[k]); m++; }
         g_ou_nsent[idx] = m;
@@ -444,11 +427,10 @@ internal void army_plan_tick(ee_player *pl, unsigned idx, uint32_t now) {
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
     if (!um || !bm) return;
-    int *stock = player_stock_at(pl);
     if (plan & 9) {   // FLOAT (the 2-minute watch MIX reads too)
         int res[7] = { 0 };
         am_reserve(pl, idx, res);
-        for (int r = 2; r < 7; r++) a->fl[a->kf][r] = stock[r] - res[r];
+        for (int r = 2; r < 7; r++) a->fl[a->kf][r] = player_get_stock(pl, r) - res[r];
         a->kf = (a->kf + 1) % 12;
         if (a->nf < 12) a->nf++;
         if (a->nf == 12 && (plan & 1))
@@ -469,7 +451,7 @@ internal void army_plan_tick(ee_player *pl, unsigned idx, uint32_t now) {
         int res[7] = { 0 }, vis[7] = { 0 };
         am_reserve(pl, idx, res);
         for (int r = 2; r < 7; r++) {
-            vis[r] = stock[r] - res[r];
+            vis[r] = player_get_stock(pl, r) - res[r];   // read each pass: the last pass's orders spent
             if (vis[r] > (int)g_bud[idx].mil[r]) vis[r] = (int)g_bud[idx].mil[r];
         }
         int cap = unit_limit(pl);
@@ -489,7 +471,8 @@ internal void army_plan_tick(ee_player *pl, unsigned idx, uint32_t now) {
         // the food of the next AP_CIT_FOOD of them is held from the soldiers' orders.
         if (off && miss > 0) {
             int hold = (miss < AP_CIT_FOOD ? miss : AP_CIT_FOOD) * unit_cost(pl, UT(CITIZEN), 2);
-            if (vis[2] > stock[2] - hold) vis[2] = stock[2] - hold > 0 ? stock[2] - hold : 0;
+            int food = player_get_stock(pl, 2);
+            if (vis[2] > food - hold) vis[2] = food - hold > 0 ? food - hold : 0;
         }
         int free = room - (miss > 0 ? miss : 0) - landing_room_reserve(pl) - navy_room_reserve(pl) - 2;
         int ft = free <= 0 ? 0 : off ? ap_idle_type(pl, idx, vis) : ap_type(pl, idx, um, vis);
@@ -555,7 +538,8 @@ internal void army_plan_tick(ee_player *pl, unsigned idx, uint32_t now) {
             float acc = 0;
             for (int r = 2; r < 7; r++) acc += g_bud[idx].mil[r] > 0 ? g_bud[idx].mil[r] : 0;
             int lim = off ? 2 + unit_limit(pl) / 30 : 2 + workforce(pl) / 15;   // off: by the population it may have (citizens on the shelf are no measure)
-            if ((plan & 64) && shelf_rich(player_stock_at(pl), g_shelve_stock) && lim < 2 + unit_limit(pl) / 30) lim = 2 + unit_limit(pl) / 30;
+            if ((plan & 64) && shelf_rich(pl, g_shelve_stock) && lim < 2 + unit_limit(pl) / 30)
+                lim = 2 + unit_limit(pl) / 30;
             if (bt && kh > 0 && busy * 10 >= kh * 7 && acc >= 600 && nb < lim &&
                 (!off || (a->more_ok && ap_pays_more(pl, idx, a->last_type))) &&   // off: not when money is what its buildings wait for (the player's game of 2026-11-15: twenty Tank Factories in a row beside 650 gold and 137 iron - each "busy" with an order it could not pay)
                 (off ? !g_pr_more[idx] : !build_mgr_queued(bm, bt)) &&   // off: what its build manager still lists nobody builds
@@ -587,10 +571,10 @@ internal void ap_targets(ee_resource_mgr *rm) {
     int mn = a->fl[0][2];
     for (int k = 1; k < 12; k++) if (a->fl[k][2] < mn) mn = a->fl[k][2];
     if (mn < g_army_mix_food) return;
-    uint32_t *target = resource_mgr_target_at(rm);
-    int floor_ = (int)target[2] * 2 / 3;
+    // the targets by their accessors (OpenEE64 holds them as unsigned longs: no int* reaches them on Linux and macOS)
+    int floor_ = (int)resource_mgr_get_target(rm, 2) * 2 / 3;
     if (g_czp[idx].feed > floor_) floor_ = g_czp[idx].feed;
-    int moves = (int)target[2] - floor_;
+    int moves = (int)resource_mgr_get_target(rm, 2) - floor_;
     if (moves > 8) moves = 8;
     struct am_st *z = &g_am[idx];
     unsigned done = 0;   // resources tried
@@ -604,7 +588,11 @@ internal void ap_targets(ee_resource_mgr *rm) {
         if (!best) return;
         done |= 1u << best;
         int lim = best == 3 ? 0x7FFFFFFF : (g_mf[idx].slots[best] > rm_count(rm, best) ? g_mf[idx].slots[best] : rm_count(rm, best));
-        for (; moves > 0 && (int)target[best] < lim; moves--) { target[2]--; target[best]++; a->mixed++; }
+        for (; moves > 0 && (int)resource_mgr_get_target(rm, best) < lim; moves--) {
+            resource_mgr_set_target(rm, 2, resource_mgr_get_target(rm, 2) - 1);
+            resource_mgr_set_target(rm, best, resource_mgr_get_target(rm, best) + 1);
+            a->mixed++;
+        }
     }
 }
 // UPGRADE (16): paid_upgrades (econ.c) schedules every line upgrade of an epoch (category 7) at the epoch - each paid at
@@ -624,20 +612,8 @@ internal void ap_owned(ee_player *pl, unsigned idx) {
     ee_civ_mgr *cm = player_get_civ_mgr(pl); ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     for (int i = 0; um && i < 14; i++) {
         uint8_t *dq = unit_mgr_request_at(um, i);
-        unsigned first = deque_front(dq), cnt = deque_count(dq), mapsz = deque_map_size(dq);
-#if defined(EE_MOD_NATIVE)
-        uint8_t **map = dq ? FIELD(dq, 0, uint8_t **) : NULL;   // OPENEE64: the entries by deque_slot (game/world.c)
-#else
-        int **map = FIELD(dq, 4, int **);
-#endif
-        for (unsigned k = 0; map && k < cnt && k < 512; k++) {
-#if defined(EE_MOD_NATIVE)
-            int ev[4], *e = um_request(dq, first + k, ev);
-#else
-            unsigned off = first + k, blk = off >> 8;
-            if (mapsz && blk >= mapsz) blk -= mapsz;
-            int *e = (int *)((uint8_t *)map[blk] + (off & 255) * 16);
-#endif
+        for (unsigned k = 0, cnt = um_request_count(dq); k < cnt && k < 512; k++) {
+            int ev[4], *e = um_request(dq, k, ev);   // the entry as its own type (am_wishes)
             if (e && e[0] >= 0 && e[0] < G_TYPES_N && e[1] > 0) g_apo[idx][e[0]] = 1;
         }
     }
@@ -671,10 +647,11 @@ internal int ap_upgrade_waits(ee_player *pl, ee_tech_data *d) {   // econ.c upgr
     int used;
     return (ARMY_PLAN(idx) & 16) && ap_upg_line(pl, idx, d, &used) && !used;
 }
-internal int ap_rs_has(ee_research_mgr *rs, int id) {   // in one of the research manager's epoch lists (rs +0x18 + e*0x10)
+// in one of the research manager's epoch lists (rs +0x18 + e*0x10), read by index (a list of 512 or more is skipped)
+internal int ap_rs_has(ee_research_mgr *rs, int id) {
     for (int e = 0; e < 14; e++) {
-        int *b = research_mgr_get_epoch_begin(rs, e), *x = research_mgr_get_epoch_end(rs, e);
-        for (int *q = b; b && x > b && x - b < 512 && q < x; q++) if (*q == id) return 1;
+        int n = research_mgr_epoch_count(rs, e);
+        for (int i = 0; n < 512 && i < n; i++) if (research_mgr_epoch_id(rs, e, i) == id) return 1;
     }
     return 0;
 }
@@ -711,16 +688,18 @@ internal void am_pool_log(ee_player *pl, unsigned idx) {
     ee_civ_mgr *cm = player_get_civ_mgr(pl); ee_research_mgr *rs = cm ? civ_mgr_get_research_mgr(cm) : NULL;
     ee_tech_tree *tt = player_get_tech_tree(pl);
     if (!rs || !tt) return;
-    int *b = research_mgr_get_pool_begin(rs), *e = research_mgr_get_pool_end(rs);
+    int np = research_mgr_pool_count(rs);
     os_lock_enter(&g_lock);
-    fprintf(g_log, "# pool: P%u %d techs:", idx, b && e > b ? (int)(e - b) : 0);
-    for (int *q = b; b && q < e && q - b < 300; q++) {
-        ee_tech *t = tech_tree_lookup(tt, *q);
+    fprintf(g_log, "# pool: P%u %d techs:", idx, np);
+    for (int q = 0; q < np && q < 300; q++) {
+        int id = research_mgr_pool_at(rs, q);
+        ee_tech *t = tech_tree_lookup(tt, id);
         ee_tech_data *d = t ? tech_get_data(t) : NULL;
         if (!d) continue;
         int c = 0;
         for (int r = 2; r < 7; r++) c += tech_data_get_cost(d, r);
-        fprintf(g_log, " %d(%d%d c%d $%d", *q, tech_get_researched(t), tech_get_available(t), tech_data_get_category(d), c);
+        fprintf(g_log, " %d(%d%d c%d $%d", id, tech_get_researched(t), tech_get_available(t),
+                tech_data_get_category(d), c);
         int ei = tech_data_get_effects(d);
         if (ei >= 0 && ei <= 0x5DC) {
             ee_epoch_techs *list = epoch_tech_list(ei);
@@ -781,7 +760,8 @@ internal void am_tick(ee_player *pl, uint32_t now) {
         tech++;
         if (d && tech_data_get_category(d) == 7) { up7++; for (int r = 2; r < 7; r++) up7c += tech_data_get_cost(d, r); }
     }
-    int *st = player_stock_at(pl);
+    int st[7];   // the stock read through its accessor (OpenEE64 holds it as longs)
+    for (int r = 0; r < 7; r++) st[r] = player_get_stock(pl, r);
     int cap = unit_limit(pl);
     int pop = player_population(pl, 1, 0), inprod = unit_mgr_get_in_production(um);
     struct am_min *m = &a->m;

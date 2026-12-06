@@ -209,6 +209,7 @@ internal int g_lead_missiles = 0;
 enum { MSL_MAX = 256 };
 internal struct {
     ee_unit *m, *t;
+    int mid, tid;             // their serials: a freed missile's or target's memory is reused by the next unit
     uint32_t first, last;
     vec3 p, v;                // target position at the last step, its velocity (tiles/s)
     float dist;
@@ -242,20 +243,24 @@ internal void __cdecl hook_missile_aim(ee_unit *m, ee_unit **target, float *aim,
     uint32_t now = game_time();
     vec3 tp = unit_get_pos(t), r = vec3_sub(vec3_load(aim), unit_get_pos(m));
     float dist = vec3_len(r), s = unit_stats_get_speed(unit_get_stats(m));
-    int k = -1, free_i = -1;
+    int k = -1, free_i = -1, mid = unit_get_serial(m), tid = unit_get_serial(t);
     for (int i = 0; i < MSL_MAX && k < 0; i++) {
-        if (g_msl[i].m == m) k = i;
+        // the serial too: a gone missile's slot (its memory reused) stays to missile_tick's timeout, the new one at
+        // that address takes a slot of its own
+        if (g_msl[i].m == m && g_msl[i].mid == mid) k = i;
         else if (!g_msl[i].m && free_i < 0) free_i = i;
     }
     if (k < 0) {   // a new missile
         if (free_i < 0) return;
         k = free_i;
         memset(&g_msl[k], 0, sizeof g_msl[k]);
-        g_msl[k].m = m; g_msl[k].first = now; g_msl[k].dist = dist;
+        g_msl[k].m = m; g_msl[k].mid = mid; g_msl[k].first = now; g_msl[k].dist = dist;
         g_msl[k].moving = unit_get_speed(t) > 0.01f;
         g_msl[k].dmg = missile_damage(m, t);
         if (g_measure) g_mst[g_msl[k].moving].speed += s;
-    } else if (g_msl[k].t != t) { g_msl[k].nv = 0; g_msl[k].dmg = missile_damage(m, t); }   // a new target
+    } else if (g_msl[k].t != t || g_msl[k].tid != tid) {   // a new target
+        g_msl[k].nv = 0; g_msl[k].dmg = missile_damage(m, t);
+    }
     else if ((int32_t)(now - g_msl[k].last) > 200) g_msl[k].nv = 0;   // a gap (the climb): start over
     else if (now > g_msl[k].last) {
         float dt = (float)(now - g_msl[k].last) * 0.001f;
@@ -265,7 +270,7 @@ internal void __cdecl hook_missile_aim(ee_unit *m, ee_unit **target, float *aim,
             g_msl[k].nv++;
         } else g_msl[k].nv = 0;
     }
-    g_msl[k].t = t; g_msl[k].last = now;
+    g_msl[k].t = t; g_msl[k].tid = tid; g_msl[k].last = now;
     g_msl[k].p = tp;
     if (dist < g_msl[k].dist) g_msl[k].dist = dist;
     if (!g_lead_missiles || !g_msl[k].nv || !(s > 0.01f) || is_vanilla(unit_get_owner(m))) return;   // tracked, not steered
@@ -317,9 +322,9 @@ internal int missile_damage(ee_unit *m, ee_unit *t) {
 }
 
 internal int incoming(ee_unit *t) {
-    int sum = 0;
+    int sum = 0, tid = unit_get_serial(t);   // the serial too: a dead target's missiles don't cover the next unit there
     for (int i = 0; i < MSL_MAX; i++)
-        if (g_msl[i].m && g_msl[i].t == t) sum += g_msl[i].dmg;
+        if (g_msl[i].m && g_msl[i].t == t && g_msl[i].tid == tid) sum += g_msl[i].dmg;
     return sum;
 }
 internal int doomed(ee_unit *t) { return unit_alive(t) && incoming(t) >= unit_get_hp(t); }
@@ -331,10 +336,12 @@ internal int __thiscall hook_missile_launch(ee_unit_type *cls, ee_unit *m, float
     g_launched++;
     if (!t) return r;
     uint32_t now = game_time();
+    int mid = unit_get_serial(m);
     for (int i = 0; i < MSL_MAX; i++)
         if (!g_msl[i].m) {
             memset(&g_msl[i], 0, sizeof g_msl[i]);
-            g_msl[i].m = m; g_msl[i].t = t; g_msl[i].first = now;
+            g_msl[i].m = m; g_msl[i].mid = mid; g_msl[i].t = t; g_msl[i].tid = unit_get_serial(t);
+            g_msl[i].first = now;
             g_msl[i].last = now + (uint32_t)(unit_get_flight_ms(m) > 0 ? unit_get_flight_ms(m) : 0);
             g_msl[i].dist = 1e9f; g_msl[i].moving = unit_get_speed(t) > 0.01f;
             g_msl[i].dmg = missile_damage(m, t);

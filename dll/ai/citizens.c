@@ -271,7 +271,10 @@ internal void cz_targets(ee_resource_mgr *rm) {
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     if (!um) return;
-    uint32_t *target = resource_mgr_target_at(rm);
+    // the targets copied in by index (OpenEE64 keeps them as longs, which a uint32_t* can't walk there): nothing this
+    // pass calls reads or writes them in the game, so they go back at each return that follows a change
+    uint32_t target[7];
+    for (int r = 0; r < 7; r++) target[r] = resource_mgr_get_target(rm, r);
     int wf = workforce(pl), game = unit_mgr_citizens_wanted(um);
     g_czp[idx].game = game;
     struct mf_st *m = &g_mf[idx];
@@ -302,6 +305,7 @@ internal void cz_targets(ee_resource_mgr *rm) {
     int fl[7] = { 0, 0, 0, g_wood_want[idx] > 4 ? g_wood_want[idx] : 4, 0, 0, 0 };
     for (int r = 4; r < 7; r++) fl[r] = rm_count(rm, r) > 2 ? rm_count(rm, r) : 2;
     while ((int)target[2] < feed && cz_take(target, fl, 3, 6) >= 0) target[2]++;   // FEED: the citizens' food first
+    for (int r = 0; r < 7; r++) resource_mgr_set_target(rm, r, target[r]);
     if (!(plan & 1)) return;
     // the mines' slots near drop sites: from food beyond its floor and wood beyond its need
     fl[2] = feed > fields + 2 ? feed : fields + 2;
@@ -309,6 +313,7 @@ internal void cz_targets(ee_resource_mgr *rm) {
     int moved = 0;
     for (int r = 4; r < 7; r++)
         while ((int)target[r] < m->slots[r] && cz_take(target, fl, 2, 3) >= 0) { target[r]++; moved++; }
+    for (int r = 0; r < 7; r++) resource_mgr_set_target(rm, r, target[r]);
     g_czp[idx].extra = moved;
 }
 // the citizens wanted at the request (0x490BC2: call 0x48EDDB thiscall(um))
@@ -479,7 +484,10 @@ internal void wf_targets(ee_resource_mgr *rm) {
     ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
     if (!um) return;
     uint32_t now = game_time();
-    uint32_t *target = resource_mgr_target_at(rm);
+    // the targets copied in by index (OpenEE64 keeps them as longs): nothing below reads or writes them in the game
+    // before they go back
+    uint32_t target[7];
+    for (int r = 0; r < 7; r++) target[r] = resource_mgr_get_target(rm, r);
     struct mf_st *m = &g_mf[idx];
     mf_scan(pl, idx, now);
     int fields = field_count(um), metal = 0, food = rm_count(rm, 2);
@@ -498,6 +506,7 @@ internal void wf_targets(ee_resource_mgr *rm) {
         for (int r = 4; r < 7; r++)
             for (; extra > 0 && (int)target[r] < m->slots[r]; extra--) { target[r]++; target[3]--; w->moved++; }
         for (; extra > 0 && (int)target[2] < fields + 2; extra--) { target[2]++; target[3]--; w->moved++; }
+        for (int r = 0; r < 7; r++) resource_mgr_set_target(rm, r, target[r]);
     }
 }
 // the citizens wanted at the request (hook_cit_wanted): CAP's goal at most

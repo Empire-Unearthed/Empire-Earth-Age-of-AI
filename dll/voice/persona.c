@@ -146,10 +146,13 @@ internal uint32_t rnd32(void) { g_rnd ^= g_rnd << 13; g_rnd ^= g_rnd >> 17; g_rn
 internal unsigned g_rnd_draws;   // how many draws so far (texts bench)
 internal int rnd(int n) { g_rnd_draws++; return n > 0 ? (int)(rnd32() % (unsigned)n) : 0; }
 
-// THE GAME'S CODE PAGE, a character's class and case (here and in llm.c): on Windows the ANSI code page's, Windows'
-// own calls; on Linux and macOS Windows-1252, the ANSI page of the languages the game ships in Latin letters, and its
-// conversions to and from UTF-16 and UTF-8 below (base/os.h has none yet)
-#ifdef _WIN32
+// THE GAME'S CODE PAGE, a character's class and case (here and in llm.c): in the retail DLL the ANSI code page's,
+// Windows' own calls; in OpenEE64 (EE_MOD_NATIVE) Windows-1252 on every OS, Windows too, the ANSI page of the
+// languages the game ships in Latin letters, and its conversions to and from UTF-16 and UTF-8 below (base/os.h has
+// none yet) - the .eeai files' texts are compared, hashed and named in decisions every PC makes alike, so their bytes
+// must not depend on a Windows PC's system code page (CP_SYSTEM: the retail DLL's)
+#if defined _WIN32 && !defined EE_MOD_NATIVE
+#define CP_SYSTEM 1
 #define cp_alpha(c) IsCharAlphaA(c)
 #define cp_lower(s) CharLowerA(s)
 #define cp_lead_byte(c) IsDBCSLeadByte(c)
@@ -247,7 +250,7 @@ internal char *read_text_acp(const char *path) {
         if (raw && (!ReadFile(h, raw, size, &got, NULL) || got != size)) { free(raw); raw = NULL; }
         CloseHandle(h);
 #else
-        FILE *f = fopen(path, "rb");
+        FILE *f = os_fopen(path, "rb");
         if (!f) return NULL;
         long n = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
         rewind(f);
@@ -261,7 +264,7 @@ internal char *read_text_acp(const char *path) {
     raw[size] = 0;
     char *src = raw;
     if (size >= 3 && (uint8_t)raw[0] == 0xEF && (uint8_t)raw[1] == 0xBB && (uint8_t)raw[2] == 0xBF) src += 3;
-#ifdef _WIN32
+#ifdef CP_SYSTEM
     int wn = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, src, -1, NULL, 0);
     if (wn <= 0) return raw;   // not UTF-8: already ANSI
     wchar_t *w = malloc((size_t)wn * sizeof *w);
@@ -725,6 +728,9 @@ internal void personas_load(void) {
     persona_must_check(&g_computer);   // the AIs without a personality speak with it
     ai_folder("", dir);
     snprintf(pat, sizeof pat, "%s*.eeai", dir);
+    // g_personas[] in os_find's order, which persona_random indexes with the decisions' generator: OpenEE64's builds
+    // list a folder sorted by one rule on every OS and file system (base/os.h, chars.h fold_order), so every PC holds
+    // its personalities at the same places
     os_find_data fd;
     os_find h = os_find_first(pat, &fd);
     if (h == INVALID_HANDLE_VALUE) return;
@@ -881,7 +887,11 @@ internal void persona_priorities(ee_player *pl, unsigned idx) {
         if (!x.w || !x.has_n || x.obj) { x_error("priorities %s of %s: not a number or a condition", p->prio_key[k], p->file); continue; }
         int row = prio_row(p->prio_key[k]);
         if (row >= 0) prio_row_set(idx, row, x.n != 0);
-        else prio_want_add(idx, unit_type_named(p->prio_key[k], (int)strlen(p->prio_key[k])), (int)(x.n + 0.5));
+        else {   // a count beyond an int, or NaN: x86's conversion gives INT32_MIN (dropped) - so on every target
+            double w = x.n + 0.5;
+            int n = w > -2147483649.0 && w < 2147483648.0 ? (int)w : INT32_MIN;
+            prio_want_add(idx, unit_type_named(p->prio_key[k], (int)strlen(p->prio_key[k])), n);
+        }
     }
 }
 internal double persona_decide(ee_player *pl, int k, ee_player *them, ee_player *enemy) {
@@ -1069,6 +1079,14 @@ internal void persona_new_game(ee_setup *setup) {
     int humans = 0;
     for (int s = 0; s < 16; s++) humans += setup_slot_get_type(setup_slot_at(setup, s)) == 1;
     g_mp = humans > 1; g_mp_seeded = 0;
+#ifdef EE_MOD_NATIVE
+    // OpenEE64: the decisions' generator from the seed the game's start message brought every PC (game_start_seed,
+    // gUserInterface->mRandomSeed - set before the game state is made, a skirmish's, a scenario's and a saved game's
+    // start alike), in single player as in multiplayer: never the clock, so the AIs decide alike on every PC and OS
+    // and again from the same seed; marked seeded, so game/random.c's first draw does not seed it again
+    g_rnd_game = (game_start_seed() * 2654435761u ^ 0x2545F491u) | 1;
+    g_mp_seeded = 1;
+#endif
     // multiplayer: no planning here (each PC would pick on its own, and the colours are the lobby's) - the
     // personalities are picked at the AIs' first updates from the game generator, the same on every PC
     if (!g_npersonas || setup_get_mode(setup) != 0 || g_mp || g_set.vanilla_compatible) return;   // (vanilla_compatible: the game's names and colours)
@@ -1291,8 +1309,10 @@ internal void persona_show(ee_player *pl, unsigned idx, int say) {
         if (g_log && say) log_locked("# persona: P%u's civilization is called %s\n", idx, t);
     }
 }
+internal struct pinst *pinst_of(ee_player *pl);
 internal void persona_tick(ee_player *pl, unsigned idx, uint32_t now) {   // every step of an AI with one (eeaimod.c rm_tick)
     idx &= 15;
+    pinst_of(pl);   // its fields made at its first step, alike on every PC - not when a line shown here reads one
     if (g_persona_of[idx] < 0 || (g_pshow_t[idx] && now >= g_pshow_t[idx] && now - g_pshow_t[idx] < PT_EVERY)) return;
     g_pshow_t[idx] = now ? now : 1;
     persona_show(pl, idx, 1);
@@ -1430,9 +1450,10 @@ internal void line_show(ee_player *pl, enum line_kind k, ee_player *other, const
 internal const char *g_say_instead;
 
 // PERSONALITY STATE: a personality is a class, each AI that plays it an instance - its fields (let name = ... at the
-// top of its file and of its layers', its own first) made the first time the AI's code needs one in a game, from the
+// top of its file and of its layers', its own first) made at the AI's first step in a game (persona_tick), from the
 // values written there (data: every PC makes the same), and dropped with the game (persona_new_game). Read in any line
-// or name (field_get), set only in statements - a function's { } body, an on_<situation>() handler (field_set) - each
+// or name (field_get), set only in statements of a decision - a function's { } body or an on_<situation>() handler run
+// by the AI, never by a line being shown, which differs from PC to PC (field_set) - each
 // to a value of its type: a number field an int (whole), a float or a bool, a text field a text, a player field
 // (player?, starting as null) a player or null; a dict field keeps its table (its entries are set: name[key] = value).
 // Its dicts are its own (g_xdict_keep), not the language's list.
@@ -1450,11 +1471,24 @@ internal void pinst_add(struct pinst *in, ee_player *pl, const struct persona *q
     struct pfield *f = &in->f[in->n];
     struct line_ctx l;
     struct xval v;
+    // a decision's value with nobody as them, its draws from a generator of its own seeded by the field, the AI and
+    // the file (as persona_show_text): the same on every PC whenever a line or a handler first needs it, and the
+    // decisions' generator untouched
     line_ctx_init(&l, pl, NULL, NULL);
+    l.c.other = NULL;
+    l.c.game = 1;
     l.c.vars[0] = &q->vars;
+    uint32_t keep = g_rnd_game;
+    int seeded = g_mp_seeded;
+    unsigned idx = (unsigned)player_get_index(pl) & 15;
+    g_rnd_game = (text_hash(q->field_name[i]) * 2654435761u ^ (idx + 1) * 0x9E3779B9u
+                  ^ text_hash(q->file) * 0x85EBCA6Bu) | 1;
+    g_mp_seeded = 1;
     g_xdict_keep = 1;
     int ok = x_eval(q->field_src[i], &l.c, &v);
     g_xdict_keep = 0;
+    g_rnd_game = keep;
+    g_mp_seeded = seeded;
     const struct xunit *u = x_compiled(q->field_src[i]);
     const struct xnode *r = u->ok ? u->root : NULL;
     if (xn_null(r)) {   // let name: player? = null
@@ -1696,6 +1730,8 @@ internal int persona_field_get(struct xctx *c, const char *name, struct xval *v)
 internal int persona_field_set(struct xctx *c, const char *name, const struct xval *v, const char **why) {   // field_set
     struct pfield *f = pinst_field(c, name);
     if (!f) return 0;
+    // a line runs on the PCs that show it only (its chance, its pauses): a field it set would differ between PCs
+    if (!c->game) { *why = "a line can't set a field - only a handler or a decision"; return 1; }
     int plain = v->w && !v->obj && !v->kind && !v->ln;
     if (f->dict) *why = "a dict field keeps its table - set its entries: name[key] = value";
     else if (f->type < XT_INT) {
@@ -1712,7 +1748,10 @@ internal int persona_field_set(struct xctx *c, const char *name, const struct xv
 }
 // a situation's handler, on_<situation>() { ... }: run every time the situation happens - said or not (no line, its
 // chance, the talk off, the model's words) - and after its line, so the line saw the state before it; the first of the
-// AI's own file and its layers that has one, with that file's names
+// AI's own file and its layers that has one, with that file's names. A decision's context, not a line's: its fields
+// are what the AI's decide expressions read, so them is only the given other (not this PC's player or a spectator's
+// stand-in) and chance(), a list's item draw from the decisions' generator - every PC runs it and must get the same.
+// Its callers raise it on every PC alike (the situation from game state, not from who plays at this PC).
 internal void persona_on(ee_player *pl, enum line_kind k, ee_player *other, ee_player *third) {
     const struct persona *p = pl ? persona_of(pl) : NULL;
     if (pl && !p && g_has_computer) p = &g_computer;
@@ -1726,6 +1765,8 @@ internal void persona_on(ee_player *pl, enum line_kind k, ee_player *other, ee_p
         struct line_ctx l;
         struct xval v;
         line_ctx_init(&l, pl, other, third);
+        l.c.other = other;
+        l.c.game = 1;
         l.c.vars[0] = &q->vars;
         os_strcat(name, "()");
         if (!x_eval(name, &l.c, &v) && g_log)
@@ -1822,7 +1863,9 @@ internal char __thiscall hook_native_chat(ee_native_chat *pim, int base, int ms)
             base == 12300 ? L_HELP_LAND : base == 12330 ? L_HELP_AIR : base == 12360 ? L_HELP_NAVAL :
             base == 12400 ? L_HELP_NONE : base == 12500 ? L_WAR_DECLARED : -1;
     if (k >= 0 && !is_vanilla(pl) && persona_has(pl, (enum line_kind)k)) {
-        if (k != L_WAR_DECLARED) persona_say(pl, (enum line_kind)k, NULL, NULL);
+        // the line only, no on_<situation>(): the game raises these on the PC whose player is the one asked alone
+        // (EECPCombatManager: its current player the target), so a handler there would draw and write on one PC
+        if (k != L_WAR_DECLARED) persona_say_line(pl, (enum line_kind)k, NULL, NULL);
         return 1;
     }
     return native_chat_say(pim, base, ms);
@@ -1919,8 +1962,10 @@ internal void persona_install(const char *test_ini) {
     os_lock_init(&g_x_lock);
     for (int i = 0; i < 16; i++) os_strcpyn(g_persona_force[i], g_set.personality_P[i], sizeof g_persona_force[i]);
     if (test_ini) g_personas_only_computer = !ini_int("autotest", "personas", 1, test_ini);
-    g_rnd ^= test_ini ? 0x5EED : os_ticks();
+    g_rnd ^= test_ini ? 0x5EED : os_ticks();   // the display generator: the clock (what is only shown)
+#ifndef EE_MOD_NATIVE   // (OpenEE64: seeded at every game start from the game's seed - persona_new_game)
     g_rnd_game ^= test_ini ? 0x5EED : os_ticks() * 2654435761u;
+#endif
     if (!g_rnd) g_rnd = 1;
     os_strcpyn(g_lang, g_set.language, sizeof g_lang);
     if (!g_lang[0]) lang_detect();

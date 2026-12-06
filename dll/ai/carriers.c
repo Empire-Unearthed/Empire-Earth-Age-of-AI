@@ -277,24 +277,27 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
             int req[4] = { w, room < CA_FLIGHT ? room : CA_FLIGHT, 0, 0 };
             unsigned got = 0;
             int paid0 = 0, paid1 = 0;
-            for (int r = 2; r < 7; r++) paid0 += player_stock_at(pl)[r];
+            for (int r = 2; r < 7; r++) paid0 += player_get_stock(pl, r);
             hook_train_units(um, req, (uintptr_t)&got);   // the navy account pays it (navy.c navy_pays), as fleet.c fl_build's warships
-            for (int r = 2; r < 7; r++) paid1 += player_stock_at(pl)[r];
+            for (int r = 2; r < 7; r++) paid1 += player_get_stock(pl, r);
             if (got && paid1 >= paid0) got = 0;   // fleet.c ONLY WHAT WAS PAID: the game's count says yes to an order nobody queued
             // the game's unit order finds no Space Carrier to make it at (0x494F42 takes the makers that pass their type's
             // vf 0x48: the Aircraft Carriers do, the Space Carrier not - 7 orders, none queued, AoC Small Planets): then
             // into each carrier's own queue with room, as a player's click (EEUnit::enqueue pays it), one a carrier - out
             // of the navy account, charged to it (navy_paid)
-            const int *stock = player_stock_at(pl);
             ee_unit_type *wtd = type_data(w);
             for (int j = k; !got && wtd && j < g_fs.ncv; j++) {
                 ee_unit *cj = g_fs.cv[j];
                 if (!unit_alive(cj) || cfree[j] <= 0 || nv_wing(pl, unit_type_get_id(unit_get_type_data(cj))) != w) continue;
                 int pays = 1, acc = 0, before[7], spent[7] = { 0 }, any = 0;
-                for (int r = 2; r < 7; r++) { pays &= stock[r] - g_bd_com[idx][r] >= unit_cost(pl, w, r); before[r] = stock[r]; if (r != 2 && r != 4) acc += unit_cost(pl, w, r); }
+                for (int r = 2; r < 7; r++) {
+                    before[r] = player_get_stock(pl, r);
+                    pays &= before[r] - g_bd_com[idx][r] >= unit_cost(pl, w, r);
+                    if (r != 2 && r != 4) acc += unit_cost(pl, w, r);
+                }
                 if (!pays || (navy_share(idx) > 0 && navy_account(idx, 3) < acc)) { s->poor++; break; }
                 unit_enqueue(cj, unit_type_get_tech(wtd), 0);
-                for (int r = 2; r < 7; r++) { spent[r] = before[r] - stock[r]; any |= spent[r] > 0; }
+                for (int r = 2; r < 7; r++) { spent[r] = before[r] - player_get_stock(pl, r); any |= spent[r] > 0; }
                 if (any) { got++; s->queued++; if (navy_share(idx) > 0) navy_paid(idx, w, spent, 1); }
             }
             s->trained += got; s->refused += !got;

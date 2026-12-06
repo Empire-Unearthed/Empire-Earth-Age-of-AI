@@ -31,10 +31,34 @@ internal inline int build_mgr_has_base(const ee_build_mgr *bm) { return bm && bu
 // its request i (0x14 bytes each)
 internal inline uint8_t *unit_mgr_request_at(const ee_unit_mgr *um, int i) { return (uint8_t *)FIELD_AT(um, of_unit_mgr_requests + i * 0x14); }
 
-// A RESEARCH MANAGER (EECPResearchManager, CM +0x40)
-// +0x18 14 lists by epoch, 0x10 apart: {begin, end} of tech ids
-internal inline int *research_mgr_get_epoch_begin(const ee_research_mgr *rs, int e) { return FIELD(rs, of_research_mgr_epoch + e * 0x10, int *); }
-internal inline int *research_mgr_get_epoch_end(const ee_research_mgr *rs, int e) { return FIELD(rs, of_research_mgr_epoch + 0x4 + e * 0x10, int *); }
+// A RESEARCH MANAGER (EECPResearchManager, CM +0x40): its lists of tech ids read by index, as OpenEE64's layer reads
+// its std::vector<long>s (openee64/api/ai_managers.cpp) - his int* could walk those only where a long is 4 bytes
+// +0x8 {begin, end} the candidate techs (the pool): their count, candidate i, candidate i out (the rest moved up and
+// the end one back, as the game's planner takes one)
+internal inline int research_mgr_pool_count(const ee_research_mgr *rs) {
+    int *b = FIELD(rs, of_research_mgr_pool_begin, int *), *e = FIELD(rs, of_research_mgr_pool_end, int *);
+    return b && e > b ? (int)(e - b) : 0;
+}
+internal inline int research_mgr_pool_at(const ee_research_mgr *rs, int i) {
+    return FIELD(rs, of_research_mgr_pool_begin, int *)[i];
+}
+internal inline void research_mgr_pool_remove(ee_research_mgr *rs, int i) {
+    int *b = FIELD(rs, of_research_mgr_pool_begin, int *), *e = FIELD(rs, of_research_mgr_pool_end, int *);
+    if (!b || i < 0 || i >= e - b) return;
+    memmove(b + i, b + i + 1, (size_t)(e - b - i - 1) * sizeof *b);
+    FIELD(rs, of_research_mgr_pool_end, int *) = e - 1;
+}
+// +0x18 a list by epoch, 0x10 apart: {begin, end} of tech ids - epoch -1 the candidates just before them; out of range
+// (past epoch_lists()) no entries
+internal inline int research_mgr_epoch_count(const ee_research_mgr *rs, int e) {
+    if (e < -1 || e >= epoch_lists()) return 0;
+    int *b = FIELD(rs, of_research_mgr_epoch + e * 0x10, int *);
+    int *x = FIELD(rs, of_research_mgr_epoch + 0x4 + e * 0x10, int *);
+    return b && x > b ? (int)(x - b) : 0;
+}
+internal inline int research_mgr_epoch_id(const ee_research_mgr *rs, int e, int i) {
+    return FIELD(rs, of_research_mgr_epoch + e * 0x10, int *)[i];
+}
 // the build plan's list nodes (civ_mgr_get_plan): +0 the next, +0xC / +0x10 the entry's values
 
 // FUNCTIONS

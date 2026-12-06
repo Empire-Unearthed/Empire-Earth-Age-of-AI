@@ -41,21 +41,22 @@ class player
     int strength;
     /// its place by strength among the players still in, 1 = the strongest
     int rank;
-    /// its epoch: the name in a text, 1 (Prehistoric) .. 15 (Space) as a number - compare it with epoch.middle etc.
+    /// its epoch: the name in a text (as the game shows it; in a decision the English name, alike on every PC),
+    /// 1 (Prehistoric) .. 15 (Space) as a number - compare it with epoch.middle etc.
     [mine]
     epoch epoch;
     /// its colour: the name in a text (in the game's language), 1 (blue) .. 17 as a number - compare it with
     /// color.red etc.
     color color;
     /// its civilization's name, as the game shows it (Karthago in a German game; an AI's personality may give it
-    /// another: civilization=) - nothing when none is chosen
+    /// another: civilization=) - nothing when none is chosen; in a decision the English name, alike on every PC
     text? civilization;
     /// its civilization in the game's database, in English in every language (Carthage) - for conditions:
     /// them.civilization_en == "Carthage"
     text? civilization_en;
     /// 1 while it is still in the game
     bool alive;
-    /// 1 for the human player at this PC
+    /// 1 for the human player at this PC - in a decision 1 for any player a human plays, alike on every PC
     bool human;
     /// how many have capitulated to it
     int vassals;

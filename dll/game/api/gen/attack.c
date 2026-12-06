@@ -14,6 +14,13 @@ internal inline ee_unit **attack_group_target_unit_at(const ee_attack_group *o) 
 internal inline ee_player *attack_group_get_target(const ee_attack_group *o) { return *(ee_player **)((uint8_t *)o + of_attack_group_target); }
 internal inline void attack_group_set_target(ee_attack_group *o, ee_player *v) { *(ee_player **)((uint8_t *)o + of_attack_group_target) = v; }
 internal inline ee_player **attack_group_target_at(const ee_attack_group *o) { return (ee_player **)((uint8_t *)o + of_attack_group_target); }
+// its number from its combat manager's group counter (+0x58, post-increment; never reused, saved with the
+// manager, from 1): the constructor (0x453C0D, AoC 0x45473A) stores it last (0x453C66, AoC 0x45478F); Load and
+// Save (AoC 0x456CC8, 0x458625) read and write it. Unique per player only, so a table across players pairs it
+// with the owner; it tells a group from a later one at the same address, which a remembered pointer cannot
+internal inline uint32_t attack_group_get_id(const ee_attack_group *o) { return *(uint32_t *)((uint8_t *)o + of_attack_group_id); }
+internal inline void attack_group_set_id(ee_attack_group *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_attack_group_id) = v; }
+internal inline uint32_t *attack_group_id_at(const ee_attack_group *o) { return (uint32_t *)((uint8_t *)o + of_attack_group_id); }
 // the game's computer player's only improvements (EEUnitClassUpgrade): thiscall(group, its units) - improve_units
 // of the group's unit types at random, of each improve_attributes of the attributes it may buy at random, paid
 // (pay_improvement) and applied at once (apply_improvement: no queue, no research time); the k-th attribute is
@@ -198,6 +205,15 @@ internal inline ee_player **attack_subgroup_player_at(const ee_attack_subgroup *
 internal inline int attack_subgroup_get_route_request(const ee_attack_subgroup *o) { return *(int *)((uint8_t *)o + of_attack_subgroup_route_request); }
 internal inline void attack_subgroup_set_route_request(ee_attack_subgroup *o, int v) { *(int *)((uint8_t *)o + of_attack_subgroup_route_request) = v; }
 internal inline int *attack_subgroup_route_request_at(const ee_attack_subgroup *o) { return (int *)((uint8_t *)o + of_attack_subgroup_route_request); }
+// its number from its combat manager's subgroup counter (+0x5C, post-increment, from 1; never reused, saved
+// with the manager): the constructor (0x459478, AoC 0x45ADB2) stores it (0x459596, AoC 0x45AECC; the combat
+// manager through group +0x5C, +0x18, +0xB8C - AoC's 0x452056 reads player +0xBC0), Load and Save (vf62
+// 0x45CFEA, AoC 0x45EBF9; vf69 0x45DC5C, AoC 0x45F895) read and write it right before hold_until. Unique per
+// player only, so a table across players pairs it with the owner; it tells a subgroup from a later one at the
+// same address, which a remembered pointer cannot. Between the 0.5f at (ee)0x19C (aoc)0x1A0 and hold_until
+internal inline uint32_t attack_subgroup_get_id(const ee_attack_subgroup *o) { return *(uint32_t *)((uint8_t *)o + of_attack_subgroup_id); }
+internal inline void attack_subgroup_set_id(ee_attack_subgroup *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_attack_subgroup_id) = v; }
+internal inline uint32_t *attack_subgroup_id_at(const ee_attack_subgroup *o) { return (uint32_t *)((uint8_t *)o + of_attack_subgroup_id); }
 // game time before which update only gathers (vf +0x1C0) instead of acting
 internal inline uint32_t attack_subgroup_get_hold_until(const ee_attack_subgroup *o) { return *(uint32_t *)((uint8_t *)o + of_attack_subgroup_hold_until); }
 internal inline void attack_subgroup_set_hold_until(ee_attack_subgroup *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_attack_subgroup_hold_until) = v; }
@@ -550,6 +566,7 @@ internal int spec_attack_select(int build) {
         of_attack_group_subgroups_begin = 0x8;
         of_attack_group_target_unit = 0x44;
         of_attack_group_target = 0x48;
+        of_attack_group_id = 0x60;
         fn_attack_group_buy_improvements = (attack_group_buy_improvements_fn)0x0045720D;
         of_combat_mgr_defend_targets_begin = 0x14;
         of_combat_mgr_defend_targets_end = 0x18;
@@ -593,6 +610,7 @@ internal int spec_attack_select(int build) {
         of_attack_subgroup_group = 0x18C;
         of_attack_subgroup_player = 0x190;
         of_attack_subgroup_route_request = 0x194;
+        of_attack_subgroup_id = 0x1A0;
         of_attack_subgroup_hold_until = 0x1A4;
         of_attack_subgroup_next_update = 0x1A8;
         of_attack_subgroup_split_kind = 0x1CC;
@@ -705,6 +723,7 @@ internal int spec_attack_select(int build) {
         of_attack_group_subgroups_begin = 0x8;
         of_attack_group_target_unit = 0x44;
         of_attack_group_target = 0x48;
+        of_attack_group_id = 0x60;
         fn_attack_group_buy_improvements = (attack_group_buy_improvements_fn)0x00458B2E;
         of_combat_mgr_defend_targets_begin = 0x14;
         of_combat_mgr_defend_targets_end = 0x18;
@@ -748,6 +767,7 @@ internal int spec_attack_select(int build) {
         of_attack_subgroup_group = 0x190;
         of_attack_subgroup_player = 0x194;
         of_attack_subgroup_route_request = 0x198;
+        of_attack_subgroup_id = 0x1A4;
         of_attack_subgroup_hold_until = 0x1A8;
         of_attack_subgroup_next_update = 0x1AC;
         of_attack_subgroup_split_kind = 0x1D0;

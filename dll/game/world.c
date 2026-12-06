@@ -159,55 +159,34 @@ internal const char *rtti_name(void *obj) {
 // The characters of the game's UString or UWideString: their pointer follows the virtual table's (+4; 64-bit +8)
 internal inline const char *string_text(const void *s) { return FIELD(s, sizeof(void *), const char *); }
 
-#if defined(EE_MOD_NATIVE) && !defined(_WIN32)
-// OPENEE64 on Linux and macOS: the game's containers are the system's C++ library's (libstdc++, libc++). A
-// std::vector as Microsoft's: +0 first, +8 last. A std::deque is laid out as that library has it, so the layer reads
-// it as the same std::deque (openee64/api/containers.cpp): an index counts from the front (deque_front is 0), the
-// count is a deque of pointers' (one of bigger elements may count more: its slot past the end is NULL).
+#if defined(EE_MOD_NATIVE)
+// OPENEE64 (Windows, Linux and macOS alike): the game's containers are its C++ library's (Microsoft's, libstdc++,
+// libc++). A std::vector of pointers is read in place, +0 first and +8 last on all three. A std::deque never is: the
+// layer reads it as the std::deque it is (openee64/api/world.cpp) - an index counts from the front (deque_front is 0),
+// its count goes by its elements' size (deque_count_sized; deque_count is a deque of pointers'), and a deque of
+// numbers is read by a typed reader that narrows them to ints (below).
 #define VECTOR_FIRST 0
 #define VECTOR_LAST 8
-unsigned deque_count(const void *dq);
+unsigned deque_count_sized(const void *dq, unsigned size);
 uint8_t *deque_slot(const void *dq, unsigned off, unsigned size);
+internal inline unsigned deque_count(const void *dq) { return deque_count_sized(dq, (unsigned)sizeof(void *)); }
 internal inline unsigned deque_front(const void *dq) { (void)dq; return 0; }
 internal inline unsigned deque_map_size(const void *dq) { return dq ? 1 : 0; }
 internal void *deque_at(uint8_t *dq, unsigned off) {
     void **e = (void **)deque_slot(dq, off, sizeof(void *));
     return e ? *e : NULL;
 }
-// a unit request of the unit manager's lists (ai/army.c) as {type, count, town, continent} in out: OpenEE64's
-// EECPUMRequest holds longs, 8 bytes here (32 in all: the continent a short at +24); NULL past the list's end
-internal int *um_request(const void *dq, unsigned off, int *out) {
-    const uint8_t *e = deque_slot(dq, off, 32);
-    if (!e) return NULL;
-    for (int f = 0; f < 3; f++) out[f] = (int)((const long *)e)[f];
-    out[3] = *(const unsigned short *)(e + 24);
-    return out;
-}
-#elif defined(EE_MOD_NATIVE)
-// OPENEE64 on Windows: the game's containers are the Microsoft STL's. A std::vector: +0 first, +8 last, +0x10 the
-// storage's end. A std::deque (always with its iterators' proxy at +0, a release build too): +8 its map of blocks,
-// +0x10 the map's size, +0x18 the front element's index, +0x20 the count; a block holds 16 bytes' worth of elements
-// (one when they are bigger), and an index's block is its quotient masked by the map's size (a power of two). A deque
-// the API has none of (NULL) is empty.
-#define VECTOR_FIRST 0
-#define VECTOR_LAST 8
-internal inline unsigned deque_map_size(const void *dq) { return dq ? (unsigned)FIELD(dq, 0x10, size_t) : 0; }
-internal inline unsigned deque_front(const void *dq) { return dq ? (unsigned)FIELD(dq, 0x18, size_t) : 0; }
-internal inline unsigned deque_count(const void *dq) { return dq ? (unsigned)FIELD(dq, 0x20, size_t) : 0; }
-// the element at index off (the front's index + i) of a deque of `size`-byte elements, NULL when there is none
-internal inline uint8_t *deque_slot(const void *dq, unsigned off, unsigned size) {
-    unsigned per = size <= 1 ? 16 : size <= 2 ? 8 : size <= 4 ? 4 : size <= 8 ? 2 : 1, mapsz = deque_map_size(dq);
-    uint8_t **map = dq ? FIELD(dq, 8, uint8_t **) : NULL;
-    if (!map || !mapsz) return NULL;
-    uint8_t *blk = map[(off / per) & (mapsz - 1)];
-    return blk ? blk + (off % per) * size : NULL;
-}
-internal void *deque_at(uint8_t *dq, unsigned off) {
-    void **e = (void **)deque_slot(dq, off, sizeof(void *));
-    return e ? *e : NULL;
-}
-// a unit request of the unit manager's lists (ai/army.c): {type, count, town, continent}, 4 bytes each
-internal int *um_request(const void *dq, unsigned off, int *out) { (void)out; return (int *)deque_slot(dq, off, 16); }
+// THE DEQUES OF NUMBERS (OpenEE64 holds them as longs, 8 bytes on Linux and macOS): each read by the layer as its own
+// type (openee64/api/ai_managers.cpp, attack.cpp), i counting from the front; the entry is narrowed to ints into out,
+// which is returned, NULL past the end. A build manager's queue of an epoch (build_mgr_queue_at): {type, x, y}
+unsigned build_queue_count(const void *dq);
+int *build_queue_entry(const void *dq, unsigned i, int *out);
+// a unit manager's request list (unit_mgr_request_at): {type, count, town, continent}
+unsigned um_request_count(const void *dq);
+int *um_request(const void *dq, unsigned i, int *out);
+// an attack subgroup's route (attack_subgroup_route_at): its tile {x, y}
+unsigned route_count(const void *dq);
+int *route_point(const void *dq, unsigned i, int *out);
 #else
 // A std::vector of the runtime library's: +4 first, +8 last, +0xC the storage's end
 #define VECTOR_FIRST 4
@@ -224,5 +203,51 @@ internal void *deque_at(uint8_t *dq, unsigned off) {
     unsigned blk = off >> 10, mapsz = deque_map_size(dq);
     if (blk >= mapsz) blk -= mapsz;
     return FIELD(dq, 4, void ***)[blk][off & 1023];
+}
+// its count: an MSVC deque keeps it apart from its elements, whatever their size
+internal inline unsigned deque_count_sized(const void *dq, unsigned size) {
+    (void)size;
+    return dq ? deque_count(dq) : 0;
+}
+
+// THE DEQUES OF NUMBERS, as OpenEE64 reads them (above): i counts from the front, the entry is copied into out, which
+// is returned, NULL past the end. A build manager's queue of an epoch (build_mgr_queue_at): {type, x, y}, 12 bytes,
+// 0x155 to a block
+internal inline unsigned build_queue_count(const void *dq) { return dq ? deque_count(dq) : 0; }
+internal inline int *build_queue_entry(const void *dq, unsigned i, int *out) {
+    if (!dq) return NULL;
+    unsigned first = deque_front(dq), n = deque_count(dq), msz = deque_map_size(dq);
+    uint8_t **map = FIELD(dq, 4, uint8_t **);
+    if (i >= n || !map || !msz || first >= msz * 0x155 || n > msz * 0x155) return NULL;
+    unsigned idx = first + i, blk = idx / 0x155;
+    if (blk >= msz) blk -= msz;
+    if (!map[blk]) return NULL;
+    memcpy(out, map[blk] + (idx % 0x155) * 12, 12);
+    return out;
+}
+// a unit manager's request list (unit_mgr_request_at): {type, count, town, continent}, 16 bytes, 256 to a block
+// (0x4910BD)
+internal inline unsigned um_request_count(const void *dq) { return dq ? deque_count(dq) : 0; }
+internal inline int *um_request(const void *dq, unsigned i, int *out) {
+    if (!dq || i >= deque_count(dq)) return NULL;
+    unsigned off = deque_front(dq) + i, blk = off >> 8, mapsz = deque_map_size(dq);
+    uint8_t **map = FIELD(dq, 4, uint8_t **);
+    if (!map) return NULL;
+    if (mapsz && blk >= mapsz) blk -= mapsz;
+    if (!map[blk]) return NULL;
+    memcpy(out, map[blk] + (off & 255) * 16, 16);
+    return out;
+}
+// an attack subgroup's route (attack_subgroup_route_at): {x, y, ?}, 12 bytes, 0x155 to a block; out gets x, y
+internal inline unsigned route_count(const void *dq) { return dq ? deque_count(dq) : 0; }
+internal inline int *route_point(const void *dq, unsigned i, int *out) {
+    if (!dq || i >= deque_count(dq)) return NULL;
+    unsigned idx = deque_front(dq) + i, blk = idx / 0x155, msz = deque_map_size(dq);
+    uint8_t **map = FIELD(dq, 4, uint8_t **);
+    if (!map || !msz) return NULL;
+    if (blk >= msz) blk -= msz;
+    if (!map[blk]) return NULL;
+    memcpy(out, map[blk] + (idx % 0x155) * 12, 8);
+    return out;
 }
 #endif

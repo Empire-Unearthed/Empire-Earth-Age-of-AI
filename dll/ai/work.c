@@ -245,11 +245,10 @@ internal int creep_mode(unsigned idx);   // creep.c THE MODE: a stalemate
 internal int wk_food_places(ee_player *pl, ee_resource_mgr *rm);   // IN A STALEMATE, below
 internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct wk_st *w, uint32_t now, float cits[7]) {
     struct wk_need *q = &g_wn[idx];
-    const int *stock = player_stock_at(pl);
     if (!q->t || now < q->t) {
         memset(q, 0, sizeof *q);
         q->t = now ? now : 1;
-        for (int r = 2; r < 7; r++) { q->inc0[r] = g_bud[idx].income[r]; q->stock0[r] = stock[r]; }
+        for (int r = 2; r < 7; r++) { q->inc0[r] = g_bud[idx].income[r]; q->stock0[r] = player_get_stock(pl, r); }
         q->cit0 = (int)g_czo[idx].ordered;
     }
     for (int r = 2; r < 7; r++) q->acc[r] += w->have[r];
@@ -257,10 +256,10 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
     if (now - q->t >= 60000) {   // the minute's bucket
         int k = q->cur;
         for (int r = 2; r < 7; r++) {
-            int in = g_bud[idx].income[r] - q->inc0[r], out = in - (stock[r] - q->stock0[r]);
+            int in = g_bud[idx].income[r] - q->inc0[r], out = in - (player_get_stock(pl, r) - q->stock0[r]);
             q->in[k][r] = in > 0 ? in : 0; q->out[k][r] = out > 0 ? out : 0;
             q->cm[k][r] = q->samples ? (float)q->acc[r] / (float)q->samples : 0;
-            q->inc0[r] = g_bud[idx].income[r]; q->stock0[r] = stock[r]; q->acc[r] = 0;
+            q->inc0[r] = g_bud[idx].income[r]; q->stock0[r] = player_get_stock(pl, r); q->acc[r] = 0;
         }
         q->cit[k] = (int)g_czo[idx].ordered - q->cit0; if (q->cit[k] < 0) q->cit[k] = 0; q->cit0 = (int)g_czo[idx].ordered;   // the citizens ordered that minute (citizens.c cz_own)
         q->samples = 0; q->cur = (k + 1) % WK_WIN; q->t = now;
@@ -301,17 +300,20 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
         float pc = cm >= 3.0f && q->sum_in[r] > 0 ? (float)q->sum_in[r] / cm : WK_PER_CIT[r];
         q->per_cit[r] = pc < 3.0f ? 3.0f : pc > 80.0f ? 80.0f : pc;
         float spend = (float)q->sum_out[r] / (float)q->n, need = spend;
-        if (reserve[r] > stock[r]) need += (float)(reserve[r] - stock[r]) / 5.0f;
-        if (r == 2 && stock[r] - reserve[r] > WK_ARMY_BANK) army[r] = 0;
+        if (reserve[r] > player_get_stock(pl, r)) need += (float)(reserve[r] - player_get_stock(pl, r)) / 5.0f;
+        if (r == 2 && player_get_stock(pl, r) - reserve[r] > WK_ARMY_BANK) army[r] = 0;
         // THE CITIZENS WANTED (below): without the food of the citizens still to come - nor of those ordered in the window
         // (spent while it grew, it would hold the target up that keeps it growing)
         float steady = need;
         if (r == 2) { int c = 0; for (int j = 0; j < q->n; j++) c += q->cit[j]; steady -= (float)c * (float)unit_cost(pl, UT(CITIZEN), 2) / (float)q->n; if (steady < 0) steady = 0; }
         if (steady < army[r]) steady = army[r];
         if (r == 2 && need < cz_feed_food(pl) + army[2]) need = cz_feed_food(pl) + army[2];   // the citizens still wanted (citizens.c cz_feed_food: at its cap none)
-        if (stock[r] - reserve[r] > WK_ARMY_BANK) army[r] = 0;   // enough of it lies there: another resource is what its soldiers wait for
+        if (player_get_stock(pl, r) - reserve[r] > WK_ARMY_BANK)
+            army[r] = 0;   // enough of it lies there: another resource is what its soldiers wait for
         if (r > 2 && need < army[r]) need = army[r];
-        float k = stock[r] < 150 ? 1.5f : (float)stock[r] > 4000.0f + 15.0f * spend ? 0.2f : (float)stock[r] > 1500.0f + 5.0f * spend ? 0.5f : 1.0f;
+        float k = player_get_stock(pl, r) < 150 ? 1.5f
+                : (float)player_get_stock(pl, r) > 4000.0f + 15.0f * spend ? 0.2f
+                : (float)player_get_stock(pl, r) > 1500.0f + 5.0f * spend ? 0.5f : 1.0f;
         need *= k;
         q->steady[r] = steady * k;
         q->need[r] = need; total += need;
@@ -341,7 +343,9 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
         os_lock_enter(&g_lock);
         fprintf(g_log, "# needs: P%u at %.1f min: the last %d minutes", idx, now / 60000.0, q->n);
         for (int r = 2; r < 7; r++)
-            fprintf(g_log, " | %s in %d out %d bank %d, a citizen brings %.0f a minute, needed %.0f a minute (held back %d)", nm[r], q->sum_in[r], q->sum_out[r], stock[r],
+            fprintf(g_log, " | %s in %d out %d bank %d, a citizen brings %.0f a minute, needed %.0f a minute "
+                    "(held back %d)",
+                    nm[r], q->sum_in[r], q->sum_out[r], player_get_stock(pl, r),
                     (double)q->per_cit[r], (double)q->need[r], reserve[r]);
         fprintf(g_log, "\n");
         os_lock_leave(&g_lock);
@@ -402,7 +406,7 @@ internal ee_unit *wk_tree(ee_player *pl, struct tv_st *s, ivec2 p, int reach, in
 // its territory, nearest to its drop site first. A territory's list empty: no animals there. The hunters are counted
 // at the ask (site_gatherers, under 3), the citizen's land too.
 #define WK_ANIMALS 2048
-struct wk_animal { ee_unit *u; int d2; uint16_t ter; short area; };
+struct wk_animal { ee_unit *u; int d2, id; uint16_t ter; short area; };   // id: its serial (wk_animal_order)
 internal struct { int n, built; struct wk_animal e[WK_ANIMALS]; } g_wka;
 // HERDS KEPT ([ai_base] herd_keep; the player 2026-11-16: "right now the ai hunts animals to extinction, but in the
 // first two epochs it shoudl always leave two animals per herd alive so it can reproduce, that way its always guranted
@@ -602,9 +606,12 @@ internal void wk_hunters_check(ee_player *pl, ee_resource_mgr *rm) {
         else { g_wkh_stopped++; g_wkh_to[k]++; }
     }
 }
+// ties by the serial, not the address (lockstep: of two animals as far from a drop site, the one with the lower
+// address was hunted - the PC's allocator's choice)
 internal int wk_animal_order(const void *a, const void *b) {
     const struct wk_animal *x = a, *y = b;
-    return x->ter != y->ter ? (int)x->ter - (int)y->ter : x->d2 != y->d2 ? x->d2 - y->d2 : (x->u > y->u) - (x->u < y->u);
+    if (x->ter != y->ter) return (int)x->ter - (int)y->ter;
+    return x->d2 != y->d2 ? x->d2 - y->d2 : (x->id > y->id) - (x->id < y->id);
 }
 internal void wk_animals(ee_player *pl, ee_resource_mgr *rm) {
     g_wka.built = 1; g_wka.n = 0;
@@ -627,10 +634,11 @@ internal void wk_animals(ee_player *pl, ee_resource_mgr *rm) {
             if (d2 > reach2) continue;
             if (build_mgr_enemy_near(bm, pos.x, pos.y) || site_danger(pl, a, 1)) continue;
             struct wk_animal *e = &g_wka.e[g_wka.n++];
-            e->u = a; e->d2 = d2; e->ter = (uint16_t)ter_near(pos.x, pos.y); e->area = food_area(pos);   // food.c AN ANIMAL'S LAND
+            e->u = a; e->d2 = d2; e->id = unit_get_serial(a); e->ter = (uint16_t)ter_near(pos.x, pos.y);
+            e->area = food_area(pos);   // food.c AN ANIMAL'S LAND
         }
     }
-    qsort(g_wka.e, (size_t)g_wka.n, sizeof *g_wka.e, wk_animal_order);
+    sim_sort(g_wka.e, (size_t)g_wka.n, sizeof *g_wka.e, wk_animal_order);
     wk_herds_keep(pl);   // HERDS KEPT
 }
 // an animal in territory ter for the citizen cu: the nearest to its drop site with under 3 hunters, on the citizen's land
@@ -905,11 +913,11 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     w->food_short = 0;
     if (!nc) return;
     {   // the shares: by what it needs - at first the plain rule, pushed towards what the bank lacks -, the mines' cut to their places
-        const int *stock = player_stock_at(pl);
         float wt[7] = { 0 }, sum = 0, cut = 0;
         w->by_need = wk_needs(pl, rm, idx, w, now, wt);
         for (int r = 2; r < 7; r++) {
-            float k = 600.0f / ((float)(stock[r] > 0 ? stock[r] : 0) + 300.0f);
+            int bank = player_get_stock(pl, r);
+            float k = 600.0f / ((float)(bank > 0 ? bank : 0) + 300.0f);
             if (!w->by_need) wt[r] = WK_SHARE[r] * (k < 0.5f ? 0.5f : k);
             sum += wt[r];
         }
@@ -982,7 +990,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         int fplaces = 0;
         for (int k = 0; k < nb; k++) fplaces += bush[k].cap > 1 ? (unit_get_amount(bush[k].u) > 0 ? bush[k].cap : 0) : 1;
         if (fplaces > nc) fplaces = nc;
-        if (stock[2] >= WK_PATCH_BANK) fplaces = 0;
+        if (player_get_stock(pl, 2) >= WK_PATCH_BANK) fplaces = 0;
         int wood_keep = nc / 4 > 3 ? nc / 4 : 3;
         for (int r = 3; r < 7 && w->want[2] < fplaces; r++) {
             int spare = r == 3 ? w->want[r] - wood_keep : w->want[r];

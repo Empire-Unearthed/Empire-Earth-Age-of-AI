@@ -242,16 +242,16 @@ internal void cmd_status(char *out) {
             tt ? tech_tree_get_epoch(tt) : -1, player_get_difficulty(pl), player_get_cheat(pl),
             unit_limit(pl), player_get_pop_cap(pl), pop_limit_setting(),
             player_get_citizen_share(pl));
-        for (int r = 2; r < 7; r++) REPLY("%d%s", (player_stock_at(pl))[r], r < 6 ? "," : "");
+        for (int r = 2; r < 7; r++) REPLY("%d%s", player_get_stock(pl, r), r < 6 ? "," : "");
         void *cm = player_get_civ_mgr(pl);
         void *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
         if (rm) {
             REPLY(" workers=");
             for (int r = 2; r < 7; r++) REPLY("%d%s", (int)deque_count(resource_mgr_list_at(rm, r)), r < 6 ? "," : "");
             REPLY(" targets=");
-            for (int r = 2; r < 7; r++) REPLY("%u%s", resource_mgr_target_at(rm)[r], r < 6 ? "," : "");
+            for (int r = 2; r < 7; r++) REPLY("%u%s", resource_mgr_get_target(rm, r), r < 6 ? "," : "");
             REPLY(" demand=");
-            for (int r = 2; r < 7; r++) REPLY("%d%s", resource_mgr_demand_at(rm)[r], r < 6 ? "," : "");
+            for (int r = 2; r < 7; r++) REPLY("%d%s", resource_mgr_get_demand(rm, r), r < 6 ? "," : "");
         }
         REPLY("\n");
     }

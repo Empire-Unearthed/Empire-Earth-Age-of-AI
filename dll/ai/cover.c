@@ -67,9 +67,12 @@ internal struct cv_rec g_cvr[CV_N], g_cvr_tmp[CV_N];
 internal unsigned g_cvr_n;
 internal uint32_t g_cvr_purge;
 // kind 1 at the Hospital, 2 broke off to cover, 3 gave its attack up (END), 4 broke off toward home, no cover near (END);
-// g its attack group then (END), home: no cover - the next step home when it arrived
-struct cv_hold { ee_unit *u; ee_attack_group *g; int id, kind, home; ivec2 t; uint32_t since, at; };   // t: its cover
-struct cv_brk { ee_unit *u; ee_attack_group *g; int id, n; uint32_t t; };   // END: how often a unit broke off from its attack group
+// g its attack group then (END), home: no cover - the next step home when it arrived. A group is its address and
+// its id (gid: attack_group_get_id, never reused within the player's combat manager - the tables are per player): a
+// group the game freed and a new one at its address are told apart, as the heap reuses addresses differently on each
+// PC. t: its cover. cv_brk (END): how often a unit broke off from its attack group.
+struct cv_hold { ee_unit *u; ee_attack_group *g; uint32_t gid; int id, kind, home; ivec2 t; uint32_t since, at; };
+struct cv_brk { ee_unit *u; ee_attack_group *g; uint32_t gid; int id, n; uint32_t t; };
 internal struct cv_pl {
     uint32_t ts, tb, tscan, tz; unsigned min; int started;
     unsigned samples, mil, dmg, dmgq;
@@ -86,20 +89,17 @@ internal uint8_t g_cv_foe[CV_CELLS][CV_CELLS], g_cv_seen[CV_CELLS][CV_CELLS];   
 internal struct st_side g_cvs_own, g_cvs_foe;
 internal void cover_new_game(void) { memset(g_cvr, 0, sizeof g_cvr); g_cvr_n = 0; g_cvr_purge = 0; memset(g_cv, 0, sizeof g_cv); }
 
-internal unsigned cv_hash(ee_unit *u) { return ((uint32_t)(uintptr_t)u >> 3) * 2654435761u >> 19; }
+// The tables are keyed by the unit's serial, not its address (lockstep: an address is the PC's allocator's - its probe
+// path, and a new unit at a dead one's address taking over its record, made the table fill differently on each PC)
+internal unsigned cv_hash(int id) { return (uint32_t)id * 2654435761u >> 19; }
 internal struct cv_rec *cv_find(ee_unit *u, int add) {
-    unsigned h = cv_hash(u) & (CV_N - 1);
     int id = unit_get_serial(u);
+    unsigned h = cv_hash(id) & (CV_N - 1);
     struct cv_rec *free_r = NULL;
     for (unsigned k = 0; k < CV_N; k++, h = (h + 1) & (CV_N - 1)) {
         struct cv_rec *r = &g_cvr[h];
-        if (r->u == u) {
-            if (r->id == id) return r;
-            if (!add) return NULL;
-            memset(r, 0, sizeof *r); r->u = u; r->id = id; r->eng = -1;   // a new unit at a dead one's address
-            return r;
-        }
         if (r->u == CV_TOMB) { if (!free_r) free_r = r; continue; }
+        if (r->u && r->id == id) return r;   // a serial is never another unit's
         if (!r->u) {
             if (!add) return NULL;
             if (!free_r) { if (g_cvr_n >= CV_N * 3 / 4) return NULL; g_cvr_n++; free_r = r; }
@@ -117,7 +117,7 @@ internal void cv_purge(uint32_t now) {   // once a minute: the records seen in t
         if (g_cvr[k].u && g_cvr[k].u != CV_TOMB && now >= g_cvr[k].seen && now - g_cvr[k].seen < 30000) g_cvr_tmp[n++] = g_cvr[k];
     memset(g_cvr, 0, sizeof g_cvr); g_cvr_n = 0;
     for (int i = 0; i < n; i++) {
-        unsigned h = cv_hash(g_cvr_tmp[i].u) & (CV_N - 1);
+        unsigned h = cv_hash(g_cvr_tmp[i].id) & (CV_N - 1);
         while (g_cvr[h].u) h = (h + 1) & (CV_N - 1);
         g_cvr[h] = g_cvr_tmp[i]; g_cvr_n++;
     }
@@ -378,8 +378,10 @@ internal int cv_nearest(const ivec2 *ps, int n, ivec2 p) {   // tiles to the nea
     for (int k = 0; k < n; k++) { int d = ivec2_dist2(ps[k], p); if (b < 0 || d < b) b = d; }
     return b < 0 ? -1 : (int)sqrtf((float)b);
 }
+// its serial too: a new unit at a held dead one's address is not it
 internal int cv_held(struct cv_pl *c, ee_unit *u) {
-    for (int k = 0; k < c->nh; k++) if (c->hold[k].u == u) return k + 1;
+    int id = unit_get_serial(u);
+    for (int k = 0; k < c->nh; k++) if (c->hold[k].u == u && c->hold[k].id == id) return k + 1;
     return 0;
 }
 
@@ -531,12 +533,13 @@ internal int cv_cover(ee_player *pl, struct cv_pl *c, ivec2 p, unsigned a, ivec2
     if (c->base && area_id(c->b, 2) == a && ivec2_dist2(c->b, p) <= g_fb_dist * g_fb_dist) { *t = c->b; return 1; }
     return 0;
 }
-internal void cv_take(struct cv_pl *c, ee_unit *u, int kind, ivec2 t, uint32_t now, ee_attack_group *g, int home) {
+internal void cv_take(struct cv_pl *c, ee_unit *u, int kind, ivec2 t, uint32_t now, ee_attack_group *g, uint32_t gid,
+                      int home) {
     if (c->nh >= CV_HOLD) return;
     if (!cl_take(u, kind == 1 ? CLP_REPAIR : CLP_SURVIVE, kind == 1 ? CLW_HEAL : CLW_COVER, CL_SURVIVE_T)) return;   // ORDERS BY PRIORITY (claims.c): nobody sends it back out meanwhile
     if (kind == 1) cl_stance(u, 1);   // stand ground while it heals
     struct cv_hold *h = &c->hold[c->nh++];
-    h->u = u; h->g = g; h->id = unit_get_serial(u); h->kind = kind; h->t = t; h->home = home;
+    h->u = u; h->g = g; h->gid = gid; h->id = unit_get_serial(u); h->kind = kind; h->t = t; h->home = home;
     h->since = now ? now : 1; h->at = 0;
 }
 
@@ -551,11 +554,13 @@ internal void cv_take(struct cv_pl *c, ee_unit *u, int kind, ivec2 t, uint32_t n
 // +0x44 = unit.
 #define CV_GRP 8
 #define CV_GH 4096
-internal struct cv_grp { ee_attack_group *g; ee_player *target; int n, gu, nf; float fx, fy, fpow; } g_cvg[CV_GRP];
+internal struct cv_grp {
+    ee_attack_group *g; uint32_t gid; ee_player *target; int n, gu, nf; float fx, fy, fpow;
+} g_cvg[CV_GRP];
 internal int g_cvg_n;
 internal struct { ee_unit *u; int k; } g_cvgh[CV_GH];
 internal int cv_group_of(ee_unit *u) {   // the attack group (index into g_cvg) a unit is a member of, -1 none
-    unsigned h = cv_hash(u) & (CV_GH - 1);
+    unsigned h = cv_hash(unit_get_serial(u)) & (CV_GH - 1);
     for (int n = 0; n < CV_GH && g_cvgh[h].u; n++, h = (h + 1) & (CV_GH - 1)) if (g_cvgh[h].u == u) return g_cvgh[h].k;
     return -1;
 }
@@ -569,13 +574,13 @@ internal void cv_groups(ee_player *pl) {
         ee_attack_group *g = deque_at(dq, first + k);
         if (!g) continue;
         struct cv_grp *q = &g_cvg[g_cvg_n];
-        memset(q, 0, sizeof *q); q->g = g; q->target = attack_group_get_target(g);
+        memset(q, 0, sizeof *q); q->g = g; q->gid = attack_group_get_id(g); q->target = attack_group_get_target(g);
         for (ee_attack_subgroup **sp = attack_group_get_subgroups_begin(g); sp && sp < attack_group_get_subgroups_end(g); sp++) {
             ee_asg_unit **b = *sp ? attack_subgroup_get_units_begin(*sp) : NULL; ee_asg_unit **e = *sp ? attack_subgroup_get_units_end(*sp) : NULL;
             for (ee_asg_unit **r = b; b && r < e && used < CV_GH / 2; r++) {
                 ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
                 if (!u || !cv_alive(u) || cv_mil(unit_get_type_data(u)) != 1) continue;
-                unsigned h = cv_hash(u) & (CV_GH - 1);
+                unsigned h = cv_hash(unit_get_serial(u)) & (CV_GH - 1);
                 while (g_cvgh[h].u && g_cvgh[h].u != u) h = (h + 1) & (CV_GH - 1);
                 if (g_cvgh[h].u) continue;
                 g_cvgh[h].u = u; g_cvgh[h].k = g_cvg_n; used++;
@@ -586,12 +591,12 @@ internal void cv_groups(ee_player *pl) {
     }
 }
 // how often u broke off from its attack group g (this one counted); a record older than 10 minutes starts again
-internal int cv_tally(struct cv_pl *c, ee_unit *u, ee_attack_group *g, uint32_t now) {
+internal int cv_tally(struct cv_pl *c, ee_unit *u, ee_attack_group *g, uint32_t gid, uint32_t now) {
     int id = unit_get_serial(u), old = 0;
     for (int k = 0; k < 256; k++) {
         struct cv_brk *b = &c->brk[k];
         if (b->u == u && b->id == id) {
-            if (b->g != g || now - b->t > 600000) { b->g = g; b->n = 0; }
+            if (b->g != g || b->gid != gid || now - b->t > 600000) { b->g = g; b->gid = gid; b->n = 0; }
             b->t = now ? now : 1;
             return ++b->n;
         }
@@ -599,7 +604,7 @@ internal int cv_tally(struct cv_pl *c, ee_unit *u, ee_attack_group *g, uint32_t 
         else if (c->brk[old].u && b->t < c->brk[old].t) old = k;
     }
     struct cv_brk *b = &c->brk[old];
-    b->u = u; b->g = g; b->id = id; b->n = 1; b->t = now ? now : 1;
+    b->u = u; b->g = g; b->gid = gid; b->id = id; b->n = 1; b->t = now ? now : 1;
     return 1;
 }
 // no own cover within reach: toward the base - the farthest point up to 20 tiles on the line to it that is still the
@@ -620,7 +625,8 @@ internal void cv_end(ee_player *pl, unsigned idx, struct cv_pl *c, uint32_t now)
     if (c->end_t && now - c->end_t < 60000) return;
     for (int k = 0; k < c->nh; k++) {
         struct cv_hold *h = &c->hold[k];
-        for (int j = 0; j < g_cvg_n; j++) if (h->kind == 3 && h->g == g_cvg[j].g) g_cvg[j].gu++;
+        for (int j = 0; j < g_cvg_n; j++)
+            if (h->kind == 3 && h->g == g_cvg[j].g && h->gid == g_cvg[j].gid) g_cvg[j].gu++;
     }
     for (int i = 0; i < g_cv_nu; i++) {   // the fighters still out: members not held
         ee_unit *u = g_cv_units[i];
@@ -661,7 +667,7 @@ internal void cv_behave(ee_player *pl, unsigned idx, struct cv_pl *c, uint32_t n
         struct cv_hold *h = &c->hold[k];
         ee_unit *u = h->u;
         int go = 0;
-        if (!cv_alive(u) || unit_get_serial(u) != h->id || unit_get_owner(u) != pl) go = 1;
+        if (!unit_same(u, h->id) || !cv_alive(u) || unit_get_owner(u) != pl) go = 1;
         else {
             int d2 = ivec2_dist2(unit_get_tile(u), h->t);
             if (h->kind != 1 && d2 <= 9 && !h->at) h->at = now ? now : 1;   // a Hospital's: IN ITS REACH, below
@@ -671,10 +677,14 @@ internal void cv_behave(ee_player *pl, unsigned idx, struct cv_pl *c, uint32_t n
                 if (hp * 10 >= mx * 9 || !nb || now - h->since > 240000) { go = 1; c->heal_done += hp * 10 >= mx * 9; }
             } else if (h->kind == 3) {   // gave up: until its attack is over (the group gone, or it no longer in it), 5 minutes at most
                 int j = cv_group_of(u);
-                if (j < 0 || g_cvg[j].g != h->g || now - h->since > 300000) go = 1;
+                if (j < 0 || g_cvg[j].g != h->g || g_cvg[j].gid != h->gid || now - h->since > 300000) go = 1;
             } else if ((h->at && now - h->at >= 20000) || now - h->since > 90000) go = 1;
         }
-        if (go) { if (h->kind == 2 || h->kind == 4) c->back++; if (cv_alive(u) && unit_get_serial(u) == h->id) cl_end(u, h->kind == 1 ? CLW_HEAL : CLW_COVER); c->hold[k] = c->hold[--c->nh]; continue; }
+        if (go) {
+            if (h->kind == 2 || h->kind == 4) c->back++;
+            if (unit_same(u, h->id) && cv_alive(u)) cl_end(u, h->kind == 1 ? CLW_HEAL : CLW_COVER);
+            c->hold[k] = c->hold[--c->nh]; continue;
+        }
         if (!cl_take(u, h->kind == 1 ? CLP_REPAIR : CLP_SURVIVE, h->kind == 1 ? CLW_HEAL : CLW_COVER, CL_SURVIVE_T)) { c->hold[k] = c->hold[--c->nh]; continue; }   // its claim on while it holds
         ivec2 p = unit_get_tile(u);
         if (h->kind == 3 && h->home && h->at) {   // no cover: on toward home from where it got to
@@ -717,7 +727,9 @@ internal void cv_behave(ee_player *pl, unsigned idx, struct cv_pl *c, uint32_t n
             if (best >= 0) {
                 ivec2 hs = c->h[best];
                 float dx = (float)(p.x - hs.x), dy = (float)(p.y - hs.y), l = sqrtf(dx * dx + dy * dy);
-                cv_take(c, u, 1, iv2(hs.x + (l >= 1 ? (int)lroundf(2.0f * dx / l) : 2), hs.y + (l >= 1 ? (int)lroundf(2.0f * dy / l) : 0)), now, NULL, 0);
+                ivec2 at = iv2(hs.x + (l >= 1 ? (int)lroundf(2.0f * dx / l) : 2),
+                               hs.y + (l >= 1 ? (int)lroundf(2.0f * dy / l) : 0));
+                cv_take(c, u, 1, at, now, NULL, 0, 0);
                 c->heal_sent++;
                 if (g_log && g_autotest) fprintf(g_log, "# cover: P%u at %.1f min: type %d at %d,%d (hp %d/%d) to the Hospital %d,%d\n", idx, now / 60000.0,
                                                  unit_type_get_id(td), p.x, p.y, hp, mx, hs.x, hs.y);
@@ -736,9 +748,9 @@ internal void cv_behave(ee_player *pl, unsigned idx, struct cv_pl *c, uint32_t n
                 if (!(plan & 8) || !cv_home_pt(c, p, a, &t)) continue;
                 home = 1;
             } else if (ivec2_dist2(p, t) <= 16) continue;
-            int j = (plan & 8) ? cv_group_of(u) : -1, n = j >= 0 ? cv_tally(c, u, g_cvg[j].g, now) : 0;
+            int j = (plan & 8) ? cv_group_of(u) : -1, n = j >= 0 ? cv_tally(c, u, g_cvg[j].g, g_cvg[j].gid, now) : 0;
             int kind = j >= 0 && n >= g_fb_breaks ? 3 : home ? 4 : 2;
-            cv_take(c, u, kind, t, now, j >= 0 ? g_cvg[j].g : NULL, home);
+            cv_take(c, u, kind, t, now, j >= 0 ? g_cvg[j].g : NULL, j >= 0 ? g_cvg[j].gid : 0, home);
             c->broke++; c->gaveup += kind == 3; c->home += home;
             if (g_log && g_autotest) fprintf(g_log, "# cover: P%u at %.1f min: type %d at %d,%d breaks off (fight %.2f) to %d,%d%s\n", idx, now / 60000.0,
                                              unit_type_get_id(td), p.x, p.y, e, t.x, t.y,

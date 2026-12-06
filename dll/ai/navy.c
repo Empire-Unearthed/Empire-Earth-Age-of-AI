@@ -255,7 +255,6 @@ internal void navy_log_all(uint32_t now) {
             lost += g_kills[j][p][K_NAVY]; sunk += g_kills[p][j][K_NAVY];
             blost += g_nv_boat_kills[j][p]; bsunk += g_nv_boat_kills[p][j];
         }
-        const int *st = player_stock_at(pl);
         fprintf(g_log, "# navy: P%d at %u min: docks %d yards %d | fishing %d food %d (fish left %d) | war %d hp %d [",
                 p, now / 60000, m->docks, m->yards, m->n[NV_FISH], g_nv_fish_food[p], g_nv_fish_left, m->n[NV_WAR], m->hp[NV_WAR]);
         for (int j = 0; j < m->nt; j++) fprintf(g_log, "%s%dx%d", j ? " " : "", m->wt[j].type, m->wt[j].n);
@@ -273,7 +272,8 @@ internal void navy_log_all(uint32_t now) {
                        " | income F%d W%d S%d G%d I%d | stock F%d W%d S%d G%d I%d\n",
                 m->n[NV_SUB], m->n[NV_CARRIER], m->n[NV_TRANSPORT], m->home, m->away, m->foe_home, m->foe_home_hp,
                 lost, sunk, blost, bsunk, g_bud[p].income[2], g_bud[p].income[3], g_bud[p].income[4], g_bud[p].income[5],
-                g_bud[p].income[6], st[2], st[3], st[4], st[5], st[6]);
+                g_bud[p].income[6], player_get_stock(pl, 2), player_get_stock(pl, 3), player_get_stock(pl, 4),
+                player_get_stock(pl, 5), player_get_stock(pl, 6));
     }
     fflush(g_log);
     os_lock_leave(&g_lock);
@@ -883,7 +883,6 @@ internal int nv_mix_pick(ee_player *pl, unsigned idx, int asked) {
     if (wsum <= 0) return 0;
     // the role furthest below its share - or, when its type can't be paid now, the next one below its share that can
     // (h2h, 160 games: waiting for the first choice cost the AI with the mix a ship an hour)
-    const int *st = player_stock_at(pl);
     int pool = need ? 0x7FFFFFFF : navy_account(idx, 3), done[NR_N] = { 0 }, held[7] = { 0 }, held_all = 0;
     for (int pass = 0; pass < NR_N; pass++) {
         int r0 = 0;
@@ -901,11 +900,17 @@ internal int nv_mix_pick(ee_player *pl, unsigned idx, int asked) {
         done[r0] = 1;
         if (!pass) br = r0;
         int pay = 1, total = 0;
-        for (int q = 2; q < 7; q++) { int c = unit_cost(pl, best[r0], q); total += c; pay &= c <= st[q] - held[q]; }
+        for (int q = 2; q < 7; q++) {
+            int c = unit_cost(pl, best[r0], q);
+            total += c; pay &= c <= player_get_stock(pl, q) - held[q];
+        }
         if (pay && total <= pool - held_all) { if (r0 != br) pk->cheaper++; return best[r0]; }
         if (!pass) {   // THE SAVINGS (savings.c): the first choice saved for - the others only from what lies beyond it
             float hv = total > 0 && pool < 0x7FFFFFFF ? (float)pool / (float)total : 1.0f;
-            for (int q = 2; q < 7; q++) { int c = unit_cost(pl, best[r0], q); if (c > 0 && (float)st[q] / (float)c < hv) hv = (float)st[q] / (float)c; }
+            for (int q = 2; q < 7; q++) {
+                int c = unit_cost(pl, best[r0], q), st = player_get_stock(pl, q);
+                if (c > 0 && (float)st / (float)c < hv) hv = (float)st / (float)c;
+            }
             if (sv_want(idx, SV_NAVY, best[r0], hv, 0)) {
                 for (int q = 2; q < 7; q++) held[q] = unit_cost(pl, best[r0], q);
                 held_all = pool < 0x7FFFFFFF ? total : 0;
@@ -933,10 +938,12 @@ internal int navy_pick(ee_player *pl, unsigned idx, int asked) {
     }
     int need = fleet_need_pick(pl, idx, cand, nc, mix, now);
     if (!need || need == mix) return mix;
-    const int *st = player_stock_at(pl);
     int pay = 1, total = 0, sh[7] = { 0 };
     sv_held(pl, idx, SV_NAVY, need, sh);   // THE SAVINGS: not out of the navy's saving
-    for (int q = 2; q < 7; q++) { int c = unit_cost(pl, need, q); total += c; pay &= c <= st[q] - sh[q]; }
+    for (int q = 2; q < 7; q++) {
+        int c = unit_cost(pl, need, q);
+        total += c; pay &= c <= player_get_stock(pl, q) - sh[q];
+    }
     return pay && total <= navy_account(idx, 3) - (sh[3] + sh[5] + sh[6]) ? need : mix;
 }
 // stage 4 (fleet.c fl_build): the type of the mod's own warship order - the mix's choice, asked as its first ship type

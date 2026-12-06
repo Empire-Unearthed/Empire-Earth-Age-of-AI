@@ -98,7 +98,7 @@ internal float g_pressure[16][16];        // [ai][j]: j's soldiers near the AI's
 internal uint8_t g_offer_kind[16][16];    // [ai][j]: the pending offer is 0 an alliance (or peace), 1 a capitulation, 2 block peace
 internal uint8_t g_offer_vs[16][16];      // [ai][j]: whom its pending alliance offer to j is against (0: no one - peace)
 internal int g_promise[16][7];            // [ai]: resources offered with a capitulation (food..iron = 2..6)
-internal int g_victory_told;               // victory over vassals (below the tribute hook)
+internal uint8_t g_victory_told_by[16];   // [lord]: victory over vassals told (below the tribute hook)
 internal int g_victory_off, g_victory_claimed;   // auto_victory=0: the mod cleared the end byte / the player ended the game
 internal void victory_hint(ee_player *pl, int ai);
 internal uint32_t g_capit_last[16];       // [ai]: last capitulation offer (one per 10 minutes)
@@ -875,9 +875,12 @@ internal int peace_terms(int ai, int j, char *out, int cap) {
 
 // what AI ai would offer in a capitulation: a share of each resource by its caution and greed (out: [2..6])
 internal int capit_offer(ee_player *pl, int *out) {
-    int *stock = player_stock_at(pl), total = 0;
+    int total = 0;
     float share = capit_share(pl);
-    for (int r = 2; r < 7; r++) total += out[r] = stock[r] > 0 ? (int)((float)stock[r] * share) : 0;
+    for (int r = 2; r < 7; r++) {
+        int have = player_get_stock(pl, r);
+        total += out[r] = have > 0 ? (int)((float)have * share) : 0;
+    }
     return total;
 }
 // AI ai offers player best an alliance against lead (diplo_initiative; tests: diplo offer)
@@ -1081,11 +1084,12 @@ internal int pay_promise(int ai, int j, int *paid) {   // what was offered, as f
     int total = 0;
     if (paid) memset(paid, 0, 7 * sizeof *paid);
     if (pl && pj) {
-        int *from = player_stock_at(pl), *to = player_stock_at(pj);
-        for (int r = 2; r < 7; r++) {
-            int n = g_promise[ai][r] < from[r] ? g_promise[ai][r] : from[r];
+        for (int r = 2; r < 7; r++) {   // the stock by index: OpenEE64 keeps it as longs
+            int have = player_get_stock(pl, r), n = g_promise[ai][r] < have ? g_promise[ai][r] : have;
             if (n <= 0) continue;
-            from[r] -= n; to[r] += n; total += n;
+            player_set_stock(pl, r, player_get_stock(pl, r) - n);
+            player_set_stock(pj, r, player_get_stock(pj, r) + n);
+            total += n;
             if (paid) paid[r] = n;
         }
     }
@@ -1201,11 +1205,10 @@ internal int g_surrender = 1;
 internal uint32_t g_no_citizens_since[16];
 internal volatile LONG g_resign_queue;   // bit per player
 internal int citizen_trainable(ee_player *pl, int ai) {   // a Town Center/Capitol and enough to pay a citizen
-    int *stock = player_stock_at(pl);
     if (g_ws.centers[ai] <= 0) return 0;
     for (int r = 2; r < 7; r++) {
         int c = unit_cost(pl, UT(CITIZEN), r);
-        if (c > 0 && stock[r] < c) return 0;
+        if (c > 0 && player_get_stock(pl, r) < c) return 0;
     }
     return 1;
 }
@@ -1707,7 +1710,7 @@ internal void diplo_new_game(void) {
     memset(g_offer_kind, 0, sizeof g_offer_kind);
     memset(g_offer_vs, 0, sizeof g_offer_vs);
     memset(g_promise, 0, sizeof g_promise);
-    g_victory_told = 0;
+    memset(g_victory_told_by, 0, sizeof g_victory_told_by);
     g_victory_off = g_victory_claimed = 0;
     memset(g_capit_last, 0, sizeof g_capit_last);
     memset(g_lord, 0, sizeof g_lord);
@@ -1754,13 +1757,17 @@ internal void __thiscall hook_tribute(ee_tribute_msg *msg) {
 
 // VICTORY OVER VASSALS: the game ends only when everyone still in is allied with everyone else (0x531913 every step:
 // one alliance group left -> its members win; the end is final, the simulation stops). Vassals at war with each
-// other keep it running for ever. Once every other player still in has capitulated to the local player (and both
-// sides are allied), one of them tells him; he can play on and end it whenever he types "sieg" or "victory" in the
-// chat: the vassals resign (the surrender path, next safe point) and he wins alone.
+// other keep it running for ever. Once every other player still in has capitulated to a human (and both sides
+// are allied), one of them tells him - its handler on every PC, the line and the system line on his; he can play
+// on and end it whenever he types "sieg" or "victory" in the chat: the vassals resign (the surrender path, next safe
+// point) and he wins alone.
 // Chat: EEMInGameChat::vf10 (0x4B78C7, vtable 0x82936C slot 10), sender = the player whose +0x464 is msg+0xA,
 // text = UWideString msg+0x10 (char * at +4, as every UWideString here); sent by EEUIECESendMessage::vf1 (0x5C28D6, after the cheat codes):
 // 0x5C2A2F thiscall(new(0x24), UWideString *) and [0x91984C] vtable +0x18 (message, 0xFF).
-// g_victory_told: the hint was given (once a game, again after loading)
+// g_victory_told_by[lord]: the hint was given to that human (once a game, again after loading). Every PC tells every
+// human lord alike - the vassal's all_submitted runs its personality's handler, whose fields the AI's decisions read -
+// and only the lord's own PC shows the system line (the line itself is heard by him alone, A_NAME). Until 2026-12-05
+// only the PC whose player was the lord raised it: in multiplayer the handler's state differed from PC to PC.
 // AUTO VICTORY ([general] auto_victory, default 1 = the game's own end). The standard victory is the world's
 // standard_victory (from the game settings +0x408 at the game start, the editor's flag): 0x531913 ends the game every step
 // once one alliance group is left, and takes out every player without units (+0xB14 = its unit count). With
@@ -1791,15 +1798,16 @@ internal int vassals_of(int me) {   // how many vassals, if every other player s
     }
     return n;
 }
-internal void victory_hint(ee_player *pl, int ai) {   // every 10 s per AI, after the scan
-    int me = own_player();
-    if (g_victory_told || g_lord[ai] != me || !vassals_of(me)) return;
-    g_victory_told = 1;
+internal void victory_hint(ee_player *pl, int ai) {   // every 10 s per AI, after the scan (every PC alike)
+    int me = g_lord[ai];
+    if (me < 1 || me > 15 || g_victory_told_by[me] || !vassals_of(me) || !player_is_human(player_at(me))) return;
+    g_victory_told_by[me] = 1;
     persona_say(pl, L_ALL_SUBMITTED, player_at(me), NULL);   // in character; the how in a system line after it
-    ee_game_data *opt = game_data();
-    system_line(sysf("victory_vassals", NULL, NULL, NULL, NULL), opt ? game_data_get_line_ms(opt) * 3 : 30000);
     if (g_log) fprintf(g_log, "# victory: P%d at %.1f min: every other player is a vassal of P%d - \"sieg\" ends the game\n",
                        ai, game_time() / 60000.0, me);
+    if (me != own_player()) return;
+    ee_game_data *opt = game_data();
+    system_line(sysf("victory_vassals", NULL, NULL, NULL, NULL), opt ? game_data_get_line_ms(opt) * 3 : 30000);
 }
 internal int victory_word(const char *t) {
     char w[16];
@@ -1844,14 +1852,22 @@ internal void victory_off_pass(void) {   // auto_victory=0, every pass between s
             os_atomic_or(&g_resign_queue, 1 << i);
         }
     }
-    int me = own_player();
-    if (g_victory_told || !can_claim(me)) return;
-    g_victory_told = 1;
-    for (int j = 1; j < nplayers(); j++)   // a vassal says it in character, if there is one
-        if (g_players[j] && g_lord[j] == me && !is_out(player_at(j))) { persona_say(player_at(j), L_ALL_SUBMITTED, player_at(me), NULL); break; }
-    ee_game_data *opt = game_data();
-    system_line(sysf("victory_none", NULL, NULL, NULL, NULL), opt ? game_data_get_line_ms(opt) * 3 : 30000);
-    if (g_log) fprintf(g_log, "# victory: P%d at %.1f min: no opponent left - \"sieg\" ends the game\n", me, game_time() / 60000.0);
+    // every human who can end the game now, on every PC alike (the passes before each step see that step's world);
+    // the system line on his own PC only
+    for (int me = 1; me < nplayers() && me < 16; me++) {
+        if (g_victory_told_by[me] || !can_claim(me) || !player_is_human(player_at(me))) continue;
+        g_victory_told_by[me] = 1;
+        for (int j = 1; j < nplayers(); j++)   // a vassal says it in character, if there is one
+            if (g_players[j] && g_lord[j] == me && !is_out(player_at(j))) {
+                persona_say(player_at(j), L_ALL_SUBMITTED, player_at(me), NULL);
+                break;
+            }
+        if (g_log) fprintf(g_log, "# victory: P%d at %.1f min: no opponent left - \"sieg\" ends the game\n", me,
+                           game_time() / 60000.0);
+        if (me != own_player()) continue;
+        ee_game_data *opt = game_data();
+        system_line(sysf("victory_none", NULL, NULL, NULL, NULL), opt ? game_data_get_line_ms(opt) * 3 : 30000);
+    }
 }
 // Leaving a won game counts too. The menu's Resign (EEUIEMGOEResign::vf1 0x5D0578, confirmed: 0x5D05CC) sends
 // EEMResign (vtable 0x828820 slot 10, 0x4BB906: the sender (+0xA as for chat) resigns and loses); a human whose

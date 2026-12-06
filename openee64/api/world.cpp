@@ -105,8 +105,12 @@ extern "C" bool (*sNext_game_start)(EEGameState*, EEGameOptions&, UWideString&) 
 // how deep the calling thread is inside the function underneath Create: for an override of a function Create calls
 // that must act only there (his patch_player_color, once EEGetPlayerColor is marked)
 thread_local int gLayerGameStateCreateDepth;
+// his game_rand's generator (below): seeded again at the first draw of each game
+static bool sGameRandSeeded;
+static uint32_t sGameRand;
 static bool CreateUnderneath(EEGameState* inState, EEGameOptions& inOptions, UWideString& outErrorMessage)
 {
+    sGameRandSeeded = false;
     gLayerGameStateCreateDepth++;
     bool theResult = sNext_game_start(inState, inOptions, outErrorMessage);
     gLayerGameStateCreateDepth--;
@@ -128,28 +132,63 @@ extern "C" float physics_random_range(ee_physics *physics, float lo, float hi)
 {
     return static_cast<float>(layer::obj<EEPhysics>(physics)->RTSPhysics::GetRandom(lo, hi));
 }
-// Linux and macOS: the game's std::deque is the system C++ library's (libstdc++, libc++), whose layout his C does not
-// know (dll/game/world.c): read here as the same std::deque. An element of `size` bytes is read through a deque of
-// that many bytes, which the library lays out alike (its blocks are sized by the element's size); the count is a
-// deque of pointers' (dll/game/world.c says why that is enough).
-#if !defined(_WIN32)
+
+// his game_rand (retail: msvcrt's rand() through the game's import, dll/random.c reseeds his decisions' generator from
+// it in multiplayer): a draw of 0..0x7FFF in msvcrt's own series (state * 214013 + 2531011, bits 16..30) from a
+// generator of the layer's that every PC of a game holds alike - seeded at the game's first draw from the seed its
+// start message brought every PC (EEMStartLoading: gUserInterface->mRandomSeed, his game_start_seed), and drawn only
+// by his code, which every PC runs at the same steps. The game's own generators are left alone (gPhysics->mRandom
+// draws the simulation's; msvcrt's rand() each PC's own, seeded by its clock)
+extern "C" int game_rand(void)
+{
+    if (!sGameRandSeeded) {
+        sGameRand = gUserInterface != NULL ? static_cast<uint32_t>(gUserInterface->mRandomSeed) : 0u;
+        sGameRandSeeded = true;
+    }
+    sGameRand = sGameRand * 214013u + 2531011u;
+    return static_cast<int>((sGameRand >> 16) & 0x7FFF);
+}
+// The game's std::deques his C reads (dll/game/world.c), on every OpenEE64 build alike: the C++ library's own
+// layout (Microsoft's, libstdc++'s, libc++'s) is read here as the same std::deque, never by his C. A deque of
+// `size`-byte elements is read as a std::deque of that many bytes, which each library lays out alike (its blocks are
+// sized by the element's size only); an index counts from the front (his deque_front is 0). Deques of numbers his C
+// narrows to ints have typed readers instead (build_queue_entry, um_request, route_point)
 namespace {
 template <unsigned N> struct Bytes { unsigned char b[N]; };
+template <unsigned N> const std::deque<Bytes<N>>* DequeOf(const void* inDeque)
+{
+    return static_cast<const std::deque<Bytes<N>>*>(inDeque);
+}
 template <unsigned N> uint8_t *DequeSlot(const void *inDeque, unsigned inIndex)
 {
-    const auto *theDeque = static_cast<const std::deque<Bytes<N>> *>(inDeque);
-    return inIndex < theDeque->size() ? const_cast<uint8_t *>(theDeque->at(inIndex).b) : nullptr;
+    const std::deque<Bytes<N>>* theDeque = DequeOf<N>(inDeque);
+    return inIndex < theDeque->size() ? const_cast<uint8_t *>((*theDeque)[inIndex].b) : nullptr;
 }
 }
 
-extern "C" unsigned deque_count(const void *dq)
+// the element count of a deque of `size`-byte elements (0 for NULL, and for a size no deque of his has)
+extern "C" unsigned deque_count_sized(const void *dq, unsigned size)
 {
-    return dq ? static_cast<unsigned>(static_cast<const std::deque<void *> *>(dq)->size()) : 0;
+    if (dq == NULL)
+        return 0;
+    switch (size)
+    {
+    case 1: return static_cast<unsigned>(DequeOf<1>(dq)->size());
+    case 2: return static_cast<unsigned>(DequeOf<2>(dq)->size());
+    case 4: return static_cast<unsigned>(DequeOf<4>(dq)->size());
+    case 8: return static_cast<unsigned>(DequeOf<8>(dq)->size());
+    case 12: return static_cast<unsigned>(DequeOf<12>(dq)->size());
+    case 16: return static_cast<unsigned>(DequeOf<16>(dq)->size());
+    case 24: return static_cast<unsigned>(DequeOf<24>(dq)->size());
+    case 32: return static_cast<unsigned>(DequeOf<32>(dq)->size());
+    default: return 0;
+    }
 }
 
+// element off (from the front) of a deque of `size`-byte elements, NULL past the end
 extern "C" uint8_t *deque_slot(const void *dq, unsigned off, unsigned size)
 {
-    if (!dq)
+    if (dq == NULL)
         return nullptr;
     switch (size)
     {
@@ -159,10 +198,8 @@ extern "C" uint8_t *deque_slot(const void *dq, unsigned off, unsigned size)
     case 8: return DequeSlot<8>(dq, off);
     case 12: return DequeSlot<12>(dq, off);
     case 16: return DequeSlot<16>(dq, off);
-    case 20: return DequeSlot<20>(dq, off);
     case 24: return DequeSlot<24>(dq, off);
     case 32: return DequeSlot<32>(dq, off);
-    default: return nullptr;   // a size his code does not ask for
+    default: return nullptr;   // a size no deque of his has
     }
 }
-#endif

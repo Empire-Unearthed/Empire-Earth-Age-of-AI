@@ -281,8 +281,8 @@ internal void sw_watch(ee_player *pl, struct ag_st *g, uint32_t now) {
         __typeof__(g->sw[0]) *w = &g->sw[k];
         ee_unit *u = unit_by_id((unsigned)w->id);
         ee_unit *t = w->tgt ? unit_by_id((unsigned)w->tgt) : NULL;
-        int alive = u && unit_get_serial(u) == w->id && unit_alive(u) && unit_get_owner(u) == pl;
-        if (w->tgt && (!t || unit_get_serial(t) != w->tgt || !unit_alive(t))) {   // its target down: counted once
+        int alive = unit_same(u, w->id) && unit_alive(u) && unit_get_owner(u) == pl;
+        if (w->tgt && (!unit_same(t, w->tgt) || !unit_alive(t))) {   // its target down: counted once
             int v = 0;
             for (int r = 2; r < 7; r++) v += unit_cost(pl, w->ttype, r);
             g->sw_down++; g->sw_worth += (unsigned)(v > 0 ? v : 0);
@@ -403,7 +403,8 @@ internal void sw_launch_role(ee_player *pl, unsigned idx, struct ag_st *g, ee_un
                 if (g->nsw >= SW_N || !cl_take(u, CLP_TASK, CLW_FIGHTERS, SW_RUN_MS)) continue;
                 if (!as_order(u, goal_attack(u, tg[best].u))) { cl_end(u, CLW_FIGHTERS); continue; }
                 __typeof__(g->sw[0]) *w = &g->sw[g->nsw++];
-                w->id = unit_get_serial(u); w->tgt = unit_get_serial(tg[best].u); w->ttype = tg[best].type; w->home = unit_get_serial((ee_unit *)d->port_u[pk][0]);
+                w->id = unit_get_serial(u); w->tgt = unit_get_serial(tg[best].u); w->ttype = tg[best].type;
+                w->home = d->port_id[pk];   // (the picture's Airport may be gone since: its serial kept)
                 w->t = now ? now : 1; w->at = tg[best].at; w->kind = 1;
                 sent++;
             }
@@ -452,7 +453,7 @@ internal void sw_launch_role(ee_player *pl, unsigned idx, struct ag_st *g, ee_un
         if (g->nsw >= SW_N || !cl_take(u, CLP_TASK, CLW_FIGHTERS, SW_RUN_MS)) continue;
         if (!as_order(u, goal_move((float)c.x + 0.5f, (float)c.y + 0.5f))) { cl_end(u, CLW_FIGHTERS); continue; }
         __typeof__(g->sw[0]) *w = &g->sw[g->nsw++];
-        w->id = unit_get_serial(u); w->tgt = 0; w->ttype = 0; w->home = unit_get_serial((ee_unit *)d->port_u[pk][0]);
+        w->id = unit_get_serial(u); w->tgt = 0; w->ttype = 0; w->home = d->port_id[pk];
         w->t = now ? now : 1; w->at = c; w->kind = 2;
         looked = 1; g->sw_looks++;
         if (g_log) log_locked("# sweeps: P%u at %.1f min: a fighter looks at territory %d at %d,%d (%s, not looked at in %.1f min; from %d,%d, %d tiles)\n", idx, now / 60000.0, br, c.x, c.y,
@@ -538,7 +539,6 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         }
     }
     int seen = g_aa_st[idx].seen_t && now >= g_aa_st[idx].seen_t && now - g_aa_st[idx].seen_t < AG_SEEN, air = seen ? g_aa_st[idx].air : 0;
-    const int *stock = player_stock_at(pl);
     // AA BUILDINGS
     int want = 2 + (air + 1) / 2, want_b = air ? 1 + (want > 16 ? 16 : want) / 4 : 0;
     if (want_b > 4) want_b = 4;
@@ -547,7 +547,8 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         int bt = 0, pays = 1;
         for (size_t k = 0; k < sizeof k_aa_bldgs / sizeof *k_aa_bldgs && !bt; k++)
             if (k_aa_bldgs[k].epoch <= epoch && ut_has(g_ut[k_aa_bldgs[k].type]) && can_build(pl, g_ut[k_aa_bldgs[k].type])) bt = g_ut[k_aa_bldgs[k].type];
-        for (int r = 2; bt && r < 7; r++) if (stock[r] - g_bd_com[idx][r] < unit_cost(pl, bt, r)) pays = 0;
+        for (int r = 2; bt && r < 7; r++)
+            if (player_get_stock(pl, r) - g_bd_com[idx][r] < unit_cost(pl, bt, r)) pays = 0;
         g->build_t = now ? now : 1;
         for (int r = 3; bt && pays && r <= 7; r++)
             for (int ax = -r; ax <= r && bt; ax++)
@@ -669,7 +670,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
     for (int k = 0; AFS_SHARE(idx) > 0 && nports && k < g->nsent; k++) {
         if (now < g->sent[k].t || now - g->sent[k].t >= 3 * AG_AGAIN) continue;
         ee_unit *u = unit_by_id((unsigned)g->sent[k].id);
-        if (!u || unit_get_serial(u) != g->sent[k].id || !unit_alive(u) || !unit_on_map(u) || unit_get_flight_ms(u) <= 0) continue;
+        if (!unit_same(u, g->sent[k].id) || !unit_alive(u) || !unit_on_map(u) || unit_get_flight_ms(u) <= 0) continue;
         ivec2 p = unit_get_tile(u);
         int near_b = 0, r2 = (AG_REACH + AG_LEASH) * (AG_REACH + AG_LEASH);
         for (int j = 0; j < nb && !near_b; j++) near_b = ivec2_dist2(bld[j], p) <= r2;

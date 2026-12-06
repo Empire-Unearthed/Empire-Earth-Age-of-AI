@@ -73,7 +73,7 @@ internal void ao_territories(ee_player *pl, unsigned idx, uint32_t col, uint32_t
     for (int k = 0; k < g_wk[idx].nh; k++) { int h = g_wk[idx].home[k].ter; if (h >= 0 && h < n) cits[h]++; }
     for (int i = 0; i < z->n; i++) {
         struct sn_unit *m = &z->m[i];
-        if (!cv_alive(m->u) || (int)unit_get_serial(m->u) != m->id || m->ter < 0 || m->ter >= n) continue;   // stations.c knows them by the id
+        if (!unit_same(m->u, m->id) || !cv_alive(m->u) || m->ter < 0 || m->ter >= n) continue;   // stations.c's, by id
         ivec2 p = unit_get_tile(m->u);
         unsigned cur = ter_near(p.x, p.y);
         if (!m->scout) stn[m->ter]++;
@@ -134,7 +134,7 @@ internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
     int force_n = 0;
     if (!is_vanilla(pl)) {
         av_clear(&sum);
-        for (int k = 0; k < a->n; k++) if (cv_alive(a->held[k].u)) av_add(&sum, a->held[k].u);
+        for (int k = 0; k < a->n; k++) if (ar_live(a, k)) av_add(&sum, a->held[k].u);   // by serial: between prunes
         av_done(&sum);
         force_n = sum.n;
     }
@@ -146,8 +146,7 @@ internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
         overlay_text(at, -1, col, "P%u %s, epoch %d", idx, name ? name : "", tt ? tech_tree_get_epoch(tt) : 0);
         if (!is_vanilla(pl) && !GAME_AI(idx)) force_n = g_pr[idx].force;   // the territories' (produce.c)
         overlay_text(at, 0, 0xFFFFFFFF, "pop %d/%d, army %d", player_population(pl, 1, 0), unit_limit(pl), force_n);
-        const int *st = player_stock_at(pl);
-        for (int r = 0; r < 5; r++) ao_kfmt(b[r], (int)sizeof b[r], st[r + 2]);
+        for (int r = 0; r < 5; r++) ao_kfmt(b[r], (int)sizeof b[r], player_get_stock(pl, r + 2));
         overlay_text(at, 1, 0xFFE0E0E0, "F %s W %s S %s G %s I %s", b[0], b[1], b[2], b[3], b[4]);
         uint32_t next = player_get_next_attack(pl);
         if (!is_vanilla(pl) && ar_on(pl, idx) && !a->out && next > now)
@@ -168,7 +167,7 @@ internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
         int nm = 0, nb = 0;
         for (int k = 0; k < a->n; k++) {
             ee_unit *u = a->held[k].u;
-            if (!cv_alive(u)) continue;
+            if (!ar_live(a, k)) continue;
             vec2 p = ao_pos(u);
             int in = !a->out || a->held[k].out;
             overlay_anchor((uint32_t)a->held[k].id);

@@ -5,6 +5,17 @@
 // POSIX way to the same meaning, below. What has no meaning off Windows - the DLL's Win32 dialogs and windows, its
 // Direct3D renderer, patching the retail exe, the crash handler - stays Win32 in its own file, under #ifdef _WIN32.
 // A path's separator is OS_SEP ("\\" on Windows, "/" elsewhere), a char OS_SEP_C: "ageofai" OS_SEP "ageofai.ini".
+// What a multiplayer game's PCs must see alike is one rule on every OpenEE64 build, Windows' too (EE_MOD_NATIVE, at
+// the end): texts compared without their case (chars.h), a folder's names in one order, the ini files read by one
+// parser - the retail DLL keeps Windows' own calls for them. On Linux and macOS every file function takes the
+// mod's paths as Windows writes them (C:\..\Mods\ageofai\x.ini) and resolves them through OpenEE64's platform layer.
+
+#ifdef EE_MOD_NATIVE
+#include <string.h>
+#include <stdlib.h>
+#endif
+#include "chars.h"     // a letter, a digit, a text's case alike everywhere (OpenEE64's builds; retail: the C runtime)
+#include "simsort.h"   // a sort and a lookup alike everywhere (OpenEE64's builds; retail: qsort and bsearch)
 
 // a game object deleted by its virtual destructor (its class's first virtual function): Microsoft's C++ ABI gives
 // it slot 0, with 1 for "free it too"; Itanium's (Linux, macOS) slot 1 is the one that frees, slot 0 only
@@ -73,11 +84,17 @@ typedef HANDLE os_event;
 #define os_strcat(d, s) lstrcatA(d, s)
 #define os_strlen(s) lstrlenA(s)
 #define os_strcmp(a, b) lstrcmpA(a, b)
-#define os_strcmpi(a, b) lstrcmpiA(a, b)
 #define os_sprintf wsprintfA
+#define os_strdup(s) _strdup(s)
+#ifdef EE_MOD_NATIVE   // the case folded by one rule on every system (chars.h)
+#define os_strcmpi(a, b) fold_icmp(a, b)
+#define os_stricmp(a, b) fold_icmp_ascii(a, b)
+#define os_strnicmp(a, b, n) fold_nicmp_ascii(a, b, n)
+#else
+#define os_strcmpi(a, b) lstrcmpiA(a, b)
 #define os_stricmp(a, b) _stricmp(a, b)
 #define os_strnicmp(a, b, n) _strnicmp(a, b, n)
-#define os_strdup(s) _strdup(s)
+#endif
 
 // files and folders: GetFileAttributesA's bits (INVALID_FILE_ATTRIBUTES: none there), a folder made, a file deleted,
 // copied (fail: not over one there), moved over one there, its size and time (WIN32_FILE_ATTRIBUTE_DATA's fields),
@@ -90,7 +107,9 @@ typedef HANDLE os_event;
 typedef WIN32_FILE_ATTRIBUTE_DATA os_file_data;
 #define os_file_info(p, fa) GetFileAttributesExA(p, GetFileExInfoStandard, fa)
 #define os_full_path(p, cap, out) GetFullPathNameA(p, cap, out, NULL)
+#define os_fopen(p, mode) fopen(p, mode)   // a file opened (the mod's fopen: on Linux and macOS its path resolved)
 
+#ifndef EE_MOD_NATIVE   // (OpenEE64's builds: the folders and the ini files by the mod's own rules, at the end)
 // a folder's files: a pattern ("dir\\*.eeai"), the first one (INVALID_HANDLE_VALUE: none), the next (0: no more)
 typedef WIN32_FIND_DATAA os_find_data;
 typedef HANDLE os_find;
@@ -103,6 +122,7 @@ typedef HANDLE os_find;
 #define os_ini_get(sec, key, def, out, cap, file) GetPrivateProfileStringA(sec, key, def, out, cap, file)
 #define os_ini_int(sec, key, def, file) GetPrivateProfileIntA(sec, key, def, file)
 #define os_ini_set(sec, key, val, file) WritePrivateProfileStringA(sec, key, val, file)
+#endif
 
 // the environment, the command line, the program's end now
 #define os_getenv(name, out, cap) GetEnvironmentVariableA(name, out, cap)
@@ -123,7 +143,6 @@ typedef HANDLE os_find;
 #include <sched.h>
 #include <unistd.h>
 #include <dirent.h>
-#include <fnmatch.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -299,22 +318,45 @@ internal inline char *os_strcpyn(char *d, const char *s, int cap) {
 #define os_strcat(d, s) strcat(d, s)
 #define os_strlen(s) __extension__({ const char *os_s_ = (s); os_s_ ? (int)strlen(os_s_) : 0; })
 #define os_strcmp(a, b) strcmp(a, b)
-#define os_strcmpi(a, b) strcasecmp(a, b)
+#define os_strcmpi(a, b) fold_icmp(a, b)   // the case folded by one rule on every system (chars.h)
 #define os_sprintf sprintf
-#define os_stricmp(a, b) strcasecmp(a, b)
-#define os_strnicmp(a, b, n) strncasecmp(a, b, n)
+#define os_stricmp(a, b) fold_icmp_ascii(a, b)
+#define os_strnicmp(a, b, n) fold_nicmp_ascii(a, b, n)
 #define os_strdup(s) strdup(s)
 
+// THE MOD'S PATHS: Windows' (C:\..\Mods\ageofai\x.ini, any separator, any letter case), as OpenEE64 hands them to a
+// module and as the game writes its own; every file function below takes them so and opens the native file. The
+// host - OpenEE64's C++ layer, by its platform's PlatPathToNative - maps one: the drive letter's folder, the
+// separators, each existing name found in any letter case, a missing tail kept as written, a relative path from the
+// working folder; out gets the native absolute path (cap bytes) -> its length, 0: none (too long, a \\server path).
+int os_host_native_path(const char *in, char *out, int cap);
+#define OS_NATIVE_CAP 4096
+// p as a native path in buf (OS_NATIVE_CAP bytes): the host's, else p with its backslashes turned
+internal inline const char *os_native(const char *p, char *buf) {
+    if (os_host_native_path(p, buf, OS_NATIVE_CAP) > 0) return buf;
+    int i = 0;
+    for (; p[i] && i < OS_NATIVE_CAP - 1; i++) buf[i] = p[i] == '\\' ? '/' : p[i];
+    buf[i] = 0;
+    return buf;
+}
+internal inline FILE *os_fopen(const char *p, const char *mode) {
+    char n[OS_NATIVE_CAP];
+    return fopen(os_native(p, n), mode);
+}
 internal inline DWORD os_file_attr(const char *p) {
+    char n[OS_NATIVE_CAP];
     struct stat s;
-    if (stat(p, &s)) return INVALID_FILE_ATTRIBUTES;
+    if (stat(os_native(p, n), &s)) return INVALID_FILE_ATTRIBUTES;
     return S_ISDIR(s.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
 }
-#define os_mkdir(p) (mkdir(p, 0777) == 0)
-#define os_file_delete(p) (unlink(p) == 0)
+internal inline BOOL os_mkdir(const char *p) { char n[OS_NATIVE_CAP]; return mkdir(os_native(p, n), 0777) == 0; }
+internal inline BOOL os_file_delete(const char *p) { char n[OS_NATIVE_CAP]; return unlink(os_native(p, n)) == 0; }
 internal inline BOOL os_file_copy(const char *from, const char *to, BOOL fail) {
-    if (fail && !access(to, F_OK)) return 0;
-    FILE *a = fopen(from, "rb"), *b = a ? fopen(to, "wb") : NULL;
+    char nf[OS_NATIVE_CAP], nt[OS_NATIVE_CAP];
+    os_native(from, nf);
+    os_native(to, nt);
+    if (fail && !access(nt, F_OK)) return 0;
+    FILE *a = fopen(nf, "rb"), *b = a ? fopen(nt, "wb") : NULL;
     char buf[65536];
     size_t n;
     int ok = a && b;
@@ -323,28 +365,41 @@ internal inline BOOL os_file_copy(const char *from, const char *to, BOOL fail) {
     if (b && fclose(b)) ok = 0;
     return ok;
 }
-#define os_file_move(from, to) (rename(from, to) == 0)
+internal inline BOOL os_file_move(const char *from, const char *to) {
+    char nf[OS_NATIVE_CAP], nt[OS_NATIVE_CAP];
+    return rename(os_native(from, nf), os_native(to, nt)) == 0;
+}
 typedef struct { DWORD dwFileAttributes; FILETIME ftLastWriteTime; DWORD nFileSizeHigh, nFileSizeLow; } os_file_data;
 internal inline BOOL os_file_info(const char *p, os_file_data *fa) {
+    char n[OS_NATIVE_CAP];
     struct stat s;
-    if (stat(p, &s)) return 0;
+    if (stat(os_native(p, n), &s)) return 0;
     fa->dwFileAttributes = S_ISDIR(s.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
-    uint64_t t = ((uint64_t)s.st_mtime + 11644473600ull) * 10000000ull;   // FILETIME's: 100 ns since 1601
+#ifdef __APPLE__
+    long ns = s.st_mtimespec.tv_nsec;
+#else
+    long ns = s.st_mtim.tv_nsec;
+#endif
+    // FILETIME's: 100 ns since 1601, as fine as NTFS keeps it (a file written twice in a second has two times)
+    uint64_t t = ((uint64_t)s.st_mtime + 11644473600ull) * 10000000ull + (uint64_t)(ns / 100);
     fa->ftLastWriteTime.dwLowDateTime = (DWORD)t;
     fa->ftLastWriteTime.dwHighDateTime = (DWORD)(t >> 32);
     fa->nFileSizeHigh = (DWORD)((uint64_t)s.st_size >> 32);
     fa->nFileSizeLow = (DWORD)s.st_size;
     return 1;
 }
-// a path made whole: from the working folder when relative, "." and ".." taken out (the file need not be there)
+// a path made whole and native: the host's mapping (absolute, its names as they are on the disk), "." and ".."
+// taken out (the file need not be there), a separator at its end kept; -> its length, the bytes it needs when cap
+// is too small, 0: none
 internal inline DWORD os_full_path(const char *p, DWORD cap, char *out) {
-    char w[PATH_MAX * 2] = "";
-    if (p[0] != '/' && (!getcwd(w, PATH_MAX) || strlen(w) + 1 >= sizeof w)) return 0;
-    char *seg[256];
+    char nat[OS_NATIVE_CAP], w[PATH_MAX * 2] = "";
+    os_native(p, nat);
+    if (nat[0] != '/' && (!getcwd(w, PATH_MAX) || strlen(w) + 1 >= sizeof w)) return 0;
+    char *seg[256], *keep = NULL;
     int n = 0;
     strncat(w, "/", sizeof w - strlen(w) - 1);
-    strncat(w, p, sizeof w - strlen(w) - 1);
-    for (char *s = strtok(w, "/"); s && n < 256; s = strtok(NULL, "/")) {
+    strncat(w, nat, sizeof w - strlen(w) - 1);
+    for (char *s = strtok_r(w, "/", &keep); s && n < 256; s = strtok_r(NULL, "/", &keep)) {
         if (!strcmp(s, ".")) continue;
         if (!strcmp(s, "..")) { if (n) n--; continue; }
         seg[n++] = s;
@@ -356,188 +411,10 @@ internal inline DWORD os_full_path(const char *p, DWORD cap, char *out) {
         strncat(r, seg[i], sizeof r - strlen(r) - 1);
     }
     if (!n) strcpy(r, "/");
-    else if (len && p[len - 1] == '/') strncat(r, "/", sizeof r - strlen(r) - 1);
+    else if (len && (p[len - 1] == '/' || p[len - 1] == '\\')) strncat(r, "/", sizeof r - strlen(r) - 1);
     if (strlen(r) + 1 > cap) return (DWORD)strlen(r) + 1;
     strcpy(out, r);
     return (DWORD)strlen(r);
-}
-
-// a folder's files in NTFS's order, as Windows lists them: by their names in upper case (what is listed is hashed and
-// loaded in that order - the personalities - so every PC of a game must list alike); a pattern's names in any case
-typedef struct { DWORD dwFileAttributes; char cFileName[MAX_PATH]; } os_find_data;
-struct os_find_posix { char dir[MAX_PATH]; char (*names)[MAX_PATH]; int n, at; };
-typedef struct os_find_posix *os_find;
-internal int os_find_order(const void *a, const void *b) {
-    const unsigned char *x = (const unsigned char *)a, *y = (const unsigned char *)b;
-    for (; *x && toupper(*x) == toupper(*y); x++, y++) {}
-    return toupper(*x) - toupper(*y);
-}
-internal inline BOOL os_find_next(os_find h, os_find_data *fd) {
-    if (!h || h == (os_find)INVALID_HANDLE_VALUE || h->at >= h->n) return 0;
-    const char *name = h->names[h->at++];
-    char full[MAX_PATH * 2];
-    snprintf(full, sizeof full, "%s/%s", h->dir, name);
-    fd->dwFileAttributes = os_file_attr(full);
-    os_strcpyn(fd->cFileName, name, MAX_PATH);
-    return 1;
-}
-internal inline os_find os_find_first(const char *pat, os_find_data *fd) {
-    os_find h = (os_find)calloc(1, sizeof *h);
-    if (!h) return (os_find)INVALID_HANDLE_VALUE;
-    char want[MAX_PATH], low[MAX_PATH];
-    const char *cut = strrchr(pat, '/');
-    os_strcpyn(h->dir, cut ? pat : ".", cut ? (int)(cut - pat) + 1 : 2);
-    if (cut == pat) strcpy(h->dir, "/");
-    os_strcpyn(want, cut ? cut + 1 : pat, MAX_PATH);
-    if (!strcmp(want, "*.*")) strcpy(want, "*");
-    for (char *c = want; *c; c++) *c = (char)tolower((unsigned char)*c);
-    DIR *d = opendir(h->dir);
-    int cap = 0;
-    for (struct dirent *e; d && (e = readdir(d)); ) {
-        os_strcpyn(low, e->d_name, MAX_PATH);
-        for (char *c = low; *c; c++) *c = (char)tolower((unsigned char)*c);
-        if (fnmatch(want, low, 0)) continue;
-        if (h->n == cap) {
-            void *more = realloc(h->names, (size_t)(cap = cap ? cap * 2 : 64) * MAX_PATH);
-            if (!more) break;
-            h->names = (char (*)[MAX_PATH])more;
-        }
-        os_strcpyn(h->names[h->n++], e->d_name, MAX_PATH);
-    }
-    if (d) closedir(d);
-    qsort(h->names, (size_t)h->n, MAX_PATH, os_find_order);
-    if (!os_find_next(h, fd)) {
-        free(h->names);
-        free(h);
-        return (os_find)INVALID_HANDLE_VALUE;
-    }
-    return h;
-}
-internal inline BOOL os_find_close(os_find h) {
-    if (!h || h == (os_find)INVALID_HANDLE_VALUE) return 0;
-    free(h->names);
-    free(h);
-    return 1;
-}
-
-// the ini files as Windows reads them: [section] and key=value, both names in any case, a value's blanks around it
-// and one pair of quotes round it taken off, ; and # lines comments; a write keeps the file's other lines
-internal char *os_ini_load(const char *file, long *len) {
-    FILE *f = fopen(file, "rb");
-    if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    char *t = (char *)malloc((size_t)(n > 0 ? n : 0) + 2);
-    if (t) { n = n > 0 ? (long)fread(t, 1, (size_t)n, f) : 0; t[n] = 0; t[n + 1] = 0; if (len) *len = n; }
-    fclose(f);
-    return t;
-}
-// the line's name (its section's when it is one): [a, b) trimmed; 1 a section, 2 a key, 0 neither
-internal int os_ini_line(const char *l, const char *end, const char **a, const char **b, const char **val) {
-    while (l < end && (*l == ' ' || *l == '\t')) l++;
-    if (l >= end || *l == ';' || *l == '#') return 0;
-    if (*l == '[') {
-        const char *c = memchr(l, ']', (size_t)(end - l));
-        if (!c) return 0;
-        *a = l + 1; *b = c;
-        return 1;
-    }
-    const char *eq = memchr(l, '=', (size_t)(end - l));
-    if (!eq) return 0;
-    const char *e = eq;
-    while (e > l && (e[-1] == ' ' || e[-1] == '\t')) e--;
-    *a = l; *b = e; *val = eq + 1;
-    return 2;
-}
-internal int os_ini_is(const char *a, const char *b, const char *name) {
-    size_t n = strlen(name);
-    return (size_t)(b - a) == n && !strncasecmp(a, name, n);
-}
-internal void os_ini_name(char *out, DWORD *o, DWORD cap, const char *a, const char *b) {   // a list's next name
-    if (*o + (DWORD)(b - a) + 2 > cap) return;
-    memcpy(out + *o, a, (size_t)(b - a));
-    *o += (DWORD)(b - a);
-    out[(*o)++] = 0;
-}
-internal DWORD os_ini_get(const char *sec, const char *key, const char *def, char *out, DWORD cap, const char *file) {
-    if (!cap) return 0;
-    char *t = os_ini_load(file, NULL);
-    DWORD o = 0;
-    int in = 0, found = 0;
-    for (char *l = t; l && *l; ) {
-        char *end = l + strcspn(l, "\r\n");
-        const char *a, *b, *v = NULL;
-        int k = os_ini_line(l, end, &a, &b, &v);
-        if (k == 1) {
-            in = sec && os_ini_is(a, b, sec);
-            if (!sec) os_ini_name(out, &o, cap, a, b);
-        } else if (k == 2 && in) {
-            if (!key) {
-                os_ini_name(out, &o, cap, a, b);
-            } else if (os_ini_is(a, b, key)) {
-                while (v < end && (*v == ' ' || *v == '\t')) v++;
-                const char *ve = end;
-                while (ve > v && (ve[-1] == ' ' || ve[-1] == '\t')) ve--;
-                if (ve - v >= 2 && (*v == '"' || *v == '\'') && ve[-1] == *v) { v++; ve--; }
-                size_t n = (size_t)(ve - v) < cap - 1 ? (size_t)(ve - v) : cap - 1;
-                memcpy(out, v, n);
-                out[n] = 0;
-                o = (DWORD)n;
-                found = 1;
-                break;
-            }
-        }
-        l = end + strspn(end, "\r\n");
-    }
-    free(t);
-    if (!sec || !key) {   // a list: each name ended, the list ended twice
-        if (o + 1 > cap) o = cap - 1;
-        out[o] = 0;
-        if (o + 1 < cap) out[o + 1] = 0;
-        return o;
-    }
-    if (!found) { os_strcpyn(out, def ? def : "", (int)cap); o = (DWORD)strlen(out); }
-    return o;
-}
-internal UINT os_ini_int(const char *sec, const char *key, int def, const char *file) {
-    char v[64];
-    os_ini_get(sec, key, "", v, sizeof v, file);
-    return v[0] ? (UINT)strtol(v, NULL, 10) : (UINT)def;
-}
-internal BOOL os_ini_set(const char *sec, const char *key, const char *val, const char *file) {
-    long n = 0;
-    char *t = os_ini_load(file, &n);
-    FILE *f = fopen(file, "wb");
-    if (!f) { free(t); return 0; }
-    int in = 0, done = 0, seen = 0;
-    for (char *l = t; l && *l; ) {
-        char *end = l + strcspn(l, "\r\n"), *next = end + strspn(end, "\r\n");
-        const char *a, *b, *v = NULL;
-        int k = os_ini_line(l, end, &a, &b, &v);
-        if (k == 1) {
-            if (in && !done && val) {   // the key new: at its section's end
-                fprintf(f, "%s=%s\n", key, val);
-                done = 1;
-            }
-            in = os_ini_is(a, b, sec);
-            seen |= in;
-        } else if (k == 2 && in && key && os_ini_is(a, b, key)) {
-            if (val && !done) fprintf(f, "%s=%s\n", key, val);
-            done = 1;
-            l = next;
-            continue;
-        }
-        if (!(in && !key)) fwrite(l, 1, (size_t)(next - l), f);
-        if (next == end && *end == 0 && end > l) fputc('\n', f);
-        l = next;
-    }
-    if (!done && key && val) {
-        if (!seen) fprintf(f, "[%s]\n", sec);
-        fprintf(f, "%s=%s\n", key, val);
-    }
-    free(t);
-    return fclose(f) == 0;
 }
 
 internal inline DWORD os_getenv(const char *name, char *out, DWORD cap) {
@@ -551,5 +428,340 @@ internal inline DWORD os_getenv(const char *name, char *out, DWORD cap) {
 #define os_setenv(name, val) ((val) ? setenv(name, val, 1) == 0 : unsetenv(name) == 0)
 #define os_command_line() ""
 #define os_exit_now(code) _exit(code)
+
+#endif
+
+#ifdef EE_MOD_NATIVE   // OpenEE64's builds, Windows' too: what every PC of a game must see alike, one rule for all
+
+// A FOLDER'S FILES: a pattern ("dir\\*.eeai", "dir/*" - * any run of characters, ? one, letters in any case; as
+// Windows matches: ? none before a dot or at the end, "*.*" everything, x.* a name without an extension too), the
+// names that start with a dot left out (Windows' "." and "..", Unix's hidden files), the first one
+// (INVALID_HANDLE_VALUE: none), the next (0: no more). Listed whole at the first and sorted by one total order
+// (fold_order: by the names in capitals, as NTFS lists a folder, then by their bytes), since what is listed is
+// hashed and loaded in that order (the personalities) on every PC of a game alike - Windows' own listing order is
+// its file system's, Linux's and macOS' none. Windows' entries are WIN32_FIND_DATAA whole; elsewhere the name and
+// the attributes.
+#ifdef _WIN32
+typedef WIN32_FIND_DATAA os_find_data;
+#else
+typedef struct { DWORD dwFileAttributes; char cFileName[MAX_PATH]; } os_find_data;
+#endif
+struct os_find_list { os_find_data *items; int n, cap, at; };
+typedef struct os_find_list *os_find;
+internal inline int os_find_glob(const char *pat, const char *name) {
+    const char *star = NULL, *back = NULL;
+    while (*name) {
+        if (*pat == '*') { star = ++pat; back = name; continue; }
+        if (*pat == '?' && *name == '.') { while (*pat == '?') pat++; continue; }   // none left before a dot
+        if (*pat && (*pat == '?' || fold_upper((unsigned char)*pat) == fold_upper((unsigned char)*name))) {
+            pat++;
+            name++;
+            continue;
+        }
+        if (!star) return 0;
+        pat = star;
+        name = ++back;
+    }
+    while (*pat == '*' || *pat == '?') pat++;   // (nor at the name's end)
+    return !*pat;
+}
+internal inline int os_find_match(const char *pat, const char *name) {
+    if (!strcmp(pat, "*.*")) return 1;
+    if (os_find_glob(pat, name)) return 1;
+    size_t n = strlen(pat);   // x.*: x without an extension too, as Windows matches it
+    char cut[MAX_PATH];
+    if (n < 2 || n >= sizeof cut || strcmp(pat + n - 2, ".*") || strchr(name, '.')) return 0;
+    memcpy(cut, pat, n - 2);
+    cut[n - 2] = 0;
+    return os_find_glob(cut, name);
+}
+// A name with a byte past ASCII is left out of every listing: Windows gives it in the ANSI code page of the PC
+// (another on a Russian Windows than on a German one, "?" where it has none), Linux and macOS as UTF-8 bytes - the
+// same file would be listed, sorted and hashed differently from PC to PC. A "?" too: Windows's stand-in for a letter
+// its code page lacks, never in a Windows name. Told in the log (base/log.c).
+internal PRINTF_LIKE(1, 2) void log_locked(const char *fmt, ...);
+internal inline int os_find_nonascii(const char *name) {
+    for (const unsigned char *c = (const unsigned char *)name; *c; c++)
+        if (*c >= 0x80 || *c == '?') {
+            log_locked("# files: %s left out of a folder's listing - a name with letters past ASCII\n", name);
+            return 1;
+        }
+    return 0;
+}
+internal inline int os_find_order(const void *a, const void *b) {
+    return fold_order(((const os_find_data *)a)->cFileName, ((const os_find_data *)b)->cFileName);
+}
+internal inline int os_find_add(os_find h, const os_find_data *fd) {   // 0: no memory
+    if (h->n == h->cap) {
+        int cap = h->cap ? h->cap * 2 : 64;
+        void *more = realloc(h->items, (size_t)cap * sizeof *h->items);
+        if (!more) return 0;
+        h->items = (os_find_data *)more;
+        h->cap = cap;
+    }
+    h->items[h->n++] = *fd;
+    return 1;
+}
+internal inline BOOL os_find_next(os_find h, os_find_data *fd) {
+    if (!h || h == (os_find)INVALID_HANDLE_VALUE || h->at >= h->n) return 0;
+    *fd = h->items[h->at++];
+    return 1;
+}
+internal inline BOOL os_find_close(os_find h) {
+    if (!h || h == (os_find)INVALID_HANDLE_VALUE) return 0;
+    free(h->items);
+    free(h);
+    return 1;
+}
+internal inline os_find os_find_first(const char *pat, os_find_data *fd) {
+    os_find h = (os_find)calloc(1, sizeof *h);
+    if (!h) return (os_find)INVALID_HANDLE_VALUE;
+    const char *cut = NULL;
+    for (const char *c = pat; *c; c++) if (*c == '/' || *c == '\\') cut = c;
+    int dl = cut ? (int)(cut - pat) + 1 : 0;   // the folder with its separator
+    const char *want = pat + dl;
+#ifdef _WIN32
+    char all[MAX_PATH * 2];
+    snprintf(all, sizeof all, "%.*s*", dl, pat);
+    WIN32_FIND_DATAA e;
+    HANDLE f = FindFirstFileA(all, &e);
+    if (f != INVALID_HANDLE_VALUE) {
+        do if (e.cFileName[0] != '.' && os_find_match(want, e.cFileName) && !os_find_nonascii(e.cFileName)
+               && !os_find_add(h, &e)) break;
+        while (FindNextFileA(f, &e));
+        FindClose(f);
+    }
+#else
+    char dir[MAX_PATH * 2], nat[OS_NATIVE_CAP], full[OS_NATIVE_CAP + MAX_PATH];
+    snprintf(dir, sizeof dir, "%.*s", dl, pat);
+    os_native(dl ? dir : ".", nat);
+    DIR *d = opendir(nat);
+    for (struct dirent *e; d && (e = readdir(d)); ) {
+        if (e->d_name[0] == '.' || strlen(e->d_name) >= MAX_PATH || !os_find_match(want, e->d_name)
+            || os_find_nonascii(e->d_name)) continue;
+        os_find_data one;
+        struct stat s;
+        snprintf(full, sizeof full, "%s/%s", nat, e->d_name);
+        one.dwFileAttributes = stat(full, &s) ? INVALID_FILE_ATTRIBUTES
+                             : S_ISDIR(s.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+        os_strcpyn(one.cFileName, e->d_name, MAX_PATH);
+        if (!os_find_add(h, &one)) break;
+    }
+    if (d) closedir(d);
+#endif
+    sim_sort(h->items, (size_t)h->n, sizeof *h->items, os_find_order);
+    if (!os_find_next(h, fd)) {
+        os_find_close(h);
+        return (os_find)INVALID_HANDLE_VALUE;
+    }
+    return h;
+}
+
+// THE INI FILES, read as Windows' profile functions read them (measured on Windows 11: GetPrivateProfileStringA and
+// GetPrivateProfileIntA against files that tried each case). A line ends at \r, \n or both; the blanks round a line,
+// a name or a value (the space and the control characters) are no part of it. [name] heads a section (the name up
+// to the first ] or the line's end); key=value (the key up to the first =, an empty one too). A line that starts
+// with ; is nothing; # is a key's first letter, and a ; later on a line is the value's. Names compare in any case
+// of ASCII's letters only (Windows' own: an umlaut's capital is another name), the asked name's blanks round it
+// off too. The first section of a name is the one read (a second one of it is not), and its first key of a name.
+// A value's one pair of quotes round it, " or ', is taken off. The lines before the first section belong to none.
+internal inline int os_ini_blank(char c) { return (unsigned char)c - 1u < 0x20u; }   // 0x01 to the space
+internal inline void os_ini_trim(const char **a, const char **b) {
+    while (*a < *b && os_ini_blank(**a)) ++*a;
+    while (*b > *a && os_ini_blank((*b)[-1])) --*b;
+}
+// the file's bytes, ended twice (NULL: none there); *len their count
+internal inline char *os_ini_load(const char *file, long *len) {
+    *len = 0;
+    FILE *f = os_fopen(file, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *t = (char *)malloc((size_t)(n > 0 ? n : 0) + 2);
+    if (t) { n = n > 0 ? (long)fread(t, 1, (size_t)n, f) : 0; t[n] = 0; t[n + 1] = 0; *len = n; }
+    fclose(f);
+    return t;
+}
+// the line at l (up to end): its end; *next the next line's start (past \r\n, \r or \n)
+internal inline const char *os_ini_eol(const char *l, const char *end, const char **next) {
+    const char *e = l;
+    while (e < end && *e != '\r' && *e != '\n') e++;
+    *next = e == end ? e : *e == '\r' && e + 1 < end && e[1] == '\n' ? e + 2 : e + 1;
+    return e;
+}
+// the line [l, e): 1 a section (its name [*a, *b)), 2 a key (its name [*a, *b), its value [*va, *vb)), 0 neither
+internal inline int os_ini_line(const char *l, const char *e, const char **a, const char **b, const char **va,
+                                const char **vb) {
+    while (l < e && os_ini_blank(*l)) l++;
+    if (l == e || *l == ';') return 0;
+    if (*l == '[') {
+        const char *c = (const char *)memchr(l, ']', (size_t)(e - l));
+        *a = l + 1;
+        *b = c ? c : e;
+        os_ini_trim(a, b);
+        return 1;
+    }
+    const char *eq = (const char *)memchr(l, '=', (size_t)(e - l));
+    if (!eq) return 0;
+    *a = l;
+    *b = eq;
+    os_ini_trim(a, b);
+    *va = eq + 1;
+    *vb = e;
+    os_ini_trim(va, vb);
+    return 2;
+}
+internal inline int os_ini_is(const char *a, const char *b, const char *name) {
+    const char *c = name, *d = name + strlen(name);
+    os_ini_trim(&c, &d);
+    if (b - a != d - c) return 0;
+    for (; a < b; a++, c++) if (x_tolower((unsigned char)*a) != x_tolower((unsigned char)*c)) return 0;
+    return 1;
+}
+// a list's next name at *o (each ended by a 0): its bytes kept as far as out holds them, *o counting on
+internal inline void os_ini_name(char *out, DWORD cap, DWORD *o, const char *a, const char *b) {
+    for (; a < b; a++, ++*o) if (*o < cap) out[*o] = *a;
+    if (*o < cap) out[*o] = 0;
+    ++*o;
+}
+// the list ended by another 0; one that does not fit with a byte to spare is cut to cap - 2 bytes and ended twice,
+// -> cap - 2 (Windows')
+internal inline DWORD os_ini_list_end(char *out, DWORD cap, DWORD o) {
+    if (o + 1 < cap) {
+        out[o] = 0;
+        if (!o && cap > 1) out[1] = 0;
+        return o;
+    }
+    if (cap < 2) { out[0] = 0; return 0; }
+    out[cap - 2] = out[cap - 1] = 0;
+    return cap - 2;
+}
+// the default given (NULL: none), its spaces at the end off, cut to cap - 1 bytes
+internal inline DWORD os_ini_def(const char *def, char *out, DWORD cap) {
+    size_t n = def ? strlen(def) : 0;
+    while (n && def[n - 1] == ' ') n--;
+    if (n > cap - 1) n = cap - 1;
+    if (n) memcpy(out, def, n);
+    out[n] = 0;
+    return (DWORD)n;
+}
+// a key's text into out (cap bytes, cut to cap - 1), -> its length; sec NULL: the sections' names, key NULL: the
+// section's keys' names (each ended, the list ended twice); not there (or no file): the default
+internal inline DWORD os_ini_get(const char *sec, const char *key, const char *def, char *out, DWORD cap,
+                                 const char *file) {
+    if (!cap) return 0;
+    long n;
+    char *t = os_ini_load(file, &n);
+    if (!t) return os_ini_def(def, out, cap);
+    const char *end = t + n, *next, *a = t, *b = t, *va = t, *vb = t;
+    DWORD o = 0;
+    int in = 0, found = 0;   // in: inside the first section of the name asked for
+    for (const char *l = t; l < end; l = next) {
+        const char *e = os_ini_eol(l, end, &next);
+        int k = os_ini_line(l, e, &a, &b, &va, &vb);
+        if (k == 1 && !sec) os_ini_name(out, cap, &o, a, b);
+        else if (k == 1) {
+            if (in) break;   // its end
+            in = found = os_ini_is(a, b, sec);
+        } else if (k == 2 && in && !key) os_ini_name(out, cap, &o, a, b);
+        else if (k == 2 && in && os_ini_is(a, b, key)) {
+            if (vb - va >= 2 && (*va == '"' || *va == '\'') && vb[-1] == *va) { va++; vb--; }
+            size_t m = (size_t)(vb - va) < cap - 1 ? (size_t)(vb - va) : cap - 1;
+            memcpy(out, va, m);
+            out[m] = 0;
+            free(t);
+            return (DWORD)m;
+        }
+    }
+    free(t);
+    if (!sec || (found && !key)) return os_ini_list_end(out, cap, o);
+    return os_ini_def(def, out, cap);
+}
+// a whole number as GetPrivateProfileIntA reads one: the default when the key is missing or empty, else the text
+// (its quotes off) as Windows' RtlCharToInteger takes it - control characters, spaces and 0xA0 before it skipped,
+// one + or -, then 0x (hex), 0o (octal), 0b (binary) or decimal digits up to the first that is none (0x10 is 16, 0X10
+// is 0, 12abc 12, 3.7 3), modulo 2^32
+internal inline UINT os_ini_int(const char *sec, const char *key, int def, const char *file) {
+    char v[512];
+    if (!sec || !key || !os_ini_get(sec, key, "", v, sizeof v, file)) return (UINT)def;
+    const unsigned char *s = (const unsigned char *)v;
+    while (*s && (*s <= ' ' || *s == 0xA0)) s++;
+    int neg = *s == '-';
+    if (*s == '-' || *s == '+') s++;
+    unsigned base = 10;
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'o' || s[1] == 'b')) {
+        base = s[1] == 'x' ? 16 : s[1] == 'o' ? 8 : 2;
+        s += 2;
+    }
+    uint32_t r = 0;
+    for (;; s++) {
+        unsigned c = *s, d = c - '0' < 10u ? c - '0' : (c | 32u) - 'a' < 6u ? (c | 32u) - 'a' + 10u : 99u;
+        if (d >= base) break;
+        r = r * base + d;
+    }
+    return neg ? 0u - r : r;
+}
+// a key written as Windows' WritePrivateProfileStringA writes it, so either reads the file back alike: into the
+// first section of the name, the key's first line of the name (its name as it was written, then the value), a new
+// key after the section's last key, a new section at the file's end; val NULL: the key's line deleted, key NULL:
+// the section's header and lines (its blank and comment lines kept); the other lines as they were, new ones \r\n
+internal inline BOOL os_ini_set(const char *sec, const char *key, const char *val, const char *file) {
+    if (!sec) return 0;
+    long n;
+    char *t = os_ini_load(file, &n);
+    const char *s = t ? t : "", *end = s + n, *next, *a = s, *b = s, *va = s, *vb = s;
+    // the section's header, its end, the key's line (its =, its end, the next line), after its last key, \r\n before
+    const char *hs = NULL, *se = end, *ks = NULL, *eq = NULL, *ke = NULL, *kn = NULL, *last = NULL;
+    int last_nl = 1;
+    for (const char *l = s; l < end; l = next) {
+        const char *e = os_ini_eol(l, end, &next);
+        int k = os_ini_line(l, e, &a, &b, &va, &vb);
+        if (k == 1 && hs) { se = l; break; }
+        if (k == 1 && os_ini_is(a, b, sec)) { hs = l; last = next; last_nl = next != e; }
+        if (k == 2 && hs) {
+            last = next;
+            last_nl = next != e;
+            if (!ks && key && os_ini_is(a, b, key)) {
+                ks = l;
+                eq = (const char *)memchr(l, '=', (size_t)(e - l));
+                ke = e;
+                kn = next;
+            }
+        }
+    }
+    if (!hs ? !key || !val : key && !val && !ks) { free(t); return 1; }   // nothing there to delete
+    FILE *f = os_fopen(file, "wb");
+    if (!f) { free(t); return 0; }
+    const char *sn = sec, *sz = sec + strlen(sec), *kz = key ? key + strlen(key) : NULL, *kname = key;
+    os_ini_trim(&sn, &sz);
+    if (key) os_ini_trim(&kname, &kz);
+    if (!key) {
+        fwrite(s, 1, (size_t)(hs - s), f);
+        for (const char *l = hs; l < se; l = next) {   // its blank and comment lines stay, as Windows keeps them
+            const char *e = os_ini_eol(l, se, &next), *x = l, *y = e;
+            os_ini_trim(&x, &y);
+            if (x == y || *x == ';') fwrite(l, 1, (size_t)(next - l), f);
+        }
+        fwrite(se, 1, (size_t)(end - se), f);
+    } else if (ks && !val) {
+        fwrite(s, 1, (size_t)(ks - s), f);
+        fwrite(kn, 1, (size_t)(end - kn), f);
+    } else if (ks) {
+        fwrite(s, 1, (size_t)(eq + 1 - s), f);
+        fputs(val, f);
+        fwrite(ke, 1, (size_t)(end - ke), f);
+    } else if (hs) {
+        fwrite(s, 1, (size_t)(last - s), f);
+        fprintf(f, "%s%.*s=%s\r\n", last_nl ? "" : "\r\n", (int)(kz - kname), kname, val);
+        fwrite(last, 1, (size_t)(end - last), f);
+    } else {
+        fwrite(s, 1, (size_t)n, f);
+        int nl = n && end[-1] != '\n' && end[-1] != '\r';   // the last line ended first
+        fprintf(f, "%s[%.*s]\r\n%.*s=%s\r\n", nl ? "\r\n" : "", (int)(sz - sn), sn, (int)(kz - kname), kname, val);
+    }
+    free(t);
+    return fclose(f) == 0;
+}
 
 #endif

@@ -1440,7 +1440,10 @@ internal int mg_plateau_lay(struct mg *g, int k) {
     float r = g->plateau[k].rr, base = g->plateau[k].base, high = g->plateau[k].high, rx[8], ry[8], a0 = mg_rnd(g) * 6.2831853f, area = 0;
     int ramps = 2 + (int)(r / 12), x0 = g->plateau[k].x, y0 = g->plateau[k].y, reach = (int)(r * 1.45f) + 8;
     ramps = ramps > 8 ? 8 : ramps;
-    for (int j = 0; j < ramps; j++) { rx[j] = cosf(a0 + 6.2831853f * (float)j / (float)ramps); ry[j] = sinf(a0 + 6.2831853f * (float)j / (float)ramps); }
+    for (int j = 0; j < ramps; j++) {   // every PC builds the map from the seed: the same bits on each (detmath.h)
+        float a = a0 + 6.2831853f * (float)j / (float)ramps;
+        rx[j] = sim_cosf(a), ry[j] = sim_sinf(a);
+    }
     for (int cy = y0 - reach; cy <= y0 + reach; cy++)
         for (int cx = x0 - reach; cx <= x0 + reach; cx++) {
             if (!mg_corner(g, cx, cy)) continue;
@@ -1466,7 +1469,8 @@ internal int mg_plateau_add(struct mg *g, int x0, int y0, float r, float high, f
     return k;
 }
 internal int mg_plateau(struct mg *g, int continent, int tight, float owed) {
-    float hi = fmaxf(MG_PLATEAU_MIN + 2, (float)g->n * g->opt.psize), r = MG_PLATEAU_MIN * powf(hi / MG_PLATEAU_MIN, mg_rnd(g));
+    float hi = fmaxf(MG_PLATEAU_MIN + 2, (float)g->n * g->opt.psize);
+    float r = MG_PLATEAU_MIN * sim_powf(hi / MG_PLATEAU_MIN, mg_rnd(g));
     r = fmaxf(MG_PLATEAU_MIN, fminf(r, sqrtf(fmaxf(owed, 0) * 1.2f / 3.14159f)));
     int x0 = mg_int(g, 0, g->n), y0 = mg_int(g, 0, g->n), ir = (int)r;
     if (g->plateaus >= MG_PLATEAUS || mg_side(g, x0, y0) != continent || mg_f(g, x0, y0) < fminf(0.5f * r, 30.0f) + (float)(10 - 2 * tight)) return 0;
@@ -1588,7 +1592,7 @@ internal void mg_fjords(struct mg *g) {
             float side = mg_rnd(g) < 0.5f ? -1.0f : 1.0f, turn = side * (0.6f + 0.4f * mg_rnd(g));
             float dx = px[0][at + 1] - px[0][at - 1], dy = py[0][at + 1] - py[0][at - 1], dl = sqrtf(dx * dx + dy * dy);
             dx /= dl; dy /= dl;
-            float c = cosf(turn), s = sinf(turn), hw = hw0 + (hw1 - hw0) * (float)at / (float)(n0 - 1);
+            float c = sim_cosf(turn), s = sim_sinf(turn), hw = hw0 + (hw1 - hw0) * (float)at / (float)(n0 - 1);
             int n1 = mg_fjord_way(g, px[0][at], py[0][at], dx * c - dy * s, dx * s + dy * c, mg_int(g, 6, 12), 0, 0, 0, MG_FJORD_HEAD * g->opt.peak, px[1], py[1]);
             if (n1 > 2) mg_fjord_cut(g, px[1], py[1], n1, hw * 0.8f, 0.8f);
         }
@@ -1664,10 +1668,10 @@ internal void mg_erosion(struct mg *g) {
                 x = bx; y = by;
             }
             if (k < 4) continue;
-            float bed[MG_GULLY_MAX], way = 0;
+            float bed[MG_GULLY_MAX], way = 0, deep = MG_GULLY_DEEP * sim_powf(g->opt.peak, 0.7f);
             for (int j = 0; j < k; j++) {
                 if (j) way += (px[j] != px[j - 1] && py[j] != py[j - 1]) ? 1.4142f : 1.0f;
-                bed[j] = fmaxf(0.3f + g->mb[py[j] * g->m + px[j]], was[j] - fminf(MG_GULLY_DEEP * powf(g->opt.peak, 0.7f), 0.15f * way) * fade[j]);
+                bed[j] = fmaxf(0.3f + g->mb[py[j] * g->m + px[j]], was[j] - fminf(deep, 0.15f * way) * fade[j]);
                 if (j && bed[j] > bed[j - 1]) bed[j] = bed[j - 1];
             }
             for (int j = 0; j + 1 < k; j++)

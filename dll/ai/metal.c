@@ -344,11 +344,11 @@ internal void mt_log(ee_player *pl, unsigned idx, unsigned min) {
             if (q->total && q->total[t] && vic) mt_cost_add(vic, t, q->total[t], killed);
         }
     }
-    int *st = player_stock_at(pl);
     float sm = m->samples ? (float)m->samples : 1.0f;
     os_lock_enter(&g_lock);
     fprintf(g_log, "# metal: P%u at %u min: inc %d %d %d %d %d | stock %d %d %d %d %d |", idx, min, m->inc[2], m->inc[3], m->inc[4],
-            m->inc[5], m->inc[6], st[2], st[3], st[4], st[5], st[6]);
+            m->inc[5], m->inc[6], player_get_stock(pl, 2), player_get_stock(pl, 3), player_get_stock(pl, 4),
+            player_get_stock(pl, 5), player_get_stock(pl, 6));
     for (int b = 0; b < MT_NB; b++)
         if (m->np[b]) fprintf(g_log, " %s=%u:%d/%d/%d/%d/%d", k_mb[b], m->np[b], m->paid[b][2], m->paid[b][3], m->paid[b][4], m->paid[b][5], m->paid[b][6]);
     fprintf(g_log, " | army inf %d rng %d cav %d sie %d oth %d wsh %d boat %d air %d | foe inf %d rng %d cav %d sie %d oth %d | "
@@ -378,7 +378,6 @@ internal void mt_tick(ee_player *pl, uint32_t now) {
     if (now < m->ts) { memset(m, 0, sizeof *m); }
     if (m->ts && now - m->ts < 5000) return;
     m->ts = now ? now : 1;
-    int *st = player_stock_at(pl);
     int van = is_vanilla(pl);
     if (!van && METAL_PLAN(idx)) {
         mt_navy(pl, idx, now);
@@ -398,9 +397,12 @@ internal void mt_tick(ee_player *pl, uint32_t now) {
     }
     if (!g_autotest || !g_log) return;
     m->samples++;
-    m->stock_gi += st[5] + st[6];
+    m->stock_gi += player_get_stock(pl, 5) + player_get_stock(pl, 6);
     if (!van) m->navy_gi += g_nv_acc[idx][5] + g_nv_acc[idx][6];
-    if (!van && m->save_last && now >= m->save_last && now - m->save_last <= 15000 && g_save_since[idx]) { m->saving++; m->save_gi += st[5] + st[6]; }
+    if (!van && m->save_last && now >= m->save_last && now - m->save_last <= 15000 && g_save_since[idx]) {
+        m->saving++;
+        m->save_gi += player_get_stock(pl, 5) + player_get_stock(pl, 6);
+    }
     if (!m->t) { m->t = now ? now : 1; m->min = now / 300000; return; }
     if (now / 300000 == m->min) return;
     m->min = now / 300000;

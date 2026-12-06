@@ -601,3 +601,24 @@ extern "C" void player_select(ee_player *player, void *selection)
             theIDs.push_back(static_cast<long>(static_cast<int32_t>(*p)));
     layer::obj<EEPlayer>(player)->SelectUnits(theIDs);
 }
+
+// his player_get_selected_group: the player's selected group (an EESelectedGroup) as his opaque handle, which his
+// code only hands back to group_count and group_get (dll/engine/select.c, godmode.c) - his spec types it int*, an
+// address here, never a number his code steps through
+extern "C" int *player_get_selected_group(const ee_player *o)
+{
+    return reinterpret_cast<int *>(layer::obj<EEPlayer>(o)->mActiveGroup);
+}
+
+// his flare_add: a flare on the minimap at his tile (int[2]), which OpenEE64's AddEvent takes as a point of longs -
+// copied in, 8-byte longs on Linux and macOS
+extern "C" void flare_add(void *flares, int *tile, int kind, ee_player *pl, int p5, int p6)
+{
+    if (tile == NULL)
+        return;
+    U2DPoint<long> theTile;
+    theTile.mX = tile[0];
+    theTile.mY = tile[1];
+    layer::obj<EEPPlayerEventList>(flares)->EEPPlayerEventList::AddEvent(theTile, kind, layer::obj<EEPlayer>(pl), p5,
+                                                                         p6 != 0);
+}

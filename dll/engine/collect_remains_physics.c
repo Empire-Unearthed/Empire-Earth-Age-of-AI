@@ -692,8 +692,8 @@ internal int us_hull_beam(ee_model *m, int frame, int x_long, const float *lo, c
                 if (x != y) up[x] = y;
             }
     for (int i = 0, at = 0; i < nm; at += (int)material_get_vertex_count(mats[i]), i++) {   // joined by its triangles
-        uint32_t tris = material_get_polygon_count(mats[i])[0], nv = material_get_vertex_count(mats[i]);
-        const WORD *ix = I + material_get_polygon_first(mats[i])[0] * 3;
+        uint32_t tris = material_lod_count(mats[i], 0), nv = material_get_vertex_count(mats[i]);
+        const WORD *ix = I + material_lod_first(mats[i], 0) * 3;
         for (uint32_t t = 0; t < tris; t++) {
             if (ix[3 * t] >= nv || ix[3 * t + 1] >= nv || ix[3 * t + 2] >= nv) continue;
             int x = uf_find(up, at + ix[3 * t]), y = uf_find(up, at + ix[3 * t + 1]);

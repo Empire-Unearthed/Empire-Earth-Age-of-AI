@@ -85,8 +85,15 @@ internal void mine_fill(ee_resource_mgr *rm) {
     memset(m->add, 0, sizeof m->add);
     if (!(MINE_FILL(idx) & 1) || !mf_active(pl, now)) return;
     mf_scan(pl, idx, now);
-    uint32_t *target = resource_mgr_target_at(rm);
-    int *stock = player_stock_at(pl), *demand = resource_mgr_demand_at(rm), reserve[7];
+    // the targets, the stock and the demand copied in by index (OpenEE64 keeps them as longs, which an int* can't walk
+    // there): nothing this pass calls reads or writes them in the game, so the targets go back once, at its end
+    uint32_t target[7];
+    int stock[7], demand[7], reserve[7];
+    for (int r = 0; r < 7; r++) {
+        target[r] = resource_mgr_get_target(rm, r);
+        stock[r] = player_get_stock(pl, r);
+        demand[r] = resource_mgr_get_demand(rm, r);
+    }
     budget_reserve(pl, reserve);
     int low = player_get_pop_cap(pl) < 120, gap = 0, want[7] = { 0 };
     for (int r = 4; r < 7; r++) {
@@ -125,6 +132,7 @@ internal void mine_fill(ee_resource_mgr *rm) {
         if (g > taken) g = taken;
         target[r] += (uint32_t)g; m->add[r] += g; taken -= g;
     }
+    for (int r = 0; r < 7; r++) resource_mgr_set_target(rm, r, target[r]);
 }
 // pl's build manager when a Settlement can be queued now: none queued (queued: those count too), none going up, it
 // can build and pay for one; *stuck (may be NULL) the one going up that stops it

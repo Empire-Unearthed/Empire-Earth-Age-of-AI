@@ -145,7 +145,8 @@ internal void wall_posts_tick(ee_player *pl, unsigned idx, uint32_t now) {
         struct sn_unit *m = &z->m[i];
         hold[i].held = 0;
         if (m->scout || m->post || (m->pool != SNP_MAIN && m->pool != SNP_SIEGE)) continue;
-        if (unit_get_serial(m->u) != m->id || !unit_alive(m->u) || unit_get_owner(m->u) != pl || !unit_on_map(m->u) || sn_is_ram(m->u)) continue;
+        if (!unit_same(m->u, m->id) || !unit_alive(m->u) || unit_get_owner(m->u) != pl || !unit_on_map(m->u)
+            || sn_is_ram(m->u)) continue;
         int pushing = 0;
         for (int k = 0; k < SN_PUSHES; k++) pushing |= z->push[k].on && z->push[k].from == m->ter;
         if (pushing) continue;
@@ -162,7 +163,13 @@ internal void wall_posts_tick(ee_player *pl, unsigned idx, uint32_t now) {
     }
     for (int i = 0; i < z->n; i++) {
         struct sn_unit *m = &z->m[i];
-        if (!hold[i].held) { if (hold[i].held == 0 && cl_find(m->u, NULL) && cl_find(m->u, NULL)->who == CLW_WALL) { cl_end(m->u, CLW_WALL); w->freed++; } continue; }
+        if (!hold[i].held) {   // (every z->m entry, not only those looked at above: by serial first)
+            if (unit_same(m->u, m->id) && cl_find(m->u, NULL) && cl_find(m->u, NULL)->who == CLW_WALL) {
+                cl_end(m->u, CLW_WALL);
+                w->freed++;
+            }
+            continue;
+        }
         ivec2 p = unit_get_tile(m->u), f = g_wpw.foe[hold[i].foe].p, to = p, x, y;
         if (!hold[i].over) {   // THE REST
             float foe = 0;

@@ -38,7 +38,9 @@ internal struct stage {
     uint32_t ts, tt, tj;                                    // placed; the last tick; the last judgement of the front
     struct { ivec2 c, d; uint32_t t; unsigned n; } f[SG_FRONT];   // held marches by 8-tile cell: the last destination, when, how many
     ivec2 push; uint32_t push_t;                            // the push: its destination, since (0 none)
-    ee_attack_subgroup *jsg; ivec2 jc; uint32_t jt; int jgo; // the last judgement of a march: its subgroup, its destination's cell, when, go
+    // the last judgement of a march: its subgroup and the subgroup's id (a new subgroup at a freed one's address is
+    // another: the heap reuses addresses differently on each PC), its destination's cell, when, go
+    ee_attack_subgroup *jsg; uint32_t jsgid; ivec2 jc; uint32_t jt; int jgo;
     float ratio;
     int at;                                                 // its soldiers at the stage (the last tick)
     unsigned held, passed, pushes, sent, skips;             // since the last line
@@ -58,7 +60,8 @@ internal void wave_focus_new_game(void);
 // 292 / 83 -> 292 / 76). On (the player 2026-10-28, playing it in that game: "much better").
 #define SG_COMMIT 150000
 #define SG_NCOMMIT 1024
-internal struct { ee_unit *u[SG_NCOMMIT]; int id[SG_NCOMMIT]; int n; uint32_t until; } g_stc[16];   // sorted by address
+// the committed by serial, sorted: an address list hung on the heap's layout, which differs between PCs
+internal struct { int id[SG_NCOMMIT]; int n; uint32_t until; } g_stc[16];
 // cover.c, mass.c, attack.c hook_asgu_score: u goes in with the push - nothing holds it back
 internal int stage_committed(ee_player *pl, ee_unit *u) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
@@ -66,8 +69,8 @@ internal int stage_committed(ee_player *pl, ee_unit *u) {
     if (!pl || !u || !g_stc[idx].n) return 0;
     uint32_t now = game_time();
     if (now >= g_stc[idx].until || g_stc[idx].until - now > SG_COMMIT) { g_stc[idx].n = 0; return 0; }   // over (or a new game)
-    ee_unit **f = bsearch(&u, g_stc[idx].u, (size_t)g_stc[idx].n, sizeof *g_stc[idx].u, ptr_cmp);
-    return f && g_stc[idx].id[f - g_stc[idx].u] == unit_get_serial(u);
+    int id = unit_get_serial(u);
+    return sim_bsearch(&id, g_stc[idx].id, (size_t)g_stc[idx].n, sizeof *g_stc[idx].id, ter_int_cmp) != NULL;
 }
 internal void stage_new_game(void) { memset(g_stg, 0, sizeof g_stg); memset(g_stc, 0, sizeof g_stc); wave_focus_new_game(); }
 
@@ -165,7 +168,7 @@ internal void stage_push(ee_player *pl, unsigned idx, struct stage *st, uint32_t
     st->push = d; st->push_t = now ? now : 1; st->pushes++;
     if (!ms_base(pl, &b)) return;
     int ns = ms_subgroups(pl, b), n = 0;
-    static struct { ee_unit *u; int id; } c[SG_NCOMMIT];
+    static int c[SG_NCOMMIT];   // the committed's serials
     int nc = 0;
     for (int k = 0; k < ns; k++)
         for (ee_asg_unit **r = attack_subgroup_get_units_begin(g_msg[k].sg); r && r < attack_subgroup_get_units_end(g_msg[k].sg); r++) {
@@ -175,12 +178,12 @@ internal void stage_push(ee_player *pl, unsigned idx, struct stage *st, uint32_t
             void *mem = goal_move_alloc();   // committed: the healing and the rally too go, fighting on the way
             ee_goal *g = mem ? goal_attack_move_init(mem, xy) : NULL;
             st->sent += g && unit_goal(u, g, 0, 0x1F40) != 0;
-            if (nc < SG_NCOMMIT) { c[nc].u = u; c[nc].id = unit_get_serial(u); nc++; }
+            if (nc < SG_NCOMMIT) c[nc++] = unit_get_serial(u);
             n++;
         }
-    if (nc) {   // the committed: these, sorted by address for stage_committed's search
-        qsort(c, (size_t)nc, sizeof *c, ptr_cmp);
-        for (int k = 0; k < nc; k++) { g_stc[idx].u[k] = c[k].u; g_stc[idx].id[k] = c[k].id; }
+    if (nc) {   // the committed: these, sorted by serial for stage_committed's search (game/territory.c's int order)
+        sim_sort(c, (size_t)nc, sizeof *c, ter_int_cmp);
+        memcpy(g_stc[idx].id, c, (size_t)nc * sizeof *c);
         g_stc[idx].n = nc; g_stc[idx].until = now + SG_COMMIT;
     }
     if (g_log && g_autotest) fprintf(g_log, "# stage: P%u at %.1f min: the army goes from %d,%d to %d,%d (%.2f) - %d members\n", idx, now / 60000.0,
@@ -197,9 +200,12 @@ internal int stage_leg(ee_attack_subgroup *sg, ee_unit *u, ee_goal *goal) {
     ivec2 d = iv2((int)goal_get_dest_x(goal), (int)goal_get_dest_y(goal)), p = unit_get_tile(u);
     if (!stage_danger(idx, d) || stage_danger(idx, p) || landing_has_unit(pl, u)) return 0;
     if (stage_pushing(st, now) && ivec2_dist2(d, st->push) <= 20 * 20) { st->passed++; return 1; }
-    if (st->jsg != sg || !st->jt || now - st->jt >= 2000 || st->jc.x != d.x / 8 || st->jc.y != d.y / 8) {   // once per subgroup and cell (2 s)
+    uint32_t sgid = attack_subgroup_get_id(sg);
+    if (st->jsg != sg || st->jsgid != sgid || !st->jt || now - st->jt >= 2000 || st->jc.x != d.x / 8 ||
+        st->jc.y != d.y / 8) {   // once per subgroup and cell (2 s)
         float r = stage_judge_leg(pl, sg, d);
-        st->jsg = sg; st->jc = iv2(d.x / 8, d.y / 8); st->jt = now ? now : 1; st->jgo = r * 100.0f >= (float)g_stage_go;
+        st->jsg = sg; st->jsgid = sgid; st->jc = iv2(d.x / 8, d.y / 8); st->jt = now ? now : 1;
+        st->jgo = r * 100.0f >= (float)g_stage_go;
     }
     stage_note(st, d, now);
     if (!st->on || now - st->ts >= 10000 || stage_danger(idx, st->s)) stage_place(pl, idx, st, now);
@@ -285,11 +291,17 @@ internal int stage_army(unsigned idx, ivec2 *at, ivec2 *front) {
 internal int g_wave_focus = 0, g_v_wave_focus = -1;
 #define WAVE_FOCUS(idx) PV(idx, g_v_wave_focus, g_wave_focus)
 #define WV_N 24
-internal struct wv { ee_attack_group *g; ivec2 at; int id; uint32_t t; } g_wv[16][WV_N];
+// A record is its group by address and the group's id (attack_group_get_id, never reused within a player's combat
+// manager - the table is per player, so the id alone is unique in it): a group the game freed and a new one at its
+// address took over its goal, and the heap reuses addresses differently on each PC
+internal struct wv { ee_attack_group *g; uint32_t gid; ivec2 at; int id; ee_player *own; uint32_t t; } g_wv[16][WV_N];
 internal struct { unsigned calls, set, moved, kept, none; uint32_t logged; } g_wvs[16];
-internal int wv_standing(ee_player *pl, ivec2 at, int id) {   // the wave's goal: the enemy building of that id on its tile
-    for (struct grid_it it = grid_it_box(at.x, at.y, 1, 1); grid_it_next(&it); )
-        if (it.td && unit_get_serial(it.u) == id && unit_alive(it.u) && is_enemy(pl, unit_get_owner(it.u))) return 1;
+// the wave's goal: the building of that id on its tile, still its owner's when it was chosen (the target, or an ally
+// of it for a weak spot) and that owner still an enemy: one taken over by another player is no goal of this attack
+internal int wv_standing(ee_player *pl, const struct wv *w) {
+    if (!w->own || !is_enemy(pl, w->own)) return 0;
+    for (struct grid_it it = grid_it_box(w->at.x, w->at.y, 1, 1); grid_it_next(&it); )
+        if (it.td && unit_get_serial(it.u) == w->id && unit_alive(it.u) && unit_get_owner(it.u) == w->own) return 1;
     return 0;
 }
 struct wv_pick { ee_player *pl, *target; ivec2 from; short area; ee_unit *best; long bd; };
@@ -312,19 +324,21 @@ internal struct wv *wave_focus(ee_player *pl, unsigned pi, ee_attack_subgroup *s
     g_wvs[pi].calls++;
     uint32_t now = game_time();
     struct wv *w = NULL, *old = &g_wv[pi][0];
+    uint32_t gid = attack_group_get_id(g);
     for (int k = 0; k < WV_N && !w; k++) {
         struct wv *e = &g_wv[pi][k];
-        if (e->g && now - e->t > 180000) e->g = NULL;   // lapsed (a group freed, its address used again)
-        if (e->g == g) w = e;
+        if (e->g && now - e->t > 180000) e->g = NULL;   // lapsed
+        if (e->g == g && e->gid == gid) w = e;
         else if (!e->g || (old->g && e->t < old->t)) old = e;
     }
     short area = (short)map_area(iv2(dest[0], dest[1]), 2);
-    if (!w || !wv_standing(pl, w->at, w->id) || (short)map_area(w->at, 2) != area) {   // a new goal
+    if (!w || !wv_standing(pl, w) || (short)map_area(w->at, 2) != area) {   // a new goal
         struct wv_pick s = { pl, target, w ? w->at : iv2(start[0], start[1]), area, NULL, 0 };
         grid_each(wv_pick_unit, &s);
         if (!s.best) { g_wvs[pi].none++; return NULL; }
         if (!w) w = old;
-        w->g = g; w->at = unit_get_tile(s.best); w->id = unit_get_serial(s.best);
+        w->g = g; w->gid = gid; w->at = unit_get_tile(s.best); w->id = unit_get_serial(s.best);
+        w->own = unit_get_owner(s.best);
         g_wvs[pi].set++;
         if (g_log && now - g_wvs[pi].logged >= 60000) {
             g_wvs[pi].logged = now;
@@ -341,7 +355,9 @@ internal struct wv *wave_focus(ee_player *pl, unsigned pi, ee_attack_subgroup *s
     g_wvs[pi].moved++;
     return w;
 }
-internal void wave_focus_weak(struct wv *w, ivec2 at, int id) { w->at = at; w->id = id; }
+internal void wave_focus_weak(struct wv *w, ee_unit *u) {
+    w->at = iv2(unit_get_x(u), unit_get_y(u)); w->id = unit_get_serial(u); w->own = unit_get_owner(u);
+}
 internal void wave_focus_new_game(void) { memset(g_wv, 0, sizeof g_wv); memset(g_wvs, 0, sizeof g_wvs); }
 
 internal void stage_install(const char *autotest_ini) {

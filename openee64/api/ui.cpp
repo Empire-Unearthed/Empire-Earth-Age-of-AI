@@ -719,3 +719,14 @@ extern "C" void cheat_codes_parse(ee_cheat_codes *cheat_codes, void *wtext, int 
     *code = layer::as<int>(theCode);
     *arg = layer::as<int>(theParameter);
 }
+
+// his effect_mgr_add_on_unit: the handle his code passes is the game's own, handed to his hook of the same call
+// (dll/engine/collect_remains.c), or NULL - an EEEffectHandle's address his spec types int*, passed on as it is
+extern "C" int effect_mgr_add_on_unit(ee_effect_mgr *effect_mgr, ee_unit *unit, void *effect, int *handle,
+                                      int keeps_unit, int tag_point, int goal)
+{
+    EEEffectManager *theManager = layer::obj<EEEffectManager>(effect_mgr);
+    return static_cast<int>(theManager->EEEffectManager::CreateUnitEffect(
+        layer::obj<EEUnit>(unit), static_cast<EEGraphicEffect*>(effect), reinterpret_cast<EEEffectHandle*>(handle),
+        keeps_unit != 0, tag_point, goal));
+}

@@ -100,17 +100,23 @@ The changes to `dll/` are kept to the places where retail and OpenEE64 must diff
 - `X86_THUNK(...)` (`dll/base/lang.h`): his 15 asm thunks (a hook with no C type) are the asm on retail and a trap
   (`ud2`, ARM's `brk`) on OpenEE64. Their installers are left out (below), so none is reached.
 - The game's containers and strings, where his code reads them itself, are the native exe's on OpenEE64
-  (`EE_MOD_NATIVE`). Retail's code stays as it was (`scripts/build/code_same.py`).
+  (`EE_MOD_NATIVE`), read one way on Windows, Linux and macOS alike: the layer indexes them in C++, so the Microsoft
+  STL, libstdc++ and libc++ give the same entries.
   - `game/world.c`:
-    - the deque helpers read the Microsoft STL's layout on Windows; on Linux and macOS (libstdc++ and libc++ differ)
-      the layer counts and indexes the deque in C++ (`deque_count`, `deque_slot`: `api/world.cpp`);
-    - `deque_slot` gives an element of any size;
+    - `deque_count_sized` and `deque_slot` count and index a deque in C++ (`api/world.cpp`); `deque_count` is a deque
+      of pointers;
+    - the deques of records are read by entry, copied into ints: `build_queue_entry` (type, x, y), `um_request`
+      (class, count, town, continent), `route_point` (x, y) - on retail the same functions read the 32-bit layout;
     - `VECTOR_FIRST` and `VECTOR_LAST` are a vector's fields;
     - `string_text` gives a UString's or UWideString's characters, which follow the virtual table's pointer;
-    - `um_request` reads a unit manager request (four longs: 16 bytes on Windows, 32 on Linux and macOS);
     - `STAT_POINT_BYTES`: a statistics series record, two longs.
-  - The places that walked a deque's blocks themselves take `deque_slot`: army.c's request lists, attack.c's route and
-    build queue.
+  - The research manager's pools and the epochs' lists by index (`research_mgr_pool_count` / `_at` / `_remove`,
+    `research_mgr_epoch_count` / `_id`), a material's levels of detail by index (`material_lod_first` / `_count`), on
+    both builds.
+  - OpenEE64's `long` arrays (a player's stock, the resource manager's targets and demand, the civilization manager's
+    timers) through their get and set by index, on both builds: a `long` is 8 bytes on Linux and macOS, so a pointer to
+    them as ints would read the wrong numbers. The generator stops the build where his code uses an `_at` pointer
+    whose numbers are not his type's.
   - `struct ustring` and `struct wstring` are 32 bytes on Windows, 40 on Linux and macOS (`long` is 8 bytes there);
     `GAME_STRING_ROOM` is the room for one (`game/api/types.h`).
   - `rtti_name` reads the 64-bit locator (offsets from the image's start) on Windows, the Itanium type_info's name
@@ -165,16 +171,16 @@ for the generator.
   and left it after the first entry.
 
 - Linux and macOS (below, "Linux and macOS"): built for Linux, not yet run; not built for macOS.
-- The engine's events (game started, loaded, saving, the tick's end), the safe-point tick, the saved state, the game's
-  seed for his random numbers, the speed cap, and Art of Conquest running beside it (`g_exe_build = 1`) are not wired
+- The engine's events (game started, loaded, saving, the tick's end), the safe-point tick, the saved state, the speed
+  cap, and Art of Conquest running beside it (`g_exe_build = 1`) are not wired
   yet.
 
 ## Linux and macOS
 
 His code reaches the operating system through `dll/base/os.h`. On Windows every `os_` name is a macro for the Win32
 call it replaced, so retail's machine code is the same (`code_same.py`). On Linux and macOS each is a function over
-POSIX: locks, atomics, time, threads, events, text, files, folder listings (sorted as NTFS lists them, so the load order
-and the persona hash match Windows), ini files, the environment.
+POSIX: locks, atomics, time, threads, events, files, the environment. A path his code gives is the game's form; the
+layer turns it into the system's (`os_host_native_path`, OpenEE64's `PlatPathToNative`).
 
 What is Windows only, with a stand-in on Linux and macOS:
 
@@ -184,11 +190,36 @@ What is Windows only, with a stand-in on Linux and macOS:
 - the control pipe: the chat console is the only way in;
 - the LLM's WinHTTP transport (a socket one instead).
 
-What plays differently there:
+## The same game on every PC
 
-- the research manager's pools and the epoch's list (`research_mgr_get_pool_*`, `_epoch_*` in `api/ai_managers.cpp`)
-  are empty: their std::list layout is Microsoft's;
-- an accessor to a number where his type and the exe's differ in size (`long`, 8 bytes) that his code does not use is
-  NULL; one it uses reads the low half (`layer::fits`), and the build stops where that cannot be right;
-- `mps_dll_hash`, the module's hash in the multiplayer check, hashes the platform's file: a Windows and a Linux player
-  of the same version do not match.
+A multiplayer game runs in lockstep: every PC computes every AI's decisions itself, so they must come out the same bit
+for bit, whatever system each PC runs. The mod follows the usual rules for that, on every OpenEE64 build (Windows
+included: one native path, no `_WIN32` split in what decides):
+
+- Mods are matched by their id and version, and the Mods page's settings are the host's (OpenEE64's mods checksum). The
+  mod hashes no file of its own: `mp_settings.c` is retail's check only (`mps_install` returns on OpenEE64).
+- Maths: no library sine, cosine, arctangent, power, exponent or logarithm in what decides. `sim_sinf`, `sim_atan2f`,
+  `sim_powf` ... (`base/detmath.h`) are the library's on retail and `det_*` on OpenEE64: +, -, *, / and sqrt only, in
+  double, rounded once, the same bits on x86-64 and ARM. OpenEE64 builds the module's C with its own float rules
+  (`-ffp-contract=off`, double evaluation: docs/BUILD.md there). sqrt, floor, ceil, fabs and fmod are exact everywhere.
+  Drawing (render, wrecks, the camera) and the scenario editor keep the library's.
+- Sorting: `sim_sort` is a stable merge sort and `sim_bsearch` finds the first equal entry (`base/simsort.h`; qsort and
+  bsearch on retail), and every comparator in what decides ends on something unique (a unit's serial).
+- No memory address decides anything: tables of units remember their serial (`unit_get_serial`), of attack groups and
+  subgroups their id (`attack_group_get_id`, `attack_subgroup_get_id`, per player), and match the address and the id
+  both. A heap gives and reuses addresses differently on each system, so a table by address alone took a new unit for
+  a dead one on one PC and not on another (and in retail's multiplayer, between two Windows PCs too).
+- Text: letters and case by fixed tables (`base/chars.h`: ASCII classes, Windows-1252's case pairs), never the C
+  library's locale or Windows's; a personality's text is Windows-1252 on every system.
+- Files: a folder is listed sorted, names past ASCII left out (each system spells them in other bytes), and ini files
+  are read by the mod's own parser, which follows Windows's rules (`base/os.h`).
+- Random numbers: the decisions' generator (`rnd_game`) is seeded from the game's start seed (`game_start_seed`), the
+  same on every PC, in single player too; `game_rand` is one series (msvcrt's formula) from that seed on every system.
+- A decision (a script's `decide`, priorities, an `on_<situation>()` handler, a field's first value) sees nothing of
+  this PC: no local player (`human` is any human's player), no language (`language` is empty, colours and civilizations
+  in English), no clock, no LLM key in multiplayer. A line shown on the screen is this PC's alone, so it can't set a
+  field; an AI's fields are made at its first step. A number turned into an integer out of range gives x86's result on
+  ARM too (`expr.c x_trunc`).
+
+Still this PC's: the keys of `ageofai\ageofai.ini` that are not on the Mods page ([ai_easy] / [ai_hard], the word
+lists, Art of Conquest's keys). The same version ships the same file; a player who edits one plays another AI.

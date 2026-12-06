@@ -273,7 +273,7 @@ internal int sst_sweep(struct sst_st *s, unsigned idx, ivec2 at, ivec2 *out) {
     int size = s->size, best = -1, bscore = 0;
     if (!tiles || size <= 2) return 0;
     for (int h = 0; h < SST_HEADINGS; h++) {
-        float a = (float)h * 6.2831853f / SST_HEADINGS, dx = cosf(a), dy = sinf(a);
+        float a = (float)h * 6.2831853f / SST_HEADINGS, dx = sim_cosf(a), dy = sim_sinf(a);
         int dark = 0;
         ivec2 end = at;
         for (int d = 2; d <= SST_RAY; d += 2) {
@@ -295,7 +295,9 @@ internal int sst_sweep(struct sst_st *s, unsigned idx, ivec2 at, ivec2 *out) {
     s->heading = best;
     return 1;
 }
-internal int sst_alive(ee_unit *u, int id, ee_player *pl) { return u && unit_get_serial(u) == id && unit_alive(u) && unit_get_owner(u) == pl; }
+internal int sst_alive(ee_unit *u, int id, ee_player *pl) {
+    return unit_same(u, id) && unit_alive(u) && unit_get_owner(u) == pl;
+}
 // its transport with the most citizens aboard (on the map, nothing else's: a landing's, the ferry's, a rescue's)
 internal ee_unit *sst_find_ship(ee_player *pl) {
     ee_unit *best = NULL;
@@ -454,7 +456,7 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
         if (s->goal.x < 0) {
             ivec2 g;
             int sweep = sst_sweep(s, idx, at, &g);
-            if (sweep || (ocean && xp_goal_on(idx, pl, at, at, 0, -1, sh, 1, (unsigned)ocean, &g))) {
+            if (sweep || (ocean && xp_goal_on(idx, pl, at, at, 0, -1, xp_who(sh), 1, (unsigned)ocean, &g))) {
                 s->goal = g; s->goal_t = now ? now : 1; s->goals++; s->sweep = sweep;
                 unit_goal(sh, goal_move((float)g.x + 0.5f, (float)g.y + 0.5f), 0, 0x1F40);
             } else if (s->level < SST_ANY) {   // the sea explored (as far as it goes): every level open
@@ -514,8 +516,10 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
             if (s->sc[j].done) { out++; continue; }
             if (!s->sc[j].u || !sst_alive(s->sc[j].u, s->sc[j].id, pl) || !unit_on_map(s->sc[j].u)) {
                 s->sc[j].u = NULL;
-                for (int k = 0; k < n && !s->sc[j].u; k++)
-                    if (crew[k] != s->sc[1 - j].u) { s->sc[j].u = crew[k]; s->sc[j].id = unit_get_serial(crew[k]); s->sc[j].g = iv2(-1, -1); }
+                for (int k = 0; k < n && !s->sc[j].u; k++)   // not the other scout: by its serial too (crew[k] is live)
+                    if (crew[k] != s->sc[1 - j].u || unit_get_serial(crew[k]) != s->sc[1 - j].id) {
+                        s->sc[j].u = crew[k]; s->sc[j].id = unit_get_serial(crew[k]); s->sc[j].g = iv2(-1, -1);
+                    }
                 if (!s->sc[j].u) { s->sc[j].done = 1; out++; continue; }
             }
             ee_unit *u = s->sc[j].u;
@@ -523,13 +527,13 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
             int edge = g.x >= 0 && tiles && e->map == game_map() && xp_edge(tiles, e->size, idx, g.x, g.y);
             if (g.x >= 0 && edge && ivec2_dist2(p, g) > 4 && now - s->sc[j].t < XP_GIVE_UP) {
                 if (!unit_get_goal(u)) unit_goal(u, goal_move((float)g.x + 0.5f, (float)g.y + 0.5f), 0, 0x1F40);
-                g_xp_other[idx][j].who = u; g_xp_other[idx][j].g = g; g_xp_other[idx][j].t = now;
+                g_xp_other[idx][j].who = s->sc[j].id; g_xp_other[idx][j].g = g; g_xp_other[idx][j].t = now;
                 continue;
             }
             if (g.x >= 0 && edge && now - s->sc[j].t >= XP_GIVE_UP) xp_bad(e, g, now);
-            if (xp_goal_on(idx, pl, p, s->shore, SST_SCOUT_R, -1, u, 2, s->land, &g)) {
+            if (xp_goal_on(idx, pl, p, s->shore, SST_SCOUT_R, -1, s->sc[j].id, 2, s->land, &g)) {
                 s->sc[j].g = g; s->sc[j].t = now ? now : 1;
-                g_xp_other[idx][j].who = u; g_xp_other[idx][j].g = g; g_xp_other[idx][j].t = now;
+                g_xp_other[idx][j].who = s->sc[j].id; g_xp_other[idx][j].g = g; g_xp_other[idx][j].t = now;
                 unit_goal(u, goal_move((float)g.x + 0.5f, (float)g.y + 0.5f), 0, 0x1F40);
             } else { s->sc[j].done = 1; out++; }
         }
@@ -578,8 +582,11 @@ internal int sst_spot(unsigned idx, ivec2 *p) {
     *p = g_sst[idx & 15].spot;
     return 1;
 }
-// expand.c LANDFALL: its transport is the sea start's
-internal int sst_ship(unsigned idx, ee_unit *u) { int ph = g_sst[idx & 15].phase; return ph >= SST_SAIL && ph <= SST_BOARD && g_sst[idx & 15].ship == u; }
+// expand.c LANDFALL: its transport is the sea start's (the serial too: a lost transport's address may be another's)
+internal int sst_ship(unsigned idx, ee_unit *u) {
+    struct sst_st *s = &g_sst[idx & 15];
+    return s->phase >= SST_SAIL && s->phase <= SST_BOARD && u && s->ship == u && s->ship_id == unit_get_serial(u);
+}
 internal void sea_start_tick(ee_player *pl, uint32_t now) {
     if (!pl || is_vanilla(pl)) return;
     sst_tick(pl, (unsigned)player_get_index(pl) & 15, now);

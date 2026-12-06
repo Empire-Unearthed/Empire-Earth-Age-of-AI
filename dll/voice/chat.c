@@ -236,10 +236,10 @@ internal void chat_tick(ee_player *pl, unsigned idx, uint32_t now) {
     last_epoch[idx] = e;
     if (g_chat >= 2 && now / 300000 != last_status[idx] / 300000 && now >= 60000) {
         last_status[idx] = now;
-        int *stock = player_stock_at(pl);
         int cap = unit_limit(pl);
         ai_say(pl, CHAT_STATUS, "[ai] %.0f min: %d at home of %d cap; food %d wood %d stone %d gold %d iron %d",
-               now / 60000.0, home_soldiers_now(pl), cap, stock[2], stock[3], stock[4], stock[5], stock[6]);
+               now / 60000.0, home_soldiers_now(pl), cap, player_get_stock(pl, 2), player_get_stock(pl, 3),
+               player_get_stock(pl, 4), player_get_stock(pl, 5), player_get_stock(pl, 6));
     }
 }
 

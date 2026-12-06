@@ -250,7 +250,7 @@ internal int ter_edges(const struct ter_work *w, struct ter_edge **out) {
             }
         }
     if (!nk) { free(key); return 0; }
-    qsort(key, (size_t)nk, sizeof *key, ter_edge_cmp);
+    sim_sort(key, (size_t)nk, sizeof *key, ter_edge_cmp);
     struct ter_edge *e = malloc((size_t)nk * sizeof *e);
     if (!e) { free(key); return 0; }
     for (int q = 0; q < nk; q++) {
@@ -377,7 +377,7 @@ internal void ter_split(struct ter_work *w, int r, int k, int *t, int m, int max
         w->dist[i] = w->dist[i] == TER_FAR || w->sub[i] == TER_FAR ? TER_FAR : w->dist[i] - w->sub[i];
         v[q] = w->dist[i];
     }
-    qsort(v, (size_t)m, sizeof *v, ter_int_cmp);
+    sim_sort(v, (size_t)m, sizeof *v, ter_int_cmp);
     for (int c = 0; c < CUTS; c++) th[c] = v[(long long)m * (70 + 5 * c) / 200];
     free(v);
     for (int q = 0; q < m; q++) {
@@ -698,7 +698,7 @@ internal void ter_summary(char *out, size_t cap) {
         int border = 0;
         for (int r = 0; r < g_ter.n; r++) if (g_ter.t[r].water == k) { a[m++] = g_ter.t[r].area; border += g_ter.t[r].border; if (g_ter.t[r].wide > wide) wide = g_ter.t[r].wide; }
         if (!m) continue;
-        qsort(a, (size_t)m, sizeof *a, ter_int_cmp);
+        sim_sort(a, (size_t)m, sizeof *a, ter_int_cmp);
         out_printf(out, cap, " | %s %d: tiles %d / %d / %d (least, middle, most), border %d a territory, the widest place %d",
                    k ? "water" : "land", m, a[0], a[m / 2], a[m - 1], border / m, wide);
     }
@@ -985,7 +985,7 @@ internal void cmd_territories(char *out, const char *args) {
     }
     for (int r = 0; list && r < g_ter.n; r++) { ter_line(line, sizeof line, r, 1); REPLY("%s\n", line); }
     if (path[0]) {
-        FILE *f = fopen(path, "wb");
+        FILE *f = os_fopen(path, "wb");
         if (!f) { REPLY("error: can't write %s\n", path); return; }
         fprintf(f, "TER %d %d\n", g_ter.size, g_ter.n);
         fwrite(g_ter.lab, sizeof *g_ter.lab, (size_t)g_ter.size * (size_t)g_ter.size, f);

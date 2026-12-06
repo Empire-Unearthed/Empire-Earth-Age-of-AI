@@ -17,12 +17,12 @@ internal const struct xmember k_xmembers[] = {
     { "territories", XM_PLAYER, "the land territories it holds: those where it has the most finished buildings that hold ground - a tower, a Town Center, a Capitol, a production building (game/territory.c's rule, counted every 10 s while an AI of the mod's plays: ai/news.c) - me.territories > them.territories * 2", XT_INT, -1, -1, 0, 0 },
     { "strength", XM_PLAYER, "its fighting strength (its soldiers' hit points, 30 a building) - to compare: them.strength > me.strength * 2", XT_INT, -1, -1, 0, 0 },
     { "rank", XM_PLAYER, "its place by strength among the players still in, 1 = the strongest", XT_INT, -1, -1, 0, 0 },
-    { "epoch", XM_PLAYER, "its epoch: the name in a text, 1 (Prehistoric) .. 15 (Space) as a number - compare it with epoch.middle etc.", XT_EPOCH, -1, -1, 0, 1 },
+    { "epoch", XM_PLAYER, "its epoch: the name in a text (as the game shows it; in a decision the English name, alike on every PC), 1 (Prehistoric) .. 15 (Space) as a number - compare it with epoch.middle etc.", XT_EPOCH, -1, -1, 0, 1 },
     { "color", XM_PLAYER, "its colour: the name in a text (in the game's language), 1 (blue) .. 17 as a number - compare it with color.red etc.", XT_COLOR, -1, -1, 0, 0 },
-    { "civilization", XM_PLAYER, "its civilization's name, as the game shows it (Karthago in a German game; an AI's personality may give it another: civilization=) - nothing when none is chosen", XT_TEXT | X_NULLABLE, -1, -1, 0, 0 },
+    { "civilization", XM_PLAYER, "its civilization's name, as the game shows it (Karthago in a German game; an AI's personality may give it another: civilization=) - nothing when none is chosen; in a decision the English name, alike on every PC", XT_TEXT | X_NULLABLE, -1, -1, 0, 0 },
     { "civilization_en", XM_PLAYER, "its civilization in the game's database, in English in every language (Carthage) - for conditions: them.civilization_en == \"Carthage\"", XT_TEXT | X_NULLABLE, -1, -1, 0, 0 },
     { "alive", XM_PLAYER, "1 while it is still in the game", XT_BOOL, -1, -1, 0, 0 },
-    { "human", XM_PLAYER, "1 for the human player at this PC", XT_BOOL, -1, -1, 0, 0 },
+    { "human", XM_PLAYER, "1 for the human player at this PC - in a decision 1 for any player a human plays, alike on every PC", XT_BOOL, -1, -1, 0, 0 },
     { "vassals", XM_PLAYER, "how many have capitulated to it", XT_INT, -1, -1, 0, 0 },
     { "allies", XM_PLAYER, "how many are allied with it (both ways), still in - allies alone: mine", XT_INT, -1, -1, 0, 1 },
     { "enemies", XM_PLAYER, "how many it treats as enemies, still in - enemies alone: mine", XT_INT, -1, -1, 0, 1 },
@@ -78,9 +78,9 @@ internal const struct xmember k_xglobals[] = {
     { "players", XM_PLAYER, "the players still in, me among them", XT_INT, -1, -1, 0, 0 },
     { "population_limit", XM_PLAYER, "the game's unit limit per player (its setting)", XT_INT, -1, -1, 0, 0 },
     { "max_population", XM_PLAYER, "the largest population of a player still in - kills > max_population / 2: many for this stage of the game", XT_INT, -1, -1, 0, 0 },
-    { "language", XM_PLAYER, "the game's language: de, en, fr, ...", XT_TEXT, -1, -1, 0, 0 },
-    { "llm_equal", XM_PLAYER, "1 when the language model is told nothing of who plays the computer ([llm] llm_equal)", XT_BOOL, -1, -1, 0, 0 },
-    { "llm_constrained", XM_PLAYER, "1 when the language model decides within the rules' limits ([llm] llm_constrained)", XT_BOOL, -1, -1, 0, 0 },
+    { "language", XM_PLAYER, "the game's language: de, en, fr, ... - nothing in a decision, alike on every PC", XT_TEXT, -1, -1, 0, 0 },
+    { "llm_equal", XM_PLAYER, "1 when the language model is told nothing of who plays the computer ([llm] llm_equal; 0 in a multiplayer game's decision)", XT_BOOL, -1, -1, 0, 0 },
+    { "llm_constrained", XM_PLAYER, "1 when the language model decides within the rules' limits ([llm] llm_constrained; 0 in a multiplayer game's decision)", XT_BOOL, -1, -1, 0, 0 },
 };
 #define N_XGLOBALS (int)(sizeof k_xglobals / sizeof *k_xglobals)
 internal const struct x_kmember k_xk_player[] = {

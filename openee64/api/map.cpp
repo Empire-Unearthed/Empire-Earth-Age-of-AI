@@ -392,3 +392,37 @@ extern "C" uint16_t *viewrow_count_at(const void *row, unsigned x)
         return NULL;
     return layer::as<uint16_t *>(&theRow->mTiles[theIndex].mReferenceCount);
 }
+
+// his unit_vis_get_seen and tile_get_sight: the tile's visibility words, two players to a 32-bit word, which his code
+// reads as one 16-bit value per player (seen[player]) as the game does (EETile::GetVisibility: word player / 2, half
+// player & 1). Every build is little-endian (x86-64, arm64), so a word's low half is the even player's: the same
+// memory, a pointer of another width on purpose - not a number of another size
+static_assert(std::is_same_v<decltype(EETile::mVisibility), uint32_t*>, "the tile's visibility words changed");
+#if defined(__BYTE_ORDER__)
+static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "his 16-bit halves of the visibility words: little-endian");
+#endif
+extern "C" uint16_t *unit_vis_get_seen(const ee_unit_vis *o)
+{
+    return reinterpret_cast<uint16_t *>(layer::obj<EETile>(o)->mVisibility);
+}
+extern "C" uint16_t *tile_get_sight(const ee_tile *o)
+{
+    return reinterpret_cast<uint16_t *>(layer::obj<EETile>(o)->mVisibility);
+}
+
+// his map_elevation_change: RTSMap::Raise over his bounds (int), which it takes as longs and may move - copied in and
+// back, 8-byte longs on Linux and macOS
+extern "C" void map_elevation_change(ee_map *map, int *x_lo, int *x_hi, int *y_hi, int *y_lo, float p5, float p6,
+                                     float p7, float p8, int8_t p9)
+{
+    int *theHis[4] = {x_lo, x_hi, y_hi, y_lo};
+    long theBounds[4] = {0, 0, 0, 0};
+    for (int i = 0; i < 4; i++)
+        theBounds[i] = theHis[i] != NULL ? *theHis[i] : 0;
+    layer::obj<EEMap>(map)->RTSMap::Raise(x_lo ? &theBounds[0] : NULL, x_hi ? &theBounds[1] : NULL,
+                                          y_hi ? &theBounds[2] : NULL, y_lo ? &theBounds[3] : NULL, p5, p6, p7, p8,
+                                          p9 != 0);
+    for (int i = 0; i < 4; i++)
+        if (theHis[i] != NULL)
+            *theHis[i] = static_cast<int>(theBounds[i]);
+}

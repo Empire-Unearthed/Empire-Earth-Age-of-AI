@@ -46,21 +46,27 @@ internal int g_land_flag = 0;   // the unload goal's last argument: the AI's cod
 struct ld_def { float soldiers, towers, water, all, behind; int n, assumed; };
 // the forward base: what the citizens along build, in this order (several at once while citizens are free)
 enum { LDB_TOWER, LDB_BARRACKS, LDB_CENTER, LDB_HOSPITAL, LDB_FACTORY };
-struct ld_proj { ee_unit *b; int kind, type, cits, state, tries; ivec2 p; };   // state 0 to come, 1 going up, 2 standing, 3 dropped
+// state 0 to come, 1 going up, 2 standing, 3 dropped; b's serial id beside it, as with the unit lists below
+struct ld_proj { ee_unit *b; int id, kind, type, cits, state, tries; ivec2 p; };
 internal struct landing {
     int phase;                           // 0 idle, 1 ships, 2 board, 3 sail, 4 ashore, 5 bombard (the fleet first)
     ee_player *target;
     ivec2 site; int ocean; ivec2 water;  // landing site, the sea, the water in front of it
-    ee_unit *ships[LD_SHIPS]; int nships;
+    // each unit list keeps the units' serials beside them (ships_id ...: set with each entry, moved with it): a unit
+    // the game freed and a new one at its address are told apart, as the heap reuses addresses differently on each PC
+    ee_unit *ships[LD_SHIPS]; int ships_id[LD_SHIPS], nships;
     int want_ships, want_n; float unit_pw, need;   // the size planned: transports, soldiers; a soldier's strength, what the beach needs
-    ee_unit *esc[14]; int nesc;          // warships (up to 6) and aircraft (up to 8) along
-    ee_unit *pass[LD_PASS]; int npass, launch_n;
-    ee_attack_subgroup *frozen[96]; int nfrozen;    // subgroups led by the landing
-    ee_unit *obj; ivec2 obj_at;
+    ee_unit *esc[14]; int esc_id[14], nesc;   // warships (up to 6) and aircraft (up to 8) along
+    ee_unit *pass[LD_PASS]; int pass_id[LD_PASS], npass, launch_n;
+    // subgroups led by the landing, each with its id (attack_subgroup_get_id: never reused within the player's combat
+    // manager) - a subgroup at a deleted one's address is another
+    ee_attack_subgroup *frozen[96]; uint32_t frozen_id[96]; int nfrozen;
+    ee_unit *obj; int obj_id; ivec2 obj_at;   // what the troops ashore attack, its serial
     uint32_t since, last, next_try, reissue, trained_t, boarded_t;
     int switched;                        // the beach changed once at the sail check
     int tr_missing, tr_type, tr_got;     // transports still to come, their type, taken at the last order
-    ee_unit *cit[10]; int ncit, want_cits; signed char cjob[10];   // citizens along for the forward base, each one's project (-1 none)
+    // citizens along for the forward base, each one's project (-1 none)
+    ee_unit *cit[10]; int cit_id[10], ncit, want_cits; signed char cjob[10];
     struct ld_proj proj[6]; int nproj; uint32_t base_t;   // the forward base; the last project started
     ivec2 board, board_w; int gathered;  // where they board: the shore nearest the passengers, the water in front
     struct ld_def def;                   // the beach's defence when planned
@@ -70,11 +76,31 @@ internal struct landing {
     uint32_t sea_t;                      // since when the sea on the way is held (the sail check)
     int meet;                            // the meeting point found (board)
     int wst, nw, waves; uint32_t wt, wre;   // the next wave: 0 none, 1 to the meeting point, 2 boarding, 3 at sea; its soldiers
-    ee_unit *wpass[LD_PASS];
+    ee_unit *wpass[LD_PASS]; int wpass_id[LD_PASS];
     unsigned tries, landings, aborted, orders;
     int fleet_want, fleet0, war_type, tr_want, anti0, war_missing, trb_missing; float power, need0; uint32_t bomb_t, check_t, train_t, arrive_t;   // the bombardment (arrive_t: the fleet off the beach)
     unsigned bombards, bomb_won;
 } g_ld[16];
+// entry x of a unit list with serial id still that unit: the game's lookup by the serial finds x - x itself is never
+// read (its memory may be freed, or another unit's)
+internal int ld_same(ee_unit *x, int id) { return x && unit_by_id((unsigned)id) == x; }
+// live unit u (its serial id) one of list a's n entries
+internal int ld_in(ee_unit *const *a, const int *ids, int n, ee_unit *u, int id) {
+    for (int k = 0; k < n; k++) if (a[k] == u && ids[k] == id) return 1;
+    return 0;
+}
+internal void ld_put(ee_unit **a, int *ids, int *n, ee_unit *u) {   // u live; room checked by the caller
+    ids[*n] = unit_get_serial(u); a[(*n)++] = u;
+}
+// live subgroup sg one of the landing's led ones
+internal int ld_frozen_has(struct landing *l, ee_attack_subgroup *sg) {
+    uint32_t id = attack_subgroup_get_id(sg);
+    for (int k = 0; k < l->nfrozen; k++) if (l->frozen[k] == sg && l->frozen_id[k] == id) return 1;
+    return 0;
+}
+internal void ld_freeze(struct landing *l, ee_attack_subgroup *sg) {   // sg live; room checked by the caller
+    l->frozen_id[l->nfrozen] = attack_subgroup_get_id(sg); l->frozen[l->nfrozen++] = sg;
+}
 
 internal int ld_cap(int t) {   // soldiers a transport holds: its type's +0x54C (raft, copper: 10, bronze: 12, imperial on: 14; copper held 10 in the board test)
     ee_unit_type *td = t > 0 ? type_data(t) : NULL;
@@ -160,10 +186,10 @@ internal void air_wants(ee_player *pl, unsigned idx) {
     if (pl && t && now >= t && now - t < 60000) prio_want_add(idx & 15, UT(B_AIRPORT), 1);
 }
 internal int ld_affordable(ee_player *pl, int t) {   // how many of type t its stock pays now
-    int *st = player_stock_at(pl), n = 20;
+    int n = 20;
     for (int r = 2; r < 7; r++) {
-        int c = unit_cost(pl, t, r);
-        if (c > 0 && st[r] / c < n) n = st[r] / c;
+        int c = unit_cost(pl, t, r), have = player_get_stock(pl, r);
+        if (c > 0 && have / c < n) n = have / c;
     }
     return n;
 }
@@ -172,8 +198,7 @@ internal int landing_leads(ee_attack_subgroup *sg) {
     ee_player *pl = attack_subgroup_get_player(sg);
     unsigned pi = pl ? (unsigned)player_get_index(pl) & 15 : 0;
     if (!g_landing || !pl || !g_ld[pi].phase) return 0;
-    for (int k = 0; k < g_ld[pi].nfrozen; k++) if (g_ld[pi].frozen[k] == sg) return 1;
-    return 0;
+    return ld_frozen_has(&g_ld[pi], sg);
 }
 // the transports still missing: their cost is kept from every other unit order (econ.c's reserve) while the landing
 // waits for them - P3's 3000 of each went on other units within 4 minutes, its transports never came
@@ -203,12 +228,10 @@ internal int landing_has_unit(ee_player *pl, ee_unit *u) {   // a transport, war
     unsigned pi = (unsigned)player_get_index(pl) & 15;
     struct landing *l = &g_ld[pi];
     if (!g_landing || l->phase < 2) return 0;
-    for (int k = 0; k < l->nships; k++) if (l->ships[k] == u) return 1;
-    for (int k = 0; k < l->nesc; k++) if (l->esc[k] == u) return 1;
-    for (int k = 0; k < l->npass; k++) if (l->pass[k] == u) return 1;
-    for (int k = 0; k < l->ncit; k++) if (l->cit[k] == u) return 1;
-    for (int k = 0; k < l->nw; k++) if (l->wpass[k] == u) return 1;
-    return 0;
+    int id = unit_get_serial(u);
+    return ld_in(l->ships, l->ships_id, l->nships, u, id) || ld_in(l->esc, l->esc_id, l->nesc, u, id) ||
+           ld_in(l->pass, l->pass_id, l->npass, u, id) || ld_in(l->cit, l->cit_id, l->ncit, u, id) ||
+           ld_in(l->wpass, l->wpass_id, l->nw, u, id);
 }
 // THE FORCE'S LANDINGS (armies.c OVER THE SEA, mod_armies_sea, on since 2026-11-11): where the mod's force has the land soldiers (ar_on),
 // the commander's groups are empty - the landing's target is the enemy the force asked for at its attack time (an
@@ -463,7 +486,7 @@ internal int ld_site(ee_player *pl, unsigned pi, struct ld_scan *s, unsigned oce
         for (int r = 6; r <= 30; r += 3)
             for (int a = 0; a < 16; a++) {
                 float ang = (float)a * 0.3927f;
-                ivec2 q = iv2(s->b[b].x + (int)(cosf(ang) * r), s->b[b].y + (int)(sinf(ang) * r)), w;
+                ivec2 q = iv2(s->b[b].x + (int)(sim_cosf(ang) * r), s->b[b].y + (int)(sim_sinf(ang) * r)), w;
                 g_ld_stat[pi].tried++;
                 if (!bc || area_id(q, 2) != bc || area_id(q, 1) || !ld_tile_free(q)) continue;   // open land of the building's continent (an island in the bay was taken: the troops stuck there)
                 g_ld_stat[pi].land++;
@@ -523,6 +546,12 @@ internal void ld_release(unsigned pi, const char *why, uint32_t now) {
 
 internal int ld_aboard(ee_unit *u) { return !unit_on_map(u); }
 internal int ld_alive(ee_unit *u) { return u && unit_alive(u) && unit_get_type_data(u); }
+internal void ld_esc_prune(struct landing *l) {   // the escorts gone
+    for (int k = 0; k < l->nesc; k++)
+        if (!ld_same(l->esc[k], l->esc_id[k]) || !ld_alive(l->esc[k])) {
+            --l->nesc; l->esc[k] = l->esc[l->nesc]; l->esc_id[k] = l->esc_id[l->nesc]; k--;
+        }
+}
 
 // the nearest enemy defence or warship (seen) within r tiles - what shoots at the transports
 internal ee_unit *ld_naval_target(ee_player *pl, ivec2 p, int r, int soldiers) {   // soldiers: enemy soldiers and siege as well
@@ -652,10 +681,13 @@ internal ee_unit *ld_hunt(ee_player *pl, ivec2 p, int r, ee_unit *esc, ee_unit_t
 }
 internal float ld_tr_hp(struct landing *l) {   // the transports' hit points
     float h = 0;
-    for (int k = 0; k < l->nships; k++) h += ld_alive(l->ships[k]) ? (float)unit_get_hp(l->ships[k]) : 0.0f;
+    for (int k = 0; k < l->nships; k++)   // its serial first: ld_escorts reads them before the tick's prune
+        h += ld_same(l->ships[k], l->ships_id[k]) && ld_alive(l->ships[k]) ? (float)unit_get_hp(l->ships[k]) : 0.0f;
     return h;
 }
-internal ee_unit_type *ld_tr_td(struct landing *l) { return l->nships ? unit_get_type_data(l->ships[0]) : NULL; }
+internal ee_unit_type *ld_tr_td(struct landing *l) {   // the first transport's type (its serial first, as ld_tr_hp)
+    return l->nships && ld_same(l->ships[0], l->ships_id[0]) ? unit_get_type_data(l->ships[0]) : NULL;
+}
 // the sail check: the threats on the way from `from` against its escorts
 internal float ld_sea_now(ee_player *pl, struct landing *l, ivec2 from, struct ld_sea *e) {
     static struct ld_sea o;
@@ -789,7 +821,8 @@ internal void ld_home_ships_tick(ee_player *pl, unsigned pi, uint32_t now) {
     int m = 0;
     for (int k = 0; k < g_ld_home_ships[pi].n; k++) {
         ee_unit *sh = g_ld_home_ships[pi].s[k].u;
-        if (unit_get_serial(sh) != g_ld_home_ships[pi].s[k].id || unit_get_owner(sh) != pl || !ld_alive(sh) || unit_count_inside(sh) <= 0 ||
+        if (!ld_same(sh, g_ld_home_ships[pi].s[k].id) || unit_get_owner(sh) != pl || !ld_alive(sh) ||
+            unit_count_inside(sh) <= 0 ||
             now - g_ld_home_ships[pi].s[k].t > 300000 || landing_has_unit(pl, sh)) continue;
         ee_goal *g = unit_get_goal(sh);
         if (now - g_ld_home_ships[pi].s[k].again >= 20000 && !(g && goal_is_unload(g))) { g_ld_home_ships[pi].s[k].again = now; ld_unload_near(sh); }
@@ -805,17 +838,17 @@ internal void ld_refreeze(struct landing *l, uint8_t *dq, unsigned first, unsign
         ee_attack_group *g = deque_at(dq, first + k);
         for (ee_attack_subgroup **sp = g ? attack_group_get_subgroups_begin(g) : NULL; sp && sp < attack_group_get_subgroups_end(g); sp++) {
             ee_attack_subgroup *sg = *sp;
-            int mine = 0, have = 0;
-            for (int f = 0; f < l->nfrozen; f++) have |= l->frozen[f] == sg;
-            if (!sg || have || l->nfrozen >= 96) continue;
+            int mine = 0;
+            if (!sg || ld_frozen_has(l, sg) || l->nfrozen >= 96) continue;
             for (ee_asg_unit **r = attack_subgroup_get_units_begin(sg); r && r < attack_subgroup_get_units_end(sg) && !mine; r++) {
                 ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-                for (int j = 0; j < l->nships && !mine; j++) mine = u == l->ships[j];
-                for (int j = 0; j < l->nesc && !mine; j++) mine = u == l->esc[j];
-                for (int j = 0; j < l->npass && !mine; j++) mine = u == l->pass[j];
-                for (int j = 0; j < l->nw && !mine; j++) mine = u == l->wpass[j];
+                int id = u ? unit_get_serial(u) : 0;
+                mine = u && (ld_in(l->ships, l->ships_id, l->nships, u, id) ||
+                             ld_in(l->esc, l->esc_id, l->nesc, u, id) ||
+                             ld_in(l->pass, l->pass_id, l->npass, u, id) ||
+                             ld_in(l->wpass, l->wpass_id, l->nw, u, id));
             }
-            if (mine) l->frozen[l->nfrozen++] = sg;
+            if (mine) ld_freeze(l, sg);
         }
     }
 }
@@ -964,7 +997,10 @@ internal int ld_base_spot(ee_player *pl, unsigned pi, struct landing *l, int typ
 internal void ld_bridgehead(ee_player *pl, unsigned pi, struct landing *l, uint32_t now) {
     int n = 0, cx = 0, cy = 0;
     for (int k = 0; k < l->ncit; k++)
-        if (!ld_alive(l->cit[k])) { l->ncit--; l->cit[k] = l->cit[l->ncit]; l->cjob[k] = l->cjob[l->ncit]; k--; }
+        if (!ld_same(l->cit[k], l->cit_id[k]) || !ld_alive(l->cit[k])) {
+            l->ncit--; l->cit[k] = l->cit[l->ncit]; l->cit_id[k] = l->cit_id[l->ncit];
+            l->cjob[k] = l->cjob[l->ncit]; k--;
+        }
     for (int k = 0; k < l->ncit; k++) if (!ld_aboard(l->cit[k])) { n++; cx += unit_get_x(l->cit[k]); cy += unit_get_y(l->cit[k]); }
     if (!n) return;
     cx /= n; cy /= n;
@@ -972,8 +1008,9 @@ internal void ld_bridgehead(ee_player *pl, unsigned pi, struct landing *l, uint3
     for (int j = 0; j < l->nproj; j++) {
         struct ld_proj *p = &l->proj[j];
         if (p->state != 1) continue;
-        if (ld_alive(p->b) && !unit_is_built(p->b)) continue;
-        p->state = ld_alive(p->b) ? 2 : 3;
+        int stands = ld_same(p->b, p->id) && ld_alive(p->b);   // a freed foundation's address read as gone
+        if (stands && !unit_is_built(p->b)) continue;
+        p->state = stands ? 2 : 3;
         if (p->state == 3) p->b = NULL;
         if (g_log) fprintf(g_log, "# landing: P%u at %.1f min: forward base - %s %d at %d,%d %s\n", pi, now / 60000.0, ld_kind_name(p->kind), p->type,
                            p->p.x, p->p.y, p->state == 2 ? "finished" : "destroyed");
@@ -1004,7 +1041,7 @@ internal void ld_bridgehead(ee_player *pl, unsigned pi, struct landing *l, uint3
         if (g_log) fprintf(g_log, "# landing: P%u at %.1f min: forward base - %s %d at %d,%d (%s), %d citizens ashore, %d free\n", pi, now / 60000.0,
                            ld_kind_name(p->kind), t, at.x, at.y, b ? "foundation laid" : "no room", n, free);
         if (!b) { p->state = 3; continue; }
-        p->b = b; p->type = t; p->p = at; p->state = 1;
+        p->b = b; p->id = unit_get_serial(b); p->type = t; p->p = at; p->state = 1;
         for (int m = 0; m < need; m++) {   // the nearest free builders
             int bk = -1, bd = 0;
             for (int k = 0; k < l->ncit; k++) {
@@ -1032,7 +1069,7 @@ internal void ld_bridgehead(ee_player *pl, unsigned pi, struct landing *l, uint3
         int j = l->cjob[k] >= 0 ? l->cjob[k] : helping;
         ee_unit *u = l->cit[k];
         ee_goal *g = unit_get_goal(u);
-        ee_unit *b = j >= 0 ? l->proj[j].b : NULL;
+        ee_unit *b = j >= 0 && ld_same(l->proj[j].b, l->proj[j].id) ? l->proj[j].b : NULL;   // a standing one may fall
         if (!b || ld_aboard(u) || (g && !strcmp(rtti_name(g), "EEUGBuildRepair@@") && goal_get_building(g) == b)) continue;
         void *bg = goal_build_alloc();
         if (!bg) continue;
@@ -1050,12 +1087,12 @@ internal void ld_capture_unit(ee_unit *u, void *ctx) {
     int x = unit_get_x(u), y = unit_get_y(u), near_base = 0;
     for (int j = 0; j < l->nproj && !near_base; j++) {
         struct ld_proj *p = &l->proj[j];
-        if (p->state == 2 && p->kind != LDB_TOWER && p->kind != LDB_HOSPITAL && ld_alive(p->b))
+        if (p->state == 2 && p->kind != LDB_TOWER && p->kind != LDB_HOSPITAL && ld_same(p->b, p->id) && ld_alive(p->b))
             near_base = ivec2_dist2(iv2(x, y), p->p) <= 64;
     }
     if (!near_base) return;
-    for (int k = 0; k < l->npass; k++) if (l->pass[k] == u) return;
-    l->pass[l->npass++] = u; l->launch_n++; c->got++;
+    if (ld_in(l->pass, l->pass_id, l->npass, u, unit_get_serial(u))) return;
+    ld_put(l->pass, l->pass_id, &l->npass, u); l->launch_n++; c->got++;
 }
 internal void ld_capture(ee_player *pl, unsigned pi, struct landing *l, uint32_t now) {
     int prod = 0;
@@ -1081,12 +1118,11 @@ internal void ld_prune_frozen(struct landing *l) {
         int keep = 0;
         for (ee_asg_unit **r = attack_subgroup_get_units_begin(sg); r && r < attack_subgroup_get_units_end(sg) && !keep; r++) {
             ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-            for (int j = 0; j < l->npass && !keep; j++) keep = u == l->pass[j];
-            for (int j = 0; j < l->nw && !keep; j++) keep = u == l->wpass[j];
-            for (int j = 0; j < l->nships && !keep; j++) keep = u == l->ships[j];
-            for (int j = 0; j < l->nesc && !keep; j++) keep = u == l->esc[j];
+            int id = u ? unit_get_serial(u) : 0;
+            keep = u && (ld_in(l->pass, l->pass_id, l->npass, u, id) || ld_in(l->wpass, l->wpass_id, l->nw, u, id) ||
+                         ld_in(l->ships, l->ships_id, l->nships, u, id) || ld_in(l->esc, l->esc_id, l->nesc, u, id));
         }
-        if (keep) l->frozen[nf++] = sg;
+        if (keep) { l->frozen_id[nf] = l->frozen_id[f]; l->frozen[nf++] = sg; }
     }
     l->nfrozen = nf;
 }
@@ -1100,14 +1136,18 @@ internal void ld_prune_frozen(struct landing *l) {
 internal void ld_wave_reunload(struct landing *l, unsigned pi, uint32_t now) {
     l->wre = now;
     for (int k = 0; k < l->nships; k++) {
-        ee_unit *sh = l->ships[k];
+        ee_unit *sh = l->ships[k];   // between the 2 s ticks: before the tick's prune - its serial first
+        if (!ld_same(sh, l->ships_id[k]) || !ld_alive(sh)) continue;
         ee_goal *cur = unit_get_goal(sh);
-        if (!ld_alive(sh) || (cur && goal_is_unload(cur)) || unit_count_inside(sh) <= 0) continue;
+        if ((cur && goal_is_unload(cur)) || unit_count_inside(sh) <= 0) continue;
         ld_reunload(l, pi, k, now);
     }
 }
 internal void ld_wave(ee_player *pl, unsigned pi, struct landing *l, uint8_t *dq, unsigned first, unsigned cnt, uint32_t now) {
-    for (int k = 0; k < l->nw; k++) if (!ld_alive(l->wpass[k])) { l->wpass[k--] = l->wpass[--l->nw]; }
+    for (int k = 0; k < l->nw; k++)
+        if (!ld_same(l->wpass[k], l->wpass_id[k]) || !ld_alive(l->wpass[k])) {
+            --l->nw; l->wpass[k] = l->wpass[l->nw]; l->wpass_id[k] = l->wpass_id[l->nw]; k--;
+        }
     int cap = ld_cap(unit_type_get_id(unit_get_type_data(l->ships[0])));
     if (l->wst == 0) {
         // empty and idle off the enemy beach they were sunk (P2 kept 1 of 6): back to the meeting point meanwhile
@@ -1143,7 +1183,7 @@ internal void ld_wave(ee_player *pl, unsigned pi, struct landing *l, uint8_t *dq
             ee_unit *u = g_ld_force[k];
             if (!ld_alive(u) || ld_aboard(u) || !is_soldier(unit_get_type_data(u)) || expand_has(pl, u)) continue;
             armies_lend(pl, u, now);
-            l->wpass[l->nw++] = u;
+            ld_put(l->wpass, l->wpass_id, &l->nw, u);
         }
         for (unsigned k = 0; k < cnt && k < 64 && l->nw < want && !force; k++) {
             ee_attack_group *g = deque_at(dq, first + k);
@@ -1157,10 +1197,12 @@ internal void ld_wave(ee_player *pl, unsigned pi, struct landing *l, uint8_t *dq
                     n++; at += ld_at_home(unit_get_tile(u));
                 }
                 if (!n || at * 2 < n) continue;
-                l->frozen[l->nfrozen++] = sg;
+                ld_freeze(l, sg);
                 for (ee_asg_unit **r = attack_subgroup_get_units_begin(sg); r && r < attack_subgroup_get_units_end(sg); r++) {
                     ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-                    if (ld_alive(u) && !ld_aboard(u) && is_soldier(unit_get_type_data(u)) && !expand_has(pl, u) && l->nw < want && l->nw < LD_PASS) l->wpass[l->nw++] = u;
+                    if (ld_alive(u) && !ld_aboard(u) && is_soldier(unit_get_type_data(u)) && !expand_has(pl, u) &&
+                        l->nw < want && l->nw < LD_PASS)
+                        ld_put(l->wpass, l->wpass_id, &l->nw, u);
                 }
             }
         }
@@ -1169,7 +1211,10 @@ internal void ld_wave(ee_player *pl, unsigned pi, struct landing *l, uint8_t *dq
             for (int b = a + 1; b < l->nships; b++) {
                 int da = ivec2_dist2(unit_get_tile(l->ships[a]), l->board_w);
                 int db = ivec2_dist2(unit_get_tile(l->ships[b]), l->board_w);
-                if (db < da) { ee_unit *t = l->ships[a]; l->ships[a] = l->ships[b]; l->ships[b] = t; }
+                if (db < da) {
+                    ee_unit *t = l->ships[a]; l->ships[a] = l->ships[b]; l->ships[b] = t;
+                    int ti = l->ships_id[a]; l->ships_id[a] = l->ships_id[b]; l->ships_id[b] = ti;
+                }
             }
         l->wst = 1; l->wt = now; l->wre = 0;
         if (g_log) fprintf(g_log, "# landing: P%u at %.1f min: wave %d - %d transports back for %d soldiers at home\n", pi, now / 60000.0, l->waves + 1, l->nships, l->nw);
@@ -1240,7 +1285,8 @@ internal void ld_wave(ee_player *pl, unsigned pi, struct landing *l, uint8_t *dq
                 }
             }
             int n = 0;
-            for (int k = 0; k < l->nw; k++) if (ld_aboard(l->wpass[k])) l->wpass[n++] = l->wpass[k];
+            for (int k = 0; k < l->nw; k++)
+                if (ld_aboard(l->wpass[k])) { l->wpass_id[n] = l->wpass_id[k]; l->wpass[n++] = l->wpass[k]; }
             l->nw = n;
             ld_prune_frozen(l);
             memset(l->tries_at, 0, sizeof l->tries_at);
@@ -1270,8 +1316,8 @@ internal void ld_wave(ee_player *pl, unsigned pi, struct landing *l, uint8_t *dq
     for (int k = 0; k < l->nw; k++) {
         ee_unit *u = l->wpass[k];
         if (ld_aboard(u)) continue;
-        if (l->npass < LD_PASS) { l->pass[l->npass++] = u; l->launch_n++; }
-        l->wpass[k--] = l->wpass[--l->nw]; landed++;
+        if (l->npass < LD_PASS) { l->pass_id[l->npass] = l->wpass_id[k]; l->pass[l->npass++] = u; l->launch_n++; }
+        --l->nw; l->wpass[k] = l->wpass[l->nw]; l->wpass_id[k] = l->wpass_id[l->nw]; k--; landed++;
     }
     if (landed && g_log) fprintf(g_log, "# landing: P%u at %.1f min: wave %d - %d ashore, %d still aboard\n", pi, now / 60000.0, l->waves + 1, landed, l->nw);
     if (!l->nw || now - l->wt >= 600000) {
@@ -1479,8 +1525,8 @@ internal void ld_bombard_tick(ee_player *pl, unsigned pi, struct landing *l, ee_
         }
         if (nf >= l->fleet_want || (now - l->since >= 360000 && nf >= 4)) {
             l->nesc = 0;
-            for (int k = 0; k < nf && l->nesc < 14; k++) l->esc[l->nesc++] = fl[k];
-            for (int k = 0; k < s.na && l->nesc < 14; k++) l->esc[l->nesc++] = s.air[k];
+            for (int k = 0; k < nf && l->nesc < 14; k++) ld_put(l->esc, l->esc_id, &l->nesc, fl[k]);
+            for (int k = 0; k < s.na && l->nesc < 14; k++) ld_put(l->esc, l->esc_id, &l->nesc, s.air[k]);
             l->fleet0 = nf; l->bomb_t = now ? now : 1; l->arrive_t = 0; l->check_t = now; l->anti0 = ld_anti_ship(pl, l);
             if (g_log) fprintf(g_log, "# landing: P%u at %.1f min: the fleet sails - %d warships (of %d), %d aircraft to the beach %d,%d\n", pi, now / 60000.0, nf, s.nw,
                                l->nesc - (nf < 14 ? nf : 14), l->site.x, l->site.y);
@@ -1676,9 +1722,9 @@ internal int ld_phase_ships(ee_player *pl, unsigned pi, struct landing *l, ee_un
     if (s->nt < want) {
         if (now - l->since >= 360000) { l->aborted++; l->next_try = now + 600000; ld_release(pi, "no transports - given up", now); return 1; }
         if (g_log && (now - l->since) % 60000 < 2000) {
-            int *st = player_stock_at(pl);
             fprintf(g_log, "# landing: P%u at %.1f min: waits for transports - has %d of %d, %d docks, stock %d,%d,%d,%d,%d\n", pi, now / 60000.0,
-                    s->nt, want, s->nd, st[2], st[3], st[4], st[5], st[6]);
+                    s->nt, want, s->nd, player_get_stock(pl, 2), player_get_stock(pl, 3), player_get_stock(pl, 4),
+                    player_get_stock(pl, 5), player_get_stock(pl, 6));
         }
         l->tr_missing = want - s->nt;
         if (ld_air_want(pl, pi, now) && g_log) fprintf(g_log, "# landing: P%u at %.1f min: wants an Airport - transport helicopters (type %d) once it stands\n", pi, now / 60000.0, ld_air_transport_type(pl));
@@ -1703,7 +1749,7 @@ internal int ld_phase_ships(ee_player *pl, unsigned pi, struct landing *l, ee_un
     ld_home_scan(pl);
     l->nships = 0; l->nfrozen = 0; l->npass = 0;
     for (int k = 0; k < s->nt && l->nships < want; k++) {
-        l->ships[l->nships++] = s->tr[k];
+        ld_put(l->ships, l->ships_id, &l->nships, s->tr[k]);
         if (ld_is_air_transport(unit_get_type_data(s->tr[k])) && !unit_get_ai_held(s->tr[k])) player_hold_unit(pl, s->tr[k]);   // out of the game's air transport groups (their update isn't hooked)
     }
     // the warships go ahead from now on: they shell the beach while the troops board (the user: "bombing the landing
@@ -1717,7 +1763,7 @@ internal int ld_phase_ships(ee_player *pl, unsigned pi, struct landing *l, ee_un
     for (int pass = 0; pass < 2; pass++)
         for (int k = 0; k < s->nw && l->nesc < (g_land_bombard ? 10 : 6); k++) {   // bombard: the fleet stays along
             ee_unit *u = s->war[k];
-            if (u && (pass || ld_sea_useful(&e, u))) { l->esc[l->nesc++] = u; s->war[k] = NULL; }
+            if (u && (pass || ld_sea_useful(&e, u))) { ld_put(l->esc, l->esc_id, &l->nesc, u); s->war[k] = NULL; }
         }
     // its aircraft too: they bomb the beach's defences and soldiers, else fly over it - a look at the beach
     // (honest_vision) before the transports commit
@@ -1725,7 +1771,7 @@ internal int ld_phase_ships(ee_player *pl, unsigned pi, struct landing *l, ee_un
     ee_unit_type *tw = type_data(UT(B_GUARD_TOWER_WW1));
     for (int k = 0; k < s->na && l->nesc < 14; k++)
         if (ld_sea_useful(&e, s->air[k]) || ld_factor(unit_get_type_data(s->air[k]), unit_owner_index(s->air[k]), tw, player_get_index(l->target)) > 0.0f)
-            l->esc[l->nesc++] = s->air[k];
+            ld_put(l->esc, l->esc_id, &l->nesc, s->air[k]);
     for (unsigned k = 0; k < cnt && k < 64; k++) {
         ee_attack_group *g = deque_at(dq, first + k);
         for (ee_attack_subgroup **sp = g ? attack_group_get_subgroups_begin(g) : NULL; sp && sp < attack_group_get_subgroups_end(g); sp++) {
@@ -1735,19 +1781,19 @@ internal int ld_phase_ships(ee_player *pl, unsigned pi, struct landing *l, ee_un
             for (ee_asg_unit **r = attack_subgroup_get_units_begin(sg); r && r < attack_subgroup_get_units_end(sg); r++) {
                 ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
                 if (!ld_alive(u)) continue;
-                for (int j = 0; j < l->nships; j++) mine |= u == l->ships[j];
-                for (int j = 0; j < l->nesc; j++) mine |= u == l->esc[j];
+                int id = unit_get_serial(u);
+                mine |= ld_in(l->ships, l->ships_id, l->nships, u, id) || ld_in(l->esc, l->esc_id, l->nesc, u, id);
                 n++; home += ld_at_home(unit_get_tile(u));
             }
-            if (mine) { l->frozen[l->nfrozen++] = sg; continue; }
+            if (mine) { ld_freeze(l, sg); continue; }
             if (force || !attack_subgroup_is_land(sg) || !n || home * 2 < n ||
                 l->npass >= l->want_n)
                 continue;
-            l->frozen[l->nfrozen++] = sg;
+            ld_freeze(l, sg);
             for (ee_asg_unit **r = attack_subgroup_get_units_begin(sg); r && r < attack_subgroup_get_units_end(sg); r++) {
                 ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
                 if (ld_alive(u) && unit_on_map(u) && is_soldier(unit_get_type_data(u)) && !expand_has(pl, u) && l->npass < l->want_n && l->npass < LD_PASS)
-                    l->pass[l->npass++] = u;
+                    ld_put(l->pass, l->pass_id, &l->npass, u);
             }
         }
     }
@@ -1755,7 +1801,7 @@ internal int ld_phase_ships(ee_player *pl, unsigned pi, struct landing *l, ee_un
         ee_unit *u = g_ld_force[k];   // the force's at home (THE FORCE'S LANDINGS): taken out of the force
         if (!ld_alive(u) || !is_soldier(unit_get_type_data(u)) || expand_has(pl, u)) continue;
         armies_lend(pl, u, now);
-        l->pass[l->npass++] = u;
+        ld_put(l->pass, l->pass_id, &l->npass, u);
     }
     if (l->npass < 6) { l->aborted++; l->next_try = now + 300000; ld_release(pi, "too few passengers", now); return 1; }
     l->phase = 2; l->since = now; l->reissue = 0; l->gathered = 0;
@@ -1800,7 +1846,7 @@ internal int ld_phase_ships(ee_player *pl, unsigned pi, struct landing *l, ee_un
             int b = -1;
             for (int j = 0; j < c.n; j++) if (c.u[j] && (b < 0 || c.d[j] < c.d[b])) b = j;
             if (b < 0) break;
-            l->cjob[l->ncit] = -1; l->cit[l->ncit++] = c.u[b]; c.u[b] = NULL;
+            l->cjob[l->ncit] = -1; ld_put(l->cit, l->cit_id, &l->ncit, c.u[b]); c.u[b] = NULL;
         }
         ld_base_plan(l);
         if (found && g_log) fprintf(g_log, "# landing: P%u at %.1f min: they meet at %d,%d (passengers around %d,%d)\n", pi, now / 60000.0, l->board.x, l->board.y, x0, y0);
@@ -1830,8 +1876,10 @@ internal void ld_phase_board(ee_player *pl, unsigned pi, struct landing *l, ee_u
                 l->orders += unit_goal(u, goal_move((float)l->board.x + 0.5f, (float)l->board.y + 0.5f), 0, 0x1F40);
         }
         for (int k = 0; k < l->ncit; k++) {
-            ee_unit *u = l->cit[k];
-            if (!ld_alive(u) || ld_aboard(u) || goal_near(u, (float)l->board.x + 0.5f, (float)l->board.y + 0.5f, 3.0f)) continue;
+            ee_unit *u = l->cit[k];   // no prune of the citizens before ashore (ld_bridgehead): the serial here
+            if (!ld_same(u, l->cit_id[k]) || !ld_alive(u) || ld_aboard(u) ||
+                goal_near(u, (float)l->board.x + 0.5f, (float)l->board.y + 0.5f, 3.0f))
+                continue;
             if (ivec2_dist2(unit_get_tile(u), l->board) > 16) l->orders += unit_goal(u, goal_move((float)l->board.x + 0.5f, (float)l->board.y + 0.5f), 0, 0x1F40);
         }
         // the transports there and most soldiers near (or 2 minutes): board
@@ -1929,10 +1977,14 @@ internal void ld_phase_board(ee_player *pl, unsigned pi, struct landing *l, ee_u
             }
             // those left ashore go back to the game: subgroups without a passenger, ship or warship of the landing
             int n = 0;
-            for (int k = 0; k < l->npass; k++) if (ld_aboard(l->pass[k])) l->pass[n++] = l->pass[k];
+            for (int k = 0; k < l->npass; k++)
+                if (ld_aboard(l->pass[k])) { l->pass_id[n] = l->pass_id[k]; l->pass[n++] = l->pass[k]; }
             l->npass = n; l->launch_n = n;
             int nc = 0;
-            for (int k = 0; k < l->ncit; k++) if (ld_alive(l->cit[k]) && ld_aboard(l->cit[k])) { l->cjob[nc] = -1; l->cit[nc++] = l->cit[k]; }
+            for (int k = 0; k < l->ncit; k++)
+                if (ld_same(l->cit[k], l->cit_id[k]) && ld_alive(l->cit[k]) && ld_aboard(l->cit[k])) {
+                    l->cjob[nc] = -1; l->cit_id[nc] = l->cit_id[k]; l->cit[nc++] = l->cit[k];
+                }
             l->ncit = nc;
             int nf = 0;
             for (int f = 0; f < l->nfrozen; f++) {
@@ -1940,11 +1992,12 @@ internal void ld_phase_board(ee_player *pl, unsigned pi, struct landing *l, ee_u
                 int keep = 0;
                 for (ee_asg_unit **r = attack_subgroup_get_units_begin(sg); r && r < attack_subgroup_get_units_end(sg) && !keep; r++) {
                     ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
-                    for (int j = 0; j < l->npass && !keep; j++) keep = u == l->pass[j];
-                    for (int j = 0; j < l->nships && !keep; j++) keep = u == l->ships[j];
-                    for (int j = 0; j < l->nesc && !keep; j++) keep = u == l->esc[j];
+                    int id = u ? unit_get_serial(u) : 0;
+                    keep = u && (ld_in(l->pass, l->pass_id, l->npass, u, id) ||
+                                 ld_in(l->ships, l->ships_id, l->nships, u, id) ||
+                                 ld_in(l->esc, l->esc_id, l->nesc, u, id));
                 }
-                if (keep) l->frozen[nf++] = sg;
+                if (keep) { l->frozen_id[nf] = l->frozen_id[f]; l->frozen[nf++] = sg; }
             }
             l->nfrozen = nf;
             l->staged = 0; l->stage_t = now;
@@ -1969,13 +2022,16 @@ internal void ld_phase_board(ee_player *pl, unsigned pi, struct landing *l, ee_u
             if (lo < 0) lo = 0;
             if (k == l->nships - 1 || hi > l->npass) hi = l->npass;
             for (int j = lo; j < hi; j++) if (!ld_aboard(l->pass[j])) list[m++] = l->pass[j];
-            for (int j = 0; j < l->ncit && !k; j++) if (ld_alive(l->cit[j]) && !ld_aboard(l->cit[j])) list[m++] = l->cit[j];   // the citizens with the first
+            for (int j = 0; j < l->ncit && !k; j++)   // the citizens with the first (none swept out before the sail)
+                if (ld_same(l->cit[j], l->cit_id[j]) && ld_alive(l->cit[j]) && !ld_aboard(l->cit[j]))
+                    list[m++] = l->cit[j];
             if (!m) continue;
             ee_goal *g = goal_load(l->ships[k], list, m);
             if (!g) continue;   // refused: deleted, no parts from it
             l->orders++;
             for (int j = 0; j < l->ncit && !k; j++)
-                if (ld_alive(l->cit[j]) && !ld_aboard(l->cit[j])) l->orders += unit_goal(l->cit[j], goal_load_part(g), 0, 0x1F40);
+                if (ld_same(l->cit[j], l->cit_id[j]) && ld_alive(l->cit[j]) && !ld_aboard(l->cit[j]))
+                    l->orders += unit_goal(l->cit[j], goal_load_part(g), 0, 0x1F40);
             for (int j = lo; j < hi; j++) {
                 if (ld_aboard(l->pass[j])) continue;
                 l->orders += unit_goal(l->pass[j], goal_load_part(g), 0, 0x1F40);
@@ -2061,11 +2117,12 @@ internal void ld_phase_land(ee_player *pl, unsigned pi, struct landing *l, ee_un
     ld_capture(pl, pi, l, now);
     cx /= ashore; cy /= ashore;
     ee_unit *foe = ld_raid_target(pl, l->target, iv2((int)cx, (int)cy), 12);
-    if (!l->obj || !ld_alive(l->obj) || unit_get_owner(l->obj) != l->target) {
+    if (!ld_same(l->obj, l->obj_id) || !ld_alive(l->obj) || unit_get_owner(l->obj) != l->target) {
         unsigned cont = area_id(l->site, 2);   // the beach's land: the centre of a big landing spread along the coast lay in the water
         l->obj = ld_objective(pl, pi, l->target, cont, iv2((int)cx, (int)cy));
         if (!l->obj) l->obj = enemy_objective(pl, pi, l->target, cont, (int)cx, (int)cy);   // only defences left
         if (l->obj) l->obj_at = unit_get_tile(l->obj);
+        l->obj_id = l->obj ? unit_get_serial(l->obj) : 0;
     }
     for (int k = 0; k < l->npass; k++) {
         ee_unit *u = l->pass[k];
@@ -2103,21 +2160,25 @@ internal void landing_tick(ee_player *pl, uint32_t now) {
     if (!cmd || !bm || !um || !build_mgr_has_base(bm)) { if (l->phase) ld_release(pi, "no base", now); return; }
     uint8_t *dq = attack_cmd_groups_at(cmd);
     unsigned first = deque_front(dq), cnt = deque_count(dq);
-    {   // subgroups the game deleted meanwhile (never read a stored one without this)
+    {   // subgroups the game deleted meanwhile (never read a stored one without this), or another at a deleted one's
+        // address (its id differs - read only once asg_live found it among the player's)
         int nf = 0;
-        for (int f = 0; f < l->nfrozen; f++) if (asg_live(pl, l->frozen[f])) l->frozen[nf++] = l->frozen[f];
+        for (int f = 0; f < l->nfrozen; f++)
+            if (asg_live(pl, l->frozen[f]) && attack_subgroup_get_id(l->frozen[f]) == l->frozen_id[f]) {
+                l->frozen_id[nf] = l->frozen_id[f]; l->frozen[nf++] = l->frozen[f];
+            }
         l->nfrozen = nf;
     }
     if (l->phase == 0) { ld_phase_plan(pl, pi, l, um, dq, first, cnt, now); return; }
     if (!l->target || !is_enemy(pl, l->target)) { ld_release(pi, "no enemy any more", now); return; }
     if (l->phase == 5) {
-        for (int k = 0; k < l->nesc; k++) if (!ld_alive(l->esc[k])) { l->esc[k--] = l->esc[--l->nesc]; }
+        ld_esc_prune(l);
         ld_refreeze(l, dq, first, cnt);
         if (l->bomb_t) ld_escorts(pl, l);
         ld_bombard_tick(pl, pi, l, um, now);
         return;
     }
-    for (int k = 0; k < l->nesc; k++) if (!ld_alive(l->esc[k])) { l->esc[k--] = l->esc[--l->nesc]; }
+    ld_esc_prune(l);
     if (l->phase >= 2) { ld_refreeze(l, dq, first, cnt); if (l->phase != 5 || l->bomb_t) ld_escorts(pl, l); }
     if (l->phase == 1 && ld_phase_ships(pl, pi, l, um, dq, first, cnt, now)) return;
     // drop the dead - and a slot whose unit is no longer the player's transport/unit: a sunk transport goes back to
@@ -2125,16 +2186,23 @@ internal void landing_tick(ee_player *pl, uint32_t now) {
     // in 0x61487F (the holder's type not a transport class, 0x61496C)
     for (int k = 0; k < l->nships; k++) {
         ee_unit *sh = l->ships[k];
-        ee_unit_type *td = ld_alive(sh) ? unit_get_type_data(sh) : NULL;
-        if (!td || unit_get_owner(sh) != pl || !ld_is_tr(td)) { l->ships[k--] = l->ships[--l->nships]; }
+        ee_unit_type *td = ld_same(sh, l->ships_id[k]) && ld_alive(sh) ? unit_get_type_data(sh) : NULL;
+        if (!td || unit_get_owner(sh) != pl || !ld_is_tr(td)) {
+            --l->nships; l->ships[k] = l->ships[l->nships]; l->ships_id[k] = l->ships_id[l->nships]; k--;
+        }
     }
-    for (int k = 0; k < l->npass; k++) if (!ld_alive(l->pass[k]) || unit_get_owner(l->pass[k]) != pl) { l->pass[k--] = l->pass[--l->npass]; }
+    for (int k = 0; k < l->npass; k++)
+        if (!ld_same(l->pass[k], l->pass_id[k]) || !ld_alive(l->pass[k]) || unit_get_owner(l->pass[k]) != pl) {
+            --l->npass; l->pass[k] = l->pass[l->npass]; l->pass_id[k] = l->pass_id[l->npass]; k--;
+        }
     if (!l->nships && l->phase < 4) { l->aborted++; l->next_try = now + 600000; ld_release(pi, "transports lost", now); return; }
     if (!l->nships && l->phase == 4 && l->wst) {   // every transport sunk with a wave under way (ld_wave needs one): the wave
         int landed = 0;                            // ends - those ashore join the bridgehead, those at home are free again
         for (int k = 0; k < l->nw; k++) {          // (before: phase 4 for good - the release waited for wst != 3)
             ee_unit *u = l->wpass[k];
-            if (l->wst == 3 && ld_alive(u) && !ld_aboard(u) && l->npass < LD_PASS) { l->pass[l->npass++] = u; l->launch_n++; landed++; }
+            if (l->wst == 3 && ld_same(u, l->wpass_id[k]) && ld_alive(u) && !ld_aboard(u) && l->npass < LD_PASS) {
+                l->pass_id[l->npass] = l->wpass_id[k]; l->pass[l->npass++] = u; l->launch_n++; landed++;
+            }
         }
         if (g_log) fprintf(g_log, "# landing: P%u at %.1f min: wave %d - every transport lost (%d of %d ashore)\n", pi, now / 60000.0, l->waves + 1, landed, l->nw);
         l->nw = 0; l->wst = 0; l->waves = g_land_waves; l->wt = now;
@@ -2246,7 +2314,8 @@ internal void cmd_landing(char *out, const char *args) {
     struct landing *l = &g_ld[p];
     if (strstr(args, "now")) l->next_try = 0;
     int aboard = 0;
-    for (int k = 0; k < l->npass; k++) aboard += ld_alive(l->pass[k]) && ld_aboard(l->pass[k]);
+    for (int k = 0; k < l->npass; k++)   // a console command: between the ticks' prunes, the serial first
+        aboard += ld_same(l->pass[k], l->pass_id[k]) && ld_alive(l->pass[k]) && ld_aboard(l->pass[k]);
     REPLY("P%d landing %s: phase %d, target P%d, site %d,%d (sea %d, water %d,%d), %d ships, %d warships, %d passengers (%d aboard), %d subgroups led; "
           "tries %u, landings %u, aborted %u, orders %u, subgroup orders refused %u (%u taken, not given)\n", p, g_landing ? "on" : "off", l->phase,
           l->target ? player_get_index(l->target) : -1, l->site.x, l->site.y, l->ocean, l->water.x, l->water.y, l->nships, l->nesc, l->npass, aboard, l->nfrozen,
@@ -2262,7 +2331,7 @@ internal void cmd_landing(char *out, const char *args) {
               ld_need(&l->def), l->def.soldiers, l->def.towers, l->def.water, ld_need(&d), d.soldiers, d.towers, d.water);
     }
     for (int k = 0; k < l->nesc; k++)
-        if (ld_alive(l->esc[k])) {
+        if (ld_same(l->esc[k], l->esc_id[k]) && ld_alive(l->esc[k])) {
             ee_goal *g = unit_get_goal(l->esc[k]);
             ee_unit *t = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
             REPLY("  %s type %d at %d,%d hp %d goal %s", ld_is_air(l->esc[k]) ? "aircraft" : "warship", unit_type_get_id(unit_get_type_data(l->esc[k])), unit_get_x(l->esc[k]),
@@ -2270,12 +2339,12 @@ internal void cmd_landing(char *out, const char *args) {
             if (t) REPLY(" on type %d at %d,%d", unit_type_get_id(unit_get_type_data(t)), unit_get_x(t), unit_get_y(t));
             REPLY("\n");
         }
-    if (l->obj && ld_alive(l->obj))
+    if (ld_same(l->obj, l->obj_id) && ld_alive(l->obj))
         REPLY("  objective type %d at %d,%d\n", unit_type_get_id(unit_get_type_data(l->obj)), l->obj_at.x, l->obj_at.y);
     for (int k = 0; k < l->npass && k < 24; k++) {
         ee_unit *u = l->pass[k];
         ee_goal *g;
-        if (!ld_alive(u)) continue;
+        if (!ld_same(u, l->pass_id[k]) || !ld_alive(u)) continue;
         g = unit_get_goal(u);
         REPLY("  passenger type %d at %d,%d hp %d goal %s", unit_type_get_id(unit_get_type_data(u)), unit_get_x(u),
               unit_get_y(u), unit_get_hp(u), rtti_name(g));
@@ -2286,7 +2355,7 @@ internal void cmd_landing(char *out, const char *args) {
         REPLY("\n");
     }
     for (int k = 0; k < l->nships; k++)
-        if (ld_alive(l->ships[k]))
+        if (ld_same(l->ships[k], l->ships_id[k]) && ld_alive(l->ships[k]))
             REPLY("  ship type %d at %d,%d goal %s\n", unit_type_get_id(unit_get_type_data(l->ships[k])), unit_get_x(l->ships[k]),
                   unit_get_y(l->ships[k]), rtti_name(unit_get_goal(l->ships[k])));
 }
@@ -2439,15 +2508,18 @@ internal unsigned g_foreign_unload[8], g_ld_mgr_refused;
 // the game's unload orders let through (diagnostic): each one followed until it is refused, never becomes the
 // transport's goal, or was its goal and ended - then a "# ldforeign:" line: the soldiers aboard before and after and
 // where the landing itself wanted that transport (state 0 made, 1 given, 2 the transport's goal)
-internal struct ld_fu { ee_unit *sh; ee_goal *g; int site, p, x, y, aboard, state, phase; uint32_t t; } g_fu[16];
+// (sh_id: the transport's serial - sh is read only once the game's lookup by it finds sh)
+internal struct ld_fu {
+    ee_unit *sh; ee_goal *g; int site, p, x, y, aboard, state, phase; uint32_t t; int sh_id;
+} g_fu[16];
 internal void ld_fu_log(struct ld_fu *f, const char *what, int now_aboard) {
     struct landing *l = &g_ld[f->p & 15];
-    int k = 0, lx = -1, ly = -1;
-    while (k < l->nships && l->ships[k] != f->sh) k++;
+    int k = 0, lx = -1, ly = -1, live = ld_same(f->sh, f->sh_id) && ld_alive(f->sh);
+    while (k < l->nships && !(l->ships[k] == f->sh && l->ships_id[k] == f->sh_id)) k++;
     if (k < l->nships) { lx = l->phase == 3 && !l->staged ? l->stage.x : l->unload[k].x; ly = l->phase == 3 && !l->staged ? l->stage.y : l->unload[k].y; }
     if (g_log) fprintf(g_log, "# ldforeign: P%d 0x%X at %.1f min (phase %d, wave state %d): unload at %d,%d, the landing's point %d,%d, ship at %d,%d - %s, aboard %d -> %d\n",
                        f->p, (unsigned)unload_site_at(f->site), f->t / 60000.0, f->phase, l->wst, f->x, f->y, lx, ly,
-                       ld_alive(f->sh) ? unit_get_x(f->sh) : -1, ld_alive(f->sh) ? unit_get_y(f->sh) : -1, what, f->aboard, now_aboard);
+                       live ? unit_get_x(f->sh) : -1, live ? unit_get_y(f->sh) : -1, what, f->aboard, now_aboard);
     f->sh = NULL;
 }
 internal void ld_fu_given(ee_goal *g, int ok) {   // a subgroup's vf57 or the game's own give: taken or refused
@@ -2465,7 +2537,7 @@ internal void ld_fu_check(uint32_t now) {
     for (int j = 0; j < 16; j++) {
         struct ld_fu *f = &g_fu[j];
         if (!f->sh) continue;
-        ee_unit_type *td = ld_alive(f->sh) ? unit_get_type_data(f->sh) : NULL;
+        ee_unit_type *td = ld_same(f->sh, f->sh_id) && ld_alive(f->sh) ? unit_get_type_data(f->sh) : NULL;
         if (!ld_is_tr(td)) { ld_fu_log(f, "transport lost", 0); continue; }
         ee_goal *cur = unit_get_goal(f->sh);
         int n = unit_count_inside(f->sh), is = cur == f->g && goal_is_unload(cur);
@@ -2480,7 +2552,7 @@ internal ee_goal *__thiscall hook_unload_ctor(ee_goal *g, ee_unit *tr, int x, in
     if (unload_from_rm(ret) && own_transport(tr)) { g_cen[(unsigned)unit_owner_index(tr) & 15].tr_crossings++; return NULL; }   // econ.c THE TRANSPORTS THE MOD'S
     for (int p = 0; p < 16 && tr && !is_vanilla(unit_get_owner(tr)); p++)   // a vanilla player's transport: never a landing's
         for (int k = 0; k < g_ld[p].nships && g_ld[p].phase; k++)
-            if (g_ld[p].ships[k] == tr) {
+            if (g_ld[p].ships[k] == tr && g_ld[p].ships_id[k] == unit_get_serial(tr)) {
                 int site = unload_site(ret);   // 7 (0x615AE6): the unload goal's copy (vf4), and an unknown one
                 if (site < 0) site = 7;
                 g_foreign_unload[site]++;
@@ -2495,7 +2567,8 @@ internal ee_goal *__thiscall hook_unload_ctor(ee_goal *g, ee_unit *tr, int x, in
                 while (j < 15 && g_fu[j].sh) j++;
                 if (r) {
                     if (g_fu[j].sh) ld_fu_log(&g_fu[j], "dropped from the list", g_fu[j].aboard);
-                    g_fu[j] = (struct ld_fu){ tr, r, site, p, x, y, unit_count_inside(tr), 0, g_ld[p].phase, game_time() };
+                    g_fu[j] = (struct ld_fu){ tr, r, site, p, x, y, unit_count_inside(tr), 0, g_ld[p].phase,
+                                              game_time(), unit_get_serial(tr) };
                 }
                 return r;
             }
@@ -2517,7 +2590,7 @@ internal void __thiscall hook_unload_retry_give(ee_unit *u, ee_goal *goal, int s
     for (int p = 0; p < 16 && goal && !is_vanilla(unit_get_owner(u)); p++) {
         struct landing *l = &g_ld[p];
         for (int k = 0; k < l->nships && l->phase; k++)
-            if (l->ships[k] == u) {
+            if (l->ships[k] == u && l->ships_id[k] == unit_get_serial(u)) {
                 int unloads = l->phase == 3 || (l->phase == 4 && (l->wst == 0 || l->wst == 3));
                 int gx = goal_get_unload_x(goal), gy = goal_get_unload_y(goal);
                 if (unloads && abs(gx - l->unload[k].x) <= 3 && abs(gy - l->unload[k].y) <= 3) goto give;
@@ -2540,7 +2613,7 @@ internal int __thiscall hook_idle_unload_shore(ee_continent_mgr *mgr, ee_unit *t
     if (tr && expand_ship(tr)) return 0;   // an outpost's ferry (expand.c) unloads where it decides
     for (int p = 0; p < 16 && tr && !is_vanilla(unit_get_owner(tr)); p++)   // a vanilla player's transport: never a landing's
         for (int k = 0; k < g_ld[p].nships && g_ld[p].phase; k++)
-            if (g_ld[p].ships[k] == tr) return 0;
+            if (g_ld[p].ships[k] == tr && g_ld[p].ships_id[k] == unit_get_serial(tr)) return 0;
     return continent_mgr_shore_to_unload(mgr, tr);
 }
 

@@ -133,7 +133,7 @@ internal void early_towers_tick(ee_player *pl, unsigned idx, uint32_t now) {
     if (!early_base(pl, &bx, &by)) return;
     void *cm = player_get_civ_mgr(pl);
     ee_build_mgr *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
-    int *stock = player_stock_at(pl), type = early_tower_type(pl), e = current_epoch(pl);
+    int type = early_tower_type(pl), e = current_epoch(pl);
     if (type && !st->range) { ee_unit_type *td = type_data(type); st->range = td ? unit_type_get_range(td) : 0; }
     int fin, all, x, y;
     early_towers_at(pl, bx, by, EARLY_DIST + 3, &fin, &all);
@@ -142,12 +142,14 @@ internal void early_towers_tick(ee_player *pl, unsigned idx, uint32_t now) {
     // head-to-head of econ.c THE OWN ORDER, Continental from the Prehistoric age, 10 games: this tower the only building
     // laid by it - citizens -27 (12.5), epoch -0.35 (0.13); the entry before stood in a queue nobody works)
     int queued = tower_queued(bm);
-    if (GAME_AI(idx) && type && all < EARLY_CORE && !queued && stock[4] >= unit_cost(pl, type, 4) && e >= 0 && e < 14 &&
-        early_core_spot(pl, type, &x, &y)) {
+    if (GAME_AI(idx) && type && all < EARLY_CORE && !queued && player_get_stock(pl, 4) >= unit_cost(pl, type, 4) &&
+        e >= 0 && e < 14 && early_core_spot(pl, type, &x, &y)) {
         int entry[3] = { type, x, y };
         build_mgr_queue_add(bm, e, entry);
         st->queued++;
-        if (g_log) fprintf(g_log, "# early: P%u queues tower %d at %d,%d (stone %d)\n", idx, type, x, y, stock[4]);
+        if (g_log)
+            fprintf(g_log, "# early: P%u queues tower %d at %d,%d (stone %d)\n", idx, type, x, y,
+                    player_get_stock(pl, 4));
     }
     // builders for every unfinished tower near the town (the game's own and the defence layout's too)
     ee_unit *todo[8];
@@ -237,10 +239,11 @@ internal void early_tick(ee_player *pl, unsigned idx, uint32_t now) {
     st->log_t = now ? now : 1;
     int bx = 0, by = 0, cf = 0, ca = 0, tf = 0, ta = 0;
     if (early_base(pl, &bx, &by)) { early_towers_at(pl, bx, by, EARLY_DIST + 3, &cf, &ca); early_towers_at(pl, bx, by, 20, &tf, &ta); }
-    int *stock = player_stock_at(pl);
     fprintf(g_log, "# early: P%u at %u min: epoch %d, core towers %d/%d, towers %d/%d (finished/all), range %.1f, stone %d, "
             "queued %u, placed %u, builders %u, baits %u, militia refused %u, soldiers %d, account F%.0f W%.0f G%.0f I%.0f, epoch account F%.0f G%.0f I%.0f, food %d\n",
-            idx, now / 60000, current_epoch(pl), cf, ca, tf, ta, st->range, stock[4], st->queued, st->placed, st->builders,
+            idx, now / 60000, current_epoch(pl), cf, ca, tf, ta, st->range, player_get_stock(pl, 4), st->queued,
+            st->placed, st->builders,
             st->baits, g_early_mil_refused[idx], army_size(pl), g_bud[idx].mil[2], g_bud[idx].mil[3], g_bud[idx].mil[5],
-            g_bud[idx].mil[6], g_epoch_acc[idx][2], g_epoch_acc[idx][5], g_epoch_acc[idx][6], stock[2]);
+            g_bud[idx].mil[6], g_epoch_acc[idx][2], g_epoch_acc[idx][5], g_epoch_acc[idx][6],
+            player_get_stock(pl, 2));
 }

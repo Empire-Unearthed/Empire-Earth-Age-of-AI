@@ -129,6 +129,39 @@ extern "C" void path_mgr_request(ee_path_mgr *o, ee_unit *u, int *from, int *to,
     path_mgr_request_aoc(o, u, from, to, sync, limit, sectors, ctx, sPathRequestArg8 ? 1 : 0);
 }
 
+// over: EEGroup::RequestPath
+// EEGroup::RequestPath: his patch_group_sector_route (hook_group_sector_route, dll/engine/shiproute.c). The two tiles
+// are EETileCoordinates, U2DPoint<long> (8-byte coordinates on Linux and macOS): his hook gets them copied into his
+// int[2] {x, y}. OpenEE64 passes them const, so what his hook changes reaches only the original it calls
+extern "C" { typedef void (*group_sector_route_hook)(ee_group *, int *, int *, void *); }
+static group_sector_route_hook sHook_group_sector_route;
+extern "C" int patch_group_sector_route(group_sector_route_hook h) { sHook_group_sector_route = h; return 1; }
+extern "C" void (*sNext_group_sector_route)(EEGroup*, const EETileCoordinate&, const EETileCoordinate&,
+                                            EEGroupCluster*) __asm__(EE_MOD_DECORATED(
+    "?RequestPath@EEGroup@@QEAAXAEBV?$U2DPoint@J@@0PEAUEEGroupCluster@@@Z$next",
+    "_ZN7EEGroup11RequestPathERK8U2DPointIlES3_P14EEGroupCluster$next"));
+void EEGroup::RequestPath(const EETileCoordinate& inFrom, const EETileCoordinate& inTo, EEGroupCluster* inCluster)
+{
+    if (sHook_group_sector_route == NULL) {
+        sNext_group_sector_route(this, inFrom, inTo, inCluster);
+        return;
+    }
+    int theFrom[2] = { static_cast<int>(inFrom.mX), static_cast<int>(inFrom.mY) };
+    int theTo[2] = { static_cast<int>(inTo.mX), static_cast<int>(inTo.mY) };
+    sHook_group_sector_route(layer::as<ee_group *>(this), theFrom, theTo, layer::as<void *>(inCluster));
+}
+// the original his hook calls: his int[2] tiles as EETileCoordinates
+extern "C" void group_sector_route(ee_group *o, int *from, int *to, void *units)
+{
+    long theFromX = from[0];
+    long theFromY = from[1];
+    long theToX = to[0];
+    long theToY = to[1];
+    EETileCoordinate theFrom(theFromX, theFromY);
+    EETileCoordinate theTo(theToX, theToY);
+    sNext_group_sector_route(layer::obj<EEGroup>(o), theFrom, theTo, layer::obj<EEGroupCluster>(units));
+}
+
 extern "C" ee_unit **unitlist_get_begin(const void *units)
 {
     return layer::as<ee_unit **>(layer::obj<EEGroupCluster>(units)->mUnits.data());

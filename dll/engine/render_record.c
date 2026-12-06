@@ -55,7 +55,7 @@ internal struct {
     int on;
 } g_rw;
 internal void rec_write_item(const rec_item *it) {
-    FILE *f = fopen(it->path, it->done ? "w" : "wb");
+    FILE *f = os_fopen(it->path, it->done ? "w" : "wb");
     if (!f) return;
     if (it->done) fprintf(f, "%d of %d frames taken, %d written\n", g_rec.taken, g_rec.n, g_rec.written);
     else if (it->depth) fwrite(it->rows, (size_t)it->w * 4, it->h, f);
@@ -294,7 +294,7 @@ internal void cmd_record(char *out, const char *args) {
     snprintf(path, sizeof path, "%s.done", g_rec.base);
     DeleteFileA(path);   // an earlier recording's
     snprintf(path, sizeof path, "%s.csv", g_rec.base);
-    FILE *c = fopen(path, "w");
+    FILE *c = os_fopen(path, "w");
     if (!c) { REPLY("error: can't write %s\n", path); return; }
     fprintf(c, "frame,ms,w,h,picture,depth,port_x,port_y,port_w,port_h");
     for (int k = 0; k < 16; k++) fprintf(c, ",vp%d", k);

@@ -29,10 +29,12 @@ class playerctx
     int population_limit;
     /// the largest population of a player still in - kills > max_population / 2: many for this stage of the game
     int max_population;
-    /// the game's language: de, en, fr, ...
+    /// the game's language: de, en, fr, ... - nothing in a decision, alike on every PC
     text language;
-    /// 1 when the language model is told nothing of who plays the computer ([llm] llm_equal)
+    /// 1 when the language model is told nothing of who plays the computer ([llm] llm_equal; 0 in a multiplayer
+    /// game's decision)
     bool llm_equal;
-    /// 1 when the language model decides within the rules' limits ([llm] llm_constrained)
+    /// 1 when the language model decides within the rules' limits ([llm] llm_constrained; 0 in a multiplayer
+    /// game's decision)
     bool llm_constrained;
 }
