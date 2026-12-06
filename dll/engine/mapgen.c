@@ -4011,10 +4011,10 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // the game's count for each (per_player), else that many for all (the player 2026-12-06: "add a citezens field to
 // starting resources, the default is "per player" using the games count, but it also acapts custom values") -
 //   TOWN - the Capitol, the citizens in a crowd round its front, turned away from it (mg_start_town);
-//   NOMADS - no town: each citizen on a free tile of the plain (mg_free) of the start's own ground (mg_walk_open: as
-//     the game's land areas), 10 - 25 tiles from it and 3 from the others (the map's draws: every PC places them
-//     alike); where that finds no room (a small island) wider and closer (5 - 40), then the nearest tile of that
-//     ground at all, then one taken already - every citizen placed. The view on the start's place;
+//   NOMADS - no town: each citizen anywhere on the start's own land (the player 2026-12-06: "they should spread fully
+//     random over their landmass, i dont care about clumping or even distrubiution, or mixing with enemy citezens,
+//     only that they stay on there starting landmass is important"; 10 - 25 tiles from it and 3 apart before):
+//     mg_start_nomads. The view on the one nearest the start's place;
 //   OFF THE COAST - no town: a transport of the player's epoch on its own water as far off the land as every
 //     player's water allows, the same for all (mg_start_ships), the citizens put aboard at the game's first safe
 //     point (unit_board, as the load goal does when one comes aboard: mapgen_safe_point; another transport on the
@@ -4026,34 +4026,28 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL).
 enum { MG_START_TOWN, MG_START_NOMADS, MG_START_COAST };
 #define MG_CITIZENS_MAX 100  // (map_start_citizens' range; the game's own count at most so many too)
-#define MG_NOMAD_LO 10
-#define MG_NOMAD_HI 25
 internal int mg_start_avail(int lay, int start) { return !(start == MG_START_COAST && lay == MG_L_LAND); }
-internal int mg_start_nomads(struct mg *g, ee_player *pl, int sx, int sy, int want) {
-    int n = g->n, made = 0, px[MG_CITIZENS_MAX], py[MG_CITIZENS_MAX];
+// the nomads: each on a tile of the start's own ground drawn at random, every tile alike, a point in it and a heading
+// at random too (the map's draws: every PC places them alike) - two on a tile or beside another player's are all right.
+// That ground is mg_walk_open's from the start's place: the game's land area of it (the citizen in another one of
+// 2026-12-06's crash: a forest, a mine or the map's edge cuts a pocket off, the game counts it apart), not all of the
+// land the continent has. *vx, *vy the one nearest the start's place (the view)
+internal int mg_start_nomads(struct mg *g, ee_player *pl, int sx, int sy, int want, float *vx, float *vy) {
+    int n = g->n, made = 0, tiles = 0;
     uint8_t *seen = calloc((size_t)(n * n), 1);
     int *queue = malloc((size_t)(n * n) * sizeof *queue);
     if (!seen || !queue) { free(seen); free(queue); return 0; }
     mg_walk_open(g, sx, sy, seen, queue);
-    for (int k = 0; k < want && k < MG_CITIZENS_MAX; k++) {
-        int x = -1, y = -1;
-        for (int t = 0; t < 800 && x < 0; t++) {   // (the ring, then 5 - 40 from the 400th try)
-            int lo = t < 400 ? MG_NOMAD_LO : 5, hi = t < 400 ? MG_NOMAD_HI : 40;
-            int dx = mg_int(g, -hi, hi), dy = mg_int(g, -hi, hi), d2 = dx * dx + dy * dy, ok = 1;
-            int tx = sx + dx, ty = sy + dy;
-            if (d2 < lo * lo || d2 > hi * hi || tx < 0 || ty < 0 || tx >= n || ty >= n || !seen[ty * n + tx] || !mg_free(g, tx, ty)) continue;
-            for (int j = 0; j < made && ok; j++) ok = (px[j] - tx) * (px[j] - tx) + (py[j] - ty) * (py[j] - ty) >= 9;
-            if (ok) { x = tx; y = ty; }
-        }
-        for (int i = 0, best = -1; x < 0 && i <= n * n; i++) {   // the nearest land it reaches, not taken by another
-            if (i == n * n) { if (best >= 0) { x = best % n; y = best / n; } break; }
-            int tx = i % n, ty = i / n, d2 = (tx - sx) * (tx - sx) + (ty - sy) * (ty - sy), ok = seen[i] && mg_kind(g, tx, ty) == MG_K_LAND && (tx != sx || ty != sy);
-            for (int j = 0; j < made && ok; j++) ok = px[j] != tx || py[j] != ty;
-            if (ok && (best < 0 || d2 < (best % n - sx) * (best % n - sx) + (best / n - sy) * (best / n - sy))) best = i;
-        }
-        if (x < 0 && made) { x = px[k % made]; y = py[k % made]; }   // (the ground full: two on a tile, the game moves them apart)
-        if (x < 0) continue;
-        if (mapgen_unit(k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), pl, (float)x + 0.5f, (float)y + 0.5f, g->map)) { px[made] = x; py[made] = y; made++; }
+    for (int i = 0; i < n * n; i++)
+        if (seen[i]) queue[tiles++] = i;
+    float near2 = -1;
+    for (int k = 0; k < want && k < MG_CITIZENS_MAX && tiles; k++) {
+        int i = queue[mg_int(g, 0, tiles - 1)];
+        float x = (float)(i % n) + 0.15f + 0.7f * mg_rnd(g), y = (float)(i / n) + 0.15f + 0.7f * mg_rnd(g), heading = mg_rnd(g) * 6.2831853f;
+        if (!mapgen_unit_facing(k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), pl, x, y, g->map, heading)) continue;
+        made++;
+        float d2 = (x - (float)sx) * (x - (float)sx) + (y - (float)sy) * (y - (float)sy);
+        if (near2 < 0 || d2 < near2) { near2 = d2; *vx = x; *vy = y; }
     }
     free(seen); free(queue);
     return made;
@@ -4580,7 +4574,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
         ee_player *pl = pb[i + 1];
         float cx = (float)g->sx[seat[i]], cy = (float)g->sy[seat[i]], vx = cx + 0.5f, vy = cy + 0.5f;
         int want = g->opt.citizens ? g->opt.citizens : (int)player_get_start_citizens(pl);   // (per_player: the game's count)
-        if (how == MG_START_NOMADS) units += mg_start_nomads(g, pl, g->sx[seat[i]], g->sy[seat[i]], want);
+        if (how == MG_START_NOMADS) units += mg_start_nomads(g, pl, g->sx[seat[i]], g->sy[seat[i]], want, &vx, &vy);
         else if (how == MG_START_COAST) {
             units += mg_start_aboard(g, pl, wx[i], wy[i], want);
             vx = (float)wx[i] + 0.5f; vy = (float)wy[i] + 0.5f;
