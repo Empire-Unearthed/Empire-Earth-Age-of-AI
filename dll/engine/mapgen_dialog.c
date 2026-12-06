@@ -66,9 +66,8 @@ internal int md_is_custom(int v) {
     setting_choice_name(k_settings[SETTING_map_start_resources].choices, v, name, sizeof name);
     return !strcmp(name, "custom");
 }
-internal int md_hidden(int row) {
-    const char *key = k_settings[MD_FIRST + row].key;
-    return !g_md_custom && !strncmp(key, "map_start_", 10) && MD_FIRST + row != SETTING_map_start_resources;
+internal int md_hidden(int row) {   // (the six counts, map_start_forage .. forests)
+    return !g_md_custom && MD_FIRST + row >= SETTING_map_start_forage && MD_FIRST + row <= SETTING_map_start_forests;
 }
 // where the rows and the headings go, top down from top: a row outside a group pitch from the next; a group's heading
 // and rows tight apart (a dropdown's height), its last row's gap after it -> where the next would go (the buttons).
@@ -761,6 +760,7 @@ internal int mapgen_editor_ask(ee_se_random_map *a) {
     uint32_t seed = ui ? ui_get_seed(ui) : 0;
     if (!md_open(map_scale_tiles(se_random_map_get_map_scale(a)), np > 0 ? np : 1, &seed, 0)) return 0;
     if (ui) ui_set_seed(ui, seed);
+    g_mg_editor = 1;   // (the map made next is the editor's: mapgen_make THE BOARDING)
     return 1;
 }
 

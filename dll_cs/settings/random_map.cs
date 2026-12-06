@@ -270,6 +270,23 @@ class random_map
     // 2 Gold & Iron, 1 Stone 2 2 2 1 (the default); 2 Food, 3 Gold & Iron, 2 Stone 2 3 3 2 (the game's island start)
     class StartingResources
     {
+        // how a player begins (the player 2026-12-05: "start layout options, like only citezens spread randomly on the
+        // landmass their town would have started. or a ship with the citezens spanwing far away fron any land", built
+        // as town / nomads / off the coast first): the start's place and its own resources as ever, its town or not
+        // (mapgen.c THE START). The AI lays its first town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL)
+        enum map_start_choice
+        {
+            /// a Capitol with the citizens beside it
+            town,
+            /// no town: the citizens scattered over the land 10 - 25 tiles round where it would have stood - they lay
+            /// their first town themselves
+            nomads,
+            /// no town: the citizens aboard a transport 4 - 7 tiles off the coast nearest that place; where no sea is
+            /// near (Landlocked, Lakeland, a start far inland) a town, in the scenario editor too
+            off_the_coast,
+        }
+        /// How every player starts:
+        map_start_choice map_start = map_start_choice.town;
         // the game's own levels as presets again, and custom: the rows below (the player 2026-11-30: "id like it back
         // with an added custom option, the other fields only apear when custom is selected" - the map options' dialog
         // shows them only then; mapgen.c mg_options)

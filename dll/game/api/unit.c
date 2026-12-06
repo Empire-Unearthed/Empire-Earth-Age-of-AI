@@ -164,6 +164,11 @@ internal inline int unit_inside_n(ee_unit *h) {
     return v && v[0] ? (int)((v[1] - v[0]) / sizeof(ee_unit *)) : 0;
 }
 internal inline ee_unit *unit_inside_get(ee_unit *h, int i) { return ((ee_unit **const *)unit_inside_at(unit_get_physics(h)))[0][i]; }
+// one unit into a transport or building at once (holder and cargo their physics), as the load goal's arrival does: 0
+// in, 7 no room (force: room or not) - each build's own function (spec unit.cs take_in, take_in_aoc)
+internal inline int unit_board(ee_unit *h, ee_unit *cargo, int force) {
+    return build_is("aoc") ? unit_take_in_aoc(h, cargo, (char)force, 0) : unit_take_in(h, cargo, (char)force);
+}
 internal inline int unit_let_out(ee_unit *h, ee_unit *inside) {
     ee_unit *ph = h ? unit_get_physics(h) : NULL;
     return ph && inside ? unit_unload_one(ph, inside) != 0 : 0;

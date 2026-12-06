@@ -206,6 +206,22 @@ unsafe struct EEUnit
     [address((ee)0x005EEEB8, (aoc)0x005FD0FE)]
     extern uint8 unload_one(EEUnit* cargo);
 
+    /// thiscall(holder, cargo, force): ONE UNIT INTO a transport or building - the load goal's arrival
+    /// (EEUGLoadTransport::vf36 0x614A6E) calls it on the transport's physics with the unit's when the unit has come
+    /// aboard, an aircraft's landing (0x5FC0xx, case 0x3FA) with force 1. 7 when its room left (physics +0x2A4) is less
+    /// than the cargo type's transport size (+0x558) and force is 0 (the goal then idles the unit); else the room taken
+    /// off, the cargo pushed onto inside, its holder (+0x1D8) set, off the map (0x5EF8A8 on the cargo: its selection
+    /// and the players' focus on it dropped, its place set to the constant 0x82C730 by 0x5F033A - it and what it
+    /// carries), the owner's population asked after it; 0. Art of Conquest's has a third parameter (take_in_aoc)
+    [address((ee)0x005E8715, (aoc)none)]
+    extern int32 take_in(EEUnit* cargo, char8 force);
+
+    /// take_in in Art of Conquest: the same body (its room +0x2A8, the cargo type's size +0x258), a third parameter it
+    /// doesn't read - its callers pass 0 (one 3, the pass-through of its own caller's). Called with two, its ret 0xC
+    /// left the stack 4 off: the caller's loop count read wrong, a crash (2026-12-05). C: unit_board for both builds
+    [address((ee)none, (aoc)0x005F5DA1)]
+    extern int32 take_in_aoc(EEUnit* cargo, char8 force, int32 p3);
+
     /// thiscall(unit, slot): the slot's goal queue (unit +0x94 a vector of 0x28-byte slots; +4 a deque of goal
     /// pointers: +4 block map, +8 its size, +0xC the front's index, +0x10 the count; 0x400 a block) - slot 0 the
     /// orders, the front the current, shift appends

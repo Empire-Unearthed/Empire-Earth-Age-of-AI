@@ -894,6 +894,46 @@ map_mines = {
     ru = "Рудники",
 }
 map_forage = map_start_forage
+map_start = {
+    en = "Start",
+    de = "Start",
+    fr = "Départ",
+    es = "Inicio",
+    it = "Inizio",
+    pt_br = "Início",
+    pl = "Start",
+    ru = "Начало",
+}
+map_v_town = {
+    en = "Town",
+    de = "Stadt",
+    fr = "Ville",
+    es = "Ciudad",
+    it = "Città",
+    pt_br = "Cidade",
+    pl = "Miasto",
+    ru = "Город",
+}
+map_v_nomads = {
+    en = "Nomads",
+    de = "Nomaden",
+    fr = "Nomades",
+    es = "Nómadas",
+    it = "Nomadi",
+    pt_br = "Nômades",
+    pl = "Nomadzi",
+    ru = "Кочевники",
+}
+map_v_off_the_coast = {
+    en = "Off the coast",
+    de = "Vor der Küste",
+    fr = "Au large",
+    es = "Frente a la costa",
+    it = "Al largo",
+    pt_br = "Ao largo da costa",
+    pl = "U wybrzeża",
+    ru = "У побережья",
+}
 map_group_starting_resources = {
     en = "Starting resources",
     de = "Startressourcen",

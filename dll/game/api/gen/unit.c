@@ -185,6 +185,22 @@ internal inline int unit_count_inside(ee_unit *unit) { return fn_unit_count_insi
 typedef uint8_t (__thiscall *unit_unload_one_fn)(ee_unit *, ee_unit *);
 internal unit_unload_one_fn fn_unit_unload_one;
 internal inline uint8_t unit_unload_one(ee_unit *unit, ee_unit *cargo) { return fn_unit_unload_one(unit, cargo); }
+// thiscall(holder, cargo, force): ONE UNIT INTO a transport or building - the load goal's arrival
+// (EEUGLoadTransport::vf36 0x614A6E) calls it on the transport's physics with the unit's when the unit has come
+// aboard, an aircraft's landing (0x5FC0xx, case 0x3FA) with force 1. 7 when its room left (physics +0x2A4) is less
+// than the cargo type's transport size (+0x558) and force is 0 (the goal then idles the unit); else the room taken
+// off, the cargo pushed onto inside, its holder (+0x1D8) set, off the map (0x5EF8A8 on the cargo: its selection
+// and the players' focus on it dropped, its place set to the constant 0x82C730 by 0x5F033A - it and what it
+// carries), the owner's population asked after it; 0. Art of Conquest's has a third parameter (take_in_aoc)
+typedef int (__thiscall *unit_take_in_fn)(ee_unit *, ee_unit *, char);
+internal unit_take_in_fn fn_unit_take_in;
+internal inline int unit_take_in(ee_unit *unit, ee_unit *cargo, char force) { return fn_unit_take_in(unit, cargo, force); }
+// take_in in Art of Conquest: the same body (its room +0x2A8, the cargo type's size +0x258), a third parameter it
+// doesn't read - its callers pass 0 (one 3, the pass-through of its own caller's). Called with two, its ret 0xC
+// left the stack 4 off: the caller's loop count read wrong, a crash (2026-12-05). C: unit_board for both builds
+typedef int (__thiscall *unit_take_in_aoc_fn)(ee_unit *, ee_unit *, char, int);
+internal unit_take_in_aoc_fn fn_unit_take_in_aoc;
+internal inline int unit_take_in_aoc(ee_unit *unit, ee_unit *cargo, char force, int p3) { return fn_unit_take_in_aoc(unit, cargo, force, p3); }
 // thiscall(unit, slot): the slot's goal queue (unit +0x94 a vector of 0x28-byte slots; +4 a deque of goal
 // pointers: +4 block map, +8 its size, +0xC the front's index, +0x10 the count; 0x400 a block) - slot 0 the
 // orders, the front the current, shift appends
@@ -1302,6 +1318,8 @@ internal int spec_unit_select(int build) {
         fn_unit_unlink = (unit_unlink_fn)0x00628E29;
         fn_unit_count_inside = (unit_count_inside_fn)0x0042E347;
         fn_unit_unload_one = (unit_unload_one_fn)0x005EEEB8;
+        fn_unit_take_in = (unit_take_in_fn)0x005E8715;
+        fn_unit_take_in_aoc = (unit_take_in_aoc_fn)0;
         fn_unit_goal_queue = (unit_goal_queue_fn)0x005F3473;
         of_unit_hidden_flags = 0x44;
         vt_ee_complex_unit = 0x00831494;
@@ -1571,7 +1589,7 @@ internal int spec_unit_select(int build) {
         fn_unit_distance = (unit_distance_fn)0x0062D5A4;
         fn_unit_give = (unit_give_fn)0x00638670;
         fn_unit_attr_set = (unit_attr_set_fn)0x005B8823;
-        return 17;
+        return 18;
     case 1:   // aoc
         size_rts_unit = 0x2C;
         of_unit_refs = 0x4;
@@ -1616,6 +1634,8 @@ internal int spec_unit_select(int build) {
         fn_unit_unlink = (unit_unlink_fn)0x0063DBDA;
         fn_unit_count_inside = (unit_count_inside_fn)0x0040D5C5;
         fn_unit_unload_one = (unit_unload_one_fn)0x005FD0FE;
+        fn_unit_take_in = (unit_take_in_fn)0;
+        fn_unit_take_in_aoc = (unit_take_in_aoc_fn)0x005F5DA1;
         fn_unit_goal_queue = (unit_goal_queue_fn)0x005FA1CD;
         of_unit_hidden_flags = 0x44;
         vt_ee_complex_unit = 0x00846DDC;
@@ -1885,12 +1905,12 @@ internal int spec_unit_select(int build) {
         fn_unit_distance = (unit_distance_fn)0x00642489;
         fn_unit_give = (unit_give_fn)0x0064E7DA;
         fn_unit_attr_set = (unit_attr_set_fn)0x005C8F28;
-        return 2;
+        return 3;
     }
     return 0;
 }
 // the names a build hasn't got, by build
-internal const char *const k_spec_unit_missing[ADDR_BUILDS] = { "EEComplexUnit.cloaked EEComplexUnit.effect EEComplexUnit.set_tile [call_site set_tile 7] EEComplexUnit.reload_wait EEComplexUnit.reload_wait [call_site reload_wait 0] EEComplexUnit.reload_wait [call_site reload_wait 1] EEComplexUnit.reload_wait [call_site reload_wait 2] EEComplexUnit.reload_wait [call_site reload_wait 3] unit.type_energy_wall unit.tech_energy_wall unit.energy_wall_link_store unit.attack_anim EEE3DEnergyWall.at EEE3DEnergyWall.points EEE3DEnergyWall.gate_end EEE3DEnergyWall.links unit_functions.make_energy_wall", "EEComplexUnit.set_tile [call_site set_tile 5] EEComplexUnit.set_tile [call_site set_tile 6]" };
+internal const char *const k_spec_unit_missing[ADDR_BUILDS] = { "EEUnit.take_in_aoc EEComplexUnit.cloaked EEComplexUnit.effect EEComplexUnit.set_tile [call_site set_tile 7] EEComplexUnit.reload_wait EEComplexUnit.reload_wait [call_site reload_wait 0] EEComplexUnit.reload_wait [call_site reload_wait 1] EEComplexUnit.reload_wait [call_site reload_wait 2] EEComplexUnit.reload_wait [call_site reload_wait 3] unit.type_energy_wall unit.tech_energy_wall unit.energy_wall_link_store unit.attack_anim EEE3DEnergyWall.at EEE3DEnergyWall.points EEE3DEnergyWall.gate_end EEE3DEnergyWall.links unit_functions.make_energy_wall", "EEUnit.take_in EEComplexUnit.set_tile [call_site set_tile 5] EEComplexUnit.set_tile [call_site set_tile 6]" };
 // the load-time check: what the spec says of the running build's exe (spec_check): the failures
 internal int spec_unit_check(void) {
     int bad = 0;
@@ -1912,6 +1932,8 @@ internal int spec_unit_check(void) {
     bad += spec_code((uintptr_t)fn_unit_unlink, "EEUnit.unlink");
     bad += spec_code((uintptr_t)fn_unit_count_inside, "EEUnit.count_inside");
     bad += spec_code((uintptr_t)fn_unit_unload_one, "EEUnit.unload_one");
+    bad += spec_code((uintptr_t)fn_unit_take_in, "EEUnit.take_in");
+    bad += spec_code((uintptr_t)fn_unit_take_in_aoc, "EEUnit.take_in_aoc");
     bad += spec_code((uintptr_t)fn_unit_goal_queue, "EEUnit.goal_queue");
     bad += spec_vtable(vt_ee_complex_unit, ".?AVEEComplexUnit@@", "EEComplexUnit [vtable]");
     bad += spec_code((uintptr_t)fn_ee_complex_unit_lets_pass, "EEComplexUnit.lets_pass");
