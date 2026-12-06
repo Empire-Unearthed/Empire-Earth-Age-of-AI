@@ -89,6 +89,7 @@ internal void found_no_room(unsigned idx);   // founding.c NO ROOM
 #define BD_CLAIM_MINE 2         // a territory with a mine counts as this many times nearer to the base
 #define BD_CLAIM_OPEN 2         // its claims not holding yet that hold the next back
 #define BD_CLAIM_LONE 360000  // a claim's Settlement still missing holds the next claim back this long at most
+#define BD_CLAIM_TRY 6          // territories to claim tried a look, the nearest first, until one has a spot (THE NEXT ONE)
 #define BD_WATCH_EVERY 120000   // A WATCH TOWER: between two
 #define BD_WATCH_NEAR 8         // ... none within this many tiles of a defence of its
 #define BD_HOLD_R 12      // HOLDING THE GROUND: enemy soldiers or buildings this near an idle citizen of its
@@ -1200,7 +1201,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     // the step that chose type, where that step books its choice (BD_PICK_*): booked once the choice reaches the lay
     // below - A CLAIM takes over a look's choice, and its Airport ask cleared, its herd's clock started, counted the
     // Settlement it never laid
-    int pick = 0;
+    int pick = 0, claim_r = -1;   // claim_r: a claim's territory, its claim open once its foundation is laid
     ivec2 at = iv2(0, 0);
     // THE GRANARY OF ITS LINE: the Granary, or the Improved Granary once that is the one it may build - in Art of
     // Conquest's Space Age the plain one is no longer to be had (Small Planets 2026-11-23: no granary, no field, every
@@ -1469,8 +1470,13 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         // pay (stone): a Barracks claims it instead - it holds (territories.c TV_HOLDS: it trains; a Fortress doesn't)
         // and costs wood. A claim's Settlement still missing holds the next claim back BD_CLAIM_LONE at most (one
         // that found no spot held them all for the rest of the game).
+        // THE BARRACKS NOT HELD BACK BY THE SINK (the player's game of 2026-12-06, P2 at minute 134: 9,934 wood, 251 stone,
+        // no claim for 15 minutes - "no tower or Barracks to build or pay" in most looks): the wood sink below laid a
+        // production building every minute, and each one's BD_WAIT held the claim's Barracks back as the next of its
+        // kind. A claim has its own pace (claim_every, claim_open); the price laid but not shown yet is in com. So the
+        // wood that piles up claims ground first, the sink takes what is left.
         int ctype = !wait[2] && ttype && can_build(pl, ttype) && bd_pays(pl, ttype, com) ? ttype :
-                    !wait[4] && ut_has(UT(B_BARRACKS)) && can_build(pl, UT(B_BARRACKS)) && bd_pays(pl, UT(B_BARRACKS), com) ? UT(B_BARRACKS) : 0;
+                    ut_has(UT(B_BARRACKS)) && can_build(pl, UT(B_BARRACKS)) && bd_pays(pl, UT(B_BARRACKS), com) ? UT(B_BARRACKS) : 0;
         if (lone >= 0 && b->claim_t && now >= b->claim_t && now - b->claim_t >= BD_CLAIM_LONE) lone = -1;
         // CLAIMS GOING UP: not every tower going up anywhere (a mine's, a watch tower - the rich test games: 50 of 70
         // looks held back so), only its own claims laid within BD_CLAIM_LONE whose territory it doesn't hold yet,
@@ -1498,7 +1504,11 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 unsigned r = ter_near(g_ter.site[k].x, g_ter.site[k].y);
                 if (g_ter.site[k].res >= 4 && g_ter.site[k].res <= 6 && r < PR_T) mine_r[r] = 1;
             }
-            int cb = held_r, cd = 0;
+            // THE NEXT ONE (the same game: "no spot for the claim" in 6 of its looks from minute 60 - only the nearest
+            // territory was tried, and while it had no spot nothing else was claimed): the BD_CLAIM_TRY nearest in turn
+            struct { int r, d; } cand[BD_CLAIM_TRY];
+            int nc = 0;
+            if (held_r >= 0) { cand[0].r = held_r; cand[0].d = 0; nc = 1; }
             for (int r = 0; r < s->n; r++) {
                 struct tv_terr *t = &s->t[r];
                 // its own buildings that don't hold (a mine's Settlement, Houses, fields - territories.c TV_HOLDS) no longer
@@ -1507,6 +1517,12 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 b->claim_n[0]++;
                 if (t->state != TV_QUIET) continue;
                 b->claim_n[1]++;
+                // ... nor one with its claim going up (THE NEXT ONE: three Barracks laid in territory 41 in 3 minutes, the
+                // territory not its own until one stands - the next territory waits otherwise)
+                int going = 0;
+                for (unsigned k = 0; k < 8 && k < b->nclaim_open && !going; k++)
+                    going = b->claim_open[k].r == r && now >= b->claim_open[k].t && now - b->claim_open[k].t < BD_CLAIM_LONE;
+                if (going) continue;
                 int guarded = 0;
                 for (int k = 0; k < g_ter.t[r].nbn && !guarded; k++) {
                     unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
@@ -1526,17 +1542,21 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 if (raiders_near(pl, c, 12) || wk_danger(idx, c)) continue;
                 b->claim_n[3]++;
                 // mine_r holds the first PR_T territories (as produce.c's tables): one past them counts no mine
-                int d = ivec2_dist2(c, base) / (r < PR_T && mine_r[r] ? BD_CLAIM_MINE * BD_CLAIM_MINE : 1);
-                if (cb < 0 || d < cd) { cb = r; cd = d; }
+                int d = ivec2_dist2(c, base) / (r < PR_T && mine_r[r] ? BD_CLAIM_MINE * BD_CLAIM_MINE : 1), j;
+                for (j = nc; j > 0 && cand[j - 1].d > d; j--) if (j < BD_CLAIM_TRY) cand[j] = cand[j - 1];   // the nearest first
+                if (j < BD_CLAIM_TRY) { cand[j].r = r; cand[j].d = d; if (nc < BD_CLAIM_TRY) nc++; }
             }
             ivec2 cat;
-            if (cb < 0) b->claim_why = "no territory to claim";
-            else if (bd_spot(pl, idx, ctype, cb == held_r ? held_at : g_ter.t[cb].c, 0, ctype == ttype ? 8 : 12, &cat)) {
-                at = cat; type = ctype; pick = 0; b->claim_t = now ? now : 1; b->claims++; b->claim_why = "claimed";
-                b->claim_open[b->nclaim_open++ & 7].r = cb; b->claim_open[(b->nclaim_open - 1) & 7].t = now ? now : 1;
+            int cb = -1;
+            for (int j = 0; j < nc && cb < 0; j++)
+                if (bd_spot(pl, idx, ctype, cand[j].r == held_r ? held_at : g_ter.t[cand[j].r].c, 0, ctype == ttype ? 8 : 12, &cat)) cb = cand[j].r;
+                else b->no_spot++;
+            if (!nc) b->claim_why = "no territory to claim";
+            else if (cb >= 0) {
+                at = cat; type = ctype; pick = 0; b->claim_t = now ? now : 1; b->claims++; b->claim_why = "claimed"; claim_r = cb;
                 what = ctype == ttype ? "a claim: a tower in a territory nobody holds" : "a claim: a Barracks in a territory nobody holds (no tower to build or pay)";
             }
-            else { b->no_spot++; b->claim_why = "no spot for the claim"; }
+            else b->claim_why = "no spot for the claim";
         }
         // A WATCH TOWER (the player 2026-11-16: "build towers in the long term so it knows whats going on in its own
         // borders"): with nothing else to lay, a tower in the middle of the largest place of a territory it holds that
@@ -1696,6 +1716,9 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         else ok = hook_place(bm, type, at.x, at.y);
         if (!ok) b->refused++;
         else {
+            // CLAIMS GOING UP: a claim counts once its foundation is laid (one refused - its price not in the bank - held
+            // the next claims back and, with THE NEXT ONE's skip, its own territory for BD_CLAIM_LONE)
+            if (claim_r >= 0) { b->claim_open[b->nclaim_open++ & 7].r = claim_r; b->claim_open[(b->nclaim_open - 1) & 7].t = now ? now : 1; }
             if (type == UT(B_TOWN_CENTER) || type == UT(B_CAPITOL)) bd_base_first(pl, bm, idx, at, now);   // THE BASE AT ITS FIRST TOWN
             int k = type == UT(B_GRANARY) || type == UT(B_GRANARY_IMPROVED) ? 0 : type == UT(B_SETTLEMENT) ? 1 : type == rb[0] || type == rb[1] || type == rb[2] ? 3 : pr_kind(type) >= 0 ? 4 : type == UT(B_AIRPORT) ? 5 : 2;
             if (type == UT(B_HOUSE)) b->houses++;
