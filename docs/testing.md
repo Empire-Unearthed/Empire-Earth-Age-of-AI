@@ -512,7 +512,7 @@ Findings 2026-10-12 (user report: 25 fps in a long game, window mode): in the us
 vary 7-33 ms between and within runs in the same save - the slow state is not reproduced yet.
 - Autotest `present_every=N` presents only every Nth frame (to separate present cost from game cost).
 - `camtrace N`: the next N presented frames - frame time, camera movement, scroll steps in between (`# camtrace:`
-  lines). Edge scrolling headless: `vmouse 2559 700`. 2026-10-12, AoC scrolling: 0 or 1 steps per frame of 0.285
+  lines). Edge scrolling headless: `vmouse 1279 360` (the tests' 1280x720). 2026-10-12, AoC scrolling: 0 or 1 steps per frame of 0.285
   tiles each (every fifth frame none); with `[camera] smooth_scroll` one step per frame, 0.0285 tiles per ms of frame time.
   Headless a camtrace draws every frame (else five a second). `camtrace N wait` counts from the first frame that moves
   the camera (the player's game: armed, then the player scrolls when he likes). Each line also has what the frame's
@@ -1401,7 +1401,7 @@ lies under the Game Tools menu's Campaign Editor, which the click's release can 
 Editor button, 256,727). Before 2026-11-07 it clicked blindly, and its "back" click (512,680) was Exit Game in the
 main menu: it failed most starts. `scripts/test/bmp2png.ps1` and `scripts/test/crop.ps1` turn shots into PNGs. Menu
 buttons (1024x768): game tools 512,472; scenario editor 512,370.
-Editor icons at 2560x1440: y 1420, x 14 map, 60 elevation, 103 terrain, 147 units, 193 triggers, 237 players,
+Editor icons at the tests' 1280x720: y 700 (y 1420 at 2560x1440, the same x), x 14 map, 60 elevation, 103 terrain, 147 units, 193 triggers, 237 players,
 280 texts, 322 civilizations. The units panel opens after another panel has been open (from the map panel its icon
 only hovers); a click on a control new under the cursor often needs a second. The file buttons at the bottom right
 (exit, test play) take neither `vclick` nor `wclick`; `wtype` reaches an edit box, backspace not (keys come through
