@@ -57,7 +57,8 @@
 //   SETTLED - the town held until then (priority.c THE FIRST TOWN refuses every building while a party sails, lands,
 //     looks or boards) goes up at the place: build.c's first Town Center by its spot, no Town Center or Settlement
 //     elsewhere meanwhile (a herd's Settlement laid at its old home across the water took the 100 wood, 4 citizens left
-//     for its 5). The other parties come (GATHER): those on another land board again, each transport puts its citizens
+//     for its 5) but A TOWN OF ITS OWN's (sst_found: a big start's parties found towns of their own, each Town Center
+//     trains citizens). The other parties come (GATHER): those on another land board again, each transport puts its citizens
 //     off at the shore of the place's land nearest its spot, SST_GATHER_T at most. The place taken before its town is
 //     laid (two AIs found the same island): the nearest other place on that land at any level, none - the party that
 //     settled it aboard again, and the search goes on. The sea start ends with a town laid and the parties ashore.
@@ -81,7 +82,12 @@
 // 1.5 to 4.5 minutes, 3.3 on average (4.3 before); a land with nothing on it left after 20 s (25). No mine asked for, the
 // Town Center by the food: 1.5 to 4.0, 2.9 on average, food gatherers at minute 11 in all 6 (4 to 15; one had none,
 // its place's food fish and animals). The citizens trained by minute 11 in either: 0 to 4 an AI - the epoch's reserve
-// refused nearly every one (citizens.c), with 800 food in the bank.
+// refused nearly every one (citizens.c), with 800 food in the bank. With econ.c CITIZENS FIRST (15 minutes, seeds 1-3):
+// 30 aboard - trained by minute 14 11 to 16 an AI (0 to 10 before), population at minute 12 42-45 (21-40), the epoch
+// handed to its buildings at 11.6-14.8 for 4 of 6 (6.4-10.5 for 5 of 6). 100 aboard (10 transports; workforce above
+// min_workforce, the epoch's reserve as before): A TOWN OF ITS OWN sought by one party an AI (the bank's 213 wood pays
+// two Town Centers), found by 2 of 6 (the others none within SST_TOWN_T), its Town Center laid at once and training
+// from minutes 8-10 - laid only at 7.7, 9.5, 13.6 minutes and never paid before priority.c held its price.
 #define SST_EVERY 3000
 #define SST_QUICK 500         // a look early, this long after the last at least, when one is due (sst_due)
 #define SST_START_T 100
@@ -103,6 +109,12 @@
 #define SST_GBAD 64           // edge tiles given up as goals
 #define SST_APART 24          // the parties' goals at sea: a heading ending this near another's counts less
 #define SST_GATHER_T 300000   // the other parties brought to the place settled on: this long at most
+#define SST_TOWNS 8           // A TOWN OF ITS OWN: the towns its parties founded, known at once
+#define SST_TOWN_MIN 8        // ... a party with this many citizens at least
+#define SST_TOWN_KEEP 25      // ... while every town has this many of its citizens besides (100 aboard: 3 towns; 30: one)
+#define SST_TOWN_APART 40     // ... this far from every town of its
+#define SST_TOWN_T 180000     // ... sought this long after the first was settled on, then the party gathers
+#define SST_TOWN_LIFE 600000  // ... its Town Center laid (build.c) this long after at most
 #define SST_LANDS 256
 #define SST_SHORE_R 24        // the shore found for a place: this far from its spot at most
 #define SST_LEVEL_T 300000
@@ -120,7 +132,7 @@ enum { SSP_NONE, SSP_SAIL, SSP_LAND, SSP_LOOK, SSP_BOARD, SSP_GATHER, SSP_DONE }
 struct sst_cell { unsigned land; uint16_t trees; uint8_t food, stone, gold, iron, mine_res, taken, ground; ivec2 at, mine, bush; };
 struct sst_place { unsigned land; int trees, food, stone, gold, iron, cell, taken, ground; ivec2 spot; };
 struct sst_party {
-    uint8_t phase, look_first;    // look_first: SSP_LAND lands to look at the land (else to settle)
+    uint8_t phase, look_first, own;   // look_first: SSP_LAND lands to look at the land (else to settle); own: on for A TOWN OF ITS OWN
     uint32_t since, reissue, goal_t, close_t, trip, log_t, near_t;   // close_t: SSP_LAND's transport by the shore since; trip: its time to get there; near_t: since it came nearest
     ee_unit *ship; int ship_id;
     ivec2 goal, shore, spot;
@@ -138,6 +150,15 @@ internal struct sst_st {
     int nopen; unsigned open[SST_LANDS];   // the lands with an edge (sst_scan): more of them to see
     struct sst_cell *cell; int n, size; ee_map *map;
 } g_sst[16];
+internal struct { ivec2 spot; uint32_t t; } g_sst_town[16][SST_TOWNS];   // A TOWN OF ITS OWN: the places, when (kept past the sea start: build.c)
+internal int g_sst_ntown[16];
+// a place this near one of its towns (the first's spot, a party's own): no town of its own there
+internal int sst_near_town(const struct sst_st *s, ivec2 p) {
+    unsigned idx = (unsigned)(s - g_sst) & 15;
+    if (s->phase == SST_SETTLED && ivec2_dist2(p, s->spot) < SST_TOWN_APART * SST_TOWN_APART) return 1;
+    for (int k = 0; k < g_sst_ntown[idx]; k++) if (ivec2_dist2(p, g_sst_town[idx][k].spot) < SST_TOWN_APART * SST_TOWN_APART) return 1;
+    return 0;
+}
 internal struct sst_place *g_sst_pl;   // the places of the AI whose cells were counted last (sst_scan: each look before its picks)
 internal int g_sst_npl;
 internal struct { ivec2 at; unsigned land; } g_sst_edge[SST_EDGES];   // the edges of the lands (sst_scan: the same AI's)
@@ -340,7 +361,8 @@ internal int sst_pick(struct sst_st *s, ivec2 from, int level, unsigned land, iv
             for (int c = 0; c < nc; c++) {
                 const struct sst_place *p = &g_sst_pl[c];
                 if (tried[c] || !p->land || (land && p->land != land)) continue;
-                if ((as_look ? !sst_lookable(s, p) : !sst_viable(p, l)) || sst_spot_taken(s, p->spot) || (k >= 0 && sst_busy(s, p->land, k))) { tried[c] = 1; continue; }
+                if ((as_look ? !sst_lookable(s, p) : !sst_viable(p, l)) || sst_spot_taken(s, p->spot) || (k >= 0 && sst_busy(s, p->land, k)) ||
+                    (k >= 0 && s->pa[k].own && sst_near_town(s, p->spot))) { tried[c] = 1; continue; }
                 if (rmax > 0 && ivec2_dist2(p->spot, around) > rmax * rmax) { tried[c] = 1; continue; }
                 int d = ivec2_dist2(p->spot, from);
                 if (best < 0 || d < bd) { best = c; bd = d; }
@@ -513,8 +535,50 @@ internal void sst_end(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t no
 internal void sst_gather(struct sst_party *a, uint32_t now) {
     a->phase = SSP_GATHER; a->since = now ? now : 1; a->reissue = 0; a->close_t = 0; a->shore = iv2(-1, -1);
 }
+// party k's citizens: aboard its transport, or ashore on its land while it explores it
+internal int sst_party_cits(ee_player *pl, const struct sst_party *a) {
+    ee_unit *crew[64];
+    if (a->phase == SSP_LOOK) return sst_crew(pl, a->land, crew, 64);
+    return a->ship && sst_alive(a->ship, a->ship_id, pl) ? ex_cargo_citizens(a->ship) : 0;
+}
+// its citizens: on the map, aboard its parties' transports
+internal int sst_cits(ee_player *pl, const struct sst_st *s) {
+    int n = 0;
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it); )
+        n += unit_get_owner(it.u) == pl && unit_alive(it.u) && unit_on_map(it.u) && is_citizen_type(unit_type_get_id(it.td));
+    for (int k = 0; k < s->np; k++)
+        if (s->pa[k].phase != SSP_LOOK && s->pa[k].phase != SSP_NONE && s->pa[k].ship && sst_alive(s->pa[k].ship, s->pa[k].ship_id, pl)) n += ex_cargo_citizens(s->pa[k].ship);
+    return n;
+}
+// A TOWN OF ITS OWN (the player 2026-12-06: "the ai dosnt has to focus its citezens first, with a 100 citezens start
+// it might settle multiple spots it finds viable" - every Town Center trains citizens): once the first place is settled
+// on, a party at sea, landing or exploring another land with SST_TOWN_MIN citizens or more goes on for a place of
+// level 0 of its own - SST_TOWN_APART from every town of its - while every town keeps SST_TOWN_KEEP of the citizens
+// besides and the bank pays a Town Center more for each; the first parties first. Found: the place listed for build.c
+// (its Town Center there, sst_town_due), the party done. None in SST_TOWN_T: it gathers as the others.
+internal int sst_own_ok(ee_player *pl, int towns, int cits, int mine) {
+    if (mine < SST_TOWN_MIN || cits - mine < SST_TOWN_KEEP * towns) return 0;
+    const int *stock = player_stock_at(pl);
+    for (int r = 2; r < 7 && stock; r++) if (stock[r] < unit_cost(pl, UT(B_TOWN_CENTER), r) * (towns + 1)) return 0;
+    return stock != NULL;
+}
+internal void sst_settle(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t now, int k, const struct sst_place *p, int lv, const char *how);
+// party k found place p: the first settled on (sst_settle), or a town of its own
+internal void sst_found(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t now, int k, const struct sst_place *p, int lv, const char *how) {
+    struct sst_party *a = &s->pa[k];
+    if (s->phase != SST_SETTLED || !a->own) { sst_settle(pl, idx, s, now, k, p, lv, how); return; }
+    if (g_sst_ntown[idx] < SST_TOWNS) { g_sst_town[idx][g_sst_ntown[idx]].spot = p->spot; g_sst_town[idx][g_sst_ntown[idx]].t = now ? now : 1; g_sst_ntown[idx]++; }
+    bd_look_now(idx);
+    sst_say(idx, now, "ship %d: a town of its own (%s): the place at %d,%d, level %d - %d trees, food %d, stone %d, gold %d, iron %d", k + 1, how,
+            p->spot.x, p->spot.y, lv, p->trees, p->food, p->stone, p->gold, p->iron);
+    a->land = p->land; a->own = 0;
+    sst_free_crew(s, pl, k);
+    if (a->ship && sst_alive(a->ship, a->ship_id, pl)) cl_end(a->ship, CLW_EXPLORE);
+    g_xp_other[idx][k].who = NULL;
+    a->phase = SSP_DONE;
+}
 // the place p settled on (party k's, -1 none): the party there done, those on another land aboard again, the
-// transports at sea to its land
+// transports at sea to its land - or on for A TOWN OF ITS OWN
 internal void sst_settle(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t now, int k, const struct sst_place *p, int lv, const char *how) {
     s->phase = SST_SETTLED; s->since = now ? now : 1; s->spot = p->spot; s->land = p->land; s->settler = k;
     bd_look_now(idx);
@@ -522,6 +586,7 @@ internal void sst_settle(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t
     if (k >= 0) snprintf(who, sizeof who, "ship %d", k + 1);
     sst_say(idx, now, "%s settled (%s): the place at %d,%d, level %d - %d trees, food %d, stone %d, gold %d, iron %d", who, how,
             p->spot.x, p->spot.y, lv, p->trees, p->food, p->stone, p->gold, p->iron);
+    int towns = 1, cits = sst_cits(pl, s);
     for (int m = 0; m < s->np; m++) {
         struct sst_party *a = &s->pa[m];
         if (a->phase < SSP_SAIL || a->phase > SSP_GATHER) continue;
@@ -530,6 +595,12 @@ internal void sst_settle(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t
             if (a->ship && sst_alive(a->ship, a->ship_id, pl)) cl_end(a->ship, CLW_EXPLORE);
             a->phase = SSP_DONE;
             g_xp_other[idx][m].who = NULL;
+            continue;
+        }
+        int mine = sst_party_cits(pl, a);
+        if (a->phase <= SSP_LOOK && sst_own_ok(pl, towns, cits, mine)) {
+            a->own = 1; towns++; cits -= mine;
+            sst_say(idx, now, "ship %d: on for a town of its own (%d citizens, %d with the towns before it)", m + 1, mine, cits);
         } else if (a->phase == SSP_LOOK) {
             sst_free_crew(s, pl, m);
             if (a->ship && sst_alive(a->ship, a->ship_id, pl)) { a->phase = SSP_BOARD; a->since = now ? now : 1; a->reissue = 0; }
@@ -598,6 +669,16 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
     struct sst_party *a = &s->pa[k];
     if (a->phase < SSP_SAIL || a->phase > SSP_GATHER) return;
     ee_unit *sh = a->ship && sst_alive(a->ship, a->ship_id, pl) ? a->ship : NULL;
+    if (a->own && s->phase == SST_SETTLED && now - s->since >= SST_TOWN_T) {   // A TOWN OF ITS OWN not found in time: it gathers
+        a->own = 0;
+        sst_say(idx, now, "ship %d: no place of its own in %u s - to the place settled on", k + 1, SST_TOWN_T / 1000);
+        if (a->phase == SSP_LOOK) {
+            sst_free_crew(s, pl, k);
+            if (sh) { a->phase = SSP_BOARD; a->since = now ? now : 1; a->reissue = 0; }
+            else a->phase = SSP_DONE;
+        } else if (a->phase != SSP_BOARD) sst_gather(a, now);
+        return;
+    }
     if (!sh) {   // the transport lost: a party ashore explores on, the others are done
         a->ship = NULL;
         if (a->phase != SSP_LOOK) { sst_done(pl, idx, s, k, now, "its transport lost"); return; }
@@ -613,12 +694,12 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
     if (a->phase == SSP_SAIL) {
         if (ex_cargo_citizens(sh) <= 0 && unit_on_map(sh)) {   // nobody aboard any more (unloaded by another hand)
             if (sst_active(s, k)) sst_done(pl, idx, s, k, now, "nobody aboard");
-            else if (sst_pick(s, at, SST_ANY, 0, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) sst_settle(pl, idx, s, now, k, &p, lv, "nobody aboard");   // those ashore settle
+            else if (s->phase == SST_SEEK && sst_pick(s, at, SST_ANY, 0, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) sst_settle(pl, idx, s, now, k, &p, lv, "nobody aboard");   // those ashore settle
             else sst_end(pl, idx, s, now, "nobody aboard");
             return;
         }
         ivec2 shore;
-        if (ocean && sst_pick(s, at, sst_level(s, now), 0, iv2(0, 0), 0, ocean, 1, k, &p, &shore, &lv)) {
+        if (ocean && sst_pick(s, at, a->own ? 0 : sst_level(s, now), 0, iv2(0, 0), 0, ocean, 1, k, &p, &shore, &lv)) {
             sst_land(idx, s, k, now, &p, shore, lv, at);
             g_xp_other[idx][k].who = NULL;
             unit_goal(sh, ld_unload(sh, shore), 0, 0x1F40);
@@ -651,7 +732,7 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
         return;
     }
     if (a->phase == SSP_LAND && ex_cargo(sh) <= 0) {   // all ashore
-        if (!a->look_first && sst_pick(s, a->spot, 0, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) sst_settle(pl, idx, s, now, k, &p, lv, "seen from the sea");
+        if (!a->look_first && sst_pick(s, a->spot, 0, a->land, iv2(0, 0), 0, 0, 0, k, &p, &o, &lv)) sst_found(pl, idx, s, now, k, &p, lv, "seen from the sea");
         else {
             a->phase = SSP_LOOK; a->since = now ? now : 1; a->log_t = 0; a->idle = 0;
             for (int j = 0; j < SST_CREW; j++) { a->sc[j].u = NULL; a->sc[j].g = iv2(-1, -1); }
@@ -691,7 +772,7 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
         }
         for (int j = 0; j < n; j++) cl_take(crew[j], CLP_TASK, CLW_EXPLORE, SST_EVERY * 3);
         int going = sst_scouts(pl, idx, s, k, crew, n, now);
-        if (sst_pick(s, a->shore, 0, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) { sst_settle(pl, idx, s, now, k, &p, lv, "found exploring the land"); return; }
+        if (sst_pick(s, a->shore, 0, a->land, iv2(0, 0), 0, 0, 0, k, &p, &o, &lv)) { sst_found(pl, idx, s, now, k, &p, lv, "found exploring the land"); return; }
         if (!a->log_t || now - a->log_t >= 60000) {
             a->log_t = now ? now : 1;
             int lv1 = sst_pick(s, a->shore, 1, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv);
@@ -705,12 +786,12 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
         if (now - a->since < SST_LOOK_MIN) return;
         if (going == 0 && !a->idle++ && now - a->since < SST_LOOK_MAX) return;
         int level = sst_level(s, now);
-        if (sst_pick(s, a->shore, level > 1 ? level : 1, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) { sst_settle(pl, idx, s, now, k, &p, lv, "the land explored"); return; }
+        if (!a->own && sst_pick(s, a->shore, level > 1 ? level : 1, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) { sst_settle(pl, idx, s, now, k, &p, lv, "the land explored"); return; }
         sst_give_up(s, a->land, a->shore, 1);
         sst_say(idx, now, "ship %d: the land of %d,%d explored in %.0f s (%d tiles of it beside the dark left, none to be walked to): no place to live (level %d open) - %s",
                 k + 1, a->shore.x, a->shore.y, (now - a->since) / 1000.0, sst_edges_of(a->land), level > 1 ? level : 1, sh ? "aboard again" : "no transport");
         if (!sh) {   // nothing to board: the best there at any level, when no other party is out
-            if (!sst_active(s, k) && sst_pick(s, a->shore, SST_ANY, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) sst_settle(pl, idx, s, now, k, &p, lv, "no transport to board");
+            if (s->phase == SST_SEEK && !sst_active(s, k) && sst_pick(s, a->shore, SST_ANY, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) sst_settle(pl, idx, s, now, k, &p, lv, "no transport to board");
             else sst_done(pl, idx, s, k, now, "no transport to board: they stay");
             return;
         }
@@ -731,7 +812,7 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
             }
             a->boards++;
             sst_say(idx, now, "ship %d: %d aboard (%d left ashore) - %s", k + 1, aboard, n, s->phase == SST_SETTLED ? "to the place settled on" : "on");
-            if (s->phase == SST_SETTLED) sst_gather(a, now);
+            if (s->phase == SST_SETTLED && !a->own) sst_gather(a, now);
             else { a->phase = SSP_SAIL; a->since = now ? now : 1; a->goal = iv2(-1, -1); }
             return;
         }
@@ -874,8 +955,31 @@ internal void sea_start_tick(ee_player *pl, uint32_t now) {
     if (!pl || is_vanilla(pl)) return;
     sst_tick(pl, (unsigned)player_get_index(pl) & 15, now);
 }
+// build.c: a town of its own (A TOWN OF ITS OWN) whose Town Center is still to be laid - none of its, standing or
+// going up, within BD_SEA_R + 4 of the place (1 and *p)
+internal int sst_town_due(ee_player *pl, unsigned idx, uint32_t now, ivec2 *p) {
+    idx &= 15;
+    for (int k = 0; k < g_sst_ntown[idx]; k++) {
+        if (now < g_sst_town[idx][k].t || now - g_sst_town[idx][k].t >= SST_TOWN_LIFE) continue;
+        ivec2 q = g_sst_town[idx][k].spot;
+        int has = 0, r = BD_SEA_R + 4;
+        FOR_PLAYER_UNITS(u, pl) {
+            int t = unit_type_id(u);
+            if ((t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL)) && ivec2_dist2(unit_get_tile(u), q) <= r * r) { has = 1; break; }
+        }
+        if (!has) { *p = q; return 1; }
+    }
+    return 0;
+}
+// build.c: at lies by a town of its own (a Town Center may go up there while the sea start holds its town elsewhere)
+internal int sst_town_at(unsigned idx, ivec2 at) {
+    idx &= 15;
+    for (int k = 0; k < g_sst_ntown[idx]; k++) if (ivec2_dist2(at, g_sst_town[idx][k].spot) <= (BD_SEA_R + 2) * (BD_SEA_R + 2)) return 1;
+    return 0;
+}
 internal void sea_start_new_game(void) {
     for (int i = 0; i < 16; i++) free(g_sst[i].cell);
     memset(g_sst, 0, sizeof g_sst);
+    memset(g_sst_town, 0, sizeof g_sst_town); memset(g_sst_ntown, 0, sizeof g_sst_ntown);
     free(g_sst_pl); g_sst_pl = NULL; g_sst_npl = 0; g_sst_nedge = 0;
 }

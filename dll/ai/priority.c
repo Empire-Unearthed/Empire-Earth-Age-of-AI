@@ -230,6 +230,7 @@ internal int towns_laid(ee_player *pl, int settle) {
     return n;
 }
 internal int sst_hold(unsigned idx);   // seastart.c
+internal int sst_town_due(ee_player *pl, unsigned idx, uint32_t now, ivec2 *p);   // seastart.c A TOWN OF ITS OWN
 internal int prio_first_town(ee_player *pl, int type, int *first) {
     *first = 0;
     if (!ut_has(UT(B_SETTLEMENT)) || cz_producers(pl) > 0) return 0;
@@ -251,6 +252,18 @@ internal int prio_refuses(ee_player *pl, int type) {
     int first = 0;
     if (prio_first_town(pl, type, &first)) return 1;
     if (first && (type == UT(B_SETTLEMENT) || type == UT(B_TOWN_CENTER))) return 0;
+    // A TOWN OF ITS OWN (seastart.c): a sea start's party settled on a place of its own - its Town Center waits for no
+    // row, and no other building takes its price meanwhile (the first test: laid at 7.7, 9.5 and 13.6 minutes, its wood
+    // spent on the first town's buildings each time)
+    ivec2 own;
+    if (sst_town_due(pl, idx, game_time(), &own)) {
+        if (type == UT(B_TOWN_CENTER)) return 0;
+        const int *stock = player_stock_at(pl);
+        for (int r = 2; r < 7; r++) {
+            int c = unit_cost(pl, type, r), need = unit_cost(pl, UT(B_TOWN_CENTER), r);
+            if (c > 0 && need > 0 && stock[r] - c < need) return 1;
+        }
+    }
     int ferry[7] = { 0 };
     expand_transport_hold(pl, ferry);   // a ferry's transport waited for (the game's computer player off)
     if (!g_farm_hold[idx] && !g_prio_cur[idx] && !g_bd_temple_want[idx] && !g_bd_hosp_want[idx] && !prio_hero_any(idx) && !g_aa_urgent[idx] && !g_shelter_urgent[idx] && !prio_research_any(idx) && !prio_towers_any(idx) && !prio_ring_any(idx) && !ferry[3] && !ferry[5] && !ferry[6]) return 0;

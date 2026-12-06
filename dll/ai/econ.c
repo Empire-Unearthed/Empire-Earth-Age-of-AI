@@ -2058,8 +2058,12 @@ internal void budget_reserve(ee_player *pl, int reserve[7]) {
     // FOOD, the player's Stone Age game of 2026-11-18 on an islands map: following him, his AIs held nothing and trained
     // citizens with all the food the island's herds gave; when he advanced at minute 23 the herds were eaten, the epoch
     // cost food it never had again - no Stone Age, so no dock and no fishing boat, 155 of 215 citizens idle at minute 89)
+    // CITIZENS FIRST (the player 2026-12-06, a sea start with 30 citizens, 800 food in the bank and none trained for
+    // 13 minutes - every request refused for the Tool and Copper Ages' 1600 food: "getting food going and starting to
+    // produce citezens is most important"): before the farms no food is held while its workforce is under
+    // min_workforce - the citizens it trains bring the wild food in that pays the epochs; above it, FINITE FOOD holds
     if (follow_held(pl)) {
-        if (copper_mode(pl) && next <= FARM_EPOCH && !g_rs_econ_first[(unsigned)player_get_index(pl) & 15]) reserve[2] = epoch_cost(pl, next, 2);
+        if (copper_mode(pl) && next <= FARM_EPOCH && !g_rs_econ_first[(unsigned)player_get_index(pl) & 15] && workforce(pl) >= g_min_workforce) reserve[2] = epoch_cost(pl, next, 2);
         return;
     }
     ee_tech_data *data = tt_epoch_get_tech_data(tech_tree_epoch_rec_at(tt, next));
@@ -2067,6 +2071,7 @@ internal void budget_reserve(ee_player *pl, int reserve[7]) {
     if (copper_mode(pl) && next <= FARM_EPOCH) {   // copper_plan=next_epoch: only the next epoch's
         for (int r = 2; r < 7; r++)
             for (int e = next; e <= (copper_mode(pl) == 2 ? next : FARM_EPOCH); e++) reserve[r] += epoch_cost(pl, e, r);
+        if (workforce(pl) < g_min_workforce) reserve[2] = 0;   // CITIZENS FIRST (above)
         return;
     }
     int remaining = (int)(civ_mgr_get_timer(cm, 0) - game_time());

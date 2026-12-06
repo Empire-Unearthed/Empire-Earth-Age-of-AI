@@ -57,6 +57,8 @@
 #define BD_DROP_METAL 3   // a gold or iron mine's: the Settlement's middle this near (its half, a tile's gap, the mine)
 #define BD_SEA_R 10       // THE SEA START's Town Center: this near the place it settled on (seastart.c)
 internal int sst_spot(unsigned idx, ivec2 *p);   // seastart.c
+internal int sst_town_due(ee_player *pl, unsigned idx, uint32_t now, ivec2 *p);   // seastart.c A TOWN OF ITS OWN
+internal int sst_town_at(unsigned idx, ivec2 at);
 #define BD_DSITES 2048
 #define BD_AP_SAVE 300000
 #define BD_GUARD 7
@@ -1289,6 +1291,11 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         if (!type && !placed && (sbest < 0x7FFFFFFF || sea) && !wait[1] && ut_has(UT(B_TOWN_CENTER)) && !towns_laid(pl, 0) && can_build(pl, UT(B_TOWN_CENTER)) && bd_pays(pl, UT(B_TOWN_CENTER), com)) {
             if (bd_spot(pl, idx, UT(B_TOWN_CENTER), sea ? ssp : sp, 2, sea ? BD_SEA_R : 6, &at)) { type = UT(B_TOWN_CENTER); what = sea ? "the first Town Center at the place the sea start settled on" : "the first Town Center by a mine (no citizen producer)"; } else b->no_spot++;
         }
+        // A TOWN OF ITS OWN (seastart.c): a party of the sea start settled on a place of its own - its Town Center there
+        ivec2 own;
+        if (!type && !placed && !wait[1] && ut_has(UT(B_TOWN_CENTER)) && can_build(pl, UT(B_TOWN_CENTER)) && sst_town_due(pl, idx, now, &own) && bd_pays(pl, UT(B_TOWN_CENTER), com)) {
+            if (bd_spot(pl, idx, UT(B_TOWN_CENTER), own, 2, BD_SEA_R, &at)) { type = UT(B_TOWN_CENTER); what = "a Town Center at a town of its own the sea start found"; } else b->no_spot++;
+        }
         if (sea) sbest = 0x7FFFFFFF;   // nor a Settlement by a mine elsewhere (one seen from the sea, on another land)
         if (!type && !placed && sbest < 0x7FFFFFFF && !open_settle && !wait[1] && ut_has(UT(B_SETTLEMENT)) && can_build(pl, UT(B_SETTLEMENT)) && bd_pays(pl, UT(B_SETTLEMENT), com)) {
             if (bd_spot(pl, idx, UT(B_SETTLEMENT), sp, 2, smetal ? BD_DROP_METAL : 6, &at)) { type = UT(B_SETTLEMENT); what = "a Settlement by a mine"; } else b->no_spot++;
@@ -1641,7 +1648,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         }
     }
     ivec2 sea_at;
-    if ((type == UT(B_SETTLEMENT) || type == UT(B_TOWN_CENTER)) && sst_spot(idx, &sea_at) && ivec2_dist2(at, sea_at) > (BD_SEA_R + 2) * (BD_SEA_R + 2))
+    if ((type == UT(B_SETTLEMENT) || type == UT(B_TOWN_CENTER)) && sst_spot(idx, &sea_at) && ivec2_dist2(at, sea_at) > (BD_SEA_R + 2) * (BD_SEA_R + 2) && !sst_town_at(idx, at))
         type = 0;   // THE SEA START settled on a place: its town there, none elsewhere (seastart.c)
     if (type) {
         census_build_ask(bm, type);   // the test log's count: the mod's, not the game's entry
