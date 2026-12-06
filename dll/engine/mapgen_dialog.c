@@ -123,8 +123,8 @@ internal HWND md_ctl(HWND d, int id) {   // a control: the dialog's, else the ro
     return c || !g_md.rows ? c : GetDlgItem(g_md.rows, id);
 }
 // A NUMBER'S ROW (the starting resources' counts; the player 2026-12-05: "a dropbox that also acapts typing in? (and
-// red text if the value cant be parsed)"): its dropdown lists the row's range and takes a number typed in its field.
-// Text that is no whole number in the range is red (the palette's mistake colour, ageofai_config.exe's) and not taken:
+// red text if the value cant be parsed)"): its dropdown lists the row's range (a long one a list of its own: md_list)
+// and takes a number typed in its field. Text that is no whole number in the range is red (the palette's mistake colour, ageofai_config.exe's) and not taken:
 // the preview keeps the last good one, OK is refused while one is (the field gets the focus)
 internal int md_is_number(int row) { return k_settings[MD_FIRST + row].kind != SETK_CHOICE; }
 internal uint8_t g_md_bad[MD_ROWS];
@@ -136,6 +136,21 @@ internal const wchar_t *md_named(int row, int *v) {   // the row's named value's
     if (!name) return NULL;
     snprintf(key, sizeof key, "map_v_%s", name);
     return word_w(key);
+}
+// A number whose range is too long to list has a list of its own; any other in the range typed in (the player
+// 2026-12-06: "reduce the citezen dropdown to 1,2,3,4,5,10,15,20 and allow manual number up to 100")
+internal const struct { int row, n, v[12]; } k_md_lists[] = { { SETTING_map_start_citizens, 8, { 1, 2, 3, 4, 5, 10, 15, 20 } } };
+internal int md_list(int row, int k, int *v) {   // the row's list's k-th number -> 1, *v; 0 past its end
+    const struct setting_row *r = &k_settings[MD_FIRST + row];
+    for (int i = 0; i < (int)(sizeof k_md_lists / sizeof *k_md_lists); i++)
+        if (k_md_lists[i].row == MD_FIRST + row) {
+            if (k >= k_md_lists[i].n) return 0;
+            *v = k_md_lists[i].v[k];
+            return 1;
+        }
+    if (k > r->b - r->a) return 0;   // (else its whole range)
+    *v = r->a + k;
+    return 1;
 }
 internal void md_number_text(int row, int v, wchar_t *t, int cap) {   // a number's field as the dialog shows it
     int named;
@@ -547,7 +562,7 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
                 wchar_t t[48];
                 int named;
                 if (md_named(i, &named)) { md_number_text(i, named, t, 48); SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)t); }
-                for (int n = r->a; n <= r->b; n++) { wsprintfW(t, L"%d", n); SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)t); }
+                for (int k = 0, n; md_list(i, k, &n); k++) { wsprintfW(t, L"%d", n); SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)t); }
                 md_number_text(i, *md_value(i), t, 48);
                 SendMessageW(c, CB_LIMITTEXT, 40, 0);
                 SetWindowTextW(c, t);

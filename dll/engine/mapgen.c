@@ -2770,6 +2770,36 @@ internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *qu
         }
     }
 }
+// THE GROUND A START'S UNITS STAND ON (map_start_citizens' town and nomads): what its citizens reach from x0, y0 as the
+// game sees it once the map's objects stand - over land only, not through a tree, a mine or a forage patch, and a
+// diagonal step only where both tiles beside it are open too. The game's land areas are split so (2026-12-06, the
+// citizens' tiles' areas read: up to 88 of 500 nomads on One Continent in another area than their start by mg_walk);
+// a citizen in a pocket of its own got an order to gather beyond it, found nothing it reaches and was sent to 0,0 -
+// the game's gathering read an empty target and crashed (Lakeland's seed 2, 30 citizens and more). Nor on the map's
+// edge: the tiles beside the diamond's border or space are an area of their own in the game (all of the rest, read:
+// x - y = -58 on a map of 116, Art of Conquest's beside space)
+internal int mg_open(const struct mg *g, int x, int y) {
+    int o = x < 0 || y < 0 || x >= g->n || y >= g->n ? 0 : g->obj[y * g->n + x];
+    if (mg_kind(g, x, y) != MG_K_LAND || (o && o - 1 != MG_FISH && o - 1 != MG_ANIMAL && o - 1 != MG_AMBIENT)) return 0;
+    for (int k = 0; k < 9; k++)
+        if (mg_kind(g, x + k % 3 - 1, y + k / 3 - 1) == MG_K_OFF) return 0;
+    return 1;
+}
+internal void mg_walk_open(const struct mg *g, int x0, int y0, uint8_t *seen, int *queue) {
+    int n = g->n, head = 0, tail = 0;
+    queue[tail++] = y0 * n + x0;
+    seen[y0 * n + x0] = 1;
+    while (head < tail) {
+        int x = queue[head] % n, y = queue[head] / n;
+        head++;
+        for (int k = 0; k < 9; k++) {
+            int tx = x + k % 3 - 1, ty = y + k / 3 - 1;
+            if (!mg_open(g, tx, ty) || seen[ty * n + tx] || (tx != x && ty != y && (!mg_open(g, tx, y) || !mg_open(g, x, ty)))) continue;
+            seen[ty * n + tx] = 1;
+            queue[tail++] = ty * n + tx;
+        }
+    }
+}
 // A START'S GROUND (the player 2026-11-30: "it should stay playable ... one player has no trees and cant reach most
 // mines on its island, the other is stuck on a plateu with no acces to the coast"): of its continent's land the tiles
 // its walk reaches (*own all of them), and whether it reaches the shore (a tile beside the sea: its docks) -> reached
@@ -3970,11 +4000,11 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // start's place (mg_starts) and its own resources (mg_starts_own) as for a town, then its citizens - map_start_citizens:
 // the game's count for each (per_player), else that many for all (the player 2026-12-06: "add a citezens field to
 // starting resources, the default is "per player" using the games count, but it also acapts custom values") -
-//   TOWN - the Capitol, the citizens in columns of six east of it;
-//   NOMADS - no town: each citizen on a free tile of the plain (mg_free) the start reaches over land, 10 - 25 tiles
-//     from it and 3 from the others (the map's draws: every PC places them alike); where that finds no room (a small
-//     island) wider and closer (5 - 40), then the nearest tile it reaches over land at all - every citizen placed.
-//     The view on the start's place;
+//   TOWN - the Capitol, the citizens in two columns east of it, more round it (mg_start_town);
+//   NOMADS - no town: each citizen on a free tile of the plain (mg_free) of the start's own ground (mg_walk_open: as
+//     the game's land areas), 10 - 25 tiles from it and 3 from the others (the map's draws: every PC places them
+//     alike); where that finds no room (a small island) wider and closer (5 - 40), then the nearest tile of that
+//     ground at all, then one taken already - every citizen placed. The view on the start's place;
 //   OFF THE COAST - no town: a transport of the player's epoch on its own water as far off the land as every
 //     player's water allows, the same for all (mg_start_ships), the citizens put aboard at the game's first safe
 //     point (unit_board, as the load goal does when one comes aboard: mapgen_safe_point; another transport on the
@@ -3985,7 +4015,7 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // a host's choice) every player starts in a town, the player told on the screen (notice). The AI lays its first
 // town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL).
 enum { MG_START_TOWN, MG_START_NOMADS, MG_START_COAST };
-#define MG_CITIZENS_MAX 30   // (map_start_citizens' range; the game's own count at most so many too)
+#define MG_CITIZENS_MAX 100  // (map_start_citizens' range; the game's own count at most so many too)
 #define MG_NOMAD_LO 10
 #define MG_NOMAD_HI 25
 internal int mg_start_avail(int lay, int start) { return !(start == MG_START_COAST && lay == MG_L_LAND); }
@@ -3994,7 +4024,7 @@ internal int mg_start_nomads(struct mg *g, ee_player *pl, int sx, int sy, int wa
     uint8_t *seen = calloc((size_t)(n * n), 1);
     int *queue = malloc((size_t)(n * n) * sizeof *queue);
     if (!seen || !queue) { free(seen); free(queue); return 0; }
-    mg_walk(g, sx, sy, seen, queue, 1, 1);
+    mg_walk_open(g, sx, sy, seen, queue);
     for (int k = 0; k < want && k < MG_CITIZENS_MAX; k++) {
         int x = -1, y = -1;
         for (int t = 0; t < 800 && x < 0; t++) {   // (the ring, then 5 - 40 from the 400th try)
@@ -4011,8 +4041,44 @@ internal int mg_start_nomads(struct mg *g, ee_player *pl, int sx, int sy, int wa
             for (int j = 0; j < made && ok; j++) ok = px[j] != tx || py[j] != ty;
             if (ok && (best < 0 || d2 < (best % n - sx) * (best % n - sx) + (best / n - sy) * (best / n - sy))) best = i;
         }
+        if (x < 0 && made) { x = px[k % made]; y = py[k % made]; }   // (the ground full: two on a tile, the game moves them apart)
         if (x < 0) continue;
         if (mapgen_unit(k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), pl, (float)x + 0.5f, (float)y + 0.5f, g->map)) { px[made] = x; py[made] = y; made++; }
+    }
+    free(seen); free(queue);
+    return made;
+}
+// a town's citizens: the first twelve in two columns east of the Capitol (sx, sy: its place), as ever; more (up to 100:
+// columns of six on would reach 17 tiles out, into the water or a forest) each on the nearest free tile of the plain
+// (mg_free: no resource, no cliff) of the start's own ground (mg_walk_open), 4 tiles from the Capitol's middle at
+// least, off the columns and the others - none left (a small island; 2026-12-06: Lakeland's seed 2 ran out at 85
+// within 20 tiles, the columns that went on stood on a cliff, and the game's path search crashed on one): the nearest
+// land of that ground at all, then one taken already (two on a tile: the game moves them apart). Never the water, a
+// cliff or a pocket; with no memory to look one isn't made
+#define MG_TOWN_COLUMNS 12
+internal int mg_start_town(struct mg *g, ee_player *pl, int sx, int sy, int want) {
+    int n = g->n, made = 0, px[MG_CITIZENS_MAX], py[MG_CITIZENS_MAX], placed = 0;
+    uint8_t *seen = want > MG_TOWN_COLUMNS ? calloc((size_t)(n * n), 1) : NULL;
+    int *queue = seen ? malloc((size_t)(n * n) * sizeof *queue) : NULL;
+    if (seen && queue) mg_walk_open(g, sx, sy, seen, queue);
+    for (int k = 0; k < want && k < MG_CITIZENS_MAX; k++) {
+        float x = (float)sx + 3.5f + (float)(k / 6), y = (float)sy - 2.5f + (float)(k % 6);
+        if (k >= MG_TOWN_COLUMNS) {
+            long best = -1;
+            int bx = 0, by = 0;
+            for (int pass = 0; pass < 3 && best < 0 && seen && queue; pass++)   // (a free tile, then any land, then one taken already)
+                for (int i = 0; i < n * n; i++) {
+                    int tx = i % n, ty = i / n, dx = tx - sx, dy = ty - sy, ok;
+                    long d2 = (long)(2 * dx + 1) * (2 * dx + 1) + (long)(2 * dy + 1) * (2 * dy + 1);   // (in half tiles: the tile's middle from the Capitol's)
+                    if (d2 < 64 || (best >= 0 && d2 >= best) || !seen[i] || (pass ? mg_kind(g, tx, ty) != MG_K_LAND : !mg_free(g, tx, ty))) continue;
+                    ok = !(dx >= 3 && dx <= 4 && dy >= -3 && dy <= 2);   // (the columns)
+                    for (int j = 0; j < placed && ok && pass < 2; j++) ok = px[j] != tx || py[j] != ty;
+                    if (ok) { best = d2; bx = tx; by = ty; }
+                }
+            if (best < 0) continue;
+            x = (float)bx + 0.5f; y = (float)by + 0.5f; px[placed] = bx; py[placed] = by; placed++;
+        }
+        made += mapgen_unit(k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), pl, x, y, g->map) != NULL;
     }
     free(seen); free(queue);
     return made;
@@ -4415,8 +4481,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
             vx = (float)wx[i] + 0.5f; vy = (float)wy[i] + 0.5f;
         } else {
             units += mapgen_unit(UT(B_CAPITOL), pl, cx, cy, map) != NULL;
-            for (int k = 0; k < want && k < MG_CITIZENS_MAX; k++)
-                units += mapgen_unit(k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), pl, cx + 3.5f + (float)(k / 6), cy - 2.5f + (float)(k % 6), map) != NULL;
+            units += mg_start_town(g, pl, g->sx[seat[i]], g->sy[seat[i]], want);
         }
         g->started[how]++;
         if (i + 1 == human) { start[0] = vx; start[1] = vy; }

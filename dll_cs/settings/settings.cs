@@ -75,7 +75,7 @@
 //
 // A NUMBER WITH A NAMED VALUE: [value_name(v, "name")] on an INT, LIMIT or NUM key - the file writes v as name and
 // takes the name (or v) back, outside the range too (the map's citizens: per_player 0, the game's own count, else
-// 1 - 30); ageofai_config.exe shows the name, the map options' dialog its word (language.eeai map_v_<name>).
+// 1 - 100); ageofai_config.exe shows the name, the map options' dialog its word (language.eeai map_v_<name>).
 // Its v fits a byte (0 - 255: the host sends the map's options so). (rows.h SETTING_VALUE_NAMES; settings.c
 // setting_value_name)
 //

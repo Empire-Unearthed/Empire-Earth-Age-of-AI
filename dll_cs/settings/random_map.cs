@@ -290,9 +290,11 @@ class random_map
         map_start_choice map_start = map_start_choice.town;
         // the citizens a player starts with (the player 2026-12-06: "add a citezens field to starting resources, the
         // default is "per player" using the games count, but it also acapts custom values"): the game's count for each
-        // player, or the same number for all (mapgen.c THE START)
-        /// Every player's citizens - per_player: the game's own count for each, else 1 - 30:
-        [range(1, 30, error: true), value_name(0, "per_player")]
+        // player, or the same number for all (mapgen.c THE START); then "reduce the citezen dropdown to 1,2,3,4,5,10,15,20
+        // and allow manual number up to 100" (the map options' dialog: md_list)
+        /// Every player's citizens - per_player: the game's own count for each, else 1 - 100 (the map options' list
+        /// has 1 - 5, 10, 15 and 20, any other typed in):
+        [range(1, 100, error: true), value_name(0, "per_player")]
         int map_start_citizens = 0;
         // the game's own levels as presets again, and custom: the rows below (the player 2026-11-30: "id like it back
         // with an added custom option, the other fields only apear when custom is selected" - the map options' dialog

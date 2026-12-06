@@ -450,6 +450,9 @@ internal void theme_combo_fit(HWND c) {
     int x = theme_px(4), w = r.right - r.bottom - x - theme_px(2);
     if (w > 0 && (e.left != x || e.right - e.left != w))
         SetWindowPos(ci.hwndItem, NULL, x, e.top, w, e.bottom - e.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    // its text where a dropdown's own starts (theme_paint_combo: 4 in): the edit's margin, the font's own, off (the
+    // player 2026-12-06: the typed fields' text didn't line up with the dropdowns'; a new font sets it again: WM_SETFONT)
+    if (LOWORD(SendMessageA(ci.hwndItem, EM_GETMARGINS, 0, 0))) SendMessageA(ci.hwndItem, EM_SETMARGINS, EC_LEFTMARGIN, 0);
 }
 internal LRESULT CALLBACK theme_drawn_proc(HWND c, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR combo) {
     (void)id;
