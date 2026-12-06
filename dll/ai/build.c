@@ -55,7 +55,7 @@
 #define BD_GRANARIES 96   // no limit of its own (8 fed 64 farmers: the player's game of 2026-11-15, 55 citizens on food, 215 on wood with no field to go to, 25 food in the bank): one more whenever citizens wanted on food find no site
 #define BD_DROP 8
 #define BD_DROP_METAL 3   // a gold or iron mine's: the Settlement's middle this near (its half, a tile's gap, the mine)
-#define BD_SEA_R 10       // THE SEA START's Town Center: this near the place it settled on (founding.c)
+#define BD_SEA_R 10       // THE FOUNDING's Town Center: this near the place it settled on (founding.c)
 internal int found_spot(unsigned idx, ivec2 *p);   // founding.c
 internal int found_town_due(ee_player *pl, unsigned idx, uint32_t now, ivec2 *p);   // founding.c A TOWN OF ITS OWN
 internal int found_town_at(unsigned idx, ivec2 at);
@@ -1307,16 +1307,17 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         // or laid, nothing trains a citizen - the drop site is a Town Center then, as cheap as a Settlement in the game's
         // data (100 wood) and a producer once built, where a Settlement needs 5 citizens used up (garrison.c NO PRODUCER:
         // the way left when a Town Center can't be laid)
-        // THE SEA START (founding.c): the place it settled on, looked at, in place of the nearest mine
+        // THE FOUNDING (founding.c: at sea, on foot, a town lost): the place it settled on, looked at, in place of the nearest
+        // mine - that one only once a founding found no place on any land it reached
         ivec2 ssp;
         int sea = found_spot(idx, &ssp);
         if (!type && !placed && (sbest < 0x7FFFFFFF || sea) && !wait[1] && ut_has(UT(B_TOWN_CENTER)) && !towns_laid(pl, 0) && can_build(pl, UT(B_TOWN_CENTER)) && bd_pays(pl, UT(B_TOWN_CENTER), com)) {
-            if (bd_spot(pl, idx, UT(B_TOWN_CENTER), sea ? ssp : sp, 2, sea ? BD_SEA_R : 6, &at)) { type = UT(B_TOWN_CENTER); what = sea ? "the first Town Center at the place the sea start settled on" : "the first Town Center by a mine (no citizen producer)"; } else { b->no_spot++; if (sea) found_no_room(idx); }
+            if (bd_spot(pl, idx, UT(B_TOWN_CENTER), sea ? ssp : sp, 2, sea ? BD_SEA_R : 6, &at)) { type = UT(B_TOWN_CENTER); what = sea ? "the first Town Center at the place the founding settled on" : "the first Town Center by a mine (no citizen producer)"; } else { b->no_spot++; if (sea) found_no_room(idx); }
         }
-        // A TOWN OF ITS OWN (founding.c): a party of the sea start settled on a place of its own - its Town Center there
+        // A TOWN OF ITS OWN (founding.c): a party of the founding settled on a place of its own - its Town Center there
         ivec2 own;
         if (!type && !placed && !wait[1] && ut_has(UT(B_TOWN_CENTER)) && can_build(pl, UT(B_TOWN_CENTER)) && found_town_due(pl, idx, now, &own) && bd_pays(pl, UT(B_TOWN_CENTER), com)) {
-            if (bd_spot(pl, idx, UT(B_TOWN_CENTER), own, 2, BD_SEA_R, &at)) { type = UT(B_TOWN_CENTER); what = "a Town Center at a town of its own the sea start found"; } else b->no_spot++;
+            if (bd_spot(pl, idx, UT(B_TOWN_CENTER), own, 2, BD_SEA_R, &at)) { type = UT(B_TOWN_CENTER); what = "a Town Center at a town of its own the founding found"; } else b->no_spot++;
         }
         if (sea) sbest = 0x7FFFFFFF;   // nor a Settlement by a mine elsewhere (one seen from the sea, on another land)
         if (!type && !placed && sbest < 0x7FFFFFFF && !open_settle && !wait[1] && ut_has(UT(B_SETTLEMENT)) && can_build(pl, UT(B_SETTLEMENT)) && bd_pays(pl, UT(B_SETTLEMENT), com)) {
@@ -1671,7 +1672,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     }
     ivec2 sea_at;
     if ((type == UT(B_SETTLEMENT) || type == UT(B_TOWN_CENTER)) && found_spot(idx, &sea_at) && ivec2_dist2(at, sea_at) > (BD_SEA_R + 2) * (BD_SEA_R + 2) && !found_town_at(idx, at))
-        type = 0;   // THE SEA START settled on a place: its town there, none elsewhere (founding.c)
+        type = 0;   // THE FOUNDING settled on a place: its town there, none elsewhere (founding.c)
     if (type) {
         census_build_ask(bm, type);   // the test log's count: the mod's, not the game's entry
         if (pick == BD_PICK_AIRPORT) g_bd_airport[idx] = 0;

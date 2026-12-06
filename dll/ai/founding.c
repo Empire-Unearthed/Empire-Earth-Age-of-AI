@@ -1,13 +1,22 @@
-// THE SEA START (the player 2026-12-05, after expand.c's LANDFALL had put a nomad start's citizens ashore beside their
-// own island: "next make it work if far away from land, the ai has to explore with its boat, and also must explore land
-// its find to enure its a viable start"): an AI with no town at all - no Town Center, Capitol or Settlement, standing or
-// laid - and citizens aboard transports of its. Its first town has to stand where it can live: one laid on a rock with
-// three trees, its 100 wood spent, can never make another (priority.c THE FIRST TOWN).
+// THE FOUNDING (the player 2026-12-06: "make it a unefied system to handle founding the ais civilization. coudl also be
+// usefull in rare cases when the ai loses its town but has citezens left"): an AI with no town at all - no Town Center,
+// Capitol or Settlement, standing or laid - and citizens: at the start (off the coast, from space, nomads) or with every
+// town lost. Its first town has to stand where it can live: one laid on a rock with three trees, its 100 wood spent, can
+// never make another (priority.c THE FIRST TOWN). Its citizens aboard transports: THE SEA START (the player 2026-12-05,
+// after expand.c's LANDFALL had put a nomad start's citizens ashore beside their own island: "next make it work if far
+// away from land, the ai has to explore with its boat, and also must explore land its find to enure its a viable
+// start") - they sail, land and explore. ON FOOT, on a land: they explore it as a party ashore does, the sailing left
+// out (before, build.c laid a nomad start's Town Center by the mine nearest it, wherever the citizens stood: none of
+// the places' levels, the others' towns, no room).
 //   THE PARTIES - every transport with citizens aboard at the start (FOUND_SHIPS at most) is a party of its own: it sails,
 //     lands and explores a land by itself (the player 2026-12-06, 30 citizens on three transports, two of them idle at
 //     sea for the whole search: "it also cant deal with multiple ships (they should explore independently, to try find
 //     a good spot quickly)"). What they see is one AI's: the places, the lands given up. No two land on the same land;
-//     their goals at sea FOUND_APART apart. The first to find a place settles it for all.
+//     their goals at sea FOUND_APART apart. The first to find a place settles it for all. ON FOOT: the citizens on
+//     each land a party of their own (found_find_parties: the transports' first), exploring it from the start - a
+//     nomad start's spread over all their land, the citizens left of a town lost. Explored to its ends with no place
+//     at the level open, no transport to board: the best there at any level, as a party ashore whose transport is lost
+//     - none of level 3: its place of the most food and wood ("level 4" in the log: found_best_any THE LAND IT HAS).
 //   THE LAND AS SEEN - every look, the map in cells of XP_CELL tiles (explore.c's): per cell its land (the first land
 //     tile it has explored there), the trees, the ground (that land's other tiles), the food (a forage bush FOUND_BUSH, an
 //     animal or a fish 1) and the mines it has explored on that land. A place is a cell with the 8 round it of the same
@@ -102,9 +111,21 @@
 // is no citizen). With OUT OF REACH (the same 5 seeds against ba52d181): citizens killed in the first 15 minutes 3
 // (46; beside a building 1, 18), settled 17 of 20 in both, citizens trained 274 (267), population at minute 12 632
 // (595); the 3 never settled kept their 20 - 21 (4 - 19).
+// ON FOOT (2026-12-06, 15 minutes, against build.c's first Town Center by the nearest mine): Age of AI archipelago
+// nomads (20 citizens, 3 AIs, seeds 1-5) - a Town Center by 15 of 15 AIs, 0.1 - 1.8 minutes (8 of 15; 7 never laid
+// one, their citizens idle), citizens trained 246 (163), the Tool Age by 15 (9); one continent (4 AIs) - the first
+// Town Center at 0.8 minutes on average (0.4), 18 of 20 on places of level 0, citizens trained 359 (349), population
+// at minute 12 426 (435). Every place "taken" by the others' citizens alone before (by_sea): one continent's AIs
+// settled at levels 2 - 3 after 2 - 3 minutes, or never. A town lost (Continental, start_nomad.eeai: the Capitols
+// removed at 6 s; 3 AIs, seeds 1-3): settled on a place of level 0 by 9 of 9 in 0.4 - 0.9 minutes, the Town Center
+// 0.5 - 1.1, citizens trained 253 (245; one of 9 with no Town Center for 3.2 minutes, one laid 12 running). The sea
+// start (donut off the coast, planetfall, seeds 1-2) the same; a Capitol start never begins one.
 #define FOUND_EVERY 3000
 #define FOUND_QUICK 500         // a look early, this long after the last at least, when one is due (found_due)
 #define FOUND_START_T 100
+#define FOUND_START_ALL 30000   // THE START asked every FOUND_START_T this long into the game, then every FOUND_RETRY_T
+#define FOUND_RETRY_T 2000
+#define FOUND_AGAIN_T 120000    // a founding ended without a town: the next this long after at least
 #define FOUND_GOAL_T 90000
 #define FOUND_RAY 40
 #define FOUND_HEADINGS 16
@@ -159,7 +180,7 @@ struct found_party {
 };
 internal struct found_st {
     uint8_t phase, due;   // due: a party's phase changed at the last look (found_due)
-    uint32_t t, t0, start, since, log_t, sail_log_t;   // t0: THE START's last check
+    uint32_t t, t0, start, since, log_t, sail_log_t, ended;   // t0: THE START's last check; ended: the last founding over without a town
     ivec2 spot; unsigned land; int level, settler;      // settler: the party that settled (-1 none)
     int np; struct found_party pa[FOUND_SHIPS];
     int nbad; struct { unsigned land; ivec2 at; int whole; } bad[FOUND_BAD];   // given up: a shore not landed on (whole 0), a land explored (1), a land taken (2)
@@ -211,8 +232,16 @@ internal PRINTF_LIKE(3, 4) void found_say(unsigned idx, uint32_t now, const char
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
     EnterCriticalSection(&g_lock);
-    fprintf(g_log, "# seastart: P%u at %.1f min: %s\n", idx, now / 60000.0, buf);
+    fprintf(g_log, "# founding: P%u at %.1f min: %s\n", idx, now / 60000.0, buf);
     LeaveCriticalSection(&g_lock);
+}
+// party k in the log: "ship 2" (it set out aboard a transport), "on foot 3" (on its land from the start)
+internal const char *found_who(const struct found_st *s, int k) {
+    static char buf[4][24];
+    static int next;
+    char *b = buf[next++ & 3];
+    snprintf(b, sizeof buf[0], "%s %d", k >= 0 && k < s->np && s->pa[k].ship_id ? "ship" : "on foot", k + 1);
+    return b;
 }
 // the land at x, y: its own, else of a tile beside it (a tree's or a mine's tile can't be walked)
 internal unsigned found_land_at(int x, int y, int r) {
@@ -305,9 +334,14 @@ internal int found_scan(struct found_st *s, ee_player *pl, unsigned idx) {
         if (!np) return 0;
         g_found_pl = np; g_found_npl = nc;
     }
+    // THE OTHERS AT A PLACE (2: their citizens alone - only with a party of its at sea: parties landing together. ON
+    // FOOT a nomad start's citizens stand all over each other's land, every place "taken": one continent, 4 AIs, an AI
+    // with no place at any level after 2.3 minutes)
+    int by_sea = 0;
+    for (int k = 0; k < s->np; k++) by_sea |= s->pa[k].ship_id != 0;
     for (int k = 0; k < nc; k++) {
         found_place_of(s, k, &g_found_pl[k]);
-        if (g_found_pl[k].land) g_found_pl[k].taken |= found_others_at(g_found_pl[k].spot, 0) ? 1 : found_others_at(g_found_pl[k].spot, 1) ? 2 : 0;   // THE OTHERS AT A PLACE (2: their citizens alone)
+        if (g_found_pl[k].land) g_found_pl[k].taken |= found_others_at(g_found_pl[k].spot, 0) ? 1 : by_sea && found_others_at(g_found_pl[k].spot, 1) ? 2 : 0;
     }
     return 1;
 }
@@ -368,6 +402,22 @@ internal int found_viable(const struct found_place *p, int level) {
     if (level == 1) return p->trees >= FOUND_TREES / 2 && p->food >= FOUND_FOOD / 2;
     if (level == 2) return p->trees >= FOUND_TREES_L2 && p->food > 0;
     return p->trees >= FOUND_TREES_MIN;
+}
+// THE LAND IT HAS (ON FOOT, no transport to board): no place of any level on it - the place of that land with the most
+// food, then wood, then mines (not taken, no room found there). A founding that ended there left it to build.c's first
+// Town Center by a mine (archipelago nomads: an island with no cell of 4 trees, no mine - no town in 15 minutes, its
+// 15 citizens idle; another explored again every FOUND_AGAIN_T with every building held). 1 and *out
+internal int found_best_any(const struct found_st *s, unsigned land, struct found_place *out) {
+    int best = -1, bs = 0;
+    for (int c = 0; c < s->n * s->n && c < g_found_npl; c++) {
+        const struct found_place *p = &g_found_pl[c];
+        if (!p->land || p->land != land || found_spot_taken(s, p->spot)) continue;
+        int score = p->food * 64 + p->trees * 4 + (p->gold + p->stone + p->iron > 0 ? 32 : 0) + (p->ground > 8 ? 8 : p->ground);
+        if (best < 0 || score > bs) { best = c; bs = score; }
+    }
+    if (best < 0) return 0;
+    *out = g_found_pl[best];
+    return 1;
 }
 internal int found_bad(const struct found_st *s, unsigned land, ivec2 p) {   // p on land: the land given up, or a shore by p
     for (int k = 0; k < s->nbad; k++)
@@ -524,10 +574,10 @@ internal void found_census(struct found_st *s, unsigned idx, uint32_t now, ee_pl
     for (int k = 0; k < s->np && o < (int)sizeof ships - 80; k++) {
         const struct found_party *a = &s->pa[k];
         ivec2 at = a->ship && found_alive(a->ship, a->ship_id, pl) ? unit_get_tile(a->ship) : iv2(-1, -1);
-        o += snprintf(ships + o, sizeof ships - (size_t)o, "%s ship %d %s at %d,%d (goal %d,%d, %u goals)", k ? "," : "", k + 1, k_found_phase[a->phase], at.x, at.y,
+        o += snprintf(ships + o, sizeof ships - (size_t)o, "%s %s %s at %d,%d (goal %d,%d, %u goals)", k ? "," : "", found_who(s, k), k_found_phase[a->phase], at.x, at.y,
                       a->phase == FOUNDP_SAIL ? a->goal.x : a->shore.x, a->phase == FOUNDP_SAIL ? a->goal.y : a->shore.y, a->goals);
     }
-    found_say(idx, now, "at sea, level %d open: cells with land %d (%d taken), places of level 0 %d, 1 %d, 2 %d, 3 %d, to look at %d, lands and shores given up %d |%s",
+    found_say(idx, now, "seeking, level %d open: cells with land %d (%d taken), places of level 0 %d, 1 %d, 2 %d, 3 %d, to look at %d, lands and shores given up %d |%s",
             found_level(s, now), known, taken, lv[0], lv[1], lv[2], lv[3], looks, s->nbad, ships);
 }
 // THE SWEEP (see above) for party k: 1 and *out the goal
@@ -561,17 +611,56 @@ internal int found_sweep(struct found_st *s, int k, unsigned idx, ivec2 at, ivec
     a->heading = best;
     return 1;
 }
-// the parties: its transports with citizens aboard (on the map, nothing else's: a landing's, the ferry's, a rescue's)
-internal int found_find_ships(ee_player *pl, struct found_st *s, uint32_t now) {
+// THE PARTIES: its transports with citizens aboard (on the map, nothing else's: a landing's, the ferry's, a rescue's),
+// then ON FOOT its citizens on each land, the most first (FOUND_SHIPS in all) - exploring that land from the start,
+// its "shore" the citizen nearest the middle of them (the scouts' way back from an enemy's reach, the place nearest it
+// first). A citizen on no land (made on its transport's tile at sea or in space, aboard at the first safe point) none
+internal int found_find_parties(ee_player *pl, struct found_st *s, uint32_t now) {
     s->np = 0;
-    for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && s->np < FOUND_SHIPS; ) {
-        ee_unit *sh = it.u;
-        if (unit_get_owner(sh) != pl || !unit_alive(sh) || !unit_on_map(sh) || !is_transport(unit_type_get_id(it.td)) ||
-            landing_has_unit(pl, sh) || expand_ship(sh) || ex_cargo_citizens(sh) <= 0) continue;
+    struct { unsigned land; int n; long sx, sy; ivec2 at; int bd; } g[FOUND_SHIPS];
+    int ng = 0;
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
+        ee_unit *u = it.u;
+        int t = unit_type_get_id(it.td);
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u)) continue;
+        if (is_transport(t)) {
+            if (s->np >= FOUND_SHIPS || landing_has_unit(pl, u) || expand_ship(u) || ex_cargo_citizens(u) <= 0) continue;
+            struct found_party *a = &s->pa[s->np++];
+            memset(a, 0, sizeof *a);
+            a->phase = FOUNDP_SAIL; a->since = now ? now : 1; a->ship = u; a->ship_id = unit_get_serial(u);
+            a->goal = iv2(-1, -1); a->shore = iv2(-1, -1);
+            continue;
+        }
+        if (!is_citizen_type(t)) continue;
+        unsigned l = found_land_at(unit_get_x(u), unit_get_y(u), 1);
+        if (!l) continue;
+        int j = 0;
+        while (j < ng && g[j].land != l) j++;
+        if (j == ng) { if (ng == FOUND_SHIPS) continue; memset(&g[ng], 0, sizeof g[ng]); g[ng++].land = l; }
+        g[j].n++; g[j].sx += unit_get_x(u); g[j].sy += unit_get_y(u);
+    }
+    for (int j = 0; j < ng; j++) { g[j].bd = -1; g[j].sx /= g[j].n; g[j].sy /= g[j].n; }
+    for (struct grid_it it = grid_it_all(1); ng && grid_it_next(&it); ) {   // the citizen nearest the middle of each land's
+        ee_unit *u = it.u;
+        if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !is_citizen_type(unit_type_get_id(it.td))) continue;
+        unsigned l = found_land_at(unit_get_x(u), unit_get_y(u), 1);
+        for (int j = 0; j < ng; j++) {
+            if (g[j].land != l) continue;
+            ivec2 p = unit_get_tile(u);
+            int d = ivec2_dist2(p, iv2((int)g[j].sx, (int)g[j].sy));
+            if (g[j].bd < 0 || d < g[j].bd) { g[j].bd = d; g[j].at = p; }
+        }
+    }
+    while (s->np < FOUND_SHIPS) {
+        int b = -1;
+        for (int j = 0; j < ng; j++) if (g[j].n > 0 && (b < 0 || g[j].n > g[b].n)) b = j;
+        if (b < 0) break;
         struct found_party *a = &s->pa[s->np++];
         memset(a, 0, sizeof *a);
-        a->phase = FOUNDP_SAIL; a->since = now ? now : 1; a->ship = sh; a->ship_id = unit_get_serial(sh);
-        a->goal = iv2(-1, -1); a->shore = iv2(-1, -1);
+        a->phase = FOUNDP_LOOK; a->since = now ? now : 1; a->land = g[b].land; a->shore = g[b].at; a->look_first = 1;
+        a->goal = iv2(-1, -1); a->spot = iv2(-1, -1);
+        for (int j = 0; j < FOUND_CREW; j++) a->sc[j].g = iv2(-1, -1);
+        g[b].n = 0;
     }
     return s->np;
 }
@@ -622,7 +711,7 @@ internal void found_done(ee_player *pl, unsigned idx, struct found_st *s, int k,
     if (a->phase == FOUNDP_LOOK || a->phase == FOUNDP_BOARD) found_free_crew(s, pl, k);
     if (a->ship && found_alive(a->ship, a->ship_id, pl)) cl_end(a->ship, CLW_EXPLORE);
     g_xp_other[idx][k].who = NULL;
-    if (why) found_say(idx, now, "ship %d: done (%s): %u lands looked at, %u boardings, %u goals at sea", k + 1, why, a->lands, a->boards, a->goals);
+    if (why) found_say(idx, now, "%s: done (%s): %u lands looked at, %u boardings, %u goals at sea", found_who(s, k), why, a->lands, a->boards, a->goals);
     a->phase = FOUNDP_DONE;
 }
 internal void found_end(ee_player *pl, unsigned idx, struct found_st *s, uint32_t now, const char *why) {
@@ -631,14 +720,15 @@ internal void found_end(ee_player *pl, unsigned idx, struct found_st *s, uint32_
         lands += s->pa[k].lands; boards += s->pa[k].boards; goals += s->pa[k].goals; fled += s->pa[k].fled;
         if (s->pa[k].phase != FOUNDP_DONE) found_done(pl, idx, s, k, now, NULL);
     }
-    found_say(idx, now, "over (%s) after %.1f min, %d transports: %u lands looked at, %u boardings, %u goals at sea, %u scouts' looks out of an enemy's reach",
+    found_say(idx, now, "over (%s) after %.1f min, %d parties: %u lands looked at, %u boardings, %u goals at sea, %u scouts' looks out of an enemy's reach",
             why, (now - s->start) / 60000.0, s->np, lands, boards, goals, fled);
     struct found_cell *cell = s->cell;
     int n = s->n, size = s->size;
     ee_map *map = s->map;
     memset(s, 0, sizeof *s);
     s->cell = cell; s->n = n; s->size = size; s->map = map;
-    s->t = now ? now : 1;
+    s->t = s->t0 = now ? now : 1;
+    if (!towns_laid(pl, 1)) s->ended = s->t;   // (THE START: FOUND_AGAIN_T)
 }
 internal void found_gather(struct found_party *a, uint32_t now) {
     a->phase = FOUNDP_GATHER; a->since = now ? now : 1; a->reissue = 0; a->close_t = 0; a->shore = iv2(-1, -1);
@@ -677,7 +767,7 @@ internal void found_take(ee_player *pl, unsigned idx, struct found_st *s, uint32
     if (s->phase != FOUND_SETTLED || !a->own) { found_settle(pl, idx, s, now, k, p, lv, how); return; }
     if (g_found_ntown[idx] < FOUND_TOWNS) { g_found_town[idx][g_found_ntown[idx]].spot = p->spot; g_found_town[idx][g_found_ntown[idx]].t = now ? now : 1; g_found_ntown[idx]++; }
     bd_look_now(idx);
-    found_say(idx, now, "ship %d: a town of its own (%s): the place at %d,%d, level %d - %d trees, food %d, stone %d, gold %d, iron %d", k + 1, how,
+    found_say(idx, now, "%s: a town of its own (%s): the place at %d,%d, level %d - %d trees, food %d, stone %d, gold %d, iron %d", found_who(s, k), how,
             p->spot.x, p->spot.y, lv, p->trees, p->food, p->stone, p->gold, p->iron);
     a->land = p->land; a->own = 0;
     found_free_crew(s, pl, k);
@@ -690,8 +780,7 @@ internal void found_take(ee_player *pl, unsigned idx, struct found_st *s, uint32
 internal void found_settle(ee_player *pl, unsigned idx, struct found_st *s, uint32_t now, int k, const struct found_place *p, int lv, const char *how) {
     s->phase = FOUND_SETTLED; s->since = now ? now : 1; s->spot = p->spot; s->land = p->land; s->settler = k;
     bd_look_now(idx);
-    char who[24] = "its citizens ashore";
-    if (k >= 0) snprintf(who, sizeof who, "ship %d", k + 1);
+    const char *who = k >= 0 ? found_who(s, k) : "its citizens ashore";
     found_say(idx, now, "%s settled (%s): the place at %d,%d, level %d - %d trees, food %d, stone %d, gold %d, iron %d", who, how,
             p->spot.x, p->spot.y, lv, p->trees, p->food, p->stone, p->gold, p->iron);
     int towns = 1, cits = found_cits(pl, s);
@@ -708,7 +797,7 @@ internal void found_settle(ee_player *pl, unsigned idx, struct found_st *s, uint
         int mine = found_party_cits(pl, a);
         if (a->phase <= FOUNDP_LOOK && found_own_ok(pl, towns, cits, mine)) {
             a->own = 1; towns++; cits -= mine;
-            found_say(idx, now, "ship %d: on for a town of its own (%d citizens, %d with the towns before it)", m + 1, mine, cits);
+            found_say(idx, now, "%s: on for a town of its own (%d citizens, %d with the towns before it)", found_who(s, m), mine, cits);
         } else if (a->phase == FOUNDP_LOOK) {
             found_free_crew(s, pl, m);
             if (a->ship && found_alive(a->ship, a->ship_id, pl)) { a->phase = FOUNDP_BOARD; a->since = now ? now : 1; a->reissue = 0; }
@@ -724,8 +813,8 @@ internal void found_land(unsigned idx, struct found_st *s, int k, uint32_t now, 
     a->land = p->land; a->spot = p->spot; a->shore = shore; a->look_first = lv != 0;   // a place of level 0 alone settled as seen from the sea
     a->goal = iv2(-1, -1);
     if (lv != 0) a->lands++;
-    found_say(idx, now, "ship %d: landing at %d,%d (%u s allowed) - %s the place at %d,%d, level %d (%d trees, food %d, stone %d, gold %d, iron %d, %d tiles of ground seen)",
-            k + 1, shore.x, shore.y, a->trip / 1000, lv != 0 ? "to explore the land of" : "to settle", p->spot.x, p->spot.y, lv, p->trees, p->food, p->stone, p->gold,
+    found_say(idx, now, "%s: landing at %d,%d (%u s allowed) - %s the place at %d,%d, level %d (%d trees, food %d, stone %d, gold %d, iron %d, %d tiles of ground seen)",
+            found_who(s, k), shore.x, shore.y, a->trip / 1000, lv != 0 ? "to explore the land of" : "to settle", p->spot.x, p->spot.y, lv, p->trees, p->food, p->stone, p->gold,
             p->iron, p->ground);
 }
 internal void found_give_up(struct found_st *s, unsigned land, ivec2 shore, int whole) {   // the land, or its shore
@@ -787,7 +876,7 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
     ee_unit *sh = a->ship && found_alive(a->ship, a->ship_id, pl) ? a->ship : NULL;
     if (a->own && s->phase == FOUND_SETTLED && now - s->since >= FOUND_TOWN_T) {   // A TOWN OF ITS OWN not found in time: it gathers
         a->own = 0;
-        found_say(idx, now, "ship %d: no place of its own in %u s - to the place settled on", k + 1, FOUND_TOWN_T / 1000);
+        found_say(idx, now, "%s: no place of its own in %u s - to the place settled on", found_who(s, k), FOUND_TOWN_T / 1000);
         if (a->phase == FOUNDP_LOOK) {
             found_free_crew(s, pl, k);
             if (sh) { a->phase = FOUNDP_BOARD; a->since = now ? now : 1; a->reissue = 0; }
@@ -811,7 +900,7 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
         if (ex_cargo_citizens(sh) <= 0 && unit_on_map(sh)) {   // nobody aboard any more (unloaded by another hand)
             unsigned on = found_ashore_land(pl, at);
             if (on && !found_busy(s, on, k)) {   // THE LAND THEY STAND ON: they explore it (the sea start ended here, 20 citizens left standing for good)
-                found_say(idx, now, "ship %d: nobody aboard, its citizens ashore by it on land %u - that land explored", k + 1, on);
+                found_say(idx, now, "%s: nobody aboard, its citizens ashore by it on land %u - that land explored", found_who(s, k), on);
                 a->phase = FOUNDP_LOOK; a->since = now ? now : 1; a->log_t = 0; a->idle = 0; a->land = on; a->shore = at;
                 for (int j = 0; j < FOUND_CREW; j++) { a->sc[j].u = NULL; a->sc[j].g = iv2(-1, -1); }
                 return;
@@ -845,10 +934,10 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
                 unit_goal(sh, goal_move((float)g.x + 0.5f, (float)g.y + 0.5f), 0, 0x1F40);
             } else if (s->level < FOUND_ANY) {   // the sea explored (as far as it goes): every level open
                 s->level = FOUND_ANY;
-                found_say(idx, now, "ship %d: nothing left to explore on its sea (%d) - any land with %d trees will do", k + 1, ocean, FOUND_TREES_MIN);
+                found_say(idx, now, "%s: nothing left to explore on its sea (%d) - any land with %d trees will do", found_who(s, k), ocean, FOUND_TREES_MIN);
             } else if (!a->log_t || now - a->log_t >= 60000) {
                 a->log_t = now ? now : 1;
-                found_say(idx, now, "ship %d: the sea explored, no land with %d trees seen - the transport waits at %d,%d", k + 1, FOUND_TREES_MIN, at.x, at.y);
+                found_say(idx, now, "%s: the sea explored, no land with %d trees seen - the transport waits at %d,%d", found_who(s, k), FOUND_TREES_MIN, at.x, at.y);
             }
         } else if (!unit_get_goal(sh)) unit_goal(sh, goal_move((float)a->goal.x + 0.5f, (float)a->goal.y + 0.5f), 0, 0x1F40);
         if (a->goal.x >= 0) { g_xp_other[idx][k].who = sh; g_xp_other[idx][k].g = a->goal; g_xp_other[idx][k].t = now; }   // the other parties keep away
@@ -857,14 +946,14 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
     if (a->phase == FOUNDP_LAND && ex_cargo(sh) <= 0) {   // all ashore
         unsigned on = found_ashore_land(pl, at);
         if (on && on != a->land) {   // THE LAND THEY STAND ON: not the one landed for - that one looked at
-            found_say(idx, now, "ship %d: its citizens ashore on another land than the one landed for at %d,%d (%u, not %u) - that one explored", k + 1, a->shore.x, a->shore.y, on, a->land);
+            found_say(idx, now, "%s: its citizens ashore on another land than the one landed for at %d,%d (%u, not %u) - that one explored", found_who(s, k), a->shore.x, a->shore.y, on, a->land);
             a->land = on; a->look_first = 1;
         }
         if (!a->look_first && found_pick(s, a->spot, 0, a->land, iv2(0, 0), 0, 0, 0, k, &p, &o, &lv)) found_take(pl, idx, s, now, k, &p, lv, "seen from the sea");
         else {
             a->phase = FOUNDP_LOOK; a->since = now ? now : 1; a->log_t = 0; a->idle = 0;
             for (int j = 0; j < FOUND_CREW; j++) { a->sc[j].u = NULL; a->sc[j].g = iv2(-1, -1); }
-            found_say(idx, now, "ship %d: ashore at %d,%d: the land explored", k + 1, a->shore.x, a->shore.y);
+            found_say(idx, now, "%s: ashore at %d,%d: the land explored", found_who(s, k), a->shore.x, a->shore.y);
         }
         if (a->phase != FOUNDP_LOOK) return;   // (else out at once, below: not on the beach till the next look)
     }
@@ -872,7 +961,7 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
         int cell = a->spot.y / XP_CELL * s->n + a->spot.x / XP_CELL;
         if (cell >= 0 && cell < s->n * s->n && g_found_pl[cell].taken) {   // THE PLACE TAKEN meanwhile: on to another
             a->phase = FOUNDP_SAIL; a->since = now ? now : 1;
-            found_say(idx, now, "ship %d: the place at %d,%d taken by another before it landed - on", k + 1, a->spot.x, a->spot.y);
+            found_say(idx, now, "%s: the place at %d,%d taken by another before it landed - on", found_who(s, k), a->spot.x, a->spot.y);
             return;
         }
         int d = (int)sqrtf((float)ivec2_dist2(at, a->shore));
@@ -882,8 +971,8 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
         // (a shore it can't get to - up a river, past a ford: the transport went to and fro by it 3.7 minutes, 2026-12-06)
         if ((a->close_t && now - a->close_t >= FOUND_UNLOAD_T) || (!a->close_t && (now - a->since >= a->trip || now - a->near_t >= FOUND_STUCK_T))) {
             found_give_up(s, a->land, a->shore, 0);
-            found_say(idx, now, "ship %d: not unloaded at %d,%d (%.0f s by the shore, %.0f s since it set off, %.0f s since it came nearest, %d tiles; now at %d,%d) - that shore given up",
-                    k + 1, a->shore.x, a->shore.y, a->close_t ? (now - a->close_t) / 1000.0 : 0.0, (now - a->since) / 1000.0, (now - a->near_t) / 1000.0, a->closest, at.x, at.y);
+            found_say(idx, now, "%s: not unloaded at %d,%d (%.0f s by the shore, %.0f s since it set off, %.0f s since it came nearest, %d tiles; now at %d,%d) - that shore given up",
+                    found_who(s, k), a->shore.x, a->shore.y, a->close_t ? (now - a->close_t) / 1000.0 : 0.0, (now - a->since) / 1000.0, (now - a->near_t) / 1000.0, a->closest, at.x, at.y);
             a->phase = FOUNDP_SAIL; a->since = now ? now : 1;
             return;
         }
@@ -900,13 +989,14 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
             else found_done(pl, idx, s, k, now, "nobody left ashore, no transport");
             return;
         }
+        // a place of level 0 first: ON FOOT knows one at its first look as often as not - its citizens not sent off first
+        if (found_pick(s, a->shore, 0, a->land, iv2(0, 0), 0, 0, 0, k, &p, &o, &lv)) { found_take(pl, idx, s, now, k, &p, lv, "found exploring the land"); return; }
         for (int j = 0; j < n; j++) cl_take(crew[j], CLP_TASK, CLW_EXPLORE, FOUND_EVERY * 3);
         int going = found_scouts(pl, idx, s, k, crew, n, now);
-        if (found_pick(s, a->shore, 0, a->land, iv2(0, 0), 0, 0, 0, k, &p, &o, &lv)) { found_take(pl, idx, s, now, k, &p, lv, "found exploring the land"); return; }
         if (!a->log_t || now - a->log_t >= 60000) {
             a->log_t = now ? now : 1;
             int lv1 = found_pick(s, a->shore, 1, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv);
-            found_say(idx, now, "ship %d: exploring the land of %d,%d: %d of %d citizens out, %d tiles of it beside the dark, %s", k + 1, a->shore.x, a->shore.y, going, n > going ? n : going,
+            found_say(idx, now, "%s: exploring the land of %d,%d: %d of %d citizens out, %d tiles of it beside the dark, %s", found_who(s, k), a->shore.x, a->shore.y, going, n > going ? n : going,
                     found_edges_of(a->land), lv1 ? "a place of level 1 found" : "no place to live yet");
         }
         // EXPLORED: nobody has an edge to go to, two looks running (FOUND_LOOK_MIN ashore at least; or FOUND_LOOK_MAX): the
@@ -920,10 +1010,12 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
         if (!a->own && found_pick(s, a->shore, level, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) { found_settle(pl, idx, s, now, k, &p, lv, "the land explored"); return; }
         found_give_up(s, a->land, a->shore, 1);
         if (!a->own) s->nexplored++;
-        found_say(idx, now, "ship %d: the land of %d,%d explored in %.0f s (%d tiles of it beside the dark left, none to be walked to): no place to live (level %d open) - %s",
-                k + 1, a->shore.x, a->shore.y, (now - a->since) / 1000.0, found_edges_of(a->land), level, sh ? "aboard again" : "no transport");
+        found_say(idx, now, "%s: the land of %d,%d explored in %.0f s (%d tiles of it beside the dark left, none to be walked to): no place to live (level %d open) - %s",
+                found_who(s, k), a->shore.x, a->shore.y, (now - a->since) / 1000.0, found_edges_of(a->land), level, sh ? "aboard again" : "no transport");
         if (!sh) {   // nothing to board: the best there at any level, when no other party is out
-            if (s->phase == FOUND_SEEK && !found_active(s, k) && found_pick(s, a->shore, FOUND_ANY, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) found_settle(pl, idx, s, now, k, &p, lv, "no transport to board");
+            if (s->phase == FOUND_SEEK && !found_active(s, k) && (found_pick(s, a->shore, FOUND_ANY, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv) ||
+                                                                (lv = FOUND_ANY + 1, found_best_any(s, a->land, &p))))   // THE LAND IT HAS
+                found_settle(pl, idx, s, now, k, &p, lv, "no transport to board");
             else found_done(pl, idx, s, k, now, "no transport to board: they stay");
             return;
         }
@@ -943,7 +1035,7 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
                 return;
             }
             a->boards++;
-            found_say(idx, now, "ship %d: %d aboard (%d left ashore) - %s", k + 1, aboard, n, s->phase == FOUND_SETTLED ? "to the place settled on" : "on");
+            found_say(idx, now, "%s: %d aboard (%d left ashore) - %s", found_who(s, k), aboard, n, s->phase == FOUND_SETTLED ? "to the place settled on" : "on");
             if (s->phase == FOUND_SETTLED && !a->own) found_gather(a, now);
             else { a->phase = FOUNDP_SAIL; a->since = now ? now : 1; a->goal = iv2(-1, -1); }
             return;
@@ -964,7 +1056,7 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
                 return;
             }
             a->shore = o;
-            found_say(idx, now, "ship %d: %d aboard to the place settled on at %d,%d - put off at %d,%d", k + 1, ex_cargo_citizens(sh), s->spot.x, s->spot.y, o.x, o.y);
+            found_say(idx, now, "%s: %d aboard to the place settled on at %d,%d - put off at %d,%d", found_who(s, k), ex_cargo_citizens(sh), s->spot.x, s->spot.y, o.x, o.y);
         }
         found_unload(a, sh, now);
     }
@@ -992,16 +1084,24 @@ internal void found_settled(ee_player *pl, unsigned idx, struct found_st *s, uin
     struct found_place p;
     ivec2 o;
     int lv;
-    if (found_pick(s, s->spot, FOUND_ANY, s->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) {
+    int foot = s->settler < 0 || !found_alive(s->pa[s->settler].ship, s->pa[s->settler].ship_id, pl);   // THE LAND IT HAS: nowhere else to go
+    if (found_pick(s, s->spot, FOUND_ANY, s->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv) || (foot && found_best_any(s, s->land, &p))) {
         found_say(idx, now, "the place at %d,%d %s - the one at %d,%d instead", s->spot.x, s->spot.y, why, p.spot.x, p.spot.y);
         s->spot = p.spot;
         bd_look_now(idx);
         return;
     }
     struct found_party *a = s->settler >= 0 ? &s->pa[s->settler] : NULL;
-    if (!a || !found_alive(a->ship, a->ship_id, pl)) return;
+    if (!a || !found_alive(a->ship, a->ship_id, pl)) {   // no transport to take them on (ON FOOT): the other parties seek on, else
+        int on = found_active(s, -1);                     // over - build.c's first Town Center by a mine (before: held for good)
+        found_give_up(s, s->land, s->spot, 2);
+        found_say(idx, now, "the place at %d,%d %s, no other on its land, no transport - %s", s->spot.x, s->spot.y, why, on ? "the other parties seek on" : "the founding over");
+        if (on) { s->phase = FOUND_SEEK; s->since = now ? now : 1; }
+        else found_end(pl, idx, s, now, "no place left on its land");
+        return;
+    }
     found_give_up(s, s->land, a->shore, 2);   // (taken: no place on it at any level)
-    found_say(idx, now, "the place at %d,%d %s, no other on its land - ship %d aboard again", s->spot.x, s->spot.y, why, s->settler + 1);
+    found_say(idx, now, "the place at %d,%d %s, no other on its land - %s aboard again", s->spot.x, s->spot.y, why, found_who(s, s->settler));
     s->phase = FOUND_SEEK; s->since = now ? now : 1;
     a->phase = FOUNDP_BOARD; a->land = s->land; a->since = now ? now : 1; a->reissue = 0;
     ee_unit *crew[64];   // ITS CLAIMS again: found_settle ended them
@@ -1041,18 +1141,28 @@ internal int found_due(const struct found_st *s, ee_player *pl, unsigned idx, ui
 internal void found_tick(ee_player *pl, unsigned idx, uint32_t now) {
     struct found_st *s = &g_found[idx & 15];
     idx &= 15;
-    if (now < s->t || now < s->t0) { free(s->cell); memset(s, 0, sizeof *s); }   // a new game
+    if (now < s->t || now < s->t0 || now < s->ended) { free(s->cell); memset(s, 0, sizeof *s); }   // a new game
     // THE START: citizens aboard, no town - asked every FOUND_START_T, not at the looks' pace: build.c's look (every 5 s)
     // must not come first, its first Town Center by the mine nearest it knows (start_sea.eeai, 2 of 9 AIs: one laid at
     // their old home's mine, out of sight, before the sea start's first look)
+    // - and a town lost (the player 2026-12-06: "coudl also be usefull in rare cases when the ai loses its town but has
+    // citezens left"): every FOUND_RETRY_T once the game's first FOUND_START_ALL is over. One that ended without a town
+    // (no place on any land it could reach) not again for FOUND_AGAIN_T: build.c's first Town Center by a mine meanwhile,
+    // not the same land explored over again with every building held (priority.c THE FIRST TOWN)
     if (!s->phase) {
-        if (s->t0 && now - s->t0 < FOUND_START_T) return;
+        if (s->t0 && now - s->t0 < (now < FOUND_START_ALL ? FOUND_START_T : FOUND_RETRY_T)) return;
+        if (s->ended && now - s->ended < FOUND_AGAIN_T) return;
         s->t0 = now ? now : 1;
-        if (towns_laid(pl, 1) > 0 || !g_xp[idx].left || !found_find_ships(pl, s, now)) return;
+        if (towns_laid(pl, 1) > 0 || !g_xp[idx].left || !found_find_parties(pl, s, now)) return;
         s->phase = FOUND_SEEK; s->start = s->since = now ? now : 1; s->t = 0; s->settler = -1;
         for (int k = 0; k < s->np; k++) {
-            ivec2 at = unit_get_tile(s->pa[k].ship);
-            found_say(idx, now, "no town, %d citizens aboard transport %d of %d at %d,%d: a place to settle sought", ex_cargo_citizens(s->pa[k].ship), k + 1, s->np, at.x, at.y);
+            const struct found_party *a = &s->pa[k];
+            ee_unit *crew[128];
+            if (a->ship) {
+                ivec2 at = unit_get_tile(a->ship);
+                found_say(idx, now, "no town, %d citizens aboard transport %d of %d at %d,%d: a place to settle sought", ex_cargo_citizens(a->ship), k + 1, s->np, at.x, at.y);
+            } else found_say(idx, now, "no town, %d citizens on foot on land %u (party %d of %d, round %d,%d): a place to settle sought on it", found_crew(pl, a->land, crew, 128),
+                             a->land, k + 1, s->np, a->shore.x, a->shore.y);
         }
     }
     if (s->t && now - s->t < FOUND_EVERY && (now - s->t < FOUND_QUICK || !found_due(s, pl, idx, now))) return;
@@ -1077,9 +1187,10 @@ internal void found_tick(ee_player *pl, unsigned idx, uint32_t now) {
     ivec2 o;
     int lv;
     ee_unit *crew[1];
-    if (found_crew(pl, 0, crew, 1) && found_pick(s, unit_get_tile(crew[0]), FOUND_ANY, found_land_at(unit_get_x(crew[0]), unit_get_y(crew[0]), 1), iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv))
-        found_settle(pl, idx, s, now, -1, &p, lv, "no transport out");
-    else found_end(pl, idx, s, now, "no transport out");
+    unsigned on = found_crew(pl, 0, crew, 1) ? found_land_at(unit_get_x(crew[0]), unit_get_y(crew[0]), 1) : 0;
+    if (on && (found_pick(s, unit_get_tile(crew[0]), FOUND_ANY, on, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv) || (lv = FOUND_ANY + 1, found_best_any(s, on, &p))))   // THE LAND IT HAS
+        found_settle(pl, idx, s, now, -1, &p, lv, "no party out");
+    else found_end(pl, idx, s, now, "no party out");
 }
 // priority.c THE FIRST TOWN: no town laid while it seeks a place
 internal int found_hold(unsigned idx) { return g_found[idx & 15].phase == FOUND_SEEK; }
