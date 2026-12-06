@@ -1446,6 +1446,32 @@ internal int render_wrapper_dll(const char *autotest_ini) {
     if (g_log) fprintf(g_log, "# render: wrapper_dll %s: %s\n", full, m ? "loaded - the display DLLs draw through it" : "not loaded");
     return m != NULL;
 }
+// A TEST'S LEAN PICTURE ([autotest] lean_graphics, on by default): a headless test game draws without the effects that
+// hold the graphics card's memory - the dynamic shadows' maps, the ambient occlusion, the transparency's lists, the
+// water's reflection, the silhouettes, the smoothing - until the pipe first asks for a picture (shot, record, camtrace,
+// picture, shadows, water: rd_lean_end). With them a test game held 918 MB of the card, without them 260; twelve
+// test games filled the player's 10 GB card, it moved buffers out to the system's memory and back, and the player's
+// game fell to 10 fps - its own frames waiting while the card idled at 12 - 23% (the player, 2026-12-06: "i found a
+// catastropic spot, 9fps"; "maybe test games should run in a reduced fidelithy mode? most are are about logic and could
+// disable most of our graphic features"). The pipe's toggles are those effects' own forces: what a test switches
+// after the end stays as it set it.
+internal volatile LONG g_rd_lean;   // 1 while lean
+internal void rd_lean_start(void) {
+    g_rd_lean = 1;
+    g_ao.force = g_oit.force = g_sl.force = g_wa.mirror = 0;
+    g_sh.on = 0;
+    g_fx.on = 0;
+}
+// the effects as the settings have them; 1 if they were lean until now (the caller lets a few frames pass before a
+// picture: the shadows' maps, the lists' room take their first frames)
+internal int rd_lean_end(void) {
+    if (!InterlockedExchange(&g_rd_lean, 0)) return 0;
+    g_ao.force = g_oit.force = g_sl.force = g_wa.mirror = -1;
+    g_sh.on = g_set.shadows == 1;
+    g_fx.on = g_set.antialias;
+    log_locked("# render: the test's lean picture ended - the effects as the settings have them\n");
+    return 1;
+}
 internal void render_install(const char *autotest_ini) {
     if (render_wrapper_dll(autotest_ini) || !render_wanted()) return;
     if (g_fullscreen) {
@@ -1477,6 +1503,11 @@ internal void render_install(const char *autotest_ini) {
     g_sh.on = g_set.shadows == 1;   // [display] shadows = dynamic (render_shadows.c)
     g_fx.on = g_set.antialias;      // [display] antialias, anisotropy (render_fxaa.c)
     g_fx.depth = g_set.antialias_depth;
+    if (g_headless && g_set.lean_graphics) {
+        rd_lean_start();
+        log_locked("# render: a test's lean picture: shadows, ambient occlusion, transparency, reflection, silhouettes and smoothing off"
+                   " until the pipe asks for a picture (autotest lean_graphics)\n");
+    }
     g_fx.aniso = 1 << g_set.anisotropy;   // the CHOICE's index: 0 (off) is 1 sample ... 4 (x16) is 16
     g_rwl_free = g_set.draw_during_steps;   // [display] draw_during_steps, step_handoff_ms (render_3d.c)
     g_rwl_handoff_after = g_set.step_handoff_ms;

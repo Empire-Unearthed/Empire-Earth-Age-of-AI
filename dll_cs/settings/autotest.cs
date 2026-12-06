@@ -4,6 +4,11 @@ namespace ageofai.settings;
 [section(0), title("Tests"), test]
 class autotest
 {
+    /// a headless test game draws without the effects that hold the graphics card's memory (shadows, ambient occlusion,
+    /// transparency, reflection, silhouettes, smoothing) until the control pipe first asks for a picture - shot,
+    /// record, camtrace, picture, shadows, water (engine/render.c A TEST'S LEAN PICTURE); 0: the full picture from the
+    /// start (a measurement of the renderer)
+    bool lean_graphics = true;
     bool aim_hits = true;
     [range(0, 1000000)]
     int aim_log = 0;

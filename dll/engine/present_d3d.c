@@ -229,6 +229,24 @@ internal int d3d_rtv(void) {
     return FAILED(hr) ? d3d_fail_window("CreateRenderTargetView", hr) : 1;
 }
 
+// A headless test game gives way on the graphics card: the lowest scheduling class for its process and the lowest
+// priority for its device, so the card runs the player's frames first. Each test game draws only a few frames a second
+// (display.c hook_show_scene), but every one whole at 2560 x 1440 with all the effects; with 12 of them at once -
+// two sessions' batches - the player's game fell from 120 to 15 - 60 fps, every one of its stages slower as the card
+// ran the tests' frames between them (the player, 2026-12-06: "the rendering is stuck on 60fps and the camera feels
+// very jittery", "i found a catastropic spot, 9fps" - the minutes of the player's log against the test server's games).
+typedef LONG (APIENTRY *SetSchedulingClassFn)(HANDLE process, int priority_class);
+internal void d3d_yield(void) {
+    SetSchedulingClassFn set = (SetSchedulingClassFn)(void *)GetProcAddress(GetModuleHandleA("gdi32.dll"), "D3DKMTSetProcessSchedulingPriorityClass");
+    LONG st = set ? set(GetCurrentProcess(), 0) : -1;   // D3DKMT_SCHEDULINGPRIORITYCLASS_IDLE
+    IDXGIDevice *xd = NULL;
+    HRESULT hr = ID3D11Device_QueryInterface(g_d3d.dev, &IID_IDXGIDevice, (void **)&xd);
+    if (SUCCEEDED(hr)) hr = IDXGIDevice_SetGPUThreadPriority(xd, -7);
+    D3D_RELEASE(xd);
+    log_locked("# display: headless - the graphics card's scheduling class idle %s (%08lX), the device's priority -7 %s (%08lX)\n",
+               st == 0 ? "ok" : "FAILED", (unsigned long)st, SUCCEEDED(hr) ? "ok" : "FAILED", (unsigned long)hr);
+}
+
 // the device, its context and the present's shaders and samplers
 internal int d3d_device(void) {
     if (g_d3d.dev) return 1;
@@ -254,6 +272,7 @@ internal int d3d_device(void) {
     HRESULT hr = create(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 3, D3D11_SDK_VERSION,
                         &g_d3d.dev, &g_d3d.fl, &g_d3d.ctx);
     if (FAILED(hr)) return d3d_fail("D3D11CreateDevice", hr);
+    if (g_headless) d3d_yield();
     ID3DBlob *code = d3d_compile(k_shader, sizeof k_shader - 1, "vs", "vs_4_0");
     hr = code ? ID3D11Device_CreateVertexShader(g_d3d.dev, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &g_d3d.vs) : E_FAIL;
     D3D_RELEASE(code);
