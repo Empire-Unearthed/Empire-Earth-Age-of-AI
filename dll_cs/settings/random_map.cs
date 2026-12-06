@@ -272,13 +272,14 @@ class random_map
     {
         // how a player begins (the player 2026-12-05: "start layout options, like only citezens spread randomly on the
         // landmass their town would have started. or a ship with the citezens spanwing far away fron any land", built
-        // as town / nomads / off the coast first; "next add a planetfall start (spaceships)" 2026-12-06): the start's
+        // as a Capitol ("town" until the player 2026-12-06: "rename tow to capitol. town i would use for actualy generating
+        // a starting town") / nomads / off the coast first; "next add a planetfall start (spaceships)" 2026-12-06): the start's
         // place and its own resources as ever, its town or not
         // (mapgen.c THE START). The AI lays its first town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL)
         enum map_start_choice
         {
             /// a Capitol with the citizens beside it
-            town,
+            capitol,
             /// no town: the citizens anywhere on the land where it would have stood, at random - they lay their
             /// first town themselves
             nomads,
@@ -291,7 +292,7 @@ class random_map
             planetfall,
         }
         /// How every player starts:
-        map_start_choice map_start = map_start_choice.town;
+        map_start_choice map_start = map_start_choice.capitol;
         // the citizens a player starts with (the player 2026-12-06: "add a citezens field to starting resources, the
         // default is "per player" using the games count, but it also acapts custom values"): the game's count for each
         // player, or the same number for all (mapgen.c THE START); then "reduce the citezen dropdown to 1,2,3,4,5,10,15,20

@@ -210,7 +210,7 @@ struct mg {
     int placed;               // the starts placed: 0 until the land is made (mg_starts), then np
     int start_how[5];         // the starts placed at each of mg_starts' levels (0: where it looked first ... 4: forced)
     int topped[6];            // what the starts' own gave them beyond the map's near them: forage, gold, iron, stone, forests, herds
-    int started[4];           // the players' starts by how they began (MG_START_*: a town where the others found no place)
+    int started[4];           // the players' starts by how they began (MG_START_*: a Capitol where the others found no place)
     int short_own[4];        // the starts' own not laid for want of a free place: forage, gold, iron, stone (mg_starts_own)
     struct { int x, y; } spot[MG_SPOTS];  // the mines', forests' and herds' places: kept apart from each other
     int nspot;
@@ -2772,7 +2772,7 @@ internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *qu
         }
     }
 }
-// THE GROUND A START'S UNITS STAND ON (map_start_citizens' town and nomads): what its citizens reach from x0, y0 as the
+// THE GROUND A START'S UNITS STAND ON (map_start's capitol and nomads): what its citizens reach from x0, y0 as the
 // game sees it once the map's objects stand - over land and through shallow water (a ford: the player 2026-12-06, "the
 // landmass check seems to be stopped by shallow water, wich cuts the spread short of rivers with fords"), not through a
 // tree, a mine or a forage patch, and a diagonal step only where both tiles beside it are open too. seen 1 a land tile
@@ -4028,10 +4028,11 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 
 // THE START ([random_map] map_start; the player 2026-12-05: "start layout options, like only citezens spread randomly
 // on the landmass their town would have started. or a ship with the citezens spanwing far away fron any land"): the
-// start's place (mg_starts) and its own resources (mg_starts_own) as for a town, then its citizens - map_start_citizens:
+// start's place (mg_starts) and its own resources (mg_starts_own) as for a Capitol, then its citizens - map_start_citizens:
 // the game's count for each (per_player), else that many for all (the player 2026-12-06: "add a citezens field to
 // starting resources, the default is "per player" using the games count, but it also acapts custom values") -
-//   TOWN - the Capitol, the citizens in a crowd round its front, turned away from it (mg_start_town);
+//   CAPITOL - the Capitol, the citizens in a crowd round its front, turned away from it (mg_start_capitol; "town"
+//     until 2026-12-06, the player: "rename tow to capitol. town i would use for actualy generating a starting town");
 //   NOMADS - no town: each citizen anywhere on the start's own land (the player 2026-12-06: "they should spread fully
 //     random over their landmass, i dont care about clumping or even distrubiution, or mixing with enemy citezens,
 //     only that they stay on there starting landmass is important"; 10 - 25 tiles from it and 3 apart before):
@@ -4050,9 +4051,9 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // selected will come of weired, worse when its only for some players"): a layout without water at all can't have
 // a start at sea - Landlocked -, one without space none from space - any but the planets, and every layout in the
 // 2017 update (mg_start_avail: the options' dialog refuses it, red; the 2017 update's lists planetfall not at all);
-// asked for all the same (an ini, a host's choice) every player starts in a town, the player told on the screen
+// asked for all the same (an ini, a host's choice) every player starts with a Capitol, the player told on the screen
 // (notice). The AI lays its first town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL).
-enum { MG_START_TOWN, MG_START_NOMADS, MG_START_COAST, MG_START_PLANETFALL };
+enum { MG_START_CAPITOL, MG_START_NOMADS, MG_START_COAST, MG_START_PLANETFALL };
 #define MG_CITIZENS_MAX 100  // (map_start_citizens' range; the game's own count at most so many too)
 internal int mg_start_avail(int lay, int start) {
     if (start == MG_START_PLANETFALL) return (lay == MG_L_PLANETS || lay == MG_L_NEW_PLANET) && mg_space_here();
@@ -4083,7 +4084,7 @@ internal int mg_start_nomads(struct mg *g, ee_player *pl, int sx, int sy, int wa
     free(seen); free(queue);
     return made;
 }
-// a town's citizens (the player 2026-12-06: "they should be placed in a half circle facing away from it, tightly packed
+// the Capitol's citizens (the player 2026-12-06: "they should be placed in a half circle facing away from it, tightly packed
 // and a bit chaotic", then of his pictures: "put them on the camera's side, the circle is also off center from the
 // capitol"; the game's two columns east of the Capitol before): rows round the Capitol's front, each citizen turned
 // away from it. The ring's middle the Capitol's: create_at stands it on the middle of tile sx, sy (read: 61,42 at
@@ -4120,7 +4121,7 @@ internal void mg_round_square(float h, float d, float t, float *ox, float *oy, f
     }
     *ox = x; *oy = y; *nx = ux; *ny = uy;
 }
-internal int mg_start_town(struct mg *g, ee_player *pl, int sx, int sy, int want) {
+internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int want) {
     int n = g->n, made = 0, placed = 0, ns = 0, px[MG_CITIZENS_MAX], py[MG_CITIZENS_MAX];
     uint8_t *seen = calloc((size_t)(n * n), 1);
     int *queue = seen ? malloc((size_t)(n * n) * sizeof *queue) : NULL;
@@ -4639,19 +4640,19 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     int seat[MG_PLAYERS], team[MG_PLAYERS];
     mg_seats(g, setup, seat, team);
     start[0] = start[1] = g->half + 0.5f;
-    // THE START: one for every player (mg_start_avail) - each one's water found first, the map having none: towns
+    // THE START: one for every player (mg_start_avail) - each one's water found first, the map having none: Capitols
     int how = g->opt.start, wx[MG_PLAYERS], wy[MG_PLAYERS], off = 0, space = how == MG_START_PLANETFALL, aboard = how == MG_START_COAST || space;
     int avail = aboard && mg_start_avail(g->opt.lay, how) && (!space || mg_space_transport());
     uint8_t *dl = avail ? mg_land_dist(g, space) : NULL;
     if (dl) off = mg_start_ships(g, dl, seat, wx, wy, space);
     if (aboard && !off) {
         if (space)
-            notice("mapgen", "\"%s\": a start from space needs space, this map has %s - every player starts in a town", MG_NAME,
+            notice("mapgen", "\"%s\": a start from space needs space, this map has %s - every player starts with a Capitol", MG_NAME,
                    !mg_start_avail(g->opt.lay, how) ? "none (only Art of Conquest's Planets and New Planet have it)" : !mg_space_transport() ? "no Space Transport in the game's data" : dl ? "none" : "no memory to look for it");
         else
-            notice("mapgen", "\"%s\": a start off the coast needs water, this map has %s - every player starts in a town", MG_NAME,
+            notice("mapgen", "\"%s\": a start off the coast needs water, this map has %s - every player starts with a Capitol", MG_NAME,
                    !mg_start_avail(g->opt.lay, how) ? "none (Landlocked)" : dl ? "none" : "no memory to look for it");
-        how = MG_START_TOWN;
+        how = MG_START_CAPITOL;
     } else if (aboard && g_log) log_locked("# mapgen: the %s %d tiles off the land\n", space ? "space transports" : "ships", off);
     free(dl);
     for (int i = 0; i < g->np; i++) {
@@ -4664,7 +4665,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
             vx = (float)wx[i] + 0.5f; vy = (float)wy[i] + 0.5f;
         } else {
             units += mapgen_unit(UT(B_CAPITOL), pl, cx, cy, map) != NULL;
-            units += mg_start_town(g, pl, g->sx[seat[i]], g->sy[seat[i]], want);
+            units += mg_start_capitol(g, pl, g->sx[seat[i]], g->sy[seat[i]], want);
         }
         g->started[how]++;
         if (i + 1 == human) { start[0] = vx; start[1] = vy; }
@@ -4691,7 +4692,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
         for (int i = 0; i < g->np; i++) fprintf(g_log, " %s", k_mg_biome[g->clim[g->sy[seat[i]] * n + g->sx[seat[i]]]].name);
         fprintf(g_log, "; the starts placed where they looked first %d, further out %d, with a smaller yard %d, with the smallest %d, forced %d;"
                        " their own laid beyond what the land had near them: forage %d gold %d iron %d stone %d forests %d herds %d"
-                       " (short of their own still: forage %d gold %d iron %d stone %d); the players began - in a town %d, as nomads %d, off the coast %d, from space %d\n",
+                       " (short of their own still: forage %d gold %d iron %d stone %d); the players began - with a Capitol %d, as nomads %d, off the coast %d, from space %d\n",
                 g->start_how[0], g->start_how[1], g->start_how[2], g->start_how[3], g->start_how[4],
                 g->topped[0], g->topped[1], g->topped[2], g->topped[3], g->topped[4], g->topped[5], g->short_own[0], g->short_own[1], g->short_own[2], g->short_own[3], g->started[0], g->started[1], g->started[2], g->started[3]);
         LeaveCriticalSection(&g_lock);

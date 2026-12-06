@@ -904,15 +904,15 @@ map_start = {
     pl = "Start",
     ru = "Начало",
 }
-map_v_town = {
-    en = "Town",
-    de = "Stadt",
-    fr = "Ville",
-    es = "Ciudad",
-    it = "Città",
-    pt_br = "Cidade",
-    pl = "Miasto",
-    ru = "Город",
+map_v_capitol = {
+    en = "Capitol",
+    de = "Kapitol",
+    fr = "Capitole",
+    es = "Capitolio",
+    it = "Campidoglio",
+    pt_br = "Capitólio",
+    pl = "Kapitol",
+    ru = "Капитолий",
 }
 map_v_nomads = {
     en = "Nomads",
