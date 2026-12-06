@@ -292,10 +292,10 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
         if ((was == TV_UNSAFE) == (t->state == TV_UNSAFE)) continue;
         s->turned += t->state == TV_UNSAFE;
         if (g_log && g_autotest) {
-            EnterCriticalSection(&g_lock);
+            os_lock_enter(&g_lock);
             fprintf(g_log, "# tview: P%u at %.1f min: territory %d at %d,%d %s: %d enemy soldiers against %d soldiers and %d defences (ratio %.2f), %d citizens there\n", idx, now / 60000.0, r,
                     g_ter.t[r].c.x, g_ter.t[r].c.y, t->state == TV_UNSAFE ? "is being lost" : "safe again", t->foe, t->sold, t->def, (double)t->ratio, t->cit);
-            LeaveCriticalSection(&g_lock);
+            os_lock_leave(&g_lock);
         }
     }
     for (int r = 0; r < s->n; r++) {   // the guard a held one would want (read only so far)
@@ -363,7 +363,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
         s->log_t = now ? now : 1;
         int unsafe = 0, foes = 0;
         for (int r = 0; r < s->n; r++) { unsafe += s->t[r].state == TV_UNSAFE; foes += s->t[r].state == TV_FOES; }
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "# tview: P%u at %.1f min: %d territories, %d with enemy soldiers, %d being lost; so far %u turned unsafe, %u citizens into a fortress, %u sent to a refuge, %u sites refused, %u looks a fortress was kept shut, %u passes with more than %d to judge (%u at most)\n",
                 idx, now / 60000.0, s->n, foes, unsafe, s->turned, s->sheltered, s->refuge, s->refused, s->kept_in, s->crowded, TV_HOT, s->crowd_max);
         fprintf(g_log, "# tview: P%u at %.1f min: holds", idx, now / 60000.0);
@@ -400,7 +400,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
             if (k == g_tvs[idx].n - 1) fprintf(g_log, " | its land's border with land of others %d tiles (%d land territories held)", g_tvs[idx].land_front, g_tvs[idx].held);
         }
         fprintf(g_log, "%s\n", g_tvs[idx].n ? "" : " none");
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
 }
 // ---- THE SEAS ([ai_base] sea_fishing (gone 2026-11-27: always on), sea_fleet; [autotest] v_sea_fishing, v_sea_fleet; navy.c, fleet.c read them) ----

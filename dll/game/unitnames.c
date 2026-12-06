@@ -104,8 +104,8 @@ internal void unit_name_later(const char *name, const char *file, int line) {
         g_unit_later = m;
         g_unit_later_cap = cap;
     }
-    lstrcpynA(g_unit_later[g_unit_nlater].name, name, 48);
-    lstrcpynA(g_unit_later[g_unit_nlater].file, file, 48);
+    os_strcpyn(g_unit_later[g_unit_nlater].name, name, 48);
+    os_strcpyn(g_unit_later[g_unit_nlater].file, file, 48);
     g_unit_later[g_unit_nlater++].line = line;
 }
 internal void unit_types_check_later(void) {

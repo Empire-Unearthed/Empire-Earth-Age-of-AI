@@ -45,30 +45,30 @@ internal const char *const k_rm_scale[9] = { "tiny", "small", "medium", "large",
 
 internal int difficulty_key(const char *ini, const char *key, int def) {   // easy|medium|hard or 0..2
     char v[16];
-    GetPrivateProfileStringA("autotest", key, "", v, sizeof v, ini);
+    os_ini_get("autotest", key, "", v, sizeof v, ini);
     if (!v[0]) return def;
-    if (!lstrcmpiA(v, "easy")) return 0;
-    if (!lstrcmpiA(v, "medium") || !lstrcmpiA(v, "moderate")) return 1;
-    if (!lstrcmpiA(v, "hard")) return 2;
+    if (!os_strcmpi(v, "easy")) return 0;
+    if (!os_strcmpi(v, "medium") || !os_strcmpi(v, "moderate")) return 1;
+    if (!os_strcmpi(v, "hard")) return 2;
     int d = atoi(v);
     return d < 0 ? 0 : d > 2 ? 2 : d;
 }
 
 
 internal void randmap_load(const char *ini) {
-    GetPrivateProfileStringA("autotest", "random_map", "", g_rm.map, sizeof g_rm.map, ini);
+    os_ini_get("autotest", "random_map", "", g_rm.map, sizeof g_rm.map, ini);
     char gm[16];
-    GetPrivateProfileStringA("autotest", "game_mode", "standard", gm, sizeof gm, ini);
+    os_ini_get("autotest", "game_mode", "standard", gm, sizeof gm, ini);
     g_rm.mode = -1;
-    for (int k = 0; k < 3; k++) if (!lstrcmpiA(gm, k_rm_mode[k])) g_rm.mode = k;
+    for (int k = 0; k < 3; k++) if (!os_strcmpi(gm, k_rm_mode[k])) g_rm.mode = k;
     if (g_rm.mode < 0) {   // the test server refuses it first (testd.py); a hand-written ini: told, and Standard
         if (g_log) log_locked("# random map: game_mode '%s' is none of standard, tournament, scenarios - Standard played\n", gm);
         g_rm.mode = 2;
     }
     char sc[16];
-    GetPrivateProfileStringA("autotest", "map_scale", "", sc, sizeof sc, ini);
+    os_ini_get("autotest", "map_scale", "", sc, sizeof sc, ini);
     g_rm.scale = 1;
-    for (int k = 0; k < 9; k++) if (!lstrcmpiA(sc, k_rm_scale[k])) g_rm.scale = k;
+    for (int k = 0; k < 9; k++) if (!os_strcmpi(sc, k_rm_scale[k])) g_rm.scale = k;
     if (sc[0] >= '0' && sc[0] <= '8' && !sc[1]) g_rm.scale = sc[0] - '0';
     g_rm.reveal = ini_int("autotest", "reveal_map", 1, ini) != 0;
     g_rm.ais = ini_int("autotest", "ai_count", 3, ini);
@@ -78,8 +78,8 @@ internal void randmap_load(const char *ini) {
     g_rm.end_epoch = ini_int("autotest", "end_epoch", 13, ini);   // the last epoch (0 Prehistoric .. 13 Nano): a game held in an age
     g_rm.seed = ini_int("autotest", "seed", 0, ini);
     char t[16];
-    GetPrivateProfileStringA("autotest", "teams", "ffa", t, sizeof t, ini);
-    g_rm.pairs = !lstrcmpiA(t, "pairs");
+    os_ini_get("autotest", "teams", "ffa", t, sizeof t, ini);
+    g_rm.pairs = !os_strcmpi(t, "pairs");
     g_rm.citizens = ini_int("autotest", "citizens", 5, ini);
     int humans = g_rm.humans = g_net.mode ? g_net.humans : 1;
     g_rm.unit_limit = ini_int("autotest", "unit_limit", ini_int("autotest", "pop_per_player", 300, ini) * (g_rm.ais + humans), ini);   // shared by all
@@ -89,7 +89,7 @@ internal void randmap_load(const char *ini) {
     g_rm.epoch_max = ini_int("autotest", "epoch_max", g_rm.epoch_min, ini);
     g_rm.difficulty = difficulty_key(ini, "difficulty", 1);
     char vp[32];
-    GetPrivateProfileStringA("autotest", "vanilla_players", "", vp, sizeof vp, ini);
+    os_ini_get("autotest", "vanilla_players", "", vp, sizeof vp, ini);
     for (char *c = vp; *c; c++) if (*c >= '1' && *c <= '9') g_vanilla_mask |= 1u << (*c - '0');
     g_rm.v_difficulty = difficulty_key(ini, "vanilla_difficulty", -1);
     g_rm.v_cheat = ini_int("autotest", "vanilla_cheat", -1, ini);

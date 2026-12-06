@@ -668,7 +668,7 @@ internal void fl_log(ee_player *pl, unsigned idx, struct fleet *f, uint32_t now,
         struct fleet *q = &g_tf[idx][t];
         s.orders += q->orders; s.flees += q->flees; s.hunts += q->hunts; s.retreats += q->retreats; s.defends += q->defends; s.escorts += q->escorts;
     }
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# navy: P%u fleet at %.1f min: %s (%s) | at %d,%d -> %d,%d guard %d,%d | ships %d hp %.0f (%.0f%%) | ratio %.2f vs %d known, near %.2f vs %d"
                    " | danger %d | lost %u sunk %u boats-lost %u boats-sunk %u | pulled %u flees %u hunts %u retreats %u defends %u escorts %u"
                    " | repaired %u | orders %u refused %u sea-updates-skipped %u maint-skipped %u | attack groups %u",
@@ -689,7 +689,7 @@ internal void fl_log(ee_player *pl, unsigned idx, struct fleet *f, uint32_t now,
     }
     fprintf(g_log, " | kills W%u B%u T%u C%u Bd%u O%u\n", f->kills[0], f->kills[1], f->kills[2], f->kills[3], f->kills[4], f->kills[5]);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 internal void fl_set(struct fleet *f, int task, const char *why, uint32_t now) {
     if (f->task != task) { f->task = task; f->task_t = now; }
@@ -1514,14 +1514,14 @@ internal void tf_log(unsigned idx, int k, struct fleet *f, uint32_t now) {
     float hp = fl_hp(f), hm = 0;
     for (int i = 0; i < f->n; i++) { ro[nv_role(unit_get_type_data(f->u[i]))]++; hm += unit_hp_max(f->u[i]); }
     ivec2 c = fl_center(f);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# navy: P%u tf %s at %.1f min: %s (%s) | ships %d F%d L%d A%d S%d AA%d hp %.0f%% | at %d,%d -> %d,%d | ratio %.2f vs %d known, near %.2f vs %d"
                    " | kills W%u B%u T%u C%u Bd%u O%u lost %u | hunts %u retreats %u defends %u orders %u flees %u\n",
             idx, k_tf[k], now / 60000.0, k_ft[f->task], f->why ? f->why : "-", f->n, ro[NR_FRIG], ro[NR_LINE], ro[NR_ANTI], ro[NR_SUB], ro[NR_AA],
             hm > 0 ? 100.0f * hp / hm : 0.0f, c.x, c.y, f->go.x, f->go.y, f->ratio > 98 ? 99.0f : f->ratio, f->eknown, f->near_ratio > 98 ? 99.0f : f->near_ratio,
             f->enear, f->kills[0], f->kills[1], f->kills[2], f->kills[3], f->kills[4], f->kills[5], f->lost, f->hunts, f->retreats, f->defends, f->orders, f->flees);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 // THE DOCKS OF A SEA (sea_fishing, sea_fleet; territories.c THE SEAS). The game's training (ee_unit_mgr::train) hands
 // an order to the producers of one region only (the continent manager's, smaller than a sea) - the one named by the

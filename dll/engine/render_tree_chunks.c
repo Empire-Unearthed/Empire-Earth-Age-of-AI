@@ -16,6 +16,7 @@
 // again for: in_card_of), the pools its entries point into (the animation's runs, the lists), the kept entries' graphics,
 // the shadows' switches. What its making added to the shadows' sums (the casters' box, the tallest) is added again each
 // frame. A tree that can't be kept (kt_draw's own fallbacks) is drawn as before, every frame.
+#ifdef _WIN32   // Direct3D 11 buffers: Windows only (Linux and macOS have no own renderer; nothing else calls in here)
 #define TC_SIDE 64       // a chunk's side, in tiles
 #define TC_STATES 128    // the states the groups are drawn in (all chunks'; full: made anew, every chunk with it)
 #define TC_GENS 5
@@ -454,3 +455,4 @@ internal int tc_pipe(char *out, const char *arg) {
           (long)g_tc.why[7], (long)g_tc.why[8]);
     return 1;
 }
+#endif

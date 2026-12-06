@@ -69,7 +69,7 @@ internal int fs_spec_init(void *spec, const char *path) {
     typedef void *(__thiscall *ctor_fn)(void *, const void *);
     ctor_fn ctor = (ctor_fn)fs_export("??0FSFileSpec@@QAE@ABVUString@@@Z");
     if (!ctor) return 0;
-    __attribute__((aligned(8))) uint8_t s[32] = { 0 };
+    __attribute__((aligned(8))) uint8_t s[GAME_STRING_ROOM] = { 0 };
     ustring_init(s);
     ustring_set(s, path);
     ctor(spec, s);

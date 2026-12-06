@@ -118,7 +118,7 @@ internal void cz_tick(ee_player *pl, uint32_t now) {
             ee_civ_mgr *cm = player_get_civ_mgr(pl);
             ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
             int fw = rm ? rm_count(rm, 2) : 0, ft = rm ? ((int)resource_mgr_get_target(rm, 2)) : 0;
-            EnterCriticalSection(&g_lock);
+            os_lock_enter(&g_lock);
             fprintf(g_log, "# cit: P%u at %u min: prod %u cit %u other %u idle %u | cap %u target %u pfood %u pbud %u batch %u att %u rest %u | "
                     "req %u blocked %u (food %u epoch %u reserve %u) trained %u | wanted %d have %d room %d cap %d | food %d fw %d ft %d wf %d "
                     "goal %d feed %d slots %d home %d extra %d\n",
@@ -126,7 +126,7 @@ internal void cz_tick(ee_player *pl, uint32_t now) {
                     z->m.att, z->m.rest, z->calls, z->blocked, z->b_food, z->b_epoch, z->b_reserve, z->trained, z->wanted, z->have, z->room,
                     z->cap, player_get_stock(pl, 2), fw, ft, workforce(pl), g_czp[idx].goal, g_czp[idx].feed, g_czp[idx].slots,
                     g_czp[idx].home, g_czp[idx].extra);
-            LeaveCriticalSection(&g_lock);
+            os_lock_leave(&g_lock);
         }
         if (z->t > 60000) wf_log(pl, idx, z->min);   // workforce_plan's line (below)
         memset(&z->m, 0, sizeof z->m);
@@ -540,11 +540,11 @@ internal void wf_log(ee_player *pl, unsigned idx, unsigned min) {
     }
     if (!w->rs0) w->rs0 = rs ? rs : 1;
     rs -= w->rs0;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# wf: P%u at %u min: spent %d need %d have %d target %d stock %d | cap %d metal %d food %d asked %d given %d held %u "
             "moved %u thrift %u | idle %d | rsch %d\n", idx, min, w->spent, w->need, rm_count(rm, 3), ((int)resource_mgr_get_target(rm, 3)),
             player_get_stock(pl, 3), w->cap, w->metal, w->food, w->asked, w->given, w->held, w->moved, w->thrift, rm_count(rm, 0), rs);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     w->held = w->moved = w->thrift = 0;
 }
 

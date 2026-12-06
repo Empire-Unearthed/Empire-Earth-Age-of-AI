@@ -38,13 +38,13 @@ internal int g_ws_gfx_n;
 // a user of the wall's graphics, once a game: their models loaded and kept while the game runs. The fit's (simulation
 // thread) and a wall's load's (PART OF THE MESH: whichever thread loads it) - the list under its own lock, never held
 // through the acquire (one waiting there for a wall being finished, the finishing one waiting for the list)
-internal CRITICAL_SECTION g_ws_gfx_cs;
+internal os_lock g_ws_gfx_cs;
 internal void ws_acquire(ee_dmg_model *gfx) {
-    EnterCriticalSection(&g_ws_gfx_cs);
+    os_lock_enter(&g_ws_gfx_cs);
     int have = g_ws_gfx_n >= WS_GFX_MAX;
     for (int i = 0; i < g_ws_gfx_n && !have; i++) have = g_ws_gfx[i] == gfx;
     if (!have) g_ws_gfx[g_ws_gfx_n++] = gfx;
-    LeaveCriticalSection(&g_ws_gfx_cs);
+    os_lock_leave(&g_ws_gfx_cs);
     if (have) return;
     int r = dmg_model_acquire(gfx);
     log_locked("# walls: the graphics %p loaded for the fit (%d)\n", (void *)gfx, r);
@@ -98,7 +98,9 @@ internal ee_model *ws_model(ee_dmg_model *gfx, int anim) {
 #define WS_UV_MARGIN 0.008f      // a bottom edge's texture coordinates at least this far inside the sheet (2 texels of 256)
 typedef ee_rasterizer *(__cdecl *ws_active_ras_fn)(void);
 internal ws_active_ras_fn g_ws_active_ras;   // GERasterizer::GetActiveRasterizer (Low-Level Engine.dll)
+#ifdef _WIN32   // the display DLLs' model draws (BENT OBJECTS' hooks below): Linux and macOS have no such DLLs
 internal rasterizer_draw_model_hierarchy_fn g_ws_draw[2];
+#endif
 
 // the tower of a wall's era (UT_WALL_LINE's i-th is UT_TOWER_LINE's i+1-th: the towers start in the Stone Age), from
 // the wall's player's graphics of it - loaded for the skirt and held for the game as the wall's are (a graphics' last
@@ -335,9 +337,9 @@ internal int ws_skirt_make(ee_rasterizer *ras, ee_model *m, ee_model *tower, uns
     int kt = -1;
     const char *fname = tower && ws_found_of(tower, &fd) ? model_texture_name(tower, (uint32_t)fd.mat) : "";
     if (*fname) {
-        if ((uint32_t)fd.mat < nm && !_stricmp(model_texture_name(m, (uint32_t)fd.mat), fname)) kt = fd.mat;
+        if ((uint32_t)fd.mat < nm && !os_stricmp(model_texture_name(m, (uint32_t)fd.mat), fname)) kt = fd.mat;
         for (uint32_t k = 0; kt < 0 && k < nm; k++)
-            if (!_stricmp(model_texture_name(m, k), fname)) kt = (int)k;
+            if (!os_stricmp(model_texture_name(m, k), fname)) kt = (int)k;
     }
     if (kt >= 0)
         for (uint32_t k = 0; k < nm; k++) if (ord[k] == mat[kt]) { kt = (int)k; break; }   // its place in ord
@@ -508,6 +510,7 @@ internal int ws_skirt_make(ee_rasterizer *ras, ee_model *m, ee_model *tower, uns
 
 // BENT OBJECTS (building_lean): an ambient object's or a resource site's model bent onto the ground where it is drawn (bl_bend below)
 internal volatile LONG g_bl_n;
+#ifdef _WIN32   // the retail display DLLs' draw hooked: Linux and macOS have no such DLLs (OpenEE64 draws itself)
 internal ee_vertices *bl_bend(ee_model *m, int *decal);
 internal void bl_unbend(ee_vertices *a);
 internal int __thiscall ws_hook_draw0(ee_rasterizer *ras, void *m, uint32_t screen, float p3, int8_t p4) {
@@ -540,6 +543,7 @@ internal void ws_display_loaded(int i, uintptr_t base) {
 }
 internal void ws_display_loaded0(uintptr_t base) { ws_display_loaded(0, base); }
 internal void ws_display_loaded1(uintptr_t base) { ws_display_loaded(1, base); }
+#endif
 
 #define WS_LAID_MAX 512
 internal ee_unit *g_ws_laid[WS_LAID_MAX];   // the pieces of the layout under way, fitted again at its last step
@@ -655,12 +659,12 @@ internal void wc_put(int ghost, int tx, int ty, const struct wc_cut *c) {
     } else if (e->px == c->px && e->py == c->py && e->ylo == c->ylo && e->yhi == c->yhi && e->ca == c->ca && e->cb == c->cb) return;
     *e = *c;
     e->key = key;
-    InterlockedIncrement(&g_wc_gen);   // after the entry: a copy made with a half-written one is made again
+    os_atomic_inc(&g_wc_gen);   // after the entry: a copy made with a half-written one is made again
 }
 // the cuts of the piece drawn at transformation t (its place within a hundredth of a tile); preview: the ghosts' first
 internal int wc_find(const float *t, int preview, struct wc_cut *out) {
     int tx = (int)floorf(t[3]), ty = (int)floorf(t[7]), key = (ty * 65536 + tx) + 1;
-    for (int pass = preview && GetTickCount() - g_wc_pv_at < WC_PV_MS ? 0 : 1; pass < 2; pass++) {
+    for (int pass = preview && os_ticks() - g_wc_pv_at < WC_PV_MS ? 0 : 1; pass < 2; pass++) {
         const struct wc_cut *e = pass ? wc_slot(g_wc, WC_SLOTS, key, 0) : wc_slot(g_wc_pv, WC_PV_SLOTS, key, 0);
         if (!e) continue;
         *out = *e;
@@ -901,7 +905,7 @@ internal struct wj_pv *wj_pv_find(int x, int y) {
 // the tile's objects (a building on every tile it covers), pl's: its wall's piece or post, else its tower or gate
 internal struct wj_at wj_at(const ee_map *map, int x, int y, const ee_player *pl) {
     struct wj_at a = { WJ_NONE, 0, 0, NULL };
-    if (g_wj_pv_n && pl == g_wj_pv_pl && GetCurrentThreadId() == g_wj_pv_thread) {
+    if (g_wj_pv_n && pl == g_wj_pv_pl && os_thread_id() == g_wj_pv_thread) {
         const struct wj_pv *p = wj_pv_find(x, y);
         if (p) return p->at;
     }
@@ -1235,7 +1239,7 @@ internal void wj_ghosts_fit(ee_map *map, ee_player *pl) {
         g_wj_pv_slot[h] = (int16_t)++n;
     }
     g_wj_pv_pl = pl;
-    g_wj_pv_thread = GetCurrentThreadId();
+    g_wj_pv_thread = os_thread_id();
     g_wj_pv_n = n;
     for (int r = 0; g_wj_on && r < WJ_ROUNDS; r++) {
         static struct wj_at want[WJ_PV_MAX];
@@ -1255,7 +1259,7 @@ internal void wj_ghosts_fit(ee_map *map, ee_player *pl) {
         const struct ws_piece p = { g_wj_pv[i].x, g_wj_pv[i].y, ghost_unit_get_anim(g), unit_type_get_id(ghost_unit_get_type_data(g)), ghost_unit_scale(g), pl, ghost_unit_model(g), 1 };
         ws_fit_piece(&p, ghost_unit_transform_at(g));
     }
-    g_wc_pv_at = GetTickCount();
+    g_wc_pv_at = os_ticks();
     g_wj_pv_n = 0;
 }
 internal void __cdecl hook_wall_ghosts(ee_tile_vec *tiles, void *codes, uint32_t tech, ee_player *pl, float rotation) {
@@ -1468,7 +1472,7 @@ internal void bl_mark(ee_unit_stats *st, int decal, int wall, int size) {
         g_bl_maps = g_render_maps;
         g_bl_starts = g_game_starts;
         memset(g_bl_gfx, 0, sizeof g_bl_gfx);
-        InterlockedExchange(&g_bl_n, 0);
+        os_atomic_xchg(&g_bl_n, 0);
     }
     unsigned h = (unsigned)((uintptr_t)gfx >> 4) & (BL_GFX - 1);
     int k = 0;
@@ -1480,12 +1484,12 @@ internal void bl_mark(ee_unit_stats *st, int decal, int wall, int size) {
         for (int i = 0; i < n && !dup; i++) dup = g_bl_models[i].m == m;
         if (!m || dup) continue;
         if (n >= BL_MODELS) {
-            if (InterlockedIncrement(&g_bl_left) == 1)
+            if (os_atomic_inc(&g_bl_left) == 1)
                 notice("the bent objects' models table full", "%d models noted - a resource's or an ambient object's model past them is drawn level, not bent onto the ground (engine/walls.c BL_MODELS)", n);
             continue;
         }
         g_bl_models[n] = (struct bl_model){ m, decal, wall, 0.5f * (float)(size > 0 ? size : 1) };
-        InterlockedIncrement(&g_bl_n);   // after the entry: the graphics thread reads up to the count
+        os_atomic_inc(&g_bl_n);   // after the entry: the graphics thread reads up to the count
     }
     // the graphics noted after its models: the draw that finds it noted (render_units.c) looks its models up at once, and
     // a model not found yet kept its copy unbent for good
@@ -1605,6 +1609,7 @@ internal int bl_bend_at(ee_model *m, uint32_t f, const float *t, float *out) {
     if (!out) g_bl_axis = 2;
     return 1;
 }
+#ifdef _WIN32   // for the display DLLs' draw hooks only (ws_hook_draw0/1): Linux and macOS have no such DLLs
 // m's frame bent onto the ground at its transformation, when it is a noted model: its vertex array (to put back), else
 // NULL
 internal ee_vertices *bl_bend(ee_model *m, int *decal) {
@@ -1620,6 +1625,7 @@ internal void bl_unbend(ee_vertices *a) {
     ee_vertex *data = vertices_get_data(a);
     for (uint32_t k = 0; k < cnt && k < BL_BEND_MAX; k++) ((float *)vertex_at(data, k))[g_bl_axis] = g_bl_z[k];
 }
+#endif
 
 // a sheared kind's drawing onto the ground - every frame, the drawing only (the game's state untouched, the same on every
 // PC whatever this one draws): a farm's record (its unit's matrix, level as laid out) sheared; an ambient object or a
@@ -1702,7 +1708,7 @@ internal struct ws_ed g_ws_ed[2][WS_ED_MAX];
 internal int g_ws_ed_n[2], g_ws_ed_cur;   // the last look's (by unit)
 
 internal int __thiscall hook_editor_frame(ee_editor_form *f, void *rect) {
-    g_ws_ed_seen = (LONG)(GetTickCount() | 1);
+    g_ws_ed_seen = (LONG)(os_ticks() | 1);
     // The minimap's top rows hang over the 3D view, which is drawn every frame, and a control is drawn only when it is
     // dirty: they were there for the frame after a change of its picture and gone again (the player, 2026-11-09: "the
     // tope of the minimap that hangs over the 3d view in the editor flickers"). Dirty every frame, they stay.
@@ -1746,7 +1752,7 @@ internal void walls_safe_point(void) {
     LONG seen = g_ws_ed_seen;
     ee_map *map = game_map();
     if (!seen || !map) return;
-    DWORD now = GetTickCount();
+    DWORD now = os_ticks();
     if ((LONG)(now - (DWORD)seen) > WS_ED_GONE) { g_ws_ed_seen = 0; g_ws_ed_base = 0; return; }   // seen (| 1) may be 1 ahead
     if (now - last < WS_ED_EVERY) return;
     last = now;
@@ -1784,17 +1790,17 @@ internal void walls_safe_point(void) {
 }
 
 internal void walls_new_game(void) {
-    EnterCriticalSection(&g_ws_gfx_cs);
+    os_lock_enter(&g_ws_gfx_cs);
     g_ws_gfx_n = 0;
-    LeaveCriticalSection(&g_ws_gfx_cs);
+    os_lock_leave(&g_ws_gfx_cs);
     g_ws_fitted_game = 0; g_ws_laid_n = 0; g_wj_ev_n = 0;
     g_ws_pieces = g_ws_posts = g_ws_unsloped = g_ws_skipped = g_ws_no_model = 0;
     g_wj_to_piece = g_wj_to_post = g_wj_gates = 0;
-    memset(g_wc, 0, sizeof g_wc); memset(g_wc_pv, 0, sizeof g_wc_pv); g_wc_n = 0; InterlockedIncrement(&g_wc_gen);   // (a new map's tiles)
+    memset(g_wc, 0, sizeof g_wc); memset(g_wc_pv, 0, sizeof g_wc_pv); g_wc_n = 0; os_atomic_inc(&g_wc_gen);   // (a new map's tiles)
 }
 
 internal void walls_install(void) {
-    InitializeCriticalSection(&g_ws_gfx_cs);
+    os_lock_init(&g_ws_gfx_cs);
     g_ws_on = g_set.improved_walls;
     g_ws_start = g_set.wall_start_fit;
     g_wj_on = g_ws_on && g_set.wall_joins;
@@ -1810,10 +1816,14 @@ internal void walls_install(void) {
     int pof = 0, pn = g_wj_on || g_bl_on ? patch_place_building(hook_place_building, &pof) : 0;
     int ed = patch_editor_frame(hook_editor_frame);   // whatever the walls say: the hills' shadows read it too (render_shadows.c)
     int df = g_bl_on || g_wj_on ? patch_draw_record_fill(hook_draw_record_fill) : 0;
+#ifdef _WIN32
     if ((g_ws_on || g_bl_on) && (!on_module_load("DX7HRDisplay.dll", ws_display_loaded0) || !on_module_load("DX7HRTnLDisplay.dll", ws_display_loaded1)) && g_log)
         fprintf(g_log, "# walls: bent objects - the display DLLs' loads not watchable\n");
     HMODULE lle = GetModuleHandleA("Low-Level Engine.dll");   // PART OF THE MESH: the skirts' arrays
     g_ws_active_ras = lle ? (ws_active_ras_fn)(void *)GetProcAddress(lle, "?GetActiveRasterizer@GERasterizer@@SAPAV1@XZ") : NULL;
+#else
+    g_ws_active_ras = NULL;   // Linux and macOS have no display DLLs, no Low-Level Engine.dll: no bent draws, no skirts
+#endif
     if (g_log) fprintf(g_log, "# walls: wall_skirts=%d wall_build_preview=%d (only the picture)\n", g_set.wall_skirts, g_set.wall_build_preview);
     if (g_set.wall_skirts && !g_ws_active_ras && g_log) fprintf(g_log, "# walls: skirts - the engine's active rasterizer NOT found: no skirts\n");
     if (g_log) fprintf(g_log, "# walls: improved_walls=%d wall_joins=%d wall_start_fit=%d building_lean=%d (%s%s%s%s%s)\n", g_ws_on, g_wj_on, g_ws_start, g_bl_on,

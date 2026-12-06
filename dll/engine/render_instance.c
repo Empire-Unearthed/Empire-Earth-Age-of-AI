@@ -9,6 +9,7 @@
 // morph) and the instance stream counts up from where the batch's entries lie, so they are uploaded list by list.
 // What the replacement can't do is left to the DLL as a whole model: anything but a unit's record, a model bent for this
 // draw, vertices with colours of their own, a transformation pushed by someone else, the probe.
+#ifdef _WIN32   // Direct3D 11 and a patch of the retail DX7HRTnLDisplay.dll: Windows only (stand-ins at the end)
 #define IN_INDICES (1u << 23)    // the pool: 32 MB; full, it starts over (the list drawn first)
 #define IN_SLOTS 16384           // the lists known, open addressing; three quarters full it starts over too
 #define IN_LIST_MAX (1u << 18)   // a list's indices
@@ -804,3 +805,7 @@ internal int in_display_loaded(HMODULE m, const char *name) {
     g_in.orig = (in_model_fn)o;
     return 1;
 }
+#else   // Linux, macOS: no Direct3D, no instanced draw; walls.c asks for the record being drawn - never one
+typedef struct { int decal; } in_rec;
+internal const in_rec *g_in_rec;
+#endif

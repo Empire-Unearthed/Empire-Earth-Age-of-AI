@@ -36,7 +36,7 @@ internal int text_index(const struct text_key *t, int n, const char *key) {
     return -1;
 }
 internal void texts_dir(char *dir) {
-    ai_folder("mod\\", dir);   // <game>\ageofai\personalities\mod\, [general] ai_dir or [autotest] ai_dir - through its links
+    ai_folder("mod" OS_SEP, dir);   // <game>\ageofai\personalities\mod\, [general] ai_dir or [autotest] ai_dir - through its links
 }
 internal int g_texts_sys_n, g_texts_var_n;   // keys read (log)
 // mod/system.eeai: system = { strings }, names (vars) - the format: expr.c THE TEXT FILES
@@ -60,13 +60,13 @@ internal void texts_key(void *arg, const char *sec, const char *key, struct tval
     if (i < 0) { tl_error(l, "an unknown key"); return; }
     if (v->kind != TV_STRING) { tl_error(l, "a string expected (\"...\")"); return; }
     free(g_sys_base[i]);
-    g_sys_base[i] = _strdup(v->text);
+    g_sys_base[i] = os_strdup(v->text);
     g_texts_sys_n++;
 }
 internal void texts_file(void) {
     char path[MAX_PATH];
     texts_dir(path);
-    lstrcatA(path, "system.eeai");
+    os_strcat(path, "system.eeai");
     char *text = read_text_acp(path);
     if (!text) { x_error("mod/system.eeai: no such file - the mod says nothing"); g_texts_missing = 1; return; }
     g_vars_sys.ns = x_nsref_of("mod/system.eeai");   // its namespace (aoai.system): word.vassal is aoai.word's
@@ -86,7 +86,7 @@ internal void persona_prompt_key(struct persona *p, const char *key, struct tval
     if (v->kind != TV_STRING) { tl_error(l, "a string expected (\"...\")"); return; }
     if (!p->prompt) p->prompt = calloc(N_TPL, sizeof *p->prompt);
     free(p->prompt[i]);
-    p->prompt[i] = _strdup(v->text);
+    p->prompt[i] = os_strdup(v->text);
 }
 internal void prompt_check(const struct persona *p) {   // mod/prompt.eeai: a text for every key
     for (int i = 0; i < N_TPL; i++) if (!p->prompt || !p->prompt[i]) x_error("mod/prompt.eeai: no text for %s", k_tpl[i].key);
@@ -112,7 +112,7 @@ internal const char *tpl_text(ee_player *pl, const char *key) { const struct xva
 internal const char *x_code_placeholders(const char *file, const char *sec, const char *key) {
     static char one[400], all[2000];
     if (!all[0]) {
-        lstrcpyA(all, " tribute tribute_total ");
+        os_strcpy(all, " tribute tribute_total ");
         for (int t = 0; t < 2; t++)
             for (int i = 0; i < (t ? N_TPL : N_SYS); i++) {
                 const char *ph = t ? k_tpl[i].ph : k_sys[i].ph;
@@ -120,7 +120,7 @@ internal const char *x_code_placeholders(const char *file, const char *sec, cons
                     int n = (int)strcspn(w, " ");
                     char x[48];
                     snprintf(x, sizeof x, " %.*s ", n < 40 ? n : 40, w);
-                    if (!strstr(all, x) && strlen(all) + n + 2 < sizeof all) lstrcatA(all, x + 1);
+                    if (!strstr(all, x) && strlen(all) + n + 2 < sizeof all) os_strcat(all, x + 1);
                     w += n;
                     while (*w == ' ') w++;
                 }
@@ -131,7 +131,7 @@ internal const char *x_code_placeholders(const char *file, const char *sec, cons
     if (sys || tpl) {
         int i = sys ? text_index(k_sys, N_SYS, key) : text_index(k_tpl, N_TPL, key);
         int sit = tpl && (!strncmp(key, "sit_", 4) || !strncmp(key, "pair_", 5));
-        wsprintfA(one, " %s %s", i < 0 ? "" : sys ? k_sys[i].ph : k_tpl[i].ph, sit ? "tribute tribute_total " : "");
+        os_sprintf(one, " %s %s", i < 0 ? "" : sys ? k_sys[i].ph : k_tpl[i].ph, sit ? "tribute tribute_total " : "");
         return one;
     }
     if (!strcmp(sec, "lines")) return " tribute tribute_total ";   // a personality's line (line_ctx_init)
@@ -143,7 +143,7 @@ internal const char *x_code_has(const char *file, const char *sec, const char *k
     (void)file;
     if (!strcmp(sec, "system") && (!strcmp(key, "vassal_ask_lord") || !strcmp(key, "diplo_vassal"))) return " lord ";
     if (!strcmp(sec, "prompt") && !strcmp(key, "terms_vassal")) return " lord ";
-    if (!lstrcmpiA(file, "language.eeai") && !strcmp(sec, "vassal_of")) return " lord ";   // used in diplo_vassal only
+    if (!os_strcmpi(file, "language.eeai") && !strcmp(sec, "vassal_of")) return " lord ";   // used in diplo_vassal only
     return NULL;
 }
 // LANGUAGE.EEAI (base/words.c): a record per word, its entries the languages. The game's language's text or, while that
@@ -189,7 +189,7 @@ internal void words_key(void *arg, const char *sec, const char *key, struct tval
     g_word_rec[i] = 1;
     if (v->kind != TV_STRING) { tl_error(l, "a string expected (\"...\")"); return; }
     char tag[16];   // pt_br in the file (a name has no -): the game's pt-br
-    lstrcpynA(tag, key, sizeof tag);
+    os_strcpyn(tag, key, sizeof tag);
     for (char *s = tag; *s; s++) if (*s == '_') *s = '-';
     size_t r = 0, n = sizeof k_lang_alias / sizeof *k_lang_alias;
     while (r < n && strcmp(tag, k_lang_alias[r][0])) r++;
@@ -200,12 +200,12 @@ internal void words_key(void *arg, const char *sec, const char *key, struct tval
         word_set(i, v->text);
         x_ns_put(g_word_ns, k_words[i], v->src);   // aoai.word.<name>: the other files' word.vassal (expr.c NAMESPACES)
         free(g_word_src[i]);
-        g_word_src[i] = _strdup(v->src);
+        g_word_src[i] = os_strdup(v->src);
         g_word_own[i] = (uint8_t)own;
     }
 }
 internal void words_read_file(const char *path, const char *shown) {
-    lstrcpynA(g_words_path, path, sizeof g_words_path);
+    os_strcpyn(g_words_path, path, sizeof g_words_path);
     char *text = read_text_acp(path);
     if (!text) { x_error("%s: no such file - the mod's words on the game's screens are their keys", shown); return; }
     memset(g_word_alias, 0, sizeof g_word_alias);
@@ -246,9 +246,9 @@ internal void words_read_file(const char *path, const char *shown) {
 }
 internal void words_read(void) {   // beside ageofai.ini (a test's: the shipped config\'s)
     char path[MAX_PATH];
-    lstrcpynA(path, g_aimod_ini, sizeof path - 16);
-    char *slash = strrchr(path, '\\');
-    lstrcpyA(slash ? slash + 1 : path, "language.eeai");
+    os_strcpyn(path, g_aimod_ini, sizeof path - 16);
+    char *slash = strrchr(path, OS_SEP_C);
+    os_strcpy(slash ? slash + 1 : path, "language.eeai");
     words_read_file(path, "language.eeai");
 }
 internal void texts_load(void) {
@@ -333,7 +333,7 @@ internal void tput(char *t, int *o, int cap, const char *key, ...) {
     *o += tsubv_vars(t + *o, cap - *o, p, g_xc_pl, g_xc_other, NULL, ap, vars);
     va_end(ap);
 }
-internal const char *tnum(char *buf, int n) { wsprintfA(buf, "%d", n); return buf; }
+internal const char *tnum(char *buf, int n) { os_sprintf(buf, "%d", n); return buf; }
 
 // TEXTS CORPUS (texts corpus): every expression of the text files worked out, for comparing two builds of the
 // engine (docs/testing.md "Text engine comparison") - the personalities' lines, vars, decide, colours and style,
@@ -395,11 +395,11 @@ internal void corpus_fill(const char *tag, const char *tmpl, ee_player *pl, ee_p
         for (const char *s = all; *s && np < 200; ) {
             while (*s == ' ') s++;
             int k = (int)strcspn(s, " ");
-            if (k && k < 40) { names[np][0] = 0; lstrcpynA(names[np], s, k + 1); pn[np] = names[np]; np++; }
+            if (k && k < 40) { names[np][0] = 0; os_strcpyn(names[np], s, k + 1); pn[np] = names[np]; np++; }
             s += k;
         }
         static char vals[200][48];
-        for (int i = 0; i < np; i++) { wsprintfA(vals[i], "<%s>", names[i]); pv[i] = vals[i]; }
+        for (int i = 0; i < np; i++) { os_sprintf(vals[i], "<%s>", names[i]); pv[i] = vals[i]; }
     }
     uint32_t r0 = g_rnd, g0 = g_rnd_game;
     g_rnd = 0x13579BDFu; g_rnd_game = 0x2468ACE0u;
@@ -428,9 +428,9 @@ internal void texts_corpus(char *out, const char *path) {
     for (int pi = -1; pi < g_npersonas; pi++) {   // mod/computer.eeai, then the personalities
         struct persona *p = pi < 0 ? &g_computer : &g_personas[pi];
         const char *pf = p->file;
-        wsprintfA(tag, "%s color", pf);
+        os_sprintf(tag, "%s color", pf);
         corpus_eval(tag, p->color, NULL, NULL, NULL, &p->vars, 0, 1);
-        for (int k = 0; k < p->nstyle; k++) { wsprintfA(tag, "%s style %s", pf, p->style_key[k]); corpus_eval(tag, p->style_val[k], NULL, NULL, NULL, &p->vars, 1, 1); }
+        for (int k = 0; k < p->nstyle; k++) { os_sprintf(tag, "%s style %s", pf, p->style_key[k]); corpus_eval(tag, p->style_val[k], NULL, NULL, NULL, &p->vars, 1, 1); }
         ee_player *ai = NULL;   // its lines read its own fields, whoever speaks them (persona.c THE CORPUS'S INSTANCE)
         for (int a = 1; a < np && a < 16 && !ai; a++) if (g_players[a] && pls[a]) ai = pls[a];
         persona_corpus_as(p, ai);
@@ -514,8 +514,8 @@ internal void texts_corpus(char *out, const char *path) {
     {   // the hand-written cases (tests/text_engine_cases.txt: an expression a line, // comments): the syntax check,
         // then worked out with P2 speaking to P1 (P3 the enemy) with mod/computer.eeai's and mod/system.eeai's vars
         char cp[MAX_PATH], ln[1024], repo[MAX_PATH];   // the repository: EEAIMOD_REPO (run_test.ps1), else <game>\_aimod
-        if (!GetEnvironmentVariableA("EEAIMOD_REPO", repo, sizeof repo) || !repo[0]) wsprintfA(repo, "%s_aimod", g_game_dir);
-        snprintf(cp, sizeof cp, "%s\\tests\\text_engine_cases.txt", repo);
+        if (!os_getenv("EEAIMOD_REPO", repo, sizeof repo) || !repo[0]) os_sprintf(repo, "%s_aimod", g_game_dir);
+        snprintf(cp, sizeof cp, "%s" OS_SEP "tests" OS_SEP "text_engine_cases.txt", repo);
         FILE *cf = fopen(cp, "rb");
         int no = 0;
         while (cf && fgets(ln, sizeof ln, cf)) {
@@ -539,7 +539,7 @@ internal void texts_corpus(char *out, const char *path) {
             while (*s == ' ' || *s == '\t') s++;
             if (*s == '[') {   // the name up to its ']', cut to sec: a line of the file is up to 511 characters
                 int n = (int)strcspn(s + 1, "]") + 1;
-                lstrcpynA(sec, s + 1, n < (int)sizeof sec ? n : (int)sizeof sec);
+                os_strcpyn(sec, s + 1, n < (int)sizeof sec ? n : (int)sizeof sec);
                 continue;
             }
             char *eq = strchr(s, '=');
@@ -571,8 +571,8 @@ internal void cmd_texts(char *out, const char *args) {
     if (!strncmp(args, "corpus", 6)) {   // texts corpus [file]: default ageofai_dumps\texts_corpus.txt
         const char *f = args + 6;
         while (*f == ' ') f++;
-        if (*f) lstrcpynA(path, f, sizeof path);
-        else wsprintfA(path, "%s\\texts_corpus.txt", g_dump_dir);
+        if (*f) os_strcpyn(path, f, sizeof path);
+        else os_sprintf(path, "%s" OS_SEP "texts_corpus.txt", g_dump_dir);
         texts_corpus(out, path);
         return;
     }
@@ -588,10 +588,10 @@ internal void cmd_texts(char *out, const char *args) {
         LARGE_INTEGER f, t0, t1;
         unsigned d0 = g_rnd_draws;
         int ok = 1;
-        QueryPerformanceFrequency(&f);
-        QueryPerformanceCounter(&t0);
+        os_perf_freq(&f);
+        os_perf_count(&t0);
         for (int i = 0; i < cnt && ok; i++) ok = x_eval(s, &l.c, &v);
-        QueryPerformanceCounter(&t1);
+        os_perf_count(&t1);
         char t[XVAL_CAP];
         if (!ok) { REPLY("error: %s\n", l.c.failed ? g_x_last_fail : "not an expression"); return; }
         xto_text(&v, t, sizeof t);

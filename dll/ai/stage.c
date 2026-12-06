@@ -254,11 +254,11 @@ internal void stage_tick(ee_player *pl, uint32_t now) {
     if (!g_log) return;
     if (!st->started) { st->started = 1; st->min = now / 60000; return; }
     if (now / 60000 == st->min) return;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# stage: P%u at %u min: %s %d,%d front %d,%d | held %u passed %u pushes %u sent %u skips %u | at the stage %d | judged %.2f\n",
             idx, st->min, st->on ? "at" : "none", st->s.x, st->s.y, st->front.x, st->front.y, st->held, st->passed, st->pushes, st->sent,
             st->skips, at, st->ratio > 99.0f ? 99.0f : st->ratio);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     st->held = st->passed = st->pushes = st->sent = st->skips = 0;
     st->min = now / 60000;
 }

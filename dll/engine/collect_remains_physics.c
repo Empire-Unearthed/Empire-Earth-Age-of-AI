@@ -1628,7 +1628,7 @@ internal void us_space_go(uc_corpse *k, const float *now, const float *was, floa
 internal void us_snap(uc_corpse *k, float t, int floor) {
     k->snap_t = -1.0f, k->floor_snap = 0;
     static LONG logged;
-    if (floor && g_log && InterlockedIncrement(&logged) <= 16)
+    if (floor && g_log && os_atomic_inc(&logged) <= 16)
         log_locked("# wrecks: a ship (serial %d) broke on the seabed %.1f s after its death, going down at %.2f tiles/s\n", (int)k->serial, (double)t, (double)k->hit_v);
     int three = k->cut2 > k->cut;
     if (g_kc_n + (three ? 2u : 1u) > UC_CORPSES) return;

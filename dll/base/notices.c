@@ -25,7 +25,7 @@ internal PRINTF_LIKE(2, 3) void notice(const char *kind, const char *fmt, ...) {
     va_end(ap);
     if (!g_log) return;   // (the log's lock is made with it)
     uint32_t ms = g_notice.minute ? g_notice.minute() : 0;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     int k = 0;
     while (k < g_notice.nkinds && strcmp(g_notice.kind[k], kind)) k++;
     if (k == g_notice.nkinds && k < NOTICE_KINDS) g_notice.kind[g_notice.nkinds++] = kind;
@@ -35,19 +35,19 @@ internal PRINTF_LIKE(2, 3) void notice(const char *kind, const char *fmt, ...) {
     if (n <= NOTICE_FILE && g_notice_path[0]) {
         if (!g_notice.rotated) {
             g_notice.rotated = 1;
-            WIN32_FILE_ATTRIBUTE_DATA fa;
-            if (GetFileAttributesExA(g_notice_path, GetFileExInfoStandard, &fa) && fa.nFileSizeLow > NOTICE_FILE_MAX) {
+            os_file_data fa;
+            if (os_file_info(g_notice_path, &fa) && fa.nFileSizeLow > NOTICE_FILE_MAX) {
                 char old[MAX_PATH];
-                lstrcpynA(old, g_notice_path, MAX_PATH - 8);
+                os_strcpyn(old, g_notice_path, MAX_PATH - 8);
                 char *dot = strrchr(old, '.');
-                if (dot) lstrcpyA(dot, ".old.txt");
-                MoveFileExA(g_notice_path, old, MOVEFILE_REPLACE_EXISTING);
+                if (dot) os_strcpy(dot, ".old.txt");
+                os_file_move(g_notice_path, old);
             }
         }
         FILE *f = fopen(g_notice_path, "a");
         if (f) {
             SYSTEMTIME st;
-            GetLocalTime(&st);
+            os_local_time(&st);
             fprintf(f, "%04d-%02d-%02d %02d:%02d:%02d  game %u:%02u  %s%s: %s\n", st.wYear, st.wMonth, st.wDay, st.wHour,
                     st.wMinute, st.wSecond, ms / 60000, ms / 1000 % 60, kind, n == NOTICE_FILE ? " (more of it only in the log)" : "", msg);
             fclose(f);
@@ -55,17 +55,17 @@ internal PRINTF_LIKE(2, 3) void notice(const char *kind, const char *fmt, ...) {
     }
     if (n == 1 && g_notice.nscreen < 4)
         snprintf(g_notice.screen[g_notice.nscreen++], sizeof g_notice.screen[0], "Age of AI caught a fault and went on: %s (ageofai_notices.txt)", kind);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 // the next line for the screen into line (taken off the queue); 0 when none
 internal int notice_next(char *line, size_t cap) {
     if (!g_notice.nscreen || !g_log) return 0;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     int got = g_notice.nscreen > 0;
     if (got) {
-        lstrcpynA(line, g_notice.screen[0], (int)cap);
+        os_strcpyn(line, g_notice.screen[0], (int)cap);
         memmove(g_notice.screen[0], g_notice.screen[1], sizeof g_notice.screen[0] * (size_t)(--g_notice.nscreen));
     }
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     return got;
 }

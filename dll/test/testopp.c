@@ -171,10 +171,10 @@ internal PRINTF_LIKE(1, 2) void so_log(const char *fmt, ...) {
     if (!g_log) return;
     va_list ap;
     va_start(ap, fmt);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     vfprintf(g_log, fmt, ap);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     va_end(ap);
 }
 internal void so_spawn(int type, int x, int y, int n) {

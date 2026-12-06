@@ -94,9 +94,9 @@ internal PRINTF_LIKE(3, 4) void sst_say(unsigned idx, uint32_t now, const char *
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# seastart: P%u at %.1f min: %s\n", idx, now / 60000.0, buf);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 // the land at x, y: its own, else of a tile beside it (a tree's or a mine's tile can't be walked)
 internal unsigned sst_land_at(int x, int y, int r) {

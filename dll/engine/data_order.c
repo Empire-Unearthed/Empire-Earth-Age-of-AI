@@ -24,8 +24,8 @@ internal int g_do_found;             // the 2017 update's install found again an
 // registry stays as it is.
 internal int original_has_data(const char *dir) {
     char f[MAX_PATH * 2];
-    snprintf(f, sizeof f, "%sData\\data.ssa", dir);
-    DWORD a = GetFileAttributesA(f);
+    snprintf(f, sizeof f, "%sData" OS_SEP "data.ssa", dir);
+    DWORD a = os_file_attr(f);
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 internal void original_find(void) {
@@ -35,21 +35,25 @@ internal void original_find(void) {
     char was[MAX_PATH * 2], at[MAX_PATH * 2], full[MAX_PATH];
     snprintf(was, sizeof was, "%s%s", v ? v : "", d ? d : "");
     if (was[0] && original_has_data(was)) return;
-    snprintf(at, sizeof at, "%s..\\Empire Earth\\", g_game_dir);   // g_game_dir ends in a backslash
-    DWORD n = GetFullPathNameA(at, sizeof full, full, NULL);
+    snprintf(at, sizeof at, "%s.." OS_SEP "Empire Earth" OS_SEP, g_game_dir);   // g_game_dir ends in a separator
+    DWORD n = os_full_path(at, sizeof full, full);
     if (!n || n >= sizeof full || !original_has_data(full) || full[1] != ':') {
         notice("the original game's folder isn't where its registry says", "%s has no Data\\data.ssa and %s neither - "
                "Art of Conquest runs without the original game's data (HKCU\\Software\\SSSI\\Empire Earth: Installed From Volume / Directory)",
                was[0] ? was : "(none)", at);
         return;
     }
+#ifdef _WIN32
     CharUpperA(full);   // as AoC's settings keep them
+#else
+    for (char *c = full; *c; c++) *c = (char)toupper((unsigned char)*c);   // never reached: no drive letter there
+#endif
     char vol[3] = { full[0], ':', 0 };
     ustring_set(vs, vol);
     ustring_set(ds, full + 2);
     char data[MAX_PATH + 16], arc[MAX_PATH + 32];
-    snprintf(data, sizeof data, "%sDATA\\", full);
-    snprintf(arc, sizeof arc, "%sDATA\\DATA.SSA", full);
+    snprintf(data, sizeof data, "%sDATA" OS_SEP, full);
+    snprintf(arc, sizeof arc, "%sDATA" OS_SEP "DATA.SSA", full);
     int added = fs_path_add(main, data, arc);
     g_do_found = added == 2;
     notice("the original game's folder isn't where its registry says", "%s has no Data\\data.ssa - the one beside Art of Conquest "
@@ -60,14 +64,14 @@ internal void original_find(void) {
 internal long __thiscall hook_fs_find(void *path, const void *name, void **found, void *spec) {
     void *main = fs_main_path();
     if (!main || path != main) return g_fs_find(path, name, found, spec);
-    if (!g_do_state && !InterlockedCompareExchange(&g_do_state, 1, 0)) {   // the first lookup on the main path: built
+    if (!g_do_state && !os_atomic_cas(&g_do_state, 1, 0)) {   // the first lookup on the main path: built
         int dirs = fs_dir_count(main), archives = fs_archive_count(main);
         if (dirs == 2 + g_do_found && archives >= 2 && archives <= 2 + g_do_found) {   // the 2017 update's the last: found again, the stale ones before it
             g_do_paths[0] = fs_path_of(main, 0, 0);
             g_do_paths[1] = fs_path_of(main, dirs - 1, archives - 1);
         }
         g_do_main = main;
-        InterlockedExchange(&g_do_state, g_do_paths[0] && g_do_paths[1] ? 2 : -1);
+        os_atomic_xchg(&g_do_state,g_do_paths[0] && g_do_paths[1] ? 2 : -1);
         if (g_log) log_locked("# data order: %s (the search path: %d directories, %d archives)\n", g_do_state == 2
                               ? "AoC's folder first, loose and packed, then the 2017 update's" : "left as the game has it", dirs, archives);
     }

@@ -33,7 +33,7 @@ internal const char *epoch_name(int e) { return e >= 0 && e < 15 ? k_epoch_names
 internal void chat_line(ee_player *pl, const char *text, int ms) {
     void *ui = game_get_ui();
     if (!pl || !ui || !*text) return;
-    __attribute__((aligned(8))) uint8_t s[32];
+    __attribute__((aligned(8))) uint8_t s[GAME_STRING_ROOM];
     wstring_init(s);
     wstring_set(s, text);
     ui_show_line(ui, player_color_at(pl), player_name_at(pl), s, ms);
@@ -60,15 +60,15 @@ internal void chat_line_to(ee_player *pl, ee_player *to, const char *text, int m
     struct chat_to *e = NULL;
     for (int i = 0; i < 16 && !e; i++) if (!strcmp(g_chat_to[i].title, title)) e = &g_chat_to[i];
     if (!e) {
-        e = &g_chat_to[(unsigned)InterlockedIncrement(&g_chat_to_n) % 16];
+        e = &g_chat_to[(unsigned)os_atomic_inc(&g_chat_to_n) % 16];
         e->title[0] = 0;
     }
     snprintf(e->to, sizeof e->to, "%.56s", b);
     memcpy(e->from_rgb, player_color_at(pl), sizeof e->from_rgb);
     memcpy(e->to_rgb, player_color_at(to), sizeof e->to_rgb);
-    MemoryBarrier();
+    os_barrier();
     memcpy(e->title, title, sizeof e->title);
-    __attribute__((aligned(8))) uint8_t name[32], line[32];
+    __attribute__((aligned(8))) uint8_t name[GAME_STRING_ROOM], line[GAME_STRING_ROOM];
     wstring_init(name);
     wstring_init(line);
     wstring_set(name, title);
@@ -136,7 +136,7 @@ internal void system_line(const char *text, int ms) {
     void *res = string_resources(), *ui = game_get_ui();
     if (!res || !ui || !*text) return;
     float white[3] = { 1.0f, 1.0f, 1.0f };
-    __attribute__((aligned(8))) uint8_t name[32], line[32];
+    __attribute__((aligned(8))) uint8_t name[GAME_STRING_ROOM], line[GAME_STRING_ROOM];
     wstring_init(name);
     wstring_init(line);
     resource_string(res, 0x7C45, name);
@@ -159,7 +159,7 @@ internal void bare_line(const char *text, int ms) {
     void *ui = game_get_ui();
     if (!ui || !*text) return;
     float white[3] = { 1.0f, 1.0f, 1.0f };
-    __attribute__((aligned(8))) uint8_t name[32], line[32];
+    __attribute__((aligned(8))) uint8_t name[GAME_STRING_ROOM], line[GAME_STRING_ROOM];
     wstring_init(name);
     wstring_init(line);
     wstring_set(name, "");
@@ -173,7 +173,7 @@ internal void chat_stance_line(ee_player *pl, int stance) {
     void *res = string_resources(), *ui = game_get_ui();
     ee_game_data *opt = game_data();
     if (!pl || !res || !ui || !opt) return;
-    __attribute__((aligned(8))) uint8_t verb[32], word[32], line[32];
+    __attribute__((aligned(8))) uint8_t verb[GAME_STRING_ROOM], word[GAME_STRING_ROOM], line[GAME_STRING_ROOM];
     wstring_init(verb);
     wstring_init(word);
     wstring_reserve(line, 0x400);
@@ -278,7 +278,7 @@ internal void cmd_chatme(char *out, const char *args) {
     ee_server *net = game_server();
     while (*args == ' ') args++;
     if (!net || !*args) { REPLY("error: chatme text (in a game)\n"); return; }
-    __attribute__((aligned(8))) uint8_t s[32];
+    __attribute__((aligned(8))) uint8_t s[GAME_STRING_ROOM];
     wstring_init_text(s, args);
     int code = 0, arg = 0, cheats = cheats_on() != 0;
     if (cheats && cheat_parser()) {
@@ -349,9 +349,9 @@ internal long __thiscall hook_speed_wait(void *ev, unsigned long ms) {
     if (!physics_get_steps_granted(phys)) return ts_wait(ev, 1);
     static LONGLONG next;
     LARGE_INTEGER now, f;
-    QueryPerformanceCounter(&now), QueryPerformanceFrequency(&f);
+    os_perf_count(&now), os_perf_freq(&f);
     LONGLONG period = f.QuadPart * physics_get_tick_ms(phys) / (1000 * k);
-    if (now.QuadPart < next) Sleep((DWORD)((next - now.QuadPart) * 1000 / f.QuadPart));
+    if (now.QuadPart < next) os_sleep((DWORD)((next - now.QuadPart) * 1000 / f.QuadPart));
     next = (now.QuadPart > next + period * 4 ? now.QuadPart : next) + period;
     return 0;
 }
@@ -361,6 +361,7 @@ internal long __thiscall hook_speed_wait(void *ev, unsigned long ms) {
 // stood on its loading screen for the whole lead (the player 2026-11-16: "my current game is stuck in loading screen",
 // after a game of 163 minutes sped up: the server's wait 51 minutes, its tick count the last game's).
 #define SPEED_TICK_MS 350u
+#ifdef _WIN32
 internal DWORD WINAPI hook_speed_send(DWORD n, const HANDLE *h, BOOL all, DWORD ms) {
     DWORD most = SPEED_TICK_MS / (DWORD)g_speed_steps;
     if (ms != INFINITE && g_speed_fast && ms > most) ms = most;
@@ -377,6 +378,12 @@ internal DWORD WINAPI hook_speed_send(DWORD n, const HANDLE *h, BOOL all, DWORD 
         if (r != WAIT_TIMEOUT) return r;
     }
 }
+#else   // Linux and macOS have no wait on the game's Win32 handles to stand in for (patch_send_wait installs nothing)
+internal DWORD WINAPI hook_speed_send(DWORD n, const HANDLE *h, BOOL all, DWORD ms) {
+    (void)n, (void)h, (void)all, (void)ms;
+    return WAIT_TIMEOUT;
+}
+#endif
 
 internal void chat_install(void) {
     g_chat = g_set.ai_debug_chat;

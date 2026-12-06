@@ -31,7 +31,7 @@ internal int ee_constant(const char *name, struct xval *v) {
         for (int k = 0; k < UNIT_KINDS; k++)
             if (k_kind_ident[k] && x_name_eq(name + 5, k_kind_ident[k])) {
                 static char text[UNIT_KINDS][48];   // "kind.towers" as it stays (a constant's text kept where it is named: xop_name)
-                if (!text[k][0]) wsprintfA(text[k], "kind.%s", k_kind_ident[k]);
+                if (!text[k][0]) os_sprintf(text[k], "kind.%s", k_kind_ident[k]);
                 xdual_kept(v, k, text[k]);
                 return 2;
             }

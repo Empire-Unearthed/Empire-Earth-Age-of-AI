@@ -68,7 +68,7 @@ static int CollideModel(const EEPhysicsModel* inModel)
         return 2;
     if (theType == typeid(EEPMLand) || theType == typeid(EEPMHovercraft))
         return 3;
-    return strstr(theType.raw_name(), "EEPMSpaceship") != NULL ? 4 : 0;
+    return strstr(layer::class_name(theType), "EEPMSpaceship") != NULL ? 4 : 0;
 }
 
 // his installer: MODEL_SHIPS 1 and MODEL_SUBS 2 one vtable each, any other kind the land units' and the hovercraft's two

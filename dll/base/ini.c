@@ -20,26 +20,26 @@ internal void ini_tell(const char *line) {
     for (int i = 0; i < 32; i++) if (told[i] == h) return;
     for (int i = 0; i < 32; i++) if (!told[i]) { told[i] = h; break; }
     if (g_log) { fprintf(g_log, "# ini: %s\n", line); fflush(g_log); }
-    else if (g_ini_npending < 8) lstrcpynA(g_ini_pending[g_ini_npending++], line, sizeof g_ini_pending[0]);
+    else if (g_ini_npending < 8) os_strcpyn(g_ini_pending[g_ini_npending++], line, sizeof g_ini_pending[0]);
 }
 internal char *g_ini_why;   // set (MAX_PATH): a mistake's or a warning's reason goes here instead of the log (the settings program)
 internal int g_ini_told;   // with g_ini_why: the worst told since the program zeroed it - 1 a warning, 2 a mistake
 internal void ini_error(const char *file, const char *sec, const char *key, const char *val, const char *why) {
-    if (g_ini_why) { lstrcpynA(g_ini_why, why, MAX_PATH); g_ini_told = 2; return; }
-    const char *name = strrchr(file, '\\');
+    if (g_ini_why) { os_strcpyn(g_ini_why, why, MAX_PATH); g_ini_told = 2; return; }
+    const char *name = strrchr(file, OS_SEP_C);
     char line[200];
     snprintf(line, sizeof line, "%s [%s] %s=%.40s: %s - the default instead", name ? name + 1 : file, sec, key, val, why);
     ini_tell(line);
 }
 internal void ini_warn(const char *file, const char *sec, const char *key, const char *val, const char *why) {   // used anyway
-    if (g_ini_why) { if (g_ini_told < 2) { lstrcpynA(g_ini_why, why, MAX_PATH); g_ini_told = 1; } return; }
-    const char *name = strrchr(file, '\\');
+    if (g_ini_why) { if (g_ini_told < 2) { os_strcpyn(g_ini_why, why, MAX_PATH); g_ini_told = 1; } return; }
+    const char *name = strrchr(file, OS_SEP_C);
     char line[200];
     snprintf(line, sizeof line, "%s [%s] %s=%.40s: %s - used anyway", name ? name + 1 : file, sec, key, val, why);
     ini_tell(line);
 }
 internal void ini_unknown(const char *file, const char *sec, const char *key) {   // a key that is no setting (NULL: a section that is none)
-    const char *name = strrchr(file, '\\');
+    const char *name = strrchr(file, OS_SEP_C);
     char line[200];
     if (!key) snprintf(line, sizeof line, "%s [%.60s]: no such section (a misspelt or an old one?) - ignored", name ? name + 1 : file, sec);
     else snprintf(line, sizeof line, "%s [%s] %.60s: no such setting (a misspelt key?) - ignored", name ? name + 1 : file, sec, key);
@@ -51,7 +51,7 @@ internal void ini_flush(void) {   // the log just opened
 }
 // the raw text of a key (out, cap); 0: not there or empty
 internal int ini_raw(const char *sec, const char *key, const char *file, char *out, int cap) {
-    GetPrivateProfileStringA(sec, key, "\x01", out, (DWORD)cap, file);
+    os_ini_get(sec, key, "\x01", out, (DWORD)cap, file);
     char *c = strchr(out, ';');   // an inline comment
     if (c) *c = 0;
     for (char *e = out + strlen(out); e > out && (e[-1] == ' ' || e[-1] == '\t'); ) *--e = 0;

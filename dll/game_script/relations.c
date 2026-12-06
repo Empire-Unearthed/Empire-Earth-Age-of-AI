@@ -121,7 +121,7 @@ internal void x_relation(void *pa, void *pb, const struct xmember *m, double win
         else if (hum_pair(a, b)) r = g_hum.op[a][b];
         else return;
         char key[12];
-        wsprintfA(key, "opinion%d", r < -50 ? 1 : r < -15 ? 2 : r <= 15 ? 3 : r <= 50 ? 4 : 5);
+        os_sprintf(key, "opinion%d", r < -50 ? 1 : r < -15 ? 2 : r <= 15 ? 3 : r <= 50 ? 4 : 5);
         xdual(v, r / 100.0, sys_text(key));   // -100%..100% (the code's -100..100), its words in a text
         return;
     }
@@ -190,7 +190,7 @@ internal void *x_path(struct xctx *c, const char *s, int len, int *ok, char *who
         } else if (x_check_par_has(s, n)) p = NULL;   // its definition read: the syntax only
         else { *ok = 0; return NULL; }
     }
-    if (!p) lstrcpynA(who, s0, n + 1 < 24 ? n + 1 : 24);
+    if (!p) os_strcpyn(who, s0, n + 1 < 24 ? n + 1 : 24);
     while (dot) {
         s = dot + 1;
         len -= n + 1;
@@ -198,7 +198,7 @@ internal void *x_path(struct xctx *c, const char *s, int len, int *ok, char *who
         n = dot ? (int)(dot - s) : len;
         const struct xmember *m = x_find_member(s, n);
         if (!m || m->kind != XM_LINK) { *ok = 0; return NULL; }
-        if (p && !(p = x_lord(p))) lstrcpynA(who, s0, (int)(s + n - s0) + 1 < 24 ? (int)(s + n - s0) + 1 : 24);
+        if (p && !(p = x_lord(p))) os_strcpyn(who, s0, (int)(s + n - s0) + 1 < 24 ? (int)(s + n - s0) + 1 : 24);
     }
     return p;
 }
@@ -352,7 +352,7 @@ internal int x_method_of(struct xctx *c, void *pa, const char *who, const char *
     int fl = kr && na > 1 && (a[na - 1].ln || a[na - 1].has_s), nw = na - fl;   // anything but a number last: the filter
     if (nw > 1 && (a[1].ln || a[1].has_s)) {   // tribute(B, kind.tank), kills(B, "army", 5): no minutes
         char t[48];
-        if (a[1].ln) lstrcpyA(t, "a list");   // (its text would be one item, drawn)
+        if (a[1].ln) os_strcpy(t, "a list");   // (its text would be one item, drawn)
         else xto_text(&a[1], t, sizeof t);
         x_error("%s(...): %s - the minutes are a number%s", name, t, kr ? " (the filter comes last)" : " (only kills has a filter)");
         xnothing(v);
@@ -420,7 +420,7 @@ internal PRINTF_LIKE(2, 3) void x_host_fail(struct xctx *c, const char *fmt, ...
     vsnprintf(t, sizeof t, fmt, ap);
     va_end(ap);
     x_error("%s: %.100s", t, c->top ? c->top : "");
-    lstrcpynA(g_x_last_fail, t, sizeof g_x_last_fail);   // (a script's "stopped - ..." line)
+    os_strcpyn(g_x_last_fail, t, sizeof g_x_last_fail);   // (a script's "stopped - ..." line)
     c->failed++;
     c->missed = 1;
 }
@@ -438,7 +438,7 @@ internal int x_slot_index(int number) {   // the setup slot of player number, -1
 }
 internal void x_slot(struct xval *v, int number) {
     char t[16];
-    wsprintfA(t, "slot %d", number);
+    os_sprintf(t, "slot %d", number);
     xstr(v, t);
     v->obj = number + 1;
     v->okind = XK_SLOT;
@@ -488,14 +488,14 @@ internal void x_player_do(struct xctx *c, int i, const char *name, const struct 
         return;
     }
     if (!na) {   // win, lose
-        wsprintfA(t, "player %d.%s()", i, name);
+        os_sprintf(t, "player %d.%s()", i, name);
         if (!x_did(c, t)) g_x_outcome[i] = name[0] == 'w' ? 1 : 2;
         return;
     }
     void *q = x_player_of(&a[0]);
     if (!q || q == p) { x_host_fail(c, "player %d.%s(%.40s): %s", i, name, xtext_of(&a[0]), q ? "itself" : "not a player"); return; }
     int j = pidx(q), s = name[0] == 'w';   // 1 enemy, 0 allied
-    wsprintfA(t, "player %d.%s(player %d)", i, name, j);
+    os_sprintf(t, "player %d.%s(player %d)", i, name, j);
     if (!x_did(c, t) && stance_of(p, j) != s) set_stance(i, j, s);
 }
 internal void x_units_flush(void);   // units.c: the units' effects done (spawns too)
@@ -521,7 +521,7 @@ internal int x_player_set(struct xctx *c, const struct xval *o, const char *name
     if (!p || is_out(p)) { x_host_fail(c, "player %d.%s = ...: not in the game", i, name); return 0; }
     if (reveal) {
         if (!v->has_n || v->ln || v->kind || (v->n != 0 && v->n != 1)) { x_host_fail(c, "player %d.map_revealed = %.40s: true or false", i, xtext_of(v)); return 0; }
-        wsprintfA(t, "player %d.map_revealed = %s", i, v->n ? "true" : "false");
+        os_sprintf(t, "player %d.map_revealed = %s", i, v->n ? "true" : "false");
         if (x_did(c, t)) return c->script;
         player_set_explore_all(p, (uint8_t)(v->n != 0));
         ee_minimap *mm = *(ee_minimap **)game_minimap_at();
@@ -532,7 +532,7 @@ internal int x_player_set(struct xctx *c, const struct xval *o, const char *name
         x_host_fail(c, "player %d.%s = %.40s: %s is a whole number, 0 or more - round(...)", i, name, xtext_of(v), limit ? "a limit" : "a stock");
         return 0;
     }
-    wsprintfA(t, "player %d.%s = %ld", i, name, (long)v->n);
+    os_sprintf(t, "player %d.%s = %ld", i, name, (long)v->n);
     if (x_did(c, t)) return c->script;
     if (limit) player_set_pop_b1c(p, player_get_pop_b1c(p) + (int)v->n - game_unit_limit(p));
     else player_stock_at(p)[r] = (int)v->n;
@@ -658,7 +658,7 @@ internal int x_game_path(struct xctx *c, const char *name, const struct xval *a,
         char m[40];
         int n = (int)strcspn(s, ".");
         if (n >= (int)sizeof m || !o.obj) return 0;
-        lstrcpynA(m, s, n + 1);
+        os_strcpyn(m, s, n + 1);
         const struct x_kmember *km = x_kind_member(o.okind, m);
         int last = !s[n];
         if (!km || (km->amin >= 0) != (call && last)) return 0;

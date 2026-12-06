@@ -9,6 +9,7 @@
 // g_set for the maps to come, and the file: the player's ageofai.ini, a test's own ini ([autotest] overrides a row by
 // its name; the test's ageofai.ini is the repository's shipped one, never written). A modal dialog over the game in
 // its look (game_dialog.c). The game setup screen's options button opens it too (mapgen_button.c md_open_setup).
+#ifdef _WIN32
 #define MD_FIRST MG_OPT_FIRST
 #define MD_ROWS MG_OPTS
 // the controls' ids: a row's and a group's ranges 200 apart. The labels were at 230 until 2026-11-30: the hill lands'
@@ -692,7 +693,7 @@ internal void md_keep(void) {
         char name[40];
         if (md_is_number(i)) snprintf(name, sizeof name, "%d", *md_value(i));
         else setting_choice_name(r->choices, *md_value(i), name, sizeof name);
-        WritePrivateProfileStringA(g_autotest ? "autotest" : r->sec, r->key, name, g_autotest ? g_ini : g_aimod_ini);
+        os_ini_set(g_autotest ? "autotest" : r->sec, r->key, name, g_autotest ? g_ini : g_aimod_ini);
     }
 }
 
@@ -767,6 +768,16 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     return g_md.result == IDOK;
 }
 
+#else   // Linux, macOS: no Win32 dialog over the game's window - nothing asked, the options as ageofai.ini has them
+
+internal struct { int result, keep; } g_md;   // (md_open_setup's: no choice made here, no map kept)
+internal int md_open(int n, int np, uint32_t *seed, int setup) {
+    (void)n; (void)np; (void)seed; (void)setup;
+    return 1;   // as OK with nothing changed: the editor's Create Map makes the map from the options and seed it has
+}
+
+#endif
+
 // the editor's Create Map (editor_undo.c's hook, before the map is made): with the mod's type chosen the options
 // first - its size the action's, the players the scenario's (its Players screen's count: before run the game's 17
 // slots all look alike), the seed the editor's (a new one drawn in
@@ -798,7 +809,7 @@ internal void cmd_edmap(char *out, const char *args) {
     char name[64] = MG_NAME;
     sscanf(args, "%d %63[^\n]", &size, name);
     unsigned i = 0, n = map_types_count();
-    while (i < n && lstrcmpiA(map_type_name_text(map_types_at(i)), name)) i++;
+    while (i < n && os_strcmpi(map_type_name_text(map_types_at(i)), name)) i++;
     if (i == n) { REPLY("error: no map type \"%s\" (%u types)\n", name, n); return; }
     if (!se_random_map_new((uint32_t)size, i)) { REPLY("error: no memory\n"); return; }
     REPLY("ok: Create Map queued - size %d, type %u \"%s\"\n", size, i, name);

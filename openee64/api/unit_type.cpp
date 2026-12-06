@@ -165,14 +165,14 @@ extern "C" int is_missile_class(const void *pc)
     // the exact class, as his vtable test (not EEUCTorpedo); by decorated name: the same across modules (raw_name:
     // name() would bring the runtime's demangler, and its heap, into the module)
     const EEUnitClass& theClass = *layer::obj<EEUnitClass>(pc);
-    return std::strcmp(typeid(theClass).raw_name(), typeid(EEUCMissile).raw_name()) == 0 ? 1 : 0;
+    return std::strcmp(layer::class_name(typeid(theClass)), layer::class_name(typeid(EEUCMissile))) == 0 ? 1 : 0;
 }
 
 extern "C" int is_projectile_class(const void *pc)
 {
     // the exact class, as his vtable test (not EEUCBomb); by decorated name, as is_missile_class
     const EEUnitClass& theClass = *layer::obj<EEUnitClass>(pc);
-    return std::strcmp(typeid(theClass).raw_name(), typeid(EEUCProjectile).raw_name()) == 0 ? 1 : 0;
+    return std::strcmp(layer::class_name(typeid(theClass)), layer::class_name(typeid(EEUCProjectile))) == 0 ? 1 : 0;
 }
 
 // over: EEUnitClass::FireShot

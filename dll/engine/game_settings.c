@@ -9,6 +9,9 @@
 // the game uses the registry as before. The first start without the file copies the registry's values into it.
 // EEAIMOD_SETTINGS_FILE tells the log (render.c) which one is in use. (Was dinput.dll's, a stand-in for the system's
 // DirectInput that Windows loaded first - another program's file name, now gone.)
+// Windows only: Linux and macOS have no registry and no engine imports to point elsewhere (and only retail's DllMain
+// starts this: OpenEE64 keeps the game's settings itself).
+#ifdef _WIN32
 
 // ---- the settings: keys with their values, in memory; the file is written when the game has changed them ----
 internal const char *const k_gs_roots[] = { "HKCU\\Software\\SSSI\\Empire Earth", "HKCU\\Software\\Neo\\Empire Earth",
@@ -389,3 +392,5 @@ internal void game_settings_start(HINSTANCE self) {
     SetEnvironmentVariableA("EEAIMOD_SETTINGS_FILE", why);
 }
 internal void game_settings_end(void) { if (g_gs_on) gs_save(); }   // the process ends: what is left unwritten
+
+#endif   // _WIN32

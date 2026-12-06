@@ -33,6 +33,7 @@
 // The batches: the units' (units, buildings, the map's objects), blended as the game's usual alpha (source alpha, one
 // less it), depth written, not drawn in pixels or at depth 0 (the health bars, the circles on the ground). The rest -
 // added glows, the water's split - as before.
+#ifdef _WIN32   // Direct3D 11 of the own renderer: Windows only (only the renderer calls in here)
 internal struct {
     int force, fail;
     ID3D11PixelShader *ps, *over;   // a batch's see-through part into the lists; the lists over the scene
@@ -272,3 +273,4 @@ internal void oit_pass(ID3D11DeviceContext *x, int last, const rf_cmd *f, rf_cmd
     *first = 1;
     b->topo = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
 }
+#endif

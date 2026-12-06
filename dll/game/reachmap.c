@@ -220,7 +220,7 @@ internal void rm_build(ee_map *map) {
     if (size <= 0 || size > 1024) { g_reach.map = map; g_reach.size = 0; return; }   // a bigger map: none (rm_ready says so)
     int side = (size + RM_CELL - 1) / RM_CELL;
     LARGE_INTEGER t0, t1, hz;   // the log's only: nothing decided by time
-    QueryPerformanceCounter(&t0);
+    os_perf_count(&t0);
     g_reach.map = map; g_reach.size = size; g_reach.side = side;
     g_reach.walker = rm_citizen(); g_reach.tree_x = g_reach.tree_y = -1;
     memset(g_reach.kind_on_map, 0, sizeof g_reach.kind_on_map);
@@ -244,7 +244,7 @@ internal void rm_build(ee_map *map) {
         for (int cx = 0; cx < side; cx++) rm_cell_links(size, side, cx, cy);
     rm_regions(size, side);
     g_reach.scan_row = 0; g_reach.scan_at = g_reach.built;
-    QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&hz);
+    os_perf_count(&t1); os_perf_freq(&hz);
     g_reach.builds++;
     g_reach.build_us += (uint32_t)((t1.QuadPart - t0.QuadPart) * 1000000 / hz.QuadPart);
     static ee_map *logged;   // once a map
@@ -262,7 +262,7 @@ internal void rm_scan(ee_map *map, uint32_t now) {
     if (rows <= 0) return;
     if (rows > size) rows = size;
     LARGE_INTEGER t0, t1, hz;   // the log's only
-    QueryPerformanceCounter(&t0);
+    os_perf_count(&t0);
     g_reach.scan_at = now;
     ee_unit *walker = rm_citizen();
     if (!walker != !g_reach.walker) { g_reach.walker = walker; rm_build(map); return; }   // the first citizen, the last gone: trees count otherwise
@@ -299,7 +299,7 @@ internal void rm_scan(ee_map *map, uint32_t now) {
         rm_regions(size, side);
         g_reach.updates++;
     }
-    QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&hz);
+    os_perf_count(&t1); os_perf_freq(&hz);
     g_reach.scan_us += (uint32_t)((t1.QuadPart - t0.QuadPart) * 1000000 / hz.QuadPart);
     if (g_log && now - g_reach.logged_at >= 60000) {   // once a game minute
         g_reach.logged_at = now;

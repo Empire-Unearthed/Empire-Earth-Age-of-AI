@@ -560,7 +560,7 @@ internal inline ee_ghost_unit *ghost_unit_add(int type, ee_player *pl) {
 internal inline void ghost_units_drop_last(void) {
     ee_ghost_unit ***end = (ee_ghost_unit ***)((uint8_t *)ghost_units() + 8);
     ee_ghost_unit *g = *--*end;
-    ((void (__thiscall *)(void *, int))(*(void ***)g)[0])(g, 1);
+    OBJ_DELETE(g);
 }
 // the vector's end moved to its first n, the ones behind it kept: for a call inside the ghosts' lock, put back after it
 internal inline void ghost_units_set_end(uint32_t n) {

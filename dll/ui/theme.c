@@ -12,10 +12,15 @@
 // ageofai_config.exe's window, and the DLL's dialogs (the terrain colour dialog): in the game's process the windows
 // are made in the DLL's activation context (theme_context_enter: common controls 6, which the game's exe doesn't ask
 // for) and only they are dark (theme_app_mode 1).
+// Windows only but for the art reader (game_art.c: the map generator's too) and theme_original_dir: Linux and macOS
+// have no Win32 window or dialog (OpenEE64's window is SDL's).
+#ifdef _WIN32
 #include <commctrl.h>
 #include <uxtheme.h>
 #include <dwmapi.h>
+#endif
 #include "ui/game_art.c"
+#ifdef _WIN32
 
 struct palette {
     COLORREF back, field, text, grey, grey_label,   // grey_label: a label's that is off (grey a field's)
@@ -1058,3 +1063,14 @@ internal LRESULT theme_ctlcolor(UINT msg, WPARAM wp, LPARAM lp) {
     }
     return (LRESULT)g_pal.b_back;
 }
+
+#else   // Linux, macOS
+
+// the original game's folder: Linux and macOS have no registry and no Windows install of the game to read it from
+// (engine/mapgen.c then reads the game's folder and the mod's)
+internal int theme_original_dir(const char *ini_path, char *dir, int cap) {
+    (void)ini_path, (void)dir, (void)cap;
+    return 0;
+}
+
+#endif   // _WIN32

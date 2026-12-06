@@ -97,20 +97,20 @@ internal void ex_scan(ee_player *pl, uint32_t now, int new_log) {
                 for (j = 0; j < g_ex_nseen && !(g_ex_seen[j].id == id && g_ex_seen[j].p == pi); j++) ;
                 if (j == g_ex_nseen && g_ex_nseen < 512) {
                     g_ex_seen[g_ex_nseen].id = id; g_ex_seen[g_ex_nseen].t = now; g_ex_seen[g_ex_nseen].known = 0; g_ex_seen[g_ex_nseen++].p = pi;
-                    EnterCriticalSection(&g_lock);
+                    os_lock_enter(&g_lock);
                     fprintf(g_log, "# isl new: P%d at %.1f min: type %d at %d,%d on c%u (home c%d)%s\n", pi, now / 60000.0, t, x, y, c->id,
                             ex_home(g_players[pi]), unit_is_built(u) ? "" : " - a foundation");
-                    LeaveCriticalSection(&g_lock);
+                    os_lock_leave(&g_lock);
                 }
                 // # isl seen: the first time each enemy AI knows it (honest_vision's seen or remembered) - how late
                 // the players notice each other's expansions (the playtester: map control)
                 for (int v = 1; j < g_ex_nseen && v < 16; v++) {
                     if (!g_players[v] || v == pi || (g_ex_seen[j].known >> v & 1) || !is_enemy(g_players[v], o) || !seen_by(u, g_players[v])) continue;
                     g_ex_seen[j].known |= (uint16_t)(1u << v);
-                    EnterCriticalSection(&g_lock);
+                    os_lock_enter(&g_lock);
                     fprintf(g_log, "# isl seen: P%d at %.1f min: P%d's type %d on c%u (there since %.1f min)\n", v, now / 60000.0, pi, t, c->id,
                             g_ex_seen[j].t / 60000.0);
-                    LeaveCriticalSection(&g_lock);
+                    os_lock_leave(&g_lock);
                 }
             }
             if (UT_IN(t, UT_TOWNS, UT_X_SINGLE_PLAYER_SETTLEMENT)) c->drop[pi]++;
@@ -178,7 +178,7 @@ internal void ex_log(ee_player *pl, unsigned idx, uint32_t now) {
             if (near_d < 0 || d < near_d) { near_d = d; near_m = mines; }
         }
     }
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     if (!g_ex_map_logged) {
         g_ex_map_logged = 1;
         fprintf(g_log, "# isl map: %d continents:", g_exs.n);
@@ -198,7 +198,7 @@ internal void ex_log(ee_player *pl, unsigned idx, uint32_t now) {
     unsigned *ov = g_oversea[idx];
     if (ov[0]) fprintf(g_log, "# overseas mines: P%u at %u min: %u searches, %u found a home mine (%s), %u an overseas one, %u replaced\n", idx,
                        now / 60000, ov[0], ov[1], g_overseas_mines && !is_vanilla(pl) ? "refused" : "shipped to", ov[2], ov[3]);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 
@@ -401,9 +401,9 @@ internal PRINTF_LIKE(3, 4) void ex_say(unsigned idx, uint32_t now, const char *f
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# expand: P%u at %.1f min: %s\n", idx, now / 60000.0, buf);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 internal int ex_cargo(ee_unit *sh) { return unit_count_inside(sh); }
 // the ferry's transport and passengers, and soldiers on an outpost's island (landing.c's order hooks)
@@ -1668,9 +1668,9 @@ internal PRINTF_LIKE(3, 4) void rs_say(unsigned idx, uint32_t now, const char *f
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# rescue: P%u at %.1f min: %s\n", idx, now / 60000.0, buf);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 internal void rs_end(ee_player *pl, unsigned idx, struct rs_st *r, uint32_t now, const char *why) {
     if (r->phase >= 2 && ex_alive(&r->ship, pl) && ex_cargo(r->ship.u) > 0) {   // someone aboard: off at the nearest land with room

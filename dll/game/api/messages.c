@@ -123,10 +123,10 @@ internal int pc_live(const struct pc_entry *e, uint32_t now) {   // (until - now
     return e->u && unit_get_serial(e->u) == e->id && unit_get_hp(e->u) > 0 && now < e->until && e->until - now <= PC_HOLD;
 }
 // the UI's thread: an order of this PC's player sent (pl: the player it plays as)
-internal void pc_ordered(ee_player *pl) { g_pc_pl = pl; InterlockedIncrement(&g_pc_pend); }
+internal void pc_ordered(ee_player *pl) { g_pc_pl = pl; os_atomic_inc(&g_pc_pend); }
 internal void pc_take(void) {
     if (!g_pc_pend || g_msg_sel_n >= 0) return;   // (msg_as_select's own selection in place: the next look)
-    InterlockedExchange(&g_pc_pend, 0);
+    os_atomic_xchg(&g_pc_pend, 0);
     ee_player *pl = g_pc_pl;
     void *grp = pl ? player_get_selected_group(pl) : NULL;
     if (!grp) return;
@@ -150,7 +150,7 @@ internal int pc_held(ee_unit *u) {
     memset(e, 0, sizeof *e);
     return 0;
 }
-internal void pc_reset(void) { memset(g_pc, 0, sizeof g_pc); g_pc_units = 0; InterlockedExchange(&g_pc_pend, 0); }
+internal void pc_reset(void) { memset(g_pc, 0, sizeof g_pc); g_pc_units = 0; os_atomic_xchg(&g_pc_pend, 0); }
 // sel ({ -, first id, end }: the ids msg_as_select puts in place) without the player's units
 internal void pc_unselect(void *sel) {
     uint32_t **s = (uint32_t **)sel;

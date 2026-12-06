@@ -21,6 +21,7 @@
 // when the list is drawn (rd3_shadow_vc).
 // SH_AWAY: casts, not drawn (off the screen, a tree's card); SH_GONE: neither (a tree off the screen); SH_TREE: drawn,
 // not casting (a tree whose card casts)
+#ifdef _WIN32   // Direct3D 11 and hooks of the retail Low-Level Engine.dll: Windows only (stand-ins at the end)
 enum { SH_NONE, SH_RECEIVE, SH_CAST, SH_TINT, SH_DECAL, SH_BLOB, SH_WATER, SH_AWAY, SH_GONE, SH_TREE, SH_CARD };
 #define SH_SIZE 4096
 #define SH_SUN_STEP 0.5f   // THE SUN IN STEPS (below): degrees
@@ -1515,3 +1516,20 @@ internal void cmd_shadows(char *out, const char *args) {
                                      (double)g_sh.nwide[k], (double)((k < SH_NEAR ? SH_NEAR_SIZE : SH_SIZE) / g_sh.nwide[k]), (double)g_sh.nsplit[k]);
     REPLY("\n");
 }
+#else   // Linux, macOS: no Direct3D, so no dynamic shadows; what collect.c, walls.c and the pipe read of them, all off
+internal struct {
+    int on;          // [display] shadows
+    int water_on;    // the fading under the water on
+    float level;     // the water's level
+} g_sh;
+internal struct {
+    int on, off;     // the casters off the screen collected, the pipe's off
+    int n;           // the rows handed out this collection
+} g_shr;
+internal int g_sh_decal;
+internal void shadow_reach_install(void) {}
+internal void cmd_shadows(char *out, const char *args) {
+    (void)args;
+    REPLY("error: the dynamic shadows need the own renderer ([display] renderer = own)\n");
+}
+#endif

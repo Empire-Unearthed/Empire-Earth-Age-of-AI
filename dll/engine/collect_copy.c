@@ -484,7 +484,7 @@ internal uint32_t cp_ne_from(const uc_copy *c, int r, uint32_t x0) {
 // THE THREE COPIES: the newest (g_cp_new), the one the frame reads (g_cp_read) and one for the next - made by the
 // simulation under the world's write lock or by the frame under its read lock, never both at once (the lock)
 internal uc_copy g_cp[UC_COPIES], g_cp_chk;
-internal CRITICAL_SECTION g_cp_cs;
+internal os_lock g_cp_cs;
 internal int g_cp_cs_ok, g_cp_new = -1, g_cp_read = -1;
 internal volatile int g_cp_on;           // the pipe's picture collect copy: 0 off (the walk copies its view itself), 1 on, 2 check
 internal volatile LONG g_cp_stale = 1;   // a writer other than the steps let go since the newest copy
@@ -501,7 +501,7 @@ internal LONGLONG g_cp_clock_at;
 internal void cp_clock_moved(LONGLONG now) {
     static double win_ms, win_rt;
     float clock = physics_get_time_ms(game_physics());
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     if (clock != g_cp_clock) {
         float step = clock - g_cp_clock;
         LONGLONG rt = now - g_cp_clock_at;
@@ -512,7 +512,7 @@ internal void cp_clock_moved(LONGLONG now) {
         } else win_ms = win_rt = 0.0;   // a pause, or the time gone back (another game)
         g_cp_clock = clock, g_cp_clock_at = now;
     }
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
 }
 internal LONGLONG g_cp_last_at;                    // when the simulation's last copy was made
 // ONE COPY A FRAME (the player 2026-11-15, at x40: "does work for frames than never will display alredy get dropped?"):
@@ -620,11 +620,11 @@ internal int fx_alive(const void *e) {
 // their Queue moves a particle by the time since its last move and stamps it, copies a splash's progress and a farm's
 // stalk tops into what is drawn - beside the draw it moved from the blended values or was put back over, the step's
 // move lost (a flame stood a step or jumped back, its fade rolled back).
-internal CRITICAL_SECTION g_fx_remake_cs;
+internal os_lock g_fx_remake_cs;
 internal int g_fx_remake_hooked;   // all five's draws under g_fx_remake_cs
 #define FX_REMAKE_DRAW(name, type) \
     internal uint32_t __thiscall fx_hook_##name##_draw(type *e) { \
-        EnterCriticalSection(&g_fx_remake_cs); uint32_t r_ = eee3_d_##name##_draw(e); LeaveCriticalSection(&g_fx_remake_cs); return r_; }
+        os_lock_enter(&g_fx_remake_cs); uint32_t r_ = eee3_d_##name##_draw(e); os_lock_leave(&g_fx_remake_cs); return r_; }
 FX_REMAKE_DRAW(rain, ee_rain)
 FX_REMAKE_DRAW(snow, ee_snow)
 FX_REMAKE_DRAW(disease, ee_disease)
@@ -633,7 +633,7 @@ FX_REMAKE_DRAW(virus, ee_virus)
 #undef FX_REMAKE_DRAW
 // at the start (collect_install): 1 when all five are hooked
 internal int fx_remake_install(void) {
-    InitializeCriticalSection(&g_fx_remake_cs);
+    os_lock_init(&g_fx_remake_cs);
     int n = patch_rain_draw(fx_hook_rain_draw) + patch_snow_draw(fx_hook_snow_draw) + patch_disease_draw(fx_hook_disease_draw) +
             patch_hurricane_draw(fx_hook_hurricane_draw) + patch_virus_draw(fx_hook_virus_draw);
     return g_fx_remake_hooked = n == 5;
@@ -675,10 +675,10 @@ internal void fx_build(ee_map *map) {
                     g_fx_remakes++;
                     if (!g_fx_remake_hooked) continue;
                 }
-                if (held) EnterCriticalSection(&g_fx_remake_cs);
+                if (held) os_lock_enter(&g_fx_remake_cs);
                 effect_prepare(e[i]);
                 r = effect_queue(e[i], g_fx_p);
-                if (held) LeaveCriticalSection(&g_fx_remake_cs);
+                if (held) os_lock_leave(&g_fx_remake_cs);
                 if (!r) { effect_reference(e[i]); g_fx_queued++; }
             }
         }
@@ -697,26 +697,26 @@ internal void collect_fx_step(ee_map *map) {
         fx_empty(g_fx_r, g_fx_map == map);   // of another map: its effects are gone with it - the references stay unpaid
         g_fx_retired = 0;
     }
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     int had = g_fx_state == FX_READY;
     g_fx_state = FX_BUILDING;
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
     if (had) fx_empty(g_fx_p, g_fx_map == map);
     g_fx_map = map;
     if (fx_hold_make(effect_queues_at(), g_fx_retired ? g_fx_r : NULL)) fx_build(map);   // (no take now: not ready)
     memcpy(g_fx_cam, camera_transformation_at(game_camera()), sizeof g_fx_cam);
     g_fx_builds++;
     g_fx_qpc += qpc_ticks() - t0;
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     g_fx_state = FX_READY;
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
 }
 // a frame during a step: the newest queues in place of those it drew, those retired (nothing else of them is read: the
 // frame's draws come after)
 internal void collect_fx_take(void) {
     if (!g_fx_on || !g_fx_made) return;
     uint8_t *g = effect_queues_at();
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     if (g_fx_state == FX_READY && !g_fx_retired && g_fx_map == game_map()) {
         uint8_t t[EFFECT_QUEUES_SIZE];
         memcpy(t, g_fx_r, sizeof t);
@@ -728,7 +728,7 @@ internal void collect_fx_take(void) {
         g_fx_takes++;
         g_fx_sims = 1;
     }
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
 }
 // the queues in use are the simulation's - they hold their effects, which a step can't free: a frame during a step may
 // draw them anew (render_3d.c rd_hook_ro_water). A real frame's update (collect_fx_check after it) makes the game's again.
@@ -744,12 +744,12 @@ internal void __cdecl fx_hook_scene_release(void) {
     tl_clear(), g_tl.on = 0;   // the trees' own list (render_units.c): its graphics' users given back while they are there
     if (g_fx_made && g_rwl_world) {
         g_rwl_read(g_rwl_world);
-        EnterCriticalSection(&g_cp_cs);
+        os_lock_enter(&g_cp_cs);
         if (g_fx_retired) fx_empty(g_fx_r, 1), g_fx_retired = 0;
         if (g_fx_state == FX_READY) fx_empty(g_fx_p, 1);
         g_fx_state = FX_EMPTY;
         g_fx_map = NULL;
-        LeaveCriticalSection(&g_cp_cs);
+        os_lock_leave(&g_cp_cs);
         g_rwl_runlock(g_rwl_world);
     }
     scene_release();
@@ -785,16 +785,16 @@ internal void collect_copy_written(uintptr_t ret) {
     if (ret == (uintptr_t)engine_display_step_write_return_at()) cp_clock_moved(qpc_ticks());
     ee_map *map = game_map();
     if (ret != (uintptr_t)engine_display_step_write_return_at() || !g_cp_view[4] || !map || map != g_cp_view_map) {
-        InterlockedExchange(&g_cp_stale, 1);
+        os_atomic_xchg(&g_cp_stale, 1);
         g_cp_stales++;
         return;
     }
     ee_player *me = local_player();
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     int i = cp_spare();
     int unseen = !g_cp_new_seen && g_cp_new >= 0 && cp_fits(&g_cp[g_cp_new], map, me, g_cp_view[0], g_cp_view[1], g_cp_view[2], g_cp_view[3]);
     if (unseen) g_cp_stale = 1, g_cp_skips++;
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
     if (unseen) { collect_fx_step(map); return; }
     LONGLONG t0 = qpc_ticks();
     int ok = cp_make(&g_cp[i], map, me, g_cp_view[0] - UC_MARGIN, g_cp_view[1] - UC_MARGIN,
@@ -805,36 +805,36 @@ internal void collect_copy_written(uintptr_t ret) {
     g_cp[i].dt = g_cp_last_at && t1 - g_cp_last_at < rd_qpc_ms(UC_SMOOTH_MAX_MS) ? t1 - g_cp_last_at : 0;   // none after a pause
     g_cp_last_at = t1;
     collect_fx_step(map);
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     if (ok) g_cp_new = i, g_cp_new_seen = 0, g_cp_stale = 0, g_cp_by_step++, g_cp_objs = (LONG)g_cp[i].n_objs;
     else g_cp_stale = 1, g_cp_fails++;
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
 }
 // the walk's copy of its view [x0, x1] x [y0, y1]: the newest when it fits (its view, player, free camera, show-hidden
 // mode) and no other writer came since, else made now (the walk holds the read lock); NULL out of memory
 internal uc_copy *cp_take(ee_map *map, ee_player *pl, int x0, int y0, int x1, int y1) {
     g_cp_view[0] = x0, g_cp_view[1] = y0, g_cp_view[2] = x1, g_cp_view[3] = y1, g_cp_view_map = map, g_cp_view[4] = 1;
     uc_copy *c = NULL;
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     if (g_cp_on && g_cp_new >= 0 && !g_cp_stale && cp_fits(&g_cp[g_cp_new], map, pl, x0, y0, x1, y1)) c = &g_cp[g_cp_read = g_cp_new];
     g_cp_new_seen = 1;   // the newest read, or the one made now
     int i = c ? -1 : (g_cp_read = cp_spare());
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
     if (c) { g_cp_used++; return c; }
     LONGLONG t0 = qpc_ticks();
     int m = g_cp_on ? UC_MARGIN : 0, ok = cp_make(&g_cp[i], map, pl, x0 - m, y0 - m, x1 + m, y1 + m, 2);
     g_cp_frame_qpc += qpc_ticks() - t0;
     g_cp_by_frame++;
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     if (ok) g_cp_new = i, g_cp_stale = 0;
     else g_cp_fails++;
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
     return ok ? &g_cp[i] : NULL;
 }
 internal void cp_release(void) {
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     g_cp_read = -1;
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
 }
 
 // copy check: the simulation's copy against one made now from the world (the walk holds the read lock: it is as the

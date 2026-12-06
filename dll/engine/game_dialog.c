@@ -5,6 +5,8 @@
 // pictures), and at the scale the game's picture is shown at: at a lower resolution, enlarged to the window, it is as
 // much larger as the game's own controls. The terrain colour dialog (terrain_dialog.c) and the map options
 // (mapgen_dialog.c).
+// Windows only: Linux and macOS have no Win32 dialog (OpenEE64's window is SDL's), and both dialogs leave theirs out.
+#ifdef _WIN32
 
 // the dialogs' font: the game's menus' - its UI database's fonts (dbuifonts.dat) are Tahoma in most rows (a few Arial,
 // Times New Roman for titles), the setup screen's labels and dropdowns (dbuicontrols' M-SS Map Type, Resources ...)
@@ -71,3 +73,5 @@ internal INT_PTR game_dialog_show(DLGTEMPLATE *dt, DLGPROC proc, int *ctx) {
     if (owner) SetForegroundWindow(owner);
     return r;
 }
+
+#endif   // _WIN32

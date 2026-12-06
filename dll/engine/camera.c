@@ -74,7 +74,7 @@ internal void scroll_move(float ms, int k) {
         dx = r ? step : l ? -step : 0;
         dy = top ? step : bottom ? -step : 0;
     } else {               // AoC: velocity ramp
-        DWORD t = GetTickCount();
+        DWORD t = os_ticks();
         if (t - g_scroll_last > 100) g_vel_x = g_vel_y = 0;   // scrolling had stopped: start slow again
         g_scroll_last = t;
         float minv = maxv * 0.1f, scale = speed * ms * 0.01f, ramp = ms * 0.001f * maxv;
@@ -85,13 +85,13 @@ internal void scroll_move(float ms, int k) {
 }
 
 internal void __thiscall hook_scroll_execute(ee_scroll *self) {
-    InterlockedIncrement(&g_scroll_calls);
+    os_atomic_inc(&g_scroll_calls);
     if (g_scroll_native && !g_cam_smooth) { scroll_execute(self); return; }
     int k = 0;
     for (int i = 0; i < 4; i++) if (scroll_get_key(self, i)) k |= 1 << i;
     if (g_cam_smooth) {   // the render thread moves it (camera_frame)
-        g_cam_keys_at = GetTickCount();
-        InterlockedExchange(&g_cam_keys, k);
+        g_cam_keys_at = os_ticks();
+        os_atomic_xchg(&g_cam_keys, k);
         return;
     }
     scroll_move((float)scroll_get_ticks(self) * 10.0f, k);   // the timer's ticks (10 ms AoC)
@@ -138,29 +138,35 @@ internal int __thiscall hook_edit_keyboard(ee_ui_control *box) {
 
 internal volatile LONG g_ct_keyev, g_ct_grabev;   // camtrace: the game thread's arrow and middle-drag events since the last frame
 internal uint32_t __thiscall hook_key_scroll_execute(ee_key_scroll *self, uint32_t a, uint32_t b) {
-    InterlockedIncrement(&g_ct_keyev);
+    os_atomic_inc(&g_ct_keyev);
     if (keyboard_captured()) {
-        InterlockedExchange(&g_arrow_keys, 0);
+        os_atomic_xchg(&g_arrow_keys, 0);
         return 0;
     }
     int d = key_scroll_get_direction(self);
     if (!g_cam_smooth || d < 0 || d > 3) return eeuie_keyboard_scroll_execute(self, a, b);
-    g_arrow_at[d] = GetTickCount();
-    InterlockedOr(&g_arrow_keys, 1 << d);
+    g_arrow_at[d] = os_ticks();
+    os_atomic_or(&g_arrow_keys, 1 << d);
     return 0;
 }
 
 internal void arrow_frame(float ms) {
+#ifdef _WIN32
     static const int vk[4] = { VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT };
+#endif
     int k = (int)g_arrow_keys, held = 0;
     if (!k) return;
-    DWORD now = GetTickCount();
+    DWORD now = os_ticks();
     for (int d = 0; d < 4; d++) {
         if (!(k >> d & 1)) continue;
         DWORD age = now - g_arrow_at[d];
         // the form's poll is late or the key was let go: the key's own state decides, up to CAM_HOLD_MS
+#ifdef _WIN32
         if (age <= CAM_FRESH_MS || (age <= CAM_HOLD_MS && GetAsyncKeyState(vk[d]) < 0)) held |= 1 << d;
-        else InterlockedAnd(&g_arrow_keys, ~(1 << d));
+#else
+        if (age <= CAM_FRESH_MS) held |= 1 << d;   // Linux and macOS: no key state of the OS's to ask
+#endif
+        else os_atomic_and(&g_arrow_keys, ~(1 << d));
     }
     if (!held) return;
     float step = (scroll_speed() + 0.5f) * (scroll_setting() + 0.5f) * 0.005f * ms;   // 0.05 per 10 ms
@@ -170,6 +176,7 @@ internal void arrow_frame(float ms) {
 
 // the game's own window in front - not another window of the program (the editor's terrain colour dialog: the player
 // 2026-11-08, "sidescrolling uses the new dialog window" - its edges scrolled the map while the game waited in it)
+#ifdef _WIN32
 internal HWND game_in_front(void) {
     ee_window *gw = game_window();
     HWND w = GetForegroundWindow();
@@ -191,6 +198,13 @@ internal int scroll_arrows(void) {
     return (GetAsyncKeyState(VK_LEFT) < 0) | (GetAsyncKeyState(VK_RIGHT) < 0) << 1
          | (GetAsyncKeyState(VK_UP) < 0) << 2 | (GetAsyncKeyState(VK_DOWN) < 0) << 3;
 }
+#else
+// Linux and macOS have no foreground window, cursor or key state of the OS's to ask: the game's window never in front,
+// no edge or arrow held (OpenEE64 scrolls with its own input there)
+internal HWND game_in_front(void) { return NULL; }
+internal int scroll_edges(void) { return 0; }
+internal int scroll_arrows(void) { return 0; }
+#endif
 // the directions of k the player still holds by the input itself
 internal int scroll_input_agrees(int k) { return k & (scroll_edges() | scroll_arrows()); }
 
@@ -391,7 +405,7 @@ internal float __thiscall hook_camera_lift_z(const void *mesh, float x, float y)
 internal float __thiscall hook_cursor_ground_z(const void *mesh, float x, float y) {
     if (fabsf(x) < 65536.0f && fabsf(y) < 65536.0f && mesh_has_tile(mesh, (int)floorf(x), (int)floorf(y))) return mesh_z(mesh, x, y);
     static LONG off;
-    if (InterlockedIncrement(&off) == 1 && g_log)
+    if (os_atomic_inc(&off) == 1 && g_log)
         log_locked("# camera: the point under the cursor past the map's edge (%.1f, %.1f) - the ground's height there 0, not read\n", x, y);
     return 0.0f;
 }
@@ -564,6 +578,7 @@ internal volatile LONG g_wheel;   // the wheel's delta not zoomed yet (WHEEL_DEL
 internal HHOOK g_wheel_hook;   // in place: the wheel and the middle button are the render thread's (grab_frame)
 internal LONG g_wheel_zooms;
 internal float g_cam_blend_seen, g_cam_t;
+#ifdef _WIN32
 internal LRESULT CALLBACK wheel_hook(int code, WPARAM w, LPARAM l) {
     if (code == HC_ACTION && w == WM_MOUSEWHEEL) {
         if (game_in_front())
@@ -579,6 +594,9 @@ internal DWORD WINAPI wheel_thread(LPVOID unused) {
     while (g_wheel_hook && GetMessageA(&m, NULL, 0, 0) > 0) {}
     return 0;
 }
+#else
+// Linux and macOS have no machine-wide mouse hook: g_wheel_hook stays NULL, the wheel and the middle button the game's
+#endif
 // the wheel is the render thread's now: the game's form, its zoom's own conditions (EEUIEWheelZoom)
 internal int wheel_ours(const ee_ui_form *f) {
     return g_rd_on && ui_form_is_game(f) && wheel_zoom_free();
@@ -586,7 +604,7 @@ internal int wheel_ours(const ee_ui_form *f) {
 internal void wheel_frame(const ee_ui_form *f) {
     LONG n = g_wheel / WHEEL_DELTA;   // whole notches, the rest kept (the game's axis drops it)
     if (!n) return;
-    InterlockedExchangeAdd(&g_wheel, -n * WHEEL_DELTA);
+    os_atomic_add(&g_wheel, -n * WHEEL_DELTA);
     ee_camera *cam = game_camera();
     if (!cam || !wheel_ours(f)) return;
     float z = camera_zoom_notches((int)n);
@@ -630,6 +648,7 @@ internal uint32_t __thiscall hook_wheel_zoom(eeuie_wheel_zoom *self, ee_ui_form 
 // Windows cursor is put back where the press was every frame and the camera moved by how far it went, at the event's
 // speed (a pixel for a count: (grab_setting + 0.5) x (scroll_speed + 0.5) x 0.07, y the other way); let go, the window
 // left or another form: the mouse free again. The game's event does nothing meanwhile (hook_grab_scroll).
+#ifdef _WIN32
 internal int g_grab, g_grab_down;   // the drag held; the middle button down at the last frame
 internal POINT g_grab_at;
 internal void grab_frame(const ee_ui_form *f, ee_mouse *m) {
@@ -660,6 +679,10 @@ internal void grab_frame(const ee_ui_form *f, ee_mouse *m) {
     float k = (grab_setting() + 0.5f) * (scroll_speed() + 0.5f) * 0.07f;
     input_pan(k * (float)dx, -k * (float)dy);
 }
+#else
+// Linux and macOS have no OS cursor to hold in place nor button state to ask: the middle button's drag stays the game's
+internal void grab_frame(const ee_ui_form *f, ee_mouse *m) { (void)f; (void)m; }
+#endif
 // The minimap the same way (the player 2026-11-07: "the last open point is moving the camera via clicking and dragging
 // on the minimap"): its control's mouse (EEUIMiniMap's button up and move, the game thread) queues its action
 // (EEAMiniMap: the camera centred on the minimap's point) for the action loop, which runs it under the world's write
@@ -695,7 +718,11 @@ internal void minimap_run(eeui_mini_map *c, float x, float y) {
     g_mm_runs++;
 }
 internal void minimap_frame(const ee_ui_form *f, ee_mouse *m) {
+#ifdef _WIN32
     int down = GetAsyncKeyState(VK_LBUTTON) < 0, pressed = down && !g_mm_down;
+#else
+    int down = 0, pressed = 0;   // Linux and macOS: no button state of the OS's, no mouse hook (the drag the game's)
+#endif
     g_mm_down = down;
     eeui_mini_map *c = g_minimap;
     LONG left = g_mm_test;
@@ -730,7 +757,7 @@ internal void __thiscall hook_minimap_queue(eeui_mini_map *c) {
     eeui_mini_map_queue_point(c);
 }
 internal uint32_t __thiscall hook_grab_scroll(eeuie_grab_scroll *self, ee_ui_form *form, uint32_t arg) {
-    InterlockedIncrement(&g_ct_grabev);
+    os_atomic_inc(&g_ct_grabev);
     void *uim = ui_manager();
     if (g_wheel_hook && ui_form_is_game(uim ? ui_current_form(uim) : NULL)) return 0;
     return eeuie_grab_scroll_execute(self, form, arg);
@@ -774,8 +801,8 @@ internal void input_frame(float ms) {
 // the time since the last frame's scrolling, at most 100 ms (a frame that long - a window drag: no leap)
 internal float camera_frame_ms(void) {
     LARGE_INTEGER now;
-    if (!g_cam_freq.QuadPart) QueryPerformanceFrequency(&g_cam_freq);
-    QueryPerformanceCounter(&now);
+    if (!g_cam_freq.QuadPart) os_perf_freq(&g_cam_freq);
+    os_perf_count(&now);
     double ms = g_cam_frame.QuadPart ? (double)(now.QuadPart - g_cam_frame.QuadPart) * 1000.0 / (double)g_cam_freq.QuadPart : 0;
     g_cam_frame = now;
     return ms > 100.0 ? 100.0f : (float)ms;
@@ -798,7 +825,7 @@ internal void camera_frame(int own) {   // the render thread, every presented fr
     if (game_camera()) arrow_frame(ms);
     int k = (int)g_cam_keys;
     if (!k || !game_camera()) return;
-    DWORD age = GetTickCount() - g_cam_keys_at;
+    DWORD age = os_ticks() - g_cam_keys_at;
     if (age > CAM_HOLD_MS) k = 0;
     else if (age > CAM_FRESH_MS) k = scroll_input_agrees(k);
     if (!k) return;
@@ -843,8 +870,10 @@ internal void camera_install(void) {
     ok += patch_scroll_timer(build_aoc ? 0x0A : 0x19, g_cam_smooth && g_rd_on ? 0xFF : g_cam_smooth ? 0x01 : 0x0A);
     if (g_cam_smooth && g_rd_on && patch_wheel_zoom_execute(hook_wheel_zoom) + patch_grab_scroll_execute(hook_grab_scroll)
         + patch_minimap_copy_data(hook_minimap_copy_data) + patch_minimap_queue(hook_minimap_queue, NULL) == 5 && !g_headless) {
+#ifdef _WIN32   // the mouse hook's thread (Linux and macOS have no such hook: nothing started)
         HANDLE t = CreateThread(NULL, 0, wheel_thread, NULL, 0, NULL);
         if (t) CloseHandle(t);
+#endif
     }
     if (g_log) fprintf(g_log, "# camera: scroll=%s (%s), fine steps %d, patches %d/4\n", g_scroll_aoc ? "aoc" : "ee",
                        g_scroll_native ? "the game's own" : "the other build's", g_cam_smooth, ok);
@@ -875,17 +904,17 @@ internal int g_ct_wait;   // camtrace N wait: the frames counted from the first 
 internal void camtrace_frame(void) {   // the render thread, every presented frame
     if (!g_ct_left) return;
     LARGE_INTEGER now, f;
-    QueryPerformanceCounter(&now);
-    QueryPerformanceFrequency(&f);
+    os_perf_count(&now);
+    os_perf_freq(&f);
     ee_camera *cam = game_camera();
     float x = camera_get_x(cam), y = camera_get_y(cam);
     if (g_ct_wait && (!g_ct_last.QuadPart || (x == g_ct_x && y == g_ct_y))) {
         g_ct_last = now; g_ct_x = x; g_ct_y = y;
         g_ct_pans = 0;
         memset(g_ct_part, 0, sizeof g_ct_part);
-        InterlockedExchange(&g_ct_keyev, 0);
-        InterlockedExchange(&g_ct_grabev, 0);
-        InterlockedExchange(&g_scroll_calls, 0);
+        os_atomic_xchg(&g_ct_keyev, 0);
+        os_atomic_xchg(&g_ct_grabev, 0);
+        os_atomic_xchg(&g_scroll_calls, 0);
         return;
     }
     if (g_ct_wait) { g_ct_wait = 0; g_ct_t0 = g_ct_last; }
@@ -893,9 +922,9 @@ internal void camtrace_frame(void) {   // the render thread, every presented fra
         g_ct[g_ct_n].dt = (float)((double)(now.QuadPart - g_ct_last.QuadPart) * 1000.0 / (double)f.QuadPart);
         g_ct[g_ct_n].dx = x - g_ct_x;
         g_ct[g_ct_n].dy = y - g_ct_y;
-        g_ct[g_ct_n].steps = (int)InterlockedExchange(&g_scroll_calls, 0);
+        g_ct[g_ct_n].steps = (int)os_atomic_xchg(&g_scroll_calls, 0);
         g_ct[g_ct_n].why = g_ct_why; g_ct[g_ct_n].edges = g_ct_edges; g_ct[g_ct_n].arrows = g_ct_arrows; g_ct[g_ct_n].pans = g_ct_pans;
-        g_ct[g_ct_n].keyev = (int)InterlockedExchange(&g_ct_keyev, 0); g_ct[g_ct_n].grabev = (int)InterlockedExchange(&g_ct_grabev, 0);
+        g_ct[g_ct_n].keyev = (int)os_atomic_xchg(&g_ct_keyev, 0); g_ct[g_ct_n].grabev = (int)os_atomic_xchg(&g_ct_grabev, 0);
         g_ct[g_ct_n].ex = g_ct_eye[0]; g_ct[g_ct_n].ey = g_ct_eye[1];
         g_ct_part[6] = g_ct_upd_end ? now.QuadPart - g_ct_upd_end : 0;
         { static LONGLONG was; LONGLONG q = rf_replay_qpc(); g_ct_part[5] = was ? q - was : 0; was = q; }
@@ -904,12 +933,12 @@ internal void camtrace_frame(void) {   // the render thread, every presented fra
         g_ct[g_ct_n].p0 = g_ct_p0; g_ct[g_ct_n].p1 = g_ct_p1; g_ct[g_ct_n].st_qpc = g_ct_st_qpc;
         g_ct[g_ct_n].pc = g_ct_pc; g_ct[g_ct_n].st_pc = g_ct_st_pc; g_ct[g_ct_n].st_sync = g_ct_st_sync;
         g_ct_n++;
-    } else { InterlockedExchange(&g_scroll_calls, 0); g_ct_t0 = now; }
+    } else { os_atomic_xchg(&g_scroll_calls, 0); g_ct_t0 = now; }
     g_ct_pans = 0;
     memset(g_ct_part, 0, sizeof g_ct_part);
     g_ct_last = now; g_ct_x = x; g_ct_y = y;
-    if (InterlockedDecrement(&g_ct_left) == 0 && g_log) {
-        EnterCriticalSection(&g_lock);
+    if (os_atomic_dec(&g_ct_left) == 0 && g_log) {
+        os_lock_enter(&g_lock);
         double k = 1000.0 / (double)f.QuadPart;
         #define CT_MS(q) ((q) ? (double)((q) - g_ct_t0.QuadPart) * k : -1.0)
         for (int i = 0; i < g_ct_n; i++)
@@ -924,11 +953,11 @@ internal void camtrace_frame(void) {   // the render thread, every presented fra
                     g_ct[i].st_pc, g_ct[i].st_sync, CT_MS(g_ct[i].st_qpc));
         #undef CT_MS
         fflush(g_log);
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
 }
 internal void cmd_arrows(char *out, const char *args) {   // arrows <bits: 1 left, 2 right, 4 up, 8 down; 0 let go>
-    InterlockedExchange(&g_test_arrows, atoi(args) & 15);
+    os_atomic_xchg(&g_test_arrows, atoi(args) & 15);
     REPLY("arrows %d\n", (int)g_test_arrows);
 }
 internal void cmd_camtrace(char *out, const char *args) {

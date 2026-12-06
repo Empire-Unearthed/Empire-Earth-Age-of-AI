@@ -7,6 +7,7 @@
 // vertex formats, primitive types, surface kinds and pixel formats, lock / blit / flip flags). Every 5 s the whole
 // table goes to dxprobe.txt beside the test ini (a crash keeps the last one). Test only: the stubs cost a call each.
 
+#ifdef _WIN32
 enum { DXI_DD, DXI_SURF, DXI_D3D, DXI_DEV, DXI_VB, DXI_N };
 internal const char *const k_dx_iface[DXI_N] = { "DirectDraw7", "Surface7", "Direct3D7", "Device7", "VertexBuffer7" };
 internal const char *const k_dx_dd[] = { "QueryInterface", "AddRef", "Release", "Compact", "CreateClipper",
@@ -538,3 +539,7 @@ internal void dx_probe_start(const char *ini) {
     CloseHandle(CreateThread(NULL, 0, dx_writer, NULL, 0, NULL));
     if (g_log) fprintf(g_log, "# dxprobe: on, %d display DLLs watched, table into %s\n", w, g_dx_path);
 }
+#else
+// Linux/macOS have no DirectDraw or Direct3D 7 to probe
+internal void dx_probe_start(const char *ini) { (void)ini; }
+#endif

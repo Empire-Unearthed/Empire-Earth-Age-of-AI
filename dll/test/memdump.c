@@ -10,10 +10,14 @@ internal void dump_region(FILE *f, const char *tag, const void *p, uint32_t len)
     SIZE_T got = 0;
     if (len > sizeof buf) len = sizeof buf;
     memset(buf, 0, len);   // the static buffer held the last region
+#ifdef _WIN32
     if (p) ReadProcessMemory(GetCurrentProcess(), p, buf, len, &got);
+#else
+    if (p && mem_readable(p, len)) { memcpy(buf, p, len); got = len; }   // no ReadProcessMemory: the pages asked
+#endif
     uint32_t hdr[3] = { (uint32_t)(uintptr_t)p, len, (uint32_t)got };
     char name[16] = {0};
-    lstrcpynA(name, tag, sizeof name);
+    os_strcpyn(name, tag, sizeof name);
     fwrite(name, 1, sizeof name, f);
     fwrite(hdr, sizeof hdr, 1, f);
     fwrite(buf, 1, len, f);   // unreadable tail stays zero; `got` records how much was valid
@@ -28,7 +32,9 @@ internal void dump_player(void *rm, uint32_t now) {
     static uint32_t last_now = 0xFFFFFFFF;
     if (now < last_now) run++;
     last_now = now;
-    wsprintfA(path, "%s\\s%08lx_r%u_P%d_t%06u.bin", g_dump_dir, g_session, run, player_get_index(pl), now);
+    // (unsigned long): POSIX's sprintf checks %lx, DWORD is 32 bits there - the same width as on Windows, no new code
+    os_sprintf(path, "%s" OS_SEP "s%08lx_r%u_P%d_t%06u.bin", g_dump_dir, (unsigned long)g_session, run,
+               player_get_index(pl), now);
     FILE *f = fopen(path, "wb");
     if (!f) return;
     dump_region(f, "player", pl, 0x1000);
@@ -36,7 +42,7 @@ internal void dump_player(void *rm, uint32_t now) {
     // sub-managers referenced by the civilization manager (+0x38 = resource manager, ...)
     for (int off = 0x30; off <= 0x50; off += 4) {
         char tag[16];
-        wsprintfA(tag, "cm+%02x", off);
+        os_sprintf(tag, "cm+%02x", off);
         dump_region(f, tag, FIELD(cm, off, void *), 0x400);
     }
     dump_region(f, "pl+b8c", ((void *)player_get_combat_mgr(pl)), 0x400);
@@ -46,7 +52,7 @@ internal void dump_player(void *rm, uint32_t now) {
     ee_zone **tb = player_get_zones_begin(pl); ee_zone **te = player_get_zones_end(pl);
     for (int i = 0; tb && tb + i < te && i < 32; i++) {
         char tag[16];
-        wsprintfA(tag, "town%02d", i);
+        os_sprintf(tag, "town%02d", i);
         dump_region(f, tag, tb[i], 0x100);
     }
     fclose(f);

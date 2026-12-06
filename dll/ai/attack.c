@@ -113,8 +113,8 @@ internal int __thiscall hook_route_cost(ee_route_planner *self, int *edge, ee_ro
     unsigned pi = (unsigned)route_planner_get_player_index(self) & 15;     // planner +0x48 = own player index
     ee_player *pl = is_vanilla_idx((int)pi) ? NULL : g_players[pi];   // a vanilla player: the game's cost
     if (!g_route_thread) {
-        g_route_thread = GetCurrentThreadId();
-        if (g_log) fprintf(g_log, "# routes: cost hook runs on thread %lu\n", g_route_thread);
+        g_route_thread = os_thread_id();
+        if (g_log) fprintf(g_log, "# routes: cost hook runs on thread %lu\n", (unsigned long)g_route_thread);
     }
     if (!pl || !node) return cost;
     g_route_stats[pi].calls++;
@@ -515,8 +515,8 @@ internal float __thiscall hook_asgu_score(ee_asg_unit *self, ee_asgu_info *info)
 // +0xC first index, +0x10 count).
 internal int *route_waypoint(ee_attack_subgroup *asg, unsigned i) {
     uint8_t *dq = attack_subgroup_route_at(asg);
-#if defined(_WIN64)
-    // OPENEE64: the Microsoft STL's deque (game/world.c deque_slot), its points 12 bytes as here
+#if defined(EE_MOD_NATIVE)
+    // OPENEE64: the game's std::deque (game/world.c deque_slot), its points 12 bytes as here
     return i < deque_count(dq) ? (int *)deque_slot(dq, deque_front(dq) + i, 12) : NULL;
 #endif
     unsigned idx = deque_front(dq) + i, blk = idx / 0x155, msz = deque_map_size(dq);
@@ -657,7 +657,7 @@ internal int unit_goal(ee_unit *u, ee_goal *goal, int append, unsigned state) {
     // beside a hospital in hold position mode, they should not try to chase or get attack commands")
     if (!unit_alive(u) || !unit_on_map(u) || ((char)unit_get_frozen(u)) || pc_held(u) ||   // pc_held: the player's order stands (messages.c)
         (!g_sg_order && uo && tn_garrison((unsigned)player_get_index(uo) & 15, u))) {
-        ((void (__thiscall *)(void *, int))(*(void ***)goal)[0])(goal, 1);
+        OBJ_DELETE(goal);
         return 0;
     }
     unit_assign_goal(u, goal, append, 0);
@@ -1315,7 +1315,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
             int k = !g ? 5 : !strcmp(gd, "EEUGGather@@") ? 0 : !strcmp(gd, "EEUGBuildRepair@@") ? 1 :
                     goal_is_location(g) ? 2 : goal_is_attack(g) ? 3 : 4;
             all[k]++;
-            if (k == 4 && !other[0]) lstrcpynA(other, gd, sizeof other);
+            if (k == 4 && !other[0]) os_strcpyn(other, gd, sizeof other);
         }
         {   // the population as the buildings' start check sees it (0x624DF8: cap vf31 < population (1, 0) + the unit -> wait)
             ee_civ_mgr *cmp = player_get_civ_mgr(pl); void *ump = cmp ? civ_mgr_get_unit_mgr(cmp) : NULL;
@@ -1375,7 +1375,7 @@ internal void __thiscall hook_repair_goal(ee_unit *u, ee_goal *goal, int8_t appe
         else if (repair_walker(pl, b, u)) { g_repair_walking[pi]++; refuse = 1; }
     }
     if (refuse) {
-        ((void (__thiscall *)(void *, int))(*(void ***)goal)[0])(goal, 1);
+        OBJ_DELETE(goal);
         return;
     }
     unit_assign_goal(u, goal, append, prio);
@@ -1406,8 +1406,8 @@ internal struct { uint32_t last_try, factory_req; unsigned trained, failed, no_f
 // past the end. 14 queues (epochs 0..13); the placement area follows at +0x11C.
 internal int *bq_entry(ee_build_mgr *bm, int e, unsigned i) {
     uint8_t *dq = build_mgr_queue_at(bm, e);
-#if defined(_WIN64)
-    // OPENEE64: the Microsoft STL's deque (game/world.c deque_slot), its entries 12 bytes as here
+#if defined(EE_MOD_NATIVE)
+    // OPENEE64: the game's std::deque (game/world.c deque_slot), its entries 12 bytes as here
     return e >= 0 && e < epoch_lists() && i < deque_count(dq) ? (int *)deque_slot(dq, deque_front(dq) + i, 12) : NULL;
 #endif
     unsigned first = deque_front(dq), n = deque_count(dq), msz = deque_map_size(dq);
@@ -1811,8 +1811,9 @@ internal void attack_log(ee_player *pl, uint32_t now) {
         ee_player_stats *st = player_stats_at(pl);
         for (int k = 0; k < 30; k++) {
             uint8_t *b = player_stats_get_begin(st, k), *e = player_stats_get_end(st, k);
-            int ok = b && e > b && (e - b) % 8 == 0 && e - b < (1 << 20) && mem_readable(e - 8, 8);
-            fprintf(g_log, " %d", ok ? FIELD(e, -8, int) : 0);
+            int ok = b && e > b && (e - b) % STAT_POINT_BYTES == 0 && e - b < (1 << 20) &&
+                     mem_readable(e - STAT_POINT_BYTES, 8);
+            fprintf(g_log, " %d", ok ? FIELD(e, -STAT_POINT_BYTES, int) : 0);
         }
         fputc('\n', g_log);
         fflush(g_log);

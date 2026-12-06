@@ -219,7 +219,7 @@ internal void as_types(void) {
 internal int as_order(ee_unit *u, ee_goal *goal) {
     if (!goal) return 0;
     if (attack_subgroup_air_give_goal(NULL, u, goal, 0, 0x1F40)) return 1;   // its `this` is not read (0x442AD8)
-    ((void (__thiscall *)(void *, int))(*(void ***)goal)[0])(goal, 1);
+    OBJ_DELETE(goal);
     return 0;
 }
 // a bomber of a player whose air force is on: the game's groups don't get it (armies.c armies_refuses_offer) nor

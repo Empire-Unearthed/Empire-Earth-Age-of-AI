@@ -485,13 +485,13 @@ internal void cover_death(ee_unit *dead, int k) {
     float loc = cv_local(pl, p, 10, 0);
     int eng = r && r->eng_t && now >= r->eng_t && now - r->eng_t < 120000 ? r->eng : -1;
     int h = cv_held(c, dead);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# cvd: P%u at %.1f min: %c%d val %d hp %d | eng %d %.0f | loc %d | tower %d near %d | low %.0f quiet %d | hosp %d dock %d | held %d | by P%d\n",
             idx, now / 60000.0, line, t, cv_value(pl, t), unit_hp_max(dead), eng, eng >= 0 ? (now - r->eng_t) / 1000.0 : 0.0,
             loc > 99.0f ? 9900 : (int)(loc * 100.0f + 0.5f), cv_enemy_def(pl, p), nb,
             r && r->low_t && now >= r->low_t ? (now - r->low_t) / 1000.0 : 0.0, r ? r->quiet : 0,
             cv_nearest(c->h, c->nhs, p), cv_nearest(c->dk, c->ndk, p), h ? c->hold[h - 1].kind : 0, k);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     if (r) r->u = CV_TOMB;
 }
 
@@ -767,12 +767,12 @@ internal void cover_tick(ee_player *pl, uint32_t now) {
     if (!c->started) { c->started = 1; c->min = now / 60000; return; }
     if (now / 60000 == c->min) return;
     float s = c->samples ? (float)c->samples : 1.0f;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# cover: P%u at %u min: mil %.1f dmg %.1f quiet %.1f | heal hosp %.0f dock %.0f other %.0f | hospitals %d docks %d defences %d | "
             "fb heal %u healed %u broke %u back %u held %d refused %u judged %u gave %u home %u ended %u\n", idx, c->min, c->mil / s, c->dmg / s,
             c->dmgq / s, c->heal_h, c->heal_d, c->heal_o, c->nhs, c->ndk, c->ncv, c->heal_sent, c->heal_done, c->broke, c->back, c->nh, c->refused,
             c->judged, c->gaveup, c->home, c->ended);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     c->samples = c->mil = c->dmg = c->dmgq = 0; c->heal_h = c->heal_d = c->heal_o = 0;
     c->heal_sent = c->heal_done = c->broke = c->back = c->refused = c->judged = c->gaveup = c->home = c->ended = 0;
     c->min = now / 60000;

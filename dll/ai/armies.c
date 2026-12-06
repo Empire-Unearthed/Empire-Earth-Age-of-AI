@@ -317,11 +317,11 @@ __attribute__((format(printf, 3, 4))) internal void ar_log(unsigned idx, uint32_
     if (!g_log) return;
     va_list ap;
     va_start(ap, fmt);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# armies: P%u at %.1f min: ", idx, now / 60000.0);
     vfprintf(g_log, fmt, ap);
     fputc('\n', g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     va_end(ap);
 }
 // THE ASSUMED ENEMY (AR_ASSUME, the player: "I don't need to see the enemy after an hour of playing to know he
@@ -335,7 +335,8 @@ internal int ar_stat(ee_player *pl, int k) {   // the player's statistics series
     ee_player_stats *st = player_stats_at(pl);
     if (!st) return 0;
     uint8_t *b = player_stats_get_begin(st, k), *e = player_stats_get_end(st, k);
-    return b && e > b && (e - b) % 8 == 0 && e - b < (1 << 20) && mem_readable(e - 8, 8) ? FIELD(e, -8, int) : 0;
+    return b && e > b && (e - b) % STAT_POINT_BYTES == 0 && e - b < (1 << 20) && mem_readable(e - STAT_POINT_BYTES, 8)
+        ? FIELD(e, -STAT_POINT_BYTES, int) : 0;
 }
 internal void ar_window(ee_player *pl, struct armies_st *a, uint32_t now) {   // a sample a minute: series 3 units killed, 4 units lost
     if (a->win_t && now >= a->win_t && now - a->win_t < 60000) return;

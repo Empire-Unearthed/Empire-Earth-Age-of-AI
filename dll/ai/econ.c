@@ -74,7 +74,7 @@ internal void spend_log(unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (!g_log || now / 300000 == last[idx] / 300000) return;
     last[idx] = now;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# spend: P%u at %u min:", idx, now / 60000);
     for (int k = 0; k < 24 && g_spend[idx][k].n; k++)
         fprintf(g_log, " %06x/%c=%u(%u)", (unsigned)g_spend[idx][k].site, "..FWSGI"[g_spend[idx][k].type],
@@ -82,7 +82,7 @@ internal void spend_log(unsigned idx, uint32_t now) {
     fprintf(g_log, "; income F%d W%d S%d G%d I%d\n", g_bud[idx].income[2], g_bud[idx].income[3], g_bud[idx].income[4],
             g_bud[idx].income[5], g_bud[idx].income[6]);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 // BUILD QUEUE FIX: the build manager (0x468540, every 3 s) takes the first queue (one per epoch) whose front entry it
@@ -425,14 +425,14 @@ internal void place_log(unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (!g_log || now / 300000 == last[idx] / 300000) return;
     last[idx] = now;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# place: P%u at %u min (type tries/failed/dropped):", idx, now / 60000);
     for (int k = 0; k < 64 && g_place[idx][k].tries; k++)
         fprintf(g_log, " %d %u/%u/%u", g_place[idx][k].type, g_place[idx][k].tries, g_place[idx][k].fails, g_place[idx][k].dropped);
     if (own_orders(idx)) fprintf(g_log, "; own orders laid %u, not now %u; towers due %u", g_own_laid[idx], g_own_not[idx], g_tw_asked[idx]);   // THE OWN ORDER
     fputc('\n', g_log);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 // GATHERING RESEARCH (no switch since 2026-11-27; it was [ai_base] gather_research): the research manager (cm+0x40) researches what is
@@ -780,12 +780,12 @@ internal void attention_note(ee_player *pl, unsigned idx, uint32_t now) {
     static uint32_t last[16];
     if (!g_log || now / 600000 == last[idx] / 600000) return;
     last[idx] = now;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# attention: P%u at %u min, E20=%d A28=%d, on %%:", idx, now / 60000, player_get_attention(pl), player_get_strategy(pl));
     for (int i = 0; i < 9; i++) fprintf(g_log, " %d:%u", i, g_att[idx].ticks ? g_att[idx].on[i] * 100 / g_att[idx].ticks : 0);
     fputc('\n', g_log);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     memset(&g_att[idx], 0, sizeof g_att[idx]);
 }
 
@@ -856,7 +856,7 @@ internal void gather_log(ee_player *pl, unsigned idx, uint32_t now) {
     static struct drop d[64];
     int nd = drop_sites(pl, d, 64), ndrop = 0;
     for (int i = 0; i < nd; i++) ndrop += !d[i].food;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# gather: P%u at %u min, drop sites %d (+%d granaries):", idx, now / 60000, ndrop, nd - ndrop);
     for (int r = 2; r < 7; r++) {
         uint8_t *dq = resource_mgr_list_at(rm, r);
@@ -875,7 +875,7 @@ internal void gather_log(ee_player *pl, unsigned idx, uint32_t now) {
     }
     fputc('\n', g_log);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 internal void mt_paid(ee_player *pl, ee_tech *what, const int *before, const int *stock);   // metal.c: what the gold and iron buy
@@ -2625,12 +2625,12 @@ internal void train_account(ee_player *pl, unsigned idx, int *req, uintptr_t res
         uint32_t now = game_time();
         if (g_log && (now < last_log[idx] || now - last_log[idx] >= 60000)) {
             last_log[idx] = now;
-            EnterCriticalSection(&g_lock);
+            os_lock_enter(&g_lock);
             fprintf(g_log, "# B %u P%u food=%d reserve=%d mil_account=%.0f income=%d mil_spent=%d idle=%d cit_blocked=%d moved S%u G%u I%u\n",
                     now, idx, stock[2], reserve[2], g_bud[idx].mil[2], g_bud[idx].income[2], g_bud[idx].mil_spent[2],
                     idle_citizens(pl), g_bud[idx].cit_blocked, g_moved[idx][4], g_moved[idx][5], g_moved[idx][6]);
             fflush(g_log);
-            LeaveCriticalSection(&g_lock);
+            os_lock_leave(&g_lock);
         }
     }
 }
@@ -2746,7 +2746,7 @@ internal void econ_install(const char *autotest_ini) {
     g_food_floor = g_set_ai[1].food_floor;
     if (autotest_ini) {
         char vp[32];
-        GetPrivateProfileStringA("autotest", "variant_players", "", vp, sizeof vp, autotest_ini);
+        os_ini_get("autotest", "variant_players", "", vp, sizeof vp, autotest_ini);
         for (char *c = vp; *c; c++) if (*c >= '0' && *c <= '9') g_var_mask |= 1u << (*c - '0');
         g_v_copper = ini_int("autotest", "v_copper_plan", -1, autotest_ini);
         g_v_late = ini_int("autotest", "v_late_targets", -1, autotest_ini);

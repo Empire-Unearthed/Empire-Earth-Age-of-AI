@@ -142,11 +142,11 @@ internal PRINTF_LIKE(3, 4) void tn_say(unsigned idx, uint32_t now, const char *f
     if (!g_log) return;
     va_list ap;
     va_start(ap, fmt);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# towns: P%u at %.1f min: ", idx, now / 60000.0);
     vfprintf(g_log, fmt, ap);
     fputc('\n', g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     va_end(ap);
 }
 internal int tn_alive(struct tn_proj *p) {
@@ -1534,7 +1534,7 @@ internal void towns_install(const char *autotest_ini) {
     if (g_tn_towers > TN_PROJ - 1) g_tn_towers = TN_PROJ - 1;
     if (autotest_ini) {   // v_towns=resource_towns|spread (the same names; a number: the bits)
         char v[128];
-        GetPrivateProfileStringA("autotest", "v_towns", "", v, sizeof v, autotest_ini);
+        os_ini_get("autotest", "v_towns", "", v, sizeof v, autotest_ini);
         int f[16] = { 0 };   // as many as the setting has parts (8: setting_flags wrote past it)
         char why[96];
         if (!v[0]) g_v_towns = -1;

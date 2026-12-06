@@ -220,7 +220,7 @@ internal int god_resent_take(uint32_t id) {
     return 0;
 }
 internal void __thiscall hook_select_unit(ee_player *pl, uint32_t id, uint8_t fog_check, uint8_t clear) {
-    g_god_sim_tid = GetCurrentThreadId();
+    g_god_sim_tid = os_thread_id();
     if (god_resent_take(id)) { player_select_unit(pl, id, fog_check, clear); return; }
     if (g_god && god_on() && !g_mp && pl && pl == local_player()) {
         ee_unit *u = object_by_id(id);
@@ -269,7 +269,7 @@ internal char __thiscall hook_cp_is_human(ee_player *pl) {
 internal server_send_fn g_god_send_next;
 internal unsigned g_god_dropped;
 internal void __thiscall god_srv_send(ee_server *srv, ee_msg *msg, int to) {
-    if (g_god && msg && GetCurrentThreadId() != g_god_sim_tid && playas_switched() && !msg_changes_nothing(msg)) {
+    if (g_god && msg && os_thread_id() != g_god_sim_tid && playas_switched() && !msg_changes_nothing(msg)) {
         if (g_god == GOD_VIEW) {
             if (g_log && g_god_dropped++ < 50) log_locked("# godview: an order dropped (message kind 0x%02X)\n", msg_get_kind(msg));
             return;
@@ -310,7 +310,7 @@ internal void god_cmd(char *out, const char *args, int mode) {
     else { REPLY("error: %s [on | off]\n", name); return; }
     if (g_mp) { REPLY("error: %s: not in a multiplayer game\n", name); return; }
     if (!game_map() || !game_player_count()) { REPLY("error: %s: no game running\n", name); return; }
-    g_god_sim_tid = GetCurrentThreadId();
+    g_god_sim_tid = os_thread_id();
     if (want && !g_god_send_next && game_server()) g_god_send_next = patch_server_send(game_server(), god_srv_send);
     if (want == GOD_VIEW && !g_god_send_next) { REPLY("error: godview: the server's send not hooked\n"); return; }
     if (want && !was) {

@@ -12,7 +12,7 @@ internal void day_night_new_game(int mode) {
     g_dn_pending = mode == 0 && (g_set.skirmish_day_night || g_set.skirmish_start_hour >= 0);   // 0 a random map (a test's too)
 }
 internal void __thiscall hook_day_cycle_step(ee_physics *ph) {
-    if (g_dn_pending && InterlockedExchange(&g_dn_pending, 0)) {
+    if (g_dn_pending && os_atomic_xchg(&g_dn_pending, 0)) {
         if (g_set.skirmish_start_hour >= 0) game_set_hour((float)g_set.skirmish_start_hour);
         if (g_set.skirmish_day_night) physics_set_day_cycle(ph, 1);
         if (g_log) log_line("# day/night: %s, %.2f o'clock at the first step\n", physics_get_day_cycle(ph) ? "the cycle on" : "no cycle",

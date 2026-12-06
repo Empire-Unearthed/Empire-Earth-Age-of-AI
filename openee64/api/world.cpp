@@ -128,3 +128,41 @@ extern "C" float physics_random_range(ee_physics *physics, float lo, float hi)
 {
     return static_cast<float>(layer::obj<EEPhysics>(physics)->RTSPhysics::GetRandom(lo, hi));
 }
+// Linux and macOS: the game's std::deque is the system C++ library's (libstdc++, libc++), whose layout his C does not
+// know (dll/game/world.c): read here as the same std::deque. An element of `size` bytes is read through a deque of
+// that many bytes, which the library lays out alike (its blocks are sized by the element's size); the count is a
+// deque of pointers' (dll/game/world.c says why that is enough).
+#if !defined(_WIN32)
+namespace {
+template <unsigned N> struct Bytes { unsigned char b[N]; };
+template <unsigned N> uint8_t *DequeSlot(const void *inDeque, unsigned inIndex)
+{
+    const auto *theDeque = static_cast<const std::deque<Bytes<N>> *>(inDeque);
+    return inIndex < theDeque->size() ? const_cast<uint8_t *>(theDeque->at(inIndex).b) : nullptr;
+}
+}
+
+extern "C" unsigned deque_count(const void *dq)
+{
+    return dq ? static_cast<unsigned>(static_cast<const std::deque<void *> *>(dq)->size()) : 0;
+}
+
+extern "C" uint8_t *deque_slot(const void *dq, unsigned off, unsigned size)
+{
+    if (!dq)
+        return nullptr;
+    switch (size)
+    {
+    case 1: return DequeSlot<1>(dq, off);
+    case 2: return DequeSlot<2>(dq, off);
+    case 4: return DequeSlot<4>(dq, off);
+    case 8: return DequeSlot<8>(dq, off);
+    case 12: return DequeSlot<12>(dq, off);
+    case 16: return DequeSlot<16>(dq, off);
+    case 20: return DequeSlot<20>(dq, off);
+    case 24: return DequeSlot<24>(dq, off);
+    case 32: return DequeSlot<32>(dq, off);
+    default: return nullptr;   // a size his code does not ask for
+    }
+}
+#endif

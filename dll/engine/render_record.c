@@ -14,6 +14,7 @@
 // and with it the game 19 - 24 s for 120 frames (the player's game, 2026-11-11: "game frezzes for several seconds"): now
 // each presented frame after the last maps one copy whose read back the frame before started (no wait for the card)
 // and hands its rows to a thread of its own that makes the file - REC_QUEUE at most waiting (15 MB each).
+#ifdef _WIN32   // the own renderer's Direct3D 11 frames: Windows only (stand-ins at the end)
 #define REC_ROLES 11   // the shadow roles SH_NONE .. SH_TREE, and the game's shadows' decals (the farms' fields)
 #define REC_MAX 120
 internal struct {
@@ -322,3 +323,10 @@ internal void cmd_record(char *out, const char *args) {
     REPLY("ok: recording %d frames into %s_000.bmp ... and %s.csv; %s.done once they are written (a frame each, the game goes on)\n",
           n, g_rec.base, g_rec.base, g_rec.base);
 }
+#else   // Linux, macOS: no own renderer, so no frames to record (the pipe's answer is Windows' without it)
+internal int rec_busy(void) { return 0; }
+internal void cmd_record(char *out, const char *args) {
+    (void)args;
+    REPLY("error: the recording needs the own renderer ([display] renderer = own)\n");
+}
+#endif

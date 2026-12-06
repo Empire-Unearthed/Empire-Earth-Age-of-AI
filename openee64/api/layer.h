@@ -4,6 +4,7 @@
 #ifndef AGEOFAI_OPENEE64_LAYER_H
 #define AGEOFAI_OPENEE64_LAYER_H
 #include <cstdint>
+#include <typeinfo>
 #include <cstring>
 #include <type_traits>
 
@@ -43,13 +44,53 @@ template <class S> struct Arg {
 };
 template <class S> inline Arg<S> arg(S inValue) { return Arg<S>{inValue}; }
 
-// his array of T where OpenEE64 holds those values in a row: its array of the same elements, or one object of them
+// a class's decorated name, the same in every module: Microsoft's raw_name (name() would bring the runtime's
+// demangler, and its heap, into the module); Itanium's name() is already that
+inline const char* class_name(const std::type_info& inType)
+{
+#ifdef _WIN32
+    return inType.raw_name();
+#else
+    return inType.name();
+#endif
+}
+
+// his pointer to a value of OpenEE64's: the same size, or (Linux and macOS) his 4-byte whole number at the low half
+// of an 8-byte long (little-endian), right while the value fits his and a write of his is not negative
+template <class F, class T> constexpr bool fits()
+{
+    return sizeof(F) == sizeof(T) || (std::is_integral_v<F> && std::is_integral_v<T> && sizeof(T) == 4 &&
+                                      sizeof(F) == 8 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__);
+}
+
+// his array of T where OpenEE64 holds those values in a row: its array of the same elements, or one object of them.
+// Numbers of another size (a long, 8 bytes on Linux and macOS, for his int) his pointer cannot step through: NULL
+// there, and his element i read and written one by one (item, set_item)
 template <class T, class M> inline T* first(M& inMember)
 {
     typedef std::remove_all_extents_t<M> Element;
-    static_assert(std::is_class_v<Element> ? sizeof(Element) % sizeof(T) == 0 : sizeof(Element) == sizeof(T),
+    static_assert(!std::is_class_v<Element> || sizeof(Element) % sizeof(T) == 0,
                   "his array's elements and OpenEE64's differ in size");
-    return reinterpret_cast<T*>(&inMember);
+    if constexpr (!std::is_class_v<Element> && sizeof(Element) != sizeof(T))
+        return nullptr;
+    else
+        return reinterpret_cast<T*>(&inMember);
+}
+template <class T, class M> inline T item(M& inMember, int inIndex)
+{
+    typedef std::remove_all_extents_t<M> Element;
+    if constexpr (!std::is_class_v<Element> && sizeof(Element) != sizeof(T))
+        return static_cast<T>(reinterpret_cast<Element*>(&inMember)[inIndex]);
+    else
+        return first<T>(inMember)[inIndex];
+}
+template <class T, class M> inline void set_item(M& inMember, int inIndex, T inValue)
+{
+    typedef std::remove_all_extents_t<M> Element;
+    if constexpr (!std::is_class_v<Element> && sizeof(Element) != sizeof(T))
+        reinterpret_cast<Element*>(&inMember)[inIndex] = static_cast<Element>(inValue);
+    else
+        first<T>(inMember)[inIndex] = inValue;
 }
 
 // OpenEE64's argument as his hook takes it: an object passed by reference as his pointer to it, the rest as layer::as

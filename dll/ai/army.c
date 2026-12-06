@@ -71,14 +71,14 @@ internal int am_wishes(ee_unit_mgr *um) {
     for (int i = 0; i < 14; i++) {
         uint8_t *dq = unit_mgr_request_at(um, i);
         unsigned first = deque_front(dq), cnt = deque_count(dq), mapsz = deque_map_size(dq);
-#if defined(_WIN64)
+#if defined(EE_MOD_NATIVE)
         uint8_t **map = dq ? FIELD(dq, 0, uint8_t **) : NULL;   // OPENEE64: the entries by deque_slot (game/world.c)
 #else
         int **map = FIELD(dq, 4, int **);
 #endif
         for (unsigned k = 0; map && k < cnt && k < 512; k++) {
-#if defined(_WIN64)
-            int *e = (int *)deque_slot(dq, first + k, 16);
+#if defined(EE_MOD_NATIVE)
+            int ev[4], *e = um_request(dq, first + k, ev);
 #else
             unsigned off = first + k, blk = off >> 8;
             if (mapsz && blk >= mapsz) blk -= mapsz;
@@ -170,14 +170,14 @@ internal int ap_type(ee_player *pl, unsigned idx, ee_unit_mgr *um, const int *vi
     for (int i = 0; i < 14; i++) {
         uint8_t *dq = unit_mgr_request_at(um, i);
         unsigned first = deque_front(dq), cnt = deque_count(dq), mapsz = deque_map_size(dq);
-#if defined(_WIN64)
+#if defined(EE_MOD_NATIVE)
         uint8_t **map = dq ? FIELD(dq, 0, uint8_t **) : NULL;   // OPENEE64: the entries by deque_slot (game/world.c)
 #else
         int **map = FIELD(dq, 4, int **);
 #endif
         for (unsigned k = 0; map && k < cnt && k < 512; k++) {
-#if defined(_WIN64)
-            int *e = (int *)deque_slot(dq, first + k, 16), ok = 1;
+#if defined(EE_MOD_NATIVE)
+            int ev[4], *e = um_request(dq, first + k, ev), ok = 1;
 #else
             unsigned off = first + k, blk = off >> 8;
             if (mapsz && blk >= mapsz) blk -= mapsz;
@@ -625,14 +625,14 @@ internal void ap_owned(ee_player *pl, unsigned idx) {
     for (int i = 0; um && i < 14; i++) {
         uint8_t *dq = unit_mgr_request_at(um, i);
         unsigned first = deque_front(dq), cnt = deque_count(dq), mapsz = deque_map_size(dq);
-#if defined(_WIN64)
+#if defined(EE_MOD_NATIVE)
         uint8_t **map = dq ? FIELD(dq, 0, uint8_t **) : NULL;   // OPENEE64: the entries by deque_slot (game/world.c)
 #else
         int **map = FIELD(dq, 4, int **);
 #endif
         for (unsigned k = 0; map && k < cnt && k < 512; k++) {
-#if defined(_WIN64)
-            int *e = (int *)deque_slot(dq, first + k, 16);
+#if defined(EE_MOD_NATIVE)
+            int ev[4], *e = um_request(dq, first + k, ev);
 #else
             unsigned off = first + k, blk = off >> 8;
             if (mapsz && blk >= mapsz) blk -= mapsz;
@@ -712,7 +712,7 @@ internal void am_pool_log(ee_player *pl, unsigned idx) {
     ee_tech_tree *tt = player_get_tech_tree(pl);
     if (!rs || !tt) return;
     int *b = research_mgr_get_pool_begin(rs), *e = research_mgr_get_pool_end(rs);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# pool: P%u %d techs:", idx, b && e > b ? (int)(e - b) : 0);
     for (int *q = b; b && q < e && q - b < 300; q++) {
         ee_tech *t = tech_tree_lookup(tt, *q);
@@ -734,7 +734,7 @@ internal void am_pool_log(ee_player *pl, unsigned idx) {
         fputc(')', g_log);
     }
     fputc('\n', g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 internal void am_tick(ee_player *pl, uint32_t now) {
     if (!g_autotest || !g_log || !pl) return;
@@ -787,7 +787,7 @@ internal void am_tick(ee_player *pl, uint32_t now) {
     struct am_min *m = &a->m;
     int res[7] = { 0 };
     if (!is_vanilla(pl)) am_reserve(pl, idx, res);
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# mil: P%u at %u min: stock %d %d %d %d %d | acc %.0f %.0f %.0f %.0f %.0f | sold %d siege %d ships %d air %d value %ld | "
             "bld %d %d %d %d %d %d %d %d %d %d busy %u/%u | towers %d walls %d | tech %d up7 %d cost %d | wish %d pop %d cap %d room %d | "
             "calls %u asked %u trained %u budget %u poor %u room %u game %u subs %u | short %u %u %u %u %u | res %d %d %d %d %d | "
@@ -798,7 +798,7 @@ internal void am_tick(ee_player *pl, uint32_t now) {
             m->calls, m->asked, m->trained, m->budget, m->poor, m->room, m->game, m->subs, m->short_[2], m->short_[3], m->short_[4],
             m->short_[5], m->short_[6], res[2], res[3], res[4], res[5], res[6],
             g_ap[idx].added[2], g_ap[idx].added[3], g_ap[idx].added[4], g_ap[idx].added[5], g_ap[idx].added[6], g_ap[idx].fill, g_ap[idx].bld, g_ap[idx].mixed);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     memset(g_ap[idx].added, 0, sizeof g_ap[idx].added);
     g_ap[idx].fill = g_ap[idx].bld = g_ap[idx].mixed = 0;
     memcpy(a->last_short, m->short_, sizeof a->last_short);

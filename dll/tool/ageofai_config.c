@@ -20,6 +20,7 @@
 #include <imagehlp.h>   // CheckSumMappedFile: the exe header's checksum
 
 #include "base/lang.h"
+#include "base/os.h"
 #include "base/log.c"
 #include "base/math.c"
 #include "base/mistakes.c"

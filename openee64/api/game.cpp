@@ -340,7 +340,10 @@ extern "C" float *damage_table(void)
 
 extern "C" int *difficulty_var(void)
 {
-    static_assert(sizeof(gWorld.mGameOptions.mDifficulty) == sizeof(int), "his int and ours differ in size");
+    // a long of 8 bytes on Linux and macOS: his int is its low half (little-endian), the values small and not
+    // negative, so a read sees the value and a write leaves the high half 0
+    static_assert(sizeof(gWorld.mGameOptions.mDifficulty) == sizeof(int) || __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
+                  "his int is the low half of ours");
     return reinterpret_cast<int *>(&gWorld.mGameOptions.mDifficulty);
 }
 
@@ -519,7 +522,10 @@ extern "C" ee_world *game_state(void)
 // his game type (0 random map, 1 scenario, 2 saved game): the options' load type
 extern "C" int *game_type_var(void)
 {
-    static_assert(sizeof(gWorld.mGameOptions.mLoadType) == sizeof(int), "his int and ours differ in size");
+    // a long of 8 bytes on Linux and macOS: his int is its low half (little-endian), the values small and not
+    // negative, so a read sees the value and a write leaves the high half 0
+    static_assert(sizeof(gWorld.mGameOptions.mLoadType) == sizeof(int) || __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
+                  "his int is the low half of ours");
     return reinterpret_cast<int *>(&gWorld.mGameOptions.mLoadType);
 }
 
@@ -575,7 +581,10 @@ extern "C" unsigned local_player_index(void)
 // its address: godmode.c's play-as switch and its save write it
 extern "C" uintptr_t local_player_index_at(void)
 {
-    static_assert(sizeof(gWorld.mCurrentPlayer) == sizeof(unsigned), "his code reads it as unsigned");
+    // a long of 8 bytes on Linux and macOS: his unsigned is its low half (little-endian), the values small and not
+    // negative, so a read sees the value and a write leaves the high half 0
+    static_assert(sizeof(gWorld.mCurrentPlayer) == sizeof(unsigned) || __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
+                  "his unsigned is the low half of ours");
     return reinterpret_cast<uintptr_t>(&gWorld.mCurrentPlayer);
 }
 
@@ -749,8 +758,8 @@ extern "C" void wstring_free(void *s)
 }
 
 // his C keeps a string in a buffer of his own, as the game's code gives it: 32 bytes for a UWideString
-// (dll/game/api/types.h), which on x64 takes all of them
-static_assert(sizeof(UWideString) <= 32, "his UWideString buffers are 32 bytes");
+// (dll/game/api/types.h), which on x64 takes all of them; on Linux and macOS 40 (its lengths are 8-byte longs)
+static_assert(sizeof(UWideString) <= (sizeof(long) == 4 ? 32 : 40), "his UWideString buffers are GAME_STRING_ROOM");
 extern "C" void wstring_init(void *s)
 {
     new (s) UWideString();

@@ -2511,7 +2511,7 @@ internal unsigned g_ld_retry_refused;
 internal void __thiscall hook_unload_retry_give(ee_unit *u, ee_goal *goal, int slot) {
     if (goal && expand_ship(u) && !expand_unload_ok(u, goal_get_unload_x(goal), goal_get_unload_y(goal))) {   // an outpost's ferry (expand.c)
         ld_fu_given(goal, 0);
-        ((void (__thiscall *)(void *, int))(*(void ***)goal)[0])(goal, 1);
+        OBJ_DELETE(goal);
         return;
     }
     for (int p = 0; p < 16 && goal && !is_vanilla(unit_get_owner(u)); p++) {
@@ -2525,7 +2525,7 @@ internal void __thiscall hook_unload_retry_give(ee_unit *u, ee_goal *goal, int s
                 if (g_log) fprintf(g_log, "# landing: P%d's transport %d (phase %d, wave state %d) - the game's unload retry at %d,%d refused (its point %d,%d)\n",
                                    p, k, l->phase, l->wst, gx, gy, l->unload[k].x, l->unload[k].y);
                 ld_fu_given(goal, 0);
-                ((void (__thiscall *)(void *, int))(*(void ***)goal)[0])(goal, 1);
+                OBJ_DELETE(goal);
                 return;
             }
     }

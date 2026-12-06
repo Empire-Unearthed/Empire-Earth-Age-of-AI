@@ -18,6 +18,9 @@
 // picture pieces check: each piece's parts as this draw would hand them over (noted, not drawn), its run begun anew,
 // against those of the game's draw (through the instanced walk, noted and drawn) - model, material, texture, pose,
 // indices, the place within float rounding and the device's states and the material's colour by a hash.
+// Windows only, as render.c.
+
+#ifdef _WIN32
 enum { PD_GLOWS, PD_MODEL, PD_CANT, PD_FELL, PD_REASONS };
 internal const char *const k_pd_reason[PD_REASONS] = { "it glows", "its model", "the instancing can't now", "the walk fell" };
 enum { PD_KIND_PARTS, PD_KIND_MODEL, PD_KIND_TEX, PD_KIND_POSE, PD_KIND_PLACE, PD_KIND_INDICES, PD_KIND_STATES, PD_KINDS };
@@ -245,3 +248,12 @@ internal int pd_pipe(char *out, const char *arg) {
     REPLY("), the places' largest difference %.2g\n", (double)g_pd.worst);
     return 1;
 }
+#else
+// Linux, macOS: no own renderer, so no pieces of its own to tell of (render_units.c's picture pipe; inline: no warning
+// where that is left out too)
+internal inline int pd_pipe(char *out, const char *arg) {
+    (void)arg;
+    REPLY("pieces: needs the own renderer (Windows only)\n");
+    return 1;
+}
+#endif

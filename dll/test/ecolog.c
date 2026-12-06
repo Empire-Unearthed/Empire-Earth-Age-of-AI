@@ -54,14 +54,14 @@ internal int eco_new_id(unsigned pi, uint32_t id) {   // 1 when id wasn't in the
 internal void eco_soldier_costs(ee_player *pl) {   // once a game: the land soldiers' prices
     if (g_eco_costs_logged) return;
     g_eco_costs_logged = 1;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# soldier costs: type F/W/S/G/I:");
     for (int t = 0; t < G_TYPES_N; t++) {
         if (!land_soldier(t) || soldier_score(t) <= 0) continue;
         fprintf(g_log, " %d %d/%d/%d/%d/%d", t, unit_cost(pl, t, 2), unit_cost(pl, t, 3), unit_cost(pl, t, 4), unit_cost(pl, t, 5), unit_cost(pl, t, 6));
     }
     fputc('\n', g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 struct eco_mines { int n[7], slots[7], g[7], far_[7], nd[7]; };
 internal void eco_mines(ee_player *pl, struct eco_mines *c) {
@@ -262,7 +262,7 @@ internal void ecolog_tick(ee_player *pl, uint32_t now) {
     eco_food(pl, rm, &fd);
     struct eco_spend *sp = &g_eco_sp[idx];
     struct eco_dead *d = &g_eco_dead[idx];
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# eco: P%u at %u min: cit=%d gF=%d gW=%d gS=%d gG=%d gI=%d g0=%d build=%d walk=%d attack=%d load=%d other=%d none=%d "
             "idle0=%d soldiers=%d pop=%d cap=%d inprod=%d cdead=%u cd_town=%u cd_near=%u cd_far=%u cd_army=%u cd_bld=%u "
             "cd_ship=%u cd_air=%u cd_unk=%u refused=%u tc=%u tcF=%u ts=%u tsF=%u tsX=%u mSn=%d mSslots=%d mSg=%d mSfar=%d "
@@ -275,7 +275,7 @@ internal void ecolog_tick(ee_player *pl, uint32_t now) {
             sp->tc, sp->tcF, sp->ts, sp->tsF, sp->tsX, mn.n[4], mn.slots[4], mn.g[4], mn.far_[4], mn.n[5], mn.slots[5], mn.g[5],
             mn.far_[5], mn.n[6], mn.slots[6], mn.g[6], mn.far_[6], mn.nd[4], mn.nd[5], mn.nd[6],
             fd.fo, fd.fh, fd.ff, fd.fb, fd.fx, fd.hl, fd.hlF, fd.hl15, fd.hl30, fd.an, fd.an30, fd.anF30, fd.anNew30, fd.fsN, fd.fsF, fd.fsN20, fd.fsF20, fd.fish, fd.fishF, fd.fld, fd.fldOK, g_site_why[idx][0], g_site_why[idx][1], g_site_why[idx][2]);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 // a unit of v killed by k (diplo.c hook_kill_stat, n 3 = a unit): citizens only
@@ -306,12 +306,12 @@ internal void eco_boat_death(ee_unit *dead, int k, int v, const char *what) {
         for (int dx = -r; dx <= r && land < 0; dx++)
             for (int dy = -r; dy <= r && land < 0; dy += (abs(dx) == r ? 1 : 2 * r))
                 if (area_id(iv2(x + dx, y + dy), 2) && !area_id(iv2(x + dx, y + dy), 1)) land = r;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# %s death: P%d at %.1f min at %d,%d by P%d (nearest: type %d class %d at %d tiles); own tower %d, dock %d, land %d tiles; "
             "own warships within 10: %d, the killer's within 8: %d; Hospital %d\n", what, v, game_time() / 60000.0, x, y, k,
             att ? unit_type_get_id(unit_get_type_data(att)) : -1, att ? unit_type_get_class_id(unit_get_type_data(att)) : -1,
             att ? (int)sqrtf((float)best) : -1, tower, dock, land, own, foe, hosp);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 internal void eco_death(ee_unit *dead, int k, int v) {
     if (!g_autotest || !g_log || !dead) return;
@@ -351,9 +351,9 @@ internal void eco_death(ee_unit *dead, int k, int v) {
     else if (acls == 4 || acls == 10 || acls == 18 || acls == 21) d->ship++;
     else if (acls == 3 || acls == 7 || acls == 17) d->air++;
     else d->army++;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# death: P%d citizen at %.1f min at %d,%d, %d tiles from a drop site, %s (site type %d), by P%d (nearest: type %d class %d at %d tiles); "
             "own soldiers within 10: %d, the killer's within 8: %d\n", v, game_time() / 60000.0, x, y, dist, goal,
             res, k, atype, acls, att ? (int)sqrtf((float)(best % 1000)) : -1, own, foe);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }

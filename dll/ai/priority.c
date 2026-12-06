@@ -279,17 +279,17 @@ internal int prio_refuses(ee_player *pl, int type) {
     if (now < log_t[idx]) { log_t[idx] = 0; refused[idx] = 0; }   // a new game
     refused[idx]++;
     if (g_log && now - log_t[idx] >= 60000) {
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "# priority: P%u at %.1f min: %u buildings held back so far, now type %d for the %s - resource %d: stock %d, held %d\n", idx, now / 60000.0,
                 refused[idx], type, g_prio[row - 1].name, held, stock[held], hold[held]);
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
         log_t[idx] = now ? now : 1;
     }
     return 1;
 }
 // the file's names, for voice/persona.c: a row's number by its name (-1: none)
 internal int prio_row(const char *name) {
-    for (int n = 0; n < PRIO_N; n++) if (!lstrcmpiA(name, g_prio[n].name)) return n;
+    for (int n = 0; n < PRIO_N; n++) if (!os_strcmpi(name, g_prio[n].name)) return n;
     return -1;
 }
 internal void prio_row_set(unsigned idx, int row, int on) { if (on) g_prio_off[idx] &= ~(1u << row); else g_prio_off[idx] |= 1u << row; }

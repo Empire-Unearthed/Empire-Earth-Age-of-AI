@@ -400,7 +400,7 @@ internal void mass_tick(ee_player *pl, uint32_t now) {
     if (!m->started) { m->started = 1; m->min = now / 60000; return; }
     if (now / 60000 == m->min) return;
     float s = m->samples ? (float)m->samples : 1.0f;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# mass: P%u at %u min: sold %.1f iso %.1f away %.1f isoaway %.1f eng %.1f engiso %.1f | sg %.1f out %.1f asg %.1f strag %.1f | "
             "died %u iso %u away %u isoaway %u outn %u | held %u released %u refused %u holding %d | waits %u waited %u goes %u\n",
             idx, m->min, m->sold / s, m->iso / s, m->away / s, m->isoaway / s, m->eng / s, m->engiso / s, m->sg / s, m->out / s, m->asg / s,
@@ -412,7 +412,7 @@ internal void mass_tick(ee_player *pl, uint32_t now) {
             m->dm[2] / s, m->dsh[2] / s, m->dsa[2] / s, m->dsb[2] / s, m->dm[3] / s, m->dsh[3] / s, m->dsa[3] / s, m->dsb[3] / s,
             m->fronts / s, m->multi / s, m->omv[0], m->oat[0], m->omv[1], m->oat[1], m->omv[2], m->oat[2], m->omv[3], m->oat[3], m->tethered, m->regrouped, m->joined,
             m->dsg[0], m->dsg[1], m->dsg[2], m->dsg[3], m->dsg[4]);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     m->tethered = m->regrouped = m->joined = 0;
     memset(m->dsg, 0, sizeof m->dsg);
     memset(m->dm, 0, sizeof m->dm); memset(m->dsh, 0, sizeof m->dsh); memset(m->dsa, 0, sizeof m->dsa); memset(m->dsb, 0, sizeof m->dsb);

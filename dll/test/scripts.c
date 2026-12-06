@@ -47,7 +47,7 @@ internal void script_command(const char *cmd, char *reply, int cap) {
     execute(cmd, reply);
     char *nl = strchr(reply, '\n'), *rest = nl ? nl + 1 : NULL;
     if (!g_log) return;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# setup: %s -> %.*s\n", cmd, nl ? (int)(nl - reply) : (int)strlen(reply), reply);
     while (rest && *rest) {   // further lines of a multi-line reply, as comments
         nl = strchr(rest, '\n');
@@ -55,7 +55,7 @@ internal void script_command(const char *cmd, char *reply, int cap) {
         rest = nl ? nl + 1 : NULL;
     }
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 internal int script_did(const char *what) {   // an effect (relations.c x_did): logged, then done
     log_line("# setup: %s\n", what);
@@ -109,7 +109,8 @@ internal int script_compile(const char *path, const char *text, struct xunit *u,
     *code = NULL;
     *u = x_parse(text, 1);
     if (!u->ok && g_xr_out) {   // the language server's record (a line half typed): each line that doesn't parse left out -
-        char *t = _strdup(text);   // blanked, the places stay - until the rest does; the mistake is the first one still
+        // blanked, the places stay - until the rest does; the mistake is the first one still
+        char *t = os_strdup(text);
         struct xunit first = *u;
         for (int tries = 0; t && !u->ok && u->line > 0 && tries < 8; tries++) {
             char *l = t;
@@ -128,7 +129,7 @@ internal int script_compile(const char *path, const char *text, struct xunit *u,
     struct xscope sc = { NULL, { 0 }, 0, { 0 }, 0, { 0 }, { 0 } };
     const char *f0 = g_x_check_file, *ph0 = g_x_check_ph, *par0 = g_x_check_par;
     const char *base = strrchr(path, '\\') ? strrchr(path, '\\') + 1 : strrchr(path, '/') ? strrchr(path, '/') + 1 : path;
-    int own = !lstrcmpiA(base, "setup.eeai"), have;
+    int own = !os_strcmpi(base, "setup.eeai"), have;
     g_x_check_file = base; g_x_check_ph = NULL; g_x_check_par = NULL;
     struct xr_ctx xf = { XR_FILE, text, strlen(text), NULL, 0, 0, NULL, NULL, NULL };   // (the language server's record: the
     if (g_xr_out) { xr_file(path, text, 1); xr_push(&xf); }                            // tree points into the file, UTF-8)
@@ -140,7 +141,7 @@ internal int script_compile(const char *path, const char *text, struct xunit *u,
     x_view_end();
     if (g_xrc == &xf) g_xrc = xf.up;
     g_x_check_file = f0; g_x_check_ph = ph0; g_x_check_par = par0;
-    if (!ok) { lstrcpynA(msg, k.why ? k.why : "a mistake", sizeof msg); *why = msg; *line = k.line; return 0; }
+    if (!ok) { os_strcpyn(msg, k.why ? k.why : "a mistake", sizeof msg); *why = msg; *line = k.line; return 0; }
     if (own && !setup_hooks(u, &have, why, line)) return 0;   // (the checker reads it so too)
     *code = xc_compile(u->root, text, own ? k_setup_hooks : NULL, own ? HOOK_N : 0);
     if (*code) (*code)->nsr = nsr;
@@ -193,12 +194,12 @@ internal void scripts_load(void) {   // setup=a.eeai;b.eeai: each read, checked 
             int n = (int)strcspn(p, ",;");
             struct script *s = &g_scripts[g_nscripts];
             memset(s, 0, sizeof *s);
-            lstrcpynA(s->path, p, n + 1 < MAX_PATH ? n + 1 : MAX_PATH);
+            os_strcpyn(s->path, p, n + 1 < MAX_PATH ? n + 1 : MAX_PATH);
             p += n + (p[n] == ',' || p[n] == ';');
             const char *why;
             int line;
             if (!script_read_in(s, &why, &line)) {
-                if (g_log) { EnterCriticalSection(&g_lock); fprintf(g_log, "# setup: %s:%d: %s - not run\n", s->path, line, why); fflush(g_log); LeaveCriticalSection(&g_lock); }
+                if (g_log) { os_lock_enter(&g_lock); fprintf(g_log, "# setup: %s:%d: %s - not run\n", s->path, line, why); fflush(g_log); os_lock_leave(&g_lock); }
                 continue;
             }
             log_line("# setup: %s\n", s->path);
@@ -241,9 +242,9 @@ internal void script_setup_blocks(struct script *s) {
 // file: a desync, as a console command there) nor with [general] vanilla_compatible, no turn while the scenario editor
 // is on. No file, no script.
 internal void script_own_path(char path[MAX_PATH]) {
-    lstrcpynA(path, g_aimod_ini, MAX_PATH - 16);
-    char *slash = strrchr(path, '\\');
-    lstrcpyA(slash ? slash + 1 : path, "setup.eeai");
+    os_strcpyn(path, g_aimod_ini, MAX_PATH - 16);
+    char *slash = strrchr(path, OS_SEP_C);
+    os_strcpy(slash ? slash + 1 : path, "setup.eeai");
 }
 // a script over where it is - its machine, its values, its text (the triggers that read them are reset with it); its
 // tree and code stay, as every compiled source
@@ -270,7 +271,7 @@ internal void own_new_game(ee_setup *setup) {
     int mode = setup_get_mode(setup), humans = 0, have = 0, line;
     if (mode == 2) return;
     script_own_path(g_own.path);
-    if (GetFileAttributesA(g_own.path) == INVALID_FILE_ATTRIBUTES) return;
+    if (os_file_attr(g_own.path) == INVALID_FILE_ATTRIBUTES) return;
     for (int s = 0; s < 16; s++) humans += setup_slot_get_type(setup_slot_at(setup, s)) == 1;
     if (humans > 1) { log_line("# setup: %s: not in a multiplayer game (each PC would run its own)\n", g_own.path); return; }
     if (g_set.vanilla_compatible) { log_line("# setup: %s: not with vanilla_compatible (the game as without the mod)\n", g_own.path); return; }
@@ -433,7 +434,7 @@ internal void scripts_state_load(const uint8_t *p, uint32_t size) {
         if (r.bad || !s || !path || !text) { free(path); free(text); scripts_state_drop("broken"); return; }
         if (s != &g_own) nt++;
         memset(s, 0, sizeof *s);
-        lstrcpynA(s->path, path, MAX_PATH);
+        os_strcpyn(s->path, path, MAX_PATH);
         free(path);
         s->text = text;
         s->done = done;
@@ -480,7 +481,7 @@ internal void dry_wait(double until) {
 }
 internal void dry_command(const char *cmd, char *reply, int cap) {
     fprintf(g_dry_out, "%u %s\n", (unsigned)(g_dry_now * 1000.0 + 0.5), cmd);
-    lstrcpynA(reply, "ok", cap);
+    os_strcpyn(reply, "ok", cap);
 }
 internal int dry_did(const char *what) {   // an effect: written as a command is, not done
     fprintf(g_dry_out, "%u %s\n", (unsigned)(g_dry_now * 1000.0 + 0.5), what);
@@ -538,8 +539,8 @@ internal void cmd_script(char *out, const char *args) {
     g_xt_n = g_xa_n = 0;
     g_xt_next = 0;
     LARGE_INTEGER qf, q0, q1;   // (the time it takes: what a game's objects cost a script - docs/testing.md "The engine's speed")
-    QueryPerformanceFrequency(&qf);
-    QueryPerformanceCounter(&q0);
+    os_perf_freq(&qf);
+    os_perf_count(&q0);
     struct xvm *m = xvm_new(code, 0);   // (setup.eeai run dry: its top, no hook - there is no game to tell its kind)
     const char *stop = "no memory";
     struct xvm *dry0 = g_dry_vm;
@@ -549,7 +550,7 @@ internal void cmd_script(char *out, const char *args) {
     while (r == XVM_YIELD) { dry_wait(m->wake); r = xvm_turn(m, &stop); }   // the machine's turns, the clock moved where it waits
     g_dry_vm = dry0;
     int ok = r == XVM_DONE;
-    QueryPerformanceCounter(&q1);
+    os_perf_count(&q1);
     if (!ok) log_line("# setup: %s:%d: stopped - %s\n", file, m ? m->line : 0, stop);
     free(m);
     memcpy(g_xt, keep_t, sizeof g_xt);

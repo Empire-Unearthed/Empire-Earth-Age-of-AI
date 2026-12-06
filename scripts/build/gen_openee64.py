@@ -100,6 +100,17 @@ def by_hand():
     return names, ours
 
 
+def used_names():
+    """the names his code outside his game API (dll/game/api) calls: an accessor's name found in its text"""
+    if not hasattr(used_names, "names"):
+        api = REPO / "dll" / "game" / "api"
+        used_names.names = set()
+        for f in (REPO / "dll").rglob("*.[ch]"):
+            if api not in f.parents:
+                used_names.names |= set(re.findall(r"\b\w+_at\b", f.read_text(encoding="latin-1")))
+    return used_names.names
+
+
 class Layer:
     def __init__(self):
         self.files = spec_read.read_all()
@@ -148,15 +159,24 @@ class Layer:
         get, put, at = n("get_" + m.name), n("set_" + m.name), n(m.name + "_at")
         if m.fixed:   # his array: OpenEE64's array, or its member that is those numbers in a row
             f = "layer::first<%s>(%s)" % (c, o)
-            self.put(area, cls, get, "%s(const %s *o, int i) { return %s[i]; }" % (gen_api.decl(c, get), his, f))
-            self.put(area, cls, put, "void %s(%s *o, int i, %s) { %s[i] = v; }" % (put, his, gen_api.decl(c, "v"), f))
+            self.put(area, cls, get, "%s(const %s *o, int i) { return layer::item<%s>(%s, i); }"
+                     % (gen_api.decl(c, get), his, c, o))
+            self.put(area, cls, put, "void %s(%s *o, int i, %s) { layer::set_item<%s>(%s, i, v); }"
+                     % (put, his, gen_api.decl(c, "v"), c, o))
             self.put(area, cls, at, "%s(const %s *o) { return %s; }" % (gen_api.decl(p, at), his, f))
             return
         self.put(area, cls, get, "%s(const %s *o) { return layer::as<%s>(%s); }" % (gen_api.decl(c, get), his, c, o))
         self.put(area, cls, put, "void %s(%s *o, %s) { %s = layer::as<std::remove_reference_t<decltype((%s))>>(v); }"
                  % (put, his, gen_api.decl(c, "v"), o, o))
-        self.put(area, cls, at, "%s(const %s *o) { static_assert(sizeof(%s) == sizeof(%s), \"his type and OpenEE64's differ in size\"); "
-                 "return reinterpret_cast<%s>(&%s); }" % (gen_api.decl(p, at), his, o, c, p, o))
+        # his pointer to the value: where his type and ours differ in size (Linux, macOS: a long for his int, a
+        # struct of longs) one his code uses fails the build; one it does not is NULL there
+        fits = "layer::fits<std::remove_reference_t<decltype((%s))>, %s>()" % (o, c)
+        if at in used_names():
+            body = ("static_assert(%s, \"his type and OpenEE64's differ in size\"); return reinterpret_cast<%s>(&%s);"
+                    % (fits, p, o))
+        else:
+            body = "if constexpr (%s) return reinterpret_cast<%s>(&%s); else return nullptr;" % (fits, p, o)
+        self.put(area, cls, at, "%s(const %s *o) { %s }" % (gen_api.decl(p, at), his, body))
 
     def embedded(self, m):
         cls = self.gen.types.get(m.type)
@@ -564,7 +584,7 @@ def strip_bodies(text, keep, shared, done):
                 head = text[stmt:i]
                 if function_name(head) in keep:   # his plain C, whole: visible to the C++ side too
                     emit(stmt)
-                    out.append(re.sub(r"\binternal\s+", "", head))
+                    out.append(re.sub(r"\b(?:internal|inline)\s+", "", head))
                     start = i
                 else:
                     BODIES[function_name(head)] = text[i:j]
@@ -647,6 +667,8 @@ def game_api_h():
     body = strip_bodies(retail.group(1) if retail else api, keep, shared, set())
     return (HEAD + "dll/game/api/api.c for OpenEE64, the bodies taken away but\n"
             "// keep.txt's: the C++ side (openee64/api/) defines the rest.\n"
+            "// keep.txt's bodies are plain definitions, one copy in the module's one C unit: the C++ side calls some\n"
+            "// (C99's inline alone makes no copy to call: undefined on Linux and macOS where it is not inlined)\n"
             "#ifndef __thiscall\n#define __thiscall\n#endif\n" + body)
 
 

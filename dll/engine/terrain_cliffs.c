@@ -202,7 +202,7 @@ internal void __thiscall hook_tc_elevation(ee_map *map, int32_t *x_lo, int32_t *
 // one box of the panel, under what stands at top / left
 internal ee_ui_control *tc_box(unsigned id, const char *text, float left, float top, int checked, ee_ui_form *form, int *index) {
     float rect[4] = { top + TC_HEIGHT, left, left + TC_WIDTH, top };   // bottom, left, right, top
-    __attribute__((aligned(8))) uint8_t w[32];
+    __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
     wstring_init_text(w, text);
     ee_ui_control *box = check_box_new(id, w, rect, form, index);
     wstring_free(w);
@@ -230,8 +230,8 @@ internal void *__thiscall hook_tc_panel_init(ee_se_elevation *p, uint32_t a, uin
 internal void *__thiscall hook_tc_panel_delete(ee_se_elevation *p, uint8_t flags) {
     if (p == g_tc_panel) {
         tc_read_boxes();
-        if (g_tc_cliff_box) ((void (__thiscall *)(void *, int))(*(void ***)g_tc_cliff_box)[0])(g_tc_cliff_box, 1);
-        if (g_tc_water_box) ((void (__thiscall *)(void *, int))(*(void ***)g_tc_water_box)[0])(g_tc_water_box, 1);
+        if (g_tc_cliff_box) OBJ_DELETE(g_tc_cliff_box);
+        if (g_tc_water_box) OBJ_DELETE(g_tc_water_box);
         g_tc_cliff_box = g_tc_water_box = NULL;
         g_tc_panel = NULL;
     }

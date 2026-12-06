@@ -10,6 +10,7 @@
 // image (a COM object's always do, freed memory's don't). A bad one: no GetSegment (the piece unnamed: the callback
 // gets -1, as for a piece the engine doesn't know) and no Release (it is freed already), and a notice. It narrows the
 // race, it can't close it: the state may still go between the check and the call.
+#ifdef _WIN32
 internal volatile LONG g_music_bad;
 internal int music_com_ok(void *obj, int slot) {
     HMODULE m;
@@ -55,3 +56,7 @@ internal void music_guard_install(void) {
     if (!patch_music_guard((void *)music_get_segment_thunk, (void *)music_release_thunk) && g_log)
         fprintf(g_log, "# music guard: the music thread's segment lookup not as expected - not guarded\n");
 }
+#else
+// Linux and macOS have no Low-Level Engine.dll music thread, no DirectMusic and no loaded module to check a table by
+internal void music_guard_install(void) {}
+#endif

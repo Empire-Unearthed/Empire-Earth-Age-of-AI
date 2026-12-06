@@ -31,6 +31,7 @@
 // the map's deepest underwater colour is a vertex colour, multiplied with the ground's texture where the game draws it:
 // raw as the fog it was too bright (the player, 2026-11-12: "the color is never used raw ingame, but multiplied with
 // ground textures etc."; "the deepest underwater colour * 0.75 maybe?"). A colour the player sets stays as set
+#ifdef _WIN32   // Direct3D 11 of the own renderer: Windows only (the pipe's stand-in at the end)
 #define RW_MAP_FOG 0.75f
 // THE TINT BY DEPTH (the player, 2026-11-26: "right now the underwater color is backed into the vertex colors ... in some
 // cases in can bleed over whet a tile steches a wide range (cliffs near water for example)"; "only colors that point to the
@@ -963,3 +964,11 @@ internal void cmd_water(char *out, const char *args) {
           (double)(g_rw_refract >= 0 ? g_rw_refract : g_set.water_refraction), (double)(g_rw_ripples >= 0 ? g_rw_ripples : g_set.water_reflection_ripples), g_rw_blend ? "blended" : "stepped",
           g_rw_still ? "; still: no surface movement, no animation" : "", g_rw_wall ? "on" : "off", g_rw_under ? "on" : "off", rw_eye_under() ? ", the eye under it now" : "", g_wu.passes, g_rw_under_test > 0 ? ", the eye put under it by the pipe" : "", (double)g_wgpu.ms[0]);
 }
+#else   // Linux, macOS: no Direct3D, so no water of the own renderer; the pipe's command says so
+internal void cmd_water(char *out, const char *args) {
+    (void)args;
+    REPLY("error: the water's look needs the own renderer (Windows only)\n");
+}
+// the eye drawn this frame (the pipe's camera command): none drawn by the own renderer
+internal void rw_eye(float *e) { e[0] = e[1] = e[2] = 0.0f; }
+#endif

@@ -816,11 +816,11 @@ internal int sr_request(ee_unit *u, int *from, int *to, void *caller, int sector
     if (sr_wants(u) && from && to) {
         int land = !sr_is_ship(u);
         LARGE_INTEGER t0, t1, f;
-        QueryPerformanceCounter(&t0);
+        os_perf_count(&t0);
         unsigned tiles0 = g_sr_tiles;
         int done = sr_route(u, from, to, caller, sectors);
-        QueryPerformanceCounter(&t1);
-        QueryPerformanceFrequency(&f);
+        os_perf_count(&t1);
+        os_perf_freq(&f);
         double ms = (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart;
         if (land) {
             g_lr_routes++;

@@ -141,7 +141,7 @@ internal int setting_choice(const char *choices, const char *v) {
     for (const char *c = choices; ; i++) {
         const char *e = strchr(c, ',');
         size_t n = e ? (size_t)(e - c) : strlen(c);
-        if (strlen(v) == n && !_strnicmp(c, v, n)) return i;
+        if (strlen(v) == n && !os_strnicmp(c, v, n)) return i;
         if (!e) return -1;
         c = e + 1;
     }
@@ -151,7 +151,7 @@ internal void setting_choice_name(const char *choices, int i, char *out, int cap
     for (; i > 0 && c; i--) { c = strchr(c, ','); if (c) c++; }
     const char *e = c ? strchr(c, ',') : NULL;
     int n = !c ? 0 : e ? (int)(e - c) : (int)strlen(c);
-    lstrcpynA(out, c ? c : "", n + 1 < cap ? n + 1 : cap);
+    os_strcpyn(out, c ? c : "", n + 1 < cap ? n + 1 : cap);
 }
 
 #ifdef EE_MOD_NATIVE
@@ -172,17 +172,17 @@ internal int setting_raw(const struct setting_row *r, int d, const char *key, co
     if (r->ai && d != 1 && ini_raw(*sec = k_set_diff_sec[d], key, ini, out, cap)) return 1;
 #ifdef EE_MOD_NATIVE
     if (g_set_mod && g_set_mod(key, out, cap - 1)) {   // the page's slider of a share or factor is in percent
-        if (r->kind == SETK_SHARE || r->kind == SETK_FACTOR) lstrcatA(out, "%");
+        if (r->kind == SETK_SHARE || r->kind == SETK_FACTOR) os_strcat(out, "%");
         *file = "the Mods page";
         *sec = r->sec;
         return 1;
     }
 #endif
-    if (lstrcmpA(r->sec, "autotest") && ini_raw(*sec = r->sec, key, ini, out, cap)) return 1;
+    if (os_strcmp(r->sec, "autotest") && ini_raw(*sec = r->sec, key, ini, out, cap)) return 1;
     *from = 0;
     for (size_t i = 0; r->ai && d == 0 && i < sizeof k_settings_easy / sizeof *k_settings_easy; i++) {
-        if (lstrcmpA(k_settings_easy[i].key, key)) continue;
-        lstrcpynA(out, k_settings_easy[i].text, cap);
+        if (os_strcmp(k_settings_easy[i].key, key)) continue;
+        os_strcpyn(out, k_settings_easy[i].text, cap);
         *file = "(built-in)";
         *sec = "ai_easy";
         return 1;
@@ -198,7 +198,7 @@ internal int setting_field(const struct setting_row *r, int k, char *name, int c
     if (!c || !*c) return 0;
     const char *e = strchr(c, '|'), *eq = memchr(c, '=', e ? (size_t)(e - c) : strlen(c));
     int n = (int)((eq ? eq : e ? e : c + strlen(c)) - c);
-    lstrcpynA(name, c, n + 1 < cap ? n + 1 : cap);
+    os_strcpyn(name, c, n + 1 < cap ? n + 1 : cap);
     *vals = eq ? eq + 1 : NULL;
     *nv = eq ? (int)((e ? e : eq + strlen(eq)) - eq - 1) : 0;
     return 1;
@@ -209,7 +209,7 @@ internal int setting_field_value(const char *vals, int nv, const char *v, size_t
     for (const char *c = vals, *end = vals + nv; c < end; i++) {
         const char *e = memchr(c, '/', (size_t)(end - c));
         size_t n = e ? (size_t)(e - c) : (size_t)(end - c);
-        if (n == len && !_strnicmp(c, v, n)) return i;
+        if (n == len && !os_strnicmp(c, v, n)) return i;
         if (!e) break;
         c = e + 1;
     }
@@ -232,13 +232,13 @@ internal const char *setting_flags(const struct setting_row *r, const char *v, i
         size_t n = (size_t)((eq ? eq : end) - p);
         const char *val = eq ? eq + 1 : NULL;
         size_t vl = val ? (size_t)(end - val) : 0;
-        if (!val && ((n == 3 && !_strnicmp(p, "all", 3)) || (n == 4 && !_strnicmp(p, "none", 4)))) {   // every bool on / off
+        if (!val && ((n == 3 && !os_strnicmp(p, "all", 3)) || (n == 4 && !os_strnicmp(p, "none", 4)))) {   // every bool on / off
             for (int k = 0; setting_field(r, k, name, sizeof name, &vals, &nv); k++) if (!vals) at[k] = n == 3;
             p = e;
             continue;
         }
         int k = 0;
-        while (setting_field(r, k, name, sizeof name, &vals, &nv) && !(strlen(name) == n && !_strnicmp(name, p, n))) k++;
+        while (setting_field(r, k, name, sizeof name, &vals, &nv) && !(strlen(name) == n && !os_strnicmp(name, p, n))) k++;
         if (k >= r->a) {
             size_t o = (size_t)snprintf(why, (size_t)cap, "%.*s: no field - all, none or", (int)n, p);
             for (int j = 0; setting_field(r, j, name, sizeof name, &vals, &nv) && o + 1 < (size_t)cap; j++)
@@ -273,7 +273,7 @@ internal int setting_vec2(const char *sec, const char *text, const char *const *
     const char *names[2 * 16];
     int n = 0;
     for (int i = 0; k_setting_named[i].sec && n < 12; i++)
-        if (!lstrcmpiA(k_setting_named[i].sec, sec)) names[2 * n] = k_setting_named[i].name, names[2 * n + 1] = k_setting_named[i].text, n++;
+        if (!os_strcmpi(k_setting_named[i].sec, sec)) names[2 * n] = k_setting_named[i].name, names[2 * n + 1] = k_setting_named[i].text, n++;
     for (int i = 0; i < nextra && n < 16; i++) names[2 * n] = extra[2 * i], names[2 * n + 1] = extra[2 * i + 1], n++;
     *why = "the language isn't there";
     return g_ini_eval_vec2 && g_ini_eval_vec2(text, names, n, out, why);
@@ -285,7 +285,7 @@ internal int setting_color(const char *t, int *out) {
     while (*t == ' ') t++;
     size_t n = strlen(t);
     while (n && t[n - 1] == ' ') n--;
-    if (n == 4 && !_strnicmp(t, "none", 4)) { *out = -1; return 1; }
+    if (n == 4 && !os_strnicmp(t, "none", 4)) { *out = -1; return 1; }
     if (n && *t == '#') t++, n--;
     if (n != 6) return 0;
     int v = 0;
@@ -301,7 +301,7 @@ internal int setting_color(const char *t, int *out) {
 // row r's default into at
 internal void setting_default(const struct setting_row *r, void *at) {
     char why[96];
-    if (r->kind == SETK_STR || r->kind == SETK_STR_P) lstrcpynA((char *)at, r->def_s, r->a);
+    if (r->kind == SETK_STR || r->kind == SETK_STR_P) os_strcpyn((char *)at, r->def_s, r->a);
     else if (r->kind == SETK_FLAGS) setting_flags(r, r->def_s, (int *)at, why, sizeof why);
     else if (r->kind == SETK_CHOICE) *(int *)at = setting_choice(r->choices, r->def_s);
     else if (r->kind == SETK_SHARE || r->kind == SETK_FACTOR) *(float *)at = (float)(r->def / 100.0);
@@ -331,7 +331,7 @@ internal int setting_value(const struct setting_row *r, const char *f, const cha
                 return 0;
             }
         }
-        lstrcpyA((char *)at, v);
+        os_strcpy((char *)at, v);
         return 1;
     }
     if (r->kind == SETK_FLAGS) {
@@ -386,7 +386,7 @@ internal int setting_value(const struct setting_row *r, const char *f, const cha
     if (!ini_eval_as(f, s, k, v, &x, flag) || !ini_whole(f, s, k, v, x, &n)) return 0;
     int lo = flag ? 0 : r->a, hi = flag ? 1 : r->b;
     if (r->kind != SETK_NUM && (n < lo || n > hi)) {
-        if (flag) lstrcpyA(why, "0 or 1 expected");
+        if (flag) os_strcpy(why, "0 or 1 expected");
         else snprintf(why, sizeof why, "%d to %d expected", lo, hi);
         if (flag || r->kind == SETK_LIMIT) { ini_error(f, s, k, v, why); setting_default(r, at); return 0; }
         ini_warn(f, s, k, v, why);
@@ -408,17 +408,17 @@ internal int setting_read(const struct setting_row *r, int d, const char *key, c
 
 // key k of section sec is a row's (a row of [ai_base] in [ai_easy] / [ai_hard] too)
 internal int setting_known(const char *sec, const char *k) {
-    int diff = !lstrcmpiA(sec, k_set_diff_sec[0]) || !lstrcmpiA(sec, k_set_diff_sec[2]);
+    int diff = !os_strcmpi(sec, k_set_diff_sec[0]) || !os_strcmpi(sec, k_set_diff_sec[2]);
     for (int i = 0; i < SETTING_N; i++) {
         const struct setting_row *r = &k_settings[i];
-        if (lstrcmpiA(r->sec, sec) && !(diff && r->ai)) continue;
+        if (os_strcmpi(r->sec, sec) && !(diff && r->ai)) continue;
         if (r->kind != SETK_STR_P) {
-            if (!lstrcmpiA(r->key, k)) return 1;
+            if (!os_strcmpi(r->key, k)) return 1;
             continue;
         }
         size_t len = strlen(r->key);   // key0 .. key15
         char *end = NULL;
-        long p = !_strnicmp(k, r->key, len) && k[len] >= '0' && k[len] <= '9' ? strtol(k + len, &end, 10) : -1;
+        long p = !os_strnicmp(k, r->key, len) && k[len] >= '0' && k[len] <= '9' ? strtol(k + len, &end, 10) : -1;
         if (p >= 0 && p < 16 && !*end) return 1;
     }
     return 0;
@@ -427,14 +427,14 @@ internal int setting_known(const char *sec, const char *k) {
 // sec is a section of ageofai.ini (not the test ini's own)
 internal int setting_section_known(const char *sec) {
     for (int s = 0; s < SETTING_SECTION_N; s++)
-        if (k_setting_sections[s].kind != SECK_TEST && !lstrcmpiA(k_setting_sections[s].sec, sec)) return 1;
+        if (k_setting_sections[s].kind != SECK_TEST && !os_strcmpi(k_setting_sections[s].sec, sec)) return 1;
     return 0;
 }
 
 // the keys of a whole section that are no row: told
 internal void settings_unknown(const char *ini, const char *sec) {
     static char keys[16384];   // the section's key names, each 0-ended, a 0 after the last
-    DWORD n = GetPrivateProfileStringA(sec, NULL, "", keys, sizeof keys, ini);
+    DWORD n = os_ini_get(sec, NULL, "", keys, sizeof keys, ini);
     for (const char *k = keys; k < keys + n && *k; k += strlen(k) + 1)
         if (!setting_known(sec, k)) ini_unknown(ini, sec, k);
 }
@@ -508,7 +508,11 @@ internal void settings_read(const char *ini, const char *test_ini) {
     for (int s = 0; s < SETTING_SECTION_N; s++)
         if (k_setting_sections[s].kind != SECK_TEST) settings_unknown(ini, k_setting_sections[s].sec);
     static char names[4096];   // and the sections that are none (an old [medium]: the medium AI plays [ai_base])
+#ifdef _WIN32
     DWORD n = GetPrivateProfileSectionNamesA(names, sizeof names, ini);
+#else   // os_ini_get with no section gives the section names, as GetPrivateProfileSectionNamesA does
+    DWORD n = os_ini_get(NULL, NULL, "", names, sizeof names, ini);
+#endif
     for (const char *sec = names; sec < names + n && *sec; sec += strlen(sec) + 1)
         if (!setting_section_known(sec)) ini_unknown(ini, sec, NULL);
 }
@@ -519,7 +523,7 @@ internal void setting_text(const struct setting_row *r, const uint8_t *at, char 
     case SETK_SHARE: case SETK_FACTOR: snprintf(out, cap, "%.4g%%", *(const float *)at * 100.0); break;
     case SETK_REAL: snprintf(out, cap, "%.4g", *(const float *)at); break;
     case SETK_CHOICE: setting_choice_name(r->choices, *(const int *)at, out, cap); break;
-    case SETK_COLOR: if (*(const int *)at < 0) lstrcpynA(out, "none", cap); else snprintf(out, cap, "#%06X", *(const int *)at); break;
+    case SETK_COLOR: if (*(const int *)at < 0) os_strcpyn(out, "none", cap); else snprintf(out, cap, "#%06X", *(const int *)at); break;
     case SETK_FLAGS: {   // the fields not at their first: name (a bool), name=b (an enum), ", " between them
         char name[32], val[32];
         const char *vals;
@@ -533,13 +537,13 @@ internal void setting_text(const struct setting_row *r, const uint8_t *at, char 
             for (int i = 0; i < x && c && c < end; i++) { c = memchr(c, '/', (size_t)(end - c)); if (c) c++; }
             const char *e = c ? memchr(c, '/', (size_t)(end - c)) : NULL;
             int n = !c ? 0 : (int)((e ? e : end) - c);
-            lstrcpynA(val, c ? c : "", n + 1 < (int)sizeof val ? n + 1 : (int)sizeof val);
+            os_strcpyn(val, c ? c : "", n + 1 < (int)sizeof val ? n + 1 : (int)sizeof val);
             o += snprintf(out + o, (size_t)(cap - o), "%s%s=%s", o ? ", " : "", name, val);
         }
         break;
     }
     case SETK_STR:   // a key for a server stays out of the log
-        lstrcpynA(out, !lstrcmpA(r->key, "api_key") && *at ? "(set)" : (const char *)at, cap);
+        os_strcpyn(out, !os_strcmp(r->key, "api_key") && *at ? "(set)" : (const char *)at, cap);
         break;
     default: snprintf(out, cap, "%d", *(const int *)at);
     }
@@ -553,7 +557,7 @@ internal void settings_log(FILE *f) {
     for (int i = 0; i < SETTING_N; i++) {
         const struct setting_row *r = &k_settings[i];
         const uint8_t *at = r->ai ? (const uint8_t *)&g_set_ai[1] + r->off : (const uint8_t *)&g_set + r->off;
-        if (!sec || lstrcmpA(sec, r->sec)) {
+        if (!sec || os_strcmp(sec, r->sec)) {
             fprintf(f, "%s# settings [%s]:", sec ? "\n" : "", r->sec);
             sec = r->sec;
         }

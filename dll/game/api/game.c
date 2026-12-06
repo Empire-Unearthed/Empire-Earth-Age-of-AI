@@ -182,8 +182,9 @@ int wstring_format(void *s, const char *fmt, ...);
 internal inline void wstring_free(void *s) { ((void (__thiscall *)(void *))*(void **)data_game_iat_wstring_dtor)(s); }
 // the game's error box with text, over the UI manager as the game's own calls give it
 internal void error_box_text(const char *text) {
-    __attribute__((aligned(8))) uint8_t w[32];   // a struct wstring's 16 bytes are too few: its constructor wrote over
-    wstring_init_text(w, text);                   // the caller's saved registers
+    // a struct wstring's 16 bytes are too few: its constructor wrote over the caller's saved registers
+    __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
+    wstring_init_text(w, text);
     error_box(ui_manager(), w, 1, 0, NULL, 1);
     wstring_free(w);
 }
@@ -206,7 +207,8 @@ internal inline void *save_action_alloc(void) { return game_new(value_game_size_
 internal inline ee_join_action *join_action_new(int mode, const char *player, const char *game) {
     ee_join_action *act = game_new(value_game_size_join_action);
     if (!act) return NULL;
-    __attribute__((aligned(8))) uint8_t p[32], g[32];   // as the game's code gives them (voice/chat.c)
+    // as the game's code gives them (voice/chat.c)
+    __attribute__((aligned(8))) uint8_t p[GAME_STRING_ROOM], g[GAME_STRING_ROOM];
     wstring_init_text(p, player);
     wstring_init_text(g, game);
     join_action_init(act, mode, (struct wstring *)p, (struct wstring *)g);

@@ -100,10 +100,45 @@ internal ee_player *resource_mgr_player(ee_resource_mgr *rm) {
 // RTTI class name of a polymorphic object (MSVC: vtable[-1] -> complete object locator, +0xC type
 // descriptor, name at +8 like ".?AVEEUGGather@@"). 64-bit (OpenEE64): the locator's fields are 32-bit offsets from
 // the image's start, which its own offset at +0x14 gives, and the name is at +0x10 of the descriptor.
+// Linux and macOS (OpenEE64, Itanium's C++ ABI): vtable[-1] is the class's std::type_info, its mangled name after
+// its own virtual table's pointer ("10EEUGGather"); given as MSVC's text ("EEUGGather@@"), each class's made once and
+// kept (callers keep the text).
+#if defined(EE_MOD_NATIVE) && !defined(_WIN32)
+internal const char *rtti_name(void *obj) {
+    if (!obj) return "none";
+    const char *m = *(const char **)(((uint8_t **)*(void **)obj)[-1] + sizeof(void *));
+    static struct { const char *m; char n[80]; } seen[512];
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    unsigned h = (unsigned)(((uintptr_t)m >> 3) % 512u);
+    pthread_mutex_lock(&lock);
+    for (unsigned k = 0; k < 512; k++, h = (h + 1) % 512u) {
+        if (seen[h].m == m) break;
+        if (seen[h].m) continue;
+        const char *s = m;
+        char *o = seen[h].n;
+        if (*s == 'N') s++;   // a nested name: its parts joined by ::
+        for (int first = 1; *s >= '0' && *s <= '9'; first = 0) {
+            long n = strtol(s, (char **)&s, 10);
+            int room = (int)(sizeof seen[h].n - 3 - (size_t)(o - seen[h].n));
+            if (!first && room > 2) { *o++ = ':'; *o++ = ':'; room -= 2; }
+            int c = n < room ? (int)n : room;
+            memcpy(o, s, (size_t)c);
+            o += c;
+            s += n;
+        }
+        if (o == seen[h].n) { os_strcpyn(o, m, (int)sizeof seen[h].n - 3); o += strlen(o); }
+        memcpy(o, "@@", 3);
+        seen[h].m = m;
+        break;
+    }
+    pthread_mutex_unlock(&lock);
+    return seen[h].m == m ? seen[h].n : m;
+}
+#else
 internal const char *rtti_name(void *obj) {
     if (!obj) return "none";
     uint8_t *col = ((uint8_t **)*(void **)obj)[-1];
-#if defined(_WIN64)
+#if defined(EE_MOD_NATIVE)
     uint8_t *image = col - *(int32_t *)(col + 0x14);
     const char *n = (const char *)(image + *(int32_t *)(col + 0xC)) + 0x10;
 #else
@@ -111,12 +146,45 @@ internal const char *rtti_name(void *obj) {
 #endif
     return n[0] == '.' && n[1] == '?' && n[2] == 'A' ? n + 4 : n;
 }
+#endif
+
+// a record of a player's statistics series, {value, time} (player_stats_get_begin): two unsigned longs, 8 bytes each
+// on Linux and macOS (the value the low half of the first)
+#if defined(EE_MOD_NATIVE) && !defined(_WIN32)
+#define STAT_POINT_BYTES 16
+#else
+#define STAT_POINT_BYTES 8
+#endif
 
 // The characters of the game's UString or UWideString: their pointer follows the virtual table's (+4; 64-bit +8)
 internal inline const char *string_text(const void *s) { return FIELD(s, sizeof(void *), const char *); }
 
-#if defined(_WIN64)
-// OPENEE64 (64-bit): the game's containers are the Microsoft STL's. A std::vector: +0 first, +8 last, +0x10 the
+#if defined(EE_MOD_NATIVE) && !defined(_WIN32)
+// OPENEE64 on Linux and macOS: the game's containers are the system's C++ library's (libstdc++, libc++). A
+// std::vector as Microsoft's: +0 first, +8 last. A std::deque is laid out as that library has it, so the layer reads
+// it as the same std::deque (openee64/api/containers.cpp): an index counts from the front (deque_front is 0), the
+// count is a deque of pointers' (one of bigger elements may count more: its slot past the end is NULL).
+#define VECTOR_FIRST 0
+#define VECTOR_LAST 8
+unsigned deque_count(const void *dq);
+uint8_t *deque_slot(const void *dq, unsigned off, unsigned size);
+internal inline unsigned deque_front(const void *dq) { (void)dq; return 0; }
+internal inline unsigned deque_map_size(const void *dq) { return dq ? 1 : 0; }
+internal void *deque_at(uint8_t *dq, unsigned off) {
+    void **e = (void **)deque_slot(dq, off, sizeof(void *));
+    return e ? *e : NULL;
+}
+// a unit request of the unit manager's lists (ai/army.c) as {type, count, town, continent} in out: OpenEE64's
+// EECPUMRequest holds longs, 8 bytes here (32 in all: the continent a short at +24); NULL past the list's end
+internal int *um_request(const void *dq, unsigned off, int *out) {
+    const uint8_t *e = deque_slot(dq, off, 32);
+    if (!e) return NULL;
+    for (int f = 0; f < 3; f++) out[f] = (int)((const long *)e)[f];
+    out[3] = *(const unsigned short *)(e + 24);
+    return out;
+}
+#elif defined(EE_MOD_NATIVE)
+// OPENEE64 on Windows: the game's containers are the Microsoft STL's. A std::vector: +0 first, +8 last, +0x10 the
 // storage's end. A std::deque (always with its iterators' proxy at +0, a release build too): +8 its map of blocks,
 // +0x10 the map's size, +0x18 the front element's index, +0x20 the count; a block holds 16 bytes' worth of elements
 // (one when they are bigger), and an index's block is its quotient masked by the map's size (a power of two). A deque
@@ -138,6 +206,8 @@ internal void *deque_at(uint8_t *dq, unsigned off) {
     void **e = (void **)deque_slot(dq, off, sizeof(void *));
     return e ? *e : NULL;
 }
+// a unit request of the unit manager's lists (ai/army.c): {type, count, town, continent}, 4 bytes each
+internal int *um_request(const void *dq, unsigned off, int *out) { (void)out; return (int *)deque_slot(dq, off, 16); }
 #else
 // A std::vector of the runtime library's: +4 first, +8 last, +0xC the storage's end
 #define VECTOR_FIRST 4

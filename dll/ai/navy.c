@@ -245,7 +245,7 @@ internal void navy_log_all(uint32_t now) {
             c[w].foe_home++; c[w].foe_home_hp += unit_get_hp(it.u);
         }
     }
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     for (int p = 1; p < nplayers(); p++) {
         ee_player *pl = player_at(p);
         if (!pl || is_out(pl) || !g_players[p]) continue;   // the AIs only
@@ -276,7 +276,7 @@ internal void navy_log_all(uint32_t now) {
                 g_bud[p].income[6], st[2], st[3], st[4], st[5], st[6]);
     }
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 
 // WATER MAP (docs/navy.md stage 1), once per AI and game from the map itself, 10 s in (the start buildings stand):
@@ -563,7 +563,7 @@ internal void navy_budget_log(ee_player *pl, unsigned idx, uint32_t now) {
     last[idx] = now;
     struct nv_orders *o = &g_nv_ord[idx];
     struct nv_own *w = &g_nv_own[idx];
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# navy: P%u budget at %u min: share %.0f%% account W%.0f G%.0f I%.0f | paid W%u G%u I%u | ship orders paid %u refused %u [",
             idx, now / 60000, 100.0f * navy_share(idx), g_nv_acc[idx][3], g_nv_acc[idx][5], g_nv_acc[idx][6], o->spent[3], o->spent[5],
             o->spent[6], o->paid, o->refused);
@@ -573,7 +573,7 @@ internal void navy_budget_log(ee_player *pl, unsigned idx, uint32_t now) {
     navy_mix_log(pl, idx, now);
     navy_nodes_log(idx, now);
     fflush(g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 // own warships (with submarines and carriers), docks (36, also unfinished) and fishing boats of every player
 internal void navy_count(void) {

@@ -1176,7 +1176,7 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
     ee_map *map = game_map();
     LARGE_INTEGER hz, t0, t1;
     int held = 0, mines = 0;
-    QueryPerformanceFrequency(&hz); QueryPerformanceCounter(&t0);
+    os_perf_freq(&hz); os_perf_count(&t0);
     if (fp->pl != pl) { memset(fp, 0, sizeof *fp); fp->pl = pl; }
     if (!map || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || !fit_window(pl, fp, e, s, b, map, n, now, &held, &mines)) return;
     int why = !fp->plans ? 1 : fit_valid(fp);
@@ -1254,7 +1254,7 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
         if (ring_own_gate(pl, fp->gate[g].x, fp->gate[g].y)) continue;   // it stands
         e->gate[e->ngate].x = fp->gate[g].x; e->gate[e->ngate].y = fp->gate[g].y; e->gate[e->ngate].dir = fp->gate[g].dir; e->gate[e->ngate++].tries = 0;
     }
-    QueryPerformanceCounter(&t1);
+    os_perf_count(&t1);
     fp->us = (uint32_t)((t1.QuadPart - t0.QuadPart) * 1000000 / hz.QuadPart);
     if (fp->us > fp->us_max) fp->us_max = fp->us;
     if (g_log && (why || !fp->log_t || now - fp->log_t >= 300000)) {

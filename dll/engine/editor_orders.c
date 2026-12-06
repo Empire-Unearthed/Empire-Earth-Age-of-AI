@@ -18,14 +18,14 @@ internal void editor_orders_hide(void);
 // through the mod's game start either (the player, 2026-11-11: "the lines stay visible in play if the units wasnt
 // deselected in editor")
 internal void editor_test_saved(const char *folder, const char *file) {
-    if (lstrcmpiA(file, "ScenDefault.scn")) return;
+    if (os_strcmpi(file, "ScenDefault.scn")) return;
     editor_orders_hide();
     char from[MAX_PATH * 2], dir[MAX_PATH];
-    lstrcpynA(dir, g_game_dir, MAX_PATH);
+    os_strcpyn(dir, g_game_dir, MAX_PATH);
     slot_dir(dir);
     snprintf(from, sizeof from, "%s%s%s", g_game_dir, folder, file);
     snprintf(g_eo_copy, sizeof g_eo_copy, "%seditor_test.scn", dir);
-    g_eo_have = CopyFileA(from, g_eo_copy, FALSE) != 0;
+    g_eo_have = os_file_copy(from, g_eo_copy, FALSE) != 0;
     if (g_log) log_locked("# editor: the test's scenario %s to %s\n", g_eo_have ? "copied" : "NOT copied", g_eo_copy);
 }
 
@@ -193,8 +193,13 @@ internal int __thiscall hook_eo_up(eeseuic_command_units *c) {
         if (vec2_len(vec2_sub(v2(q.x, q.y), v2(at.x, at.y))) <= eo_reach(t) + EO_CLICK_SLACK) drag = 0;
         else target = UNIT_NONE;
     }
+#ifdef _WIN32
     eo_order(v2(at.x, at.y), drag ? eeseuic_command_units_get_drag_angle(c) : NAN, target, (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0,
              (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0);
+#else
+    // Linux/macOS have no key state to poll here (the keyboard is OpenEE64's): no queued or attack order
+    eo_order(v2(at.x, at.y), drag ? eeseuic_command_units_get_drag_angle(c) : NAN, target, 0, 0);
+#endif
     eeseuic_command_units_set_dragging(c, 1);
     int r = eeseuic_command_units_mouse_r_button_up(c);
     eeseuic_command_units_set_dragging(c, (uint8_t)drag);

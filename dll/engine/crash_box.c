@@ -16,6 +16,7 @@
 // it; a second crash while the box is open waits for good. Ours is put in front again at each game start (Miles's set
 // since; the exe's import of SetUnhandledExceptionFilter, where a build has one, is hooked too). Never in test runs
 // (headless: nobody to close the box - the test server would take the stopped clock for a hang).
+#ifdef _WIN32
 #include <dbghelp.h>
 
 internal LPTOP_LEVEL_EXCEPTION_FILTER g_cb_next;   // the filter ours replaced or kept out (returned to a SetUnhandledExceptionFilter call; never called)
@@ -329,3 +330,8 @@ internal void crash_box_again(void) {
     crash_addr(at, sizeof at, (uintptr_t)was);
     if (g_log) fprintf(g_log, "# crash box: a filter set since (%s) replaced by ours again\n", at);
 }
+#else
+// Linux and macOS have no top-level exception filter, message box or minidump: a crash ends as the OS ends it
+internal void crash_box_install(const char *log_path) { (void)log_path; }
+internal void crash_box_again(void) {}
+#endif

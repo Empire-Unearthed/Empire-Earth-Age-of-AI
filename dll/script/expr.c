@@ -258,7 +258,7 @@ internal int x_plain(const char *s) {   // a text of plain characters only
 internal int x_ieq(const char *a, const char *b) {
     for (const unsigned char *p = (const unsigned char *)a, *q = (const unsigned char *)b; ; p++, q++) {
         unsigned x = *p, y = *q;
-        if ((x && !x_plain_char(x)) || (y && !x_plain_char(y))) return !lstrcmpiA(a, b);
+        if ((x && !x_plain_char(x)) || (y && !x_plain_char(y))) return !os_strcmpi(a, b);
         if (x - 'A' < 26u) x += 32;
         if (y - 'A' < 26u) y += 32;
         if (x != y) return 0;
@@ -293,8 +293,8 @@ internal void xvars_set(struct xvars *v, const char *key, const char *val) {
         v->next[i] = v->first[h];
         v->first[h] = (unsigned char)(i + 1);
     }
-    v->key[i] = _strdup(key);
-    v->val[i] = _strdup(val);
+    v->key[i] = os_strdup(key);
+    v->val[i] = os_strdup(val);
     v->own[i] = NULL;
     if (strchr(key, '.')) v->dotted = 1;
 }
@@ -355,10 +355,10 @@ internal void x_scan_reset(void) {   // every file forgotten (the host scans the
     g_x_view_n = g_x_view_on = 0;
 }
 internal int x_scan_find(const char *id) {   // a file by the host's name for it (as Windows' files: case ignored), -1 none
-    for (int i = 0; i < g_xsf_n; i++) if (!lstrcmpiA(g_xsf[i].id, id)) return i;
+    for (int i = 0; i < g_xsf_n; i++) if (!os_strcmpi(g_xsf[i].id, id)) return i;
     size_t n = strlen(id);   // "pack_base" for "pack_base.eeai" (include's names may leave it out)
     for (int i = 0; i < g_xsf_n; i++)
-        if (!_strnicmp(g_xsf[i].id, id, n) && !lstrcmpiA(g_xsf[i].id + n, ".eeai")) return i;
+        if (!os_strnicmp(g_xsf[i].id, id, n) && !os_strcmpi(g_xsf[i].id + n, ".eeai")) return i;
     return -1;
 }
 internal int x_scan_open(const char *id) {   // the file's tables, emptied - a new one or the one of that name
@@ -371,7 +371,7 @@ internal int x_scan_open(const char *id) {   // the file's tables, emptied - a n
         memset(&g_xsf[i], 0, sizeof g_xsf[i]);   // (realloc's room is no empty file: nothing of it to free)
     }
     x_scan_clear(&g_xsf[i]);
-    lstrcpynA(g_xsf[i].id, id, sizeof g_xsf[i].id);
+    os_strcpyn(g_xsf[i].id, id, sizeof g_xsf[i].id);
     return i;
 }
 internal void x_scan_name(int fi, const char *b, size_t n, int data) {
@@ -381,7 +381,7 @@ internal void x_scan_name(int fi, const char *b, size_t n, int data) {
     if (!q) return;
     f->nm = q;
     f->nm[f->nnm].data = (unsigned char)data;
-    lstrcpynA(f->nm[f->nnm++].name, b, (int)n + 1);
+    os_strcpyn(f->nm[f->nnm++].name, b, (int)n + 1);
 }
 internal void x_scan_fn(int fi, const char *b, size_t n, int npar, int blk) {
     struct xsfile *f = fi >= 0 ? &g_xsf[fi] : NULL;
@@ -389,7 +389,7 @@ internal void x_scan_fn(int fi, const char *b, size_t n, int npar, int blk) {
     void *q = x_grow(f->fn, &f->cfn, f->nfn + 1, sizeof *f->fn);
     if (!q) return;
     f->fn = q;
-    lstrcpynA(f->fn[f->nfn].name, b, (int)n + 1);
+    os_strcpyn(f->fn[f->nfn].name, b, (int)n + 1);
     f->fn[f->nfn].blk = blk;
     f->fn[f->nfn++].n = npar;
 }
@@ -399,7 +399,7 @@ internal void x_scan_field(int fi, const char *b, size_t n) {
     void *q = x_grow(f->fld, &f->cfld, f->nfld + 1, sizeof *f->fld);
     if (!q) return;
     f->fld = q;
-    lstrcpynA(f->fld[f->nfld++], b, (int)n + 1);
+    os_strcpyn(f->fld[f->nfld++], b, (int)n + 1);
 }
 internal void x_scan_rec(int fi, const char *b, size_t n, char mod, int code) {
     struct xsfile *f = fi >= 0 ? &g_xsf[fi] : NULL;
@@ -407,7 +407,7 @@ internal void x_scan_rec(int fi, const char *b, size_t n, char mod, int code) {
     void *q = x_grow(f->rec, &f->crec, f->nrec + 1, sizeof *f->rec);
     if (!q) return;
     f->rec = q;
-    lstrcpynA(f->rec[f->nrec].name, b, (int)n + 1);
+    os_strcpyn(f->rec[f->nrec].name, b, (int)n + 1);
     f->rec[f->nrec].mod = mod;
     f->rec[f->nrec++].code = (char)code;
 }
@@ -425,7 +425,7 @@ internal int x_scan_base_file(const char *id, char *out) {
     x_scan_ensure();
     int b = x_class_base(x_scan_find(id));
     if (b < 0) return 0;
-    lstrcpyA(out, g_xsf[b].id);
+    os_strcpy(out, g_xsf[b].id);
     return 1;
 }
 internal int x_scan_base_unknown(const char *id) {   // its class names a base that isn't there (told as that)
@@ -487,7 +487,7 @@ internal int g_nsref_n, g_nsref_cap, g_nsref_cap2;
 internal const struct xnsref *x_nsref_of(const char *id) {
     x_scan_ensure();
     int fi = x_scan_find(id), k = 0;
-    while (k < g_nsref_n && lstrcmpiA(g_nsref_ids[k], id)) k++;
+    while (k < g_nsref_n && os_strcmpi(g_nsref_ids[k], id)) k++;
     if (k == g_nsref_n) {
         void *a = x_grow(g_nsrefs, &g_nsref_cap, k + 1, sizeof *g_nsrefs);
         if (a) g_nsrefs = a;
@@ -496,14 +496,14 @@ internal const struct xnsref *x_nsref_of(const char *id) {
         struct xnsref *r = a && b ? calloc(1, sizeof *r) : NULL;
         if (!r) return NULL;
         g_nsrefs[k] = r;
-        lstrcpynA(g_nsref_ids[k], id, sizeof g_nsref_ids[k]);
+        os_strcpyn(g_nsref_ids[k], id, sizeof g_nsref_ids[k]);
         g_nsref_n++;
     }
     struct xnsref *r = g_nsrefs[k];
     memset(r, 0, sizeof *r);
     if (fi >= 0) {
-        lstrcpyA(r->ns, g_xsf[fi].ns);
-        for (int u = 0; u < g_xsf[fi].nuse; u++) lstrcpyA(r->use[r->nuse++], g_xsf[fi].use[u]);
+        os_strcpy(r->ns, g_xsf[fi].ns);
+        for (int u = 0; u < g_xsf[fi].nuse; u++) os_strcpy(r->use[r->nuse++], g_xsf[fi].use[u]);
     }
     return r;
 }
@@ -517,7 +517,7 @@ internal struct xvars *x_ns_table(const char *ns, int make) {
     struct xns *t = q ? calloc(1, sizeof *t) : NULL;
     if (!t) return NULL;
     g_xns = q;
-    lstrcpynA(t->name, ns, sizeof t->name);
+    os_strcpyn(t->name, ns, sizeof t->name);
     g_xns[g_xns_n++] = t;
     return &t->v;
 }
@@ -545,8 +545,8 @@ internal void x_view_file(const char *id) {
     memset(&g_x_view_self, 0, sizeof g_x_view_self);
     if (fi < 0) return;
     const struct xsfile *f = &g_xsf[fi];
-    lstrcpyA(g_x_view_self.ns, f->ns);
-    for (int u = 0; u < f->nuse; u++) lstrcpyA(g_x_view_self.use[g_x_view_self.nuse++], f->use[u]);
+    os_strcpy(g_x_view_self.ns, f->ns);
+    for (int u = 0; u < f->nuse; u++) os_strcpy(g_x_view_self.use[g_x_view_self.nuse++], f->use[u]);
     for (int b = x_class_base(fi), depth = 0; b >= 0 && depth < 16; b = x_class_base(b), depth++) x_view_add_at(b);   // its bases' members
     x_view_ns(f->ns);
     for (int u = 0; u < f->nuse; u++) x_view_ns(f->use[u]);
@@ -554,7 +554,7 @@ internal void x_view_file(const char *id) {
 // a name of namespace ns's files (its head: a record's member path's first part)
 internal int x_ns_has_name(const char *ns, const char *name) {
     char head[40];
-    lstrcpynA(head, name, (int)(strcspn(name, ".") < 39 ? strcspn(name, ".") : 39) + 1);
+    os_strcpyn(head, name, (int)(strcspn(name, ".") < 39 ? strcspn(name, ".") : 39) + 1);
     for (int i = 0; i < g_xsf_n; i++) {
         const struct xsfile *f = &g_xsf[i];
         if (strcmp(f->ns, ns) || f->cls[0]) continue;   // (a class file's names are its members)
@@ -601,7 +601,7 @@ internal int x_ns_fn_known(const char *name, int *blk) {
 }
 internal int x_ns_resolve(const struct xnsref *r, const char *pre, char cand[64], int tables) {
     char base[64];
-    lstrcpynA(base, r ? r->ns : "", sizeof base);
+    os_strcpyn(base, r ? r->ns : "", sizeof base);
     while (base[0]) {   // its own namespace, then each parent
         snprintf(cand, 64, "%s.%s", base, pre);
         if (x_ns_there(cand, tables)) return 1;
@@ -612,7 +612,7 @@ internal int x_ns_resolve(const struct xnsref *r, const char *pre, char cand[64]
         snprintf(cand, 64, "%s.%s", r->use[u], pre);
         if (x_ns_there(cand, tables)) return 1;
     }
-    lstrcpynA(cand, pre, 64);   // from the top
+    os_strcpyn(cand, pre, 64);   // from the top
     return x_ns_there(cand, tables);
 }
 // CLASSES (the player 2026-11-28: "class hedda : computer; ... override lines = { }", 2026-11-29 "go with merge"): a
@@ -628,8 +628,8 @@ internal struct xnsref g_x_cls_ref;
 internal const struct xnsref *x_scan_ref(int fi) {   // the file's namespace and usings as the scan has them
     memset(&g_x_cls_ref, 0, sizeof g_x_cls_ref);
     if (fi < 0) return &g_x_cls_ref;
-    lstrcpyA(g_x_cls_ref.ns, g_xsf[fi].ns);
-    for (int u = 0; u < g_xsf[fi].nuse; u++) lstrcpyA(g_x_cls_ref.use[g_x_cls_ref.nuse++], g_xsf[fi].use[u]);
+    os_strcpy(g_x_cls_ref.ns, g_xsf[fi].ns);
+    for (int u = 0; u < g_xsf[fi].nuse; u++) os_strcpy(g_x_cls_ref.use[g_x_cls_ref.nuse++], g_xsf[fi].use[u]);
     return &g_x_cls_ref;
 }
 internal int x_cls_in(const char *ns, const char *cls) {   // the file of class cls in namespace ns, -1 none
@@ -686,7 +686,7 @@ internal void x_class_own_overrides(const char *id, char (*out)[40], int max, in
     int fi = x_scan_find(id);
     *n = 0;
     for (int k = 0; fi >= 0 && k < g_xsf[fi].nrec && *n < max; k++)
-        if (g_xsf[fi].rec[k].mod == 'o' && !g_xsf[fi].rec[k].code) lstrcpyA(out[(*n)++], g_xsf[fi].rec[k].name);
+        if (g_xsf[fi].rec[k].mod == 'o' && !g_xsf[fi].rec[k].code) os_strcpy(out[(*n)++], g_xsf[fi].rec[k].name);
 }
 
 // what is being worked out sees these namespaces: the entry's own (c->nsr), else its tables' file's
@@ -829,14 +829,14 @@ internal void x_scan_file(const char *id, const char *text) {
             while (*q == ' ' || *q == '\t') q++;
             size_t k = strspn(q, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
             if (k && k < 64 && !f->cls[0]) {
-                lstrcpynA(f->cls, q, (int)k + 1);
+                os_strcpyn(f->cls, q, (int)k + 1);
                 f->abstract_ = abst;
                 q += k;
                 while (*q == ' ' || *q == '\t') q++;
                 if (*q == ':') {
                     for (q++; *q == ' ' || *q == '\t'; q++) {}
                     size_t m = strspn(q, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.");
-                    if (m && m < 64) lstrcpynA(f->base, q, (int)m + 1);
+                    if (m && m < 64) os_strcpyn(f->base, q, (int)m + 1);
                 }
             }
         } else if (!depth && n == 3 && !strncmp(b, "let", 3) && (*s == ' ' || *s == '	')) {   // let name = ...: a field
@@ -850,14 +850,14 @@ internal void x_scan_file(const char *id, const char *text) {
             while (*q == ' ' || *q == '	') q++;
             size_t k = strspn(q, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.");
             struct xsfile *f = &g_xsf[fi];
-            if (k && k < 64 && n == 9) lstrcpynA(f->ns, q, (int)k + 1);
-            else if (k && k < 64 && f->nuse < 8) lstrcpynA(f->use[f->nuse++], q, (int)k + 1);
+            if (k && k < 64 && n == 9) os_strcpyn(f->ns, q, (int)k + 1);
+            else if (k && k < 64 && f->nuse < 8) os_strcpyn(f->use[f->nuse++], q, (int)k + 1);
         } else if (!depth && n && *s != '(') {
             const char *e = s;
             while (*e == ' ' || *e == '\t') e++;
             if (*e == '=' && e[1] != '=') {
                 char nm[40];
-                lstrcpynA(nm, b, (int)(n < 39 ? n : 39) + 1);
+                os_strcpyn(nm, b, (int)(n < 39 ? n : 39) + 1);
                 int rec = e[1] != '>' && e[1 + strspn(e + 1, " \t")] == '{', code = rec && g_x_host.code_record(nm);
                 if (rec) x_scan_rec(fi, b, n, mod, code);   // its records, with override / merge (CLASSES)
                 if (!code) x_scan_name(fi, b, n, e[1] != '>');
@@ -928,10 +928,10 @@ internal int x_name_known(const char *name) {   // a parameter, constant, vars e
     if (strlen(name) > 40) return 1;
     const char *dot = strchr(name, '.');
     if (dot && dot - name < 40) {   // r.a, home.x: a member path - its head a parameter, vars entry (a file's record) or field
-        lstrcpynA(w, name, (int)(dot - name) + 1);
+        os_strcpyn(w, name, (int)(dot - name) + 1);
         if (x_check_par_has(w, (int)strlen(w)) || x_var_known(w) || x_field_known(w)) return 1;
     }
-    wsprintfA(w, " %s ", name);
+    os_sprintf(w, " %s ", name);
     return x_check_par_has(name, (int)strlen(name)) || g_x_host.constant(name, &t) || x_var_known(name) || x_field_known(name) || g_x_host.name_valid(name) ||
            (g_x_check_ph && strstr(g_x_check_ph, w)) || x_ns_name_known(name);   // (aoai.word.vassal: NAMESPACES)
 }
@@ -955,7 +955,7 @@ internal const char *x_miss_name(const char *who) {
     static const char **names;
     static int n, cap;
     char t[24];
-    lstrcpynA(t, who, sizeof t);
+    os_strcpyn(t, who, sizeof t);
     if (!t[0]) return NULL;
     for (int i = 0; i < n; i++) if (!strcmp(names[i], t)) return names[i];
     if (n == cap) {
@@ -964,7 +964,7 @@ internal const char *x_miss_name(const char *who) {
         names = m;
         cap = cap ? cap * 2 : 32;
     }
-    char *d = _strdup(t);
+    char *d = os_strdup(t);
     if (!d) return "someone";
     return names[n++] = d;
 }
@@ -1102,8 +1102,8 @@ internal void xto_text(const struct xval *v, char *out, int cap) {
         return;
     }
     if (v->kind == XV_TRIG && v->w) { snprintf(out, (size_t)cap, "trigger %d", (int)v->n + 1); return; }
-    if (v->kind && v->w) { lstrcpynA(out, v->kind == XV_FN ? "function" : "stop", cap); return; }
-    if (v->has_s || !v->w) { lstrcpynA(out, v->w ? v->s : "", cap); return; }
+    if (v->kind && v->w) { os_strcpyn(out, v->kind == XV_FN ? "function" : "stop", cap); return; }
+    if (v->has_s || !v->w) { os_strcpyn(out, v->w ? v->s : "", cap); return; }
     xnum_text(v->n, out, cap);
 }
 internal const struct xval *xrec_get(const struct xval *r, const char *key) {   // a record's member by name; NULL: none
@@ -1270,7 +1270,7 @@ internal void xst_scan(const char *src) {
         while ((isalnum((unsigned char)*q) || *q == '_') && k < 39) name[k++] = *q++;
         name[k] = 0;
         if (!k || isalnum((unsigned char)*q) || *q == '_' || g_xst_n == XST_MAX) continue;   // (told when it is parsed)
-        lstrcpynA(g_xst[g_xst_n].name, name, sizeof g_xst[0].name);
+        os_strcpyn(g_xst[g_xst_n].name, name, sizeof g_xst[0].name);
         g_xst[g_xst_n].iface = w == 9;
         g_xst[g_xst_n++].decl = NULL;
     }
@@ -1304,7 +1304,7 @@ internal int xct_get(int kind, int n, const int *t, int ret, const char *const *
     if (g_xct_n == XCT_MAX) return -1;
     struct xctype *c = &g_xct[g_xct_n];
     c->kind = kind; c->n = n; c->ret = ret;
-    for (int j = 0; j < n; j++) { c->t[j] = t[j]; c->name[j] = name ? _strdup(name[j]) : NULL; }
+    for (int j = 0; j < n; j++) { c->t[j] = t[j]; c->name[j] = name ? os_strdup(name[j]) : NULL; }
     return xct_base(g_xct_n++);
 }
 // a list of items of type e (any type: a list, one or null too - those wrapped); the items' type of a list's type
@@ -1507,7 +1507,7 @@ internal int x_type_named(const char *t) {
     if (n && t[n - 1] == '?') { flags |= X_NULLABLE; n--; }
     char b[96];
     if (!n || n >= sizeof b) return -1;
-    lstrcpynA(b, t, (int)n + 1);
+    os_strcpyn(b, t, (int)n + 1);
     if (n > 5 && !strncmp(b, "seq<", 4) && b[n - 1] == '>') {   // seq<T>: of any type - seq<seq<int>>, no seq<int?> (a seq leaves a null out)
         b[n - 1] = 0;
         int e = x_type_named(b + 4), l = e >= 0 && !(e & X_NULLABLE) ? xt_list_of(e) : -1;
@@ -1659,7 +1659,7 @@ internal struct xnode *xps_lambda(struct xps *p, const char *s, char pn[8][24], 
         }
         struct xnode *x = xn_new(p, XN_NAME, s);
         if (!x) { free(it); return NULL; }
-        x->s = _strdup(pn[i]);
+        x->s = os_strdup(pn[i]);
         x->n = ty;   // its type (the check's), X_ANY none written
         x->op = (unsigned char)(isref ? 'r' : 0);   // a ref: a place
         x = XOFF(p, x);   // (as an offset: the parser's block may move while a default is made)
@@ -1818,7 +1818,7 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
             if (p->err) break;
             struct xnode *m = xn_new(p, XN_ASSIGN, ks);
             if (!m) break;
-            m->s = _strdup(key);
+            m->s = os_strdup(key);
             m->a = x;
             m->b = kx;
             if (!xps_items_add(p, &it, &n, &cap, XOFF(p, m))) break;
@@ -1854,7 +1854,7 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
             p->s = f;
             o = xn_new(p, XN_CALL, s);
             if (!o) { free(it); return; }
-            o->s = _strdup("vec");
+            o->s = os_strdup("vec");
             o->n_items = na;
             o->items = (struct xnode **)it;
             o = XOFF(p, o);
@@ -1942,7 +1942,7 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
                 p->s = s;   // (an item right after it: l[2])
                 o = xn_new(p, XN_NAME, s - n);
                 if (!o) return;
-                o->s = _strdup(name);
+                o->s = os_strdup(name);
                 o = XOFF(p, o);
             } else {
                 p->s++;   // a function: its arguments
@@ -1960,7 +1960,7 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
                 }
                 o = xn_new(p, XN_CALL, s - n);
                 if (!o) { free(it); return; }
-                o->s = _strdup(name);
+                o->s = os_strdup(name);
                 o->n_items = na;
                 o->items = (struct xnode **)it;
                 o = XOFF(p, o);
@@ -2011,7 +2011,7 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
         } else k = XN_MEMBER;
         struct xnode *m = xn_new(p, k, at);
         if (!m) { free(it); return; }
-        m->s = _strdup(name);
+        m->s = os_strdup(name);
         m->a = o;
         m->n_items = na;
         m->items = (struct xnode **)it;
@@ -2148,7 +2148,7 @@ internal int xps_name(struct xps *p, char name[40], int must) {
     if (!isalpha((unsigned char)*q) && *q != '_') return 0;
     while (isalnum((unsigned char)*q) || *q == '_') q++;
     if (q - p->s >= 40) { if (must) { p->err = 1; p->why = "a name over 39 characters"; } return 0; }
-    lstrcpynA(name, p->s, (int)(q - p->s) + 1);
+    os_strcpyn(name, p->s, (int)(q - p->s) + 1);
     if (x_word_reserved(name)) { if (must) { p->err = 1; p->why = "a word of the language is no name"; } return 0; }
     p->s = q;
     return 1;
@@ -2238,7 +2238,7 @@ internal int xps_gen_head(struct xps *p, const char *name, char tn[XG_MAX][24], 
         tt[(*ntp)++] = XT_STRUCT + si;
         snprintf(pt[i], sizeof pt[0], "%s#%d%s", isref ? "&" : "", i, nul ? "?" : "");
     }
-    for (int j = 0; j < *ntp; j++) { lstrcpynA(g_xps_tp[j].name, tn[j], sizeof g_xps_tp[0].name); g_xps_tp[j].type = g_xg_bind ? g_xg_bind[j] : tt[j]; }
+    for (int j = 0; j < *ntp; j++) { os_strcpyn(g_xps_tp[j].name, tn[j], sizeof g_xps_tp[0].name); g_xps_tp[j].type = g_xg_bind ? g_xg_bind[j] : tt[j]; }
     g_xps_ntp = *ntp;
     return 1;
 }
@@ -2248,11 +2248,11 @@ internal struct xgen *xps_gen_new(struct xps *p, const char *at, const char *sna
     struct xgen *g = calloc(1, sizeof *g);
     if (!g) { p->err = 1; p->why = "no memory"; return NULL; }
     g->n = ntp;
-    for (int j = 0; j < ntp; j++) { lstrcpynA(g->name[j], tn[j], sizeof g->name[0]); g->iface[j] = tt[j]; }
+    for (int j = 0; j < ntp; j++) { os_strcpyn(g->name[j], tn[j], sizeof g->name[0]); g->iface[j] = tt[j]; }
     g->np = npn;
-    for (int i = 0; i < npn; i++) lstrcpynA(g->ptype[i], pt[i], sizeof g->ptype[0]);
-    lstrcpynA(g->rtype, ret, sizeof g->rtype);
-    lstrcpynA(g->sname, sname, sizeof g->sname);
+    for (int i = 0; i < npn; i++) os_strcpyn(g->ptype[i], pt[i], sizeof g->ptype[0]);
+    os_strcpyn(g->rtype, ret, sizeof g->rtype);
+    os_strcpyn(g->sname, sname, sizeof g->sname);
     g->src0 = p->src0;
     g->at = at;
     return g;
@@ -2278,7 +2278,7 @@ internal void xps_stmt(struct xps *p, struct xnode **out) {
         if (body) {
             int tt[XG_MAX];
             char ret[64];
-            lstrcpynA(ret, g_xps_ret, sizeof ret);
+            os_strcpyn(ret, g_xps_ret, sizeof ret);
             if (!xps_gen_head(p, name, tn, tb, &ntp, pt, npn, -1, tt)) return;   // (a copy's types: its call's - x_parse_copy)
             struct xnode *f = xps_lambda(p, q, pn, pt, npn, body, 2);
             g_xps_ntp = 0;
@@ -2291,7 +2291,7 @@ internal void xps_stmt(struct xps *p, struct xnode **out) {
             XPTR(p, f)->op = 'D';
             struct xnode *o = xn_new(p, XN_LET, at);
             if (!o) return;
-            o->s = _strdup(name);
+            o->s = os_strdup(name);
             o->a = f;
             o->n = X_ANY;
             o->op = 'D';
@@ -2336,7 +2336,7 @@ internal void xps_stmt(struct xps *p, struct xnode **out) {
         if (p->err) return;
         struct xnode *o = xn_new(p, XN_FOR, at);
         if (!o) return;
-        o->s = _strdup(name);
+        o->s = os_strdup(name);
         o->a = a; o->b = b; o->c = c;
         *out = XOFF(p, o);
         return;
@@ -2370,14 +2370,14 @@ internal void xps_stmt(struct xps *p, struct xnode **out) {
             if (op) {   // n += 2 is n = n + 2
                 struct xnode *x = xn_new(p, XN_NAME, nm);
                 if (!x) return;
-                x->s = _strdup(name);
+                x->s = os_strdup(name);
                 x->lvl = 1;
                 v = xps_bin(p, op == '+' || op == '-' ? XN_ADD : XN_MUL, op, XOFF(p, x), v);
                 if (!v) return;
             }
             struct xnode *o = xn_new(p, let ? XN_LET : XN_ASSIGN, at);
             if (!o) return;
-            o->s = _strdup(name);
+            o->s = os_strdup(name);
             o->a = v;
             o->n = ty;   // a let's type as written (X_ANY: its value's)
             o->op = (unsigned char)(isref ? 'r' : 0);
@@ -2410,15 +2410,15 @@ internal void xps_stmt(struct xps *p, struct xnode **out) {
         return;
     }
     const char *dot = t->k == XN_NAME ? strrchr(t->s, '.') : NULL;
-    if (t->k == XN_MEMBER) { obj = t->a; lstrcpynA(member, t->s, sizeof member); }
+    if (t->k == XN_MEMBER) { obj = t->a; os_strcpyn(member, t->s, sizeof member); }
     else if (dot && dot - t->s < 40) {   // a.b.c = ...: the object a.b
         char head[40];
-        lstrcpynA(head, t->s, (int)(dot - t->s) + 1);
-        lstrcpynA(member, dot + 1, sizeof member);
+        os_strcpyn(head, t->s, (int)(dot - t->s) + 1);
+        os_strcpyn(member, dot + 1, sizeof member);
         const char *at0 = t->at;
         struct xnode *h = xn_new(p, XN_NAME, at0);
         if (!h) return;
-        h->s = _strdup(head);
+        h->s = os_strdup(head);
         h->lvl = 1;
         obj = XOFF(p, h);
     } else if (t->k == XN_NAME && !strcmp(t->s, "this") && !op) {   // this = ...: a method's struct whole (a word of the language: no name above)
@@ -2427,7 +2427,7 @@ internal void xps_stmt(struct xps *p, struct xnode **out) {
         if (p->err) return;
         struct xnode *o = xn_new(p, XN_ASSIGN, at);
         if (!o) return;
-        o->s = _strdup("this");
+        o->s = os_strdup("this");
         o->a = v;
         *out = XOFF(p, o);
         return;
@@ -2442,7 +2442,7 @@ internal void xps_stmt(struct xps *p, struct xnode **out) {
     if (!o) return;
     o->a = obj; o->b = v;
     if (t->k == XN_MEMBER) o->op = (unsigned char)op;
-    o->s = _strdup(member);
+    o->s = os_strdup(member);
     *out = XOFF(p, o);
 }
 // struct name { field: type [= default] ... method(a: int) { ... } ... } - after the word struct (STRUCTS AND REFS):
@@ -2471,9 +2471,9 @@ internal struct xnode *xps_method(struct xps *p, const char *sname, int sty, con
         if (iface && g_xps_def[i]) { p->err = 1; p->why = "an interface's method: no parameter's default (the struct's own method has it)"; return NULL; }
         if (!strcmp(pn[i], "this")) { p->err = 1; p->why = "this is the method's own struct - no parameter's name"; return NULL; }
     }
-    lstrcpynA(ret, g_xps_ret, sizeof ret);
+    os_strcpyn(ret, g_xps_ret, sizeof ret);
     if (!xps_gen_head(p, mn, tn, tb, &ntp, pt, npn, iface ? sty - XT_STRUCT : -1, tt)) return NULL;
-    lstrcpynA(qn[0], "this", sizeof qn[0]);
+    os_strcpyn(qn[0], "this", sizeof qn[0]);
     snprintf(qt[0], sizeof qt[0], "&%.30s", sname);   // (a struct's name: 30 letters at most)
     for (int i = 0; i < npn; i++) { memcpy(qn[i + 1], pn[i], sizeof qn[0]); memcpy(qt[i + 1], pt[i], sizeof qt[0]); }
     g_xps_sig = iface;
@@ -2482,7 +2482,7 @@ internal struct xnode *xps_method(struct xps *p, const char *sname, int sty, con
     g_xps_ntp = 0;
     if (!x) return NULL;
     XPTR(p, x)->op = 'M';
-    XPTR(p, x)->s = _strdup(mn);
+    XPTR(p, x)->s = os_strdup(mn);
     if (ntp && !g_xg_bind && !(XPTR(p, x)->gen = xps_gen_new(p, ms, sname, ntp, tn, tt, npn, pt, ret))) return NULL;
     return x;
 }
@@ -2533,7 +2533,7 @@ internal void xps_struct_in(struct xps *p, struct xnode **out, const char *at, i
             if (*r == '=' && r[1] != '=') { p->s = r + 1; xps_expr(p, &d); if (p->err) break; }
             struct xnode *f = xn_new(p, XN_NAME, ms);
             if (!f) break;
-            f->s = _strdup(mn);
+            f->s = os_strdup(mn);
             f->n = ft;
             f->a = d;
             f->op = 'F';
@@ -2544,12 +2544,12 @@ internal void xps_struct_in(struct xps *p, struct xnode **out, const char *at, i
     if (p->err) { free(it); return; }
     struct xnode *o = xn_new(p, XN_STRUCT, at);
     if (!o) { free(it); return; }
-    o->s = _strdup(name);
+    o->s = os_strdup(name);
     o->n = ty;
     o->n_items = n;
     o->items = (struct xnode **)it;
     o->op = (unsigned char)(iface ? 'I' : 0);
-    o->cs = promise[0] ? _strdup(promise) : NULL;
+    o->cs = promise[0] ? os_strdup(promise) : NULL;
     *out = XOFF(p, o);
 }
 internal void xps_struct(struct xps *p, struct xnode **out, const char *at, int iface) {
@@ -2569,7 +2569,7 @@ internal void xps_ns_line(struct xps *p, int ns, int stmts, int *seen, char (*us
     char name[64];
     if (!tl_ns_name(p->s, &k)) { p->err = 1; p->why = ns ? "namespace a.b; - its name: names with dots between" : "using a.b; - a namespace's name: names with dots between"; return; }
     const char *at = p->s;   // (a mistake told at the name: its line)
-    lstrcpynA(name, p->s, (int)k + 1);
+    os_strcpyn(name, p->s, (int)k + 1);
     p->s += k;
     while (*p->s == ' ' || *p->s == '\t') p->s++;
     if (*p->s != ';') { p->err = 1; p->why = ns ? "namespace a.b; - its ; missing" : "using a.b; - its ; missing"; return; }
@@ -2582,7 +2582,7 @@ internal void xps_ns_line(struct xps *p, int ns, int stmts, int *seen, char (*us
     }
     for (int i = 0; i < *nuse; i++) if (!strcmp(uses[i], name)) { p->s = at; p->err = 1; p->why = "using this namespace twice"; return; }
     if (!x_ns_declared(name)) { p->s = at; p->err = 1; p->why = "no such namespace (none of the files declares it, nor one in it)"; return; }
-    if (*nuse < 8) lstrcpyA(uses[(*nuse)++], name);
+    if (*nuse < 8) os_strcpy(uses[(*nuse)++], name);
 }
 internal void xps_stmts(struct xps *p, struct xnode **out, int brace, const char *at) {
     uintptr_t *it = NULL;
@@ -2981,7 +2981,7 @@ internal void xst_list(int t, int what, char *out, int cap) {   // its fields' o
     out[0] = 0;
     for (int i = 0; d && i < d->n_items && o < cap - 30; i++)
         if (d->items[i]->op == what && !strchr(d->items[i]->s, '<')) o += snprintf(out + o, (size_t)(cap - o), "%s%s", o ? ", " : "", d->items[i]->s);
-    if (!o) lstrcpynA(out, "none", cap);
+    if (!o) os_strcpyn(out, "none", cap);
 }
 // a place's variable (a.b.c: a; l[2].x: l), "" none: a call's value, a list written out ...
 internal const char *x_root_name(const struct xnode *n) {
@@ -3093,7 +3093,7 @@ internal int x_path_kind(struct xcheck *k, const struct xnode *n, const char *s,
     char m[40];
     if (hn > upto) hn = upto;
     if (hn >= sizeof m) { *known = 0; return X_ANY; }
-    lstrcpynA(m, s, (int)hn + 1);
+    os_strcpyn(m, s, (int)hn + 1);
     int var = xsc_find(sc, s, hn, NULL) != 0, kind = var ? xsc_kind(sc, s, hn) : g_x_host.root_kind(m);
     *known = var || kind;
     for (at = hn; at < upto && kind != X_ANY; ) {
@@ -3101,7 +3101,7 @@ internal int x_path_kind(struct xcheck *k, const struct xnode *n, const char *s,
         size_t sn = strcspn(seg, ".");
         if (at + 1 + sn > upto) sn = upto - at - 1;
         if (sn >= sizeof m) return X_ANY;
-        lstrcpynA(m, seg, (int)sn + 1);
+        os_strcpyn(m, seg, (int)sn + 1);
         if ((kind & X_NULLABLE) && !xn_narrowed(k, s, at)) {   // a member of what may be null: checked first
             snprintf(k->whybuf, sizeof k->whybuf, "%.*s may be null (none there) - check %.*s != null first, or %.*s ?? ...",
                      (int)at, s, (int)at, s, (int)at, s);
@@ -3151,7 +3151,7 @@ internal const char *xty_name(int t, char *buf, int cap) {
     char in[80];
     const char *n = !b ? "value" : b < XT_INT ? x_kind_name(b) : b - XT_INT < (int)(sizeof own / sizeof *own) ? own[b - XT_INT] :
                     b >= XT_STRUCT && b < XT_STRUCT + g_xst_n ? g_xst[b - XT_STRUCT].name : "value";
-    if (t == X_NULLABLE) { lstrcpynA(buf, "null", cap); return buf; }   // the literal: none of any type
+    if (t == X_NULLABLE) { os_strcpyn(buf, "null", cap); return buf; }   // the literal: none of any type
     if (c && c->kind == XCT_WRAP) n = xty_name(c->t[0], in, sizeof in);   // a list's items that are lists, or one or null
     else if (c && c->kind == XCT_FN) {   // func<int, text, point>
         o = snprintf(in, sizeof in, "func<");
@@ -3419,8 +3419,8 @@ internal int xr_wc(char c) { return isalnum((unsigned char)c) || c == '_'; }
 internal void xr_push(struct xr_ctx *c) { c->up = g_xrc; g_xrc = c; }
 internal void xr_file(const char *path, const char *text, int utf8) {   // the file a check reads now
     if (!g_xr_out) return;
-    if (!GetFullPathNameA(path, MAX_PATH, g_xr_path, NULL)) lstrcpynA(g_xr_path, path, MAX_PATH);
-    g_xr_pathc = _strdup(g_xr_path);   // (a few a check's process: kept for the declarations found in it)
+    if (!os_full_path(path, MAX_PATH, g_xr_path)) os_strcpyn(g_xr_path, path, MAX_PATH);
+    g_xr_pathc = os_strdup(g_xr_path);   // (a few a check's process: kept for the declarations found in it)
     g_xr_text = text;
     g_xr_utf8 = utf8;
     free(g_xr_ls);
@@ -3597,7 +3597,7 @@ internal void xr_members(int t) {   // the question's answer: t and its members
 }
 internal void xr_end(const char *p, int t) {   // what ends at p is a t: the server's question when it asks of there
     int line, col;
-    if (g_xr_qline < 0 || g_xr_qdone || lstrcmpiA(g_xr_path, g_xr_qpath) || !xr_at(p, &line, &col)) return;
+    if (g_xr_qline < 0 || g_xr_qdone || os_strcmpi(g_xr_path, g_xr_qpath) || !xr_at(p, &line, &col)) return;
     if (line != g_xr_qline || col != g_xr_qcol) return;
     g_xr_qdone = 1;
     xr_members(t);
@@ -3607,7 +3607,7 @@ internal int xr_member_at(const char *p, const char *m, size_t mn, int t, int ca
     int line, col, dl, dc, b = t & ~X_NULLABLE;
     char nm[48], full[96];
     if (mn >= sizeof nm || (b & X_LIST_OF) || !xr_at(p, &line, &col)) return X_ANY;
-    lstrcpynA(nm, m, (int)mn + 1);
+    os_strcpyn(nm, m, (int)mn + 1);
     if (b > 0 && b < XT_INT) {
         const struct x_kmember *km = x_kind_member(b, nm);
         if (!km) return X_ANY;
@@ -3633,7 +3633,7 @@ internal void xr_path(struct xcheck *k, const struct xnode *n, const char *s, co
     int line, col, t = X_ANY, last = !s[hn], f;
     char head[48];
     if (hn >= sizeof head || !xr_at(p, &line, &col)) return;
-    lstrcpynA(head, s, (int)hn + 1);
+    os_strcpyn(head, s, (int)hn + 1);
     if (xsc_find(sc, s, hn, NULL)) {   // a variable: its let
         const struct xr_decl *d = xr_decl_of(sc, s, hn);
         t = xsc_kind(sc, s, hn);
@@ -3767,7 +3767,7 @@ internal int x_check_body(struct xcheck *k, const struct xnode *body, struct xsc
             if (!ok && copy) {   // a copy's mistake: which copy
                 char w[sizeof k->whybuf];
                 snprintf(w, sizeof w, "%s (in %s)", k->why ? k->why : "a mistake", s->s);
-                lstrcpynA(k->whybuf, w, sizeof k->whybuf);
+                os_strcpyn(k->whybuf, w, sizeof k->whybuf);
                 k->why = k->whybuf;
             }
             if (!ok) { if (!g_xr_out) { g_xg_top = NULL; g_xg_topsc = NULL; return 0; } bad = 1; }
@@ -3785,7 +3785,7 @@ internal int x_check_body(struct xcheck *k, const struct xnode *body, struct xsc
                 g_xr_busy = 1;
                 int ok = x_check(k, s->a, sc);
                 g_xr_busy = busy;
-                if (!ok) { char w[sizeof k->whybuf]; snprintf(w, sizeof w, "%s (in %s)", k->why ? k->why : "a mistake", s->s); lstrcpynA(k->whybuf, w, sizeof k->whybuf); k->why = k->whybuf; }
+                if (!ok) { char w[sizeof k->whybuf]; snprintf(w, sizeof w, "%s (in %s)", k->why ? k->why : "a mistake", s->s); os_strcpyn(k->whybuf, w, sizeof k->whybuf); k->why = k->whybuf; }
                 if (!ok) { if (!g_xr_out) { g_xg_top = NULL; g_xg_topsc = NULL; return 0; } bad = 1; }
             }
             int si = s->k == XN_STRUCT ? (int)s->n - XT_STRUCT : -1;
@@ -3799,7 +3799,7 @@ internal int x_check_body(struct xcheck *k, const struct xnode *body, struct xsc
                 int ok = x_check(k, f, sc);
                 g_xg_abstract -= gen;
                 g_xr_busy = busy;
-                if (!ok && copy) { char w[sizeof k->whybuf]; snprintf(w, sizeof w, "%s (in %s.%s)", k->why ? k->why : "a mistake", s->s, f->s); lstrcpynA(k->whybuf, w, sizeof k->whybuf); k->why = k->whybuf; }
+                if (!ok && copy) { char w[sizeof k->whybuf]; snprintf(w, sizeof w, "%s (in %s.%s)", k->why ? k->why : "a mistake", s->s, f->s); os_strcpyn(k->whybuf, w, sizeof k->whybuf); k->why = k->whybuf; }
                 if (!ok) { if (!g_xr_out) { g_xg_top = NULL; g_xg_topsc = NULL; return 0; } bad = 1; }
             }
             done[si] = s->n_items;
@@ -4045,7 +4045,7 @@ internal int xg_tp_of(const struct xgen *g, const char *t, int *nul) {
     *nul = 0;
     if (!g) return -1;
     while (*t == '&' || *t == ' ') t++;
-    lstrcpynA(b, t, sizeof b);
+    os_strcpyn(b, t, sizeof b);
     size_t n = strlen(b);
     while (n && b[n - 1] == ' ') b[--n] = 0;
     if (n && b[n - 1] == '?') { *nul = 1; b[--n] = 0; }
@@ -4214,7 +4214,7 @@ internal int xg_fits_in(int u, int iface, char *why, int cap) {
 internal int xg_unify(const struct xgen *g, const char *t, int ta, int *bind, char *why, int cap) {
     char b[64], tn[60], tm[60];
     while (*t == '&' || *t == ' ') t++;
-    lstrcpynA(b, t, sizeof b);
+    os_strcpyn(b, t, sizeof b);
     size_t n = strlen(b);
     while (n && b[n - 1] == ' ') b[--n] = 0;
     int nul = n && b[n - 1] == '?';
@@ -4314,7 +4314,7 @@ internal int xg_call(struct xcheck *k, struct xnode *n, const struct xnode *gf, 
         xg_copy_name(g, n->s, bind, nm, sizeof nm);
         int o = (int)strlen(nm);
         for (int tries = 2; xsc_find(g_xg_topsc, nm, strlen(nm), NULL) && tries < 99 && o + 4 < (int)sizeof nm; tries++) snprintf(nm + o, sizeof nm - (size_t)o, "#%d", tries);
-        let->s = _strdup(nm);
+        let->s = os_strdup(nm);
         struct xnode **it = realloc(g_xg_top->items, sizeof *it * (size_t)(g_xg_top->n_items + 1));
         if (!it || !let->s) return xc_fail(k, n, "no memory");
         g_xg_top->items = it;
@@ -4345,7 +4345,7 @@ internal int xg_mcall(struct xcheck *k, struct xnode *n, int st, const struct xn
         if (!(c = x_parse_copy(g, bind))) { snprintf(k->whybuf, sizeof k->whybuf, "%s(...): its copy for these types doesn't read", mname); return xc_fail(k, n, k->whybuf); }
         xg_copy_name(g, mname, bind, nm, sizeof nm);
         struct xnode **it = realloc(d->items, sizeof *it * (size_t)(d->n_items + 1));
-        if (!it || !(c->s = _strdup(nm))) return xc_fail(k, n, "no memory");
+        if (!it || !(c->s = os_strdup(nm))) return xc_fail(k, n, "no memory");
         d->items = it;
         it[d->n_items++] = c;
         memcpy(g->copy[g->ncopy].bind, bind, sizeof bind);
@@ -4565,7 +4565,7 @@ internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc)
             if (x_name_known(n->s)) return 1;
             const char *twin = NULL;   // one in another case: the script's own (a variable, a parameter) or the files'
             for (const struct xscope *s = sc; s && !twin; s = s->up)
-                for (int i = 0; i < s->n && !twin; i++) if (strlen(s->name[i]) == len && !_strnicmp(s->name[i], n->s, len)) twin = s->name[i];
+                for (int i = 0; i < s->n && !twin; i++) if (strlen(s->name[i]) == len && !os_strnicmp(s->name[i], n->s, len)) twin = s->name[i];
             if (!twin) twin = x_case_twin(n->s);
             if (twin) snprintf(k->whybuf, sizeof k->whybuf, "an unknown name: %s - %s is one (names are case-sensitive)", n->s, twin);
             else snprintf(k->whybuf, sizeof k->whybuf, "an unknown name: %s", n->s);
@@ -5369,7 +5369,7 @@ internal int xo_ok(struct xe *e, const struct xval *v) {
 }
 internal void xo_copy(struct xval *dst, const struct xval *src) {
     *dst = *src;
-    dst->s = src->s && src->s[0] ? _strdup(src->s) : k_xo_empty;
+    dst->s = src->s && src->s[0] ? os_strdup(src->s) : k_xo_empty;
     if (src->kind == XV_VEC && src->vc) {
         double *m = malloc((size_t)src->vn * sizeof *m);
         if (m) memcpy(m, src->vc, (size_t)src->vn * sizeof *m);
@@ -5382,7 +5382,7 @@ internal void xo_copy(struct xval *dst, const struct xval *src) {
         if (r) { r->n = src->rec->n; r->ty = src->rec->ty; r->key = src->rec->ty ? src->rec->key : key; r->val = val; }
         for (int i = 0; r && val && i < r->n; i++) {
             xo_copy(&val[i], &src->rec->val[i]);
-            if (key) key[i] = _strdup(src->rec->key[i]);
+            if (key) key[i] = os_strdup(src->rec->key[i]);
         }
         dst->rec = r;
     }
@@ -5596,7 +5596,7 @@ internal int xcmp_as(const struct xval *a, const struct xval *b, int eq) {
         return a->kind == b->kind && a->rec->ty && a->rec->ty == b->rec->ty && x_same(a, b) ? 0 : 2;
     if (xmismatch(a, b)) return 2;   // unequal
     if (xis_num(a, &x) && xis_num(b, &y)) return x < y ? -1 : x > y;
-    return eq ? !x_ieq(xtext_of(a), xtext_of(b)) : lstrcmpiA(xtext_of(a), xtext_of(b));
+    return eq ? !x_ieq(xtext_of(a), xtext_of(b)) : os_strcmpi(xtext_of(a), xtext_of(b));
 }
 // DICTS: dict<K, V>(default) - an entry per key, the default for every key without one (so d[k] is always a value, none
 // guessed). K: int, text or an object's kind (player ...: by its index, as == tells them apart); V: any type - an
@@ -5644,7 +5644,7 @@ internal void x_dicts_free(void) {
     g_xdict_n = 0;
 }
 internal const char *xdict_tname(int t, char *buf, int cap) {   // a key's or value's type for the messages
-    return t < XT_INT ? lstrcpynA(buf, x_kind_name(t), cap) : xty_name(t, buf, cap);
+    return t < XT_INT ? os_strcpyn(buf, x_kind_name(t), cap) : xty_name(t, buf, cap);
 }
 // v fits type t (a key's: k 1) - into *de; 0: a mistake told (what: "[...]", "dict<...>(...)")
 internal int xdict_fit(struct xe *e, int t, const struct xval *v, struct xdent *de, int k, const char *what) {
@@ -5654,7 +5654,7 @@ internal int xdict_fit(struct xe *e, int t, const struct xval *v, struct xdent *
         if (v->obj && v->w && v->okind == t) { de->kobj = v->obj; return 1; }
     } else if (t == XT_TEXT) {
         if (v->w && v->has_s && !v->obj && !v->kind && !v->ln) {
-            if (k) de->ks = (char *)v->s; else { de->vs = _strdup(v->s); de->vhas_s = 1; }   // (a key: v's own text - xdict_set copies one it keeps)
+            if (k) de->ks = (char *)v->s; else { de->vs = os_strdup(v->s); de->vhas_s = 1; }   // (a key: v's own text - xdict_set copies one it keeps)
             return 1;
         }
     } else if (v->w && v->has_n && !v->obj && !v->kind && !v->ln && (t != XT_INT || v->n == floor(v->n))) {   // int float bool
@@ -5742,7 +5742,7 @@ internal void xdict_set(struct xe *e, struct xdict *d, const struct xval *key, c
     struct xdent *x = xdict_find(d, &k);
     if (x) xdict_vfree(x);
     else {
-        if (k.ks && !(k.ks = _strdup(k.ks))) { xdict_vfree(&nv); e->err = 1; return; }   // (the key was the value's own text)
+        if (k.ks && !(k.ks = os_strdup(k.ks))) { xdict_vfree(&nv); e->err = 1; return; }   // (the key was the value's own text)
         if (d->n == d->cap) {
             struct xdent *m = realloc(d->e, (size_t)(d->cap ? d->cap * 2 : 8) * sizeof *m);
             if (!m) { free(k.ks); xdict_vfree(&nv); e->err = 1; return; }
@@ -5839,7 +5839,7 @@ internal int x_vars_no_member(struct xe *e, const char *name) {
     const char *last = strrchr(name, '.');
     if (!last || last - name >= 120) return 0;
     char parent[128], child[XREC_MEMBERS][40];
-    lstrcpynA(parent, name, (int)(last - name) + 1);
+    os_strcpyn(parent, name, (int)(last - name) + 1);
     for (int k = 0; k < 3; k++) {
         int nc = x_vars_members(e->c->vars[k], parent, child);
         if (!nc) continue;
@@ -5893,7 +5893,7 @@ internal void x_path_walk(struct xe *e, const char *name, struct xval *h, struct
     for (const char *seg = strchr(name, '.') + 1; !e->err;) {
         char m[40];
         size_t k = strcspn(seg, ".");
-        lstrcpynA(m, seg, (int)(k < 39 ? k : 39) + 1);
+        os_strcpyn(m, seg, (int)(k < 39 ? k : 39) + 1);
         x_member_of(e, m, h, name);
         if (!seg[k]) break;
         seg += k + 1;
@@ -5906,7 +5906,7 @@ internal void xe_ident(struct xe *e, const char *name, struct xval *v) {
     const char *dot = strchr(name, '.');
     if (dot && dot - name < 40) {   // r.a.b, home.x: a member path - its head a parameter, variable or vars entry
         char head[40];
-        lstrcpynA(head, name, (int)(dot - name) + 1);
+        os_strcpyn(head, name, (int)(dot - name) + 1);
         int own = 0, exact = 0;
         for (int i = 0; i < c->fnp && !own; i++) own = !strcmp(c->fpn[i], head);
         if (!own) own = x_view_find(c, head, strlen(head)) != NULL;
@@ -6063,7 +6063,7 @@ internal int x_cmd_arg(struct xe *e, const char *verb, const struct xval *v, cha
         else snprintf(out, (size_t)cap, "%.6g", v->n);
     } else {
         if (strchr(v->s, '\n')) { x_fail(e, "%s(...): a line break in a command's argument", verb); return 0; }
-        lstrcpynA(out, v->s, cap);
+        os_strcpyn(out, v->s, cap);
     }
     return 1;
 }
@@ -6148,10 +6148,10 @@ internal void xt_keep(struct xval *dst, const struct xval *src) {
     g_xr = r0;
 }
 internal void xt_name(char *out, const char *given, const struct xctx *c) {   // its name: given, else its statement's start
-    if (given) { lstrcpynA(out, given, 48); return; }
+    if (given) { os_strcpyn(out, given, 48); return; }
     const char *s = c->top ? c->top : "";
     int n = (int)strcspn(s, "\r\n");
-    lstrcpynA(out, s, (n < 47 ? n : 47) + 1);
+    os_strcpyn(out, s, (n < 47 ? n : 47) + 1);
 }
 internal int xt_fn0(const struct xval *f) { return f && f->kind == XV_FN && f->w && xfn_nparams(f->fn) == 0; }   // () => ...
 internal void xt_make(struct xe *e, const struct xval *r, struct xval *v) {   // trigger({ ... })
@@ -6526,7 +6526,7 @@ internal void x_call_apply(struct xe *e, const char *name, struct xval *a, int n
         if (own && dot - name < 120) {
             char path[128];
             struct xval o;
-            lstrcpynA(path, name, (int)(dot - name) + 1);
+            os_strcpyn(path, name, (int)(dot - name) + 1);
             xe_ident(e, path, &o);
             if (e->err) return;
             if (o.obj && o.w) { x_obj_member(e, &o, dot + 1, a, nall, 1, v, name); return; }
@@ -6880,7 +6880,7 @@ internal int x_syntax_at(const char *src, const char **why, int ph) {
     xn_has(&k);
     if (x_check(&k, u->root, &sc) && (!ph || x_ph_ok(&k, u->root, &sc, src, why))) return 1;
     static char kept[sizeof k.whybuf];   // the message outlives k: its whybuf is this frame's (the caller's next calls wrote over it)
-    lstrcpynA(kept, k.why ? k.why : "not an expression", sizeof kept);
+    os_strcpyn(kept, k.why ? k.why : "not an expression", sizeof kept);
     *why = kept;
     return 0;
 }
@@ -7262,7 +7262,7 @@ internal int x_data_node(const struct xnode *n, char *buf, int cap) {
     case XN_NAME: {
         struct xval t;
         char head[48];
-        lstrcpynA(head, n->s, (int)(strcspn(n->s, ".") < 47 ? strcspn(n->s, ".") : 47) + 1);
+        os_strcpyn(head, n->s, (int)(strcspn(n->s, ".") < 47 ? strcspn(n->s, ".") : 47) + 1);
         int fixed = !strncmp(n->s, "unit.", 5) || !strncmp(n->s, "kind.", 5) || !strncmp(n->s, "resource.", 9);   // (unit.<id>: the
         if (!fixed && !g_x_host.constant(n->s, &t) && !x_var_data(n->s) && !x_var_data(head) &&               // game's data, later)
             x_name_known(n->s)) {   // (a name nobody has: told as that by the names check - not again as this)
@@ -7417,7 +7417,7 @@ internal int tl_ns_name(const char *s, size_t *n) {   // a.b.c: names, dots betw
         while (isalnum((unsigned char)s[k + m]) || s[k + m] == '_') m++;
         if (!m || isdigit((unsigned char)s[k])) return 0;
         char w[64];
-        lstrcpynA(w, s + k, (int)(m < 63 ? m : 63) + 1);
+        os_strcpyn(w, s + k, (int)(m < 63 ? m : 63) + 1);
         if (x_word_reserved(w)) return 0;
         k += m;
         if (s[k] != '.') break;
@@ -7440,13 +7440,13 @@ internal void tl_class_line(struct tlex *l, const char *key, const char *file, i
     size_t n = 0, m = 0;
     char name[64], base[64] = "";
     if (!tl_ns_name(l->s, &n) || memchr(l->s, '.', n)) { tl_error(l, "class name : base; - its name: a name"); return; }
-    lstrcpynA(name, l->s, (int)n + 1);
+    os_strcpyn(name, l->s, (int)n + 1);
     l->s += n;
     while (*l->s == ' ' || *l->s == '\t') l->s++;
     if (*l->s == ':') {
         for (l->s++; *l->s == ' ' || *l->s == '\t'; l->s++) {}
         if (!tl_ns_name(l->s, &m)) { tl_error(l, "class name : base; - its base: a class's name (a.b.name: by its namespace)"); return; }
-        lstrcpynA(base, l->s, (int)m + 1);
+        os_strcpyn(base, l->s, (int)m + 1);
         l->s += m;
         while (*l->s == ' ' || *l->s == '\t') l->s++;
     }
@@ -7476,7 +7476,7 @@ internal const char *tl_member_why(const char *file, const char *key, char mod, 
         return why;
     }
     char name[40];
-    lstrcpynA(name, key, (int)(strcspn(key, "(") < 39 ? strcspn(key, "(") : 39) + 1);
+    os_strcpyn(name, key, (int)(strcspn(key, "(") < 39 ? strcspn(key, "(") : 39) + 1);
     if (kind == 'f') {
         int b = x_class_inherits(fi, 'f', name);
         if (mod) snprintf(why, cap, "%s let: a field is never replaced - a field of another name", word);
@@ -7504,7 +7504,7 @@ internal void tl_ns_line(struct tlex *l, const char *key, int *seen, char (*uses
     size_t n = 0;
     char name[64];
     if (!tl_ns_name(l->s, &n)) { tl_error(l, ns ? "namespace a.b; - its name: names with dots between" : "using a.b; - a namespace's name: names with dots between"); return; }
-    lstrcpynA(name, l->s, (int)n + 1);
+    os_strcpyn(name, l->s, (int)n + 1);
     l->s += n;
     while (*l->s == ' ' || *l->s == '\t') l->s++;
     if (*l->s != ';') { tl_error(l, ns ? "namespace a.b; - its ; missing" : "using a.b; - its ; missing"); return; }
@@ -7519,7 +7519,7 @@ internal void tl_ns_line(struct tlex *l, const char *key, int *seen, char (*uses
     for (int i = 0; i < *nuse; i++) if (!strcmp(uses[i], name)) { tl_error(l, "using this namespace twice"); return; }
     if (!x_ns_declared(name)) { tl_error(l, "no such namespace (none of the files declares it, nor one in it)"); return; }
     if (*nuse >= 8) { tl_error(l, "more than 8 usings"); return; }
-    lstrcpyA(uses[(*nuse)++], name);
+    os_strcpy(uses[(*nuse)++], name);
 }
 internal void tfile_parse_at(const char *path, const char *file, const char *text, tfile_fn fn, void *arg) {
     struct tlex l = { text, file, 1, 0 };
@@ -7581,7 +7581,7 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
                     char fname[40], why[200];
                     const char *q = l.s + strspn(l.s, " \t");
                     size_t k = strspn(q, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
-                    lstrcpynA(fname, q, (int)(k < 39 ? k : 39) + 1);
+                    os_strcpyn(fname, q, (int)(k < 39 ? k : 39) + 1);
                     const char *mw = tl_member_why(file, fname, mod, 'f', why, sizeof why);   // (CLASSES)
                     if (mw) x_error("%s:%d: %s", file, l.line, mw);
                     tl_let(&l, fn, arg, file);
@@ -7607,7 +7607,7 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
                     if (!k || isdigit((unsigned char)pnm[0])) { why = "a parameter must be a name: name(a, b) = ..."; break; }
                     char look[27];   // ",a,": a whole name among the earlier ones, "(a,b," - (count, t) has no t twice
                     const char *par = key + strcspn(key, "(");
-                    wsprintfA(look, ",%s,", pnm);
+                    os_sprintf(look, ",%s,", pnm);
                     if (!strncmp(par + 1, look + 1, (size_t)k + 1) || strstr(par, look) || ++np > 8) { why = np > 8 ? "at most 8 parameters" : "a parameter twice"; break; }
                     if (n + k + 2 < (int)sizeof key) { memcpy(key + n, pnm, (size_t)k); n += k; key[n++] = ','; key[n] = 0; }
                     while (*l.s == ' ') l.s++;
@@ -7643,8 +7643,8 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
                 else if (depth == TL_DEPTH) tl_error(&l, "records in records more than 8 deep");
                 else if (strlen(record) + strlen(key) + 2 > sizeof record) tl_error(&l, "a record's path too long");
                 else {
-                    if (depth) lstrcatA(record, ".");
-                    lstrcatA(record, key);
+                    if (depth) os_strcat(record, ".");
+                    os_strcat(record, key);
                     record_line[depth++] = l.line;
                     l.s = strchr(l.s, '{') + 1;
                 }
@@ -7861,7 +7861,7 @@ internal void xc_load(struct xcomp *cc, const char *name) {
     const char *dot = strchr(name, '.');
     if (sl < 0 && dot && dot - name < 40) {   // w.units, p.gold of a variable: its slot, then the members (XI_PATH)
         char head[40];
-        lstrcpynA(head, name, (int)(dot - name) + 1);
+        os_strcpyn(head, name, (int)(dot - name) + 1);
         int hs = xc_resolve(cc, head, &depth);
         if (hs >= 0 && xc_isref(cc, depth, hs)) {   // this.x, q.pos.x of a ref: the value at its place, then member by member
             xc_emit(cc, depth ? XI_LOADU : XI_LOADL, hs, depth, xc_konst(cc, 0, xc_seg(head, strlen(head))));
@@ -7947,7 +7947,7 @@ internal void xc_place_path(struct xcomp *cc, const char *s, size_t len) {   // 
     char head[40];
     int depth;
     if (hn > len) hn = len;
-    lstrcpynA(head, s, (int)(hn < 39 ? hn : 39) + 1);
+    os_strcpyn(head, s, (int)(hn < 39 ? hn : 39) + 1);
     int sl = xc_resolve(cc, head, &depth);
     if (sl < 0) { xcc_fail(cc, "a place that is no variable's"); return; }
     xc_emit(cc, XI_REF, sl, depth, 0);
@@ -8084,7 +8084,7 @@ internal void xc_call(struct xcomp *cc, const struct xnode *n) {
     if (nargs > 32) {   // (told when it runs, its arguments worked out first)
         char why[80];
         snprintf(why, sizeof why, "%.40s(...): more than 32 arguments", name);
-        xc_emit(cc, XI_FAIL, xc_konst(cc, 0, _strdup(why)), 0, 0);
+        xc_emit(cc, XI_FAIL, xc_konst(cc, 0, os_strdup(why)), 0, 0);
         return;
     }
     if (sl >= 0) {   // a function in a variable: its value now, after the arguments
@@ -8099,7 +8099,7 @@ internal void xc_expr(struct xcomp *cc, const struct xnode *n) {
     case XN_NUM: if (n->op == 'n') xc_emit(cc, XI_NIL, 0, 0, 0); else xc_emit(cc, XI_CONST, xc_konst(cc, n->n, NULL), 0, 0); break;
     case XN_STR:
         if (!strchr(n->s, '{')) {   // no placeholder: the text itself, made once (b 1) - its \{ \} written as x_fill does
-            char *t = strpbrk(n->s, "\x01\x02") ? _strdup(n->s) : NULL;
+            char *t = strpbrk(n->s, "\x01\x02") ? os_strdup(n->s) : NULL;
             for (char *q = t; q && *q; q++) if (*q == X_LBRACE) *q = '{'; else if (*q == X_RBRACE) *q = '}';
             xc_emit(cc, XI_STR, xc_konst(cc, 0, t ? t : n->s), 1, 0);
         } else xc_emit(cc, XI_STR, xc_konst(cc, 0, n->s), 0, 0);
@@ -8153,7 +8153,7 @@ internal void xc_expr(struct xcomp *cc, const struct xnode *n) {
         if (n->n_items > 8) {
             char why[80];
             snprintf(why, sizeof why, ".%.40s(...): more than 8 arguments", n->s);
-            xc_emit(cc, XI_FAIL, xc_konst(cc, 0, _strdup(why)), 0, 0);
+            xc_emit(cc, XI_FAIL, xc_konst(cc, 0, os_strdup(why)), 0, 0);
             break;
         }
         for (int i = 0; i < n->n_items; i++) xc_expr(cc, n->items[i]);
@@ -9677,7 +9677,7 @@ internal int x_state_load(struct pread *r, const char *const *src, struct xregio
         t->on = pr_int(r); t->fired = pr_int(r); t->loop = pr_int(r);
         t->hold = pr_num(r); t->since = pr_num(r); t->period = pr_num(r); t->next = pr_num(r);
         char *name = pr_str(r);
-        lstrcpynA(t->name, name ? name : "", sizeof t->name);
+        os_strcpyn(t->name, name ? name : "", sizeof t->name);
         free(name);
         g_xt_n = i + 1;
     }
@@ -9689,7 +9689,7 @@ internal int x_state_load(struct pread *r, const char *const *src, struct xregio
         a->at = pr_num(r);
         xs_get(l, &a->fn);
         char *name = pr_str(r);
-        lstrcpynA(a->name, name ? name : "", sizeof a->name);
+        os_strcpyn(a->name, name ? name : "", sizeof a->name);
         free(name);
         g_xa_n = i + 1;
     }

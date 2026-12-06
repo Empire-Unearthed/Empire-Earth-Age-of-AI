@@ -49,7 +49,13 @@
 // EQUAL ([llm] llm_equal=1, default 0): the prompts don't say who is human - the local player is "another leader in this
 // game" like every AI, and no AI is told it is played by the computer. (What the rules do differently for a human -
 // his offers come as lines - the model doesn't see.)
+#ifdef _WIN32
 #include <winhttp.h>
+#else   // Linux, macOS: the request over a socket of its own (llm_http)
+#include <sys/socket.h>
+#include <netdb.h>
+#include <poll.h>
+#endif
 
 #define LLM_JOBS 16
 #define LLM_MAXLEN 220
@@ -62,10 +68,16 @@ internal int g_llm_think;
 internal volatile LONG g_llm_effort_refused;
 #define LLM_NO_THINK ",\"reasoning_effort\":\"none\""
 internal char g_llm_url[256] = "http://localhost:1234/v1/chat/completions", g_llm_model[96], g_llm_key[128], g_llm_extra[256];
+#ifdef _WIN32
 internal WCHAR g_llm_host[128], g_llm_path[256];
 internal INTERNET_PORT g_llm_port;
+#else
+internal char g_llm_host[128], g_llm_path[256];
+internal int g_llm_port;
+#endif
 internal int g_llm_https;
-internal HANDLE g_llm_event, g_llm_thread;
+internal os_event g_llm_event;
+internal os_thread g_llm_thread;
 internal volatile LONG g_llm_gen;                 // a new game: jobs of the last one are dropped
 internal volatile DWORD g_llm_down_until;         // GetTickCount: the server failed, fixed lines until then
 internal volatile LONG g_llm_fail_note;           // tell the player (llm_tick): 1 the worker can't connect, 2 one answer failed
@@ -118,7 +130,7 @@ struct llm_job {
     int offer;           // AI DECIDE: the listener's offer to the speaker it may accept (0 alliance, 1 capitulation), -1 none
     int confirm;         // AI DECIDE: asked again for its decision (it answered an offer without a tool): words not shown
 };
-#define SET_STATE(j, s) InterlockedExchange(&(j)->state, (s))
+#define SET_STATE(j, s) os_atomic_xchg(&(j)->state, (s))
 internal struct llm_job g_llm_jobs[LLM_JOBS];
 
 // AI TALK state: each pair's messages ([lo][hi], who = the speaker; who >= 16: the event that opened an exchange, in
@@ -152,7 +164,7 @@ internal void mem_add(struct mem *m, int kind, const char *text) {
         m->cap = cap;
     }
     m->kind[m->n] = (uint8_t)kind;
-    lstrcpynA(m->text[m->n++], text, MEM_LEN);
+    os_strcpyn(m->text[m->n++], text, MEM_LEN);
 }
 // [llm] llm_memory_mode=player: one memory per AI instead - all its exchanges, with the local player and with every AI, and
 // its events, in the order they happened; kind = role << 4 | the other player (0 they wrote, 1 it said, 2 an event
@@ -250,7 +262,7 @@ internal void llm_mem_load(const uint8_t *p, uint32_t size) {   // (after llm_ne
 }
 
 internal void llm_new_game(void) {
-    InterlockedIncrement(&g_llm_gen);
+    os_atomic_inc(&g_llm_gen);
     for (int i = 0; i < 16; i++) g_llm_hist[i].n = 0;   // (their room stays for the next game)
     g_llm_last_ai = 0;
     g_llm_last_t = 0;
@@ -300,10 +312,18 @@ internal PRINTF_LIKE(2, 3) void sb_printf(struct sbuf *b, const char *fmt, ...) 
     if (n > 0) sb_put(b, t, (size_t)n < sizeof t ? (size_t)n : sizeof t - 1);
 }
 internal void sb_json(struct sbuf *b, const char *acp) {   // a JSON string literal
+#ifdef _WIN32
     int n = MultiByteToWideChar(CP_ACP, 0, acp, -1, NULL, 0);
+#else
+    int n = cp_acp_to_w(acp, NULL, 0);   // (persona.c: the code page off Windows)
+#endif
     WCHAR *w = n > 0 ? malloc((size_t)n * sizeof *w) : NULL;
     sb_puts(b, "\"");
+#ifdef _WIN32
     if (w && MultiByteToWideChar(CP_ACP, 0, acp, -1, w, n))
+#else
+    if (w && cp_acp_to_w(acp, w, n))
+#endif
         for (WCHAR *c = w; *c; c++) {
             char t[8];
             if (*c == '"' || *c == '\\') { t[0] = '\\'; t[1] = (char)*c; sb_put(b, t, 2); }
@@ -372,7 +392,11 @@ internal int json_content(const char *resp, WCHAR *out, int cap) {
             u8[nu8++] = *s;
             int need = (u8[0] & 0xE0) == 0xC0 ? 2 : (u8[0] & 0xF0) == 0xE0 ? 3 : 4;
             if (nu8 == need || nu8 == (int)sizeof u8) {
+#ifdef _WIN32
                 o += MultiByteToWideChar(CP_UTF8, 0, u8, nu8, out + o, cap - 2 - o);
+#else
+                o += cp_utf8_to_w(u8, nu8, out + o, cap - 2 - o, 0);
+#endif
                 nu8 = 0;
             }
             continue;
@@ -392,7 +416,7 @@ internal int json_num_key(const char *s, const char *end, const char *key) {   /
         p = strstr(p, key);
         if (!p || p >= end) return 0;
         const char *q = p + kl;
-        if (p > s && (IsCharAlphaA(p[-1]) || p[-1] == '_')) continue;
+        if (p > s && (cp_alpha(p[-1]) || p[-1] == '_')) continue;
         while (q < end && (*q == '\\' || *q == '"' || *q == ' ')) q++;
         if (q >= end || *q != ':') continue;
         q++;
@@ -430,7 +454,7 @@ internal void json_tools(const char *resp, struct llm_job *j) {
             size_t tl = strlen(k_tool_name[t]);
             const char *at = q;
             if (!strncmp(at, "functions.", 10)) at += 10;
-            if (strncmp(at, k_tool_name[t], tl) || IsCharAlphaA(at[tl]) || at[tl] == '_') continue;
+            if (strncmp(at, k_tool_name[t], tl) || cp_alpha(at[tl]) || at[tl] == '_') continue;
             j->act |= 1 << t;
             if (t == 2) {
                 static const char *const res[5] = { "food", "wood", "stone", "gold", "iron" };
@@ -442,8 +466,34 @@ internal void json_tools(const char *resp, struct llm_job *j) {
 
 // the answer as a chat line: no reasoning, no *actions*, no quotes or name prefix, one line, at most LLM_MAXLEN
 // characters, in the game's code page
+#ifndef _WIN32
+// the answer's UTF-16 off Windows, where wchar_t (and so wcsstr, wcslen, L"") is 4 bytes: what = ASCII's first
+// place in w, NULL none; w's length; w the same as ASCII what, case ignored
+internal WCHAR *llm_wfind(const WCHAR *w, const char *what) {
+    for (; *w; w++) {
+        size_t i = 0;
+        while (what[i] && w[i] == (unsigned char)what[i]) i++;
+        if (!what[i]) return (WCHAR *)w;
+    }
+    return NULL;
+}
+internal size_t llm_wlen(const WCHAR *w) {
+    size_t n = 0;
+    while (w[n]) n++;
+    return n;
+}
+internal int llm_wis(const WCHAR *w, const char *what) {
+    for (; *what; w++, what++)
+        if (*w >= 0x80 || tolower(*w) != tolower((unsigned char)*what)) return 0;
+    return !*w;
+}
+#endif
 internal void llm_clean(const WCHAR *in, const char *speaker, char *out, int cap) {
+#ifdef _WIN32
     const WCHAR *think = wcsstr(in, L"</think>");
+#else
+    const WCHAR *think = llm_wfind(in, "</think>");
+#endif
     if (think) in = think + 8;
     WCHAR w[1024];
     int o = 0, star = 0;
@@ -463,16 +513,20 @@ internal void llm_clean(const WCHAR *in, const char *speaker, char *out, int cap
     while (o && w[o - 1] == ' ') o--;
     w[o] = 0;
     char a[4 * sizeof w / sizeof *w];   // a double-byte code page takes 2 bytes a character (1000 of them did not fit 1024)
+#ifdef _WIN32
     int n = WideCharToMultiByte(CP_ACP, 0, w, -1, a, sizeof a, "?", NULL);
+#else
+    int n = cp_w_to_acp(w, -1, a, sizeof a);
+#endif
     if (n <= 0) { out[0] = 0; return; }
     char *s = a;
     char *colon = strchr(s, ':');   // "Khan Temur: ..." - a name prefix
     if (colon && colon - s < 40 && speaker && *speaker) {
         char pre[48];
-        lstrcpynA(pre, s, (int)(colon - s) + 1 < (int)sizeof pre ? (int)(colon - s) + 1 : (int)sizeof pre);
+        os_strcpyn(pre, s, (int)(colon - s) + 1 < (int)sizeof pre ? (int)(colon - s) + 1 : (int)sizeof pre);
         if (strstr(speaker, pre) || strstr(pre, speaker)) { s = colon + 1; while (*s == ' ') s++; }
     }
-    int len = lstrlenA(s);
+    int len = os_strlen(s);
     if (len > LLM_MAXLEN) {   // the last sentence end that fits, else the last space
         int cut = 0;
         for (int i = LLM_MAXLEN - 1; i > LLM_MAXLEN / 3 && !cut; i--)
@@ -480,25 +534,26 @@ internal void llm_clean(const WCHAR *in, const char *speaker, char *out, int cap
         for (int i = LLM_MAXLEN - 3; i > LLM_MAXLEN / 3 && !cut; i--)
             if (s[i] == ' ') { s[i] = '.'; s[i + 1] = '.'; s[i + 2] = '.'; cut = i + 3; }
         if (!cut)   // neither: at the last character boundary that fits (a double-byte lead byte not cut off its trail byte)
-            for (int step; s[cut] && cut + (step = IsDBCSLeadByte((BYTE)s[cut]) && s[cut + 1] ? 2 : 1) <= LLM_MAXLEN; ) cut += step;
+            for (int step; s[cut] && cut + (step = cp_lead_byte((BYTE)s[cut]) && s[cut + 1] ? 2 : 1) <= LLM_MAXLEN; ) cut += step;
         s[cut] = 0;
     }
-    lstrcpynA(out, s, cap);
+    os_strcpyn(out, s, cap);
 }
 
 // ---- the worker: one request at a time ----
 internal void llm_fail(struct llm_job *j, const char *what, DWORD err, int down) {
-    snprintf(g_llm_last_err, sizeof g_llm_last_err, "%s (error %lu)", what, err);
-    if (down) { g_llm_down_until = GetTickCount() + 60000; InterlockedExchange(&g_llm_fail_note, 1); }
+    snprintf(g_llm_last_err, sizeof g_llm_last_err, "%s (error %lu)", what, (unsigned long)err);
+    if (down) { g_llm_down_until = os_ticks() + 60000; os_atomic_xchg(&g_llm_fail_note, 1); }
     SET_STATE(j, J_FAILED);
 }
 // fallback=pause: a server that can't be reached or doesn't answer is tried again (llm_post) instead of failing
 internal int llm_retry(struct llm_job *j, const char *what, DWORD err) {
     if (!llm_waits() || j->gen != g_llm_gen) return 0;
-    snprintf(g_llm_last_err, sizeof g_llm_last_err, "%s (error %lu)", what, err);
-    InterlockedExchange(&g_llm_unreach, 1);
+    snprintf(g_llm_last_err, sizeof g_llm_last_err, "%s (error %lu)", what, (unsigned long)err);
+    os_atomic_xchg(&g_llm_unreach, 1);
     return 1;
 }
+#ifdef _WIN32
 internal void llm_post(struct llm_job *j, DWORD wait_ms) {
     DWORD limit = (DWORD)g_llm_timeout * 1000u, t = GetTickCount();
     int retry = 0;
@@ -611,10 +666,204 @@ done:
         goto again;
     }
 }
-internal DWORD WINAPI llm_worker(void *arg) {
+#else   // Linux, macOS: no WinHTTP - the request over a socket (llm_http), the answer read as above
+
+// One POST of body to the url's server, plain http (the mod has no TLS of its own: llm_install turns https down
+// here): HTTP/1.0, so the server answers in one piece and closes; connecting gets 3 s and sending and each wait for
+// the answer `left` ms, as WinHTTP's timeouts above. The status into *code, the body (about 1 MB at most) into r;
+// LLM_H_OK, else what failed, *err its errno (getaddrinfo's code for a name it can't find)
+enum { LLM_H_OK, LLM_H_CONNECT, LLM_H_SEND_LATE, LLM_H_LATE, LLM_H_NONE };
+internal int llm_http(const char *body, DWORD left, int *code, struct sbuf *r, DWORD *err) {
+    char port[16];
+    snprintf(port, sizeof port, "%d", g_llm_port);
+    struct addrinfo hints, *ai = NULL;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    int e = getaddrinfo(g_llm_host, port, &hints, &ai), s = -1;
+    if (e) { *err = (DWORD)e; return LLM_H_CONNECT; }
+    for (struct addrinfo *a = ai; a && s < 0; a = a->ai_next) {
+        if ((s = socket(a->ai_family, a->ai_socktype, a->ai_protocol)) < 0) { e = errno; continue; }
+        int fl = fcntl(s, F_GETFL, 0);
+        fcntl(s, F_SETFL, fl | O_NONBLOCK);   // a connect that can be given up after 3 s
+        int ok = !connect(s, a->ai_addr, a->ai_addrlen);
+        e = ok ? 0 : errno;
+        if (!ok && e == EINPROGRESS) {
+            struct pollfd p = { s, POLLOUT, 0 };
+            socklen_t el = sizeof e;
+            int ready = poll(&p, 1, 3000);
+            e = ETIMEDOUT;
+            ok = ready == 1 && !getsockopt(s, SOL_SOCKET, SO_ERROR, &e, &el) && !e;
+        }
+        fcntl(s, F_SETFL, fl);
+        if (!ok) { close(s); s = -1; }
+    }
+    freeaddrinfo(ai);
+    if (s < 0) { *err = (DWORD)e; return LLM_H_CONNECT; }
+    struct timeval tv;
+    tv.tv_sec = (time_t)(left / 1000u);
+    tv.tv_usec = (suseconds_t)(left % 1000u * 1000u);
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+#ifdef SO_NOSIGPIPE   // macOS: a connection the server closed is an error of send, not the signal that ends the game
+    int one = 1;
+    setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+#ifdef MSG_NOSIGNAL
+    int flags = MSG_NOSIGNAL;   // Linux: the same, a send at a time
+#else
+    int flags = 0;
+#endif
+    struct sbuf q = { 0 };
+    sb_printf(&q, strchr(g_llm_host, ':') ? "POST %s HTTP/1.0\r\nHost: [%s]:%d\r\n"   // an IPv6 address in [ ]
+                                          : "POST %s HTTP/1.0\r\nHost: %s:%d\r\n", g_llm_path, g_llm_host, g_llm_port);
+    sb_printf(&q, "Content-Type: application/json\r\nContent-Length: %u\r\n", (unsigned)strlen(body));
+    if (g_llm_key[0]) sb_printf(&q, "Authorization: Bearer %s\r\n", g_llm_key);
+    sb_puts(&q, "Connection: close\r\n\r\n");
+    sb_puts(&q, body);
+    int got = q.p ? LLM_H_OK : LLM_H_CONNECT;
+    *err = 0;
+    for (size_t o = 0; q.p && o < q.n; ) {
+        ssize_t k = send(s, q.p + o, q.n - o, flags);
+        if (k < 0 && errno == EINTR) continue;
+        if (k <= 0) {
+            got = errno == EAGAIN || errno == EWOULDBLOCK ? LLM_H_SEND_LATE : LLM_H_CONNECT;
+            *err = (DWORD)errno;
+            break;
+        }
+        o += (size_t)k;
+    }
+    free(q.p);
+    size_t head = 0;   // the headers' length: the body after them
+    while (got == LLM_H_OK && r->n <= (1u << 20)) {
+        char tmp[8192];
+        ssize_t k = recv(s, tmp, sizeof tmp, 0);
+        if (k == 0) break;   // the server closed: the whole answer
+        if (k < 0 && errno == EINTR) continue;
+        if (k < 0) {
+            if (!head) { got = errno == EAGAIN || errno == EWOULDBLOCK ? LLM_H_LATE : LLM_H_NONE; *err = (DWORD)errno; }
+            break;
+        }
+        sb_put(r, tmp, (size_t)k);
+        const char *he = !head && r->p ? strstr(r->p, "\r\n\r\n") : NULL;
+        if (he) head = (size_t)(he - r->p) + 4;
+    }
+    close(s);
+    if (got == LLM_H_OK && !head) got = LLM_H_NONE;   // closed before the headers were whole
+    if (got != LLM_H_OK) return got;
+    const char *sp = strchr(r->p, ' ');
+    *code = sp && sp < r->p + head ? atoi(sp + 1) : 0;
+    int chunked = 0;   // a server that sends chunks all the same: the pieces put together
+    for (const char *l = r->p; l < r->p + head; ) {
+        const char *end = strstr(l, "\r\n");
+        if (!end) break;
+        if (!os_strnicmp(l, "transfer-encoding:", 18))
+            for (const char *c = l + 18; c + 7 <= end && !chunked; c++) chunked = !os_strnicmp(c, "chunked", 7);
+        l = end + 2;
+    }
+    char *p = r->p + head, *end = r->p + r->n;
+    size_t o = 0;
+    if (!chunked) memmove(r->p, p, o = (size_t)(end - p));
+    else while (p < end) {   // each: its size in hex and a line end, its bytes, a line end; size 0 the last
+        char *x;
+        unsigned long n = strtoul(p, &x, 16);
+        char *data = strstr(x, "\r\n");
+        if (!n || !data || n > (unsigned long)(end - data - 2)) break;
+        memmove(r->p + o, data + 2, n);
+        o += n;
+        p = data + 2 + n + 2;
+    }
+    r->n = o;
+    r->p[o] = 0;
+    return LLM_H_OK;
+}
+internal void llm_post(struct llm_job *j, DWORD wait_ms) {
+    DWORD limit = (DWORD)g_llm_timeout * 1000u, t = os_ticks();
+    int retry = 0;
+again:
+    if (llm_waits()) wait_ms = 0;   // it waits as long as it takes (the game pauses: llm_wait_tick)
+    if (wait_ms >= limit - 500) {
+        g_llm_n_late++;
+        snprintf(g_llm_last_err, sizeof g_llm_last_err, "waited too long");
+        SET_STATE(j, J_FAILED);
+        return;
+    }
+    DWORD left = llm_waits() ? 600000u : limit - wait_ms, err = 0;
+    int code = 0;
+    struct sbuf r = { 0 };
+    int got = llm_http(j->body, left, &code, &r, &err);
+    if (got != LLM_H_OK) {   // as WinHTTP's: a timeout is no answer in time (the server is there), else it is down
+        const char *what = got == LLM_H_CONNECT ? "cannot connect" : got == LLM_H_NONE ? "no response"
+                         : "no answer in time";
+        if (got == LLM_H_LATE) g_llm_n_late++;
+        if (llm_retry(j, what, err)) retry = 1;
+        else llm_fail(j, what, err, got == LLM_H_CONNECT || got == LLM_H_NONE);
+        free(r.p);
+        goto done;
+    }
+    os_atomic_xchg(&g_llm_unreach, 0);
+    static WCHAR w[4096];
+    char *nt = strstr(j->body, LLM_NO_THINK);
+    if ((code == 400 || code == 422) && r.p && strstr(r.p, "reasoning") && nt) {   // the server doesn't know the field
+        memmove(nt, nt + strlen(LLM_NO_THINK), strlen(nt + strlen(LLM_NO_THINK)) + 1);
+        os_atomic_xchg(&g_llm_effort_refused, 1);
+        free(r.p);
+        wait_ms += os_ticks() - t;
+        t = os_ticks();
+        goto again;
+    }
+    int has = code == 200 && r.p && json_content(r.p, w, 4096);
+    if (code == 200 && r.p && j->tools) {
+        json_tools(r.p, j);
+        if (!has) w[0] = 0;
+        WCHAR *mark = llm_wfind(w, "<tool_call>");   // a call written as text: not said
+        if (!mark) mark = llm_wfind(w, "{\"name\"");
+        if (mark && j->act) *mark = 0;
+        // a tool's name in the words ("... make_peace()" - Orion wrote it without calling it): never said
+        static const char *const names[] = { "make_peace", "declare_war", "send_tribute", "refuse_offer", "[call",
+                                             "<tool", "<|" };   // also half-written calls ("... [call")
+        for (size_t n = 0; n < sizeof names / sizeof *names; n++)
+            if ((mark = llm_wfind(w, names[n])) != NULL) *mark = 0;
+        size_t wl = llm_wlen(w);   // "... ohne Bedingungen. call" - the rest of a call
+        while (wl && w[wl - 1] == ' ') w[--wl] = 0;
+        if (wl >= 5 && llm_wis(w + wl - 4, "call") && w[wl - 5] == ' ') w[wl - 5] = 0;
+        has = 1;
+    }
+    if (!has) {
+        if (r.p) { char *nl; for (nl = r.p; *nl; nl++) if (*nl == '\r' || *nl == '\n') *nl = ' '; }
+        snprintf(g_llm_last_err, sizeof g_llm_last_err, "HTTP %d: %.120s", code, r.p ? r.p : "");
+        (void)os_atomic_cas(&g_llm_fail_note, 2, 0);   // this answer only (the server is there)
+        SET_STATE(j, J_FAILED);
+    } else {
+        llm_clean(w, j->speaker, j->reply, sizeof j->reply);
+        j->ms = os_ticks() - t;
+        const char *fr = json_value(r.p, "finish_reason"), *rc = json_value(r.p, "reasoning_content");
+        int len = fr && !strncmp(fr, "\"length\"", 8);   // cut off at max_tokens
+        // a move of the rules (decide 3) is told "call no tool and write nothing" for no: an empty answer that ended by
+        // itself is that no, not a failure (LM Studio sends an empty "reasoning_content" with every answer)
+        int no = !j->reply[0] && !j->act && j->decide == 3 && !len;
+        if (!j->reply[0] && !j->act && !no) {
+            int rea = rc && *rc == '"' && rc[1] != '"';   // it did think
+            snprintf(g_llm_last_err, sizeof g_llm_last_err, rea ? "the model only thought, no answer%s - [llm] "
+                     "llm_think=0, or more max_tokens" : "an empty answer%s", len ? " (max_tokens reached)" : "");
+            (void)os_atomic_cas(&g_llm_fail_note, 2, 0);
+        }
+        SET_STATE(j, j->reply[0] || j->act || no ? J_DONE : J_FAILED);
+    }
+    free(r.p);
+done:
+    if (retry) {   // fallback=pause: again in 5 s, until it answers (or a new game drops the job)
+        retry = 0;
+        os_sleep(5000);
+        t = os_ticks();
+        goto again;
+    }
+}
+#endif
+internal OS_THREAD(llm_worker, arg) {
     (void)arg;
     for (;;) {
-        WaitForSingleObject(g_llm_event, 1000);
+        os_event_wait(g_llm_event, 1000);
         for (;;) {
             struct llm_job *j = NULL;
             for (int i = 0; i < LLM_JOBS; i++) {   // the oldest queued one - the local player's before talks between AIs
@@ -624,8 +873,8 @@ internal DWORD WINAPI llm_worker(void *arg) {
             }
             if (!j) break;
             SET_STATE(j, J_RUNNING);
-            if (j->gen != g_llm_gen || (LONG)(g_llm_down_until - GetTickCount()) > 0) { SET_STATE(j, J_FAILED); continue; }
-            llm_post(j, GetTickCount() - j->t0);
+            if (j->gen != g_llm_gen || (LONG)(g_llm_down_until - os_ticks()) > 0) { SET_STATE(j, J_FAILED); continue; }
+            llm_post(j, os_ticks() - j->t0);
         }
     }
     return 0;
@@ -636,7 +885,7 @@ internal const char *llm_language(void) {
     static const char *const k[][2] = { { "de", "German" }, { "fr", "French" }, { "es", "Spanish" }, { "it", "Italian" },
         { "pt", "Portuguese" }, { "pl", "Polish" }, { "ru", "Russian" }, { "cs", "Czech" }, { "zh", "Chinese" },
         { "ko", "Korean" }, { "ja", "Japanese" } };
-    for (size_t i = 0; i < sizeof k / sizeof *k; i++) if (!_strnicmp(g_lang, k[i][0], 2)) return k[i][1];
+    for (size_t i = 0; i < sizeof k / sizeof *k; i++) if (!os_strnicmp(g_lang, k[i][0], 2)) return k[i][1];
     return "English";
 }
 // what situation k is, for pl's model (prompt sit_<line key>); in the third person for both sides of a talk between
@@ -644,14 +893,14 @@ internal const char *llm_language(void) {
 // NULL where there is none; *vars: the names to fill it with (tpl_find)
 internal const char *llm_situation(ee_player *pl, int k, const struct xvars **vars) {
     char key[64];
-    wsprintfA(key, "sit_%s", k_lines[k].key);
+    os_sprintf(key, "sit_%s", k_lines[k].key);
     if (tpl_key(key) >= 0) return tpl_find(pl, key, vars);
     *vars = &g_prompt.vars;
     return k_lines[k].key;
 }
 internal const char *llm_event3(ee_player *pl, int k, const struct xvars **vars) {
     char key[64];
-    wsprintfA(key, "pair_%s", k_lines[k].key);
+    os_sprintf(key, "pair_%s", k_lines[k].key);
     return tpl_key(key) >= 0 ? tpl_find(pl, key, vars) : NULL;
 }
 // append to t (cap bytes, *o used): never past the end, however long the names and lines are
@@ -740,7 +989,7 @@ internal void self_history(struct sbuf *b, int ai, int other) {
             if (role == 1) { sb_msg(b, "assistant", t); continue; }
             if (role == 3) {   // the event that opened an AI talk
                 char ev[LLM_MAXLEN + 40];
-                wsprintfA(ev, "%s.", t);
+                os_sprintf(ev, "%s.", t);
                 tsub(u, sizeof u, "event", pa, po, "text", ev, NULL);
             } else tsub(u, sizeof u, role == 2 ? "event" : "writes", pa, po, "text", t, NULL);
         } else {
@@ -832,7 +1081,7 @@ internal struct llm_job *llm_slot(void) {
     for (int i = 0; i < LLM_JOBS; i++) if (g_llm_jobs[i].state == J_FREE) return &g_llm_jobs[i];
     return NULL;
 }
-internal int llm_ready(void) { return g_llm_on && g_llm_thread && (LONG)(g_llm_down_until - GetTickCount()) <= 0; }
+internal int llm_ready(void) { return g_llm_on && g_llm_thread && (LONG)(g_llm_down_until - os_ticks()) <= 0; }
 internal int llm_busy(void) {   // requests queued or running (display.c: stalls)
     int n = 0;
     for (int i = 0; i < LLM_JOBS; i++) n += g_llm_jobs[i].state == J_QUEUED || g_llm_jobs[i].state == J_RUNNING;
@@ -840,12 +1089,12 @@ internal int llm_busy(void) {   // requests queued or running (display.c: stalls
 }
 internal void llm_queue(struct llm_job *j, char *body) {
     j->body = body;
-    lstrcpynA(j->speaker, g_players[j->ai & 15] ? player_name(g_players[j->ai & 15]) : "", sizeof j->speaker);
+    os_strcpyn(j->speaker, g_players[j->ai & 15] ? player_name(g_players[j->ai & 15]) : "", sizeof j->speaker);
     j->gen = g_llm_gen;
-    j->t0 = GetTickCount();
+    j->t0 = os_ticks();
     j->seq = ++g_llm_seq;
     SET_STATE(j, J_QUEUED);
-    SetEvent(g_llm_event);
+    os_event_set(g_llm_event);
 }
 // a situation for the model: its expressions filled (x_fill, with vars: llm_situation's) - pl speaking to other (none:
 // to everyone), third the enemy - and {tribute}, {tribute_total} (as in the lines: line_ctx_init)
@@ -854,7 +1103,7 @@ internal void llm_subst(char *out, int cap, const char *s, const struct xvars *v
     int total = 0;
     tribute_text(g_say_tribute, trib, sizeof trib);
     for (int r = 2; r < 7; r++) total += g_say_tribute[r] > 0 ? g_say_tribute[r] : 0;
-    wsprintfA(tot, "%d", total);
+    os_sprintf(tot, "%d", total);
     const char *pn[2] = { "tribute", "tribute_total" };
     const char *pv[2] = { trib, tot };
     struct xctx c = { 0 };
@@ -877,16 +1126,16 @@ internal int llm_line(ee_player *pl, enum line_kind k, ee_player *other, ee_play
     j->ai = ai;
     j->to = other ? pidx(other) : -1;
     j->to_name = other && k_lines[k].aud == A_NAME;
-    lstrcpynA(j->fixed, fixed, sizeof j->fixed);
+    os_strcpyn(j->fixed, fixed, sizeof j->fixed);
     for (const char *s = fixed; *s && j->nmust < 5;) {   // every number of the fixed line
         if (*s >= '0' && *s <= '9') {
             int n = 0;
             while (s[n] >= '0' && s[n] <= '9' && n < 40) n++;
-            lstrcpynA(j->must[j->nmust++], s, n + 1);
+            os_strcpyn(j->must[j->nmust++], s, n + 1);
             s += n;
         } else s++;
     }
-    if (third && strstr(fixed, player_name(third)) && j->nmust < 6) lstrcpynA(j->must[j->nmust++], player_name(third), 48);
+    if (third && strstr(fixed, player_name(third)) && j->nmust < 6) os_strcpyn(j->must[j->nmust++], player_name(third), 48);
     struct sbuf b = { 0 };
     sb_puts(&b, "{\"messages\":[");
     llm_system(&b, pl, ai, h, -1);
@@ -1147,18 +1396,18 @@ internal int one_off(const char *a, int la, const char *b, int lb) {
 // letters on its start ("Kaufher" for Kaufherr), the word with an ending ("Temurs") or one letter wrong ("Gunter")
 internal int word_in(const char *text, const char *name) {
     char lt[300], ln[64];
-    lstrcpynA(lt, text, sizeof lt);
-    lstrcpynA(ln, name, sizeof ln);
-    CharLowerA(lt);   // the code page's case (umlauts too)
-    CharLowerA(ln);
+    os_strcpyn(lt, text, sizeof lt);
+    os_strcpyn(ln, name, sizeof ln);
+    cp_lower(lt);   // the code page's case (umlauts too)
+    cp_lower(ln);
     for (const char *t = lt; *t;) {
-        while (*t && !IsCharAlphaA(*t)) t++;
+        while (*t && !cp_alpha(*t)) t++;
         int nt = 0;
-        while (t[nt] && IsCharAlphaA(t[nt])) nt++;
+        while (t[nt] && cp_alpha(t[nt])) nt++;
         for (const char *s = ln; nt >= 4 && *s;) {
-            while (*s && !IsCharAlphaA(*s)) s++;
+            while (*s && !cp_alpha(*s)) s++;
             int ns = 0;
-            while (s[ns] && IsCharAlphaA(s[ns])) ns++;
+            while (s[ns] && cp_alpha(s[ns])) ns++;
             int m = nt < ns ? nt : ns;
             // the whole word; a start or an ending only from 5 letters on ("kauf" is a word, "kaufher" a name); one
             // letter wrong only after a right first letter ("bitter" is no "Ritter")
@@ -1238,8 +1487,8 @@ internal void llm_player_chat(const char *text) {
             for (int i = 1; i < nplayers(); i++) {
                 void *pi = player_at(i);
                 if (!pi || !mod_ai(i) || is_out(pi) || i == h || !chat_reaches(pm, pi)) continue;
-                if (names[0] && lstrlenA(names) < 150) lstrcatA(names, ", ");
-                if (lstrlenA(names) < 150) lstrcatA(names, player_name(pi));
+                if (names[0] && os_strlen(names) < 150) os_strcat(names, ", ");
+                if (os_strlen(names) < 150) os_strcat(names, player_name(pi));
             }
             llm_chat_hint(sysf("chat_who", NULL, NULL, NULL, "names", names, NULL));
         }
@@ -1283,7 +1532,7 @@ internal void pair_history(struct sbuf *b, int ai, int other) {   // from ai's s
         if (w == ai) { sb_msg(b, "assistant", g_pair_hist[lo][hi].text[i]); continue; }
         if (w >= 16) {   // the event that opened an exchange
             char ev[LLM_MAXLEN + 40];
-            wsprintfA(ev, "%s.", g_pair_hist[lo][hi].text[i]);
+            os_sprintf(ev, "%s.", g_pair_hist[lo][hi].text[i]);
             tsub(u, sizeof u, "event", pa, po, "text", ev, NULL);
             sb_msg(b, "user", u);
             continue;
@@ -1344,7 +1593,7 @@ internal int talk_request(int speaker, int listener, int turn, const char *sit, 
     else tsub(u, sizeof u, turn >= g_llm_talk_turns ? "talk_last" : "talk_answer", pl, po, "language_name", lang, NULL);
     sb_msg(&b, "user", u);
     if (!b.p) { SET_STATE(j, J_FREE); return 0; }
-    if (turn == 1 && fixed) lstrcpynA(j->fixed, fixed, sizeof j->fixed);
+    if (turn == 1 && fixed) os_strcpyn(j->fixed, fixed, sizeof j->fixed);
     if (j->confirm) g_llm_tok_once = g_llm_max_tokens > 1200 ? g_llm_max_tokens : 1200;   // asked again: it thinks first
     llm_queue(j, llm_finish(&b, j->tools, speaker, listener));
     g_llm_tok_once = 0;
@@ -1445,8 +1694,8 @@ internal int llm_talk_event(ee_player *pl, enum line_kind k, ee_player *other, e
     const char *st = llm_situation(pl, k, &sv), *e3 = llm_event3(pl, k, &ev3v);
     llm_subst(g_talk_wait[w].sit, sizeof g_talk_wait[w].sit, st, sv, pl, other, third);
     if (e3) llm_subst(g_talk_wait[w].ev, sizeof g_talk_wait[w].ev, e3, ev3v, pl, other, third);
-    else lstrcpynA(g_talk_wait[w].ev, g_talk_wait[w].sit, sizeof g_talk_wait[w].ev);
-    lstrcpynA(g_talk_wait[w].fixed, fixed, sizeof g_talk_wait[w].fixed);
+    else os_strcpyn(g_talk_wait[w].ev, g_talk_wait[w].sit, sizeof g_talk_wait[w].ev);
+    os_strcpyn(g_talk_wait[w].fixed, fixed, sizeof g_talk_wait[w].fixed);
     g_talk_wait[w].t = game_time() ? game_time() : 1;
     return g_llm_talk_show && llm_ready();
 }
@@ -1476,7 +1725,7 @@ internal void talk_tick(void) {
 internal int talk_end_mark(char *s) {
     int found = 0;
     for (char *p = s; (p = strchr(p, '[')) != NULL;) {
-        if (_strnicmp(p, "[end]", 5)) { p++; continue; }
+        if (os_strnicmp(p, "[end]", 5)) { p++; continue; }
         memmove(p, p + 5, strlen(p + 5) + 1);
         found = 1;
     }
@@ -1556,11 +1805,11 @@ internal void talk_done(struct llm_job *j, int ok) {
 // unless the player paused or resumed it meanwhile: theirs stands)
 internal void llm_wait_tick(void) {
     if (!llm_waits()) return;
-    DWORD now = GetTickCount(), limit = (DWORD)g_llm_timeout * 1000u;
+    DWORD now = os_ticks(), limit = (DWORD)g_llm_timeout * 1000u;
     int stalled = 0;
     for (int i = 0; i < LLM_JOBS; i++) {
         struct llm_job *j = &g_llm_jobs[i];
-        LONG st = InterlockedCompareExchange(&j->state, J_FREE, J_FREE);
+        LONG st = os_atomic_cas(&j->state, J_FREE, J_FREE);
         stalled |= (st == J_QUEUED || st == J_RUNNING) && j->gen == g_llm_gen && now - j->t0 > limit;
     }
     int paused = game_paused() != 0;
@@ -1590,7 +1839,7 @@ internal void llm_tick(void) {
 
     // the server can't be reached: fixed lines for a while (llm_down); one answer failed - the server is there, only
     // that request went by the fixed line or the rules (llm_failed). Each once a game.
-    LONG note = InterlockedExchange(&g_llm_fail_note, 0);
+    LONG note = os_atomic_xchg(&g_llm_fail_note, 0);
     int *told = note == 1 ? &g_llm_told : &g_llm_told_fail;
     if (note && !*told) {
         *told = 1;
@@ -1600,7 +1849,7 @@ internal void llm_tick(void) {
     talk_tick();
     for (int i = 0; i < LLM_JOBS; i++) {
         struct llm_job *j = &g_llm_jobs[i];
-        LONG st = InterlockedCompareExchange(&j->state, J_FREE, J_FREE);   // read with a barrier: the reply is complete
+        LONG st = os_atomic_cas(&j->state, J_FREE, J_FREE);   // read with a barrier: the reply is complete
         if (st != J_DONE && st != J_FAILED) continue;
         if (j->talk) {   // between AIs: its own order (one exchange at a time)
             talk_done(j, st == J_DONE);
@@ -1713,7 +1962,7 @@ internal void cmd_llm(char *out, const char *args) {
           g_talk_n_drop, g_talk.a ? " (one running)" : "");
     REPLY("llm %s, url %s, model '%s', lines %d, chat %d, timeout %d s; %s; answers %u, failed %u (late %u), fixed lines "
           "%u, pending %d, think %d%s%s%s\n", g_llm_on ? "on" : "off", g_llm_url, g_llm_model, g_llm_lines, g_llm_chat, g_llm_timeout,
-          (LONG)(g_llm_down_until - GetTickCount()) > 0 ? "DOWN" : "up", g_llm_n_ok, g_llm_n_fail, g_llm_n_late,
+          (LONG)(g_llm_down_until - os_ticks()) > 0 ? "DOWN" : "up", g_llm_n_ok, g_llm_n_fail, g_llm_n_late,
           g_llm_n_fixed, q, g_llm_think, g_llm_effort_refused ? " (refused by the server)" : "", g_llm_last_err[0] ? "; last error: " : "", g_llm_last_err);
 }
 
@@ -1735,10 +1984,10 @@ internal void llm_install(void) {
     g_llm_equal = g_set.llm_equal;
     g_llm_memory = g_set.llm_memory;
     g_llm_constrained = g_set.llm_constrained;
-    lstrcpynA(g_llm_url, g_set.llm_url, sizeof g_llm_url);
-    lstrcpynA(g_llm_model, g_set.llm_model, sizeof g_llm_model);
-    lstrcpynA(g_llm_key, g_set.llm_api_key, sizeof g_llm_key);
-    lstrcpynA(g_llm_extra, g_set.llm_extra, sizeof g_llm_extra);
+    os_strcpyn(g_llm_url, g_set.llm_url, sizeof g_llm_url);
+    os_strcpyn(g_llm_model, g_set.llm_model, sizeof g_llm_model);
+    os_strcpyn(g_llm_key, g_set.llm_api_key, sizeof g_llm_key);
+    os_strcpyn(g_llm_extra, g_set.llm_extra, sizeof g_llm_extra);
     g_llm_wait = g_set.llm_fallback == 1;           // rules | pause (rows.h)
     g_llm_mem_player = g_set.llm_memory_mode == 1;  // pair | player
     if (g_llm_timeout < 2) g_llm_timeout = 2;
@@ -1749,6 +1998,7 @@ internal void llm_install(void) {
     if (g_llm_talk_turns < 1) g_llm_talk_turns = 1;   // no upper limit: [end] or the turns, whatever comes first
     if (g_texts_missing) g_llm_on = 0;   // no prompt texts (texts.c)
     if (!g_llm_on) { if (g_log) fprintf(g_log, "# llm: off\n"); return; }
+#ifdef _WIN32
     WCHAR wurl[256];
     MultiByteToWideChar(CP_ACP, 0, g_llm_url, -1, wurl, 256);
     URL_COMPONENTS uc;
@@ -1765,8 +2015,37 @@ internal void llm_install(void) {
     }
     g_llm_port = uc.nPort;
     g_llm_https = uc.nScheme == INTERNET_SCHEME_HTTPS;
-    g_llm_event = CreateEventA(NULL, FALSE, FALSE, NULL);
-    g_llm_thread = CreateThread(NULL, 0, llm_worker, NULL, 0, NULL);
+#else   // scheme://host[:port][/path], as WinHttpCrackUrl reads it; https wants a TLS the mod has not here
+    const char *u = g_llm_url, *host = strstr(u, "://");
+    g_llm_https = host && host - u == 5 && !os_strnicmp(u, "https", 5);
+    int scheme_ok = host && (g_llm_https || (host - u == 4 && !os_strnicmp(u, "http", 4)));
+    host = host ? host + 3 : u;
+    const char *path = host + strcspn(host, "/?#"), *colon = NULL;
+    const char *h0 = host, *h1 = path;   // the host without [ ] round an IPv6 address
+    if (*host == '[') {
+        const char *rb = memchr(host, ']', (size_t)(path - host));
+        h0 = host + 1, h1 = rb ? rb : path;
+        colon = rb && rb[1] == ':' ? rb + 1 : NULL;
+    } else colon = memchr(host, ':', (size_t)(path - host));
+    if (colon && colon < h1) h1 = colon;
+    g_llm_port = colon ? atoi(colon + 1) : g_llm_https ? 443 : 80;
+    if (!scheme_ok || h1 <= h0 || h1 - h0 >= (int)sizeof g_llm_host || g_llm_port <= 0 || g_llm_port > 65535 ||
+        strlen(path) >= sizeof g_llm_path) {
+        if (g_log) fprintf(g_log, "# llm: bad url '%s' - off\n", g_llm_url);
+        g_llm_on = 0;
+        return;
+    }
+    if (g_llm_https) {
+        if (g_log) fprintf(g_log, "# llm: url '%s' - https needs Windows' WinHTTP, here only http - off\n", g_llm_url);
+        g_llm_on = 0;
+        return;
+    }
+    memcpy(g_llm_host, h0, (size_t)(h1 - h0));
+    g_llm_host[h1 - h0] = 0;
+    snprintf(g_llm_path, sizeof g_llm_path, "%s%s", *path == '/' ? "" : "/", path);
+#endif
+    g_llm_event = os_event_new(FALSE, FALSE);
+    g_llm_thread = os_thread_new(llm_worker, NULL);
     if (g_log) fprintf(g_log, "# llm: on - %s, model '%s', lines %d, chat %d, decide %d, ai_talk %d (show %d, gap %d s, turns %d), "
                        "ai_decide %d, equal %d, timeout %d s, fallback %s, constrained %d, memory %d (%s)\n", g_llm_url, g_llm_model, g_llm_lines,
                        g_llm_chat, g_llm_decide, g_llm_ai_talk, g_llm_talk_show, g_llm_talk_gap, g_llm_talk_turns, g_llm_ai_decide,

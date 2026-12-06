@@ -132,8 +132,8 @@ internal void uc_face_travel(const float *now, float *t, const uc_obj *o) {
     if (!g_set.units_face_travel || !o->has_was || o->rotting || o->dead || o->foundation) return;
     if (g_uf_gen != g_uc_walk_gen) {   // the walk's first: its share of the ease
         LARGE_INTEGER q, f;
-        QueryPerformanceCounter(&q);
-        QueryPerformanceFrequency(&f);
+        os_perf_count(&q);
+        os_perf_freq(&f);
         float dt = g_uf_at.QuadPart ? (float)((double)(q.QuadPart - g_uf_at.QuadPart) / (double)f.QuadPart) : 0.0f;
         if (dt > 0.25f) dt = 0.25f;
         g_uf_k = 1.0f - expf(-dt / UF_EASE_S);
@@ -285,10 +285,10 @@ internal void pt_clock(void) {   // once a frame
     LONG f = g_rd_frames;
     if (f == g_pt_frame) return;
     g_pt_frame = f;
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     double newest = g_cp_clock, step = g_cp_step_ms, rate = g_cp_rate;
     LONGLONG at = g_cp_clock_at;
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
     LONGLONG now = qpc_ticks();
     double per_ms = (double)rd_qpc_ms(1), aim = newest + (double)(now - at) / per_ms * rate - 1.5 * step, t = g_pt_show_ms;
     if (!at || !(rate > 0.0) || !(step > 0.0)) t = -1.0;
@@ -312,7 +312,7 @@ internal int uc_follow_pose(ee_unit *u, float *drawn) {
     if (d < 0.0) return 0;
     int x = unit_get_x(u), y = unit_get_y(u), found = 0;
     uc_obj ob;
-    EnterCriticalSection(&g_cp_cs);   // the newest copy is never the one the simulation writes into
+    os_lock_enter(&g_cp_cs);   // the newest copy is never the one the simulation writes into
     if (g_cp_new >= 0 && g_cp[g_cp_new].ok) {
         const uc_copy *c = &g_cp[g_cp_new];
         for (int ty = y - 1; ty <= y + 1 && !found; ty++)
@@ -325,7 +325,7 @@ internal int uc_follow_pose(ee_unit *u, float *drawn) {
                 }
             }
     }
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
     if (!found) return 0;
     memcpy(drawn, ob.pm, 12 * sizeof *drawn);
     uc_pose_v f, to;
@@ -379,24 +379,24 @@ internal int pt_blend(void *o, float ms, float *vals, int n, const float *cur) {
 // the frame's draws, collect_copy.c fx_build)
 internal uint32_t __thiscall pt_hook_draw(ee_particle3d *o) {
     float *place = particle3d_place_at(o), *fade = particle3d_fade_at(o), *angles = particle3d_angles_at(o), cur[7], b[7];
-    EnterCriticalSection(&g_fx_remake_cs);
+    os_lock_enter(&g_fx_remake_cs);
     memcpy(cur, place, 12); memcpy(cur + 3, angles, 12); cur[6] = *fade;
     int blend = pt_blend(o, particle3d_get_moved_ms(o), b, 7, cur);
     if (blend) memcpy(place, b, 12), memcpy(angles, b + 3, 12), *fade = b[6];
     uint32_t r = eee3_d_particle_draw(o);
     if (blend) memcpy(place, cur, 12), memcpy(angles, cur + 3, 12), *fade = cur[6];
-    LeaveCriticalSection(&g_fx_remake_cs);
+    os_lock_leave(&g_fx_remake_cs);
     return r;
 }
 internal uint32_t __thiscall pt_hook_draw2d(ee_particle2d *o) {
     float *place = particle2d_place_at(o), *fade = particle2d_fade_at(o), *angle = particle2d_angle_at(o), cur[5], b[5];
-    EnterCriticalSection(&g_fx_remake_cs);
+    os_lock_enter(&g_fx_remake_cs);
     memcpy(cur, place, 12); cur[3] = *angle, cur[4] = *fade;
     int blend = pt_blend(o, particle2d_get_moved_ms(o), b, 5, cur);
     if (blend) memcpy(place, b, 12), *angle = b[3], *fade = b[4];
     uint32_t r = eee2_d_particle_draw(o);
     if (blend) memcpy(place, cur, 12), *angle = cur[3], *fade = cur[4];
-    LeaveCriticalSection(&g_fx_remake_cs);
+    os_lock_leave(&g_fx_remake_cs);
     return r;
 }
 // A WATER SPLASH BETWEEN STEPS (the player, 2026-11-15: "the water splash effect (projectile hit) dosnt animate smothly,
@@ -409,7 +409,7 @@ internal uint32_t __thiscall pt_hook_draw2d(ee_particle2d *o) {
 // share of its life; seen again with a smaller progress, a new splash in the same memory) and its progress drawn is the
 // pieces' time since over its life - never past the game's own.
 internal uint32_t __thiscall ws_hook_draw(ee_water_splash *o) {
-    EnterCriticalSection(&g_fx_remake_cs);   // its Queue copies progress into drawn on the simulation's thread (pt_hook_draw)
+    os_lock_enter(&g_fx_remake_cs);   // its Queue copies progress into drawn on the simulation's thread (pt_hook_draw)
     float was = water_splash_get_drawn(o);
     ee_graphic_effect *ge = water_splash_get_graphic_effect(o);
     int life = ge ? graphic_effect_get_life_ms(ge) : 0;
@@ -430,7 +430,7 @@ internal uint32_t __thiscall ws_hook_draw(ee_water_splash *o) {
     }
     uint32_t r = eee3_d_water_splash_draw(o);
     water_splash_set_drawn(o, was);
-    LeaveCriticalSection(&g_fx_remake_cs);
+    os_lock_leave(&g_fx_remake_cs);
     return r;
 }
 // THE FARMS' STALKS SWAYING BETWEEN STEPS (with the animation's: picture collect anim; the player, 2026-11-13: "do the
@@ -583,9 +583,9 @@ internal uint32_t fsw_draw(ee_farm_fx *o) {
 }
 // (under g_fx_remake_cs: its Queue copies the tops into the model drawn on the simulation's thread, pt_hook_draw)
 internal uint32_t __thiscall fsw_hook_draw(ee_farm_fx *o) {
-    EnterCriticalSection(&g_fx_remake_cs);
+    os_lock_enter(&g_fx_remake_cs);
     uint32_t r = fsw_draw(o);
-    LeaveCriticalSection(&g_fx_remake_cs);
+    os_lock_leave(&g_fx_remake_cs);
     return r;
 }
 // The update's sway step left out where nothing shows it: it sets every stalk top's point one by one on the simulation's
@@ -1833,18 +1833,18 @@ internal int collect_during_begin(void) {
     if (!g_uc_during_on || !g_uc_own || g_uc_fill != 2 || g_uc_drawn != 2 || g_uc_opacity != 2 || !g_cp_on || !g_cp_view[4] ||
         *game_free_camera_at())
         return 0;
-    InterlockedExchange(&g_uc_in_during, 1);
+    os_atomic_xchg(&g_uc_in_during, 1);
     if (g_rwl_nonstep > 0) { g_uc_in_during = 0; return 0; }
     ee_map *map = game_map();
     ee_player *pl = map ? local_player() : NULL;
     uc_copy *c = NULL;
     long b[4] = { 0, 0, -1, -1 };
     if (map) uc_rows_box(map, b);
-    EnterCriticalSection(&g_cp_cs);
+    os_lock_enter(&g_cp_cs);
     if (map && b[1] <= b[3] && g_cp_new >= 0 && cp_fits(&g_cp[g_cp_new], map, pl, (int)b[0], (int)b[1], (int)b[2], (int)b[3]) &&
         (g_cp[g_cp_new].at != g_uc_walked_at || (g_cp_smooth == 1 && g_uc_walked_alpha < 1.0f)))
         c = &g_cp[g_cp_read = g_cp_new], g_cp_new_seen = 1;
-    LeaveCriticalSection(&g_cp_cs);
+    os_lock_leave(&g_cp_cs);
     if (!c) { g_uc_in_during = 0; return 0; }
     g_uc_during_c = c;
     g_uc_during = 1;
@@ -1886,12 +1886,14 @@ __attribute__((naked, used)) void collect_thunk(void) {
 
 internal int g_uc_installed, g_uc_during_ok;
 internal void collect_install(void) {
+#ifdef _WIN32   // Linux and macOS have no retail engine DLL to take these from: they stay NULL, the walk not installed
     HMODULE lle = GetModuleHandleA("Low-Level Engine.dll");
     g_uc_enter = lle ? (uc_lock_fn)(void *)GetProcAddress(lle, "?Enter@TSCriticalSection@@QAEXXZ") : NULL;
     g_uc_leave = lle ? (uc_lock_fn)(void *)GetProcAddress(lle, "?Leave@TSCriticalSection@@QAEXXZ") : NULL;
     g_uc_transform_ctor = lle ? (transform_ctor_fn)(void *)GetProcAddress(lle, "??0GETransformation@@QAE@XZ") : NULL;
-    InitializeCriticalSection(&g_cp_cs);
-    InitializeCriticalSection(&g_kc_cs);
+#endif
+    os_lock_init(&g_cp_cs);
+    os_lock_init(&g_kc_cs);
     g_kc_cs_ok = 1;
     g_cp_cs_ok = 1;
     g_uc_lock_at = (uintptr_t)engine_display_picker_lock_at();

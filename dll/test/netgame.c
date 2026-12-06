@@ -17,15 +17,15 @@ internal struct {
     int mode, humans, host_slot;   // mode 1 host, 2 join (0: a single-player test); the host's slot
     int seat;                      // a joiner's seat: its name "Join<seat>" (the host's 0, "Host")
     int asked, wait;               // the host / join action queued
-    DWORD menu_since;              // the UI's actions run since (GetTickCount)
+    DWORD menu_since;              // the UI's actions run since (os_ticks)
     volatile LONG started;         // the host pressed Start
-    DWORD full_since;              // the lobby full since (GetTickCount, 0: not full)
+    DWORD full_since;              // the lobby full since (os_ticks, 0: not full)
 } g_net = { 0, 2, 0, 0, 0, 0, 0, 0, 0 };
 
 internal void mp_load(const char *ini) {
     char v[16];
-    GetPrivateProfileStringA("autotest", "mp", "", v, sizeof v, ini);
-    g_net.mode = !lstrcmpiA(v, "host") ? 1 : !lstrcmpiA(v, "join") ? 2 : 0;
+    os_ini_get("autotest", "mp", "", v, sizeof v, ini);
+    g_net.mode = !os_strcmpi(v, "host") ? 1 : !os_strcmpi(v, "join") ? 2 : 0;
     g_net.humans = ini_int("autotest", "mp_humans", 2, ini);
     if (g_net.humans < 2) g_net.humans = 2;
     if (g_net.humans > 8) g_net.humans = 8;
@@ -42,8 +42,8 @@ internal int mp_connect_slot(void) { return g_net.mode == 2 && g_net.host_slot >
 // them in advance) - so the host names the seats first, its own 0 "Host", a joiner's "Join<seat>" (mp_seat=<n>). The
 // handler then sends the seat's record to every PC as slot <the record's +0x20>, so that is the seat's number too.
 internal char *mp_seat_name(char *s, int seat) {
-    if (seat) wsprintfA(s, "Join%d", seat);
-    else lstrcpyA(s, "Host");
+    if (seat) os_sprintf(s, "Join%d", seat);
+    else os_strcpy(s, "Host");
     return s;
 }
 // host or join, 2 s after the main menu runs the UI's actions (the menu set up), once
@@ -64,13 +64,14 @@ internal void mp_ask(DWORD now) {
             setup_slot_set_index(s, i);   // where a seat's player's record goes (the handler sends it to +0x20's slot)
             if (i >= g_net.humans) continue;
             setup_slot_set_type(s, 1);
-            __attribute__((aligned(8))) uint8_t w[32];   // the game's own assignment: the slots' names share their text
+            // the game's own assignment: the slots' names share their text
+            __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
             wstring_init_text(w, mp_seat_name(n, i));
             wstring_copy(setup_slot_name_at(s), w);
             wstring_free(w);
         }
-    if (g_net.mode == 1) wsprintfA(game, "eeaimod%d", g_slot);
-    else lstrcpyA(game, "127.0.0.1");
+    if (g_net.mode == 1) os_sprintf(game, "eeaimod%d", g_slot);
+    else os_strcpy(game, "127.0.0.1");
     ee_join_action *act = join_action_new(g_net.mode == 1 ? 0 : 2, player, game);
     if (!act) return;
     ui_queue_action(game_get_ui(), act);
@@ -108,7 +109,7 @@ internal void mp_lobby(DWORD now) {
         return;
     }
     if (now - g_net.full_since < 3000) return;
-    InterlockedExchange(&g_net.started, 1);
+    os_atomic_xchg(&g_net.started, 1);
     // every slot its own colour for the Start button's check (the game starts from the setup randmap_rewrite makes on
     // every PC) and every human ready (+0x35, the flags' second byte: the lobby's Ready box a joiner ticks)
     for (int i = 0; i < 16; i++) {
@@ -127,7 +128,7 @@ internal void mp_lobby(DWORD now) {
     int r = lobby_start(mp_start_form(), 0);
     log_line("# mp: Start pressed (%d)\n", r);
     if (mps_refused()) {   // (refused: the PCs' mods or settings not alike - a joiner's fingerprint not come yet: again in 3 s)
-        InterlockedExchange(&g_net.started, 0);
+        os_atomic_xchg(&g_net.started, 0);
         g_net.full_since = now ? now : 1;
     }
 }
@@ -153,20 +154,20 @@ internal void mp_game_start(void) {
 
 internal void __thiscall mp_step(void *act) {
     (void)act;
-    DWORD now = GetTickCount();
+    DWORD now = os_ticks();
     if (g_net.asked) mp_local_seat();
     if (!g_net.asked) { mp_ask(now); if (g_net.asked) mps_lobby_begin(1); return; }   // (no lobby screen here: its fingerprint from this step - mp_settings.c)
     mps_lobby_tick();
     if (g_net.mode == 1) mp_lobby(now);
 }
-internal DWORD WINAPI mp_thread(LPVOID unused) {
+internal OS_THREAD(mp_thread, unused) {
     (void)unused;
     void **base = pause_action_vtable();
     g_net_vt[0] = base[-1];
     for (int i = 0; i < 3; i++) g_net_vt[1 + i] = base[i];
     g_net_vt[1 + 1] = (void *)mp_step;
     while (!game_time()) {
-        Sleep(500);
+        os_sleep(500);
         ee_ui *ui = game_get_ui();
         uint8_t *act = ui ? pause_action_alloc() : NULL;
         if (!act) continue;
@@ -193,5 +194,5 @@ internal void mp_start(void) {
     if (!g_net.mode) return;
     log_line("# mp: %s (%d humans%s)\n", g_net.mode == 1 ? "host" : "join", g_net.humans,
              g_net.mode == 2 ? ", the host's ports" : "");
-    CloseHandle(CreateThread(NULL, 0, mp_thread, NULL, 0, NULL));
+    os_thread_close(os_thread_new(mp_thread, NULL));
 }

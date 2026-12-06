@@ -1138,10 +1138,10 @@ internal void charge_tick(uint32_t now) {
     charge_pass(now - g_charge.logged >= 60000 ? line : NULL, g_charge.a, g_charge.d);
     if (line[0] && g_log) {
         g_charge.logged = now;
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "# %.1f min %s", now / 60000.0, line);
         fflush(g_log);
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
 }
 internal void cmd_army(char *out, const char *args) {

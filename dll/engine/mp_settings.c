@@ -56,6 +56,7 @@ internal int mps_size(const struct setting_row *r, const uint8_t *at) {
     default: return 4;
     }
 }
+#ifdef _WIN32
 internal uint32_t mps_dll_hash(void) {
     HMODULE self = NULL;
     char path[MAX_PATH];
@@ -70,6 +71,26 @@ internal uint32_t mps_dll_hash(void) {
     CloseHandle(f);
     return h;
 }
+#else
+// the module's file: in the mod's folder (g_game_dir on OpenEE64: eeaimod.c install), named by mod.ini's Native, the
+// suffix OpenEE64 gives a module here
+internal uint32_t mps_dll_hash(void) {
+    char path[MAX_PATH + 32];
+#ifdef __APPLE__
+    snprintf(path, sizeof path, "%sageofai.dylib", g_game_dir);
+#else
+    snprintf(path, sizeof path, "%sageofai.so", g_game_dir);
+#endif
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    uint32_t h = 2166136261u;
+    static uint8_t buf[65536];
+    size_t got;
+    while ((got = fread(buf, 1, sizeof buf, f)) > 0) h = mps_fnv(h, buf, got);
+    fclose(f);
+    return h;
+}
+#endif
 internal void mps_fp_make(struct mps_fp *fp) {
     memset(fp, 0, sizeof *fp);
     fp->format = MPS_FORMAT;
@@ -128,7 +149,7 @@ internal int mps_pack(uint8_t *out, int cap) {   // -> the bytes (out NULL: coun
 }
 internal void mps_values_send(void) {
     static uint8_t blob[MPS_CHUNKS * MPS_CHUNK], msg[6 + MPS_CHUNK];
-    DWORD now = GetTickCount();
+    DWORD now = os_ticks();
     if (g_mps.values_sent && now - g_mps.values_sent < 5000) return;
     int n = mps_pack(blob, sizeof blob), chunks = (n + MPS_CHUNK - 1) / MPS_CHUNK;
     if (n > (int)sizeof blob || n > 0xFFFF) return;
@@ -211,8 +232,8 @@ internal int mps_take(void) {
                 const uint8_t *at = host + (r->kind == SETK_STR_P ? p * r->a : 0);
                 mps_text(&one, at, v, sizeof v);
                 if (r->kind == SETK_STR_P) snprintf(key, sizeof key, "%s%d", g_autotest ? r->name : r->key, p);
-                else lstrcpynA(key, g_autotest ? r->name : r->key, sizeof key);
-                WritePrivateProfileStringA(sec, key, v, file);
+                else os_strcpyn(key, g_autotest ? r->name : r->key, sizeof key);
+                os_ini_set(sec, key, v, file);
                 // (read back as the file will be: alike, or told)
                 if (one.kind != SETK_STR && mps_raw(&one) <= (int)sizeof tmp && setting_value(&one, file, sec, key, v, tmp) && memcmp(tmp, at, (size_t)mps_raw(&one))) odd++;
             }
@@ -241,7 +262,7 @@ internal void cmd_mptake(char *out, const char *args) {
 internal void mps_lobby_tick(void) {
     if (!g_mps.on || !g_mps.lobby || !game_server()) return;
     if (game_time()) { g_mps.lobby = 0; return; }   // (the game runs: the lobby is over - nothing more in its turns)
-    DWORD now = GetTickCount();
+    DWORD now = os_ticks();
     if (g_mps.sent && now - g_mps.sent < 5000) return;
     struct mps_fp fp;
     mps_fp_make(&fp);
@@ -315,7 +336,7 @@ internal int mps_host_start(int humans) {
 internal int mps_refused(void) { return g_mps.refused[0] != 0; }
 
 internal void mps_install(void) {
-    for (int i = 0; i < SETTING_N; i++) g_mps_row[i] = lstrcmpA(k_settings[i].sec, "random_map") != 0;   // (the map options: mapgen.c's)
+    for (int i = 0; i < SETTING_N; i++) g_mps_row[i] = os_strcmp(k_settings[i].sec, "random_map") != 0;   // (the map options: mapgen.c's)
 #define MPS_LOCAL(key) g_mps_row[SETTING_##key] = 0;
     SETTING_LOCAL(MPS_LOCAL)
 #undef MPS_LOCAL

@@ -569,8 +569,9 @@ extern "C" uint32_t vector_size(void *p1) {
 }
 
 // his statistics series k (dll/ai/armies.c ar_stat, attack.c's "# battle"): its points, 8-byte {value, time} records as
-// retail's (he reads the last one's first dword); NULL past the 31 series
-static_assert(sizeof(EEStatisticsPoint) == 8, "his series records are 8 bytes");
+// retail's (he reads the last one's first dword; two 8-byte longs on Linux and macOS, dll/game/world.c
+// STAT_POINT_BYTES); NULL past the 31 series
+static_assert(sizeof(EEStatisticsPoint) == 2 * sizeof(long), "his series records are STAT_POINT_BYTES");
 extern "C" uint8_t *player_stats_get_begin(const ee_player_stats *st, int k)
 {
     EEPlayerStatistics* theStats = layer::obj<EEPlayerStatistics>(st);

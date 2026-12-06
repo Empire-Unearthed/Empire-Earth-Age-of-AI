@@ -93,7 +93,7 @@ internal void um_build(int i) {
     uint32_t n = g_um.n[i], *size = um_size(map);
     if (!n || !head) return;
     if (head->parent != head || *size) {   // something put records in besides the walk: the game's insert for ours too
-        InterlockedIncrement(&g_um.unclean);
+        os_atomic_inc(&g_um.unclean);
         for (uint32_t k = 0; k < n; k++) {
             void *found[2], *pair[2] = { (void *)(uintptr_t)g_um.e[i][k].key, g_um.e[i][k].rec };
             sort_map_insert(map, found, pair);
@@ -123,7 +123,7 @@ internal void um_compare(void) {
         uint32_t n = g_um.n[i];
         if (!head) continue;
         um_sort(g_um.e[i], n);
-        InterlockedIncrement(&g_um.compared);
+        os_atomic_inc(&g_um.compared);
         uint32_t k = 0, at = (uint32_t)-1;
         for (um_node *x = head->left; x != head && k <= n; k++) {
             if (k < n && at == (uint32_t)-1 && (x->key != g_um.e[i][k].key || x->rec != g_um.e[i][k].rec)) at = k;
@@ -131,7 +131,7 @@ internal void um_compare(void) {
             else { um_node *p = x->parent; while (p != head && x == p->right) x = p, p = p->parent; x = p; }
         }
         if (k == n && at == (uint32_t)-1 && *um_size(map) == n) continue;
-        InterlockedIncrement(&g_um.differ);
+        os_atomic_inc(&g_um.differ);
         if (g_um.logged++ < 12) log_locked("# maps: map %d differs: %u in the game's (%u counted), %u in the list, first at %u\n", i, *um_size(map), k, n, at);
     }
 }
@@ -145,7 +145,7 @@ internal void um_walk_end(void) {
     int mode = um_mode();
     if (mode == 1) {
         for (int i = 0; i < UM_MAPS; i++) um_build(i);
-        InterlockedIncrement(&g_um.builds);
+        os_atomic_inc(&g_um.builds);
     } else if (mode == 2) um_compare();
 }
 // a map emptied: its nodes kept for the next update (beyond UM_SPARE given back)

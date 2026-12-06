@@ -75,7 +75,7 @@ internal const struct { const char *key; size_t off; char kind; } k_style_keys[]
     { "epoch_max", offsetof(struct ai_cfg, epoch_max), SK_NUM },
 };
 internal int style_key(const char *key) {   // its index in k_style_keys, -1: no style key
-    for (size_t k = 0; k < sizeof k_style_keys / sizeof *k_style_keys; k++) if (!lstrcmpiA(key, k_style_keys[k].key)) return (int)k;
+    for (size_t k = 0; k < sizeof k_style_keys / sizeof *k_style_keys; k++) if (!os_strcmpi(key, k_style_keys[k].key)) return (int)k;
     return -1;
 }
 // style key k = v onto c; 0: v out of its range (*why)

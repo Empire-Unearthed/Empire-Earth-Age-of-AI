@@ -338,13 +338,13 @@ internal int wk_needs(ee_player *pl, ee_resource_mgr *rm, unsigned idx, struct w
     if (g_log && (!q->log_t || now - q->log_t >= 300000)) {
         q->log_t = now ? now : 1;
         static const char *nm[7] = { "", "", "food", "wood", "stone", "gold", "iron" };
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "# needs: P%u at %.1f min: the last %d minutes", idx, now / 60000.0, q->n);
         for (int r = 2; r < 7; r++)
             fprintf(g_log, " | %s in %d out %d bank %d, a citizen brings %.0f a minute, needed %.0f a minute (held back %d)", nm[r], q->sum_in[r], q->sum_out[r], stock[r],
                     (double)q->per_cit[r], (double)q->need[r], reserve[r]);
         fprintf(g_log, "\n");
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
     return total > 0;
 }

@@ -220,11 +220,11 @@ internal void mt_values(ee_player *pl, unsigned idx) {
     static uint32_t logged[16];
     if (g_autotest && g_log && (!logged[idx] || now < logged[idx] || now / 300000 != logged[idx] / 300000)) {   // # value: every 5 minutes
         logged[idx] = now ? now : 1;
-        EnterCriticalSection(&g_lock);
+        os_lock_enter(&g_lock);
         fprintf(g_log, "# value: P%u at %.1f min: foe %d (%d types) |", idx, now / 60000.0, tot, nm);
         for (int i = 0; i < v->n; i++) fprintf(g_log, " %d:%.2f/%.0f", v->type[i], v->val[i], mt_price(pl, idx, v->type[i], NULL, NULL));
         fprintf(g_log, "\n");
-        LeaveCriticalSection(&g_lock);
+        os_lock_leave(&g_lock);
     }
 }
 // VALUE's price (SPARE: food, wood and stone by what lies unused)
@@ -346,7 +346,7 @@ internal void mt_log(ee_player *pl, unsigned idx, unsigned min) {
     }
     int *st = player_stock_at(pl);
     float sm = m->samples ? (float)m->samples : 1.0f;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# metal: P%u at %u min: inc %d %d %d %d %d | stock %d %d %d %d %d |", idx, min, m->inc[2], m->inc[3], m->inc[4],
             m->inc[5], m->inc[6], st[2], st[3], st[4], st[5], st[6]);
     for (int b = 0; b < MT_NB; b++)
@@ -365,7 +365,7 @@ internal void mt_log(ee_player *pl, unsigned idx, unsigned min) {
     fprintf(g_log, " | by type");
     for (int t = 0; t < G_TYPES_N; t++) if (m->by_type[t] >= 200) fprintf(g_log, " %d:%d", t, m->by_type[t]);
     fputc('\n', g_log);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
     m->samples = m->saving = m->save_refused = 0;
     m->save_gi = m->stock_gi = m->navy_gi = 0;
     m->picks = m->kept = m->nowait = m->waited = m->navy_cut = 0;

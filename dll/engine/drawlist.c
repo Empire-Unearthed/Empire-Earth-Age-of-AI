@@ -115,7 +115,7 @@ internal int __thiscall hook_acquire(ee_dmg_model *g) {
         g_ts_enter(cs);
         int busy = 0;
         for (int i = 0; i < AQ_BUSY; i++) busy |= g_aq_busy[i] == g;
-        if (busy) { g_ts_leave(cs); Sleep(1); continue; }
+        if (busy) { g_ts_leave(cs); os_sleep(1); continue; }
         int users = dmg_model_get_users(g);
         if (g_aq_fast && users && !dmg_model_get_loading(g)) {
             dmg_model_set_users(g, users + 1);
@@ -140,9 +140,11 @@ internal int __thiscall hook_acquire(ee_dmg_model *g) {
     }
 }
 internal void draw_many_install(void) {
+#ifdef _WIN32   // (Linux and macOS have no Low-Level Engine.dll to look its lock up in: acquire stays the game's)
     HMODULE lle = GetModuleHandleA("Low-Level Engine.dll");
     g_ts_enter = lle ? (ts_lock_fn)(void *)GetProcAddress(lle, "?Enter@TSCriticalSection@@QAEXXZ") : NULL;
     g_ts_leave = lle ? (ts_lock_fn)(void *)GetProcAddress(lle, "?Leave@TSCriticalSection@@QAEXXZ") : NULL;
+#endif
     g_aq_fast = g_set.draw_many_units;
     g_aq_walls = g_set.wall_skirts;   // walls.c PART OF THE MESH (only the models: with improved_walls or without)
     // (the own renderer's kept trees and records: render_units.c kt_gfx_loads)

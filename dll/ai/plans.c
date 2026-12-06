@@ -161,7 +161,7 @@ internal void plans_tick(ee_player *pl, uint32_t now) {
     }
     static char why[96];
     int to = -1;
-    if (!plan_fits(idx, s->plan)) lstrcpyA(why, "it no longer fits");
+    if (!plan_fits(idx, s->plan)) os_strcpy(why, "it no longer fits");
     else if (cur < PL_FAIL) snprintf(why, sizeof why, "its returns %.2f", cur);
     else if (bp >= 0 && best > cur * PL_BETTER) { snprintf(why, sizeof why, "%s returns %.2f against its %.2f", k_plans[bp].name, best, cur); to = bp; }
     else return;

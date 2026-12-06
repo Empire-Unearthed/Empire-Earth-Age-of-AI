@@ -272,11 +272,11 @@ internal void food_camp(ee_player *pl, unsigned idx, uint32_t now) {
                 build_mgr_queue_add(bm, e, entry);
                 g_camp[idx].n++;
                 if (g_log) {
-                    EnterCriticalSection(&g_lock);
+                    os_lock_enter(&g_lock);
                     fprintf(g_log, "# food: P%u at %.1f min: a Settlement queued at %d,%d by %d wild food (cost F%d W%d S%d G%d I%d)\n", idx,
                             now / 60000.0, x, y, bf, unit_cost(pl, UT(B_SETTLEMENT), 2), unit_cost(pl, UT(B_SETTLEMENT), 3), unit_cost(pl, UT(B_SETTLEMENT), 4),
                             unit_cost(pl, UT(B_SETTLEMENT), 5), unit_cost(pl, UT(B_SETTLEMENT), 6));
-                    LeaveCriticalSection(&g_lock);
+                    os_lock_leave(&g_lock);
                 }
                 return;
             }
@@ -288,10 +288,10 @@ internal void food_log(ee_player *pl, unsigned idx, uint32_t now) {
     if (now / 300000 == last[idx] / 300000 && last[idx]) return;
     last[idx] = now ? now : 1;
     (void)pl;
-    EnterCriticalSection(&g_lock);
+    os_lock_enter(&g_lock);
     fprintf(g_log, "# food: P%u at %u min: plan %d, pulled %u, hunters sent %u, nearest bushes %u\n", idx, now / 60000,
             FOOD_PLAN(idx), g_fd[idx].pulled, g_fd[idx].hunt_sent, g_fd[idx].near_pick);
-    LeaveCriticalSection(&g_lock);
+    os_lock_leave(&g_lock);
 }
 internal void food_install(const char *autotest_ini) {
     g_food_plan = SETTING_BITS(g_set_ai[1].food_plan);

@@ -88,7 +88,7 @@ internal const char *const k_color_names[17][3] = {
 internal int color_index(const char *s) {   // by its name; -1: none
     for (int c = 0; c < 17; c++)
         for (int k = 0; k < 3; k++)
-            if (k_color_names[c][k][0] && !lstrcmpiA(s, k_color_names[c][k])) return c;
+            if (k_color_names[c][k][0] && !os_strcmpi(s, k_color_names[c][k])) return c;
     return -1;
 }
 internal int color_index_exact(const char *s) {   // the same, written as it is - a name of the text language (color.red)

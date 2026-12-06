@@ -430,7 +430,8 @@ bool EECPUnitManager::StartProduction(EECPUMRequest& inRequest, long& outMade)
 extern "C" uint8_t *unit_mgr_request_at(const ee_unit_mgr *um, int i)
 {
     EECPUnitManager* theManager = layer::obj<EECPUnitManager>(um);
-    static_assert(sizeof(EECPUMRequest) == 16, "his request entries are 16 bytes");
+    static_assert(sizeof(EECPUMRequest) == 4 * sizeof(long),
+                  "his request entries are 4 longs (game/world.c um_request)");
     return i >= 0 && static_cast<size_t>(i) < theManager->mRequests.size() ? reinterpret_cast<uint8_t *>(&theManager->mRequests[i]) : NULL;
 }
 
@@ -528,6 +529,14 @@ extern "C" int *research_mgr_get_epoch_end(const ee_research_mgr *rs, int e)
     std::vector<long>* theIDs = ResearchEpochIDs(rs, e);
     return theIDs != NULL ? reinterpret_cast<int *>(theIDs->data() + theIDs->size()) : NULL;
 }
+#else
+// Linux and macOS: a long is 8 bytes, so his int* cannot walk these std::vector<long>s; the lists are empty there
+// (NULL begin and end: his loops see no entry) until his code reads them by index (research_mgr_pool_at)
+extern "C" int *research_mgr_get_pool_begin(const ee_research_mgr *) { return NULL; }
+extern "C" int *research_mgr_get_pool_end(const ee_research_mgr *) { return NULL; }
+extern "C" void research_mgr_set_pool_end(ee_research_mgr *, int *) {}
+extern "C" int *research_mgr_get_epoch_begin(const ee_research_mgr *, int) { return NULL; }
+extern "C" int *research_mgr_get_epoch_end(const ee_research_mgr *, int) { return NULL; }
 #endif
 
 extern "C" void resource_mgr_assign(ee_resource_mgr *rm, ee_unit *u, ee_unit *site)
@@ -658,6 +667,7 @@ extern "C" void unit_vec_set_end(void *v, ee_unit **e)
     theUnits->resize(static_cast<size_t>(reinterpret_cast<EEComplexUnit**>(e) - theUnits->data()));
 }
 
+#if defined(_WIN32)
 // his build plan (retail cm+8, econ.c cmd_plan: key the unit type, value the count, as CheckBuildingCounts 0x46CD18
 // walks it) is mUnitCounts, a map: his plan node pointers are the Microsoft STL's tree nodes, the plan the head node
 typedef std::remove_pointer_t<std::map<long, long>::_Nodeptr> LayerPlanNode;
@@ -701,3 +711,45 @@ extern "C" int plan_node_get_unknown_10(const ee_plan_node *o)
 {
     return static_cast<int>(layer::obj<LayerPlanNode>(o)->_Myval.second);
 }
+#else
+// his build plan (retail cm+8, econ.c cmd_plan: key the unit type, value the count) is mUnitCounts, a map. Linux and
+// macOS: the system C++ library's map, whose nodes are its own: the plan is the map, an entry the map's own pair, and
+// the entry after one the next key's (his walk starts at the plan: this thread's map). After the last, the plan.
+namespace {
+thread_local const std::map<long, long>* sPlanWalked = nullptr;
+ee_plan_node *PlanEntry(const std::map<long, long>* inMap, std::map<long, long>::const_iterator inAt)
+{
+    return inAt == inMap->end() ? reinterpret_cast<ee_plan_node *>(const_cast<std::map<long, long>*>(inMap))
+                                : reinterpret_cast<ee_plan_node *>(const_cast<std::pair<const long, long>*>(&*inAt));
+}
+}
+
+extern "C" ee_plan_node *civ_mgr_get_plan(const ee_civ_mgr *o)
+{
+    EECPCivilizationManager* theManager = layer::obj<EECPCivilizationManager>(o);
+    sPlanWalked = &theManager->mUnitCounts;
+    return reinterpret_cast<ee_plan_node *>(&theManager->mUnitCounts);
+}
+
+extern "C" ee_plan_node *plan_node_get_next(const ee_plan_node *o)
+{
+    const std::map<long, long>* theMap = sPlanWalked;
+    if (!theMap)
+        return nullptr;
+    if (reinterpret_cast<const void *>(o) == theMap)
+        return PlanEntry(theMap, theMap->begin());
+    return PlanEntry(theMap, theMap->upper_bound(reinterpret_cast<const std::pair<const long, long>*>(o)->first));
+}
+
+// the plan entry's unit type (the map's key)
+extern "C" int plan_node_get_unknown_c(const ee_plan_node *o)
+{
+    return static_cast<int>(reinterpret_cast<const std::pair<const long, long>*>(o)->first);
+}
+
+// the plan entry's count (the map's value)
+extern "C" int plan_node_get_unknown_10(const ee_plan_node *o)
+{
+    return static_cast<int>(reinterpret_cast<const std::pair<const long, long>*>(o)->second);
+}
+#endif

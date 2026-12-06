@@ -4,7 +4,10 @@
 // function the game uses: world-view-projection, directional lights with the material sources, vertex fog, texture
 // stage 0's operations, alpha test and the colour key; the depth / blend / raster states and samplers are made once
 // per combination, the vertices and indices of each draw copied into one upload buffer.
+// Windows only, as render.c: on Linux and macOS the #else below stands in for what other files use of it, and the
+// files included here give their own.
 
+#ifdef _WIN32
 // ---- vertex buffers ----
 // The display DLLs' buffer is 2442 vertices (DX7Rasterizer::LockVB starts it over when fewer are left), and a ground
 // material's draw writes all of its vertices from the start whatever their count: with the ground's margin
@@ -105,12 +108,32 @@ internal int rd_vb_fits(const rd_vb *vb, DWORD start, DWORD n) {
     g_rd_vb_dropped++;
     return 0;
 }
+#else
+// Linux, macOS: no own renderer - what the units' walk (collect.c), the editor's undo and the pipe read of it: no
+// render object drawing, no frames, no batch, the world's lock never hooked (g_rwl_world NULL: its calls never made)
+enum { RO_TERRAIN, RO_SHADOWS, RO_UNITS, RO_WATER, RO_UI, RO_N };
+internal int g_ro_cur = -1;
+internal volatile LONG g_rd_frames;
+typedef struct { uint8_t fvf[36]; uint32_t w; } rb_vertex;
+internal struct { rb_vertex *v; } g_rb;
+typedef void (*rd_rwl_fn)(void *lock);
+internal rd_rwl_fn g_rwl_read, g_rwl_runlock;
+internal void *g_rwl_world;
+internal int g_rwl_during_handoff;
+internal volatile LONG g_rwl_nonstep, g_uc_in_during;
+internal inline void rd_world_rebuild(int on) { (void)on; }
+internal inline void cmd_rprobe(char *out, const char *args) {
+    (void)args;
+    REPLY("rprobe: needs the own renderer (Windows only)\n");
+}
+#endif
 internal LONGLONG rd_qpc_ms(int ms) {
     static LONGLONG per_ms;
-    if (!per_ms) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); per_ms = f.QuadPart / 1000; }
+    if (!per_ms) { LARGE_INTEGER f; os_perf_freq(&f); per_ms = f.QuadPart / 1000; }
     return per_ms * ms;
 }
 
+#ifdef _WIN32
 // ---- the 3D pipeline ----
 // the vertex shader's constants (D3D7's row vectors: v * world * view * projection, row_major in HLSL); the world
 // matrix and the material are the vertex's own (its draw's entry in the batch's table, rb_world), so draws that differ
@@ -876,16 +899,20 @@ internal void in_flush(void);
 internal void in_cards_end(void);
 internal ID3D11ShaderResourceView *g_mo_srv;   // the animation's pool (render_morph.c), bound with the list
 internal volatile LONG g_rp_state;   // the pipe's rprobe (below)
+#endif
 #include "render_frame.c"     // the frame recorded and drawn at once
 #include "render_shadows.c"   // the dynamic shadows ([display] shadows = dynamic)
 #include "render_silhouette.c"   // units seen through the buildings in front of them ([display] unit_silhouettes)
 #include "render_oit.c"       // what is half see-through, blended in no order ([display] unit_transparency)
 #include "render_water.c"     // the water by its depth, its reflections ([display] water_look, water_reflections)
 #include "render_morph.c"     // the units' animation blended on the graphics card ([display] gpu_animation)
+#ifdef _WIN32
 internal volatile LONG g_rwl_writes;   // writes to the world ended, any holder's (rd_hook_write_unlock): its readers tell a change
 internal volatile int g_rwl_writes_on;   // ... counted: the world's lock known (the frame's first wait for it)
+#endif
 #include "render_ground.c"    // the ground from the map itself, on the GPU (the own renderer's only ground)
 #include "render_fxaa.c"      // the picture's sharpness ([display] antialias, anisotropy)
+#ifdef _WIN32
 
 // A picture on the screen (the interface's backgrounds: no depth test, every texture coordinate within 0..1) is
 // sampled with CLAMP whatever the game asks: a background is tiles of 256x256 textures stretched to the screen, and with
@@ -1244,6 +1271,7 @@ internal void rd3_append_morph(rd_device *d, const mo_run *a, const mo_run *b, f
     g_rb.ni += (int)ni;
     g_mo.draws++;
 }
+#endif
 
 #include "render_instance.c"  // the units drawn as instances ([display] unit_instancing)
 #include "render_units.c"     // the units' record draw, the mod's own (with unit_instancing)
@@ -1251,6 +1279,7 @@ internal void rd3_append_morph(rd_device *d, const mo_run *a, const mo_run *b, f
 #include "render_effects.c"   // the flying pieces' draw, the mod's own (with unit_instancing)
 #include "render_overlay.c"   // the debug overlay: the AI's plans on the map
 #include "render_record.c"    // the pipe's record: frames one after another, to find a flicker
+#ifdef _WIN32
 
 internal HRESULT __stdcall rd_dev_qi(rd_device *d, const GUID *iid, void **out) { (void)d; (void)iid; *out = NULL; return E_NOINTERFACE; }
 internal ULONG __stdcall rd_dev_addref(rd_device *d) { return (ULONG)InterlockedIncrement(&d->refs); }
@@ -2194,3 +2223,4 @@ internal void rd3_vtables(void) {
     v[0] = (void *)rd_vb_qi; v[1] = (void *)rd_vb_addref; v[2] = (void *)rd_vb_release; v[3] = (void *)rd_vb_lock;
     v[4] = (void *)rd_vb_unlock; v[6] = (void *)rd_vb_get_desc; v[7] = (void *)rd_vb_optimize;
 }
+#endif

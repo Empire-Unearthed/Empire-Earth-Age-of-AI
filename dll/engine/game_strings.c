@@ -10,7 +10,7 @@ internal resource_string_fn g_gs_orig;
 internal int __thiscall hook_game_string(void *res, int id, void *s) {
     for (int i = 0; i < g_gs_n; i++)
         if (g_gs[i].id == id) {
-            __attribute__((aligned(8))) uint8_t w[32];
+            __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
             wstring_init_text(w, word(g_gs[i].word));
             wstring_copy(s, w);
             wstring_free(w);

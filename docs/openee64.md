@@ -53,6 +53,11 @@ exe's exports. The script:
 3. moves the built folder to `mods\Age of AI`, then lays out `ageofai\` there as a release does: ageofai.ini without
    the page's keys (below, "Settings"), the .eeai files and the personalities.
 
+For Linux, `OPENEE64_TARGET=linux-x86_64 sh scripts/build/openee64.sh` builds `ageofai.so` against OpenEE64's
+cross-built game (`build/xbuild/linux-x86_64/game`, from `tools/xbuild.py game --game ee --target linux-x86_64`):
+`scripts/build/openee64_posix.py` calls OpenEE64's xbuild for the module. macOS goes the same way on a Mac
+(`macos-arm64`), not tried yet.
+
 The mod finds its `ageofai\` in its own folder, as the retail DLL finds `<game>\ageofai\` (eeaimod.c install). The
 settings, the log and the dumps are there too.
 
@@ -86,23 +91,32 @@ The changes to `dll/` are kept to the places where retail and OpenEE64 must diff
 
 - `dll/game/api/api.c` includes `api/gen/game_api.h` in place of its files. That header is the same files in the same
   order, with every function's body taken away, so the declarations stay and the layer defines the functions. The
-  functions of `keep.txt` keep their bodies. A variable that the C++ side defines becomes `extern`.
+  functions of `keep.txt` keep their bodies, as plain definitions: one copy in the C unit, which the C++ side may call
+  too (C99's `inline` alone gives none to call where it is not inlined). A variable that the C++ side defines becomes
+  `extern`.
 - `dll/eeaimod.c` starts through `ageofai_start(mod folder)` (from `EEModMain`), in place of DllMain's start (early_start,
   mod_start, game_build). It sets `g_exe_build = 0` (the 2017 update's names) and calls `install`, which takes the mod's
   folder where retail takes the exe's.
-- `X86_THUNK(...)` (`dll/base/lang.h`): his 15 asm thunks (a hook with no C type) are the asm on retail and `ud2` on
-  OpenEE64. Their installers are left out (below), so none is reached.
-- The game's containers and strings, where his code reads them itself, are 64-bit's on OpenEE64 (`_WIN64`). Retail's
-  code stays as it was (`scripts/build/code_same.py`: 0 differ).
+- `X86_THUNK(...)` (`dll/base/lang.h`): his 15 asm thunks (a hook with no C type) are the asm on retail and a trap
+  (`ud2`, ARM's `brk`) on OpenEE64. Their installers are left out (below), so none is reached.
+- The game's containers and strings, where his code reads them itself, are the native exe's on OpenEE64
+  (`EE_MOD_NATIVE`). Retail's code stays as it was (`scripts/build/code_same.py`).
   - `game/world.c`:
-    - the deque helpers read the Microsoft STL's layout;
+    - the deque helpers read the Microsoft STL's layout on Windows; on Linux and macOS (libstdc++ and libc++ differ)
+      the layer counts and indexes the deque in C++ (`deque_count`, `deque_slot`: `api/world.cpp`);
     - `deque_slot` gives an element of any size;
     - `VECTOR_FIRST` and `VECTOR_LAST` are a vector's fields;
-    - `string_text` gives a UString's or UWideString's characters, which follow the virtual table's pointer.
+    - `string_text` gives a UString's or UWideString's characters, which follow the virtual table's pointer;
+    - `um_request` reads a unit manager request (four longs: 16 bytes on Windows, 32 on Linux and macOS);
+    - `STAT_POINT_BYTES`: a statistics series record, two longs.
   - The places that walked a deque's blocks themselves take `deque_slot`: army.c's request lists, attack.c's route and
     build queue.
-  - `struct ustring` and `struct wstring` are 32 bytes (`game/api/types.h`).
-  - `rtti_name` reads the 64-bit locator (offsets from the image's start).
+  - `struct ustring` and `struct wstring` are 32 bytes on Windows, 40 on Linux and macOS (`long` is 8 bytes there);
+    `GAME_STRING_ROOM` is the room for one (`game/api/types.h`).
+  - `rtti_name` reads the 64-bit locator (offsets from the image's start) on Windows, the Itanium type_info's name
+    on Linux and macOS, both given as retail's `Name@@`.
+  - `OBJ_DELETE(p)` (`base/os.h`): an object's deleting destructor, slot 0 with a flag on Microsoft's ABI, slot 1 on
+    Itanium's.
 - On OpenEE64 only (`EE_MOD_NATIVE`):
   - the display's windowing is off (the game owns its window);
   - build.c and econ.c call the type's slot 29 by its name, `unit_type_goal_assigned`;
@@ -150,8 +164,31 @@ for the generator.
 - The pipe's `plan` (econ.c cmd_plan) walks the whole plan in type order; retail's walk followed the tree's left links
   and left it after the first entry.
 
-- Linux and macOS: his diagnostics (the crash handler, the watch, the hold profile) and his dialogs use Win32 directly.
-  They wait on a `base/os.h` of his.
+- Linux and macOS (below, "Linux and macOS"): built for Linux, not yet run; not built for macOS.
 - The engine's events (game started, loaded, saving, the tick's end), the safe-point tick, the saved state, the game's
   seed for his random numbers, the speed cap, and Art of Conquest running beside it (`g_exe_build = 1`) are not wired
   yet.
+
+## Linux and macOS
+
+His code reaches the operating system through `dll/base/os.h`. On Windows every `os_` name is a macro for the Win32
+call it replaced, so retail's machine code is the same (`code_same.py`). On Linux and macOS each is a function over
+POSIX: locks, atomics, time, threads, events, text, files, folder listings (sorted as NTFS lists them, so the load order
+and the persona hash match Windows), ini files, the environment.
+
+What is Windows only, with a stand-in on Linux and macOS:
+
+- the own renderer (Direct3D 11), its water, the display diagnostics, the D3D probe, the music guard;
+- the crash box, the watchpoints, the hold profile, the code patchers (OpenEE64 hooks through its overrides instead);
+- his dialogs (game settings, terrain, the map generator, the colour picker): the map generator's opens as "go on";
+- the control pipe: the chat console is the only way in;
+- the LLM's WinHTTP transport (a socket one instead).
+
+What plays differently there:
+
+- the research manager's pools and the epoch's list (`research_mgr_get_pool_*`, `_epoch_*` in `api/ai_managers.cpp`)
+  are empty: their std::list layout is Microsoft's;
+- an accessor to a number where his type and the exe's differ in size (`long`, 8 bytes) that his code does not use is
+  NULL; one it uses reads the low half (`layer::fits`), and the build stops where that cannot be right;
+- `mps_dll_hash`, the module's hash in the multiplayer check, hashes the platform's file: a Windows and a Linux player
+  of the same version do not match.

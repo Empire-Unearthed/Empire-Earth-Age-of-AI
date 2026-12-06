@@ -63,7 +63,7 @@ internal void mb_update(ee_ui_form *form) {
     int take = g_mb.joined && g_mps.offer, on = take || (!g_mb.joined && ui_control_get_mode_now(list) && mb_ours(list));
     float width = take ? MB_TAKE_WIDTH : MB_WIDTH, right = on ? g_mb.right - width - MB_GAP : g_mb.right, d = right - ui_control_get_right(list);
     if (take != g_mb.label) {
-        __attribute__((aligned(8))) uint8_t w[32];
+        __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
         wstring_init_text(w, word(take ? "mp_take_button" : "map_options_button"));
         button_set_text(g_mb.button, w, g_mb.font);
         wstring_free(w);
@@ -92,7 +92,7 @@ internal uint32_t __thiscall mb_click(void *ev, ee_ui_form *form, uint32_t arg) 
     ee_setup *s = setup_lobby_at();
     int np = 0;
     for (int k = 0; k < 16; k++) { int t = setup_slot_get_type(setup_slot_at(s, k)); np += t == 0 || t == 1 || t == 2; }
-    uint32_t seed = GetTickCount() % 1000000u;   // an example: the game draws its own at the start
+    uint32_t seed = os_ticks() % 1000000u;   // an example: the game draws its own at the start
     md_open_setup(map_scale_tiles(setup_get_map_scale(s)), np > 0 ? np : 1, seed, setup_reveal_map(s));
     return 0;
 }
@@ -111,7 +111,7 @@ internal void mb_make(ee_ui_form *form, ee_ui_control *list) {
     if (cancel) ui_control_bg(cancel, color, &opacity);
     ui_control_set_bg_color(b, color);
     ui_control_set_bg_opacity(b, opacity);
-    __attribute__((aligned(8))) uint8_t w[32];
+    __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
     wstring_init_text(w, word("map_options_button"));
     // the lists' font (their text box's: smaller than the Cancel button's), else the Cancel button's
     ee_ui_control *box = ui_combo_box_get_text_box((ui_combo_box *)list);

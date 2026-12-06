@@ -15,6 +15,7 @@
 // picture draw check compares, record by record, the parts this draw would hand over (noted, not drawn) with those the
 // game's draw then hands over and draws: the same model, material, texture, pose, indices, the place within float
 // rounding (the turns' order of operations differs).
+#ifdef _WIN32   // through render_instance.c's Direct3D 11 and Direct3D 7's states: Windows only (stand-ins below)
 #define UD_NOTES 256
 enum { UD_PARTS, UD_MODEL, UD_TEX, UD_POSE, UD_PLACE, UD_INDICES, UD_STATES, UD_KINDS };
 internal const char *const k_ud_kind[UD_KINDS] = { "parts", "model or material", "texture", "pose", "place", "indices", "states" };
@@ -1405,6 +1406,16 @@ internal int ut_record(ee_ro_units *ro, float *at, void *rec) {
     if (mine && !g_ud.over) ud_compare(rec, 1);
     return 1;
 }
+#else   // Linux, macOS: no own renderer; what collect.c, its remains and drawlist.c call of the record draw, all off
+internal int ud_mode(void) { return 0; }   // the game's draw
+internal ee_texture *g_ud_death_tex;
+internal void kt_gfx_loads(ee_dmg_model *g) { (void)g; }
+internal void ud_clip_tag(const void *rec, uint32_t gen, uint32_t serial, uint32_t cuts, int half, const float *pl,
+                          float lo, float hi, float deck) {
+    (void)rec; (void)gen; (void)serial; (void)cuts; (void)half; (void)pl; (void)lo; (void)hi; (void)deck;
+}
+internal int ud_cuts(void) { return 0; }
+#endif
 // THE TREES' OWN LIST (the pipe: picture trees on | off | (nothing: its counts); with the kept trees). The walk of the
 // units' update (collect.c collect_walk) tested every tree on the view's tiles against the view, made its record and put
 // it into two of the game's sort maps (the trees' and the shadows'), and the game's tree loop (EEROUnits.draw_trees, EE
@@ -1440,7 +1451,11 @@ internal struct {
     int ngfx;
     LONG walks, listed, fogged, drawn, normal, full;
 } g_tl = { .force = -1 };
+#ifdef _WIN32
 internal int tl_on(void) { return (g_tl.force < 0 ? 1 : g_tl.force) && kt_on(); }
+#else
+internal int tl_on(void) { return 0; }   // Linux, macOS: no own renderer to draw the list; the list itself is plain C
+#endif
 // a graphics drawn from the list: a user of it held until the next walk
 internal int tl_hold(ee_dmg_model *g) {
     for (int i = 0; i < g_tl.ngfx; i++) if (g_tl.gfx[i] == g) return 1;
@@ -1457,6 +1472,7 @@ internal void tl_clear(void) {
     g_tl.anchor[0] = g_tl.anchor[1] = NULL;
     g_tl.want[0] = g_tl.want[1] = 0;
 }
+#ifdef _WIN32   // the list's draw and the pipe: the own renderer's (render_silhouette.c, render_fxaa.c)
 // the list's trees of an anchor drawn after it (render_silhouette.c's tree hook): the sort map's order by key - few
 // keys, each's trees in the order listed
 internal inline int tl_of(uint32_t i, int fog) { return (draw_small_record_get_flag(g_tl.rec + (size_t)i * DRAW_SMALL_REC) != 0) == fog; }
@@ -1542,3 +1558,4 @@ internal int ud_pipe(char *out, const char *mode, const char *arg) {
     REPLY("the bent objects' models noted %d (of %d graphics; models left out, the table full: %ld)\n", bm, bg, bleft);
     return 1;
 }
+#endif

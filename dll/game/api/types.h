@@ -89,13 +89,23 @@ typedef struct ee_mixer ee_mixer;               // E_MIXER: the mixer plugin's f
 // the game's UString (passed by value to some of its functions), its UWideString (8-bit characters too) - a pointer's
 // type only: one to construct lives in __attribute__((aligned(8))) uint8_t w[32], as the game's code gives it (16 bytes
 // were too few: the constructor wrote over the caller's saved registers, 2026-11-19 mp_block.c)
-// 64-bit (OpenEE64): a UString is 24 bytes, a UWideString 32 (their pointers 8), so both are 32
-#if defined(_WIN64)
+// 64-bit (OpenEE64): a UString is 24 bytes, a UWideString 32 (their pointers 8), so both are 32; on Linux and macOS
+// their lengths are unsigned longs of 8 bytes, a UString 32 and a UWideString 40, so both are 40
+#if defined(EE_MOD_NATIVE) && !defined(_WIN32)
+struct ustring { __attribute__((aligned(8))) uint8_t raw[40]; };
+struct wstring { __attribute__((aligned(8))) uint8_t raw[40]; };
+#elif defined(EE_MOD_NATIVE)
 struct ustring { __attribute__((aligned(8))) uint8_t raw[32]; };
 struct wstring { __attribute__((aligned(8))) uint8_t raw[32]; };
 #else
 struct ustring { uint8_t raw[16]; };
 struct wstring { uint8_t raw[16]; };
+#endif
+// the room a UString or UWideString is constructed in: a struct's (retail: 32, as the game's code gives it, above)
+#if defined(EE_MOD_NATIVE)
+#define GAME_STRING_ROOM sizeof(struct wstring)
+#else
+#define GAME_STRING_ROOM 32
 #endif
 
 // Objects with no fields read yet (the wall manager, the UI manager, a behaviour ...) are void *; uint8_t * is a byte
