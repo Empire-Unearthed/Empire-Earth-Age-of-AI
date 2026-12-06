@@ -47,8 +47,10 @@
 // nobody empties now.
 #define BD_EVERY 5000
 #define BD_SENDS 4
-#define BD_WALL_SENDS 2   // builders sent to unfinished wall pieces a look (WALLS)
-#define BD_WALL_RUN 4     // a builder on a piece within this many tiles: the stretch has one
+#define BD_WALL_SENDS 10   // builders sent to unfinished wall pieces a look (WALLS)
+#define BD_WALL_RUN 1     // a builder on a piece within this many tiles: the stretch has one
+#define BD_WALL_SHARE 5   // wall builders at most one in this many of its citizens (BD_WALL_MIN at least)
+#define BD_WALL_MIN 4
 #define BD_PILE 5   // unfinished buildings from which each gets a second builder
 #define BD_GRANARIES 96   // no limit of its own (8 fed 64 farmers: the player's game of 2026-11-15, 55 citizens on food, 215 on wood with no field to go to, 25 food in the bank): one more whenever citizens wanted on food find no site
 #define BD_DROP 8
@@ -834,7 +836,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0;
     if (!bm || !size) return;
-    int nf = 0, nbuilt = 0, no = 0, nw = 0, nfld = 0, ngran = 0, ndef = 0, ncen = 0, nidle = 0;
+    int ncit = 0, nf = 0, nbuilt = 0, no = 0, nw = 0, nfld = 0, ngran = 0, ndef = 0, ncen = 0, nidle = 0;
     int nairport = 0, open_airport = 0, nap = 0;
     static ivec2 app[BD_AIRPORTS];
     static ivec2 dock[32];
@@ -852,6 +854,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         if (!td || !unit_alive(u) || !unit_on_map(u)) continue;
         int t = unit_type_get_id(td), fam = unit_type_get_class_id(td);
         if (is_citizen_type(t)) {
+            ncit++;
             ee_goal *g = unit_get_goal(u);
             if (g && !strcmp(rtti_name(g), "EEUGBuildRepair@@")) { if (nbuilt < 192) { builder[nbuilt] = u; built[nbuilt++] = goal_get_building(g); } }
             else if (nf < 384 && citizen_free(u, 0) && (!g || !strcmp(rtti_name(g), "EEUGGather@@")) && cl_may(u, CLP_ROUTINE, CLW_BUILD)) freec[nf++] = u;
@@ -1061,10 +1064,19 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     // WALLS: a piece is given its builders by the order that lays its run (the wall manager's build-wall, as a player
     // drags one); a builder who died or was called back left it a foundation for good - the game's round for unfinished
     // foundations is off with its computer player, and the pieces counted as wall (the player 2026-11-15: "red and
-    // yellow have holes in their wall with foundations laid, but they never get build"). One builder a stretch: none
-    // where a builder works on a piece within BD_WALL_RUN tiles (he goes on along the run), BD_WALL_SENDS a look, the
-    // buildings' care (raiders, a territory being lost, enemy towers, a raided way).
-    for (int i = 0, ws = 0; i < nw && ws < BD_WALL_SENDS && (nf || nidle); i++) {
+    // yellow have holes in their wall with foundations laid, but they never get build"). A builder a stretch: none
+    // where a builder works on a piece within BD_WALL_RUN tiles (he goes on along the run: defence.c ALONG THE WALL),
+    // BD_WALL_SENDS a look, wall builders at most one in BD_WALL_SHARE of its citizens, the buildings' care (raiders, a
+    // territory being lost, enemy towers, a raided way). MORE BUILDERS (the player 2026-12-06, of a wall going up piece
+    // by piece: "this slows down construction works in general"): with 4 tiles a stretch and 2 a look a piece waited
+    // more than half its time for its first builder. Measured 2026-12-06, Continental huge, 3 AIs from epoch 3, 90 min,
+    // 5 seeds each, every piece followed from foundation to finished (a test-only tracker), 4 tiles / 2 a look / no cap
+    // - 2 / 6 / one in 8 - 1 / 10 / one in 5: a piece's age 93 / 90 / 85 s, of it waiting for a builder 53 / 45 / 34 s,
+    // pieces unfinished at 90 min 244 / 196 / 106; income at 85 min 61191 / 59382 / 60471, soldiers 356 / 328 / 330.
+    int wall_builders = 0;
+    for (int k = 0; k < nbuilt; k++) { ee_unit_type *kd = built[k] ? unit_get_type_data(built[k]) : NULL; wall_builders += kd && is_wall(unit_type_get_id(kd)); }
+    int wall_cap = ncit / BD_WALL_SHARE > BD_WALL_MIN ? ncit / BD_WALL_SHARE : BD_WALL_MIN;
+    for (int i = 0, ws = 0; i < nw && ws < BD_WALL_SENDS && wall_builders + ws < wall_cap && (nf || nidle); i++) {
         ivec2 p = unit_get_tile(openw[i]);
         int near_b = 0;
         for (int k = 0; k < nbuilt && !near_b; k++) {
