@@ -3848,6 +3848,7 @@ internal uint32_t of_unit_type_high_arc;
 internal uint32_t of_unit_type_pitches;
 internal uint32_t of_unit_type_banks;
 internal uint32_t of_unit_type_faces_back;
+internal uint32_t of_unit_type_no_slope_rule;
 internal uint32_t of_unit_type_blocks;
 internal uint32_t of_unit_type_boards_helicopter;
 internal uint32_t of_unit_type_boards_land_transport;

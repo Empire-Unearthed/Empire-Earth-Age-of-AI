@@ -274,6 +274,12 @@ unsafe struct EEUnitClass
     [offset((ee)0x5F5, (aoc)0x2F1), found(c)]
     uint8 faces_back;
 
+    /// set: the placement's per-tile test (0x638D96, AoC 0x64F21D: the player's preview, can_place_game) skips its slope
+    /// rule (the tile's corners within 0.7 x the height step, 0x518610 / AoC 0x522CE1) - towers, walls, gates, farms,
+    /// granaries, docks ... AoC's Robotic Farm has it too and levels its footprint to its lowest corner (measured)
+    [offset((ee)0x5FF, (aoc)0x2FB), found(c)]
+    uint8 no_slope_rule;
+
     /// 1: its units let no one pass (buildings), 0 ships and land units
     [offset((ee)0x600, (aoc)0x2FC), found(c)]
     uint8 blocks;

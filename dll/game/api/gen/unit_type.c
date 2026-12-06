@@ -281,6 +281,12 @@ internal inline uint8_t *unit_type_banks_at(const ee_unit_type *o) { return (uin
 internal inline uint8_t unit_type_get_faces_back(const ee_unit_type *o) { return *(uint8_t *)((uint8_t *)o + of_unit_type_faces_back); }
 internal inline void unit_type_set_faces_back(ee_unit_type *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_unit_type_faces_back) = v; }
 internal inline uint8_t *unit_type_faces_back_at(const ee_unit_type *o) { return (uint8_t *)((uint8_t *)o + of_unit_type_faces_back); }
+// set: the placement's per-tile test (0x638D96, AoC 0x64F21D: the player's preview, can_place_game) skips its slope
+// rule (the tile's corners within 0.7 x the height step, 0x518610 / AoC 0x522CE1) - towers, walls, gates, farms,
+// granaries, docks ... AoC's Robotic Farm has it too and levels its footprint to its lowest corner (measured)
+internal inline uint8_t unit_type_get_no_slope_rule(const ee_unit_type *o) { return *(uint8_t *)((uint8_t *)o + of_unit_type_no_slope_rule); }
+internal inline void unit_type_set_no_slope_rule(ee_unit_type *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_unit_type_no_slope_rule) = v; }
+internal inline uint8_t *unit_type_no_slope_rule_at(const ee_unit_type *o) { return (uint8_t *)((uint8_t *)o + of_unit_type_no_slope_rule); }
 // 1: its units let no one pass (buildings), 0 ships and land units
 internal inline uint8_t unit_type_get_blocks(const ee_unit_type *o) { return *(uint8_t *)((uint8_t *)o + of_unit_type_blocks); }
 internal inline void unit_type_set_blocks(ee_unit_type *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_unit_type_blocks) = v; }
@@ -705,6 +711,7 @@ internal int spec_unit_type_select(int build) {
         of_unit_type_pitches = 0x5F3;
         of_unit_type_banks = 0x5F4;
         of_unit_type_faces_back = 0x5F5;
+        of_unit_type_no_slope_rule = 0x5FF;
         of_unit_type_blocks = 0x600;
         of_unit_type_boards_helicopter = 0x601;
         of_unit_type_boards_land_transport = 0x602;
@@ -845,6 +852,7 @@ internal int spec_unit_type_select(int build) {
         of_unit_type_pitches = 0x2EF;
         of_unit_type_banks = 0x2F0;
         of_unit_type_faces_back = 0x2F1;
+        of_unit_type_no_slope_rule = 0x2FB;
         of_unit_type_blocks = 0x2FC;
         of_unit_type_boards_helicopter = 0x2FD;
         of_unit_type_boards_land_transport = 0x2FE;

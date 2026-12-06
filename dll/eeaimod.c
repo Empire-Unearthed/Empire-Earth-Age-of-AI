@@ -615,6 +615,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "engine/civ_powers.c"   // AoC's civilization powers off in skirmishes ([general] skirmish_civ_powers) - its flag is saved
 #include "engine/energy_walls.c"   // AoC's space walls' energy fields where the game left them out (a scenario's walls)
 #include "engine/build_menu.c"   // AoC's space buildings' buttons off the sea ones' slots in the citizens' build menu
+#include "engine/type_fixes.c"   // AoC's type data set right: the Robotic Farm gets the slope rule (it levels its ground)
 #include "persist.c"
 #include "engine/aim.c"
 #include "engine/ground_change.c"   // the ground changed: who keeps what is made of it asks where
@@ -747,6 +748,7 @@ internal void ai_step_end(void) {
     civ_powers_step();   // engine/civ_powers.c: the powers out of the players' civilizations, once they are there
     energy_walls_step();   // engine/energy_walls.c: each second, the space walls without their field given it
     build_menu_step();   // engine/build_menu.c: the space buildings' buttons two rows up, once they are there
+    type_fixes_step();   // engine/type_fixes.c: the Robotic Farm's slope rule, once the types are there
     wall_next_step();   // ai/defence.c ALONG THE WALL: the wall builders noted this step sent on to the next piece
     for (unsigned i = 1; i < game_player_count() && i < 16; i++) {
         ee_player *pl = game_players()[i];
