@@ -3984,23 +3984,33 @@ internal void mg_scatter(struct mg *g) {
         }
 }
 
-// a start unit as the game's random map makes one: the type's unit at a point of the map, built, paid for
-internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map *map) {
+// a start unit as the game's random map makes one: the type's unit at a point of the map, built, paid for - turned to
+// heading (radians, atan2(-dx, dy) of the way it faces) as the editor's turn does (place_matrix: a unit made by
+// create_at faces the same way whatever its angle, 2026-12-06's shot of 100 citizens)
+internal ee_unit *mapgen_unit_facing(int type, ee_player *pl, float x, float y, ee_map *map, float heading) {
     ee_unit_type *t = ut_has(type) ? type_data(type) : NULL;
     ee_unit *u = t ? unit_type_create_at(t, pl, x, y, map, 0.0f) : NULL;
     ee_unit *ph = u ? unit_get_physics(u) : NULL;
     if (!ph) return u;
     unit_set_built(ph, 1, 0, 0);
     unit_set_paid_for(ph, 1);
+    if (heading != 0.0f) {
+        float m[16];
+        memcpy(m, unit_matrix_at(ph), sizeof m);
+        transform_orient(m, heading, 0, 0);
+        unit_place_matrix(ph, m, 1);
+        unit_set_yaw(ph, heading);
+    }
     return u;
 }
+internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map *map) { return mapgen_unit_facing(type, pl, x, y, map, 0.0f); }
 
 // THE START ([random_map] map_start; the player 2026-12-05: "start layout options, like only citezens spread randomly
 // on the landmass their town would have started. or a ship with the citezens spanwing far away fron any land"): the
 // start's place (mg_starts) and its own resources (mg_starts_own) as for a town, then its citizens - map_start_citizens:
 // the game's count for each (per_player), else that many for all (the player 2026-12-06: "add a citezens field to
 // starting resources, the default is "per player" using the games count, but it also acapts custom values") -
-//   TOWN - the Capitol, the citizens in two columns east of it, more round it (mg_start_town);
+//   TOWN - the Capitol, the citizens in a crowd round its front, turned away from it (mg_start_town);
 //   NOMADS - no town: each citizen on a free tile of the plain (mg_free) of the start's own ground (mg_walk_open: as
 //     the game's land areas), 10 - 25 tiles from it and 3 from the others (the map's draws: every PC places them
 //     alike); where that finds no room (a small island) wider and closer (5 - 40), then the nearest tile of that
@@ -4048,37 +4058,98 @@ internal int mg_start_nomads(struct mg *g, ee_player *pl, int sx, int sy, int wa
     free(seen); free(queue);
     return made;
 }
-// a town's citizens: the first twelve in two columns east of the Capitol (sx, sy: its place), as ever; more (up to 100:
-// columns of six on would reach 17 tiles out, into the water or a forest) each on the nearest free tile of the plain
-// (mg_free: no resource, no cliff) of the start's own ground (mg_walk_open), 4 tiles from the Capitol's middle at
-// least, off the columns and the others - none left (a small island; 2026-12-06: Lakeland's seed 2 ran out at 85
-// within 20 tiles, the columns that went on stood on a cliff, and the game's path search crashed on one): the nearest
-// land of that ground at all, then one taken already (two on a tile: the game moves them apart). Never the water, a
-// cliff or a pocket; with no memory to look one isn't made
-#define MG_TOWN_COLUMNS 12
+// a town's citizens (the player 2026-12-06: "they should be placed in a half circle facing away from it, tightly packed
+// and a bit chaotic"; the game's two columns east of the Capitol before): rows round the Capitol's front, each citizen
+// turned away from it. The front the way of 16 with the most of the start's own ground (mg_walk_open: the game's land
+// area, no tree, mine or forage) within the crowd's reach in its half (a tie: towards the map's middle); the rows
+// MG_CROWD_STEP apart from just off the Capitol's corners (its type's size), the citizens as far apart along them
+// (a citizen's size 0.3), filled from the front's middle out - a slot's order its way along its row plus 1.2 tiles a
+// row: a thick crescent at the front that grows into the half ring (4 rows: 100). Each moved up to 0.12 tiles off
+// its slot and turned up to 0.4 off straight out (draws of its own, from the map's seed and the start's place: every PC
+// alike, the map's draws untouched). A slot whose tile isn't that ground is left out; none left within the rows (a
+// small island): the nearest land of that ground 4 tiles off, then one taken already (two on a tile: the game moves
+// them apart). With no memory to look none is made
+#define MG_CROWD_STEP 0.45f
+#define MG_CROWD_ROWS 14
+#define MG_CROWD_SLOTS 800   // (14 rows: about 600)
 internal int mg_start_town(struct mg *g, ee_player *pl, int sx, int sy, int want) {
-    int n = g->n, made = 0, px[MG_CITIZENS_MAX], py[MG_CITIZENS_MAX], placed = 0;
-    uint8_t *seen = want > MG_TOWN_COLUMNS ? calloc((size_t)(n * n), 1) : NULL;
+    int n = g->n, made = 0, placed = 0, ns = 0, px[MG_CITIZENS_MAX], py[MG_CITIZENS_MAX];
+    uint8_t *seen = calloc((size_t)(n * n), 1);
     int *queue = seen ? malloc((size_t)(n * n) * sizeof *queue) : NULL;
-    if (seen && queue) mg_walk_open(g, sx, sy, seen, queue);
+    if (!seen || !queue) { free(seen); free(queue); return 0; }
+    mg_walk_open(g, sx, sy, seen, queue);
+    ee_unit_type *cap = ut_has(UT(B_CAPITOL)) ? type_data(UT(B_CAPITOL)) : NULL;
+    int size = cap ? unit_type_get_size(cap) : 4;
+    float r0 = (float)(size < 1 ? 1 : size) * 0.7072f + 0.35f, reach = r0;   // (its corner, half a citizen and a gap beyond)
+    for (int row = 0, room = 0; row < MG_CROWD_ROWS && room < want; row++) {   // the rows the crowd fills
+        reach = r0 + (float)row * MG_CROWD_STEP;
+        room += (int)(3.1415927f * reach / MG_CROWD_STEP);
+    }
+    reach += 1.0f;
+    float best = -1e9f, fx = 1, fy = 0, mx = (float)n * 0.5f - (float)sx, my = (float)n * 0.5f - (float)sy, ml = sqrtf(mx * mx + my * my);
+    if (ml > 1e-3f) { mx /= ml; my /= ml; }
+    int lo = (int)floorf(-reach) - 1, hi = (int)ceilf(reach) + 1;
+    for (int w = 0; w < 16; w++) {   // the front
+        float ux = cosf((float)w * 0.39269908f), uy = sinf((float)w * 0.39269908f), score = 0.5f * (ux * mx + uy * my);   // (counts are whole: this only breaks a tie)
+        for (int dy = lo; dy <= hi; dy++)
+            for (int dx = lo; dx <= hi; dx++) {
+                int tx = sx + dx, ty = sy + dy;
+                float ox = (float)dx + 0.5f, oy = (float)dy + 0.5f, d2 = ox * ox + oy * oy;
+                if (tx < 0 || ty < 0 || tx >= n || ty >= n || !seen[ty * n + tx] || d2 < r0 * r0 || d2 > reach * reach || ox * ux + oy * uy <= 0) continue;
+                score += 1;
+            }
+        if (score > best) { best = score; fx = ux; fy = uy; }
+    }
+    float key[MG_CROWD_SLOTS], at_r[MG_CROWD_SLOTS], at_a[MG_CROWD_SLOTS];
+    float front = atan2f(fy, fx);
+    for (int row = 0; row < MG_CROWD_ROWS; row++) {   // the slots
+        float r = r0 + (float)row * MG_CROWD_STEP;
+        int m = (int)(3.1415927f * r / MG_CROWD_STEP);
+        for (int j = 0; j < m && ns < MG_CROWD_SLOTS; j++, ns++) {
+            float off = ((float)j + 0.5f) / (float)m * 3.1415927f - 1.5707964f;
+            key[ns] = fabsf(off) * r + (float)row * 1.2f + (float)ns * 1e-5f;   // (no two alike: the order the same on every PC)
+            at_r[ns] = r;
+            at_a[ns] = front + off;
+        }
+    }
+    uint32_t rs = g->seed ^ ((uint32_t)sx * 73856093u) ^ ((uint32_t)sy * 19349663u);
+    if (!rs) rs = 1;
     for (int k = 0; k < want && k < MG_CITIZENS_MAX; k++) {
-        float x = (float)sx + 3.5f + (float)(k / 6), y = (float)sy - 2.5f + (float)(k % 6);
-        if (k >= MG_TOWN_COLUMNS) {
-            long best = -1;
+        int type = k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN);
+        float x = 0, y = 0, heading = 0;
+        int got = 0;
+        while (!got) {   // the next slot on the start's own ground
+            int s_best = -1;
+            for (int i = 0; i < ns; i++)
+                if (key[i] < 1e8f && (s_best < 0 || key[i] < key[s_best])) s_best = i;
+            if (s_best < 0) break;
+            key[s_best] = 1e9f;
+            float ox = cosf(at_a[s_best]), oy = sinf(at_a[s_best]), jx = (mg_own_rnd(&rs) - 0.5f) * 0.24f, jy = (mg_own_rnd(&rs) - 0.5f) * 0.24f, turn = (mg_own_rnd(&rs) - 0.5f) * 0.8f;
+            x = (float)sx + ox * at_r[s_best] + jx;
+            y = (float)sy + oy * at_r[s_best] + jy;
+            int tx = (int)floorf(x), ty = (int)floorf(y);
+            if (tx < 0 || ty < 0 || tx >= n || ty >= n || !seen[ty * n + tx]) continue;
+            heading = atan2f(-ox, oy) + turn;
+            got = 1;
+        }
+        if (!got) {   // the rows full: the nearest land of that ground 4 tiles off, then one taken already
+            long closest = -1;
             int bx = 0, by = 0;
-            for (int pass = 0; pass < 3 && best < 0 && seen && queue; pass++)   // (a free tile, then any land, then one taken already)
+            for (int pass = 0; pass < 2 && closest < 0; pass++)
                 for (int i = 0; i < n * n; i++) {
                     int tx = i % n, ty = i / n, dx = tx - sx, dy = ty - sy, ok;
                     long d2 = (long)(2 * dx + 1) * (2 * dx + 1) + (long)(2 * dy + 1) * (2 * dy + 1);   // (in half tiles: the tile's middle from the Capitol's)
-                    if (d2 < 64 || (best >= 0 && d2 >= best) || !seen[i] || (pass ? mg_kind(g, tx, ty) != MG_K_LAND : !mg_free(g, tx, ty))) continue;
-                    ok = !(dx >= 3 && dx <= 4 && dy >= -3 && dy <= 2);   // (the columns)
-                    for (int j = 0; j < placed && ok && pass < 2; j++) ok = px[j] != tx || py[j] != ty;
-                    if (ok) { best = d2; bx = tx; by = ty; }
+                    if (d2 < 64 || (closest >= 0 && d2 >= closest) || !seen[i]) continue;
+                    ok = 1;
+                    for (int j = 0; j < placed && ok && !pass; j++) ok = px[j] != tx || py[j] != ty;
+                    if (ok) { closest = d2; bx = tx; by = ty; }
                 }
-            if (best < 0) continue;
-            x = (float)bx + 0.5f; y = (float)by + 0.5f; px[placed] = bx; py[placed] = by; placed++;
+            if (closest < 0) continue;
+            x = (float)bx + 0.5f; y = (float)by + 0.5f;
+            heading = atan2f(-(x - (float)sx), y - (float)sy);
+            if (placed < MG_CITIZENS_MAX) { px[placed] = bx; py[placed] = by; placed++; }
         }
-        made += mapgen_unit(k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), pl, x, y, g->map) != NULL;
+        made += mapgen_unit_facing(type, pl, x, y, g->map, heading) != NULL;
     }
     free(seen); free(queue);
     return made;
