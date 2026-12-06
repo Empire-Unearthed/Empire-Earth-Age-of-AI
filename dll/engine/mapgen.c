@@ -2771,8 +2771,10 @@ internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *qu
     }
 }
 // THE GROUND A START'S UNITS STAND ON (map_start_citizens' town and nomads): what its citizens reach from x0, y0 as the
-// game sees it once the map's objects stand - over land only, not through a tree, a mine or a forage patch, and a
-// diagonal step only where both tiles beside it are open too. The game's land areas are split so (2026-12-06, the
+// game sees it once the map's objects stand - over land and through shallow water (a ford: the player 2026-12-06, "the
+// landmass check seems to be stopped by shallow water, wich cuts the spread short of rivers with fords"), not through a
+// tree, a mine or a forage patch, and a diagonal step only where both tiles beside it are open too. seen 1 a land tile
+// (a citizen may be put there), 2 shallow water (walked through only). The game's land areas are split so (2026-12-06, the
 // citizens' tiles' areas read: up to 88 of 500 nomads on One Continent in another area than their start by mg_walk);
 // a citizen in a pocket of its own got an order to gather beyond it, found nothing it reaches and was sent to 0,0 -
 // the game's gathering read an empty target and crashed (Lakeland's seed 2, 30 citizens and more). Nor on the map's
@@ -2780,7 +2782,8 @@ internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *qu
 // x - y = -58 on a map of 116, Art of Conquest's beside space)
 internal int mg_open(const struct mg *g, int x, int y) {
     int o = x < 0 || y < 0 || x >= g->n || y >= g->n ? 0 : g->obj[y * g->n + x];
-    if (mg_kind(g, x, y) != MG_K_LAND || (o && o - 1 != MG_FISH && o - 1 != MG_ANIMAL && o - 1 != MG_AMBIENT)) return 0;
+    int kind = mg_kind(g, x, y);
+    if ((kind != MG_K_LAND && kind != MG_K_SHALLOWS) || (o && o - 1 != MG_FISH && o - 1 != MG_ANIMAL && o - 1 != MG_AMBIENT)) return 0;
     for (int k = 0; k < 9; k++)
         if (mg_kind(g, x + k % 3 - 1, y + k / 3 - 1) == MG_K_OFF) return 0;
     return 1;
@@ -2788,14 +2791,14 @@ internal int mg_open(const struct mg *g, int x, int y) {
 internal void mg_walk_open(const struct mg *g, int x0, int y0, uint8_t *seen, int *queue) {
     int n = g->n, head = 0, tail = 0;
     queue[tail++] = y0 * n + x0;
-    seen[y0 * n + x0] = 1;
+    seen[y0 * n + x0] = mg_kind(g, x0, y0) == MG_K_LAND ? 1 : 2;
     while (head < tail) {
         int x = queue[head] % n, y = queue[head] / n;
         head++;
         for (int k = 0; k < 9; k++) {
             int tx = x + k % 3 - 1, ty = y + k / 3 - 1;
             if (!mg_open(g, tx, ty) || seen[ty * n + tx] || (tx != x && ty != y && (!mg_open(g, tx, y) || !mg_open(g, x, ty)))) continue;
-            seen[ty * n + tx] = 1;
+            seen[ty * n + tx] = mg_kind(g, tx, ty) == MG_K_LAND ? 1 : 2;
             queue[tail++] = ty * n + tx;
         }
     }
@@ -4039,7 +4042,7 @@ internal int mg_start_nomads(struct mg *g, ee_player *pl, int sx, int sy, int wa
     if (!seen || !queue) { free(seen); free(queue); return 0; }
     mg_walk_open(g, sx, sy, seen, queue);
     for (int i = 0; i < n * n; i++)
-        if (seen[i]) queue[tiles++] = i;
+        if (seen[i] == 1) queue[tiles++] = i;
     float near2 = -1;
     for (int k = 0; k < want && k < MG_CITIZENS_MAX && tiles; k++) {
         int i = queue[mg_int(g, 0, tiles - 1)];
@@ -4113,7 +4116,7 @@ internal int mg_start_town(struct mg *g, ee_player *pl, int sx, int sy, int want
             for (int dx = lo; dx <= hi; dx++) {
                 int tx = sx + dx, ty = sy + dy;
                 float ox = (float)dx, oy = (float)dy, d2 = ox * ox + oy * oy;   // (the tile's middle from the Capitol's)
-                if (tx >= 0 && ty >= 0 && tx < n && ty < n && seen[ty * n + tx] && d2 >= r0 * r0 && d2 <= reach * reach && ox * ux + oy * uy > 0) open[w]++;
+                if (tx >= 0 && ty >= 0 && tx < n && ty < n && seen[ty * n + tx] == 1 && d2 >= r0 * r0 && d2 <= reach * reach && ox * ux + oy * uy > 0) open[w]++;
             }
         if (open[w] > most) most = open[w];
     }
@@ -4156,7 +4159,7 @@ internal int mg_start_town(struct mg *g, ee_player *pl, int sx, int sy, int want
             x = cx + at_x[s_best] + jx;
             y = cy + at_y[s_best] + jy;
             int tx = (int)floorf(x), ty = (int)floorf(y);
-            if (tx < 0 || ty < 0 || tx >= n || ty >= n || !seen[ty * n + tx]) continue;
+            if (tx < 0 || ty < 0 || tx >= n || ty >= n || seen[ty * n + tx] != 1) continue;
             heading = atan2f(-nx, ny) + turn;
             got = 1;
         }
@@ -4167,7 +4170,7 @@ internal int mg_start_town(struct mg *g, ee_player *pl, int sx, int sy, int want
                 for (int i = 0; i < n * n; i++) {
                     int tx = i % n, ty = i / n, dx = tx - sx, dy = ty - sy, ok;
                     long d2 = (long)dx * dx + (long)dy * dy;   // (the tile's middle from the Capitol's)
-                    if ((float)d2 < r0 * r0 || (closest >= 0 && d2 >= closest) || !seen[i]) continue;
+                    if ((float)d2 < r0 * r0 || (closest >= 0 && d2 >= closest) || seen[i] != 1) continue;
                     ok = 1;
                     for (int j = 0; j < placed && ok && !pass; j++) ok = px[j] != tx || py[j] != ty;
                     if (ok) { closest = d2; bx = tx; by = ty; }
