@@ -128,13 +128,33 @@ internal HWND md_ctl(HWND d, int id) {   // a control: the dialog's, else the ro
 // the preview keeps the last good one, OK is refused while one is (the field gets the focus)
 internal int md_is_number(int row) { return k_settings[MD_FIRST + row].kind != SETK_CHOICE; }
 internal uint8_t g_md_bad[MD_ROWS];
+// A named value ([value_name]: the citizens' per_player) is the list's first line, by its word (map_v_<name>), and
+// taken typed as the word or the name
+internal const wchar_t *md_named(int row, int *v) {   // the row's named value's word (*v the value), NULL none
+    char key[48];
+    const char *name = setting_value_name(&k_settings[MD_FIRST + row], v);
+    if (!name) return NULL;
+    snprintf(key, sizeof key, "map_v_%s", name);
+    return word_w(key);
+}
+internal void md_number_text(int row, int v, wchar_t *t, int cap) {   // a number's field as the dialog shows it
+    int named;
+    const wchar_t *w = md_named(row, &named);
+    if (w && v == named) lstrcpynW(t, w, cap);
+    else _snwprintf(t, (size_t)cap, L"%d", v);
+}
 internal int md_number(HWND d, int row, int *v) {   // the field's number -> 1, *v; 0 none in the row's range
     const struct setting_row *r = &k_settings[MD_FIRST + row];
-    char t[16] = "", *end;
-    GetWindowTextA(md_ctl(d, MD_COMBO + row), t, sizeof t);
-    long n = strtol(t, &end, 10);
-    while (*end == ' ') end++;
-    if (end == t || *end || n < r->a || n > r->b) return 0;
+    wchar_t t[48] = L"", *end;
+    char name[48];
+    int named;
+    const wchar_t *w = md_named(row, &named);
+    GetWindowTextW(md_ctl(d, MD_COMBO + row), t, 48);
+    WideCharToMultiByte(CP_ACP, 0, t, -1, name, sizeof name, NULL, NULL);
+    if (w && (!lstrcmpiW(t, w) || !lstrcmpiA(name, setting_value_name(r, NULL)))) { *v = named; return 1; }
+    long n = wcstol(t, &end, 10);
+    while (*end == L' ') end++;
+    if (end == t || *end || ((n < r->a || n > r->b) && !(w && n == named))) return 0;
     *v = (int)n;
     return 1;
 }
@@ -524,10 +544,12 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
             const struct setting_row *r = &k_settings[MD_FIRST + i];
             HWND c = md_ctl(d, MD_COMBO + i);
             if (md_is_number(i)) {   // (the range listed, the value in the field)
-                wchar_t t[16];
+                wchar_t t[48];
+                int named;
+                if (md_named(i, &named)) { md_number_text(i, named, t, 48); SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)t); }
                 for (int n = r->a; n <= r->b; n++) { wsprintfW(t, L"%d", n); SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)t); }
-                wsprintfW(t, L"%d", *md_value(i));
-                SendMessageW(c, CB_LIMITTEXT, 6, 0);
+                md_number_text(i, *md_value(i), t, 48);
+                SendMessageW(c, CB_LIMITTEXT, 40, 0);
                 SetWindowTextW(c, t);
                 SendMessageW(c, CB_SETEDITSEL, 0, MAKELPARAM(-1, 0));   // (nothing selected: Windows selects it all, a blue bar on every field)
                 g_md_bad[i] = 0;
@@ -626,9 +648,9 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
             (HIWORD(w) == CBN_SELCHANGE || HIWORD(w) == CBN_EDITCHANGE)) {
             int row = LOWORD(w) - MD_COMBO;
             if (HIWORD(w) == CBN_SELCHANGE) {   // (the field gets the item's text after this: put there now to read it)
-                wchar_t t[16] = L"";
+                wchar_t t[48] = L"";
                 LRESULT k = SendMessageW((HWND)l, CB_GETCURSEL, 0, 0);
-                if (k >= 0 && SendMessageW((HWND)l, CB_GETLBTEXTLEN, (WPARAM)k, 0) < 16) SendMessageW((HWND)l, CB_GETLBTEXT, (WPARAM)k, (LPARAM)t);
+                if (k >= 0 && SendMessageW((HWND)l, CB_GETLBTEXTLEN, (WPARAM)k, 0) < 48) SendMessageW((HWND)l, CB_GETLBTEXT, (WPARAM)k, (LPARAM)t);
                 SetWindowTextW((HWND)l, t);
             }
             if (md_check(d, row)) { md_idle(d); md_render(d); }
@@ -690,7 +712,7 @@ internal void md_keep(void) {
     for (int i = 0; i < MD_ROWS; i++) {
         const struct setting_row *r = &k_settings[MD_FIRST + i];
         char name[40];
-        if (md_is_number(i)) snprintf(name, sizeof name, "%d", *md_value(i));
+        if (md_is_number(i)) setting_text(r, (const uint8_t *)md_value(i), name, sizeof name);   // (a named value by its name)
         else setting_choice_name(r->choices, *md_value(i), name, sizeof name);
         WritePrivateProfileStringA(g_autotest ? "autotest" : r->sec, r->key, name, g_autotest ? g_ini : g_aimod_ini);
     }
@@ -756,7 +778,7 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
                           r < 0 ? "FAILED to open" : g_md.result == IDOK ? "OK -" : "cancel");
         for (int i = 0; g_md.result == IDOK && i < MD_ROWS && at > 0 && at < (int)sizeof line - 40; i++) {
             char name[40];
-            if (md_is_number(i)) snprintf(name, sizeof name, "%d", *md_value(i));
+            if (md_is_number(i)) setting_text(&k_settings[MD_FIRST + i], (const uint8_t *)md_value(i), name, sizeof name);
             else setting_choice_name(k_settings[MD_FIRST + i].choices, *md_value(i), name, sizeof name);
             at += snprintf(line + at, sizeof line - (size_t)at, " %s %s", k_settings[MD_FIRST + i].key + 4, name);
         }

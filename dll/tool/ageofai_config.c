@@ -174,6 +174,7 @@ internal void default_text(const struct setting_row *r, char *out, int cap) {
     case SETK_CHOICE: case SETK_STR: case SETK_STR_P: case SETK_FLAGS: lstrcpynA(out, r->def_s, cap); break;
     case SETK_COLOR: setting_text(r, (const uint8_t *)&r->def, out, cap); break;   // none, #RRGGBB
     case SETK_REAL: snprintf(out, cap, "%g", r->def / 1000.0); break;   // kept in thousandths
+    case SETK_INT: case SETK_LIMIT: case SETK_NUM: setting_text(r, (const uint8_t *)&r->def, out, cap); break;   // (a named value by its name)
     default: snprintf(out, cap, "%d", r->def);
     }
 }

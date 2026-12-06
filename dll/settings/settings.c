@@ -84,6 +84,19 @@ internal const struct { int row, parent; } k_settings_under[] = { SETTING_UNDER(
 internal const struct { int row; const char *title; } k_settings_titles[] = { SETTING_TITLES(SET_TITLE) };
 #define SETTING_TITLE_N ((int)(sizeof k_settings_titles / sizeof *k_settings_titles))
 
+// A WHOLE NUMBER'S NAMED VALUE ([value_name(v, "name")]: the map's citizens per_player 0): the file writes v as the
+// name and takes the name (or v) back, outside the row's range too
+#define SET_VALUE_NAME(key, v, name) { SETTING_##key, v, name },
+internal const struct { int row, value; const char *name; } k_settings_value_names[] = { SETTING_VALUE_NAMES(SET_VALUE_NAME) { -1, 0, NULL } };
+internal const char *setting_value_name(const struct setting_row *r, int *value) {   // row r's named value (*value) -> its name, NULL none
+    for (int i = 0; k_settings_value_names[i].name; i++)
+        if (&k_settings[k_settings_value_names[i].row] == r) {
+            if (value) *value = k_settings_value_names[i].value;
+            return k_settings_value_names[i].name;
+        }
+    return NULL;
+}
+
 #define SET_GAME(field, what, game, keep) { SETTING_##field, what, game, keep },
 internal const struct { int row; const char *what, *game; int keep; } k_settings_game[] = { SETTING_GAME(SET_GAME) };
 #define SETTING_GAME_N ((int)(sizeof k_settings_game / sizeof *k_settings_game))
@@ -368,12 +381,16 @@ internal int setting_value(const struct setting_row *r, const char *f, const cha
         *(float *)at = (float)x;
         return 1;
     }
-    int flag = r->kind == SETK_FLAG;
+    int flag = r->kind == SETK_FLAG, named;
+    const char *name = setting_value_name(r, &named);
+    char *end;
+    long as_n = name ? strtol(v, &end, 10) : 0;
+    if (name && (!lstrcmpiA(v, name) || (end != v && !*end && as_n == named))) { *(int *)at = named; return 1; }
     if (!ini_eval_as(f, s, k, v, &x, flag) || !ini_whole(f, s, k, v, x, &n)) return 0;
     int lo = flag ? 0 : r->a, hi = flag ? 1 : r->b;
     if (r->kind != SETK_NUM && (n < lo || n > hi)) {
         if (flag) lstrcpyA(why, "0 or 1 expected");
-        else snprintf(why, sizeof why, "%d to %d expected", lo, hi);
+        else snprintf(why, sizeof why, "%d to %d%s%s expected", lo, hi, name ? " or " : "", name ? name : "");
         if (flag || r->kind == SETK_LIMIT) { ini_error(f, s, k, v, why); setting_default(r, at); return 0; }
         ini_warn(f, s, k, v, why);
     }
@@ -506,6 +523,13 @@ internal void setting_text(const struct setting_row *r, const uint8_t *at, char 
     case SETK_REAL: snprintf(out, cap, "%.4g", *(const float *)at); break;
     case SETK_CHOICE: setting_choice_name(r->choices, *(const int *)at, out, cap); break;
     case SETK_COLOR: if (*(const int *)at < 0) lstrcpynA(out, "none", cap); else snprintf(out, cap, "#%06X", *(const int *)at); break;
+    case SETK_INT: case SETK_LIMIT: case SETK_NUM: {   // (a named value by its name)
+        int named;
+        const char *name = setting_value_name(r, &named);
+        if (name && *(const int *)at == named) lstrcpynA(out, name, cap);
+        else snprintf(out, cap, "%d", *(const int *)at);
+        break;
+    }
     case SETK_FLAGS: {   // the fields not at their first: name (a bool), name=b (an enum), ", " between them
         char name[32], val[32];
         const char *vals;

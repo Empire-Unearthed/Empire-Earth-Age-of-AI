@@ -287,6 +287,7 @@ struct mg {
         int start_own[6];         // what a start gets of its own: forage patches, gold, iron, stone mines, herds,
                                   // forests (the grove the first) - 0 .. 10 each (map_start_*, mg_starts_own)
         int start;                // how a player begins (map_start: MG_START_*, mapgen_make)
+        int citizens;             // ... with how many citizens: 0 the game's count for each (map_start_citizens' per_player)
         float forest_f;           // the forests' size's factor (map_forest_size): the forests' draws 1 / it as many
         int mp;               // a multiplayer game: the host's options (none came: the defaults)
         int from;             // MG_FROM_*: whose they are
@@ -649,6 +650,8 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
         g->opt.start_own[k] = from[k] < r->a ? r->a : from[k] > r->b ? r->b : from[k];
     }
     g->opt.start = (unsigned)s.map_start < 3 ? s.map_start : 0;
+    const struct setting_row *cr = &k_settings[SETTING_map_start_citizens];   // (a host's byte: per_player 0, else its range)
+    g->opt.citizens = s.map_start_citizens <= 0 ? 0 : s.map_start_citizens < cr->a ? cr->a : s.map_start_citizens > cr->b ? cr->b : s.map_start_citizens;
     static const float forest_size[3] = { 0.5f, 1, 2 };
     mg_forest_rain(g, (unsigned)s.map_forest_rain < 3 ? s.map_forest_rain : 1, MG_PICK(forest_size, s.map_forest_size));
     // the mines half the other amounts' (the player 2026-11-29: "lets shift the mines few as the new normal"): Normal
@@ -666,7 +669,7 @@ internal void mg_options_log(const struct mg *g) {
     for (int i = MG_OPT_FIRST; i <= MG_OPT_LAST && at > 0 && at < (int)sizeof line - 40; i++) {
         char name[32];
         if (k_settings[i].kind == SETK_CHOICE) setting_choice_name(k_settings[i].choices, g->opt.v[i - MG_OPT_FIRST], name, sizeof name);
-        else snprintf(name, sizeof name, "%d", g->opt.v[i - MG_OPT_FIRST]);   // (a number: map_start_forage ...)
+        else setting_text(&k_settings[i], (const uint8_t *)&g->opt.v[i - MG_OPT_FIRST], name, sizeof name);   // (a number: map_start_forage ..., the citizens' per_player)
         at += snprintf(line + at, sizeof line - (size_t)at, " %s %s", k_settings[i].key + 4, name);
     }
     log_locked("%s\n", line);
@@ -3964,32 +3967,35 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 
 // THE START ([random_map] map_start; the player 2026-12-05: "start layout options, like only citezens spread randomly
 // on the landmass their town would have started. or a ship with the citezens spanwing far away fron any land"): the
-// start's place (mg_starts) and its own resources (mg_starts_own) as for a town, then
-//   TOWN - the Capitol, the citizens in two columns east of it;
+// start's place (mg_starts) and its own resources (mg_starts_own) as for a town, then its citizens - map_start_citizens:
+// the game's count for each (per_player), else that many for all (the player 2026-12-06: "add a citezens field to
+// starting resources, the default is "per player" using the games count, but it also acapts custom values") -
+//   TOWN - the Capitol, the citizens in columns of six east of it;
 //   NOMADS - no town: each citizen on a free tile of the plain (mg_free) the start reaches over land, 10 - 25 tiles
 //     from it and 3 from the others (the map's draws: every PC places them alike); where that finds no room (a small
 //     island) wider and closer (5 - 40), then the nearest tile it reaches over land at all - every citizen placed.
 //     The view on the start's place;
 //   OFF THE COAST - no town: a transport of the player's epoch on its own water as far off the land as every
 //     player's water allows, the same for all (mg_start_ships), the citizens put aboard at the game's first safe
-//     point (unit_board, as the load goal does when one comes aboard: mapgen_safe_point; another transport beside it
-//     when one is full); the view on the ship.
+//     point (unit_board, as the load goal does when one comes aboard: mapgen_safe_point; another transport on the
+//     nearest water 2 tiles from the others when one is full: mg_ship_beside); the view on the ship.
 // No fallback of one player's start to another (the player 2026-12-05: "silently falling back to a game that wast
 // selected will come of weired, worse when its only for some players"): a layout without water at all can't have
 // a start at sea - Landlocked (mg_start_avail: the options' dialog refuses it, red); asked for all the same (an ini,
 // a host's choice) every player starts in a town, the player told on the screen (notice). The AI lays its first
 // town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL).
 enum { MG_START_TOWN, MG_START_NOMADS, MG_START_COAST };
+#define MG_CITIZENS_MAX 30   // (map_start_citizens' range; the game's own count at most so many too)
 #define MG_NOMAD_LO 10
 #define MG_NOMAD_HI 25
 internal int mg_start_avail(int lay, int start) { return !(start == MG_START_COAST && lay == MG_L_LAND); }
 internal int mg_start_nomads(struct mg *g, ee_player *pl, int sx, int sy, int want) {
-    int n = g->n, made = 0, px[12], py[12];
+    int n = g->n, made = 0, px[MG_CITIZENS_MAX], py[MG_CITIZENS_MAX];
     uint8_t *seen = calloc((size_t)(n * n), 1);
     int *queue = malloc((size_t)(n * n) * sizeof *queue);
     if (!seen || !queue) { free(seen); free(queue); return 0; }
     mg_walk(g, sx, sy, seen, queue, 1, 1);
-    for (int k = 0; k < want && k < 12; k++) {
+    for (int k = 0; k < want && k < MG_CITIZENS_MAX; k++) {
         int x = -1, y = -1;
         for (int t = 0; t < 800 && x < 0; t++) {   // (the ring, then 5 - 40 from the 400th try)
             int lo = t < 400 ? MG_NOMAD_LO : 5, hi = t < 400 ? MG_NOMAD_HI : 40;
@@ -4102,7 +4108,7 @@ internal int mg_start_ships(const struct mg *g, const uint8_t *dl, const int *se
 // Conquest the unit object the creation hands back isn't the one the game keeps - its physics pointer read 1 at the
 // first step (a crash); the physics stays. The scenario editor's map (g_mg_editor: its clock never runs) once the
 // editor has drawn a frame of it (walls.c g_ws_ed_seen, after the map was made): the scenario holds them aboard.
-#define MG_BOARD_MAX (MG_PLAYERS * 12)
+#define MG_BOARD_MAX (MG_PLAYERS * MG_CITIZENS_MAX)
 // The list handed over once the map is made (g_mg_board_ready, interlocked) and boarded once the game's clock runs: Art
 // of Conquest's simulation thread passes its safe point while the main thread still makes the map - it read a
 // half-written list there (a NULL ship) and crashed
@@ -4110,18 +4116,36 @@ internal struct { ee_unit *ship, *cargo; } g_mg_board[MG_BOARD_MAX];
 internal int g_mg_boards, g_mg_editor, g_mg_board_editor;
 internal volatile long g_mg_board_ready;
 internal DWORD g_mg_board_made;   // GetTickCount when the list was handed over
+// another ship of a start's beside its first (x, y): the nearest water 2 tiles from its others (ox, oy: ships of
+// them), within 12 -> 1, *wx *wy
+internal int mg_ship_beside(const struct mg *g, int x, int y, const int *ox, const int *oy, int ships, int *wx, int *wy) {
+    int best = -1;
+    for (int dy = -12; dy <= 12; dy++)
+        for (int dx = -12; dx <= 12; dx++) {
+            int tx = x + dx, ty = y + dy, d2 = dx * dx + dy * dy, k, ok = 1;
+            if (tx < 0 || ty < 0 || tx >= g->n || ty >= g->n || (best >= 0 && d2 >= best)) continue;
+            k = mg_kind(g, tx, ty);
+            if (k != MG_K_DEEP && k != MG_K_SHALLOWS) continue;
+            for (int j = 0; j < ships && ok; j++) ok = (tx - ox[j]) * (tx - ox[j]) + (ty - oy[j]) * (ty - oy[j]) >= 4;
+            if (ok) { best = d2; *wx = tx; *wy = ty; }
+        }
+    return best >= 0;
+}
 internal int mg_start_aboard(struct mg *g, ee_player *pl, int x, int y, int want) {
-    int ship = mg_start_ship(pl), made = 0, room = 0, ships = 0;
+    int ship = mg_start_ship(pl), made = 0, room = 0, ships = 0, sx[MG_CITIZENS_MAX], sy[MG_CITIZENS_MAX];
     ee_unit *t = NULL;
-    for (int k = 0; k < want && k < 12; k++) {
+    for (int k = 0; k < want && k < MG_CITIZENS_MAX; k++) {
         int c_type = k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), size = ut_has(c_type) && unit_type_get_transport_size(type_data(c_type)) > 0 ? unit_type_get_transport_size(type_data(c_type)) : 1;
-        if (!t || room < size) {   // a ship (another beside the last when it is full: its type's room)
-            t = mapgen_unit(ship, pl, (float)(x + 2 * ships) + 0.5f, (float)y + 0.5f, g->map);
+        if (!t || room < size) {   // a ship (another beside the others when it is full: its type's room)
+            int wx = x, wy = y;
+            if (ships && !mg_ship_beside(g, x, y, sx, sy, ships, &wx, &wy)) break;
+            t = mapgen_unit(ship, pl, (float)wx + 0.5f, (float)wy + 0.5f, g->map);
             if (!t) break;
+            sx[ships] = wx; sy[ships] = wy;
             ships++; made++;
             room = unit_type_get_transport_capacity(type_data(ship));   // (its garrison capacity is a building's: 0, a ship a citizen)
         }
-        ee_unit *c = mapgen_unit(c_type, pl, (float)(x + 2 * (ships - 1)) + 0.5f, (float)y + 0.5f, g->map);
+        ee_unit *c = mapgen_unit(c_type, pl, (float)sx[ships - 1] + 0.5f, (float)sy[ships - 1] + 0.5f, g->map);
         if (!c) continue;
         made++;
         room -= size;
@@ -4384,14 +4408,14 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     for (int i = 0; i < g->np; i++) {
         ee_player *pl = pb[i + 1];
         float cx = (float)g->sx[seat[i]], cy = (float)g->sy[seat[i]], vx = cx + 0.5f, vy = cy + 0.5f;
-        int want = (int)player_get_start_citizens(pl);
+        int want = g->opt.citizens ? g->opt.citizens : (int)player_get_start_citizens(pl);   // (per_player: the game's count)
         if (how == MG_START_NOMADS) units += mg_start_nomads(g, pl, g->sx[seat[i]], g->sy[seat[i]], want);
         else if (how == MG_START_COAST) {
             units += mg_start_aboard(g, pl, wx[i], wy[i], want);
             vx = (float)wx[i] + 0.5f; vy = (float)wy[i] + 0.5f;
         } else {
             units += mapgen_unit(UT(B_CAPITOL), pl, cx, cy, map) != NULL;
-            for (int k = 0; k < want && k < 12; k++)
+            for (int k = 0; k < want && k < MG_CITIZENS_MAX; k++)
                 units += mapgen_unit(k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), pl, cx + 3.5f + (float)(k / 6), cy - 2.5f + (float)(k % 6), map) != NULL;
         }
         g->started[how]++;

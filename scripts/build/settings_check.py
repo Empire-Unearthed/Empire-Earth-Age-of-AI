@@ -15,6 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 ROW = re.compile(r'\b(?:[XS]\((\w+),\s*(\w+),|D\((\w+),)\s*(\w+),\s*("[^"]*"|-?\w+),\s*("[^"]*"|-?\w+),')
 SECTION = re.compile(r'\bT\((\w+),\s*(-?\d+),\s*(\w+),\s*"[^"]*"\)')
 EASY = re.compile(r'\bE\((\w+),\s*"([^"]*)"\)')
+VALUE_NAME = re.compile(r'\bQ\((\w+),\s*(\d+),\s*"(\w+)"\)')
 DIFF = ('ai_easy', 'ai_hard')   # the medium AI plays [ai_base]: no section of its own
 
 
@@ -94,6 +95,8 @@ def main():
         names = re.findall(r'field_(?:bool|enum)\((\w+)', m.group(1))
         for name in sorted({n for n in names if names.count(n) > 1}):
             bad.append('[%s] %s: its field %s named twice in %s' % (sec, key, name, lo))
+    src = open(os.path.join(ROOT, 'dll', 'settings', 'rows.h'), encoding='utf-8').read()
+    value_names = {key: (int(v), name) for key, v, name in VALUE_NAME.findall(src)}   # a named value: the file's name for it
     known = {}
     for kind, sec, key, default, _ in table:
         if sec in test: continue
@@ -104,6 +107,7 @@ def main():
             bad.append('[%s] %s: a row, but not in config/ageofai.ini (set to its default, or ;%s=example)' % (sec, key, key))
         for name in names:
             value = have[name]
+            if key in value_names and value == value_names[key][1]: value = str(value_names[key][0])
             if value is not None and not same(kind, value, default):
                 bad.append('[%s] %s=%s in config/ageofai.ini, the row\'s default %s' % (sec, name, value, default))
     for sec in whole:

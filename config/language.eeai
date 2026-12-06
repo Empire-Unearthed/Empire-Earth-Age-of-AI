@@ -934,6 +934,26 @@ map_v_off_the_coast = {
     pl = "U wybrzeża",
     ru = "У побережья",
 }
+map_start_citizens = {
+    en = "Citizens",
+    de = "Bürger",
+    fr = "Citoyens",
+    es = "Ciudadanos",
+    it = "Cittadini",
+    pt_br = "Cidadãos",
+    pl = "Obywatele",
+    ru = "Горожане",
+}
+map_v_per_player = {
+    en = "Per player",
+    de = "Je Spieler",
+    fr = "Par joueur",
+    es = "Por jugador",
+    it = "Per giocatore",
+    pt_br = "Por jogador",
+    pl = "Na gracza",
+    ru = "На игрока",
+}
 map_group_starting_resources = {
     en = "Starting resources",
     de = "Startressourcen",

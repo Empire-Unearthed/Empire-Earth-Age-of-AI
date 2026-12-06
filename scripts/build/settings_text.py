@@ -81,6 +81,10 @@ TEXT = {
     'SETTING_NAMED': [
         "The names a section's vec2 keys' expressions may use (a static readonly vec2 in its class): name, expression.",
     ],
+    'SETTING_VALUE_NAMES': [
+        "A whole number's value with a name ([value_name(v, 'name')]): the file writes it so and takes it back, outside",
+        "the row's range too (settings.c setting_value_name): key, value, name.",
+    ],
     'top': [
         "THE SETTINGS: the keys of ageofai.ini (and the test ini's own), one row each - its kind, section, key, default and",
         "the kind's limits - in the shipped file's order. settings.c makes the rows g_set (g_set.lead_targets: the value in",

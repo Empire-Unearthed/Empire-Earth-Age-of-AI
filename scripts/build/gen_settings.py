@@ -53,7 +53,20 @@ def default_of(sec, k):   # the default as the code's row has it and as the file
         v, text = settings_read.color(d, k.where)
         return ('0x%06X' % v if v >= 0 else '-1'), text
     v = d or '0'
-    return v, v
+    name = value_name(sec, k)
+    return v, name[1] if name and int(v, 0) == name[0] else v
+
+
+def value_name(sec, k):   # [value_name(v, "name")]: (v, name), None without one - an INT, LIMIT or NUM key's, v a byte
+    if not k.has('value_name'):
+        return None
+    a = k.attrs['value_name']
+    kind = settings_read.kind_of(sec, k)
+    if kind not in ('INT', 'LIMIT', 'NUM') or len(a) != 2 or not isinstance(a[0], tuple) or a[0][0] != 'num' or not isinstance(a[1], str):
+        raise SystemExit('%s: [value_name(v, "name")] on a whole number (INT, LIMIT, NUM): a number and a string' % k.where)
+    if not 0 <= a[0][1] <= 255 or not re.match(r'^[a-z_][a-z0-9_]*$', a[1]):
+        raise SystemExit('%s: [value_name(%d, "%s")]: a value 0 - 255 (a byte: the map options go so), a name of a-z 0-9 _' % (k.where, a[0][1], a[1]))
+    return a[0][1], a[1]
 
 
 def diff_value(base, k):   # a difficulty's own value of an [ai_base] key, as the file writes it
@@ -139,7 +152,7 @@ def vanilla_value(sec, k):   # [vanilla(x)]'s value as the file writes it, x of 
 
 def rows_h(secs):   # the file below its header
     fields, rows, groups, game, members, also, titles, easy, target, named, advanced, vanilla, root, under = [], [], [], [], [], [], [], [], [], [], [], [], [], []
-    local = []
+    local, value_names = [], []
     arg = settings_read.arg_text
     seen = {}
     for sec in secs:
@@ -205,6 +218,9 @@ def rows_h(secs):   # the file below its header
                 if to not in before or k.master:
                     raise SystemExit("%s: [under(\"%s\")]: a key of this section before it (and no [master] group's key)" % (k.where, to))
                 under.append('U(%s %s)' % ((k.name + ',').ljust(20), to))
+            if value_name(sec, k):
+                v, name = value_name(sec, k)
+                value_names.append('Q(%s %s %s)' % ((k.name + ',').ljust(20), ('%d,' % v).ljust(4), c_str(name)))
             if k.master:
                 members.append('M(%s %s)' % ((k.name + ',').ljust(20), k.master))
     sections = ['T(%s %s %s %s)' % ((s.name + ',').ljust(10), ('%d,' % s.place).rjust(4), (s.kind + ',').ljust(6), c_str(s.title))
@@ -227,6 +243,7 @@ def rows_h(secs):   # the file below its header
     out += table('SETTING_LOCAL', 'L', local)
     out += table('SETTING_TITLES', 'K', titles)
     out += table('SETTING_NAMED', 'N', named)
+    out += table('SETTING_VALUE_NAMES', 'Q', value_names)
     return '\n'.join(out).rstrip('\n') + '\n'
 
 

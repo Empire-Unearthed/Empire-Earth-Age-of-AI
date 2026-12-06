@@ -73,6 +73,12 @@
 // names: static readonly vec2 aoc = vec(1024, 768); in the section's class. One the game's code gives where the key is
 // worked out (setting_vec2's extra): static readonly vec2 game = game_input<vec2>();
 //
+// A NUMBER WITH A NAMED VALUE: [value_name(v, "name")] on an INT, LIMIT or NUM key - the file writes v as name and
+// takes the name (or v) back, outside the range too (the map's citizens: per_player 0, the game's own count, else
+// 1 - 30); ageofai_config.exe shows the name, the map options' dialog its word (language.eeai map_v_<name>).
+// Its v fits a byte (0 - 255: the host sends the map's options so). (rows.h SETTING_VALUE_NAMES; settings.c
+// setting_value_name)
+//
 // MORE ABOUT A KEY: [game("what", "original", keep)] it sets one of the game's own values (SETTING_GAME: the tool shows its key blue);
 // [also("section")] the tool
 // lists it on that section's page too (SETTING_ALSO) - the key itself stays in its own section, once in the file.
@@ -133,6 +139,8 @@ public sealed class advanced : Attribute { }
 public sealed class root : Attribute { }
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class under : Attribute { public under(string key) { } }
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class value_name : Attribute { public value_name(int value, string name) { } }
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class vanilla : Attribute {
     public vanilla(bool value) { }
