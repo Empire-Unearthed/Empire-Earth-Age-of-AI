@@ -121,6 +121,7 @@ struct sn_unit { ee_unit *u; int id; short ter; uint8_t pool, scout, post; int8_
 #define SN_CALLED_OFF 600000     // ... then no push from that territory this long
 struct sn_bh { int kind, type, state, bid; ee_unit *b; ivec2 p; uint32_t t; };   // kind 0 a tower, 1 a Hospital, 2 a Temple, 3 a production building, 4 a Town Center (else a Settlement); state 0 to lay (t: since), 1 going up, 2 standing, 3 dropped or destroyed
 struct sn_push { short from, into; int on; uint32_t end_t; ivec2 at, mmid; int mn, start_n;   // start_n: its soldiers when it set out (BEATEN); mmid, mn: the middle of its soldiers (no siege), how many (THE SIEGE'S ESCORT)
+                 int esc, hands;   // A BREACH this look: its piece escorted (THE SIEGE'S ESCORT), its soldiers hitting it (HANDS AT THE WALL)
                  int across, left, over, waves; unsigned from_land, to_land; ivec2 beach; uint32_t start_t, wave_t;   // waves: set out so far, wave_t: the next one waits for transports since then (ferry.c ONE WAVE AT A TIME); ACROSS: over the water - its lands, the beach; soldiers of it still on the land it left, and over on the other
                  uint32_t way_t; int breach, round_, straight; ivec2 wall; uint32_t near_t, force_t, wait, hold_t; int near_d; ivec2 near_at;   // hold_t: THE CLEARED GROUND is held since then   // STUCK: near_d the nearest its middle came to near_at (squared), at near_t; force_t: a breach THE WAY did not find, since then; wait: before the next push from there (0: SN_PUSH_WAIT)   // THE WAY: looked at way_t; breach: a wall to bring down at `wall`; the walk round and through, in cells
                  struct ex_unit cit[SN_CITS]; int ncit, cits_want, nbh, sup_oc, recruits; struct sn_bh bh[SN_BH]; uint32_t bh_t, weak_t, judge_t; float judge_r; ivec2 sup_at; };   // THE BRIDGEHEAD: its citizens ashore, how many it takes along, its buildings, the last laid; THE LAST WORD: judged too weak since weak_t, last at judge_t (judge_r); THE SQUADRON AHEAD: the water off its beach, that sea
@@ -289,6 +290,9 @@ internal int holy_prophets(unsigned idx);   // holy.c: its prophets (TEMPLE FIRS
 #define SN_ROUND 2
 #define SN_ROUND_MORE 10
 #define SN_WAY_EVERY 15000
+#define SN_BREACH_KEEP 12       // THE SAME PIECE: a breach keeps its piece while it stands this near the new look's
+#define SN_BREACH_HANDS 24      // HANDS AT THE WALL: of a push's soldiers at most this many hit its breach's piece
+#define SN_HANDS_NEAR 10        // ... those within this of it
 #define SN_RES_EVERY 10000      // THE RESERVE: a look
 #define SN_RES_ROOM 5           // ... soldiers go in with this many places left on the map
 #define SN_RES_BATCH 20         // ... this many a look
@@ -1284,6 +1288,26 @@ internal ee_unit *sn_gate_near(ee_player *pl, ivec2 p, int r) {
     }
     return best;
 }
+// THE GATE FIRST (the player 2026-12-06, his game's P2 at P3's gate, a push of 290 with ten siege engines beside it:
+// "does the breaching logic alredy prefer gates of wall pieces? the ai should also be more agressive about puning holes
+// into walls and gates"): the piece a breach goes at is an enemy gate within SN_GATE_PREFER tiles of the wall piece
+// on its way where there is one - twice a piece's hit points (Medieval: 20000 and 10000), but its fall opens the
+// gate's width, not a gap a unit wide the push trickles through
+#define SN_GATE_PREFER 6
+internal ee_unit *sn_breach_pick(ee_player *pl, ee_unit *piece) {
+    ee_unit_type *td = piece ? unit_get_type_data(piece) : NULL;
+    if (!td || unit_type_get_class_id(td) == CLS_GATE) return piece;
+    ee_unit *g = sn_gate_near(pl, unit_get_tile(piece), SN_GATE_PREFER);
+    return g ? g : piece;
+}
+// THE SIEGE'S ESCORT at p: SN_SIEGE_ESCORT of pl's soldiers within SN_SIEGE_NEAR (until 2026-12-06 the push's middle
+// there - a push of 290 spread over 40 tiles had it far behind its front, and its siege stood beside the gate unused)
+internal int sn_escorted(ee_player *pl, ivec2 p) {
+    int n = 0;
+    for (struct grid_it it = grid_it_box(p.x, p.y, SN_SIEGE_NEAR, 1); grid_it_next(&it); )
+        if (unit_get_owner(it.u) == pl && unit_alive(it.u) && is_soldier(it.td) && ivec2_dist2(unit_get_tile(it.u), p) <= SN_SIEGE_NEAR * SN_SIEGE_NEAR && ++n >= SN_SIEGE_ESCORT) return 1;
+    return 0;
+}
 internal void sn_count(const struct sn_st *z, int pool, int n, int *ac) {   // the stationed of a pool counted by territory into ac
     memset(ac, 0, (size_t)n * sizeof *ac);
     for (int i = 0; i < z->n; i++) if (z->m[i].pool == pool && !z->m[i].scout && z->m[i].ter >= 0 && z->m[i].ter < n) ac[z->m[i].ter]++;
@@ -1990,6 +2014,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 else {
                     if (piece && !seen_by(piece, pl)) piece = NULL;
                     if (res < 0) piece = sn_wall_near(pl, lead, SN_STUCK_WALL);   // no way found at all: the nearest, as before
+                    piece = sn_breach_pick(pl, piece);   // THE GATE FIRST
                     if (piece) {
                         p->breach = 1; p->wall = unit_get_tile(piece); p->force_t = now ? now : 1; p->way_t = now ? now : 1;
                         z->breaches++;
@@ -2012,7 +2037,12 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             p->way_t = now ? now : 1;
             p->breach = sn_way(pl, idx, lead, p->at, &wall, &p->round_, &p->straight, now);
             if (p->breach && sn_own_open(pl, idx, k, lead, p->at, now, NULL, NULL)) { p->breach = 0; p->way_t = 0; was = 0; }   // ITS OWN WALL IN THE WAY: opened, looked at again next time
-            ee_unit *piece = p->breach ? sn_wall_at(pl, wall) : NULL;
+            ee_unit *piece = p->breach ? sn_breach_pick(pl, sn_wall_at(pl, wall)) : NULL;   // THE GATE FIRST
+            // THE SAME PIECE (the player's game 2026-12-06: P2's breach went to 7 pieces in 2 minutes, each look's route
+            // from where its soldiers had got to - every order given again, a trebuchet packed up before it fired): a
+            // piece still standing near the new one stays the breach's
+            ee_unit *held = was && piece ? sn_wall_at(pl, p->wall) : NULL;
+            if (held && ivec2_dist2(unit_get_tile(held), unit_get_tile(piece)) <= SN_BREACH_KEEP * SN_BREACH_KEEP) piece = held;
             if (!piece) p->breach = 0; else wall = unit_get_tile(piece);
             if (p->breach != was || (p->breach && (wall.x != p->wall.x || wall.y != p->wall.y))) {
                 for (int i = 0; i < nn; i++) if (z->m[i].ter == p->from) z->m[i].order_t = 0;
@@ -2021,6 +2051,16 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                                       p->breach ? "a wall in the way: a breach" : "the way is open", p->straight, p->round_);
             }
             p->wall = wall;
+        }
+        p->esc = p->hands = 0;
+        if (!end && p->breach) {   // THE SIEGE'S ESCORT, HANDS AT THE WALL: for the orders below
+            ee_unit *piece = sn_wall_at(pl, p->wall);
+            p->esc = piece && sn_escorted(pl, unit_get_tile(piece));
+            for (int i = 0; piece && i < nn; i++) {
+                if (z->m[i].ter != p->from) continue;
+                ee_goal *g = unit_get_goal(z->m[i].u);
+                p->hands += g && goal_is_attack(g) && goal_get_target(g) == piece && z->m[i].pool == SNP_MAIN;
+            }
         }
         if (!end && !player_ai_toggle(pl, SM_AIT_ATTACK)) end = "the scenario's AI toggle Attack is off";
         // THE LIGHT PUSH (creep.c ITS SOLDIERS; the player 2026-11-28: "as long as the ai has access to wood it should be
@@ -2589,7 +2629,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 continue;
             }
         }
-        if (m->pool == SNP_SIEGE && (pu ? ivec2_dist2(pu->mmid, p) <= SN_SIEGE_NEAR * SN_SIEGE_NEAR && pu->mn >= SN_SIEGE_ESCORT :
+        if (m->pool == SNP_SIEGE && (pu ? pu->mn >= SN_SIEGE_ESCORT && (ivec2_dist2(pu->mmid, p) <= SN_SIEGE_NEAR * SN_SIEGE_NEAR || sn_escorted(pl, p)) :
                                      fn[r] > 0 && s->t[r].role != TVR_NONE && ac[r] >= SN_SIEGE_ESCORT)) {   // SIEGE AT THE GATES
             ee_goal *cg = unit_get_goal(m->u);
             ee_unit *tg = cg && goal_is_attack(cg) ? goal_get_target(cg) : NULL;
@@ -2612,10 +2652,20 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         }
         if (pu && pu->breach) {   // A BREACH: the siege (everybody when it has none there) at the piece, the rest by it
             ee_unit *piece = sn_wall_at(pl, pu->wall);
-            int escorted = ivec2_dist2(pu->mmid, pu->wall) <= SN_SIEGE_NEAR * SN_SIEGE_NEAR;   // THE SIEGE'S ESCORT: its soldiers by the wall
-            if (piece && ((m->pool == SNP_SIEGE && escorted) || !acs[r])) {
+            if (piece && ((m->pool == SNP_SIEGE && pu->esc) || !acs[r])) {   // THE SIEGE'S ESCORT: its soldiers by the wall
                 if ((!m->order_t || (now - m->order_t >= 3000 && sn_idle(z, m, now))) && sn_attack_piece(pl, m->u, piece)) { m->order_t = now ? now : 1; m->to = pu->wall; z->orders++; }
                 continue;
+            }
+            // HANDS AT THE WALL (the player 2026-12-06: "more agressive about puning holes into walls and gates"): with
+            // siege along its soldiers stood by the wall and waited for it - up to SN_BREACH_HANDS of those by the piece
+            // hit it too
+            if (piece && m->pool == SNP_MAIN) {
+                ee_goal *cg = unit_get_goal(m->u);
+                if (cg && goal_is_attack(cg) && goal_get_target(cg) == piece) { m->wait_t = 0; continue; }   // at it
+                if (pu->hands < SN_BREACH_HANDS && ivec2_dist2(p, unit_get_tile(piece)) <= SN_HANDS_NEAR * SN_HANDS_NEAR && sn_attack_piece(pl, m->u, piece)) {
+                    m->order_t = now ? now : 1; m->to = pu->wall; m->wait_t = 0; pu->hands++; z->orders++;
+                    continue;
+                }
             }
             d = pu->wall; reach = 6;
             if (m->pool == SNP_SIEGE) { d = pu->mmid; reach = 4; }   // ... else with them
