@@ -594,7 +594,7 @@ internal int ws_post_at(const ee_map *map, int x, int y, const ee_player *pl) {
 // "the wall auto tile should not connect to the openable part of a gate")
 internal int wj_hub_takes(const ee_map *map, int x, int y, int dx, int dy, const ee_player *pl) {
     struct wj_at h = wj_at(map, x + dx, y + dy, pl);
-    if (h.kind != WJ_HUB || !h.u || !ut_role(unit_type_get_id(unit_get_type_data(h.u)), UTR_GATE)) return h.kind == WJ_HUB;
+    if (h.kind != WJ_HUB || !h.u || !ut_role(unit_type_id(h.u), UTR_GATE)) return h.kind == WJ_HUB;
     int gx, gy;
     wj_axis(h.u, &gx, &gy);
     return (gx == dx && gy == dy) || (gx == -dx && gy == -dy);
@@ -818,7 +818,7 @@ internal int ws_fit(ee_unit *u) {
     if (plain != anim) { unit_start_anim(u, plain, -1, 0); g_ws_unsloped++; }
     else if (anim != WS_STRAIGHT && anim != WS_DIAG && anim != WS_POST) return 0;
     ee_unit_stats *st = unit_get_stats(u);
-    const struct ws_piece p = { unit_get_x(u), unit_get_y(u), plain, unit_type_get_id(unit_get_type_data(u)), unit_get_scale(u), unit_get_owner(u), st ? unit_stats_get_gfx(st) : NULL, 0 };
+    const struct ws_piece p = { unit_get_x(u), unit_get_y(u), plain, unit_type_id(u), unit_get_scale(u), unit_get_owner(u), st ? unit_stats_get_gfx(st) : NULL, 0 };
     float m[12];
     for (int i = 0; i < 12; i++) m[i] = unit_get_matrix(u, i);
     if (!ws_fit_piece(&p, m)) return 0;

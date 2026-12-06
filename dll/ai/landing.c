@@ -898,7 +898,7 @@ internal int ld_stage(struct landing *l, unsigned pi, ivec2 *o) {
 struct ld_cits { ee_player *pl; ivec2 p; int n; ee_unit *u[32]; int d[32]; };
 internal void ld_cit_unit(ee_unit *u, void *ctx) {
     struct ld_cits *c = ctx;
-    int t = unit_type_get_id(unit_get_type_data(u));
+    int t = unit_type_id(u);
     if (unit_get_owner(u) != c->pl || !is_citizen_type(t) || !unit_alive(u) || !unit_on_map(u) || c->n >= 32 || expand_has(c->pl, u)) return;
     int d = ivec2_dist2(unit_get_tile(u), c->p);
     if (d > 625) return;
@@ -1108,7 +1108,7 @@ internal void ld_wave_reunload(struct landing *l, unsigned pi, uint32_t now) {
 }
 internal void ld_wave(ee_player *pl, unsigned pi, struct landing *l, uint8_t *dq, unsigned first, unsigned cnt, uint32_t now) {
     for (int k = 0; k < l->nw; k++) if (!ld_alive(l->wpass[k])) { l->wpass[k--] = l->wpass[--l->nw]; }
-    int cap = ld_cap(unit_type_get_id(unit_get_type_data(l->ships[0])));
+    int cap = ld_cap(unit_type_id(l->ships[0]));
     if (l->wst == 0) {
         // empty and idle off the enemy beach they were sunk (P2 kept 1 of 6): back to the meeting point meanwhile
         for (int k = 0; k < l->nships && l->all_ashore && l->meet; k++) {
@@ -1402,9 +1402,9 @@ internal void ld_bomb_trace(ee_player *pl, unsigned pi, struct landing *l, uint3
         ee_goal *g = ld_alive(u) ? unit_get_goal(u) : NULL;
         ee_unit *t = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
         if (!ld_alive(u) || ld_is_air(u)) continue;
-        fprintf(g_log, "# ldbomb: P%u %.2f ship type %d hp %d/%d range %.1f at %d,%d goal %s", pi, now / 60000.0, unit_type_get_id(unit_get_type_data(u)),
+        fprintf(g_log, "# ldbomb: P%u %.2f ship type %d hp %d/%d range %.1f at %d,%d goal %s", pi, now / 60000.0, unit_type_id(u),
                 unit_get_hp(u), unit_type_get_hp(unit_get_type_data(u)), ld_range(u), unit_get_x(u), unit_get_y(u), rtti_name(g));
-        if (ld_alive(t)) fprintf(g_log, " on type %d at %d,%d (%.1f tiles)", unit_type_get_id(unit_get_type_data(t)), unit_get_x(t), unit_get_y(t),
+        if (ld_alive(t)) fprintf(g_log, " on type %d at %d,%d (%.1f tiles)", unit_type_id(t), unit_get_x(t), unit_get_y(t),
                                  sqrtf((float)ivec2_dist2(unit_get_tile(t), unit_get_tile(u))));
         fprintf(g_log, "\n");
     }
@@ -2265,29 +2265,29 @@ internal void cmd_landing(char *out, const char *args) {
         if (ld_alive(l->esc[k])) {
             ee_goal *g = unit_get_goal(l->esc[k]);
             ee_unit *t = g && goal_is_attack(g) ? goal_get_target(g) : NULL;
-            REPLY("  %s type %d at %d,%d hp %d goal %s", ld_is_air(l->esc[k]) ? "aircraft" : "warship", unit_type_get_id(unit_get_type_data(l->esc[k])), unit_get_x(l->esc[k]),
+            REPLY("  %s type %d at %d,%d hp %d goal %s", ld_is_air(l->esc[k]) ? "aircraft" : "warship", unit_type_id(l->esc[k]), unit_get_x(l->esc[k]),
                   unit_get_y(l->esc[k]), unit_get_hp(l->esc[k]), rtti_name(g));
-            if (t) REPLY(" on type %d at %d,%d", unit_type_get_id(unit_get_type_data(t)), unit_get_x(t), unit_get_y(t));
+            if (t) REPLY(" on type %d at %d,%d", unit_type_id(t), unit_get_x(t), unit_get_y(t));
             REPLY("\n");
         }
     if (l->obj && ld_alive(l->obj))
-        REPLY("  objective type %d at %d,%d\n", unit_type_get_id(unit_get_type_data(l->obj)), l->obj_at.x, l->obj_at.y);
+        REPLY("  objective type %d at %d,%d\n", unit_type_id(l->obj), l->obj_at.x, l->obj_at.y);
     for (int k = 0; k < l->npass && k < 24; k++) {
         ee_unit *u = l->pass[k];
         ee_goal *g;
         if (!ld_alive(u)) continue;
         g = unit_get_goal(u);
-        REPLY("  passenger type %d at %d,%d hp %d goal %s", unit_type_get_id(unit_get_type_data(u)), unit_get_x(u),
+        REPLY("  passenger type %d at %d,%d hp %d goal %s", unit_type_id(u), unit_get_x(u),
               unit_get_y(u), unit_get_hp(u), rtti_name(g));
         if (g && goal_is_location(g)) REPLY(" to %.0f,%.0f", goal_get_dest_x(g), goal_get_dest_y(g));
         if (g && goal_is_attack(g) && goal_get_target(g))
-            REPLY(" on type %d at %d,%d", unit_type_get_id(unit_get_type_data(goal_get_target(g))),
+            REPLY(" on type %d at %d,%d", unit_type_id(goal_get_target(g)),
                   unit_get_x(goal_get_target(g)), unit_get_y(goal_get_target(g)));
         REPLY("\n");
     }
     for (int k = 0; k < l->nships; k++)
         if (ld_alive(l->ships[k]))
-            REPLY("  ship type %d at %d,%d goal %s\n", unit_type_get_id(unit_get_type_data(l->ships[k])), unit_get_x(l->ships[k]),
+            REPLY("  ship type %d at %d,%d goal %s\n", unit_type_id(l->ships[k]), unit_get_x(l->ships[k]),
                   unit_get_y(l->ships[k]), rtti_name(unit_get_goal(l->ships[k])));
 }
 
@@ -2408,7 +2408,7 @@ internal void cmd_board(char *out, const char *args) {
     for (int k = 0; k < b.nt; k++) {
         ee_unit *sh = b.t[k];
         int n = unit_count_inside(sh);
-        REPLY("transport type %d at %d,%d holds %d", unit_type_get_id(unit_get_type_data(sh)), unit_get_x(sh), unit_get_y(sh), n);
+        REPLY("transport type %d at %d,%d holds %d", unit_type_id(sh), unit_get_x(sh), unit_get_y(sh), n);
         if (!n && b.ns) {
             ee_goal *g = goal_load(sh, b.s, b.ns);
             if (g) {   // refused: deleted, no parts from it

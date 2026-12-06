@@ -772,7 +772,7 @@ internal int bwl_gap_pick(ee_player *pl, unsigned idx, struct encl *e, int wtype
         int i = mid + (off & 1 ? -(off + 1) / 2 : off / 2), inner = 0, outer = 0, close_by = 0;
         if (i < 0 || i >= n) continue;
         ee_unit *piece = encl_own_piece(pl, cx[i], cy[i]);
-        if (piece && !is_wall(unit_type_get_id(unit_get_type_data(piece)))) continue;   // a tower on the line (the wall flag is its too): not taken down
+        if (piece && !is_wall(unit_type_id(piece))) continue;   // a tower on the line (the wall flag is its too): not taken down
         if (!piece && !can_place(pl, wtype, iv2(cx[i], cy[i]))) continue;
         for (int d = 0; d < 4; d++) {   // open ground on both sides: the holder's that is not the line's, the other's
             int x = cx[i] + nx4[d], y = cy[i] + ny4[d], line = 0;
@@ -923,7 +923,7 @@ internal void tv_border_walls(ee_player *pl, unsigned idx, uint32_t now) {
                 int got = bwl_gap_pick(pl, idx, e, wtype, r, o, cx, cy, n, mid);
                 if (!got && g_bwl[idx].ngap < 4 && e->nopen < 32) {   // no tile of the line with open ground on both sides: the gate's own place then, its piece taken down
                     ee_unit *pc = encl_own_piece(pl, gx, gy);
-                    if (pc && is_wall(unit_type_get_id(unit_get_type_data(pc)))) unit_destroy(pc, 0, 0, 0);
+                    if (pc && is_wall(unit_type_id(pc))) unit_destroy(pc, 0, 0, 0);
                     e->open_x[e->nopen] = (int16_t)gx; e->open_y[e->nopen++] = (int16_t)gy;
                     memset(&g_bwl[idx].gap[g_bwl[idx].ngap], 0, sizeof g_bwl[idx].gap[0]);
                     g_bwl[idx].gap[g_bwl[idx].ngap].x = (int16_t)gx; g_bwl[idx].gap[g_bwl[idx].ngap++].y = (int16_t)gy;
@@ -958,7 +958,7 @@ internal void tv_border_walls(ee_player *pl, unsigned idx, uint32_t now) {
                 fprintf(g_log, "# border: P%u line %d,%d-%d,%d ", idx, ln ? lx[0] : 0, ln ? ly[0] : 0, ln ? lx[ln - 1] : 0, ln ? ly[ln - 1] : 0);
                 for (int i = 0; i < ln && i < 200; i++) {
                     ee_unit *pc = encl_own_piece(pl, lx[i], ly[i]);
-                    fputc(bwl_hole(idx, lx[i], ly[i]) ? 'O' : pc ? (is_wall(unit_type_get_id(unit_get_type_data(pc))) ? 'W' : 'T') : encl_walled(lx[i], ly[i]) ? 'W' : can_place(pl, wtype, iv2(lx[i], ly[i])) ? '.' : 'x', g_log);
+                    fputc(bwl_hole(idx, lx[i], ly[i]) ? 'O' : pc ? (is_wall(unit_type_id(pc)) ? 'W' : 'T') : encl_walled(lx[i], ly[i]) ? 'W' : can_place(pl, wtype, iv2(lx[i], ly[i])) ? '.' : 'x', g_log);
                 }
                 fputc('\n', g_log);
             }

@@ -251,7 +251,7 @@ internal void cg_clear(ee_player *pl, unsigned idx, uint32_t now) {
     char took[160];
     int o = 0;
     took[0] = 0;
-    for (int k = 0; k < nbest && o < 120; k++) o += snprintf(took + o, sizeof took - (size_t)o, " %d at %d,%d", unit_type_get_id(unit_get_type_data(best[k])), unit_get_x(best[k]), unit_get_y(best[k]));
+    for (int k = 0; k < nbest && o < 120; k++) o += snprintf(took + o, sizeof took - (size_t)o, " %d at %d,%d", unit_type_id(best[k]), unit_get_x(best[k]), unit_get_y(best[k]));
     log_locked("# clearing: P%u at %.1f min: no spot for a %d for %.1f min - ground at %d,%d made by taking down%s%s | so far %u clearings (%u in the extreme), %u buildings taken down\n",
                idx, now / 60000.0, c->type, (now - c->first) / 60000.0, bq.x, bq.y, took, limit ? " (in the extreme: usable ones too)" : "", g->cleared, g->extreme_n, g->taken);
     for (int k = 0; k < nbest; k++) unit_destroy(best[k], 1, 0, 0);

@@ -79,7 +79,7 @@ internal long sp_dist(struct sp_scan *s, int q, ivec2 p) {   // to conqueror q's
     return best;
 }
 internal int sp_value(ee_player *pl, ee_unit *u) {
-    int t = unit_type_get_id(unit_get_type_data(u)), v = 0;
+    int t = unit_type_id(u), v = 0;
     for (int r = 2; r < 7; r++) v += unit_cost(pl, t, r);
     return v > 0 ? v : 1;
 }
@@ -96,7 +96,7 @@ internal void sp_hand_over(int pi) {
     int given[17] = { 0 }, walls[17] = { 0 }, failed = 0;
     static int val[2048];
     for (int k = 0; k < s.n; k++) {
-        val[k] = is_wall(unit_type_get_id(unit_get_type_data(s.b[k]))) ? 0 : sp_value(pl, s.b[k]);
+        val[k] = is_wall(unit_type_id(s.b[k])) ? 0 : sp_value(pl, s.b[k]);
         total += val[k];
     }
     for (int i = 0; i < nq; i++) quota[q[i]] = total * g_sp[pi].share[q[i]] / 100;

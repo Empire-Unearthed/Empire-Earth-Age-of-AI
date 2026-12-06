@@ -106,7 +106,7 @@ internal void mt_death(ee_unit *dead) {
     ee_player *o = e ? unit_get_owner(e) : NULL;
     ee_unit_type *etd = o ? unit_get_type_data(e) : NULL;   // (referenced by the dead one: still there)
     int b = etd ? mt_line(o, unit_type_get_id(etd)) : MB_NONE, c[7] = { 0 };
-    mt_cost_add(pl, unit_type_get_id(unit_get_type_data(dead)), 1, c);
+    mt_cost_add(pl, unit_type_id(dead), 1, c);
     struct mt_st *m = &g_mt[(unsigned)player_get_index(pl) & 15];
     m->by_n[b]++; m->by_gi[b] += c[5] + c[6];
     if (etd && unit_type_get_id(etd) >= 0 && unit_type_get_id(etd) < G_TYPES_N) m->by_type[unit_type_get_id(etd)] += c[5] + c[6];

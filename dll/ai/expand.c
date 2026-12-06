@@ -728,7 +728,7 @@ internal void ex_ferry_ship(ee_player *pl, unsigned idx, struct ex_st *x, uint32
     memset(&p, 0, sizeof p);
     p.pl = pl; p.am = player_get_combat_mgr(pl); p.x = x; p.hc = area_id(x->home, 2); p.cx = x->home.x; p.cy = x->home.y;
     grid_each(ex_pick_unit, &p);
-    int cap = ld_cap(unit_type_get_id(unit_get_type_data(best))), guard = x->guard_trip ? ex_guard_want(idx, x) - x->nsold : 0;
+    int cap = ld_cap(unit_type_id(best)), guard = x->guard_trip ? ex_guard_want(idx, x) - x->nsold : 0;
     if (guard < 0) guard = 0;
     if (guard > cap) guard = cap;
     int cits = x->guard_only ? 0 : x->ever_ashore ? cap - guard : g_ex_cits;
@@ -818,7 +818,7 @@ internal void ex_ferry_board(ee_player *pl, unsigned idx, struct ex_st *x, uint3
     for (int k = 0; k < x->npass; k++) {
         ee_unit *u = x->pass[k].u;
         int ab = !unit_on_map(u);
-        aboard += ab; cits += ab && is_citizen_type(unit_type_get_id(unit_get_type_data(u)));
+        aboard += ab; cits += ab && is_citizen_type(unit_type_id(u));
     }
     if (!x->air) convoy_escort(idx, sh, ex_tp_home(x), x->unload, 0, now);   // ESCORT (convoy.c): asked for while it boards - the scouts sweep the way meanwhile
     int sdx = unit_get_x(sh) - ex_tp_home(x).x, sdy = unit_get_y(sh) - ex_tp_home(x).y, there = sdx * sdx + sdy * sdy <= 49;
@@ -1062,7 +1062,7 @@ internal void ex_beach_board(ee_player *pl, unsigned idx, struct ex_st *x, uint3
     x->npass = n;
     for (int k = 0; k < n; k++) {
         int ab = !unit_on_map(x->pass[k].u);
-        aboard += ab; cits += ab && is_citizen_type(unit_type_get_id(unit_get_type_data(x->pass[k].u)));
+        aboard += ab; cits += ab && is_citizen_type(unit_type_id(x->pass[k].u));
     }
     if ((n && aboard == n) || (aboard && now - x->fsince >= 60000) || now - x->fsince >= 120000 || !n) {
         ex_beach_stop(pl, x);
@@ -1745,7 +1745,7 @@ internal void rs_look(ee_player *pl, unsigned idx, struct rs_st *r, uint32_t now
     }
     g_rs_nodrop[idx] = drop.x < 0 ? now : 0;
     if (drop.x < 0) { if (now - r->seen_t < 36000) rs_say(idx, now, "%d idle citizens on land %u - no drop site of its on sea %d", lands[b].n, lands[b].cont, oc); return; }
-    int cap = ld_cap(unit_type_get_id(unit_get_type_data(sh)));
+    int cap = ld_cap(unit_type_id(sh));
     r->npass = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it) && r->npass < cap && r->npass < 16; ) {
         ee_unit *u = it.u;

@@ -752,7 +752,7 @@ internal void creep_tick(ee_player *pl, uint32_t now) {
         int want = nfree < CR_CREW_TOWER ? nfree : CR_CREW_TOWER;   // the stalemate's crew: every creep with the large one (its citizens have nothing else to do) - fewer only when no more are left
         if (want < CR_CREW_LOW || workforce(pl) < want || cr_soldiers(pl, at, CR_FOE_R) > CR_FOES || cr_cits(pl, at, CR_FOE_R) > CR_CITS) continue;
         memset(c->tow, 0, sizeof c->tow);
-        c->target = tg; c->tid = unit_get_serial(tg); c->ttype = unit_type_get_id(unit_get_type_data(tg)); c->tower = tower; c->exposed = exposed; c->lays = 0; c->tp = tp; c->spot = at; c->behind = bh;
+        c->target = tg; c->tid = unit_get_serial(tg); c->ttype = unit_type_id(tg); c->tower = tower; c->exposed = exposed; c->lays = 0; c->tp = tp; c->spot = at; c->behind = bh;
         c->start_t = c->laid_t = now ? now : 1; c->stood_t = 0; c->hp_stood = 0; c->ntow = 0; c->ncrew = 0;
         int miners = 0;
         while (c->ncrew < want && nfree > 0) {   // the least needed at their work first, among those the nearest to the spot, on its land

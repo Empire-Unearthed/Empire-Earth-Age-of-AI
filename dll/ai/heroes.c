@@ -330,7 +330,7 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
             continue;
         }
         // STRATEGISTS: A BATTLE CRY
-        int tech = hr_cry_tech(tt, unit_type_get_id(unit_get_type_data(u)));
+        int tech = hr_cry_tech(tt, unit_type_id(u));
         ee_tech *ct = tech && tt ? tech_tree_lookup(tt, tech) : NULL;
         ee_tech_data *cd = ct ? tech_get_data(ct) : NULL;
         int cal = cd ? tech_data_get_calamity(cd) : -1, cost = cal >= 0 ? calamity_cost(cal) : -1;

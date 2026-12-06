@@ -19,6 +19,7 @@ counts. Two rules:
     a unit's owner's index              unit_owner_index(u) (-1 none)              (game/api/player.c)
     the player on this PC               local_player()                             (game/api/game.c)
     a player's base point set           build_mgr_has_base(bm)                     (game/api/ai_managers.c)
+    a unit's type id                    unit_type_id(u) (-1 none)                  (game/api/unit_type.c)
   A line that must do it itself (the map generator's own map before the game has it, a hot loop over a whole row
   that keeps its row) says why in a comment `// BASIC: <why>`.
 
@@ -40,6 +41,7 @@ BASICS = [
     (re.compile(r'\bplayer_get_index\s*\(\s*unit_get_owner\s*\('), 'a unit\'s owner\'s index read by hand: unit_owner_index(u)'),
     (re.compile(r'\blocal_player_index\s*\(\s*\)\s*\]'), 'the local player looked up by hand: local_player()'),
     (re.compile(r'\bbuild_mgr_get_base_x\s*\(' + ARG + r'\)\s*[!=]=\s*-10000'), 'a base point tested by hand: build_mgr_has_base(bm)'),
+    (re.compile(r'\bunit_type_get_id\s*\(\s*unit_get_type_data\s*\('), 'a unit\'s type id read by hand: unit_type_id(u)'),
 ]
 HDR = re.compile(r'^internal\s+(?:inline\s+)?[\w\s\*]+?\b(\w+)\s*\(([^)]*)\)\s*\{(.*)$')
 

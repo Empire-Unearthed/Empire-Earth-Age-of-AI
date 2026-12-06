@@ -109,7 +109,7 @@ internal int x_unit_key(const struct xval *v) {   // == of units: the id of one 
 
 // a unit as a value: its type's identifier in a text, its id
 internal void x_unit(struct xval *v, ee_unit *u) {
-    xstr(v, unit_ident(unit_type_get_id(unit_get_type_data(u))));
+    xstr(v, unit_ident(unit_type_id(u)));
     v->obj = unit_get_serial(u) + 1;
     v->okind = XK_UNIT;
 }
@@ -133,7 +133,7 @@ internal int x_unit_member_at(struct xctx *c, const struct xval *o, int mi, stru
     if (mi == XUI_ALIVE) { xnum(v, u != NULL); return 1; }
     if (mi == XUI_ID && x_unit_state(o, &id) == XS_THERE) { xnum(v, id); return 1; }
     if (!u) { x_host_fail(c, "%s.%s: %s", xtext_of(o), k_xk_unit[mi].name, why); return 1; }
-    int type = unit_type_get_id(unit_get_type_data(u));
+    int type = unit_type_id(u);
     switch (mi) {
     case XUI_TYPE: xdual(v, type, (unsigned)type < G_TYPES_N ? g_unit_ident[type] : "?"); break;   // as unit.<identifier>
     case XUI_OWNER: x_player(v, unit_get_owner(u), "owner"); break;
@@ -203,7 +203,7 @@ struct x_units_scan { void *owner; const unsigned char *sel; unsigned *ids; int 
 internal void x_units_add(ee_unit *u, void *ctx) {
     struct x_units_scan *s = ctx;
     if (unit_get_owner(u) != s->owner || !unit_alive(u)) return;
-    int t = unit_type_get_id(unit_get_type_data(u));
+    int t = unit_type_id(u);
     if (s->sel && ((unsigned)t >= G_TYPES_N || !s->sel[t])) return;
     if (s->n == s->cap) {
         unsigned *m = realloc(s->ids, (size_t)(s->cap = s->cap ? s->cap * 2 : 256) * sizeof *m);

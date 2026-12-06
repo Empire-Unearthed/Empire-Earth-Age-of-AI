@@ -330,7 +330,7 @@ internal struct wv *wave_focus(ee_player *pl, unsigned pi, ee_attack_subgroup *s
             g_wvs[pi].logged = now;
             fprintf(g_log, "# wave focus: P%u at %.1f min: group %p on P%d goes to type %d at %d,%d | land routes %u: moved %u, already "
                     "there %u, none known %u; goals %u\n", pi, now / 60000.0, (void *)g, player_get_index(target),
-                    unit_type_get_id(unit_get_type_data(s.best)), w->at.x, w->at.y, g_wvs[pi].calls, g_wvs[pi].moved, g_wvs[pi].kept,
+                    unit_type_id(s.best), w->at.x, w->at.y, g_wvs[pi].calls, g_wvs[pi].moved, g_wvs[pi].kept,
                     g_wvs[pi].none, g_wvs[pi].set);
         }
     }

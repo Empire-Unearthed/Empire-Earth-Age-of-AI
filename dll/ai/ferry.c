@@ -408,7 +408,7 @@ internal int fy_start(ee_player *pl, unsigned idx, struct fy_st *f, struct fy_tr
         g_fy_miss.a = a; g_fy_miss.b = b; g_fy_miss.from = mid; g_fy_miss.to = dest;
         return -1;
     }
-    int cap = ld_cap(unit_type_get_id(unit_get_type_data(best))), room = 0;
+    int cap = ld_cap(unit_type_id(best)), room = 0;
     t->npass = 0;
     int area = seas[bs].area;
     if (area > 0) f->reach_second++;

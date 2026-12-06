@@ -893,7 +893,7 @@ internal void cmd_sitecheck(char *out, const char *args) {
     }
     if (!bld) { REPLY("error: no building at %d,%d\n", bx, by); return; }
     ee_player *pl = unit_get_owner(bld);
-    int type = unit_type_get_id(unit_get_type_data(bld)), sz = unit_type_get_size(unit_get_type_data(bld));
+    int type = unit_type_id(bld), sz = unit_type_get_size(unit_get_type_data(bld));
     REPLY("site %p type %d hp %d size %d (build_retry: %u citizens sent again, %u given up)\n", bld, type, unit_get_hp(bld), sz, g_br_retried, g_br_gave_up);
     for (struct grid_it it = grid_it_box(bx, by, sz + 3, 1); grid_it_next(&it); ) {
         if (it.u == bld) continue;
@@ -1021,7 +1021,7 @@ internal void cmd_wave(char *out, const char *args) {
     if (x < 0) {
         units_of(a, 1, &sc);
         for (int i = 0; i < sc.n; i++) {
-            int t = unit_type_get_id(unit_get_type_data(sc.u[i]));
+            int t = unit_type_id(sc.u[i]);
             if (x < 0 || t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL)) x = unit_get_x(sc.u[i]), y = unit_get_y(sc.u[i]);
             if (t == UT(B_TOWN_CENTER)) break;
         }
@@ -1235,7 +1235,7 @@ internal void cmd_aigroup(char *out, const char *args) {
     int ok = 0, nsg = 0;
     ee_attack_group *g = ag_launch(pl, s.ids, s.n, t, &ok, &nsg);
     REPLY("P%d: %d free land soldiers (centre %ld,%ld) -> target type %d of P%d at %d,%d: %s, group %p with %d subgroups\n",
-          p, s.n, s.sx / s.n, s.sy / s.n, unit_type_get_id(unit_get_type_data(t)), player_get_index(tpl), unit_get_x(t), unit_get_y(t),
+          p, s.n, s.sx / s.n, s.sy / s.n, unit_type_id(t), player_get_index(tpl), unit_get_x(t), unit_get_y(t),
           ok ? "accepted" : "refused (0x47067A)", (void *)g, nsg);
 }
 

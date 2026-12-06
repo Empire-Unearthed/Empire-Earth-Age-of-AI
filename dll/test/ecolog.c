@@ -309,7 +309,7 @@ internal void eco_boat_death(ee_unit *dead, int k, int v, const char *what) {
     EnterCriticalSection(&g_lock);
     fprintf(g_log, "# %s death: P%d at %.1f min at %d,%d by P%d (nearest: type %d class %d at %d tiles); own tower %d, dock %d, land %d tiles; "
             "own warships within 10: %d, the killer's within 8: %d; Hospital %d\n", what, v, game_time() / 60000.0, x, y, k,
-            att ? unit_type_get_id(unit_get_type_data(att)) : -1, att ? unit_type_get_class_id(unit_get_type_data(att)) : -1,
+            unit_type_id(att), att ? unit_type_get_class_id(unit_get_type_data(att)) : -1,
             att ? (int)sqrtf((float)best) : -1, tower, dock, land, own, foe, hosp);
     LeaveCriticalSection(&g_lock);
 }
@@ -340,7 +340,7 @@ internal void eco_death(ee_unit *dead, int k, int v) {
         if (o == pl && d2 <= 100) own++;
         else if (o == kp && d2 <= 64) foe++;
     }
-    int atype = att ? unit_type_get_id(unit_get_type_data(att)) : -1, acls = att ? unit_type_get_class_id(unit_get_type_data(att)) : -1;
+    int atype = unit_type_id(att), acls = att ? unit_type_get_class_id(unit_get_type_data(att)) : -1;
     struct eco_dead *d = &g_eco_dead[v & 15];
     d->n++;
     if (dist >= 0 && dist <= 6) d->town++; else if (dist >= 0 && dist <= 15) d->near_++; else d->far_++;

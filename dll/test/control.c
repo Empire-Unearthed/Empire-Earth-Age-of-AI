@@ -401,7 +401,7 @@ internal void cmd_foodcheck(char *out, const char *args) {
         if (!s) continue;
         ivec2 pos = unit_get_tile(s);
         REPLY(" zone %2d active=%d site %d,%d class=%#x region=%d explored=%d gatherers=%u amount=%d state=%d"
-              " zone+14=%d enemy=%d d2=%d\n", t, zone_get_active(zone), pos.x, pos.y, unit_type_get_id(unit_get_type_data(s)),
+              " zone+14=%d enemy=%d d2=%d\n", t, zone_get_active(zone), pos.x, pos.y, unit_type_id(s),
               (short)map_area(pos, 2),
               explored_by(s, pl),
               site_gatherers(s),

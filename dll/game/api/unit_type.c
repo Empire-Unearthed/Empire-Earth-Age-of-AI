@@ -35,6 +35,8 @@ internal inline int unit_transport_size(ee_unit *u) {
     int s = td ? unit_type_get_transport_size(td) : 1;
     return s > 0 ? s : 1;
 }
+// its type's id (UT_...), -1 without a unit or type data - NULL-safe (scripts/build/dup_check.py: 92 written out)
+internal inline int unit_type_id(const ee_unit *u) { ee_unit_type *td = u ? unit_get_type_data(u) : NULL; return td ? unit_type_get_id(td) : -1; }
 
 // A UNIT TYPE'S VALUES FOR ONE PLAYER (a unit's +0x34, type_stats(pl, t)): the type's data with the player's upgrades
 // +0xE0 float[6] the armour against each damage class

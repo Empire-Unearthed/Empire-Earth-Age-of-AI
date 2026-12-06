@@ -910,7 +910,7 @@ internal void ar_home_all(ee_player *pl, unsigned idx, struct armies_st *a, uint
         a->held[k].back = 0;
         if (!a->held[k].out) continue;
         a->held[k].out = 0;
-        int f = fight == 2 ? mt_line(pl, unit_type_get_id(unit_get_type_data(a->held[k].u))) == MB_CAV : fight;
+        int f = fight == 2 ? mt_line(pl, unit_type_id(a->held[k].u)) == MB_CAV : fight;
         if (!group) ar_order(a, k, ar_goal_at(a->home, k, f), now);
         if (cv_alive(a->held[k].u)) { a->held[k].back = 1; a->back_n++; a->back_hp += unit_get_hp(a->held[k].u); }
     }
@@ -1112,7 +1112,7 @@ internal int ar_breach_look(ee_player *pl, unsigned idx, struct armies_st *a, ui
     ar_order(a, kb, ar_goal_at(at, 0, 0), now);
     a->scout_id = unit_get_serial(u); a->scout_t = now ? now : 1; a->scouts++;
     ar_log(idx, now, "the breach at %d,%d: a look at %d,%d (%s) - type %d to %d,%d (sight %.0f)", a->focus.x, a->focus.y, look.x, look.y, best >= 0 ? "fire from there, nothing seen" : "the position unseen",
-           unit_type_get_id(unit_get_type_data(u)), at.x, at.y, sight);
+           unit_type_id(u), at.x, at.y, sight);
     return 0;
 }
 // the force out: its judgement, its next leg or its way home

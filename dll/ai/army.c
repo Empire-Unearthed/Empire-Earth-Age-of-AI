@@ -403,7 +403,7 @@ internal void outdated_attack(ee_player *pl, unsigned idx, uint32_t now) {
     char tl[120] = "";
     for (int k = 0; k < nt; k++) { size_t l = strlen(tl); snprintf(tl + l, sizeof tl - l, " %dx%d", tn[k], types[k]); }
     fprintf(g_log, "# outdated: P%u at %.1f min (epoch %d): %d outdated land units (%s; %d more in groups) at %d,%d -> type %d of P%d at %d,%d: %s, %d subgroups\n",
-            idx, now / 60000.0, epoch, n, tl + (tl[0] == ' '), busy, mid.x, mid.y, unit_type_get_id(unit_get_type_data(best)),
+            idx, now / 60000.0, epoch, n, tl + (tl[0] == ' '), busy, mid.x, mid.y, unit_type_id(best),
             unit_owner_index(best), unit_get_x(best), unit_get_y(best), g ? "attacking" : ok ? "no group made" : "refused", nsg);
 }
 internal void army_plan_tick(ee_player *pl, unsigned idx, uint32_t now) {

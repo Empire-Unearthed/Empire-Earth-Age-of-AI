@@ -676,7 +676,7 @@ internal void bd_quarantine(ee_player *pl, unsigned idx, uint32_t now, ee_unit *
     if (site && unit_is_built(site)) site = q->site = NULL;
     for (int i = 0; !site && i < no; i++) {   // one going up there already
         ivec2 p = unit_get_tile(openb[i]);
-        if (unit_type_get_id(unit_get_type_data(openb[i])) == hosp && area_id(p, 2) == land && ivec2_dist2(p, q->at) <= BD_QUAR_ANCHOR * BD_QUAR_ANCHOR) { site = q->site = openb[i]; q->id = unit_get_serial(site); }
+        if (unit_type_id(openb[i]) == hosp && area_id(p, 2) == land && ivec2_dist2(p, q->at) <= BD_QUAR_ANCHOR * BD_QUAR_ANCHOR) { site = q->site = openb[i]; q->id = unit_get_serial(site); }
     }
     if (!site && ut_has(hosp) && prio_buildable(pl, hosp)) {
         if (!bd_pays(pl, hosp, none)) q->unpaid = hosp + 1;
@@ -782,7 +782,7 @@ internal void bd_repairs(ee_player *pl, unsigned idx, const struct tv_st *s, uin
         if (has >= want) continue;
         ivec2 p = unit_get_tile(u);
         unsigned pt = ter_near(p.x, p.y);
-        if (UT_IN(unit_type_get_id(unit_get_type_data(u)), UT_B_DOCK, UT_B_NAVY_YARD) || (pt != TER_NONE && g_ter.t[pt].water)) {   // a Dock: from the shore beside it
+        if (UT_IN(unit_type_id(u), UT_B_DOCK, UT_B_NAVY_YARD) || (pt != TER_NONE && g_ter.t[pt].water)) {   // a Dock: from the shore beside it
             ivec2 w = p;
             int got = 0;
             for (int r = 1; r <= 6 && !got; r++)
@@ -924,7 +924,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     int fwood = player_get_stock(pl, 3);
     for (int pass = 0; pass < 2; pass++)   // the started first (their wood is paid), then those not started, in order
         for (int i = 0; i < no; i++) {
-            int ft = unit_type_get_id(unit_get_type_data(openb[i])), fcost = unit_cost(pl, ft, 3);   // its own: a Robotic Farm's is another's
+            int ft = unit_type_id(openb[i]), fcost = unit_cost(pl, ft, 3);   // its own: a Robotic Farm's is another's
             if (!is_field_type(ft) || (unit_get_hp(openb[i]) > 1) != !pass) continue;
             ee_unit *site = field_site(openb[i]);
             int kept = 0;
@@ -951,7 +951,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         int has = 0;
         for (int k = 0; k < nbuilt; k++) has += built[k] == site || built[k] == openb[i];
         ivec2 p = unit_get_tile(openb[i]);
-        int ot = unit_type_get_id(unit_get_type_data(openb[i])), field = is_field_type(ot), fcost = field ? unit_cost(pl, ot, 3) : 0;
+        int ot = unit_type_id(openb[i]), field = is_field_type(ot), fcost = field ? unit_cost(pl, ot, 3) : 0;
         has = has >= (field ? 1 : pile >= 2 * BD_PILE ? 3 : pile >= BD_PILE ? 2 : 1);
         if (has || raiders_known(pl, p, 8) || tv_unsafe(idx, p.x, p.y) || wk_danger(idx, p)) continue;   // remembered raiders too: the site may lie in the fog
         int unpaid = field && unit_get_hp(openb[i]) <= 1;   // FARMS PAID FIRST
@@ -1047,7 +1047,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                 for (int i = 0; i < no; i++) {
                     ivec2 p = unit_get_tile(openb[i]);
                     int d = ivec2_dist2(p, m);
-                    if (is_field_type(unit_type_get_id(unit_get_type_data(openb[i])))) continue;   // FARMS PAID FIRST: no field
+                    if (is_field_type(unit_type_id(openb[i]))) continue;   // FARMS PAID FIRST: no field
                     if (d < bd && area_id(p, 2) == land && !wk_danger(idx, p)) { bd = d; job = openb[i]; }
                 }
             }

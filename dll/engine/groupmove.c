@@ -1262,7 +1262,7 @@ internal void ff_trade(struct ff_group *gr) {
         n++;
     }
     // by type; a type's units the furthest along first, its places the foremost first (and left to right)
-    #define FF_TYPE_OF(i) unit_type_get_id(unit_get_type_data(unit_by_id(g_ff_u[i].id)))
+    #define FF_TYPE_OF(i) unit_type_id(unit_by_id(g_ff_u[i].id))
     for (int a = 1; a < n; a++) {
         int v = idx[a], b = a, tv = FF_TYPE_OF(v);
         for (; b > 0; b--) { int w = idx[b - 1], tw = FF_TYPE_OF(w); if (tw < tv || (tw == tv && prog[w] >= prog[v])) break; idx[b] = w; }

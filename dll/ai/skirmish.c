@@ -278,7 +278,7 @@ internal void sk_spotter(ee_player *pl, unsigned idx, struct armies_st *a, struc
     float sight = st ? unit_stats_get_sight(st) : 8.0f, d = sight - SP_BACK > 4.0f ? sight - SP_BACK : 4.0f;
     float dx = (float)(a->home.x - pos.x), dy = (float)(a->home.y - pos.y), l = sqrtf(dx * dx + dy * dy);
     ivec2 at = l > d ? iv2(pos.x + (int)(dx / l * d), pos.y + (int)(dy / l * d)) : pos;
-    if (ivec2_dist2(at, s->sp_at) > 4 || !s->sp_t) ar_log(idx, now, "skirmish: the spotter (type %d, sight %.0f) to %d,%d for %s %d,%d", unit_type_get_id(unit_get_type_data(s->sp)), sight, at.x, at.y,
+    if (ivec2_dist2(at, s->sp_at) > 4 || !s->sp_t) ar_log(idx, now, "skirmish: the spotter (type %d, sight %.0f) to %d,%d for %s %d,%d", unit_type_id(s->sp), sight, at.x, at.y,
                                                       why == 1 ? "the shooters'" : "the strong target", pos.x, pos.y);
     s->sp_at = at;
     if (ivec2_dist2(unit_get_tile(s->sp), at) <= 2 || (unit_get_goal(s->sp) && s->sp_t && now - s->sp_t < SP_ORDER_MS)) return;

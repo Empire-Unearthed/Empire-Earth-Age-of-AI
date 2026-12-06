@@ -351,7 +351,7 @@ internal void sw_launch_role(ee_player *pl, unsigned idx, struct ag_st *g, ee_un
             if (cw[x][y] > 0) {
                 ee_player *o = unit_get_owner(cu[x][y]);
                 tg[nt].u = cu[x][y]; tg[nt].at = unit_get_tile(cu[x][y]); tg[nt].v = cw[x][y];
-                tg[nt].type = (short)unit_type_get_id(unit_get_type_data(cu[x][y])); tg[nt].owner = (uint8_t)(o ? player_get_index(o) & 15 : 0); nt++;
+                tg[nt].type = (short)unit_type_id(cu[x][y]); tg[nt].owner = (uint8_t)(o ? player_get_index(o) & 15 : 0); nt++;
             }
     g->sw_cells = (unsigned)nt;
     memset(taken, 0, (size_t)nt);
@@ -466,7 +466,7 @@ internal void sw_launch(ee_player *pl, unsigned idx, struct ag_st *g, ee_unit **
     int looked = 0;
     for (int r = AGR_AIR; r < AGR_N; r++) {   // a role at a time: one type's reckoning for its flights
         int n = 0;
-        for (int i = 0; i < nfree; i++) if (ag_fighter(unit_type_get_id(unit_get_type_data(rdy[i]))) == r) by[n++] = rdy[i];
+        for (int i = 0; i < nfree; i++) if (ag_fighter(unit_type_id(rdy[i])) == r) by[n++] = rdy[i];
         if (n) sw_launch_role(pl, idx, g, by, n, &looked, now);
     }
 }
@@ -599,7 +599,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
     // the roles: air fighters against the enemy aircraft (all of them without the share), the rest of the share
     // fighter/bombers - they fight aircraft and land units both
     int have_r[AGR_N] = { 0 };
-    for (int i = 0; i < nm; i++) have_r[ag_fighter(unit_type_get_id(unit_get_type_data(mine[i])))]++;
+    for (int i = 0; i < nm; i++) have_r[ag_fighter(unit_type_id(mine[i]))]++;
     int air_want = sz_f > 0 ? (guard < want_f ? guard : want_f) : want_f, role = have_r[AGR_AIR] < air_want ? AGR_AIR : AGR_STRAFE;
     if (nm < want_f && (!g->train_t || now - g->train_t >= AG_TRAIN_EVERY)) {
         g->train_t = now ? now : 1;
@@ -639,7 +639,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
     for (int ii = 0; ii < 2 * nm && nf; ii++) {   // the air fighters first, then the others
         int i = ii % nm;
         ee_unit *u = mine[i];
-        if ((ag_fighter(unit_type_get_id(unit_get_type_data(u))) == AGR_AIR) != (ii < nm)) continue;
+        if ((ag_fighter(unit_type_id(u)) == AGR_AIR) != (ii < nm)) continue;
         int id = unit_get_serial(u), k = 0;
         while (k < g->nsent && g->sent[k].id != id) k++;
         if (k < g->nsent && now >= g->sent[k].t && now - g->sent[k].t < AG_AGAIN) continue;

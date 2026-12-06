@@ -41,7 +41,8 @@ and the runners, eectl, the MCP server), `results/` (log readers, scorers), `re/
   these by hand: a map tile (`map_tile_at(x, y)`, `map_tile_of(map, x, y)`, a whole pass `map_tile_table()`), a
   building's finished flag (`unit_is_built(u)`), a set of building classes (`class_is_building(c)`,
   `class_is_structure(c)`), a player's unit list (`FOR_PLAYER_UNITS(u, pl)`), a unit alive (`unit_alive(u)`) or
-  on the map (`unit_on_map(u)`: not aboard), its owner's index (`unit_owner_index(u)`), the player at this PC
+  on the map (`unit_on_map(u)`: not aboard), its owner's index (`unit_owner_index(u)`), its type's id
+  (`unit_type_id(u)`, -1 without a unit), the player at this PC
   (`local_player()`), a base point set (`build_mgr_has_base(bm)`). A line that must, says why: `// BASIC: <why>`.
   Before writing a small helper, look for it in base/ and game/api/ first - a unit's numbers (`unit_hp_max`,
   `unit_speed`, `unit_moves`, `unit_range`, `unit_transport_size`), a player by index (`game_player(i)`, any;

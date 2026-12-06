@@ -1232,7 +1232,7 @@ internal void __thiscall hook_naval_step(ee_physics_model *model, ee_unit *u) {
     if (g_log && told < 5) {
         told++;
         fprintf(g_log, "# ship: P%d type %d at %.1f min has no goal in its step: left standing\n", unit_owner_index(u),
-                unit_get_type_data(u) ? unit_type_get_id(unit_get_type_data(u)) : -1, game_time() / 60000.0);
+                unit_type_id(u), game_time() / 60000.0);
     }
 }
 

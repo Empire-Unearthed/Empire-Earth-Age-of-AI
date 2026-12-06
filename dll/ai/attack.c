@@ -87,7 +87,7 @@ internal void threat_refresh(ee_player *pl, uint32_t now) {
         struct defence *d = &g_threat[pi].d[n++];
         d->x = x; d->y = y; d->range = r; d->attack = a;
         d->owner = unit_owner_index(u);
-        d->type = unit_type_get_id(unit_get_type_data(u));
+        d->type = unit_type_id(u);
         d->u = u;
     }
     g_threat[pi].n = n;
@@ -350,7 +350,7 @@ internal void __thiscall hook_asg_route(ee_attack_subgroup *self, int *start, in
             if (g_log)
                 fprintf(g_log, "# weak spot: P%u goal %d,%d (threat %.1f, target kind %d id %d) -> type %d of P%d at %d,%d\n",
                         pi, dest[0], dest[1], t, location_get_kind(tg), location_get_unit_id(tg),
-                        unit_type_get_id(unit_get_type_data(u)), unit_owner_index(u),
+                        unit_type_id(u), unit_owner_index(u),
                         unit_get_x(u), unit_get_y(u));
             dest[0] = unit_get_x(u); dest[1] = unit_get_y(u);
             location_set_unit(tg, dest[0], dest[1], unit_get_serial(u));
@@ -1245,7 +1245,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
             if (raided && (build ? build_held(pl, unit_get_tile(site)) || bd_hold_site(pl, site) : raid_held(pl, unit_get_tile(site)))) { held++; continue; }   // its soldiers and towers there win (a builder's: not losing, defence.c)
             // builders near known towers only: only of fields (walls and towers at the front: the wall manager sends
             // them again and again)
-            if (build && !raided && !is_field_type(unit_type_get_id(unit_get_type_data(site)))) {
+            if (build && !raided && !is_field_type(unit_type_id(site))) {
                 // ON THE WAY: a builder still walking (8 tiles off) into enemy soldiers it sees or remembers on the
                 // next 24 tiles - the site in the fog looked safe, the way there was not (P2's column above)
                 ivec2 at = unit_get_tile(u), sp = unit_get_tile(site);
@@ -1274,7 +1274,7 @@ internal void citizens_safety(ee_resource_mgr *rm, int game) {   // before the c
                 else g_cit_stats[idx].by_other++;
                 g_cit_stats[idx].why[build][cause >= 0 ? cause : seen_kinds ? 0 : 1]++;   // THE CAUSE (the log)
             }
-            int st = unit_type_get_id(unit_get_type_data(site)), j = 0;
+            int st = unit_type_id(site), j = 0;
             while (j < 4 && kinds[j][1] && kinds[j][0] != st) j++;
             if (j < 4) { kinds[j][0] = st; kinds[j][1]++; }
         }
@@ -1584,7 +1584,7 @@ internal void siege_tick(ee_player *pl, uint32_t now) {
     }
     if (!found) return;
     int changed = tx != g_siege_st[pi].tx || ty != g_siege_st[pi].ty;
-    g_siege_st[pi].tx = tx; g_siege_st[pi].ty = ty; g_siege_st[pi].ttype = unit_type_get_id(unit_get_type_data(t));
+    g_siege_st[pi].tx = tx; g_siege_st[pi].ty = ty; g_siege_st[pi].ttype = unit_type_id(t);
     g_siege_st[pi].px = (int)px; g_siege_st[pi].py = (int)py;
     // WAVES: every siege weapon used to be sent to the firing position the moment it existed - one by one, without
     // escorts, through the player's army camped outside the town (user's game: "1 ordered, 0 escorts" again and
@@ -1897,7 +1897,7 @@ internal void __thiscall hook_wonder(ee_combat_mgr *cm, ee_unit *u) {
     int skip = !g_wonder_reactions && pl && !is_vanilla(pl);
     if (g_log && pl && u)
         fprintf(g_log, "# wonder: P%d at %.1f min: a Wonder (type %d) of P%d - the game's answer %s\n", player_get_index(pl),
-                game_time() / 60000.0, unit_type_get_id(unit_get_type_data(u)), unit_owner_index(u), skip ? "left out" : "runs");
+                game_time() / 60000.0, unit_type_id(u), unit_owner_index(u), skip ? "left out" : "runs");
     if (!skip) combat_mgr_wonder(cm, u);
 }
 
@@ -1995,7 +1995,7 @@ internal char __thiscall hook_goal_cast(ee_goal *goal, void *unit) {
     if (goal) return goal_fits(goal, unit);
     if (g_log && g_goal_cast_null++ < 5)
         fprintf(g_log, "# engine guard: a unit's goal 0xFBA without its goal object (type %d) at %.1f min - skipped\n",
-                unit && unit_get_type_data(unit) ? unit_type_get_id(unit_get_type_data(unit)) : -1, game_time() / 60000.0);
+                unit_type_id(unit), game_time() / 60000.0);
     return 0;
 }
 // A unit in the move state (8000) whose goal list is empty: EEUnitClass::vf29's case reads through its goal object
@@ -2006,7 +2006,7 @@ internal unsigned g_move_goal_null;
 __attribute__((used)) uintptr_t __stdcall move_goal_null(ee_unit *u) {
     if (g_log && g_move_goal_null++ < 5)
         fprintf(g_log, "# engine guard: P%d's unit (type %d) moving without a goal at %.1f min - set idle\n",
-                unit_owner_index(u), unit_get_type_data(u) ? unit_type_get_id(unit_get_type_data(u)) : -1,
+                unit_owner_index(u), unit_type_id(u),
                 game_time() / 60000.0);
     return g_move_goal_idle;
 }
@@ -2121,10 +2121,10 @@ internal void cmd_attacks(char *out, const char *args) {
                     ee_goal *gl = unit_get_goal(u);
                     ee_unit *t = NULL;
                     if (gl && goal_is_attack(gl)) t = goal_get_target(gl);
-                    REPLY("       %d at %d,%d hp %d: %s", unit_type_get_id(unit_get_type_data(u)),
+                    REPLY("       %d at %d,%d hp %d: %s", unit_type_id(u),
                           unit_get_x(u), unit_get_y(u), unit_get_hp(u), gl ? rtti_name(gl) : "-");
                     if (t) REPLY(" P%d's %d (family %d) at %d,%d", unit_owner_index(t),
-                                 unit_type_get_id(unit_get_type_data(t)), unit_type_get_class_id(unit_get_type_data(t)),
+                                 unit_type_id(t), unit_type_get_class_id(unit_get_type_data(t)),
                                  unit_get_x(t), unit_get_y(t));
                     REPLY(" rec+48 %08x\n", (unsigned)(uintptr_t)asg_unit_get_engaged(*r));
                 }

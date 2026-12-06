@@ -77,7 +77,7 @@ internal int drop_dist(const struct drop *d, int nd, ivec2 p, int food) {   // w
 // bushes too, a bush counts as full the same way, and those beyond the cap go to the nearest free bush.
 internal int aim_site(ee_unit *s) {   // a site the aim counts: a mine, a forage bush (no animal: the hunters' own crowd, work.c)
     int r = s ? unit_get_resource(s) : 0;
-    return (r >= 4 && r <= 6) || (r == 2 && unit_get_type_data(s) && unit_type_get_id(unit_get_type_data(s)) == UT(RES_FORAGE_BUSH));
+    return (r >= 4 && r <= 6) || (r == 2 && unit_type_id(s) == UT(RES_FORAGE_BUSH));
 }
 internal struct aim_st { uint32_t t; int n; ee_unit *s[512]; uint16_t c[512]; } g_aim[16];
 internal void aim_count(ee_player *pl, unsigned pi) {

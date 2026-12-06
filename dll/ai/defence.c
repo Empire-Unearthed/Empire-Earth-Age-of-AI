@@ -1481,7 +1481,7 @@ internal int sf_pick(ee_player *pl, unsigned idx, uint32_t now) {   // a new for
     int gx = build_mgr_get_base_x(bm) - bx, gy = build_mgr_get_base_y(bm) - by;   // the side towards the base: 0 -x, 1 +x, 2 -y, 3 +y
     f->open = abs(gx) >= abs(gy) ? (gx < 0 ? 0 : 1) : (gy < 0 ? 2 : 3);
     if (g_log) fprintf(g_log, "# fort: P%u at %.1f min: fort %d round the mine (type %d) at %d,%d - %d at work%s%s, open towards the base (side %d)\n",
-                       idx, now / 60000.0, g_sf_n[idx], unit_type_get_id(unit_get_type_data(c[best].s)), bx, by, c[best].n,
+                       idx, now / 60000.0, g_sf_n[idx], unit_type_id(c[best].s), bx, by, c[best].n,
                        bsea ? ", the sea in a ship's reach" : "", bhurt ? ", citizens hurt by it" : "", f->open);
     return 1;
 }
@@ -1983,7 +1983,7 @@ internal void militia(ee_player *pl, unsigned idx, struct cs_scan *s, uint32_t n
             size_t l = strlen(what);
             if (l < sizeof what - 32)
                 snprintf(what + l, sizeof what - l, " %s P%d type %d at %d,%d", why == 1 ? "builder" : "attacker",
-                         unit_owner_index(e), unit_type_get_id(unit_get_type_data(e)), x, y);
+                         unit_owner_index(e), unit_type_id(e), x, y);
         }
     }
     if (!total) return;
@@ -2310,8 +2310,8 @@ internal void muster(ee_player *pl, unsigned idx, uint32_t now) {
             for (int k = 0; k < s->no; k++) {
                 ee_unit *u = s->own[k];
                 ee_unit *t = mus_nearest_enemy(s, u);
-                if (t && is_citizen_type(unit_type_get_id(unit_get_type_data(u))) && !cl_take(u, CLP_SURVIVE, CLW_MILITIA, CL_CIT_T)) continue;   // ORDERS BY PRIORITY: a citizen in the strike, its safety leaves it there
-                if (t && !is_citizen_type(unit_type_get_id(unit_get_type_data(u))) && !mus_take(idx, u, MUS_STRIKE_T)) continue;   // ITS SOLDIERS CLAIMED: the strike's for its start
+                if (t && is_citizen_type(unit_type_id(u)) && !cl_take(u, CLP_SURVIVE, CLW_MILITIA, CL_CIT_T)) continue;   // ORDERS BY PRIORITY: a citizen in the strike, its safety leaves it there
+                if (t && !is_citizen_type(unit_type_id(u)) && !mus_take(idx, u, MUS_STRIKE_T)) continue;   // ITS SOLDIERS CLAIMED: the strike's for its start
                 if (t && unit_goal(u, goal_attack(u, t), 0, 0x1F40)) ordered++;
             }
             g_mus[idx].on = 0;
@@ -2335,8 +2335,8 @@ internal void muster(ee_player *pl, unsigned idx, uint32_t now) {
             for (int k = 0; k < s->no; k++) {
                 ee_unit *u = s->own[k];
                 ee_unit *t = mus_nearest_enemy(s, u);
-                if (t && is_citizen_type(unit_type_get_id(unit_get_type_data(u))) && !cl_take(u, CLP_SURVIVE, CLW_MILITIA, CL_CIT_T)) continue;   // ORDERS BY PRIORITY: a citizen in the strike, its safety leaves it there
-                if (t && !is_citizen_type(unit_type_get_id(unit_get_type_data(u))) && !mus_take(idx, u, MUS_STRIKE_T)) continue;   // ITS SOLDIERS CLAIMED: the strike's for its start
+                if (t && is_citizen_type(unit_type_id(u)) && !cl_take(u, CLP_SURVIVE, CLW_MILITIA, CL_CIT_T)) continue;   // ORDERS BY PRIORITY: a citizen in the strike, its safety leaves it there
+                if (t && !is_citizen_type(unit_type_id(u)) && !mus_take(idx, u, MUS_STRIKE_T)) continue;   // ITS SOLDIERS CLAIMED: the strike's for its start
                 if (t && unit_goal(u, goal_attack(u, t), 0, 0x1F40)) ordered++;
             }
             if (g_log) fprintf(g_log, "# muster: P%u at %.1f min: the enemy follows to the rally point - fighting where it is "
@@ -2778,7 +2778,7 @@ internal int aa_producer(ee_player *pl, int t) {
     return 0;
 }
 internal int aa_is_town(ee_unit *u) {
-    int t = u ? unit_type_get_id(unit_get_type_data(u)) : -1;
+    int t = unit_type_id(u);
     return t >= 0 && (t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL) || t == UT(B_SETTLEMENT));
 }
 internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct aa_scan *a, int epoch) {
@@ -3151,7 +3151,7 @@ internal void upgrade_stragglers(void) {   // the safe point (control.c hook_sim
         for (int k = 0; k < g_upg.n; k++) {
             ee_unit_type *ntd = type_data(g_upg.to[k]);
             if (!ntd) continue;
-            int from = unit_type_get_id(unit_get_type_data(g_upg.u[k])), x = unit_get_x(g_upg.u[k]), y = unit_get_y(g_upg.u[k]);
+            int from = unit_type_id(g_upg.u[k]), x = unit_get_x(g_upg.u[k]), y = unit_get_y(g_upg.u[k]);
             unit_convert(g_upg.u[k], pi, ntd);
             if (g_unit_converted) g_unit_converted(g_upg.to[k], x, y);
             g_upg_done[p & 15]++;

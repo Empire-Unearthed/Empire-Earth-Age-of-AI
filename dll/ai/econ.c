@@ -1319,7 +1319,7 @@ internal int wild_food(ee_player *pl) {
     ee_zone **zb = player_get_zones_begin(pl); ee_zone **ze = player_get_zones_end(pl);
     for (int z = 0; zb && zb + z < ze; z++) {
         ee_unit *s = zb[z] ? zone_site(zb[z], 2) : NULL;
-        if (!s || unit_type_get_id(unit_get_type_data(s)) != UT(RES_FORAGE_BUSH)) continue;
+        if (!s || unit_type_id(s) != UT(RES_FORAGE_BUSH)) continue;
         if (ivec2_dist2(unit_get_tile(s), iv2(bx, by)) >= lim) continue;
         if (!explored_by(s, pl)) continue;
         total += unit_get_amount(s);

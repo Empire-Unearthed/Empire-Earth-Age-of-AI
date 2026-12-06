@@ -374,7 +374,7 @@ internal void so_ships(void) {
             }
         }
         g_so.s[g_so.ns].u = g_sos.ps[i]; g_so.s[g_so.ns].id = g_sos.psid[i]; g_so.s[g_so.ns].grp = grp; g_so.s[g_so.ns].role = role;
-        g_so.s[g_so.ns].type = unit_type_get_id(unit_get_type_data(g_sos.ps[i])); g_so.s[g_so.ns].x = unit_get_x(g_sos.ps[i]); g_so.s[g_so.ns].y = unit_get_y(g_sos.ps[i]);
+        g_so.s[g_so.ns].type = unit_type_id(g_sos.ps[i]); g_so.s[g_so.ns].x = unit_get_x(g_sos.ps[i]); g_so.s[g_so.ns].y = unit_get_y(g_sos.ps[i]);
         g_so.ns++;
     }
 }
@@ -911,8 +911,8 @@ internal void cmd_seaop(char *out, const char *args) {
             int x = unit_get_x(u), y = unit_get_y(u);
             so_cur_target(u, &cur);
             REPLY("  %s T%d at %d,%d hp %d/%d %s", g_so.s[k].grp == SO_RAID ? "raid" : g_so.s[k].grp == SO_MAIN ? "main" : "patrol",
-                  unit_type_get_id(unit_get_type_data(u)), x, y, unit_get_hp(u), unit_hp_max(u), rtti_name(unit_get_goal(u)));
-            if (cur) REPLY(" -> T%d at %d,%d", unit_type_get_id(unit_get_type_data(cur)), unit_get_x(cur), unit_get_y(cur));
+                  unit_type_id(u), x, y, unit_get_hp(u), unit_hp_max(u), rtti_name(unit_get_goal(u)));
+            if (cur) REPLY(" -> T%d at %d,%d", unit_type_id(cur), unit_get_x(cur), unit_get_y(cur));
             REPLY(" | near:");
             for (int i = 0; i < g_sos.nu; i++) {
                 struct so_eu *e = &g_sos.u[i];

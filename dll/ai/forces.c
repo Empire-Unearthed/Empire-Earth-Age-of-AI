@@ -63,7 +63,7 @@ internal ee_unit *enemy_objective(ee_player *pl, unsigned pi, ee_player *target,
 }
 
 internal int is_aa(ee_unit *u) {   // anti-air units (AA tank, Stinger, Skywatcher): they stay home (landing.c)
-    int t = unit_type_get_id(unit_get_type_data(u));
+    int t = unit_type_id(u);
     return t == UT(AA10_TANK) || t == UT(AA10_STINGER_SOLDIER) || t == UT(AA13_TANK_SKYWATCHER);
 }
 internal int goal_near(ee_unit *u, float x, float y, float r) {   // walking there already

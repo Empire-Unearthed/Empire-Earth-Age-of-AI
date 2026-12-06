@@ -884,7 +884,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         int gather = g && !strcmp(rtti_name(g), "EEUGGather@@");
         if (g && !gather) { w->busy++; continue; }   // building, repairing, walking on an order
         ee_unit *site = gather ? goal_get_site(g) : NULL;
-        int field = site && unit_get_type_data(site) && is_field_type(unit_type_get_id(unit_get_type_data(site))) && unit_alive(site);
+        int field = site && unit_get_type_data(site) && is_field_type(unit_type_id(site)) && unit_alive(site);
         int r = field ? 2 : site && unit_get_amount(site) > 0 ? unit_get_resource(site) : 0;
         if (r < 2 || r > 6) { r = 0; site = NULL; }
         if (r == 2 && wk_crowd(site)) { r = 0; site = NULL; w->crowd++; }   // A CROWD ON ONE ANIMAL: one beyond its places is idle

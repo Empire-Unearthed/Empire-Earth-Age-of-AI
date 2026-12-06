@@ -438,7 +438,7 @@ internal void cmd_stats(char *out, const char *args) {
             hit++;
             if (seen_by(best, game_player(p))) seen++;
             if (raiders_near(game_player(p), unit_get_tile(c), 6)) flagged++;
-            int t = unit_type_get_id(unit_get_type_data(best)), j = 0;
+            int t = unit_type_id(best), j = 0;
             while (j < ntype && tt[j] != t) j++;
             if (j == ntype && ntype < 32) { tt[ntype] = t; tr[ntype] = unit_range(best); tf[ntype++] = unit_type_get_class_id(unit_get_type_data(best)); }
             if (j < 32) tn[j]++;

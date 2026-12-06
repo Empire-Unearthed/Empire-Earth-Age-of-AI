@@ -37,7 +37,6 @@ internal void *cards_group(void) {
     ee_player *pl = local_player();
     return pl ? player_get_ui_group(pl) : NULL;
 }
-internal int cards_kind_of(ee_unit *u) { return u ? unit_type_get_id(unit_get_type_data(u)) : -1; }
 internal int cards_find(int k, int kind) {
     int c = 0;
     while (c < k && g_cards.kind[c] != kind) c++;
@@ -56,7 +55,7 @@ internal void __thiscall cards_refresh(ee_icon_bar *bar) {
         return;
     int k = 0;   // the kinds first: more than CARDS_MAX leaves the cards as they are
     for (unsigned i = 0; i < n; i++) {
-        int kind = cards_kind_of(group_get(grp, i)), c = cards_find(k, kind);
+        int kind = unit_type_id(group_get(grp, i)), c = cards_find(k, kind);
         if (c < k) continue;
         if (k == CARDS_MAX) return;
         g_cards.kind[k++] = kind;
@@ -64,7 +63,7 @@ internal void __thiscall cards_refresh(ee_icon_bar *bar) {
     float sum[CARDS_MAX] = { 0 };
     memset(g_cards.count, 0, sizeof g_cards.count);
     for (unsigned i = 0; i < n; i++) {   // a card's place is never after its first unit's: folded in place
-        int c = cards_find(k, cards_kind_of(group_get(grp, i)));
+        int c = cards_find(k, unit_type_id(group_get(grp, i)));
         if (!g_cards.count[c]) icon[c] = icon[i];
         g_cards.count[c]++;
         sum[c] += hp[i];
@@ -193,7 +192,7 @@ internal int cards_select(int kind, int keep) {
     if (!ids) return 0;
     for (unsigned i = 0; i < n; i++) {
         ee_unit *u = group_get(grp, i);
-        if (u && (cards_kind_of(u) == kind) == keep) ids[m++] = (uint32_t)unit_get_serial(u);
+        if (u && (unit_type_id(u) == kind) == keep) ids[m++] = (uint32_t)unit_get_serial(u);
     }
     int sent = (m || !keep) && select_these_send(ids, m);
     free(ids);

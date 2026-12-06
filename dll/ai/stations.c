@@ -434,7 +434,7 @@ internal int sn_rams(ee_player *pl, unsigned idx, struct sn_st *z, int nn, int r
         if (g && unit_goal(m->u, g, 0, 0x1F40)) { m->order_t = now ? now : 1; m->to = unit_get_tile(best); m->wait_t = 0; z->orders++; sent++; }
     }
     if (sent && g_log) log_locked("# stations: P%u at %.1f min: %d rams of territory %d at the enemy's %s (type %d) at %d,%d%s%s\n", idx, now / 60000.0, sent, r,
-                                  bd < -(1 << 21) ? "defence" : "building", unit_type_get_id(unit_get_type_data(best)), unit_get_x(best), unit_get_y(best),
+                                  bd < -(1 << 21) ? "defence" : "building", unit_type_id(best), unit_get_x(best), unit_get_y(best),
                                   besc ? ", with its soldiers" : "", pushing ? " (pushing)" : "");
     return sent;
 }
@@ -1709,7 +1709,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             ivec2 q = unit_get_tile(m->u);
             if (m->scout == 5 && !mode) { unsigned r = ter_near(q.x, q.y); m->scout = 0; m->ter = (short)(r < (unsigned)n ? (int)r : 0); m->order_t = 0; continue; }
             if (!mode) continue;
-            if (!m->scout && m->pool == SNP_MAIN && unit_cost(pl, unit_type_get_id(unit_get_type_data(m->u)), 2) > 0) { m->scout = 5; m->ter = -1; m->order_t = 0; }
+            if (!m->scout && m->pool == SNP_MAIN && unit_cost(pl, unit_type_id(m->u), 2) > 0) { m->scout = 5; m->ter = -1; m->order_t = 0; }
             if (m->scout != 5) continue;
             ng++;
             if (at.x >= 0 && ivec2_dist2(q, at) > SN_NEAR * SN_NEAR && (!m->order_t || ivec2_dist2(m->to, at) > 3 * 3 || (now - m->order_t > SN_REORDER && sn_idle(z, m, now)))) sn_order(z, m, i, at, 1, now);

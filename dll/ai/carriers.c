@@ -271,7 +271,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
         for (int k = 0; um && k < g_fs.ncv; k++) {   // the first carrier with room's plane: the game queues it at a carrier with room
             ee_unit *c = g_fs.cv[k];
             if (!unit_alive(c) || cfree[k] <= 0) continue;
-            int w = nv_wing(pl, unit_type_get_id(unit_get_type_data(c)));
+            int w = nv_wing(pl, unit_type_id(c));
             if (!w) { s->nowing++; continue; }
             s->last_wing = w;
             int req[4] = { w, room < CA_FLIGHT ? room : CA_FLIGHT, 0, 0 };
@@ -289,7 +289,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
             ee_unit_type *wtd = type_data(w);
             for (int j = k; !got && wtd && j < g_fs.ncv; j++) {
                 ee_unit *cj = g_fs.cv[j];
-                if (!unit_alive(cj) || cfree[j] <= 0 || nv_wing(pl, unit_type_get_id(unit_get_type_data(cj))) != w) continue;
+                if (!unit_alive(cj) || cfree[j] <= 0 || nv_wing(pl, unit_type_id(cj)) != w) continue;
                 int pays = 1, acc = 0, before[7], spent[7] = { 0 }, any = 0;
                 for (int r = 2; r < 7; r++) { pays &= stock[r] - g_bd_com[idx][r] >= unit_cost(pl, w, r); before[r] = stock[r]; if (r != 2 && r != 4) acc += unit_cost(pl, w, r); }
                 if (!pays || (navy_share(idx) > 0 && navy_account(idx, 3) < acc)) { s->poor++; break; }
@@ -352,7 +352,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
         for (int j = i; j < np && n < CA_FLIGHT; j++) {
             ee_unit *v = planes[j];
             int vid = unit_get_serial(v), q = 0;
-            if (used[j] || base[j] != b || unit_type_get_id(unit_get_type_data(v)) != unit_type_get_id(td)) continue;
+            if (used[j] || base[j] != b || unit_type_id(v) != unit_type_get_id(td)) continue;
             while (q < s->nsent && s->sent[q].id != vid) q++;
             if ((q < s->nsent && now >= s->sent[q].t && now - s->sent[q].t < CA_AGAIN) || !ca_ready(v, g_fs.cv[base[j]]) || unit_get_hp(v) * 100 < unit_type_hp_max(td, st) * CA_READY_PCT) continue;
             fl[n++] = j;
@@ -373,7 +373,7 @@ internal void carriers_tick(ee_player *pl, unsigned idx, struct fleet *f, uint32
         if (!sent) continue;
         if (air) s->intercepts++; else s->strikes++;
         if (g_log) log_locked("# carriers: P%u at %.1f min: %d planes (type %d) from the carrier at %d,%d at %s type %d at %d,%d (%d tiles)\n", idx, now / 60000.0, sent, unit_type_get_id(td),
-                              from.x, from.y, air ? "the aircraft" : "the ship", unit_type_get_id(unit_get_type_data(tg)), unit_get_x(tg), unit_get_y(tg), (int)sqrtf((float)ivec2_dist2(unit_get_tile(tg), from)));
+                              from.x, from.y, air ? "the aircraft" : "the ship", unit_type_id(tg), unit_get_x(tg), unit_get_y(tg), (int)sqrtf((float)ivec2_dist2(unit_get_tile(tg), from)));
     }
     // THE LEASH
     for (int k = 0; k < s->nsent; k++) {

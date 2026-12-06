@@ -560,8 +560,8 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     // the bomber type: the most held, else the newest it can train
     int best = -1, bn = 0, e = current_epoch(pl);
     for (int i = 0; i < nb; i++) {
-        int t = unit_type_get_id(unit_get_type_data(bomb[i])), n = 0;
-        for (int j = 0; j < nb; j++) n += unit_type_get_id(unit_get_type_data(bomb[j])) == t;
+        int t = unit_type_id(bomb[i]), n = 0;
+        for (int j = 0; j < nb; j++) n += unit_type_id(bomb[j]) == t;
         if (n > bn) { bn = n; best = t; }
     }
     for (size_t k = 0; best < 0 && k < sizeof k_af_types / sizeof *k_af_types; k++)
@@ -673,7 +673,7 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
         if (n < 2) continue;
         struct dct_tgt *g = &d->tg[d->ntg++];
         ee_player *o = unit_get_owner(cit[i]);
-        g->u = cit[i]; g->at = p; g->v = 120.0f * (float)n; g->type = (short)unit_type_get_id(unit_get_type_data(cit[i])); g->owner = (uint8_t)(o ? player_get_index(o) & 15 : 0); g->cf = 0;
+        g->u = cit[i]; g->at = p; g->v = 120.0f * (float)n; g->type = (short)unit_type_id(cit[i]); g->owner = (uint8_t)(o ? player_get_index(o) & 15 : 0); g->cf = 0;
     }
     // counter-fire's requests: the shooters it asked about within AD_CF_MS, still there and seen - worth AD_CF_W their price
     for (int k = 0; k < 16 && d->ntg < AH_TARGETS; k++) {
@@ -681,7 +681,7 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
         if (!u || !s->cf[k].t || now - s->cf[k].t >= AD_CF_MS || unit_get_serial(u) != s->cf[k].id || !unit_alive(u) || !unit_on_map(u) || !seen_by(u, pl)) continue;
         ee_player *o = unit_get_owner(u);
         struct dct_tgt *g = &d->tg[d->ntg++];
-        g->u = u; g->at = unit_get_tile(u); g->type = (short)unit_type_get_id(unit_get_type_data(u)); g->owner = (uint8_t)(o ? player_get_index(o) & 15 : 0); g->cf = 1;
+        g->u = u; g->at = unit_get_tile(u); g->type = (short)unit_type_id(u); g->owner = (uint8_t)(o ? player_get_index(o) & 15 : 0); g->cf = 1;
         g->v = (dct_worth(pl, g->type) + 100.0f) * AD_CF_W;
     }
     // its Airports: where a sortie starts and ends
@@ -1051,7 +1051,7 @@ internal int dct_prep(ee_player *pl, unsigned idx, struct dct_cand *c, int shoot
         dct_leg(d, from, at, g_dct_tin[j], g_dct_fin[j]); dct_stay(d, at, AD_OVER_S / 2, g_dct_tin[j], g_dct_fin[j]);
         dct_stay(d, at, AD_OVER_S / 2, g_dct_tout[j], g_dct_fout[j]); dct_leg(d, at, from, g_dct_tout[j], g_dct_fout[j]);
         bombs[j] = dct_bombs(d, pl, idx, u); hps[j] = (float)unit_get_hp(u);
-        worth[j] = dct_worth(pl, unit_type_get_id(unit_get_type_data(u))) + (j < *na ? (float)d->cost : 0.0f);
+        worth[j] = dct_worth(pl, unit_type_id(u)) + (j < *na ? (float)d->cost : 0.0f);
         gk[j] = -1;
         for (int k = 0; j < *na && k < d->n; k++) if (d->t[k].u == u) { gk[j] = k; break; }
     }
@@ -1178,7 +1178,7 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
             if (!cl_take(u, CLP_TASK, CLW_BOMBERS, AF_RUN_MS)) continue;
             if (!as_order(u, goal_attack(u, t))) { cl_end(u, CLW_BOMBERS); continue; }
             s->held[e].tgt = unit_get_serial(t); s->held[e].t = s->held[e].t0 = now ? now : 1;
-            s->held[e].ttype = (short)unit_type_get_id(unit_get_type_data(t)); s->held[e].pred = dmg / (float)bn;
+            s->held[e].ttype = (short)unit_type_id(t); s->held[e].pred = dmg / (float)bn;
             sent++;
         }
     if (!sent) return;

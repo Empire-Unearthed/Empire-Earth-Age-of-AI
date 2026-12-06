@@ -554,7 +554,7 @@ internal void cmd_vistrack(char *out, const char *args) {
             float d2 = (float)ivec2_dist2(s.eye[e], iv2(ux, uy));
             if (d2 < bd) bd = d2;
         }
-        REPLY("  #%d type %d at %d,%d hp %d: value %04X, nearest eye of P%d or allies %.1f\n", k, unit_type_get_id(unit_get_type_data(u)),
+        REPLY("  #%d type %d at %d,%d hp %d: value %04X, nearest eye of P%d or allies %.1f\n", k, unit_type_id(u),
               ux, uy, unit_get_hp(u), vis_raw(u, (unsigned)p), p, sqrtf(bd));
         ee_unit_vis *v = unit_get_vis(u);
         uint16_t *vv = v ? unit_vis_get_seen(v) : NULL;
