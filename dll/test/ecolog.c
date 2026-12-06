@@ -5,13 +5,19 @@
 // gather - by the resource of the site's list -, build/repair, walk, attack, load a transport, other, none), soldiers,
 // population (0x556E11 with production) and cap (vf31), units in production (unit manager +0x13C), citizens killed
 // so far (cdead) - at the town (cd_town: within 6 tiles of a drop site), near it (cd_near: 7-15), far out (cd_far) -
-// and by what (cd_army soldiers, cd_bld towers / buildings, cd_ship ships, cd_air aircraft, cd_unk unknown), the
-// dangerous sites the searches refused so far (refused, sites.c; mod only).
+// and by what (cd_army soldiers, cd_bld towers / buildings, cd_ship ships, cd_air aircraft, cd_cit citizens, cd_unk
+// unknown), the dangerous sites the searches refused so far (refused, sites.c; mod only).
 // "# death: P<v> citizen ..." for every citizen killed (both sides): where (tiles from the nearest drop site), what it
-// was doing, the killer (player, type, class), the victim's own soldiers within 10 tiles and the killer side's
-// soldiers within 8.
+// was doing, the killer (player, type, class), the victim's own soldiers within 10 tiles, the killer side's soldiers
+// within 8 and its citizens within ED_CIT_R.
 // The killer itself is not known at the kill statistics call (0x617780: vf28's attacker argument and its register are
-// reused by then) - the line names the nearest unit of the killer's player within 12 tiles (soldier, tower, ship ...).
+// reused by then) - the line names the likeliest unit of the killer's player within 12 tiles: the nearest soldier,
+// ship or aircraft, else a citizen of its within ED_CIT_R (they fight as militia), else the nearest building that
+// shoots (defence_stats: a tower, a fortress - not a Town Center, whose attack is 0), else any other armed unit - none
+// with no attack (a transport), none aboard. Citizens
+// and buildings that can't shoot were candidates once, the citizens never and every building always: on planetfall
+// 26 builders killed by another AI's citizens fighting as militia were put down to its Town Center (2026-12-06).
+#define ED_CIT_R 3
 // Mines (in the # eco line): the stone / gold / iron sites the AI knows (its towns' site lists, player +0xB50, as
 // navy.c navy_nodes) - m<R>n mines within 12 tiles of a drop site (not granaries), m<R>slots their worker slots (table
 // value 0x16 a mine), m<R>g their gatherers (0x52E5F7), m<R>far gatherers at mines farther out, m<R>nd known mines
@@ -24,7 +30,7 @@
 // (tcF), soldiers' food (tsF) and other resources (tsX). Units trained and killed within the same minute are missed.
 // "# soldier costs:" once a game: every land soldier type with an attack and its price F/W/S/G/I (the food-free ones
 // are what an early army could be made of without taking the citizens' food).
-internal struct eco_dead { unsigned n, town, near_, far_, army, bld, ship, air, unk; } g_eco_dead[16];
+internal struct eco_dead { unsigned n, town, near_, far_, army, bld, ship, air, cit, unk; } g_eco_dead[16];
 internal uint32_t g_eco_t[16];
 
 #define ECO_IDS 8192
@@ -265,13 +271,13 @@ internal void ecolog_tick(ee_player *pl, uint32_t now) {
     EnterCriticalSection(&g_lock);
     fprintf(g_log, "# eco: P%u at %u min: cit=%d gF=%d gW=%d gS=%d gG=%d gI=%d g0=%d build=%d walk=%d attack=%d load=%d other=%d none=%d "
             "idle0=%d soldiers=%d pop=%d cap=%d inprod=%d cdead=%u cd_town=%u cd_near=%u cd_far=%u cd_army=%u cd_bld=%u "
-            "cd_ship=%u cd_air=%u cd_unk=%u refused=%u tc=%u tcF=%u ts=%u tsF=%u tsX=%u mSn=%d mSslots=%d mSg=%d mSfar=%d "
+            "cd_ship=%u cd_air=%u cd_cit=%u cd_unk=%u refused=%u tc=%u tcF=%u ts=%u tsF=%u tsX=%u mSn=%d mSslots=%d mSg=%d mSfar=%d "
             "mGn=%d mGslots=%d mGg=%d mGfar=%d mIn=%d mIslots=%d mIg=%d mIfar=%d mSnd=%d mGnd=%d mInd=%d "
             "fo=%d fh=%d ff=%d fb=%d fx=%d hl=%d hlF=%d hl15=%d hl30=%d an=%d an30=%d anF30=%d anNew30=%d fsN=%d fsF=%d fsN20=%d fsF20=%d fish=%d fishF=%d fld=%d fldOK=%d refR=%u refH=%u refW=%u\n",
             idx, now / 60000, cit, gat[2], gat[3], gat[4], gat[5], gat[6], gat[0], build, walk, att, load, other, none, idle0,
             army_size(pl), player_population(pl, 1, 0),
             unit_limit(pl), ump ? unit_mgr_get_in_production(ump) : -1,
-            d->n, d->town, d->near_, d->far_, d->army, d->bld, d->ship, d->air, d->unk, is_vanilla(pl) ? 0u : g_site_refused[idx],
+            d->n, d->town, d->near_, d->far_, d->army, d->bld, d->ship, d->air, d->cit, d->unk, is_vanilla(pl) ? 0u : g_site_refused[idx],
             sp->tc, sp->tcF, sp->ts, sp->tsF, sp->tsX, mn.n[4], mn.slots[4], mn.g[4], mn.far_[4], mn.n[5], mn.slots[5], mn.g[5],
             mn.far_[5], mn.n[6], mn.slots[6], mn.g[6], mn.far_[6], mn.nd[4], mn.nd[5], mn.nd[6],
             fd.fo, fd.fh, fd.ff, fd.fb, fd.fx, fd.hl, fd.hlF, fd.hl15, fd.hl30, fd.an, fd.an30, fd.anF30, fd.anNew30, fd.fsN, fd.fsF, fd.fsN20, fd.fsF20, fd.fish, fd.fishF, fd.fld, fd.fldOK, g_site_why[idx][0], g_site_why[idx][1], g_site_why[idx][2]);
@@ -324,8 +330,8 @@ internal void eco_death(ee_unit *dead, int k, int v) {
     if (nearest_drop(pl, iv2(x, y), 1, &dd)) dist = (int)sqrtf((float)ivec2_dist2(dd, iv2(x, y)));
     int res;
     const char *goal = eco_goal(dead, &res);
-    int own = 0, foe = 0, best = 0x7FFFFFFF;
-    ee_unit *att = NULL;   // the killer's nearest unit
+    int own = 0, foe = 0, fcit = 0, best = 0x7FFFFFFF, best_d2 = 0;
+    ee_unit *att = NULL;   // the killer's likeliest unit
     void *kp = player_at(k);
     for (struct grid_it it = grid_it_box(x, y, 12, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
@@ -333,9 +339,17 @@ internal void eco_death(ee_unit *dead, int k, int v) {
         if (!t || !unit_alive(u)) continue;
         ee_player *o = unit_get_owner(u);
         int ux = unit_get_x(u) - x, uy = unit_get_y(u) - y, d2 = ux * ux + uy * uy;
-        int fam = unit_type_get_class_id(t);
-        int sc = d2 + (is_army_family(fam) ? 0 : fam == CLS_FORTRESS ? 1000 : 2000);   // soldiers, ships, aircraft first, then towers
-        if (o == kp && sc < best && d2 <= 144 && fam != CLS_LAND_CITIZEN && fam != CLS_NAVAL_CITIZEN && fam != CLS_AMBIENT && fam != CLS_RESOURCE && !is_citizen_type(unit_type_get_id(t))) { best = sc; att = u; }
+        int fam = unit_type_get_class_id(t), cit = fam == CLS_LAND_CITIZEN || is_citizen_type(unit_type_get_id(t));
+        if (o == kp && cit && d2 <= ED_CIT_R * ED_CIT_R && unit_on_map(u)) fcit++;   // (not aboard: a transport's)
+        if (o == kp && d2 <= 144 && fam != CLS_NAVAL_CITIZEN && fam != CLS_AMBIENT && fam != CLS_RESOURCE && unit_on_map(u)) {
+            float r, a;
+            // soldiers, ships, aircraft first; then a citizen beside it; then a building that shoots; then the rest -
+            // what has an attack (the Space Transport beside the place it landed on was named before)
+            int armed = unit_type_get_attack(t) > 0;
+            int sc = cit ? (d2 <= ED_CIT_R * ED_CIT_R ? 500 + d2 : -1) : class_is_building(fam) ? (defence_stats(u, &r, &a) ? 1000 + d2 : -1) :
+                     !armed ? -1 : is_army_family(fam) ? d2 : 2000 + d2;
+            if (sc >= 0 && sc < best) { best = sc; best_d2 = d2; att = u; }
+        }
         if (!is_army_family(fam)) continue;
         if (o == pl && d2 <= 100) own++;
         else if (o == kp && d2 <= 64) foe++;
@@ -347,13 +361,14 @@ internal void eco_death(ee_unit *dead, int k, int v) {
     // the killer's class (+0x4B4): 2 / 19 / 24 / 25 buildings and towers (as the kill statistics count them), ships
     // 4 / 10 / 18 / 21, aircraft 3 / 7 / 17
     if (!att) d->unk++;
+    else if (acls == CLS_LAND_CITIZEN || is_citizen_type(atype)) d->cit++;
     else if (acls == 2 || acls == 19 || acls == 24 || acls == 25 || acls == 29) d->bld++;
     else if (acls == 4 || acls == 10 || acls == 18 || acls == 21) d->ship++;
     else if (acls == 3 || acls == 7 || acls == 17) d->air++;
     else d->army++;
     EnterCriticalSection(&g_lock);
     fprintf(g_log, "# death: P%d citizen at %.1f min at %d,%d, %d tiles from a drop site, %s (site type %d), by P%d (nearest: type %d class %d at %d tiles); "
-            "own soldiers within 10: %d, the killer's within 8: %d\n", v, game_time() / 60000.0, x, y, dist, goal,
-            res, k, atype, acls, att ? (int)sqrtf((float)(best % 1000)) : -1, own, foe);
+            "own soldiers within 10: %d, the killer's within 8: %d, the killer's citizens within %d: %d\n", v, game_time() / 60000.0, x, y, dist, goal,
+            res, k, atype, acls, att ? (int)sqrtf((float)best_d2) : -1, own, foe, ED_CIT_R, fcit);
     LeaveCriticalSection(&g_lock);
 }

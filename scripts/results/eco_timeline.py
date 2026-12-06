@@ -54,9 +54,10 @@ def load(path):
         for k, v in re.findall(r'(\w+)=(-?\d+)', m.group(3)): put(p, mi, k, int(v))
     deaths = []
     for m in re.finditer(r'^# death: P(\d+) citizen at ([\d.]+) min at \d+,\d+, (-?\d+) tiles from a drop site, (\w+) \(site type (-?\d+)\), '
-                         r'by P(\d+) \(nearest: type (-?\d+) class (-?\d+) at (-?\d+) tiles\); own soldiers within 10: (\d+), the killer.s within 8: (\d+)', txt, re.M):
+                         r'by P(\d+) \(nearest: type (-?\d+) class (-?\d+) at (-?\d+) tiles\); own soldiers within 10: (\d+), the killer.s within 8: (\d+)(?:, the killer.s citizens within \d+: (\d+))?', txt, re.M):
         deaths.append(dict(p=int(m.group(1)), t=float(m.group(2)), dist=int(m.group(3)), goal=m.group(4), site=int(m.group(5)),
-                           k=int(m.group(6)), ktype=int(m.group(7)), kcls=int(m.group(8)), kd=int(m.group(9)), own=int(m.group(10)), foe=int(m.group(11))))
+                           k=int(m.group(6)), ktype=int(m.group(7)), kcls=int(m.group(8)), kd=int(m.group(9)), own=int(m.group(10)), foe=int(m.group(11)),
+                           fcit=int(m.group(12)) if m.group(12) is not None else -1))   # -1: a log from before the field
     surr = re.search(r'^# surrender: P(\d+)', txt, re.M)
     return ser, van, deaths, (int(surr.group(1)) if surr else None)
 
@@ -73,6 +74,7 @@ def death_summary(rows, label, games):
     print('    doing        ', dist(lambda r: r['goal'], ['gather', 'build', 'walk', 'attack', 'load', 'other', 'none']))
     print('    own soldiers ', dist(lambda r: 'none' if r['own'] == 0 else '1-3' if r['own'] <= 3 else '4+', ['none', '1-3', '4+']))
     print('    killers near ', dist(lambda r: '1' if r['foe'] <= 1 else '2-4' if r['foe'] <= 4 else '5+', ['1', '2-4', '5+']))
+    print('    its citizens ', dist(lambda r: 'unknown' if r['fcit'] < 0 else 'none' if r['fcit'] == 0 else '1-2' if r['fcit'] <= 2 else '3+', ['none', '1-2', '3+', 'unknown']))
     print('    killer class ', dist(lambda r: 'cls%d' % r['kcls'], sorted({'cls%d' % r['kcls'] for r in rows})))
     tt = defaultdict(int)
     for r in rows: tt[r['ktype']] += 1
@@ -125,7 +127,7 @@ for k in keys:
             row.append('%11.1f' % (sum(v) / len(v)) if v else '%11s' % '-')
         if any(c.strip() != '-' for c in row): print('%-10s' % (k + ' ' + side) + ''.join(row))
 if dead['M'] or dead['V']:
-    print('citizens killed (# death lines; nearest = the killer side\'s nearest soldier/tower/ship within 12 tiles):')
+    print('citizens killed (# death lines; killer = the killer side\'s likeliest unit within 12 tiles: a soldier, ship or aircraft, a citizen within 3, a building that shoots):')
     death_summary(dead['M'], 'mod', ngames)
     death_summary(dead['V'], 'vanilla', ngames)
     if nsurr: death_summary(dead_lost, 'mod, in the %d games it resigned' % nsurr, nsurr)
