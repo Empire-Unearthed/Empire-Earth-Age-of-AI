@@ -230,13 +230,13 @@ internal int towns_laid(ee_player *pl, int settle) {
     }
     return n;
 }
-internal int sst_hold(unsigned idx);   // seastart.c
-internal int sst_town_due(ee_player *pl, unsigned idx, uint32_t now, ivec2 *p);   // seastart.c A TOWN OF ITS OWN
+internal int found_hold(unsigned idx);   // founding.c
+internal int found_town_due(ee_player *pl, unsigned idx, uint32_t now, ivec2 *p);   // founding.c A TOWN OF ITS OWN
 internal int prio_first_town(ee_player *pl, int type, int *first) {
     *first = 0;
     if (!ut_has(UT(B_SETTLEMENT)) || cz_producers(pl) > 0) return 0;
     *first = 1;
-    if (sst_hold((unsigned)player_get_index(pl) & 15)) return 1;   // THE SEA START: no town before it settles on a place
+    if (found_hold((unsigned)player_get_index(pl) & 15)) return 1;   // THE SEA START: no town before it settles on a place
     if (type == UT(B_SETTLEMENT) || type == UT(B_TOWN_CENTER)) return 0;
     if (towns_laid(pl, 1) > 0) return 0;   // one stands or is laid
     int *stock = player_stock_at(pl);
@@ -253,11 +253,11 @@ internal int prio_refuses(ee_player *pl, int type) {
     int first = 0;
     if (prio_first_town(pl, type, &first)) return 1;
     if (first && (type == UT(B_SETTLEMENT) || type == UT(B_TOWN_CENTER))) return 0;
-    // A TOWN OF ITS OWN (seastart.c): a sea start's party settled on a place of its own - its Town Center waits for no
+    // A TOWN OF ITS OWN (founding.c): a sea start's party settled on a place of its own - its Town Center waits for no
     // row, and no other building takes its price meanwhile (the first test: laid at 7.7, 9.5 and 13.6 minutes, its wood
     // spent on the first town's buildings each time)
     ivec2 own;
-    if (sst_town_due(pl, idx, game_time(), &own)) {
+    if (found_town_due(pl, idx, game_time(), &own)) {
         if (type == UT(B_TOWN_CENTER)) return 0;
         const int *stock = player_stock_at(pl);
         for (int r = 2; r < 7; r++) {

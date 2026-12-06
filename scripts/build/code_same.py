@@ -3,7 +3,7 @@ functions from one file to another): the order of the functions, the constants a
 with them, so the DLLs differ byte for byte, but every function's instructions must stay the same.
 
 usage: python scripts/build/code_same.py <old: a dll/ folder or a git revision> [<new: a dll/ folder, default dll/>]
-                                  [--same old_symbol=new_symbol ...]   (a variable that only got another name)
+                                  [--same old_symbol=new_symbol ...]   (a variable or function that only got another name)
 Compiles eeaimod.c of both into objects (each function and variable in its own section, otherwise as build.sh
 does) and compares each function's instructions without addresses: a reference to a variable by its name, to a
 constant by the bytes it points at. A revision is checked out into local/work/code_same/tree (a git worktree)."""
@@ -153,8 +153,12 @@ def main():
     if not fa or not fb: fa = fb = None
     a, b = functions(os.path.join(WORK, 'old.o'), na, fa), functions(os.path.join(WORK, 'new.o'), nb, fb)
     back = {v: k for k, v in same.items()}
-    for k in b:   # a new name as the old one: both count as the same variable
-        b[k] = [re.sub(r'-> (\S+)$', lambda m: '-> ' + back.get(m.group(1), m.group(1)), ln) for ln in b[k]]
+    # a new name as the old one: both count as the same variable or function - a function's section (.text$name), a
+    # reference to it (-> name, -> _name) and its own jumps (<_name+0x32>)
+    b = {re.sub(r'(?<=\$)(.+)$', lambda m: back.get(m.group(1), m.group(1)), k): v for k, v in b.items()}
+    old_name = lambda m: m.group(1) + back.get(m.group(2), m.group(2))
+    for k in b:
+        b[k] = [re.sub(r'(-> _?|<_)([A-Za-z_]\w*)', old_name, ln) for ln in b[k]] if back else b[k]
     bad = 0
     for k in sorted(set(a) | set(b)):
         if k not in a or k not in b:

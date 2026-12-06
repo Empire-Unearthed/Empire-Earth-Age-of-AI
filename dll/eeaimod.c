@@ -116,8 +116,8 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now);   // 
 internal void explore_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now);   // explore.c: the food search, the scout
 internal void explore_step(ee_player *pl, uint32_t now);   // explore.c: the explorers' next goals between the looks
 internal void explore_new_game(void);
-internal void sea_start_tick(ee_player *pl, uint32_t now);   // seastart.c: no town, citizens aboard - a place sought by sea and looked at
-internal void sea_start_new_game(void);
+internal void founding_tick(ee_player *pl, uint32_t now);   // founding.c: no town, citizens aboard - a place sought by sea and looked at
+internal void founding_new_game(void);
 internal void savings_new_game(void);   // savings.c
 internal void stations_step(ee_player *pl, uint32_t now);   // stations.c: the scouts' next goals between the looks
 internal void work_new_game(void);
@@ -316,7 +316,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
     int gather = pl && player_ai_toggle(pl, SM_AIT_GATHER), builds = pl && player_ai_toggle(pl, SM_AIT_BUILD_REPAIR);
     if (pl && !is_vanilla(pl) && !game && gather) work_tick(pl, rm, now);   // work.c: nobody else sends a citizen to work then
     if (pl && !is_vanilla(pl) && !game) explore_tick(pl, rm, now);   // explore.c: what it hasn't explored (honest_map) - after the work's look it reads
-    if (pl && !is_vanilla(pl) && !game && builds) sea_start_tick(pl, now);   // seastart.c: after the explored map's count it reads, before the building it holds
+    if (pl && !is_vanilla(pl) && !game && builds) founding_tick(pl, now);   // founding.c: after the explored map's count it reads, before the building it holds
     if (pl && !is_vanilla(pl) && !game && builds) build_tick(pl, rm, now);   // build.c: nor builds anything
     if (pl && !is_vanilla(pl) && !game && builds) creep_tick(pl, now);   // creep.c: towers laid at an enemy's buildings
     if (pl && !is_vanilla(pl) && !game) research_tick(pl, now);   // research.c: nor researches, nor reaches an epoch
@@ -482,7 +482,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     watch_new_game();
     work_new_game();
     explore_new_game();
-    sea_start_new_game();
+    founding_new_game();
     savings_new_game();
     build_new_game();
     research_new_game();
@@ -591,7 +591,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "ai/research.c"      // research by rank: the Town Center's, University's and Hospital's, the fielded lines', the epoch, the rest
 #include "ai/scen_targets.c"   // a scenario's attack and defend targets (the trigger Modify AI Military Target)
 #include "ai/explore.c"       // exploring what it hasn't explored: the food search, the base scout, the scouts' goals
-#include "ai/seastart.c"      // the sea start: no town, citizens aboard - the sea explored for a land, the land looked at before the town
+#include "ai/founding.c"      // the sea start: no town, citizens aboard - the sea explored for a land, the land looked at before the town
 #include "ai/stations.c"      // the force by territory: stations by the shares, giving, pushes, scouts
 #include "ai/wallposts.c"     // its soldiers behind a wall, those that fire over it by it, while an enemy stands beyond
 #include "ai/crossing.c"      // the crossing: what a transport risks on its way over, and the way it takes

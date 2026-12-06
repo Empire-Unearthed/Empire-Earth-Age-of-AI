@@ -1,7 +1,7 @@
 // start_sea.eeai: a nomad start far out at sea - each AI's town and units gone, 5 citizens aboard a transport 14-17
 // tiles from the nearest land and some 50 from its home, 100 wood (the player 2026-12-05: "next make it work if far away
 // from land, the ai has to explore with its boat, and also must explore land its find to enure its a viable start";
-// ai/seastart.c THE SEA START). Base ini: random_map=Small Islands, map_scale=large, ai_count=3, reveal_map=0 (else
+// ai/founding.c THE SEA START). Base ini: random_map=Small Islands, map_scale=large, ai_count=3, reveal_map=0 (else
 // every AI knows the whole map from the start), game_seed 1, 2 or 3 - the spots below are those maps' (found with the
 // pipe's `terrain`), matched by the Capitol's place.
 // How: at 0.1 min everything of each AI but its Capitol is removed (the Capitol keeps a town standing: no sea start
