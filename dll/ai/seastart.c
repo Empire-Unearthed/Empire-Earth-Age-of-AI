@@ -20,21 +20,23 @@
 //     No ray into the dark: explore.c's goals on its sea (the explored water beside the dark nearest it). explore.c's
 //     goals alone, the nearest to where it set out first, put the dark's edge a few tiles ahead each time: 300 goals in
 //     25 minutes round the middle of the sea, some 50 cells of land seen. Each look, a place known on a land with a shore
-//     on that sea: one that lives at the strictest level open has the citizens put off there; else the nearest land not
-//     yet looked at with SST_TREES_SEEN trees or SST_GROUND_SEEN tiles of ground seen in a place is landed on to be
-//     looked at. The ground too: a transport sees a strip of coast and the forests lie further in - with trees alone one
-//     AI of three sailed all 30 minutes of each start_sea.eeai seed and never landed.
+//     on that sea: one that lives at level 0 has the citizens put off there to settle; else the nearest that lives at a
+//     level open, else the nearest land with more of it in the dark (an explored tile of it beside one not explored) not
+//     given up, is landed on to be explored (the player 2026-12-06, watching: "it should land on the first land it can
+//     find and send all its citezens to explore deep into the land and only return to the ship if its shure the found
+//     land is a bust. right now it gives up on abselutly viable islands to ship around for 10 mor eminutes" - before,
+//     two scouts 24 tiles round the shore for 2.5 minutes, and only a land with 6 trees or 48 tiles of ground seen). A
+//     land seen to its ends from the sea is known: it lives at a level or not, never landed on to look.
 //   LANDING - the unload at the shore nearest the place, again every SST_REISSUE; not empty SST_UNLOAD_T after the
-//     transport came within SST_CLOSE tiles of the shore, or SST_TRIP_T after it set off: that shore is given up. The
-//     place taken meanwhile: on to another.
-//   LOOKING AT THE LAND - two of the citizens ashore explore it (explore.c's goals on their land, within SST_SCOUT_R of
-//     the shore), the others wait where they landed (all claimed: the work and the food search leave them alone). A place
-//     there that lives at level 0: settled at once. Nothing left to explore within reach, or SST_SCOUT_T gone: the best
-//     place of the strictest level open is settled; none - what was looked at is given up (no place within SST_BAD_R of
-//     that shore landed on again to look at, its places still counted once a level opens; the rest of a big land stays
-//     to be looked at: given up whole, an AI that landed 24 tiles from its own old home never came back) and the
-//     citizens board again (the load every SST_REISSUE, SST_LOAD_T at most: those not aboard then stay). Nobody aboard:
-//     settled where they are, the best place there at any level.
+//     transport came within SST_CLOSE tiles of the shore, or not there SST_TRIP_T and SST_TRIP_TILE a tile after it set
+//     off: that shore given up (none within SST_BAD_R landed on again). The place taken meanwhile: on to another.
+//   EXPLORING THE LAND - every citizen ashore explores it (SST_SCOUTS at most; explore.c's goals on their land, each the
+//     edge nearest it and none within XP_SPREAD of another's - all of them claimed: the work and the food search leave
+//     them alone). A place on it that lives at level 0: settled at once. Nobody with an edge to go to two looks running
+//     (the land explored to its ends, as far as it can be walked), or SST_LOOK_MAX gone: the best place of the strictest
+//     level open, level 1 at least, is settled; none - the land is given up whole (its places still counted once a
+//     level opens) and the citizens board again (the load every SST_REISSUE, SST_LOAD_T at most: those not aboard then
+//     stay). Nobody aboard: settled where they are, the best place there at any level.
 //   SETTLED - the town held until then (priority.c THE FIRST TOWN refuses every building while it sails, lands, looks
 //     or boards) goes up at the place: build.c's first Town Center by its spot, no Town Center or Settlement elsewhere
 //     meanwhile (a herd's Settlement laid at its old home across the water took the 100 wood, 4 citizens left for its
@@ -42,10 +44,12 @@
 //     at any level, none - aboard again. The sea start ends with a town laid.
 // LANDFALL (expand.c) leaves its transport alone. "# seastart:" lines, once a minute at sea what it knows.
 // MEASURED 2026-12-06, tests/probes/start_sea.eeai (Small Islands large, 3 AIs, reveal_map=0, seeds 1-3; 5 citizens
-// aboard 14-17 tiles from the nearest land, 100 wood): 9 of 9 laid a Town Center on a place of level 0 or 1, 1.3 to 9.7
-// minutes after the start for 8 of them, 23.6 for the ninth (3 lands looked at); 6 to 40 citizens at minute 29, none
-// resigned. Before: the citizens stayed aboard (LANDFALL reaches 10 tiles). start_boat.eeai (off its own shore, the map
-// unexplored): 9 of 9, 0.9 to 8.7 minutes, 20 to 43 citizens at minute 19. Continental seeds 1-3: never started.
+// aboard 14-17 tiles from the nearest land, 100 wood): with the whole land explored by all its citizens, 9 of 9 settled
+// on a place of level 0 - 8 of them 1.3 to 4.2 minutes after setting out (one land landed on), the ninth 13.5 and 14.5
+// (two lands explored to their ends first, 129 to 405 s each). With two scouts 24 tiles round the shore: level 0 or 1,
+// 1.3 to 9.7 minutes for 8, 23.6 for the ninth. Before the sea start: the citizens stayed aboard (LANDFALL reaches 10
+// tiles). start_boat.eeai (off its own shore, the map unexplored), two scouts: 9 of 9, 0.9 to 8.7 minutes. Continental
+// seeds 1-3: never started.
 #define SST_EVERY 3000
 #define SST_START_T 100
 #define SST_GOAL_T 90000
@@ -53,11 +57,13 @@
 #define SST_HEADINGS 16
 #define SST_REISSUE 20000
 #define SST_UNLOAD_T 60000
-#define SST_TRIP_T 360000
+#define SST_TRIP_T 60000      // and SST_TRIP_TILE a tile from the transport to the shore
+#define SST_TRIP_TILE 2500
 #define SST_CLOSE 8
 #define SST_LOAD_T 120000
-#define SST_SCOUT_T 150000
-#define SST_SCOUT_R 24
+#define SST_SCOUTS XP_OTHERS  // the citizens exploring a land at once (each its goal noted in explore.c's g_xp_other)
+#define SST_LOOK_MAX 900000   // a land looked at this long: done (an explorer that never runs out of goals)
+#define SST_LANDS 256
 #define SST_SHORE_R 24        // the shore found for a place: this far from its spot at most
 #define SST_LEVEL_T 300000
 #define SST_TREES 20
@@ -65,24 +71,24 @@
 #define SST_TREES_L2 6
 #define SST_TREES_MIN 4
 #define SST_ANY 3   // every level
-#define SST_TREES_SEEN 6
-#define SST_GROUND_SEEN 48
 #define SST_BUSH 3
 #define SST_BAD 16
-#define SST_BAD_R (SST_SCOUT_R + XP_CELL)
+#define SST_BAD_R 16          // a shore not landed on: none within this landed on again
 enum { SST_NONE, SST_SAIL, SST_LAND, SST_LOOK, SST_BOARD, SST_SETTLED };
-struct sst_cell { unsigned land; uint16_t trees; uint8_t food, stone, gold, iron, mine_res, taken, ground; ivec2 at, mine, bush; };   // ground: its land's tiles explored
+// ground: its land's tiles explored; edge: those (and its trees) beside a tile not explored - the land goes on in the dark
+struct sst_cell { unsigned land; uint16_t trees; uint8_t food, stone, gold, iron, mine_res, taken, ground, edge; ivec2 at, mine, bush; };
 struct sst_place { unsigned land; int trees, food, stone, gold, iron, cell, taken, ground; ivec2 spot; };
 internal struct sst_st {
     uint8_t phase, look_first;    // look_first: SST_LAND lands to look at the land (else to settle)
-    uint32_t t, t0, start, since, reissue, goal_t, log_t, close_t, sail_log_t;   // t0: THE START's last check; close_t: SST_LAND's transport by the shore since
+    uint32_t t, t0, start, since, reissue, goal_t, log_t, close_t, sail_log_t, trip;   // t0: THE START's last check; close_t: SST_LAND's transport by the shore since; trip: its time to get there
     ee_unit *ship; int ship_id;
     ivec2 origin, goal, shore, spot;
     unsigned land; int ocean, level, heading, sweep;   // sweep: the goal a sweep's (else explore.c's)
-    struct { ee_unit *u; int id; ivec2 g; uint32_t t; int done; } sc[2];
-    int nbad; struct { unsigned land; ivec2 at; } bad[SST_BAD];   // given up: the shores looked from
+    struct { ee_unit *u; int id; ivec2 g; uint32_t t; } sc[SST_SCOUTS];
+    int nbad; struct { unsigned land; ivec2 at; int whole; } bad[SST_BAD];   // given up: a land explored (whole), a shore not landed on
+    int nopen; unsigned open[SST_LANDS];   // the lands with an edge (sst_scan): more of them to see
     struct sst_cell *cell; int n, size; ee_map *map;
-    unsigned lands, boards, goals;
+    unsigned lands, boards, goals; int idle;   // idle: SST_LOOK's looks running with nobody exploring
 } g_sst[16];
 internal struct sst_place *g_sst_pl;   // the places of the AI whose cells were counted last (sst_scan: each look before its picks)
 internal int g_sst_npl;
@@ -133,9 +139,20 @@ internal int sst_scan(struct sst_st *s, ee_player *pl, unsigned idx) {
             struct sst_cell *c = &s->cell[y / XP_CELL * s->n + x / XP_CELL];
             ee_tile *t = tiles[y * size + x];
             if (!c->land || !t || !xp_known(t, idx)) continue;
-            if (!wk_tile_site(map, size, x, y, 3)) { c->ground += area_id(iv2(x, y), 2) == c->land && c->ground < 255; continue; }
-            if (wk_tree_on(x, y, c->land) && c->trees < 0xFFFF) c->trees++;
+            int mine;
+            if (!wk_tile_site(map, size, x, y, 3)) {
+                if (!(mine = area_id(iv2(x, y), 2) == c->land)) continue;
+                c->ground += c->ground < 255;
+            } else if ((mine = wk_tree_on(x, y, c->land)) != 0 && c->trees < 0xFFFF) c->trees++;
+            if (mine && c->edge < 255 && xp_edge(tiles, size, idx, x, y)) c->edge++;
         }
+    s->nopen = 0;
+    for (int k = 0; k < s->n * s->n; k++) {
+        if (!s->cell[k].edge) continue;
+        int j = 0;
+        while (j < s->nopen && s->open[j] != s->cell[k].land) j++;
+        if (j == s->nopen && s->nopen < SST_LANDS) s->open[s->nopen++] = s->cell[k].land;
+    }
     for (int k = 0; k < g_ter.nsite; k++) {
         int r = g_ter.site[k].res, x = g_ter.site[k].x, y = g_ter.site[k].y;
         if (r != 2 && (r < 4 || r > 6)) continue;
@@ -207,12 +224,19 @@ internal int sst_viable(const struct sst_place *p, int level) {
     if (level == 2) return p->trees >= SST_TREES_L2 && p->food > 0;
     return p->trees >= SST_TREES_MIN;
 }
-internal int sst_bad(const struct sst_st *s, unsigned land, ivec2 p) {   // p on land, looked at from a shore given up
-    for (int k = 0; k < s->nbad; k++) if (s->bad[k].land == land && ivec2_dist2(s->bad[k].at, p) <= SST_BAD_R * SST_BAD_R) return 1;
+internal int sst_bad(const struct sst_st *s, unsigned land, ivec2 p) {   // p on land: the land given up, or a shore by p
+    for (int k = 0; k < s->nbad; k++)
+        if (s->bad[k].land == land && (s->bad[k].whole || ivec2_dist2(s->bad[k].at, p) <= SST_BAD_R * SST_BAD_R)) return 1;
     return 0;
 }
-internal int sst_lookable(const struct sst_st *s, const struct sst_place *p) {   // worth landing on to look at
-    return !p->taken && !sst_bad(s, p->land, p->spot) && (p->trees >= SST_TREES_SEEN || p->ground >= SST_GROUND_SEEN);
+internal int sst_open(const struct sst_st *s, unsigned land) {
+    for (int k = 0; k < s->nopen; k++) if (s->open[k] == land) return 1;
+    return 0;
+}
+// worth landing on to look at: a land with more of it in the dark, not given up (one explored to its ends is known: it
+// lives at a level or not - the 3 tiles of a rock seen whole from the sea not landed on)
+internal int sst_lookable(const struct sst_st *s, const struct sst_place *p) {
+    return !p->taken && !sst_bad(s, p->land, p->spot) && sst_open(s, p->land);
 }
 // a place: of the strictest level up to `level` with one (*lv), the nearest to `from`; only on `land` (0: any) within
 // rmax of `around` (0: anywhere); with a shore on the sea `ocean` (0: none asked - *shore not set). look: else a land not
@@ -264,7 +288,7 @@ internal void sst_census(struct sst_st *s, unsigned idx, uint32_t now, ivec2 at,
         looks += sst_lookable(s, p);
     }
     sst_say(idx, now, "at sea at %d,%d (sea %d), %u goals, level %d open: cells with land %d (%d taken), places of level 0 %d, 1 %d, 2 %d, 3 %d, "
-            "to look at %d, shores given up %d; goal %d,%d", at.x, at.y, ocean, s->goals, sst_level(s, now), known, taken, lv[0], lv[1], lv[2], lv[3], looks, s->nbad,
+            "to look at %d, lands and shores given up %d; goal %d,%d", at.x, at.y, ocean, s->goals, sst_level(s, now), known, taken, lv[0], lv[1], lv[2], lv[3], looks, s->nbad,
             s->goal.x, s->goal.y);
 }
 // THE SWEEP (see above): 1 and *out the goal
@@ -324,7 +348,7 @@ internal void sst_free_crew(struct sst_st *s, ee_player *pl) {   // the crew's c
     ee_unit *crew[64];
     int n = sst_crew(pl, s->land, crew, 64);
     for (int k = 0; k < n; k++) cl_end(crew[k], CLW_EXPLORE);
-    for (int k = 0; k < 2; k++) { s->sc[k].u = NULL; s->sc[k].done = 0; }
+    for (int k = 0; k < SST_SCOUTS; k++) s->sc[k].u = NULL;
     memset(g_xp_other[(unsigned)(s - g_sst) & 15], 0, sizeof g_xp_other[0]);
 }
 internal void sst_end(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t now, const char *why) {
@@ -344,17 +368,19 @@ internal void sst_settle(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t
     sst_say(idx, now, "settled (%s): the place at %d,%d, level %d - %d trees, food %d, stone %d, gold %d, iron %d", how, p->spot.x, p->spot.y, lv,
             p->trees, p->food, p->stone, p->gold, p->iron);
 }
-internal void sst_land(unsigned idx, struct sst_st *s, uint32_t now, const struct sst_place *p, ivec2 shore, int lv) {
+internal void sst_land(unsigned idx, struct sst_st *s, uint32_t now, const struct sst_place *p, ivec2 shore, int lv, ivec2 at) {
     s->phase = SST_LAND; s->since = now ? now : 1; s->reissue = 0; s->close_t = 0;
-    s->land = p->land; s->spot = p->spot; s->shore = shore; s->look_first = lv < 0;
+    s->trip = SST_TRIP_T + SST_TRIP_TILE * (uint32_t)sqrtf((float)ivec2_dist2(at, shore));
+    s->land = p->land; s->spot = p->spot; s->shore = shore; s->look_first = lv != 0;   // a place of level 0 alone settled as seen from the sea
     s->goal = iv2(-1, -1);
-    if (lv < 0) s->lands++;
-    sst_say(idx, now, "landing at %d,%d - %s the place at %d,%d (%d trees, food %d, stone %d, gold %d, iron %d, %d tiles of ground seen)", shore.x, shore.y,
-            lv < 0 ? "to look at the land of" : "to settle", p->spot.x, p->spot.y, p->trees, p->food, p->stone, p->gold, p->iron, p->ground);
+    if (lv != 0) s->lands++;
+    sst_say(idx, now, "landing at %d,%d (%u s allowed) - %s the place at %d,%d, level %d (%d trees, food %d, stone %d, gold %d, iron %d, %d tiles of ground seen)",
+            shore.x, shore.y, s->trip / 1000, lv != 0 ? "to explore the land of" : "to settle", p->spot.x, p->spot.y, lv, p->trees, p->food, p->stone, p->gold,
+            p->iron, p->ground);
 }
-internal void sst_give_up_land(struct sst_st *s) {   // what was looked at from s->shore
+internal void sst_give_up(struct sst_st *s, int whole) {   // s->land, or its shore s->shore
     int k = s->nbad < SST_BAD ? s->nbad++ : 0;
-    s->bad[k].land = s->land; s->bad[k].at = s->shore;
+    s->bad[k].land = s->land; s->bad[k].at = s->shore; s->bad[k].whole = whole;
 }
 internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
     struct sst_st *s = &g_sst[idx & 15];
@@ -395,7 +421,7 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
             return;
         }
         if (!sst_alive(s->ship, s->ship_id, pl)) return;
-        sst_give_up_land(s);
+        sst_give_up(s, 1);
         sst_say(idx, now, "the place at %d,%d taken by another, no other on its land - aboard again", s->spot.x, s->spot.y);
         s->phase = SST_BOARD; s->since = now ? now : 1; s->reissue = 0;
         ee_unit *crew[64];   // ITS CLAIMS again: sst_settle ended them
@@ -437,7 +463,7 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
         ivec2 shore;
         int lv, level = sst_level(s, now);
         if (ocean && sst_pick(s, at, level, 0, iv2(0, 0), 0, ocean, 1, &p, &shore, &lv)) {
-            sst_land(idx, s, now, &p, shore, lv);
+            sst_land(idx, s, now, &p, shore, lv, at);
             unit_goal(sh, ld_unload(sh, shore), 0, 0x1F40);
             s->reissue = now ? now : 1;
             return;
@@ -469,14 +495,14 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
     }
     if (s->phase == SST_LAND) {
         if (ex_cargo(sh) <= 0) {   // all ashore
-            if (!s->look_first) {
-                struct sst_place p;
-                ivec2 o;
-                int lv;
-                if (sst_pick(s, s->spot, SST_ANY, s->land, iv2(0, 0), 0, 0, 0, &p, &o, &lv)) sst_settle(pl, idx, s, now, &p, lv, "seen from the sea");
-                else { s->phase = SST_LOOK; s->since = now ? now : 1; }
-            } else { s->phase = SST_LOOK; s->since = now ? now : 1; }
-            if (s->phase == SST_LOOK) sst_say(idx, now, "ashore at %d,%d: looking at the land", s->shore.x, s->shore.y);
+            struct sst_place p;
+            ivec2 o;
+            int lv;
+            if (!s->look_first && sst_pick(s, s->spot, 0, s->land, iv2(0, 0), 0, 0, 0, &p, &o, &lv)) sst_settle(pl, idx, s, now, &p, lv, "seen from the sea");
+            else {
+                s->phase = SST_LOOK; s->since = now ? now : 1; s->log_t = 0; s->idle = 0;
+                sst_say(idx, now, "ashore at %d,%d: the land explored", s->shore.x, s->shore.y);
+            }
             return;
         }
         int cell = s->spot.y / XP_CELL * s->n + s->spot.x / XP_CELL;
@@ -487,9 +513,9 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
         }
         if (ivec2_dist2(at, s->shore) > SST_CLOSE * SST_CLOSE) s->close_t = 0;
         else if (!s->close_t) s->close_t = now ? now : 1;
-        if ((s->close_t && now - s->close_t >= SST_UNLOAD_T) || now - s->since >= SST_TRIP_T) {
-            sst_give_up_land(s);
-            sst_say(idx, now, "not unloaded at %d,%d (%.0f s by the shore, %.0f s since it set off) - that land given up", s->shore.x, s->shore.y,
+        if ((s->close_t && now - s->close_t >= SST_UNLOAD_T) || (!s->close_t && now - s->since >= s->trip)) {
+            sst_give_up(s, 0);
+            sst_say(idx, now, "not unloaded at %d,%d (%.0f s by the shore, %.0f s since it set off) - that shore given up", s->shore.x, s->shore.y,
                     s->close_t ? (now - s->close_t) / 1000.0 : 0.0, (now - s->since) / 1000.0);
             s->phase = SST_SAIL; s->since = now ? now : 1;
             return;
@@ -509,14 +535,17 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
             return;
         }
         for (int k = 0; k < n; k++) cl_take(crew[k], CLP_TASK, CLW_EXPLORE, SST_EVERY * 3);
-        int out = 0;
-        for (int j = 0; j < 2; j++) {   // the two scouts
-            if (s->sc[j].done) { out++; continue; }
-            if (!s->sc[j].u || !sst_alive(s->sc[j].u, s->sc[j].id, pl) || !unit_on_map(s->sc[j].u)) {
-                s->sc[j].u = NULL;
-                for (int k = 0; k < n && !s->sc[j].u; k++)
-                    if (crew[k] != s->sc[1 - j].u) { s->sc[j].u = crew[k]; s->sc[j].id = unit_get_serial(crew[k]); s->sc[j].g = iv2(-1, -1); }
-                if (!s->sc[j].u) { s->sc[j].done = 1; out++; continue; }
+        // EVERY CITIZEN ASHORE EXPLORES (SST_SCOUTS at most), the edge nearest it, none within XP_SPREAD of another's
+        int going = 0;
+        for (int j = 0; j < SST_SCOUTS; j++) {
+            if (s->sc[j].u && (!sst_alive(s->sc[j].u, s->sc[j].id, pl) || !unit_on_map(s->sc[j].u))) s->sc[j].u = NULL;
+            if (!s->sc[j].u) {   // a citizen ashore that explores nothing yet
+                for (int k = 0; k < n && !s->sc[j].u; k++) {
+                    int has = 0;
+                    for (int i = 0; i < SST_SCOUTS && !has; i++) has = s->sc[i].u == crew[k];
+                    if (!has) { s->sc[j].u = crew[k]; s->sc[j].id = unit_get_serial(crew[k]); s->sc[j].g = iv2(-1, -1); }
+                }
+                if (!s->sc[j].u) continue;
             }
             ee_unit *u = s->sc[j].u;
             ivec2 p = unit_get_tile(u), g = s->sc[j].g;
@@ -524,25 +553,39 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
             if (g.x >= 0 && edge && ivec2_dist2(p, g) > 4 && now - s->sc[j].t < XP_GIVE_UP) {
                 if (!unit_get_goal(u)) unit_goal(u, goal_move((float)g.x + 0.5f, (float)g.y + 0.5f), 0, 0x1F40);
                 g_xp_other[idx][j].who = u; g_xp_other[idx][j].g = g; g_xp_other[idx][j].t = now;
+                going++;
                 continue;
             }
             if (g.x >= 0 && edge && now - s->sc[j].t >= XP_GIVE_UP) xp_bad(e, g, now);
-            if (xp_goal_on(idx, pl, p, s->shore, SST_SCOUT_R, -1, u, 2, s->land, &g)) {
+            s->sc[j].g = iv2(-1, -1);
+            if (xp_goal_on(idx, pl, p, p, 0, -1, u, 2, s->land, &g)) {
                 s->sc[j].g = g; s->sc[j].t = now ? now : 1;
                 g_xp_other[idx][j].who = u; g_xp_other[idx][j].g = g; g_xp_other[idx][j].t = now;
                 unit_goal(u, goal_move((float)g.x + 0.5f, (float)g.y + 0.5f), 0, 0x1F40);
-            } else { s->sc[j].done = 1; out++; }
+                going++;
+            }
         }
         struct sst_place p;
         ivec2 o;
-        int lv, reach = SST_SCOUT_R + XP_CELL;
-        if (sst_pick(s, s->shore, 0, s->land, s->shore, reach, 0, 0, &p, &o, &lv)) { sst_settle(pl, idx, s, now, &p, lv, "the land looked at"); return; }
-        if (out < 2 && now - s->since < SST_SCOUT_T) return;
-        if (sst_pick(s, s->shore, sst_level(s, now), s->land, s->shore, reach, 0, 0, &p, &o, &lv)) { sst_settle(pl, idx, s, now, &p, lv, "the land looked at"); return; }
-        sst_give_up_land(s);
+        int lv;
+        if (sst_pick(s, s->shore, 0, s->land, iv2(0, 0), 0, 0, 0, &p, &o, &lv)) { sst_settle(pl, idx, s, now, &p, lv, "found exploring the land"); return; }
+        if (!s->log_t || now - s->log_t >= 60000) {
+            s->log_t = now ? now : 1;
+            int lv1 = sst_pick(s, s->shore, 1, s->land, iv2(0, 0), 0, 0, 0, &p, &o, &lv);
+            sst_say(idx, now, "exploring the land of %d,%d: %d of %d citizens out, %s", s->shore.x, s->shore.y, going, n, lv1 ? "a place of level 1 found" : "no place to live yet");
+        }
+        // EXPLORED: nobody has an edge to go to, two looks running (or SST_LOOK_MAX): the best place of the strictest level
+        // open settled, level 1 at least - the whole land known, a place that lives is no reason to sail on
+        if (going && now - s->since < SST_LOOK_MAX) { s->idle = 0; return; }
+        if (going == 0 && !s->idle++ && now - s->since < SST_LOOK_MAX) return;
+        int level = sst_level(s, now);
+        if (sst_pick(s, s->shore, level > 1 ? level : 1, s->land, iv2(0, 0), 0, 0, 0, &p, &o, &lv)) { sst_settle(pl, idx, s, now, &p, lv, "the land explored"); return; }
+        sst_give_up(s, 1);
         sst_free_crew(s, pl);
-        sst_say(idx, now, "the land at %d,%d looked at for %.0f s: no place to live (level %d open) - aboard again", s->shore.x, s->shore.y,
-                (now - s->since) / 1000.0, sst_level(s, now));
+        int edges = 0;   // its tiles beside the dark still (none walked to: a cliff, a wall, danger)
+        for (int k = 0; k < s->n * s->n; k++) if (s->cell[k].land == s->land) edges += s->cell[k].edge;
+        sst_say(idx, now, "the land of %d,%d explored in %.0f s (%d tiles of it beside the dark left): no place to live (level %d open) - aboard again",
+                s->shore.x, s->shore.y, (now - s->since) / 1000.0, edges, level > 1 ? level : 1);
         s->phase = SST_BOARD; s->since = now ? now : 1; s->reissue = 0;
         return;
     }
