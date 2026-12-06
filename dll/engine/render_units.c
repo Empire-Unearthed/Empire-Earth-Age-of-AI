@@ -130,8 +130,8 @@ internal void ud_gate(ee_model *m, float open) {
 // 632 790 times in a test minute). The copies stay where they are when it grows (the kept parts point at them).
 #define UB_FIRST 8192
 #define UB_MAX (1u << 21)
-typedef struct { ee_model *m; uint32_t f; float t[12]; float *v; int decal; LONG gen; uint32_t nv; } ub_entry;   // v NULL: drawn as it is; gen: a wall's cuts' count; nv: v's vertices
-internal struct { ub_entry *e; uint32_t cap; int n; void *map; LONG made, full, stale, starts, maps, remade, rebent; LONG gc_gen, gc_seen[GC_ACROSS * GC_ACROSS]; } g_ub;
+typedef struct { ee_model *m; uint32_t f; float t[12]; float *v; int decal; LONG gen; uint32_t nv; int ground; } ub_entry;   // v NULL: drawn as it is; gen: a wall's cuts' count; nv: v's vertices; ground: to be bent again
+internal struct { ub_entry *e; uint32_t cap; int n; void *map; LONG made, full, stale, starts, maps, remade, rebent, marks; LONG gc_gen, gc_seen[GC_ACROSS * GC_ACROSS]; } g_ub;
 internal void mo_forget(void);   // render_morph.c
 internal void ub_clear(void *map) {
     for (uint32_t i = 0; i < g_ub.cap; i++) free(g_ub.e[i].v);
@@ -143,10 +143,12 @@ internal void ub_clear(void *map) {
     for (int c = 0; c < GC_ACROSS * GC_ACROSS; c++) g_ub.gc_seen[c] = g_gc_cell[c];
 }
 internal void mo_stale(const float *src, uint32_t n);   // render_morph.c
-// where the ground changed since the last look (ground_change.c): the copies of the objects standing there bent again, in
-// place (the kept parts point at them), and the animation pool's copies of them put in again. First the table emptied
-// for another map: the draw asks here before any lookup (ud_draw_whole), and a new map's first frame walked the copies
-// of the old one's models
+// where the ground changed since the last look (ground_change.c): the copies of the objects standing there marked, to be
+// bent again in place when one is next drawn (ub_get - the kept parts point at them). Not bent here: an entry holds its
+// model without a user, and a graphics' last user going frees its models - an AoC game's re-bend of every entry read a
+// model already destroyed (the player's crash 2026-12-06, its vertices' array gone: read 9); drawn, its record holds a
+// user. First the table emptied for another map: the draw asks here before any lookup (ud_draw_whole), and a new map's
+// first frame walked the copies of the old one's models
 internal void ub_ground(void) {
     void *map = game_map();
     if (map != g_ub.map || g_ub.starts != g_game_starts || g_ub.maps != g_render_maps)
@@ -164,13 +166,14 @@ internal void ub_ground(void) {
         g_ub.gc_seen[c] = now[c];
     }
     if (!any || !g_ub.e) return;
+    int marked = 0;
     for (uint32_t i = 0; i < g_ub.cap; i++) {
         ub_entry *e = &g_ub.e[i];
         if (!e->m || !e->v) continue;
         int c = gc_cell(e->t[3], e->t[7]);
-        if (c < 0 || !changed[c] || e->nv != vertices_get_count(model_get_vertices(e->m)[e->f])) continue;
-        if (bl_bend_at(e->m, e->f, e->t, e->v)) { mo_stale(e->v, e->nv); g_ub.rebent++; }
+        if (c >= 0 && changed[c]) e->ground = marked = 1;
     }
+    if (marked) g_ub.marks++;   // (the kept records look their copies up again: ud_draw_whole)
 }
 internal uint32_t ub_hash(ee_model *m, uint32_t f, const float *t) {
     uint32_t key[4];
@@ -211,8 +214,13 @@ internal const ub_entry *ub_get(ee_model *m, uint32_t f, const float *t) {
             if (!v) free(e->v);
             e->v = v; e->nv = v ? now : 0;
             if (v && !bl_bend_at(m, f, t, v)) { free(v); e->v = NULL; e->nv = 0; }
+            e->ground = 0;
             InterlockedIncrement(&g_ub.remade);
             return e;
+        }
+        if (e->ground) {   // the ground under it changed (ub_ground)
+            e->ground = 0;
+            if (e->v && bl_bend_at(m, f, t, e->v)) { mo_stale(e->v, e->nv); g_ub.rebent++; }
         }
         LONG gen = ws_cut_gen();
         if (e->gen != gen && bl_noted_wall(m)) {   // (its copy in place: kept parts point at it)
@@ -381,6 +389,7 @@ typedef struct {
     float frac; int rec;   // a record's: its fraction (a tree's sway isn't kept by), 1
     int decal, bent;       // a record's bent copy: a decal to the shadows (walls.c), its vertices in a part
     LONG gen;              // a wall's: walls.c's count of its end cuts' changes when it was made
+    LONG ub_marks;         // a bent record's: g_ub.marks when its copy was last looked up (ud_draw_whole)
     void *tex;             // the record's texture it was taken with (kt_retex)
     int state;
     uint32_t part, np;   // its parts in g_kt.part
@@ -1341,7 +1350,15 @@ internal int ud_draw_whole(void *rec) {
     if (bent) ub_ground();   // (a kept record doesn't ask for its copy: the ground's changes looked at here)
     if (!in_can(*game_camera_fixed_at()) || !in_init()) return ud_fell(UD_CANT);
     kt_tree *k = m ? kr_find(rec, g, m, anim, &r) : NULL;   // kept: no test of its model, no lookup of its bent copy
-    if (k && k->state == KT_OK) return ud_set(rec, g, m, anim, op, &bias) ? kr_parts(k, &r, bias) : ud_fell(UD_CANT);
+    if (k && k->state == KT_OK) {
+        if (bent && k->ub_marks != g_ub.marks) {   // the ground changed somewhere: its copy looked up, bent again if marked
+            float t[16];
+            in_local(m, r.outer, r.scale, &r.pose, t);
+            ub_get(m, r.pose.frame, t);
+            k->ub_marks = g_ub.marks;
+        }
+        return ud_set(rec, g, m, anim, op, &bias) ? kr_parts(k, &r, bias) : ud_fell(UD_CANT);
+    }
     if (!m || !in_model_ok(m, &r.pose, 1)) {
         if (k) k->state = KT_NOT;
         return ud_fell(UD_MODEL_NOT);
