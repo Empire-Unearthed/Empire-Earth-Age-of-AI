@@ -115,25 +115,27 @@ internal const struct mg_biome {
       { MG_PALMS }, { NULL }, 160, 40, 60, { "res_elephant", "res_hippopotamus", "res_giraffe" }, { 50, 40, 40, 100, 90 }, 0, 0 },
     // THE ALIEN PLANET'S (the player 2026-12-03: "some kind of alian world"; Art of Conquest's Mars grounds and its
     // carbon rocks, which give wood as trees do): the climate's bands as the Earth's - ice, red rock, sand and lava -,
-    // the crystals as dense as its rain says; forage, no herds
+    // the crystals as dense as its rain says; forage, and the herds of the Earth's biome of its band, as often (the
+    // player 2026-12-06: "also enable animals for the aliebn world, elsewise its a much worse start" - none before, and
+    // no herd of a start's own: the game's data has no alien animals)
     { "alien ice", { "Mars - Polar Cap", "Mars - Ice Cliff", "Mars - Polar Cap", "Mars - Snow Glacier", "Mars - Polar Cap" }, { 55, 20, 10, 10, 5 }, "Mars - Water", "Mars - Striations", "Mars - Striations",
-      { MG_CRYSTALS_BLUE }, { NULL }, 1300, 8, 16, { NULL }, { 60, 100, 100, 30, 0 }, 0, 0 },
+      { MG_CRYSTALS_BLUE }, { NULL }, 1300, 8, 16, { "res_walrus", "res_goat" }, { 60, 100, 100, 30, 30 }, 0, 0 },
     { "alien frost", { "Mars - Ice Cliff", "Mars - Polar Cap", "Mars - Snow Glacier", "Mars - Ice Cliff", "Mars - Polar Cap" }, { 40, 30, 15, 10, 5 }, "Mars - Water", "Mars - Striations", "Mars - Water",
-      { MG_CRYSTALS_BLUE }, { NULL }, 450, 20, 36, { NULL }, { 60, 100, 80, 60, 0 }, 0, 0 },
+      { MG_CRYSTALS_BLUE }, { NULL }, 450, 20, 36, { "res_deer", "res_goat", "res_walrus" }, { 60, 100, 80, 60, 60 }, 0, 0 },
     { "alien glacier", { "Mars - Snow Glacier", "Mars - Ice Cliff", "Mars - Glacier", "Mars - Polar Cap", "Mars - Snow Glacier" }, { 40, 25, 20, 10, 5 }, "Mars - Water", "Mars - Striations", "Mars - Water",
-      { MG_CRYSTALS_BLUE }, { NULL }, 200, 36, 60, { NULL }, { 50, 90, 60, 90, 0 }, 0, 0 },
+      { MG_CRYSTALS_BLUE }, { NULL }, 200, 36, 60, { "res_deer", "res_goat" }, { 50, 90, 60, 90, 80 }, 0, 0 },
     { "alien craters", { "Mars - Brown Craters", "Mars - Striations", "Mars - Red Craters", "Mars - Brown Craters", "Mars - Striations" }, { 45, 25, 20, 5, 5 }, "Mars - Water", "Mars - Sand Dunes", "Mars - Red Rocky",
-      { MG_CRYSTALS_BLACK }, { NULL }, 1200, 8, 18, { NULL }, { 90, 90, 80, 50, 0 }, 0, 0 },
+      { MG_CRYSTALS_BLACK }, { NULL }, 1200, 8, 18, { "res_horse", "res_goat", "res_ostrich" }, { 90, 90, 80, 50, 80 }, 0, 0 },
     { "alien plain", { "Mars - Red Craters", "Mars - Striations", "Mars - Orange Rocky", "Mars - Red Craters", "Mars - Brown Craters" }, { 50, 25, 10, 10, 5 }, "Mars - Water", "Mars - Sand Dunes", "Mars - Lava Flow",
-      { MG_CRYSTALS_BLACK }, { NULL }, 420, 24, 46, { NULL }, { 70, 70, 70, 100, 0 }, 0, 0 },
+      { MG_CRYSTALS_BLACK }, { NULL }, 420, 24, 46, { "res_deer", "res_horse", "res_goat" }, { 70, 70, 70, 100, 100 }, 0, 0 },
     { "alien highland", { "Mars - Glacier", "Mars - Striations", "Mars - Red Craters", "Mars - Red Rocky", "Mars - Glacier" }, { 40, 30, 15, 10, 5 }, "Mars - Water", "Mars - Brown Craters", "Mars - Red Rocky",
-      { MG_CRYSTALS_BLACK }, { NULL }, 180, 40, 60, { NULL }, { 50, 60, 50, 100, 0 }, 0, 0 },
+      { MG_CRYSTALS_BLACK }, { NULL }, 180, 40, 60, { "res_deer", "res_goat" }, { 50, 60, 50, 100, 90 }, 0, 0 },
     { "alien dunes", { "Mars - Sand Dunes", "Mars - Orange Rocky", "Mars - Sand Dunes", "Mars - Red Craters", "Mars - Sand Dunes" }, { 60, 20, 10, 5, 5 }, "Mars - Water", "Mars - Orange Rocky", "Mars - Orange Rocky",
-      { MG_CRYSTALS_AMBER }, { NULL }, 1300, 6, 14, { NULL }, { 100, 60, 100, 30, 0 }, 0, 0 },
+      { MG_CRYSTALS_AMBER }, { NULL }, 1300, 6, 14, { "res_ostrich", "res_goat" }, { 100, 60, 100, 30, 20 }, 0, 0 },
     { "alien rock", { "Mars - Orange Rocky", "Mars - Red Rocky", "Mars - Sand Dunes", "Mars - Orange Rocky", "Mars - Red Volcanic" }, { 40, 25, 20, 10, 5 }, "Mars - Water", "Mars - Sand Dunes", "Mars - Red Rocky",
-      { MG_CRYSTALS_AMBER }, { NULL }, 600, 14, 30, { NULL }, { 90, 70, 70, 70, 0 }, 0, 0 },
+      { MG_CRYSTALS_AMBER }, { NULL }, 600, 14, 30, { "res_giraffe", "res_elephant", "res_ostrich", "res_horse" }, { 90, 70, 70, 70, 100 }, 0, 0 },
     { "alien lava", { "Mars - Lava Flow", "Mars - Red Volcanic", "Mars - Red Rocky", "Mars - Lava Flow", "Mars - Red Volcanic" }, { 45, 25, 15, 10, 5 }, "Mars - Water", "Mars - Orange Rocky", "Mars - Red Volcanic",
-      { MG_CRYSTALS_AMBER }, { NULL }, 180, 40, 60, { NULL }, { 60, 50, 50, 100, 0 }, 0, 0 },
+      { MG_CRYSTALS_AMBER }, { NULL }, 180, 40, 60, { "res_elephant", "res_hippopotamus", "res_giraffe" }, { 60, 50, 50, 100, 90 }, 0, 0 },
     // THE EARTH'S MOON (the player 2026-12-05: "one of the two moons should be earth moon, using the 2 rock textures,
     // ice and snowy cliff"): the Earth-like planet's moon (body 2, mg_biomes) - the other the alien rock as before -,
     // grey rock with ice, the winter's cliffs (mg_steps), no trees, no animals
@@ -3578,6 +3580,19 @@ internal int mg_ring(struct mg *g, int cx, int cy, int lo, int hi, int apart, in
     }
     return 0;
 }
+// the nearest such tile lo .. hi from (cx, cy), no draw (a start's herd where the ring's tries found none: on a planet's
+// start hemmed in by cliffs, the sea and space 3 of 5 starts had no herd of their own, 2026-12-06): 1, *ox *oy
+internal int mg_ring_near(struct mg *g, int cx, int cy, int lo, int hi, int apart, int *ox, int *oy) {
+    int best = -1;
+    for (int dy = -hi; dy <= hi; dy++)
+        for (int dx = -hi; dx <= hi; dx++) {
+            int d2 = dx * dx + dy * dy, x = cx + dx, y = cy + dy;
+            if (d2 < lo * lo || d2 > hi * hi || (best >= 0 && d2 >= best) || !mg_free(g, x, y) || !mg_spot_far(g, x, y, apart)) continue;
+            if (g->reach && !g->reach[y * g->n + x]) continue;
+            best = d2; *ox = x; *oy = y;
+        }
+    return best >= 0;
+}
 // a free tile anywhere, `away` from every start and `apart` from every spot: 200 tries
 internal int mg_anywhere(struct mg *g, int away, int apart, int *ox, int *oy) {
     for (int t = 0; t < 200; t++) {
@@ -3658,10 +3673,11 @@ internal void mg_forest(struct mg *g, int x, int y, int grove) {
     g->forests++;
     mg_spot_add(g, x, y);
 }
-// a herd: 3 - 6 animals of one kind of the biome on free tiles within 2 of a spot (they walk: the tiles stay free)
+// a herd: 3 - 6 animals of one kind of the biome on free tiles within 2 of a spot (they walk: the tiles stay free) -
+// none on a moon (bare rock: the alien craters' ground, whose herds are the alien planet's)
 internal void mg_herd(struct mg *g, int x, int y) {
     int b = g->clim[y * g->n + x];
-    if (!g->nanimal[b]) return;
+    if (!g->nanimal[b] || mg_moon(g, x, y)) return;
     int type = g->animal[b][mg_int(g, 0, g->nanimal[b] - 1)], want = mg_int(g, 3, 6);
     for (int t = 0, n = 0; n < want && t < 30; t++) {
         int ax = x + mg_int(g, -2, 2), ay = y + mg_int(g, -2, 2);
@@ -3755,11 +3771,13 @@ internal void mg_starts_own(struct mg *g) {
         }
         g->reach = seen;
         // the herds last, in the ring the mines and forage crowd: wider and closer to them as the mines' (10 of each
-        // a start, 2026-12-05: none of 40 herds found a place in the one ring)
+        // a start, 2026-12-05: none of 40 herds found a place in the one ring); then the nearest room 8 - 30 tiles out
         for (int j = 0; j < n[4]; j++) {
             if (mg_near(g, sx, sy, 18, MG_ANIMAL) >= 3 * (j + 1)) continue;
-            for (int a = 0; a < 3; a++)
-                if (mg_ring(g, sx, sy, 11 - 2 * (a > 0), 16 + 3 * a, a == 0 ? 6 : a == 1 ? 3 : 1, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; break; }
+            int a = 0;
+            for (; a < 4; a++)
+                if (a < 3 ? mg_ring(g, sx, sy, 11 - 2 * (a > 0), 16 + 3 * a, a == 0 ? 6 : a == 1 ? 3 : 1, &x, &y) : mg_ring_near(g, sx, sy, 8, 30, 1, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; break; }
+            if (a == 4 && g->map && g_log) log_locked("# mapgen: the start at %d,%d: no room for its herd 8 - 30 tiles out\n", sx, sy);
         }
     }
     g->reach = NULL;
