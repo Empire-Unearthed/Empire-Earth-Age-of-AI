@@ -475,10 +475,6 @@ extern "C" ee_physics *game_physics(void)
     return layer::as<ee_physics *>(gPhysics);
 }
 
-extern "C" ee_player *game_player(int index)
-{
-    return layer::as<ee_player *>(gWorld.GetPlayerBySlot(layer::as<unsigned char>(index)));
-}
 
 extern "C" unsigned game_player_count(void)
 {

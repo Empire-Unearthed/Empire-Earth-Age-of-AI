@@ -386,6 +386,17 @@ class Layer:
         for f in sorted((MOD / "api").glob("*.cpp")):
             hand_c |= set(re.findall(r'extern "C"\s+[^;{=()]*?\b(\w+)\s*\([^;{]*\)\s*\{', f.read_text(encoding="utf-8")))
         missing = sorted(set(DECLS) - defined - hand_c - set(re.findall(r'extern "C" int (\w+)\(', "\n".join(stubs))))
+        # his plain C with no body here would return zeros (missing.h): a helper of his over the API's names keeps
+        # its body (keep.txt), so a new one stops the build here instead of reading 0 in a game. One the layer
+        # defines by hand is told: his body may have changed what it means (a name moved onto plain C of his)
+        plain = [n for n in missing if plain_c(n) and n not in self.dropped]
+        if plain:
+            sys.exit("gen_openee64.py: plain C of his API over its names, without a body here - into "
+                     "scripts/build/openee64/keep.txt:\n  " + "\n  ".join(plain))
+        for n in sorted((defined | hand_c) & set(DECLS)):
+            if plain_c(n):
+                print("gen_openee64.py: %s is plain C of his and defined by the layer too: keep.txt's, unless the "
+                      "layer's is meant (openee64/api/)" % n)
         written["missing.h"] = missing_h(missing)
         self.missing = len(missing)
         for name, text in written.items():
@@ -556,6 +567,7 @@ def strip_bodies(text, keep, shared, done):
                     out.append(re.sub(r"\binternal\s+", "", head))
                     start = i
                 else:
+                    BODIES[function_name(head)] = text[i:j]
                     emit(stmt)
                     decl = re.sub(r"\b(internal|inline)\s+", "", head)
                     decl = re.sub(r"__attribute__\s*\(\(\s*naked\s*\)\)\s*", "", decl).rstrip()
@@ -574,6 +586,18 @@ def strip_bodies(text, keep, shared, done):
 
 
 DECLS = {}   # his API's functions stripped to a declaration: name -> the declaration (strip_bodies)
+BODIES = {}   # and their bodies, for plain_c
+# what makes a body the game's own access, not plain C over the API's names: a generated value (an offset, a
+# function's or a variable's address, a slot, a size, a call site), a raw offset into an object, asm
+GAME_ACCESS = re.compile(r"\b(?:of|fn|data|vt|size|slot|value|call|calls|code)_\w+|\bFIELD\s*\([^,]*,\s*(?:0x)?[0-9]|"
+                         r"\b__asm__\b|\bX86_THUNK\b")
+
+
+def plain_c(name):
+    """whether a stripped function of his API is plain C over its names (keep.txt's kind): a body with none of
+    GAME_ACCESS, comments and strings aside"""
+    body = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', "", BODIES.get(name, ""), flags=re.S)
+    return bool(body) and not GAME_ACCESS.search(body)
 
 
 def missing_h(names):

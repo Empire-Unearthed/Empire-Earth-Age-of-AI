@@ -1,4 +1,5 @@
 # his name	why the generator makes no body for it (a compile error against OpenEE64's headers, or a reader's verdict)
+ai_turns_refresh	not yet (not reached in a game): Simplest fix: a layer ai_turns_refresh() that runs `if (gArtificialIntelligence) gArtificialIntelligence->CollectComputerPlayers();` (gArtificialIntelligence is an EE_DATA export, EEArtificialIntelligence.h:38). Alternatively, serve player_ai_turns_at as &gArtificial
 attack_cmd_new_group	read as adapter: Agree with the first reader: EECPAttackCommander::CreateGroupFromStrategy is the function at 0x451d8e (EECPAttackCommander.cpp:203, functions.tsv gold 0x45106c matches his ee address), but its third parameter is std::vector<long>& and his ids is a hand-built 16-byte retail vector {a
 attack_goal_dest_z_at	expected unqualified-id
 attack_goal_get_dest_z	expected unqualified-id
@@ -13,7 +14,10 @@ build_goal_get_center	static assertion failed due to requirement 'sizeof(vec3) =
 build_goal_get_dest_z	expected unqualified-id
 build_goal_set_center	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
 build_goal_set_dest_z	expected unqualified-id
+build_try	retail only: retail exe spec check by column against the exe file; OpenEE64 has no exe recognition (ageofai_start sets g_exe_build=0).
 button_object_init	no matching function for call to 'as'
+call_site_target	retail only: decodes x86 call instructions at retail code addresses; only the retail units-walk/view patches use it.
+camera_fixed_view	retail only: used only by the own renderer (render_frame.c), which is never installed on OpenEE64 (display_mode forced 0).
 camera_get_eye	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
 camera_set_eye	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
 campaign_form_manager_init	no matching function for call to 'as'
@@ -22,7 +26,9 @@ cast_goal_get_dest_z	expected unqualified-id
 cast_goal_set_dest_z	expected unqualified-id
 center_camera_init	'EESEEAreaCheck::ProcessEvent' is not a member of class 'EEACenterCamera'
 cheat_codes_parse	no viable conversion from 'Arg<int *>' to 'long'
+circle_texture_dds	retail only: DX7 DirectDraw surface for the own renderer's overlay (render_overlay.c), never installed on OpenEE64.
 combat_mgr_attack_plan_ok	read as adapter: Agree: 0x47360A is EECPCombatManager::IsValidTask(EECPAGTask&, EECPCombatStrategy&, std::vector<long>&) (EECPCombatManager.h:62 '// 0x7360a', functions.tsv row 47360a, single overload, bool to char survives), but his third argument (attack.c:755-760) is a hand-built 16-byte retail v
+combat_mgr_targets	used only by combat_mgr_target and combat_mgr_target_count, which the layer defines (openee64/api/attack.cpp)
 continent_mgr_area_at	call to member function 'GetPathAreaAt' is ambiguous
 continent_mgr_region	call to member function 'GetContinent' is ambiguous
 dmg_model_damage_points	static assertion failed due to requirement 'sizeof(int) == 0': no plain way from his type to ours: a hand-written adapter
@@ -35,9 +41,14 @@ draw_record_get_tint	static assertion failed due to requirement 'sizeof(vec3) ==
 draw_record_set_color	static assertion failed due to requirement 'sizeof(GEColor) == 0': no plain way from his type to ours: a hand-written adapter
 draw_record_set_tint	static assertion failed due to requirement 'sizeof(GEColor) == 0': no plain way from his type to ours: a hand-written adapter
 draw_small_record_get_pos	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
+draw_small_record_opacity	not yet (not reached in a game): Layer: &((EERenderShadow*)rec)->mOpacity (fields.tsv already maps ee_draw_small_record.opacity -> EERenderShadow::mOpacity). Its only caller is collect.c's units walk, entered through collect_thunk / patch_insn6_call. That patch is not installed on OpenEE64 (engine_d
 draw_small_record_set_pos	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
 dropoff_check	read as adapter: Agree. EXE 0x48fd38 / EE 0x48b367 is EECPResourceManager::BuildSettlementFor(EEComplexUnit*) (functions.tsv; exe text at src/Empire Earth/AI Thread/EECPResourceManager.cpp:589 marked EE_OVERRIDABLE(ai), AoC's text at src/Art of Conquest/Empire Earth/AI Thread/EECPResourceManager.cpp
+edit_box_line_new	not yet (not reached in a game): A layer edit_box_make(id, chars, multi_line, rect, form, index) that runs `new UIEditBox(...)` with the editor font and bumps *index. After that this wrapper is KEEP. Callers are editor_place.c and terrain_filter.c. Their hooks (patch_se_unit_init/update, patch_map_p
+edit_box_new	not yet (not reached in a game): A layer edit_box_make over UIEditBox's constructor. After that this wrapper is KEEP. Its caller editor_search.c also needs edit_box_vtable_copy (missing) and patch_se_unit_list_add (not served).
 editor_form_init	call to member function 'EEUIFScenarioEditor' is ambiguous
+editor_selection_n	not yet (not reached in a game): Serve editor_form_selection_at as &EEUIFScenarioEditor::mSelectedUnits (std::vector<EEUnit*>, EEUIFScenarioEditor.h:114), or a layer editor_selection_n = mSelectedUnits.size(). Callers editor_formation.c / editor_orders.c depend on patch_se_command_move / patch_edito
+editor_selection_unit	not yet (not reached in a game): Same as editor_selection_n: EEUIFScenarioEditor::mSelectedUnits[i], or serve editor_form_selection_at. The editor hooks that reach it are not served.
 ee_complex_doppelganger_has_transform	'EEUnitClass::IsPickable' is not a member of class 'EEComplexDoppelganger'
 ee_computer_player_computer_is_human	'EEUnitGoal::IsLoadGoal' is not a member of class 'EEComputerPlayer'
 ee_doppelganger_anim	'EEUnitGoal::GetStartAction' is not a member of class 'EEDoppelganger'
@@ -561,12 +572,41 @@ eeuipgs_line_graph_init	no matching function for call to 'as'
 eeuisie_mouse_out_button_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUISIEMouseOutButton'
 eeuisie_mouse_over_button_execute	'RTSUnit::RepairPointers' is not a member of class 'EEUISIEMouseOverButton'
 effect_mgr_remove	static assertion failed due to requirement 'sizeof(EEEffectHandle) == 0': no plain way from his type to ours: a hand-written adapter
+effect_node_at	retail only: own renderer's effect queues (render_effects.c), retail 32-bit map node / deque layout; own renderer not installed on OpenEE64.
+effect_node_count	retail only: own renderer's effect queues, retail 32-bit map/deque layout; not installed on OpenEE64.
+effect_node_key	retail only: own renderer's effect queues, retail 32-bit map node layout; not installed on OpenEE64.
+effect_node_next	retail only: own renderer's effect queues, retail 32-bit std::map tree walk; not installed on OpenEE64.
+effect_queue_first	retail only: own renderer's effect queues, retail 32-bit std::map head; not installed on OpenEE64.
+effect_queue_head	retail only: the mod's own renderer's effect queues, a retail 32-bit std::map; that renderer (a DirectDraw wrapper) never runs on OpenEE64
+effect_queue_of	retail only: a 32-bit std::map stride in the effect queues of the mod's own renderer and frame copy (collect_copy.c), neither installed on OpenEE64
+effect_queues_each	retail only: the effect queues walked for the mod's frame copy and own renderer (Low-Level Engine.dll exports, ddraw wrapper), not installed on OpenEE64
+effect_reference	retail only: an effect's reference count at retail +4, used only by the mod's frame copy (collect_copy.c), not installed on OpenEE64
+effect_references	retail only: an effect's reference count at retail +4, used only by the mod's frame copy (collect_copy.c), not installed on OpenEE64
+effect_regions_height	retail only: the map's effect-region table at retail offsets, used only by the mod's frame copy (collect_copy.c fx_build), not installed on OpenEE64
+effect_regions_size	retail only: the map's effect-region table at retail offsets, used only by the mod's frame copy (collect_copy.c fx_build), not installed on OpenEE64
+effect_regions_width	retail only: the map's effect-region table at retail offsets, used only by the mod's frame copy (collect_copy.c fx_build), not installed on OpenEE64
+exe_file_at	retail only: reads the retail exe file's PE image (IMAGE_NT_HEADERS32) for the spec's import-slot check; OpenEE64 has no retail exe to check
+exe_file_read	retail only: reads the exe file to identify the retail build (game_build) and for the 32-bit settings tool; OpenEE64 has no exe to identify
+exe_hash	retail only: hashes the retail exe's sections to match k_exe_builds; OpenEE64 has no exe build to recognise
+exe_import_slot	retail only: finds the retail exe's import slots by name for the spec check; OpenEE64 has no import slots to patch
 formation_set_center	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
+fs_archive_count	retail only: AoC's data search order over Low-Level Engine.dll's FSPath exports (data_order.c, AoC builds only); not installed on OpenEE64
+fs_dir_count	retail only: AoC's data search order over Low-Level Engine.dll's FSPath exports (data_order.c, AoC builds only); not installed on OpenEE64
+fs_export	retail only: finds retail Low-Level Engine.dll's 32-bit exports by mangled name; OpenEE64 has no such DLL
+fs_path_add	retail only: adds the 2017 update's folder to AoC's search path through Low-Level Engine.dll exports (data_order.c, AoC builds only)
+fs_path_of	retail only: AoC's data search order over Low-Level Engine.dll's FSPath exports (data_order.c, AoC builds only); not installed on OpenEE64
+fs_spec_free	not yet (not reached in a game): A layer function over OpenEE64's FSFileSpec (Low-Level Engine): call layer::obj<FSFileSpec>(spec)->~FSFileSpec(). It only matters once patch_editor_open (editor_orders.c) is served; otherwise dropped.tsv: the editor's back-from-test reread, whose hook is not served
+fs_spec_init	not yet (not reached in a game): A layer function over OpenEE64's FSFileSpec: new (spec) FSFileSpec(UString(path)), with a static_assert that sizeof(FSFileSpec) <= 0x100. It only matters once patch_editor_open and patch_se_quick_read (editor_orders.c / editor_undo.c hook_eu_read) are served; otherwi
+game_build	retail only: recognises the retail exe build by file hash and checks the spec against it; OpenEE64 is the game's own code (ageofai_start sets g_exe_build=0)
 garrison_goal_dest_z_at	expected unqualified-id
 garrison_goal_get_dest_z	expected unqualified-id
 garrison_goal_init	no matching function for call to 'as'
 garrison_goal_set_dest_z	expected unqualified-id
 ghost_unit_init	no matching function for call to 'as'
+ghost_units_drop_last	retail only: retail-only: editor block placement (EEGhostUnit vector internals); patch_se_ghost_preview not served
+ghost_units_set_end	retail only: retail-only: editor block placement vector surgery; patch_se_ghost_preview not served
+ghosts_enter	retail only: retail-only: editor block-placement lock via 32-bit TSCriticalSection import; patch_se_ghost_preview not served
+ghosts_leave	retail only: retail-only: editor block-placement lock; patch_se_ghost_preview not served
 goal_dest_z_at	expected unqualified-id
 goal_get_dest_z	expected unqualified-id
 goal_move_at_game	'EEUGLocation::EEUGLocation' is not a member of class 'EEUnitGoal'
@@ -574,9 +614,15 @@ goal_set_dest_z	expected unqualified-id
 graphic_effect_colour_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mParam5) == sizeof(vec3)': his type and ours differ in size
 graphic_effect_get_colour	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
 graphic_effect_set_colour	static assertion failed due to requirement 'sizeof(float) == 0': no plain way from his type to ours: a hand-written adapter
+graphics_anim_key	not yet (not reached in a game): layer: EEGraphicObject::mTextures[anim] as a key (pointer-sized, or a key the sort maps accept)
+graphics_anim_model	not yet (not reached in a game): layer: EEGraphicObject::mModels[anim]
+graphics_anim_texture	not yet (not reached in a game): layer: EEGraphicObject::mTextures[anim]
 graphics_held_at	reinterpret_cast from 'volatile bool *' to 'uint8_t *' (aka 'unsigned char *') casts away qualifiers
+graphics_lock	retail only: retail render lock for drawlist.c hook_acquire (patch_acquire has no override on OpenEE64)
 graphics_message	static assertion failed due to requirement 'sizeof(void *) == 0': no plain way from his type to ours: a hand-written adapter
 ground_point	too many arguments to function call, expected 0, have 2
+ground_tell	retail only: retail-only: editor undo's ground notification; patch_se_* editor installers not served
+hook_messages_register	retail only: retail-only: call-site patch of messages_register; OpenEE64 registers via messages.cpp mod_msg_install
 icon_bar_init	no matching member function for call to 'EEUICUnitIconBar'
 icon_bar_mouse_l_button_down	'EEUIMiniMap::MouseLButtonDown' is not a member of class 'EEUICUnitIconBar'
 icon_bar_mouse_r_button_down	'EEUIMiniMap::MouseLButtonDown' is not a member of class 'EEUICUnitIconBar'
@@ -585,6 +631,7 @@ icon_bar_tabbed_to	'EEUIFMGMainGroup::Virtual08' is not a member of class 'EEUIC
 icon_bar_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class 'EEUICUnitIconBar'
 influence_add	no matching function for call to 'as'
 key_scroll_execute	static assertion failed due to requirement 'sizeof(UIForm *) == 0': no plain way from his type to ours: a hand-written adapter
+limit_site_holds	retail only: retail-only: byte check of retail code sites for patch_limit_steps
 load_goal_dest_z_at	expected unqualified-id
 load_goal_get_dest_z	expected unqualified-id
 load_goal_init	no matching function for call to 'as'
@@ -602,13 +649,25 @@ main_form_set_help_text_popup_location	'RTSPlayer::Clear' is not a member of cla
 main_form_set_main_group	no matching function for call to 'as'
 main_group_init	call to member function 'EEUIFMGMainGroup' is ambiguous
 make_energy_wall	read as adapter: Agree. EXE 0x64f8c0 is EECreateSpaceWallEnergyWall(EEComplexUnit*), but include/ee/EEUnitUtilities.h:95-96 says 'Art of Conquest's function, declared in both games (the base game has no body)' and the only definition is src/Art of Conquest/Empire Earth/User Interface Thread/EEFOFind
+map_corner_row	not yet (not reached in a game): layer: EEMap::mTerrainMesh.mPointRows[y] (GETerrainMesh::GETMPointRow)
 marker_place	no viable conversion from 'Arg<float **>' to 'EEComplexUnitWaypoint *'
 material_get_colour	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
 material_set_colour	static assertion failed due to requirement 'sizeof(GEColor) == 0': no plain way from his type to ours: a hand-written adapter
+mesh_set_color_index	not yet (not reached in a game): layer: GETerrainMesh::SetColorFromColorTableIndex(x, y, index) on the mesh object
+mesh_surface_z	not yet (not reached in a game): layer: GETerrainMesh::GetMeshZ and GETerrainMesh::GetWaterInfo (bit 0x80), plus serve mesh_z and mesh_has_tile
+mod_msg_build	retail only: retail factory for the mod message; OpenEE64 registers layer::ModMessage (kind 0xaf) through EEModRegisterClass instead
+mod_msg_execute	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::Execute (openee64/api/messages.cpp)
+mod_msg_export	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::ExportMessage
+mod_msg_import	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::ImportMessage
+mod_msg_name	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::GetMessageLabel
+mod_msg_size	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::ExportSize
 model_get_center	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
 model_set_center	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
 mouse_cursor_at	reinterpret_cast from 'volatile long *' to 'int *' casts away qualifiers
 mouse_mode_at	reinterpret_cast from 'volatile long *' to 'int *' casts away qualifiers
+mouse_wheel_notches	not yet (not reached in a game): layer: ISMouse's Z axis (the wheel) for this update through OpenEE64's input system, by name rather than vtable index; or serve input_mouse
+msg_export_header	retail only: retail IAT call of NEMessage::ExportHeader; only used by the retail mod message
+msg_import_header	retail only: retail IAT call of NEMessage::ImportHeader; only used by the retail mod message
 new_unit_msg_init	'EEUIFMGUnitHack::FillComboBox' is not a member of class 'EEMHackANewUnit'
 object_release	read as wrong: Agree with the first reader. functions.tsv names EEACalamity::Virtual8 for 0x401db4, but EEACalamity.cpp:137-148 shows that address is the folded inline RTSUnit::Dereference (count above 1 -> UReferenceCounter::Dereference, else the virtual LastDereference at +0x34, matching his 'coun
 parse_cmdline	use of undeclared identifier 'EEParseCommandLine'
@@ -620,6 +679,7 @@ player_can_build	static assertion failed due to requirement 'sizeof(UWideString 
 player_civ_name_en_at	reinterpret_cast from 'char **' to 'const char **' casts away qualifiers
 player_set_civ_name_en	reinterpret_cast from 'const char *' to 'char *' casts away qualifiers
 player_set_diplomacy	static assertion failed due to requirement 'sizeof(EEMap *) == 0': no plain way from his type to ours: a hand-written adapter
+player_stance_to	not yet (not reached in a game): layer: EEPlayer::GetEnemy(index), i.e. mEnemies[index] (safe as a KEEP on Windows only)
 resource_mgr_assign_to_site	static assertion failed due to requirement 'sizeof(EEUnit *) == 0': no plain way from his type to ours: a hand-written adapter
 resource_mgr_unbuilt_farms	no viable conversion from 'Arg<unsigned long long>' to 'std::vector<EEComplexUnit *>'
 ro_units_drawn	read as adapter: Agree with the first reader: EERenderObject::IsUnitDrawn is the function at 0x50b3b3 (functions.tsv EXE 50b3b3, gold 5008b8; header comment 0x10b3b3; single overload, default inViewTest=true is the original path), but its third parameter is std::set<EEUnit*>& while his met is the ga
@@ -633,6 +693,7 @@ scen_mgr_effect	'EESETSEffect::Deactivate' is not a member of class 'EEScenarioM
 scen_mgr_object	'EESETSETObjectToArea::Store' is not a member of class 'EEScenarioManager'
 scenario_read	use of undeclared identifier 'LoadSavedGameFile'
 se_blank_map_init	no matching function for call to 'as'
+se_color_list_add_colors	not yet (not reached in a game): layer: EESEUITerrainColorLB's add of an item, given a std::vector<GEColor> built from n rgb triples
 se_color_list_mouse_r_button_down	'EEUnitGoal::GetStartAction' is not a member of class 'EESEUITerrainColorLB'
 se_color_list_mouse_r_button_up	'EEUnitGoal::GetStartAction' is not a member of class 'EESEUITerrainColorLB'
 se_delete_init	no matching function for call to 'as'
@@ -642,18 +703,42 @@ se_elevation_init	no matching member function for call to 'EEUIFSEElevation'
 se_paint_area_init	no matching function for call to 'as'
 se_random_map_init	no matching function for call to 'as'
 se_save_init	no matching function for call to 'as'
+se_terrain_color_type_push	not yet (not reached in a game): layer: push_back on EEUIFSETerrain's colour-type vector (the member behind se_terrain_color_types_at)
 se_terrain_destroy	too many arguments to function call, expected 0, have 1
 se_terrain_init	no matching member function for call to 'EEUIFSETerrain'
 se_test_init	no matching function for call to 'as'
+se_unit_delete_by_id	not yet (not reached in a game): layer: construct a real EESEADeleteUnit with mUnitId and mPlayer set, then call its Virtual4 (run)
 se_unit_destroy	too many arguments to function call, expected 0, have 1
 se_unit_init	no matching member function for call to 'EESEUnit'
 sel_pack	use of undeclared identifier 'CompressUnits'
 select_msg_init	read as adapter: Agree. EEMSelectUnits(const GERectangle&, long, unsigned char) is // FUNCTION: EXE 0x4c5d7f (EEMessage.cpp:6831, the only 3-argument rectangle constructor) and float[4] is a GERectangle, but his storage is the retail 0x138 (game_new(size_eem_select_units), messages.c:201; static mem
 server_sent_at	reinterpret_cast from 'volatile unsigned long *' to 'uint32_t *' (aka 'unsigned int *') casts away qualifiers
+spec_call	retail only: spec check of retail call sites against the running exe; OpenEE64 has no retail image (g_exe_build set directly in ageofai_start)
+spec_check	retail only: spec checks against the retail exe; not run on OpenEE64 (no exe to recognise)
+spec_code	retail only: retail exe address check; meaningless on OpenEE64
+spec_data	retail only: retail exe data address check; meaningless on OpenEE64
+spec_import	retail only: retail import-table lookup; OpenEE64 is one exe without Low-Level Engine.dll
+spec_in_image	retail only: retail image bounds; on OpenEE64 only the test pipe could reach it (off by default), where an RTTI-name fallback would serve
+spec_log	retail only: start-log of retail spec values; the layer's api_log replaces it
+spec_scenario_lists_check	retail only: generated retail spec check, only from spec_check
+spec_select	retail only: retail build column selection; OpenEE64 sets g_exe_build=0 itself
+spec_slot	retail only: retail vtable slot check; meaningless on 64-bit
+spec_stubs_check	retail only: generated retail spec check, only from spec_check
+spec_stubs_select	retail only: generated retail value selection, only from spec_select
+spec_vtable	retail only: retail 32-bit RTTI locator walk; meaningless on OpenEE64
 status_button_init	no matching member function for call to 'EEUIFMGStatusButton'
 strategy_init	read as adapter: Agree: 0x477084 is the default ctor (EECPCombatStrategy.h:15 '// 0x77084', functions.tsv row 477084), but ag_launch (attack.c:742-746) constructs into uint8_t strat_mem[0x50] while our 64-bit EECPCombatStrategy is 0x58 bytes (vptr 8 + std::vector 24 + 4 floats + long + short + 7 lon
 task_init	read as adapter: Agree with the first reader: 0x44162F is the default ctor (EECPAGTask.h:13 '// 0x4162f', functions.tsv row 44162f; the empty argument list cannot pick the copy ctor), but ag_launch (dll/ai/attack.c:742-744) constructs into uint8_t task_mem[0x40] while our 64-bit EECPAGTask is 0x48 b
+terrain_pool_move	retail only: x86 code patch in retail Low-Level Engine.dll; OpenEE64 has its own renderer
+terrain_refresh	not yet (not reached in a game): a layer terrain_refresh (or map_terrain_current_at) over OpenEE64's terrain mesh: the flag/static GETerrainMesh::UpdateVisibleTerrain checks before re-reading the corner colours (spec/game/map.cs:550 terrain_current), i.e. mark the visible terrain dirty so the colour
 tile_has_tree	use of undeclared identifier 'GetTileHasTree'
+transform_mul_export	retail only: retail Low-Level Engine.dll export; collect_install calls it unconditionally at install, so the missing.h stub logs once, and the NULL it returns is the right answer
+ts_cs_import	retail only: retail Low-Level Engine.dll export; the UI and ghost locks need layer versions of ui_lock_try/ui_lock_leave/ghosts_enter, not this
+ui_form_control_by_event	not yet (not reached in a game): a layer ui_form_control_by_event over UIForm::mControls and each UIControl's trigger events (OpenEE64 UIControl's event list for the code), matching the event's class by dynamic_cast/typeid (EEUIELEGameMapType, EEUIELECancel) instead of a retail vt_* address. Alterna
+ui_lock_leave	retail only: the retail engine's TSCriticalSection::Leave, imported by its 32-bit name from Low-Level Engine.dll; its only caller is the mod's own D3D renderer hook (render_3d.c), which OpenEE64 does not install
+ui_lock_try	retail only: the retail engine's TSCriticalSection::Enter, imported by its 32-bit name from Low-Level Engine.dll; its only caller is the mod's own D3D renderer hook (render_3d.c), which OpenEE64 does not install
+unit_attack_anim	calls EEGetAttackFrameSet, which the exe does not export
+unit_board	not yet (not reached in a game): unit_take_in served by the layer over OpenEE64's take-in function, the retail spec's unit.cs take_in on the physics unit (EEComplexUnit). The AoC variant is not needed while build_is("aoc") is false. After that unit_board is KEEP.
 unit_contacts_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mContacts) == sizeof(void *)': his type and ours differ in size
 unit_get_collision_tile	static assertion failed due to requirement 'sizeof(ivec2) == 0': no plain way from his type to ours: a hand-written adapter
 unit_get_contacts	static assertion failed due to requirement 'sizeof(void *) == 0': no plain way from his type to ours: a hand-written adapter
@@ -665,6 +750,7 @@ unit_goal_queue	'EEComplexUnit::GetQueueGoals' is not a member of class 'EEUnit'
 unit_mgr_train_citizens	no matching function for call to 'as'
 unit_mgr_type_list	read as adapter: Agree with the first reader: EECPUnitManager::GetUnits(long) is the function at 0x494608 (EECPUnitManager.cpp:525, header '// 0x94608', functions.tsv gold 0x48f8af matches his ee address) and has a single overload, but it returns our std::deque<EEComplexUnit*>* while his callers rea
 unit_push_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mPushVelocityX) == sizeof(vec2)': his type and ours differ in size
+unit_reload_wait	calls EEComplexUnit::Fn1FEA22, which the exe does not export
 unit_set_collision_tile	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
 unit_set_contacts	static assertion failed due to requirement 'sizeof(UList<EEComplexUnit *>) == 0': no plain way from his type to ours: a hand-written adapter
 unit_set_guard_pos	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
@@ -674,11 +760,11 @@ unit_set_yaw	static assertion failed due to requirement 'sizeof(GEOrientation) =
 unit_type_priest_can_convert	no matching function for call to 'EECanConvert'
 unit_vis_doppelganger_count	too few arguments to function call, single argument 'inIndex' was not specified
 unit_yaw_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mOrientation) == sizeof(float)': his type and ours differ in size
+vector_end	retail only: a 32-bit MSVC vector's end at +8; used only by render_units.c, the mod's own D3D unit renderer, which does not run on OpenEE64 (world.c VECTOR_LAST covers 64-bit vectors)
 wall_extend	read as adapter: Agree. FUNCTION EXE 0x647bef is EEExtendWallLine(std::vector<EETileCoordinate>&, EEPlayer*, EEUnitClass*, std::vector<EETileCoordinate>&) (tsv 647bef), and its only caller walls.c:1266 passes his own 'void *line[4]/built[4] = {NULL}' (commented 'the runtime library's vectors', begin
 wall_layout	read as adapter: Agree. FUNCTION EXE 0x64cca5 is EEPickWallPieces(std::vector<EETileCoordinate>&, std::vector<long>& outCorners, EEMap*) (header comment 0x24cca5, tsv 64cca5), and the only call walls.c:1267 passes his hand-made 'void *built[4]' and 'void *laid[4] = {NULL}' retail-layout vectors, lat
 wall_line	read as adapter: Agree. FUNCTION EXE 0x64b747 is EEGetWallLineXY(const GE2DPoint&, const GE2DPoint&, std::vector<EETileCoordinate>&) (tsv 64b747, exact); his float from[2]/to[2] are valid GE2DPoint objects, but the out vector at the only call walls.c:1265 is his own 'void *line[4] = {NULL}' retail-l
 wall_place	use of undeclared identifier 'EEPieceVisibility'
 wall_preview	use of undeclared identifier 'EEPreviewWall'
+wheel_zoom_free	retail only: EEUIEWheelZoom's conditions read from retail globals; only the mod's own renderer's wheel and the zoom hooks ask it, and neither is installed on OpenEE64
 won_net_available_game_form_manager_init	no matching function for call to 'as'
-unit_reload_wait	calls EEComplexUnit::Fn1FEA22, which the exe does not export
-unit_attack_anim	calls EEGetAttackFrameSet, which the exe does not export
