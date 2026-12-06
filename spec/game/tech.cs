@@ -304,6 +304,13 @@ static unsafe class tech
     [value((ee)none, (aoc)28)]
     static uint32 orbital_station_slot;
 
+    /// AoC only: the prophet's Meteor Storm (dbtechtree "Meteor Storm", calamity 32); its button's slot (dbbuttons
+    /// 1510) - the Hurricane's (626), which it covers where both can be cast
+    [value((ee)none, (aoc)1089)]
+    static uint32 meteor_storm;
+    [value((ee)none, (aoc)10)]
+    static uint32 meteor_storm_slot;
+
     /// EETechTreeNode::vf6's vtable slot
     [address((ee)0x00830874, (aoc)0x00846168)]
     static vftable vts_tech_researched;

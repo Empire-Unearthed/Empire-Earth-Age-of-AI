@@ -265,6 +265,8 @@ internal inline uint8_t *tech_fn_epoch_upgrades_at(void) { return (uint8_t *)(ui
 // AoC only: the Space Turret's object tech; its button's slot (dbbuttons 1339) - the Navy Yard's
 // AoC only: the Orbital Space Station's object tech; its button's slot (dbbuttons 1359) - the Lighthouse of
 // Alexandria's
+// AoC only: the prophet's Meteor Storm (dbtechtree "Meteor Storm", calamity 32); its button's slot (dbbuttons
+// 1510) - the Hurricane's (626), which it covers where both can be cast
 // EETechTreeNode::vf6's vtable slot
 internal inline uint8_t *tech_vts_tech_researched_at(void) { return (uint8_t *)(uintptr_t)data_tech_vts_tech_researched; }
 
@@ -338,8 +340,10 @@ internal int spec_tech_select(int build) {
         value_tech_space_turret_slot = NA;
         value_tech_orbital_station = NA;
         value_tech_orbital_station_slot = NA;
+        value_tech_meteor_storm = NA;
+        value_tech_meteor_storm_slot = NA;
         data_tech_vts_tech_researched = 0x00830874;
-        return 6;
+        return 8;
     case 1:   // aoc
         of_effect_type = 0x14;
         of_effect_new_type = 0x18;
@@ -404,13 +408,15 @@ internal int spec_tech_select(int build) {
         value_tech_space_turret_slot = 22;
         value_tech_orbital_station = 15029;
         value_tech_orbital_station_slot = 28;
+        value_tech_meteor_storm = 1089;
+        value_tech_meteor_storm_slot = 10;
         data_tech_vts_tech_researched = 0x00846168;
         return 0;
     }
     return 0;
 }
 // the names a build hasn't got, by build
-internal const char *const k_spec_tech_missing[ADDR_BUILDS] = { "tech.space_dock tech.space_dock_slot tech.space_turret tech.space_turret_slot tech.orbital_station tech.orbital_station_slot", "" };
+internal const char *const k_spec_tech_missing[ADDR_BUILDS] = { "tech.space_dock tech.space_dock_slot tech.space_turret tech.space_turret_slot tech.orbital_station tech.orbital_station_slot tech.meteor_storm tech.meteor_storm_slot", "" };
 // the load-time check: what the spec says of the running build's exe (spec_check): the failures
 internal int spec_tech_check(void) {
     int bad = 0;

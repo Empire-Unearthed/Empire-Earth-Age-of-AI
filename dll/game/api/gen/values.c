@@ -2145,6 +2145,8 @@ internal uint32_t value_tech_space_turret;
 internal uint32_t value_tech_space_turret_slot;
 internal uint32_t value_tech_orbital_station;
 internal uint32_t value_tech_orbital_station_slot;
+internal uint32_t value_tech_meteor_storm;
+internal uint32_t value_tech_meteor_storm_slot;
 internal uint32_t data_tech_vts_tech_researched;
 
 // ui.cs
