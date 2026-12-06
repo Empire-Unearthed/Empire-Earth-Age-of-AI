@@ -98,6 +98,9 @@
 // A POOR MAP and NO ROOM (planetfall as above, 15 minutes, seeds 1-5, 20 AIs): settled 16 (12 before), citizens trained
 // 258 (186); Small Islands large (start_sea.eeai, seeds 1-3, 9 AIs) the same games to the tick. Of the 4 never settled
 // 3 lost their citizens to the towers of another's town on the lands they explored (17 of 18 killed by buildings).
+// With OUT OF REACH (the same 5 seeds against ba52d181): citizens killed in the first 15 minutes 3 (46; by a building 1,
+// 18), settled 17 of 20 in both, citizens trained 274 (267), population at minute 12 632 (595); the 3 never settled
+// kept their 20 - 21 (4 - 19).
 #define SST_EVERY 3000
 #define SST_QUICK 500         // a look early, this long after the last at least, when one is due (sst_due)
 #define SST_START_T 100
@@ -151,7 +154,7 @@ struct sst_party {
     ivec2 goal, shore, spot;
     unsigned land; int heading, sweep, idle, closest;   // closest: SSP_LAND's nearest to the shore so far (tiles); sweep: the goal a sweep's (else explore.c's); idle: SSP_LOOK's looks running with nobody exploring
     struct { ee_unit *u; int id; ivec2 g; uint32_t t; } sc[SST_CREW];
-    unsigned lands, boards, goals;
+    unsigned lands, boards, goals, fled;   // fled: OUT OF REACH, looks a scout turned back
 };
 internal struct sst_st {
     uint8_t phase, due;   // due: a party's phase changed at the last look (sst_due)
@@ -455,8 +458,27 @@ internal int sst_gbad_near(const struct sst_st *s, ivec2 q, uint32_t now) {
     for (int j = 0; j < s->ngbad; j++) if (now - s->gbad[j].t < XP_FORGET && ivec2_dist2(q, s->gbad[j].g) <= 4) return 1;
     return 0;
 }
+// OUT OF REACH (2026-12-06 planetfall: 17 of 18 citizens of an AI that never settled killed by buildings - another
+// AI's towers on the lands its scouts explored, the goals out of their reach but not the ways there): the way p - q in
+// the reach of an enemy defence it has seen (work.c wk_danger), or SST_ARMED_R of another's building it has explored -
+// a Town Center or a tower going up shoots once finished, wk_danger knows it from then (another's Town Center killed
+// the builders 1 - 5 tiles from it, aimod-31's planetfall logs); every second tile looked at from the first step on
+#define SST_ARMED_R 10
+internal int sst_armed(unsigned idx, ivec2 q) {
+    if (wk_danger(idx, q)) return 1;
+    for (int i = 0; i < g_sst_nother; i++)
+        if (g_sst_other[i].building && ivec2_dist2(g_sst_other[i].at, q) <= SST_ARMED_R * SST_ARMED_R) return 1;
+    return 0;
+}
+internal int sst_way_danger(unsigned idx, ivec2 p, ivec2 q) {
+    int dx = q.x - p.x, dy = q.y - p.y, d = abs(dx) > abs(dy) ? abs(dx) : abs(dy);
+    for (int i = 1; i < d; i += 2)
+        if (sst_armed(idx, iv2(p.x + dx * i / d, p.y + dy * i / d))) return 1;
+    return sst_armed(idx, q);
+}
 // A SCOUT'S GOAL: the edge of `land` nearest p, none within XP_SPREAD of another scout's goal - else within half that,
-// else any (nobody idle while an edge is left); not given up, not in danger. Scout j of party k asks. 1 and *out
+// else any (nobody idle while an edge is left); not given up, not in danger on the way (OUT OF REACH). Scout j of
+// party k asks. 1 and *out
 internal const int k_sst_spread[3] = { XP_SPREAD, XP_SPREAD / 2, 0 };
 internal int sst_edge_goal(const struct sst_st *s, unsigned idx, unsigned land, ivec2 p, int k, int j, uint32_t now, ivec2 *out) {
     for (int r = 0; r < 3; r++) {
@@ -469,7 +491,7 @@ internal int sst_edge_goal(const struct sst_st *s, unsigned idx, unsigned land, 
             for (int m = 0; m < s->np && sp && !close; m++)
                 for (int i2 = 0; i2 < SST_CREW && !close; i2++)
                     close = (m != k || i2 != j) && s->pa[m].sc[i2].u && s->pa[m].sc[i2].g.x >= 0 && ivec2_dist2(q, s->pa[m].sc[i2].g) < sp * sp;
-            if (close || sst_gbad_near(s, q, now) || wk_danger(idx, q)) continue;
+            if (close || sst_gbad_near(s, q, now) || sst_way_danger(idx, p, q)) continue;
             best = i; bd = d;
         }
         if (best >= 0) { *out = g_sst_edge[best].at; return 1; }
@@ -602,12 +624,13 @@ internal void sst_done(ee_player *pl, unsigned idx, struct sst_st *s, int k, uin
     a->phase = SSP_DONE;
 }
 internal void sst_end(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t now, const char *why) {
-    unsigned lands = 0, boards = 0, goals = 0;
+    unsigned lands = 0, boards = 0, goals = 0, fled = 0;
     for (int k = 0; k < s->np; k++) {
-        lands += s->pa[k].lands; boards += s->pa[k].boards; goals += s->pa[k].goals;
+        lands += s->pa[k].lands; boards += s->pa[k].boards; goals += s->pa[k].goals; fled += s->pa[k].fled;
         if (s->pa[k].phase != SSP_DONE) sst_done(pl, idx, s, k, now, NULL);
     }
-    sst_say(idx, now, "over (%s) after %.1f min, %d transports: %u lands looked at, %u boardings, %u goals at sea", why, (now - s->start) / 60000.0, s->np, lands, boards, goals);
+    sst_say(idx, now, "over (%s) after %.1f min, %d transports: %u lands looked at, %u boardings, %u goals at sea, %u scouts' looks out of an enemy's reach",
+            why, (now - s->start) / 60000.0, s->np, lands, boards, goals, fled);
     struct sst_cell *cell = s->cell;
     int n = s->n, size = s->size;
     ee_map *map = s->map;
@@ -720,6 +743,7 @@ internal int sst_scouts(ee_player *pl, unsigned idx, struct sst_st *s, int k, ee
     struct sst_party *a = &s->pa[k];
     ee_tile **tiles = map_tile_table();
     int going = 0;
+    wk_defences(pl, idx, now);   // (work.c's look waits for a territory view: none before the town)
     for (int j = 0; j < SST_CREW; j++) {
         if (a->sc[j].u && (!sst_alive(a->sc[j].u, a->sc[j].id, pl) || !unit_on_map(a->sc[j].u))) a->sc[j].u = NULL;
         if (!a->sc[j].u) {   // a citizen ashore that explores nothing yet
@@ -732,6 +756,13 @@ internal int sst_scouts(ee_player *pl, unsigned idx, struct sst_st *s, int k, ee
         }
         ee_unit *u = a->sc[j].u;
         ivec2 p = unit_get_tile(u), g = a->sc[j].g;
+        if (sst_armed(idx, p) || (g.x >= 0 && sst_way_danger(idx, p, g))) {   // OUT OF REACH: back to the shore
+            if (g.x >= 0) sst_gbad(s, g, now);
+            a->sc[j].g = iv2(-1, -1);
+            if (g.x >= 0 || !unit_get_goal(u)) unit_goal(u, goal_move((float)a->shore.x + 0.5f, (float)a->shore.y + 0.5f), 0, 0x1F40);
+            a->fled++;
+            continue;
+        }
         int edge = g.x >= 0 && tiles && xp_edge(tiles, s->size, idx, g.x, g.y);
         if (g.x >= 0 && edge && ivec2_dist2(p, g) > 4 && now - a->sc[j].t < XP_GIVE_UP) {
             if (!unit_get_goal(u)) unit_goal(u, goal_move((float)g.x + 0.5f, (float)g.y + 0.5f), 0, 0x1F40);
