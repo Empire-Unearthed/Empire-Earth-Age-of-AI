@@ -1,0 +1,17 @@
+// A fleet at rest given a move behind it and to its side (the player, 2026-12-06: "the ships slide sideways in place,
+// and move very slow until they finally begin moving"): Small Islands (map seed 1, start_epoch 9), 12 dreadnoughts at
+// 56,16 in the open north sea sail east to 70,15 and stop there; at rest they are sent west to 52,19 (behind them),
+// stop again, then south-east to 66,22 (beside them). Every ship logged every step (`fmove watch`, # fmwatch).
+// How long each ship takes to get going and how far it slides while slow: scripts/results/fleet_start.py.
+wait_until(0.1min)
+spawn(1, unit.s10_dreadnought_battleship, 56, 16, 12)
+wait_until(0.3min)
+cmd("fmove go 1 56 16 9 70 15")
+wait_until(1.2min)
+cmd("fmove watch 1")
+cmd("fmove go 1 70 15 10 52 19")
+wait_until(2.2min)
+cmd("fmove go 1 52 19 10 66 22")
+wait_until(3.2min)
+cmd("fmove sum")
+cmd("fmove watch 0")

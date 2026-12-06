@@ -28,7 +28,11 @@ internal inline int unit_type_hp_max(ee_unit_type *td, ee_unit_stats *st) { retu
 internal inline int unit_hp_max(ee_unit *u) { return unit_type_hp_max(unit_get_type_data(u), unit_get_stats(u)); }
 // its speed in tiles a second; 0: it doesn't move (a building, a tree, a mine) - NULL-safe
 internal inline float unit_speed(ee_unit *u) { ee_unit_stats *st = u ? unit_get_stats(u) : NULL; return st ? unit_stats_get_speed(st) : 0.0f; }
-internal inline int unit_moves(ee_unit *u) { return unit_speed(u) > 0; }
+// it can move: a speed and a turn rate under way - the icebergs and ice floats have a speed in the data (0.3, 0.4) and
+// no turn (they never move), and taken for units that move they were no obstacle to the routes: a transport of the
+// player's sea start (2026-12-06, "the ships slide sideways in place") was routed through an iceberg's tile, the
+// game's movement held it at the tile's edge and it slid there for 10 s and more
+internal inline int unit_moves(ee_unit *u) { ee_unit_stats *st = u ? unit_get_stats(u) : NULL; return st && unit_stats_get_speed(st) > 0 && unit_stats_get_turn_rate(st) > 0; }
 // the room it takes aboard a transport or in a building, at least 1 - NULL-safe
 internal inline int unit_transport_size(ee_unit *u) {
     ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
