@@ -1540,8 +1540,8 @@ internal int g_oit_fresh;
 // see-through, and the clouds behind it moved as the camera did, the hill's colour with them (the player, 2026-12-05:
 // "your sky color also includes clouds, wich just reads as transparent fadeout instead of fog", "the effect is also camera
 // pos dependendt"). A list without the sky (a frame drawn in parts: the sky in the first) takes the last for SKF_KEEP_MS.
-// Off the scene's target - the water's mirrored picture, the transparency's lists - and without a sky: the fog's colour
-// as before. So is a draw whose fog has another colour than the ground's: the game tints a building's outline where it
+// Off the scene's target - the water's mirrored picture - and without a sky: the fog's colour as before (the
+// transparency's lists and the water's step are placed on the scene: its sky, rf_draw). So is a draw whose fog has another colour than the ground's: the game tints a building's outline where it
 // can't be placed by fogging it wholly in red - toward the sky it came out in the sky's colour (the player, 2026-12-05:
 // "the refused building preview is fog colored instead of red").
 #define SKF_KEEP_MS 250
@@ -1661,13 +1661,17 @@ internal void rf_draw(ID3D11DeviceContext *x, const rf_cmd *c, rf_cmd *b, int *f
     if (rd3_shadow_only(c->role)) return;   // a caster off the screen: in the map only
     int sums = c->rtv && c->rtv == g_oit_rtv[0];
     ID3D11RenderTargetView *as = sums ? g_oit_scene : c->rtv;
-    // the sky's colours to fog toward: on the scene's own target (not into the transparency's lists, not into the sky's
-    // picture), of the ground's fog's colour, not for the sky itself (it keeps the game's fog)
+    // the sky's colours to fog toward: on the scene's target - its own, or the transparency's lists and the water's step
+    // placed on it (as: their pixels are the scene's; until 2026-12-06 they took the game's one colour, an object's soft
+    // edges and a building drawn see-through apart from its solid texels, flickering as a part went from the one pass to
+    // the other - the player: "do objects just get a single fog color? i seen some flicker their fog color") -, not
+    // into the sky's picture (no scene while it is drawn), of the ground's fog's colour, not for the sky itself (it keeps
+    // the game's fog)
     const float *cf = g_rf.pcs[c->pc].fogc;
-    ID3D11ShaderResourceView *sk = g_skf.scene && !sums && c->rtv == g_skf.scene && cf[0] == g_skf.fc[0] && cf[1] == g_skf.fc[1]
+    ID3D11ShaderResourceView *sk = g_skf.scene && as == g_skf.scene && cf[0] == g_skf.fc[0] && cf[1] == g_skf.fc[1]
         && cf[2] == g_skf.fc[2] && !rf_is_sky(c) ? g_skf.gsrv : NULL;
     if (sk) g_skf.took++;
-    else if (g_skf.scene && !sums && c->rtv == g_skf.scene && g_rf.pcs[c->pc].misc[1] > 0.5f && !rf_is_sky(c)) g_skf.other++;
+    else if (g_skf.scene && as == g_skf.scene && g_rf.pcs[c->pc].misc[1] > 0.5f && !rf_is_sky(c)) g_skf.other++;
     if (*first || sk != g_skf.bound) { ID3D11DeviceContext_PSSetShaderResources(x, 27, 1, &sk); g_skf.bound = sk; }
     if (sums && g_oit_uav[0]) {
         if (*first || c->rtv != b->rtv || c->dsv != b->dsv) {
