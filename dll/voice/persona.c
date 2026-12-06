@@ -238,7 +238,19 @@ internal int cp_w_to_acp(const WCHAR *w, int n, char *out, int cap) {
 // whole file as text in the ANSI code page (UTF-8 converted), malloc'd, or NULL
 internal char *read_text_acp(const char *path) {
     size_t en = 0;
+#ifdef EE_MOD_NATIVE
+    // OpenEE64: a game's synced file first (base/os.h MOUNTED FOLDERS, eeaimod.c game_synced_personalities), before an
+    // editor's unsaved text: the synced bytes are what every PC of the game plays, an editor's this PC's alone. A
+    // mounted folder's name that is none of the game's files is no file - neither the editor's nor the disk's
+    const char *mounted;
+    int in = os_mount_file(path, &mounted, &en);
+    if (!in) return NULL;
+    char *raw = in > 0 ? malloc(en + 1) : edit_text_of(path, &en);   // an editor's unsaved text (base/edits.c)
+    if (in > 0 && !raw) return NULL;
+    if (in > 0) memcpy(raw, mounted, en);
+#else
     char *raw = edit_text_of(path, &en);   // an editor's unsaved text (base/edits.c)
+#endif
     DWORD size = (DWORD)en;
     if (!raw) {
 #ifdef _WIN32
@@ -549,9 +561,21 @@ internal void persona_key(void *arg, const char *sec, const char *key, struct tv
 internal struct { char sub[16], dir[MAX_PATH]; int ok; } g_ai_folders[AI_FOLDERS];
 internal int g_ai_nfolders;
 internal char g_ai_link_why[MAX_PATH + 160];   // the first link mistake (texts_missing_box says it)
+#ifdef EE_MOD_NATIVE
+internal char g_ai_sync_dir[MAX_PATH];   // OpenEE64: the game's synced personalities' folder (mounted), "" none yet
+internal int g_handler_fails;   // OpenEE64: handlers' mistakes logged this game (persona_on)
+#define PFIELD_TEXT 4096   // OpenEE64: a text field's characters at most (persona_field_set)
+#define PFIELD_TEXT_S "4096"
+#endif
 // sub ("" or "mod\\") of the personality folder -> out (MAX_PATH), through the links; 0: a mistake (told), out the
 // folder as named
 internal int ai_folder(const char *sub, char *out) {
+#ifdef EE_MOD_NATIVE
+    // OpenEE64: the game's synced personalities (persona_reload) are the mod's own folder's, as the engine read them -
+    // never ai_dir nor a folder.link, which are this PC's: they must not change what a game plays, nor point its reads
+    // anywhere else
+    if (g_ai_sync_dir[0]) { snprintf(out, MAX_PATH, "%s%s", g_ai_sync_dir, sub); return 1; }
+#endif
     for (int i = 0; i < g_ai_nfolders; i++)
         if (!os_strcmpi(g_ai_folders[i].sub, sub)) { os_strcpy(out, g_ai_folders[i].dir); return g_ai_folders[i].ok; }
     char why[MAX_PATH + 160] = "", named[MAX_PATH];
@@ -1503,6 +1527,13 @@ internal void pinst_add(struct pinst *in, ee_player *pl, const struct persona *q
     os_strcpy(f->name, q->field_name[i]);
     if (r && r->k == XN_NEG) r = r->a;
     if (v.kind == XV_DICT) f->dict = v.dict;
+#ifdef EE_MOD_NATIVE
+    else if (r && r->k == XN_STR && strlen(v.s) > PFIELD_TEXT) {
+        x_error("%s: let %s: a text field of more than %d characters - the field left out", q->file, q->field_name[i],
+                PFIELD_TEXT);
+        return;
+    }
+#endif
     else if (r && r->k == XN_STR) { f->type = XT_TEXT; f->text = os_strdup(v.s); }
     else {
         f->type = q->field_type[i][0] ? x_type_named(q->field_type[i]) : r && r->op == 'b' ? XT_BOOL : r && r->op == 'f' ? XT_FLOAT : XT_INT;
@@ -1740,6 +1771,10 @@ internal int persona_field_set(struct xctx *c, const char *name, const struct xv
         else *why = "a player field takes a player or null";
     } else if (f->type == XT_TEXT) {
         if (!plain || !v->has_s) *why = "a text field takes a text";
+#ifdef EE_MOD_NATIVE
+        // (OpenEE64: a host's file runs on every PC - what a field keeps for the game is bounded)
+        else if (strlen(v->s) > PFIELD_TEXT) *why = "a text field of more than " PFIELD_TEXT_S " characters";
+#endif
         else { free(f->text); f->text = os_strdup(v->s); }
     } else if (!plain || !v->has_n) *why = "a number field takes a number";
     else if (f->type == XT_INT && v->n != floor(v->n)) *why = "an int field takes a whole number - round(...), int(...)";
@@ -1769,7 +1804,12 @@ internal void persona_on(ee_player *pl, enum line_kind k, ee_player *other, ee_p
         l.c.game = 1;
         l.c.vars[0] = &q->vars;
         os_strcat(name, "()");
+#ifdef EE_MOD_NATIVE
+        // (OpenEE64: a host's file whose handlers always fail must not fill the log: the first 100 of a game)
+        if (!x_eval(name, &l.c, &v) && g_log && g_handler_fails++ < 100)
+#else
         if (!x_eval(name, &l.c, &v) && g_log)
+#endif
             fprintf(g_log, "# persona: P%d %s.%s: a mistake (told above)\n", player_get_index(pl) & 15, q->file, name);
         return;
     }
@@ -1987,3 +2027,65 @@ internal void persona_install(const char *test_ini) {
     int okc = !van && patch_player_color(hook_player_color), ok = van ? 0 : patch_native_chat(hook_native_chat, NULL);
     if (g_log) fprintf(g_log, "# persona: %d personalities, mod/computer.eeai %d, language '%s', talk %d, names %d, native line hooks %d/5, colour hook %d\n", g_npersonas, g_has_computer, g_lang, g_ai_talk, g_ai_names, ok, okc);
 }
+
+#ifdef EE_MOD_NATIVE
+// OPENEE64: THE GAME'S PERSONALITIES READ AGAIN - from the game's synced files, mounted in dir (eeaimod.c
+// game_synced_personalities: the host's in a multiplayer game), at every game's start, with the texts' cache emptied
+// before (expr.c x_compiled_drop). Every AI runs on every PC, so every PC must hold after this what a program holds
+// that read these files at a game's start, whatever it read before - its own folder at its start, other games' files:
+// everything made of the files goes first, then
+// they are read as persona_install reads them. Made of them: the personalities and the included files (freed: no AI
+// plays one now - the instances are dropped, persona_new_game plans anew), mod/system.eeai's texts and names, the
+// words' choices (language.eeai is this PC's, read again: its names are in the namespaces' tables), the files' scan,
+// the namespaces' tables, g_texts_missing. Their mistakes go to the log and, with strict parsing, to the game's lines
+// (x_errors_show) - no box at a game's start.
+internal void texts_forget(void);               // texts.c
+internal void prompt_free(struct persona *p);   // texts.c: a file's prompt texts
+internal void persona_free(struct persona *p) {
+    free(p->name);
+    free(p->title);
+    free(p->civ);
+    free(p->color);
+    for (int i = 0; i < p->nstyle; i++) { free(p->style_key[i]); free(p->style_val[i]); }
+    for (int i = 0; i < p->nprio; i++) { free(p->prio_key[i]); free(p->prio_val[i]); }
+    for (int k = 0; k < L_N; k++) free(p->line[k]);
+    for (int k = 0; k < D_N; k++) free(p->decide[k]);
+    for (int i = 0; i < p->nfield; i++) free(p->field_src[i]);
+    prompt_free(p);
+    xvars_free(&p->vars);
+    memset(p, 0, sizeof *p);
+}
+internal void persona_reload(const char *dir) {
+    os_strcpyn(g_ai_sync_dir, dir, sizeof g_ai_sync_dir);   // (ai_folder: the mounted folder from now on)
+    g_handler_fails = 0;
+    for (int i = 0; i < 16; i++) { pinst_clear(&g_pinst[i]); g_persona_of[i] = -1; }   // (they point into the old)
+    pinst_clear(&g_pinst_corpus);
+    g_pinst_corpus_on = 0;
+    for (int i = 0; i < g_npersonas; i++) persona_free(&g_personas[i]);
+    g_npersonas = 0;
+    for (int i = 0; i < g_nlibs; i++)
+        if (g_libs[i] != &g_computer && g_libs[i] != &g_prompt) { persona_free(g_libs[i]); free(g_libs[i]); }
+    g_nlibs = 0;
+    persona_free(&g_computer);   // (also when its file was missing: what it held before is no layer now)
+    persona_free(&g_prompt);
+    g_has_computer = 0;
+    g_texts_missing = 0;
+    texts_forget();
+    x_ns_reset();
+    g_xfn_scanned = 0;   // the words' file is checked with the game's files scanned, as at the start
+    words_read();
+    personas_load();
+    texts_load();
+    if (g_texts_missing) {   // as persona_install: nobody speaks - emptied on every PC alike, each holds the host's set
+        for (int i = 0; i < g_npersonas; i++) persona_free(&g_personas[i]);
+        g_npersonas = 0;
+        g_has_computer = 0;   // (g_computer is freed when they are read again)
+        notice("the game's synced files lack the mod's",
+               "%smod" OS_SEP " - the host's mod folder lacks them, or the engine left them out over its limits "
+               "(Mods" OS_SEP "mods.log): no personalities this game", dir);
+    }
+    if (g_log)
+        fprintf(g_log, "# persona: read again from the game's synced files: %d personalities, mod/computer.eeai %d\n",
+                g_npersonas, g_has_computer);
+}
+#endif

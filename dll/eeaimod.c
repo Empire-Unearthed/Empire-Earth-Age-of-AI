@@ -56,6 +56,9 @@ internal void econ_tick(ee_player *pl, uint32_t now);
 internal void persona_new_game(ee_setup *setup);
 internal void modmsg_test_seen(int from, const uint8_t *data, int n);   // testcmd.c: `modmsg`'s messages arriving
 internal void scripts_new_game(ee_setup *setup);   // test/scripts.c
+#ifdef EE_MOD_NATIVE
+internal void game_synced_personalities(void);   // OpenEE64: the game's personalities (below)
+#endif
 internal void persona_assign(ee_player *pl);
 internal void persona_tick(ee_player *pl, unsigned idx, uint32_t now);   // voice/persona.c THE SHOWN NAME
 internal void diplo_new_game(void);
@@ -460,6 +463,9 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     // crashed in world_scan on a stale g_players entry for a slot the new game has no AI in
     memset(g_players, 0, sizeof g_players);
     memset(g_settings_done, 0, sizeof g_settings_done);
+#ifdef EE_MOD_NATIVE
+    game_synced_personalities();   // the game's own (the host's in multiplayer), before anything plans with them
+#endif
     scripts_new_game(setup);   // a test's scripts: their game.setup blocks choose for the planning below
     persona_new_game(setup);   // personalities and their colours, before the game creates the players
     if (!g_set.vanilla_compatible) {   // (vanilla_compatible: a PC without the mod knows no such message)
@@ -848,6 +854,48 @@ internal void x_host_install(void) {
 
 #ifdef EE_MOD_NATIVE
 internal char g_mod_dir[MAX_PATH];   // OpenEE64: the mod's folder, absolute, with its trailing '\' (ageofai_start)
+// OPENEE64: THE GAME'S PERSONALITIES (mod.ini's Sync: ageofai/personalities/*.eeai, its mod/*.eeai; OpenEE64's
+// ee/EEModSync.h). Every AI runs on every PC of a game, and its personality's files decide what it does: as a game is
+// made the engine puts its synced files together - the host's in a multiplayer game, sent to each player as he joins,
+// this PC's own otherwise - and every PC plays those, whatever its own folder holds. At every game's start they are
+// mounted where the mod reads its personalities (base/os.h MOUNTED FOLDERS: that folder lists them alone, its disk
+// unread), and read again - every game, the same files too: what a PC worked out before (the texts' cache, expr.c
+// x_compiled_drop) must not make its game differ, so each starts as a program that read only them (persona.c
+// persona_reload). No set (-1: the engine made no game since the last, or the mod has no Sync): what is loaded stays.
+long ageofai_synced_count(void);                             // openee64/api/main.cpp
+int ageofai_synced_name(long index, char *out, int cap);
+long ageofai_synced_read(long index, void *out, long cap);
+internal void game_synced_personalities(void) {
+    long n = ageofai_synced_count();
+    if (n < 0) { log_line("# synced files: none for this game - the personalities loaded stay\n"); return; }
+    char dir[MAX_PATH], sub[MAX_PATH], rel[MAX_PATH], path[MAX_PATH];
+    snprintf(dir, sizeof dir, "%sageofai" OS_SEP "personalities" OS_SEP, g_mod_dir);
+    snprintf(sub, sizeof sub, "%smod" OS_SEP, dir);
+    os_mount_begin();
+    int left = !os_mount_dir(dir) || !os_mount_dir(sub);
+    for (long i = 0; i < n; i++) {   // each by its path below the mod's folder, '/' between its parts
+        rel[0] = 0;
+        long size = ageofai_synced_name(i, rel, sizeof rel) ? ageofai_synced_read(i, NULL, 0) : -1;
+        char *bytes = size >= 0 ? malloc((size_t)size + 1) : NULL;
+        if (bytes && ageofai_synced_read(i, bytes, size) != size) { free(bytes); bytes = NULL; }
+        for (char *c = rel; *c; c++) if (*c == '/') *c = OS_SEP_C;
+        int fits = snprintf(path, sizeof path, "%s%s", g_mod_dir, rel) < (int)sizeof path;
+        if (!bytes || !fits || !os_mount_add(path, bytes, (size_t)size)) {   // (no memory: this PC's alone)
+            left++;
+            log_line("# synced files: %ld (%s) not mounted - left out\n", i, rel);
+        }
+        free(bytes);
+    }
+    int changed = os_mount_end();
+    log_line("# synced files: %ld mounted in %s%s%s\n", n, dir, left ? " - some left out" : "",
+             changed ? ", not the last game's" : "");
+    if (left)   // (each such game: the log has every one, the screen the session's first, the notices' file 5)
+        notice("the game's synced files not all mounted",
+               "%d left out in %s - this PC may play its AIs otherwise than the others (the log's # synced files: "
+               "which)", left, dir);
+    x_compiled_drop();   // (before they are read: nothing worked out in earlier games or menus kept)
+    persona_reload(dir);
+}
 #endif
 internal void install(HMODULE self) {
     x_host_install();

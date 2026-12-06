@@ -215,6 +215,11 @@ internal void words_read_file(const char *path, const char *shown) {
     x_scan_file("language.eeai", text);
     g_word_ns = x_nsref_of("language.eeai");
     if (strcmp(g_word_ns->ns, "aoai.word")) x_error("%s: namespace aoai.word; at its top - the words are aoai.word's (word.vassal)", shown);
+#ifdef EE_MOD_NATIVE
+    // (OpenEE64: this PC's file in this PC's language, never the game's synced files - no decision reads them, expr.c
+    // xe_ident. The namespace the words belong in, not the one a wrong file names: that one's other names stay usable)
+    os_strcpyn(g_x_ns_pc, "aoai.word", sizeof g_x_ns_pc);
+#endif
     x_view_begin();   // what the file sees: its own words, by their names (map_forest_size = size) - no other file's
     x_view_file("language.eeai");
     tfile_parse_at(path, shown, text, words_key, NULL);
@@ -251,6 +256,26 @@ internal void words_read(void) {   // beside ageofai.ini (a test's: the shipped 
     os_strcpy(slash ? slash + 1 : path, "language.eeai");
     words_read_file(path, "language.eeai");
 }
+#ifdef EE_MOD_NATIVE
+// OpenEE64: what the texts were made of forgotten, as a program has it before it read them - a game's personalities
+// read again (persona.c persona_reload): mod/system.eeai's texts and names, the words' choices (language.eeai is read
+// again: its names went with the namespaces' tables), a file's prompt texts (persona_free)
+internal void texts_forget(void) {
+    for (int i = 0; i < N_SYS; i++) { free(g_sys_base[i]); g_sys_base[i] = NULL; }
+    xvars_free(&g_vars_sys);
+    g_texts_loaded = 0;
+    g_texts_sys_n = g_texts_var_n = 0;
+    for (int i = 0; i < N_WORDS; i++) { free(g_word_src[i]); g_word_src[i] = NULL; }
+    memset(g_word_own, 0, sizeof g_word_own);
+    memset(g_word_en, 0, sizeof g_word_en);
+    memset(g_word_alias_line, 0, sizeof g_word_alias_line);
+}
+internal void prompt_free(struct persona *p) {
+    for (int i = 0; p->prompt && i < N_TPL; i++) free(p->prompt[i]);
+    free(p->prompt);
+    p->prompt = NULL;
+}
+#endif
 internal void texts_load(void) {
     if (g_texts_loaded) return;
     g_texts_loaded = 1;

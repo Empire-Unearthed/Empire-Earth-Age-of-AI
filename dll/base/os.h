@@ -502,6 +502,135 @@ internal inline int os_find_add(os_find h, const os_find_data *fd) {   // 0: no 
     h->items[h->n++] = *fd;
     return 1;
 }
+
+// MOUNTED FOLDERS: files in memory standing for the files of given folders - a game's synced files (OpenEE64's
+// ee/EEModSync.h: the host's in a multiplayer game, the same on every PC), mounted where the mod reads its own
+// (eeaimod.c game_synced_personalities). While a folder is mounted, a listing of it (os_find_first) holds its mounted
+// files alone, by the rules and in the order of a folder's on the disk, and a reader asks os_mount_file before the
+// disk: the folder's disk and whatever lies below it are not read meanwhile - a mounted folder of no files lists none,
+// a name it lacks is no file. Paths compare with either separator and ASCII's letters in any case (Windows' paths
+// as the mod writes them; the engine's names of a set are unique so). A set is put together (os_mount_begin,
+// os_mount_dir, os_mount_add) and mounted whole in place of the last (os_mount_end); its bytes are copies the mount
+// owns, freed with it.
+struct os_mounted { char *path, *bytes; size_t size; };
+struct os_mount_set { char (*dir)[MAX_PATH]; int ndir, cdir; struct os_mounted *file; int nfile, cfile; };
+internal struct os_mount_set g_os_mount, g_os_mount_new;   // the mounted set, the one being put together
+// whether path starts with the n characters of dir, either separator alike and ASCII's letters in any case
+internal inline int os_mount_prefix(const char *path, const char *dir, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        char a = path[i], b = dir[i];
+        int seps = (a == '/' || a == '\\') && (b == '/' || b == '\\');
+        if (!a || (!seps && (a >= 'A' && a <= 'Z' ? a + 32 : a) != (b >= 'A' && b <= 'Z' ? b + 32 : b))) return 0;
+    }
+    return 1;
+}
+internal inline void os_mount_free(struct os_mount_set *s) {
+    for (int i = 0; i < s->nfile; i++) { free(s->file[i].path); free(s->file[i].bytes); }
+    free(s->file);
+    free(s->dir);
+    memset(s, 0, sizeof *s);
+}
+internal inline void os_mount_begin(void) { os_mount_free(&g_os_mount_new); }
+// a folder of the set (its path, a separator at its end), mounted with no files too -> 0: no memory, no such path
+internal inline int os_mount_dir(const char *dir) {
+    struct os_mount_set *s = &g_os_mount_new;
+    size_t n = strlen(dir);
+    if (!n || n >= MAX_PATH || (dir[n - 1] != '/' && dir[n - 1] != '\\')) return 0;
+    for (int i = 0; i < s->ndir; i++) if (strlen(s->dir[i]) == n && os_mount_prefix(dir, s->dir[i], n)) return 1;
+    if (s->ndir == s->cdir) {
+        int cap = s->cdir ? s->cdir * 2 : 4;
+        void *more = realloc(s->dir, (size_t)cap * sizeof *s->dir);
+        if (!more) return 0;
+        s->dir = (char (*)[MAX_PATH])more;
+        s->cdir = cap;
+    }
+    memcpy(s->dir[s->ndir++], dir, n + 1);
+    return 1;
+}
+// a file of the set: its path (its folder mounted too) and a copy of its size bytes -> 0: no memory, no such path
+internal inline int os_mount_add(const char *path, const void *bytes, size_t size) {
+    struct os_mount_set *s = &g_os_mount_new;
+    const char *cut = NULL;
+    for (const char *c = path; *c; c++) if (*c == '/' || *c == '\\') cut = c;
+    char dir[MAX_PATH];
+    size_t dl = cut ? (size_t)(cut - path) + 1 : 0;
+    if (!dl || !cut[1] || strlen(path) >= MAX_PATH) return 0;
+    memcpy(dir, path, dl);
+    dir[dl] = 0;
+    if (!os_mount_dir(dir)) return 0;
+    if (s->nfile == s->cfile) {
+        int cap = s->cfile ? s->cfile * 2 : 64;
+        void *more = realloc(s->file, (size_t)cap * sizeof *s->file);
+        if (!more) return 0;
+        s->file = (struct os_mounted *)more;
+        s->cfile = cap;
+    }
+    struct os_mounted f = { os_strdup(path), (char *)malloc(size ? size : 1), size };
+    if (!f.path || !f.bytes) { free(f.path); free(f.bytes); return 0; }
+    if (size) memcpy(f.bytes, bytes, size);
+    s->file[s->nfile++] = f;
+    return 1;
+}
+// the set put together mounted in place of the last, which is freed -> 1 when it differs from it: a folder, a file,
+// a path or a byte (the first set always)
+internal inline int os_mount_end(void) {
+    struct os_mount_set *a = &g_os_mount, *b = &g_os_mount_new;
+    int same = a->ndir && a->ndir == b->ndir && a->nfile == b->nfile;
+    for (int i = 0; same && i < a->ndir; i++) same = !strcmp(a->dir[i], b->dir[i]);
+    for (int i = 0; same && i < a->nfile; i++)
+        same = a->file[i].size == b->file[i].size && !strcmp(a->file[i].path, b->file[i].path)
+               && !memcmp(a->file[i].bytes, b->file[i].bytes, a->file[i].size);
+    os_mount_free(a);
+    *a = *b;
+    memset(b, 0, sizeof *b);
+    return !same;
+}
+internal inline void os_unmount(void) { os_mount_free(&g_os_mount); os_mount_free(&g_os_mount_new); }
+// path in the mount: 1 a mounted file (*bytes, *size: the mount's, until it is mounted anew), 0 in or below a mounted
+// folder but none of its files (no file: the disk is not read), -1 in no mounted folder (the disk's)
+internal inline int os_mount_file(const char *path, const char **bytes, size_t *size) {
+    const struct os_mount_set *s = &g_os_mount;
+    int in = 0;
+    for (int i = 0; i < s->ndir && !in; i++) in = os_mount_prefix(path, s->dir[i], strlen(s->dir[i]));
+    if (!in) return -1;
+    size_t n = strlen(path);
+    for (int i = 0; i < s->nfile; i++)
+        if (strlen(s->file[i].path) == n && os_mount_prefix(path, s->file[i].path, n)) {
+            *bytes = s->file[i].bytes;
+            *size = s->file[i].size;
+            return 1;
+        }
+    return 0;
+}
+// a listing of the pattern pat, its folder dl characters (its separator the last): in or below a mounted folder, the
+// files of the mount in that folder that want matches, left out as a folder's on the disk are, into h -> 1 so listed
+// (none too), 0 in no mounted folder (the disk's)
+internal inline int os_mount_list(os_find h, const char *pat, int dl, const char *want) {
+    const struct os_mount_set *s = &g_os_mount;
+    int in = 0;
+    for (int i = 0; i < s->ndir && !in; i++) {
+        size_t n = strlen(s->dir[i]);
+        in = (size_t)dl >= n && os_mount_prefix(pat, s->dir[i], n);
+    }
+    if (!in) return 0;
+    for (int i = 0; i < s->nfile; i++) {
+        const char *p = s->file[i].path, *name = p + dl;
+        if (strlen(p) <= (size_t)dl || !os_mount_prefix(p, pat, (size_t)dl) || strchr(name, '/') || strchr(name, '\\'))
+            continue;   // (another folder's)
+        if (name[0] == '.' || strlen(name) >= MAX_PATH || !os_find_match(want, name) || os_find_nonascii(name))
+            continue;
+        os_find_data one;
+        memset(&one, 0, sizeof one);
+        one.dwFileAttributes = FILE_ATTRIBUTE_NORMAL;
+#ifdef _WIN32
+        one.nFileSizeLow = (DWORD)s->file[i].size;
+#endif
+        os_strcpyn(one.cFileName, name, MAX_PATH);
+        if (!os_find_add(h, &one)) break;
+    }
+    return 1;
+}
+
 internal inline BOOL os_find_next(os_find h, os_find_data *fd) {
     if (!h || h == (os_find)INVALID_HANDLE_VALUE || h->at >= h->n) return 0;
     *fd = h->items[h->at++];
@@ -520,35 +649,37 @@ internal inline os_find os_find_first(const char *pat, os_find_data *fd) {
     for (const char *c = pat; *c; c++) if (*c == '/' || *c == '\\') cut = c;
     int dl = cut ? (int)(cut - pat) + 1 : 0;   // the folder with its separator
     const char *want = pat + dl;
+    if (!os_mount_list(h, pat, dl, want)) {   // (a mounted folder: its mounted files alone, never the disk's)
 #ifdef _WIN32
-    char all[MAX_PATH * 2];
-    snprintf(all, sizeof all, "%.*s*", dl, pat);
-    WIN32_FIND_DATAA e;
-    HANDLE f = FindFirstFileA(all, &e);
-    if (f != INVALID_HANDLE_VALUE) {
-        do if (e.cFileName[0] != '.' && os_find_match(want, e.cFileName) && !os_find_nonascii(e.cFileName)
-               && !os_find_add(h, &e)) break;
-        while (FindNextFileA(f, &e));
-        FindClose(f);
-    }
+        char all[MAX_PATH * 2];
+        snprintf(all, sizeof all, "%.*s*", dl, pat);
+        WIN32_FIND_DATAA e;
+        HANDLE f = FindFirstFileA(all, &e);
+        if (f != INVALID_HANDLE_VALUE) {
+            do if (e.cFileName[0] != '.' && os_find_match(want, e.cFileName) && !os_find_nonascii(e.cFileName)
+                   && !os_find_add(h, &e)) break;
+            while (FindNextFileA(f, &e));
+            FindClose(f);
+        }
 #else
-    char dir[MAX_PATH * 2], nat[OS_NATIVE_CAP], full[OS_NATIVE_CAP + MAX_PATH];
-    snprintf(dir, sizeof dir, "%.*s", dl, pat);
-    os_native(dl ? dir : ".", nat);
-    DIR *d = opendir(nat);
-    for (struct dirent *e; d && (e = readdir(d)); ) {
-        if (e->d_name[0] == '.' || strlen(e->d_name) >= MAX_PATH || !os_find_match(want, e->d_name)
-            || os_find_nonascii(e->d_name)) continue;
-        os_find_data one;
-        struct stat s;
-        snprintf(full, sizeof full, "%s/%s", nat, e->d_name);
-        one.dwFileAttributes = stat(full, &s) ? INVALID_FILE_ATTRIBUTES
-                             : S_ISDIR(s.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
-        os_strcpyn(one.cFileName, e->d_name, MAX_PATH);
-        if (!os_find_add(h, &one)) break;
-    }
-    if (d) closedir(d);
+        char dir[MAX_PATH * 2], nat[OS_NATIVE_CAP], full[OS_NATIVE_CAP + MAX_PATH];
+        snprintf(dir, sizeof dir, "%.*s", dl, pat);
+        os_native(dl ? dir : ".", nat);
+        DIR *d = opendir(nat);
+        for (struct dirent *e; d && (e = readdir(d)); ) {
+            if (e->d_name[0] == '.' || strlen(e->d_name) >= MAX_PATH || !os_find_match(want, e->d_name)
+                || os_find_nonascii(e->d_name)) continue;
+            os_find_data one;
+            struct stat s;
+            snprintf(full, sizeof full, "%s/%s", nat, e->d_name);
+            one.dwFileAttributes = stat(full, &s) ? INVALID_FILE_ATTRIBUTES
+                                 : S_ISDIR(s.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+            os_strcpyn(one.cFileName, e->d_name, MAX_PATH);
+            if (!os_find_add(h, &one)) break;
+        }
+        if (d) closedir(d);
 #endif
+    }
     sim_sort(h->items, (size_t)h->n, sizeof *h->items, os_find_order);
     if (!os_find_next(h, fd)) {
         os_find_close(h);

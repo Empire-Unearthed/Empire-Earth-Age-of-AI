@@ -112,6 +112,11 @@ struct xctx {
     const char *top;                        // the source being worked out (for the mistakes' messages)
     const struct xnsref *nsr;               // the namespace and usings of the entry being worked out (NAMESPACES) -
                                             // NULL: its tables' file's (vars[k]->ns)
+#ifdef EE_MOD_NATIVE
+    int *steps;                             // the rounds of the evaluation running now (xvm_run: its xe's), NULL:
+                                            // none - a {placeholder} (x_eval) and the host's work (units()) go on
+                                            // counting them
+#endif
 };
 // a number, a text or both - or nothing (w 0); w: how many items it was chosen from (a list's weight in a list);
 // obj: an object of the host's, okind its kind (host.h; a player: its index + 1; its text is its name) - equal only to
@@ -205,11 +210,23 @@ internal struct {
 // dropped by copying what it holds (xvm_gc: after a turn, and in a turn's loops - a loop that never waits must not
 // pile up what each round made). total: its chunks' bytes
 struct xchunk { struct xchunk *next; size_t cap, used; char d[]; };
+#ifdef EE_MOD_NATIVE
+// asked: the bytes asked for since the outermost evaluation began (x_eval), full: more than X_REGION_ASKED asked -
+// OpenEE64: a host's files run on every PC, what they work out must not fill its memory; counted by what was asked,
+// not by the chunks held (a line, worked out on the PCs that show it alone, leaves a first chunk of its size), so
+// every PC refuses the same allocation
+#define X_REGION_ASKED ((size_t)64 << 20)
+struct xregion { struct xchunk *first, *cur; int busy; size_t total, asked; int full; };
+#else
 struct xregion { struct xchunk *first, *cur; int busy; size_t total; };
+#endif
 internal struct xregion g_xr_shared, *g_xr = &g_xr_shared;
 internal void *x_alloc(size_t n) {
     struct xregion *r = g_xr;
     n = (n + 7) & ~(size_t)7;
+#ifdef EE_MOD_NATIVE
+    if (r == &g_xr_shared && (n > X_REGION_ASKED || (r->asked += n) > X_REGION_ASKED)) { r->full = 1; return NULL; }
+#endif
     if (!r->cur || r->cur->used + n > r->cur->cap) {
         size_t cap = n > 65536 ? n : 65536;
         struct xchunk *k = malloc(sizeof *k + cap);
@@ -230,6 +247,10 @@ internal void x_region_reset(struct xregion *r) {   // empty again (its first ch
     r->first->used = 0;
     r->cur = r->first;
     r->total = r->first->cap;
+#ifdef EE_MOD_NATIVE
+    r->asked = 0;
+    r->full = 0;
+#endif
 }
 internal void x_region_free(struct xregion *r) {
     for (struct xchunk *k = r->first, *nx; k; k = nx) { nx = k->next; free(k); }
@@ -310,6 +331,13 @@ internal void xvars_set_own(struct xvars *v, const char *key, const char *val, c
 }
 // the namespace and usings an entry is worked out with: its own file's
 internal const struct xnsref *xvars_ns_at(const struct xvars *v, int i) { return v->own[i] ? v->own[i] : v->ns; }
+#ifdef EE_MOD_NATIVE
+// its entries freed, the table empty (OpenEE64: a game's personalities read again - voice/persona.c persona_reload)
+internal void xvars_free(struct xvars *v) {
+    for (int i = 0; i < v->n; i++) { free(v->key[i]); free(v->val[i]); }
+    memset(v, 0, sizeof *v);
+}
+#endif
 internal const char *xvars_get(const struct xvars *v, const char *key) {   // a variable (no function)
     int i = xvars_find(v, key);
     return i >= 0 && !strchr(v->key[i], '(') ? v->val[i] : NULL;
@@ -531,6 +559,18 @@ internal void x_ns_put(const struct xnsref *def, const char *key, const char *sr
     struct xvars *t = x_ns_table(def->ns, 1);
     if (t) xvars_set_own(t, key, src, def);
 }
+#ifdef EE_MOD_NATIVE
+// every namespace's table gone (OpenEE64: a game's personalities read again - voice/persona.c persona_reload): the
+// files read next put their names again. Gone, not emptied: an empty table is still a namespace there for a qualified
+// name (x_ns_there), which a program that never read the old files has not
+internal void x_ns_reset(void) {
+    for (int i = 0; i < g_xns_n; i++) { xvars_free(&g_xns[i]->v); free(g_xns[i]); }
+    g_xns_n = 0;
+}
+// the namespace whose names are this PC's own, not the game's synced files' (voice/texts.c: language.eeai's words in
+// this PC's language) - a decision (c->game), which every PC works out alike, can't read them (xe_ident); "" none
+internal char g_x_ns_pc[64];
+#endif
 // the namespace a qualified name's head part (pre: "word", "aoai.word") names, seen from r - cand gets the whole
 // name; 0: none. Its own namespace outwards, its usings, the top - the first that some file declares (check) or that
 // has a table (run: tables)
@@ -2757,16 +2797,45 @@ internal struct xnode *x_parse_copy(const struct xgen *g, const int *bind) {
 }
 // the cache: an expression's text -> its tree (an expression is parsed once, however often it is worked out)
 #define XC_BUCKETS 4096
+#ifdef EE_MOD_NATIVE
+// OpenEE64: X_XC_GAME texts at most worked out for the game (a decision, a handler: g_xc_game, x_eval) - counted where
+// first worked out for it, whichever PC parsed one before for a line of its own, so every PC refuses the same text; a
+// text only this PC works out (its lines, its words, its settings) is kept uncounted: each is a text of the files.
+// None is parsed anew at every evaluation (and left unchecked) as past the cap before
+#define X_XC_GAME 20000
+struct xcentry { struct xcentry *next; uint32_t h; struct xunit u; int game; char src[]; };
+internal int g_xc_game, g_xc_ngame;
+internal struct xunit g_xc_full = { NULL, 0, 0, 0, "more than 20000 texts worked out for a game", NULL, NULL };
+#else
 struct xcentry { struct xcentry *next; uint32_t h; struct xunit u; char src[]; };
+#endif
 internal struct xcentry *g_xc[XC_BUCKETS];
 internal int g_xc_n;
 internal const struct xunit *x_compiled(const char *src) {
     uint32_t h = 2166136261u;
     for (const char *s = src; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u;
+#ifdef EE_MOD_NATIVE
+    for (struct xcentry *e = g_xc[h % XC_BUCKETS]; e; e = e->next)
+        if (e->h == h && !strcmp(e->src, src)) {
+            if (g_xc_game && !e->game) {
+                if (g_xc_ngame >= X_XC_GAME) return &g_xc_full;
+                e->game = 1;
+                g_xc_ngame++;
+            }
+            return &e->u;
+        }
+    if (g_xc_game && g_xc_ngame >= X_XC_GAME) return &g_xc_full;
+    size_t n = strlen(src);
+    struct xcentry *e = malloc(sizeof *e + n + 1);
+    if (!e) return &g_xc_full;
+    e->game = g_xc_game;
+    g_xc_ngame += g_xc_game;
+#else
     for (struct xcentry *e = g_xc[h % XC_BUCKETS]; e; e = e->next) if (e->h == h && !strcmp(e->src, src)) return &e->u;
     size_t n = strlen(src);
     struct xcentry *e = g_xc_n < 20000 ? malloc(sizeof *e + n + 1) : NULL;
     if (!e) { static struct xunit once; once = x_parse(src, 0); return &once; }   // too many (texts eval): this time only
+#endif
     memcpy(e->src, src, n + 1);
     e->h = h;
     e->u = x_parse(e->src, 0);   // the tree points into the cached copy (its statements' texts)
@@ -2775,6 +2844,20 @@ internal const struct xunit *x_compiled(const char *src) {
     g_xc_n++;
     return &e->u;
 }
+#ifdef EE_MOD_NATIVE
+// the cache emptied, as a program has it at its start (OpenEE64: at every game's start with synced files, before they
+// are read again - eeaimod.c game_synced_personalities). What an entry holds besides its text depends on what this PC
+// worked out before: the check's marks on its tree (xnode.sk, OR'ed in by every check of that text), its code compiled
+// once from the tree as it was then, the names its code kept as constants (xop_name), and the texts counted for the
+// game (X_XC_GAME) - every PC of a game must work out the same, so each game starts from none. The entries
+// are left, not freed: a function value, a frame or a caller may still hold their trees and code (a `const struct
+// xunit *`, an xfn's code) - a leak at each such game's start, the texts' trees of one game
+internal void x_compiled_drop(void) {
+    memset(g_xc, 0, sizeof g_xc);
+    g_xc_n = 0;
+    g_xc_ngame = 0;
+}
+#endif
 
 // the builtin functions: their number by name and argument count (0: none - a vars function or a relation)
 // THE BUILTIN FUNCTIONS: name, arguments lo..hi, their number (x_fn_id; also listed by the language server, check/lsp.c)
@@ -5307,6 +5390,68 @@ internal PRINTF_LIKE(2, 3) void x_fail(struct xe *e, const char *fmt, ...) {
     e->err = 1;
     e->why = "a mistake while working it out";
 }
+#ifdef EE_MOD_NATIVE
+// a function called, a vars entry or a namespace's name worked out: a round of what is being worked out, counted with
+// the loops' (X_LOOP_STEPS) - the call depth alone (X_CALLS, X_NEST) holds no work that grows with it: a function that
+// calls itself twice, 60 deep, runs 2^60 calls (OpenEE64: a host's files run on every PC - they must not hold the
+// game). Counted, not timed: every PC fails at the same call. 0 a mistake told
+internal int x_step_call(struct xe *e) {
+    if (++e->steps <= X_LOOP_STEPS) return 1;
+    x_fail(e, "%d functions called and loop rounds run without waiting - one that calls itself more than once?",
+           X_LOOP_STEPS);
+    return 0;
+}
+// n items made, copied or looked at: n rounds of what is being worked out, counted before the work (a long list in a
+// loop would hold the game as a loop does; doubling a list, [s, s], would fill the memory). 0 a mistake told
+internal int x_step_n(struct xe *e, long long n) {
+    if (n >= 0 && n <= X_LOOP_STEPS - (long long)e->steps) { e->steps += (int)n; return 1; }
+    e->steps = X_LOOP_STEPS + 1;
+    x_fail(e, "%d items made or looked at and loop rounds run without waiting - a long list in a loop?", X_LOOP_STEPS);
+    return 0;
+}
+// the items, members and text (64 bytes a round) a walk of v goes through, past limit limit + 1 (the count stops)
+internal long long x_deep_n(const struct xval *v, long long limit) {
+    long long n = 1;
+    if (v->ln) {
+        for (int i = 0; i < v->ln && n <= limit; i++) n += x_deep_n(&v->it[i], limit - n);
+        return n;
+    }
+    if (v->w && v->kind == XV_REC && v->rec)
+        for (int i = 0; i < v->rec->n && n <= limit; i++) n += x_deep_n(&v->rec->val[i], limit - n);
+    else if (v->w && v->has_s && v->s) n += (long long)strlen(v->s) / 64;
+    return n;
+}
+// a walk of v (==, contains, a value handed out) counted: what it goes through past one round's
+internal int x_step_deep(struct xe *e, const struct xval *v) {
+    return x_step_n(e, x_deep_n(v, (long long)X_LOOP_STEPS - e->steps) - 1);
+}
+// records inside each other: X_VALUE_LEVELS at most - a deeper one is a mistake where it is made (XI_REC, XI_NEW, a
+// place set), as every walk of a value (x_deep_n, x_same, xvm_copy, xvm_made_in ...) goes as deep as it is on the
+// program's stack: { a = r } in a loop, a host's file run on every PC, would end every game. The levels of v (past
+// room: room + 1, the walk stopped), *seen its values looked at
+#define X_VALUE_LEVELS 64
+internal int x_levels(const struct xval *v, int room, long long *seen) {
+    int d = 0;
+    ++*seen;
+    if (v->ln) {
+        for (int i = 0; i < v->ln && d <= room; i++) { int k = x_levels(&v->it[i], room, seen); if (k > d) d = k; }
+        return d;
+    }
+    if (!v->w || v->kind != XV_REC || !v->rec) return 0;
+    if (room <= 0) return 1;
+    for (int i = 0; i < v->rec->n && d < room; i++) {
+        int k = x_levels(&v->rec->val[i], room - 1, seen);
+        if (k > d) d = k;
+    }
+    return d + 1;
+}
+internal int x_levels_ok(struct xe *e, const struct xval *v) {
+    long long seen = 0;
+    if (x_levels(v, X_VALUE_LEVELS, &seen) <= X_VALUE_LEVELS) return x_step_n(e, seen - 1);
+    x_fail(e, "records inside each other more than %d deep", X_VALUE_LEVELS);
+    return 0;
+}
+#endif
 internal int x_numeric_ok(struct xe *e, const struct xval *v) {   // v counts as a number: one, or nothing (0) - a text is a mistake
     if (v->ln) { x_fail(e, "a list (%.40s) where one number belongs - %s", xtext_of(v), "pick(l) for one of its items"); return 0; }
     if (v->kind == XV_VEC && v->w) { x_fail(e, "a vector %.40s where one number belongs - .x, .y ... for one of its numbers", xtext_of(v)); return 0; }
@@ -5791,11 +5936,34 @@ internal void xdict_get(struct xe *e, struct xdict *d, const struct xval *key, s
     const struct xdent *x = xdict_find(d, &k);
     xdict_value(d, x ? x : &d->def, v);
 }
+#ifdef EE_MOD_NATIVE
+// OpenEE64: a personality's dict (the host's file, on every PC) is a field's, of X_DICT_ENTRIES entries and texts of
+// X_DICT_TEXT bytes at most - what it keeps for the game is bounded alike on every PC; one a text made (a line, a
+// decision) would stay until the game ends: the texts' machine sweeps none
+#define X_DICT_ENTRIES 256
+#define X_DICT_TEXT 256
+internal int x_dict_text_ok(struct xe *e, const char *s, const char *what) {
+    if (!s || strlen(s) <= X_DICT_TEXT) return 1;
+    x_fail(e, "%s: a dict field's text of more than %d characters", what, X_DICT_TEXT);
+    return 0;
+}
+#endif
 internal void xdict_set(struct xe *e, struct xdict *d, const struct xval *key, const struct xval *val) {   // d[key] = val
     struct xdent k, nv;
     if (!xdict_fit(e, d->kt, key, &k, 1, "[...] = ...")) return;
     if (!xdict_val(e, d, val, &nv, "[...] = ...")) return;
     struct xdent *x = xdict_find(d, &k);
+#ifdef EE_MOD_NATIVE
+    if (d->field && (!x_dict_text_ok(e, k.ks, "[...] = ...") || !x_dict_text_ok(e, nv.vs, "[...] = ..."))) {
+        xdict_vfree(&nv);
+        return;
+    }
+    if (d->field && !x && d->n >= X_DICT_ENTRIES) {
+        xdict_vfree(&nv);
+        x_fail(e, "[...] = ...: a dict field of more than %d entries", X_DICT_ENTRIES);
+        return;
+    }
+#endif
     if (x) xdict_vfree(x);
     else {
         if (k.ks && !(k.ks = os_strdup(k.ks))) { xdict_vfree(&nv); e->err = 1; return; }   // (the key was the value's own text)
@@ -5941,7 +6109,18 @@ internal int x_body(struct xe *e, const char *src, struct xval *v) {
     struct xcode *k = x_unit_code(x_compiled(src));
     if (!k) { xnothing(v); return 0; }
     struct xe q = { e->c, 0, NULL, 0, 0 };
+#ifdef EE_MOD_NATIVE
+    // (its rounds are the asker's: a body of its own count would give each level of names X_LOOP_STEPS anew; its
+    // text is looked up by its letters, x_compiled, each time)
+    q.steps = e->steps;
+    int ok = x_step_n(&q, (long long)strlen(src) / 64) && x_step_call(&q);
+    if (!ok) xnothing(v);
+    else ok = xvm_eval(k, &q, v, NULL);
+    e->steps = q.steps;
+    return ok;
+#else
     return xvm_eval(k, &q, v, NULL);
+#endif
 }
 // a member path's value (name: r.a.b, p.gold - the whole path) from its head's, h (used): a player's the host's own
 // way first (p.soldiers), else member by member
@@ -5994,6 +6173,16 @@ internal void xe_ident(struct xe *e, const char *name, struct xval *v) {
             if (def) own = xvars_ns_at(c->vars[k], i);
         } else def = x_ns_find(x_ctx_ns(c), name, 0, NULL, &own);   // the namespaces (NAMESPACES)
         if (!def) continue;
+#ifdef EE_MOD_NATIVE
+        // (OpenEE64: this PC's words differ by its language and its own language.eeai - a decision fails on each PC
+        // alike instead; a colour's or a civ's name there is the fixed English, the host's: game_script/relations.c)
+        if (c->game && g_x_ns_pc[0] && own && !strcmp(own->ns, g_x_ns_pc)) {
+            x_fail(e, "%s: a word of this PC's language (language.eeai) - a line shows it, a decision can't use it",
+                   name);
+            xnothing(v);
+            return;
+        }
+#endif
         if (c->depth >= X_NEST) { c->circle = 1; e->err = 1; return; }   // vars naming each other in a circle
         const char *const *fpn = c->fpn;   // a variable sees no parameters (only its own function's body does)
         const struct xval *fpv = c->fpv;
@@ -6622,12 +6811,19 @@ internal void x_call_apply(struct xe *e, const char *name, struct xval *a, int n
         const struct xval *l = &a[f == 11 ? 2 : 0];
         int i = f == 8 ? 0 : f == 9 ? (int)xto_num(&a[1]) - 1 : 0;
         if (f == 11) {   // the value of the first limit x is below, the last value past them all
+#ifdef EE_MOD_NATIVE
+            if (!x_step_n(e, xl_n(&a[1]))) return;
+#endif
             double x = xto_num(&a[0]);
             while (i < xl_n(&a[1]) && x >= xto_num(xl_at(&a[1], i))) i++;
         }
         if (i >= 0 && i < xl_n(l)) { *v = *xl_at(l, i); v->w = 1; v->ln = 0; v->it = NULL; xb_unbox(v); }
     } else if (f == 10) {   // contains(l, x): one of its items equal to x (as ==)
         int hit = 0;
+#ifdef EE_MOD_NATIVE
+        if (!x_step_deep(e, &a[0]) || !x_step_n(e, (long long)xl_n(&a[0]) * (x_deep_n(&a[1], X_LOOP_STEPS) - 1)))
+            return;
+#endif
         for (int i = 0; i < xl_n(&a[0]) && !hit; i++) {   // (a row of a list of lists: the list it is, the same item for item)
             struct xval it = *xl_at(&a[0], i);
             xb_unbox(&it);
@@ -6644,6 +6840,9 @@ internal void x_call_apply(struct xe *e, const char *name, struct xval *a, int n
 internal void x_str_fill(struct xe *e, const char *tmpl, struct xval *v) {   // a string: its placeholders filled
     int f0 = e->c->failed;
     size_t cap = strlen(tmpl) * 2 + 4096;
+#ifdef EE_MOD_NATIVE
+    if (!x_step_n(e, (long long)cap / 64)) return;
+#endif
     char small[6144], *f = cap <= sizeof small ? small : malloc(cap);   // (a short one - nearly all - without malloc)
     if (!f) { e->err = 1; return; }
     x_fill(f, (int)cap, tmpl, e->c);
@@ -6728,6 +6927,13 @@ internal void xop_mcall(struct xe *e, const char *name, const struct xval *o, co
     x_obj_member(e, o, name, a, na, 1, v, whole);
 }
 internal void xop_dict(struct xe *e, int types, const struct xval *d, struct xval *v) {   // dict<K, V>(default): a new one (d used)
+#ifdef EE_MOD_NATIVE
+    if (!e->c->script && !g_xdict_keep) {
+        x_fail(e, "dict<K, V>(...): a personality's dict is a field's - let name = dict<K, V>(...)");
+        return;
+    }
+    if (g_xdict_keep && d->has_s && !x_dict_text_ok(e, d->s, "dict<K, V>(default)")) return;
+#endif
     struct xdict *t = calloc(1, sizeof *t);
     if (!t) { e->err = 1; return; }
     t->kt = types >> 16;
@@ -6779,6 +6985,9 @@ internal void xop_cmp(struct xe *e, int op, int an, int bn, struct xval *v, stru
         x_fail(e, "a list (%.40s) compared - contains(l, x) for one of its items", xtext_of(v->ln ? v : b));
         return;
     }
+#ifdef EE_MOD_NATIVE
+    if (!x_step_deep(e, v) || !x_step_deep(e, b)) return;   // (a struct's fields, a long text)
+#endif
     if ((v->kind == XV_REC && v->w) || (b->kind == XV_REC && b->w)) {   // no order, no whole equality: its members
         const struct xval *s = v->kind == XV_REC && v->w ? v : b;
         if (s->rec->ty && (op == '=' || op == '!')) {   // a struct: the same as another when every field is (a value, as a vector)
@@ -6872,11 +7081,25 @@ internal int x_eval(const char *src, struct xctx *c, struct xval *v) {   // its 
     int top = !c->top;
     if (top) c->top = src;
     if (!g_xr->busy++) x_region_reset(g_xr);   // the outermost: the last one's values are done with
+#ifdef EE_MOD_NATIVE
+    int xc_game0 = g_xc_game;
+    if (c->game) g_xc_game = 1;   // (the texts it works out are the game's: X_XC_GAME)
+#endif
     struct xcode *k = x_unit_code(x_compiled(src));
     struct xe e = { c, 0, NULL, 0, 0 };
+#ifdef EE_MOD_NATIVE
+    if (c->steps) e.steps = *c->steps;   // a {placeholder}: the rounds go on from its asker's, and back to it
+#endif
     xnothing(v);
     if (!k) e.err = 1;
     else xvm_eval(k, &e, v, c->view);   // (a {placeholder} of a script's string sees the script's names)
+#ifdef EE_MOD_NATIVE
+    if (c->steps) *c->steps = e.steps;
+    g_xc_game = xc_game0;
+    if (g_xr == &g_xr_shared && g_xr->full)   // (told also when a refused allocation stopped it already)
+        x_fail(&e, "more than %d MB of values worked out at once - a list doubled in a loop?",
+               (int)(X_REGION_ASKED >> 20));
+#endif
     g_xr->busy--;
     int ok = !e.err && !c->circle;
     if (ok) { x_use(&e, v); ok = !e.err; }   // a player who isn't there, written in the text
@@ -7067,6 +7290,10 @@ internal const char *x_close(const char *s) {
 internal int x_fill(char *out, int cap, const char *tmpl, struct xctx *c) {
     int o = 0, top = !c->top;
     if (top) c->top = tmpl;
+#ifdef EE_MOD_NATIVE
+    int own = 0, *s0 = c->steps;   // a text filled on its own: its {placeholder}s share one count (X_LOOP_STEPS)
+    if (!s0) c->steps = &own;
+#endif
     for (const char *s = tmpl; *s && o < cap - 1;) {
         const char *close = *s == '{' ? x_close(s) : NULL;
         if (!close) { char ch = *s++; out[o++] = ch == X_LBRACE ? '{' : ch == X_RBRACE ? '}' : ch; continue; }
@@ -7117,6 +7344,9 @@ internal int x_fill(char *out, int cap, const char *tmpl, struct xctx *c) {
     }
     out[o] = 0;
     if (top) c->top = NULL;
+#ifdef EE_MOD_NATIVE
+    c->steps = s0;
+#endif
     return o;
 }
 // the strings a value offers as they stand - a string, or the items of a list that are plain strings (no
@@ -8529,6 +8759,9 @@ internal int xvm_enter(struct xvm *m, struct xe *e, const struct xfn *fn, int ba
         return 0;
     }
     if (e->c->calls >= X_CALLS || m->nfr >= XVM_FRAMES) { x_fail(e, "functions called inside each other %d deep - one that calls itself without end?", X_CALLS); return 0; }
+#ifdef EE_MOD_NATIVE
+    if (!x_step_call(e)) return 0;
+#endif
     if (base + f->nslots + 64 > XVM_STACK) { x_fail(e, "a script's values piled too high (functions called inside each other, long lists)"); return 0; }
     struct xvframe *fr = &m->fr[m->nfr++];
     fr->code = fn->code; fr->fn = fn->fi; fr->ret_pc = m->pc; fr->base = base;
@@ -8604,11 +8837,17 @@ internal void xvm_ref_put(struct xvm *m, struct xe *e, struct xvframe *f, const 
         if (!xo_field_ok(e, r->hl->field, "a ref's place = ...")) return;   // (A FIELD'S ENTRIES)
         const struct xval *cur = &r->hl->it[r->slot];
         if (!xref_build(e, cur, r->path, r->np, nv, &built)) return;
+#ifdef EE_MOD_NATIVE
+        if (!x_levels_ok(e, &built)) return;
+#endif
         if (!r->np && xb_is(cur) && !xb_is(&built)) xb_box(&built);
         xhl_put(e, r->hl, r->slot, &built, 0);
         return;
     }
     if (!xref_build(e, &w->val[r->slot], r->path, r->np, nv, &built)) return;
+#ifdef EE_MOD_NATIVE
+    if (!x_levels_ok(e, &built) || !x_step_deep(e, &built)) return;
+#endif
     if (w != &f->view && xvm_made_in(&built, &f->view)) { x_fail(e, "a function made inside a function can't be handed out of it"); return; }
     if (w->keep && (g_xt_in || w != &m->fr[0].view) && (built.has_s || built.ln || built.kind || built.obj)) {   // (XI_STOREU)
         if (w == &m->fr[0].view && m->reg && !xvm_has_fn(&built)) {
@@ -8623,7 +8862,22 @@ internal void xvm_ref_put(struct xvm *m, struct xe *e, struct xvframe *f, const 
 #define X_GC_STEP ((size_t)1 << 20)   // (a build may set another: none at all, to compare what a script works out)
 #endif
 internal void xvm_gc(struct xvm *m);
+#ifdef EE_MOD_NATIVE
+// e's rounds the ones that count while it runs (c->steps): a {placeholder} its code fills, the units() it asks for,
+// are rounds of e's and not a X_LOOP_STEPS of their own each (OpenEE64: a host's files run on every PC)
+internal int xvm_run_counted(struct xvm *m, struct xe *e, int until_nfr);
 internal int xvm_run(struct xvm *m, struct xe *e, int until_nfr) {
+    int *s0 = e->c->steps;
+    e->c->steps = &e->steps;
+    int r = xvm_run_counted(m, e, until_nfr);
+    e->c->steps = s0;
+    return r;
+}
+internal int xvm_run_counted(struct xvm *m, struct xe *e, int until_nfr)
+#else
+internal int xvm_run(struct xvm *m, struct xe *e, int until_nfr)
+#endif
+{
     struct xctx *c = e->c;
     int ntr0 = m->ntr;
     for (;;) {
@@ -8651,6 +8905,9 @@ internal int xvm_run(struct xvm *m, struct xe *e, int until_nfr) {
             for (int d = in->b; d > 0 && w; d--) w = w->up;
             v = &m->st[--m->sp];
             if (!w || in->a >= w->n) { x_fail(e, "%s = ...: its frame is gone", k->s); break; }
+#ifdef EE_MOD_NATIVE
+            if (!x_step_deep(e, v)) break;
+#endif
             if (xvm_made_in(v, &f->view)) { x_fail(e, "%s = ...: a function made inside a function can't be handed out of it", k->s); break; }
             // a frame that stays set from a trigger's function (its values are the tick's): kept - the script's top in the
             // script's own region, which is cleared of what it drops (a timer setting a text every tick must not pile
@@ -8754,6 +9011,9 @@ internal int xvm_run(struct xvm *m, struct xe *e, int until_nfr) {
             v = xvm_push(m, e);
             xnothing(v);
             v->w = 1; v->kind = XV_REC; v->rec = rec;
+#ifdef EE_MOD_NATIVE
+            x_levels_ok(e, v);
+#endif
             break;
         }
         case XI_LIST:
@@ -8769,6 +9029,9 @@ internal int xvm_run(struct xvm *m, struct xe *e, int until_nfr) {
             if (m->ntr > ntr0) m->ntr--;
             if (in->b == 2) {   // a list's items spliced in: as a seq of them (copied out), none left out
                 struct xhlist *h = top->kind == XV_HLIST && top->w ? top->hl : NULL;
+#ifdef EE_MOD_NATIVE
+                if (h && !x_step_n(e, h->n)) break;
+#endif
                 struct xval *it = h && h->n ? x_alloc((size_t)h->n * sizeof *it) : NULL;
                 for (int j = 0; it && j < h->n; j++) { xvm_copy(&it[j], &h->it[j]); }
                 xnothing(top);
@@ -8806,7 +9069,14 @@ internal int xvm_run(struct xvm *m, struct xe *e, int until_nfr) {
         case XI_LIST_END: {   // the items above the mark: a list in it its items in its place; none left: nothing
             int mk = m->sp - 1, cnt = 0;
             while (mk > 0 && m->st[mk].kind != XV_UNSET) mk--;
+#ifdef EE_MOD_NATIVE
+            long long cnt_all = 0;   // (summed in 64 bits: lists put together could pass an int's range)
+            for (int i = mk + 1; i < m->sp; i++) cnt_all += m->st[i].ln ? m->st[i].ln : 1;
+            if (!x_step_n(e, cnt_all)) break;
+            cnt = (int)cnt_all;
+#else
             for (int i = mk + 1; i < m->sp; i++) cnt += m->st[i].ln ? m->st[i].ln : 1;
+#endif
             struct xval *keep = cnt ? x_alloc((size_t)cnt * sizeof *keep) : NULL;
             if (cnt && !keep) { x_fail(e, "no memory for a list"); break; }
             for (int i = mk + 1, o = 0; i < m->sp; i++) {
@@ -8840,6 +9110,9 @@ internal int xvm_run(struct xvm *m, struct xe *e, int until_nfr) {
             break;
         case XI_RET: {
             r = m->st[--m->sp];
+#ifdef EE_MOD_NATIVE
+            if (!x_step_deep(e, &r)) break;
+#endif
             if (xvm_made_in(&r, &f->view)) { x_fail(e, "a function made inside a function can't be handed out of it"); break; }
             m->sp = f->base;
             m->st[m->sp++] = r;
@@ -8998,6 +9271,9 @@ internal int xvm_run(struct xvm *m, struct xe *e, int until_nfr) {
             v = xvm_push(m, e);
             xnothing(v);
             v->w = 1; v->kind = XV_REC; v->rec = rec;
+#ifdef EE_MOD_NATIVE
+            x_levels_ok(e, v);
+#endif
             break;
         }
         case XI_METHOD: {   // a struct's method: its struct's place and b arguments below - its function entered, this the place
@@ -9107,6 +9383,9 @@ internal void xvm_copy(struct xval *dst, const struct xval *src) {
         double *m = x_alloc((size_t)src->vn * sizeof *m);
         if (m) memcpy(m, src->vc, (size_t)src->vn * sizeof *m);
         dst->vc = m;
+#ifdef EE_MOD_NATIVE
+        if (!m) { xnothing(dst); return; }   // (no memory - OpenEE64: X_REGION_ASKED - nothing, not a vector of none)
+#endif
     }
     if (src->kind == XV_REC && src->rec) {
         struct xrec *r = x_alloc(sizeof *r);
@@ -9123,11 +9402,17 @@ internal void xvm_copy(struct xval *dst, const struct xval *src) {
         struct xref *q = x_alloc(n);
         if (q) memcpy(q, src->ref, n);
         dst->ref = q;
+#ifdef EE_MOD_NATIVE
+        if (!q) { xnothing(dst); return; }
+#endif
     }
     if (src->kind == XV_FN && src->fn) {
         struct xfn *fn = x_alloc(sizeof *fn);
         if (fn) *fn = *src->fn;
         dst->fn = fn;
+#ifdef EE_MOD_NATIVE
+        if (!fn) { xnothing(dst); return; }
+#endif
     }
     if (src->ln) {
         struct xval *it = x_alloc((size_t)src->ln * sizeof *it);

@@ -221,5 +221,31 @@ included: one native path, no `_WIN32` split in what decides):
   field; an AI's fields are made at its first step. A number turned into an integer out of range gives x86's result on
   ARM too (`expr.c x_trunc`).
 
+The personalities are the game's synced files (OpenEE64's `ee/EEModSync.h`; `Sync` in `mod.ini`): the host's in
+multiplayer, sent to each player as they join, this PC's own otherwise. At every game's start they are mounted where
+the mod reads its personalities (`base/os.h` MOUNTED FOLDERS: that folder lists them alone, its disk unread) and read
+again, every game (`eeaimod.c game_synced_personalities`, `persona.c persona_reload`: everything made of the old
+files goes first, the texts' compiled cache too - `expr.c x_compiled_drop` -, so a PC ends as one that read only
+these). `ai_dir` and `folder.link` don't apply there: they are this PC's, and the game's files are the mod's own
+folder's. A file left out (`# synced files:` in the log) or a set without the mod's own files is a notice. A
+decision can't read `word.*` (this PC's `language.eeai` in its language): a mistake there on every PC alike. A
+function called counts as a loop's round towards the limit of rounds without a wait (`expr.c x_step_call`): a
+function that calls itself twice at every level ends there instead of holding the game.
+
+A host's files run on every PC, so on OpenEE64 what they can work out is bounded, the same on every PC, a mistake
+where a limit is passed (all under `EE_MOD_NATIVE`; the Win32 build is unchanged):
+
+- One count of rounds (1,000,000 without a wait) for everything one evaluation works out: its `{placeholder}`s and
+  the functions they call (`struct xctx` `steps`), each item a list is made of, copied or looked at (`x_step_n`,
+  `x_step_deep`: `[s, s]`, `contains`, `==` of structs and long texts, a value returned), every unit `units()` looks
+  at, a long text filled or looked up.
+- 64 MB of values asked for by one evaluation at most (`X_REGION_ASKED`), records inside each other 64 deep at most
+  (`X_VALUE_LEVELS`).
+- A personality's dict is a field's only (`let name = dict<K, V>(...)`; one made in a handler or a function is a
+  mistake here, not on the Win32 build - `ageofai_check` doesn't tell it), of 256 entries and texts of 256
+  characters at most; a text field holds 4096 characters at most.
+- 20000 texts worked out for the game's decisions and handlers (`X_XC_GAME`), counted where first used for them;
+  the first 100 handler mistakes of a game are logged.
+
 Still this PC's: the keys of `ageofai\ageofai.ini` that are not on the Mods page ([ai_easy] / [ai_hard], the word
 lists, Art of Conquest's keys). The same version ships the same file; a player who edits one plays another AI.
