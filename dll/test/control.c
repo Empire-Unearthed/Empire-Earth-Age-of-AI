@@ -486,6 +486,7 @@ internal void cmd_units(char *out, const char *args) {
 
 // Runs on the game thread.
 internal double g_step_load_ms;   // the pipe's stepload (hook_phys_step)
+internal int g_step_tools;   // hook_phys_step's test tools (a test run, the pipe's stepload): without them it checks the gates alone
 internal void __thiscall hook_phys_step(ee_physics *phys);
 internal void gate_chains_check(void);   // engine/gate_chain.c: before each step (every 5 s)
 internal void execute(const char *cmd, char *out) {
@@ -640,8 +641,9 @@ internal void execute(const char *cmd, char *out) {
     }
     else if (!strcmp(verb, "stepload")) {
         if (*args) g_step_load_ms = atof(args);
-        // the step hook is a test run's (ctl_start): in a normal game (the console, control_pipe) put in now - a
-        // vtable slot, set between steps
+        // the step hook is every game's (ctl_start), its test tools a test run's: in a normal game (the console,
+        // control_pipe) they go on now; the hook put in here only if ctl_start's failed - a vtable slot, set between steps
+        if (g_step_load_ms > 0) g_step_tools = 1;
         if (g_step_load_ms > 0 && !phys_step_hooked_by(hook_phys_step) && !patch_phys_step(hook_phys_step))
             REPLY("error: the step hook could not be put in - stepload does nothing\n");
         REPLY("stepload: each step at least %.1f ms (a heavy late game's steps for the renderer's tests; 0 off)\n", g_step_load_ms);
@@ -939,7 +941,17 @@ internal void step_samples_log(void) {
     g_step_n = 0;
 }
 
+// Each step of every game: the gates first (engine/gate_chain.c - a gate cut short, or dying in a loaded save, would
+// be read through in this step). Until 2026-12-07 the hook was a test run's alone, so that check never ran in a
+// player's game: his save with a dying gate crashed at its first steps (0x60383B) while every test of it passed.
+// The rest (turbo's step flag, the slow step's samples, the step's time, the sync trace) only with the test tools.
 internal void __thiscall hook_phys_step(ee_physics *phys) {
+    gate_chains_check();
+    if (!g_step_tools) {
+        physics_step(phys);
+        if (g_step_after) g_step_after(phys);
+        return;
+    }
     if (!g_srv_send_next) hook_server_send();
     static int watching;
     if (!watching) { watching = 1; os_thread_close(os_thread_new(step_watch, NULL)); }
@@ -947,7 +959,6 @@ internal void __thiscall hook_phys_step(ee_physics *phys) {
     os_perf_count(&t0);
     g_step_thread = os_thread_id();
     g_step_t0 = t0.QuadPart;
-    gate_chains_check();   // engine/gate_chain.c: a gate cut short would be read through in this step
     os_atomic_xchg(&g_in_step, 1);
     physics_step(phys);
     if (g_step_load_ms > 0) {   // the pipe's stepload: the step held that long at least, as a heavy game's (no game change)
@@ -1214,12 +1225,13 @@ internal void ctl_start(int pipe) {
     g_ctl_save_hooked = patch_save_done_pop(hook_save_done_pop);
     ctl_log("save's dialog pop hook %s", g_ctl_save_hooked ? "ok" : "FAILED (the pipe's save refused)");
     if (g_autotest) os_thread_close(os_thread_new(gameover_watch, NULL));
+    int step = patch_phys_step(hook_phys_step);   // every game's: the gates' check before each step
+    ctl_log("step hook %s (the gates' check before each step)", step ? "ok" : "FAILED");
     if (g_autotest) {
         g_turbo = g_auto.turbo;
+        g_step_tools = 1;
         int a = patch_sim_wait(hook_sim_wait), b = patch_send_wait(hook_send_wait);
-        int c = patch_phys_step(hook_phys_step);
-        ctl_log("turbo hooks: sim wait %s, tick send %s, step %s; turbo %d", a ? "ok" : "FAILED", b ? "ok" : "FAILED",
-                c ? "ok" : "FAILED", g_turbo);
+        ctl_log("turbo hooks: sim wait %s, tick send %s; turbo %d", a ? "ok" : "FAILED", b ? "ok" : "FAILED", g_turbo);
     }
     g_req.done = os_event_new(TRUE, FALSE);
     g_console_on = pipe;
