@@ -154,6 +154,8 @@ internal struct bd_st {
     unsigned farm_wait, farm_nowood, farm_extra;   // FARMS PAID FIRST: builders not sent for want of the wood, let go for it, let go as a field's second
     int open, lost_ground, mines, mines_drop, mines_guard;   // the last look: unfinished buildings, those of them LEFT ON LOST GROUND; mines in reach, those with a drop site, with a defence
 } g_bd[16];
+// seastart.c: a place settled on - its Town Center laid at the next tick, not up to BD_EVERY later
+internal void bd_look_now(unsigned idx) { g_bd[idx & 15].t = 0; }
 // a herd's living grown animals (A HERD'S SETTLEMENT: more than HERDS KEPT leaves, one to hunt)
 internal int bd_herd_grown(ee_herd *h) {
     ee_unit **b = herd_get_members_begin(h), **e = herd_get_members_end(h);

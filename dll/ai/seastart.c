@@ -11,10 +11,14 @@
 //   THE LAND AS SEEN - every look, the map in cells of XP_CELL tiles (explore.c's): per cell its land (the first land
 //     tile it has explored there), the trees, the ground (that land's other tiles), the food (a forage bush SST_BUSH, an
 //     animal or a fish 1) and the mines it has explored on that land. A place is a cell with the 8 round it of the same
-//     land (24 x 24 tiles), its spot the gold mine there, else a stone or iron mine, else a bush, else the cell's own
-//     land: build.c lays the Town Center 2 to BD_SEA_R tiles from it. A place with another player's building on a tile
-//     it has explored is taken, and so is one whose spot's own cell is (another cell's place may name the same mine). A
-//     place lives (sst_viable) at level 0 with SST_TREES trees, SST_FOOD food and a mine of stone or gold; at level 1
+//     land (24 x 24 tiles), its spot a bush there (its own cell's first), else the gold mine, else a stone or iron
+//     mine, else the cell's own land: build.c lays the Town Center 2 to BD_SEA_R tiles from it. A place with another
+//     player's building on a tile it has explored is taken, and so is one whose spot's own cell is (another cell's place
+//     may name the same mine). A place lives (sst_viable) at level 0 with SST_TREES trees and SST_FOOD food - no mine
+//     asked for (the player 2026-12-06: "the ai should also not be so greedy with mines, getting food going and starting
+//     to produce citezens is most important (as long as it dosnt softlock itself out of wood), after thats going the ai
+//     still can explore and expand for mines and better spots for a real town"; a mine at level 0 kept parties at sea
+//     and ashore past places with wood and food, the Town Center by the mine rather than the food); at level 1
 //     with half the trees and half the food; at level 2 with SST_TREES_L2 trees and some food (a Town Center with no
 //     food in reach trains nobody: one settled on 18 trees and an iron mine after 10 minutes at sea); at level 3 with
 //     SST_TREES_MIN trees. Level 1 opens after SST_LEVEL_T at sea, level 2 after twice that, level 3 only when no sea is
@@ -57,6 +61,11 @@
 //     off at the shore of the place's land nearest its spot, SST_GATHER_T at most. The place taken before its town is
 //     laid (two AIs found the same island): the nearest other place on that land at any level, none - the party that
 //     settled it aboard again, and the search goes on. The sea start ends with a town laid and the parties ashore.
+//   THE PACE - a look every SST_EVERY, and one early (SST_QUICK after the last at least) when something stands waiting for
+//     it (sst_due): a transport at its goal or empty by the shore, a citizen at its edge, a party's next phase. A party
+//     ashore goes out in the look it lands in; a place settled on has build.c look at once (else up to BD_EVERY). The
+//     player 2026-12-06: "every second counts to get a god start that early" - a land with nothing on it held its
+//     citizens 25 s (20 s ashore at least, then two looks), a citizen at its edge stood up to 3 s for the next.
 // LANDFALL (expand.c) leaves its transports alone. "# seastart:" lines, once a minute at sea what it knows.
 // MEASURED 2026-12-06, tests/probes/start_sea.eeai (Small Islands large, 3 AIs, reveal_map=0, seeds 1-3; 5 citizens
 // aboard 14-17 tiles from the nearest land, 100 wood): with the whole land explored by all its citizens, 9 of 9 settled
@@ -68,8 +77,13 @@
 // map_scale=large, 2 AIs, reveal_map=0, seeds 1-3): one transport, explore.c's goals ashore - 6 of 6 settled 5.6 to
 // 12.2 minutes after the start, 3 on a place of level 1, the other 20 citizens at sea all along; three parties, every
 // citizen ashore out, shores without cliffs - 6 of 6 on a place of level 0, 2.0 to 5.4 minutes, every transport by the
-// place 0.3 to 4.6 minutes after (with ex_shore's shores: 1.6 to 5.2, 10 shores not unloaded at, 46 s each).
+// place 0.3 to 4.6 minutes after (with ex_shore's shores: 1.6 to 5.2, 10 shores not unloaded at, 46 s each). THE PACE:
+// 1.5 to 4.5 minutes, 3.3 on average (4.3 before); a land with nothing on it left after 20 s (25). No mine asked for, the
+// Town Center by the food: 1.5 to 4.0, 2.9 on average, food gatherers at minute 11 in all 6 (4 to 15; one had none,
+// its place's food fish and animals). The citizens trained by minute 11 in either: 0 to 4 an AI - the epoch's reserve
+// refused nearly every one (citizens.c), with 800 food in the bank.
 #define SST_EVERY 3000
+#define SST_QUICK 500         // a look early, this long after the last at least, when one is due (sst_due)
 #define SST_START_T 100
 #define SST_GOAL_T 90000
 #define SST_RAY 40
@@ -83,7 +97,7 @@
 #define SST_LOAD_T 120000
 #define SST_SHIPS XP_OTHERS   // the parties: a transport each (its goal at sea noted in explore.c's g_xp_other)
 #define SST_CREW 16           // the citizens of a party exploring a land at once
-#define SST_LOOK_MIN 20000    // ashore this long at least before a land counts as explored (the sight of those just off)
+#define SST_LOOK_MIN 5000     // ashore this long at least before a land counts as explored (the sight of those just off)
 #define SST_LOOK_MAX 900000   // a land looked at this long: done (an explorer that never runs out of goals)
 #define SST_EDGES 16384       // the lands' edge tiles known at once
 #define SST_GBAD 64           // edge tiles given up as goals
@@ -115,7 +129,7 @@ struct sst_party {
     unsigned lands, boards, goals;
 };
 internal struct sst_st {
-    uint8_t phase;
+    uint8_t phase, due;   // due: a party's phase changed at the last look (sst_due)
     uint32_t t, t0, start, since, log_t, sail_log_t;   // t0: THE START's last check
     ivec2 spot; unsigned land; int level, settler;      // settler: the party that settled (-1 none)
     int np; struct sst_party pa[SST_SHIPS];
@@ -232,7 +246,7 @@ internal void sst_place_of(const struct sst_st *s, int k, struct sst_place *p) {
     const struct sst_cell *c0 = &s->cell[k];
     p->land = c0->land; p->cell = k;
     int cx = k % s->n, cy = k / s->n, mine = c0->mine_res, bush = c0->bush.x || c0->bush.y;
-    p->spot = mine ? c0->mine : bush ? c0->bush : c0->at;
+    p->spot = bush ? c0->bush : mine ? c0->mine : c0->at;
     for (int dy = -1; dy <= 1; dy++)
         for (int dx = -1; dx <= 1; dx++) {
             int x = cx + dx, y = cy + dy;
@@ -241,8 +255,9 @@ internal void sst_place_of(const struct sst_st *s, int k, struct sst_place *p) {
             p->taken |= c->taken;
             if (c->land != p->land) continue;
             p->trees += c->trees; p->food += c->food; p->ground += c->ground; p->stone += c->stone; p->gold += c->gold; p->iron += c->iron;
-            if (c->mine_res > mine) { mine = c->mine_res; p->spot = c->mine; }
-            else if (!mine && !bush && (c->bush.x || c->bush.y)) { bush = 1; p->spot = c->bush; }
+            if (bush) continue;   // THE FOOD FIRST: a bush the spot, else the best mine
+            if (c->bush.x || c->bush.y) { bush = 1; p->spot = c->bush; }
+            else if (c->mine_res > mine) { mine = c->mine_res; p->spot = c->mine; }
         }
 }
 // the place's spot taken: the window of its own cell (another cell's place may name the same mine as its spot - one
@@ -277,7 +292,7 @@ internal int sst_shore(unsigned land, int ocean, ivec2 p, int r, ivec2 *o) {
 }
 internal int sst_viable(const struct sst_place *p, int level) {
     if (p->taken) return 0;
-    if (level <= 0) return p->trees >= SST_TREES && p->food >= SST_FOOD && p->stone + p->gold > 0;
+    if (level <= 0) return p->trees >= SST_TREES && p->food >= SST_FOOD;
     if (level == 1) return p->trees >= SST_TREES / 2 && p->food >= SST_FOOD / 2;
     if (level == 2) return p->trees >= SST_TREES_L2 && p->food > 0;
     return p->trees >= SST_TREES_MIN;
@@ -502,6 +517,7 @@ internal void sst_gather(struct sst_party *a, uint32_t now) {
 // transports at sea to its land
 internal void sst_settle(ee_player *pl, unsigned idx, struct sst_st *s, uint32_t now, int k, const struct sst_place *p, int lv, const char *how) {
     s->phase = SST_SETTLED; s->since = now ? now : 1; s->spot = p->spot; s->land = p->land; s->settler = k;
+    bd_look_now(idx);
     char who[24] = "its citizens ashore";
     if (k >= 0) snprintf(who, sizeof who, "ship %d", k + 1);
     sst_say(idx, now, "%s settled (%s): the place at %d,%d, level %d - %d trees, food %d, stone %d, gold %d, iron %d", who, how,
@@ -634,16 +650,16 @@ internal void sst_party(ee_player *pl, unsigned idx, struct sst_st *s, int k, ui
         if (a->goal.x >= 0) { g_xp_other[idx][k].who = sh; g_xp_other[idx][k].g = a->goal; g_xp_other[idx][k].t = now; }   // the other parties keep away
         return;
     }
-    if (a->phase == SSP_LAND) {
-        if (ex_cargo(sh) <= 0) {   // all ashore
-            if (!a->look_first && sst_pick(s, a->spot, 0, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) sst_settle(pl, idx, s, now, k, &p, lv, "seen from the sea");
-            else {
-                a->phase = SSP_LOOK; a->since = now ? now : 1; a->log_t = 0; a->idle = 0;
-                for (int j = 0; j < SST_CREW; j++) { a->sc[j].u = NULL; a->sc[j].g = iv2(-1, -1); }
-                sst_say(idx, now, "ship %d: ashore at %d,%d: the land explored", k + 1, a->shore.x, a->shore.y);
-            }
-            return;
+    if (a->phase == SSP_LAND && ex_cargo(sh) <= 0) {   // all ashore
+        if (!a->look_first && sst_pick(s, a->spot, 0, a->land, iv2(0, 0), 0, 0, 0, -1, &p, &o, &lv)) sst_settle(pl, idx, s, now, k, &p, lv, "seen from the sea");
+        else {
+            a->phase = SSP_LOOK; a->since = now ? now : 1; a->log_t = 0; a->idle = 0;
+            for (int j = 0; j < SST_CREW; j++) { a->sc[j].u = NULL; a->sc[j].g = iv2(-1, -1); }
+            sst_say(idx, now, "ship %d: ashore at %d,%d: the land explored", k + 1, a->shore.x, a->shore.y);
         }
+        if (a->phase != SSP_LOOK) return;   // (else out at once, below: not on the beach till the next look)
+    }
+    if (a->phase == SSP_LAND) {
         int cell = a->spot.y / XP_CELL * s->n + a->spot.x / XP_CELL;
         if (cell >= 0 && cell < s->n * s->n && g_sst_pl[cell].taken) {   // THE PLACE TAKEN meanwhile: on to another
             a->phase = SSP_SAIL; a->since = now ? now : 1;
@@ -767,6 +783,35 @@ internal void sst_settled(ee_player *pl, unsigned idx, struct sst_st *s, uint32_
     for (int m = 0; m < s->np; m++)   // those on their way there: on
         if (s->pa[m].phase == SSP_GATHER) { s->pa[m].phase = SSP_SAIL; s->pa[m].since = now ? now : 1; s->pa[m].goal = iv2(-1, -1); }
 }
+// A LOOK DUE before SST_EVERY: what waited for a look would stand meanwhile - a party that changed its phase at the last
+// (the next step at once), a transport at its goal at sea or empty by the shore, a citizen at the edge it went to or
+// whose edge others have explored meanwhile, everyone aboard. Not: a citizen or a transport the last look found no
+// goal for (no look early for nothing; SST_EVERY's looks try again)
+internal int sst_due(const struct sst_st *s, ee_player *pl, unsigned idx, uint32_t now) {
+    if (s->due) return 1;
+    ee_tile **tiles = map_tile_table();
+    const struct xp_st *e = &g_xp[idx];
+    for (int k = 0; k < s->np; k++) {
+        const struct sst_party *a = &s->pa[k];
+        ee_unit *sh = a->ship && sst_alive(a->ship, a->ship_id, pl) ? a->ship : NULL;
+        if (a->phase == SSP_SAIL && sh && a->goal.x >= 0) {   // (sst_party's THE SEA: the next goal)
+            if (ivec2_dist2(unit_get_tile(sh), a->goal) <= (a->sweep ? 16 : 9)) return 1;
+            if (a->sweep ? !unit_get_goal(sh) && now - a->goal_t >= SST_EVERY : tiles && e->map == game_map() && !xp_edge(tiles, e->size, idx, a->goal.x, a->goal.y)) return 1;
+        }
+        if ((a->phase == SSP_LAND || a->phase == SSP_GATHER) && sh && ex_cargo(sh) <= 0) return 1;
+        if (a->phase == SSP_BOARD) {
+            ee_unit *crew[1];
+            if (!sst_crew(pl, a->land, crew, 1)) return 1;
+        }
+        if (a->phase != SSP_LOOK || !tiles) continue;
+        for (int j = 0; j < SST_CREW; j++) {
+            ivec2 g = a->sc[j].g;
+            if (!a->sc[j].u || g.x < 0 || !sst_alive(a->sc[j].u, a->sc[j].id, pl)) continue;
+            if (ivec2_dist2(unit_get_tile(a->sc[j].u), g) <= 4 || !xp_edge(tiles, s->size, idx, g.x, g.y)) return 1;
+        }
+    }
+    return 0;
+}
 internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
     struct sst_st *s = &g_sst[idx & 15];
     idx &= 15;
@@ -784,8 +829,9 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
             sst_say(idx, now, "no town, %d citizens aboard transport %d of %d at %d,%d: a place to settle sought", ex_cargo_citizens(s->pa[k].ship), k + 1, s->np, at.x, at.y);
         }
     }
-    if (s->t && now - s->t < SST_EVERY) return;
+    if (s->t && now - s->t < SST_EVERY && (now - s->t < SST_QUICK || !sst_due(s, pl, idx, now))) return;
     s->t = now ? now : 1;
+    s->due = 0;
     int town = towns_laid(pl, 1) > 0;
     if (town) {   // a town stands or is laid: over once the others are ashore by it
         if (s->phase != SST_SETTLED) { sst_end(pl, idx, s, now, "a town laid meanwhile"); return; }
@@ -793,7 +839,11 @@ internal void sst_tick(ee_player *pl, unsigned idx, uint32_t now) {
     }
     if (!sst_scan(s, pl, idx)) return;
     if (s->phase == SST_SETTLED && !town) sst_settled(pl, idx, s, now);
+    uint8_t was[SST_SHIPS], phase = s->phase;
+    for (int k = 0; k < s->np; k++) was[k] = s->pa[k].phase;
     for (int k = 0; k < s->np && s->phase; k++) sst_party(pl, idx, s, k, now);
+    s->due = s->phase != phase;
+    for (int k = 0; k < s->np && !s->due; k++) s->due = s->pa[k].phase != was[k];
     if (s->phase != SST_SEEK) return;
     if (!s->sail_log_t || now - s->sail_log_t >= 60000) { s->sail_log_t = now ? now : 1; sst_census(s, idx, now, pl); }
     if (sst_active(s, -1)) return;
