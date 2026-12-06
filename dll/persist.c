@@ -20,6 +20,8 @@
 // bytes became other values. Each block carries a hash of its variable's definition, the structs it names and the
 // macros of its sizes (scripts/build/persist_layout.py -> persist_layout.h, run by build.sh). Files of format 1 (no
 // layout word: the saves made before it) are read as they always were, blocks matched by tag and size only.
+// On OpenEE64 the same bytes go into the saved game itself, the game's place for a module's own state (below,
+// "OPENEE64: THE STATE IN THE SAVE ITSELF"): no file beside it.
 internal int g_persist = 1;   // ageofai.ini [general] save_state
 internal const struct { const char *tag; void *p; size_t n; } k_blocks[] = {
 #define B(x) { #x, &x, sizeof x }
@@ -85,6 +87,47 @@ internal void persist_paths(const char *folder, const char *file, char *ees, cha
     os_strcpy(side + strlen(side) - 4, ".ageofai");
 }
 
+// THE STATE AS BYTES: the head, then each block {tag[32], size, layout, bytes} - what a .ageofai file holds, and on
+// OpenEE64 what the module keeps in the saved game itself (persist_install). NULL when memory ran out
+struct persist_buf { uint8_t *p; size_t n, cap; int bad; };
+internal void persist_put(struct persist_buf *b, const void *v, size_t n) {
+    if (b->bad) return;
+    if (b->n + n > b->cap) {
+        size_t cap = b->cap ? b->cap : 1 << 16;
+        while (cap < b->n + n) cap *= 2;
+        uint8_t *p = realloc(b->p, cap);
+        if (!p) { b->bad = 1; return; }
+        b->p = p;
+        b->cap = cap;
+    }
+    memcpy(b->p + b->n, v, n);
+    b->n += n;
+}
+internal void persist_put_block(struct persist_buf *b, const char *name, const void *p, uint32_t n, uint32_t lay) {
+    char tag[32] = { 0 };
+    os_strcpyn(tag, name, sizeof tag);
+    persist_put(b, tag, sizeof tag);
+    persist_put(b, &n, sizeof n);
+    persist_put(b, &lay, sizeof lay);
+    persist_put(b, p, n);
+}
+internal uint8_t *persist_bytes(const struct persist_head *h, size_t *size) {
+    struct persist_buf b = { 0 };
+    persist_put(&b, h, sizeof *h);
+    for (size_t i = 0; i < sizeof k_blocks / sizeof *k_blocks; i++)
+        persist_put_block(&b, k_blocks[i].tag, k_blocks[i].p, (uint32_t)k_blocks[i].n, block_layout(k_blocks[i].tag));
+    for (size_t i = 0; i < sizeof k_var_blocks / sizeof *k_var_blocks; i++) {
+        uint32_t mn;
+        uint8_t *mp = k_var_blocks[i].save(&mn);
+        if (!mp) continue;
+        persist_put_block(&b, k_var_blocks[i].tag, mp, mn, 0);
+        free(mp);
+    }
+    if (b.bad) { free(b.p); return NULL; }
+    *size = b.n;
+    return b.p;
+}
+
 internal void persist_write(const char *folder, const char *file) {
     char ees[MAX_PATH * 2], side[MAX_PATH * 2];
     persist_paths(folder, file, ees, side);
@@ -93,31 +136,12 @@ internal void persist_write(const char *folder, const char *file) {
         if (g_log) fprintf(g_log, "# persist: saved game %s not found - no state file\n", ees);
         return;
     }
-    FILE *f = os_fopen(side, "wb");
-    if (!f) { if (g_log) fprintf(g_log, "# persist: can't write %s\n", side); return; }
-    fwrite(&h, sizeof h, 1, f);
-    for (size_t i = 0; i < sizeof k_blocks / sizeof *k_blocks; i++) {
-        char tag[32] = { 0 };
-        os_strcpyn(tag, k_blocks[i].tag, sizeof tag);
-        uint32_t n = (uint32_t)k_blocks[i].n, lay = block_layout(tag);
-        fwrite(tag, sizeof tag, 1, f);
-        fwrite(&n, sizeof n, 1, f);
-        fwrite(&lay, sizeof lay, 1, f);
-        fwrite(k_blocks[i].p, 1, n, f);
-    }
-    for (size_t i = 0; i < sizeof k_var_blocks / sizeof *k_var_blocks; i++) {
-        uint32_t mn;
-        uint8_t *mp = k_var_blocks[i].save(&mn);
-        if (!mp) continue;
-        char tag[32] = { 0 };
-        uint32_t lay = 0;
-        os_strcpyn(tag, k_var_blocks[i].tag, sizeof tag);
-        fwrite(tag, sizeof tag, 1, f);
-        fwrite(&mn, sizeof mn, 1, f);
-        fwrite(&lay, sizeof lay, 1, f);
-        fwrite(mp, 1, mn, f);
-        free(mp);
-    }
+    size_t n;
+    uint8_t *bytes = persist_bytes(&h, &n);
+    FILE *f = bytes ? os_fopen(side, "wb") : NULL;
+    if (!f) { free(bytes); if (g_log) fprintf(g_log, "# persist: can't write %s\n", side); return; }
+    fwrite(bytes, 1, n, f);
+    free(bytes);
     fclose(f);
     if (g_log) { fprintf(g_log, "# persist: state saved with %s at %.1f min\n", side, h.game_time / 60000.0); fflush(g_log); }
     // the game deletes old autosaves: drop state files whose save is gone
@@ -153,27 +177,85 @@ internal int __cdecl hook_save_game(void *file, int a, int b, struct ustring fol
     int r = save_game(file, a, b, folder);
     god_save_end();
     if (g_log) fprintf(g_log, "# persist: game saved as \"%s\" in \"%s\" (result %d)\n", fname, dname, r);
+#ifndef EE_MOD_NATIVE   // (OpenEE64: the state is in the save itself, persist_install)
     if (!r && g_persist && fname[0]) persist_write(dname, fname);   // 0 = saved (else the error dialog 0x65C6A9)
+#endif
     if (!r && fname[0]) editor_test_saved(dname, fname);   // the editor's test: its scenario kept
     return r;
 }
 
+// the head of a state's bytes: this mod's, of a format it reads -> 1 (v1: format 1, no layout word); -1 a newer mod's
+// format (told in the log); 0 not the mod's
+internal int persist_head_ok(const uint8_t *p, size_t len, struct persist_head *h, int *v1, const char *what) {
+    if (!p || len < sizeof *h) return 0;
+    memcpy(h, p, sizeof *h);
+    if (memcmp(h->magic, "EEAIMOD", 8)) return 0;
+    if (h->version != 1 && h->version != PERSIST_FORMAT) {   // a newer mod's file: its blocks can't be read
+        if (g_log) fprintf(g_log, "# persist: %s has format %u (this mod reads 1 and %d) - ignored, the AIs start fresh\n",
+                           what, h->version, PERSIST_FORMAT);
+        return -1;
+    }
+    *v1 = h->version == 1;   // format 1 (saves made before): no layout word, blocks matched by tag and size
+    return 1;
+}
+
+// the blocks after the head put back: each whose tag, size and layout match (a newer DLL with other layouts just
+// starts fresh for those); a block cut short ends it (a broken file), the blocks before it kept
+internal void persist_blocks(const uint8_t *p, size_t len, int v1, const char *what, const char *name, uint32_t saved_at) {
+    int got = 0, skipped = 0, broken = 0;
+    size_t head = 32 + 4 + (v1 ? 0 : 4);
+    if (g_log) fprintf(g_log, "# persist: %s has format %d (blocks matched by tag, size%s)\n", what, v1 ? 1 : PERSIST_FORMAT,
+                       v1 ? " - no layout check" : " and layout");
+    while (len >= head) {
+        char tag[32];
+        uint32_t n, lay = 0;
+        memcpy(tag, p, sizeof tag);
+        tag[31] = 0;
+        memcpy(&n, p + 32, sizeof n);
+        if (!v1) memcpy(&lay, p + 36, sizeof lay);
+        p += head;
+        len -= head;
+        if (n > PERSIST_MAX_BLOCK || n > len) { broken = 1; break; }
+        size_t i = 0, j = 0;
+        while (i < sizeof k_blocks / sizeof *k_blocks && strcmp(k_blocks[i].tag, tag)) i++;
+        while (j < sizeof k_var_blocks / sizeof *k_var_blocks && strcmp(k_var_blocks[j].tag, tag)) j++;
+        if (j < sizeof k_var_blocks / sizeof *k_var_blocks) { k_var_blocks[j].load(p, n); got++; }
+        else if (i < sizeof k_blocks / sizeof *k_blocks && k_blocks[i].n == n && (v1 || lay == block_layout(tag))) {
+            memcpy(k_blocks[i].p, p, n);
+            got++;
+        } else {
+            skipped++;
+            if (g_log) fprintf(g_log, "# persist: block %s skipped (%s)\n", tag, i == sizeof k_blocks / sizeof *k_blocks ?
+                               "unknown" : k_blocks[i].n != n ? "another size" : "another layout");
+        }
+        p += n;
+        len -= n;
+    }
+    if (broken && g_log) fprintf(g_log, "# persist: %s ends in a broken block - the rest left out\n", what);
+    intel_loaded();
+    armies_loaded();
+    if (g_log) fprintf(g_log, "# persist: state of %s restored (saved at %.1f min): %d blocks, %d skipped\n", name,
+                       saved_at / 60000.0, got, skipped);
+}
+
 // a saved game starts (game start hook, after the new-game resets): its state file, if it belongs to it
 internal void persist_load(const char *name) {
+#ifdef EE_MOD_NATIVE
+    (void)name;   // OpenEE64: the save's own state comes as the game loads it (persist_install's reader)
+#else
     if (!g_persist || !name || !name[0]) return;
     char ees[MAX_PATH * 2], side[MAX_PATH * 2];
     persist_paths("data" OS_SEP "Saved Games" OS_SEP, name, ees, side);
     FILE *f = os_fopen(side, "rb");
     if (!f) { if (g_log) fprintf(g_log, "# persist: no state file for %s\n", name); return; }
+    // read whole before any of it is used: a block cut short (a broken file) left half old, half new state
+    long len = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
+    uint8_t *bytes = len > 0 && !fseek(f, 0, SEEK_SET) ? malloc((size_t)len) : NULL;
+    size_t got = bytes ? fread(bytes, 1, (size_t)len, f) : 0;
+    fclose(f);
     struct persist_head h, now;
-    int ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.magic, "EEAIMOD", 8);
-    if (ok && h.version != 1 && h.version != PERSIST_FORMAT) {   // a newer mod's file: its blocks can't be read
-        fclose(f);
-        if (g_log) fprintf(g_log, "# persist: %s has format %u (this mod reads 1 and %d) - ignored, the AIs start fresh\n",
-                           side, h.version, PERSIST_FORMAT);
-        return;
-    }
-    int v1 = ok && h.version == 1;   // format 1 (saves made before): no layout word, blocks matched by tag and size
+    int v1 = 0, ok = persist_head_ok(bytes, got, &h, &v1, side);
+    if (ok < 0) { free(bytes); return; }   // a newer mod's file (told)
     ok = ok && ees_stamp(ees, &now.ees_size, &now.ees_time) && h.ees_size == now.ees_size &&
 #ifdef _WIN32
          !CompareFileTime(&h.ees_time, &now.ees_time);
@@ -182,46 +264,60 @@ internal void persist_load(const char *name) {
          h.ees_time.dwHighDateTime == now.ees_time.dwHighDateTime;   // (CompareFileTime's 0: the same time)
 #endif
     if (!ok) {
-        fclose(f);
+        free(bytes);
         if (g_log) fprintf(g_log, "# persist: %s doesn't belong to this save (made without the mod?) - ignored\n", side);
         return;
     }
-    int got = 0, skipped = 0, broken = 0;
-    char tag[32];
-    uint32_t n, lay = 0;
-    if (g_log) fprintf(g_log, "# persist: %s has format %u (blocks matched by tag, size%s)\n", side, h.version,
-                       v1 ? " - no layout check" : " and layout");
-    while (fread(tag, sizeof tag, 1, f) == 1 && fread(&n, sizeof n, 1, f) == 1 && (v1 || fread(&lay, sizeof lay, 1, f) == 1)) {
-        tag[31] = 0;
-        if (n > PERSIST_MAX_BLOCK) { broken = 1; break; }
-        // read whole before it is used: a block cut short (a broken file) left half old, half new state
-        uint8_t *mp = malloc(n ? n : 1);
-        if (!mp || fread(mp, 1, n, f) != n) { free(mp); broken = 1; break; }
-        size_t i = 0, j = 0;
-        while (i < sizeof k_blocks / sizeof *k_blocks && strcmp(k_blocks[i].tag, tag)) i++;
-        while (j < sizeof k_var_blocks / sizeof *k_var_blocks && strcmp(k_var_blocks[j].tag, tag)) j++;
-        if (j < sizeof k_var_blocks / sizeof *k_var_blocks) { k_var_blocks[j].load(mp, n); got++; }
-        else if (i < sizeof k_blocks / sizeof *k_blocks && k_blocks[i].n == n && (v1 || lay == block_layout(tag))) {
-            memcpy(k_blocks[i].p, mp, n);
-            got++;
-        } else {
-            skipped++;
-            if (g_log) fprintf(g_log, "# persist: block %s skipped (%s)\n", tag, i == sizeof k_blocks / sizeof *k_blocks ?
-                               "unknown" : k_blocks[i].n != n ? "another size" : "another layout");
-        }
-        free(mp);
-    }
-    fclose(f);
-    if (broken && g_log) fprintf(g_log, "# persist: %s ends in a broken block - the rest left out\n", side);
-    intel_loaded();
-    armies_loaded();
-    if (g_log) fprintf(g_log, "# persist: state of %s restored (saved at %.1f min): %d blocks, %d skipped\n", name,
-                       h.game_time / 60000.0, got, skipped);
+    persist_blocks(bytes + sizeof h, got - sizeof h, v1, side, name, h.game_time);
+    free(bytes);
+#endif
 }
+
+#ifdef EE_MOD_NATIVE
+// OPENEE64: THE STATE IN THE SAVE ITSELF (ee/EEModSavedState.h). The game keeps the module's bytes in its saved game's
+// mods block - no .ageofai file beside it, so nothing to match by size and time. Written as any save is made (not the
+// scenario editor's scenarios: no game runs there, and a game begun from one starts fresh); read back as the game
+// loads a file, inside its game start after the mod's new-game resets (hook_game_start: its persist_load is retail's
+// place for the same), NULL for a file that holds none (a scenario, a save made without the mod: the AIs start fresh)
+int ageofai_keep_saved_state(uint8_t *(*save)(size_t *size), void (*load)(const uint8_t *p, size_t size));   // openee64/api/main.cpp
+int ageofai_in_scenario_editor(void);   // openee64/api/main.cpp
+internal uint8_t *persist_save_state(size_t *size) {
+    if (!g_persist || ageofai_in_scenario_editor()) return NULL;
+    struct persist_head h = { "EEAIMOD", PERSIST_FORMAT, game_time(), 0, { 0, 0 } };
+    uint8_t *bytes = persist_bytes(&h, size);
+    if (g_log) {
+        if (bytes) fprintf(g_log, "# persist: state kept in the save at %.1f min (%.0f KB)\n", h.game_time / 60000.0, *size / 1024.0);
+        else fprintf(g_log, "# persist: no memory for the state - the save holds none\n");
+        fflush(g_log);
+    }
+    return bytes;
+}
+internal void persist_load_state(const uint8_t *p, size_t len) {
+    struct persist_head h;
+    int v1 = 0;
+    if (!g_persist || !p || !len) {
+        if (g_log && g_persist) fprintf(g_log, "# persist: the file holds no state of the mod - the AIs start fresh\n");
+        return;
+    }
+    int ok = persist_head_ok(p, len, &h, &v1, "the save's state");
+    if (ok <= 0) {
+        if (g_log && !ok) fprintf(g_log, "# persist: the save's state is not the mod's - ignored\n");
+        return;
+    }
+    persist_blocks(p + sizeof h, len - sizeof h, v1, "the save's state", "the saved game", h.game_time);
+    takeover_loaded();   // (retail's after persist_load: a handover's observer of the save)
+}
+#endif
 
 // all call sites of the save function: E8 rel32 to it in .text
 internal void persist_install(void) {
     g_persist = g_set.save_state;
     int sites = patch_save_game(hook_save_game);
+#ifdef EE_MOD_NATIVE
+    int kept = ageofai_keep_saved_state(persist_save_state, persist_load_state);
+    if (g_log) fprintf(g_log, "# persist: save_state=%d, save hooks %d/4, the state in the save %s\n", g_persist, sites,
+                       kept ? "kept" : "FAILED");
+#else
     if (g_log) fprintf(g_log, "# persist: save_state=%d, save hooks %d/4\n", g_persist, sites);
+#endif
 }

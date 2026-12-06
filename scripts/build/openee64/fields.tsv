@@ -317,6 +317,7 @@ EEPhysics.time_ms	EEPhysics::mGameClock
 EEPhysics.steps_granted	EEPhysics::mTicksToProcess
 EEPhysics.time	EEPhysics::mGameTime
 EEPhysics.day_cycle	EEPhysics::mTimeOfDayRuns
+EEPhysics.running	EEPhysics::mTimerRunning
 ee_tile.kind	EETile::mTerrainType
 ee_tile.objects	EETile::mUnits
 ee_tile.sight	EETile::mVisibility

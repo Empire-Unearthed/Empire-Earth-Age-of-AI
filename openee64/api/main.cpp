@@ -4,7 +4,10 @@
 // the mod's folder, and its hooks through the installers, which here store the hook for the layer's overrides of the
 // game's functions (api/gen/*.cpp, api/*.cpp). docs/openee64.md
 #include <windows.h>
+#include <cstdint>
+#include <cstdlib>
 #include <string>
+#include <vector>
 
 #include "lle/LowLevelEngine.h"
 #include "ee/EEModManager.h"
@@ -75,6 +78,52 @@ extern "C" long ageofai_synced_read(long inIndex, void* outData, long inSize)
                                              static_cast<unsigned long>(inSize > 0 ? inSize : 0), &theSize))
         return -1;
     return static_cast<long>(theSize);
+}
+
+// his safe point (dll/test/control.c safe_point, retail's pass of the simulation loop) as a handler of the game's
+// tick_end (ee/EEModEvents.h: after each tick's flush, on the simulation's thread, under the world's write lock) ->
+// 1 when the host took it. The host takes it only while EEModMain runs: his install() asks then
+extern "C" int ageofai_on_tick_end(void (*inFunction)(void))
+{
+    if (layer::gModHost == NULL || layer::gMod == NULL || inFunction == NULL)
+        return 0;
+    return layer::gModHost->mOn(*layer::gMod, "tick_end", reinterpret_cast<EEModFunction>(inFunction)) ? 1 : 0;
+}
+
+// his saved state (dll/persist.c: the bytes retail writes beside a save as .ageofai) in the saved game itself
+// (ee/EEModSavedState.h): his writer gives the bytes in memory of his own (malloc; NULL: none), his reader takes the
+// save's (NULL and 0 when it holds none). 1 when the host took the two, asked as tick_end is
+extern "C" {
+typedef uint8_t* (*ageofai_save_state_fn)(size_t* outSize);
+typedef void (*ageofai_load_state_fn)(const uint8_t* inState, size_t inSize);
+}
+static ageofai_save_state_fn sSaveState;
+static ageofai_load_state_fn sLoadState;
+static void WriteState(std::vector<unsigned char>& outState)
+{
+    size_t theSize = 0;
+    uint8_t* theBytes = sSaveState(&theSize);
+    if (theBytes != NULL)
+        outState.assign(theBytes, theBytes + theSize);
+    free(theBytes);
+}
+static void ReadState(const unsigned char* inState, unsigned long inSize)
+{
+    sLoadState(inState, inState != NULL ? static_cast<size_t>(inSize) : 0);
+}
+extern "C" int ageofai_keep_saved_state(ageofai_save_state_fn inSave, ageofai_load_state_fn inLoad)
+{
+    if (layer::gModHost == NULL || layer::gMod == NULL || inSave == NULL || inLoad == NULL)
+        return 0;
+    sSaveState = inSave;
+    sLoadState = inLoad;
+    return layer::gModHost->mKeepSavedState(*layer::gMod, &WriteState, &ReadState) ? 1 : 0;
+}
+
+// whether the scenario editor is open (no game runs: a save there is its scenario's, which keeps no AI's state)
+extern "C" int ageofai_in_scenario_editor(void)
+{
+    return EEModIsInScenarioEditor() ? 1 : 0;
 }
 
 EE_MOD_EXPORT long EEModMain(const EEModHost* inHost, const EEMod& inMod)

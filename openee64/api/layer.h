@@ -16,6 +16,10 @@ namespace layer {
 // the object behind his opaque pointer, as OpenEE64's class
 template <class C> inline C* obj(const void* inObject) { return static_cast<C*>(const_cast<void*>(inObject)); }
 
+// a member's address for his pointer to it (his kind_x_at), without the member's const or volatile, which his C type
+// does not carry (EEPhysics::mTimerRunning is a volatile bool: his physics_running_at a uint8_t *)
+template <class M> inline std::remove_cv_t<M>* addr(M& inMember) { return const_cast<std::remove_cv_t<M>*>(&inMember); }
+
 // a number his pointer may step through: not a byte (a byte pointer is a raw address, a text, a flag) nor a class
 // (his opaque types, ee_unit ..., are incomplete: never asked their size)
 template <class P, bool = std::is_arithmetic_v<P> || std::is_enum_v<P>> struct Number : std::false_type {};

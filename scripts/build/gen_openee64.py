@@ -157,12 +157,12 @@ class Layer:
         o = "layer::obj<%s>(o)->%s" % (full, member)
         if m.type in LAYOUTS:   # a container of the runtime library: only where it is
             x = n(m.name + "_at")
-            return self.put(area, cls, x, "uint8_t *%s(const %s *o) { return reinterpret_cast<uint8_t *>(&%s); }" % (x, his, o))
+            return self.put(area, cls, x, "uint8_t *%s(const %s *o) { return reinterpret_cast<uint8_t *>(layer::addr(%s)); }" % (x, his, o))
         c = g.ctype(m.type, m.where)
         p = gen_api.ptr(c)
         if self.embedded(m):
             x = n(m.name + "_at")
-            return self.put(area, cls, x, "%s(const %s *o) { return reinterpret_cast<%s>(&%s); }" % (gen_api.decl(p, x), his, p, o))
+            return self.put(area, cls, x, "%s(const %s *o) { return reinterpret_cast<%s>(layer::addr(%s)); }" % (gen_api.decl(p, x), his, p, o))
         get, put, at = n("get_" + m.name), n("set_" + m.name), n(m.name + "_at")
         member = "std::remove_reference_t<decltype((%s))>" % o
         used = used_names()
@@ -176,7 +176,7 @@ class Layer:
             # does not use is NULL where it cannot be right
             if at in used:
                 body = ('static_assert(layer::holds_array<%s, %d, %s>(), "%s: his %d values and OpenEE64\'s member '
-                        'differ in layout - his code reads them by index (%s, %s)"); return reinterpret_cast<%s>(&%s);'
+                        'differ in layout - his code reads them by index (%s, %s)"); return reinterpret_cast<%s>(layer::addr(%s));'
                         % (c, m.fixed, member, at, m.fixed, get, put, p, o))
             else:
                 body = "return layer::first<%s>(%s);" % (c, o)
@@ -202,9 +202,9 @@ class Layer:
         same = "layer::same_storage<%s, %s>()" % (member, c)
         if at in used:
             body = ('static_assert(%s, "%s: his type and OpenEE64\'s member differ in size or kind - his code reads it '
-                    'by %s, %s"); return reinterpret_cast<%s>(&%s);' % (same, at, get, put, p, o))
+                    'by %s, %s"); return reinterpret_cast<%s>(layer::addr(%s));' % (same, at, get, put, p, o))
         else:
-            body = "if constexpr (%s) return reinterpret_cast<%s>(&%s); else return nullptr;" % (same, p, o)
+            body = "if constexpr (%s) return reinterpret_cast<%s>(layer::addr(%s)); else return nullptr;" % (same, p, o)
         self.put(area, cls, at, "%s(const %s *o) { %s }" % (gen_api.decl(p, at), his, body))
 
     def embedded(self, m):

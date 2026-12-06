@@ -776,9 +776,12 @@ internal void console_run(void) {
 // EEGraphics::vf1 0x4FEEC9 does): what runs here while it is set has the world the step has - freed under it, the
 // step would fault too. A pause is the lockstep server's (game.paused) and keeps it set. Not the world's, so always:
 // the pipe's commands and the chat's console (menus too), the scenario editor's walls (its own test), the notices on
-// the screen, the sound log, a random map's start at sea (mapgen.c: a game's or the editor's)
+// the screen, the sound log, a random map's start at sea (mapgen.c: a game's or the editor's).
+// OpenEE64 has no such loop to hook: its tick_end event (ee/EEModEvents.h: after each tick's flush, on the simulation's
+// thread, under the world's write lock) calls the same safe point - only while a game runs, so the menus' and the
+// editor's parts there have no pass (the editor's hooks are not there either).
 internal int sim_started(void);
-internal long __thiscall hook_sim_receive(void *thread, void *a, void *b, void *c) {
+internal void safe_point(void) {
     if (sim_started()) {
         diplo_safe_point();
         upgrade_stragglers();
@@ -803,11 +806,20 @@ internal long __thiscall hook_sim_receive(void *thread, void *a, void *b, void *
         os_event_set(g_req.done);
     }
     if (g_console_head != g_console_tail) console_run();
+}
+
+#ifdef EE_MOD_NATIVE
+int ageofai_on_tick_end(void (*fn)(void));   // openee64/api/main.cpp: a handler of OpenEE64's tick_end
+internal BOOL patch_sim_loop(void) { return ageofai_on_tick_end(safe_point); }
+#else
+internal long __thiscall hook_sim_receive(void *thread, void *a, void *b, void *c) {
+    safe_point();
     return ts_receive(thread, a, b, c);
 }
 
 // the simulation loop's `call [TSThread::Receive]` -> hook_sim_receive
 internal BOOL patch_sim_loop(void) { return patch_sim_receive(hook_sim_receive); }
+#endif
 
 // Turbo (autotest): each pass of the simulation loop first waits for a TMTimer (thread +0x48, period +0x54 =
 // 22 ms) to set an event - TSEvent::Wait(3000) through `call [0x823688]` at 0x5533C5 (0 = signalled, 0x11 =

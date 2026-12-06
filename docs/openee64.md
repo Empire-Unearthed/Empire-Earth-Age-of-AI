@@ -152,6 +152,23 @@ Adapters left out by hand, which get a body from missing.h:
 - `unit_reload_wait`, `unit_attack_anim` (dropped.tsv): call `EEComplexUnit::Fn1FEA22` and `EEGetAttackFrameSet`,
   which the exe does not export.
 
+## The safe point and saved games
+
+Retail's safe point is a pass of the simulation's loop between two ticks (`dll/test/control.c` `safe_point`: the
+queued surrenders, upgrades for walls and towers finished after them, units that answer fire or shoot units before
+buildings, citizens sent back to a site, a resigned player's spoils, `setup.eeai`'s triggers, a random map's start at
+sea, the notices on the screen, the chat's console). OpenEE64 has no such loop to hook: the mod listens to its
+`tick_end` event (`ee/EEModEvents.h`, after each tick's flush, on the simulation's thread), which calls the same
+function (`api/main.cpp` `ageofai_on_tick_end`). Only while a game runs: the menus' and the editor's parts of it have
+no pass there. The log's `# control: sim loop hook ok` says it is registered.
+
+Retail keeps the mod's memory of a game (the AIs' opinions, armies, plans, the scripts ...: `dll/persist.c`) in a
+`.ageofai` file beside the save. On OpenEE64 the same bytes go into the saved game itself, the game's place for a
+module's own state (`ee/EEModSavedState.h`, `api/main.cpp` `ageofai_keep_saved_state`): written as the game is saved
+(not in the scenario editor), read back as the game loads it, inside the mod's game start after its new-game resets,
+as retail reads its file. The log: `# persist: ... the state in the save kept` at the start, `state kept in the save`
+at a save, `state of the saved game restored: N blocks, 0 skipped` at a load.
+
 ## Without a body
 
 Every function of his API that no unit defines gets a body from `api/gen/missing.h`. That body writes one line to his
@@ -181,9 +198,8 @@ for the generator.
   and left it after the first entry.
 
 - Linux and macOS (below, "Linux and macOS"): built for Linux, not yet run; not built for macOS.
-- The engine's events (game started, loaded, saving, the tick's end), the safe-point tick, the saved state, the speed
-  cap, and Art of Conquest running beside it (`g_exe_build = 1`) are not wired
-  yet.
+- The engine's events game_started, game_loaded and game_saving (the mod has its own game start and save hooks), the
+  speed cap, and Art of Conquest running beside it (`g_exe_build = 1`) are not wired yet.
 
 ## Linux and macOS
 
