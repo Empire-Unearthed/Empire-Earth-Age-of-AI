@@ -717,14 +717,17 @@ class ai_base
     {
         ///
         /// --- advanced tuning (same for all difficulties) ---
-        /// workers the AI grows to before it starts saving for the early epochs
+        /// workers the AI grows to before its houses, towers and the army's metal come first (from the
+        /// Copper Age: below it the economy first). Citizens before the Copper Age train while all its
+        /// workers together cost less than the epochs' food to it, and the food it
+        /// has and finds still pays them
         [advanced]
         int min_workforce = 40;
         /// before the Copper Age: citizens on stone, gold and iron only for the epoch costs + this much for the army
         /// (else they sat on 1000 iron while the Stone Age waited for food); -1 = follow the army's demand
         [advanced]
         int mineral_worker_margin = 300;
-        /// share of the wild food it has found (berries) the AI counts on gathering
+        /// share of the wild food it has found (berries and herds) the AI counts on gathering
         [advanced, range(0, 1)]
         share wild_food_share = 0.6;
         /// food above the epoch reserve + this amount may always go into the army (no endless hoarding)
@@ -737,7 +740,7 @@ class ai_base
         /// from the Copper Age on: minutes before a planned epoch advance in which the AI starts saving
         [advanced]
         int reserve_window_min = 5;
-        /// distance (tiles) from the base within which the wild food (berries) counts for the food budget before farms
+        /// distance (tiles) from the base within which the wild food (berries and herds) counts for the food budget before farms
         [advanced]
         int site_max_distance = 20;
     }

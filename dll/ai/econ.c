@@ -33,6 +33,7 @@ internal struct { uint32_t last_t; int init; float mil[7]; int income[7], mil_sp
 // copper_plan=next_epoch (early_army: gone 2026-11-30). Head-to-head: v_early_towers ... v_copper_plan for the variant players.
 internal int g_v_copper = -1;
 internal int g_min_workforce = 40;          // [ai_base] min_workforce (COPPER PLAN below)
+internal int food_fierce(int t);             // food.c
 internal int g_food_floor = 18;             // [ai_base] food_floor: copper_plan=next_epoch, food workers wanted before farms (half the workers up to this)
 internal int g_cit_queue = 0;                // [ai_base] citizen_queue: copper_plan=next_epoch, citizens paid ahead while saving (0 = any)
 internal float g_epoch_share = 0.40f;        // [ai_base] epoch_share: copper_plan=next_epoch, of the income into the epoch account
@@ -1307,8 +1308,24 @@ internal void econ_tick(ee_player *pl, uint32_t now) {
 
 // The pre-farm food budget is what the map offers: wild food (forage sites) the AI has explored within safe
 // reach of its base (g_site_max_dist), like a player counting the berry patches around his town. Only part
-// of it will actually be gathered (competition, losses), hence g_wild_share.
+// of it will actually be gathered (competition, losses), hence g_wild_share. The animals to hunt there too (a
+// planetfall start's planets have more herds than bushes, 2026-12-06), not the fierce ones: a look every 2 s at most
 internal float g_wild_share = 0.6f;   // ageofai.ini [budget] wild_food_share
+internal struct { uint32_t t; int food; } g_wild_herds[16];
+internal int wild_herds(ee_player *pl, int bx, int by) {
+    unsigned idx = (unsigned)player_get_index(pl) & 15;
+    uint32_t now = game_time();
+    if (g_wild_herds[idx].t && now >= g_wild_herds[idx].t && now - g_wild_herds[idx].t < 2000) return g_wild_herds[idx].food;
+    int total = 0, lim = g_site_max_dist * g_site_max_dist;
+    for (struct grid_it it = grid_it_box(bx, by, g_site_max_dist, 1); grid_it_next(&it); ) {
+        ee_unit *u = it.u;
+        if (unit_type_get_resource_type(it.td) != 2 || !unit_moves(u) || unit_owner_index(u) > 0 || food_fierce(unit_type_get_id(it.td)) ||
+            !unit_on_map(u) || unit_get_amount(u) <= 0 || ivec2_dist2(unit_get_tile(u), iv2(bx, by)) >= lim || !explored_by(u, pl)) continue;
+        total += unit_get_amount(u);
+    }
+    g_wild_herds[idx].t = now ? now : 1; g_wild_herds[idx].food = total;
+    return total;
+}
 internal int wild_food(ee_player *pl) {
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     void *bm = cm ? civ_mgr_get_build_mgr(cm) : NULL;
@@ -1324,7 +1341,7 @@ internal int wild_food(ee_player *pl) {
         if (!explored_by(s, pl)) continue;
         total += unit_get_amount(s);
     }
-    return total;
+    return total + wild_herds(pl, bx, by);
 }
 
 // Worker targets (after ComputeTargets), pre-farm epochs only: the original targets follow each resource's
@@ -2047,6 +2064,7 @@ internal void rates_update(ee_player *pl, unsigned idx, uint32_t now) {
 }
 
 internal int g_reserve_window_ms = 5 * 60000;   // ageofai.ini [budget] reserve_window_min
+#define CIT_FOOD_MARGIN 500   // FOOD TO THE COPPER AGE: food past the epochs' the citizens leave
 internal void budget_reserve(ee_player *pl, int reserve[7]) {
     memset(reserve, 0, 7 * sizeof *reserve);
     ee_tech_tree *tt = player_get_tech_tree(pl);
@@ -2058,12 +2076,10 @@ internal void budget_reserve(ee_player *pl, int reserve[7]) {
     // FOOD, the player's Stone Age game of 2026-11-18 on an islands map: following him, his AIs held nothing and trained
     // citizens with all the food the island's herds gave; when he advanced at minute 23 the herds were eaten, the epoch
     // cost food it never had again - no Stone Age, so no dock and no fishing boat, 155 of 215 citizens idle at minute 89)
-    // CITIZENS FIRST (the player 2026-12-06, a sea start with 30 citizens, 800 food in the bank and none trained for
-    // 13 minutes - every request refused for the Tool and Copper Ages' 1600 food: "getting food going and starting to
-    // produce citezens is most important"): before the farms no food is held while its workforce is under
-    // min_workforce - the citizens it trains bring the wild food in that pays the epochs; above it, FINITE FOOD holds
+    // (the citizens pay past it while the food the AI has and finds still pays the epochs: FOOD TO THE COPPER AGE, the
+    // citizens' check in the budget)
     if (follow_held(pl)) {
-        if (copper_mode(pl) && next <= FARM_EPOCH && !g_rs_econ_first[(unsigned)player_get_index(pl) & 15] && workforce(pl) >= g_min_workforce) reserve[2] = epoch_cost(pl, next, 2);
+        if (copper_mode(pl) && next <= FARM_EPOCH && !g_rs_econ_first[(unsigned)player_get_index(pl) & 15]) reserve[2] = epoch_cost(pl, next, 2);
         return;
     }
     ee_tech_data *data = tt_epoch_get_tech_data(tech_tree_epoch_rec_at(tt, next));
@@ -2071,7 +2087,6 @@ internal void budget_reserve(ee_player *pl, int reserve[7]) {
     if (copper_mode(pl) && next <= FARM_EPOCH) {   // copper_plan=next_epoch: only the next epoch's
         for (int r = 2; r < 7; r++)
             for (int e = next; e <= (copper_mode(pl) == 2 ? next : FARM_EPOCH); e++) reserve[r] += epoch_cost(pl, e, r);
-        if (workforce(pl) < g_min_workforce) reserve[2] = 0;   // CITIZENS FIRST (above)
         return;
     }
     int remaining = (int)(civ_mgr_get_timer(cm, 0) - game_time());
@@ -2456,14 +2471,28 @@ internal void train_budget(ee_player *pl, unsigned idx, const struct ai_cfg *cfg
     int recover = recovering(pl);
     for (int r = 2; r < 7; r++) {
         int visible = req_unit ? stock[r] : ship && navy_earmarked(idx) ? stock[r] - sp[r] : stock[r] - reserve[r];   // a requirement unit: the epoch waits for it
-        // citizens before farms: they pay only food, and only what the food budget (stock + reachable wild
-        // food) doesn't need for the epochs; a tiny workforce always grows
+        // FOOD TO THE COPPER AGE (the player 2026-12-06: "a hardcoded 40 citecen limits isnt the right way to go. but the ai
+        // should still ensure that the available food is enough to age up to copper witout getting stuck"): citizens
+        // before farms pay only food, the whole stock while
+        // - its workers together cost less than the epochs' food to the Copper Age (reserve[2]: 32 citizens for 1600):
+        //   saving that food takes (epochs' food) / (food income) seconds, in which a new citizen brings its share of
+        //   the food work, (food gatherers) / (workforce) of a gatherer - (epochs' food) / (workforce), more than it
+        //   costs below that. Past it the epoch waits for no more citizens: the full reserve. Not the food gatherers
+        //   alone: the new ones went to wood and the mines (Continental: 11 on food of 130, the Tool Age at minute 53
+        //   instead of 30); not the food still to save after the bank's (the epoch sooner by the stock): a start with
+        //   food in the bank trained none - planetfall 31 citizens in 15 minutes instead of 174, the player's sea start
+        // - and the food it has and finds still pays them: the stock and wild_food_share of the wild food in reach
+        //   (wild_food: bushes and herds) cover the epochs' food and CIT_FOOD_MARGIN, else saved (FINITE FOOD, budget_reserve)
+        // Before, a fixed min_workforce (40): past it none (a sea start of 100 trained none), below it the map's food
+        // the only gate - alone, without the 40, it grew citizens while the herds lasted: the Tool Age at minute 55
+        // instead of 30 (Continental, 2026-12-06). A tiny workforce always grows.
+        // MEASURED against min_workforce's 40 (Continental 80 minutes, seeds 1-6, 18 AIs): the Tool Age at minute 24.4
+        // (30.1), the Copper Age at 39.6 (41.4), all 18 both; population at minute 75 2747 (2751). Planetfall (seeds 1-3,
+        // 12 AIs): 109 citizens trained in 15 minutes (174), the Tool Age by 4 (none); a sea start of 100 the same.
         if (cit && cmode == 1 && ep < FARM_EPOCH) {
-            int wf = workforce(pl);
-            if (r != 2 || wf < 10) visible = stock[r];
-            else if (wf < g_min_workforce && stock[2] + (int)(wild_food(pl) * g_wild_share) >= reserve[2] + 500)
-                visible = stock[2];   // enough food on the map: grow the economy first
-            // else: workforce built (or the map is poor) -> save: the full reserve applies
+            if (r != 2 || workforce(pl) < 10) visible = stock[r];
+            else if (workforce(pl) * unit_cost(pl, req[0], 2) < reserve[2] && stock[2] + (int)((float)wild_food(pl) * g_wild_share) >= reserve[2] + CIT_FOOD_MARGIN)
+                visible = stock[2];
         }
         if (cit && cmode == 2 && ep < FARM_EPOCH) {   // never stopped by the reserve: all but the epoch account
             int acc = g_epoch_acc_ep[idx] == ep + 1 ? (int)g_epoch_acc[idx][r] : 0;

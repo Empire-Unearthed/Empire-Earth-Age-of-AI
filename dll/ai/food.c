@@ -187,7 +187,6 @@ internal void food_plan_needs(ee_player *pl, ee_resource_mgr *rm, int *need, con
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     if (!(FOOD_PLAN(idx) & 1)) return;
     int wf = workforce(pl), want = (int)(player_get_citizen_share(pl) * (float)player_get_pop_cap(pl));
-    if (copper_mode(pl) == 1 && want > g_min_workforce) want = g_min_workforce;   // the plan saves from there on
     int more = want - wf;
     if (more > 10) more = 10;
     if (more > 0) need[2] += 50 * more;
