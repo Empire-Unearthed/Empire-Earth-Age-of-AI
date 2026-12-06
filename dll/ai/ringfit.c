@@ -43,7 +43,11 @@
 // destination that got the longest way round (cut off, or FIT_DETOUR steps and a quarter more than before) gets a
 // gate: of the straight runs of five of the line's pieces (to lay, or standing) on level ground with open ground on
 // both sides (what the game's gate needs, gate_fits) the one nearest where that destination's way crossed the line,
-// within FIT_GATE_REACH; FIT_GATES at most. The gates' pieces are laid first and nothing is laid that would shut
+// within FIT_GATE_REACH; FIT_GATES at most. GATES APART (the player 2026-12-06, a picture of P3's ring: two gates on
+// one straight with a tower between - "a gate is a weakpoint, having 2 beside each other makes not much sence"): the
+// straightest run wins over the nearest, so a second way crossing near a gate got its own on the same straight. No
+// gate's middle within FIT_GATE_APART of another's (nor A GATE'S PLACE's); a way that crosses the line where only
+// such runs are goes through the gate beside, its few steps more taken. The gates' pieces are laid first and nothing is laid that would shut
 // something in (defence.c encl_lay, NOTHING SHUT IN). Towers: 2 tiles inside the line, beside the gates first, then
 // FIT_TOWER_GAP apart along it.
 // A GATE'S PLACE: the cheapest line has no such run where it is short - across a neck of three tiles between a wood
@@ -130,6 +134,7 @@ enum { FI_NONE, FI_LAND, FI_SHALLOW, FI_SEA, FI_POCKET = 16, FI_PSINK = 32, FI_S
 #define FIT_GATES 6
 #define FIT_DETOUR 16
 #define FIT_GATE_REACH 16
+#define FIT_GATE_APART 14
 #define FIT_TOWER_GAP 8
 #define FIT_PIN_REACH 10
 // a tile: no ground a citizen walks (water, cliffs, off the map), open ground, a tree, something else in the way, a
@@ -162,6 +167,7 @@ internal struct fit_plan {
     int cost, nogate, open, trees, objs, stand;   // the last look's: the cut's price, destinations no gate could be found for, pieces to lay, the line's tiles under trees, under something else, walled
     unsigned plans, fails, held; uint32_t us, us_max, log_t; uint8_t why;   // held: looks that kept a plan that no longer holds (COMMITTED)
     unsigned ng_line, ng_level, ng_sides;   // THE GATES, why the runs of five nearest a crossing were none: not five of the line in a row, not level, no open ground on both sides
+    unsigned beside;   // GATES APART: ways sent through the gate beside their crossing instead of a second gate there
     uint32_t run_t;   // COMMITTED: when a run of this plan was last ordered (0: none yet - it waits for its stone)
     uint32_t wait_t;  // COMMITTED: since it was chosen to be laid and waits for its stone (0: not chosen)
     int outgrown, plan_worth;   // ROOM TO GROW: plans the town walked out of; the town's worth at the last plan
@@ -857,6 +863,30 @@ internal void fit_shut(struct fit_plan *fp) {
 // THE GATES: the kept ones still on the line (fit_shut), then one more for the destination with the longest way
 // round while there is such
 // - where none can be, A GATE'S PLACE for it (`pins`: may make them); the places made (the line is planned again then)
+// GATES APART: a gate (or A GATE'S PLACE) whose middle is within FIT_GATE_APART of x,y - this plan's; and on this
+// line, its other towns' plans' (two rings meet: the first test games' close pairs left were such, a new town's gate
+// beside its neighbour's on the stretch they share) and one standing (the window's FF_GATE: its tiles reach two from
+// the middle). A gate of a line apart (a ring beside, an inner wall) is no way through this one: not counted
+internal int fit_gate_near(const struct fit_plan *fp, int x, int y) {
+    const int a2 = FIT_GATE_APART * FIT_GATE_APART;
+    for (int g = 0; g < fp->ngate; g++) if (ivec2_dist2(iv2(fp->gate[g].x, fp->gate[g].y), iv2(x, y)) < a2) return 1;
+    for (int p = 0; p < fp->npin; p++) if (ivec2_dist2(iv2(fp->pin[p].x, fp->pin[p].y), iv2(x, y)) < a2) return 1;
+    for (int s = 0; fp->pl && s < RING_N; s++) {
+        const struct fit_plan *o = &g_fit[player_get_index(fp->pl) & 15][s];
+        if (o == fp || !o->n || o->pl != fp->pl) continue;
+        for (int g = 0; g < o->ngate; g++) {
+            int lx = o->gate[g].x - g_fitw.x0, ly = o->gate[g].y - g_fitw.y0;
+            if (lx >= 0 && ly >= 0 && lx < FIT_W && ly < FIT_W && (g_fitw.f[ly * FIT_W + lx] & FF_CUT) && ivec2_dist2(iv2(o->gate[g].x, o->gate[g].y), iv2(x, y)) < a2) return 1;
+        }
+    }
+    int r = FIT_GATE_APART - 3, lx = x - g_fitw.x0, ly = y - g_fitw.y0;
+    for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++) {
+            int tx = lx + dx, ty = ly + dy;
+            if (tx >= 0 && ty >= 0 && tx < FIT_W && ty < FIT_W && dx * dx + dy * dy <= r * r && (g_fitw.f[ty * FIT_W + tx] & (FF_GATE | FF_CUT)) == (FF_GATE | FF_CUT)) return 1;
+        }
+    return 0;
+}
 internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, ivec2 b, ee_map *map, int pins) {
     static struct fit_dest dst[768];
     int nd = 0, made = 0, margin = 0;
@@ -867,6 +897,23 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
         if (have || fit_gate_no(map, fp->pin[p].x, fp->pin[p].y, fp->pin[p].dir)) continue;
         fp->gate[fp->ngate].x = fp->pin[p].x; fp->gate[fp->ngate].y = fp->pin[p].y; fp->gate[fp->ngate++].dir = fp->pin[p].dir;
         for (int i = -2; i <= 2; i++) { int j = fit_i(fp->pin[p].x + ux * i, fp->pin[p].y + uy * i); g_fitw.f[j] = (uint16_t)((g_fitw.f[j] | FF_GPLAN) & ~FF_SHUT); }
+    }
+    // GATES APART: a gate its other towns' plans have where this line runs too (its five tiles on the cut) is this
+    // plan's as well - the ways go through it, and fit_gate_near keeps a second one from beside it
+    for (int t = 0; fp->pl && t < RING_N; t++) {
+        const struct fit_plan *o = &g_fit[player_get_index(fp->pl) & 15][t];
+        if (o == fp || !o->n || o->pl != fp->pl) continue;
+        for (int g = 0; g < o->ngate && fp->ngate < FIT_GATES; g++) {
+            int ux = k_gate_step[o->gate[g].dir][0], uy = k_gate_step[o->gate[g].dir][1], on = 1, have = 0;
+            for (int i = -2; i <= 2 && on; i++) {
+                int lx = o->gate[g].x + ux * i - g_fitw.x0, ly = o->gate[g].y + uy * i - g_fitw.y0;
+                on = lx >= 0 && ly >= 0 && lx < FIT_W && ly < FIT_W && (g_fitw.f[ly * FIT_W + lx] & FF_CUT);
+            }
+            for (int k = 0; k < fp->ngate && !have; k++) have = abs(fp->gate[k].x - o->gate[g].x) <= 4 && abs(fp->gate[k].y - o->gate[g].y) <= 4;
+            if (!on || have) continue;
+            fp->gate[fp->ngate++] = o->gate[g];
+            for (int i = -2; i <= 2; i++) { int j = fit_i(o->gate[g].x + ux * i, o->gate[g].y + uy * i); g_fitw.f[j] = (uint16_t)((g_fitw.f[j] | FF_GPLAN) & ~FF_SHUT); }
+        }
     }
     for (int i = 0; i < s->nb; i++) fit_dest_add(dst, &nd, 768, s->b[i].x, s->b[i].y, s->bs[i], FD_BUILDING);   // its buildings
     void *cm = player_get_civ_mgr(pl);
@@ -910,7 +957,7 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
         if (worst < 0) break;
         if (worst == last) { dst[worst].live = 0; fp->nogate++; continue; }   // its gate did not shorten its way: no second one beside it
         last = worst;
-        int X = -1, bc = -1, bdir = 0, bd = FIT_GATE_REACH * FIT_GATE_REACH + 1, bs = 0, why_d = 0x7FFFFFFF, why = 1;
+        int X = -1, bc = -1, bdir = 0, bd = FIT_GATE_REACH * FIT_GATE_REACH + 1, bs = 0, why_d = 0x7FFFFFFF, why = 1, beside = 0;
         for (int j = dst[worst].t0; j >= 0 && g_fitw.d0[j] > 0; ) {   // its way without the line, back to the base point: where it crosses the line
             if (g_fitw.f[j] & FF_SHUT) X = j;
             int nx = -1;
@@ -924,6 +971,7 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
             if (!(g_fitw.f[i] & FF_CUT) || (g_fitw.cls[i] != FC_FREE && g_fitw.cls[i] != FC_OWN)) continue;
             int dx = i % FIT_W - X % FIT_W, dy = i / FIT_W - X / FIT_W, d2 = dx * dx + dy * dy;
             if (d2 > FIT_GATE_REACH * FIT_GATE_REACH) continue;
+            if (fit_gate_near(fp, g_fitw.x0 + i % FIT_W, g_fitw.y0 + i / FIT_W)) { beside = 1; continue; }   // GATES APART
             for (int dir = 1; dir <= 4; dir++) {
                 int no = fit_gate_no(map, g_fitw.x0 + i % FIT_W, g_fitw.y0 + i / FIT_W, dir), st = no ? 0 : fit_straight(g_fitw.x0 + i % FIT_W, g_fitw.y0 + i / FIT_W, dir, 0);
                 if (!no && (st > bs || (st == bs && d2 < bd))) { bd = d2; bs = st; bc = i; bdir = dir; }   // A GATE IN A STRAIGHT
@@ -931,6 +979,7 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
                 if (d2 < why_d || (d2 == why_d && no > why)) { why_d = d2; why = no; }   // the nearest run that was none: by what it came nearest to being one
             }
         }
+        if (bc < 0 && beside && most < 100000) { dst[worst].live = 0; fp->beside++; continue; }   // GATES APART: through the gate beside the crossing
         if (bc < 0) {   // no gate can be there: A GATE'S PLACE near the crossing, else its way round stays
             int pc = -1, pdir = 0, pin = 0, pd = FIT_PIN_REACH * FIT_PIN_REACH + 1, ps = 0;
             dst[worst].live = 0;
@@ -940,6 +989,7 @@ internal int fit_gates(ee_player *pl, struct fit_plan *fp, struct encl_scan *s, 
                     int dx = i % FIT_W - X % FIT_W, dy = i / FIT_W - X / FIT_W, d2 = dx * dx + dy * dy, taken = 0;
                     if (d2 > FIT_PIN_REACH * FIT_PIN_REACH || g_fitw.d0[i] < 0) continue;
                     for (int p = 0; p < fp->npin && !taken; p++) taken = abs(fp->pin[p].x - g_fitw.x0 - i % FIT_W) < 8 && abs(fp->pin[p].y - g_fitw.y0 - i / FIT_W) < 8;
+                    taken |= fit_gate_near(fp, g_fitw.x0 + i % FIT_W, g_fitw.y0 + i / FIT_W);   // GATES APART
                     if (taken) continue;
                     for (int dir = 1; dir <= 4; dir++) {
                         int sa[10], sb[10], na = fit_pin_side(g_fitw.x0 + i % FIT_W, g_fitw.y0 + i / FIT_W, dir, 1, sa), nb = fit_pin_side(g_fitw.x0 + i % FIT_W, g_fitw.y0 + i / FIT_W, dir, -1, sb), da = 0, db = 0;
@@ -1264,9 +1314,9 @@ internal void fit_plan(ee_player *pl, unsigned idx, struct encl *e, struct encl_
         for (int p = 0; p < fp->npin; p++) for (int g = 0; g < fp->ngate; g++) pin_gates += fp->gate[g].x == fp->pin[p].x && fp->gate[g].y == fp->pin[p].y;
         fp->log_t = now ? now : 1;
         fprintf(g_log, "# ring: P%u at %.1f min: town %d at %d,%d worth %d, fitted %d steps out (%s; plan %u, %u without a cut, %u looks a plan that no longer held was kept) round %d buildings and %d mines by them - %d tiles: %d to wall, %d walled, %d under trees, %d under other things; "
-                "price %d; %d gates, %d of them at the %d places chosen for one (%u such made, %u with their gate standing, %u given up), %d ways left without one (so far no run of five on the line %u, not level %u, no open ground on both sides %u); the town shut off from the land around at %u of %u looks since its walls began; %d open tiles of the window under shallow water, a wall can stand on %d; %u us (the longest %u)\n",
+                "price %d; %d gates, %d of them at the %d places chosen for one (%u such made, %u with their gate standing, %u given up), %d ways left without one (so far no run of five on the line %u, not level %u, no open ground on both sides %u; through the gate beside %u); the town shut off from the land around at %u of %u looks since its walls began; %d open tiles of the window under shallow water, a wall can stand on %d; %u us (the longest %u)\n",
                 idx, now / 60000.0, e->slot, e->ax, e->ay, e->worth, fp->margin, whys[why < 7 ? why : 0], fp->plans, fp->fails, fp->held, held, mines, fp->n, fp->open, fp->stand, fp->trees, fp->objs, fp->cost, fp->ngate, pin_gates, fp->npin, fp->pins, fp->pins_done, fp->pins_lost, fp->nogate,
-                fp->ng_line, fp->ng_level, fp->ng_sides, fp->shut, fp->looks, g_fitw.wade, g_fitw.wade_wall, fp->us, fp->us_max);
+                fp->ng_line, fp->ng_level, fp->ng_sides, fp->beside, fp->shut, fp->looks, g_fitw.wade, g_fitw.wade_wall, fp->us, fp->us_max);
         fprintf(g_log, "# ring: P%u town %d committed: %s; plans laid to their last piece %u, given up after %u min without a run %u\n", idx, e->slot,
                             !fp->open ? "laid" : fp->run_t ? "being laid" : "waits for its stone", fp->closed, FIT_STALL / 60000, fp->stalled);
         if (why) fprintf(g_log, "# ring: P%u town %d straightened: %d stretches pulled straight, bends %d -> %d, of them lone (a round post) %d -> %d, price %+d, %d checks of the cut; lines refused: the town got out %d, no piece can stand %d, beside the line %d, outside for certain %d, a new joint %d, dearer %d\n",
