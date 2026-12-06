@@ -747,6 +747,7 @@ internal void ai_step_end(void) {
     civ_powers_step();   // engine/civ_powers.c: the powers out of the players' civilizations, once they are there
     energy_walls_step();   // engine/energy_walls.c: each second, the space walls without their field given it
     build_menu_step();   // engine/build_menu.c: the space buildings' buttons two rows up, once they are there
+    wall_next_step();   // ai/defence.c ALONG THE WALL: the wall builders noted this step sent on to the next piece
     for (unsigned i = 1; i < game_player_count() && i < 16; i++) {
         ee_player *pl = game_players()[i];
         if (!pl || is_out(pl) || GAME_AI(i)) continue;
@@ -979,6 +980,7 @@ internal void install(HMODULE self) {
     turns_install();   // before ship_turns: it finds the models by their slot 7, which ship_turns replaces
     collide_install();
     groupmove_install();
+    if (sim) g_build_done_also = wall_built_by;   // ai/defence.c ALONG THE WALL: an AI's wall builder noted, sent on at the step's end
     build_retry_install();
     units_first_install();
     if (sim) shiproute_install(g_autotest ? g_ini : NULL);   // also the naval step's guard

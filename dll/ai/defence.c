@@ -24,6 +24,7 @@
 // built (into a gap, before the wall, by the wall manager's drag, or onto the finished wall: it stayed at 1 hit
 // point); a run into the water or off the map crashed the game's placement (0x497C3F -> 0x636E30, a null tile).
 internal int g_def_dist = 10;
+internal unsigned g_wall_next[16], g_wall_next_none[16];   // ALONG THE WALL: builders sent on to the next piece; done with none within reach
 internal int g_aa_ahead_b = 3;   // [ai_base] anti_air (gone 2026-11-27: always on), aa_ahead, aa_ahead_buildings (below)
                  // [ai_base] aa_expected, [autotest] v_aa_expected (ANTI-AIR, BY THE AIR FORCE IT EXPECTS)
 #define AAS_SCALE 50   // STRONG, THE SIZE FOR A THREAT: percent
@@ -749,11 +750,11 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
                 }
             fprintf(g_log, "# enclose diag: P%u open ring tiles: %d placeable, %d hold an object, %d bare but refused; the land's edges: %d ocean, %d no area, %d another land\n",
                     idx, place, obj, bare, nb_ocean, nb_none, nb_other);
-            fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), town %d at %d,%d worth %d - value %d, the ring's price %d (stone weighed %d%%): %s; ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u, refused by the game %u; safe space %d of %d tiles, mines %d of %d%s\n",
+            fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), town %d at %d,%d worth %d - value %d, the ring's price %d (stone weighed %d%%): %s; ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u, refused by the game %u; builders sent on along the wall %u, none in reach %u; safe space %d of %d tiles, mines %d of %d%s\n",
                     idx, now / 60000.0, e->sheltered ? "island, safe room enough" : e->island ? "island" : "town ring", e->tiles,
                     e->island || e->sheltered ? "" : s.enemy ? ", an enemy on it" : " or more", e->slot, e->ax, e->ay, e->worth, e->value, e->price, e->scarce, e->pays ? "pays" : e->town && fit_ungated(idx, e->slot) ? "ways without a gate" : "not worth its stone",
                     m, walled, e->nslot, e->ngate, s.nd, e->runs, e->pieces, e->gates, e->skip_pend, e->skip_fire, e->skip_raid, e->skip_stone, e->skip_econ, e->skip_shut, e->skip_lay,
-                    e->safe, e->tiles, e->safe_mines, e->mines, e->sheltered ? " - no ring" : "");
+                    g_wall_next[idx], g_wall_next_none[idx], e->safe, e->tiles, e->safe_mines, e->mines, e->sheltered ? " - no ring" : "");
             e->skip_pend = e->skip_fire = e->skip_raid = e->skip_stone = e->skip_econ = e->skip_shut = e->skip_lay = 0;
         }
     }
@@ -2597,6 +2598,60 @@ internal void __thiscall hook_wall_update(ee_wall_mgr *wm, uint32_t now) {
     }
     wall_mgr_update(wm, now);
 }
+// ALONG THE WALL (the player 2026-12-06: "a single citezens comes, builds a single piece of wall, and than walks away
+// to another task again, while anothjer citezens comes for the next piece"): the game sends a human's builder on from
+// a finished wall piece to the player's nearest construction site within 10 tiles (EEUGBuildRepair 0x60D36C, from the
+// citizen script's TaskSmartCitizen, and only for a player its computer_is_human calls human); a computer's citizen
+// never gets there - its build order ends with the piece (hooked there first: not once in 9 test games, a log of the
+// goal's steps showed none) and sending it on was its computer player's, off for the mod's AIs. So each piece had a
+// builder of its own, the one before back at its work by then (build.c WALLS sends one a look, BD_EVERY). Here the
+// build goal's BuildingRepaired (its condition 0xFA1, true as the piece is done: engine/buildretry.c's hook calls
+// g_build_done_also) notes a mod AI's builder of a wall piece (not a tower, not a gate's frame - the game's test,
+// is_wall and not is_guard_tower), and at the step's end (ai_step_end: the goal is not changed under the script) he
+// goes on to the nearest unfinished piece of theirs within WN_REACH tiles on the same land, not where raiders are -
+// unless he was given other work meanwhile. A finished piece is replaced as the pieces join up: its tile kept, its
+// unit may be gone by the step's end.
+// MEASURED 2026-12-06, Continental huge, 3 AIs from epoch 3, 90 min, 5 seeds each (a piece followed by its tile from
+// foundation to BuildingRepaired), without - with: pieces finished 2638 / 2783, a piece's age 106 / 100 s, of it with
+// no build order on it 59 / 56 s; income at 85 min 59362 / 60256, soldiers trained 333 / 371. More than half a piece's
+// time is still spent waiting for its first builder (build.c WALLS: one builder a stretch, BD_WALL_SENDS a look).
+#define WN_REACH 1  // the piece beside the finished one: the next of its run (10 tiles: the nearest was often on the other line of two side by side, behind the wall just finished - builders stood at pieces they couldn't reach)
+#define WN_MAX 64
+internal int bd_send(ee_player *pl, ee_unit *cit, ee_unit *building);   // build.c
+internal struct { uint32_t unit, piece; ivec2 at; } g_aw[WN_MAX];   // at: the piece's tile - joined up with its neighbours it is replaced, gone by the step's end
+internal int g_aw_n;
+internal void wall_built_by(ee_build_goal *g, ee_unit *u) {
+    ee_unit *done = goal_get_building((ee_goal *)g);
+    ee_unit_type *td = done ? unit_get_type_data(done) : NULL;
+    ee_player *pl = td && u ? unit_get_owner(u) : NULL;
+    if (!pl || !unit_type_get_is_wall(td) || unit_type_get_is_guard_tower(td) || is_vanilla(pl) || player_is_human(pl) || g_aw_n >= WN_MAX) return;
+    uint32_t id = (uint32_t)unit_get_serial(u);
+    for (int i = 0; i < g_aw_n; i++) if (g_aw[i].unit == id) return;
+    g_aw[g_aw_n].unit = id; g_aw[g_aw_n].at = unit_get_tile(done); g_aw[g_aw_n++].piece = (uint32_t)unit_get_serial(done);
+}
+internal void wall_next_step(void) {
+    for (int k = 0; k < g_aw_n; k++) {
+        ee_unit *u = unit_by_id(g_aw[k].unit), *done = unit_by_id(g_aw[k].piece);
+        ee_player *pl = u && unit_alive(u) && unit_on_map(u) ? unit_get_owner(u) : NULL;
+        ee_goal *gl = pl ? unit_get_goal(u) : NULL;
+        if (!pl || (gl && (strcmp(rtti_name(gl), "EEUGBuildRepair@@") || !done || goal_get_building(gl) != done))) continue;   // other work meanwhile
+        ivec2 at = g_aw[k].at;
+        unsigned land = area_id(unit_get_tile(u), 2), idx = (unsigned)player_get_index(pl) & 15;
+        ee_unit *best = NULL;
+        int bd = 2 * WN_REACH * WN_REACH + 1;
+        FOR_PLAYER_UNITS(w, pl) {
+            ee_unit_type *wd = unit_get_type_data(w);
+            if ((done && w == done) || !wd || !unit_type_get_is_wall(wd) || unit_type_get_is_guard_tower(wd) || unit_is_built(w) || !unit_alive(w) || !unit_on_map(w)) continue;
+            ivec2 q = unit_get_tile(w);
+            int d = ivec2_dist2(q, at);
+            if (abs(q.x - at.x) > WN_REACH || abs(q.y - at.y) > WN_REACH) continue;
+            if (d < bd && (!land || area_id(q, 2) == land || !area_id(q, 2))) { bd = d; best = w; }
+        }
+        if (!best || raiders_known(pl, unit_get_tile(best), 8)) { g_wall_next_none[idx]++; continue; }
+        if (bd_send(pl, u, best)) g_wall_next[idx]++;
+    }
+    g_aw_n = 0;
+}
 internal void defence_install(const char *autotest_ini) {
     g_game_walls = g_set_ai[1].game_walls;
     if (!patch_wall_update(hook_wall_update) && g_log) fprintf(g_log, "# defence: the wall manager's update not hooked - the game's walls stay\n");
@@ -3221,6 +3276,7 @@ internal int upgraded_type(ee_player *pl, int type) {
 // a new game (the game start hook): plans, scans and musters of the last game (its players, groups and
 // times; a muster still on sent the citizens to the old rally point)
 internal void defence_new_game(void) {
+    memset(g_wall_next, 0, sizeof g_wall_next); memset(g_wall_next_none, 0, sizeof g_wall_next_none); g_aw_n = 0;
     memset(g_plan, 0, sizeof g_plan);
     memset(&g_scan, 0, sizeof g_scan);
     memset(g_def_towers, 0, sizeof g_def_towers);

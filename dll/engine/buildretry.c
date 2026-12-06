@@ -31,8 +31,14 @@ internal int br_needs_work(ee_unit *bld) {
     return td && unit_alive(bld) && unit_get_hp(bld) < unit_type_get_hp(td);
 }
 
+// BuildingRepaired (0xFA1) true: the goal's building done - the wiring's g_build_done_also hears of it (ai/defence.c
+// ALONG THE WALL: an AI's wall builder sent on), called inside the unit's script: it may only take note
+#define COND_BUILDING_REPAIRED 0xFA1
+internal void (*g_build_done_also)(ee_build_goal *g, ee_unit *u);
 internal char __thiscall hook_build_condition(ee_build_goal *g, ee_unit *u, uint32_t cond) {
     char r = build_goal_condition(g, u, cond);
+    if (cond == COND_BUILDING_REPAIRED && r && u && g_build_done_also) g_build_done_also(g, u);
+    if (!g_br_on) return r;
     // the two ways a build order ends next to the site: off the ring at the walk's end, or the way round a unit in
     // the crowd not found (generic movement.tai: RepathAroundObstacle on a false MovePreparationComplete -> Idle)
     unsigned st = u && !r ? unit_ai_state_id(u) : 0;
@@ -86,7 +92,7 @@ internal void __thiscall hook_build_replaced(ee_build_goal *g, ee_unit *old, voi
 
 internal void build_retry_install(void) {
     g_br_on = g_set.build_retry;
-    int ok = g_br_on ? patch_build_condition(hook_build_condition) : 0;
+    int ok = g_br_on || g_build_done_also ? patch_build_condition(hook_build_condition) : 0;
     if (g_log) fprintf(g_log, "# build_retry: %d (%s)\n", g_br_on, !g_br_on ? "-" : ok ? "hooked" : "FAILED");
     if (!g_set.vanilla_compatible && !patch_build_replaced(hook_build_replaced) && g_log) fprintf(g_log, "# build: the build goal's replacement not hooked - gates crash their builders\n");
 }
