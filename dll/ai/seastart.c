@@ -97,10 +97,11 @@
 // no food: they trained nobody). The planets offer few places: 0 of level 0-1 known to most AIs in 12 minutes.
 // A POOR MAP and NO ROOM (planetfall as above, 15 minutes, seeds 1-5, 20 AIs): settled 16 (12 before), citizens trained
 // 258 (186); Small Islands large (start_sea.eeai, seeds 1-3, 9 AIs) the same games to the tick. Of the 4 never settled
-// 3 lost their citizens to the towers of another's town on the lands they explored (17 of 18 killed by buildings).
-// With OUT OF REACH (the same 5 seeds against ba52d181): citizens killed in the first 15 minutes 3 (46; by a building 1,
-// 18), settled 17 of 20 in both, citizens trained 274 (267), population at minute 12 632 (595); the 3 never settled
-// kept their 20 - 21 (4 - 19).
+// 3 lost their citizens by another's town on the lands they explored (17 of 18 killed beside its buildings - by its
+// citizens as militia, aimod-31: a Town Center has no attack, and a "# death" line names the killer's nearest unit that
+// is no citizen). With OUT OF REACH (the same 5 seeds against ba52d181): citizens killed in the first 15 minutes 3
+// (46; beside a building 1, 18), settled 17 of 20 in both, citizens trained 274 (267), population at minute 12 632
+// (595); the 3 never settled kept their 20 - 21 (4 - 19).
 #define SST_EVERY 3000
 #define SST_QUICK 500         // a look early, this long after the last at least, when one is due (sst_due)
 #define SST_START_T 100
@@ -458,11 +459,12 @@ internal int sst_gbad_near(const struct sst_st *s, ivec2 q, uint32_t now) {
     for (int j = 0; j < s->ngbad; j++) if (now - s->gbad[j].t < XP_FORGET && ivec2_dist2(q, s->gbad[j].g) <= 4) return 1;
     return 0;
 }
-// OUT OF REACH (2026-12-06 planetfall: 17 of 18 citizens of an AI that never settled killed by buildings - another
-// AI's towers on the lands its scouts explored, the goals out of their reach but not the ways there): the way p - q in
-// the reach of an enemy defence it has seen (work.c wk_danger), or SST_ARMED_R of another's building it has explored -
-// a Town Center or a tower going up shoots once finished, wk_danger knows it from then (another's Town Center killed
-// the builders 1 - 5 tiles from it, aimod-31's planetfall logs); every second tile looked at from the first step on
+// OUT OF REACH (2026-12-06 planetfall: 17 of 18 citizens of an AI that never settled killed beside another's town on
+// the lands its scouts explored - its citizens as militia, its towers; the goals out of their reach but not the ways
+// there): the way p - q in the reach of an enemy defence it has seen (work.c wk_danger), or SST_ARMED_R of another's
+// building it has explored - a town's citizens turn on a scout there (a Town Center has no attack: aimod-31, the
+// killers of builders 1 - 5 tiles from one were its citizens), a tower going up shoots once finished, wk_danger knows
+// it from then; every second tile looked at from the first step on
 #define SST_ARMED_R 10
 internal int sst_armed(unsigned idx, ivec2 q) {
     if (wk_danger(idx, q)) return 1;
