@@ -138,6 +138,15 @@ internal int md_number(HWND d, int row, int *v) {   // the field's number -> 1, 
     *v = (int)n;
     return 1;
 }
+// a choice's dropdown that is red (g_md_bad: a start its layout can't have) - theme.c's look of a field, set while
+// the dialog is open
+internal int md_field_look(HWND c, COLORREF *text, COLORREF *bk) {
+    int id = GetDlgCtrlID(c);
+    if (id < MD_COMBO || id >= MD_COMBO + MD_ROWS || md_is_number(id - MD_COMBO) || !g_md_bad[id - MD_COMBO]) return 0;
+    *text = g_pal.text_mistake;
+    *bk = g_pal.field;
+    return 1;
+}
 internal int md_check(HWND d, int row) {   // a number's field read again: red or not -> 1 a good one
     int v, good = md_number(d, row, &v);
     if (g_md_bad[row] != !good) {
@@ -493,6 +502,11 @@ internal void md_idle(HWND d) {
         v[i] = k >= 0 ? (int)k : *md_value(i);
         if (md_is_number(i)) md_number(d, i, &v[i]);
     }
+    // A START THE LAYOUT CAN'T HAVE (mg_start_avail: at sea on Landlocked, no water at all): its choice red and OK
+    // refused - never played as another start (the player 2026-12-05: "it should be clear from the map layout if a
+    // start is availabe")
+    int sr = SETTING_map_start - MD_FIRST, bad = !mg_start_avail(v[SETTING_map_layout - MD_FIRST], v[sr]);
+    if (g_md_bad[sr] != bad) { g_md_bad[sr] = (uint8_t)bad; InvalidateRect(md_ctl(d, MD_COMBO + sr), NULL, FALSE); }
     for (int i = 0; i < MD_ROWS; i++) {
         uint8_t idle = (uint8_t)mg_opt_idle(v, i);
         if (idle == g_md_idle[i]) continue;
@@ -654,7 +668,7 @@ internal INT_PTR CALLBACK md_proc(HWND d, UINT msg, WPARAM w, LPARAM l) {
         }
         if (LOWORD(w) == IDOK || LOWORD(w) == IDCANCEL) {
             for (int i = 0; LOWORD(w) == IDOK && i < MD_ROWS; i++)   // a number not taken (red): OK refused, its field shown
-                if (md_is_number(i) && !md_check(d, i) && !md_hidden(i)) {
+                if ((md_is_number(i) ? !md_check(d, i) : g_md_bad[i]) && !md_hidden(i)) {
                     MessageBeep(MB_ICONWARNING);
                     md_scroll_to_row(d, i);
                     SetFocus(md_ctl(d, MD_COMBO + i));
@@ -723,7 +737,11 @@ internal int md_open(int n, int np, uint32_t *seed, int setup) {
     g_md.n = n; g_md.np = np; g_md.seed = *seed;
     g_md.view = g_md.rows = NULL;   // (md_size makes them, the dialog's end takes them)
     for (int i = 0; i < MD_ROWS; i++) g_md.was[i] = *md_value(i);
+    memset(g_md_bad, 0, sizeof g_md_bad);
+    int (*look)(HWND, COLORREF *, COLORREF *) = theme_field_look;
+    theme_field_look = md_field_look;
     INT_PTR r = game_dialog_show(dt, md_proc, &ctx);
+    theme_field_look = look;
     md_done(NULL, 0);   // (closed some other way with a preview being made)
     g_md.view = g_md.rows = NULL;   // (gone with the dialog)
     g_md.dirty = 0;

@@ -676,7 +676,7 @@ internal void ff_linger_tick(void);     // groupmove.c: units of an arrived form
 internal void build_retry_tick(void);   // buildretry.c: citizens that stopped a tile off a building site sent again
 internal void walls_safe_point(void);   // walls.c: the scenario editor's walls, after its place actions
 internal void units_first_tick(void);   // unitsfirst.c: a unit shooting a building looks for an enemy unit between shots
-internal void mapgen_safe_point(void);  // mapgen.c: a start's citizens taken aboard (THE START)
+internal void mapgen_safe_point(int running);  // mapgen.c: a start's citizens taken aboard (THE START)
 internal void answer_fire_tick(void);   // unitsfirst.c: an idle unit shot from beyond its reply range goes for its attacker
 internal void spoils_tick(void);        // spoils.c: a resigned player's buildings and units
 internal void system_line(const char *text, int ms);   // voice/chat.c
@@ -767,7 +767,7 @@ internal void console_run(void) {
 // EEGraphics::vf1 0x4FEEC9 does): what runs here while it is set has the world the step has - freed under it, the
 // step would fault too. A pause is the lockstep server's (game.paused) and keeps it set. Not the world's, so always:
 // the pipe's commands and the chat's console (menus too), the scenario editor's walls (its own test), the notices on
-// the screen, the sound log
+// the screen, the sound log, a random map's start at sea (mapgen.c: a game's or the editor's)
 internal int sim_started(void);
 internal long __thiscall hook_sim_receive(void *thread, void *a, void *b, void *c) {
     if (sim_started()) {
@@ -777,7 +777,6 @@ internal long __thiscall hook_sim_receive(void *thread, void *a, void *b, void *
         ff_linger_tick();
         build_retry_tick();
         units_first_tick();
-        mapgen_safe_point();
         answer_fire_tick();
         spoils_tick();
         fm_tick();
@@ -786,6 +785,7 @@ internal long __thiscall hook_sim_receive(void *thread, void *a, void *b, void *
         script_triggers(game_time());
     }
     walls_safe_point();
+    mapgen_safe_point(sim_started());   // (a game's once it runs, the editor's once it drew the map: its own test)
     sound_tick(game_time());
     notices_show();
     if (g_req.state == 1 && InterlockedCompareExchange(&g_req.state, 2, 1) == 1) {

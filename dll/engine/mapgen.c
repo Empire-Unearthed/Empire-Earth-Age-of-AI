@@ -3967,32 +3967,45 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // start's place (mg_starts) and its own resources (mg_starts_own) as for a town, then
 //   TOWN - the Capitol, the citizens in two columns east of it;
 //   NOMADS - no town: each citizen on a free tile of the plain (mg_free) the start reaches over land, 10 - 25 tiles
-//     from it and 3 from the others (the map's draws: every PC places them alike); the view on the start's place;
-//   OFF THE COAST - no town: a transport of the player's epoch on the sea (g->marsh 2: the water joined to the ocean)
-//     4 - 7 tiles off the nearest land, the spot nearest the start within 60 tiles, the citizens put aboard at the
-//     game's first safe point (unit_board, as the load goal does when one comes aboard: mapgen_safe_point; another
-//     transport beside it when one is full); the view on the ship. No such water (Landlocked, Lakeland, a start far inland): a town, told in the log.
-// The AI lays its first town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL). -> the units made, 0: none
-// (the caller makes the town)
+//     from it and 3 from the others (the map's draws: every PC places them alike); where that finds no room (a small
+//     island) wider and closer (5 - 40), then the nearest tile it reaches over land at all - every citizen placed.
+//     The view on the start's place;
+//   OFF THE COAST - no town: a transport of the player's epoch on the water nearest the start, the citizens put
+//     aboard (mg_start_coast's levels: the sea 4 - 7 tiles off the nearest land first, then any deep water - a lake
+//     on Lakeland -, then any water); at the game's first safe point (unit_board, as the load goal does when one
+//     comes aboard: mapgen_safe_point; another transport beside it when one is full); the view on the ship.
+// No fallback of one player's start to another (the player 2026-12-05: "silently falling back to a game that wast
+// selected will come of weired, worse when its only for some players"): a layout without water at all can't have
+// a start at sea - Landlocked (mg_start_avail: the options' dialog refuses it, red); asked for all the same (an ini,
+// a host's choice) every player starts in a town, the player told on the screen (notice). The AI lays its first
+// town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL).
 enum { MG_START_TOWN, MG_START_NOMADS, MG_START_COAST };
 #define MG_NOMAD_LO 10
 #define MG_NOMAD_HI 25
 #define MG_COAST_LO 4
 #define MG_COAST_HI 7
-#define MG_COAST_REACH 60
+internal int mg_start_avail(int lay, int start) { return !(start == MG_START_COAST && lay == MG_L_LAND); }
 internal int mg_start_nomads(struct mg *g, ee_player *pl, int sx, int sy, int want) {
     int n = g->n, made = 0, px[12], py[12];
     uint8_t *seen = calloc((size_t)(n * n), 1);
     int *queue = malloc((size_t)(n * n) * sizeof *queue);
-    if (seen && queue) mg_walk(g, sx, sy, seen, queue, 1, 1);
-    for (int k = 0; seen && queue && k < want && k < 12; k++) {
+    if (!seen || !queue) { free(seen); free(queue); return 0; }
+    mg_walk(g, sx, sy, seen, queue, 1, 1);
+    for (int k = 0; k < want && k < 12; k++) {
         int x = -1, y = -1;
-        for (int t = 0; t < 400 && x < 0; t++) {
-            int dx = mg_int(g, -MG_NOMAD_HI, MG_NOMAD_HI), dy = mg_int(g, -MG_NOMAD_HI, MG_NOMAD_HI), d2 = dx * dx + dy * dy, ok = 1;
+        for (int t = 0; t < 800 && x < 0; t++) {   // (the ring, then 5 - 40 from the 400th try)
+            int lo = t < 400 ? MG_NOMAD_LO : 5, hi = t < 400 ? MG_NOMAD_HI : 40;
+            int dx = mg_int(g, -hi, hi), dy = mg_int(g, -hi, hi), d2 = dx * dx + dy * dy, ok = 1;
             int tx = sx + dx, ty = sy + dy;
-            if (d2 < MG_NOMAD_LO * MG_NOMAD_LO || d2 > MG_NOMAD_HI * MG_NOMAD_HI || tx < 0 || ty < 0 || tx >= n || ty >= n || !seen[ty * n + tx] || !mg_free(g, tx, ty)) continue;
+            if (d2 < lo * lo || d2 > hi * hi || tx < 0 || ty < 0 || tx >= n || ty >= n || !seen[ty * n + tx] || !mg_free(g, tx, ty)) continue;
             for (int j = 0; j < made && ok; j++) ok = (px[j] - tx) * (px[j] - tx) + (py[j] - ty) * (py[j] - ty) >= 9;
             if (ok) { x = tx; y = ty; }
+        }
+        for (int i = 0, best = -1; x < 0 && i <= n * n; i++) {   // the nearest land it reaches, not taken by another
+            if (i == n * n) { if (best >= 0) { x = best % n; y = best / n; } break; }
+            int tx = i % n, ty = i / n, d2 = (tx - sx) * (tx - sx) + (ty - sy) * (ty - sy), ok = seen[i] && mg_kind(g, tx, ty) == MG_K_LAND && (tx != sx || ty != sy);
+            for (int j = 0; j < made && ok; j++) ok = px[j] != tx || py[j] != ty;
+            if (ok && (best < 0 || d2 < (best % n - sx) * (best % n - sx) + (best / n - sy) * (best / n - sy))) best = i;
         }
         if (x < 0) continue;
         if (mapgen_unit(k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), pl, (float)x + 0.5f, (float)y + 0.5f, g->map)) { px[made] = x; py[made] = y; made++; }
@@ -4012,25 +4025,46 @@ internal int mg_start_ship(ee_player *pl) {
         if (e >= epoch[k] && ut_has(type[k])) best = type[k];
     return best;
 }
-// the sea spot off the start's coast: deep water of the sea MG_COAST_LO .. MG_COAST_HI tiles from the nearest land, the
-// nearest to the start -> 1, *ox, *oy
-internal int mg_start_coast(const struct mg *g, int sx, int sy, int *ox, int *oy) {
-    int n = g->n, best = -1;
-    for (int y = sy - MG_COAST_REACH; y <= sy + MG_COAST_REACH; y++)
-        for (int x = sx - MG_COAST_REACH; x <= sx + MG_COAST_REACH; x++) {
-            int d2 = (x - sx) * (x - sx) + (y - sy) * (y - sy);
-            if (x < 0 || y < 0 || x >= n || y >= n || d2 > MG_COAST_REACH * MG_COAST_REACH || (best >= 0 && d2 >= best)) continue;
-            if (g->marsh[y * n + x] != 2 || mg_kind(g, x, y) != MG_K_DEEP) continue;
-            int land = MG_COAST_HI + 1;   // the nearest land's distance (tiles, rounded down), MG_COAST_HI + 1: none so near
-            for (int v = -MG_COAST_HI; v <= MG_COAST_HI; v++)
-                for (int u = -MG_COAST_HI; u <= MG_COAST_HI; u++) {
-                    int k = mg_kind(g, x + u, y + v), d = (int)sqrtf((float)(u * u + v * v));
-                    if ((k == MG_K_LAND || k == MG_K_SHALLOWS || k == MG_K_CLIFF) && d < land) land = d;
-                }
-            if (land < MG_COAST_LO || land > MG_COAST_HI) continue;
+// the water spot for a start at sea, the nearest to the start of the first level that has one: 0 deep water of the sea
+// (g->marsh 2: joined to the ocean) MG_COAST_LO .. MG_COAST_HI tiles off the nearest land, 1 any deep water (a lake,
+// the sea nearer the shore or further out), 2 any water a ship floats on (shallows) - land: its distance off the
+// land over the water (dl: mg_land_dist, 8 ways) -> the level, -1 none on the whole map
+internal uint8_t *mg_land_dist(const struct mg *g) {   // [tile] tiles off the nearest land over the water (255: 255 or more), NULL no memory
+    int n = g->n, *queue = malloc((size_t)(n * n) * sizeof *queue), head = 0, tail = 0;
+    uint8_t *d = malloc((size_t)(n * n));
+    if (!queue || !d) { free(queue); free(d); return NULL; }
+    for (int i = 0; i < n * n; i++) {
+        int k = mg_kind(g, i % n, i / n);
+        d[i] = k == MG_K_DEEP || k == MG_K_SHALLOWS ? 255 : 0;
+        if (!d[i]) queue[tail++] = i;
+    }
+    while (head < tail) {
+        int i = queue[head++], x = i % n, y = i / n;
+        for (int k = 0; k < 9; k++) {
+            int tx = x + k % 3 - 1, ty = y + k / 3 - 1;
+            if (tx < 0 || ty < 0 || tx >= n || ty >= n || d[ty * n + tx] <= d[i] + 1 || d[i] >= 254) continue;
+            d[ty * n + tx] = (uint8_t)(d[i] + 1);
+            queue[tail++] = ty * n + tx;
+        }
+    }
+    free(queue);
+    return d;
+}
+internal int mg_start_coast(const struct mg *g, const uint8_t *dl, int sx, int sy, int *ox, int *oy) {
+    int n = g->n;
+    for (int level = 0; level < 3; level++) {
+        long best = -1;
+        for (int i = 0; i < n * n; i++) {
+            int x = i % n, y = i / n, k = mg_kind(g, x, y);
+            long d2 = (long)(x - sx) * (x - sx) + (long)(y - sy) * (y - sy);
+            if (!dl[i] || (best >= 0 && d2 >= best)) continue;
+            if (level == 0 && (g->marsh[i] != 2 || k != MG_K_DEEP || dl[i] < MG_COAST_LO || dl[i] > MG_COAST_HI)) continue;
+            if (level == 1 && k != MG_K_DEEP) continue;
             best = d2; *ox = x; *oy = y;
         }
-    return best >= 0;
+        if (best >= 0) return level;
+    }
+    return -1;
 }
 // THE BOARDING once the game runs (mapgen_safe_point): taken aboard while the map is made, a citizen's way off the map
 // (0x5EF8A8) went through the graphics, not made yet - the first test crashed in Low-Level Engine.dll (+0x4ABF). The
@@ -4038,15 +4072,16 @@ internal int mg_start_coast(const struct mg *g, int sx, int sy, int *ox, int *oy
 // first safe point between simulation steps - every PC's the same, before the first step. Kept as their physics (the
 // part that moves): their ids aren't given yet while the map is made (all -1: none was found by them), and in Art of
 // Conquest the unit object the creation hands back isn't the one the game keeps - its physics pointer read 1 at the
-// first step (a crash); the physics stays. Not in the scenario
-// editor (g_mg_editor): its map may run much later, or never - a town there
+// first step (a crash); the physics stays. The scenario editor's map (g_mg_editor: its clock never runs) once the
+// editor has drawn a frame of it (walls.c g_ws_ed_seen, after the map was made): the scenario holds them aboard.
 #define MG_BOARD_MAX (MG_PLAYERS * 12)
 // The list handed over once the map is made (g_mg_board_ready, interlocked) and boarded once the game's clock runs: Art
 // of Conquest's simulation thread passes its safe point while the main thread still makes the map - it read a
 // half-written list there (a NULL ship) and crashed
 internal struct { ee_unit *ship, *cargo; } g_mg_board[MG_BOARD_MAX];
-internal int g_mg_boards, g_mg_editor;
+internal int g_mg_boards, g_mg_editor, g_mg_board_editor;
 internal volatile long g_mg_board_ready;
+internal DWORD g_mg_board_made;   // GetTickCount when the list was handed over
 internal int mg_start_aboard(struct mg *g, ee_player *pl, int x, int y, int want) {
     int ship = mg_start_ship(pl), made = 0, room = 0, ships = 0;
     ee_unit *t = NULL;
@@ -4066,9 +4101,12 @@ internal int mg_start_aboard(struct mg *g, ee_player *pl, int x, int y, int want
     }
     return made;
 }
-// the safe point between simulation steps (test/control.c hook_sim_receive): the start's citizens aboard
-internal void mapgen_safe_point(void) {
-    if (!g_mg_board_ready || game_time() <= 0) return;
+// the safe point between the loop's passes (test/control.c hook_sim_receive, a game's or the editor's): the start's
+// citizens aboard - in a game once it runs (running: the simulation's, control.c sim_started) and its clock does, in
+// the editor once it has drawn the map
+internal void mapgen_safe_point(int running) {
+    if (!g_mg_board_ready) return;
+    if (g_mg_board_editor ? !g_ws_ed_seen || (LONG)((DWORD)g_ws_ed_seen - g_mg_board_made) <= 0 : !running || game_time() <= 0) return;
     InterlockedExchange(&g_mg_board_ready, 0);
     int taken = 0, n = g_mg_boards;
     for (int i = 0; i < n; i++) {
@@ -4305,31 +4343,41 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     int seat[MG_PLAYERS], team[MG_PLAYERS];
     mg_seats(g, setup, seat, team);
     start[0] = start[1] = g->half + 0.5f;
+    // THE START: one for every player (mg_start_avail) - each one's water found first, the map having none: towns
+    int how = g->opt.start, wx[MG_PLAYERS], wy[MG_PLAYERS], level[MG_PLAYERS] = { 0 };
+    uint8_t *dl = how == MG_START_COAST && mg_start_avail(g->opt.lay, how) ? mg_land_dist(g) : NULL;
+    for (int i = 0; dl && i < g->np; i++) level[i] = mg_start_coast(g, dl, g->sx[seat[i]], g->sy[seat[i]], &wx[i], &wy[i]);
+    for (int i = 0; how == MG_START_COAST && i < g->np; i++)
+        if (!dl || level[i] < 0) {
+            notice("mapgen", "\"%s\": a start off the coast needs water, this map has %s - every player starts in a town", MG_NAME,
+                   !mg_start_avail(g->opt.lay, how) ? "none (Landlocked)" : dl ? "none" : "no memory to look for it");
+            how = MG_START_TOWN;
+        }
+    free(dl);
     for (int i = 0; i < g->np; i++) {
         ee_player *pl = pb[i + 1];
         float cx = (float)g->sx[seat[i]], cy = (float)g->sy[seat[i]], vx = cx + 0.5f, vy = cy + 0.5f;
-        int want = (int)player_get_start_citizens(pl), made = 0, wx, wy;
-        if (g->opt.start == MG_START_NOMADS) made = mg_start_nomads(g, pl, g->sx[seat[i]], g->sy[seat[i]], want);
-        else if (g->opt.start == MG_START_COAST && editor) {
-            if (i == 0 && g_log) log_locked("# mapgen: off the coast in the scenario editor: a town (the citizens go aboard only in a game)\n");
-        } else if (g->opt.start == MG_START_COAST) {
-            if (mg_start_coast(g, g->sx[seat[i]], g->sy[seat[i]], &wx, &wy)) { made = mg_start_aboard(g, pl, wx, wy, want); vx = (float)wx + 0.5f; vy = (float)wy + 0.5f; }
-            else if (g_log) log_locked("# mapgen: no sea %d - %d tiles off a coast within %d of the start at %d,%d: a town\n", MG_COAST_LO, MG_COAST_HI, MG_COAST_REACH, g->sx[seat[i]], g->sy[seat[i]]);
-        }
-        if (made) {
-            units += made;
-            g->started[g->opt.start]++;
-        } else {   // TOWN (or the others found no place)
+        int want = (int)player_get_start_citizens(pl);
+        if (how == MG_START_NOMADS) units += mg_start_nomads(g, pl, g->sx[seat[i]], g->sy[seat[i]], want);
+        else if (how == MG_START_COAST) {
+            units += mg_start_aboard(g, pl, wx[i], wy[i], want);
+            vx = (float)wx[i] + 0.5f; vy = (float)wy[i] + 0.5f;
+            if (level[i] && g_log) log_locked("# mapgen: the start at %d,%d at sea at %d,%d: %s\n", g->sx[seat[i]], g->sy[seat[i]], wx[i], wy[i],
+                                              level[i] == 1 ? "no sea 4 - 7 tiles off a coast on the map - the nearest deep water" : "no deep water on the map - the nearest water");
+        } else {
             units += mapgen_unit(UT(B_CAPITOL), pl, cx, cy, map) != NULL;
             for (int k = 0; k < want && k < 12; k++)
                 units += mapgen_unit(k & 1 ? UT(FEMALE_CITIZEN) : UT(CITIZEN), pl, cx + 3.5f + (float)(k / 6), cy - 2.5f + (float)(k % 6), map) != NULL;
-            g->started[MG_START_TOWN]++;
-            vx = cx + 0.5f; vy = cy + 0.5f;
         }
+        g->started[how]++;
         if (i + 1 == human) { start[0] = vx; start[1] = vy; }
     }
     start[2] = ground_at(map, start[0], start[1]);
-    if (g_mg_boards) InterlockedExchange(&g_mg_board_ready, 1);   // (the boarding's list complete: mapgen_safe_point)
+    if (g_mg_boards) {   // (the boarding's list complete: mapgen_safe_point)
+        g_mg_board_editor = editor;
+        g_mg_board_made = GetTickCount();
+        InterlockedExchange(&g_mg_board_ready, 1);
+    }
     if (g_log) {
         EnterCriticalSection(&g_lock);
         fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d%% of the land hill land, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off, %d ramps cut to it), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, %d gullies (%d more in the plateaus' rims), the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
