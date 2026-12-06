@@ -4036,7 +4036,8 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // starting resources, the default is "per player" using the games count, but it also acapts custom values") -
 //   CAPITOL - the Capitol, the citizens in a crowd round its front, turned away from it (mg_start_capitol; "town"
 //     until 2026-12-06, the player: "rename tow to capitol. town i would use for actualy generating a starting town");
-//   TOWN - the Capitol and a town round it (mg_start_town: farms, a production building of each kind, a Settlement
+//   TOWN - the Capitol and a town round it (mg_start_town: farms, a production building of each kind, a Temple, a
+//     Hospital and a University, a Settlement
 //     and towers by each of the start's mines), the citizens at work there (THE WORK), the rest as CAPITOL's, off
 //     its buildings;
 //   NOMADS - no town: each citizen anywhere on the start's own land (the player 2026-12-06: "they should spread fully
@@ -4230,9 +4231,11 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
 // mines a Settlement and two towers of its epoch's line flanking the mine (a mine within MG_TOWN_SHARE of one laid
 // already shares them; the Settlement within 8 tiles of the mine, else 10), one of each land production building
 // (Barracks, Archery Range, Stable, Siege Factory, Tank Factory, Cyber Factory: no Dock or Airport, whose places are
-// the shore's and a runway's) and farms (a farmer each of the food's share, MG_TOWN_FARMS_MIN - MG_TOWN_FARMS) beside
-// the Capitol, within MG_TOWN_R, else 4 tiles more - in that order: the farms, a block of them, fill the room the
-// others leave (with 8 farms laid first a small map's town had no room for any production building). All built and paid
+// the shore's and a runway's), farms (a farmer each of the food's share, MG_TOWN_FARMS_MIN - MG_TOWN_FARMS, a block)
+// and a Temple, a Hospital and a University (the player 2026-12-06: "also place temples hospitals and universities")
+// beside the Capitol, within MG_TOWN_R, else 4 tiles more - in that order: what a cramped town has no room for is
+// what comes last (with 8 farms laid first a small map's town had no room for any production building; with the
+// Hospital and University before the farms two of 20 towns had no farm). All built and paid
 // for, as the Capitol is. Then its citizens at work (THE WORK), the rest round the
 // Capitol's front as CAPITOL's, off the buildings' tiles.
 // The start's mines: every gold, iron and stone mine within MG_TOWN_OWN_R (its own are laid 13 - 20 out: mg_starts_own)
@@ -4247,7 +4250,7 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
 // stand on any slope, it levels neither). Made, a building's ground is levelled as the game's create levels it
 // (mapgen_unit_facing, building_level_ground) and read back for the next ones (mg_heights_read). Whole numbers only
 // in the places' order: every PC places them alike. A building with no room is left out (the log says so)
-#define MG_TOWN_R 14        // the farms and the production buildings within so many tiles of the Capitol's middle
+#define MG_TOWN_R 14        // the farms and the other buildings within so many tiles of the Capitol's middle
 #define MG_TOWN_OWN_R 20    // the start's mines within so many tiles
 #define MG_TOWN_MINE_R 24   // none of its own there: the nearest within so many
 #define MG_TOWN_MINES 16
@@ -4393,6 +4396,7 @@ internal float mg_heading_to(int dx, int dy) {
 // own) for the citizens to keep off -> the buildings and citizens made, *working the citizens it took (made or not)
 internal int mg_start_town(struct mg *g, ee_player *pl, int start, int epoch, int want, uint8_t *took, int *working) {
     static const enum ut_name prod[] = { UT_B_BARRACKS, UT_B_ARCHERY_RANGE, UT_B_STABLE, UT_B_SIEGE_FACTORY, UT_B_TANK_FACTORY, UT_B_CYBER_FACTORY };
+    static const enum ut_name civic[] = { UT_B_TEMPLE, UT_B_HOSPITAL, UT_B_UNIVERSITY };
     static const enum ut_name towers[] = { UT_TOWER_LINE };
     int n = g->n, made = 0, x, y, wx = 1, wy = -1, sx = g->sx[start], sy = g->sy[start], me = start + 1;   // (the front: MG_CROWD_CAMERA's way, +x -y)
     *working = 0;
@@ -4464,25 +4468,34 @@ internal int mg_start_town(struct mg *g, ee_player *pl, int start, int epoch, in
             else MG_TOWN_SAY(" tower %d: NO ROOM", tw);
         }
     }
-    for (int k = 0; k < (int)(sizeof prod / sizeof *prod); k++) {   // the production buildings
-        int t = g_ut[prod[k]], s = mg_type_size(t);
-        if (!mg_town_has(pl, t, epoch)) continue;
-        if ((mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_R, cx2, cy2, wx, wy, &x, &y) || mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_R + 4, cx2, cy2, wx, wy, &x, &y))
-            && mg_town_lay(g, pl, took, me, t, x, y, s)) { made++; MG_TOWN_SAY(" %d at %d,%d", t, x, y); }
-        else MG_TOWN_SAY(" %d: NO ROOM", t);
-    }
-    if (mg_town_has(pl, UT(B_FARM), epoch)) {   // the farms by the Capitol: a farmer each of the food's share
-        int s = mg_type_size(UT(B_FARM)), all = 0, nf = 0, wf;
-        for (int r = 0; r < MG_W_N; r++) all += k_mg_work[r];
-        wf = (want * k_mg_work[MG_W_FOOD] + all - 1) / all;
-        wf = wf < MG_TOWN_FARMS_MIN ? MG_TOWN_FARMS_MIN : wf > MG_TOWN_FARMS ? MG_TOWN_FARMS : wf;
-        for (; nf < wf; nf++) {
-            if ((!mg_town_spot(g, seen, took, s, 1, cx2, cy2, MG_TOWN_R, cx2, cy2, wx, wy, &x, &y) && !mg_town_spot(g, seen, took, s, 1, cx2, cy2, MG_TOWN_R + 4, cx2, cy2, wx, wy, &x, &y))
-                || !mg_town_lay(g, pl, took, me | MG_TOWN_FARM_TOOK, UT(B_FARM), x, y, s)) { MG_TOWN_SAY(" farm: NO ROOM"); break; }
-            mg_site_add(site, &ns, x, y, s, MG_TOWN_FARM, MG_W_FOOD, 1);
-            made++;
+    // the production buildings, the farms, then the Temple, Hospital and University (the farms before those: a cramped
+    // town's room went to them and left it no farm)
+    for (int pass = 0; pass < 3; pass++) {
+        if (pass == 1) {   // the farms by the Capitol: a farmer each of the food's share
+            if (!mg_town_has(pl, UT(B_FARM), epoch)) continue;
+            int s = mg_type_size(UT(B_FARM)), all = 0, nf = 0, wf;
+            for (int r = 0; r < MG_W_N; r++) all += k_mg_work[r];
+            wf = (want * k_mg_work[MG_W_FOOD] + all - 1) / all;
+            wf = wf < MG_TOWN_FARMS_MIN ? MG_TOWN_FARMS_MIN : wf > MG_TOWN_FARMS ? MG_TOWN_FARMS : wf;
+            for (; nf < wf; nf++) {
+                if ((!mg_town_spot(g, seen, took, s, 1, cx2, cy2, MG_TOWN_R, cx2, cy2, wx, wy, &x, &y) && !mg_town_spot(g, seen, took, s, 1, cx2, cy2, MG_TOWN_R + 4, cx2, cy2, wx, wy, &x, &y))
+                    || !mg_town_lay(g, pl, took, me | MG_TOWN_FARM_TOOK, UT(B_FARM), x, y, s)) { MG_TOWN_SAY(" farm: NO ROOM"); break; }
+                mg_site_add(site, &ns, x, y, s, MG_TOWN_FARM, MG_W_FOOD, 1);
+                made++;
+            }
+            MG_TOWN_SAY(" %d farms", nf);
+            continue;
         }
-        MG_TOWN_SAY(" %d farms", nf);
+        const enum ut_name *list = pass ? civic : prod;
+        int nl = pass ? (int)(sizeof civic / sizeof *civic) : (int)(sizeof prod / sizeof *prod);
+        for (int k = 0; k < nl; k++) {
+            int t = g_ut[list[k]], s = mg_type_size(t);
+            if (!mg_town_has(pl, t, epoch)) continue;
+            if ((mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_R, cx2, cy2, wx, wy, &x, &y) || mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_R + 4, cx2, cy2, wx, wy, &x, &y)
+                 || (pass && mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_R + 8, cx2, cy2, wx, wy, &x, &y)))   // (the last ones: 4 more again)
+                && mg_town_lay(g, pl, took, me, t, x, y, s)) { made++; MG_TOWN_SAY(" %d at %d,%d", t, x, y); }
+            else MG_TOWN_SAY(" %d: NO ROOM", t);
+        }
     }
     for (int ty = sy - 12; ty <= sy + 12; ty++)   // the forage bushes (its own laid within 12: mg_starts_own)
         for (int tx = sx - 12; tx <= sx + 12; tx++)
