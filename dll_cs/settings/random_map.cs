@@ -51,8 +51,9 @@ class random_map
             /// Art of Conquest: two planets in space, cut off by the map's edge, a moon for each; a sea makes two
             /// continents of every planet, the players by turns on all
             planets,
-            /// Art of Conquest: two planets side by side, the players on the first one, the other nobody's
-            new_planet,
+            // new_planet (Art of Conquest: two planets side by side, the players on the first one, the other nobody's)
+            // is off until it is finished - the player 2026-12-06: "disable new planet for now, its unfinished and i
+            // wnat to get a release ready"; mapgen.c still has it (MG_L_NEW_PLANET), back as the last choice here
         }
         /// What the map is:
         map_layout_choice map_layout = map_layout_choice.two_continents;
@@ -292,7 +293,7 @@ class random_map
             /// water
             off_the_coast,
             /// no town: the citizens aboard a Space Transport in space, as far off the planets and moons as every
-            /// player's space allows - the same distance for all; only on Planets and New Planet (Art of Conquest)
+            /// player's space allows - the same distance for all; only on Planets (Art of Conquest)
             planetfall,
         }
         /// How every player starts:

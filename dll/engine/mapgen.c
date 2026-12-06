@@ -316,7 +316,7 @@ internal int mg_count(struct mg *g, float amount) {
 // otherwise than by the lobby's list): the defaults, as on every other PC then.
 enum { MG_FROM_OWN, MG_FROM_HOST, MG_FROM_DEFAULTS };
 enum { MG_ZONES_NORTH_SOUTH, MG_ZONES_POLES, MG_ZONES_MIXED };   // [random_map] map_climate_zones (mg_temp)
-enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LAND, MG_L_LAKES, MG_L_PLANETS, MG_L_NEW_PLANET };   // [random_map] map_layout (mg_layout)
+enum { MG_L_TWO, MG_L_ONE, MG_L_NEW_WORLD, MG_L_DONUT, MG_L_ARCHIPELAGO, MG_L_LAND, MG_L_LAKES, MG_L_PLANETS, MG_L_NEW_PLANET };   // [random_map] map_layout (mg_layout; New Planet not a choice for now: random_map.cs)
 // AN OPTION THAT DOES NOTHING for the others' choices (the player 2026-12-02: "steps that wont do anething on the current
 // layout shoudl be grayed out"): the land maps' sea's (islands, fjords), their lakes (the lakes map's by its land size),
 // Landlocked's rivers and land size (the whole map is land), and an option of a feature chosen none (a plateau's size and tiers, the hills' and
@@ -5074,7 +5074,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     if (aboard && !off) {
         if (space)
             notice("mapgen", "\"%s\": a start from space needs space, this map has %s - every player starts with a Capitol", MG_NAME,
-                   !mg_start_avail(g->opt.lay, how) ? "none (only Art of Conquest's Planets and New Planet have it)" : !mg_space_transport() ? "no Space Transport in the game's data" : dl ? "none" : "no memory to look for it");
+                   !mg_start_avail(g->opt.lay, how) ? "none (only Art of Conquest's Planets has it)" : !mg_space_transport() ? "no Space Transport in the game's data" : dl ? "none" : "no memory to look for it");
         else
             notice("mapgen", "\"%s\": a start off the coast needs water, this map has %s - every player starts with a Capitol", MG_NAME,
                    !mg_start_avail(g->opt.lay, how) ? "none (Landlocked)" : dl ? "none" : "no memory to look for it");

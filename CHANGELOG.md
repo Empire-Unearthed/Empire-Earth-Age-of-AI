@@ -39,7 +39,7 @@
 
 - A new random map type, **Age of AI**, with an Options dialog (in the game setup and the scenario editor) and a
   live preview: layouts (Twin Continents, Pangea, A New World, Donut, Archipelago, Landlocked, Lakeland; in Art of
-  Conquest Two Planets and New Planet with moons), climate and biomes, mountains, plateaus, hills, rivers with fords
+  Conquest Two Planets with moons), climate and biomes, mountains, plateaus, hills, rivers with fords
   and deltas, fjords, lakes, oases, swamps, forests by climate, resources and starts (a Capitol, a town, nomads, off the coast,
   up to 100 starting citizens, teams together). Every start is checked to be playable.
 - Map sizes past Gigantic: Enormous, Colossal and Titanic (`[general] map_sizes`).
