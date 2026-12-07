@@ -160,7 +160,7 @@
 #define FOUND_TREES_MIN 4
 #define FOUND_ANY 3   // every level
 #define FOUND_BUSH 3
-#define FOUND_BAD 16
+#define FOUND_BAD 64            // (16 were full on a planetfall map by minute 16, each one more put into the first: THE OTHER LAND's shore lost again at once)
 #define FOUND_NOROOM 6          // NO ROOM: build.c's looks for the first Town Center that found no spot for it, then the place given up
 #define FOUND_NOROOMS 8
 #define FOUND_BAD_R 16          // a shore not landed on: none within this landed on again
@@ -183,7 +183,7 @@ internal struct found_st {
     uint32_t t, t0, start, since, log_t, sail_log_t, ended;   // t0: THE START's last check; ended: the last founding over without a town
     ivec2 spot; unsigned land; int level, settler;      // settler: the party that settled (-1 none)
     int np; struct found_party pa[FOUND_SHIPS];
-    int nbad; struct { unsigned land; ivec2 at; int whole; } bad[FOUND_BAD];   // given up: a shore not landed on (whole 0), a land explored (1), a land taken (2)
+    int nbad, bad_next; struct { unsigned land; ivec2 at; int whole; } bad[FOUND_BAD];   // given up: a shore not landed on (whole 0), a land explored (1), a land taken (2); bad_next: the oldest, once full
     int nexplored;   // lands explored to their ends with no place at the level open then (found_level)
     int noroom, nnoroom; ivec2 noroom_at[FOUND_NOROOMS];   // NO ROOM: build.c's looks without a spot since settling; the places given up so
     int ngbad; struct { ivec2 g; uint32_t t; } gbad[FOUND_GBAD];             // edge tiles given up as goals
@@ -817,8 +817,11 @@ internal void found_land(unsigned idx, struct found_st *s, int k, uint32_t now, 
             found_who(s, k), shore.x, shore.y, a->trip / 1000, lv != 0 ? "to explore the land of" : "to settle", p->spot.x, p->spot.y, lv, p->trees, p->food, p->stone, p->gold,
             p->iron, p->ground);
 }
-internal void found_give_up(struct found_st *s, unsigned land, ivec2 shore, int whole) {   // the land, or its shore
-    int b = s->nbad < FOUND_BAD ? s->nbad++ : 0;
+// the land, or its shore: once (a land explored again and again filled the list), the oldest given way to once full
+internal void found_give_up(struct found_st *s, unsigned land, ivec2 shore, int whole) {
+    for (int k = 0; k < s->nbad; k++)
+        if (s->bad[k].land == land && s->bad[k].whole == whole && (whole || ivec2_dist2(s->bad[k].at, shore) <= FOUND_BAD_R * FOUND_BAD_R)) return;
+    int b = s->nbad < FOUND_BAD ? s->nbad++ : s->bad_next++ % FOUND_BAD;
     s->bad[b].land = land; s->bad[b].at = shore; s->bad[b].whole = whole;
 }
 // the unload at the shore, again every FOUND_REISSUE while the transport has no unload goal
@@ -946,7 +949,11 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
     if (a->phase == FOUNDP_LAND && ex_cargo(sh) <= 0) {   // all ashore
         unsigned on = found_ashore_land(pl, at);
         if (on && on != a->land) {   // THE LAND THEY STAND ON: not the one landed for - that one looked at
-            found_say(idx, now, "%s: its citizens ashore on another land than the one landed for at %d,%d (%u, not %u) - that one explored", found_who(s, k), a->shore.x, a->shore.y, on, a->land);
+            found_say(idx, now, "%s: its citizens ashore on another land than the one landed for at %d,%d (%u, not %u) - that one explored, the shore given up for %u", found_who(s, k), a->shore.x, a->shore.y, on, a->land, a->land);
+            // THE OTHER LAND's shore given up for the land landed for: it puts them off on this one (the player's game
+            // 2026-12-07, planetfall: a transport landed for one place 72 times in 10 minutes, its citizens each time on
+            // the land beside it, that one explored in 10 s and all aboard again)
+            found_give_up(s, a->land, a->shore, 0);
             a->land = on; a->look_first = 1;
         }
         if (!a->look_first && found_pick(s, a->spot, 0, a->land, iv2(0, 0), 0, 0, 0, k, &p, &o, &lv)) found_take(pl, idx, s, now, k, &p, lv, "seen from the sea");
