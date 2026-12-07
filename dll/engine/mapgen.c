@@ -211,7 +211,8 @@ struct mg {
     int start_how[5];         // the starts placed at each of mg_starts' levels (0: where it looked first ... 4: forced)
     int topped[6];            // what the starts' own gave them beyond the map's near them: forage, gold, iron, stone, forests, herds
     int started[5];           // the players' starts by how they began (MG_START_*: a Capitol where the others found no place)
-    int short_own[4];        // the starts' own not laid for want of a free place: forage, gold, iron, stone (mg_starts_own)
+    int short_own[6];        // the starts' own not laid even in THE PILE: forage, gold, iron, stone, groves, herds (mg_starts_own)
+    int piled[6];            // the starts' own laid in THE PILE by the Capitol: forage, gold, iron, stone, groves, herds
     struct { int x, y; } spot[MG_SPOTS];  // the mines', forests' and herds' places: kept apart from each other
     int nspot;
     int tex_land[MG_BIOMES][5], tex_beach[MG_BIOMES], tex_res[MG_BIOMES], tex_wood[MG_BIOMES], tex_shore[MG_BIOMES], tex_deep, tex_inland, tex_pebbles, tex_space;
@@ -3725,6 +3726,74 @@ internal int mg_near(const struct mg *g, int cx, int cy, int r, int kind) {
 // (the player 2026-11-28: "Nothing" "1 Food" "2 Food, 1 Gold & Iron" "2 Food, 2 Gold & Iron, 1 Stone" "2 Food,
 // 3 Gold & Iron, 2 Stone" (island start), one option map_start_resources for a day) are the first four rows so; a
 // start without forage near stalls its AI: the player's to choose. Until 2026-11-28 every start got 2 of each.
+// THE PILE (the player 2026-12-07: "its possible for the start resource generation to fail, wich is unacaptable,
+// generate the in a pile next to the capitol if you must, but they hsould be there"): a start's own that its rings found
+// no free place for - a crowded start's (small maps of 116 tiles for 5 players: 1 - 6 of a start's own mines short,
+// 20 runs of 2026-12-07) - goes to the tiles nearest the Capitol, MG_PILE_LO tiles from the start's middle out (its
+// footprint and two tiles round it kept), any land its walk reaches - on a slope or a mountain's foot too, not only the
+// plain's tiles (mg_free) -, each the nearest to the pile's first (one pile beside the Capitol, not a ring round it):
+// mines and forage a tile apart all round (the miners' way round them), a grove's trees side by side, a herd's animals
+#define MG_PILE_LO 5
+#define MG_PILE_HI 40
+internal int mg_pile_free(const struct mg *g, int x, int y) {
+    if (x < 1 || y < 1 || x >= g->n - 1 || y >= g->n - 1 || g->used[y * g->n + x] || g->obj[y * g->n + x] || mg_kind(g, x, y) != MG_K_LAND) return 0;
+    for (int k = 0; k < 9; k++)
+        if (mg_kind(g, x + k % 3 - 1, y + k / 3 - 1) == MG_K_OFF) return 0;   // (beside the map's edge: an area of its own in the game)
+    return !g->reach || g->reach[y * g->n + x];
+}
+// the pile's next tile: the free one nearest *px, *py (the pile's first; none yet, *px < 0: the nearest the start sx,
+// sy, which becomes it), MG_PILE_LO .. MG_PILE_HI from the start -> 1, *ox *oy
+internal int mg_pile_tile(const struct mg *g, int sx, int sy, int *px, int *py, int *ox, int *oy) {
+    long best = -1;
+    int cx = *px < 0 ? sx : *px, cy = *px < 0 ? sy : *py;
+    for (int y = sy - MG_PILE_HI; y <= sy + MG_PILE_HI; y++)
+        for (int x = sx - MG_PILE_HI; x <= sx + MG_PILE_HI; x++) {
+            long ds = (long)(x - sx) * (x - sx) + (long)(y - sy) * (y - sy), d = (long)(x - cx) * (x - cx) + (long)(y - cy) * (y - cy);
+            if (ds < MG_PILE_LO * MG_PILE_LO || ds > MG_PILE_HI * MG_PILE_HI || (best >= 0 && d >= best) || !mg_pile_free(g, x, y)) continue;
+            best = d; *ox = x; *oy = y;
+        }
+    if (best >= 0 && *px < 0) { *px = *ox; *py = *oy; }
+    return best >= 0;
+}
+// a mine or forage patch of kind in the pile -> 1 laid
+internal int mg_pile_mine(struct mg *g, int kind, int sx, int sy, int *px, int *py) {
+    int x, y;
+    for (int t = 0; t < 16 && mg_pile_tile(g, sx, sy, px, py, &x, &y); t++) {
+        int laid = mg_mine(g, kind, x, y);
+        for (int k = 0; k < 9; k++) g->used[(y + k / 3 - 1) * g->n + x + k % 3 - 1] = 1;   // (laid: a tile apart from the next; not: the game made none there)
+        if (laid) return 1;
+    }
+    return 0;
+}
+// a grove of `want` trees in the pile, the biome's timber where it has its own (as mg_forest's grove) -> the trees made
+internal int mg_pile_grove(struct mg *g, int want, int sx, int sy, int *px, int *py) {
+    int x, y, made = 0;
+    for (int t = 0; made < want && t < 2 * want && mg_pile_tile(g, sx, sy, px, py, &x, &y); t++) {
+        int b = g->clim[y * g->n + x], kinds = g->ngrove[b] ? g->ngrove[b] : g->ntree[b];
+        const int *trees = g->ngrove[b] ? g->grove[b] : g->tree[b];
+        for (int o = 0; !kinds && o < MG_BIOMES; o++)   // (a biome with no trees: the first that has them)
+            if (g->ntree[o]) { kinds = g->ntree[o]; trees = g->tree[o]; b = o; }
+        g->used[y * g->n + x] = 1;
+        if (!kinds) break;
+        if (!mg_object(g, trees[mg_int(g, 0, kinds - 1)], x, y, mg_rnd(g) * 6.2831853f, MG_TREE)) continue;
+        mg_set_floor(g, x, y, g->tex_wood[g->clim[y * g->n + x]]);
+        made++;
+    }
+    if (made) { g->forests++; mg_spot_add(g, *px, *py); }
+    return made;
+}
+// a herd of 3 - 6 in the pile, the biome's animals (another's where it has none) -> the animals made
+internal int mg_pile_herd(struct mg *g, int sx, int sy, int *px, int *py) {
+    int x, y, made = 0, want = mg_int(g, 3, 6);
+    for (int t = 0; made < want && t < 2 * want && mg_pile_tile(g, sx, sy, px, py, &x, &y); t++) {
+        int b = g->clim[y * g->n + x];
+        for (int o = 0; !g->nanimal[b] && o < MG_BIOMES; o++) if (g->nanimal[o]) b = o;
+        g->used[y * g->n + x] = 1;
+        if (!g->nanimal[b]) break;
+        made += mg_object(g, g->animal[b][mg_int(g, 0, g->nanimal[b] - 1)], x, y, mg_rnd(g) * 6.2831853f, MG_ANIMAL);
+    }
+    return made;
+}
 internal void mg_starts_own(struct mg *g) {
     static const struct { int8_t kind, lo, hi, within; } own[4] = { { MG_FORAGE, 8, 11, 12 }, { MG_GOLD, 13, 16, 20 }, { MG_IRON, 14, 18, 20 }, { MG_STONE, 15, 20, 20 } };
     const int *n = g->opt.start_own;   // forage, gold, iron, stone, herds, forests
@@ -3736,6 +3805,7 @@ internal void mg_starts_own(struct mg *g) {
         // has no trees and cant reach most mines on its island" - the forests behind a plateau's cliff counted as
         // near, its own mines laid up there)
         if (seen && queue) { memset(seen, 0, (size_t)(g->n * g->n)); mg_walk(g, sx, sy, seen, queue, 1, 0); g->reach = seen; }
+        int px = -1, py = -1;   // (THE PILE's first tile)
         for (int k = 0; k < 4; k++)
             for (int j = mg_near(g, sx, sy, own[k].within, own[k].kind); j < n[k]; j++) {
                 // the ring 5 from the forests, mines and herds so far; none free there (the map's forests round the
@@ -3745,6 +3815,10 @@ internal void mg_starts_own(struct mg *g) {
                 for (int a = 0; a < 3 && !laid; a++)
                     laid = mg_ring(g, sx, sy, own[k].lo - (a ? 2 : 0), own[k].hi + 3 * a, a == 0 ? 5 : a == 1 ? 2 : 0, &x, &y) && mg_mine(g, own[k].kind, x, y);
                 if (laid) g->topped[k]++;
+                else if (mg_pile_mine(g, own[k].kind, sx, sy, &px, &py)) {   // THE PILE
+                    g->piled[k]++;
+                    if (g->map && g_log) log_locked("# mapgen: the start at %d,%d: its %s in a pile by its Capitol at %d,%d\n", sx, sy, k ? "mine" : "forage", px, py);
+                }
                 else g->short_own[k]++;
             }
         // the trees by the way over land first (the player 2026-12-04, "yes, do both": an archipelago's start, seed 3,
@@ -3753,25 +3827,33 @@ internal void mg_starts_own(struct mg *g) {
         // start on a dry patch, its trees beyond a shallow strip, 31 woodcutters at minute 20): with no room for the
         // grove on its dry land, the way through the shallows as before
         if (dry && queue) { memset(dry, 0, (size_t)(g->n * g->n)); mg_walk(g, sx, sy, dry, queue, 1, 1); g->reach = dry; }
-        int trees = mg_near(g, sx, sy, 16, MG_TREE);
+        int trees = mg_near(g, sx, sy, 16, MG_TREE), grove = 0;
         for (int j = 0; j < n[5]; j++) {   // (the grove, then the others)
             if (trees >= (j == 0 ? 30 : j <= 2 ? 60 : 30 * j)) continue;
             if (mg_ring(g, sx, sy, 10, 15, 6, &x, &y) && (!j || mg_int(g, 0, 99) < 42000 / g->opt.forest_tiles[g->clim[y * g->n + x]])) {
                 mg_forest(g, x, y, !j);
                 g->topped[4]++;
+                grove |= !j;
                 trees = mg_near(g, sx, sy, 16, MG_TREE);
             }
             // the grove found no free place and there are hardly any trees: a wider ring, then nearer the mines (a start
             // without trees in reach cuts no wood and builds nothing: an ice desert's between a plateau and the coast, 0
             // wood all game)
-            for (int wet = 0; !j && wet < 2 && trees < 10; wet++) {
+            for (int wet = 0; !j && wet < 2 && (trees < 10 || !grove); wet++) {   // (or no grove yet: one there)
                 if (wet) { g->reach = seen; trees = mg_near(g, sx, sy, 16, MG_TREE); }   // (no room on its dry land)
-                for (int a = 1; a < 5 && trees < 10; a++) {
+                for (int a = 1; a < 5 && (trees < 10 || !grove); a++) {
                     if (!mg_ring(g, sx, sy, a < 2 ? 10 : 8, 15 + 2 * a, a == 1 ? 3 : 0, &x, &y)) continue;
                     mg_forest(g, x, y, 1);
                     g->topped[4]++;
+                    grove = 1;
                     trees = mg_near(g, sx, sy, 16 + 2 * a, MG_TREE);
                 }
+            }
+            if (!j && !grove) {   // no grove where it wanted one: THE PILE's (its dry land first, then the way through the shallows)
+                int got = mg_pile_grove(g, mg_int(g, 28, 50), sx, sy, &px, &py);
+                if (!got && seen) { g->reach = seen; got = mg_pile_grove(g, mg_int(g, 28, 50), sx, sy, &px, &py); }
+                if (got) { g->piled[4]++; trees = mg_near(g, sx, sy, 16, MG_TREE); } else g->short_own[4]++;
+                if (got && g->map && g_log) log_locked("# mapgen: the start at %d,%d: its grove of %d trees in a pile by its Capitol at %d,%d\n", sx, sy, got, px, py);
             }
             if (!j && trees < 10 && g_log) log_locked("# mapgen: the start at %d,%d has %d trees near it\n", sx, sy, trees);
         }
@@ -3783,7 +3865,15 @@ internal void mg_starts_own(struct mg *g) {
             int a = 0;
             for (; a < 4; a++)
                 if (a < 3 ? mg_ring(g, sx, sy, 11 - 2 * (a > 0), 16 + 3 * a, a == 0 ? 6 : a == 1 ? 3 : 1, &x, &y) : mg_ring_near(g, sx, sy, 8, 30, 1, &x, &y)) { mg_herd(g, x, y); g->topped[5]++; break; }
-            if (a == 4 && g->map && g_log) log_locked("# mapgen: the start at %d,%d: no room for its herd 8 - 30 tiles out\n", sx, sy);
+            if (a < 4) continue;
+            if (mg_pile_herd(g, sx, sy, &px, &py)) {   // THE PILE
+                g->piled[5]++;
+                if (g->map && g_log) log_locked("# mapgen: the start at %d,%d: its herd in a pile by its Capitol at %d,%d\n", sx, sy, px, py);
+            }
+            else {
+                g->short_own[5]++;
+                if (g->map && g_log) log_locked("# mapgen: the start at %d,%d: no room for its herd, not even by its Capitol\n", sx, sy);
+            }
         }
     }
     g->reach = NULL;
@@ -5304,9 +5394,11 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
         for (int i = 0; i < g->np; i++) fprintf(g_log, " %s", k_mg_biome[g->clim[g->sy[seat[i]] * n + g->sx[seat[i]]]].name);
         fprintf(g_log, "; the starts placed where they looked first %d, further out %d, with a smaller yard %d, with the smallest %d, forced %d;"
                        " their own laid beyond what the land had near them: forage %d gold %d iron %d stone %d forests %d herds %d"
-                       " (short of their own still: forage %d gold %d iron %d stone %d); the players began - with a Capitol %d, in a town %d, as nomads %d, off the coast %d, from space %d\n",
+                       ", laid in a pile by the Capitol for want of room: forage %d gold %d iron %d stone %d groves %d herds %d"
+                       " (short of their own still: forage %d gold %d iron %d stone %d groves %d herds %d); the players began - with a Capitol %d, in a town %d, as nomads %d, off the coast %d, from space %d\n",
                 g->start_how[0], g->start_how[1], g->start_how[2], g->start_how[3], g->start_how[4],
-                g->topped[0], g->topped[1], g->topped[2], g->topped[3], g->topped[4], g->topped[5], g->short_own[0], g->short_own[1], g->short_own[2], g->short_own[3], g->started[0], g->started[1], g->started[2], g->started[3], g->started[4]);
+                g->topped[0], g->topped[1], g->topped[2], g->topped[3], g->topped[4], g->topped[5], g->piled[0], g->piled[1], g->piled[2], g->piled[3], g->piled[4], g->piled[5],
+                g->short_own[0], g->short_own[1], g->short_own[2], g->short_own[3], g->short_own[4], g->short_own[5], g->started[0], g->started[1], g->started[2], g->started[3], g->started[4]);
         os_lock_leave(&g_lock);
         char ground[600] = "# mapgen";
         mg_ground_report(g, ground, (int)sizeof ground - 2);
