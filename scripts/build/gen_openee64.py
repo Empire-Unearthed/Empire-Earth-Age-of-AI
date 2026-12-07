@@ -21,7 +21,10 @@ names a reader or the compiler found wrong (made by hand instead, or not at all)
 openee64/api/*.cpp defines by hand is not made here.
 
   python scripts/build/gen_openee64.py      (OPENEE64: OpenEE64's source tree, else local/openee64_dir.txt;
-                                             OPENEE64_BUILD: its build folder, default build/clang-ee)"""
+                                             OPENEE64_BUILD: its Windows build folder, default build/clang-ee;
+                                             OPENEE64_TARGET: its Linux or macOS build, default linux-x86_64)
+Runs on every system: a machine with a Windows build names an override's function in both decorations, one without
+(a Linux or macOS machine) in its own system's alone."""
 import collections
 import json
 import os
@@ -48,7 +51,9 @@ def openee64_root():
 
 ROOT = openee64_root()
 BUILD = ROOT / os.environ.get("OPENEE64_BUILD", "build/clang-ee")
-LINUX = ROOT / "build" / "xbuild" / "linux-x86_64" / "game" / "overridable.json"
+# the builds' lists of overridable functions (OpenEE64's tools/override_entry.py): Microsoft's names, Itanium's
+WINDOWS = BUILD / "exe" / "lib" / "overridable.json"
+POSIX = ROOT / "build" / "xbuild" / os.environ.get("OPENEE64_TARGET", "linux-x86_64") / "game" / "overridable.json"
 sys.path.insert(0, str(ROOT / "tools"))
 TABLES = HERE / "openee64"
 MOD = REPO / "openee64"
@@ -290,13 +295,23 @@ class Layer:
         """for a function of OpenEE64 opened for override that one installer of his stands on with the same
         parameters: his installer keeps his hook, the override calls it, and "the original" his hook calls is the
         function underneath (F$next). The rest are written by hand (openee64/api/) or left out."""
-        import undname
+        import override_texts
         g = self.gen
-        marked = collections.defaultdict(list)
-        for x in json.loads((BUILD / "exe" / "lib" / "overridable.json").read_text()):
-            m = re.search(r"((?:[\w~<>]+::)*(?:operator\S+|[\w~]+))\(", undname.undname(x["name"]))
-            if m:
-                marked[m.group(1)].append(x["name"])
+        # the marked functions by qualified name, each overload's names: from the Windows build's list where this
+        # machine has one, else from the Linux or macOS build's (Itanium's: a constructor's or destructor's several
+        # symbols, C1 C2 or D0 D1 D2, are one overload)
+        itanium = not WINDOWS.exists()
+        if itanium and not POSIX.exists():
+            sys.exit("gen_openee64.py: no OpenEE64 build to read its overridable functions from: %s or %s"
+                     % (WINDOWS, POSIX))
+        marked = collections.defaultdict(dict)
+        override_texts.use_itanium(itanium)
+        for x in json.loads((POSIX if itanium else WINDOWS).read_text()):
+            q = override_texts.demangled(x["name"])
+            if q:
+                overload = override_texts.itanium_demangled(x["name"]) if itanium else x["name"]
+                marked[q].setdefault(overload, []).append(x["name"])
+        override_texts.use_itanium(False)
         sites = {}   # his installer -> [(his class, his member)]
         for f in sorted(self.files):
             for t in self.files[f]:
@@ -354,12 +369,19 @@ class Layer:
             call_hook = "sHook_%s(%s)" % (x, up)
             org_args = ", ".join((["layer::obj<%s>(o)" % cls] if cls else []) + ["layer::arg(%s)" % n for _, n in m.params])
             org_sig = ", ".join((["%s *o" % his] if his else []) + [gen_api.decl(g.ctype(c, m.where), n) for c, n in m.params]) or "void"
+            symbol = next(iter(marked[ours].values()))
+            if len(symbol) > 1:
+                sys.exit("gen_openee64.py: %s has %d symbols on Itanium (%s): an override by hand in openee64/api/"
+                         % (ours, len(symbol), ", ".join(symbol)))
+            # (Itanium's name alone on a machine without a Windows build: the module built there never uses Microsoft's)
+            label = '"%s$next"' % symbol[0] if not itanium else 'EE_MOD_DECORATED("", "%s$next")' % symbol[0]
             lines = [
                 "// %s: his %s" % (ours, installer),
                 'extern "C" { typedef %s (*%s_hook)(%s); }' % (hret, x, ", ".join(hpar) or "void"),
                 "static %s_hook sHook_%s;" % (x, x),
                 'extern "C" int %s(%s_hook h) { sHook_%s = h; return 1; }' % (installer, x, x),
-                'extern "C" %s (*%s)(%s) __asm__("%s$next");' % (ret, nxt, ", ".join(([this_t] if cls else []) + ptypes), marked[ours][0]),
+                'extern "C" %s (*%s)(%s) __asm__(%s);'
+                % (ret, nxt, ", ".join(([this_t] if cls else []) + ptypes), label),
                 "%s %s(%s) %s{ %s }" % (ret, ours, ", ".join("%s %s" % tn for tn in zip(ptypes, pnames)), const + " " if const else "",
                                         ("if (sHook_%s == NULL) { %s(%s); return; } %s;" % (x, nxt, down, call_hook)) if ret == "void" else
                                         "if (sHook_%s == NULL) return %s(%s); return layer::as<%s>(%s);" % (x, nxt, down, ret, call_hook)),
@@ -511,12 +533,13 @@ def types_h(g, files):
 
 def both_decorations(text):
     """every decorated name in an assembler label gets its Itanium form beside Microsoft's (EE_MOD_DECORATED), from
-    the Linux build's list of overridable functions: the overload of that qualified name whose parameters name the
-    same classes in the same order. Without that list (no Linux build yet) the label stays Microsoft's."""
-    if not LINUX.exists():
+    the Linux or macOS build's list of overridable functions (POSIX): the overload of that qualified name whose
+    parameters name the same classes in the same order. Without that list (no such build yet) the label stays
+    Microsoft's."""
+    if not POSIX.exists():
         return text
     import override_texts
-    marked = both_decorations.marked = getattr(both_decorations, "marked", None) or json.loads(LINUX.read_text())
+    marked = both_decorations.marked = getattr(both_decorations, "marked", None) or json.loads(POSIX.read_text())
 
     def itanium(name):
         override_texts.use_itanium(False)
