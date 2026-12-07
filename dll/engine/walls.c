@@ -1261,6 +1261,19 @@ internal void wj_ghosts_fit(ee_map *map, ee_player *pl) {
     g_wc_pv_at = os_ticks();
     g_wj_pv_n = 0;
 }
+// a ghost on a tile of pl's own wall (the line carried on into the wall it meets, wall_extend, or dragged across it): drawn
+// as placeable. The piece there stays and is joined to the new wall; the game's check found the tile taken and drew it
+// red, as a place it refuses (the player, 2026-12-07: "the autotile changing neigboring walls gets a red preview, maybe
+// that should be green or yellow instead?"). Only the picture: the wall is laid by its own tiles, and the one placing
+// that asks its ghosts' marks (EESEAPlaceGate, the editor's gate: all of them green) makes ghosts of its own
+internal void wall_ghosts_own(ee_map *map, ee_player *pl) {
+    void *v = ghost_units();
+    for (uint32_t i = 0; i < vector_size(v); i++) {
+        ee_ghost_unit *g = *(ee_ghost_unit **)type_stats_game(v, (int)i);
+        int k = wj_at(map, ghost_unit_get_tile_x(g), ghost_unit_get_tile_y(g), pl).kind;
+        if (k == WJ_PIECE || k == WJ_POST || k == WJ_JOG) ghost_unit_set_can_place(g, 1);
+    }
+}
 internal void __cdecl hook_wall_ghosts(ee_tile_vec *tiles, void *codes, uint32_t tech, ee_player *pl, float rotation) {
     ee_map *map = game_map();
     const int *tb = tile_vec_get_begin(tiles), *te = tile_vec_get_end(tiles);
@@ -1274,6 +1287,7 @@ internal void __cdecl hook_wall_ghosts(ee_tile_vec *tiles, void *codes, uint32_t
         wall_extend((ee_tile_vec *)line, pl, td, (ee_tile_vec *)built);
         wall_layout((ee_tile_vec *)built, laid, map);
         wall_ghosts((ee_tile_vec *)built, laid, tech, pl, rotation);
+        wall_ghosts_own(map, pl);
         vector_free(line);
         vector_free(built);
         vector_free(laid);
