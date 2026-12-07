@@ -1044,6 +1044,8 @@ internal uint32_t data_game_game_res_w;
 internal uint32_t data_game_game_speed;
 internal uint32_t data_game_game_state;
 internal uint32_t data_game_game_type;
+internal uint32_t data_game_game_variant;
+internal uint32_t data_game_game_variants;
 internal uint32_t data_game_game_window;
 internal uint32_t data_game_hit_table;
 internal uint32_t data_game_hit_table_a;
@@ -1120,6 +1122,7 @@ internal uint32_t slot_fs_file_write;
 internal uint32_t slot_fs_file_get_length;
 internal uint32_t slot_fs_file_get_position;
 internal uint32_t slot_fs_file_set_position;
+internal uint32_t of_game_variant_morale_houses;
 
 // goal.cs
 internal uint32_t of_goal_state;

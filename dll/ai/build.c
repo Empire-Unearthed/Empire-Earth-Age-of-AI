@@ -64,9 +64,7 @@ internal void found_no_room(unsigned idx);   // founding.c NO ROOM
 #define BD_AP_SAVE 300000
 #define BD_GUARD 7
 #define BD_CLAIM_EVERY 120000   // between two claims
-#define BD_HOUSES_TC 2          // THE MORALE'S HOUSES: the levels a Town Center's morale takes (the game's data)
-#define BD_HOUSES_CAPITOL 4     // ... a Capitol's
-#define BD_HOUSE_REACH 9        // ... a House's tile within this of the building's, each way (the square is 10)
+#define BD_HOUSE_REACH 9        // THE MORALE'S HOUSES: a House's tile within this of the building's, each way (the square is 10)
 #define BD_HOUSE_EVERY 60000
 #define BD_HERD_EVERY 120000   // A HERD'S SETTLEMENT: between two
 #define BD_FISH_EVERY 120000   // A FISHING DOCK: between two
@@ -920,7 +918,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         if (done && pr_kind(t) >= 0) cg_track(idx, u, now);   // CLEARING GROUND (clearing.c): its last training
         for (int k = 0; k < 3; k++) if (t == rb[k]) { if (!have_rb[k]) rb_at[k] = p; have_rb[k]++; }   // going up counts
         if (t == UT(B_HOUSE)) { if (nhouse < 512) house[nhouse++] = p; open_house += going; }
-        if (done && (t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL)) && ntown < 128) { town[ntown].p = p; town[ntown++].max = t == UT(B_CAPITOL) ? BD_HOUSES_CAPITOL : BD_HOUSES_TC; }
+        if (done && (t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL)) && ntown < 128) { town[ntown].p = p; town[ntown++].max = morale_houses(game_variant_index(), t == UT(B_CAPITOL)); }
         if (t == UT(B_AIRPORT) && nap < BD_AIRPORTS) app[nap++] = p;
         nairport += t == UT(B_AIRPORT);   // going up too (29 laid in an hour by the asker's count, which sees the finished ones)
         open_airport += t == UT(B_AIRPORT) && !done;   // LAID, NOT PAID: its foundation shows
@@ -1607,11 +1605,12 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     } else if (!have_rb[2] || open_temple >= BD_TEMPLE_OPEN) g_bd_temple_want[idx] = 0;
     // THE MORALE'S HOUSES (the player 2026-11-15: "the ai dosnt build houses yet in the influence are of its towncenters
     // and capitols (the morale bonus)"): the game's data (dbareaeffect.dat "TC Morale Bonus Rng 10", "Capitol Morale
-    // Bonus Rng 10": a square 10 tiles each way, the most 2 and 4) and its count (the owner's finished Houses whose
-    // footprint meets the square) - each House there is a level of morale for its units in that square, up to 2
-    // round a Town Center and 4 round a Capitol. With nothing else to lay: a House by the Town Center or Capitol that
-    // has the fewest of its number (going up counts), a front territory's first, where its citizens may work - one
-    // at a time, one every BD_HOUSE_EVERY.
+    // Bonus Rng 10": a square 10 tiles each way, the most 2 and 4, and the game variant's more - 2 in Standard:
+    // morale_houses, the player 2026-12-07) and its count (the owner's finished Houses whose footprint meets the
+    // square) - each House there is a level of morale for its units in that square, up to 4 round a Town Center and 6
+    // round a Capitol (Standard; Tournament 2 and 4). With nothing else to lay: a House by the Town Center or Capitol
+    // that has the fewest of its number (going up counts), a front territory's first, where its citizens may work -
+    // one at a time, one every BD_HOUSE_EVERY.
     if (!type && !placed && !open_house && ntown && ut_has(UT(B_HOUSE)) && can_build(pl, UT(B_HOUSE)) && bd_pays(pl, UT(B_HOUSE), com) && workforce(pl) >= g_min_workforce &&
         (!b->house_t || now < b->house_t || now - b->house_t >= BD_HOUSE_EVERY)) {
         int bt = -1, bs = 0;

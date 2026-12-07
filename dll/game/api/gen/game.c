@@ -102,6 +102,13 @@ internal inline uint8_t *game_game_speed_at(void) { return (uint8_t *)(uintptr_t
 internal inline ee_world *game_game_state_at(void) { return (ee_world *)(uint8_t *)(uintptr_t)data_game_game_state; }
 // 0 random map, 1 scenario, 2 saved game, 3/4 other
 internal inline uint8_t *game_game_type_at(void) { return (uint8_t *)(uintptr_t)data_game_game_type; }
+// the game's variant, an index into game_variants (0 Scenarios, 1 Tournament, 2 Standard): the world's setup's
+// (game_state +0x110, ee_setup.variant +0x3E8) - read so by 0x5BE772 (AoC 0x5CEDBE: its game_state +0x4F8) and as
+// this address by 0x4AA988's callers (the epochs' times 0x5BD5D2, the units' hit points 0x610090)
+internal inline uint8_t *game_game_variant_at(void) { return (uint8_t *)(uintptr_t)data_game_game_variant; }
+// the game variants, dbgamevariant.dat's records in their order: a std::vector of EEGameVariant* (begin, end -
+// 0x525763 their count; 0x4AA988 / 0x5BE772 index it, AoC 0x5CEDBE)
+internal inline uint8_t *game_game_variants_at(void) { return (uint8_t *)(uintptr_t)data_game_game_variants; }
 // GEWindow* (+0 HWND)
 internal inline uint8_t *game_game_window_at(void) { return (uint8_t *)(uintptr_t)data_game_game_window; }
 // [target family][weapon kind]: 0 = it cannot hit
@@ -330,6 +337,17 @@ internal inline int fs_file_get_position(ee_fs_file *fs_file, int *at) { return 
 typedef int (__thiscall *fs_file_set_position_fn)(ee_fs_file *, int, uint32_t, int8_t);
 internal inline int fs_file_set_position(ee_fs_file *fs_file, int offset, uint32_t origin, int8_t p3) { return ((fs_file_set_position_fn)(*(void ***)fs_file)[slot_fs_file_set_position])(fs_file, offset, origin, p3); }
 
+// class ee_game_variant (ee_game_variant)
+// a game variant (game.game_variants: Scenarios, Tournament, Standard - dbgamevariant.dat's records): what a game of
+// that variant plays with
+// the Houses a Town Center's and a Capitol's morale takes beyond its area effect's own levels: the effect's
+// constructor (EEAEMoraleFromBuildings, 0x6641CA, AoC 0x67B911) sets its most (+0x20) to its data's +0x3C
+// (dbareaeffect.dat "TC Morale Bonus Rng 10" 2, "Capitol Morale Bonus Rng 10" 4) plus this, the world's
+// variant's (0x5BE772)
+internal inline int game_variant_get_morale_houses(const ee_game_variant *o) { return *(int *)((uint8_t *)o + of_game_variant_morale_houses); }
+internal inline void game_variant_set_morale_houses(ee_game_variant *o, int v) { *(int *)((uint8_t *)o + of_game_variant_morale_houses) = v; }
+internal inline int *game_variant_morale_houses_at(const ee_game_variant *o) { return (int *)((uint8_t *)o + of_game_variant_morale_houses); }
+
 // the running build's values (spec_select, with addr_select): how many it hasn't got
 internal int spec_game_select(int build) {
     switch (build) {
@@ -380,6 +398,8 @@ internal int spec_game_select(int build) {
         data_game_game_speed = 0x009183C0;
         data_game_game_state = 0x00918300;
         data_game_game_type = 0x00918BF4;
+        data_game_game_variant = 0x009187F8;
+        data_game_game_variants = 0x008CF52C;
         data_game_game_window = 0x009197A4;
         data_game_hit_table = 0x008D200C;
         data_game_hit_table_a = 0x008D2008;
@@ -474,6 +494,7 @@ internal int spec_game_select(int build) {
         slot_fs_file_get_length = 45;
         slot_fs_file_get_position = 48;
         slot_fs_file_set_position = 52;
+        of_game_variant_morale_houses = 0x74;
         return 2;
     case 1:   // aoc
         data_game_local_player_switch = 0x0053C5AD;
@@ -522,6 +543,8 @@ internal int spec_game_select(int build) {
         data_game_game_speed = 0x00930E00;
         data_game_game_state = 0x00930D40;
         data_game_game_type = 0x00931634;
+        data_game_game_variant = 0x00931238;
+        data_game_game_variants = 0x008E7F7C;
         data_game_game_window = 0x00931920;
         data_game_hit_table = 0x008E8708;
         data_game_hit_table_a = 0x008E870C;
@@ -616,6 +639,7 @@ internal int spec_game_select(int build) {
         slot_fs_file_get_length = 45;
         slot_fs_file_get_position = 48;
         slot_fs_file_set_position = 52;
+        of_game_variant_morale_houses = 0x74;
         return 0;
     }
     return 0;
@@ -670,6 +694,8 @@ internal int spec_game_check(void) {
     bad += spec_data(data_game_game_speed, "game.game_speed");
     bad += spec_data(data_game_game_state, "game.game_state");
     bad += spec_data(data_game_game_type, "game.game_type");
+    bad += spec_data(data_game_game_variant, "game.game_variant");
+    bad += spec_data(data_game_game_variants, "game.game_variants");
     bad += spec_data(data_game_game_window, "game.game_window");
     bad += spec_data(data_game_hit_table, "game.hit_table");
     bad += spec_data(data_game_hit_table_a, "game.hit_table_a");

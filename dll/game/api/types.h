@@ -50,6 +50,7 @@ typedef struct ee_ui ee_ui;                     // UI: the user interface, [data
 typedef struct ee_server ee_server;             // SERVER: the lockstep server or client, [data_game_server]
 typedef struct ee_msg ee_msg;                   // MSG: a message players send (EEMessage: tribute, chat, select ...)
 typedef struct ee_game_data ee_game_data;       // GAMEDATA: the game data, [data_game_game_data]
+typedef struct ee_game_variant ee_game_variant; // VARIANT: a game variant (Scenarios, Tournament, Standard), game_variant_by()
 typedef struct ee_setup ee_setup;               // SETUP: the game setup
 typedef struct ee_setup_slot ee_setup_slot;     // SETUPSLOT: a player slot of the setup
 typedef struct ee_scen_mgr ee_scen_mgr;         // SCEN: the scenario manager (EEScenarioManager)

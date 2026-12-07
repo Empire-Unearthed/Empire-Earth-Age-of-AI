@@ -290,6 +290,7 @@ struct mg {
                                   // forests (the grove the first) - 0 .. 10 each (map_start_*, mg_starts_own)
         int start;                // how a player begins (map_start: MG_START_*, mapgen_make)
         int citizens;             // ... with how many citizens: 0 the game's count for each (map_start_citizens' per_player)
+        int houses;               // ... TOWN: the Houses whose morale a Capitol takes in the game's variant (its setup's)
         float forest_f;           // the forests' size's factor (map_forest_size): the forests' draws 1 / it as many
         int mp;               // a multiplayer game: the host's options (none came: the defaults)
         int from;             // MG_FROM_*: whose they are
@@ -653,6 +654,7 @@ internal void mg_options(struct mg *g, const ee_setup *setup) {
     }
     g->opt.start = (unsigned)s.map_start < 5 ? s.map_start : 0;
     const struct setting_row *cr = &k_settings[SETTING_map_start_citizens];   // (a host's byte: per_player 0, else its range)
+    g->opt.houses = setup ? morale_houses(setup_get_variant(setup), 1) : 0;   // (the world's own variant is set after the map; a preview has no game)
     g->opt.citizens = s.map_start_citizens <= 0 ? 0 : s.map_start_citizens < cr->a ? cr->a : s.map_start_citizens > cr->b ? cr->b : s.map_start_citizens;
     static const float forest_size[3] = { 0.5f, 1, 2 };
     mg_forest_rain(g, (unsigned)s.map_forest_rain < 3 ? s.map_forest_rain : 1, MG_PICK(forest_size, s.map_forest_size));
@@ -4241,11 +4243,14 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
 // of 20 towns had no farm). All built and paid for, as the Capitol is. Then its citizens at work (THE WORK), the rest
 // round the Capitol's front as CAPITOL's, off the buildings' tiles.
 // THE HOUSES and THE DOG (the player 2026-12-07: "also place the 5 houses for the capitol and add a dog"): after the
-// production buildings MG_TOWN_HOUSES Houses within MG_TOWN_HOUSE_R of the Capitol - each in its square a level of
-// morale for the units there (ai/build.c THE MORALE'S HOUSES) -, and a Canine Scout on its front. There all 5 found
-// room in every town of 30 (6 small maps, epochs 2 - 12), and the others as many as before (102 production buildings
-// of 103, 121 farms of 120, 19 silos); laid first they cost 6 production buildings and 2 silos. A building the start
-// epoch no longer has (mg_town_has: past its tech's last epoch - the Archery Range, the Stable) is left out.
+// production buildings the Houses whose morale the Capitol takes (morale_houses: 6 in a Standard game, 4 in
+// Tournament - the player 2026-12-07: "its even 6 houses for a capitol") within MG_TOWN_HOUSE_R of the Capitol - each
+// in its square a level of morale for the units there (ai/build.c THE MORALE'S HOUSES) -, and a Canine Scout on its
+// front. There all 6 found room in every town of 30 (6 small maps, epochs 2 - 12, Standard), the others nearly as
+// many as without them (101 production buildings of 103, 116 farms of 120, 18 silos of 19; with 5 Houses 102, 121,
+// 19); 5 laid first cost 6 production buildings and 2 silos. The count from the setup the map is made with
+// (opt.houses): the world's own variant is still Scenarios' then (read 2026-12-07). A building the start epoch no longer has (mg_town_has: past its tech's last epoch - the
+// Archery Range, the Stable) is left out.
 // THE SILO (the player 2026-12-06: "it also would make more sence to find a spot for a full silo and place that
 // instead", of the loose block of farms before): a Granary (the Improved one when the data has no plain one: that
 // one comes by research) in the middle of a 3 x 3 block of cells, a farm in each of the other 8 - as the game lays a
@@ -4277,8 +4282,7 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
 #define MG_TOWN_LEVEL 0.7f    // (height steps: a footprint's corners within it - the game's placement's rule for a tile)
 #define MG_TOWN_FARM_TOOK 0x80   // (took: a farm's tile - the town's number below it)
 #define MG_TOWN_FRONT 144   // the Capitol's front costs a building as much as being 12 tiles further out (squared)
-#define MG_TOWN_HOUSES 5    // the Capitol's Houses (the player 2026-12-07: "place the 5 houses for the capitol")
-#define MG_TOWN_HOUSE_R 9   // ... their middles within so many tiles of its middle: in its morale's square (10 each way)
+#define MG_TOWN_HOUSE_R 9   // the Capitol's Houses' middles within so many tiles of its own: in its morale's square
 #define MG_TOWN_DOG_R 8     // the dog within so many tiles of the Capitol, each way
 // may pl have a building (or a unit) of type at the start: its tech's epochs (0 the Prehistoric) round the game's
 // start epoch - from its first, to its last (an outdated one is none: the Archery Range ends with the Renaissance,
@@ -4533,10 +4537,10 @@ internal int mg_start_town(struct mg *g, ee_player *pl, int start, int epoch, in
     // those: a cramped town's room went to them and left it no farm)
     for (int pass = 0; pass < 4; pass++) {
         if (pass == 1) {   // THE HOUSES round the Capitol, within its morale's reach
-            int s = mg_type_size(UT(B_HOUSE)), nh = 0;
-            for (int k = 0; k < MG_TOWN_HOUSES && mg_town_has(pl, UT(B_HOUSE), epoch); k++)
+            int s = mg_type_size(UT(B_HOUSE)), nh = 0, nk = g->opt.houses;
+            for (int k = 0; k < nk && mg_town_has(pl, UT(B_HOUSE), epoch); k++)
                 if (mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_HOUSE_R, cx2, cy2, wx, wy, &x, &y) && mg_town_lay(g, pl, took, me, UT(B_HOUSE), x, y, s)) { made++; nh++; }
-            MG_TOWN_SAY(" %d houses", nh);
+            MG_TOWN_SAY(" %d houses of %d", nh, nk);
             continue;
         }
         if (pass == 2) {   // THE SILO by the Capitol
