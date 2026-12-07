@@ -124,6 +124,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - The AI's siege in an attack stays with the main body of its soldiers - it stood halfway between the fight and the
   soldiers still at home. An attack that has spread out gathers before it goes on, and the AI's soldiers stand on
   guard instead of aggressive: they no longer chase across the territory.
+- An AI army that has cleared a territory and holds it until its tower stands waits in formation beside the tower's
+  place, no longer crowded onto it: its builders couldn't reach the tower.
 
 ### Performance
 

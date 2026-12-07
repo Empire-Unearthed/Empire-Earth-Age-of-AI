@@ -551,6 +551,7 @@ internal int sn_rams(ee_player *pl, unsigned idx, struct sn_st *z, int nn, int r
 #define SN_RES_HP 60            // BY TERRITORY: a soldier under this share of its hit points (percent) goes in no Fortress
 #define SN_RES_OUT_R 4          // ... a soldier new this near a Fortress of the reserve came out of it: that territory's
 #define SN_HOLD 600000          // THE CLEARED GROUND: held this long at most
+#define SN_HOLD_CLEAR 6         // ... IN FORMATION: its patch this far off the point at least (build.c lays the claim's tower within 8 of it, the nearest spot first)
 #define SN_STUCK 120000        // STUCK: no nearer to its building for this long
 #define SN_STUCK_AT 14          // ... and further from it than this (tiles): at it, it fights
 #define SN_STUCK_WALL 12        // the enemy wall to breach then: within this of its soldiers
@@ -948,8 +949,8 @@ internal int sn_box_free(ivec2 q, int rr, unsigned land) {   // a box of rr each
     }
     return 1;
 }
-// territory r's patch round its point at, for n soldiers (open: the point is its empty middle - kept free); none
-// found: the point itself.
+// territory r's patch round its point at, for n soldiers (open: the point is its empty middle - kept free; 2: a hold's
+// point, the box SN_HOLD_CLEAR off it as well); none found: the point itself.
 // THE OPEN GROUND ([ai_base] rest_open_ground (gone 2026-11-27: always on); the player 2026-11-22, of his P2's soldiers wedged between its
 // factories: "it sounds quite bad"): a box for them all asks 2 + sqrt(n) tiles each way of open ground - 12 for 290
 // soldiers, which a built-up town has nowhere within SN_FORM_FAR, and the fallback, the point itself, sent the whole
@@ -980,6 +981,7 @@ internal void sn_fc_spot(unsigned idx, const struct tv_st *s, struct sn_fc *c, i
                 for (int dy = -d; dy <= d; dy += (abs(dx) == d || !d ? 2 : 2 * d)) {
                     ivec2 q = iv2(at.x + dx, at.y + dy);
                     if (open && abs(q.x - at.x) <= rr + 2 && abs(q.y - at.y) <= rr + 2) continue;   // the claim's foundation left free
+                    if (open == 2 && abs(q.x - at.x) <= b + SN_HOLD_CLEAR && abs(q.y - at.y) <= b + SN_HOLD_CLEAR) continue;   // THE HOLD's: no corner of the box near it either
                     if (d > SN_FORM_FAR) {   // beyond the old reach: in its own territory only (in the next one its soldiers stood there for the stations and the ferry's pick: P2's soldier trips 373 -> 102), not being lost
                         unsigned tr = ter_near(q.x, q.y);
                         if (tr != (unsigned)c->r || tr >= (unsigned)s->n || s->t[tr].state == TV_UNSAFE) continue;
@@ -2792,7 +2794,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         for (int k = 0; k < SN_PUSHES; k++) pushing |= z->push[k].on && z->push[k].from == r;
         sn_rams(pl, idx, z, nn, r, pushing, rammed, now);
     }
-    static struct { short r; int i; } fm[SN_FORM_MAX];   // A STANDING FORMATION: the idle at rest on their patch
+    static struct { short r; uint8_t hold; int i; } fm[SN_FORM_MAX];   // A STANDING FORMATION: the idle at rest on their patch (hold: THE HOLD IN FORMATION's, r the territory held)
     int nf = 0;
     static struct { short r, cur; uint8_t fight, urgent, away; ivec2 d; int n; long sx, sy; uint32_t oldest; uint32_t ids[SN_GROUP_MAX]; int mi[SN_GROUP_MAX]; } grp[SN_GROUPS];
     int ngrp = 0;
@@ -2840,8 +2842,28 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             d = fc->spot;
             if (ivec2_dist2(p, d) <= SN_FORM_IN * SN_FORM_IN) {   // there: the formation's (below)
                 m->wait_t = 0;
-                if (ar_idle(m->u) && nf < SN_FORM_MAX) { fm[nf].r = (short)r; fm[nf++].i = i; }
+                if (ar_idle(m->u) && nf < SN_FORM_MAX) { fm[nf].r = (short)r; fm[nf].hold = 0; fm[nf++].i = i; }
                 continue;
+            }
+        }
+        // THE HOLD IN FORMATION (the player 2026-12-07, his game at minute 154: P3's push from territory 40 had cleared 41,
+        // "its 700 unit push waits for a tower but blocks citezens from reaching it. they are suposed to stand a formation
+        // and not all cram toward sthe same point for this exact rerason, this was alredy fixed!"): A STANDING FORMATION
+        // was for soldiers at rest - a push holding THE CLEARED GROUND sent all of its soldiers to its point, attack-move
+        // in groups of up to SN_GROUP_MAX each laid out round that one point, those not within 5 tiles sent again - and
+        // that point is where build.c lays the claim's tower (sn_holding). Now its soldiers stand as a station's at rest:
+        // one formation on a patch of the territory held, its box SN_HOLD_CLEAR off the point, facing away from it.
+        int held = 0;
+        if (pu && pu->hold_t && !pu->across && m->pool == SNP_MAIN && pu->into >= 0 && pu->into < n) {
+            struct sn_fc *fc = sn_fc_at(idx, pu->into);
+            sn_fc_spot(idx, s, fc, pu->at, 2, pu->mn, now);
+            if (!ivec2_eq(fc->spot, pu->at)) {   // none found: as before
+                held = 1; d = fc->spot; reach = SN_FORM_IN;
+                if (ivec2_dist2(p, d) <= SN_FORM_IN * SN_FORM_IN) {
+                    m->wait_t = 0;
+                    if (ar_idle(m->u) && nf < SN_FORM_MAX) { fm[nf].r = pu->into; fm[nf].hold = 1; fm[nf++].i = i; }
+                    continue;
+                }
             }
         }
         if (m->pool == SNP_SIEGE && (pu ? pu->mnear >= SN_SIEGE_ESCORT && (ivec2_dist2(pu->mmid, p) <= SN_SIEGE_NEAR * SN_SIEGE_NEAR || sn_escorted(pl, p)) :
@@ -2886,6 +2908,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             if (m->pool == SNP_SIEGE) { d = pu->mmid; reach = 4; }   // ... else with them
         } else
         if (pu && pu->rg_t) { d = pu->mmid; reach = m->pool == SNP_SIEGE ? 4 : SN_RG_AT; }   // REGROUP: all at the body's middle
+        else if (held) { }   // THE HOLD IN FORMATION: on the way to its patch
         else if (pu) { d = m->pool == SNP_SIEGE ? pu->mmid : pu->at; reach = m->pool == SNP_SIEGE ? 4 : 5; }   // THE SIEGE'S ESCORT: in a push the siege goes where its soldiers are, never ahead to the building
         else if (fn[r] > 0 && s->t[r].role != TVR_NONE && (m->pool != SNP_SIEGE || ac[r] >= SN_SIEGE_ESCORT)) { d = iv2(fx[r] / fn[r], fy[r] / fn[r]); reach = 5; }   // enemies there: the siege only with soldiers of its there
         else if (m->pool == SNP_SIEGE && !(fn[r] > 0 && s->t[r].role != TVR_NONE)) fight = 0;
@@ -2919,13 +2942,13 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     }
     for (int a = 0; a < nf; a++) {   // A STANDING FORMATION: each territory's idle at rest, laid out again when due
         if (fm[a].r < 0) continue;
-        int r = fm[a].r, cnt = 0, off = 0;
+        int r = fm[a].r, hold = fm[a].hold, cnt = 0, off = 0;
         struct sn_fc *fc = sn_fc_at(idx, r);
         static uint32_t ids[SN_FORM_MAX];
         static int mi[SN_FORM_MAX];
         int tight = 3 + 2 * fc->box;   // off the block: farther than this from the patch
         for (int b = a; b < nf; b++) {
-            if (fm[b].r != r) continue;
+            if (fm[b].r != r || fm[b].hold != hold) continue;
             struct sn_unit *m = &z->m[fm[b].i];
             ids[cnt] = (uint32_t)unit_get_serial(m->u); mi[cnt++] = fm[b].i;
             off |= ivec2_dist2(unit_get_tile(m->u), fc->spot) > tight * tight;
@@ -2935,6 +2958,11 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (!(cnt > fc->form_n || off) || (fc->form_t && now >= fc->form_t && now - fc->form_t < SN_FORM_AGAIN)) continue;
         ivec2 from = rally[r];   // facing: the enemy's way (THE NEED'S PLACE, the last look's), else out from the point
         if (z->need_on) from = iv2(2 * fc->spot.x - z->need_at.x, 2 * fc->spot.y - z->need_at.y);
+        if (hold) {   // THE HOLD IN FORMATION: facing away from the claim's point
+            from = fc->at;
+            if (g_log) log_locked("# stations: P%u at %.1f min: the hold of territory %d stands in formation - %d soldiers on %d,%d (%d each way), its claim's point %d,%d kept free\n",
+                                  idx, now / 60000.0, r, cnt, fc->spot.x, fc->spot.y, fc->box, fc->at.x, fc->at.y);
+        }
         if (cnt == 1) sn_order(z, &z->m[mi[0]], 0, fc->spot, 1, now);
         else {
             sn_group_move(pl, ids, cnt, from, fc->spot, 1);
