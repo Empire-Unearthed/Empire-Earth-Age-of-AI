@@ -53,6 +53,12 @@ internal inline ee_unit **goal_holder_at(const ee_goal *o) { return (ee_unit **)
 // answers it, the base's (0x6283xx) for the rest; thiscall(goal, unit, condition id)
 typedef char (__thiscall *goal_condition_fn)(ee_goal *, ee_unit *, uint32_t);
 internal inline char goal_condition(ee_goal *goal, ee_unit *u, uint32_t cond) { return ((goal_condition_fn)(*(void ***)goal)[slot_goal_condition])(goal, u, cond); }
+// vf22: the goal into a save - thiscall(goal, 2 not looked at, the stream): its fields one by one through the
+// stream's writes (vf 0x94 a dword, 0x74 a byte, 0x90 ...), the first that fails ends it; 0 written
+typedef int (__thiscall *goal_save_fn)(ee_goal *, uint32_t, uint32_t, void *);
+internal inline int goal_save(ee_goal *goal, uint32_t p1, uint32_t p2, void *stream) { return ((goal_save_fn)(*(void ***)goal)[slot_goal_save])(goal, p1, p2, stream); }
+internal goal_save_fn fn_ee_unit_goal_save;
+internal inline int ee_unit_goal_save(ee_goal *goal, uint32_t p1, uint32_t p2, void *stream) { return fn_ee_unit_goal_save(goal, p1, p2, stream); }
 // vf27: a building the goal works on is replaced by another (wall pieces joining up): thiscall(goal, old unit, the
 // new one's reference, 0 - the caller's; it returns with ret 0xC)
 typedef void (__thiscall *goal_replaced_fn)(ee_goal *, ee_unit *, void *, int);
@@ -171,6 +177,12 @@ typedef void (__thiscall *build_goal_replaced_fn)(ee_build_goal *, ee_unit *, vo
 internal build_goal_replaced_fn fn_build_goal_replaced;
 internal inline void build_goal_replaced(ee_build_goal *build_goal, ee_unit *old, void *repl, int arg) { fn_build_goal_replaced(build_goal, old, repl, arg); }
 internal inline int patch_build_replaced(build_goal_replaced_fn h) { return patch_vtable(vt_eeug_build_repair, (int)slot_goal_replaced, (uintptr_t)fn_build_goal_replaced, (void *)h); }
+// its save: the base's, then its building's id (_0x3c's +0x24) read without a check - the goal's own functions
+// (vf2, vf6, vf8) allow for no building, and its load's fixup (vf20, 0x60CC3A) reads an id of -1 as none
+typedef int (__thiscall *build_goal_save_fn)(ee_build_goal *, uint32_t, uint32_t, void *);
+internal build_goal_save_fn fn_build_goal_save;
+internal inline int build_goal_save(ee_build_goal *build_goal, uint32_t p1, uint32_t p2, void *stream) { return fn_build_goal_save(build_goal, p1, p2, stream); }
+internal inline int patch_build_save(build_goal_save_fn h) { return patch_vtable(vt_eeug_build_repair, (int)slot_goal_save, (uintptr_t)fn_build_goal_save, (void *)h); }
 
 // class EEUGLoadTransport (ee_load_goal)
 // the load-into-a-transport goal (EEUGLoadTransport)
@@ -818,6 +830,8 @@ internal int spec_goal_select(int build) {
         of_goal_0x3c = 0x3C;
         of_goal_holder = 0x50;
         slot_goal_condition = 25;
+        slot_goal_save = 22;
+        fn_ee_unit_goal_save = (goal_save_fn)0x006286AF;
         slot_goal_replaced = 27;
         fn_goal_fits = (goal_fits_fn)0x0060FE7E;
         call_goal_fits = 0x005ED9BF;
@@ -843,6 +857,7 @@ internal int spec_goal_select(int build) {
         fn_build_goal_site_valid = (build_goal_site_valid_fn)0x0060D12A;
         fn_build_goal_condition = (build_goal_condition_fn)0x0060D4FD;
         fn_build_goal_replaced = (build_goal_replaced_fn)0x0060D759;
+        fn_build_goal_save = (build_goal_save_fn)0x0060CD59;
         vt_eeug_load_transport = 0x00831DC0;
         fn_load_goal_init = (load_goal_init_fn)0x0061487F;
         vt_eeug_load_garrison = 0x00831D20;
@@ -915,6 +930,8 @@ internal int spec_goal_select(int build) {
         of_goal_0x3c = 0x3C;
         of_goal_holder = 0x50;
         slot_goal_condition = 25;
+        slot_goal_save = 22;
+        fn_ee_unit_goal_save = (goal_save_fn)0x0063C7BD;
         slot_goal_replaced = 27;
         fn_goal_fits = (goal_fits_fn)0x006226CF;
         call_goal_fits = 0x005FBA9C;
@@ -940,6 +957,7 @@ internal int spec_goal_select(int build) {
         fn_build_goal_site_valid = (build_goal_site_valid_fn)0x0061F85E;
         fn_build_goal_condition = (build_goal_condition_fn)0x0061FC4B;
         fn_build_goal_replaced = (build_goal_replaced_fn)0x0061FEB2;
+        fn_build_goal_save = (build_goal_save_fn)0x0061F47F;
         vt_eeug_load_transport = 0x008477F8;
         fn_load_goal_init = (load_goal_init_fn)0x00627286;
         vt_eeug_load_garrison = 0x00847754;
@@ -1008,6 +1026,7 @@ internal const char *const k_spec_goal_missing[ADDR_BUILDS] = { "", "" };
 // the load-time check: what the spec says of the running build's exe (spec_check): the failures
 internal int spec_goal_check(void) {
     int bad = 0;
+    bad += spec_code((uintptr_t)fn_ee_unit_goal_save, "EEUnitGoal.save");
     bad += spec_code((uintptr_t)fn_goal_fits, "EEUnitGoal.fits");
     bad += spec_call(call_goal_fits, (uintptr_t)fn_goal_fits, "EEUnitGoal.fits [call_site goal_fits]");
     bad += spec_code((uintptr_t)fn_goal_move_at_game, "EEUnitGoal.move_at_game");
@@ -1029,6 +1048,8 @@ internal int spec_goal_check(void) {
     bad += spec_slot(vt_eeug_build_repair, slot_goal_condition, (uintptr_t)fn_build_goal_condition, "EEUGBuildRepair.condition [slot]");
     bad += spec_code((uintptr_t)fn_build_goal_replaced, "EEUGBuildRepair.replaced");
     bad += spec_slot(vt_eeug_build_repair, slot_goal_replaced, (uintptr_t)fn_build_goal_replaced, "EEUGBuildRepair.replaced [slot]");
+    bad += spec_code((uintptr_t)fn_build_goal_save, "EEUGBuildRepair.save");
+    bad += spec_slot(vt_eeug_build_repair, slot_goal_save, (uintptr_t)fn_build_goal_save, "EEUGBuildRepair.save [slot]");
     bad += spec_vtable(vt_eeug_load_transport, ".?AVEEUGLoadTransport@@", "EEUGLoadTransport [vtable]");
     bad += spec_code((uintptr_t)fn_load_goal_init, "EEUGLoadTransport.init");
     bad += spec_vtable(vt_eeug_load_garrison, ".?AVEEUGLoadGarrison@@", "EEUGLoadGarrison [vtable]");

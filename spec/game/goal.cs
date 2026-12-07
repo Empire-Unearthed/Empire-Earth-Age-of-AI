@@ -51,6 +51,11 @@ unsafe struct EEUnitGoal
     [slot(25)]
     extern char8 condition(EEUnit* u, uint32 cond);
 
+    /// vf22: the goal into a save - thiscall(goal, 2 not looked at, the stream): its fields one by one through the
+    /// stream's writes (vf 0x94 a dword, 0x74 a byte, 0x90 ...), the first that fails ends it; 0 written
+    [slot(22), address((ee)0x006286AF, (aoc)0x0063C7BD)]
+    extern int32 save(uint32 p1, uint32 p2, void* stream);
+
     /// vf27: a building the goal works on is replaced by another (wall pieces joining up): thiscall(goal, old unit, the
     /// new one's reference, 0 - the caller's; it returns with ret 0xC)
     [slot(27)]
@@ -134,6 +139,12 @@ unsafe struct EEUGBuildRepair
     [address((ee)0x0060D759, (aoc)0x0061FEB2), overrides(typeof(EEUnitGoal))]
     [vtable_site("build_replaced")]
     extern void replaced(EEUnit* old, void* repl, int32 arg);
+
+    /// its save: the base's, then its building's id (_0x3c's +0x24) read without a check - the goal's own functions
+    /// (vf2, vf6, vf8) allow for no building, and its load's fixup (vf20, 0x60CC3A) reads an id of -1 as none
+    [address((ee)0x0060CD59, (aoc)0x0061F47F), overrides(typeof(EEUnitGoal))]
+    [vtable_site("build_save")]
+    extern int32 save(uint32 p1, uint32 p2, void* stream);
 }
 
 /// the load-into-a-transport goal (EEUGLoadTransport)
