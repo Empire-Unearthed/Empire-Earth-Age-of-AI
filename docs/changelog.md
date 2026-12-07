@@ -118,6 +118,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - Ships no longer stall in straits, stack on one point or slide in place at icebergs; ships correct small errors
   sideways instead of turning (`ship_drift`); animals no longer circle; a unit given its own order leaves its
   formation.
+- Animals no longer gather into ever bigger crowds at one spot, often by the map's edge: a herd kept the map area
+  of the last animal that joined it and, standing elsewhere, refused its own young - each became a herd of its own
+  that bred up again, a new one at every birth (82 deer in 16 herds after two hours; `herd_area`).
 - Scenarios and campaigns: their computer players keep the Cheat toggle and prices their maker gave them -
   `cost_percent` switched every scenario AI's cheat off, and many are built on it, some with no economy at all.
   `cost_percent` is for skirmishes and random maps.

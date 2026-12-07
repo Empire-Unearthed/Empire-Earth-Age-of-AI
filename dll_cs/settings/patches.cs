@@ -49,6 +49,14 @@ class patches
     /// setting. 0 = the original
     [title("Refund the last order of a queue"), vanilla(false)]
     bool queue_refund = true;
+    /// Herds keep their young: a herd keeps one of the map's areas (the game's own division of the land) and takes
+    /// a newborn only in it - but it kept the area of whichever animal joined it last, so a herd whose animals
+    /// stood in another area refused all its young: each was a new herd, that bred up to its own size, while the
+    /// old one stayed short and had the next. Such a spot gathered herd after herd of one kind - 82 deer in 16
+    /// herds by the map's edge after two hours. 1 = a herd's area is the one most of its animals stand in, set again
+    /// before each of its turns; 0 = the original. In multiplayer every player needs the same setting
+    [title("Herds keep their young"), vanilla(false)]
+    bool herd_area = true;
     /// Improved walls: walls stand on the ground and meet each other properly. A wall piece stood flat at the height of
     /// one corner of its tile, so on a hill one end floated and the other sank into the ground, and neighbours at other
     /// heights stuck out of each other in steps (the game's own sloped pieces fit one steepness and were hardly ever

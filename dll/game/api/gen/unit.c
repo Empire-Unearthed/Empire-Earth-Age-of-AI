@@ -1099,10 +1099,23 @@ internal inline ee_unit ***herd_members_end_at(const ee_herd *o) { return (ee_un
 internal inline uint32_t herd_get_size(const ee_herd *o) { return *(uint32_t *)((uint8_t *)o + of_herd_size); }
 internal inline void herd_set_size(ee_herd *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_herd_size) = v; }
 internal inline uint32_t *herd_size_at(const ee_herd *o) { return (uint32_t *)((uint8_t *)o + of_herd_size); }
+// the area its animals stand in (EEAIContinentManager.unit_area of a member): each join (0x49C882, AoC 0x4A1B45)
+// sets it to the joiner's, a load (0x49E6DF, AoC 0x4A3967) to its first member's. The join test (0x49EFDB, AoC
+// 0x4A4263) takes an animal only in this area - a newborn too, born where its parent stands: a herd whose area is
+// not its animals' never takes one, and each of its births starts a herd of its own (herd_area)
+internal inline uint16_t herd_get_area(const ee_herd *o) { return *(uint16_t *)((uint8_t *)o + of_herd_area); }
+internal inline void herd_set_area(ee_herd *o, uint16_t v) { *(uint16_t *)((uint8_t *)o + of_herd_area) = v; }
+internal inline uint16_t *herd_area_at(const ee_herd *o) { return (uint16_t *)((uint8_t *)o + of_herd_area); }
 // births on (0x49E158 asks it before 0x49EB14)
 internal inline uint8_t herd_get_births(const ee_herd *o) { return *(uint8_t *)((uint8_t *)o + of_herd_births); }
 internal inline void herd_set_births(ee_herd *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_herd_births) = v; }
 internal inline uint8_t *herd_births_at(const ee_herd *o) { return (uint8_t *)((uint8_t *)o + of_herd_births); }
+// its update when its timer +0xD4 is due (the world player's vf37 runs it for each herd): grows its young, walks
+// its animals about, has one more born while it has fewer members than size
+typedef void (__thiscall *herd_update_fn)(ee_herd *, uint32_t);
+internal herd_update_fn fn_herd_update;
+internal inline void herd_update(ee_herd *herd, uint32_t now) { fn_herd_update(herd, now); }
+internal inline int patch_herd_update(herd_update_fn h) { return patch_call(call_herd_update, (uintptr_t)fn_herd_update, (void *)h); }
 
 // class EETargetSearch (ee_target_search)
 // the auto-target search's state: 0x62E99D's local, filled by 0x62EA64 (AoC's the same), that target_ok and the
@@ -1563,7 +1576,10 @@ internal int spec_unit_select(int build) {
         of_herd_members_begin = 0x78;
         of_herd_members_end = 0x7C;
         of_herd_size = 0xF0;
+        of_herd_area = 0xF4;
         of_herd_births = 0xF8;
+        fn_herd_update = (herd_update_fn)0x0049E158;
+        call_herd_update = 0x0055C925;
         of_target_search_unit = 0x1C;
         of_target_search_player = 0x20;
         of_energy_wall_at = NA;
@@ -1882,7 +1898,10 @@ internal int spec_unit_select(int build) {
         of_herd_members_begin = 0x78;
         of_herd_members_end = 0x7C;
         of_herd_size = 0xF0;
+        of_herd_area = 0xF4;
         of_herd_births = 0xF8;
+        fn_herd_update = (herd_update_fn)0x004A33BD;
+        call_herd_update = 0x0056BF62;
         of_target_search_unit = 0x1C;
         of_target_search_player = 0x20;
         of_energy_wall_at = 0xA0;
@@ -2057,6 +2076,8 @@ internal int spec_unit_check(void) {
     bad += spec_call(calls_goalset_ask[0], (uintptr_t)fn_ai_state_ask, "EEUnitAction.ask [call_site goalset_ask 0]");
     bad += spec_call(calls_goalset_ask[1], (uintptr_t)fn_ai_state_ask, "EEUnitAction.ask [call_site goalset_ask 1]");
     bad += spec_vtable(vt_ee_herd, ".?AVEEHerd@@", "EEHerd [vtable]");
+    bad += spec_code((uintptr_t)fn_herd_update, "EEHerd.update");
+    bad += spec_call(call_herd_update, (uintptr_t)fn_herd_update, "EEHerd.update [call_site herd_update]");
     bad += spec_code((uintptr_t)fn_make_energy_wall, "unit_functions.make_energy_wall");
     bad += spec_code((uintptr_t)fn_target_ok, "unit_functions.target_ok");
     bad += spec_call(calls_target_ok[0], (uintptr_t)fn_target_ok, "unit_functions.target_ok [call_site target_ok 0]");

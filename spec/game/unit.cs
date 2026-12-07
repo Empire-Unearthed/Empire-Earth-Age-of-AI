@@ -1165,9 +1165,22 @@ unsafe struct EEHerd
     [offset(0xF0), found(c)]
     uint32 size;
 
+    /// the area its animals stand in (EEAIContinentManager.unit_area of a member): each join (0x49C882, AoC 0x4A1B45)
+    /// sets it to the joiner's, a load (0x49E6DF, AoC 0x4A3967) to its first member's. The join test (0x49EFDB, AoC
+    /// 0x4A4263) takes an animal only in this area - a newborn too, born where its parent stands: a herd whose area is
+    /// not its animals' never takes one, and each of its births starts a herd of its own (herd_area)
+    [offset(0xF4), found(c)]
+    uint16 area;
+
     /// births on (0x49E158 asks it before 0x49EB14)
     [offset(0xF8), found(c)]
     uint8 births;
+
+    /// its update when its timer +0xD4 is due (the world player's vf37 runs it for each herd): grows its young, walks
+    /// its animals about, has one more born while it has fewer members than size
+    [address((ee)0x0049E158, (aoc)0x004A33BD)]
+    [call_site("herd_update", (ee)0x0055C925, (aoc)0x0056BF62)]
+    extern void update(uint32 now);
 }
 
 /// the auto-target search's state: 0x62E99D's local, filled by 0x62EA64 (AoC's the same), that target_ok and the

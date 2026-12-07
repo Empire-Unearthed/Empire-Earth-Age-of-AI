@@ -398,6 +398,13 @@ unsafe struct EEAIContinentManager
     /// thiscall(0x917BC8, int pos[2], 2) -> short region id
     [address((ee)0x00425F9F, (aoc)0x00422B86)]
     extern uint16 region(int32* pos, int32 kind);
+
+    /// the area number of the tile a unit stands on (0 off the map; 0x412F4C's: the manager's per-tile table, else its
+    /// area object's +0xDA) - what a herd keeps as its area (EEHerd.area: the join 0x49C882, AoC 0x4A1B45, sets it
+    /// from the joiner, a load 0x49E6DF from its first member). Its own numbering, not region()'s: on an Age of AI
+    /// map the tiles of region 2's land 51 and of land 2 were both area 2, a tile of land 1 area 1
+    [address((ee)0x0041E111, (aoc)0x00422712)]
+    extern uint16 unit_area(EEUnit* u);
 }
 
 /// the minimap (EEMiniMap)

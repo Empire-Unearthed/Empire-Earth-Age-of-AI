@@ -676,6 +676,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "engine/buildretry.c"
 #include "engine/unitsfirst.c"
 #include "engine/herds.c"         // the pipe's and scripts' herds: the map's animals into herds (their AI: walking, breeding)
+#include "engine/herd_area.c"     // a herd's area set to its animals' before each of its turns ([patches] herd_area)
 #include "engine/drawlist.c"
 #include "engine/collect.c"
 #include "engine/sight.c"
@@ -1101,6 +1102,7 @@ internal void install(HMODULE self) {
     }
     reload_install();
     queue_refund_install();
+    herd_area_install();
     lob_install();
     data_order_install();
     if (sim) {

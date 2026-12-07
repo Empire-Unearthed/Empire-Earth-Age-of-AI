@@ -2314,7 +2314,9 @@ these notes give the layout, what is known of the fields and how it was checked.
   (toggles techs 1028 / 1053), +0xB3F shared line of sight (both players' flags needed), +0x7AC the civilization's
   name from the setup, +0x868 EEPPatrolGroups, +0x468 EECivilization (purchased upgrades, points, max points),
   +0x7E0 EEHerd (world only: kind, leader, herd id = the misc lump's counter, members, size; update 0x49E158 from
-  EEPlayer::vf37, births 0x49EB14), +0x7C0 EEWUnitsOffMapInfo (units in airports / fortresses / transports with the
+  EEPlayer::vf37, births 0x49EB14; +0xF4 its area - the joiner's at each join, the first member's at a load -, and the
+  join test takes an animal, a newborn too, only in it: a herd whose area isn't its animals' makes a new herd of each
+  birth, [patches] herd_area sets it to theirs before each update), +0x7C0 EEWUnitsOffMapInfo (units in airports / fortresses / transports with the
   time they left the map), +0x8AC walls and towers, +0x900 wonders, +0x928 minimap alerts (EEPPlayerEvent, at most
   15: 1 attacked / converted, 2 text, 3 flare), +0xAB8 / +0xACC tribute sent / received, +0xA3C height attack bonus,
   +0xA40 the heal wonder's timer, +0xB44 left the game, +0xB47 civ upgrades purchased. EEPlayerStatistics +0x300
