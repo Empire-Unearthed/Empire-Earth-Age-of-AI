@@ -122,7 +122,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - The AI's strategist hero no longer fights: it heals on its way where no enemy is near and walks past enemies
   otherwise, and an attack no longer takes it along to the front.
 - The AI's siege in an attack stays with the main body of its soldiers - it stood halfway between the fight and the
-  soldiers still at home.
+  soldiers still at home. An attack that has spread out gathers before it goes on, and the AI's soldiers stand on
+  guard instead of aggressive: they no longer chase across the territory.
 
 ### Performance
 
