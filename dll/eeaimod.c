@@ -1053,6 +1053,7 @@ internal void install(HMODULE self) {
     expand_install(g_autotest ? g_ini : NULL);
     tw_install(g_autotest ? g_ini : NULL);
     attack_install();
+    holy_install();   // holy.c: after a cast the mod's players' casters not handed to the game's AI
     landing_install();
     navy_install(g_autotest ? g_ini : NULL);
     intel_install();

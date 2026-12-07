@@ -768,6 +768,14 @@ unsafe struct EEComplexUnit
     /// flag kept at +0x337, 0 plays the animation's start sound
     [address((ee)0x005EFD6D, (aoc)0x005FE02A)]
     extern void start_anim(int32 anim, int32 frame, char8 flag);
+    /// after its power's cast, the state unit.state_post_cast's (EEUnitClass::vf29 0x61B051, its one call, passes 0):
+    /// a computer player's unit handed to the game's computer player's attack subgroup unit holding it
+    /// (EECPASGUProphet::vf32 0x40C390: a walk away from the cast, nothing when 12 random places all miss its region),
+    /// else set_state(unit.state_idle) and its type's next behaviour; a unit of a player without one: EE nothing,
+    /// AoC (rewritten) a walk away of its own (state 8000)
+    [address((ee)0x005EDF00, (aoc)0x005FBFDD)]
+    [call_site("cast_done", (ee)0x0061B051, (aoc)0x0062DE17)]
+    extern void cast_done(char8 p);
     /// the goal as its order (append: after the ones it has)
     [address((ee)0x005F05BD, (aoc)0x005FE863)]
     [call_site("repair_goal", (ee)0x0046DA88, (aoc)0x004706DF)]         // the game's repair orders, handed over

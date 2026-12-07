@@ -106,7 +106,28 @@ internal int hl_cast_spent(struct hl_st *h, ee_unit *u, int pw) {
         if (h->ord[k].id == id && h->ord[k].t && pw < h->ord[k].pw) { h->ord[k].t = 0; return 1; }
     return 0;
 }
-internal void holy_new_game(void) { memset(g_hl, 0, sizeof g_hl); }
+internal unsigned g_hl_cast_done[16];   // casts ended at rest (AFTER A CAST, NOT THE GAME'S AI; the log)
+internal void holy_new_game(void) { memset(g_hl, 0, sizeof g_hl); memset(g_hl_cast_done, 0, sizeof g_hl_cast_done); }
+// AFTER A CAST, NOT THE GAME'S AI (the player 2026-12-07: "the propheats cast and flee is a custom implementation
+// because handing anething to the base game ai always fucks thing up"; his strategist stood for good after its cry):
+// once a power is cast the game hands a computer player's caster to the game's computer player's attack subgroup unit
+// holding it (spec unit.cast_done: EECPASGUProphet's walk away, nothing when 12 random places miss its region - the
+// cast then stays its goal, the unit in its state after the cast). For the players this file and heroes.c play (the
+// game's computer player off) the game's other way instead: the unit at rest and its next behaviour - a prophet's
+// walk away is AWAY AT ONCE's, a strategist's next place heroes.c's. Humans and the game's own AI as before. Measured on
+// his save (134-164 min, 3 games each): 50 battle cries against 29 without it, none stuck. On OpenEE64 there is no
+// hook (its patch a stub): heroes.c's NO WALK AFTER THE CRY catches a strategist left so there.
+internal void __thiscall hook_cast_done(ee_unit *u, char p) {
+    ee_player *o = u ? unit_get_owner(u) : NULL;
+    int idx = o ? player_get_index(o) : -1;
+    if (!o || idx < 1 || idx > 15 || !player_get_computer(o) || is_vanilla(o) || GAME_AI(idx)) { unit_cast_done(u, p); return; }
+    g_hl_cast_done[idx]++;
+    unit_rest(u);
+}
+internal void holy_install(void) {
+    int ok = patch_cast_done(hook_cast_done);
+    if (g_log) fprintf(g_log, "# holy: after a cast the mod's players' units at rest, not handed to the game's AI (hook %s)\n", ok ? "ok" : "FAILED");
+}
 // an enemy player's - not nature's (player 0: animals, fish; the player 2026-11-16: "a priest just converted an animal from nature")
 internal int hl_foe(ee_player *pl, ee_player *o) { return o && player_get_index(o) > 0 && is_enemy(pl, o); }
 internal int holy_prophets(unsigned idx) { return g_hl[idx & 15].last_pro; }   // stations.c TEMPLE FIRST
@@ -607,7 +628,7 @@ internal void holy_tick(ee_player *pl, uint32_t now) {
     }
     if (g_log && g_autotest && (!h->log_t || now - h->log_t >= 60000)) {
         h->log_t = now ? now : 1;
-        log_locked("# holy: P%u at %.1f min: %d prophets, %d priests, Temple %d | so far trained %u prophets and %u priests, casts quake %u fire %u volcano %u plague %u hurricane %u malaria %u, %u strikes, %u at towers, %u parting gifts, %u at home, %u refused by the power's check, %u conversions ordered, %u searches passed over a University's protection, lost in 10 minutes %d prophets %d priests | earthquake costs %d\n",
-                   idx, now / 60000.0, npro, npri, temple, h->trained_p, h->trained_c, h->casts[0], h->casts[1], h->casts[2], h->casts[3], h->casts[4], h->casts[5], h->strikes, h->towers, h->gifts, h->defends, h->refused, h->converts, h->universities, hl_lost(h, 0, now), hl_lost(h, 1, now), hl_cost(pl, HLP_QUAKE));
+        log_locked("# holy: P%u at %.1f min: %d prophets, %d priests, Temple %d | so far trained %u prophets and %u priests, casts quake %u fire %u volcano %u plague %u hurricane %u malaria %u, %u strikes, %u at towers, %u parting gifts, %u at home, %u refused by the power's check, %u conversions ordered, %u searches passed over a University's protection, lost in 10 minutes %d prophets %d priests | earthquake costs %d | casts ended at rest, not handed to the game's AI %u (strategists' too)\n",
+                   idx, now / 60000.0, npro, npri, temple, h->trained_p, h->trained_c, h->casts[0], h->casts[1], h->casts[2], h->casts[3], h->casts[4], h->casts[5], h->strikes, h->towers, h->gifts, h->defends, h->refused, h->converts, h->universities, hl_lost(h, 0, now), hl_lost(h, 1, now), hl_cost(pl, HLP_QUAKE), g_hl_cast_done[idx]);
     }
 }

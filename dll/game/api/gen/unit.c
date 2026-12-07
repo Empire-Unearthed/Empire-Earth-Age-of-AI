@@ -757,6 +757,15 @@ internal inline void unit_set_built(ee_unit *unit, char done, char p3, char p4) 
 typedef void (__thiscall *unit_start_anim_fn)(ee_unit *, int, int, char);
 internal unit_start_anim_fn fn_unit_start_anim;
 internal inline void unit_start_anim(ee_unit *unit, int anim, int frame, char flag) { fn_unit_start_anim(unit, anim, frame, flag); }
+// after its power's cast, the state unit.state_post_cast's (EEUnitClass::vf29 0x61B051, its one call, passes 0):
+// a computer player's unit handed to the game's computer player's attack subgroup unit holding it
+// (EECPASGUProphet::vf32 0x40C390: a walk away from the cast, nothing when 12 random places all miss its region),
+// else set_state(unit.state_idle) and its type's next behaviour; a unit of a player without one: EE nothing,
+// AoC (rewritten) a walk away of its own (state 8000)
+typedef void (__thiscall *unit_cast_done_fn)(ee_unit *, char);
+internal unit_cast_done_fn fn_unit_cast_done;
+internal inline void unit_cast_done(ee_unit *unit, char p) { fn_unit_cast_done(unit, p); }
+internal inline int patch_cast_done(unit_cast_done_fn h) { return patch_call(call_cast_done, (uintptr_t)fn_unit_cast_done, (void *)h); }
 // the goal as its order (append: after the ones it has)
 typedef void (__thiscall *unit_assign_goal_fn)(ee_unit *, ee_goal *, int8_t, int);
 internal unit_assign_goal_fn fn_unit_assign_goal;
@@ -1443,6 +1452,8 @@ internal int spec_unit_select(int build) {
         call_unload_retry_give = 0x0048D03C;
         fn_unit_set_built = (unit_set_built_fn)0x005EFF65;
         fn_unit_start_anim = (unit_start_anim_fn)0x005EFD6D;
+        fn_unit_cast_done = (unit_cast_done_fn)0x005EDF00;
+        call_cast_done = 0x0061B051;
         fn_unit_assign_goal = (unit_assign_goal_fn)0x005F05BD;
         call_repair_goal = 0x0046DA88;
         fn_unit_build_next = (unit_build_next_fn)0x005E8A3B;
@@ -1760,6 +1771,8 @@ internal int spec_unit_select(int build) {
         call_unload_retry_give = 0x00491B12;
         fn_unit_set_built = (unit_set_built_fn)0x005FE230;
         fn_unit_start_anim = (unit_start_anim_fn)0x005FE02A;
+        fn_unit_cast_done = (unit_cast_done_fn)0x005FBFDD;
+        call_cast_done = 0x0062DE17;
         fn_unit_assign_goal = (unit_assign_goal_fn)0x005FE863;
         call_repair_goal = 0x004706DF;
         fn_unit_build_next = (unit_build_next_fn)0x005F60EA;
@@ -1953,6 +1966,8 @@ internal int spec_unit_check(void) {
     bad += spec_call(call_unload_retry_give, (uintptr_t)fn_unit_give_goal, "EEComplexUnit.give_goal [call_site unload_retry_give]");
     bad += spec_code((uintptr_t)fn_unit_set_built, "EEComplexUnit.set_built");
     bad += spec_code((uintptr_t)fn_unit_start_anim, "EEComplexUnit.start_anim");
+    bad += spec_code((uintptr_t)fn_unit_cast_done, "EEComplexUnit.cast_done");
+    bad += spec_call(call_cast_done, (uintptr_t)fn_unit_cast_done, "EEComplexUnit.cast_done [call_site cast_done]");
     bad += spec_code((uintptr_t)fn_unit_assign_goal, "EEComplexUnit.assign_goal");
     bad += spec_call(call_repair_goal, (uintptr_t)fn_unit_assign_goal, "EEComplexUnit.assign_goal [call_site repair_goal]");
     bad += spec_code((uintptr_t)fn_unit_build_next, "EEComplexUnit.build_next");
