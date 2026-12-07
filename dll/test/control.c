@@ -689,6 +689,7 @@ internal void walls_safe_point(void);   // walls.c: the scenario editor's walls,
 internal void units_first_tick(void);   // unitsfirst.c: a unit shooting a building looks for an enemy unit between shots
 internal void mapgen_safe_point(int running);  // mapgen.c: a start's citizens taken aboard (THE START)
 internal void answer_fire_tick(void);   // unitsfirst.c: an idle unit shot from beyond its reply range goes for its attacker
+internal void nearest_first_tick(void);   // unitsfirst.c: a unit walking after its own pick turns on a nearer enemy
 internal void spoils_tick(void);        // spoils.c: a resigned player's buildings and units
 internal void system_line(const char *text, int ms);   // voice/chat.c
 internal void notices_show(void);   // voice/chat.c: the faults the mod caught, on the screen (base/notices.c)
@@ -794,6 +795,7 @@ internal void safe_point(void) {
         build_retry_tick();
         units_first_tick();
         answer_fire_tick();
+        nearest_first_tick();
         spoils_tick();
         fm_tick();
         llm_tick();

@@ -148,6 +148,20 @@ class general
         /// for it when it can see it, hurt it and walk there, within 24 tiles (the original stands and is shot):
         [vanilla("game")]
         answer_fire_choice answer_fire = answer_fire_choice.game;
+        enum nearest_first_choice
+        {
+            /// the original
+            game,
+            /// every player's units
+            all,
+            /// the computer players' only
+            computers,
+        }
+        /// A unit walking after an enemy it picked by itself turns on the nearest enemy unit within its range + 2 tiles that it
+        /// can see and hurt (the original walks through the enemy's lines after its first pick, shot at on the way). An
+        /// ordered attack is never changed:
+        [advanced, vanilla("game")]
+        nearest_first_choice nearest_first = nearest_first_choice.all;
     }
 
     /// Improved unit movement: the mod's changes to how units move (the routes, turns and collisions below), as one
