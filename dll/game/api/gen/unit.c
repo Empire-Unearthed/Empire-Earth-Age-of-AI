@@ -1002,6 +1002,10 @@ internal inline int patch_se_ghost_preview(ghost_unit_preview_fn h, int *of) { r
 // static class unit
 // the game's functions on units that belong to no class: the unit an ordinary argument, all on the stack
 // a unit's state at rest (the Halt's set_state, a unit as the editor makes it)
+// a caster's state once its power is cast (PostCalamityFlee, the same in AoC): entered, it calls 0x5EDF00
+// (EEUnitClass::vf29), which hands a computer player's unit to the attack subgroup unit holding it
+// (EECPASGUProphet::vf32 0x40C390: a walk away from the cast - 12 random places tried in its region, none found
+// none ordered) and sets any other unit at rest; with no walk ordered the cast stays its goal
 // a gatherer's state on its way to its gather goal's storage to unload (MoveToStorage: the player's drop-off order
 // sets it on a loaded citizen keeping its gathering, which then goes back to its resource)
 // the plague's bit in a unit's contagions (seen in a test game: set by the cast and by the spread)
@@ -1521,6 +1525,7 @@ internal int spec_unit_select(int build) {
         calls_se_ghost_preview[0] = 0x0058BA2F;
         calls_se_ghost_preview[1] = 0x0058E391;
         value_unit_state_idle = 5000;
+        value_unit_state_post_cast = 2029;
         value_unit_state_to_storage = 8009;
         value_unit_contagion_plague = 1;
         value_unit_type_energy_wall = NA;
@@ -1837,6 +1842,7 @@ internal int spec_unit_select(int build) {
         calls_se_ghost_preview[0] = 0x0059BD85;
         calls_se_ghost_preview[1] = 0x0059E7A0;
         value_unit_state_idle = 5000;
+        value_unit_state_post_cast = 2029;
         value_unit_state_to_storage = 8009;
         value_unit_contagion_plague = 1;
         value_unit_type_energy_wall = 766;

@@ -1038,6 +1038,13 @@ static unsafe class unit
     [value(5000)]
     static uint32 state_idle;
 
+    /// a caster's state once its power is cast (PostCalamityFlee, the same in AoC): entered, it calls 0x5EDF00
+    /// (EEUnitClass::vf29), which hands a computer player's unit to the attack subgroup unit holding it
+    /// (EECPASGUProphet::vf32 0x40C390: a walk away from the cast - 12 random places tried in its region, none found
+    /// none ordered) and sets any other unit at rest; with no walk ordered the cast stays its goal
+    [value(0x7ED)]
+    static uint32 state_post_cast;
+
     /// a gatherer's state on its way to its gather goal's storage to unload (MoveToStorage: the player's drop-off order
     /// sets it on a loaded citizen keeping its gathering, which then goes back to its resource)
     [value(0x1F49)]
