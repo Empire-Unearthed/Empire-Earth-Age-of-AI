@@ -573,10 +573,13 @@ internal const char k_rd3_shader[] =
     // under the water's surface none - the line is the surface's. The surface as it moves (gw.w: its height at the
     // ground's vertex, sin(x y + phase) times its strength, over land half of (sin - 1) - the water's own triangles are the
     // ground's): under the level fixed at -0.02 the line was drawn twice where a wave stood over the ground, on the ground and
-    // on the surface above it (the player, 2026-12-07: "the overlay overlaps at the water line"). Over the water its alpha
+    // on the surface above it (the player, 2026-12-07: "the overlay overlaps at the water line"). Exact, no margin under it:
+    // both heights run linear over the same triangles, and 0.005 under the surface was a band of the beach's width seen
+    // through the water under the surface's own line (the player, of that: "thats always a small overlap now where
+    // terrain and watter meet"). Over the water its alpha
     // joins the surface's: the line as strong over the seabed behind it as on land. The finest level that holds the pixel,
     // faded into the next over its edge's 20th (the last: all of it)
-    " if (gnd.x > 0 && gov.x > 0 && (gnd.x > 1.5 || i.gw.z >= i.gw.w - 0.005)) { float4 o = 0; float ow = 1; int on = (int)gov.x;"
+    " if (gnd.x > 0 && gov.x > 0 && (gnd.x > 1.5 || i.gw.z >= i.gw.w)) { float4 o = 0; float ow = 1; int on = (int)gov.x;"
     "  [loop] for (int k = 0; k < on && ow > 0; k++) { float2 u = (i.gw.xy - gol[k].xy) * gol[k].z, m = min(u, gol[k].w - u);"
     "   float a = k + 1 < on ? saturate(min(m.x, m.y) / (gol[k].w * 0.05)) : all(m >= 0) ? 1 : 0;"
     "   if (a > 0) { o += ow * a * gom.SampleLevel(s, float3(u, k), 0); ow *= 1 - a; } }"
