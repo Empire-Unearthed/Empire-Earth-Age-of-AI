@@ -61,9 +61,9 @@ jobs:
             libibus-1.0-dev libdecor-0-dev
           echo "CC=clang-18" >> "$GITHUB_ENV"
           echo "CXX=clang++-18" >> "$GITHUB_ENV"
-      - name: OpenEE64's downloads (wgpu-native, SDL3)
+      - name: OpenEE64's downloads (wgpu-native, SDL3, the fonts)
         working-directory: OpenEE64
-        run: python3 -I tools/fetch_posix.py wgpu sdl3
+        run: python3 -I tools/fetch_posix.py wgpu sdl3 fonts cjk
       - name: SDL3
         working-directory: OpenEE64
         run: python3 -I tools/xbuild.py sdl3 -j 4
