@@ -214,6 +214,15 @@ template <class T, class S> inline T give(S& inValue)
 }
 }
 
+// a game function's symbol (ee/EEModOverride.h EE_MOD_DECORATED) whose Itanium name differs between Linux and macOS:
+// a standard library type among its parameters, which libstdc++ names std::vector (St6vector) and libc++
+// std::__1::vector (NSt3__16vector); scripts/build/gen_openee64.py checks every spelling against the builds' lists
+#if defined(__APPLE__)
+#define AOI_DECORATED(inMicrosoft, inLinux, inMacOS) "_" inMacOS
+#else
+#define AOI_DECORATED(inMicrosoft, inLinux, inMacOS) EE_MOD_DECORATED(inMicrosoft, inLinux)
+#endif
+
 extern "C" {
 #include "api/gen/types.h"
 }

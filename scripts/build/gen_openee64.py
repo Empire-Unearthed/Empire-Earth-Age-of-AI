@@ -750,10 +750,33 @@ def game_api_h():
             "#ifndef __thiscall\n#define __thiscall\n#endif\n" + body)
 
 
+def check_labels():
+    """every game symbol openee64/api/ names by hand (EE_MOD_DECORATED, layer.h AOI_DECORATED: the function's F$base or
+    F$next) is a marked function of each build this machine has, in that build's spelling: Microsoft's in the Windows
+    build's list, Linux's or macOS's in the OPENEE64_TARGET build's. A wrong name fails here, not at the module's link
+    (or, on Linux, where a module links with names left open, not when the game loads it)."""
+    macos = os.environ.get("OPENEE64_TARGET", "").startswith("macos")
+    lists = [(k, {x["name"] for x in json.loads(f.read_text())})
+             for k, f in (("Microsoft", WINDOWS), ("Itanium", POSIX)) if f.exists()]
+    wrong = []
+    for f in sorted((MOD / "api").glob("*.cpp")):
+        for m in re.finditer(r'\b(EE_MOD|AOI)_DECORATED\(\s*"([^"]*)",\s*"([^"]*)"(?:,\s*"([^"]*)")?\s*\)',
+                             f.read_text(encoding="utf-8")):
+            ms, linux, mac = m.group(2), m.group(3), m.group(4) or m.group(3)
+            for kind, names in lists:
+                label = ms if kind == "Microsoft" else mac if macos else linux
+                if re.sub(r"\$(base|next)$", "", label) not in names:
+                    wrong.append("%s: %s (%s)" % (f.relative_to(REPO).as_posix(), label, kind))
+    if wrong:
+        sys.exit("gen_openee64.py: names in openee64/api/ that are no marked function of the build:\n  "
+                 + "\n  ".join(wrong))
+
+
 def main():
     for p in tsv("marks.tsv"):
         if len(p) > 3:
             ROOT_FILE[p[1]] = p[3]
+    check_labels()
     GAME_API_H[0] = game_api_h()
     layer = Layer()
     layer.make()
