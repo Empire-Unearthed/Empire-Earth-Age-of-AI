@@ -79,6 +79,7 @@ typedef struct {
     int sh_role;     // the draw's part in the dynamic shadows (render_shadows.c SH_), sh_b its size for the units' tint
     float sh_b;
     int sh_card;     // a tree: casts its card (render_shadows.c rd3_shadow_card), not itself
+    int fog_world;   // follows the frame's world fog whatever its own fog states (THE FRAME'S WORLD FOG: a draw kept from another frame)
     int changed;   // states other than the world matrix set to other values since rd3_prepare last ran (RD_CH_)
 } rd_device;
 // the game's render objects (spec engine_display.cs), the one drawing (its draw hooked: rd_render_objects_install)
@@ -890,6 +891,39 @@ internal void rd3_color(float *f, D3DCOLOR c) {
 internal void rd3_value(float *f, const D3DCOLORVALUE *c) { f[0] = c->r; f[1] = c->g; f[2] = c->b; f[3] = c->a; }
 internal float rd3_float(DWORD v) { float f; memcpy(&f, &v, 4); return f; }
 
+// THE FRAME'S WORLD FOG. The game gives the fog with each draw's states (Direct3D 7's render states): its colour by the
+// hour, its start and end by the camera's distance. The world's fog - the ground's, the units', the trees' - is the one
+// it sets for the ground, taken there every frame (render_ground.c rg_draw_now: rd3_world_fog). A draw follows it when it
+// is fogged in its colour; one fogged in another colour has a fog of its own (the game fogs the outline of a building that
+// can't be placed wholly red). A draw drawn again from states kept since another frame (the trees kept by chunk,
+// render_tree_chunks.c) is marked to follow it (rd_device fog_world): it takes this frame's world fog, not the fog it was
+// kept with. Only a draw that follows the world's fog fogs toward the sky's gradient on the scene (rd3_prepare's misc[1] 2,
+// render_frame.c rf_draw). Kept chunks held their fog from when they were made: a colour of minutes before, not the
+// ground's, so each tree was fogged flat in it and missed the sky's gradient until its chunk was made again (the player,
+// 2026-12-07: "the trees in fog are stille wrong, taking on a single fog color for the whole object, that single fog color
+// also updates delayed, very noticable in the golden hours").
+typedef struct { DWORD on, color, table, vertex, start, end, density, range; } rd_fog;
+internal const int k_rd_fog_rs[] = { D3DRENDERSTATE_FOGENABLE, D3DRENDERSTATE_FOGCOLOR, D3DRENDERSTATE_FOGTABLEMODE,
+    D3DRENDERSTATE_FOGVERTEXMODE, D3DRENDERSTATE_FOGSTART, D3DRENDERSTATE_FOGEND, D3DRENDERSTATE_FOGDENSITY,
+    D3DRENDERSTATE_RANGEFOGENABLE };   // (rd_fog's order)
+#define RD_FOG_STATES ((int)(sizeof k_rd_fog_rs / sizeof k_rd_fog_rs[0]))
+internal rd_fog g_rd_fog;      // the frame's world fog
+internal int g_rd_fog_known;   // ... taken (a ground drawn since the start)
+internal rd_fog rd_fog_of(const DWORD *rs) {
+    DWORD v[RD_FOG_STATES];
+    for (int k = 0; k < RD_FOG_STATES; k++) v[k] = rs[k_rd_fog_rs[k]];
+    rd_fog f = { v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7] };
+    return f;
+}
+internal void rd3_world_fog(const rd_device *d) { g_rd_fog = rd_fog_of(d->rs); g_rd_fog_known = 1; }
+// the draw follows the world's fog: marked so, or fogged in its colour
+internal int rd3_fog_world(const rd_device *d) {
+    return g_rd_fog_known && (d->fog_world || (d->rs[D3DRENDERSTATE_FOGENABLE] && d->rs[D3DRENDERSTATE_FOGCOLOR] == g_rd_fog.color));
+}
+// states kept for a draw that follows the world's fog: its own fog's left out (render_tree_chunks.c: chunks made at other
+// hours share their states)
+internal void rd3_fog_clear(DWORD *rs) { for (int k = 0; k < RD_FOG_STATES; k++) rs[k_rd_fog_rs[k]] = 0; }
+
 internal volatile LONG g_rp_state;   // the probe (below)
 internal void rec_count(int role, DWORD nv);   // render_record.c: a draw's role counted for the frame
 internal ID3D11Buffer *g_in_ib, *g_in_ids;   // the units' instances (render_instance.c): the triangles' pool, the instance stream
@@ -960,6 +994,7 @@ internal int rd3_prepare(rd_device *d, int clamp) {
         && g_rd3.dsv == (t->zbuf ? t->zbuf->dsv : NULL) && !(tx && tx->kind != RK_TARGET && tx->dirty))
         return 1;
     const DWORD *rs = d->rs;
+    rd_fog fg = d->fog_world && g_rd_fog_known ? g_rd_fog : rd_fog_of(rs);   // (THE FRAME'S WORLD FOG)
     int full = !g_rd3.bound;
     g_rd3.bound = 1;
     // each state: the batch so far ended with the old one before it changes
@@ -1024,19 +1059,19 @@ internal int rd3_prepare(rd_device *d, int clamp) {
         vc.lit[0] = rs[D3DRENDERSTATE_LIGHTING] != 0;
         vc.lit[1] = lights;
         vc.lit[2] = rs[D3DRENDERSTATE_NORMALIZENORMALS] != 0;
-        if (rs[D3DRENDERSTATE_FOGENABLE]) {   // vertex fog (the game's); a table fog mode computed per vertex the same way
-            DWORD m = rs[D3DRENDERSTATE_FOGTABLEMODE] != D3DFOG_NONE ? rs[D3DRENDERSTATE_FOGTABLEMODE] : rs[D3DRENDERSTATE_FOGVERTEXMODE];
+        if (fg.on) {   // vertex fog (the game's); a table fog mode computed per vertex the same way
+            DWORD m = fg.table != D3DFOG_NONE ? fg.table : fg.vertex;
             vc.fog[0] = (float)(m == D3DFOG_LINEAR ? 3 : m == D3DFOG_EXP2 ? 2 : m == D3DFOG_EXP ? 1 : 0);
-            vc.fog[1] = rd3_float(rs[D3DRENDERSTATE_FOGSTART]);
-            vc.fog[2] = rd3_float(rs[D3DRENDERSTATE_FOGEND]);
-            vc.fog[3] = rd3_float(rs[D3DRENDERSTATE_FOGDENSITY]);
+            vc.fog[1] = rd3_float(fg.start);
+            vc.fog[2] = rd3_float(fg.end);
+            vc.fog[3] = rd3_float(fg.density);
             if (vc.fog[0] == 3 && vc.fog[2] == vc.fog[1]) vc.fog[2] += 1e-6f;
         }
         // Direct3D 7's pixel centres are at whole coordinates, Direct3D 11's at .5: a vertex at x lands on pixel x's centre
         // shifted half a pixel right and down (in clip space: + x, - y; the picture compare found 1 pixel up-left without)
         vc.vp[0] = d->viewport.dwWidth ? 1.0f / (float)d->viewport.dwWidth : 0;
         vc.vp[1] = d->viewport.dwHeight ? -1.0f / (float)d->viewport.dwHeight : 0;
-        vc.vp[2] = rs[D3DRENDERSTATE_RANGEFOGENABLE] ? 1.0f : 0.0f;
+        vc.vp[2] = fg.range ? 1.0f : 0.0f;
         rd3_shadow_constants(d, &vc);
         if (full || memcmp(&vc, &g_rd3.vc, sizeof vc)) { rd3_flush(); g_rd3.vc = vc; g_rf.vc_new = 1; }
     }
@@ -1049,10 +1084,10 @@ internal int rd3_prepare(rd_device *d, int clamp) {
     pc.op[3] = srv != NULL;
     pc.aop[0] = (int32_t)ts[D3DTSS_ALPHAOP]; pc.aop[1] = (int32_t)ts[D3DTSS_ALPHAARG1]; pc.aop[2] = (int32_t)ts[D3DTSS_ALPHAARG2];
     pc.aop[3] = rs[D3DRENDERSTATE_ALPHATESTENABLE] ? (int32_t)rs[D3DRENDERSTATE_ALPHAFUNC] : 0;
-    rd3_color(pc.fogc, rs[D3DRENDERSTATE_FOGCOLOR]);
+    rd3_color(pc.fogc, fg.color);
     rd3_color(pc.tf, rs[D3DRENDERSTATE_TEXTUREFACTOR]);
     pc.misc[0] = (float)(rs[D3DRENDERSTATE_ALPHAREF] & 255);
-    pc.misc[1] = fog ? 1.0f : 0.0f;
+    pc.misc[1] = !fog ? 0.0f : rd3_fog_world(d) ? 2.0f : 1.0f;   // on; 2: the world's (THE FRAME'S WORLD FOG)
     pc.misc[2] = ckey ? 1.0f : 0.0f;
     pc.misc[3] = (float)rd3_blend_kind(rs);
     rd3_shadow_pconstants(d, &pc);

@@ -1544,7 +1544,7 @@ internal int g_oit_fresh;
 // "your sky color also includes clouds, wich just reads as transparent fadeout instead of fog", "the effect is also camera
 // pos dependendt"). A list without the sky (a frame drawn in parts: the sky in the first) takes the last for SKF_KEEP_MS.
 // Off the scene's target - the water's mirrored picture - and without a sky: the fog's colour as before (the
-// transparency's lists and the water's step are placed on the scene: its sky, rf_draw). So is a draw whose fog has another colour than the ground's: the game tints a building's outline where it
+// transparency's lists and the water's step are placed on the scene: its sky, rf_draw). So is a draw whose fog is not the world's (render_3d.c THE FRAME'S WORLD FOG): the game tints a building's outline where it
 // can't be placed by fogging it wholly in red - toward the sky it came out in the sky's colour (the player, 2026-12-05:
 // "the refused building preview is fog colored instead of red").
 #define SKF_KEEP_MS 250
@@ -1557,7 +1557,6 @@ internal struct {
     UINT w, h;
     DXGI_FORMAT f;
     ID3D11RenderTargetView *scene;   // the target it is the sky of this list (NULL: none)
-    float fc[3];                     // the fog's colour it stands for: the ground's
     DWORD at;                        // when it was drawn (GetTickCount)
     int force, fail;
     LONG drawn, kept, took, other;   // the pipe's: pictures drawn, lists that took one drawn before, draws fogged toward it, fogged draws on the scene of another colour
@@ -1624,7 +1623,6 @@ internal void rf_sky_fog(ID3D11DeviceContext *x, const rf_cmd *scene, rf_cmd *b,
     ID3D11DeviceContext_PSSetShaderResources(x, 27, 2, none);
     g_skf.bound = NULL;
     if (!rf_sky_made(x, &sd)) return;
-    memcpy(g_skf.fc, fc, sizeof g_skf.fc);
     fc[3] = 1;
     ID3D11DeviceContext_ClearRenderTargetView(x, g_skf.rtv, fc);
     // drawn as on the scene's target (rf_draw's sums: its viewport and pixel), without the depth
@@ -1668,11 +1666,9 @@ internal void rf_draw(ID3D11DeviceContext *x, const rf_cmd *c, rf_cmd *b, int *f
     // placed on it (as: their pixels are the scene's; until 2026-12-06 they took the game's one colour, an object's soft
     // edges and a building drawn see-through apart from its solid texels, flickering as a part went from the one pass to
     // the other - the player: "do objects just get a single fog color? i seen some flicker their fog color") -, not
-    // into the sky's picture (no scene while it is drawn), of the ground's fog's colour, not for the sky itself (it keeps
-    // the game's fog)
-    const float *cf = g_rf.pcs[c->pc].fogc;
-    ID3D11ShaderResourceView *sk = g_skf.scene && as == g_skf.scene && cf[0] == g_skf.fc[0] && cf[1] == g_skf.fc[1]
-        && cf[2] == g_skf.fc[2] && !rf_is_sky(c) ? g_skf.gsrv : NULL;
+    // into the sky's picture (no scene while it is drawn), a draw that follows the world's fog (render_3d.c THE FRAME'S
+    // WORLD FOG: misc[1] 2), not the sky itself (it keeps the game's fog)
+    ID3D11ShaderResourceView *sk = g_skf.scene && as == g_skf.scene && g_rf.pcs[c->pc].misc[1] > 1.5f && !rf_is_sky(c) ? g_skf.gsrv : NULL;
     if (sk) g_skf.took++;
     else if (g_skf.scene && as == g_skf.scene && g_rf.pcs[c->pc].misc[1] > 0.5f && !rf_is_sky(c)) g_skf.other++;
     if (*first || sk != g_skf.bound) { ID3D11DeviceContext_PSSetShaderResources(x, 27, 1, &sk); g_skf.bound = sk; }

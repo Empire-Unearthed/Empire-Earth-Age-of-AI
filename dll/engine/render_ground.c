@@ -1435,14 +1435,6 @@ internal void rg_ov_near(const float *vpm, float zlo, float zhi) {
     g_rg.ovn_ppt = ppt;
     g_rg.ovn_on = 1;
 }
-// The world's fog as the game set it for the ground's last draw: its colour follows the time of day, its start and end the
-// camera. What is drawn from states kept since another frame (render_tree_chunks.c tc_emit) takes it from here.
-internal const int k_rd_fog_rs[] = { D3DRENDERSTATE_FOGENABLE, D3DRENDERSTATE_FOGCOLOR, D3DRENDERSTATE_FOGTABLEMODE,
-    D3DRENDERSTATE_FOGVERTEXMODE, D3DRENDERSTATE_FOGSTART, D3DRENDERSTATE_FOGEND, D3DRENDERSTATE_FOGDENSITY,
-    D3DRENDERSTATE_RANGEFOGENABLE };
-#define RD_FOG_RS ((int)(sizeof k_rd_fog_rs / sizeof k_rd_fog_rs[0]))
-internal DWORD g_rg_fog[RD_FOG_RS];
-internal int g_rg_fog_ok;
 internal void rg_draw_now(int water, int again) {
     rd_device *d = g_rd3.prep_dev;
     if (!g_rg.ras || !rg_build()) return;
@@ -1544,6 +1536,7 @@ internal void rg_draw_now(int water, int again) {
         g_rd3.raster = st->raster; g_rd3.samp = st->samp; g_rd3.vport = st->vport;
         g_rd3.vc = st->vc; g_rd3.pc = st->pc;
     } else {
+        if (!water) rd3_world_fog(d);   // the game's fog for the ground: the frame's world fog (render_3d.c THE FRAME'S WORLD FOG)
         d->changed = -1;
         if (!rd3_prepare(d, 0)) return;
     }
@@ -1558,10 +1551,6 @@ internal void rg_draw_now(int water, int again) {
         st->vc = g_rd3.vc; st->pc = g_rd3.pc;
         memcpy(st->proj, proj, sizeof proj);
         st->ok = 1;
-        if (!water) {
-            for (int k = 0; k < RD_FOG_RS; k++) g_rg_fog[k] = d->rs[k_rd_fog_rs[k]];
-            g_rg_fog_ok = 1;
-        }
     }
     g_rb.topo = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
     const float *ws = (const float *)((const uint8_t *)g_rg.ras + 0x40);   // the movement's speed, the surface's strength, the seabed's
