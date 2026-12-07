@@ -117,8 +117,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   covers Hurricane.
 - The AI's strategist hero no longer stands still for the rest of the game after a Battle Cry when the game finds no
   place for it to step back to.
-- The AI's strategist hero stays with the army group nearest it (one in a fight preferred) instead of walking across
-  the map to the biggest one, and no longer turns back and forth between groups.
+- The AI's strategist hero goes with its army where it is largest near it - a push rather than the trainees at home -
+  instead of walking across the map to the biggest group, and no longer turns back and forth between groups.
 - The AI's strategist hero no longer fights: it heals on its way where no enemy is near and walks past enemies
   otherwise, and an attack no longer takes it along to the front.
 - The AI's siege in an attack stays with the main body of its soldiers - it stood halfway between the fight and the
