@@ -180,7 +180,7 @@ internal struct sn_st {
     uint32_t calm_t[PR_T];   // no push from that territory before then (its last push's end + wait) - its own: kept in the push's slot, the wait was lost when a later push took the slot over
     uint32_t res_t, res_out_t, res_in_t; unsigned res_in, res_out; ee_unit *res_last; int res_last_n, res_room, res_claim;   // THE RESERVE: its last look, the last fortress let out, the last load; soldiers in, out; the room spare and the training's claim at the last look
     int res_last_id;   // THE RESERVE: res_last's serial
-    unsigned regroups, guarded;   // REGROUP: so far; ON GUARD: set to guard so far
+    unsigned regroups, guarded, nbjoins;   // REGROUP: so far; ON GUARD: set to guard so far; THE NEIGHBOURS JOIN: of the joins those
     unsigned joins, held;   // TOGETHER: pushes joined by another territory's soldiers; groups held back from a fight for more
     unsigned moved, orders, pushes, won, lost, scouted, looks, breaches, groups, grouped, demos, stale, formed, gates; int due;   // looks: scouts' goals inside their territory (THROUGH THE TERRITORY)   // gates: siege set at an enemy gate (SIEGE AT THE GATES)   // formed: formations laid out at rest (A STANDING FORMATION)   // due: territories a scout goes to (A LOOK AGAIN)   // stale: orders taken for dead (A STUCK ORDER)   // demos: soldiers set at an enemy wall (DEMOLITION)   // groups: orders to several at once, grouped: the soldiers in them
     int need_on; ivec2 need_at;   // where the force meets the enemy next (sn_need_at)
@@ -363,6 +363,20 @@ internal int g_sn_rg = 1, g_v_sn_rg = -1;   // [autotest] v_push_regroup: 0 the 
 #define SN_STANCE_GUARD 2
 internal int g_sn_guard = 1, g_v_sn_guard = -1;   // [autotest] v_guard_stance: 0 the variant players' soldiers stay aggressive
 #define ON_GUARD(idx) PV(idx, g_v_sn_guard, g_sn_guard)
+// THE NEIGHBOURS JOIN (the player 2026-12-07, on ON GUARD's fewer buildings razed: "its maybe a hint that nerby devending
+// forces should become part of pushes?"): a territory joined a push only through ONE PUSH A TARGET - when the building
+// it would go at itself was the push's, and not during the wait after a push of its own; one beside the push's target
+// with its own target elsewhere kept its soldiers home (aggressive, they had run at the enemy's buildings in sight; on
+// guard they stand). Now a calm territory of its (no enemy soldiers in it, SN_PUSH_MIN of the main force at least) that
+// borders the territory a push of its goes into over land, on the same land as the push's, joins it - its wait or
+// target no matter - as ONE PUSH A TARGET's do: its soldiers stationed in the push's territory.
+// MEASURED 2026-12-07 on his save (zz_siege, minute 99.5 to 131, 12 runs, ON GUARD and REGROUP on): P3, attacking, with
+// it (6 runs) against without (5, one run the same as another) - razed 24 against 19, kills 222 against 236, losses 279
+// against 270, soldiers at the end 408 against 397: within the noise (a loaded save's runs part by timing only). It
+// joined in 3 of the 6; the runs with 42 and 6 joins were its best (razed some 50, losses some 210), one with 10 among
+// its worst (losses 389). On without a clear gain - the player's call ("commit it as it is").
+internal int g_sn_nbj = 1, g_v_sn_nbj = -1;   // [autotest] v_push_neighbours: 0 the variant players' neighbours stay home
+#define PUSH_NEIGHBOURS(idx) PV(idx, g_v_sn_nbj, g_sn_nbj)
 // SIEGE AT THE GATES (the player 2026-11-17: gates as the force's targets did nothing - "gates arent attacked by units
 // automaticly (good, it would bind them for to long) ... ignored like other walls, but siege shoulkd take intrest in them
 // and attack them directly"): a siege weapon in a push, or in a territory of its with enemies, attacks the nearest enemy
@@ -2233,6 +2247,30 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             if (!p->on && (slot < 0 || p->end_t < z->push[slot].end_t)) slot = k;   // the one that ended longest ago
         }
         if (busy) continue;   // its push is on: the push's own lines
+        if (PUSH_TOGETHER(idx) && PUSH_NEIGHBOURS(idx)) {   // THE NEIGHBOURS JOIN
+            int jp = -1;
+            unsigned land = area_id(rally[r], 2);
+            for (int k = 0; k < SN_PUSHES && jp < 0; k++) {
+                struct sn_push *q = &z->push[k];
+                if (!q->on || q->across || q->from < 0 || q->from >= n || q->from == r || q->into == r || q->from_land != land) continue;
+                for (int b = 0; b < g_ter.t[r].nbn && jp < 0; b++) if ((int)g_ter.nb[g_ter.t[r].nb0 + b].to == q->into) jp = k;
+            }
+            if (jp >= 0) {
+                struct sn_push *q = &z->push[jp];
+                int nj = 0;
+                for (int i = 0; i < nn; i++) {
+                    struct sn_unit *m = &z->m[i];
+                    if (m->ter != r || m->scout || m->pool == SNP_AA) continue;
+                    m->ter = (short)q->from; m->order_t = 0; m->moved_t = now ? now : 1; ac[r]--; ac[q->from]++; z->moved++; nj++;
+                }
+                if (nj) {
+                    z->joins++; z->nbjoins++;
+                    if (g_log) log_locked("# stations: P%u at %.1f min: territory %d beside %d joins the push from %d with %d soldiers\n", idx, now / 60000.0, r, q->into, q->from, nj);
+                }
+                SN_NOPUSH("beside %d: joined the push from %d", q->into, q->from);
+                continue;
+            }
+        }
         int recall = z->recall[r], calm = now < z->calm_t[r];   // THE CALL AFTER A LOST PUSH: the call during the wait
         if (calm && !recall) { SN_NOPUSH("the wait after its last push, %u s left", (z->calm_t[r] - now) / 1000); continue; }
         if (slot < 0) { SN_NOPUSH("%s", "all push slots taken"); continue; }
@@ -2931,10 +2969,10 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             if ((BK_SHARED(idx) ? !g_bk[idx].shelter[k] : g_bk[idx].store[k] == 2) && bk_fo_ok(idx, k)) {
                 rh += BK_SHARED(idx) ? bk_held_kind(g_bk[idx].f[k], 0) : bk_held(g_bk[idx].f[k]); rf++;
             }
-        log_locked("# stations: P%u at %.1f min: the main force %d, siege %d, anti-air %d, scouts %d (%d of them with the ferry; territories never stood in: %d, due a look again: %d) | pushes on %d, so far %u started, %u won, %u lost, %u joined by another territory, %u groups held back for more, %u regroups, %u set to guard | "
+        log_locked("# stations: P%u at %.1f min: the main force %d, siege %d, anti-air %d, scouts %d (%d of them with the ferry; territories never stood in: %d, due a look again: %d) | pushes on %d, so far %u started, %u won, %u lost, %u joined by another territory (%u beside its target), %u groups held back for more, %u regroups, %u set to guard | "
                    "the reserve %d soldiers in %d fortresses (so far %u in, %u out), room spare %d beyond the training's %d, %d more fortresses wanted | "
                    "so far %u changes of station, %u orders (%u to groups, %u soldiers in them, %u formations laid at rest), %u scouts back, %u scouts' goals inside their territory, %u set at enemy walls, %u siege at enemy gates, %u orders taken for dead | territory:stationed/share (! enemy soldiers there):%s\n",
-                   idx, now / 60000.0, np[SNP_MAIN], np[SNP_SIEGE], np[SNP_AA], scouts, nfsc, unseen, z->due, pushing, z->pushes, z->won, z->lost, z->joins, z->held, z->regroups, z->guarded, rh, rf, z->res_in, z->res_out, z->res_room, z->res_claim, g_bk_more[idx],
+                   idx, now / 60000.0, np[SNP_MAIN], np[SNP_SIEGE], np[SNP_AA], scouts, nfsc, unseen, z->due, pushing, z->pushes, z->won, z->lost, z->joins, z->nbjoins, z->held, z->regroups, z->guarded, rh, rf, z->res_in, z->res_out, z->res_room, z->res_claim, g_bk_more[idx],
                    z->moved, z->orders, z->groups, z->grouped, z->formed, z->scouted, z->looks, z->demos, z->gates, z->stale, buf);
         if (g_sn_np[idx].o) log_locked("# stations: P%u at %.1f min: no push from%s\n", idx, now / 60000.0, g_sn_np[idx].s);
         log_locked("# stations: P%u at %.1f min: rest spots so far: %u with room for all, %u closer packed, %u with none (the station's point itself)\n",
@@ -2948,6 +2986,7 @@ internal void stations_install(const char *autotest_ini) {
     if (autotest_ini) g_v_sn_body = ini_int("autotest", "v_siege_body", -1, autotest_ini);   // WITH THE MAIN BODY
     if (autotest_ini) g_v_sn_rg = ini_int("autotest", "v_push_regroup", -1, autotest_ini);   // REGROUP
     if (autotest_ini) g_v_sn_guard = ini_int("autotest", "v_guard_stance", -1, autotest_ini);   // ON GUARD
+    if (autotest_ini) g_v_sn_nbj = ini_int("autotest", "v_push_neighbours", -1, autotest_ini);   // THE NEIGHBOURS JOIN
     if (autotest_ini) g_v_cl = ini_int("autotest", "v_claims", -1, autotest_ini);   // claims.c ORDERS BY PRIORITY
 }
 internal void stations_new_game(void) { memset(g_sns, 0, sizeof g_sns); memset(g_sn_rt, 0, sizeof g_sn_rt); memset(g_snc, 0, sizeof g_snc); memset(g_sn, 0, sizeof g_sn); memset(g_sn_seen, 0, sizeof g_sn_seen); memset(g_sn_look, 0, sizeof g_sn_look); memset(g_sn_dark_t, 0, sizeof g_sn_dark_t); memset(g_sn_sx, 0, sizeof g_sn_sx); memset(g_sn_rest, 0, sizeof g_sn_rest); }
