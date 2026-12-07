@@ -1444,16 +1444,25 @@ internal void rg_ov_levels(const float *vpm, float zlo, float zhi, int tx0, int 
             float e = fmaxf(hi[0] - lo[0], hi[1] - lo[1]) + 2, ppt = RG_OV_PPT_MAX;   // (a tile round it)
             while (ppt > 1 && ppt * e > (float)RG_OV_SIDE) ppt *= 0.5f;
             if (ppt * e > (float)RG_OV_SIDE) break;
-            if (n && g_rg.ov[n - 1][3] <= ppt) n--;   // as fine as the last: the last is this one (its slice holds the last's)
+            if (n && g_rg.ov[n - 1][3] <= ppt * 1.001f) n--;   // as fine as the last: the last is this one (its slice holds the last's)
             float side = (float)RG_OV_SIDE / ppt, *o = g_rg.ov[n++];
             o[0] = floorf((lo[0] + hi[0] - side) * 0.5f); o[1] = floorf((lo[1] + hi[1] - side) * 0.5f); o[2] = side; o[3] = ppt;
         }
     // the last at a quarter power of two pixels a tile (a pan changes it seldom, its pixels stay on the ground meanwhile)
     float e = (float)(tx1 - tx0 > ty1 - ty0 ? tx1 - tx0 : ty1 - ty0), ppt = fminf(RG_OV_PPT_MAX, exp2f(floorf(log2f((float)RG_OV_SIDE / e) * 4) * 0.25f));
-    if (n && g_rg.ov[n - 1][3] <= ppt) n--;
+    if (n && g_rg.ov[n - 1][3] <= ppt * 1.001f) n--;
     float *o = g_rg.ov[n++];
     o[0] = (float)tx0; o[1] = (float)ty0; o[2] = e; o[3] = ppt;
     g_rg.ov_n = n;
+}
+// the overlay's levels for a shader (render_3d.c RD3_OV_AT_HLSL): gov[0] how many, gol each's origin, its picture's share a
+// tile, the share its tiles take (4 floats a level, RG_OV_LEVELS)
+internal void rg_ov_consts(float *gov, float *gol) {
+    gov[0] = (float)g_rg.ov_n;
+    for (int k = 0; k < g_rg.ov_n; k++) {
+        float *l = gol + k * 4, s = g_rg.ov[k][3] / (float)RG_OV_SIDE;
+        l[0] = g_rg.ov[k][0]; l[1] = g_rg.ov[k][1]; l[2] = s; l[3] = fminf(1, g_rg.ov[k][2] * s);
+    }
 }
 internal void rg_draw_now(int water, int again) {
     rd_device *d = g_rd3.prep_dev;
@@ -1502,8 +1511,11 @@ internal void rg_draw_now(int water, int again) {
             g_rg.vis_t[2] = (float)((x1 + 1) * RG_CHUNK); g_rg.vis_t[3] = (float)((y1 + 1) * RG_CHUNK);
             g_rg.vis_at = g_rd_frames;
         }
-        if (g_ov.on && !g_ov.flat && x1 >= 0) {
+        if (g_ov.on && !g_ov.flat && (x1 >= 0 || g_rg.space)) {   // (a view of space alone: no chunk)
             int tx0 = x0 * RG_CHUNK, ty0 = y0 * RG_CHUNK, tx1 = (x1 + 1) * RG_CHUNK, ty1 = (y1 + 1) * RG_CHUNK;
+            // a space map: all the view takes - a chunk of space alone has no ground to be found visible by, and its
+            // overlay is drawn over the space (render_overlay.c ro_space_tiles); its tiles' heights the ground's
+            if (g_rg.space) { tx0 = ty0 = 0; tx1 = ty1 = g_rg.size; zlo = fminf(zlo, 0); zhi = fmaxf(zhi, 0); }
             if (tx1 > g_rg.size) tx1 = g_rg.size;
             if (ty1 > g_rg.size) ty1 = g_rg.size;
             if (tx1 > tx0 && ty1 > ty0) rg_ov_levels(vpm, zlo, zhi, tx0, ty0, tx1, ty1);
@@ -1598,13 +1610,8 @@ internal void rg_draw_now(int water, int again) {
             if (w != g_wa.wl[a]) { g_wa.wl[a] = w; g_wa.tdirty = 1; }
         }
     }
-    // the overlay's levels (gov.x: how many; gol: each's origin, its picture's share a tile, the share its tiles take)
-    cb[76] = (float)g_rg.ov_n;
+    rg_ov_consts(cb + 76, cb + 84);
     cb[77] = wstr;   // gov.y: the surface's movement, for the ground's (its waterline: render_3d.c ground's sw)
-    for (int k = 0; k < g_rg.ov_n; k++) {
-        float *l = cb + 84 + k * 4, s = g_rg.ov[k][3] / (float)RG_OV_SIDE;
-        l[0] = g_rg.ov[k][0]; l[1] = g_rg.ov[k][1]; l[2] = s; l[3] = fminf(1, g_rg.ov[k][2] * s);
-    }
     memcpy(cb + 4, g_rg.lights.amb, sizeof g_rg.lights.amb);
     cb[7] = (float)g_rg.lights.n;
     for (int l = 0; l < g_rg.lights.n; l++) { memcpy(cb + 8 + l * 4, g_rg.lights.dir[l], 12); memcpy(cb + 40 + l * 4, g_rg.lights.col[l], 12); }

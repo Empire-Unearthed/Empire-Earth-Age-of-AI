@@ -194,6 +194,16 @@ typedef struct { float m[16], diff[4], amb[4], emi[4], mo[4]; } rb_world;
     " float4 a0 = mp.Load(a), a1 = mp.Load(a + 1), b0 = mp.Load(b), b1 = mp.Load(b + 1);" \
     " i.p = lerp(a0.xyz, b0.xyz, m.z); i.n = lerp(float3(a0.w, a1.xy), float3(b0.w, b1.xy), m.z); i.t = a1.zw;" \
     " i.c = float4(1, 1, 1, 1); i.w = s; return (id >> 30) & 1; }\n"
+// the overlay's pictures at a place on the map (tiles; render_ground.c THE OVERLAY'S LEVELS), premultiplied, 0 where no
+// level holds it: the finest level that holds the place, faded into the next over its edge's 20th (the last: all of it).
+// After gov (x: how many), gol[RG_OV_LEVELS] (each's origin, its share a tile, the share its tiles take) and gom (the
+// levels' array) - the ground's and the water's (k_rd3_shader) and the space's (render_overlay.c k_ro_shader)
+#define RD3_OV_AT_HLSL \
+    "float4 ov_at(float2 p, SamplerState ss) { float4 o = 0; float ow = 1; int on = (int)gov.x;" \
+    " [loop] for (int k = 0; k < on && ow > 0; k++) { float2 u = (p - gol[k].xy) * gol[k].z, m = min(u, gol[k].w - u);" \
+    "  float a = k + 1 < on ? saturate(min(m.x, m.y) / (gol[k].w * 0.05)) : all(m >= 0) ? 1 : 0;" \
+    "  if (a > 0) { o += ow * a * gom.SampleLevel(ss, float3(u, k), 0); ow *= 1 - a; } }" \
+    " return o; }\n"
 internal const char k_rd3_shader[] =
     "cbuffer v : register(b0) { row_major float4x4 vpm; row_major float4x4 view;"
     " float4 ldir[8]; float4 ldiff[8]; float4 lamb[8]; float4 gamb; int4 lit; int4 src; float4 fog;"
@@ -207,6 +217,7 @@ internal const char k_rd3_shader[] =
     "Texture2DArray<float2> gnm : register(t20);\n"   // the relief: the ground's textures' slopes, a slice each material (render_ground.c rgb_slopes)
     "Texture2D gcc : register(t21);\n"   // the map's points' colours, alpha 1 the water's by depth (render_ground.c THE CORNERS' COLOURS; with gtq)
     "Texture2DArray gom : register(t15);\n"   // the overlay's pictures of the ground, a slice a level, the finest first (premultiplied; render_ground.c THE OVERLAY'S LEVELS, gol)
+    RD3_OV_AT_HLSL
     "Texture2D wnx : register(t14);\n"   // the water's: its animation's next frame, blended in by gbl.y (render_ground.c rg_water_blend)
     "cbuffer e : register(b2) { float4 edp; };\n"   // which part of a texture this draw is (render_frame.c rf_edges); y: by the material's alpha too (render_oit.c)
     "cbuffer wp : register(b5) { float4 wsp; };\n"   // x: which side of the water's level this draw is, 1 under it, -1 not; z: the split that much higher; w: 1 not bent by the vertex shader (render_frame.c rf_water_part)
@@ -577,13 +588,9 @@ internal const char k_rd3_shader[] =
     // both heights run linear over the same triangles, and 0.005 under the surface was a band of the beach's width seen
     // through the water under the surface's own line (the player, of that: "thats always a small overlap now where
     // terrain and watter meet"). Over the water its alpha
-    // joins the surface's: the line as strong over the seabed behind it as on land. The finest level that holds the pixel,
-    // faded into the next over its edge's 20th (the last: all of it)
-    " if (gnd.x > 0 && gov.x > 0 && (gnd.x > 1.5 || i.gw.z >= i.gw.w)) { float4 o = 0; float ow = 1; int on = (int)gov.x;"
-    "  [loop] for (int k = 0; k < on && ow > 0; k++) { float2 u = (i.gw.xy - gol[k].xy) * gol[k].z, m = min(u, gol[k].w - u);"
-    "   float a = k + 1 < on ? saturate(min(m.x, m.y) / (gol[k].w * 0.05)) : all(m >= 0) ? 1 : 0;"
-    "   if (a > 0) { o += ow * a * gom.SampleLevel(s, float3(u, k), 0); ow *= 1 - a; } }"
-    "  if (ow < 1) {"
+    // joins the surface's: the line as strong over the seabed behind it as on land (ov_at: RD3_OV_AT_HLSL)
+    " if (gnd.x > 0 && gov.x > 0 && (gnd.x > 1.5 || i.gw.z >= i.gw.w)) { float4 o = ov_at(i.gw.xy, s);"
+    "  if (any(o != 0)) {"
     "   if (gnd.x > 1.5) { float a = 1 - (1 - c.a) * (1 - o.a); if (a > 0) c.rgb = (c.rgb * c.a * (1 - o.a) + o.rgb) / a; c.a = a; }"
     "   else c.rgb = c.rgb * (1 - o.a) + o.rgb; } }"
     " return c; }\n"

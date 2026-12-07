@@ -11,18 +11,23 @@
                              // and the producers' shapes move to the end as each updates: a different part missing every
                              // update - all layers on a big map flickered (the player, 2026-11-13: "now evrething flickers")
 typedef struct { float x, y, z; uint32_t argb; float u, v; } ro_vertex;
+// the constants: the map's view, Direct3D 7's pixel centres (px.z 1: at the far depth - ro_space_tiles); the overlay's
+// levels (render_ground.c rg_ov_consts) for the space's draw
+typedef struct { float vp[16], px[4], gov[4], gol[4 * RG_OV_LEVELS]; } ro_consts;
 internal const char k_ro_shader[] =
-    "cbuffer o : register(b0) { row_major float4x4 vp; float4 px; };\n"
-    "Texture2D tx : register(t0); SamplerState sm : register(s0);\n"
+    "cbuffer o : register(b0) { row_major float4x4 vp; float4 px; float4 gov; float4 gol[6]; };\n"
+    "Texture2D tx : register(t0); SamplerState sm : register(s0); Texture2DArray gom : register(t1);\n"
+    RD3_OV_AT_HLSL
     "struct I { float3 p : POSITION; float4 c : COLOR; float2 t : TEXCOORD; };\n"
     "struct O { float4 p : SV_Position; float4 c : COLOR; float2 t : TEXCOORD; };\n"
-    "O vs(I i) { O o; o.p = mul(float4(i.p, 1), vp); o.p.xy += px.xy * o.p.w; o.c = i.c.zyxw; o.t = i.t; return o; }\n"   // ARGB's bytes: B G R A
+    "O vs(I i) { O o; o.p = mul(float4(i.p, 1), vp); o.p.xy += px.xy * o.p.w; if (px.z > 0) o.p.z = o.p.w; o.c = i.c.zyxw; o.t = i.t; return o; }\n"   // ARGB's bytes: B G R A
     "float4 ps(O i) : SV_Target { return i.c; }\n"
-    "float4 pst(O i) : SV_Target { return i.c * tx.Sample(sm, i.t); }\n";
+    "float4 pst(O i) : SV_Target { return i.c * tx.Sample(sm, i.t); }\n"
+    "float4 pss(O i) : SV_Target { float4 o = ov_at(i.t, sm); if (o.a < 0.002) discard; return float4(o.rgb / o.a, o.a); }\n";   // t: the place on the map
 internal struct {
     int ready;
     ID3D11VertexShader *vs;
-    ID3D11PixelShader *ps, *pst;
+    ID3D11PixelShader *ps, *pst, *pss;
     ID3D11InputLayout *inputs;
     ID3D11Buffer *cb, *vb;
     ID3D11SamplerState *samp;
@@ -64,10 +69,13 @@ internal int ro_init(void) {
     code = SUCCEEDED(hr) ? d3d_compile(k_ro_shader, sizeof k_ro_shader - 1, "pst", "ps_4_0") : NULL;
     hr = code ? ID3D11Device_CreatePixelShader(g_d3d.dev, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &g_ro.pst) : E_FAIL;
     D3D_RELEASE(code);
+    code = SUCCEEDED(hr) ? d3d_compile(k_ro_shader, sizeof k_ro_shader - 1, "pss", "ps_4_0") : NULL;
+    hr = code ? ID3D11Device_CreatePixelShader(g_d3d.dev, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &g_ro.pss) : E_FAIL;
+    D3D_RELEASE(code);
     D3D11_SAMPLER_DESC sd = { D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP,
                               0, 1, D3D11_COMPARISON_NEVER, { 0, 0, 0, 0 }, 0, D3D11_FLOAT32_MAX };
     if (SUCCEEDED(hr)) hr = ID3D11Device_CreateSamplerState(g_d3d.dev, &sd, &g_ro.samp);
-    D3D11_BUFFER_DESC bd = { 80, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
+    D3D11_BUFFER_DESC bd = { sizeof(ro_consts), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
     if (SUCCEEDED(hr)) hr = ID3D11Device_CreateBuffer(g_d3d.dev, &bd, NULL, &g_ro.cb);
     D3D11_BUFFER_DESC ud = { RO_VERTS * sizeof(ro_vertex), D3D11_USAGE_DYNAMIC, D3D11_BIND_VERTEX_BUFFER, D3D11_CPU_ACCESS_WRITE, 0, 0 };
     if (SUCCEEDED(hr)) hr = ID3D11Device_CreateBuffer(g_d3d.dev, &ud, NULL, &g_ro.vb);
@@ -532,7 +540,7 @@ internal struct { ID3D11Texture2D *t; ID3D11RenderTargetView *rtv[RG_OV_LEVELS];
 internal void ro_ground_draw(ID3D11DeviceContext *x, ID3D11RenderTargetView *rtv, float x0, float y0, float w, float h, float ppt, int plain,
                              ID3D11ShaderResourceView *ring) {
     // from above: the map's x, y to the picture's (y down its rows), the region's tiles over its pixels
-    struct { float vp[16], px[4]; } c;
+    ro_consts c;
     memset(&c, 0, sizeof c);
     c.vp[0] = 2.0f * ppt / w; c.vp[12] = -1.0f - 2.0f * ppt * x0 / w;
     c.vp[5] = -2.0f * ppt / h; c.vp[13] = 1.0f + 2.0f * ppt * y0 / h;
@@ -617,8 +625,35 @@ internal void ro_ground_map(ID3D11DeviceContext *x) {
     g_rd3.bound = 0;
 }
 
+// THE OVERLAY OVER SPACE (the player, 2026-12-07: "next problem is the overlay not working on space"): a space tile of Art
+// of Conquest's maps is nothing (render_ground.c ART OF CONQUEST'S SPACE MAPS), no ground to lay the picture on. So a quad
+// over each space tile the last level takes, at the ribbons' heights (ro_height: a space tile's own corners hold heights
+// far off the planets', its quad stood up across the view), reads the levels' pictures (k_ro_shader pss) at the far depth:
+// drawn only where nothing of the map was - the space between the planets and the see-through parts of the edges' texture
+// -, never over a planet, a cliff's face or a ship. A line across the edge goes on from the ground's picture into space
+internal void ro_space_tiles(void) {
+    if (!g_rg.ov_n || !g_rg.mesh) return;
+    const float *l = g_rg.ov[g_rg.ov_n - 1];
+    int x0 = (int)l[0], y0 = (int)l[1], x1 = x0 + (int)ceilf(l[2]), y1 = y0 + (int)ceilf(l[2]);
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > g_ro.size) x1 = g_ro.size;
+    if (y1 > g_ro.size) y1 = g_ro.size;
+    static const int corner[6][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 }, { 0, 1 } };
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
+            if (!rg_space_tile(g_rg.mesh, x, y)) continue;
+            if (!ro_room(6)) return;
+            for (int k = 0; k < 6; k++) {
+                unsigned long px = (unsigned long)(x + corner[k][0]), py = (unsigned long)(y + corner[k][1]);
+                ro_vertex *o = &g_ro.v[g_ro.n++];
+                o->x = o->u = (float)px; o->y = o->v = (float)py; o->z = ro_height((float)px, (float)py); o->argb = 0xFFFFFFFF;
+            }
+        }
+}
 // the overlay into the target (the map's view of this frame), once: the shapes on the map in the ground's picture if it
-// was drawn this frame (ro_ground_map), else here as ribbons on the ground's heights; the screen's shapes over all
+// was drawn this frame (ro_ground_map) - and over space (ro_space_tiles) -, else here as ribbons on the ground's heights;
+// the screen's shapes over all
 internal void rd3_overlay(rd_device *d) {
     g_rd3.overlay_done = 1;
     ee_map *map = game_map();
@@ -630,14 +665,16 @@ internal void rd3_overlay(rd_device *d) {
     g_ro.tiles = map_tile_table();
     g_ro.size = (int)map_get_size(map);
     if (!g_ro.tiles || g_ro.size <= 0) return;
-    struct { float vp[16], px[4]; } c;
+    ro_consts c;
+    memset(&c, 0, sizeof c);
     ro_camera_vp(c.vp);
     // the rings' texture: the own renderer's surface of the game's (rd_is_surface: not another renderer's)
     void *dds = circle_texture_dds();
     ID3D11ShaderResourceView *ring = rd_is_surface(dds) ? rd_gpu_texture((rd_surface *)dds, 0) : NULL;
     g_ro.n = 0;
-    int plain = 0;
+    int plain = 0, space = 0;
     if (!(g_rgm.drawn && g_rgm.frame == g_rd_frames)) ro_map_shapes(c.vp, n, ring, &plain);
+    else if (g_rg.space) { ro_space_tiles(); space = plain = g_ro.n; }
     int rings = g_ro.n;
     // the screen's: arrows under marks, then the text over both
     D3D11_VIEWPORT port = rs_port(&g_rd3.scene_port, d->target->rtv);
@@ -653,6 +690,7 @@ internal void rd3_overlay(rd_device *d) {
     if (!g_ro.n) return;
     ID3D11DeviceContext *x = g_d3d.ctx;
     if (!ro_upload(x)) return;
+    if (space > g_ro.n) space = g_ro.n;
     if (plain > g_ro.n) plain = g_ro.n;
     if (rings > g_ro.n) rings = g_ro.n;
     if (screen > g_ro.n) screen = g_ro.n;
@@ -668,9 +706,23 @@ internal void rd3_overlay(rd_device *d) {
     ID3D11DeviceContext_OMSetDepthStencilState(x, rd3_cache(g_rd3.depths, &g_rd3.n_depth, 32, 1 | D3DCMP_LESSEQUAL << 2, rd3_mk_depth), 0);
     ID3D11DeviceContext_RSSetState(x, rd3_cache(g_rd3.rasters, &g_rd3.n_raster, 8, D3DCULL_NONE, rd3_mk_raster));
     ro_bind(x);
-    if (plain) {
+    if (space && g_rg_ov_srv) {   // the space's (ro_space_tiles): the levels' pictures, at the far depth
+        rg_ov_consts(c.gov, c.gol);
+        c.px[2] = 1;
+        ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_ro.cb, 0, NULL, &c, 0, 0);
+        ID3D11DeviceContext_PSSetShader(x, g_ro.pss, NULL, 0);
+        ID3D11DeviceContext_PSSetConstantBuffers(x, 0, 1, &g_ro.cb);   // (ro_bind: the vertex shader's alone)
+        ID3D11DeviceContext_PSSetShaderResources(x, 1, 1, &g_rg_ov_srv);
+        ID3D11DeviceContext_PSSetSamplers(x, 0, 1, &g_ro.samp);
+        ID3D11DeviceContext_Draw(x, (UINT)space, 0);
+        ID3D11ShaderResourceView *none = NULL;   // (the next frame draws into it)
+        ID3D11DeviceContext_PSSetShaderResources(x, 1, 1, &none);
+        c.px[2] = 0;
+        ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_ro.cb, 0, NULL, &c, 0, 0);
+    }
+    if (plain > space) {
         ID3D11DeviceContext_PSSetShader(x, g_ro.ps, NULL, 0);
-        ID3D11DeviceContext_Draw(x, (UINT)plain, 0);
+        ID3D11DeviceContext_Draw(x, (UINT)(plain - space), (UINT)space);
     }
     if (rings > plain) {
         ID3D11DeviceContext_PSSetShader(x, g_ro.pst, NULL, 0);
