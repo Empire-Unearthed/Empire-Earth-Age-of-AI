@@ -73,7 +73,12 @@ internal struct hr_st {
     int last[HRK_N]; uint32_t lost[HRK_N][HR_LOSSES]; unsigned nlost[HRK_N];
     unsigned trained[HRK_N], cries, refused, backs, poor, small, groups, supports, unstuck, by, off, fights, heals; unsigned long with;
 } g_hr[16];
-internal void heroes_new_game(void) { memset(g_hr, 0, sizeof g_hr); memset(g_hr_want, 0, sizeof g_hr_want); }
+internal int g_v_hr_stale = -1;   // [autotest] v_hero_stale: 0 the variant players' heroes keep old places under an order
+internal unsigned g_hr_restaled;   // the log: moves under an order pointed at its place
+internal void heroes_new_game(void) {
+    memset(g_hr, 0, sizeof g_hr); memset(g_hr_want, 0, sizeof g_hr_want); g_hr_restaled = 0;
+    if (g_autotest) g_v_hr_stale = ini_int("autotest", "v_hero_stale", -1, g_ini);   // NO OLD PLACES UNDER IT
+}
 // a hero the mod plays: of family Hero, of a kind, trained at a Town Center or Capitol (a scenario's heroes - the Pope,
 // Tariq, the campaigns' - are no one's to train: tech 14xx and none of those makers; they stay the scenario's); -1 not
 internal int hr_kind(ee_tech_tree *tt, int type) {   // the data's, the same in every player's tree
@@ -126,22 +131,63 @@ internal int hr_lost(struct hr_st *h, int k, uint32_t now) {
 // the cast) before it queued behind. Ordered - a cry too - only with one goal at most: a heal takes seconds, the next
 // look gets its turn. (A halt first - the
 // slot dropped - would clear them, but crashed the movement's code when given in the player's turn: work.c.)
+// NO OLD PLACES UNDER IT (the player 2026-12-08: "huge fights are going on and the heros are nowhere to be seen"; in
+// tests from his save the strategists had 3 - 12 orders in 22% of the looks): the orders given over a fight broken off
+// (A HEALER, NOT A FIGHTER) and over a cast it stood on (NO WALK AFTER THE CRY) still replaced only the front goal,
+// the fight or the cast, and left the move under it - one old place more each time, walked to one after the other
+// once the new one was reached (one strategist's queue held two places 15 - 30 tiles off the fight for 6 minutes), and
+// with them queued hr_free held every order back. So an order given points every move queued under it at its own
+// place (a move not begun has no path yet: it ends where it starts), and a hero whose orders under the front are only
+// such moves is free for the next order (it replaces the front, the rest follow it). MEASURED 2026-12-08 on his save
+// (152 -> 175 min, 6 games each, P6 and P7 with their strategists; v_hero_stale=0 the old way): its looks by a fighting
+// group 57% against 46% (P6, one front: 79% against 54%, more in each game; P7, its two fronts 130 tiles apart, the
+// walk between them the rest: 33% against 37%), strategists lost 2 against 5.
 #define HR_STATE 0x1F40
-internal int hr_free(ee_unit *u) { return unit_orders(u) <= 1; }
+#define HR_STALE(idx) PV(idx, g_v_hr_stale, 1)
+internal int hr_free(ee_unit *u, int stale) {
+    int n = unit_orders(u);
+    if (n <= 1) return 1;
+    if (!stale) return 0;
+    ee_goal *f = unit_order_at(u, 0);   // a heal, a fight, a cast in front: its turn first (NOT ON TOP OF A HEAL)
+    if (!f || !goal_is_location(f)) return 0;
+    for (int i = 1; i < n && i < 64; i++) {
+        ee_goal *q = unit_order_at(u, i);
+        if (!q || !goal_is_location(q)) return 0;
+    }
+    return 1;
+}
+internal void hr_restale(ee_unit *u) {   // NO OLD PLACES UNDER IT: the moves under the front at the front's place
+    ee_goal *f = unit_order_at(u, 0);
+    if (!f || !goal_is_location(f)) return;
+    float x = goal_get_dest_x(f), y = goal_get_dest_y(f), z = goal_get_dest_z(f);
+    for (int i = 1, n = unit_orders(u); i < n && i < 64; i++) {
+        ee_goal *q = unit_order_at(u, i);
+        if (!q || !goal_is_location(q) || (goal_get_dest_x(q) == x && goal_get_dest_y(q) == y)) continue;
+        goal_set_dest_x(q, x); goal_set_dest_y(q, y); goal_set_dest_z(q, z);
+        g_hr_restaled++;
+    }
+}
 // over: a cast it is stuck on (NO WALK AFTER THE CRY) - the order replaces it wherever the hero stands
 internal int hr_go(ee_unit *u, ivec2 to, int attack, int by, int over) {
     ivec2 p = unit_get_tile(u);
     ee_goal *g = unit_get_goal(u);
+    ee_player *o = unit_get_owner(u);
+    int stale = HR_STALE(o ? (unsigned)player_get_index(o) & 15 : 0);
     if (!over) {
         if (ivec2_dist2(p, to) <= by * by) return 0;
-        if (!hr_free(u)) return 0;   // NOT ON TOP OF A HEAL
+        if (!hr_free(u, stale)) return 0;   // NOT ON TOP OF A HEAL
         if (g && goal_is_location(g) && fabsf(goal_get_dest_x(g) - (float)to.x) < 3.0f && fabsf(goal_get_dest_y(g) - (float)to.y) < 3.0f) return 0;
     }
-    if (!attack) return unit_goal(u, goal_move((float)to.x + 0.5f, (float)to.y + 0.5f), 0, HR_STATE);
-    float xy[2] = { (float)to.x + 0.5f, (float)to.y + 0.5f };
-    void *mem = goal_move_alloc();
-    ee_goal *ga = mem ? goal_attack_move_init(mem, xy) : NULL;
-    return unit_goal(u, ga, 0, HR_STATE);
+    int given;
+    if (!attack) given = unit_goal(u, goal_move((float)to.x + 0.5f, (float)to.y + 0.5f), 0, HR_STATE);
+    else {
+        float xy[2] = { (float)to.x + 0.5f, (float)to.y + 0.5f };
+        void *mem = goal_move_alloc();
+        ee_goal *ga = mem ? goal_attack_move_init(mem, xy) : NULL;
+        given = unit_goal(u, ga, 0, HR_STATE);
+    }
+    if (given && stale) hr_restale(u);
+    return given;
 }
 internal int hr_foe_soldier(ee_player *pl, ee_unit *u, ee_unit_type *td) {   // an enemy land fighter it sees
     ee_player *o = unit_get_owner(u);
@@ -154,9 +200,9 @@ internal float hr_worth(int army, ivec2 at, ivec2 p) { return (float)army * (flo
 internal void hr_log(struct hr_st *h, unsigned idx, uint32_t now, const int *have, const int *making) {
     if (!g_log || !g_autotest || (h->log_t && now - h->log_t < 60000)) return;
     h->log_t = now ? now : 1;
-    log_locked("# heroes: P%u at %.1f min: %d warriors, %d strategists, %d in training | so far trained %u warriors, %u strategists, %u battle cries, %u support orders, %u refused by the power's check, %u ordered on after a cast with no walk, %u gone back hurt, %u looks the bank couldn't pay it, %u with too small an army, lost in 10 minutes %d warriors %d strategists | %u groups of soldiers | strategists' looks by a group %u, away %u, fighting %u, healing %u, soldiers by them %lu\n",
+    log_locked("# heroes: P%u at %.1f min: %d warriors, %d strategists, %d in training | so far trained %u warriors, %u strategists, %u battle cries, %u support orders, %u refused by the power's check, %u ordered on after a cast with no walk, %u gone back hurt, %u looks the bank couldn't pay it, %u with too small an army, lost in 10 minutes %d warriors %d strategists | %u groups of soldiers | strategists' looks by a group %u, away %u, fighting %u, healing %u, soldiers by them %lu | moves under an order pointed at its place %u\n",
                idx, now / 60000.0, have[0], have[1], making[0] + making[1], h->trained[0], h->trained[1], h->cries, h->supports, h->refused, h->unstuck, h->backs, h->poor, h->small,
-               hr_lost(h, 0, now), hr_lost(h, 1, now), h->groups, h->by, h->off, h->fights, h->heals, h->with);
+               hr_lost(h, 0, now), hr_lost(h, 1, now), h->groups, h->by, h->off, h->fights, h->heals, h->with, g_hr_restaled);
 }
 internal void heroes_tick(ee_player *pl, uint32_t now) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
