@@ -139,8 +139,11 @@ internal int can_place(ee_player *pl, int type, ivec2 p) {
 // other's ground: "a building shouldt be placable when it changes the terrain under anothers"): a new building levels
 // the ground's corners of its footprint (x .. x + s, y .. y + s); a building beside it that shares one of those corners
 // (footprints side by side or corner to corner - a wall piece or gate too, not a field) had its own ground moved.
-// Beside another building only on ground already level (within GROUND_LEVEL): there the levelling changes nothing;
-// on a slope a tile's gap is left instead.
+// The levelling (the game's, EEUnitClass.level_ground) cuts every corner of the footprint down to its lowest, so beside
+// another building only where the corners they share are that lowest already (within GROUND_LEVEL): level ground, or
+// the new one uphill of it, cut down to its level (the player 2026-12-07: "packing cant place buildings next to each
+// other on sloped ground, while the game allows flattening the ground to match the existing building height to an
+// extend" - before, any slope under the new one kept it a tile off); downhill of it a tile's gap is left instead.
 #define GROUND_LEVEL 0.05f
 internal int g_ground_rule = 1;
 // a House, granary or tower stands on the ground as it is (the player: "silos and house can be placed on uneven
@@ -163,7 +166,12 @@ internal int ground_keeps(int x, int y, int s) {
         if ((!class_is_structure(c)) || is_field_type(t) || !unit_alive(it.u)) continue;
         int bx = unit_get_x(it.u), by = unit_get_y(it.u), bs = unit_type_get_size(it.td);
         if (bs < 1) bs = 1;
-        if (bx <= x + s && x <= bx + bs && by <= y + s && y <= by + bs) return 0;   // a corner in common
+        if (!(bx <= x + s && x <= bx + bs && by <= y + s && y <= by + bs)) continue;
+        for (int cy = by > y ? by : y; cy <= (by + bs < y + s ? by + bs : y + s); cy++)   // the corners in common
+            for (int cx = bx > x ? bx : x; cx <= (bx + bs < x + s ? bx + bs : x + s); cx++) {
+                float h = ground_corner(map, cx, cy);
+                if (h == h && h - lo > GROUND_LEVEL) return 0;   // cut down under the other's ground
+            }
     }
     return 1;
 }
@@ -2820,7 +2828,7 @@ internal void aa_scan_unit(ee_unit *u, void *ctx) {   // anti_air: own AA, enemy
 // its 2 AA buildings and 2 AA units of minute 14 stop no wave of 30 either way.
 #define AA_SCALE(idx) PV(idx, g_v_aa_scale, g_aa_scale)
 internal float aa_threat_expected(ee_player *pl, unsigned idx, uint32_t now, int *port, float *counters);   // army_view.c
-internal struct { float w_near, w_all; uint32_t near_t, all_t, block_t, train_t, log_t, prod_t, pf_t, pf_b_t; unsigned prods; ee_unit *pf_u; int pf_id; struct { ee_unit *u; int id; uint32_t t, b_t; } fnd[AAS_FOUNDS]; int nf; unsigned blocks, queued, trained, done, gave_up; } g_aas[16];
+internal struct { float w_near, w_all; int seen_x, seen_y; uint32_t seen_t, near_t, all_t, block_t, train_t, log_t, prod_t, pf_t, pf_b_t; unsigned prods; ee_unit *pf_u; int pf_id; struct { ee_unit *u; int id; uint32_t t, b_t; } fnd[AAS_FOUNDS]; int nf; unsigned blocks, queued, trained, done, gave_up; } g_aas[16];
 // the newest type of family fam the game offers pl now (the strongest of those: hit points x attack); 0 none
 internal int aa_type_of(ee_player *pl, int fam, int land_unit) {
     int best = 0, bep = -1; float bs = 0;
@@ -2887,6 +2895,7 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
     if (now < z->log_t || now < z->block_t || now < z->train_t) memset(z, 0, sizeof *z);   // a new game
     if (a->wair >= z->w_near || now - z->near_t > AAS_KEEP) { z->w_near = a->wair; z->near_t = now ? now : 1; }
     if (a->wall >= z->w_all || now - z->all_t > AAS_KEEP) { z->w_all = a->wall; z->all_t = now ? now : 1; }
+    if (a->nair) { z->seen_t = now ? now : 1; z->seen_x = (int)(a->axs / (float)a->nair); z->seen_y = (int)(a->ays / (float)a->nair); }   // where they were near its towns, last (stations.c's anti-air)
     int port = 0, ahead = 0;
     float ex_cn = 0, ex = aa_threat_expected(pl, idx, now, &port, &ex_cn);
     for (int q = 1; q < 16 && !ahead; q++) {

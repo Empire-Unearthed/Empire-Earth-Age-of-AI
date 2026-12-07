@@ -35,7 +35,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   sized by everything the AI knows in the territory they go into (not only round its first building) and that, finding
   more than they can take, wait out of reach for the soldiers they call instead of walking home, bombers
   that stay within their flight time, Airports moved toward the front, anti-air sized to the aircraft it has seen.
-  Stalemates are broken by creeping towers forward.
+  Once it has seen enemy aircraft, mobile anti-air gathers with the soldiers for a push and walks with it, on guard
+  by the army (a push's losses to aircraft fell from 60 to 4 a game on a test save). Stalemates are broken by creeping towers forward.
 - **Navy and space:** carriers with their planes, sea scouting like land scouting, ships that hold station and
   finish what they start, warships stuck in a pocket of water leave the fleet. Art of Conquest: space is a sea to the
   AI (Space Docks, transports, turrets, spaceships), the 15th epoch and its techs, Robotic Farms.

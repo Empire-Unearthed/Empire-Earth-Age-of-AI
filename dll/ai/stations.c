@@ -86,6 +86,9 @@ internal int sn_scratch_(void **p, int *cap, int need, size_t sz) { void *q = sn
 #define SN_GROUP_MAX 160
 #define SN_AA_BLD 20
 #define SN_AA_SEEN 30
+#define SN_AA_PER 10             // WITH THE PUSH'S SKY: an anti-air unit for this many soldiers gathering or pushing ...
+#define SN_AA_MIN 2              // ... SN_AA_MIN at least (one alone is picked off) ...
+#define SN_AA_OUT 1 / 2          // ... all of them together this much of its anti-air at most
 #define SN_PUSH 1.5f
 #define SN_BU_N 6                // BUILD-UP: its army and the enemy's known, a minute apart (the oldest SN_BU_SPAN ago)
 #define SN_BACK 0.8f
@@ -123,6 +126,7 @@ struct sn_unit { ee_unit *u; int id; short ter; uint8_t pool, scout, post; int8_
 struct sn_bh { int kind, type, state, bid; ee_unit *b; ivec2 p; uint32_t t; };   // kind 0 a tower, 1 a Hospital, 2 a Temple, 3 a production building, 4 a Town Center (else a Settlement); state 0 to lay (t: since), 1 going up, 2 standing, 3 dropped or destroyed
 struct sn_push { short from, into; int on; uint32_t end_t; ivec2 at, mmid; int mn, mnear, start_n; uint32_t rg_t, rg_end, wc_t; ivec2 wc_at; int wc_n;   // REGROUP: gathering since rg_t (0: not), the last one ended at rg_end; HOLD AND CALL: held back at wc_at since wc_t (0: not), wc_n times so far;   // start_n: its soldiers when it set out (BEATEN); mn: its soldiers (no siege); mmid, mnear: the middle of their main body, how many there (THE SIEGE'S ESCORT, WITH THE MAIN BODY)
                  int esc, hands;   // A BREACH this look: its piece escorted (THE SIEGE'S ESCORT), its soldiers hitting it (HANDS AT THE WALL)
+                 int aa_want, aa_go;   // WITH THE PUSH'S SKY: the anti-air it takes along, those sent with it this look
                  int across, left, over, waves; unsigned from_land, to_land; ivec2 beach; uint32_t start_t, wave_t;   // waves: set out so far, wave_t: the next one waits for transports since then (ferry.c ONE WAVE AT A TIME); ACROSS: over the water - its lands, the beach; soldiers of it still on the land it left, and over on the other
                  uint32_t way_t; int breach, round_, straight; ivec2 wall; uint32_t near_t, force_t, wait, hold_t; int near_d; ivec2 near_at;   // hold_t: THE CLEARED GROUND is held since then   // STUCK: near_d the nearest its middle came to near_at (squared), at near_t; force_t: a breach THE WAY did not find, since then; wait: before the next push from there (0: SN_PUSH_WAIT)   // THE WAY: looked at way_t; breach: a wall to bring down at `wall`; the walk round and through, in cells
                  struct ex_unit cit[SN_CITS]; int ncit, cits_want, nbh, sup_oc, recruits; struct sn_bh bh[SN_BH]; uint32_t bh_t, weak_t, judge_t; float judge_r; ivec2 sup_at; };   // THE BRIDGEHEAD: its citizens ashore, how many it takes along, its buildings, the last laid; THE LAST WORD: judged too weak since weak_t, last at judge_t (judge_r); THE SQUADRON AHEAD: the water off its beach, that sea
@@ -184,6 +188,9 @@ internal struct sn_st {
     unsigned regroups, guarded, nbjoins;   // REGROUP: so far; ON GUARD: set to guard so far; THE NEIGHBOURS JOIN: of the joins those
     float bu_own[SN_BU_N], bu_foe[SN_BU_N], bar, bu_room, bu_grow, bu_bal; uint32_t bu_t, bu_look, bu_wait; int bu_n; unsigned bu_holds;   // BUILD-UP: the samples (0 the newest), the last bar and what made it; sampled last at bu_t; PATIENCE: the last look, the time the bar held pushes back since the last one started; bu_holds: looks a territory was so held, so far
     unsigned wc_holds, wc_on, wc_vain, wc_called;   // HOLD AND CALL so far: pushes held back, gone on, over all the same; soldiers called
+    unsigned aa_sent;   // WITH THE PUSH'S SKY so far: orders to anti-air units to go with a push
+    unsigned pk_lost, pk_air, air_lost;   // ... its pushes' soldiers killed, by aircraft; all its soldiers killed by aircraft
+    int aa_fr;   // ... this look: its anti-air given to the territories gathering for a push or pushing
     unsigned joins, held;   // TOGETHER: pushes joined by another territory's soldiers; groups held back from a fight for more
     unsigned moved, orders, pushes, won, lost, scouted, looks, breaches, groups, grouped, demos, stale, formed, gates; int due;   // looks: scouts' goals inside their territory (THROUGH THE TERRITORY)   // gates: siege set at an enemy gate (SIEGE AT THE GATES)   // formed: formations laid out at rest (A STANDING FORMATION)   // due: territories a scout goes to (A LOOK AGAIN)   // stale: orders taken for dead (A STUCK ORDER)   // demos: soldiers set at an enemy wall (DEMOLITION)   // groups: orders to several at once, grouped: the soldiers in them
     int need_on; ivec2 need_at;   // where the force meets the enemy next (sn_need_at)
@@ -331,6 +338,34 @@ internal int holy_prophets(unsigned idx);   // holy.c: its prophets (TEMPLE FIRS
 #define SN_BODY_TRY 48
 internal int g_sn_body = 1, g_v_sn_body = -1;   // [autotest] v_siege_body: 0 the variant players' siege with the middle of all
 #define SIEGE_BODY(idx) PV(idx, g_v_sn_body, g_sn_body)
+// WITH THE PUSH'S SKY (the player 2026-12-07, his game at minute 81, P3's fighter/bombers strafing P2's push of 100 and
+// more while its 22 anti-air units stood at home: "pushes dont take anti air awith them as support yet right? i noticed
+// the ais pushes are helpless againt airplanes"): the anti-air stood at its stations whatever went on (ANTI-AIR below),
+// and the fighters guard only its own ground (airguard.c INTERCEPT). Now, while it has seen enemy aircraft anywhere in
+// the last 10 minutes (defence.c STRONG ANTI-AIR's sightings), its anti-air goes where its soldiers gather for a push:
+// first the territories pushing over land and the one a call gathers in (THE CALL), then those planning an attack over
+// land (the siege's: the next push starts there) - an anti-air unit for every SN_AA_PER soldiers stationed there,
+// SN_AA_MIN at least, all together SN_AA_OUT of its anti-air at most (each tier its part of what is left), the rest
+// shared out by its territories as before. There they stand at the rally with the soldiers; a push takes its
+// territory's along, walking with its main body as its siege does (WITH THE MAIN BODY), to its point while it holds
+// back (HOLD AND CALL). Once the push is over they are its stations' again. Every move of its anti-air is an
+// attack-move, and it is on guard (ON GUARD, which left the anti-air out before): too slow to hunt aircraft down, it is
+// to stay by its soldiers and shoot what comes at them (the player: "its not quick enough to hunt down airplanes, its
+// job is tho stay near its army and protect").
+// Not a strong escort (the player: "it dosnt need a strong ani air in the begining, just enough so it cant get picked
+// off by airplanes over many minutes"). The first form gave it to a push only once it had started: of 15 wanted 2 were
+// by its main body after 5 minutes, 14 after 10 - the push over by then; 6 games of his save with and 6 without, no
+// difference. Also (the same variant): SN_AA_SEEN's territory - where enemy aircraft were last seen near its towns -
+// came from defence.c g_aa_st, filled only while the game's computer player plays: with it off never, so no anti-air
+// went there; now from strong anti-air's sighting too (g_aas seen_x/y), the newer of the two.
+// MEASURED 2026-12-07 on his save (zz_air, minute 81 to 141, P3's fighter/bombers sweeping P2's land; 12 games with it,
+// 12 without - both AIs either way): P2's push soldiers killed by aircraft 3.6 a game against 60, all its soldiers
+// killed by aircraft 58 against 136, its soldiers at the end 353 against 289; P3's fighters lost on their sweeps 10.9
+// against 4.5, the targets they brought down 26 against 53. P2 started fewer pushes (2.6 a game against 4.4; the two
+// sets without differ as much, 5.3 and 3.5 - the gathering and the reasons for no push alike), won 74% of them against
+// 68%.
+internal int g_sn_aa = 1, g_v_sn_aa = -1;   // [autotest] v_push_aa: 0 the variant players' anti-air stays home
+#define PUSH_AA(idx) PV(idx, g_v_sn_aa, g_sn_aa)
 // REGROUP (the player 2026-12-07, the same game: "also the soilders didnt group properly, the units should try to stay
 // together and regroup regularly, that makes them much more effective than spreading over the whole territory"): each
 // soldier of a push went at its building on its own, attack-moving, and took on whatever it met - those who fought fell
@@ -2065,7 +2100,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             memset(m, 0, sizeof *m); m->u = u; m->id = unit_get_serial(u); m->ter = (short)r; sn_rejoin(idx, m);
             if (m->ter == (short)r) sn_res_rejoin(idx, m, p, n);   // THE RESERVE BY TERRITORY: out of a Fortress - its territory's
             if (m->ter == (short)r) sn_bh_recruit(idx, m, now);
-            if (ON_GUARD(idx) && pool != SNP_AA && unit_stance(u) == SN_STANCE_AGGRESSIVE && unit_set_stance(u, SN_STANCE_GUARD)) z->guarded++;   // ON GUARD
+            if (ON_GUARD(idx) && (pool != SNP_AA || PUSH_AA(idx)) && unit_stance(u) == SN_STANCE_AGGRESSIVE && unit_set_stance(u, SN_STANCE_GUARD)) z->guarded++;   // ON GUARD
         }
         m->pool = (uint8_t)pool;
         if (!m->scout && (m->ter < 0 || m->ter >= n || g_ter.t[m->ter].water)) m->ter = (short)r;
@@ -2207,14 +2242,16 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             }
         }
     }
+    static uint8_t afront[PR_T];   // WITH THE PUSH'S SKY: planning an attack over land
     for (int r = 0; r < n; r++) {   // siege: the territories planning an attack that have a share of the main force
         int a = 0;
-        tcs[r] = 0;
+        tcs[r] = 0; afront[r] = 0;
         if (g_ter.t[r].water || s->t[r].role == TVR_NONE || tc[r] <= 0) continue;
         for (int k = 0; k < g_ter.t[r].nbn; k++) {
             unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
             if (o < (unsigned)n && !g_ter.t[o].water && s->t[o].ebld && PR_ATTACK + s->t[o].ebld > a) a = PR_ATTACK + s->t[o].ebld;
         }
+        afront[r] = a > 0;
         // ... and across the water where pushes go across (ACROSS; the player 2026-11-20: "siege also seems stuck on one
         // island" - its share went beside enemy buildings over land only, so a push across had none stationed to take)
         {
@@ -2253,11 +2290,40 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     // ANTI-AIR (the player 2026-11-14: "3. anti air, pure devensive role, might also get a small share in the
     // backlands"): its anti-air units among the territories it holds by what stands there to protect - its buildings
     // there (SN_AA_BLD at most; a backland's count half) and SN_AA_SEEN more where enemy aircraft were last seen near its
-    // towns (defence.c g_aa_st, the last 5 minutes). They go to their station and stay: no push takes them along.
+    // towns (the last 5 minutes). They go to their station and stay - but for those that go where its soldiers gather
+    // for a push and with the push (WITH THE PUSH'S SKY).
     {
-        static int tca[PR_T], aca[PR_T];
-        int asum = 0, at = -1;
-        if (g_aa_st[idx].seen_t && now >= g_aa_st[idx].seen_t && now - g_aa_st[idx].seen_t < 300000) at = (int)ter_near(g_aa_st[idx].ax, g_aa_st[idx].ay);
+        static int tca[PR_T], aca[PR_T], aww[PR_T], tw_r[PR_T];
+        int asum = 0, at = -1, aw = 0, aout = np[SNP_AA] * SN_AA_OUT;
+        int air = PUSH_AA(idx) && (g_aas[idx].w_near > 0 || g_aas[idx].w_all > 0);   // enemy aircraft seen in the last 10 minutes (defence.c STRONG ANTI-AIR)
+        int calling = z->call_t && now >= z->call_t && now - z->call_t < SN_CALL;
+        memset(aww, 0, (size_t)n * sizeof *aww);
+        for (int tier = 0; air && tier < 2; tier++) {   // WITH THE PUSH'S SKY: pushing or called first, then planning an attack
+            int tw = 0, left = aout - aw;
+            for (int r = 0; r < n; r++) {
+                int k = ac[r], gathering = calling && z->call_r == r;
+                for (int q = 0; q < SN_PUSHES; q++)
+                    if (z->push[q].on && !z->push[q].across && z->push[q].from == r) { gathering = 1; if (z->push[q].mn > k) k = z->push[q].mn; }
+                tw_r[r] = 0;
+                if (aww[r] || g_ter.t[r].water || k <= 0 || (tier == 0 ? !gathering : !afront[r])) continue;
+                tw_r[r] = (k + SN_AA_PER - 1) / SN_AA_PER;
+                if (tw_r[r] < SN_AA_MIN) tw_r[r] = SN_AA_MIN;
+                tw += tw_r[r];
+            }
+            for (int r = 0; r < n && left > 0; r++)
+                if (tw_r[r]) { aww[r] = tw <= left ? tw_r[r] : tw_r[r] * left / tw; aw += aww[r]; }
+        }
+        for (int k = 0; k < SN_PUSHES; k++) {
+            struct sn_push *p = &z->push[k];
+            p->aa_want = p->on && !p->across && p->from >= 0 && p->from < n ? aww[p->from] : 0;
+        }
+        z->aa_fr = aw;
+        {   // SN_AA_SEEN: where enemy aircraft were last seen near its towns - the old anti-air's sighting or strong anti-air's, the newer
+            uint32_t st = g_aa_st[idx].seen_t;
+            ivec2 sp = iv2(g_aa_st[idx].ax, g_aa_st[idx].ay);
+            if (PUSH_AA(idx) && g_aas[idx].seen_t && (!st || g_aas[idx].seen_t > st)) { st = g_aas[idx].seen_t; sp = iv2(g_aas[idx].seen_x, g_aas[idx].seen_y); }
+            if (st && now >= st && now - st < 300000) at = (int)ter_near(sp.x, sp.y);
+        }
         for (int r = 0; r < n; r++) {
             int w = 0;
             if (!g_ter.t[r].water && s->t[r].role != TVR_NONE && s->t[r].state != TV_UNSAFE) {
@@ -2267,8 +2333,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             }
             tca[r] = w; asum += w;
         }
-        if (asum > 0 && np[SNP_AA]) {
-            for (int r = 0; r < n; r++) tca[r] = (tca[r] * np[SNP_AA] + asum / 2) / asum;
+        if ((asum > 0 || aw > 0) && np[SNP_AA]) {
+            for (int r = 0; r < n; r++) tca[r] = asum > 0 ? (tca[r] * (np[SNP_AA] - aw) + asum / 2) / asum : 0;
+            for (int r = 0; r < n; r++) tca[r] += aww[r];   // WITH THE PUSH'S SKY
             sn_give(z, SNP_AA, n, tca, aca, s, &budget);
         } else memset(tca, 0, (size_t)n * sizeof *tca);
         sn_lands(idx, SNP_AA, n, tca, s, rally, now);   // THE FERRY SERVICE: its anti-air by land too
@@ -3050,6 +3117,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         for (int k = 0; k < SN_PUSHES; k++) pushing |= z->push[k].on && z->push[k].from == r;
         sn_rams(pl, idx, z, nn, r, pushing, rammed, now);
     }
+    for (int k = 0; k < SN_PUSHES; k++) z->push[k].aa_go = 0;   // WITH THE PUSH'S SKY: none sent with it yet this look
     static struct { short r; uint8_t hold; int i; } fm[SN_FORM_MAX];   // A STANDING FORMATION: the idle at rest on their patch (hold: THE HOLD IN FORMATION's, r the territory held)
     int nf = 0;
     static struct { short r, cur; uint8_t fight, urgent, away; ivec2 d; int n; long sx, sy; uint32_t oldest; uint32_t ids[SN_GROUP_MAX]; int mi[SN_GROUP_MAX]; } grp[SN_GROUPS];
@@ -3065,8 +3133,16 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         ivec2 d = rally[r], p = unit_get_tile(m->u);
         struct sn_push *pu = NULL;
         for (int k = 0; k < SN_PUSHES; k++) if (z->push[k].on && z->push[k].from == r) pu = &z->push[k];
+        if (m->pool == SNP_AA && pu && pu->aa_go < pu->aa_want) {   // WITH THE PUSH'S SKY: with its main body (its point while it holds back)
+            pu->aa_go++;
+            d = pu->wc_t ? pu->wc_at : pu->mmid;
+            if (ivec2_dist2(p, d) <= 4 * 4) { m->wait_t = 0; continue; }
+            int moved = m->order_t && ivec2_dist2(m->to, d) > 6 * 6;
+            if (!m->order_t || (moved && now - m->order_t >= 10000) || (now - m->order_t > SN_REORDER && sn_idle(z, m, now))) { sn_order(z, m, i, d, 1, now); z->aa_sent++; }
+            continue;
+        }
         if (m->pool == SNP_AA) {   // ANTI-AIR: at its station's place, whatever goes on
-            if (ivec2_dist2(p, d) > SN_NEAR * SN_NEAR && (!m->order_t || (now - m->order_t > SN_REORDER && sn_idle(z, m, now)))) sn_order(z, m, i, d, 0, now);
+            if (ivec2_dist2(p, d) > SN_NEAR * SN_NEAR && (!m->order_t || (now - m->order_t > SN_REORDER && sn_idle(z, m, now)))) sn_order(z, m, i, d, PUSH_AA(idx), now);   // (WITH THE PUSH'S SKY: attack-moving)
             continue;
         }
         if (!pu && demo[r] && (m->pool == SNP_MAIN || (m->pool == SNP_SIEGE && ac[r] >= SN_SIEGE_ESCORT))) {   // DEMOLITION (the siege with soldiers of its there: THE SIEGE'S ESCORT)
@@ -3267,16 +3343,48 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                    z->bu_wait / 60000.0, z->bu_holds);   // BUILD-UP
         log_locked("# stations: P%u at %.1f min: losing pushes held back for more so far %u (%u soldiers called), %u went on, %u over all the same%s\n",
                    idx, now / 60000.0, z->wc_holds, z->wc_called, z->wc_on, z->wc_vain, PUSH_WAIT_CALL(idx) ? "" : " (off: v_push_wait_call=0)");   // HOLD AND CALL
+        {   // WITH THE PUSH'S SKY
+            int want = 0, with = 0, by = 0;
+            for (int k = 0; k < SN_PUSHES; k++) {
+                const struct sn_push *pk = &z->push[k];
+                if (!pk->on) continue;
+                want += pk->aa_want; with += pk->aa_go;
+                for (int i = 0; i < z->n; i++)
+                    by += z->m[i].pool == SNP_AA && z->m[i].ter == pk->from && unit_on_map(z->m[i].u) && ivec2_dist2(unit_get_tile(z->m[i].u), pk->mmid) <= SN_BODY_R * SN_BODY_R;
+            }
+            log_locked("# stations: P%u at %.1f min: anti-air with its pushes %d of %d wanted, %d by their main bodies, %d given to territories gathering or pushing; enemy aircraft seen (fighters' worth) near its towns %.1f, anywhere %.1f; "
+                       "so far %u orders, its pushes' soldiers killed %u (by aircraft %u), all its soldiers killed by aircraft %u%s\n",
+                       idx, now / 60000.0, with, want, by, z->aa_fr, (double)g_aas[idx].w_near, (double)g_aas[idx].w_all, z->aa_sent, z->pk_lost, z->pk_air, z->air_lost, PUSH_AA(idx) ? "" : " (off: v_push_aa=0)");
+        }
         if (g_sn_np[idx].o) log_locked("# stations: P%u at %.1f min: no push from%s\n", idx, now / 60000.0, g_sn_np[idx].s);
         log_locked("# stations: P%u at %.1f min: rest spots so far: %u with room for all, %u closer packed, %u with none (the station's point itself)\n",
                    idx, now / 60000.0, g_sn_rest[idx][0], g_sn_rest[idx][1], g_sn_rest[idx][2]);
         if (g_bk[idx].nall || g_bk[idx].nf || g_sns[idx].ordered) { sn_res_view(idx, s, n, tc, tcs, fn, 0, 0); sn_res_log(idx, z, n, now); }   // THE LOADS, THE RESERVE BY TERRITORY
     }
 }
+// WITH THE PUSH'S SKY's measure: a unit killed (diplo.c hook_kill_stat, n 3) - one of its soldiers? in a push? by an
+// aircraft (the unit that last hit it)? Counted for the log only.
+internal void sn_death(ee_unit *dead) {
+    ee_player *o = dead && g_log ? unit_get_owner(dead) : NULL;
+    int v = o ? player_get_index(o) : 0;
+    if (v <= 0 || v > 15) return;
+    struct sn_st *z = &g_sn[v];
+    for (int i = 0; i < z->n; i++) {
+        if (z->m[i].u != dead) continue;
+        ee_unit *e = unit_get_attacker(dead);
+        ee_unit_type *et = e ? unit_get_type_data(e) : NULL;
+        int c = et ? unit_type_get_class_id(et) : -1, by_air = c == CLS_AIRPLANE || c == CLS_HELICOPTER, in_push = 0;
+        for (int k = 0; k < SN_PUSHES && !z->m[i].scout; k++) in_push |= z->push[k].on && !z->push[k].across && z->push[k].from == z->m[i].ter;
+        z->air_lost += (unsigned)by_air;
+        if (in_push) { z->pk_lost++; z->pk_air += (unsigned)by_air; }
+        return;
+    }
+}
 internal void stations_install(const char *autotest_ini) {
     if (autotest_ini) g_v_sn_bu = ini_int("autotest", "v_push_buildup", -1, autotest_ini);   // BUILD-UP
     if (autotest_ini) g_v_sn_whole = ini_int("autotest", "v_push_territory", -1, autotest_ini);   // THE WHOLE TERRITORY
     if (autotest_ini) g_v_sn_wc = ini_int("autotest", "v_push_wait_call", -1, autotest_ini);   // HOLD AND CALL
+    if (autotest_ini) g_v_sn_aa = ini_int("autotest", "v_push_aa", -1, autotest_ini);   // WITH THE PUSH'S SKY
     if (autotest_ini) g_v_sn_rams = ini_int("autotest", "v_ram_towers", -1, autotest_ini);   // RAMS AT THE TOWERS
     if (autotest_ini) g_v_sn_tog = ini_int("autotest", "v_push_together", -1, autotest_ini);   // TOGETHER
     if (autotest_ini) g_v_sn_body = ini_int("autotest", "v_siege_body", -1, autotest_ini);   // WITH THE MAIN BODY
