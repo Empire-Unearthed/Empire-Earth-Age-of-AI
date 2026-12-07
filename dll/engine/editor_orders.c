@@ -239,17 +239,25 @@ internal void editor_orders_clear(void) {
 // game's hover 0x65029E sets it): the sword an attack, the shovel and basket a gathering, the hammer a repair, the
 // pointing hand going inside; elsewhere the arrow, a move (the editor form knows no control under the mouse over the
 // map: GetMouseOverControl is NULL there).
+// IN GODVIEW TOO (the player 2026-12-07: "in godview, when selecting a single unit, would it be possiuble to draw a line
+// to its current order? green for move, orange for attack move, red for direct attack, and blue for special orders like
+// casting or unload"): in godview or godmode, one unit selected (by this PC, any player's), its orders are drawn the
+// same way, each simulation step (god_orders_step, from the step's end: the goals read on the simulation's thread) -
+// but what is neither a move, an attack, a gathering nor a building (a cast, a load, an unload, a garrison) blue, as he
+// asked, not the game's pink. Several selected: none drawn.
 #define EO_ARGB_MOVE 0xFF5EFF5Eu          // the game's (0.37, 1, 0.37)
 #define EO_ARGB_ATTACK_MOVE 0xFFF09C42u   // (0.94, 0.61, 0.26)
 #define EO_ARGB_ATTACK 0xFFFF2626u        // (1, 0.15, 0.15)
 #define EO_ARGB_GATHER 0xFFFFFF1Au        // (1, 1, 0.1)
 #define EO_ARGB_OTHER 0xFFFF80FFu         // (1, 0.5, 1)
+#define EO_ARGB_GOD_OTHER 0xFF4A8CFFu     // godview's: blue
 #define EO_LINE_ALPHA 0x90u
 #define EO_LINE_W 0.05f        // tiles
 #define EO_RING_UNIT 0.45f     // a move's ring: the unit's selection circle (its type's mark size) times this, its outer radius
 #define EO_RING_TARGET 0.6f    // a target's: its reach (eo_reach) times this
 #define EO_TARGETS 512         // targets ringed in a frame (more: rung again)
 #define EO_GOALS 32            // a unit's goals drawn at most
+typedef struct { int n; ee_unit *on[EO_TARGETS]; uint32_t c[EO_TARGETS]; } eo_rung;   // the targets ringed so far in a frame
 enum { EO_CURSOR_ARROW = 0, EO_CURSOR_ATTACK = 1, EO_CURSOR_GATHER = 4, EO_CURSOR_REPAIR = 5, EO_CURSOR_ENTER = 11 };
 internal int g_eo_layer = -1;
 internal int g_eo_cursor;      // the cursor set here, 0: the game's left alone
@@ -263,11 +271,11 @@ internal float eo_reach(ee_unit *u) {
     float r = eo_mark(u), half = (float)unit_type_get_size(unit_get_type_data(u)) * 0.5f + 0.5f;
     return half > r ? half : r;
 }
-// where goal g sends unit u and the ring's colour there; *on the unit it is round (an attack's target, a resource, a
-// building), NULL a point
-internal uint32_t eo_goal_look(ee_goal *g, ee_unit *u, vec2 *at, ee_unit **on) {
+// where goal g sends unit u and the ring's colour there (other: a goal of no colour of its own); *on the unit it is
+// round (an attack's target, a resource, a building), NULL a point
+internal uint32_t eo_goal_look(ee_goal *g, ee_unit *u, uint32_t other, vec2 *at, ee_unit **on) {
     *on = NULL;
-    uint32_t c = EO_ARGB_OTHER;
+    uint32_t c = other;
     if (goal_is_location(g)) c = location_goal_get_forced((ee_location_goal *)g) ? EO_ARGB_MOVE : EO_ARGB_ATTACK_MOVE;
     else if (goal_is_attack(g)) *on = goal_get_target(g), c = EO_ARGB_ATTACK;
     else if (goal_is_gather(g)) *on = goal_get_site(g), c = EO_ARGB_GATHER;
@@ -301,40 +309,45 @@ internal void eo_cursor_set(int want) {
     g_eo_cursor = want;
 }
 
+// unit u's orders drawn (inside an overlay_begin): a line from it through its queued goals, a ring at each - other: the
+// colour of a goal of none of its own; a target already in r not rung again
+internal void eo_draw_unit(ee_unit *u, uint32_t other, eo_rung *r) {
+    int k = u && unit_on_map(u) ? unit_orders(u) : 0;
+    vec3 q = k > 0 ? unit_get_pos(u) : v3(0, 0, 0);
+    vec2 from = v2(q.x, q.y);
+    for (int o = 0; o < k && o < EO_GOALS; o++) {
+        ee_goal *g = unit_order_at(u, o), *next = o + 1 < k ? unit_order_at(u, o + 1) : NULL;
+        if (g && next && goal_is_attack(g) && goal_is_gather(next) && goal_get_target(g) == goal_get_site(next)) continue;   // a hunt's kill: the hunt's yellow
+        ee_unit *on = NULL;
+        vec2 at;
+        uint32_t c = g ? eo_goal_look(g, u, other, &at, &on) : 0;
+        if (!c || (at.x <= 0 && at.y <= 0)) continue;   // (a goal with no place)
+        overlay_line(from, at, (c & 0xFFFFFFu) | EO_LINE_ALPHA << 24, EO_LINE_W);
+        int again = 0;
+        for (int j = 0; on && j < r->n && !again; j++) again = r->on[j] == on && r->c[j] == c;
+        if (!on) overlay_ring(at, eo_mark(u) * EO_RING_UNIT, c);
+        else if (!again) {
+            overlay_ring(at, eo_reach(on) * EO_RING_TARGET, c);
+            if (r->n < EO_TARGETS) r->c[r->n] = c, r->on[r->n++] = on;
+        }
+        from = at;
+    }
+}
+
 // the units panel's update (editor_place.c): the selected units' orders drawn anew, the cursor set
 internal void editor_orders_tick(void) {
     if (g_eo_layer < 0) {
         g_eo_layer = overlay_layer("orders");
         overlay_keep(g_eo_layer, 1);
     }
-    static ee_unit *ringed[EO_TARGETS];
-    static uint32_t ringed_c[EO_TARGETS];
-    int rung = 0;
+    static eo_rung rung;
+    rung.n = 0;
     ee_editor_form *f = g_ef_form;
     int n = f ? editor_selection_n(f) : 0;
     overlay_begin(g_eo_layer, 1, game_time(), 0);
     for (int i = 0; i < n; i++) {
-        ee_unit *s = editor_selection_unit(f, i), *u = s ? unit_get_physics(s) : NULL;
-        int k = u && unit_on_map(u) ? unit_orders(u) : 0;
-        vec3 q = k > 0 ? unit_get_pos(u) : v3(0, 0, 0);
-        vec2 from = v2(q.x, q.y);
-        for (int o = 0; o < k && o < EO_GOALS; o++) {
-            ee_goal *g = unit_order_at(u, o), *next = o + 1 < k ? unit_order_at(u, o + 1) : NULL;
-            if (g && next && goal_is_attack(g) && goal_is_gather(next) && goal_get_target(g) == goal_get_site(next)) continue;   // a hunt's kill: the hunt's yellow
-            ee_unit *on = NULL;
-            vec2 at;
-            uint32_t c = g ? eo_goal_look(g, u, &at, &on) : 0;
-            if (!c || (at.x <= 0 && at.y <= 0)) continue;   // (a goal with no place)
-            overlay_line(from, at, (c & 0xFFFFFFu) | EO_LINE_ALPHA << 24, EO_LINE_W);
-            int again = 0;
-            for (int j = 0; on && j < rung && !again; j++) again = ringed[j] == on && ringed_c[j] == c;
-            if (!on) overlay_ring(at, eo_mark(u) * EO_RING_UNIT, c);
-            else if (!again) {
-                overlay_ring(at, eo_reach(on) * EO_RING_TARGET, c);
-                if (rung < EO_TARGETS) ringed_c[rung] = c, ringed[rung++] = on;
-            }
-            from = at;
-        }
+        ee_unit *s = editor_selection_unit(f, i);
+        eo_draw_unit(s ? unit_get_physics(s) : NULL, EO_ARGB_OTHER, &rung);
     }
     overlay_end();
     // (a unit under the cursor: the pick finds only what the map's view drew - not behind a panel)
@@ -347,6 +360,28 @@ internal void editor_orders_hide(void) {
         overlay_end();
     }
     eo_cursor_set(0);
+}
+
+// IN GODVIEW TOO: each simulation step (ai_step_end), the one unit this PC has selected - its orders drawn anew, or
+// what was drawn gone (godview off, another selection)
+internal int g_eo_god_layer = -1;
+internal int g_eo_god_drawn;
+internal void god_orders_step(void) {
+    ee_player *me = god_on() ? local_player() : NULL;
+    void *grp = me ? player_get_selected_group(me) : NULL;
+    ee_unit *u = grp && group_count(grp) == 1 ? group_get(grp, 0) : NULL;
+    if (u && (!unit_moves(u) || !unit_on_map(u))) u = NULL;   // (a building, a tree: no goal slots)
+    if (!u && !g_eo_god_drawn) return;
+    if (g_eo_god_layer < 0) {
+        g_eo_god_layer = overlay_layer("god orders");
+        overlay_keep(g_eo_god_layer, 1);
+    }
+    static eo_rung rung;
+    rung.n = 0;
+    overlay_begin(g_eo_god_layer, 1, game_time(), 0);
+    if (u) eo_draw_unit(u, EO_ARGB_GOD_OTHER, &rung);
+    overlay_end();
+    g_eo_god_drawn = u != NULL;
 }
 
 internal void editor_orders_install(void) {

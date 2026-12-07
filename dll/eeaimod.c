@@ -791,6 +791,7 @@ internal void ai_step_end(void) {
     build_menu_step();   // engine/build_menu.c: the space buildings' buttons two rows up, once they are there
     type_fixes_step();   // engine/type_fixes.c: the Robotic Farm's slope rule, once the types are there
     wall_next_step();   // ai/defence.c ALONG THE WALL: the wall builders noted this step sent on to the next piece
+    god_orders_step();   // engine/editor_orders.c IN GODVIEW TOO: the one selected unit's orders drawn
     for (unsigned i = 1; i < game_player_count() && i < 16; i++) {
         ee_player *pl = game_players()[i];
         if (!pl || is_out(pl) || GAME_AI(i)) continue;

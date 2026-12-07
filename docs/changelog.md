@@ -70,6 +70,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   ground, the camera can go under water (`camera_above_water=1` keeps it above), a followed unit stays followed.
 - **Selection cards by kind:** one card per unit type with a count and the average health; left click keeps that
   type, right click removes it. Production queues show their numbers the same way.
+- **Godview shows a unit's orders:** with one unit selected, a line to each of its orders - green a move, orange an
+  attack-move, red an attack, yellow gathering or repairing, blue anything else (a power cast, loading, unloading).
 - Faults the mod catches and gets round are shown on screen once and kept in `ageofai\ageofai_notices.txt` - send
   that file with a bug report.
 - The mod's on-screen words in draft French, Spanish, Italian, Brazilian Portuguese, Polish and Russian.
