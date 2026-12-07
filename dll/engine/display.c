@@ -2328,10 +2328,12 @@ internal void cmd_headless(const char *verb, const char *args, char *out) {
             REPLY("error: the picture's path is too long\n");   // (a deep game folder)
             return;
         }
+#ifdef _WIN32   // (the presented frames are counted by present_d3d, Windows' alone)
         if (rd_lean_end()) {   // a test's first picture: the effects' first frames drawn before it (render.c A TEST'S LEAN PICTURE)
             LONG f0 = g_present_frames;
-            for (int i = 0; i < 1000 && g_present_frames - f0 < 8; i++) Sleep(10);
+            for (int i = 0; i < 1000 && g_present_frames - f0 < 8; i++) os_sleep(10);
         }
+#endif
         LONG before = g_shot_done;
         g_shot_req = strstr(args, " window") ? 2 : 1;   // window: what the window gets (present_d3d.c), not the game's picture
         for (int i = 0; i < 300 && g_shot_done == before; i++) os_sleep(10);
