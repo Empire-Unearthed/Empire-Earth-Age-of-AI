@@ -527,7 +527,7 @@ internal void ro_bind(ID3D11DeviceContext *x) {
 // picture of the ground's visible chunks - its tiles as rg_draw_now found them this frame -, once a frame, before the
 // list's first ground batch reads it. Premultiplied: each shape's colour times its alpha over what lies under it, the
 // alpha joined (one, 1 - its alpha), on a clear picture.
-internal struct { ID3D11Texture2D *t, *tn; ID3D11RenderTargetView *rtv, *rtvn; ID3D11BlendState *blend; LONG frame; int fail, drawn, nfail; } g_rgm;   // tn: the near one
+internal struct { ID3D11Texture2D *t; ID3D11RenderTargetView *rtv[RG_OV_LEVELS]; ID3D11BlendState *blend; LONG frame; int fail, drawn; } g_rgm;   // t: the levels, a slice each
 // the picture's shapes (g_ro.vb: the plain ones first, the rings' after) into rtv: the tiles from x0, y0 over w x h pixels, ppt a tile
 internal void ro_ground_draw(ID3D11DeviceContext *x, ID3D11RenderTargetView *rtv, float x0, float y0, float w, float h, float ppt, int plain,
                              ID3D11ShaderResourceView *ring) {
@@ -557,12 +557,12 @@ internal void ro_ground_draw(ID3D11DeviceContext *x, ID3D11RenderTargetView *rtv
 }
 internal void ro_ground_map(ID3D11DeviceContext *x) {
     g_rgm.drawn = 0;
-    if (!g_ov.on || g_ov.flat || !g_rg.ov_on || g_rgm.fail || !ro_init()) return;
+    if (!g_ov.on || g_ov.flat || !g_rg.ov_n || g_rgm.fail || !ro_init()) return;
     if (g_rgm.frame == g_rd_frames && g_rgm.t) { g_rgm.drawn = 1; return; }
     ee_map *map = game_map();
     if (!map) return;
-    if (!g_rgm.t) {
-        D3D11_TEXTURE2D_DESC td = { RG_OV_SIDE, RG_OV_SIDE, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM, { 1, 0 }, D3D11_USAGE_DEFAULT,
+    if (!g_rgm.t) {   // the levels' pictures (render_ground.c THE OVERLAY'S LEVELS): one array, a target a slice
+        D3D11_TEXTURE2D_DESC td = { RG_OV_SIDE, RG_OV_SIDE, 1, RG_OV_LEVELS, DXGI_FORMAT_B8G8R8A8_UNORM, { 1, 0 }, D3D11_USAGE_DEFAULT,
                                     D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, 0 };
         D3D11_BLEND_DESC bd;
         memset(&bd, 0, sizeof bd);
@@ -571,36 +571,31 @@ internal void ro_ground_map(ID3D11DeviceContext *x) {
         bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE; bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA; bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
         bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
         HRESULT hr = ID3D11Device_CreateTexture2D(g_d3d.dev, &td, NULL, &g_rgm.t);
-        if (SUCCEEDED(hr)) hr = ID3D11Device_CreateRenderTargetView(g_d3d.dev, (ID3D11Resource *)g_rgm.t, NULL, &g_rgm.rtv);
+        for (int k = 0; k < RG_OV_LEVELS && SUCCEEDED(hr); k++) {
+            D3D11_RENDER_TARGET_VIEW_DESC rv;
+            memset(&rv, 0, sizeof rv);
+            rv.Format = td.Format; rv.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
+            rv.Texture2DArray.FirstArraySlice = (UINT)k; rv.Texture2DArray.ArraySize = 1;
+            hr = ID3D11Device_CreateRenderTargetView(g_d3d.dev, (ID3D11Resource *)g_rgm.t, &rv, &g_rgm.rtv[k]);
+        }
         if (SUCCEEDED(hr)) hr = ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_rgm.t, NULL, &g_rg_ov_srv);
         if (SUCCEEDED(hr)) hr = ID3D11Device_CreateBlendState(g_d3d.dev, &bd, &g_rgm.blend);
         if (FAILED(hr)) {
-            D3D_RELEASE(g_rg_ov_srv); D3D_RELEASE(g_rgm.rtv); D3D_RELEASE(g_rgm.t);
+            D3D_RELEASE(g_rg_ov_srv);
+            for (int k = 0; k < RG_OV_LEVELS; k++) D3D_RELEASE(g_rgm.rtv[k]);
+            D3D_RELEASE(g_rgm.t);
             g_rgm.fail = 1;
-            rd_fail("the overlay's picture of the ground", hr);
+            rd_fail("the overlay's pictures of the ground", hr);
             return;
         }
     }
     g_rgm.frame = g_rd_frames;
     g_rgm.drawn = 1;
     static const float none[4] = { 0, 0, 0, 0 };
-    ID3D11DeviceContext_ClearRenderTargetView(x, g_rgm.rtv, none);
+    for (int k = 0; k < g_rg.ov_n; k++) ID3D11DeviceContext_ClearRenderTargetView(x, g_rgm.rtv[k], none);
     int n = overlay_copy(g_ro.shapes, OV_SHAPES, game_time());
     g_ro.tiles = map_tile_table();
     g_ro.size = (int)map_get_size(map);
-    if (g_rg.ovn_on && !g_rgm.tn && !g_rgm.nfail) {   // the near picture (render_ground.c THE OVERLAY'S NEAR PICTURE), when first wanted
-        D3D11_TEXTURE2D_DESC td = { RG_OV_SIDE, RG_OV_SIDE, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM, { 1, 0 }, D3D11_USAGE_DEFAULT,
-                                    D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, 0, 0 };
-        HRESULT hr = ID3D11Device_CreateTexture2D(g_d3d.dev, &td, NULL, &g_rgm.tn);
-        if (SUCCEEDED(hr)) hr = ID3D11Device_CreateRenderTargetView(g_d3d.dev, (ID3D11Resource *)g_rgm.tn, NULL, &g_rgm.rtvn);
-        if (SUCCEEDED(hr)) hr = ID3D11Device_CreateShaderResourceView(g_d3d.dev, (ID3D11Resource *)g_rgm.tn, NULL, &g_rg_ovn_srv);
-        if (FAILED(hr)) {
-            D3D_RELEASE(g_rg_ovn_srv); D3D_RELEASE(g_rgm.rtvn); D3D_RELEASE(g_rgm.tn);
-            g_rgm.nfail = 1;
-            rd_fail("the overlay's near picture of the ground", hr);
-        }
-    }
-    if (g_rgm.rtvn) ID3D11DeviceContext_ClearRenderTargetView(x, g_rgm.rtvn, none);
     if (!n || !g_ro.tiles || g_ro.size <= 0) return;
     float vp[16];
     ro_camera_vp(vp);
@@ -612,10 +607,10 @@ internal void ro_ground_map(ID3D11DeviceContext *x) {
     if (!g_ro.n || !ro_upload(x)) return;
     if (plain > g_ro.n) plain = g_ro.n;
     ro_bind(x);
-    ro_ground_draw(x, g_rgm.rtv, g_rg.ov[0], g_rg.ov[1], g_rg.ov[2], g_rg.ov[3], g_rg.ov_ppt, plain, ring);
-    if (g_rg.ovn_on && g_rgm.rtvn) {
-        float e = floorf(g_rg.ovn[2] * g_rg.ovn_ppt);
-        ro_ground_draw(x, g_rgm.rtvn, g_rg.ovn[0], g_rg.ovn[1], e, e, g_rg.ovn_ppt, plain, ring);
+    for (int k = 0; k < g_rg.ov_n; k++) {
+        const float *l = g_rg.ov[k];
+        float e = fminf((float)RG_OV_SIDE, floorf(l[2] * l[3] + 0.5f));   // its tiles' pixels (the whole view's may fall short of the side)
+        ro_ground_draw(x, g_rgm.rtv[k], l[0], l[1], e, e, l[3], plain, ring);
     }
     ID3D11RenderTargetView *nort = NULL;
     ID3D11DeviceContext_OMSetRenderTargets(x, 1, &nort, NULL);

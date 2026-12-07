@@ -200,14 +200,13 @@ internal const char k_rd3_shader[] =
     " float4 vp; row_major float4x4 shm; float4 shk; float4 shp; float4 shx; float4 shy; float4 shz; float4 shl; float4 shs; float4 sha; float4 shf; };\n"
     "cbuffer p : register(b1) { int4 op; int4 aop; float4 fogc; float4 tf; float4 misc; float4 pshk; float4 shd; float4 sht;"
     " float4 shh; float4 wat; float4 sea; float4 wop; float4 wfc; float4 rfa; float4 rfb; float4 wav; float4 cau; float4 cat; row_major float4x4 shb; float4 shn[4]; float4 shq; };\n"
-    "cbuffer g : register(b3) { float4 gnd; float4 gla; float4 gld[8]; float4 glc[8]; float4 gbl; float4 gov; float4 grl; float4 gon; };\n"   // the ground from the map (render_ground.c): on, the wobble's phase and strength, all seen; the game's lights: ambient and how many, toward each, each's colour; its borders: on, soft, noise's share, noise per tile; the overlay's place; the relief: a full brightness's height in tiles (0 none), a slice's texels across; the overlay's near picture's place, its side
+    "cbuffer g : register(b3) { float4 gnd; float4 gla; float4 gld[8]; float4 glc[8]; float4 gbl; float4 gov; float4 grl; float4 gol[6]; };\n"   // the ground from the map (render_ground.c): on, the wobble's phase and strength, all seen; the game's lights: ambient and how many, toward each, each's colour; its borders: on, soft, noise's share, noise per tile; the overlay's levels, how many (x); the relief: a full brightness's height in tiles (0 none), a slice's texels across; each overlay level's origin, its share a tile, the share its tiles take (RG_OV_LEVELS)
     "Texture2D<float> gf : register(t7);\n"   // its cells' sight: 0, a half, all
     "Texture2DArray<float> ght : register(t13);\n"   // the ground's textures' heights, a slice each material (render_ground.c rgb_height)
     "Texture2D<uint4> gtq : register(t18); Buffer<float> gmn : register(t19); SamplerState ghw : register(s3);\n"   // a tile's corners' materials, a material's share a tile (render_ground.c rg_quad); repeating
     "Texture2DArray<float2> gnm : register(t20);\n"   // the relief: the ground's textures' slopes, a slice each material (render_ground.c rgb_slopes)
     "Texture2D gcc : register(t21);\n"   // the map's points' colours, alpha 1 the water's by depth (render_ground.c THE CORNERS' COLOURS; with gtq)
-    "Texture2D gom : register(t15);\n"   // the overlay's picture of the ground (premultiplied; render_ground.c, gov: its tiles' origin, its share a tile)
-    "Texture2D gomn : register(t31);\n"  // ... the near one (render_ground.c THE OVERLAY'S NEAR PICTURE; gon: its origin, share a tile, side; z 0 none)
+    "Texture2DArray gom : register(t15);\n"   // the overlay's pictures of the ground, a slice a level, the finest first (premultiplied; render_ground.c THE OVERLAY'S LEVELS, gol)
     "Texture2D wnx : register(t14);\n"   // the water's: its animation's next frame, blended in by gbl.y (render_ground.c rg_water_blend)
     "cbuffer e : register(b2) { float4 edp; };\n"   // which part of a texture this draw is (render_frame.c rf_edges); y: by the material's alpha too (render_oit.c)
     "cbuffer wp : register(b5) { float4 wsp; };\n"   // x: which side of the water's level this draw is, 1 under it, -1 not; z: the split that much higher; w: 1 not bent by the vertex shader (render_frame.c rf_water_part)
@@ -571,11 +570,13 @@ internal const char k_rd3_shader[] =
     // the overlay laid on the ground and the water's surface by their place on the map (render_ground.c gov) - their own
     // vertices' (gw: the map's tiles, the level at 0; w goes through the shadows' constants, set only with them on); the ground
     // under the water's level none - the line is the surface's. Over the water its alpha joins the surface's: the line as
-    // strong over the seabed behind it as on land
-    " if (gnd.x > 0 && gov.z > 0 && (gnd.x > 1.5 || i.gw.z >= -0.02)) { float2 ou = (i.gw.xy - gov.xy) * gov.zw;"
-    "  if (all(ou >= 0) && all(ou <= 1)) { float4 o = gom.SampleLevel(s, ou, 0);"
-    "   if (gon.z > 0) { float2 nu = (i.gw.xy - gon.xy) * gon.z, nm = min(nu, gon.w - nu); float na = saturate(min(nm.x, nm.y) / (gon.w * 0.05));"
-    "    if (na > 0) o = lerp(o, gomn.SampleLevel(s, nu, 0), na); }"
+    // strong over the seabed behind it as on land. The finest level that holds the pixel, faded into the next over its
+    // edge's 20th (the last: all of it)
+    " if (gnd.x > 0 && gov.x > 0 && (gnd.x > 1.5 || i.gw.z >= -0.02)) { float4 o = 0; float ow = 1; int on = (int)gov.x;"
+    "  [loop] for (int k = 0; k < on && ow > 0; k++) { float2 u = (i.gw.xy - gol[k].xy) * gol[k].z, m = min(u, gol[k].w - u);"
+    "   float a = k + 1 < on ? saturate(min(m.x, m.y) / (gol[k].w * 0.05)) : all(m >= 0) ? 1 : 0;"
+    "   if (a > 0) { o += ow * a * gom.SampleLevel(s, float3(u, k), 0); ow *= 1 - a; } }"
+    "  if (ow < 1) {"
     "   if (gnd.x > 1.5) { float a = 1 - (1 - c.a) * (1 - o.a); if (a > 0) c.rgb = (c.rgb * c.a * (1 - o.a) + o.rgb) / a; c.a = a; }"
     "   else c.rgb = c.rgb * (1 - o.a) + o.rgb; } }"
     " return c; }\n"

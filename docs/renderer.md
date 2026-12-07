@@ -1568,9 +1568,11 @@ tells the last map's casters, ground batches, box, sun and shadow colour), engin
   A near map no finer than the next by 1.5 isn't drawn: looking down from the usual zoom or farther (2.2: 92 tiles
   across, 44 texels a tile) the main map alone is drawn, as before. The older sun step's map (THE SUN IN STEPS) has
   near maps of its own. Measured on Continental seed 5, paused, the same frame both ways: at zoom 0.6 a near map 16
-  tiles wide, 128 texels a tile (the main map 64); at 0.3 11 tiles, 186. The overlay's picture of the ground has a
-  near one too (render_ground.c THE OVERLAY'S NEAR PICTURE, `picture ovnear on | off`): a square of the view's near
-  half by ratio, up to 128 pixels a tile against the whole picture's 32.
+  tiles wide, 128 texels a tile (the main map 64); at 0.3 11 tiles, 186. The overlay's pictures of the ground are cut
+  the same way, by distance from the eye (render_ground.c THE OVERLAY'S LEVELS, `picture ovlevels [1..6]`): up to six
+  2048-pixel squares, each out to twice the last's distance, at a power of two pixels a tile (128 at most), the last
+  the whole view - so a line keeps its sharpness from one camera step to the next, where the one near picture of before
+  (the near half by ratio, 128 pixels a tile, against the whole one's 32) went four times coarser at its edge.
 - The ground's vertices are the game's own transform into the camera's space (its view only swaps y and z - measured:
   ground vertex (-0.7, 31.2, -6.8) with the camera at tile 73,86), so their place in the world needs the camera the
   units are drawn with - later in the frame, known when the list is drawn: the terrain's constants get the map's
