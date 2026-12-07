@@ -104,7 +104,7 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - Crashes: loading a save made during a fight or one where a gate dies, quitting a long skirmish, after hours of play,
   a foundation whose tech is missing, an attack called off during a capitulation, a wreck off the map, Random Map after
   the editor changed the resolution, several in the scenario editor, the music thread, Art of Conquest started while
-  Empire Earth runs.
+  Empire Earth runs, a dying unit drawn while the game steps (in big fights, often within the first hour).
 - A render hang about a minute into a skirmish; camera scrolling with the mod's renderer; a cursor stuck after a menu;
   lines and leftovers in menu panels; selection and orders after switching players in godview.
 - Ships no longer stall in straits, stack on one point or slide in place at icebergs; ships correct small errors
