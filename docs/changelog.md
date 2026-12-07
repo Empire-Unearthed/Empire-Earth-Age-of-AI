@@ -53,7 +53,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   and deltas, fjords, lakes, oases, swamps, forests by climate, resources, animals (on the alien planet too) and teams
   together. Every start is checked to be playable.
 - **Starts:** a Capitol; a built town (a Granary amid its farms, a production building of each kind, a Temple, a
-  Hospital, a University, a Settlement and two towers at every mine, the citizens at work); nomads; off the coast
+  Hospital, a University, a Settlement and two towers at every mine, the Capitol's Houses, a Canine Scout, the citizens
+  at work - its buildings packed as the AI packs them, no way cut, nothing shut in); nomads; off the coast
   aboard a transport; in Art of Conquest planetfall from space. Up to 100 starting citizens. An AI without a town -
   nomads, a landing, or every town lost - explores its land and founds one where it is worth it; AIs that want the
   same place fight for it.

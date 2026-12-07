@@ -562,6 +562,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "test/control.c"
 #include "game/grid.c"
 #include "game/reachmap.c"   // the terrain as a coarse graph: who can walk from where to where (fronts)
+#include "game/packing.c"    // the rules a packed building keeps, over a view of the ground (the AI's, the town start's)
 #include "game/territory.c"  // the map split into territories: the ground an AI reasons on (read only so far)
 #include "game/danger.c"     // each player's map of enemy reach (danger_routes): the AI fills it, the route search reads it
 #include "base/watch.c"
