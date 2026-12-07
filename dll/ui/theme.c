@@ -443,7 +443,11 @@ internal LRESULT theme_state(HWND c, int combo) {
 // a dropdown typed in (CBS_DROPDOWN): Windows sizes its edit field for its own button, a scrollbar's width - the
 // game's knot is a square of the whole height, wider at a large font: the field ran over half of it (the player's
 // picture, 2026-12-05). The field fitted to end where the knot begins; a click anywhere on the knot opens the list
-// (left of Windows' own button it hit the dropdown itself, which opens nothing)
+// (left of Windows' own button it hit the dropdown itself, which opens nothing). Up and down too: Windows puts it 3
+// pixels in, the bevel is theme_px(2) - the dialog enlarged with the game's window (game_dialog_points), the field ran
+// 1 pixel into it above and below (the player 2026-12-07: "the text fields are 2 pixel heigher, cutting into the
+// border 1 pixel at the top and bottom"). Its height the font's, where theme_paint_combo's DT_VCENTER puts a
+// dropdown's text in the same inside, so the two line up
 internal int theme_combo_typed(HWND c) { return (GetWindowLongA(c, GWL_STYLE) & 3) == CBS_DROPDOWN; }
 internal void theme_combo_fit(HWND c) {
     COMBOBOXINFO ci = { .cbSize = sizeof ci };
@@ -452,9 +456,16 @@ internal void theme_combo_fit(HWND c) {
     GetClientRect(c, &r);
     GetWindowRect(ci.hwndItem, &e);
     MapWindowPoints(NULL, c, (POINT *)&e, 2);
+    TEXTMETRICA tm;
+    HDC dc = GetDC(ci.hwndItem);
+    HFONT old = (HFONT)SelectObject(dc, (HFONT)SendMessageA(ci.hwndItem, WM_GETFONT, 0, 0));
+    int got = GetTextMetricsA(dc, &tm);
+    SelectObject(dc, old);
+    ReleaseDC(ci.hwndItem, dc);
+    int in = r.bottom - 2 * theme_px(2), h = got && tm.tmHeight < in ? tm.tmHeight : in, y = theme_px(2) + (in - h) / 2;
     int x = theme_px(4), w = r.right - r.bottom - x - theme_px(2);
-    if (w > 0 && (e.left != x || e.right - e.left != w))
-        SetWindowPos(ci.hwndItem, NULL, x, e.top, w, e.bottom - e.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    if (w > 0 && h > 0 && (e.left != x || e.right - e.left != w || e.top != y || e.bottom - e.top != h))
+        SetWindowPos(ci.hwndItem, NULL, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
     // its text where a dropdown's own starts (theme_paint_combo: 4 in): the edit's margin, the font's own, off (the
     // player 2026-12-06: the typed fields' text didn't line up with the dropdowns'; a new font sets it again: WM_SETFONT)
     if (LOWORD(SendMessageA(ci.hwndItem, EM_GETMARGINS, 0, 0))) SendMessageA(ci.hwndItem, EM_SETMARGINS, EC_LEFTMARGIN, 0);
