@@ -222,6 +222,14 @@ unsafe struct EEUGCastCalamity
     int32 tech;
 }
 
+/// the heal-a-unit goal (EEUGHealUnit): a healer's heal search (a priest's, a strategist hero's: its type's heal
+/// delay, unit.heal_search_s counted down) finds a hurt unit in sight and puts this goal in front of a move it has,
+/// else in place of its goal (the AoC decompilation's EEUnitAI kActionLookForHealee) - a heal is a goal of its own
+[@base(typeof(EEUnitGoal)), c_type("ee_heal_goal"), vtable((ee)0x00831C04, (aoc)0x00847630)]
+unsafe struct EEUGHealUnit
+{
+}
+
 /// a power (a calamity: dbcalamity.dat's record; the manager's list by the tech's calamity, tech data +0x44)
 [c_type("ee_calamity"), vtable((ee)0x00827EA8, (aoc)0x0083C6C4)]
 unsafe struct EECalamityClass

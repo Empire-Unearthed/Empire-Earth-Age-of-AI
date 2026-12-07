@@ -1157,6 +1157,7 @@ internal uint32_t of_location_goal_group_path_state;
 internal uint32_t vt_eeug_cast_calamity;
 internal uint32_t of_cast_goal_caster;
 internal uint32_t of_cast_goal_tech;
+internal uint32_t vt_eeug_heal_unit;
 internal uint32_t vt_ee_calamity_class;
 internal uint32_t of_calamity_cost;
 internal uint32_t vt_ee_calamity_manager;

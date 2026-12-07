@@ -19,8 +19,9 @@
 //   WARRIORS  - an attack-move to their group's middle (they fight what they meet) unless fighting already within
 //               HR_NEAR of it.
 //   STRATEGISTS - HR_BEHIND tiles behind their group's middle (away from the enemy soldiers by it, else from where
-//               the force meets the enemy: stations.c sn_need_at), by an attack-move, ordered seldom (it heals whom it
-//               meets and fights nothing: AN ATTACK-MOVE THERE, SELDOM). A BATTLE CRY: the
+//               the force meets the enemy: stations.c sn_need_at), by a move, ordered seldom (it heals whom it meets:
+//               A MOVE THERE, SELDOM) - an attack-move with no enemy soldier near, else a forced one, a fight broken off
+//               (A HEALER, NOT A FIGHTER). A BATTLE CRY: the
 //               enemy soldiers it sees within HR_CRY_LOOK, the place with the most of them within HR_CRY_R - HR_CRY_N
 //               at least and HR_CRY_OWN of its own soldiers within HR_CRY_OWN_R of it (its own finish them) - gets the
 //               cry on the enemy soldier nearest that place, with the power for it (the power's own check first).
@@ -43,7 +44,7 @@
 #define HR_FIGHT_R 12
 #define HR_NEAR 5
 #define HR_BEHIND 3
-#define HR_SUPPORT_MOVE 6      // AN ATTACK-MOVE THERE, SELDOM: the place moved this far from the last order's
+#define HR_SUPPORT_MOVE 6      // A MOVE THERE, SELDOM: the place moved this far from the last order's
 #define HR_SUPPORT_R 10        // ... or the hero this far from it
 #define HR_SUPPORT_WAIT 30000  // ... this long after the last order
 #define HR_FIGHT_PULL 40       // ITS GROUP, THE NEAREST: a fighting group counts this many tiles nearer
@@ -67,7 +68,7 @@ internal struct hr_st {
     uint32_t t, log_t, train_t;
     struct { int id; uint8_t back; uint32_t cry_t; int pw; ivec2 to; uint32_t to_t, cast_t; } h[HR_UNITS]; int nh;   // its heroes: going back (HURT), its last cry ordered, its power then, its last support order's place and time, since when it stands after a cast
     int last[HRK_N]; uint32_t lost[HRK_N][HR_LOSSES]; unsigned nlost[HRK_N];
-    unsigned trained[HRK_N], cries, refused, backs, poor, small, groups, supports, unstuck, by, off;
+    unsigned trained[HRK_N], cries, refused, backs, poor, small, groups, supports, unstuck, by, off, fights, heals;
 } g_hr[16];
 internal void heroes_new_game(void) { memset(g_hr, 0, sizeof g_hr); memset(g_hr_want, 0, sizeof g_hr_want); }
 // a hero the mod plays: of family Hero, of a kind, trained at a Town Center or Capitol (a scenario's heroes - the Pope,
@@ -148,9 +149,9 @@ internal int hr_foe_soldier(ee_player *pl, ee_unit *u, ee_unit_type *td) {   // 
 internal void hr_log(struct hr_st *h, unsigned idx, uint32_t now, const int *have, const int *making) {
     if (!g_log || !g_autotest || (h->log_t && now - h->log_t < 60000)) return;
     h->log_t = now ? now : 1;
-    log_locked("# heroes: P%u at %.1f min: %d warriors, %d strategists, %d in training | so far trained %u warriors, %u strategists, %u battle cries, %u support orders, %u refused by the power's check, %u ordered on after a cast with no walk, %u gone back hurt, %u looks the bank couldn't pay it, %u with too small an army, lost in 10 minutes %d warriors %d strategists | %u groups of soldiers | strategists' looks by a group %u, away %u\n",
+    log_locked("# heroes: P%u at %.1f min: %d warriors, %d strategists, %d in training | so far trained %u warriors, %u strategists, %u battle cries, %u support orders, %u refused by the power's check, %u ordered on after a cast with no walk, %u gone back hurt, %u looks the bank couldn't pay it, %u with too small an army, lost in 10 minutes %d warriors %d strategists | %u groups of soldiers | strategists' looks by a group %u, away %u, fighting %u, healing %u\n",
                idx, now / 60000.0, have[0], have[1], making[0] + making[1], h->trained[0], h->trained[1], h->cries, h->supports, h->refused, h->unstuck, h->backs, h->poor, h->small,
-               hr_lost(h, 0, now), hr_lost(h, 1, now), h->groups, h->by, h->off);
+               hr_lost(h, 0, now), hr_lost(h, 1, now), h->groups, h->by, h->off, h->fights, h->heals);
 }
 internal void heroes_tick(ee_player *pl, uint32_t now) {
     unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
@@ -287,6 +288,17 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
         float hp = (float)unit_get_hp(u), full = (float)unit_type_get_hp(unit_get_type_data(u));
         if (!h->h[hi].back && hp < HR_HURT * full) { h->h[hi].back = 1; h->backs++; }
         else if (h->h[hi].back && hp >= HR_WELL * full) h->h[hi].back = 0;
+        // A HEALER, NOT A FIGHTER (the player 2026-12-07: "the hero also sometiome sgets bogged down attaking a unit,
+        // wich is a complete waste for the strategiy hero, its an support unit, not a fighter"): its type has a weapon,
+        // and the game lets a unit pick a fight when its stance may or a move not forced (an attack-move) is in its
+        // queue (the AoC decompilation's EEUnitAI kTriggerCanISeeEnemy, ShouldIRetaliate). Its own stance, Healing
+        // Hero (dbunitbehavior.dat's 7th), targets no one and doesn't flee: standing it heals and never fights. Moving,
+        // its script (Data\Unit AI Scripts: hero.tai, its generic movement.tai and healer.tai) looks for an enemy and
+        // then for a unit to heal only on an attack-move - an enemy in sight and in its weapon's range it fights, else
+        // it heals on the way; a forced move does neither. So: an attack-move while no enemy soldier is within
+        // HR_CRY_LOOK of it, a forced move else, and a fight broken off by a forced move at once (below); stage.c's
+        // pushes leave it out. (Tried 2026-12-07: forced moves only - its heals a third fewer; the Scout stance too - it
+        // flees, its heals halved.)
         ee_goal *g = unit_get_goal(u);
         int pw = unit_get_power(u);
         if (h->h[hi].cry_t && (pw < h->h[hi].pw || now < h->h[hi].cry_t || now - h->h[hi].cry_t >= HR_CRY_WAIT || !g)) h->h[hi].cry_t = 0;   // the cry spent, or let go
@@ -326,7 +338,9 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
             hr_go(u, to, 0, k == HRK_WARRIOR && (to.x != home.x || to.y != home.y) ? 2 : 4, over);
             continue;
         }
-        if (k == HRK_STRATEGIST) {   // the log's "by a group"
+        if (k == HRK_STRATEGIST) {   // the log's "by a group", fighting and healing
+            if (g && goal_is_attack(g)) h->fights++;
+            else if (g && goal_is_heal(g)) h->heals++;
             int by = 0;
             for (int g2 = 0; g2 < nb && !by; g2++) by = ivec2_dist2(p, grp[g2].at) <= HR_BY_GROUP * HR_BY_GROUP;
             if (by) h->by++;
@@ -394,7 +408,7 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
         }
         // A CRY BREAKS OFF A HEAL (the player 2026-11-30: "yes, allow an interupt there" - waiting for one heal at
         // most it cried 7 times in 18 minutes against about 25): the cast takes the front goal's place and ends, the
-        // attack-move under it goes on; never over a cast
+        // move under it goes on; never over a cast
         if (cost > 0 && pw >= cost && nseen >= HR_CRY_N && !(g && goal_is_cast(g) && !over)) {
             int bn = 0; ivec2 bat = p;
             for (int a = 0; a < nseen; a++) {
@@ -430,20 +444,22 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
         float dx = (float)(at.x - from.x), dy = (float)(at.y - from.y), dl = sqrtf(dx * dx + dy * dy);
         ivec2 bt = dl < 1.0f ? at : iv2(at.x + (int)(dx / dl * HR_BEHIND), at.y + (int)(dy / dl * HR_BEHIND));
         if (land && bk_land_of(bt) != land) bt = at;
-        // AN ATTACK-MOVE THERE, SELDOM (the player 2026-11-30: "rarely letting it finish a heal, the ai should giv it
+        // A MOVE THERE, SELDOM (the player 2026-11-30: "rarely letting it finish a heal, the ai should giv it
         // attack moves commands, the strategist wont fight anething but heal any unit in range one after another, so
         // the ai dosnt has to micor it"): its heal is a goal of its own, so a plain move given whenever the goal wasn't
         // a move to the place - every look the enemy or the group moved - broke off each heal. Ordered again only when
         // the place moved HR_SUPPORT_MOVE from the last order's, or HR_SUPPORT_WAIT after it with the hero still
-        // further than HR_SUPPORT_R from it (stuck, or the order lost)
+        // further than HR_SUPPORT_R from it (stuck, or the order lost). An attack-move only with no enemy near since
+        // 2026-12-07: A HEALER, NOT A FIGHTER
         int d2 = ivec2_dist2(p, bt), away = d2 > HR_SUPPORT_R * HR_SUPPORT_R;
         uint32_t since = h->h[hi].to_t && now >= h->h[hi].to_t ? now - h->h[hi].to_t : 0xFFFFFFFFu;
-        int busy = !over && !away && g && !goal_is_location(g);   // healing within reach of the place: the heal goes on
-        if (!busy && (over || !h->h[hi].to_t || ivec2_dist2(h->h[hi].to, bt) > HR_SUPPORT_MOVE * HR_SUPPORT_MOVE || (away && since >= HR_SUPPORT_WAIT))) {
-            int given = (over || d2 > HR_NEAR * HR_NEAR) && hr_go(u, bt, 1, 0, over);
+        int fights = g && goal_is_attack(g);   // A HEALER, NOT A FIGHTER: a forced move over it, wherever it stands
+        int busy = !over && !fights && !away && g && !goal_is_location(g);   // healing within reach of the place: the heal goes on
+        if (fights || (!busy && (over || !h->h[hi].to_t || ivec2_dist2(h->h[hi].to, bt) > HR_SUPPORT_MOVE * HR_SUPPORT_MOVE || (away && since >= HR_SUPPORT_WAIT)))) {
+            int given = (over || fights || d2 > HR_NEAR * HR_NEAR) && hr_go(u, bt, !nseen && !fights, 0, over || fights);
             if (given) {
                 h->supports++;
-                if (g_log && g_autotest) log_locked("# heroes: P%u at %.1f min: the strategist at %d,%d attack-moves to %d,%d behind its group of %d at %d,%d\n",
+                if (g_log && g_autotest) log_locked("# heroes: P%u at %.1f min: the strategist at %d,%d moves to %d,%d behind its group of %d at %d,%d\n",
                                                     idx, now / 60000.0, p.x, p.y, bt.x, bt.y, grp[gi].n, at.x, at.y);
             }
             if (given || d2 <= HR_NEAR * HR_NEAR) { h->h[hi].to = bt; h->h[hi].to_t = now ? now : 1; }   // put off by a heal: asked again next look
