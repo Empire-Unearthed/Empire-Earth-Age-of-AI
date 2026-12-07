@@ -4240,6 +4240,12 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
 // small map's town had no room for any production building; with the Hospital and University before the farms two
 // of 20 towns had no farm). All built and paid for, as the Capitol is. Then its citizens at work (THE WORK), the rest
 // round the Capitol's front as CAPITOL's, off the buildings' tiles.
+// THE HOUSES and THE DOG (the player 2026-12-07: "also place the 5 houses for the capitol and add a dog"): after the
+// production buildings MG_TOWN_HOUSES Houses within MG_TOWN_HOUSE_R of the Capitol - each in its square a level of
+// morale for the units there (ai/build.c THE MORALE'S HOUSES) -, and a Canine Scout on its front. There all 5 found
+// room in every town of 30 (6 small maps, epochs 2 - 12), and the others as many as before (102 production buildings
+// of 103, 121 farms of 120, 19 silos); laid first they cost 6 production buildings and 2 silos. A building the start
+// epoch no longer has (mg_town_has: past its tech's last epoch - the Archery Range, the Stable) is left out.
 // THE SILO (the player 2026-12-06: "it also would make more sence to find a spot for a full silo and place that
 // instead", of the loose block of farms before): a Granary (the Improved one when the data has no plain one: that
 // one comes by research) in the middle of a 3 x 3 block of cells, a farm in each of the other 8 - as the game lays a
@@ -4271,14 +4277,19 @@ internal int mg_start_capitol(struct mg *g, ee_player *pl, int sx, int sy, int w
 #define MG_TOWN_LEVEL 0.7f    // (height steps: a footprint's corners within it - the game's placement's rule for a tile)
 #define MG_TOWN_FARM_TOOK 0x80   // (took: a farm's tile - the town's number below it)
 #define MG_TOWN_FRONT 144   // the Capitol's front costs a building as much as being 12 tiles further out (squared)
-// may pl have a building of type at the start: its tech's epoch (0 the Prehistoric) the game's start epoch at the
-// latest. Not the tech tree's own word: while the map is made it isn't set up yet - its epoch 0 in a game started
-// in epoch 9, every tech "not available", may_build no (read 2026-12-06)
+#define MG_TOWN_HOUSES 5    // the Capitol's Houses (the player 2026-12-07: "place the 5 houses for the capitol")
+#define MG_TOWN_HOUSE_R 9   // ... their middles within so many tiles of its middle: in its morale's square (10 each way)
+#define MG_TOWN_DOG_R 8     // the dog within so many tiles of the Capitol, each way
+// may pl have a building (or a unit) of type at the start: its tech's epochs (0 the Prehistoric) round the game's
+// start epoch - from its first, to its last (an outdated one is none: the Archery Range ends with the Renaissance,
+// the Stable with the Industrial Age - the player 2026-12-07: "the town start should not place depricated buildings
+// (stall, archerie)"). Not the tech tree's own word: while the map is made it isn't set up yet - its epoch 0 in a game
+// started in epoch 9, every tech "not available", may_build no (read 2026-12-06)
 internal int mg_town_has(ee_player *pl, int type, int epoch) {
     ee_unit_type *td = ut_has(type) ? type_data(type) : NULL;
     ee_tech_tree *tt = td ? player_get_tech_tree(pl) : NULL;
     ee_tech *x = tt ? tech_tree_lookup(tt, unit_type_get_tech(td)) : NULL;
-    return x && tech_get_epoch(x) <= epoch;
+    return x && tech_get_epoch(x) <= epoch && tech_get_last_epoch(x) >= epoch;
 }
 // may a building of size s stand with its low corner at x, y (TOWN's rules); farm: the other farms may touch it (a
 // block of them, MG_TOWN_FARM_TOOK)
@@ -4518,10 +4529,17 @@ internal int mg_start_town(struct mg *g, ee_player *pl, int start, int epoch, in
             else MG_TOWN_SAY(" tower %d: NO ROOM", tw);
         }
     }
-    // the production buildings, the farms, then the Temple, Hospital and University (the farms before those: a cramped
-    // town's room went to them and left it no farm)
-    for (int pass = 0; pass < 3; pass++) {
-        if (pass == 1) {   // THE SILO by the Capitol
+    // the production buildings, the Houses, the farms, then the Temple, Hospital and University (the farms before
+    // those: a cramped town's room went to them and left it no farm)
+    for (int pass = 0; pass < 4; pass++) {
+        if (pass == 1) {   // THE HOUSES round the Capitol, within its morale's reach
+            int s = mg_type_size(UT(B_HOUSE)), nh = 0;
+            for (int k = 0; k < MG_TOWN_HOUSES && mg_town_has(pl, UT(B_HOUSE), epoch); k++)
+                if (mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_HOUSE_R, cx2, cy2, wx, wy, &x, &y) && mg_town_lay(g, pl, took, me, UT(B_HOUSE), x, y, s)) { made++; nh++; }
+            MG_TOWN_SAY(" %d houses", nh);
+            continue;
+        }
+        if (pass == 2) {   // THE SILO by the Capitol
             if (!mg_town_has(pl, UT(B_FARM), epoch)) continue;
             int gt = mg_town_has(pl, UT(B_GRANARY), epoch) ? UT(B_GRANARY) : mg_town_has(pl, UT(B_GRANARY_IMPROVED), epoch) ? UT(B_GRANARY_IMPROVED) : -1;
             int fs = mg_type_size(UT(B_FARM)), gs = gt >= 0 ? mg_type_size(gt) : 0, cs = fs > gs ? fs : gs, cells = 0, nf = 0;
@@ -4536,13 +4554,13 @@ internal int mg_start_town(struct mg *g, ee_player *pl, int start, int epoch, in
             MG_TOWN_SAY(" %d farms round it", nf);
             continue;
         }
-        const enum ut_name *list = pass ? civic : prod;
-        int nl = pass ? (int)(sizeof civic / sizeof *civic) : (int)(sizeof prod / sizeof *prod);
+        const enum ut_name *list = pass == 3 ? civic : prod;
+        int nl = pass == 3 ? (int)(sizeof civic / sizeof *civic) : (int)(sizeof prod / sizeof *prod);
         for (int k = 0; k < nl; k++) {
             int t = g_ut[list[k]], s = mg_type_size(t);
             if (!mg_town_has(pl, t, epoch)) continue;
             if ((mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_R, cx2, cy2, wx, wy, &x, &y) || mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_R + 4, cx2, cy2, wx, wy, &x, &y)
-                 || (pass && mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_R + 8, cx2, cy2, wx, wy, &x, &y)))   // (the last ones: 4 more again)
+                 || (pass == 3 && mg_town_spot(g, seen, took, s, 0, cx2, cy2, MG_TOWN_R + 8, cx2, cy2, wx, wy, &x, &y)))   // (the last ones: 4 more again)
                 && mg_town_lay(g, pl, took, me, t, x, y, s)) { made++; MG_TOWN_SAY(" %d at %d,%d", t, x, y); }
             else MG_TOWN_SAY(" %d: NO ROOM", t);
         }
@@ -4571,6 +4589,21 @@ internal int mg_start_town(struct mg *g, ee_player *pl, int start, int epoch, in
                 td[i] = d; tx_[i] = tx; ty_[i] = ty;
             }
         for (int i = 0; i < nt; i++) mg_site_add(site, &ns, tx_[i], ty_[i], 1, MG_TREE, MG_W_WOOD, 1);
+    }
+    if (mg_town_has(pl, UT(DOMESTIC_WOLF), epoch)) {   // THE DOG on the Capitol's front, the tile nearest a point out there
+        int bx = -1, by = -1, fx2 = cx2 + wx * (sc + 4), fy2 = cy2 + wy * (sc + 4);
+        long bd = -1;
+        for (int ty = sy - MG_TOWN_DOG_R; ty <= sy + MG_TOWN_DOG_R; ty++)
+            for (int tx = sx - MG_TOWN_DOG_R; tx <= sx + MG_TOWN_DOG_R; tx++) {
+                long dx = 2 * tx + 1 - fx2, dy = 2 * ty + 1 - fy2, d = dx * dx + dy * dy;
+                if (tx < 0 || ty < 0 || tx >= n || ty >= n || (bd >= 0 && d >= bd) || seen[ty * n + tx] != 1 || took[ty * n + tx] || g->obj[ty * n + tx]
+                    || mg_kind(g, tx, ty) != MG_K_LAND) continue;
+                bd = d; bx = tx; by = ty;
+            }
+        if (bx >= 0 && mapgen_unit_facing(UT(DOMESTIC_WOLF), pl, (float)bx + 0.5f, (float)by + 0.5f, g->map, mg_heading_to(wx, wy))) {
+            made++; took[by * n + bx] = (uint8_t)me;   // (no citizen on its tile)
+            MG_TOWN_SAY(" | the dog at %d,%d", bx, by);
+        } else MG_TOWN_SAY(" | the dog: NO ROOM");
     }
     int got[MG_W_N] = { 0 }, room[MG_W_N] = { 0 }, k = 0, sent = 0;   // THE WORK
     for (int i = 0; i < ns; i++) room[site[i].res] += site[i].cap;
