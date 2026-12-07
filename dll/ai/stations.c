@@ -120,7 +120,7 @@ struct sn_unit { ee_unit *u; int id; short ter; uint8_t pool, scout, post; int8_
 #define SN_LAST_WEAK 20000       // ... judged less this long: called off
 #define SN_CALLED_OFF 600000     // ... then no push from that territory this long
 struct sn_bh { int kind, type, state, bid; ee_unit *b; ivec2 p; uint32_t t; };   // kind 0 a tower, 1 a Hospital, 2 a Temple, 3 a production building, 4 a Town Center (else a Settlement); state 0 to lay (t: since), 1 going up, 2 standing, 3 dropped or destroyed
-struct sn_push { short from, into; int on; uint32_t end_t; ivec2 at, mmid; int mn, start_n;   // start_n: its soldiers when it set out (BEATEN); mmid, mn: the middle of its soldiers (no siege), how many (THE SIEGE'S ESCORT)
+struct sn_push { short from, into; int on; uint32_t end_t; ivec2 at, mmid; int mn, mnear, start_n;   // start_n: its soldiers when it set out (BEATEN); mn: its soldiers (no siege); mmid, mnear: the middle of their main body, how many there (THE SIEGE'S ESCORT, WITH THE MAIN BODY)
                  int esc, hands;   // A BREACH this look: its piece escorted (THE SIEGE'S ESCORT), its soldiers hitting it (HANDS AT THE WALL)
                  int across, left, over, waves; unsigned from_land, to_land; ivec2 beach; uint32_t start_t, wave_t;   // waves: set out so far, wave_t: the next one waits for transports since then (ferry.c ONE WAVE AT A TIME); ACROSS: over the water - its lands, the beach; soldiers of it still on the land it left, and over on the other
                  uint32_t way_t; int breach, round_, straight; ivec2 wall; uint32_t near_t, force_t, wait, hold_t; int near_d; ivec2 near_at;   // hold_t: THE CLEARED GROUND is held since then   // STUCK: near_d the nearest its middle came to near_at (squared), at near_t; force_t: a breach THE WAY did not find, since then; wait: before the next push from there (0: SN_PUSH_WAIT)   // THE WAY: looked at way_t; breach: a wall to bring down at `wall`; the walk round and through, in cells
@@ -312,6 +312,21 @@ internal int holy_prophets(unsigned idx);   // holy.c: its prophets (TEMPLE FIRS
 // SN_SIEGE_ESCORT soldiers stationed there, else it stands at the station's place
 #define SN_SIEGE_ESCORT 3
 #define SN_SIEGE_NEAR 12
+// WITH THE MAIN BODY (the player 2026-12-07, his game at minute 99, P3's Basilisk Cannons selected: "the curently
+// selected siege is not part of the push??"): the middle the siege went to was that of all the push's soldiers - 14 of
+// them fighting at 149,131, the others stationed with it still at home round 187,102 (new ones, those on their way) -
+// and the two cannons stood between, at 172,112, 25 tiles behind the fight with nobody about them. The middle is now
+// that of its main body: of its soldiers, the one with the most others within SN_BODY_R (SN_BODY_TRY of them looked
+// at, evenly; between equals the one nearer its building) and those within SN_BODY_R of it. Its other soldiers are
+// "away" from there (NOT IN PARCELS: they come in groups), the escort at a gate those of the body.
+// MEASURED 2026-12-07 on his save (zz_siege, minute 99.5 to 131, 12 runs: both AIs with it, both without, each alone;
+// P2 has 7 to 50 soldiers, P3 the army): P3 with it 5 runs, without 6 - losses 239 against 324, kills 206 against 217,
+// soldiers at the end 443 against 369, buildings razed 32 against 18, pushes won 2.6 / lost 0 against 1.8 / 1.0. In a
+// replay its cannons stood with the fighting soldiers (minute 102: at 153,133 beside 46 fighting at 161,144).
+#define SN_BODY_R 12
+#define SN_BODY_TRY 48
+internal int g_sn_body = 1, g_v_sn_body = -1;   // [autotest] v_siege_body: 0 the variant players' siege with the middle of all
+#define SIEGE_BODY(idx) PV(idx, g_v_sn_body, g_sn_body)
 // SIEGE AT THE GATES (the player 2026-11-17: gates as the force's targets did nothing - "gates arent attacked by units
 // automaticly (good, it would bind them for to long) ... ignored like other walls, but siege shoulkd take intrest in them
 // and attack them directly"): a siege weapon in a push, or in a territory of its with enemies, attacks the nearest enemy
@@ -1987,6 +2002,31 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             st_side_add(&g_sn_own, z->m[i].u);
         }
         p->mmid = p->mn ? iv2((int)(msx / p->mn), (int)(msy / p->mn)) : p->at;   // THE SIEGE'S ESCORT: where its soldiers are
+        p->mnear = p->mn;
+        if (p->mn > 1 && SIEGE_BODY(idx)) {   // WITH THE MAIN BODY
+            static ivec2 *mq; static int mq_cap;
+            if (SN_SCRATCH(mq, p->mn)) {
+                int nq = 0;
+                for (int i = 0; i < nn && nq < p->mn; i++) {
+                    if (z->m[i].ter != p->from || z->m[i].scout || z->m[i].pool != SNP_MAIN) continue;
+                    ivec2 q = unit_get_tile(z->m[i].u);
+                    if (p->across && area_id(q, 2) != p->to_land) continue;
+                    mq[nq++] = q;
+                }
+                int best = -1, bn = 0, bdist = 0, step = nq > SN_BODY_TRY ? nq / SN_BODY_TRY : 1;
+                for (int a = 0; a < nq; a += step) {
+                    int c = 0;
+                    for (int b = 0; b < nq; b++) c += ivec2_dist2(mq[a], mq[b]) <= SN_BODY_R * SN_BODY_R;
+                    int dd = ivec2_dist2(mq[a], p->at);
+                    if (best < 0 || c > bn || (c == bn && dd < bdist)) { best = a; bn = c; bdist = dd; }
+                }
+                if (best >= 0) {
+                    long bx = 0, by = 0;
+                    for (int b = 0; b < nq; b++) if (ivec2_dist2(mq[best], mq[b]) <= SN_BODY_R * SN_BODY_R) { bx += mq[b].x; by += mq[b].y; }
+                    p->mmid = iv2((int)(bx / bn), (int)(by / bn)); p->mnear = bn;
+                }
+            }
+        }
         ivec2 mid = cn ? iv2((int)(sx / cn), (int)(sy / cn)) : p->at;
         ivec2 lead = mid;   // THE WAY's start: the soldier nearest their middle (the middle itself can lie in a wood or on water)
         for (int i = 0, ld = 0x7FFFFFFF; i < nn; i++) {
@@ -2719,7 +2759,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 continue;
             }
         }
-        if (m->pool == SNP_SIEGE && (pu ? pu->mn >= SN_SIEGE_ESCORT && (ivec2_dist2(pu->mmid, p) <= SN_SIEGE_NEAR * SN_SIEGE_NEAR || sn_escorted(pl, p)) :
+        if (m->pool == SNP_SIEGE && (pu ? pu->mnear >= SN_SIEGE_ESCORT && (ivec2_dist2(pu->mmid, p) <= SN_SIEGE_NEAR * SN_SIEGE_NEAR || sn_escorted(pl, p)) :
                                      fn[r] > 0 && s->t[r].role != TVR_NONE && ac[r] >= SN_SIEGE_ESCORT)) {   // SIEGE AT THE GATES
             ee_goal *cg = unit_get_goal(m->u);
             ee_unit *tg = cg && goal_is_attack(cg) ? goal_get_target(cg) : NULL;
@@ -2857,6 +2897,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
 internal void stations_install(const char *autotest_ini) {
     if (autotest_ini) g_v_sn_rams = ini_int("autotest", "v_ram_towers", -1, autotest_ini);   // RAMS AT THE TOWERS
     if (autotest_ini) g_v_sn_tog = ini_int("autotest", "v_push_together", -1, autotest_ini);   // TOGETHER
+    if (autotest_ini) g_v_sn_body = ini_int("autotest", "v_siege_body", -1, autotest_ini);   // WITH THE MAIN BODY
     if (autotest_ini) g_v_cl = ini_int("autotest", "v_claims", -1, autotest_ini);   // claims.c ORDERS BY PRIORITY
 }
 internal void stations_new_game(void) { memset(g_sns, 0, sizeof g_sns); memset(g_sn_rt, 0, sizeof g_sn_rt); memset(g_snc, 0, sizeof g_snc); memset(g_sn, 0, sizeof g_sn); memset(g_sn_seen, 0, sizeof g_sn_seen); memset(g_sn_look, 0, sizeof g_sn_look); memset(g_sn_dark_t, 0, sizeof g_sn_dark_t); memset(g_sn_sx, 0, sizeof g_sn_sx); memset(g_sn_rest, 0, sizeof g_sn_rest); }

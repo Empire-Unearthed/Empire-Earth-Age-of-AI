@@ -117,6 +117,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   covers Hurricane.
 - The AI's strategist hero no longer stands still for the rest of the game after a Battle Cry when the game finds no
   place for it to step back to.
+- The AI's siege in an attack stays with the main body of its soldiers - it stood halfway between the fight and the
+  soldiers still at home.
 
 ### Performance
 
