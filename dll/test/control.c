@@ -783,8 +783,10 @@ internal void console_run(void) {
 // thread, under the world's write lock) calls the same safe point - only while a game runs, so the menus' and the
 // editor's parts there have no pass (the editor's hooks are not there either).
 internal int sim_started(void);
+internal void god_orders_step(void);   // engine/editor_orders.c
 internal void safe_point(void) {
     if (sim_started()) {
+        god_orders_step();   // IN GODVIEW TOO: the one selected unit's orders drawn - paused too
         diplo_safe_point();
         upgrade_stragglers();
         aim_tick();

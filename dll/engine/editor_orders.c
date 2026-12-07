@@ -242,9 +242,11 @@ internal void editor_orders_clear(void) {
 // IN GODVIEW TOO (the player 2026-12-07: "in godview, when selecting a single unit, would it be possiuble to draw a line
 // to its current order? green for move, orange for attack move, red for direct attack, and blue for special orders like
 // casting or unload"): in godview or godmode, one unit selected (by this PC, any player's), its orders are drawn the
-// same way, each simulation step (god_orders_step, from the step's end: the goals read on the simulation's thread) -
-// but what is neither a move, an attack, a gathering nor a building (a cast, a load, an unload, a garrison) blue, as he
-// asked, not the game's pink. Several selected: none drawn.
+// same way, at each pass of the simulation's loop (god_orders_step, from test/control.c's safe point: the goals read on
+// the simulation's thread between its steps, and while the game is paused too - first drawn at each step's end, it
+// stood still in a pause, the player 2026-12-07: "it dosnt update while the game i paused, wich makes it a bit clumsy
+// for diagnostics") - but what is neither a move, an attack, a gathering nor a building (a cast, a load, an unload, a
+// garrison) blue, as he asked, not the game's pink. Several selected: none drawn.
 #define EO_ARGB_MOVE 0xFF5EFF5Eu          // the game's (0.37, 1, 0.37)
 #define EO_ARGB_ATTACK_MOVE 0xFFF09C42u   // (0.94, 0.61, 0.26)
 #define EO_ARGB_ATTACK 0xFFFF2626u        // (1, 0.15, 0.15)
@@ -362,8 +364,8 @@ internal void editor_orders_hide(void) {
     eo_cursor_set(0);
 }
 
-// IN GODVIEW TOO: each simulation step (ai_step_end), the one unit this PC has selected - its orders drawn anew, or
-// what was drawn gone (godview off, another selection)
+// IN GODVIEW TOO: each pass of the simulation's loop (safe_point, about every 22 ms, paused too), the one unit this PC
+// has selected - its orders drawn anew, or what was drawn gone (godview off, another selection)
 internal int g_eo_god_layer = -1;
 internal int g_eo_god_drawn;
 internal void god_orders_step(void) {
