@@ -24,7 +24,7 @@
 //   A PUSH    - no attack time: a territory it holds with SN_PUSH_MIN of the main force stationed, three quarters
 //               of them there, beside a territory with enemy buildings: its soldiers and siege against what it
 //               knows of the enemy at the nearest of those buildings (stage.c stage_foe: soldiers seen, defences,
-//               the remembered) - from SN_PUSH they go, attack-move at the building, on to the next when it is
+//               the remembered) - from the bar (BUILD-UP: SN_PUSH to SN_BU_TOP) they go, attack-move at the building, on to the next when it is
 //               down; under SN_BACK they come back to their station and SN_PUSH_WAIT passes before the next look.
 //               No building left there: the push is over, the shares say where they stand next.
 //   SCOUTS    - while it has land territories no unit of its ever stood in (on the land the scout stands on) up
@@ -87,6 +87,7 @@ internal int sn_scratch_(void **p, int *cap, int need, size_t sz) { void *q = sn
 #define SN_AA_BLD 20
 #define SN_AA_SEEN 30
 #define SN_PUSH 1.5f
+#define SN_BU_N 6                // BUILD-UP: its army and the enemy's known, a minute apart (the oldest SN_BU_SPAN ago)
 #define SN_BACK 0.8f
 #define SN_PUSH_LIGHT 2.5f       // THE LIGHT PUSH: in a stalemate (creep.c THE MODE) a push of the soldiers without a food price starts at this
 #define SN_BACK_LIGHT 1.2f       // ... and is over below this
@@ -181,6 +182,7 @@ internal struct sn_st {
     uint32_t res_t, res_out_t, res_in_t; unsigned res_in, res_out; ee_unit *res_last; int res_last_n, res_room, res_claim;   // THE RESERVE: its last look, the last fortress let out, the last load; soldiers in, out; the room spare and the training's claim at the last look
     int res_last_id;   // THE RESERVE: res_last's serial
     unsigned regroups, guarded, nbjoins;   // REGROUP: so far; ON GUARD: set to guard so far; THE NEIGHBOURS JOIN: of the joins those
+    float bu_own[SN_BU_N], bu_foe[SN_BU_N], bar, bu_room, bu_grow, bu_bal; uint32_t bu_t, bu_look, bu_wait; int bu_n; unsigned bu_holds;   // BUILD-UP: the samples (0 the newest), the last bar and what made it; sampled last at bu_t; PATIENCE: the last look, the time the bar held pushes back since the last one started; bu_holds: looks a territory was so held, so far
     unsigned joins, held;   // TOGETHER: pushes joined by another territory's soldiers; groups held back from a fight for more
     unsigned moved, orders, pushes, won, lost, scouted, looks, breaches, groups, grouped, demos, stale, formed, gates; int due;   // looks: scouts' goals inside their territory (THROUGH THE TERRITORY)   // gates: siege set at an enemy gate (SIEGE AT THE GATES)   // formed: formations laid out at rest (A STANDING FORMATION)   // due: territories a scout goes to (A LOOK AGAIN)   // stale: orders taken for dead (A STUCK ORDER)   // demos: soldiers set at an enemy wall (DEMOLITION)   // groups: orders to several at once, grouped: the soldiers in them
     int need_on; ivec2 need_at;   // where the force meets the enemy next (sn_need_at)
@@ -377,6 +379,78 @@ internal int g_sn_guard = 1, g_v_sn_guard = -1;   // [autotest] v_guard_stance: 
 // its worst (losses 389). On without a clear gain - the player's call ("commit it as it is").
 internal int g_sn_nbj = 1, g_v_sn_nbj = -1;   // [autotest] v_push_neighbours: 0 the variant players' neighbours stay home
 #define PUSH_NEIGHBOURS(idx) PV(idx, g_v_sn_nbj, g_sn_nbj)
+// BUILD-UP (the player 2026-12-07: "1.5 is mostly fine, it it leaves the ais pushes weak, depending on its econemy, free
+// population limit, and an estimate if time is on its side, it would be good if the ai would try to buildup an
+// overwelming force (2.0 or maybe even 4.0) instead of using the force imediatly"; 4.0 the top, his call): a push over
+// land started at SN_PUSH judged against what it knew at its target - by the square law the measure is rooted from, a
+// fight won at 1.5 costs the winner a quarter of its force, at 2 an eighth, at 4 three in a hundred, and the enemy near
+// the target is not all it meets. Now the bar is SN_PUSH + (SN_BU_TOP - SN_PUSH) x w, w from 0 to 1 the least of what
+// says waiting pays: ROOM (the share of its population limit still free: nothing from SN_BU_ROOM0 down, all from
+// SN_BU_ROOM1 - a full army waiting builds nothing more), GROWTH (its land army's power, hit points x attack, against
+// SN_BU_SPAN before: nothing if no more, all from SN_BU_GROW more - its economy turned into soldiers) and THE BALANCE
+// (its army over the strongest enemy army it knows - intel.c's, seen in the last 10 minutes, as mass.c's wait weighs it:
+// not the enemy's economy, which the AI does not see - against SN_BU_SPAN before: nothing from SN_BU_BAL worse, half the
+// same, all from SN_BU_BAL better). PATIENCE: once the bar has held its pushes back SN_BU_PATIENT (looks where a
+// territory was judged SN_PUSH or more, with its call, and under the bar - summed since its last push started) w falls to
+// nothing at SN_BU_GIVEUP - no army sits for good (the player's stalemate of 2026-12-02). The first try counted from its
+// last push started whatever held it: pushes come seldom (no enemy building beside, still gathering), so in a mirrored
+// head-to-head (Continental, 4 AIs from epoch 2, 150 min, 12 games) the bar stood at 1.5 in 80% of the minutes, 86% of
+// those by patience, and held back 9 pushes in all. Until SN_BU_SPAN has been looked at (a new game, a loaded save)
+// growth and balance count half.
+// MEASURED 2026-12-07 (the same head-to-head, mirrored, 12 seeds, 24 games, B v_push_buildup=0): even - B - A soldiers
+// +1.6 (se 6.6), kills -10.5 (32.7), losses -8.4 (19.4), razed -2.4 (13.1), alive 0.00 (0.08). The bar stood above 1.5
+// in 62% of the minutes (4.0 in 20%), at 1.5 mostly for an army not growing; it held pushes back in 515 looks of 48 AIs,
+// most of them a few AIs' (median 1, the most 72): what starts a push is mostly decided before it (no enemy building
+// beside, still gathering), and the judgement of one is mostly far over 4 or under 1.5. On the replays of his saves
+// (zz_siege, zz_drip) it held back 4 in 24 runs. On without a shown gain - the player's call ("1 and 3": with judging
+// pushes by the enemy that can reach the target in time next). Across the water the bar stays SN_PUSH (PLANNED FOR LOSSES and
+// THE LAST WORD size those pushes); a push ends as before (SN_BACK). The minute's "# stations:" lines: the bar and why.
+#define SN_BU_TOP 4.0f
+#define SN_BU_ROOM0 0.05f
+#define SN_BU_ROOM1 0.20f
+#define SN_BU_GROW 0.15f
+#define SN_BU_BAL 0.10f
+#define SN_BU_SPAN 300000        // (SN_BU_N samples a minute apart)
+#define SN_BU_PATIENT 480000
+#define SN_BU_GIVEUP 720000
+internal int g_sn_bu = 1, g_v_sn_bu = -1;   // [autotest] v_push_buildup: 0 the variant players push at SN_PUSH
+#define PUSH_BUILDUP(idx) PV(idx, g_v_sn_bu, g_sn_bu)
+internal float sn_lin(float x, float x0, float x1) { return x <= x0 ? 0.0f : x >= x1 ? 1.0f : (x - x0) / (x1 - x0); }
+internal float sn_bar(ee_player *pl, unsigned idx, struct sn_st *z, int nn, uint32_t now) {
+    float own = 0, foe[16] = { 0 }, top = 0;
+    for (int i = 0; i < nn; i++) if (z->m[i].pool != SNP_AA) own += unit_power(z->m[i].u);
+    struct intel *in = &g_intel[idx & 15];
+    for (int k = 0; k < in->n; k++)
+        if (in->r[k].kind == 1 && in->now - in->r[k].t <= 600000 && in->r[k].owner > 0 && in->r[k].owner < 16)
+            foe[in->r[k].owner] += (float)in->r[k].hp * in->r[k].att;
+    for (int j = 1; j < 16; j++) {
+        void *pj = game_player(j);
+        if (pj && is_enemy(pl, pj) && foe[j] > top) top = foe[j];
+    }
+    if (!z->bu_t || now < z->bu_t || now - z->bu_t >= 60000) {
+        memmove(z->bu_own + 1, z->bu_own, (SN_BU_N - 1) * sizeof *z->bu_own);
+        memmove(z->bu_foe + 1, z->bu_foe, (SN_BU_N - 1) * sizeof *z->bu_foe);
+        z->bu_own[0] = own; z->bu_foe[0] = top;
+        if (z->bu_n < SN_BU_N) z->bu_n++;
+        z->bu_t = now ? now : 1;
+    }
+    int lim = unit_limit(pl), pop = player_population(pl, 1, 0), o = z->bu_n - 1;
+    z->bu_room = lim > 0 ? (float)(lim - pop) / (float)lim : 0.0f;
+    float w = sn_lin(z->bu_room, SN_BU_ROOM0, SN_BU_ROOM1), fg = 0.5f, fb = 0.5f;
+    z->bu_grow = z->bu_bal = 0;
+    if (z->bu_n == SN_BU_N && z->bu_own[o] > 0) {
+        z->bu_grow = own / z->bu_own[o];
+        fg = sn_lin(z->bu_grow, 1.0f, 1.0f + SN_BU_GROW);
+        if (top > 0 && z->bu_foe[o] > 0) {
+            z->bu_bal = (own / top) / (z->bu_own[o] / z->bu_foe[o]);
+            fb = z->bu_bal <= 1.0f ? 0.5f * sn_lin(z->bu_bal, 1.0f - SN_BU_BAL, 1.0f) : 0.5f + 0.5f * sn_lin(z->bu_bal, 1.0f, 1.0f + SN_BU_BAL);
+        }
+    }
+    if (fg < w) w = fg;
+    if (fb < w) w = fb;
+    w *= 1.0f - sn_lin((float)z->bu_wait, (float)SN_BU_PATIENT, (float)SN_BU_GIVEUP);
+    return SN_PUSH + (SN_BU_TOP - SN_PUSH) * w;
+}
 // SIEGE AT THE GATES (the player 2026-11-17: gates as the force's targets did nothing - "gates arent attacked by units
 // automaticly (good, it would bind them for to long) ... ignored like other walls, but siege shoulkd take intrest in them
 // and attack them directly"): a siege weapon in a push, or in a territory of its with enemies, attacks the nearest enemy
@@ -2236,6 +2310,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (g_log) log_locked("# stations: P%u at %.1f min: the push from territory %d into %d is over - %s (%d soldiers, judged %.2f)\n", idx, now / 60000.0, p->from, p->into, end, cn, (double)ratio);
     }
     g_sn_np[idx].o = 0; g_sn_np[idx].s[0] = 0;
+    z->bar = sn_bar(pl, idx, z, nn, now);   // BUILD-UP (looked at, logged, for the variant players too)
+    float bar = PUSH_BUILDUP(idx) ? z->bar : SN_PUSH;
+    int bar_held = 0;   // ... PATIENCE: a push held back by the bar alone this look
     for (int r = 0; r < n; r++) {
         struct tv_terr *t = &s->t[r];
         if (g_ter.t[r].water || t->role == TVR_NONE || ac[r] < SN_PUSH_MIN) continue;
@@ -2366,8 +2443,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // they are stationed in this territory (it gives none for SN_CALL meanwhile) and the push starts when three
         // quarters of them are there and it is still judged to win. One call at a time.
         int calling = z->call_t && now >= z->call_t && now - z->call_t < SN_CALL, always = PUSH_TOGETHER(idx) && !(calling && z->call_r == r);   // THE CALL ALWAYS (not again for its own call)
-        if (ratio < SN_PUSH || recall || always) {
-            if (calling && (ratio < SN_PUSH || recall || !always)) { SN_NOPUSH("into %d: %d judged %.2f, a call is gathering (territory %d)", into, cn, (double)ratio, z->call_r); continue; }
+        float need = across ? SN_PUSH : bar;   // BUILD-UP
+        if (ratio < need || recall || always) {
+            if (calling && (ratio < need || recall || !always)) { SN_NOPUSH("into %d: %d judged %.2f, a call is gathering (territory %d)", into, cn, (double)ratio, z->call_r); continue; }
             if (calling) goto alone;   // another's call gathering: strong enough alone, it goes as before
             static short left[PR_T];
             static int *joiner, joiner_cap;
@@ -2387,7 +2465,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             }
             float all = nj ? sn_judge(pl, cand, cn + nj, across, aim, beach) : ratio;
             if (recall) z->recall[r] = 0;   // one call for a lost push
-            if (all < SN_PUSH) { SN_NOPUSH("into %d at %d,%d: %d judged %.2f, with %d called %.2f - under %.1f", into, aim.x, aim.y, cn, (double)ratio, nj, (double)all, (double)SN_PUSH); continue; }
+            if (all < need) { bar_held |= all >= SN_PUSH; z->bu_holds += all >= SN_PUSH; SN_NOPUSH("into %d at %d,%d: %d judged %.2f, with %d called %.2f - under %.2f", into, aim.x, aim.y, cn, (double)ratio, nj, (double)all, (double)need); continue; }
             if (nj) {
                 for (int j = 0; j < nj; j++) { struct sn_unit *m = &z->m[joiner[j]]; ac[m->ter]--; m->ter = (short)r; m->order_t = 0; m->moved_t = now ? now : 1; ac[r]++; z->moved++; }
                 z->call_r = r; z->call_t = now ? now : 1; z->call_there = 0; z->calls++; z->recalls += (unsigned)recall;
@@ -2405,11 +2483,13 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         p->on = 1; p->from = (short)r; p->into = (short)into; p->at = aim; p->end_t = 0; p->way_t = 0; p->breach = 0; p->near_t = p->force_t = p->wait = p->hold_t = 0; p->rg_t = p->rg_end = 0;
         p->across = across; p->from_land = area_id(rally[r], 2); p->to_land = area_id(g_ter.t[into].c, 2); p->beach = beach; p->left = cn; p->start_n = cn; p->over = 0; p->start_t = now ? now : 1; p->waves = 0; p->wave_t = 0;
         p->ncit = p->cits_want = p->nbh = p->sup_oc = p->recruits = 0; p->bh_t = p->weak_t = p->judge_t = 0; p->judge_r = ratio;
-        z->pushes++;
+        z->pushes++; z->bu_wait = 0;   // BUILD-UP's PATIENCE
         if (g_log) log_locked("# stations: P%u at %.1f min: territory %d pushes into %d%s - %d soldiers and siege at the %s at %d,%d, judged %.2f (enemy there: %d)%s\n",
                               idx, now / 60000.0, r, into, across ? " across the water" : "", cn, ti >= 0 ? "scenario's target" : "building", p->at.x, p->at.y, (double)ratio, g_sgs_foe.n,
                               across ? " - the ferry carries them to the beach" : "");
     }
+    if (bar_held && z->bu_look && now > z->bu_look) z->bu_wait += now - z->bu_look;   // BUILD-UP's PATIENCE
+    z->bu_look = now;
     // SCOUTS
     int unseen = 0, due = 0;
     for (int r = 0; r < n; r++) { unseen += !g_ter.t[r].water && !g_sn_seen[idx][r]; due += sn_due(idx, r, s, now) != 0; }   // A LOOK AGAIN
@@ -3002,6 +3082,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                    "so far %u changes of station, %u orders (%u to groups, %u soldiers in them, %u formations laid at rest), %u scouts back, %u scouts' goals inside their territory, %u set at enemy walls, %u siege at enemy gates, %u orders taken for dead | territory:stationed/share (! enemy soldiers there):%s\n",
                    idx, now / 60000.0, np[SNP_MAIN], np[SNP_SIEGE], np[SNP_AA], scouts, nfsc, unseen, z->due, pushing, z->pushes, z->won, z->lost, z->joins, z->nbjoins, z->held, z->regroups, z->guarded, rh, rf, z->res_in, z->res_out, z->res_room, z->res_claim, g_bk_more[idx],
                    z->moved, z->orders, z->groups, z->grouped, z->formed, z->scouted, z->looks, z->demos, z->gates, z->stale, buf);
+        log_locked("# stations: P%u at %.1f min: the bar to push %.2f%s - room %.0f%%, its army x%.2f and against the strongest enemy army known x%.2f in %d min, pushes held back by it %.1f min since its last push started (so far %u held)\n",
+                   idx, now / 60000.0, (double)z->bar, PUSH_BUILDUP(idx) ? "" : " (not used: v_push_buildup=0)", 100.0 * z->bu_room, (double)z->bu_grow, (double)z->bu_bal, z->bu_n - 1,
+                   z->bu_wait / 60000.0, z->bu_holds);   // BUILD-UP
         if (g_sn_np[idx].o) log_locked("# stations: P%u at %.1f min: no push from%s\n", idx, now / 60000.0, g_sn_np[idx].s);
         log_locked("# stations: P%u at %.1f min: rest spots so far: %u with room for all, %u closer packed, %u with none (the station's point itself)\n",
                    idx, now / 60000.0, g_sn_rest[idx][0], g_sn_rest[idx][1], g_sn_rest[idx][2]);
@@ -3009,6 +3092,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     }
 }
 internal void stations_install(const char *autotest_ini) {
+    if (autotest_ini) g_v_sn_bu = ini_int("autotest", "v_push_buildup", -1, autotest_ini);   // BUILD-UP
     if (autotest_ini) g_v_sn_rams = ini_int("autotest", "v_ram_towers", -1, autotest_ini);   // RAMS AT THE TOWERS
     if (autotest_ini) g_v_sn_tog = ini_int("autotest", "v_push_together", -1, autotest_ini);   // TOGETHER
     if (autotest_ini) g_v_sn_body = ini_int("autotest", "v_siege_body", -1, autotest_ini);   // WITH THE MAIN BODY

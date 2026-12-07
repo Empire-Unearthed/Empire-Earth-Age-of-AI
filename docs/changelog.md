@@ -30,9 +30,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   left, and repairs damaged buildings, walls, towers and docks. Temples against earthquakes, Hospitals where the
   fighting is heavy and for the plague's sick.
 - **Military:** a balanced army when it knows no counter, one strategist hero with an army (Battle Cry, healing),
-  pushes that go out through their own gates, breaches that go for the gate and escort their siege, bombers that stay
-  within their flight time, Airports moved toward the front, anti-air sized to the aircraft it has seen. Stalemates
-  are broken by creeping towers forward.
+  pushes that go out through their own gates, breaches that go for the gate and escort their siege, pushes that wait
+  for an overwhelming force (up to 4 to 1) while the AI has room to grow and its army gains on the enemy's, bombers
+  that stay within their flight time, Airports moved toward the front, anti-air sized to the aircraft it has seen.
+  Stalemates are broken by creeping towers forward.
 - **Navy and space:** carriers with their planes, sea scouting like land scouting, ships that hold station and
   finish what they start, warships stuck in a pocket of water leave the fleet. Art of Conquest: space is a sea to the
   AI (Space Docks, transports, turrets, spaceships), the 15th epoch and its techs, Robotic Farms.
