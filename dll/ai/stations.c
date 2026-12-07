@@ -451,6 +451,34 @@ internal float sn_bar(ee_player *pl, unsigned idx, struct sn_st *z, int nn, uint
     w *= 1.0f - sn_lin((float)z->bu_wait, (float)SN_BU_PATIENT, (float)SN_BU_GIVEUP);
     return SN_PUSH + (SN_BU_TOP - SN_PUSH) * w;
 }
+// THE WHOLE TERRITORY (the player 2026-12-07, after BUILD-UP's measurement showed the bar seldom decides: "1 and 3" -
+// judging pushes by the enemy that can reach the target in time - then, shown why pushes fail, "yes, go ahead"): a push
+// over land was judged against the enemy within SG_FOE (20 tiles) of its first building (stage.c stage_foe: soldiers,
+// the defences whose reach takes the building in), mostly one at the territory's edge - then it went on building by
+// building and met the rest. In a mirrored head-to-head (Continental, 4 AIs from epoch 2, 150 min) 176 of 219 pushes
+// ended "losing", a median 2.4 minutes after they started, 10 soldiers set out and 9 still there: judged at the start
+// against a median 2 of the enemy (the building looked at under a minute before in 36 of 63 - not old knowledge), at
+// the end against 8, a defence among them in 43 of 63 (6 soldiers judged 5.4, then 0.75 against one tower). IN TIME
+// alone (the first try: stage_foe and the soldiers that walk to the first building within SN_REACH_T) counted more in 24
+// of 117 pushes and changed nothing (24 games: kills -31, se 47; razed -11, se 17). Now the judgement before a push over
+// land starts (alone and with THE CALL) is against what it knows of the whole territory it goes into - every defence
+// there it has seen (seen_by: remembered buildings too), the defences elsewhere whose reach takes its first building in,
+// the enemy's soldiers there (seen; with honest_vision remembered from cover.c's CV_MEMORY), and those on its land that
+// walk to its first building within SN_REACH_T at their own speed (the straight line SN_REACH_WAY longer: the way
+// round), up to SN_REACH_R tiles - sn_terr_foe. Pushes are sized to take the territory, not its first building. A push
+// on its way is judged as before, and one across the water too (THE LAST WORD). The push's start line: the enemy
+// counted, its defences, those coming in time; its end line: the enemy judged against at the end, its defences.
+// MEASURED 2026-12-07 (the same head-to-head, 12 seeds mirrored, 24 games; B v_push_territory=0): fewer, bigger pushes
+// that take more - A 57 pushes of 17 soldiers, B 184 of 13; claimed 26% against 9%, "losing" 72% against 82% - and
+// the game even: B - A soldiers +4.7 (se 7.4), kills +0.3 (47.8), losses +16.9 (28.3), razed +10.5 (11.8). Its losing
+// pushes still turned back about 3 minutes in, nearly whole (13 soldiers, then 11), against 10 of the enemy where 3
+// were known: soldiers it had not seen come as it arrives. On - the player's call ("yes, commit it").
+#define SN_REACH_T 45.0f         // seconds
+#define SN_REACH_WAY 1.25f
+#define SN_REACH_R 72
+internal int g_sn_reach_n, g_sn_def_n;   // sn_terr_foe's last count of those coming in time, of the defences
+internal int g_sn_whole = 1, g_v_sn_whole = -1;   // [autotest] v_push_territory: 0 the variant players judge by stage_foe
+#define PUSH_WHOLE(idx) PV(idx, g_v_sn_whole, g_sn_whole)
 // SIEGE AT THE GATES (the player 2026-11-17: gates as the force's targets did nothing - "gates arent attacked by units
 // automaticly (good, it would bind them for to long) ... ignored like other walls, but siege shoulkd take intrest in them
 // and attack them directly"): a siege weapon in a push, or in a territory of its with enemies, attacks the nearest enemy
@@ -1103,13 +1131,67 @@ internal int sn_loss(ee_player *pl, int n) {
     int ships = (n + cap - 1) / cap, lost = (ships > 3 ? 2 : 1) * cap;
     return lost < n ? lost : n;
 }
-// the soldiers u (n) against the enemy at aim - over the water (across) their losses planned for, and the beach too
-internal float sn_judge(ee_player *pl, ee_unit *const *u, int n, int across, ivec2 aim, ivec2 beach) {
+// a soldier of the enemy at p (speed v) that walks to aim within SN_REACH_T, on aim's land (THE WHOLE TERRITORY)
+internal int sn_in_time(ivec2 p, ivec2 aim, unsigned land, float v) {
+    return v > 0 && sqrtf((float)ivec2_dist2(p, aim)) * SN_REACH_WAY <= v * SN_REACH_T && (!land || area_id(p, 2) == land);
+}
+// THE WHOLE TERRITORY: g_sgs_foe the enemy pl knows of in territory into (its defences, its soldiers), the defences
+// whose reach takes aim in, the soldiers within SG_FOE of aim or coming in time (sn_in_time); g_sn_def_n, g_sn_reach_n
+// how many of them are defences, coming in time
+internal void sn_terr_foe(ee_player *pl, int into, ivec2 aim) {
+    unsigned land = area_id(aim, 2);
+    int nd = 0, nr = 0;
+    st_side_clear(&g_sgs_foe);
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
+        ee_unit *u = it.u;
+        ee_player *o = unit_get_owner(u);
+        if (!o || player_get_index(o) <= 0 || !cv_alive(u) || !is_enemy(pl, o)) continue;
+        int bld = class_is_building(unit_type_get_class_id(it.td));
+        if (!bld && !cv_mil(it.td)) continue;
+        if (!seen_by(u, pl)) continue;
+        ivec2 p = unit_get_tile(u);
+        int d2 = ivec2_dist2(p, aim), there = ter_near(p.x, p.y) == (unsigned)into;
+        if (bld) {
+            float rg, at;
+            if (!defence_stats(u, &rg, &at) || at <= 0 || !unit_is_built(u) || (!there && (float)d2 > (rg + 1.0f) * (rg + 1.0f))) continue;
+            nd += st_side_add(&g_sgs_foe, u);
+            continue;
+        }
+        int coming = 0;
+        if (!there && d2 > SG_FOE * SG_FOE) {
+            ee_unit_stats *st = unit_get_stats(u);
+            if (!sn_in_time(p, aim, land, st ? unit_stats_get_speed(st) : 0.0f)) continue;
+            coming = 1;
+        }
+        if (st_side_add(&g_sgs_foe, u)) nr += coming;
+    }
+    struct intel *in = &g_intel[(unsigned)player_get_index(pl) & 15];
+    for (int k = 0; g_honest_vision && k < in->n; k++) {   // remembered soldiers, as cv_foe_mem: not those seen at its last look (above)
+        struct intel_rec *e = &in->r[k];
+        if (e->kind != 1 || e->x < 0 || e->t == in->last || in->now - e->t > CV_MEMORY || e->owner <= 0) continue;
+        void *o = game_player(e->owner);
+        ee_unit_type *td = type_data(e->type);
+        if (!o || !td || class_is_building(unit_type_get_class_id(td)) || !is_enemy(pl, o) || !cv_mil(td)) continue;
+        ivec2 p = iv2(e->x, e->y);
+        int coming = 0;
+        if (ter_near(p.x, p.y) != (unsigned)into && ivec2_dist2(p, aim) > SG_FOE * SG_FOE) {
+            ee_unit_stats *st = st_rec(o, e->type);
+            if (!sn_in_time(p, aim, land, st ? unit_stats_get_speed(st) : 0.0f)) continue;
+            coming = 1;
+        }
+        if (st_side_add_rec(&g_sgs_foe, e->type, e->owner, e->hp, e->x, e->y)) nr += coming;
+    }
+    g_sn_def_n = nd; g_sn_reach_n = nr;
+}
+// the soldiers u (n) against the enemy at aim - over the water (across) their losses planned for, and the beach too;
+// into >= 0: against what it knows of that territory (THE WHOLE TERRITORY)
+internal float sn_judge(ee_player *pl, ee_unit *const *u, int n, int across, ivec2 aim, ivec2 beach, int into) {
     int skip = across ? sn_loss(pl, n) : 0;
     if (across && skip >= n) return 0.0f;
     st_side_clear(&g_sn_own);
     for (int k = skip; k < n; k++) st_side_add(&g_sn_own, u[k]);
-    stage_foe(pl, aim);
+    if (into >= 0) sn_terr_foe(pl, into, aim);
+    else { stage_foe(pl, aim); g_sn_reach_n = g_sn_def_n = 0; }
     float r = st_ratio(&g_sn_own, &g_sgs_foe);
     if (across && ivec2_dist2(aim, beach) > SG_FOE * SG_FOE) {
         stage_foe(pl, beach);
@@ -1320,7 +1402,7 @@ internal int sn_last_word(ee_player *pl, unsigned idx, int k, ee_unit *const *u,
     if (k < 0 || k >= SN_PUSHES) return 1;
     struct sn_push *p = &g_sn[idx & 15].push[k];
     if (!p->on || p->over || p->waves > 1) return 1;   // a later wave goes to those over
-    if (!p->judge_t || now - p->judge_t >= 2000) { p->judge_r = sn_judge(pl, u, n, 1, p->at, p->beach); p->judge_t = now ? now : 1; }
+    if (!p->judge_t || now - p->judge_t >= 2000) { p->judge_r = sn_judge(pl, u, n, 1, p->at, p->beach, -1); p->judge_t = now ? now : 1; }
     if (p->judge_r >= SN_LAST) { p->weak_t = 0; return 1; }
     if (!p->weak_t) {
         p->weak_t = now ? now : 1;
@@ -2305,7 +2387,12 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         p->on = 0; p->end_t = now ? now : 1; p->ncit = 0;   // THE BRIDGEHEAD's citizens work.c's again
         if (p->from >= 0 && p->from < PR_T) z->calm_t[p->from] = p->end_t + (p->wait ? p->wait : SN_PUSH_WAIT);
         for (int i = 0; i < nn; i++) if (z->m[i].ter == p->from) z->m[i].order_t = 0;   // back to their station
-        if (g_log) log_locked("# stations: P%u at %.1f min: the push from territory %d into %d is over - %s (%d soldiers, judged %.2f)\n", idx, now / 60000.0, p->from, p->into, end, cn, (double)ratio);
+        if (g_log) {
+            int def = 0;   // the enemy judged against: its defences of them
+            for (int g = 0; g < g_sgs_foe.ng; g++) if (class_is_building(unit_type_get_class_id(g_sgs_foe.g[g].td))) def += g_sgs_foe.g[g].count;
+            log_locked("# stations: P%u at %.1f min: the push from territory %d into %d is over - %s (%d soldiers of the %d it set out with, judged %.2f against %d of the enemy, %d of them defences)\n",
+                       idx, now / 60000.0, p->from, p->into, end, cn, p->start_n, (double)ratio, ratio > 0 ? g_sgs_foe.n : 0, ratio > 0 ? def : 0);
+        }
     }
     g_sn_np[idx].o = 0; g_sn_np[idx].s[0] = 0;
     z->bar = sn_bar(pl, idx, z, nn, now);   // BUILD-UP (looked at, logged, for the variant players too)
@@ -2431,7 +2518,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         }
         if (PUSH_TOGETHER(idx) && z->call_t && z->call_r == r && now >= z->call_t && now - z->call_t < SN_CALL && there > z->call_there) { z->call_there = there; z->call_t = now ? now : 1; }   // A CALL WHILE THEY COME
         if (there * 4 < cn * 3 && !recall) { SN_NOPUSH("into %d: still gathering, %d of %d there", into, there, cn); continue; }   // THE CALL AFTER A LOST PUSH calls at once; its push waits for them below
-        float ratio = sn_judge(pl, cand, cn, across, aim, beach);
+        float ratio = sn_judge(pl, cand, cn, across, aim, beach, !across && PUSH_WHOLE(idx) ? into : -1);
         if (sn_stale(idx) && ratio < SN_PUSH_LIGHT) { SN_NOPUSH("into %d: a stalemate's light push judged %.2f", into, (double)ratio); continue; }   // THE LIGHT PUSH: far stronger or not at all, no call (THE GUARD SET FREE: as before the mode)
         // THE CALL (the player 2026-11-16: "yellow just sits there, it has enough soilders to finish red or atleast take
         // the food source it desperratly needs, instead it seems completly dead" - 53 soldiers over 4 territories, 9 to 16
@@ -2461,7 +2548,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 if (land && area_id(unit_get_tile(m->u), 2) != land) continue;
                 left[m->ter]--; joiner[nj] = i; cand[cn + nj++] = m->u;
             }
-            float all = nj ? sn_judge(pl, cand, cn + nj, across, aim, beach) : ratio;
+            float all = nj ? sn_judge(pl, cand, cn + nj, across, aim, beach, !across && PUSH_WHOLE(idx) ? into : -1) : ratio;
             if (recall) z->recall[r] = 0;   // one call for a lost push
             if (all < need) { bar_held |= all >= SN_PUSH; z->bu_holds += all >= SN_PUSH; SN_NOPUSH("into %d at %d,%d: %d judged %.2f, with %d called %.2f - under %.2f", into, aim.x, aim.y, cn, (double)ratio, nj, (double)all, (double)need); continue; }
             if (nj) {
@@ -2482,8 +2569,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         p->across = across; p->from_land = area_id(rally[r], 2); p->to_land = area_id(g_ter.t[into].c, 2); p->beach = beach; p->left = cn; p->start_n = cn; p->over = 0; p->start_t = now ? now : 1; p->waves = 0; p->wave_t = 0;
         p->ncit = p->cits_want = p->nbh = p->sup_oc = p->recruits = 0; p->bh_t = p->weak_t = p->judge_t = 0; p->judge_r = ratio;
         z->pushes++; z->bu_wait = 0;   // BUILD-UP's PATIENCE
-        if (g_log) log_locked("# stations: P%u at %.1f min: territory %d pushes into %d%s - %d soldiers and siege at the %s at %d,%d, judged %.2f (enemy there: %d)%s\n",
-                              idx, now / 60000.0, r, into, across ? " across the water" : "", cn, ti >= 0 ? "scenario's target" : "building", p->at.x, p->at.y, (double)ratio, g_sgs_foe.n,
+        if (g_log) log_locked("# stations: P%u at %.1f min: territory %d pushes into %d%s - %d soldiers and siege at the %s at %d,%d, judged %.2f (enemy there: %d - %d defences, %d coming in time; its building looked at %.1f min ago)%s\n",
+                              idx, now / 60000.0, r, into, across ? " across the water" : "", cn, ti >= 0 ? "scenario's target" : "building", p->at.x, p->at.y, (double)ratio, g_sgs_foe.n, g_sn_def_n, g_sn_reach_n,
+                              intel_looked_ago(pl, aim.x, aim.y) == 0xFFFFFFFFu ? -1.0 : intel_looked_ago(pl, aim.x, aim.y) / 60000.0,
                               across ? " - the ferry carries them to the beach" : "");
     }
     if (bar_held && z->bu_look && now > z->bu_look) z->bu_wait += now - z->bu_look;   // BUILD-UP's PATIENCE
@@ -3094,6 +3182,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
 }
 internal void stations_install(const char *autotest_ini) {
     if (autotest_ini) g_v_sn_bu = ini_int("autotest", "v_push_buildup", -1, autotest_ini);   // BUILD-UP
+    if (autotest_ini) g_v_sn_whole = ini_int("autotest", "v_push_territory", -1, autotest_ini);   // THE WHOLE TERRITORY
     if (autotest_ini) g_v_sn_rams = ini_int("autotest", "v_ram_towers", -1, autotest_ini);   // RAMS AT THE TOWERS
     if (autotest_ini) g_v_sn_tog = ini_int("autotest", "v_push_together", -1, autotest_ini);   // TOGETHER
     if (autotest_ini) g_v_sn_body = ini_int("autotest", "v_siege_body", -1, autotest_ini);   // WITH THE MAIN BODY

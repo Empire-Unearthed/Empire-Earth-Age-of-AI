@@ -31,7 +31,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   fighting is heavy and for the plague's sick.
 - **Military:** a balanced army when it knows no counter, one strategist hero with an army (Battle Cry, healing),
   pushes that go out through their own gates, breaches that go for the gate and escort their siege, pushes that wait
-  for an overwhelming force (up to 4 to 1) while the AI has room to grow and its army gains on the enemy's, bombers
+  for an overwhelming force (up to 4 to 1) while the AI has room to grow and its army gains on the enemy's and are
+  sized by everything the AI knows in the territory they go into (not only round its first building), bombers
   that stay within their flight time, Airports moved toward the front, anti-air sized to the aircraft it has seen.
   Stalemates are broken by creeping towers forward.
 - **Navy and space:** carriers with their planes, sea scouting like land scouting, ships that hold station and
