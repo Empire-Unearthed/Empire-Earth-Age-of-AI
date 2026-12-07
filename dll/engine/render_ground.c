@@ -1600,6 +1600,7 @@ internal void rg_draw_now(int water, int again) {
     }
     // the overlay's levels (gov.x: how many; gol: each's origin, its picture's share a tile, the share its tiles take)
     cb[76] = (float)g_rg.ov_n;
+    cb[77] = wstr;   // gov.y: the surface's movement, for the ground's (its waterline: render_3d.c ground's sw)
     for (int k = 0; k < g_rg.ov_n; k++) {
         float *l = cb + 84 + k * 4, s = g_rg.ov[k][3] / (float)RG_OV_SIDE;
         l[0] = g_rg.ov[k][0]; l[1] = g_rg.ov[k][1]; l[2] = s; l[3] = fminf(1, g_rg.ov[k][2] * s);

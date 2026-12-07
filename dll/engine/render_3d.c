@@ -200,7 +200,7 @@ internal const char k_rd3_shader[] =
     " float4 vp; row_major float4x4 shm; float4 shk; float4 shp; float4 shx; float4 shy; float4 shz; float4 shl; float4 shs; float4 sha; float4 shf; };\n"
     "cbuffer p : register(b1) { int4 op; int4 aop; float4 fogc; float4 tf; float4 misc; float4 pshk; float4 shd; float4 sht;"
     " float4 shh; float4 wat; float4 sea; float4 wop; float4 wfc; float4 rfa; float4 rfb; float4 wav; float4 cau; float4 cat; row_major float4x4 shb; float4 shn[4]; float4 shq; };\n"
-    "cbuffer g : register(b3) { float4 gnd; float4 gla; float4 gld[8]; float4 glc[8]; float4 gbl; float4 gov; float4 grl; float4 gol[6]; };\n"   // the ground from the map (render_ground.c): on, the wobble's phase and strength, all seen; the game's lights: ambient and how many, toward each, each's colour; its borders: on, soft, noise's share, noise per tile; the overlay's levels, how many (x); the relief: a full brightness's height in tiles (0 none), a slice's texels across; each overlay level's origin, its share a tile, the share its tiles take (RG_OV_LEVELS)
+    "cbuffer g : register(b3) { float4 gnd; float4 gla; float4 gld[8]; float4 glc[8]; float4 gbl; float4 gov; float4 grl; float4 gol[6]; };\n"   // the ground from the map (render_ground.c): on, the wobble's phase and strength, all seen; the game's lights: ambient and how many, toward each, each's colour; its borders: on, soft, noise's share, noise per tile; the overlay's levels, how many (x), and the water surface's strength (y: the ground's waterline); the relief: a full brightness's height in tiles (0 none), a slice's texels across; each overlay level's origin, its share a tile, the share its tiles take (RG_OV_LEVELS)
     "Texture2D<float> gf : register(t7);\n"   // its cells' sight: 0, a half, all
     "Texture2DArray<float> ght : register(t13);\n"   // the ground's textures' heights, a slice each material (render_ground.c rgb_height)
     "Texture2D<uint4> gtq : register(t18); Buffer<float> gmn : register(t19); SamplerState ghw : register(s3);\n"   // a tile's corners' materials, a material's share a tile (render_ground.c rg_quad); repeating
@@ -247,7 +247,7 @@ internal const char k_rd3_shader[] =
     "struct I { float3 p : POSITION; float3 n : NORMAL; float4 c : COLOR; float2 t : TEXCOORD; uint w : WORLD; uint inst : INST; };\n"
     RD3_MORPH_HLSL
     "struct O { float4 p : SV_Position; float4 c : COLOR; float2 t : TEXCOORD0; float f : FOG; float4 q : TEXCOORD1;"
-    " float3 k : TEXCOORD2; float3 w : TEXCOORD3; float3 gw : TEXCOORD4; float4 gt : TEXCOORD5; float3 gl : TEXCOORD6;"
+    " float3 k : TEXCOORD2; float3 w : TEXCOORD3; float4 gw : TEXCOORD4; float4 gt : TEXCOORD5; float3 gl : TEXCOORD6;"
     " nointerpolation float3 cf : TEXCOORD7; nointerpolation uint gm : TEXCOORD8; float3 gnn : TEXCOORD9; float2 wk : TEXCOORD10;"
     " nointerpolation float4 wr : TEXCOORD11; };\n"
     // a unit's tint: how many of four texels around its origin's place in the map are nearer the sun by more than b
@@ -273,12 +273,13 @@ internal const char k_rd3_shader[] =
     // normal level: rg_space_quad) -2, lit by its own normal, fo the way it looks (the hills' shadows taken out in front of it)
     // (the water's side at the map's edge: its bottom corners, bit 25, keep their height and move as the seabed - grl.w, the
     // seabed's strength in the water's constants - render_ground.c THE WATER'S SIDE AT THE MAP'S EDGE)
-    "void ground(inout I i, out float4 gt, out float3 gl, out float2 fo, out uint gm, out float3 gnn) { gm = (i.w >> 2) & 0x3FFFFF; gnn = i.n; if (grl.z > 0 && ((i.w >> 24) & 1)) i.c.rgb = 1; bool wk = (i.w >> 25) & 1; i.w &= 3; int X = (int)i.p.x, Y = (int)i.p.y; float wv = sin(i.p.x * i.p.y + gnd.y); if (gnd.x > 1.5 && !wk) i.p.z = i.p.z < 0 ? wv * gnd.z : (wv - 1) * gnd.z * 0.5;"
+    "void ground(inout I i, out float4 gt, out float3 gl, out float2 fo, out uint gm, out float3 gnn, out float sw) { gm = (i.w >> 2) & 0x3FFFFF; gnn = i.n; if (grl.z > 0 && ((i.w >> 24) & 1)) i.c.rgb = 1; bool wk = (i.w >> 25) & 1; i.w &= 3; int X = (int)i.p.x, Y = (int)i.p.y; float wv = sin(i.p.x * i.p.y + gnd.y);"
+    " float ss = gnd.x > 1.5 ? gnd.z : gov.y; sw = i.p.z < 0 ? wv * ss : (wv - 1) * ss * 0.5; if (gnd.x > 1.5 && !wk) i.p.z = i.p.z < 0 ? wv * gnd.z : (wv - 1) * gnd.z * 0.5;"
     " else if (i.p.z < -0.5) i.p.z -= wv * (gnd.x > 1.5 ? grl.w : gnd.z); float l = 1;"
     " if (gnd.w == 0) { l = 0; for (int j = 0; j < 4; j++) { int2 a = int2(X - (j & 1), Y - (j >> 1)); if (a.x >= 0 && a.y >= 0) l += round(gf.Load(int3(a, 0)) * 2) * 0.125; } }"
     " float3 L = gla.rgb; for (int k = 0; k < (int)gla.w; k++) L += glc[k].rgb * max(0, dot(i.n, gld[k].xyz)); fo = i.w > 1 && abs(i.n.z) < 0.5 ? i.n.xy : float2(0, 0); gt = i.w > 1 ? float4(0, 0, 0, any(fo != 0) ? -2 : -1) : float4(i.c.zyx * i.w, i.w); gl = saturate(L) * l; i.w = 0; i.c.rgb *= saturate(L).bgr * l; i.n = 0; }\n"
     "float2 wslope(float2 w);\n"   // (below)
-    "O vs(I i, uint id : SV_VertexID) { O o; uint cp = morph(i, id); o.gt = 0; o.gl = 0; o.gm = 0; o.gnn = 0; float2 fo = 0; if (gnd.x > 0) ground(i, o.gt, o.gl, fo, o.gm, o.gnn); uint r = i.w * 8; float4 r0 = wt.Load(r); float b = r0.w; r0.w = 0;"   // _14: the draw's size (SH_TINT)
+    "O vs(I i, uint id : SV_VertexID) { O o; uint cp = morph(i, id); o.gt = 0; o.gl = 0; o.gm = 0; o.gnn = 0; float2 fo = 0; float sw = 0; if (gnd.x > 0) ground(i, o.gt, o.gl, fo, o.gm, o.gnn, sw); uint r = i.w * 8; float4 r0 = wt.Load(r); float b = r0.w; r0.w = 0;"   // _14: the draw's size (SH_TINT)
     " float4x4 world = gnd.x > 0 ? float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) : float4x4(r0, wt.Load(r + 1), wt.Load(r + 2), wt.Load(r + 3));"
     " float4 p = mul(float4(i.p, 1), world), pp = p;"
     // what is drawn under the water's level after the water's step (wsp.x 1, its circles' parts not: wsp.y; the
@@ -325,7 +326,7 @@ internal const char k_rd3_shader[] =
     "  c = float4(saturate(e.rgb + a.rgb * am + d.rgb * df), d.a);"
     // a caster in a shadow (shadows all on): its colour without the lights' diffuse part, as much as the strength takes
     "  o.k = saturate(e.rgb + a.rgb * am + d.rgb * df * (1 - shk.w)) / max(c.rgb, 0.001); }"
-    " o.c = c; o.t = i.t; o.gw = i.p; o.cf = float3(cp, i.t);"
+    " o.c = c; o.t = i.t; o.gw = float4(i.p, sw); o.cf = float3(cp, i.t);"
     " float3 q = mul(p, view).xyz; float z = vp.z > 0.5 ? length(q) : q.z, f = fog_at(z);"
     // what lies under the water takes the fog of the place the line of sight enters it (render_water.c) - the game's
     // own again toward the fog's end, where the ground's mesh stops
@@ -569,10 +570,13 @@ internal const char k_rd3_shader[] =
     " if (misc.y > 0.5) c.rgb = lerp(fog_sky(i.p.xy), c.rgb, saturate(i.f));"
     // the overlay laid on the ground and the water's surface by their place on the map (render_ground.c gov) - their own
     // vertices' (gw: the map's tiles, the level at 0; w goes through the shadows' constants, set only with them on); the ground
-    // under the water's level none - the line is the surface's. Over the water its alpha joins the surface's: the line as
-    // strong over the seabed behind it as on land. The finest level that holds the pixel, faded into the next over its
-    // edge's 20th (the last: all of it)
-    " if (gnd.x > 0 && gov.x > 0 && (gnd.x > 1.5 || i.gw.z >= -0.02)) { float4 o = 0; float ow = 1; int on = (int)gov.x;"
+    // under the water's surface none - the line is the surface's. The surface as it moves (gw.w: its height at the
+    // ground's vertex, sin(x y + phase) times its strength, over land half of (sin - 1) - the water's own triangles are the
+    // ground's): under the level fixed at -0.02 the line was drawn twice where a wave stood over the ground, on the ground and
+    // on the surface above it (the player, 2026-12-07: "the overlay overlaps at the water line"). Over the water its alpha
+    // joins the surface's: the line as strong over the seabed behind it as on land. The finest level that holds the pixel,
+    // faded into the next over its edge's 20th (the last: all of it)
+    " if (gnd.x > 0 && gov.x > 0 && (gnd.x > 1.5 || i.gw.z >= i.gw.w - 0.005)) { float4 o = 0; float ow = 1; int on = (int)gov.x;"
     "  [loop] for (int k = 0; k < on && ow > 0; k++) { float2 u = (i.gw.xy - gol[k].xy) * gol[k].z, m = min(u, gol[k].w - u);"
     "   float a = k + 1 < on ? saturate(min(m.x, m.y) / (gol[k].w * 0.05)) : all(m >= 0) ? 1 : 0;"
     "   if (a > 0) { o += ow * a * gom.SampleLevel(s, float3(u, k), 0); ow *= 1 - a; } }"
