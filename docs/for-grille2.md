@@ -36,6 +36,26 @@ What a player on Linux or macOS misses:
 - **Your map-options and terrain-colour dialogs** (Win32): not there.
 - **The mod's crash log**: Windows only (`dll/eeaimod.c:1135`).
 
+## Fixed in our fork while setting up the CI build
+
+The first CI runs on Linux and macOS found the module did not build there at all. All fixed on our fork's `openee64`
+branch, one commit each, nothing changed on Windows:
+
+- `aee85ef` **gen_openee64.py ran on Windows only** (ours): it decoded names with Windows' dbghelp and read the
+  Windows build's list alone. It now uses OpenEE64's own decoder and, on a Linux or macOS machine, that build's list.
+- `7772541` **Two Windows calls from your 12-06 commits**: `lstrcmpiA` in settings.c (now `os_strcmpi`, as the rest
+  of the file) and the shot command's wait on `g_present_frames` (Windows' renderer only; now under `_WIN32`).
+- `8606a12` **`player_stock_at` came back in founding.c and priority.c** (9b07845). OpenEE64 keeps the stock as
+  `long`, 8 bytes off Windows, so the pointer is NULL there: `found_own_ok` would have decided differently on Linux
+  (a desync) and `prio_refuses` would have crashed. Both read `player_get_stock(pl, r)` now, as the rest of the AI
+  has since a75bc6d. The generator's layout check is what stopped it; please keep to get/set for OpenEE64's arrays.
+- `340915c` **Nine hand-named symbols with a std type** (ours): macOS's libc++ spells `std::vector` differently from
+  Linux's libstdc++. layer.h's `AOI_DECORATED(Microsoft, Linux, macOS)` carries the third name, and the generator
+  now checks every hand-written name against each build's list before anything compiles.
+- `db26386` **`rd_lean_end`** (071fd1d) is defined in render.c's Windows part only but called by control.c on every
+  system: a stub beside render.c's other Linux/macOS stubs. CI now also checks that every name the Linux module
+  needs is defined (a Linux link lets a missing one through until the game loads the mod).
+
 ## Two things that could put a mixed Windows/Linux game out of step
 
 These matter more than the gaps above: in a multiplayer game every AI runs on every PC, so a decision that differs by
@@ -79,7 +99,8 @@ All are in your files, so they are yours to take or change; if you would rather 
   with a conversation about the layout, not code.
 - **A CI build on Linux and macOS** (`.github/workflows/openee64.yml` in our fork, beside this file): OpenEE64's develop
   built for the system, then `scripts/build/openee64.sh` with `OPENEE64_TARGET`. It proves the module compiles and links
-  there; it plays no game (no game data in CI). Take it or leave it: your repo had no CI, and it runs on your account's
-  minutes if you merge it (free on a public repository).
+  there and, on Linux, that every name it needs is defined; it plays no game (no game data in CI). The built mod is the
+  run's download. Take it or leave it: your repo had no CI, and it runs on your account's minutes if you merge it (free
+  on a public repository). It would have caught every item of the section above the day it was pushed.
 - **Testing:** the module has never been loaded in a Linux or macOS game yet. The plan is one game alone on each,
   then a mixed Windows/Linux and Windows/macOS game, after points 1 to 3 above.
