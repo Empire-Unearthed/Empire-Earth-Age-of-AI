@@ -4317,10 +4317,12 @@ internal int mg_town_fits(const struct mg *g, const uint8_t *seen, const uint8_t
         }
     return fhi - flo <= MG_TOWN_LEVEL;
 }
+struct mg_pack;
+internal int mg_town_keeps(const struct mg_pack *k, int x, int y, int s);
 // the best low corner for a building of size s: its middle within hi tiles of the point near (doubled: a tile's middle
 // 2x + 1), the nearest first, then the nearest to the point tie (doubled), the side of way (wx, wy) costing
 // MG_TOWN_FRONT more; v (THE PACKING's view, NULL none): as the AI lays a building it doesn't pack (ai/packing.c
-// tb_access_ok), its walkable ring one arc and its neighbours' way out kept; 0: none
+// tb_access_ok), its walkable ring one arc, its neighbours' way out and their ground kept (mg_town_keeps); 0: none
 internal int mg_town_spot(const struct mg *g, const struct pack_view *v, const uint8_t *seen, const uint8_t *took, int s, int farm, int nx2, int ny2, int hi,
                           int tx2, int ty2, int wx, int wy, int *ox, int *oy) {
     long best = -1;
@@ -4331,7 +4333,7 @@ internal int mg_town_spot(const struct mg *g, const struct pack_view *v, const u
             if (d2 > 4L * hi * hi) continue;
             long score = (d2 + ((long)dx * wx + (long)dy * wy > 0 ? 4L * MG_TOWN_FRONT : 0)) * 65536 + ex * ex + ey * ey;   // (the tie under a step of d2: 4)
             if ((best >= 0 && score >= best) || !mg_town_fits(g, seen, took, x, y, s, farm)) continue;
-            if (v && (!pack_ring_ok(v, x, y, s, 0, NULL) || !pack_neighbours_ok(v, x, y, s))) continue;
+            if (v && (!mg_town_keeps(v->ctx, x, y, s) || !pack_ring_ok(v, x, y, s, 0, NULL) || !pack_neighbours_ok(v, x, y, s))) continue;
             best = score; *ox = x; *oy = y;
         }
     return best >= 0;
@@ -4374,15 +4376,43 @@ internal int mg_town_silo(const struct mg *g, const uint8_t *seen, const uint8_t
 #define MG_TOWN_BUILT 64
 struct mg_built { int16_t x, y; uint8_t s, kin, drop; };   // a building of the town: low corner, size; one to pack against, a drop site
 struct mg_pack { const struct mg *g; const uint8_t *seen, *took; int sc, c0, nb; struct mg_built b[MG_TOWN_BUILT]; };
+internal int mg_pk_ring(const struct mg_pack *k, int t, int x, int y) {   // tile x, y, taken by town t, is the tile round its Capitol
+    const struct mg *g = k->g;
+    int st = t - 1, x0 = g->sx[st] + k->c0, y0 = g->sy[st] + k->c0, x1 = x0 + k->sc + 1, y1 = y0 + k->sc + 1;
+    return x >= x0 && y >= y0 && x <= x1 && y <= y1 && (x == x0 || y == y0 || x == x1 || y == y1);
+}
 internal int mg_pk_walk(const struct pack_view *v, int x, int y) {
     const struct mg_pack *k = v->ctx;
-    const struct mg *g = k->g;
-    int n = g->n;
+    int n = k->g->n;
     if (x < 0 || y < 0 || x >= n || y >= n || !k->seen[y * n + x]) return 0;
     int t = k->took[y * n + x];
-    if (!t || (t & MG_TOWN_FARM_TOOK)) return 1;
-    int st = t - 1, x0 = g->sx[st] + k->c0, y0 = g->sy[st] + k->c0, x1 = x0 + k->sc + 1, y1 = y0 + k->sc + 1;   // (its Capitol's tile round it)
-    return x >= x0 && y >= y0 && x <= x1 && y <= y1 && (x == x0 || y == y0 || x == x1 || y == y1);
+    return !t || (t & MG_TOWN_FARM_TOOK) || mg_pk_ring(k, t, x, y);
+}
+internal int mg_pk_built(const struct mg_pack *k, int x, int y) {   // a town's building stands on tile x, y (not a farm)
+    int n = k->g->n, t = x >= 0 && y >= 0 && x < n && y < n ? k->took[y * n + x] : 0;
+    return t && !(t & MG_TOWN_FARM_TOOK) && !mg_pk_ring(k, t, x, y);
+}
+// THE GROUND UNDER THE NEIGHBOURS (as the AI's, ai/defence.c ground_keeps): a building of 2 tiles a side or more is
+// cut down to its footprint's lowest corner as it is made (building_level_ground, the game's rule); a corner it shares
+// with a town's building stays as it is only within MG_TOWN_KEEP of that lowest - it stands beside it uphill, cut to
+// its level (the player 2026-12-07: "the game allows flattening the ground to match the existing building height to
+// an extend"); one downhill would sink the other's edge
+#define MG_TOWN_KEEP 0.05f   // height steps
+internal int mg_town_keeps(const struct mg_pack *k, int x, int y, int s) {
+    const struct mg *g = k->g;
+    if (s < 2) return 1;   // (it levels nothing)
+    float lo = 1e9f;
+    for (int cy = y; cy <= y + s; cy++)
+        for (int cx = x; cx <= x + s; cx++) lo = fminf(lo, g->h[cy * g->m + cx]);
+    for (int cy = y; cy <= y + s; cy++)
+        for (int cx = x; cx <= x + s; cx++) {
+            if ((cy != y && cy != y + s && cx != x && cx != x + s) || g->h[cy * g->m + cx] - lo <= MG_TOWN_KEEP) continue;   // (an inner corner is its own)
+            for (int q = 0; q < 4; q++) {   // the tiles round the corner beyond the footprint
+                int tx = cx - 1 + (q & 1), ty = cy - 1 + (q >> 1);
+                if (!(tx >= x && ty >= y && tx < x + s && ty < y + s) && mg_pk_built(k, tx, ty)) return 0;
+            }
+        }
+    return 1;
 }
 internal const struct mg_built *mg_pk_at(const struct mg_pack *k, int x, int y) {   // the town's building on tile x, y, NULL none
     for (int i = 0; i < k->nb; i++) {
@@ -4426,7 +4456,8 @@ internal int mg_town_clear(const struct mg_pack *k, int x, int y, int s) {
 }
 // THE PACKING's spot for a building of size s: its middle within hi tiles of the Capitol's (doubled: cx2, cy2), the
 // least of its distance from it (tiles, the larger way) less PK_TOUCH a tile it touches, the side of way (wx, wy)
-// costing MG_TOWN_FRONT_R more, ties the nearest; off what wants its room (mg_town_clear). 0: none
+// costing MG_TOWN_FRONT_R more, ties the nearest; off what wants its room (mg_town_clear), its neighbours' ground
+// kept (mg_town_keeps). 0: none
 internal int mg_town_pack(const struct mg *g, const struct pack_view *v, const uint8_t *seen, const uint8_t *took, int s,
                           int cx2, int cy2, int hi, int wx, int wy, int *ox, int *oy) {
     long long best = 0;
@@ -4435,7 +4466,7 @@ internal int mg_town_pack(const struct mg *g, const struct pack_view *v, const u
         for (int x = cx2 / 2 - hi - s; x <= cx2 / 2 + hi; x++) {
             int dx = 2 * x + s - cx2, dy = 2 * y + s - cy2, touch;
             long d2 = (long)dx * dx + (long)dy * dy;
-            if (d2 > 4L * hi * hi || !mg_town_fits(g, seen, took, x, y, s, 2) || !pack_ring_ok(v, x, y, s, 1, &touch)) continue;
+            if (d2 > 4L * hi * hi || !mg_town_fits(g, seen, took, x, y, s, 2) || !mg_town_keeps(v->ctx, x, y, s) || !pack_ring_ok(v, x, y, s, 1, &touch)) continue;
             int r2 = abs(dx) > abs(dy) ? abs(dx) : abs(dy);   // (doubled)
             long long score = (long long)(r2 + ((long)dx * wx + (long)dy * wy > 0 ? 2 * MG_TOWN_FRONT_R : 0) - 2 * PK_TOUCH * touch) * 65536 + d2;
             if ((found && score >= best) || !mg_town_clear(v->ctx, x, y, s) || !pack_row_ok(v, x, y, s) || !pack_neighbours_ok(v, x, y, s)) continue;
