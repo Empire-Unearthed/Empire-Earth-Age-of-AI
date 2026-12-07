@@ -147,6 +147,7 @@ internal uint32_t tc_state_of(const rd_device *d, int role, int sil) {
     memset(&s, 0, sizeof s);
     s.tex = d->tex[0];
     memcpy(s.rs, d->rs, sizeof s.rs);
+    for (int k = 0; k < RD_FOG_RS; k++) s.rs[k_rd_fog_rs[k]] = 0;   // (the fog: the frame's own at the draw - tc_emit)
     memcpy(s.tss, d->tss[0], sizeof s.tss);
     s.role = role, s.sil = sil;   // (sh_b, a part's size, goes into its entry: rd3_entry)
     uint32_t *last = &g_tc.last[role == SH_CARD];
@@ -299,8 +300,17 @@ internal int tc_still(tc_chunk *ch, const in_ctx *c0, rd_device *d) {
     }
     return 1;
 }
-// a kept chunk drawn: its sums into the shadows', its groups as draws of its buffer's entries
+// a kept chunk drawn: its sums into the shadows', its groups as draws of its buffer's entries. Its states as they were
+// when it was made but for the fog, which is the ground's of this frame (render_ground.c g_rg_fog; without one, the
+// device's now): the fog's colour follows the time of day and its start and end the camera, and a chunk is kept through
+// both. With the fog it was made in, a chunk's trees kept a colour of minutes before - not the ground's, so the fog toward
+// the sky's gradient passed them by (render_frame.c rf_draw: a draw fogged in another colour keeps it) and each tree was
+// one flat colour, which changed only when its chunk was made again (the player, 2026-12-07: "the trees in fog are stille
+// wrong, taking on a single fog color for the whole object, that single fog color also updates delayed, very noticable in
+// the golden hours")
 internal void tc_emit(tc_chunk *ch, rd_device *d) {
+    DWORD fog[RD_FOG_RS];
+    for (int k = 0; k < RD_FOG_RS; k++) fog[k] = g_rg_fog_ok ? g_rg_fog[k] : d->rs[k_rd_fog_rs[k]];
     for (int a = 0; a < 3; a++) {
         if (ch->lo[a] < g_sh.lo[a]) g_sh.lo[a] = ch->lo[a];
         if (ch->hi[a] > g_sh.hi[a]) g_sh.hi[a] = ch->hi[a];
@@ -312,6 +322,7 @@ internal void tc_emit(tc_chunk *ch, rd_device *d) {
         const tc_state *s = &g_tc.st[g->state];
         d->tex[0] = s->tex;
         memcpy(d->rs, s->rs, sizeof d->rs);
+        for (int k = 0; k < RD_FOG_RS; k++) d->rs[k_rd_fog_rs[k]] = fog[k];
         memcpy(d->tss[0], s->tss, sizeof d->tss[0]);
         d->sh_role = s->role, d->sh_b = s->b, d->sh_card = 0;
         d->changed |= RD_CH_VC | RD_CH_RS | RD_CH_TEX;
