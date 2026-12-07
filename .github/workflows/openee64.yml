@@ -1,0 +1,86 @@
+name: openee64
+
+# The mod's OpenEE64 module on Linux and macOS (docs/openee64.md "Building"): OpenEE64's develop built for the
+# system (its own CI's steps: tools/xbuild.py sdl3, then game), then scripts/build/openee64.sh with OPENEE64_TARGET
+# against it. Proves the module compiles and links there; it plays no game (that needs the game's data). Windows
+# builds on the player's PC. The built mod folder is the run's download for a week.
+
+on:
+  push:
+    branches: [openee64]
+    paths: ["dll/**", "openee64/**", "config/**", "scripts/build/openee64*", "scripts/build/gen_openee64*",
+            ".github/workflows/openee64.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: openee64-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux-x86_64
+          - os: macos-latest
+            target: macos-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      OPENEE64: ${{ github.workspace }}/OpenEE64
+      OPENEE64_TARGET: ${{ matrix.target }}
+      PY: python3
+      JOBS: "4"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: mod
+      - uses: actions/checkout@v4
+        with:
+          repository: Empire-Unearthed/OpenEE64
+          ref: develop
+          path: OpenEE64
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # (as OpenEE64's ci.yml: clang 18 and the window system's headers on Ubuntu 22.04)
+      - name: Packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main" | sudo tee /etc/apt/sources.list.d/llvm-18.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 lld-18 cmake ninja-build pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev \
+            libibus-1.0-dev libdecor-0-dev
+          echo "CC=clang-18" >> "$GITHUB_ENV"
+          echo "CXX=clang++-18" >> "$GITHUB_ENV"
+      - name: OpenEE64's downloads (wgpu-native, SDL3)
+        working-directory: OpenEE64
+        run: python3 -I tools/fetch_posix.py wgpu sdl3
+      - name: SDL3
+        working-directory: OpenEE64
+        run: python3 -I tools/xbuild.py sdl3 -j 4
+      - name: OpenEE64 (the game the module links against)
+        working-directory: OpenEE64
+        run: python3 -I tools/xbuild.py game --game ee -j 4
+      - name: The mod's module
+        working-directory: mod
+        run: sh scripts/build/openee64.sh
+      - name: What was built
+        shell: bash
+        run: |
+          M="OpenEE64/build/xbuild/${OPENEE64_TARGET}/game/mods/Age of AI"
+          ls -la "$M"
+          file "$M"/ageofai.* || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: age-of-ai-${{ matrix.target }}
+          path: OpenEE64/build/xbuild/${{ matrix.target }}/game/mods/Age of AI
+          retention-days: 7
