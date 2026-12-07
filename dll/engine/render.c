@@ -1609,4 +1609,5 @@ internal inline int rd_text_layer(void *p, const RECT *r, const uint8_t *b, cons
     return 0;
 }
 internal inline void rd_shaders_warm_start(void) {}
+internal inline int rd_lean_end(void) { return 0; }   // (never lean: no own renderer)
 #endif

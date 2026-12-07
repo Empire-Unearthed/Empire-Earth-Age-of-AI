@@ -73,6 +73,24 @@ jobs:
       - name: The mod's module
         working-directory: mod
         run: sh scripts/build/openee64.sh
+      # (a Linux module links with names left open, found as the game loads it: each must be the game's or a system
+      # library's, or the load fails. macOS's link already refuses a name nothing defines)
+      - name: Every name the module needs is there (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          G="OpenEE64/build/xbuild/${OPENEE64_TARGET}/game"
+          nm -D --undefined-only "$G/mods/Age of AI/ageofai.so" | awk '$1 == "U" { sub(/@.*/, "", $2); print $2 }' \
+            | sort -u > need.txt
+          { nm -D --defined-only "$G/empire-earth"
+            for l in libc.so.6 libm.so.6 libstdc++.so.6 libgcc_s.so.1 libpthread.so.0 libdl.so.2; do
+              nm -D --defined-only "/lib/x86_64-linux-gnu/$l"
+            done; } | awk '{ sub(/@.*/, "", $3); print $3 }' | sort -u > have.txt
+          missing=$(comm -23 need.txt have.txt)
+          if [ -n "$missing" ]; then
+            echo "::error::the module needs names nothing defines:"; echo "$missing"; exit 1
+          fi
+          echo "$(wc -l < need.txt) names the module needs, each one the game's or a system library's"
       - name: What was built
         shell: bash
         run: |
