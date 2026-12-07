@@ -120,7 +120,7 @@ struct sn_unit { ee_unit *u; int id; short ter; uint8_t pool, scout, post; int8_
 #define SN_LAST_WEAK 20000       // ... judged less this long: called off
 #define SN_CALLED_OFF 600000     // ... then no push from that territory this long
 struct sn_bh { int kind, type, state, bid; ee_unit *b; ivec2 p; uint32_t t; };   // kind 0 a tower, 1 a Hospital, 2 a Temple, 3 a production building, 4 a Town Center (else a Settlement); state 0 to lay (t: since), 1 going up, 2 standing, 3 dropped or destroyed
-struct sn_push { short from, into; int on; uint32_t end_t; ivec2 at, mmid; int mn, mnear, start_n;   // start_n: its soldiers when it set out (BEATEN); mn: its soldiers (no siege); mmid, mnear: the middle of their main body, how many there (THE SIEGE'S ESCORT, WITH THE MAIN BODY)
+struct sn_push { short from, into; int on; uint32_t end_t; ivec2 at, mmid; int mn, mnear, start_n; uint32_t rg_t, rg_end;   // REGROUP: gathering since rg_t (0: not), the last one ended at rg_end;   // start_n: its soldiers when it set out (BEATEN); mn: its soldiers (no siege); mmid, mnear: the middle of their main body, how many there (THE SIEGE'S ESCORT, WITH THE MAIN BODY)
                  int esc, hands;   // A BREACH this look: its piece escorted (THE SIEGE'S ESCORT), its soldiers hitting it (HANDS AT THE WALL)
                  int across, left, over, waves; unsigned from_land, to_land; ivec2 beach; uint32_t start_t, wave_t;   // waves: set out so far, wave_t: the next one waits for transports since then (ferry.c ONE WAVE AT A TIME); ACROSS: over the water - its lands, the beach; soldiers of it still on the land it left, and over on the other
                  uint32_t way_t; int breach, round_, straight; ivec2 wall; uint32_t near_t, force_t, wait, hold_t; int near_d; ivec2 near_at;   // hold_t: THE CLEARED GROUND is held since then   // STUCK: near_d the nearest its middle came to near_at (squared), at near_t; force_t: a breach THE WAY did not find, since then; wait: before the next push from there (0: SN_PUSH_WAIT)   // THE WAY: looked at way_t; breach: a wall to bring down at `wall`; the walk round and through, in cells
@@ -180,6 +180,7 @@ internal struct sn_st {
     uint32_t calm_t[PR_T];   // no push from that territory before then (its last push's end + wait) - its own: kept in the push's slot, the wait was lost when a later push took the slot over
     uint32_t res_t, res_out_t, res_in_t; unsigned res_in, res_out; ee_unit *res_last; int res_last_n, res_room, res_claim;   // THE RESERVE: its last look, the last fortress let out, the last load; soldiers in, out; the room spare and the training's claim at the last look
     int res_last_id;   // THE RESERVE: res_last's serial
+    unsigned regroups;   // REGROUP: so far
     unsigned joins, held;   // TOGETHER: pushes joined by another territory's soldiers; groups held back from a fight for more
     unsigned moved, orders, pushes, won, lost, scouted, looks, breaches, groups, grouped, demos, stale, formed, gates; int due;   // looks: scouts' goals inside their territory (THROUGH THE TERRITORY)   // gates: siege set at an enemy gate (SIEGE AT THE GATES)   // formed: formations laid out at rest (A STANDING FORMATION)   // due: territories a scout goes to (A LOOK AGAIN)   // stale: orders taken for dead (A STUCK ORDER)   // demos: soldiers set at an enemy wall (DEMOLITION)   // groups: orders to several at once, grouped: the soldiers in them
     int need_on; ivec2 need_at;   // where the force meets the enemy next (sn_need_at)
@@ -327,6 +328,26 @@ internal int holy_prophets(unsigned idx);   // holy.c: its prophets (TEMPLE FIRS
 #define SN_BODY_TRY 48
 internal int g_sn_body = 1, g_v_sn_body = -1;   // [autotest] v_siege_body: 0 the variant players' siege with the middle of all
 #define SIEGE_BODY(idx) PV(idx, g_v_sn_body, g_sn_body)
+// REGROUP (the player 2026-12-07, the same game: "also the soilders didnt group properly, the units should try to stay
+// together and regroup regularly, that makes them much more effective than spreading over the whole territory"): each
+// soldier of a push went at its building on its own, attack-moving, and took on whatever it met - those who fought fell
+// behind, those who didn't ran on, the new ones came after: one push strung out over the territory. Now a push whose
+// main body (WITH THE MAIN BODY) holds fewer than SN_RG_START of its soldiers gathers: every soldier of it goes to the
+// body's middle (attack-moving still, in formation as a group) until the body holds SN_RG_DONE of them, or SN_RG_MAX has
+// passed (some can't come: in a fight, a long way off); then it goes on at its building, and gathers again no sooner
+// than SN_RG_GAP later. Not across the water, not at a breach, not while it holds cleared ground; its STUCK clock stands
+// meanwhile.
+// MEASURED 2026-12-07 on his save (zz_siege, minute 99.5 to 131, 12 runs: both AIs with it, both without, each alone;
+// P3 the army, P2 7 to 85 soldiers): P3 with it 6 runs, without 6 - losses 276 against 307, kills 217 against 220,
+// soldiers at the end 377 against 368, buildings razed 12.2 against 8.5, pushes won 10 of 16 against 7 of 18 (lost 1
+// against 3); of the soldiers that died, alone 36% against 40% (both AIs). 4 to 35 gatherings a run.
+#define SN_RG_START 3 / 4
+#define SN_RG_DONE 9 / 10
+#define SN_RG_MAX 60000
+#define SN_RG_GAP 30000
+#define SN_RG_AT 6               // ... at the body's middle within this
+internal int g_sn_rg = 1, g_v_sn_rg = -1;   // [autotest] v_push_regroup: 0 the variant players' pushes never gather
+#define PUSH_REGROUP(idx) PV(idx, g_v_sn_rg, g_sn_rg)
 // SIEGE AT THE GATES (the player 2026-11-17: gates as the force's targets did nothing - "gates arent attacked by units
 // automaticly (good, it would bind them for to long) ... ignored like other walls, but siege shoulkd take intrest in them
 // and attack them directly"): a siege weapon in a push, or in a territory of its with enemies, attacks the nearest enemy
@@ -2027,6 +2048,15 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 }
             }
         }
+        if (p->rg_t && (!PUSH_REGROUP(idx) || p->across || p->breach || p->hold_t || p->mnear >= p->mn * SN_RG_DONE || now < p->rg_t || now - p->rg_t >= SN_RG_MAX)) {   // REGROUP: done
+            p->rg_t = 0; p->rg_end = now ? now : 1;
+            for (int i = 0; i < nn; i++) if (z->m[i].ter == p->from) z->m[i].order_t = 0;
+        } else if (!p->rg_t && PUSH_REGROUP(idx) && !p->across && !p->breach && !p->hold_t && p->mn >= SN_SIEGE_ESCORT && p->mnear < p->mn * SN_RG_START &&
+                   (!p->rg_end || now < p->rg_end || now - p->rg_end >= SN_RG_GAP)) {   // REGROUP: spread out
+            p->rg_t = now ? now : 1; z->regroups++;
+            for (int i = 0; i < nn; i++) if (z->m[i].ter == p->from) z->m[i].order_t = 0;
+            if (g_log) log_locked("# stations: P%u at %.1f min: the push from territory %d into %d regroups at %d,%d - %d of its %d soldiers there\n", idx, now / 60000.0, p->from, p->into, p->mmid.x, p->mmid.y, p->mnear, p->mn);
+        }
         ivec2 mid = cn ? iv2((int)(sx / cn), (int)(sy / cn)) : p->at;
         ivec2 lead = mid;   // THE WAY's start: the soldier nearest their middle (the middle itself can lie in a wood or on water)
         for (int i = 0, ld = 0x7FFFFFFF; i < nn; i++) {
@@ -2097,7 +2127,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         // ITS FRONT (the same save, the next look: with both changes on yellow's push was over "stuck" at 239.3 just as
         // its first soldiers stood 6 tiles from magenta's building - strung out round the lake, their middle lay on the
         // water and came no nearer): how near it has come is its soldier nearest the building, not their middle.
-        if (!end && !p->hold_t) {
+        if (!end && !p->hold_t && p->rg_t) p->near_t = now ? now : 1;   // REGROUP: no nearer meanwhile, and not stuck
+        else if (!end && !p->hold_t) {
             int d = cn ? front : 0;
             if (!p->near_t || now < p->near_t || p->near_at.x != p->at.x || p->near_at.y != p->at.y || d * 10 < p->near_d * 8) { p->near_t = now ? now : 1; p->near_d = d; p->near_at = p->at; }
             else if (now - p->near_t >= SN_STUCK && d > SN_STUCK_AT * SN_STUCK_AT) {
@@ -2315,7 +2346,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (there * 4 < cn * 3) { SN_NOPUSH("into %d: still gathering, %d of %d there", into, there, cn); continue; }   // (after a lost push's call)
         struct sn_push *p = &z->push[slot];
         if (PUSH_TOGETHER(idx) && z->call_t && z->call_r == r) z->call_t = 0;   // A CALL WHILE THEY COME: over as its push starts
-        p->on = 1; p->from = (short)r; p->into = (short)into; p->at = aim; p->end_t = 0; p->way_t = 0; p->breach = 0; p->near_t = p->force_t = p->wait = p->hold_t = 0;
+        p->on = 1; p->from = (short)r; p->into = (short)into; p->at = aim; p->end_t = 0; p->way_t = 0; p->breach = 0; p->near_t = p->force_t = p->wait = p->hold_t = 0; p->rg_t = p->rg_end = 0;
         p->across = across; p->from_land = area_id(rally[r], 2); p->to_land = area_id(g_ter.t[into].c, 2); p->beach = beach; p->left = cn; p->start_n = cn; p->over = 0; p->start_t = now ? now : 1; p->waves = 0; p->wave_t = 0;
         p->ncit = p->cits_want = p->nbh = p->sup_oc = p->recruits = 0; p->bh_t = p->weak_t = p->judge_t = 0; p->judge_r = ratio;
         z->pushes++;
@@ -2800,7 +2831,8 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             d = pu->wall; reach = 6;
             if (m->pool == SNP_SIEGE) { d = pu->mmid; reach = 4; }   // ... else with them
         } else
-        if (pu) { d = m->pool == SNP_SIEGE ? pu->mmid : pu->at; reach = m->pool == SNP_SIEGE ? 4 : 5; }   // THE SIEGE'S ESCORT: in a push the siege goes where its soldiers are, never ahead to the building
+        if (pu && pu->rg_t) { d = pu->mmid; reach = m->pool == SNP_SIEGE ? 4 : SN_RG_AT; }   // REGROUP: all at the body's middle
+        else if (pu) { d = m->pool == SNP_SIEGE ? pu->mmid : pu->at; reach = m->pool == SNP_SIEGE ? 4 : 5; }   // THE SIEGE'S ESCORT: in a push the siege goes where its soldiers are, never ahead to the building
         else if (fn[r] > 0 && s->t[r].role != TVR_NONE && (m->pool != SNP_SIEGE || ac[r] >= SN_SIEGE_ESCORT)) { d = iv2(fx[r] / fn[r], fy[r] / fn[r]); reach = 5; }   // enemies there: the siege only with soldiers of its there
         else if (m->pool == SNP_SIEGE && !(fn[r] > 0 && s->t[r].role != TVR_NONE)) fight = 0;
         if (ivec2_dist2(p, d) <= reach * reach) { m->wait_t = 0; continue; }
@@ -2883,10 +2915,10 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             if ((BK_SHARED(idx) ? !g_bk[idx].shelter[k] : g_bk[idx].store[k] == 2) && bk_fo_ok(idx, k)) {
                 rh += BK_SHARED(idx) ? bk_held_kind(g_bk[idx].f[k], 0) : bk_held(g_bk[idx].f[k]); rf++;
             }
-        log_locked("# stations: P%u at %.1f min: the main force %d, siege %d, anti-air %d, scouts %d (%d of them with the ferry; territories never stood in: %d, due a look again: %d) | pushes on %d, so far %u started, %u won, %u lost, %u joined by another territory, %u groups held back for more | "
+        log_locked("# stations: P%u at %.1f min: the main force %d, siege %d, anti-air %d, scouts %d (%d of them with the ferry; territories never stood in: %d, due a look again: %d) | pushes on %d, so far %u started, %u won, %u lost, %u joined by another territory, %u groups held back for more, %u regroups | "
                    "the reserve %d soldiers in %d fortresses (so far %u in, %u out), room spare %d beyond the training's %d, %d more fortresses wanted | "
                    "so far %u changes of station, %u orders (%u to groups, %u soldiers in them, %u formations laid at rest), %u scouts back, %u scouts' goals inside their territory, %u set at enemy walls, %u siege at enemy gates, %u orders taken for dead | territory:stationed/share (! enemy soldiers there):%s\n",
-                   idx, now / 60000.0, np[SNP_MAIN], np[SNP_SIEGE], np[SNP_AA], scouts, nfsc, unseen, z->due, pushing, z->pushes, z->won, z->lost, z->joins, z->held, rh, rf, z->res_in, z->res_out, z->res_room, z->res_claim, g_bk_more[idx],
+                   idx, now / 60000.0, np[SNP_MAIN], np[SNP_SIEGE], np[SNP_AA], scouts, nfsc, unseen, z->due, pushing, z->pushes, z->won, z->lost, z->joins, z->held, z->regroups, rh, rf, z->res_in, z->res_out, z->res_room, z->res_claim, g_bk_more[idx],
                    z->moved, z->orders, z->groups, z->grouped, z->formed, z->scouted, z->looks, z->demos, z->gates, z->stale, buf);
         if (g_sn_np[idx].o) log_locked("# stations: P%u at %.1f min: no push from%s\n", idx, now / 60000.0, g_sn_np[idx].s);
         log_locked("# stations: P%u at %.1f min: rest spots so far: %u with room for all, %u closer packed, %u with none (the station's point itself)\n",
@@ -2898,6 +2930,7 @@ internal void stations_install(const char *autotest_ini) {
     if (autotest_ini) g_v_sn_rams = ini_int("autotest", "v_ram_towers", -1, autotest_ini);   // RAMS AT THE TOWERS
     if (autotest_ini) g_v_sn_tog = ini_int("autotest", "v_push_together", -1, autotest_ini);   // TOGETHER
     if (autotest_ini) g_v_sn_body = ini_int("autotest", "v_siege_body", -1, autotest_ini);   // WITH THE MAIN BODY
+    if (autotest_ini) g_v_sn_rg = ini_int("autotest", "v_push_regroup", -1, autotest_ini);   // REGROUP
     if (autotest_ini) g_v_cl = ini_int("autotest", "v_claims", -1, autotest_ini);   // claims.c ORDERS BY PRIORITY
 }
 internal void stations_new_game(void) { memset(g_sns, 0, sizeof g_sns); memset(g_sn_rt, 0, sizeof g_sn_rt); memset(g_snc, 0, sizeof g_snc); memset(g_sn, 0, sizeof g_sn); memset(g_sn_seen, 0, sizeof g_sn_seen); memset(g_sn_look, 0, sizeof g_sn_look); memset(g_sn_dark_t, 0, sizeof g_sn_dark_t); memset(g_sn_sx, 0, sizeof g_sn_sx); memset(g_sn_rest, 0, sizeof g_sn_rest); }
