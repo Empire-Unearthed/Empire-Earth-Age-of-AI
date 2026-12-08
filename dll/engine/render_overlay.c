@@ -48,7 +48,10 @@ internal struct {
     // only where the ground's visible chunks are this frame (render_ground.c vis_t), the screen's only near the screen
     int cull;
     float cx0, cy0, cx1, cy1;
-} g_ro;
+    // THE ZOOM'S DETAIL (ro_scale): the screen's pixels a tile where the camera looks, the detail drawn at it (OVD_)
+    float ppt;
+    int level;
+} g_ro = { .level = OVD_NEAR };
 
 internal int ro_init(void) {
     if (g_ro.ready) return g_ro.ready > 0;
@@ -103,6 +106,7 @@ internal float ro_height(float x, float y) {
     return h0 * (1 - ay) + h1 * ay + 0.06f;   // a little above: no fight with the ground's own depth
 }
 internal void ro_counts(int *last, int *cap, int *cut) { *last = g_ro.last_n; *cap = g_ro.cap; *cut = g_ro.cut; }   // the pipe's overlay
+internal int ro_detail_now(float *ppt) { *ppt = g_ro.ppt; return g_ro.level; }
 // room for k more vertices this frame (the room grown to RO_VERTS_MAX); 0: none, they are cut
 internal int ro_room(int k) {
     if (g_ro.n + k <= g_ro.cap) return 1;
@@ -374,20 +378,90 @@ internal void ro_glyphs(const char *t, float x, float y, uint32_t argb) {
         x += (float)g_ro.adv[c];
     }
 }
-internal void ro_text(const float *vp, const ov_shape *s) {
-    float px, py;
-    if (!s->t[0] || !ro_project(vp, s->a[0], s->a[1], &px, &py)) return;
-    int row = (int)s->a[2];
-    float w = 0;
-    for (const uint8_t *p = (const uint8_t *)s->t; *p; p++) w += (float)g_ro.adv[*p];
-    float x = floorf(px - w * 0.5f), y = floorf(row >= 0 ? py + 16.0f + (float)(row * RO_LINE_H) : py - 16.0f + (float)(row * RO_LINE_H));
-    if (x + w + 8 < 0 || x - 8 > g_ro.sw || y + RO_LINE_H + 2 < 0 || y - 2 > g_ro.sh) return;   // the plate wholly off the screen
+// a text's line w pixels wide with its left top at x, y
+internal void ro_text_at(const ov_shape *s, float x, float y, float w) {
     uint32_t edge = s->argb & 0xFF000000u;
     // a dark plate under the line, then its edge a pixel off eight ways, then the text
     ro_squad(x - 4, y - 1, x + w + 4, y - 1, x + w + 4, y + RO_LINE_H - 1, x - 4, y + RO_LINE_H - 1, 0x70000000);
     static const float off[8][2] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
     for (int k = 0; k < 8; k++) ro_glyphs(s->t, x + off[k][0], y + off[k][1], edge);
     ro_glyphs(s->t, x, y, s->argb);
+}
+// NO LABEL OVER ANOTHER (the player 2026-12-08, base/overlay.c DETAIL BY ZOOM: all layers on over a gigantic map with six
+// AIs, the texts lay on each other three and four deep - every territory's lines of every AI at its middle, at the
+// screen's size at any zoom). A label is the lines one producer wrote at one place (layer, key, anchor, place). The
+// labels are placed by weight (OVP_: a push or an attack before a base, a territory, a sea), of one weight the one
+// nearer the screen's middle first; one whose box would cover a placed one is left out whole - zoomed in there is room
+// again. Only labels of (nearly) the same place - what several AIs and the territories' own layer say of one territory -
+// are stacked instead: moved down or up by whole lines, RO_STACK at most; and one of OVP_HIGH and more (a base's name
+// far out, where a territory under attack beside it had taken its place) moves RO_STACK_OTHER lines out of another's way.
+#define RO_TEXTS 8192
+#define RO_LABELS 4096
+#define RO_STACK 6
+#define RO_STACK_OTHER 2
+typedef struct { int shape, next; float x, y, w; } ro_line;
+typedef struct { float x0, y0, x1, y1, ax, ay, d, dy; int pri, first, on; } ro_label;
+internal int ro_label_cmp(const void *a, const void *b) {
+    const ro_label *p = a, *q = b;
+    return p->pri != q->pri ? q->pri - p->pri : p->d < q->d ? -1 : p->d > q->d;
+}
+internal void ro_labels(const float *vp, int n) {
+    static ro_line ln[RO_TEXTS];
+    static ro_label lb[RO_LABELS];
+    static short tab[RO_LABELS * 2];
+    int nl = 0, nb = 0;
+    memset(tab, 0, sizeof tab);
+    for (int i = 0; i < n && nl < RO_TEXTS; i++) {
+        const ov_shape *s = &g_ro.shapes[i];
+        float px, py, w = 0;
+        if (s->kind != OV_TEXT || !s->t[0] || !ro_project(vp, s->a[0], s->a[1], &px, &py)) continue;
+        int row = (int)s->a[2];
+        for (const uint8_t *p = (const uint8_t *)s->t; *p; p++) w += (float)g_ro.adv[*p];
+        float x = floorf(px - w * 0.5f), y = floorf(row >= 0 ? py + 16.0f + (float)(row * RO_LINE_H) : py - 16.0f + (float)(row * RO_LINE_H));
+        if (x + w + 8 < 0 || x - 8 > g_ro.sw || y + RO_LINE_H + 2 < 0 || y - 2 > g_ro.sh) continue;   // the plate wholly off the screen
+        uint32_t bx, by;
+        memcpy(&bx, &s->a[0], 4); memcpy(&by, &s->a[1], 4);
+        uint32_t h = ((uint32_t)s->layer * 31u + (uint32_t)s->key * 2654435761u + bx * 97u + by * 131u + s->id * 7u) % (RO_LABELS * 2);
+        ro_label *l = NULL;
+        for (; tab[h]; h = (h + 1) % (RO_LABELS * 2)) {
+            const ov_shape *f = &g_ro.shapes[ln[lb[tab[h] - 1].first].shape];
+            if (f->layer == s->layer && f->key == s->key && f->id == s->id && f->a[0] == s->a[0] && f->a[1] == s->a[1]) { l = &lb[tab[h] - 1]; break; }
+        }
+        if (!l) {
+            if (nb == RO_LABELS) continue;
+            tab[h] = (short)(nb + 1);
+            l = &lb[nb++];
+            l->x0 = l->y0 = 1e9f; l->x1 = l->y1 = -1e9f;
+            l->ax = px; l->ay = py; l->pri = s->pri; l->first = -1; l->on = 0; l->dy = 0;
+            l->d = (px - g_ro.sw * 0.5f) * (px - g_ro.sw * 0.5f) + (py - g_ro.sh * 0.5f) * (py - g_ro.sh * 0.5f);
+        }
+        ln[nl].shape = i; ln[nl].x = x; ln[nl].y = y; ln[nl].w = w; ln[nl].next = l->first;
+        l->first = nl++;
+        if (s->pri > l->pri) l->pri = s->pri;
+        l->x0 = fminf(l->x0, x - 4); l->x1 = fmaxf(l->x1, x + w + 4);
+        l->y0 = fminf(l->y0, y - 1); l->y1 = fmaxf(l->y1, y + RO_LINE_H - 1);
+    }
+    qsort(lb, (size_t)nb, sizeof *lb, ro_label_cmp);   // (tab is of no use from here)
+    for (int k = 0; k < nb; k++) {
+        ro_label *l = &lb[k];
+        for (int t = 0, most = 2 * RO_STACK; t <= most && !l->on; t++) {   // where it is, then a line down, a line up, two down ...
+            float dy = (float)((t + 1) / 2 * RO_LINE_H) * (t & 1 ? 1.0f : -1.0f);
+            int hit = 0, other = 0;
+            for (int j = 0; j < k && !other; j++) {
+                const ro_label *o = &lb[j];
+                if (!o->on || l->x0 >= o->x1 || l->x1 <= o->x0 || l->y0 + dy >= o->y1 + o->dy || l->y1 + dy <= o->y0 + o->dy) continue;
+                hit = 1;
+                other = fabsf(o->ax - l->ax) > 28.0f || fabsf(o->ay - l->ay) > 28.0f;
+            }
+            if (!hit) { l->on = 1; l->dy = dy; }
+            else if (other && !t) {   // another place's label is there: left out
+                if (l->pri < OVP_HIGH) break;
+                most = 2 * RO_STACK_OTHER;
+            }
+        }
+        if (!l->on) continue;
+        for (int i = l->first; i >= 0; i = ln[i].next) ro_text_at(&g_ro.shapes[ln[i].shape], ln[i].x, ln[i].y + l->dy, ln[i].w);
+    }
 }
 
 // THE GLIDE (the player, 2026-11-13: "the positions snap to the tiles grid now i think, wich make sthem jump around, make
@@ -462,12 +536,56 @@ internal void ro_camera_vp(float *out) {
         memcpy(out, vp, sizeof vp);
     }
 }
+// THE ZOOM'S DETAIL (base/overlay.c DETAIL BY ZOOM): how many of the screen's pixels a tile takes where the camera looks
+// at the ground (along its view from the eye; the longer of a tile's two sides there) - RO_PPT_NEAR and more: every
+// shape (OVD_NEAR), RO_PPT_MID and more: those of OVD_MID, under it only OVD_ALWAYS. A level is left only RO_PPT_HOLD
+// past its bound: no flicker at a bound. Read in rd3_overlay, the ground's picture of the next frame draws by it.
+#define RO_PPT_NEAR 8.0f
+#define RO_PPT_MID 3.5f
+#define RO_PPT_HOLD 0.08f
+internal void ro_scale(const float *vp) {
+    const float *v = g_cam_now_ok ? g_cam_view_now : g_rd3.scene_view;
+    float inv[16];
+    rd3_rigid_inverse(inv, v);
+    float ppt = 0;
+    for (int flip = 0; flip < 2 && ppt <= 0; flip++) {   // the view's depth axis, either way round: the one that meets the ground on the screen
+        float k = flip ? -1.0f : 1.0f, dx = v[2] * k, dy = v[6] * k, dz = v[10] * k;
+        if (!(fabsf(dz) > 1e-4f)) continue;
+        float t = -inv[14] / dz, x = inv[12] + dx * t, y = inv[13] + dy * t, px, py, qx, qy, rx, ry;
+        if (!(t > 0) || !ro_project(vp, x, y, &px, &py) || ro_off_screen(px, py, 0)) continue;
+        if (!ro_project(vp, x + 1, y, &qx, &qy) || !ro_project(vp, x, y + 1, &rx, &ry)) continue;
+        ppt = sqrtf(fmaxf((qx - px) * (qx - px) + (qy - py) * (qy - py), (rx - px) * (rx - px) + (ry - py) * (ry - py)));
+    }
+    if (!(ppt > 0)) return;   // it looks past the map: as it was
+    g_ro.ppt = ppt;
+    float b_near = RO_PPT_NEAR * (g_ro.level >= OVD_NEAR ? 1 - RO_PPT_HOLD : 1 + RO_PPT_HOLD);
+    float mid = RO_PPT_MID * (g_ro.level >= OVD_MID ? 1 - RO_PPT_HOLD : 1 + RO_PPT_HOLD);
+    g_ro.level = ppt >= b_near ? OVD_NEAR : ppt >= mid ? OVD_MID : OVD_ALWAYS;
+}
+// the shapes shown at this zoom, copied out (base/overlay.c overlay_copy) into g_ro.shapes; their count
+internal int ro_shapes(void) {
+    int n = overlay_copy(g_ro.shapes, OV_SHAPES, game_time()), k = 0;
+    for (int i = 0; i < n; i++)
+        if (g_ro.shapes[i].detail <= g_ro.level) { if (k != i) g_ro.shapes[k] = g_ro.shapes[i]; k++; }
+    return k;
+}
 // the shapes on the map into g_ro.v: lines, circles, tiles (plain), then the rings (with the game's texture); *plain the
 // end of the first
 internal void ro_map_shapes(const float *vp, int n, ID3D11ShaderResourceView *ring, int *plain) {
     ro_cull_set();
+    // far out a line is no thinner than RO_LINE_PX of the screen's pixels where the camera looks (a border's 0.14 tiles
+    // were a third of a pixel over a gigantic map: a shimmer), and under RO_DASH_PPT pixels a tile a dashed one is drawn
+    // whole - its marks in the dashes' middles (a dash of 4 sixteenths or less: territory.c TER_MARK) not at all
+    #define RO_LINE_PX 1.5f
+    #define RO_DASH_PPT 5.0f
+    float wmin = g_ro.ppt > 0 ? RO_LINE_PX / g_ro.ppt : 0;
+    int whole = g_ro.ppt > 0 && g_ro.ppt < RO_DASH_PPT;
     for (int i = 0; i < n; i++) {
-        const ov_shape *s = &g_ro.shapes[i];
+        ov_shape *s = &g_ro.shapes[i];
+        if (s->kind == OV_LINE || s->kind == OV_CIRCLE) {
+            if (s->kind == OV_LINE && s->sub && whole) { if ((s->sub & 15) <= 4) continue; s->sub = 0; }
+            if (s->width < wmin) s->width = wmin;
+        }
         float m = s->width;   // the shape's box, out of the view's part: none of it
         if (s->kind == OV_LINE && ro_out(fminf(s->a[0], s->a[2]) - m, fminf(s->a[1], s->a[3]) - m, fmaxf(s->a[0], s->a[2]) + m, fmaxf(s->a[1], s->a[3]) + m)) continue;
         if ((s->kind == OV_CIRCLE || s->kind == OV_RING) && ro_out(s->a[0] - s->a[2] - m, s->a[1] - s->a[2] - m, s->a[0] + s->a[2] + m, s->a[1] + s->a[2] + m)) continue;
@@ -601,7 +719,7 @@ internal void ro_ground_map(ID3D11DeviceContext *x) {
     g_rgm.drawn = 1;
     static const float none[4] = { 0, 0, 0, 0 };
     for (int k = 0; k < g_rg.ov_n; k++) ID3D11DeviceContext_ClearRenderTargetView(x, g_rgm.rtv[k], none);
-    int n = overlay_copy(g_ro.shapes, OV_SHAPES, game_time());
+    int n = ro_shapes();
     g_ro.tiles = map_tile_table();
     g_ro.size = (int)map_get_size(map);
     if (!n || !g_ro.tiles || g_ro.size <= 0) return;
@@ -659,15 +777,19 @@ internal void rd3_overlay(rd_device *d) {
     ee_map *map = game_map();
     if (!g_ov.on || !g_rd3.scene_seen || !map || !d->target || !d->target->rtv) return;
     rd3_submit();   // the list first: its ground may draw the picture (ro_ground_map), which takes g_ro's shapes and vertices
-    int n = overlay_copy(g_ro.shapes, OV_SHAPES, game_time());
-    if (!n || !ro_init()) return;
-    ro_glide(g_ro.shapes, n);
+    if (!ro_init()) return;
     g_ro.tiles = map_tile_table();
     g_ro.size = (int)map_get_size(map);
     if (!g_ro.tiles || g_ro.size <= 0) return;
     ro_consts c;
     memset(&c, 0, sizeof c);
     ro_camera_vp(c.vp);
+    D3D11_VIEWPORT port = rs_port(&g_rd3.scene_port, d->target->rtv);
+    g_ro.sw = port.Width; g_ro.sh = port.Height;
+    if (g_ro.sw > 0 && g_ro.sh > 0) ro_scale(c.vp);
+    int n = ro_shapes();
+    if (!n) return;
+    ro_glide(g_ro.shapes, n);
     // the rings' texture: the own renderer's surface of the game's (rd_is_surface: not another renderer's)
     void *dds = circle_texture_dds();
     ID3D11ShaderResourceView *ring = rd_is_surface(dds) ? rd_gpu_texture((rd_surface *)dds, 0) : NULL;
@@ -677,15 +799,12 @@ internal void rd3_overlay(rd_device *d) {
     else if (g_rg.space) { ro_space_tiles(); space = plain = g_ro.n; }
     int rings = g_ro.n;
     // the screen's: arrows under marks, then the text over both
-    D3D11_VIEWPORT port = rs_port(&g_rd3.scene_port, d->target->rtv);
-    g_ro.sw = port.Width; g_ro.sh = port.Height;
     if (g_ro.sw > 0 && g_ro.sh > 0) {
         for (int i = 0; i < n; i++) if (g_ro.shapes[i].kind == OV_ARROW) ro_arrow(c.vp, &g_ro.shapes[i]);
         for (int i = 0; i < n; i++) if (g_ro.shapes[i].kind == OV_MARK) ro_mark(c.vp, &g_ro.shapes[i]);
     }
     int screen = g_ro.n;
-    if (g_ro.sw > 0 && g_ro.sh > 0)
-        for (int i = 0; i < n; i++) if (g_ro.shapes[i].kind == OV_TEXT && ro_font()) ro_text(c.vp, &g_ro.shapes[i]);
+    if (g_ro.sw > 0 && g_ro.sh > 0 && ro_font()) ro_labels(c.vp, n);
     g_ro.last_n = g_ro.n;
     if (!g_ro.n) return;
     ID3D11DeviceContext *x = g_d3d.ctx;
@@ -760,4 +879,5 @@ internal void rd3_overlay_frame_end(rd_device *d) {
 }
 #else   // Linux, macOS: no own renderer, so the overlay is never drawn - the pipe's overlay counts no vertices
 internal void ro_counts(int *last, int *cap, int *cut) { *last = 0; *cap = 0; *cut = 0; }
+internal int ro_detail_now(float *ppt) { *ppt = 0; return OVD_NEAR; }
 #endif

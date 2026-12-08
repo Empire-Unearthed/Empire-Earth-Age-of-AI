@@ -348,12 +348,14 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
             if (s->t[r].state != TV_UNSAFE && s->t[r].role) {   // its role, its guard
                 vec2 rc = v2((float)g_ter.t[r].c.x + 0.5f, (float)g_ter.t[r].c.y + 0.5f);
                 uint32_t col = overlay_player_argb((int)idx, 255);
+                overlay_level(s->t[r].role == TVR_BACK ? OVD_NEAR : OVD_MID, OVP_LOW);   // (base/overlay.c DETAIL BY ZOOM: backland close up only)
                 if (s->t[r].role == TVR_BACK) overlay_text(rc, -1 - (int)(idx & 3), col, "P%u backland", idx);
                 else if (g_ter.t[r].water) overlay_text(rc, -1 - (int)(idx & 3), col, "P%u %s %d+%d, %d ships", idx, s->t[r].border ? "border sea" : "sea front", s->t[r].open, s->t[r].shore, s->t[r].ships);
                 else overlay_text(rc, -1 - (int)(idx & 3), col, "P%u front %d+%d, guard %d of %d", idx, s->t[r].open, s->t[r].shore, s->t[r].sold, s->t[r].want);
             }
             if (s->t[r].state != TV_UNSAFE) continue;
             vec2 c = v2((float)g_ter.t[r].c.x + 0.5f, (float)g_ter.t[r].c.y + 0.5f);
+            overlay_level(OVD_ALWAYS, OVP_TOP);   // a territory being lost: at any zoom, before the others
             overlay_mark(c, OVM_TRIANGLE, 14.0f, overlay_player_argb((int)idx, 255));
             overlay_text(c, -1 - (int)(idx & 3), overlay_player_argb((int)idx, 255), "P%u: lost here, %d foes, %.1f", idx, s->t[r].foe, (double)s->t[r].ratio);
         }

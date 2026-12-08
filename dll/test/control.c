@@ -261,6 +261,7 @@ internal void cmd_status(char *out) {
 // overlay [layers | off]: the debug overlay's layers shown (base/overlay.c; the own renderer draws them) - a comma
 // list, all, or off; without one the layers known and which are on
 internal void ro_counts(int *last, int *cap, int *cut);   // engine/render_overlay.c
+internal int ro_detail_now(float *ppt);
 internal void cmd_overlay(char *out, const char *args) {
     int vn, vcap, vcut;
     ro_counts(&vn, &vcap, &vcut);
@@ -275,8 +276,11 @@ internal void cmd_overlay(char *out, const char *args) {
     else if (*args) overlay_show(strcmp(args, "off") ? args : "");
     REPLY("overlay:%s", g_ov.n_layers ? "" : " no layer has drawn yet");
     for (int i = 0; i < g_ov.n_layers; i++) REPLY(" %s=%d", g_ov.names[i], overlay_on(i));
-    REPLY(" (asked: %s; the own renderer draws them) - shapes %d of %d (refused %u), vertices the last frame %d (room %d, cut %d)\n",
+    REPLY(" (asked: %s; the own renderer draws them) - shapes %d of %d (refused %u), vertices the last frame %d (room %d, cut %d)",
           g_ov.want[0] ? g_ov.want : "none", g_ov.n, OV_SHAPES, g_ov.dropped, vn, vcap, vcut);
+    float ppt;
+    int level = ro_detail_now(&ppt);
+    REPLY("; the zoom's detail: %s (%.1f pixels a tile)\n", level == OVD_NEAR ? "near, everything" : level == OVD_MID ? "middle" : "far, the least", (double)ppt);
 }
 internal void cmd_camera(char *out, const char *args) {
     float *cam = camera_look_at(game_camera());   // current look-at; +0x40 = previous (interpolated per frame)
