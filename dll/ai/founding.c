@@ -36,10 +36,11 @@
 //     the nearest place of that level. The edges: every
 //     tile of a land (its ground or its trees) explored beside one not explored - the land goes on in the dark.
 //   SAILING - the transport (claimed, CLP_TASK) sweeps the sea (found_sweep): of 16 headings the one whose ray of FOUND_RAY
-//     tiles crosses the most it hasn't explored up to the ray's last tile of its sea (PAST THE LANDS: over the lands
-//     it knows) or the map's edge, the way it holds kept while it is as good, a heading that ends by another party's
-//     goal counting less; the ray's end its goal - a new one there, when it stops short (land in the dark) or after
-//     FOUND_GOAL_T. No ray into the dark: THE DARK FAR OFF (found_far), the most dark for the way. Neither: explore.c's goals on its sea (the
+//     tiles crosses the most it hasn't explored before a land it knows or the map's edge, the way it holds kept while it
+//     is as good, a heading that ends by another party's goal counting less; the ray's end its goal - a new one there,
+//     when it stops short (land in the dark) or after FOUND_GOAL_T - when THE DARK BY THE WAY (found_far_way: the cell
+//     with the most dark round it for the way there by sea, THE WAY BY SEA) has none. No ray into the dark:
+//     explore.c's goals on its sea (the
 //     explored water beside the dark nearest it; the other parties' goals noted in g_xp_other). explore.c's goals alone,
 //     the nearest to where it set out first, put the dark's edge a few tiles ahead each time: 300 goals in 25 minutes
 //     round the middle of the sea, some 50 cells of land seen. Each look, a place known on a land with a shore on that
@@ -491,11 +492,14 @@ internal int found_lookable(const struct found_st *s, const struct found_place *
 // rmax of `around` (0: anywhere); with a shore on the sea `ocean` (0: none asked - *shore not set); for party k (-1:
 // none) on no land another party is busy with. look: else a land not given up worth looking at (found_lookable; *lv -1).
 // 1 found
+internal int found_ways(ivec2 at, int ocean);
+internal int found_way_to(ivec2 p);
 internal int found_pick(struct found_st *s, ivec2 from, int level, unsigned land, ivec2 around, int rmax, int ocean, int look, int k,
                       struct found_place *out, ivec2 *shore, int *lv) {
     static uint8_t tried[65536];
     int nc = s->n * s->n;
     if (!s->cell || nc > 65536 || nc > g_found_npl) return 0;
+    int ways = ocean && found_ways(from, ocean);   // THE WAY BY SEA: the nearest by the way there (by sea, then over its land)
     for (int l = 0; l <= level + (look ? 1 : 0); l++) {
         int as_look = l > level;
         memset(tried, 0, (size_t)nc);
@@ -507,7 +511,7 @@ internal int found_pick(struct found_st *s, ivec2 from, int level, unsigned land
                 if ((as_look ? !found_lookable(s, p) : !found_viable(p, l)) || found_spot_taken(s, p->spot) || (k >= 0 && found_busy(s, p->land, k)) ||
                     (k >= 0 && s->pa[k].own && found_near_town(s, p->spot))) { tried[c] = 1; continue; }
                 if (rmax > 0 && ivec2_dist2(p->spot, around) > rmax * rmax) { tried[c] = 1; continue; }
-                int d = ivec2_dist2(p->spot, from);
+                int d = ways ? found_way_to(p->spot) : ivec2_dist2(p->spot, from);
                 if (best < 0 || d < bd) { best = c; bd = d; }
             }
             if (best < 0) break;
@@ -615,19 +619,15 @@ internal void found_census(struct found_st *s, unsigned idx, uint32_t now, ee_pl
     found_say(idx, now, "seeking, level %d open: cells with land %d (%d taken), places of level 0 %d, 1 %d, 2 %d, 3 %d, to look at %d, lands and shores given up %d |%s",
             found_level(s, now), known, taken, lv[0], lv[1], lv[2], lv[3], looks, s->nbad, ships);
 }
-// THE SWEEP (see above) for party k: 1 and *out the goal. PAST THE LANDS: a ray goes on over a land it knows - its
-// dark counted up to the last tile of the transport's own sea on it, the goal there (the way round the land the
-// game's). A ray that stopped at the first land known left everything behind the lands by the start in their
-// shadow: a planetfall's transport (seed 4, 2026-12-08) explored the east for 17 minutes, the west 30 tiles off its
-// start never - the place found there by a transport the game sent off that way by chance
-internal int found_sweep(struct found_st *s, int k, unsigned idx, ivec2 at, int ocean, ivec2 *out) {
+// THE SWEEP (see above) for party k: 1 and *out the goal
+internal int found_sweep(struct found_st *s, int k, unsigned idx, ivec2 at, ivec2 *out) {
     ee_tile **tiles = map_tile_table();
     struct found_party *a = &s->pa[k];
     int size = s->size, best = -1, bscore = 0;
-    if (!tiles || size <= 2 || !ocean) return 0;
+    if (!tiles || size <= 2) return 0;
     for (int h = 0; h < FOUND_HEADINGS; h++) {
         float an = (float)h * 6.2831853f / FOUND_HEADINGS, dx = sim_cosf(an), dy = sim_sinf(an);
-        int dark = 0, run = 0;
+        int dark = 0;
         ivec2 end = at;
         for (int d = 2; d <= FOUND_RAY; d += 2) {
             int x = at.x + (int)lroundf(dx * (float)d), y = at.y + (int)lroundf(dy * (float)d);
@@ -635,8 +635,9 @@ internal int found_sweep(struct found_st *s, int k, unsigned idx, ivec2 at, int 
             ee_tile *t = tiles[y * size + x];
             ivec2 q = iv2(x, y);
             if (!t || (!area_id(q, 1) && !area_id(q, 2))) break;   // the map's edge (its corners: nothing that can be walked or sailed)
-            run += !xp_known(t, idx);
-            if ((int)area_id(q, 1) == ocean) { end = q; dark = run; }   // (a lake or another sea beyond a land: not its)
+            if (xp_known(t, idx)) { if (!area_id(q, 1)) break; }  // a land it knows
+            else dark++;
+            end = q;
         }
         int turn = abs(h - a->heading) % FOUND_HEADINGS;
         if (turn > FOUND_HEADINGS / 2) turn = FOUND_HEADINGS - turn;
@@ -649,17 +650,74 @@ internal int found_sweep(struct found_st *s, int k, unsigned idx, ivec2 at, int 
     a->heading = best;
     return 1;
 }
-// THE DARK FAR OFF, no ray with any: the cell of its sea with the most dark round it (FOUND_FAR_W cells each way,
-// explore.c's counts) for the way there, the tile of its sea in it nearest its middle the goal; a cell by another
-// party's goal counts less. explore.c's goals alone (the explored water beside the dark nearest it) took the dark's
-// pockets one after the other, each a few tiles: the seed 4 transport above went from 81,56 to 111,56, 83,80, 93,38,
-// 59,4, 61,61, 47,17, 57,64 and 48,79 in 8 minutes, a land beside it every time already known. 1 and *out
-#define FOUND_FAR_W 2
-internal int found_far(struct found_st *s, int k, unsigned idx, ivec2 at, int ocean, ivec2 *out) {
+// THE WAY BY SEA (the player 2026-12-08: "maybe use actual pathfinding? you could use the territories for heap pathing
+// to see how distant know bu unexplored lands are, or where still unexplored waters/space are"): the steps from a
+// transport at `at` over its sea (space is a sea's), then onto a land beside it and on over that land, never back to
+// sea - a search of the tiles, breadth first (8 ways a step), the last one kept for the same place, sea and look.
+// A straight line from it crossed lands: the sweep's rays stopped at the first land it knew - a planetfall's transport
+// (seed 4) explored the east 17 minutes, the west 30 tiles off its start never, the place found there by a transport
+// the game had sent off that way by chance; passed over any land, the goals lay across the donut's ring, 40 tiles round
+// by sea (citizens at minute 15 17.4 an AI, 20.8). The territories' ways (middle to middle) were tried first: on a
+// large donut 12 water territories of some 1000 tiles each, the ways off by tens of tiles - a transport chose a land
+// 37 tiles off over nearer ones (5 donut seeds: 7 AIs of 20 settled, 18 without).
+#define FOUND_FAR 0x3FFFFFFF
+#define FOUND_FAR_W 2           // THE DARK BY THE WAY: the dark round a cell this many cells each way
+#define FOUND_WAY_D 24          // ... dark / (its way + this)
+#define FOUND_WAY_MIN 12        // ... a cell this near by sea none (in sight, more or less)
+internal uint16_t *g_found_way;   // per tile: its steps from the last found_ways, 0xFFFF none
+internal int *g_found_wq, g_found_wn;
+internal struct { ee_map *map; ivec2 at; int ocean; uint32_t t; } g_found_wkey;
+internal int found_way_land(ivec2 q) { return area_id(q, 2) && !area_id(q, 1); }
+internal int found_ways(ivec2 at, int ocean) {
+    ee_map *map = game_map();
+    int size = map ? (int)map_get_size(map) : 0;
+    uint32_t now = game_time();
+    if (size <= 0 || !ocean || at.x < 0 || at.y < 0 || at.x >= size || at.y >= size) return 0;
+    if (g_found_wn == size * size && g_found_wkey.map == map && g_found_wkey.t == now && g_found_wkey.ocean == ocean &&
+        g_found_wkey.at.x == at.x && g_found_wkey.at.y == at.y) return 1;
+    if (g_found_wn != size * size) {
+        free(g_found_way); free(g_found_wq);
+        g_found_way = malloc((size_t)size * size * sizeof *g_found_way);
+        g_found_wq = malloc((size_t)size * size * sizeof *g_found_wq);
+        g_found_wn = g_found_way && g_found_wq ? size * size : 0;
+        if (!g_found_wn) return 0;
+    }
+    memset(g_found_way, 0xFF, (size_t)g_found_wn * sizeof *g_found_way);
+    static const int dx[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, dy[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+    int head = 0, tail = 0, start = at.y * size + at.x;
+    g_found_way[start] = 0; g_found_wq[tail++] = start;
+    while (head < tail) {
+        int i = g_found_wq[head++], x = i % size, y = i / size, wet = i == start || (int)area_id(iv2(x, y), 1) == ocean;
+        if (g_found_way[i] >= 0xFFFE) continue;
+        for (int d = 0; d < 8; d++) {
+            int nx = x + dx[d], ny = y + dy[d], j = ny * size + nx;
+            if (nx < 0 || ny < 0 || nx >= size || ny >= size || g_found_way[j] != 0xFFFF) continue;
+            ivec2 q = iv2(nx, ny);
+            if (!(wet && (int)area_id(q, 1) == ocean) && !found_way_land(q)) continue;   // its sea from the sea, a land from either
+            g_found_way[j] = (uint16_t)(g_found_way[i] + 1);
+            g_found_wq[tail++] = j;
+        }
+    }
+    g_found_wkey.map = map; g_found_wkey.at = at; g_found_wkey.ocean = ocean; g_found_wkey.t = now;
+    return 1;
+}
+// the steps to p by the last found_ways, FOUND_FAR none
+internal int found_way_to(ivec2 p) {
+    int size = g_found_wkey.map ? (int)map_get_size(g_found_wkey.map) : 0;
+    if (p.x < 0 || p.y < 0 || p.x >= size || p.y >= size || size * size != g_found_wn) return FOUND_FAR;
+    uint16_t w = g_found_way[p.y * size + p.x];
+    return w == 0xFFFF ? FOUND_FAR : w;
+}
+// THE DARK BY THE WAY, for party k's transport at `at`: the cell of its sea with the most dark round it (FOUND_FAR_W
+// cells each way, explore.c's counts) for the way there by sea, a cell by another party's goal a quarter; the goal its
+// tile of that sea nearest its middle. explore.c's goals (the explored water beside the dark nearest it) took the
+// dark's pockets one after the other, a few tiles each: the seed 4 transport above went from 81,56 to 111,56, 83,80,
+// 93,38, 59,4, 61,61, 47,17, 57,64 and 48,79 in 8 minutes, a land beside it every time already known. 1 and *out
+internal int found_far_way(struct found_st *s, int k, unsigned idx, ivec2 at, int ocean, ivec2 *out) {
     struct xp_st *e = &g_xp[idx & 15];
     int n = e->n, size = e->size, best = -1;
     float bscore = 0;
-    if (!e->left || e->map != game_map() || !e->dark || !ocean || n <= 0) return 0;
+    if (!e->left || e->map != game_map() || !e->dark || n <= 0 || !found_ways(at, ocean) || size * size != g_found_wn) return 0;
     for (int c = 0; c < n * n; c++) {
         int cx = c % n, cy = c / n, mass = 0;
         for (int dy = -FOUND_FAR_W; dy <= FOUND_FAR_W; dy++)
@@ -669,23 +727,21 @@ internal int found_far(struct found_st *s, int k, unsigned idx, ivec2 at, int oc
                 int left = e->left[y * n + x];
                 mass += left > XP_CELL * XP_CELL ? XP_CELL * XP_CELL : left;   // (0xFFFF: not counted yet - all of it)
             }
-        if (mass < XP_CELL * XP_CELL) continue;
-        ivec2 mid = iv2(cx * XP_CELL + XP_CELL / 2, cy * XP_CELL + XP_CELL / 2);
-        float dist = sqrtf((float)ivec2_dist2(mid, at)), score = (float)mass / (dist + 3 * XP_CELL);
-        if (dist < 2 * XP_CELL) continue;   // in sight already, more or less
+        if (mass < XP_CELL * XP_CELL || (best >= 0 && (float)mass / (float)(FOUND_WAY_MIN + FOUND_WAY_D) <= bscore)) continue;
+        ivec2 mid = iv2(cx * XP_CELL + XP_CELL / 2, cy * XP_CELL + XP_CELL / 2), g = iv2(-1, -1);
+        int gd = 0, gw = 0;
+        for (int y = cy * XP_CELL; y < cy * XP_CELL + XP_CELL && y < size; y++)   // its sea in the cell, nearest the middle
+            for (int x = cx * XP_CELL; x < cx * XP_CELL + XP_CELL && x < size; x++) {
+                int w = g_found_way[y * size + x];
+                if (w == 0xFFFF || (int)area_id(iv2(x, y), 1) != ocean) continue;
+                int d = ivec2_dist2(iv2(x, y), mid);
+                if (g.x < 0 || d < gd) { g = iv2(x, y); gd = d; gw = w; }
+            }
+        if (g.x < 0 || gw < FOUND_WAY_MIN) continue;
+        float score = (float)mass / (float)(gw + FOUND_WAY_D);
         for (int m = 0; m < s->np; m++)
             if (m != k && s->pa[m].phase == FOUNDP_SAIL && s->pa[m].goal.x >= 0 && ivec2_dist2(mid, s->pa[m].goal) < FOUND_APART * FOUND_APART) score *= 0.25f;
         if (best >= 0 && score <= bscore) continue;
-        ivec2 g = iv2(-1, -1);   // its sea in the cell, nearest the middle
-        int gd = 0;
-        for (int y = cy * XP_CELL; y < cy * XP_CELL + XP_CELL && y < size; y++)
-            for (int x = cx * XP_CELL; x < cx * XP_CELL + XP_CELL && x < size; x++) {
-                ivec2 q = iv2(x, y);
-                if ((int)area_id(q, 1) != ocean) continue;
-                int d = ivec2_dist2(q, mid);
-                if (g.x < 0 || d < gd) { g = q; gd = d; }
-            }
-        if (g.x < 0) continue;
         best = c; bscore = score; *out = g;
     }
     return best >= 0;
@@ -1030,7 +1086,7 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
         }
         if (a->goal.x < 0) {
             ivec2 g;
-            int sweep = found_sweep(s, k, idx, at, ocean, &g) || found_far(s, k, idx, at, ocean, &g);
+            int sweep = found_far_way(s, k, idx, at, ocean, &g) || found_sweep(s, k, idx, at, &g);
             if (sweep || (ocean && xp_goal_on(idx, pl, at, at, 0, -1, xp_who(sh), 1, (unsigned)ocean, &g))) {
                 a->goal = g; a->goal_t = now ? now : 1; a->goals++; a->sweep = sweep;
                 unit_goal(sh, goal_move((float)g.x + 0.5f, (float)g.y + 0.5f), 0, 0x1F40);
