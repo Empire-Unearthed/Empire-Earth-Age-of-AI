@@ -2152,6 +2152,50 @@ DLLs and the exe; the own renderer draws them from this (dll/engine/render_groun
   maker; the link's store hooked to put the neighbour's x, y into the point too, and a diagonal link dropped where
   the two pieces meet round the corner (a tile map of the pieces, made with each second's look).
 
+### The Teleporter (AoC; 2026-12-08)
+
+Read from AoC's data (db\dbobjects.dat, db\dbtechtree.dat) and its code (the addresses EE-AOC.exe's; the matching
+decompilation's EEUCFortress.cpp, EEUGUnloadTransport.cpp, EEComplexUnit.cpp, EEPlayer.cpp). The 2017 update has no
+such type: its data ends before it.
+
+- **What it is**: the building `b  Teleporter` (type 787, name string 5532), of the Fortress's class (EEUCFortress,
+  class_id 29 - the same class as type 672, told apart by the type's number in six places of the code): a building
+  that holds units as a transport does. 2000 hit points, 2 x 2 tiles.
+- **Getting it**: object tech 15026, from the Space Age (epoch 14) on, built by citizens; 1000 wood, 500 stone, 250
+  gold, 125 iron, 55 s. **One a player**: the player counts its Teleporters (+0xB7C: +1 when one is placed - a
+  foundation too, 0x56B88F -, -1 when it goes, counted anew after a load), and the test of what may be made (0x563A25,
+  EEPlayer's "can produce") refuses the type while the count is 1 - string 23001, "You have already built the maximum
+  number of Teleporters." A destroyed one may be built again.
+- **Who goes in**: what a land transport takes - the unit type's flag at record +0x1E8: every soldier on foot
+  (infantry, archers, the shock troops, Stinger soldiers, medics, engineers), citizens, priests, prophets, heroes,
+  diplomats. Not cavalry, tanks, guns and siege, anti-air vehicles, Cybers, aircraft, ships. They walk to it and
+  enter within its load range (2 tiles) like passengers of any transport (the load goal).
+- **How many**: capacity 15 (record +0x1B0), each unit taking its type's transport size (+0x1AC): 1 for all of the
+  above but the Prophet (5) - 15 soldiers, or a Prophet and 10. The Fortress: 40.
+- **Inside**: as in a Fortress the units are off the map and off the population count (CargoAdded 0x6101B5 takes
+  their population cost off the player's count, CargoRemoved gives it back) - and come out only while the
+  population limit has room for them (HasRoom 0x6101F8): a player at the limit who trained replacements meanwhile
+  keeps them inside.
+- **Where it puts them**: the unload order's tile (the unload command of any transport - the Teleporter itself stays,
+  its order is "in reach" at once, EEUGUnloadTransport 0x628683), no distance limit, another land or planet too (a
+  Fortress and a land transport unload only on their own land; the Teleporter's test leaves that out). The tile
+  (CanUnloadAt 0x610235) must be
+  - **explored by the player** - the tile's count for the player above 0 (1 explored, 2 and up in sight: the same
+    low byte the fog reads), not "in sight" as the game's text has it; or the player sees everything (a revealed map),
+  - no cliff, no space, not on the map's edge. Water is not refused by this test; each unit is then set down by the
+    game's placement search for it (0x5FCC91: round the tile, up to the type's unload range of 99 rings out, at a
+    place its kind can stand), so a tile at sea lands them on the nearest shore.
+  Each unit arrives with the teleport effect (graphic effect "Teleportation (in)") and the space unload sound, idle.
+  A unit the search finds no place for stays inside (the "unload failed" event).
+- **Its price - the recharge**: the building has power (the priests' and prophets' bar): 100 at most (+0x388), 2 more
+  every 5 s once it is built (+0x38C, EEUnitClass::RegeneratePower 0x639AC7: the timer restarts at 5000 ms) - **250 s
+  from empty to full**. An unload needs the **full 100** (UnloadAt 0x610391: below it nothing happens, the owner gets
+  the event 0x274E, "Insufficient Power"; the unload button is grey), and takes what left as a share of the capacity:
+  (transport size unloaded / 15) x 100, rounded down - 15 soldiers 100 (the next jump 250 s later), one soldier 6
+  (15 s), 5 soldiers 33 (85 s).
+- **Nothing brings them back**: the units arrive where they are put, on foot; the Teleporter has no second end.
+- **What the game's computer player does with it**: nothing - no build order, no use (as with the Fortress).
+
 ## Scenario / save file format (.scn / .ees)
 
 The author's C# project EEScnEdit (GitHub; the library `EEScnLib/Headers`, `EEScnLib/Data`, the WinForms editor `EEScnEdit`) reads and writes every part of
