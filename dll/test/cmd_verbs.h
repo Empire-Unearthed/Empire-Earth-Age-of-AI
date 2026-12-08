@@ -11,7 +11,8 @@ internal const char *const k_cmd_verbs[] = {
     "picture", "ping", "placemap", "plan", "playas", "quit", "record", "resume", "ringmap", "rlist", "rprobe",
     "save", "say", "scentarget", "script", "scrolltest", "seaop", "selected", "seltest", "shadows", "sightcount",
     "sitecheck", "sites", "sndchan", "sndstate", "spawn", "spawnline", "speed", "stats", "status", "stepload",
-    "targets", "tech", "techs", "terrain", "territories", "textlog", "texts", "textstate", "threat", "tinfo",
-    "topbar", "train", "transports", "trig", "turbo", "uifire", "uinfo", "units", "vis", "vistrack", "wall",
-    "wallfit", "wallghost", "wallplace", "watch", "watchtech", "watchtype", "water", "wave", "wmclose", "wreck",
+    "targets", "tech", "techs", "teleporter", "terrain", "territories", "textlog", "texts", "textstate", "threat",
+    "tinfo", "topbar", "train", "transports", "trig", "turbo", "uifire", "uinfo", "units", "vis", "vistrack",
+    "wall", "wallfit", "wallghost", "wallplace", "watch", "watchtech", "watchtype", "water", "wave", "wmclose",
+    "wreck",
 };

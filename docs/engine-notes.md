@@ -2166,12 +2166,19 @@ such type: its data ends before it.
   foundation too, 0x56B88F -, -1 when it goes, counted anew after a load), and the test of what may be made (0x563A25,
   EEPlayer's "can produce") refuses the type while the count is 1 - string 23001, "You have already built the maximum
   number of Teleporters." A destroyed one may be built again.
-- **Who goes in**: what a land transport takes - the unit type's flag at record +0x1E8: every soldier on foot
-  (infantry, archers, the shock troops, Stinger soldiers, medics, engineers), citizens, priests, prophets, heroes,
-  diplomats. Not cavalry, tanks, guns and siege, anti-air vehicles, Cybers, aircraft, ships. They walk to it and
-  enter within its load range (2 tiles) like passengers of any transport (the load goal).
-- **How many**: capacity 15 (record +0x1B0), each unit taking its type's transport size (+0x1AC): 1 for all of the
-  above but the Prophet (5) - 15 soldiers, or a Prophet and 10. The Fortress: 40.
+- **Who goes in**: what a Fortress takes - the unit type's flag "may enter fortresses" (record +0x2E3, EEUCTransport's
+  test 0x61B5AB by the holder's category): every unit of the land - infantry, archers, citizens, priests, prophets,
+  heroes, medics, cavalry, tanks, guns, siege weapons, rams, anti-air vehicles, Cybers. Not aircraft, ships and
+  space ships (nor siege towers). The land transports' own flag (+0x1E8: units on foot only) is not asked. They walk
+  to it and enter within its load range (2 tiles) like passengers of any transport (the load goal).
+  **Only from its own land**: the land holders' test on top (EEUCLandTransport's, 0x616F17) wants the unit on the map
+  and its tile's continent number (the map's areas of kind 2) the same as the building's - a unit that could walk to
+  it but stands in another numbered area is refused, with no word. The game's own random maps number a whole land as
+  one; the mod's own map generator (planets, two) leaves a land in many small numbered areas (80, 61, 66, 79, 64 on
+  neighbouring tiles), and there neither a Teleporter nor a Fortress takes most of what is sent (open).
+- **How many**: capacity 15 (record +0x1B0), each unit taking its type's transport size (+0x1AC): 1 the units on
+  foot, the anti-tank guns, the anti-air tanks and the rams; 2 cavalry, tanks, siege weapons and artillery, Cybers;
+  5 the Prophet - 15 infantry, or 7 tanks. The Fortress: 40.
 - **Inside**: as in a Fortress the units are off the map and off the population count (CargoAdded 0x6101B5 takes
   their population cost off the player's count, CargoRemoved gives it back) - and come out only while the
   population limit has room for them (HasRoom 0x6101F8): a player at the limit who trained replacements meanwhile
@@ -2189,12 +2196,21 @@ such type: its data ends before it.
   A unit the search finds no place for stays inside (the "unload failed" event).
 - **Its price - the recharge**: the building has power (the priests' and prophets' bar): 100 at most (+0x388), 2 more
   every 5 s once it is built (+0x38C, EEUnitClass::RegeneratePower 0x639AC7: the timer restarts at 5000 ms) - **250 s
-  from empty to full**. An unload needs the **full 100** (UnloadAt 0x610391: below it nothing happens, the owner gets
+  from empty to full**, and **a new one starts empty** (4 ten seconds after it was placed finished). An unload needs the **full 100** (UnloadAt 0x610391: below it nothing happens, the owner gets
   the event 0x274E, "Insufficient Power"; the unload button is grey), and takes what left as a share of the capacity:
   (transport size unloaded / 15) x 100, rounded down - 15 soldiers 100 (the next jump 250 s later), one soldier 6
   (15 s), 5 soldiers 33 (85 s).
 - **Nothing brings them back**: the units arrive where they are put, on foot; the Teleporter has no second end.
 - **What the game's computer player does with it**: nothing - no build order, no use (as with the Fortress).
+- **Played** (tests/probes/teleporter.eeai, AoC, Small Planets from the Space Age; a Teleporter, 12 Marines, 2 tanks
+  and the 5 starting citizens by it): the load order to 19 units fills it - 14 inside, room 0; the unload order at
+  power 28 and at 62 puts nobody out; at 100 all 14 stand by the ordered tile on the other player's planet (a Marine
+  at 24,56 for 23,56) and the power is 6 (14 of 15 spent: 93). Not shown by play: the explored rule - the test's
+  player got its units out at the other planet with `reveal_map=0` and its map not revealed too (the tile may have
+  been explored; read from the code only).
+- **The mod** (dll/ai/teleporter.c, `[ai_base] teleporter`, off): the AI builds its one by its base once it has a use
+  for it and sends soldiers through - those whose station is a long march away, and those a land across the water is
+  short of (the ferry's work). Its header has the rules.
 
 ## Scenario / save file format (.scn / .ees)
 

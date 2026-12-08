@@ -1,0 +1,37 @@
+// Art of Conquest's Teleporter by hand (dll/ai/teleporter.c, docs/engine-notes.md "The Teleporter"): P1 gets one beside
+// its first citizen, 12 Marines and 2 tanks by it. A new one has no power: `teleporter 1 load` fills it (14 inside of
+// 15 room, citizens among them), the unloads at P2's first citizen - another planet - at power 28 and 62 put nobody
+// out, the one at 100 (6.5 min) all of them, and the power is 6 afterwards; the last line says where a Marine stands.
+// Run in Art of Conquest (EE_GAME_DIR) on a map of the game's own, where a land has one continent number (the
+// load's rule): random_map=Small Planets, ai_count=2, start_epoch=14, quit_minutes=7.
+wait_until(0.3min)
+let home = player(1).units(kind.citizen)[1].pos
+let far = player(2).units(kind.citizen)[1].pos
+spawn(1, unit.b_teleporter, int(home.x) + 6, int(home.y), 1)
+spawn(1, unit.inf11_marine, int(home.x) + 6, int(home.y) + 5, 12)
+spawn(1, unit.tank12_m1a1, int(home.x) + 10, int(home.y) + 5, 2)
+wait_until(0.5min)
+cmd("teleporter 1")
+cmd("teleporter 1 load 12")
+wait_until(1.5min)
+cmd("teleporter 1")
+cmd("teleporter 1 unload {int(far.x)} {int(far.y)}")
+wait_until(1.8min)
+cmd("teleporter 1")
+cmd("uinfo {int(far.x)} {int(far.y)} 8")
+// a few more walk in: below full power the unload must do nothing
+spawn(1, unit.inf11_marine, int(home.x) + 6, int(home.y) + 5, 3)
+wait_until(2.0min)
+cmd("teleporter 1 load 12")
+wait_until(2.6min)
+cmd("teleporter 1")
+cmd("teleporter 1 unload {int(far.x)} {int(far.y)}")
+wait_until(2.9min)
+cmd("teleporter 1")
+// recharged (250 s from empty): now they go
+wait_until(6.5min)
+cmd("teleporter 1")
+cmd("teleporter 1 unload {int(far.x)} {int(far.y)}")
+wait_until(6.8min)
+cmd("teleporter 1")
+ping("a Marine now at {player(1).units(unit.inf11_marine)[1].pos}, sent to {far}")

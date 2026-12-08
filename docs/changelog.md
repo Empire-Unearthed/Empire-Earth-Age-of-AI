@@ -46,6 +46,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - **Navy and space:** carriers with their planes, sea scouting like land scouting, ships that hold station and
   finish what they start, warships stuck in a pocket of water leave the fleet. Art of Conquest: space is a sea to the
   AI (Space Docks, transports, turrets, spaceships), the 15th epoch and its techs, Robotic Farms.
+- **Art of Conquest's Teleporter** (`teleporter`, off: not measured yet): the AI builds its one and sends soldiers
+  through it - to a station a long march away, and to a land across the water that is short of them.
 - **Diplomacy:** an ally counts as its own side only once trusted - how soon by its caution, later after a betrayal.
   Personalities' titles change with the game (Chieftain - King - General). AI-to-AI chat is readable in godview.
 

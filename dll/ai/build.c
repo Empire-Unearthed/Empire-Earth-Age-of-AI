@@ -56,6 +56,7 @@
 #define BD_DROP 8
 #define BD_DROP_METAL 3   // a gold or iron mine's: the Settlement's middle this near (its half, a tile's gap, the mine)
 #define BD_SEA_R 10       // THE FOUNDING's Town Center: this near the place it settled on (founding.c)
+internal int tele_saving(unsigned idx, uint32_t now);   // teleporter.c SAVED FOR
 internal int found_spot(unsigned idx, ivec2 *p);   // founding.c
 internal int found_town_due(ee_player *pl, unsigned idx, uint32_t now, ivec2 *p);   // founding.c A TOWN OF ITS OWN
 internal int found_town_at(unsigned idx, ivec2 at);
@@ -1277,6 +1278,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     cg_clear(pl, idx, now);   // CLEARING GROUND (clearing.c): a want unmet long enough gets its ground
     if (ap_save && !type) placed = 1;   // AN AIRPORT SAVED FOR: nothing after it
     if (ap_save && !type && !g_rs_want[idx]) g_rs_want[idx] = UT(B_AIRPORT) + 1;   // ... and its price held from every other spender (priority.c's row "research": the docks' towers, the training)
+    if (!type && !placed && !g_rs_want[idx] && tele_saving(idx, now)) { g_rs_want[idx] = UT(B_TELEPORTER) + 1; placed = 1; }   // THE TELEPORTER SAVED FOR (teleporter.c): as the Airport
     b->mines = b->mines_drop = b->mines_guard = 0;
     {   // A MINE'S SETTLEMENT, A MINE'S TOWER: the cheapest territory's first, then the nearest to the base
         ivec2 base = build_mgr_get_base(bm), sp = iv2(0, 0), tp = iv2(0, 0);
