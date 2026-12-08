@@ -1027,7 +1027,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   elsewise such bug could reaper on larger islands"). Measured per start (mg_start_ground, a log line `# mapgen; the
   starts' ground: <reached> of <its continent's land> shore | NO SHORE`): 9 starts of 28 maps without a shore (an
   island's coast all cliff over deep water - rocky, bluffs), some reaching half their land; Twin Continents seed 3 at
-  150 tiles 63 % (an inlet across its north). The repairs (mg_afoot's rounds, 5 now):
+  150 tiles 63 % (an inlet across its north). The repairs (mg_afoot's rounds, 8 since 2026-12-08):
   a start without a shore - a landing dug from its ground's nearest point (10 tiles off it where it can) to the sea,
   its floor a ramp's (the highest rising 0.7 a tile, nowhere over the ground: only dug), a beach's slope on into the
   water; land cut off - ford, ramp, then a wading bank across deep water (mg_bank_way: its own continent's, 8 off a
@@ -1045,6 +1045,25 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   radius, keeps them apart and off the shore. A lake's site is checked under its shape and 3 tiles round, not the
   square round its reach (that found 2 lakes in 60 maps for 38). Its middle is always deep: its fish and its
   outflow's spring are there. The shapes' draws are a generator of their own: the map's draws are as before.
+- **A continent one land to the game** (2026-12-08, the player: "fix the continent numbers in the map generator" -
+  the Teleporter and the Fortress take a unit only from their own continent number, and the planets' lands were
+  several each). The game numbers land by a flood (EEAIContinentManager: the path areas' land mass) over land and
+  shallows that stops at deep water, cliffs, space, the map's edge and a tile with a tree, mine or forage patch on
+  it, and steps by a corner only where one of the two tiles beside it is open. Its numbers were right - the generator
+  had walled land off, two ways. (1) Its own walk (mg_walk, mg_piece, LAND CUT OFF's flood) stepped by a corner
+  between two cliff tiles, so land behind a diagonal ridge counted as reached and got no ramp (played: 3 Marines
+  sent across one on planets seed 1 stopped at it for good) - mg_corner_shut now, the game's rule. With it a
+  continent no start is on is walked too (its largest piece, the rest joined to it as land cut off), and the mending
+  looks are 8. (2) The objects are put after the ways are looked at: a forest from a cliff to the water, a mine in
+  a pass. mg_object puts none where the open ground at its tile's sides would fall apart (mg_shuts: the eight
+  neighbours first, then a walk round the tile, mg_parts - the neighbours alone refused a quarter of the trees);
+  a pocket of 6 open tiles at most may be shut; a refused object waits and is tried again when all stand (mg_late).
+  The log: `# mapgen: the lands of 40 tiles and more as the ground lies: ... / with what stands on it: ... (N objects
+  not put)`, and what the last look found no way to; the pipe's `lands [kind [x y]]` shows the game's numbers.
+  Measured, 15 maps (five layouts, seeds 1 - 3, 116 tiles, Art of Conquest): every continent one number (planets 6
+  lands each: two continents a planet and two moons; before e.g. one continent 1029 + 700 + 124, two continents
+  981 + 535 + 413 for one of them), 0 - 30 objects not put a map (planets seed 1: 359 trees, 403 before). A cape
+  beyond more than 10 tiles of deep water stays a land of its own (one continent, seed 1: 55 tiles).
 - **The sea's bed** (2026-11-27, the player of an island: "remove that shallow ring of land around the island, some
   slope is fine, but it should join the seafloor height at some point, also varry the seafloor, most of it is flat at
   -10, when going to -24 for deep sea is possible" - the editor's unit is half a height step): mapgen.c mg_sea_bed,
@@ -2174,8 +2193,8 @@ such type: its data ends before it.
   **Only from its own land**: the land holders' test on top (EEUCLandTransport's, 0x616F17) wants the unit on the map
   and its tile's continent number (the map's areas of kind 2) the same as the building's - a unit that could walk to
   it but stands in another numbered area is refused, with no word. The game's own random maps number a whole land as
-  one; the mod's own map generator (planets, two) leaves a land in many small numbered areas (80, 61, 66, 79, 64 on
-  neighbouring tiles), and there neither a Teleporter nor a Fortress takes most of what is sent (open).
+  one; the mod's own map generator left a land in several numbered areas until 2026-12-08 (land walled off by
+  diagonal cliff ridges and by forests - "A continent one land to the game" above), one a continent since.
 - **How many**: capacity 15 (record +0x1B0), each unit taking its type's transport size (+0x1AC): 1 the units on
   foot, the anti-tank guns, the anti-air tanks and the rams; 2 cavalry, tanks, siege weapons and artillery, Cybers;
   5 the Prophet - 15 infantry, or 7 tanks. The Fortress: 40.

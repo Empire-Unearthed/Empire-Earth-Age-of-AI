@@ -237,6 +237,8 @@ struct mg {
     int walked, walkable;     // land tiles (no cliffs) reached on foot from the starts, and all there are
     int fords_ok, mended;     // the fords that are laid and to wade; those of them laid for a start or land cut off (mg_afoot)
     int ramps;                // ramps cut to land cut off by cliffs - a plateau's top (mg_ramp_way)
+    int shut;                 // objects not put: one would have shut a way (mg_shuts)
+    int left, left_tiles;     // pieces of land cut off (40 tiles and more) the last look found no way to, their tiles (mg_afoot)
     struct { int x, y, r; } oasis[MG_OASES], swamp[MG_SWAMPS];   // the deserts' ponds, the hot wet south's swamps
     int oases, swamps;
     struct { float x, y, w, ax, ay; } ford[MG_FORDS];   // the rivers' fords, laid once all water is dug (x under 0: not laid), w its river's half-width, ax ay across it (a unit)
@@ -2763,6 +2765,22 @@ internal void mg_fords(struct mg *g) {
 // THE WAY ON FOOT, once the tiles have their kinds (the game's own: deep water, shallows, cliffs). What a land unit
 // reaches from a tile, 8 ways over all but deep water and cliffs: seen[] of those tiles set to mark. dry: over land
 // only (a citizen's way to its work: mg_starts_own's trees).
+// NO STEP BETWEEN TWO CLIFFS (2026-12-08, the player: "fix the continent numbers in the map generator"): a diagonal
+// step only where one of the two tiles beside it is walked too - the game's own rule (its continent manager's flood,
+// EEAIAStarMachine's corners; no unit takes the step either). The walk took it, so a cliff line running diagonally -
+// each tile touching the next by a corner - was no wall to the generator and one to the game: a plateau's top or a
+// stretch behind a ridge counted as reached, no ramp was cut to it, and the game numbered it a land of its own.
+// Read on Art of Conquest (planets, seed 1, 116 tiles): 101 land numbers, a planet's land in patches of 472, 388, 286,
+// 270 ... tiles; three Marines sent from one into the next (24,55 to 30,64) stopped at the ridge for good. The
+// game asks those numbers: a Fortress or Teleporter takes a unit of its own land's number only (docs/engine-notes.md
+// "The Teleporter"), the mod's AI tells lands apart by them.
+internal int mg_foot(const struct mg *g, int x, int y, int dry) {
+    int kind = mg_kind(g, x, y);
+    return kind != MG_K_OFF && kind != MG_K_DEEP && kind != MG_K_CLIFF && !(dry && kind == MG_K_SHALLOWS);
+}
+internal int mg_corner_shut(const struct mg *g, int x, int y, int tx, int ty, int dry) {   // the step from x,y to tx,ty goes between two tiles no walker is on
+    return tx != x && ty != y && !mg_foot(g, tx, y, dry) && !mg_foot(g, x, ty, dry);
+}
 internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *queue, uint8_t mark, int dry) {
     int n = g->n, head = 0, tail = 0;
     queue[tail++] = y0 * n + x0;
@@ -2774,10 +2792,41 @@ internal void mg_walk(const struct mg *g, int x0, int y0, uint8_t *seen, int *qu
             int tx = x + k % 3 - 1, ty = y + k / 3 - 1;
             int kind = mg_kind(g, tx, ty);
             if (kind == MG_K_OFF || seen[ty * n + tx] || kind == MG_K_DEEP || kind == MG_K_CLIFF || (dry && kind == MG_K_SHALLOWS)) continue;
+            if (mg_corner_shut(g, x, y, tx, ty, dry)) continue;
             seen[ty * n + tx] = mark;
             queue[tail++] = ty * n + tx;
         }
     }
+}
+// THE LANDS AS THE GAME WILL NUMBER THEM, in the log: the pieces of 40 land tiles and more a walk makes of the ground
+// as it lies, and with what stands on it (trees, mines, forage) - the same since NO OBJECT SHUTS A WAY
+internal int mg_stands(const struct mg *g, int x, int y);
+internal void mg_lands_log(const struct mg *g) {
+    int n = g->n, *queue = malloc((size_t)(n * n) * sizeof *queue);
+    uint8_t *lab = malloc((size_t)(n * n));
+    for (int obj = 0; queue && lab && g_log && obj < 2; obj++) {
+        memset(lab, 0, (size_t)(n * n));
+        fprintf(g_log, "# mapgen: the lands of 40 tiles and more %s:", obj ? "with what stands on it" : "as the ground lies");
+        for (int i = 0; i < n * n; i++) {
+            int head = 0, tail = 0, land = 0;
+            if (lab[i] || (obj ? mg_stands(g, i % n, i / n) : !mg_foot(g, i % n, i / n, 0))) continue;
+            queue[tail++] = i; lab[i] = 1;
+            while (head < tail) {
+                int x = queue[head] % n, y = queue[head] / n;
+                head++;
+                land += mg_kind(g, x, y) == MG_K_LAND;
+                for (int k = 1; k < 9; k += 2) {   // by the sides: a step by a corner needs one of them (mg_walk)
+                    int tx = x + k % 3 - 1, ty = y + k / 3 - 1;
+                    if ((obj ? mg_stands(g, tx, ty) : !mg_foot(g, tx, ty, 0)) || lab[ty * n + tx]) continue;
+                    lab[ty * n + tx] = 1; queue[tail++] = ty * n + tx;
+                }
+            }
+            if (land >= 40) fprintf(g_log, " %d", land);
+        }
+        fprintf(g_log, "%s", obj ? "" : "\n");
+    }
+    if (g_log) fprintf(g_log, " (%d objects not put: one would have shut a way)\n", g->shut);
+    free(queue); free(lab);
 }
 // THE GROUND A START'S UNITS STAND ON (map_start's capitol and nomads): what its citizens reach from x0, y0 as the
 // game sees it once the map's objects stand - over land and through shallow water (a ford: the player 2026-12-06, "the
@@ -2853,7 +2902,7 @@ internal void mg_piece(const struct mg *g, int i, int *piece, int *queue, int id
         for (int k = 0; k < 9; k++) {
             int tx = x + k % 3 - 1, ty = y + k / 3 - 1;
             int kind = mg_kind(g, tx, ty);
-            if (kind == MG_K_OFF || piece[ty * n + tx] || kind == MG_K_DEEP || kind == MG_K_CLIFF) continue;
+            if (kind == MG_K_OFF || piece[ty * n + tx] || kind == MG_K_DEEP || kind == MG_K_CLIFF || mg_corner_shut(g, x, y, tx, ty, 0)) continue;
             piece[ty * n + tx] = id;
             queue[tail++] = ty * n + tx;
         }
@@ -3155,13 +3204,41 @@ internal int mg_afoot(struct mg *g, int mend) {
         g->walked += land && seen[i];
         if (land && seen[i] && mg_side(g, i % n, i / n) >= g->homes) g->afoot = 1;   // (the New World reached on foot)
     }
-    // LAND CUT OFF: a piece of a home continent's land no walker from its starts reaches, 40 tiles and more (between
+    // A CONTINENT NO START IS ON (2026-12-08, with NO STEP BETWEEN TWO CLIFFS: the planets' fourth continent with three
+    // players, the New World) had no walker, so nothing of it was reached and none of its land joined - a ridge across
+    // it left it two lands to the game (planets, seed 1, three players: 204 and 150 tiles). Its largest piece of
+    // land is its reached land now (marked as a home continent's: its number + 1), the rest LAND CUT OFF's as any.
+    if (seen && queue && from) {
+        int *piece = from, pieces = 0, best[MG_CONTS], *size;
+        uint8_t has[MG_CONTS];
+        memset(has, 0, sizeof has);
+        memset(piece, 0, (size_t)(n * n) * sizeof *piece);
+        for (int i = 0; i < n * n; i++) {
+            int side = mg_side(g, i % n, i / n);
+            if (side < 0 || side >= g->nc || side >= MG_CONTS || mg_kind(g, i % n, i / n) != MG_K_LAND) continue;
+            if (seen[i]) has[side] = 1;
+            else if (!piece[i]) mg_piece(g, i, piece, queue, ++pieces);
+        }
+        size = calloc((size_t)pieces + 1, sizeof *size);
+        for (int k = 0; k < MG_CONTS; k++) best[k] = -1;
+        for (int i = 0; size && i < n * n; i++) if (piece[i] && mg_kind(g, i % n, i / n) == MG_K_LAND) size[piece[i]]++;
+        for (int i = 0; size && i < n * n; i++) {
+            int side = mg_side(g, i % n, i / n);
+            if (!piece[i] || side < 0 || side >= g->nc || side >= MG_CONTS || has[side] || mg_kind(g, i % n, i / n) != MG_K_LAND) continue;
+            if (best[side] < 0 || size[piece[i]] > size[piece[best[side]]]) best[side] = i;
+        }
+        for (int k = 0; size && k < g->nc && k < MG_CONTS; k++)
+            if (best[k] >= 0 && !seen[best[k]]) mg_walk(g, best[k] % n, best[k] / n, seen, queue, (uint8_t)(k + 1), 0);
+        free(size);
+    }
+    // LAND CUT OFF: a piece of a continent's land no walker from its starts reaches, 40 tiles and more (between
     // two rivers by the sea, where the network lays no ford: mg_rivers) - a way and fords to it as to a start cut off.
     // The rivers' first maps reached 83 % of the land on one map, the single rivers before 97 %.
-    uint8_t *lab = mend && seen && queue && from && cost ? calloc((size_t)(n * n), 1) : NULL;
+    uint8_t *lab = seen && queue && from && cost ? calloc((size_t)(n * n), 1) : NULL;   // (without mend: counted only)
+    if (lab) g->left = g->left_tiles = 0;
     for (int i = 0; lab && i < n * n; i++) {
         int side = mg_side(g, i % n, i / n), head = 0, tail = 0;
-        if (lab[i] || seen[i] || side >= g->homes || mg_kind(g, i % n, i / n) != MG_K_LAND) continue;
+        if (lab[i] || seen[i] || side < 0 || side >= g->nc || side >= MG_CONTS || mg_kind(g, i % n, i / n) != MG_K_LAND) continue;
         queue[tail++] = i;
         lab[i] = 1;
         while (head < tail) {
@@ -3169,16 +3246,17 @@ internal int mg_afoot(struct mg *g, int mend) {
             head++;
             for (int k = 0; k < 9; k++) {
                 int tx = x + k % 3 - 1, ty = y + k / 3 - 1, kind = mg_kind(g, tx, ty);
-                if (kind == MG_K_OFF || kind == MG_K_DEEP || kind == MG_K_CLIFF || seen[ty * n + tx] || lab[ty * n + tx]) continue;
+                if (kind == MG_K_OFF || kind == MG_K_DEEP || kind == MG_K_CLIFF || seen[ty * n + tx] || lab[ty * n + tx] || mg_corner_shut(g, x, y, tx, ty, 0)) continue;
                 lab[ty * n + tx] = 1;
                 queue[tail++] = ty * n + tx;
             }
         }
         if (tail >= 40) {
-            int w = mg_ford_way(g, seen, (uint8_t)(side + 1), i, queue, from, cost);
-            if (!w) w = mg_ramp_way(g, seen, (uint8_t)(side + 1), i, queue, from);   // (behind a cliff: a plateau's top)
-            if (!w) w = mg_bank_way(g, seen, (uint8_t)(side + 1), i, queue, from);   // (beyond the sea: an inlet across)
+            int w = mend ? mg_ford_way(g, seen, (uint8_t)(side + 1), i, queue, from, cost) : 0;
+            if (!w && mend) w = mg_ramp_way(g, seen, (uint8_t)(side + 1), i, queue, from);   // (behind a cliff: a plateau's top)
+            if (!w && mend) w = mg_bank_way(g, seen, (uint8_t)(side + 1), i, queue, from);   // (beyond the sea: an inlet across)
             laid += w;
+            if (!w) { g->left++; g->left_tiles += tail; }
         }
     }
     free(lab);
@@ -3558,13 +3636,123 @@ internal int mg_free(const struct mg *g, int x, int y) {
     float lo, hi;
     return mg_tile_span(g, x, y, &lo, &hi) && !g->used[y * g->n + x] && lo >= 0.3f && hi - lo < 0.8f && g->mt[y * g->m + x] < 1.4f && mg_kind(g, x, y) != MG_K_CLIFF;
 }
+// NO OBJECT SHUTS A WAY (2026-12-08, with mg_walk's NO STEP BETWEEN TWO CLIFFS): a tree, a mine or a forage patch is
+// a tile no unit walks and the game's land numbers stop at - and the ways on foot are looked at before the objects
+// stand (mg_afoot), so a forest between a cliff and the water, or a mine in a pass, cut a continent in two after all
+// (two continents, seed 3: 1122 and 1186 tiles of land as the ground lay, 1098 + 666 + 185 + 93 by the game's
+// numbers; one continent, seed 2: 2012, the game 1722 + 117). An object is not put where the open tiles round its
+// tile - walked, nothing standing on them - fall apart without it: those beside it (not the corners) must be joined
+// to each other round it, corner to side. Then no object parts ground that was one, however many are put: a forest
+// keeps a tile's gap where it would have closed a ring or reached from wall to wall.
+// LATER (mg_late): the look is a tile's eight neighbours only, and a forest filled in a drawn order has many tiles that
+// part them for the moment - a tree to the north and one to the south, the open tiles east and west joined three
+// tiles on. Refused for good, a quarter of the trees were gone (planets, seed 1: 275 of 403). So a refused object
+// waits and is tried again once all are put, round after round while one more goes in: a pocket fills from its
+// inside, and what stays out is the gap's tile.
+#define MG_LATE 8192
+internal struct { int type, x, y, kind; float angle; } g_mg_late[MG_LATE];   // the objects refused so far, this map's (mg_late)
+internal int g_mg_late_n, g_mg_late_on;
+internal int mg_stands(const struct mg *g, int x, int y) {   // a tile nothing walks: its kind, or what stands on it
+    int o = mg_foot(g, x, y, 0) ? g->obj[y * g->n + x] : 1;
+    return o && o - 1 != MG_FISH && o - 1 != MG_ANIMAL && o - 1 != MG_AMBIENT;
+}
+// THE WAY ROUND: the eight neighbours alone refuse too much - a forest beside a cliff leaves a lane along it, though
+// the ground at both ends of the lane is joined round the forest's other side (planets, seed 1: 96 objects not put,
+// 282 trees of 403). So where the neighbours fall apart, the open ground itself is walked from one of the tile's sides,
+// the tile taken as shut: the other open sides reached, the object parts nothing. Up to MG_PARTS_FAR tiles - a way
+// round longer than that counts as none (an object too few, never a land too many). A POCKET may be shut: open ground
+// of MG_POCKET tiles at most (the tile a forest leaves bare in its middle - one in ten of its tiles has no tree -, a
+// nook between trees and a cliff) is no land anything is sent to, and the tree that closes it was most of what was
+// still refused (planets, seed 1: 66 objects not put with the walk alone, 14 with it, 359 trees; 15 maps of five
+// layouts: 0 to 30 not put, every continent one land to the game).
+#define MG_PARTS_FAR 20000
+#define MG_POCKET 6
+internal uint32_t *g_mg_parts_seen, g_mg_parts_gen;
+internal int *g_mg_parts_queue, g_mg_parts_n;
+internal int mg_parts(const struct mg *g, int x, int y) {
+    int n = g->n, side[4], sides = 0, head = 0, tail = 0, left;
+    for (int k = 1; k < 9; k += 2) if (!mg_stands(g, x + k % 3 - 1, y + k / 3 - 1)) side[sides++] = (y + k / 3 - 1) * n + x + k % 3 - 1;
+    if (sides < 2) return 0;
+    if (g_mg_parts_n != n * n) {
+        free(g_mg_parts_seen); free(g_mg_parts_queue);
+        g_mg_parts_seen = calloc((size_t)(n * n), sizeof *g_mg_parts_seen);
+        g_mg_parts_queue = malloc((size_t)(n * n) * sizeof *g_mg_parts_queue);
+        g_mg_parts_n = g_mg_parts_seen && g_mg_parts_queue ? n * n : 0;
+        g_mg_parts_gen = 0;
+        if (!g_mg_parts_n) return 1;
+    }
+    for (int s = 0; s < sides; s++) {   // a side whose ground is a pocket (MG_POCKET tiles at most) is none
+        uint32_t gen = ++g_mg_parts_gen;
+        head = tail = 0;
+        g_mg_parts_seen[y * n + x] = gen;
+        g_mg_parts_seen[side[s]] = gen; g_mg_parts_queue[tail++] = side[s];
+        while (head < tail && tail <= MG_POCKET) {
+            int cx = g_mg_parts_queue[head] % n, cy = g_mg_parts_queue[head] / n;
+            head++;
+            for (int k = 1; k < 9; k += 2) {
+                int tx = cx + k % 3 - 1, ty = cy + k / 3 - 1;
+                if (mg_stands(g, tx, ty) || g_mg_parts_seen[ty * n + tx] == gen) continue;
+                g_mg_parts_seen[ty * n + tx] = gen; g_mg_parts_queue[tail++] = ty * n + tx;
+            }
+        }
+        if (tail <= MG_POCKET) side[s--] = side[--sides];
+    }
+    if (sides < 2) return 0;
+    uint32_t gen = ++g_mg_parts_gen;
+    head = tail = 0;
+    g_mg_parts_seen[y * n + x] = gen;
+    g_mg_parts_seen[side[0]] = gen; g_mg_parts_queue[tail++] = side[0];
+    left = sides - 1;
+    while (head < tail && left && tail < MG_PARTS_FAR) {
+        int cx = g_mg_parts_queue[head] % n, cy = g_mg_parts_queue[head] / n;
+        head++;
+        for (int k = 1; k < 9; k += 2) {
+            int tx = cx + k % 3 - 1, ty = cy + k / 3 - 1;
+            if (mg_stands(g, tx, ty) || g_mg_parts_seen[ty * n + tx] == gen) continue;
+            g_mg_parts_seen[ty * n + tx] = gen; g_mg_parts_queue[tail++] = ty * n + tx;
+            for (int s = 1; s < sides; s++) left -= side[s] == ty * n + tx;
+        }
+    }
+    return left > 0;
+}
+internal int mg_shuts(const struct mg *g, int x, int y) {
+    static const int ring[8][2] = { { 0, 1 }, { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 }, { -1, -1 }, { -1, 0 }, { -1, 1 } };   // round it: a side, a corner, a side ...
+    int open[8], all = 1, runs = 0;
+    for (int k = 0; k < 8; k++) { open[k] = !mg_stands(g, x + ring[k][0], y + ring[k][1]); all &= open[k]; }
+    if (all) return 0;
+    for (int k = 0; k < 8; k++) {   // a run of open tiles starts after a shut one: counted if a side is in it
+        if (!open[k] || open[(k + 7) & 7]) continue;
+        int side = 0;
+        for (int j = k; open[j & 7] && j < k + 8; j++) side |= !(j & 1);
+        runs += side;
+    }
+    return runs > 1 && mg_parts(g, x, y);
+}
 // an object of the world's: the game's unit, a preview's mark on its tile -> 1 made
 internal int mg_object(struct mg *g, int type, int x, int y, float angle, int kind) {
     ee_unit_type *t = type >= 0 ? type_data(type) : NULL;
+    if (t && kind != MG_FISH && kind != MG_ANIMAL && kind != MG_AMBIENT && mg_foot(g, x, y, 0) && mg_shuts(g, x, y)) {
+        if (!g_mg_late_on && g_mg_late_n < MG_LATE) { g_mg_late[g_mg_late_n].type = type; g_mg_late[g_mg_late_n].x = x; g_mg_late[g_mg_late_n].y = y; g_mg_late[g_mg_late_n].angle = angle; g_mg_late[g_mg_late_n++].kind = kind; }
+        return 0;
+    }
     int made = !t ? 0 : g->map ? unit_type_create_on(t, g->world, x, y, g->map, angle) != NULL : 1;
     if (made) g->obj[y * g->n + x] = (uint8_t)(kind + 1);
     g->made[kind] += made;
     return made;
+}
+internal void mg_late(struct mg *g) {   // the refused ones again, while one more goes in; g->shut: those left out
+    g_mg_late_on = 1;
+    for (int went = 1; went; ) {
+        went = 0;
+        for (int i = 0; i < g_mg_late_n; i++) {
+            if (g_mg_late[i].type < 0 || g->obj[g_mg_late[i].y * g->n + g_mg_late[i].x]) continue;
+            if (mg_object(g, g_mg_late[i].type, g_mg_late[i].x, g_mg_late[i].y, g_mg_late[i].angle, g_mg_late[i].kind)) { g_mg_late[i].type = -1; went = 1; }
+        }
+    }
+    for (int i = 0; i < g_mg_late_n; i++) g->shut += g_mg_late[i].type >= 0 && !g->obj[g_mg_late[i].y * g->n + g_mg_late[i].x];
+    g_mg_late_n = g_mg_late_on = 0;
+    free(g_mg_parts_seen); free(g_mg_parts_queue);
+    g_mg_parts_seen = NULL; g_mg_parts_queue = NULL; g_mg_parts_n = 0;
 }
 internal int mg_spot_far(const struct mg *g, int x, int y, int apart) {
     for (int i = 0; i < g->nspot; i++) {
@@ -5174,6 +5362,10 @@ internal void mg_steps(struct mg *g) {
     // the ground, its textures and cliffs - and, once the game has given the tiles their kinds, the starts placed on
     // it and their yards levelled (the ground made again), then the way on foot between a continent's starts: where
     // one is cut off, fords are laid for it and the ground is made again
+    // MG_MENDS looks that mend: a piece beyond the sea and behind a cliff takes two (a bank, then the ramp up from it),
+    // and with NO STEP BETWEEN TWO CLIFFS more pieces want a ramp - at 5, one continent's seed 1 kept a cape of 83
+    // tiles whose bank was laid in the last one. The look after them mends nothing and counts what is left.
+    enum { MG_MENDS = 8 };
     for (int mends = 0; ; ) {
         for (int i = 0; i < g->m * g->m; i++)
             if (g->h[i] > -0.05f && g->h[i] < 0) g->h[i] = 0;   // no film of water
@@ -5202,8 +5394,8 @@ internal void mg_steps(struct mg *g) {
         else mg_kinds_loaded(g);
         // (the first look for land cut off before the yards: its fords go into the heights with them - a third making
         // of the ground for them was 0.8 s of a map 1000 tiles a side)
-        if (!g->placed) { mg_starts(g); g->mended += mg_afoot(g, mends++ < 5); mg_yards(g); continue; }
-        int laid = mg_afoot(g, mends++ < 5);
+        if (!g->placed) { mg_starts(g); g->mended += mg_afoot(g, mends++ < MG_MENDS); mg_yards(g); continue; }
+        int laid = mg_afoot(g, mends++ < MG_MENDS);
         if (!laid) break;
         g->mended += laid;
     }
@@ -5211,13 +5403,16 @@ internal void mg_steps(struct mg *g) {
     // as the game's maps have it (Continental 0, the island types 1, Plains 2): 1 the players apart by water or a
     // continent to reach by it, 0 one continent's
     if (g->map) map_set_flags(g->map, g->nc > 1 ? 1 : 0);
+    g_mg_late_n = 0;
     mg_objects(g);
     mg_starts_own(g);
+    mg_late(g);
     if (g->map) mg_scatter(g);
     // once more after the forests' and mines' floors: a reset gives its own tile its kind but its texture to the corners
     // of the tiles up and left as well, which a load then gives that texture's kind (216 tiles on 210 tiles a side)
     mg_space_lay(g);
     if (g->map) tc_kinds_as_loaded(g->map);
+    mg_lands_log(g);
 }
 
 // WHO STARTS WHERE (the player 2026-11-26: "next the per team sorting, and then randomize the teams' positions in the
@@ -5380,6 +5575,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     }
     if (g_log) {
         os_lock_enter(&g_lock);
+        fprintf(g_log, "# mapgen: land cut off the last look found no way to: %d pieces of 40 tiles and more, %d tiles (an island far off its continent's shore is one)\n", g->left, g->left_tiles);
         fprintf(g_log, "# mapgen: \"%s\" made - seed %u, %d tiles a side, %d land and %d water tiles, %d cliff tiles (%d feet raised out of the water), %d mountain ranges of %d tiles with %d mines at their feet, %d plateaus, %d%% of the land hill land, %d lakes, %d rivers (springs; %d turned into a bigger one beside them and %d short side rivers left out) with %d gorges and %d deltas and %d fords (%d laid for a start or land cut off, %d ramps cut to it), %d oases, %d swamps, %d islands (%d coastal, %d of them reached on foot from the shore), %d capes, %d bays, %d fjords, %d gullies (%d more in the plateaus' rims), the continents %s on foot, %d starts cut off from their continent's, %d of %d land tiles reached from the starts, %d players (%d start units) - each's start (/ its team) at",
                 MG_NAME, seed, n, g->land, g->water, g->cliffs, g->feet, g->ranges, g->mountain, g->mountain_mines, g->plateaus, g->hill_share, g->lakes, g->rivers, g->joined, g->short_off, g->gorges, g->deltas, g->fords_ok, g->mended, g->ramps, g->oases, g->swamps, g->islands, g->ties, g->ties_waded, g->capes, g->bays, g->fjords, g->gullies, g->rim_gullies, g->afoot ? "JOINED" : "apart", g->cut, g->walked, g->walkable, g->np, units);
         for (int i = 0; i < g->np; i++) {

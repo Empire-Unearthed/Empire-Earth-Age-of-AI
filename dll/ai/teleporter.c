@@ -43,8 +43,7 @@
 // before) - most looks with a goal find too small a load: these AIs hold 30 to 50 soldiers at the hour, most of them
 // with the push already. Nobody stayed behind, none let out beside it. Not measured against a game without it: off.
 // OPEN: the population limit - units inside don't count; an AI at its limit that trains meanwhile keeps them inside
-// until others die (the unload is given again). On the mod's own map generator a land is many continent numbers
-// (docs/engine-notes.md): the game lets few in there.
+// until others die (the unload is given again).
 // [ai_base] teleporter, [autotest] v_teleporter for the variant players. "# teleporter:" its lines; pipe `teleporter`.
 #define TELE_TYPE UT(B_TELEPORTER)
 #define TELE_EVERY 5000
