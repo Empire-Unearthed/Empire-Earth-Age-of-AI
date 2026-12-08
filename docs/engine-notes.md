@@ -2209,8 +2209,8 @@ such type: its data ends before it.
   player got its units out at the other planet with `reveal_map=0` and its map not revealed too (the tile may have
   been explored; read from the code only).
 - **The mod** (dll/ai/teleporter.c, `[ai_base] teleporter`, off): the AI builds its one by its base once it has a use
-  for it and sends soldiers through - those whose station is a long march away, and those a land across the water is
-  short of (the ferry's work). Its header has the rules.
+  for it and flies missions with it - a load of soldiers to a territory of its under attack, into the middle of its
+  own push, to a land short of them. Its header has the rules.
 
 ## Scenario / save file format (.scn / .ees)
 

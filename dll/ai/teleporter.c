@@ -7,27 +7,41 @@
 //   BUILT     - one, by its base point, once the game offers it (the Space Age) and it has a use for it: a territory
 //               it holds a jump's worth (TELE_FAR) from its base, or soldiers wanted on another land. Its price is
 //               saved for (SAVED FOR below) - and still comes late: build.c's buildings go first.
-//   A MARCH SAVED (stations.c ORDERS asks, tele_takes) - a soldier (siege, anti-air too) the stations send to its
-//               station's place TELE_FAR tiles away or more, not in a push (a push goes together), that stands within
-//               TELE_WALK of the Teleporter walks into it instead, and those that go to the same place within TELE_GATHER
-//               of the first with it: put out there together.
-//   ACROSS    - soldiers wanted on another land (stations.c THE FERRY SERVICE's table: a land short of its share, one
-//               under attack first) and spare ones on the Teleporter's own land near it (sn_ferry_pick, as the ferry
-//               takes them): up to its room of them go over, TELE_MIN at least but to a land under attack. They are the
-//               Teleporter's until they are out (tele_has: the stations, the ferry and the work leave them alone, as a
-//               ferry's passengers) and claimed as a carried unit (claims.c).
-// A place it jumps to is one of its own stations (a territory it holds): never ground it has not seen - the game
+//   A MISSION - the player 2026-12-08: "the teleporter should be used targeted, not just some units using it because
+//               they happened to be close" (the first version took whoever was sent far and stood within 30 tiles,
+//               and topped up lands one anti-air unit at a time: loads of 1 to 5). Ready (TELE_READY power, nobody
+//               inside), it picks ONE place where a load decides something, a jump away (TELE_FAR tiles or another
+//               land), tele_goal:
+//                 1 DEFEND - a territory of its own with enemy soldiers in it that its guard loses (territories.c
+//                   UNSAFE) or TELE_FOES of them and more; the one with the most to lose (buildings, citizens).
+//                   Not one the load would not turn: guard and load together under half the enemies.
+//                 2 THE PUSH - a push of its own that fights (TELE_PUSH of its soldiers together): the load lands in
+//                   their middle and is the push's from then on (its territory their station, as the ferry's).
+//                 3 A LAND SHORT - the land that wants soldiers most (stations.c THE FERRY SERVICE's table).
+//               and calls A LOAD for it (tele_pick): the main force's soldiers of its land within TELE_CALL tiles,
+//               nearest first, until its room is full - no scout, none of a territory with enemies in it or of one
+//               that pushes, and a territory keeps half its share (the spare ones alone, as the ferry takes them,
+//               were 0 to 5 in three games: one mission in 3 hours of 12 AIs - a mission is worth a station's men).
+//               THE PUSH's load is its own first: the soldiers of the pushing territory still a jump behind its
+//               middle - those trained since it left, who walk after it one by one - arrive together.
+//               It goes with TELE_LOAD_HOT of its room filled at least (TELE_LOAD to a land that is only short),
+//               else not at all. They are the Teleporter's until they are out
+//               (tele_has: the stations, the ferry and the work leave them alone, as a ferry's passengers; claimed
+//               as a carried unit, claims.c) and put out there get the place's territory as their station
+//               (sn_ferried), so the stations don't march them home.
+// A place it jumps to is a territory it holds or the middle of its own push: never ground it has not seen - the game
 // hands a computer player the whole map explored, the unload's test would pass anywhere.
-// Those not aboard TELE_BOARD after the first stay behind; the unload waits for the full power, is given again while
+// Those not aboard TELE_BOARD after the call stay behind; the unload waits for the full power, is given again while
 // units are still inside (a place the game can't put them on; the population limit - inside they don't count, coming
 // out they must fit), and after TELE_STUCK they are let out beside it. Units found inside with no trip (a loaded game)
 // go to the land that wants soldiers most, else beside it.
 // PLAYED 2026-12-08 (AoC, huge maps, 4 AIs, 60 min from the Space Age, seed 1): building it themselves 1 AI of 12 had
 // one (minute 56; the others had a use from minute 25 on and never the wood: Temples, granaries, fields, Airports
-// first). Given one at the start: on Large Planets and Small Islands 44 units in 22 trips to other lands (3 of 4
-// AIs) and 13 in 11 (2 of 4), on Continental 34 in 22 trips of marches saved (all 4; 31 to 110 tiles) - nobody
-// stayed behind, none let out beside it. Loads are small (1 to 5): few soldiers stand within TELE_WALK of it. Not measured against a
-// game without it: off.
+// first). Given one at the start, the first version (passers-by): 91 units in 55 trips, loads of 1 to 5. MISSIONS,
+// the same games: Continental 3 pushes joined (4 to 6 soldiers, 6 and 7 of its room, 82 to 103 tiles into the
+// push's middle), the two water maps none in this run (a defence with 7 soldiers to another island in the one
+// before) - most looks with a goal find too small a load: these AIs hold 30 to 50 soldiers at the hour, most of them
+// with the push already. Nobody stayed behind, none let out beside it. Not measured against a game without it: off.
 // OPEN: the population limit - units inside don't count; an AI at its limit that trains meanwhile keeps them inside
 // until others die (the unload is given again). On the mod's own map generator a land is many continent numbers
 // (docs/engine-notes.md): the game lets few in there.
@@ -36,24 +50,25 @@
 #define TELE_EVERY 5000
 #define TELE_FAR 60          // a march of this many tiles (straight) or more is worth a jump
 #define TELE_SAVE 300000     // its price held from the other spenders this long, then as long not
-#define TELE_WALK 30         // a passenger stands this near it at most
-#define TELE_READY 70        // boarding opens from this much power (full by the time they are in: 2 every 5 s)
-#define TELE_GATHER 20000    // boarding stays open this long after the first passenger
-#define TELE_BOARD 90000     // who is not inside this long after the first stays behind
-#define TELE_SAME 12         // one trip's places lie this near each other
-#define TELE_MIN 3           // ACROSS: soldiers at least, but to a land under attack
+#define TELE_CALL 100         // A LOAD: a soldier is called from this far at most (a walk of a minute and a half)
+#define TELE_READY 70        // a mission starts from this much power (full by the time they are in: 2 every 5 s)
+#define TELE_BOARD 150000    // who is not inside this long after the call stays behind
+#define TELE_LOAD_HOT 6      // a load fills this much of its room at least (of 15) ...
+#define TELE_LOAD 10         // ... to a land that is only short of soldiers this much
+#define TELE_FOES 5          // DEFEND: this many enemy soldiers in a territory its guard does not lose yet
+#define TELE_PUSH 5          // THE PUSH: this many of its soldiers together
 #define TELE_AGAIN 10000     // the unload given again this often while units are inside
 #define TELE_STUCK 60000     // nobody put out this long: beside it instead
 #define TELE_PASS 15
 internal int g_tele_on, g_v_tele = -1;   // [ai_base] teleporter, [autotest] v_teleporter
 #define TELE_ON(idx) PV(idx, g_v_tele, g_tele_on)
-// phase: 0 none, 1 boarding open (A MARCH SAVED: more may join), 2 boarding closed, 3 the unload given
+// phase: 0 none, 2 a mission's load walks in, 3 the unload given; kind: tele_goal's (0: units found inside, a loaded game)
 internal struct tele_st {
-    uint32_t t, t0, out_t, out_first, site_t, log_t, why_t, save_t;
-    ee_unit *tp; int tid, phase, npass, hot, across, home, held0;
+    uint32_t t, t0, out_t, out_first, site_t, log_t, why_t, save_t, thin_t;
+    ee_unit *tp; int tid, phase, npass, kind, ter, across, home, held0;
     ivec2 dest;
     struct ex_unit pass[TELE_PASS];
-    unsigned laid, trips, moved, over, left, stuck;
+    unsigned laid, trips, moved, over, left, stuck, by[4], thin, lost;   // by: trips by kind; thin: looks with a goal and too small a load, lost: a defence the load would not turn
 } g_tele[16];
 internal void teleporter_new_game(void) { memset(g_tele, 0, sizeof g_tele); }
 internal void teleporter_install(const char *autotest_ini) {
@@ -87,59 +102,109 @@ internal void tele_let_go(ee_player *pl, struct tele_st *t) {   // its passenger
     for (int k = 0; k < t->npass; k++) if (ex_alive(&t->pass[k], pl)) cl_end(t->pass[k].u, CLW_TELEPORT);
     t->npass = 0; t->phase = 0;
 }
-// A MARCH SAVED: stations.c is about to send u to d (urgent: enemies there) - 1: the Teleporter takes it
-internal int tele_takes(unsigned idx, ee_unit *u, ivec2 d, int urgent, uint32_t now) {
-    struct tele_st *t = &g_tele[idx & 15];
-    ee_unit *tp = TELE_ON(idx) ? tele_unit(t) : NULL;
-    if (!tp || t->phase > 1 || t->npass >= TELE_PASS) return 0;
-    ivec2 p = unit_get_tile(u), q = unit_get_tile(tp);
-    if (ivec2_dist2(p, d) < TELE_FAR * TELE_FAR || ivec2_dist2(p, q) > TELE_WALK * TELE_WALK || area_id(p, 2) != bk_land_of(q)) return 0;
-    if (t->phase ? ivec2_dist2(t->dest, d) > TELE_SAME * TELE_SAME : unit_get_power(tp) < TELE_READY || unit_inside_n(tp) > 0) return 0;
-    if (!tele_carries(tp, u) || unit_transport_size(u) > tele_room(t, tp)) return 0;
-    if (!cl_take(u, CLP_CARRY, CLW_TELEPORT, TELE_BOARD + 30000)) return 0;
-    if (!t->phase) { t->phase = 1; t->t0 = now ? now : 1; t->dest = d; t->hot = 0; t->across = 0; t->home = 0; }
-    t->hot |= urgent != 0;
-    tele_add(t, u);
-    return 1;
+// a jump away from the Teleporter at q on land own: TELE_FAR tiles or another land
+internal int tele_jump(ivec2 q, unsigned own, ivec2 at) {
+    unsigned a = area_id(at, 2);
+    return a && (a != own || ivec2_dist2(q, at) >= TELE_FAR * TELE_FAR);
 }
-// ACROSS: the land (of pool's lands) that wants soldiers most, another than `own` - one under attack first, then the
-// largest gap; -1 none
-internal int tele_land(unsigned idx, int pool, unsigned own, uint32_t now) {
-    const struct sn_lands *L = &g_snl[idx & 15][pool];
-    int b = -1;
-    if (!L->t || now < L->t || now - L->t > 3 * SN_EVERY) return -1;   // the stations' last looks
-    for (int k = 0; k < L->n; k++) {
-        const struct sn_land *l = &L->l[k];
-        if (l->land == own || l->gap <= 0) continue;
-        if (b < 0 || l->hot > L->l[b].hot || (l->hot == L->l[b].hot && l->gap > L->l[b].gap)) b = k;
-    }
-    return b;
-}
-internal int tele_across(ee_player *pl, unsigned idx, struct tele_st *t, ee_unit *tp, uint32_t now) {
-    static ee_unit *cand[96];
+// A MISSION's place: 1 a defence, 2 a push, 3 a land short of soldiers; 0 none
+struct tele_goal { int kind, ter, foe, guard, short_; ivec2 at; };
+internal const char *const k_tele_kind[4] = { "units found inside", "the defence of a territory", "a push", "a land short of soldiers" };
+internal int tele_goal(unsigned idx, ee_unit *tp, uint32_t now, struct tele_goal *g) {
+    const struct tv_st *s = &g_tv[idx & 15];
+    const struct sn_st *z = &g_sn[idx & 15];
     ivec2 q = unit_get_tile(tp);
     unsigned own = bk_land_of(q);
-    for (int pool = 0; own && pool < SNP_N; pool++) {
-        int b = tele_land(idx, pool, own, now);
-        if (b < 0) continue;
-        const struct sn_land *l = &g_snl[idx & 15][pool].l[b];
-        int n = sn_ferry_pick(pl, pool, own, q, cand, 96), room = tele_room(t, tp), got = 0, ok[TELE_PASS];
-        for (int i = 0; i < n && got < TELE_PASS && got < l->gap && room > 0; i++) {   // nearest first
-            if (ivec2_dist2(unit_get_tile(cand[i]), q) > TELE_WALK * TELE_WALK) break;
-            int sz = unit_transport_size(cand[i]);
-            if (sz > room || !tele_carries(tp, cand[i]) || !cl_may(cand[i], CLP_CARRY, CLW_TELEPORT)) continue;
-            ok[got++] = i; room -= sz;
-        }
-        if (!got || (got < TELE_MIN && !l->hot)) continue;
-        t->npass = 0;
-        for (int j = 0; j < got; j++) if (cl_take(cand[ok[j]], CLP_CARRY, CLW_TELEPORT, TELE_BOARD + 30000)) tele_add(t, cand[ok[j]]);
-        if (!t->npass) continue;
-        t->phase = 2; t->t0 = now ? now : 1; t->dest = l->at; t->hot = l->hot; t->across = 1; t->home = 0;
-        if (g_log) log_locked("# teleporter: P%u at %.1f min: %d %s to land %u at %d,%d (short of %d%s), power %d\n", idx, now / 60000.0, t->npass,
-                              pool == SNP_MAIN ? "soldiers" : pool == SNP_SIEGE ? "siege weapons" : "anti-air units", l->land, l->at.x, l->at.y, l->gap, l->hot ? ", under attack" : "", unit_get_power(tp));
-        return 1;
+    int n = s->n < PR_T ? s->n : PR_T, best = -1, score = 0;
+    memset(g, 0, sizeof *g);
+    g->ter = -1;
+    for (int r = 0; r < n && r < g_ter.n; r++) {   // 1 DEFEND
+        const struct tv_terr *t = &s->t[r];
+        if (t->role == TVR_NONE || g_ter.t[r].water || t->foe <= 0 || (t->state != TV_UNSAFE && t->foe < TELE_FOES)) continue;
+        if (!tele_jump(q, own, g_ter.t[r].c)) continue;
+        int sc = (t->state == TV_UNSAFE ? 1000 : 0) + t->bld + t->cit;
+        if (best < 0 || sc > score) { best = r; score = sc; }
     }
-    return 0;
+    if (best >= 0) { g->kind = 1; g->ter = best; g->at = g_ter.t[best].c; g->foe = s->t[best].foe; g->guard = s->t[best].sold; return 1; }
+    for (int k = 0; k < SN_PUSHES; k++) {   // 2 THE PUSH: the one with the most together
+        const struct sn_push *p = &z->push[k];
+        if (!p->on || p->mnear < TELE_PUSH || p->from < 0 || !tele_jump(q, own, p->mmid)) continue;
+        if (g->kind != 2 || p->mnear > g->guard) { g->kind = 2; g->ter = p->from; g->at = p->mmid; g->guard = p->mnear; }
+    }
+    if (g->kind) return 1;
+    const struct sn_lands *L = &g_snl[idx & 15][SNP_MAIN];   // 3 A LAND SHORT: the stations' last looks
+    if (!own || !L->t || now < L->t || now - L->t > 3 * SN_EVERY) return 0;
+    for (int k = 0; k < L->n; k++) {
+        const struct sn_land *l = &L->l[k];
+        if (l->land == own || l->gap <= 0 || !area_id(l->at, 2)) continue;
+        if (g->kind != 3 || l->gap > g->short_) { g->kind = 3; g->at = l->at; g->short_ = l->gap; }
+    }
+    return g->kind != 0;
+}
+// A LOAD's candidates: the main force's soldiers on land `land` within TELE_CALL of q, nearest first, into out (max) -
+// none of a territory with enemies or a push, each territory left half its share (rounded up); THE PUSH (g->kind 2):
+// its own territory's that are a jump behind its middle, all of them; how many
+internal int tele_pick(ee_player *pl, unsigned idx, unsigned land, ivec2 q, const struct tele_goal *g, ee_unit **out, int max) {
+    struct sn_st *z = &g_sn[idx & 15];
+    const struct tv_st *s = &g_tv[idx & 15];
+    static short cnt[PR_T];
+    static int *dist, dist_cap;
+    int n = s->n < PR_T ? s->n : PR_T, got = 0;
+    if (!SN_SCRATCH(dist, z->n)) return 0;
+    memset(cnt, 0, (size_t)n * sizeof *cnt);
+    for (int i = 0; i < z->n; i++) if (z->m[i].pool == SNP_MAIN && !z->m[i].scout && z->m[i].ter >= 0 && z->m[i].ter < n) cnt[z->m[i].ter]++;
+    for (int i = 0; i < z->n; i++) {
+        struct sn_unit *m = &z->m[i];
+        dist[i] = -1;
+        if (m->pool != SNP_MAIN || m->scout || m->ter < 0 || m->ter >= n || s->t[m->ter].foe > 0) continue;
+        if (!unit_same(m->u, m->id) || !unit_alive(m->u) || !unit_on_map(m->u)) continue;
+        if (area_id(unit_get_tile(m->u), 2) != land || expand_has(pl, m->u) || (m->stash_t && bk_walking_into(m->u))) continue;
+        int pushing = 0, d = ivec2_dist2(unit_get_tile(m->u), q);
+        for (int k = 0; k < SN_PUSHES; k++) pushing |= z->push[k].on && z->push[k].from == m->ter;
+        int own = g->kind == 2 && m->ter == g->ter;   // the push's: behind it
+        if (own ? ivec2_dist2(unit_get_tile(m->u), g->at) < TELE_FAR * TELE_FAR : pushing) continue;
+        if (d <= TELE_CALL * TELE_CALL) { dist[i] = d; if (own) cnt[m->ter] = 0x7FFF; }
+    }
+    while (got < max) {
+        int b = -1;
+        for (int i = 0; i < z->n; i++) if (dist[i] >= 0 && cnt[z->m[i].ter] > (g_sn_ptc[idx & 15][SNP_MAIN][z->m[i].ter] + 1) / 2 && (b < 0 || dist[i] < dist[b])) b = i;
+        if (b < 0) break;
+        out[got++] = z->m[b].u; dist[b] = -1;
+        if (cnt[z->m[b].ter] != 0x7FFF) cnt[z->m[b].ter]--;
+    }
+    return got;
+}
+// A LOAD for goal g: 1 called (they are its passengers, t->phase 2)
+internal int tele_mission(ee_player *pl, unsigned idx, struct tele_st *t, ee_unit *tp, const struct tele_goal *g, uint32_t now) {
+    static ee_unit *cand[128];
+    ivec2 q = unit_get_tile(tp);
+    unsigned own = bk_land_of(q);
+    if (!own) return 0;
+    int n = tele_pick(pl, idx, own, q, g, cand, 128), room = tele_room(t, tp), room0 = room, got = 0, ok[TELE_PASS];
+    for (int i = 0; i < n && got < TELE_PASS && room > 0; i++) {   // nearest first
+        int sz = unit_transport_size(cand[i]);
+        if (sz > room || !tele_carries(tp, cand[i]) || !cl_may(cand[i], CLP_CARRY, CLW_TELEPORT)) continue;
+        ok[got++] = i; room -= sz;
+    }
+    const char *no = room0 - room < (g->kind == 3 ? TELE_LOAD : TELE_LOAD_HOT) ? "too small a load" :
+                     g->kind == 1 && (g->guard + got) * 2 < g->foe ? "the load would not turn it" : NULL;
+    if (no) {
+        if (g->kind == 1 && no[0] == 't' && no[1] == 'h') t->lost++; else t->thin++;
+        if (g_log && (!t->thin_t || now < t->thin_t || now - t->thin_t >= 120000)) {
+            t->thin_t = now ? now : 1;
+            log_locked("# teleporter: P%u at %.1f min: no mission for %s at %d,%d - %s: %d soldiers to call within %d tiles (%d of its room), its soldiers there %d, enemies %d\n", idx, now / 60000.0,
+                       k_tele_kind[g->kind], g->at.x, g->at.y, no, got, TELE_CALL, room0 - room, g->guard, g->foe);
+        }
+        return 0;
+    }
+    t->npass = 0;
+    for (int j = 0; j < got; j++) if (cl_take(cand[ok[j]], CLP_CARRY, CLW_TELEPORT, TELE_BOARD + 30000)) tele_add(t, cand[ok[j]]);
+    if (!t->npass) return 0;
+    t->phase = 2; t->t0 = now ? now : 1; t->dest = g->at; t->kind = g->kind; t->ter = g->ter; t->across = area_id(g->at, 2) != own; t->home = 0;
+    if (g_log) log_locked("# teleporter: P%u at %.1f min: a mission - %s at %d,%d (%d tiles%s; %s %d, enemies %d): %d soldiers called (%d of its room), power %d\n", idx, now / 60000.0,
+                          k_tele_kind[g->kind], g->at.x, g->at.y, (int)sqrtf((float)ivec2_dist2(q, g->at)), t->across ? ", another land" : "",
+                          g->kind == 3 ? "short of" : g->kind == 2 ? "its soldiers there" : "the guard", g->kind == 3 ? g->short_ : g->guard, g->foe, t->npass, room0 - room, unit_get_power(tp));
+    return 1;
 }
 // the tile beside it its units are let out at when nothing else is left: 3 out on a side on its land
 internal ivec2 tele_beside(ee_unit *tp, unsigned turn) {
@@ -229,32 +294,34 @@ internal void teleporter_tick(ee_player *pl, uint32_t now, int builds) {
     }
     if (t->phase == 0) {
         if (held > 0) {   // found inside, no trip of its (a loaded game): to the land that wants soldiers most, else out beside it
-            int b = tele_land(idx, SNP_MAIN, bk_land_of(unit_get_tile(tp)), now);
-            t->home = b < 0; t->dest = b < 0 ? tele_beside(tp, 0) : g_snl[idx][SNP_MAIN].l[b].at;
-            t->phase = 2; t->t0 = now ? now : 1; t->hot = 0; t->across = b >= 0;
-            if (g_log) log_locked("# teleporter: P%u at %.1f min: %d units inside and no trip - to %d,%d (%s)\n", idx, now / 60000.0, held, t->dest.x, t->dest.y, b < 0 ? "beside it" : "the land short of soldiers");
-        } else if (power >= TELE_READY && !raiders_near(pl, unit_get_tile(tp), 8) && tele_across(pl, idx, t, tp, now)) {   // ACROSS
-            for (int k = 0; k < t->npass; k++) walk[nw++] = t->pass[k].u;
-            need = 1;
+            struct tele_goal g;
+            int b = tele_goal(idx, tp, now, &g);
+            t->home = !b; t->dest = b ? g.at : tele_beside(tp, 0);
+            t->phase = 2; t->t0 = now ? now : 1; t->kind = 0; t->ter = b ? g.ter : -1; t->across = b && area_id(g.at, 2) != bk_land_of(unit_get_tile(tp));
+            if (g_log) log_locked("# teleporter: P%u at %.1f min: %d units inside and no mission - to %d,%d (%s)\n", idx, now / 60000.0, held, t->dest.x, t->dest.y, b ? k_tele_kind[g.kind] : "beside it");
+        } else if (power >= TELE_READY && !raiders_near(pl, unit_get_tile(tp), 8)) {   // A MISSION
+            struct tele_goal g;
+            if (tele_goal(idx, tp, now, &g) && tele_mission(pl, idx, t, tp, &g, now)) {
+                for (int k = 0; k < t->npass; k++) walk[nw++] = t->pass[k].u;
+                need = 1;
+            }
         }
     }
-    if (t->phase == 1 && (now - t->t0 >= TELE_GATHER || tele_room(t, tp) <= 0)) {
-        t->phase = 2;
-        if (g_log) log_locked("# teleporter: P%u at %.1f min: %d units to %d,%d (a march of %d tiles saved%s), power %d\n", idx, now / 60000.0, t->npass, t->dest.x, t->dest.y,
-                              (int)sqrtf((float)ivec2_dist2(unit_get_tile(tp), t->dest)), t->hot ? ", enemies there" : "", power);
-    }
-    if ((t->phase == 1 || t->phase == 2) && nw && need) {   // one load order for all still outside (a new one ends the last)
+    if (t->phase == 2 && nw && need) {   // one load order for all still outside (a new one ends the last)
         ee_goal *g = goal_load(tp, walk, nw);
         for (int j = 0; g && j < nw; j++) unit_goal(walk[j], goal_load_part(g), 0, 0x1F40);
     }
     if (t->phase == 2 && !nw) {
         if (!held) { t->npass = 0; t->phase = 0; }   // nobody came
-        else if (power >= 100 && tele_unload(tp, t->dest)) { t->phase = 3; t->out_t = t->out_first = now ? now : 1; t->held0 = held; }
+        else if (power >= 100 && tele_unload(tp, t->dest)) {
+            t->phase = 3; t->out_t = t->out_first = now ? now : 1; t->held0 = held;
+            for (int k = 0; t->ter >= 0 && k < t->npass; k++) sn_ferried(idx, t->pass[k].u, t->ter, 0);   // their station from now: the place's territory
+        }
     } else if (t->phase == 3) {
         if (!held) {
-            t->trips++; t->moved += (unsigned)t->held0; t->over += t->across ? (unsigned)t->held0 : 0;
-            if (g_log) log_locked("# teleporter: P%u at %.1f min: %d units put out at %d,%d%s (%u trips, %u units so far, %u of them to another land; %u stayed behind)\n", idx, now / 60000.0, t->held0,
-                                  t->dest.x, t->dest.y, t->home ? " - beside it, the place refused" : "", t->trips, t->moved, t->over, t->left);
+            t->trips++; t->moved += (unsigned)t->held0; t->over += t->across ? (unsigned)t->held0 : 0; t->by[t->kind & 3]++;
+            if (g_log) log_locked("# teleporter: P%u at %.1f min: %d units put out at %d,%d%s - %s (%u trips, %u units so far, %u of them to another land; %u stayed behind)\n", idx, now / 60000.0, t->held0,
+                                  t->dest.x, t->dest.y, t->home ? " - beside it, the place refused" : "", k_tele_kind[t->kind & 3], t->trips, t->moved, t->over, t->left);
             tele_let_go(pl, t);
         } else if (now - t->out_t >= TELE_AGAIN && power >= 100) {
             if (!t->home && now - t->out_first >= TELE_STUCK) {   // nobody out there so long: beside it
@@ -268,8 +335,9 @@ internal void teleporter_tick(ee_player *pl, uint32_t now, int builds) {
     }
     if (g_log && (!t->log_t || now < t->log_t || now - t->log_t >= 300000)) {
         t->log_t = now ? now : 1;
-        log_locked("# teleporter: P%u at %.1f min: at %d,%d, power %d, %d inside, %d passengers (phase %d); %u trips, %u units, %u to another land, %u stayed behind, %u let out beside it\n", idx, now / 60000.0,
-                   unit_get_x(tp), unit_get_y(tp), power, held, t->npass, t->phase, t->trips, t->moved, t->over, t->left, t->stuck);
+        log_locked("# teleporter: P%u at %.1f min: at %d,%d, power %d, %d inside, %d passengers (phase %d); %u trips (%u defences, %u pushes, %u lands short), %u units, %u to another land, %u stayed behind, "
+                   "%u let out beside it; looks with a goal and too small a load %u, a defence the load would not turn %u\n", idx, now / 60000.0,
+                   unit_get_x(tp), unit_get_y(tp), power, held, t->npass, t->phase, t->trips, t->by[1], t->by[2], t->by[3], t->moved, t->over, t->left, t->stuck, t->thin, t->lost);
     }
 }
 // pipe `teleporter P [load R | unload X Y]`: P's Teleporter - where, its power, who is inside; load: its land units

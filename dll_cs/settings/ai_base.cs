@@ -388,9 +388,9 @@ class ai_base
         [advanced]
         bool airport_forward = true;
         /// Art of Conquest's Teleporter (the Space Age; one a player): the AI builds one by its base once it holds a
-        /// territory far from it or wants soldiers on another land, and sends soldiers through it - those with a long
-        /// march to their territory, and spare ones to a land short of them, one under attack first. 0 = it builds
-        /// and uses none (as the game's own computer player)
+        /// territory far from it or wants soldiers on another land, and sends a load of soldiers through it where it
+        /// decides something - to a territory of its under attack, into the middle of its own push, to a land short
+        /// of soldiers; no load of a few. 0 = it builds and uses none (as the game's own computer player)
         [advanced]
         bool teleporter = false;
         /// The air force's size: from World War I this share of the AI's military - its land soldiers and aircraft - is

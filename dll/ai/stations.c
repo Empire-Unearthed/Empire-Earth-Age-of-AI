@@ -2095,7 +2095,6 @@ internal void stations_step(ee_player *pl, uint32_t now) {
     if (!z->n || !z->t || now < z->t || now - z->t > 3 * SN_EVERY) return;
     sn_scouts_step(pl, z, idx, now);
 }
-internal int tele_takes(unsigned idx, ee_unit *u, ivec2 d, int urgent, uint32_t now);   // teleporter.c A MARCH SAVED
 internal void stations_tick(ee_player *pl, uint32_t now) {
     static struct sn_unit *old; static int old_cap;
     static int tc[PR_T], ac[PR_T], tcs[PR_T], acs[PR_T], fx[PR_T], fy[PR_T], fn[PR_T];
@@ -3297,8 +3296,6 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (ivec2_dist2(p, d) <= reach * reach) { m->wait_t = 0; continue; }
         int moved = m->order_t && ivec2_dist2(m->to, d) > 6 * 6;   // its place has moved: the enemy, the push's next building
         if (!(!m->order_t || (moved && now - m->order_t >= 10000) || (now - m->order_t > SN_REORDER && sn_idle(z, m, now)))) continue;
-        // A MARCH SAVED (teleporter.c): far to go and by its Teleporter - through it (not a push's: a push goes together)
-        if (!pu && tele_takes(idx, m->u, d, fn[r] > 0 && s->t[r].role != TVR_NONE, now)) { m->order_t = now ? now : 1; m->to = d; m->wait_t = 0; continue; }
         // AS A GROUP: with the others that stand in its territory and go to the same place
         int cur = (int)ter_near(p.x, p.y), urgent = pu || (fn[r] > 0 && s->t[r].role != TVR_NONE), k = 0;
         int away = PUSH_TOGETHER(idx) && urgent && (pu ? ivec2_dist2(p, pu->mmid) > SN_JOIN_FAR * SN_JOIN_FAR : cur != r);   // NOT IN PARCELS
