@@ -81,8 +81,12 @@ OpenEE64 shows a mod's settings on its Mods page from a `config.ini` beside `mod
 splits ageofai.ini's keys between that page and the ini:
 
 - On the page (`openee64/config.ini`, git-ignored): the keys of [ai_base], [random_map] and [patches] that a toggle, a
-  slider or a choice can show, each section and group under a heading, the advanced keys after the others. Shares and
-  factors are sliders in percent. A number without a range gets bounds made from its default (the generator's
+  slider or a choice can show, in ageofai_config.exe's tree: each section a heading, each group a heading inside it
+  with its own title, a place's advanced keys under an "Advanced" heading one deeper (a place whose keys are all
+  advanced: none, its own heading says enough). The page folds a heading open and shut (config.ini's `Level` and
+  `Open`), and every one starts shut, as the tool's tree does. A key after a group's end
+  comes before the groups (a heading holds the rows up to the next of its depth). Shares and factors are sliders in
+  percent. A number without a range gets bounds made from its default (the generator's
   docstring).
 - Every one is `Startup = 1`: the module reads its settings once, as it starts, so a change takes effect at the
   game's next start. A startup setting counts in the mods' checksum, so a player whose values differ from the host's

@@ -3,9 +3,10 @@
 them.
 
 On the page: the keys of [ai_base], [random_map] and [patches] that a toggle (FLAG), a slider (INT, LIMIT, NUM, SHARE,
-FACTOR) or a choice (CHOICE) shows - each section under a heading, its keys a player picks an opponent by first, then
-its advanced ones, every group under a heading of its own. Every one is Startup = 1: the module reads its settings
-once, as it starts (dll/settings/settings.c settings_read), and a startup setting counts in the mods' checksum, so the
+FACTOR) or a choice (CHOICE) shows, in ageofai_config.exe's tree: each section a heading (Level 1), each group a heading
+in it (Level 2, its own title), a place's advanced keys under an "Advanced" heading one deeper (none where all its keys
+are advanced) - every heading shut at the start (Open = 0), as the tool starts, and folded open on the page. Every
+one is Startup = 1: the module reads its settings once, as it starts (dll/settings/settings.c settings_read), and a startup setting counts in the mods' checksum, so the
 players of a game play the same ones. Left in ageofai.ini: [ai_base]'s FLAGS keys (a word list: no type of the page's),
 a key of Art of Conquest's alone ([target(aoc)]: the mod plays Empire Earth's build here), the difficulties' own
 values ([ai_easy], [ai_hard]: a key's value for one difficulty, over the page's) and the other sections (this PC's:
@@ -79,14 +80,52 @@ def config_ini(secs):
            '; (docs/openee64.md "Settings"). Each takes effect when the game starts again.', '']
     used = set()
 
-    def header(name, label):
+    def header(name, label, level):   # a heading that folds (Level, Open): shut at the start, as ageofai_config.exe's
         key = 'h_' + name
         n = 2
         while key in used:
             key, n = 'h_%s_%d' % (name, n), n + 1
+        if len(key) > 64:
+            raise SystemExit("a heading's key is at most 64 characters: %s" % key)
         used.add(key)
-        out.extend(['[%s]' % key, 'Type = header', 'Label = %s' % label, ''])
+        out.extend(['[%s]' % key, 'Type = header', 'Label = %s' % label, 'Level = %d' % level, 'Open = 0', ''])
 
+    def setting(sec, k, docs):
+        kind = settings_read.kind_of(sec, k)
+        if len(k.name) > 64 or k.name.lower() in used:
+            raise SystemExit('%s: %s: a key of the page is unique and at most 64 characters' % (k.where, k.name))
+        used.add(k.name.lower())
+        _, default = gen_settings.default_of(sec, k)
+        out.extend(['[%s]' % k.name, 'Type = %s' % TYPES[kind], 'Label = %s' % label_of(k)])
+        help_text = one_line(docs[k.name])
+        if help_text:
+            out.append('Help = %s' % help_text)
+        if kind == 'CHOICE':
+            names = list(sec.enums[k.type].values())
+            if any(',' in n for n in names):
+                raise SystemExit('%s: %s: a choice\'s name with a comma' % (k.where, k.name))
+            out.append('Choices = %s' % ', '.join(names))
+        elif kind != 'FLAG':
+            lo, hi, step = bounds(sec, k, kind)
+            out.extend(['Min = %s' % lo, 'Max = %s' % hi, 'Step = %s' % step])
+            default = default.rstrip('%')
+        out.extend(['Default = %s' % default, 'Startup = 1', ''])
+
+    def part(sec, keys, docs, name, level):   # keys of one place: the others, then the advanced under a heading of
+        # their own one deeper (keys all advanced: as they are, their place's heading says enough)
+        basic = [k for k in keys if not k.has('advanced')]
+        advanced = [k for k in keys if k.has('advanced')]
+        for k in basic:
+            setting(sec, k, docs)
+        if advanced and basic:
+            header(name + '_advanced', 'Advanced', level)
+        for k in advanced:
+            setting(sec, k, docs)
+
+    # ageofai_config.exe's tree: a section a heading, in it its keys outside any group, then each group (its class) a
+    # heading one deeper with its own title; a place's advanced keys (the tool's Advanced box) a heading below its
+    # others. A key after a group's } comes before the groups here: a heading holds every row up to the next of its
+    # depth, so a key after a group would land in it
     for sec in secs:
         if sec.name not in PAGE:
             continue
@@ -97,36 +136,17 @@ def config_ini(secs):
         for k in sec.keys:
             last = k.doc or last
             docs[k.name] = last
-        for advanced in (False, True):
-            part = [k for k in keys if k.has('advanced') == advanced]
-            if not part:
-                continue
-            header(sec.name + ('_advanced' if advanced else ''), sec.title + (' (advanced)' if advanced else ''))
-            grp = None
-            for k in part:
-                if k.grp != grp:
-                    grp = k.grp
-                    if grp:
-                        header('%s_%s' % (sec.name, grp), settings_read.title_of(grp) + (' (advanced)' if advanced else ''))
-                kind = settings_read.kind_of(sec, k)
-                if len(k.name) > 64 or k.name.lower() in used:
-                    raise SystemExit('%s: %s: a key of the page is unique and at most 64 characters' % (k.where, k.name))
-                used.add(k.name.lower())
-                _, default = gen_settings.default_of(sec, k)
-                out += ['[%s]' % k.name, 'Type = %s' % TYPES[kind], 'Label = %s' % label_of(k)]
-                help_text = one_line(docs[k.name])
-                if help_text:
-                    out.append('Help = %s' % help_text)
-                if kind == 'CHOICE':
-                    names = list(sec.enums[k.type].values())
-                    if any(',' in n for n in names):
-                        raise SystemExit('%s: %s: a choice\'s name with a comma' % (k.where, k.name))
-                    out.append('Choices = %s' % ', '.join(names))
-                elif kind != 'FLAG':
-                    lo, hi, step = bounds(sec, k, kind)
-                    out += ['Min = %s' % lo, 'Max = %s' % hi, 'Step = %s' % step]
-                    default = default.rstrip('%')
-                out += ['Default = %s' % default, 'Startup = 1', '']
+        titles = dict((k.grp, k.attrs['group'][0]) for k in sec.keys if k.grp and 'group' in k.attrs)
+        groups = []
+        for k in keys:
+            if k.grp and k.grp not in groups:
+                groups.append(k.grp)
+        header(sec.name, sec.title, 1)
+        part(sec, [k for k in keys if not k.grp], docs, sec.name, 2)
+        for g in groups:
+            name = '%s_%s' % (sec.name, g)
+            header(name, titles.get(g, settings_read.title_of(g)), 2)
+            part(sec, [k for k in keys if k.grp == g], docs, name, 3)
     return '\n'.join(out).rstrip('\n') + '\n'
 
 
