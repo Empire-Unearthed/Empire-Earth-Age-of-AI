@@ -164,7 +164,8 @@
 #define FOUND_NOROOM 6          // NO ROOM: build.c's looks for the first Town Center that found no spot for it, then the place given up
 #define FOUND_NOROOMS 8
 #define FOUND_BAD_R 16          // a shore not landed on: none within this landed on again
-#define FOUND_SPOT_R 4          // a shore that put the citizens off on another land: none within this landed on again for its land
+#define FOUND_SPOT_R 4          // a shore that put the citizens off on another land (a gathering party's: one with no water to unload from): none within this landed on again for its land
+#define FOUND_DRY_TRIES 6       // NO WATER TO UNLOAD FROM: shores tried at one look
 enum { FOUND_GU_SHORE, FOUND_GU_EXPLORED, FOUND_GU_TAKEN, FOUND_GU_SPOT };   // found_give_up's kinds (bad[].whole)
 enum { FOUND_NONE, FOUND_SEEK, FOUND_SETTLED };   // the AI's
 enum { FOUNDP_NONE, FOUNDP_SAIL, FOUNDP_LAND, FOUNDP_LOOK, FOUNDP_BOARD, FOUNDP_GATHER, FOUNDP_DONE };   // a party's
@@ -178,7 +179,7 @@ struct found_party {
     ivec2 goal, shore, spot;
     unsigned land; int heading, sweep, idle, closest;   // closest: FOUNDP_LAND's nearest to the shore so far (tiles); sweep: the goal a sweep's (else explore.c's); idle: FOUNDP_LOOK's looks running with nobody exploring
     struct { ee_unit *u; int id; ivec2 g; uint32_t t; } sc[FOUND_CREW];
-    unsigned lands, boards, goals, fled;   // fled: OUT OF REACH, looks a scout turned back
+    unsigned lands, boards, goals, fled, dry;   // fled: OUT OF REACH, looks a scout turned back; dry: NO WATER TO UNLOAD FROM, spots given up
 };
 internal struct found_st {
     uint8_t phase, due;   // due: a party's phase changed at the last look (found_due)
@@ -748,13 +749,13 @@ internal void found_done(ee_player *pl, unsigned idx, struct found_st *s, int k,
     a->phase = FOUNDP_DONE;
 }
 internal void found_end(ee_player *pl, unsigned idx, struct found_st *s, uint32_t now, const char *why) {
-    unsigned lands = 0, boards = 0, goals = 0, fled = 0;
+    unsigned lands = 0, boards = 0, goals = 0, fled = 0, dry = 0;
     for (int k = 0; k < s->np; k++) {
-        lands += s->pa[k].lands; boards += s->pa[k].boards; goals += s->pa[k].goals; fled += s->pa[k].fled;
+        lands += s->pa[k].lands; boards += s->pa[k].boards; goals += s->pa[k].goals; fled += s->pa[k].fled; dry += s->pa[k].dry;
         if (s->pa[k].phase != FOUNDP_DONE) found_done(pl, idx, s, k, now, NULL);
     }
-    found_say(idx, now, "over (%s) after %.1f min, %d parties: %u lands looked at, %u boardings, %u goals at sea, %u scouts' looks out of an enemy's reach",
-            why, (now - s->start) / 60000.0, s->np, lands, boards, goals, fled);
+    found_say(idx, now, "over (%s) after %.1f min, %d parties: %u lands looked at, %u boardings, %u goals at sea, %u scouts' looks out of an enemy's reach, %u spots with no water to unload from",
+            why, (now - s->start) / 60000.0, s->np, lands, boards, goals, fled, dry);
     struct found_cell *cell = s->cell;
     int n = s->n, size = s->size;
     ee_map *map = s->map;
@@ -858,13 +859,26 @@ internal void found_give_up(struct found_st *s, unsigned land, ivec2 shore, int 
     int b = s->nbad < FOUND_BAD ? s->nbad++ : s->bad_next++ % FOUND_BAD;
     s->bad[b].land = land; s->bad[b].at = shore; s->bad[b].whole = whole;
 }
-// the unload at the shore, again every FOUND_REISSUE while the transport has no unload goal
-internal void found_unload(struct found_party *a, ee_unit *sh, uint32_t now) {
+// NO WATER TO UNLOAD FROM: the transport's unload goal has no water point (+0x24 / +0x2C both 0,0 - its class found
+// none to put off from beside the tile; a space transport goes by the game's space sectors, not the mod's sea): it
+// sails off and never unloads, 46 s lost before FOUND_STUCK_T gave the shore up (planetfall 2026-12-07, 3 games:
+// 10 of 10 landings with none not unloaded, 35 of 36 with one put off). Given up as a shore not landed on, FOUND_BAD_R
+// round it: whole coasts have none - only the spot given up (FOUND_SPOT_R), the same place was tried 6 - 11 times
+// along its coast, 327 spots in 12 games, and fewer settled (42 of 48, 43 before)
+internal int found_dry(ee_unit *sh) {
+    ee_goal *g = unit_get_goal(sh);
+    return g && goal_is_unload(g) && !goal_get_water_x(g) && !goal_get_water_y(g) && !goal_get_water2_x(g) && !goal_get_water2_y(g);
+}
+// the unload at the shore, again every FOUND_REISSUE while the transport has no unload goal; 1: the one given has no
+// water to unload from (found_dry)
+internal int found_unload(struct found_party *a, ee_unit *sh, uint32_t now) {
     ee_goal *cur = unit_get_goal(sh);
     if ((!cur || !goal_is_unload(cur)) && (!a->reissue || now - a->reissue >= FOUND_REISSUE)) {
         a->reissue = now ? now : 1;
         unit_goal(sh, ld_unload(sh, a->shore), 0, 0x1F40);
+        return found_dry(sh);
     }
+    return 0;
 }
 // EVERY CITIZEN ASHORE EXPLORES (FOUND_CREW at most): the scouts of party k on its land - those on their way
 internal int found_scouts(ee_player *pl, unsigned idx, struct found_st *s, int k, ee_unit **crew, int n, uint32_t now) {
@@ -948,10 +962,16 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
             return;
         }
         ivec2 shore;
-        if (ocean && found_pick(s, at, a->own ? 0 : found_level(s, now), 0, iv2(0, 0), 0, ocean, 1, k, &p, &shore, &lv)) {
+        for (int tries = 0; ocean && tries < FOUND_DRY_TRIES && found_pick(s, at, a->own ? 0 : found_level(s, now), 0, iv2(0, 0), 0, ocean, 1, k, &p, &shore, &lv); tries++) {
+            unit_goal(sh, ld_unload(sh, shore), 0, 0x1F40);
+            if (found_dry(sh)) {   // NO WATER TO UNLOAD FROM: that shore given up (as one not landed on), the next at once
+                found_give_up(s, p.land, shore, FOUND_GU_SHORE);
+                a->dry++;
+                found_say(idx, now, "%s: no water to unload from at %d,%d (the game's unload goal) for the place at %d,%d - that shore given up", found_who(s, k), shore.x, shore.y, p.spot.x, p.spot.y);
+                continue;
+            }
             found_land(idx, s, k, now, &p, shore, lv, at);
             g_xp_other[idx][k].who = 0;
-            unit_goal(sh, ld_unload(sh, shore), 0, 0x1F40);
             a->reissue = now ? now : 1;
             return;
         }
@@ -976,7 +996,7 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
                 a->log_t = now ? now : 1;
                 found_say(idx, now, "%s: the sea explored, no land with %d trees seen - the transport waits at %d,%d", found_who(s, k), FOUND_TREES_MIN, at.x, at.y);
             }
-        } else if (!unit_get_goal(sh)) unit_goal(sh, goal_move((float)a->goal.x + 0.5f, (float)a->goal.y + 0.5f), 0, 0x1F40);
+        } else if (!unit_get_goal(sh) || found_dry(sh)) unit_goal(sh, goal_move((float)a->goal.x + 0.5f, (float)a->goal.y + 0.5f), 0, 0x1F40);
         if (a->goal.x >= 0) { g_xp_other[idx][k].who = xp_who(sh); g_xp_other[idx][k].g = a->goal; g_xp_other[idx][k].t = now; }   // the other parties keep away
         return;
     }
@@ -1018,7 +1038,12 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
             a->phase = FOUNDP_SAIL; a->since = now ? now : 1;
             return;
         }
-        found_unload(a, sh, now);
+        if (found_unload(a, sh, now)) {   // NO WATER TO UNLOAD FROM (again): that shore given up, on
+            found_give_up(s, a->land, a->shore, FOUND_GU_SHORE);
+            a->dry++;
+            found_say(idx, now, "%s: no water to unload from at %d,%d (the game's unload goal, given again) - that shore given up", found_who(s, k), a->shore.x, a->shore.y);
+            a->phase = FOUNDP_SAIL; a->since = now ? now : 1;
+        }
         return;
     }
     if (a->phase == FOUNDP_LOOK) {
@@ -1100,7 +1125,12 @@ internal void found_party(ee_player *pl, unsigned idx, struct found_st *s, int k
             a->shore = o;
             found_say(idx, now, "%s: %d aboard to the place settled on at %d,%d - put off at %d,%d", found_who(s, k), ex_cargo_citizens(sh), s->spot.x, s->spot.y, o.x, o.y);
         }
-        found_unload(a, sh, now);
+        if (found_unload(a, sh, now)) {   // NO WATER TO UNLOAD FROM: another shore of that land next look
+            found_give_up(s, s->land, a->shore, FOUND_GU_SPOT);
+            a->dry++;
+            found_say(idx, now, "%s: no water to unload from at %d,%d (the game's unload goal) by the place settled on - that spot given up", found_who(s, k), a->shore.x, a->shore.y);
+            a->shore = iv2(-1, -1);
+        }
     }
 }
 // SETTLED, no town laid yet: the place taken by another - the nearest other on that land, else the settling party
