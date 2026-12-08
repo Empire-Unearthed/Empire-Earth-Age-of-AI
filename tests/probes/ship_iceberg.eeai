@@ -1,6 +1,6 @@
 // Ships past an iceberg (the player, 2026-12-06: "the ships slide sideways in place, and move very slow until they
 // finally begin moving"): an off-the-coast start - random_map=Age of AI, map_layout=archipelago,
-// map_start=off_the_coast, map_start_citizens=20, ai_count=2, seed=3, game_seed=3 - where P1's two Transport Rafts,
+// map_start=landfall, map_start_citizens=20, ai_count=2, seed=3, game_seed=3 - where P1's two Transport Rafts,
 // idle with their citizens aboard at 55,95, are sent to 55,80: the way runs past an iceberg at 54,87. Icebergs and
 // ice floats have a speed in the data and no turn rate: taken for units that move, the routes went through their
 // tiles and the game's movement held the raft at the tile's edge (x = 55.000) for 10 s and more. `fmove sum`: the

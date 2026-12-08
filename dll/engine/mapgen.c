@@ -4327,11 +4327,11 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 //     random over their landmass, i dont care about clumping or even distrubiution, or mixing with enemy citezens,
 //     only that they stay on there starting landmass is important"; 10 - 25 tiles from it and 3 apart before):
 //     mg_start_nomads. The view on the one nearest the start's place;
-//   OFF THE COAST - no town: a transport of the player's epoch on its own water as far off the land as every
+//   LANDFALL (off the coast until 2026-12-08) - no town: a transport of the player's epoch on its own water as far off the land as every
 //     player's water allows, the same for all (mg_start_ships), the citizens put aboard at the game's first safe
 //     point (unit_board, as the load goal does when one comes aboard: mapgen_safe_point; another transport on the
 //     nearest water 2 tiles from the others when one is full: mg_ship_beside); the view on the ship.
-//   PLANETFALL (the player 2026-12-06: "next add a planetfall start (spaceships)") - off the coast in space: Space
+//   PLANETFALL (the player 2026-12-06: "next add a planetfall start (spaceships)") - landfall from space: Space
 //     Transports (mg_space_transport) out in space as far off every planet and moon as every player's space allows,
 //     the same for all, the citizens aboard as at sea - the transports made at the first safe point (THE BOARDING: one
 //     made with the map crashed, EE-AOC.exe+21a300). Only where there is space: Art of Conquest's Planets and New
@@ -4343,11 +4343,11 @@ internal ee_unit *mapgen_unit(int type, ee_player *pl, float x, float y, ee_map 
 // 2017 update (mg_start_avail: the options' dialog refuses it, red; the 2017 update's lists planetfall not at all);
 // asked for all the same (an ini, a host's choice) every player starts with a Capitol, the player told on the screen
 // (notice). The AI lays its first town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL).
-enum { MG_START_CAPITOL, MG_START_TOWN, MG_START_NOMADS, MG_START_COAST, MG_START_PLANETFALL };
+enum { MG_START_CAPITOL, MG_START_TOWN, MG_START_NOMADS, MG_START_LANDFALL, MG_START_PLANETFALL };
 #define MG_CITIZENS_MAX 100  // (map_start_citizens' range; the game's own count at most so many too)
 internal int mg_start_avail(int lay, int start) {
     if (start == MG_START_PLANETFALL) return (lay == MG_L_PLANETS || lay == MG_L_NEW_PLANET) && mg_space_here();
-    return !(start == MG_START_COAST && lay == MG_L_LAND);
+    return !(start == MG_START_LANDFALL && lay == MG_L_LAND);
 }
 // the nomads: each on a tile of the start's own ground drawn at random, every tile alike, a point in it and a heading
 // at random too (the map's draws: every PC places them alike) - two on a tile or beside another player's are all right.
@@ -5532,7 +5532,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
     mg_seats(g, setup, seat, team);
     start[0] = start[1] = g->half + 0.5f;
     // THE START: one for every player (mg_start_avail) - each one's water found first, the map having none: Capitols
-    int how = g->opt.start, wx[MG_PLAYERS], wy[MG_PLAYERS], off = 0, space = how == MG_START_PLANETFALL, aboard = how == MG_START_COAST || space;
+    int how = g->opt.start, wx[MG_PLAYERS], wy[MG_PLAYERS], off = 0, space = how == MG_START_PLANETFALL, aboard = how == MG_START_LANDFALL || space;
     int avail = aboard && mg_start_avail(g->opt.lay, how) && (!space || mg_space_transport());
     uint8_t *dl = avail ? mg_land_dist(g, space) : NULL;
     if (dl) off = mg_start_ships(g, dl, seat, wx, wy, space);
@@ -5541,7 +5541,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
             notice("mapgen", "\"%s\": a start from space needs space, this map has %s - every player starts with a Capitol", MG_NAME,
                    !mg_start_avail(g->opt.lay, how) ? "none (only Art of Conquest's Planets has it)" : !mg_space_transport() ? "no Space Transport in the game's data" : dl ? "none" : "no memory to look for it");
         else
-            notice("mapgen", "\"%s\": a start off the coast needs water, this map has %s - every player starts with a Capitol", MG_NAME,
+            notice("mapgen", "\"%s\": a landfall start needs water, this map has %s - every player starts with a Capitol", MG_NAME,
                    !mg_start_avail(g->opt.lay, how) ? "none (Landlocked)" : dl ? "none" : "no memory to look for it");
         how = MG_START_CAPITOL;
     } else if (aboard && g_log) log_locked("# mapgen: the %s %d tiles off the land\n", space ? "space transports" : "ships", off);
@@ -5553,7 +5553,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
         float cx = (float)g->sx[seat[i]], cy = (float)g->sy[seat[i]], vx = cx + 0.5f, vy = cy + 0.5f;
         int want = g->opt.citizens ? g->opt.citizens : (int)player_get_start_citizens(pl);   // (per_player: the game's count)
         if (how == MG_START_NOMADS) units += mg_start_nomads(g, pl, g->sx[seat[i]], g->sy[seat[i]], want, &vx, &vy);
-        else if (how == MG_START_COAST || how == MG_START_PLANETFALL) {
+        else if (how == MG_START_LANDFALL || how == MG_START_PLANETFALL) {
             units += mg_start_aboard(g, pl, wx[i], wy[i], want, how == MG_START_PLANETFALL);
             vx = (float)wx[i] + 0.5f; vy = (float)wy[i] + 0.5f;
         } else {
@@ -5591,7 +5591,7 @@ internal int mapgen_make(const ee_setup *setup, void *players, int human, uint32
         fprintf(g_log, "; the starts placed where they looked first %d, further out %d, with a smaller yard %d, with the smallest %d, forced %d;"
                        " their own laid beyond what the land had near them: forage %d gold %d iron %d stone %d forests %d herds %d"
                        ", laid in a pile by the Capitol for want of room: forage %d gold %d iron %d stone %d groves %d herds %d"
-                       " (short of their own still: forage %d gold %d iron %d stone %d groves %d herds %d); the players began - with a Capitol %d, in a town %d, as nomads %d, off the coast %d, from space %d\n",
+                       " (short of their own still: forage %d gold %d iron %d stone %d groves %d herds %d); the players began - with a Capitol %d, in a town %d, as nomads %d, by landfall %d, from space %d\n",
                 g->start_how[0], g->start_how[1], g->start_how[2], g->start_how[3], g->start_how[4],
                 g->topped[0], g->topped[1], g->topped[2], g->topped[3], g->topped[4], g->topped[5], g->piled[0], g->piled[1], g->piled[2], g->piled[3], g->piled[4], g->piled[5],
                 g->short_own[0], g->short_own[1], g->short_own[2], g->short_own[3], g->short_own[4], g->short_own[5], g->started[0], g->started[1], g->started[2], g->started[3], g->started[4]);
