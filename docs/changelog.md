@@ -40,6 +40,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   by the army (a push's losses to aircraft fell from 60 to 4 a game on a test save). Soldiers no longer chase their
   first target through the enemy's lines: one walking after an enemy it picked itself turns on a nearer one it can
   hurt (every player's units; a clicked target is kept - `nearest_first`). Stalemates are broken by creeping towers forward.
+  No more drip-feeding: one push a target - the quiet territories, and those beside the one it goes into, join it with
+  their soldiers - and new soldiers no longer walk into a fight in handfuls.
   Soldiers, coastal guns and the strategist hero are trained in the territory where they are wanted - one under
   attack, where a push gathers or its base across the water, a threatened coast, else one short of its soldiers -
   and citizens by the mines and fields nobody works, not where the game picks (often the far end of its land).
@@ -77,7 +79,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - Art of Conquest's space: lit cliffs, stars below the map, energy fields on space walls, the overlay over space in
   front of a cliff no longer hidden by it.
 - The AI overlay (`[display] overlay`) stays readable on big maps: no label over another, less of it the further
-  out the camera is, empty lines gone, borders of unheld territories only close up.
+  out the camera is, empty lines gone, borders of unheld territories only close up; drawn sharp near and far (no
+  coarse band one camera step away) and up to the water's moving surface; each AI's heroes marked with a star.
+- Trees in fog take the sky's gradient and the hour's colour, not one fog colour from when they were loaded.
 - Shaders are cached (`ageofai\shaders\`): no stall in the first frames. Without Direct3D 11 the game says why it
   closes and what to set instead.
 
@@ -88,7 +92,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - **Selection cards by kind:** one card per unit type with a count and the average health; left click keeps that
   type, right click removes it. Production queues show their numbers the same way.
 - **Godview shows a unit's orders:** with one unit selected, a line to each of its orders - green a move, orange an
-  attack-move, red an attack, yellow gathering or repairing, blue anything else (a power cast, loading, unloading).
+  attack-move, red an attack, yellow gathering or repairing, blue anything else (a power cast, loading, unloading);
+  also while the game is paused.
+- A wall dragged onto the end of your own wall shows as placeable, no longer red.
 - Faults the mod catches and gets round are shown on screen once and kept in `ageofai\ageofai_notices.txt` - send
   that file with a bug report.
 - The mod's on-screen words in draft French, Spanish, Italian, Brazilian Portuguese, Polish and Russian.
@@ -141,7 +147,11 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - A building of yours put up where an AI had laid a foundation takes the foundation up quietly - it vanishes and the
   AI gets back what it paid - instead of destroying it with a notice on the screen.
 - The AI's strategist hero no longer stands still for the rest of the game after a Battle Cry when the game finds no
-  place for it to step back to.
+  place for it to step back to. After a cast the AI's prophets and heroes are no longer handed to the game's own AI,
+  which walked them off or left them standing.
+- An AI looking for its first town by sea (Landfall, Planetfall, every town lost) explores the water beyond the lands
+  it knows, no longer lands at a narrow strait or again and again at one shore, gives up a shore it can't unload at,
+  and in a loaded save goes on with its search instead of forgetting it.
 - The AI's strategist hero goes with its army where it is largest near it - a push rather than the trainees at home -
   instead of walking across the map to the biggest group, and no longer turns back and forth between groups.
 - The AI's strategist hero no longer fights: it heals on its way where no enemy is near and walks past enemies
