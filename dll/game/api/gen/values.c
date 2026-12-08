@@ -1698,6 +1698,7 @@ internal uint32_t slot_player_start_next_improvement;
 internal uint32_t of_player_b98_att;
 internal uint32_t vt_ee_computer_player;
 internal uint32_t size_ee_computer_player;
+internal uint32_t slot_player_destroy;
 internal uint32_t slot_player_ai_start;
 internal uint32_t slot_player_computer_is_human;
 internal uint32_t slot_player_goal_done;

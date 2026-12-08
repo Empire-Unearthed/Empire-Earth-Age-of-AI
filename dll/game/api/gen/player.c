@@ -518,6 +518,13 @@ internal inline uint8_t *player_b98_att_at(const ee_player_b98 *o) { return (uin
 typedef void (__thiscall *player_construct_fn)(ee_player *, void *, int);
 internal player_construct_fn fn_player_construct;
 internal inline void player_construct(ee_player *player, void *name, int index) { fn_player_construct(player, name, index); }
+// vf0, the deleting destructor: thiscall(player, flags) - its destructor (0x42F699), freed with flags & 1; the
+// game's end deletes its players (back in the menus) and a new game or a load the last game's
+typedef void *(__thiscall *player_destroy_fn)(ee_player *, uint32_t);
+internal inline void *player_destroy(ee_player *player, uint32_t flags) { return ((player_destroy_fn)(*(void ***)player)[slot_player_destroy])(player, flags); }
+internal player_destroy_fn fn_ee_computer_player_destroy;
+internal inline void *ee_computer_player_destroy(ee_player *player, uint32_t flags) { return fn_ee_computer_player_destroy(player, flags); }
+internal inline int patch_cp_delete(player_destroy_fn h) { return patch_vtable(vt_ee_computer_player, (int)slot_player_destroy, (uintptr_t)fn_ee_computer_player_destroy, (void *)h); }
 // vf55: the AI's start once its units stand - the zones (0x4307A7, 0x4716BC), the resource manager's 0x48B778,
 // then vf36; the end of the world's setup 0x52E7C8 calls it for each computer player. Its zones need the build
 // manager's base, set by the unit manager from its first unit that is no building (0x4905DF)
@@ -1529,6 +1536,8 @@ internal int spec_player_select(int build) {
         vt_ee_computer_player = 0x008264C0;
         size_ee_computer_player = 0xF08;
         fn_player_construct = (player_construct_fn)0x0042F57A;
+        slot_player_destroy = 0;
+        fn_ee_computer_player_destroy = (player_destroy_fn)0x0042F5FF;
         slot_player_ai_start = 55;
         slot_player_computer_is_human = 29;
         fn_ee_computer_player_computer_is_human = (player_computer_is_human_fn)0x004B129F;
@@ -1868,6 +1877,8 @@ internal int spec_player_select(int build) {
         vt_ee_computer_player = 0x0083A57C;
         size_ee_computer_player = 0xF58;
         fn_player_construct = (player_construct_fn)0x0042CF7E;
+        slot_player_destroy = 0;
+        fn_ee_computer_player_destroy = (player_destroy_fn)0x0042D021;
         slot_player_ai_start = 55;
         slot_player_computer_is_human = 29;
         fn_ee_computer_player_computer_is_human = (player_computer_is_human_fn)0x004AC9F3;
@@ -2122,6 +2133,8 @@ internal int spec_player_check(void) {
     bad += spec_code((uintptr_t)fn_ee_player_start_next_improvement, "EEPlayer.start_next_improvement");
     bad += spec_vtable(vt_ee_computer_player, ".?AVEEComputerPlayer@@", "EEComputerPlayer [vtable]");
     bad += spec_code((uintptr_t)fn_player_construct, "EEComputerPlayer.construct");
+    bad += spec_code((uintptr_t)fn_ee_computer_player_destroy, "EEComputerPlayer.destroy");
+    bad += spec_slot(vt_ee_computer_player, slot_player_destroy, (uintptr_t)fn_ee_computer_player_destroy, "EEComputerPlayer.destroy [slot]");
     bad += spec_code((uintptr_t)fn_ee_computer_player_computer_is_human, "EEComputerPlayer.computer_is_human");
     bad += spec_slot(vt_ee_computer_player, slot_player_computer_is_human, (uintptr_t)fn_ee_computer_player_computer_is_human, "EEComputerPlayer.computer_is_human [slot]");
     bad += spec_code((uintptr_t)fn_ee_computer_player_goal_done, "EEComputerPlayer.goal_done");

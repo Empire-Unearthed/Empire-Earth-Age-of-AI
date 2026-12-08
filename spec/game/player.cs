@@ -533,6 +533,12 @@ unsafe struct EEComputerPlayer
     [address((ee)0x0042F57A, (aoc)0x0042CF7E)]
     extern void construct(void* name, int32 index);
 
+    /// vf0, the deleting destructor: thiscall(player, flags) - its destructor (0x42F699), freed with flags & 1; the
+    /// game's end deletes its players (back in the menus) and a new game or a load the last game's
+    [slot(0), address((ee)0x0042F5FF, (aoc)0x0042D021)]
+    [vtable_site("cp_delete")]
+    extern void* destroy(uint32 flags);
+
     /// vf55: the AI's start once its units stand - the zones (0x4307A7, 0x4716BC), the resource manager's 0x48B778,
     /// then vf36; the end of the world's setup 0x52E7C8 calls it for each computer player. Its zones need the build
     /// manager's base, set by the unit manager from its first unit that is no building (0x4905DF)

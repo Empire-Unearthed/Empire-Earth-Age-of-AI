@@ -1095,6 +1095,7 @@ internal void install(HMODULE self) {
     groupmove_install();
     if (sim) g_build_done_also = wall_built_by;   // ai/defence.c ALONG THE WALL: an AI's wall builder noted, sent on at the step's end
     build_retry_install();
+    players_install();   // a computer player the game deletes out of g_players (the pipe runs in the menus too)
     units_first_install();
     if (sim) shiproute_install(g_autotest ? g_ini : NULL);   // also the naval step's guard
     drawlist_install();

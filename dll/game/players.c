@@ -4,6 +4,17 @@ internal ee_player *g_players[16];   // EEComputerPlayer seen by the AI hooks, b
 internal void ctl_note_player(ee_player *pl) {
     g_players[(unsigned)player_get_index(pl) & 15] = pl;
 }
+// A computer player deleted - the game's end (back in the menus), a new game's start or a load: out of g_players. The
+// table was cleared only at the next game's start and on entering the editor, and the pipe's commands run in the menus
+// too: the player's AoC game 2026-12-08, back in the menus after 72 minutes, died on another session's `status` reading
+// a freed player from it (test/control.c cmd_status; no crash box)
+internal void *__thiscall hook_cp_delete(ee_player *pl, uint32_t flags) {
+    for (int i = 0; i < 16; i++) if (g_players[i] == pl) g_players[i] = NULL;
+    return ee_computer_player_destroy(pl, flags);
+}
+internal void players_install(void) {
+    if (!patch_cp_delete(hook_cp_delete) && g_log) fprintf(g_log, "# players: the computer player's deletion not hooked - the mod's table keeps freed players\n");
+}
 // the player whose civilization manager's unit manager um is (the AI's managers know theirs only by it); NULL none
 internal void *player_of_unit_mgr(void *um) {
     for (int i = 0; i < 16; i++) {
