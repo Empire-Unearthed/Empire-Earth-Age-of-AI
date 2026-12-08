@@ -128,7 +128,7 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   lines and leftovers in menu panels; selection and orders after switching players in godview.
 - Ships no longer stall in straits, stack on one point or slide in place at icebergs; ships correct small errors
   sideways instead of turning (`ship_drift`); animals no longer circle; a unit given its own order leaves its
-  formation.
+  formation. A fleet given a new order while sailing goes on at its speed instead of slowing almost to a stop first.
 - Animals no longer gather into ever bigger crowds at one spot, often by the map's edge: a herd kept the map area
   of the last animal that joined it and, standing elsewhere, refused its own young - each became a herd of its own
   that bred up again, a new one at every birth (82 deer in 16 herds after two hours; `herd_area`).

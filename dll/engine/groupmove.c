@@ -1637,6 +1637,7 @@ internal int ff_in_fight(const struct ff_group *gr) {
 // anchor followed that one's route: its units steered at points far off, walking on the spot against what blocked
 // them (the player: "it walking in place"), the anchor at last thousands of tiles off the map
 #define FF_STRAY 12.0f
+#define FF_UNDER_WAY 0.1f   // tiles/s: a fleet sailing at least this fast along its new way sets out as a land march does (A FLEET UNDER WAY)
 internal int ff_near(const struct ff_group *gr, ee_unit *u) {
     vec3 p = unit_get_pos(u);
     return !unit_get_holder(u) && vec2_len(vec2_sub(v2(p.x, p.y), gr->anchor)) <= gr->reach + FF_FIGHT_LEASH + FF_STRAY;
@@ -1801,13 +1802,37 @@ internal ee_unit *ff_leader(struct ff_group *gr, uint32_t step) {
             // on the formation's turning circle: "they run in a large arc for a minute"). Ships keep their start:
             // they turn as one on their circles
             gr->anchor = v2(p.x, p.y);
-            if (!gr->naval && gr->in_place != 2) {   // moved as it stands: every unit at its offset already
+            // A FLEET UNDER WAY (the player 2026-12-08: "ordering ships in groups around feels slugish, they all stop/slow
+            // down for a second before following the new order"): the anchor set out at speed 0 and gained no more than
+            // its slowest ship's acceleration (below) - over a leader step, about 2.5 s; ships already sailing stood
+            // ahead of their points and slowed to wait for them (16 ships at 0.59 given a new order the same way: 0.20 in
+            // 1.3 s, some at a standstill, 3 s to get back up). It sets out at their mean speed along its way instead
+            // (their speed along their bows, none for one heading away: it has to turn first) - and, under way
+            // (FF_UNDER_WAY), the anchor moved by how far ahead of their points they stand as a land march's is: kept at
+            // the leader, the ships ahead of it in a fleet strung out on the move found their places behind them and
+            // slowed for them (its mean speed a second after the order 0.53 against 0.60 so)
+            if (gr->naval) {
+                int gi = (int)(gr - g_ff), cnt = 0;
+                float sum = 0;
+                for (int i = 0; i < FF_UNITS; i++) {
+                    struct ff_unit *e = &g_ff_u[i];
+                    if (!e->id || e->g != gi || e->out) continue;
+                    ee_unit *u = unit_by_id(e->id);
+                    if (!u || !unit_alive(u) || unit_get_holder(u)) continue;
+                    vec3 fq = unit_get_facing(u);
+                    float fl = sqrtf(fq.x * fq.x + fq.y * fq.y), along = fl > 0 ? unit_get_speed(u) * (fq.x * gr->way.x + fq.y * gr->way.y) / fl : 0;
+                    sum += along > 0 ? along : 0;
+                    cnt++;
+                }
+                if (cnt) vn = sum / (float)cnt;
+            }
+            if ((!gr->naval || vn > FF_UNDER_WAY) && gr->in_place != 2) {   // moved as it stands: every unit at its offset already
                 // the way: the leader's route's first waypoint from where it stands - its route is there now, nobody
                 // has moved yet, and the layout's estimate of it (sr_first_leg) was 16-33 degrees off where the
                 // route really went on the player's "siphon": the anchor swung onto the route over the first 10 s
-                // ("they still rotate after the first command")
+                // ("they still rotate after the first command"); a fleet's way as laid out (it turns as one ship)
                 int route = 0, qi = -1;
-                vec2 leg, q0 = ff_pursue(gr, l, &route, &leg, &qi), d0 = vec2_sub(q0, gr->anchor);
+                vec2 leg, q0 = gr->naval ? gr->anchor : ff_pursue(gr, l, &route, &leg, &qi), d0 = vec2_sub(q0, gr->anchor);
                 float dl = vec2_len(d0);
                 if (route && dl > 0.5f) gr->way = gr->face = vec2_scale(d0, 1.0f / dl);
                 int gi = (int)(gr - g_ff), cnt = 0;
