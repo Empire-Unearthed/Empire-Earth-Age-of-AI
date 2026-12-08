@@ -463,6 +463,25 @@ internal void bd_dmem_update(unsigned idx, const ivec2 *ds, int nds, uint32_t no
         if (!there) { m->p[m->n] = old.p[k]; m->t[m->n++] = old.t[k]; }
     }
 }
+// NO ROOM BY THE MINE: a mine whose Settlement found no spot is passed over for BD_NOROOM_T - the next mine gets its
+// turn. Before, the nearest was tried again every look and no other ever was (the player's game of 2026-12-08: P2's
+// only metal beyond its home's two mines lay on a hilly island whose ground the game refuses for a building within 3
+// tiles of all four - 13 looks "without a spot", the stone and the rest of the island never tried, 50 minutes on
+// 13000 food and 8000 wood with nothing to buy them for).
+#define BD_NOROOM 16
+#define BD_NOROOM_T 300000
+internal struct { ivec2 p[BD_NOROOM]; uint32_t t[BD_NOROOM]; } g_bd_noroom[16];
+internal int bd_noroom(unsigned idx, ivec2 p, uint32_t now) {
+    for (int k = 0; k < BD_NOROOM; k++)
+        if (g_bd_noroom[idx & 15].t[k] && now >= g_bd_noroom[idx & 15].t[k] && now - g_bd_noroom[idx & 15].t[k] < BD_NOROOM_T &&
+            g_bd_noroom[idx & 15].p[k].x == p.x && g_bd_noroom[idx & 15].p[k].y == p.y) return 1;
+    return 0;
+}
+internal void bd_noroom_add(unsigned idx, ivec2 p, uint32_t now) {
+    int o = 0;   // the oldest place, or an empty one
+    for (int k = 1; k < BD_NOROOM; k++) if (g_bd_noroom[idx & 15].t[k] < g_bd_noroom[idx & 15].t[o]) o = k;
+    g_bd_noroom[idx & 15].p[o] = p; g_bd_noroom[idx & 15].t[o] = now ? now : 1;
+}
 internal int bd_spot(ee_player *pl, unsigned idx, int type, ivec2 p, int r0, int r1, ivec2 *out) {
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0, sz = type_data(type) ? unit_type_get_size(type_data(type)) : 1;
@@ -1290,7 +1309,11 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     b->mines = b->mines_drop = b->mines_guard = 0;
     {   // A MINE'S SETTLEMENT, A MINE'S TOWER: the cheapest territory's first, then the nearest to the base
         ivec2 base = build_mgr_get_base(bm), sp = iv2(0, 0), tp = iv2(0, 0);
-        int sbest = 0x7FFFFFFF, tbest = 0x7FFFFFFF, ttype = tower_newest(pl), smetal = 0;
+        int sbest = 0x7FFFFFFF, tbest = 0x7FFFFFFF, ttype = tower_newest(pl), smetal = 0, snear = 0;
+        // A TOWER IN REACH: one the game lets it build now (its price in the bank: can_build), or stone coming in - the
+        // game's towers are paid in stone alone. P2 of the player's game of 2026-12-08 had neither from minute 16 to 130
+        // (no stone mine at home): every mine across the water waited for its tower, none got a Settlement.
+        int treach = ttype || !g_wk[idx & 15].t || g_wk[idx & 15].have[4] > 0;
         drops_cached(pl);
         for (int k = 0; k < g_ter.nsite; k++) {
             int r = g_ter.site[k].res;
@@ -1313,9 +1336,18 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             b->mines_drop += has_drop; b->mines_guard += guard;
             if (raiders_near(pl, p, 12) || tv_unsafe(idx, p.x, p.y) || wk_danger(idx, p)) continue;   // not a mine under an enemy tower it has seen
             // TOWER FIRST across the water (c 5 or 10: work.c ACROSS THE WATER; the player 2026-11-14: "the citezens
-            // imediatly start building a tower ... than a towncenter"): its mine gets its tower before its Settlement
-            if ((c == 5 || c == 10) && !guard) { if (score < tbest) { tbest = score; tp = p; } }
-            else if (!has_drop) { if (score < sbest) { sbest = score; sp = p; smetal = r >= 5; } }
+            // imediatly start building a tower ... than a towncenter"): its mine gets its tower before its Settlement -
+            // with a TOWER IN REACH: else the Settlement first, or the stone across the water that would pay for the tower
+            // is never fetched
+            if ((c == 5 || c == 10) && !guard && treach) { if (score < tbest) { tbest = score; tp = p; } }
+            else if (!has_drop) {
+                if (score < sbest && !bd_noroom(idx, p, now)) {
+                    sbest = score; sp = p; smetal = r >= 5;
+                    snear = 0;   // a drop site within BD_DROP: one laid further off for want of room beside it (below)
+                    for (int j = 0; j < nds && !snear; j++) snear = ivec2_dist2(dsite[j], p) <= BD_DROP * BD_DROP;
+                    for (int j = 0; j < g_bd_dmem[idx].n && !snear; j++) snear = ivec2_dist2(g_bd_dmem[idx].p[j], p) <= BD_DROP * BD_DROP;
+                }
+            }
             else if (!guard && score < tbest && !ring_holds(idx, p.x, p.y)) { tbest = score; tp = p; }   // defence.c ONE RING AN AREA: a laid ring holds it
         }
         // THE FIRST TOWN (priority.c; the player 2026-12-05, a nomad start at sea): with no Town Center or Capitol, standing
@@ -1336,7 +1368,11 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         }
         if (sea) sbest = 0x7FFFFFFF;   // nor a Settlement by a mine elsewhere (one seen from the sea, on another land)
         if (!type && !placed && sbest < 0x7FFFFFFF && !open_settle && !wait[1] && ut_has(UT(B_SETTLEMENT)) && can_build(pl, UT(B_SETTLEMENT)) && bd_pays(pl, UT(B_SETTLEMENT), com)) {
-            if (bd_spot(pl, idx, UT(B_SETTLEMENT), sp, 2, smetal ? BD_DROP_METAL : 6, &at)) { type = UT(B_SETTLEMENT); what = "a Settlement by a mine"; } else b->no_spot++;
+            // ... and gold or iron with no room beside it (NO ROOM BY THE MINE): one as near as BD_DROP, unless one stands
+            // that near already - better a walk than no Settlement at all
+            if (bd_spot(pl, idx, UT(B_SETTLEMENT), sp, 2, smetal ? BD_DROP_METAL : 6, &at)) { type = UT(B_SETTLEMENT); what = "a Settlement by a mine"; }
+            else if (smetal && !snear && bd_spot(pl, idx, UT(B_SETTLEMENT), sp, BD_DROP_METAL + 1, BD_DROP, &at)) { type = UT(B_SETTLEMENT); what = "a Settlement by a mine, no room beside it"; }
+            else { b->no_spot++; bd_noroom_add(idx, sp, now); }
         }
         if (!type && !placed && tbest < 0x7FFFFFFF && !open_tower && !wait[2] && ttype && can_build(pl, ttype) && bd_pays(pl, ttype, com)) {
             if (bd_spot(pl, idx, ttype, tp, 2, 5, &at)) { type = ttype; what = "a tower by a mine"; } else b->no_spot++;

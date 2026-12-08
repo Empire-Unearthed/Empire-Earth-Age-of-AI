@@ -159,6 +159,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - An AI with no gatherers at work - after a sea or space start, a lost town, or in a loaded save - could lay no
   building at all once it had given its transport an order: the game kept the transport selected for it and allowed
   buildings only where that transport could go, and the AI's first Town Center found "no room" at every place.
+- An AI without stone at home settles the mines across the water: each waited for a tower first, paid in stone it
+  never had. A mine with no room for a Settlement beside it (hilly ground) no longer holds up every other mine - it
+  waits its turn, and gold or iron takes a Settlement a few tiles off. On the player's game where an AI had sat on
+  13000 food and 8000 wood for 50 minutes with 20 soldiers, it now settled the next island and had 40 - 50.
 
 ### Performance
 
