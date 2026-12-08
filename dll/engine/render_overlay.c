@@ -301,13 +301,14 @@ internal void ro_sline(float ax, float ay, float bx, float by, float w, uint32_t
 }
 // a shape's corners round (cx, cy), r out: k of them, the first at angle a0 (0: right, the screen's y down)
 internal int ro_corners(int shape, float cx, float cy, float r, float *x, float *y) {
-    int k = shape == OVM_CIRCLE ? 16 : shape == OVM_TRIANGLE ? 3 : 4;
+    int k = shape == OVM_CIRCLE ? 16 : shape == OVM_TRIANGLE ? 3 : shape == OVM_STAR ? 10 : 4;
     float a0 = shape == OVM_SQUARE ? 0.78539816f : -1.5707963f;   // a square's sides upright; a diamond's, a triangle's point up
     if (shape == OVM_SQUARE) r *= 1.2f;   // its corners out further: the same size to the eye as a diamond
     if (shape == OVM_TRIANGLE) cy += r * 0.2f, r *= 1.15f;
     for (int i = 0; i < k; i++) {
         float a = a0 + 6.2831853f * (float)i / (float)k;
-        x[i] = cx + r * cosf(a); y[i] = cy + r * sinf(a);
+        float ri = shape == OVM_STAR ? (i & 1 ? r * 0.55f : r * 1.3f) : r;   // a star: five points, the corners between them in
+        x[i] = cx + ri * cosf(a); y[i] = cy + ri * sinf(a);
     }
     return k;
 }

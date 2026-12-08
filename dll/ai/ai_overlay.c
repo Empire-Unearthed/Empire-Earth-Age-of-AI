@@ -10,6 +10,8 @@
 // - its other armies (army_view.c: the landing's, raid parties, the fleet's forces): a triangle (a circle at sea), what
 //   it is and its task, an arrow to its mission's point;
 // - its towns (towns.c): a square, hollow while it is being founded, "fwd" for a forward base, its citizens.
+// - its heroes (heroes.c: those the mod plays): a star, at any zoom (the player 2026-12-08: "maybe give the hero a star
+//   symbol so it can be found easily?"), "warrior" / "strategist" under it from the middle zoom on.
 // With the game's computer player off there is no force: THE TERRITORIES instead (ao_territories, below).
 // Nothing here decides anything: it reads what the parts keep. A layer off costs the test.
 #define AO_EVERY 1000
@@ -175,6 +177,21 @@ internal void ai_overlay_tick(ee_player *pl, uint32_t now) {
         overlay_level(OVD_ALWAYS, OVP_NORMAL);
     }
     if (is_vanilla(pl)) { overlay_end(); return; }
+    {   // its heroes
+        ee_tech_tree *tt = player_get_tech_tree(pl);
+        FOR_PLAYER_UNITS(u, pl) {
+            int kind = unit_alive(u) && unit_on_map(u) ? hr_kind(tt, unit_type_id(u)) : -1;
+            if (kind < 0) continue;
+            vec2 at = ao_pos(u);
+            overlay_anchor((uint32_t)unit_get_serial(u));
+            overlay_level(OVD_ALWAYS, OVP_HIGH);
+            overlay_mark(at, OVM_STAR, 26, col);
+            overlay_level(OVD_MID, OVP_HIGH);
+            overlay_text(at, 0, col, "%s", k_hr_name[kind]);
+        }
+        overlay_anchor(0);
+        overlay_level(OVD_ALWAYS, OVP_NORMAL);
+    }
     if (!GAME_AI(idx)) { ao_territories(pl, idx, col, now); overlay_end(); return; }   // THE TERRITORIES: no force, no town plan then
     // the force
     overlay_level(OVD_ALWAYS, OVP_HIGH);   // the force and the armies: at any zoom, over the territories' and towns'

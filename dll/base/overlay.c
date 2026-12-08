@@ -14,7 +14,7 @@
 #define OV_SHAPES 65536   // all layers on a big map: the danger and fronts layers' runs of tiles, the AI's dots
 #define OV_TEXT_MAX 47
 enum { OV_LINE, OV_CIRCLE, OV_TILE, OV_RING, OV_MARK, OV_ARROW, OV_TEXT };
-enum { OVM_SQUARE, OVM_DIAMOND, OVM_CIRCLE, OVM_TRIANGLE, OVM_HOLLOW = 0x80 };   // a mark's shape, | OVM_HOLLOW: its outline only
+enum { OVM_SQUARE, OVM_DIAMOND, OVM_CIRCLE, OVM_TRIANGLE, OVM_STAR, OVM_HOLLOW = 0x80 };   // a mark's shape, | OVM_HOLLOW: its outline only
 // DETAIL BY ZOOM, AND WHICH LABEL STAYS (the player 2026-12-08, of a gigantic map with six AIs: "the ai overlay is still a
 // mess, espacialy on larger maps its lost of noise and lines all across the map"): a shape says from which zoom on it is
 // drawn (overlay_level's detail: OVD_ALWAYS at any, OVD_MID not far out, OVD_NEAR only close - the renderer's
