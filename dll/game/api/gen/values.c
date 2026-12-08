@@ -1700,6 +1700,7 @@ internal uint32_t vt_ee_computer_player;
 internal uint32_t size_ee_computer_player;
 internal uint32_t slot_player_ai_start;
 internal uint32_t slot_player_computer_is_human;
+internal uint32_t slot_player_goal_done;
 internal uint32_t of_player_doomed_begin;
 internal uint32_t of_player_doomed_end;
 internal uint32_t of_player_favorite_land;

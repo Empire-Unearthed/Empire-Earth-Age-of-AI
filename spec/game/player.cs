@@ -547,6 +547,16 @@ unsafe struct EEComputerPlayer
     [vtable_site("cp_is_human")]
     extern char8 computer_is_human();
 
+    /// vf50 (+0xC8, the original's UnitGoalDone): a unit of its done with its goal - the unit AI's Idle (the
+    /// decompilation's kActionIdle, after the path is dropped) calls it for every unit of the player. A transport made
+    /// idle, a citizen an idle gatherer, a unit with at most one goal queued out of its active group - and a held one
+    /// (ai_held) with at most one goal queued let go: ai_held cleared and the unit handed to the combat manager
+    /// (0x471F29, AoC 0x474FD8: its personnel offers it to a request or drafts it there and then, the computer
+    /// player's update running or not - a Space Carrier got a route of 15-30 waypoints so, AoC 2026-12-08)
+    [slot(50), address((ee)0x0043F7CD, (aoc)0x0043F028)]
+    [vtable_site("cp_goal_done")]
+    extern void goal_done(EEUnit* u);
+
     /// the improvement's price added to its resource manager's demand (0x48C595, for resources 2..6), then
     /// EEPlayer's (why the demand: not read)
     [address((ee)0x0043F565, (aoc)0x0043EDC0), overrides(typeof(EEPlayer))]

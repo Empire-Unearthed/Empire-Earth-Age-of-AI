@@ -44,8 +44,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   attack, where a push gathers or its base across the water, a threatened coast, else one short of its soldiers -
   and citizens by the mines and fields nobody works, not where the game picks (often the far end of its land).
 - **Navy and space:** carriers with their planes, sea scouting like land scouting, ships that hold station and
-  finish what they start, warships stuck in a pocket of water leave the fleet. Art of Conquest: space is a sea to the
-  AI (Space Docks, transports, turrets, spaceships), the 15th epoch and its techs, Robotic Farms.
+  finish what they start (a carrier no longer sails off after each arrival to be called back), warships stuck in a
+  pocket of water leave the fleet. Art of Conquest: space is a sea to the AI (Space Docks, transports, turrets, spaceships), the 15th epoch and its techs, Robotic Farms.
 - **Art of Conquest's Teleporter** (`teleporter`, off: not measured yet): the AI builds its one and sends a
   load of soldiers through it where it decides something - a territory under attack, its own push, a land short of them.
 - **Diplomacy:** an ally counts as its own side only once trusted - how soon by its caution, later after a betrayal.

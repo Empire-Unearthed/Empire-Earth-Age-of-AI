@@ -532,6 +532,17 @@ internal inline char player_computer_is_human(ee_player *player) { return ((play
 internal player_computer_is_human_fn fn_ee_computer_player_computer_is_human;
 internal inline char ee_computer_player_computer_is_human(ee_player *player) { return fn_ee_computer_player_computer_is_human(player); }
 internal inline int patch_cp_is_human(player_computer_is_human_fn h) { return patch_vtable(vt_ee_computer_player, (int)slot_player_computer_is_human, (uintptr_t)fn_ee_computer_player_computer_is_human, (void *)h); }
+// vf50 (+0xC8, the original's UnitGoalDone): a unit of its done with its goal - the unit AI's Idle (the
+// decompilation's kActionIdle, after the path is dropped) calls it for every unit of the player. A transport made
+// idle, a citizen an idle gatherer, a unit with at most one goal queued out of its active group - and a held one
+// (ai_held) with at most one goal queued let go: ai_held cleared and the unit handed to the combat manager
+// (0x471F29, AoC 0x474FD8: its personnel offers it to a request or drafts it there and then, the computer
+// player's update running or not - a Space Carrier got a route of 15-30 waypoints so, AoC 2026-12-08)
+typedef void (__thiscall *player_goal_done_fn)(ee_player *, ee_unit *);
+internal inline void player_goal_done(ee_player *player, ee_unit *u) { ((player_goal_done_fn)(*(void ***)player)[slot_player_goal_done])(player, u); }
+internal player_goal_done_fn fn_ee_computer_player_goal_done;
+internal inline void ee_computer_player_goal_done(ee_player *player, ee_unit *u) { fn_ee_computer_player_goal_done(player, u); }
+internal inline int patch_cp_goal_done(player_goal_done_fn h) { return patch_vtable(vt_ee_computer_player, (int)slot_player_goal_done, (uintptr_t)fn_ee_computer_player_goal_done, (void *)h); }
 // the improvement's price added to its resource manager's demand (0x48C595, for resources 2..6), then
 // EEPlayer's (why the demand: not read)
 internal player_pay_improvement_fn fn_ee_computer_player_pay_improvement;
@@ -1521,6 +1532,8 @@ internal int spec_player_select(int build) {
         slot_player_ai_start = 55;
         slot_player_computer_is_human = 29;
         fn_ee_computer_player_computer_is_human = (player_computer_is_human_fn)0x004B129F;
+        slot_player_goal_done = 50;
+        fn_ee_computer_player_goal_done = (player_goal_done_fn)0x0043F7CD;
         fn_ee_computer_player_pay_improvement = (player_pay_improvement_fn)0x0043F565;
         of_player_doomed_begin = 0xB80;
         of_player_doomed_end = 0xB84;
@@ -1858,6 +1871,8 @@ internal int spec_player_select(int build) {
         slot_player_ai_start = 55;
         slot_player_computer_is_human = 29;
         fn_ee_computer_player_computer_is_human = (player_computer_is_human_fn)0x004AC9F3;
+        slot_player_goal_done = 50;
+        fn_ee_computer_player_goal_done = (player_goal_done_fn)0x0043F028;
         fn_ee_computer_player_pay_improvement = (player_pay_improvement_fn)0x0043EDC0;
         of_player_doomed_begin = 0xBB4;
         of_player_doomed_end = 0xBB8;
@@ -2109,6 +2124,8 @@ internal int spec_player_check(void) {
     bad += spec_code((uintptr_t)fn_player_construct, "EEComputerPlayer.construct");
     bad += spec_code((uintptr_t)fn_ee_computer_player_computer_is_human, "EEComputerPlayer.computer_is_human");
     bad += spec_slot(vt_ee_computer_player, slot_player_computer_is_human, (uintptr_t)fn_ee_computer_player_computer_is_human, "EEComputerPlayer.computer_is_human [slot]");
+    bad += spec_code((uintptr_t)fn_ee_computer_player_goal_done, "EEComputerPlayer.goal_done");
+    bad += spec_slot(vt_ee_computer_player, slot_player_goal_done, (uintptr_t)fn_ee_computer_player_goal_done, "EEComputerPlayer.goal_done [slot]");
     bad += spec_code((uintptr_t)fn_ee_computer_player_pay_improvement, "EEComputerPlayer.pay_improvement");
     bad += spec_slot(vt_ee_computer_player, slot_player_pay_improvement, (uintptr_t)fn_ee_computer_player_pay_improvement, "EEComputerPlayer.pay_improvement [slot]");
     bad += spec_code((uintptr_t)fn_player_adjust_cost, "EEComputerPlayer.adjust_cost");

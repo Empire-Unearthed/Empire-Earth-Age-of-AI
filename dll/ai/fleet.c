@@ -1948,12 +1948,14 @@ internal void boats_tick(ee_player *pl, uint32_t now) {
 }
 internal void fleet_new_game(void) { squadrons_new_game(); claims_new_game(); memset(g_fl, 0, sizeof g_fl); memset(g_tf, 0, sizeof g_tf); memset(g_ntfm, 0, sizeof g_ntfm); memset(g_fb, 0, sizeof g_fb); memset(g_hb, 0, sizeof g_hb); }   // g_hb: a game that ended with its Navy Yard tries spent laid none in the next
 internal void squadrons_install(void);   // squadrons.c
+internal void carriers_install(void);    // carriers.c HELD THROUGH ITS ARRIVAL
 internal void fleet_install(const char *autotest_ini) {
     g_navy_fleet = g_set_ai[1].navy_fleet;
     if (autotest_ini) g_v_navy_fleet = ini_int("autotest", "v_navy_fleet", -1, autotest_ini);
     squadrons_install();
     g_carriers = g_set_ai[1].carriers;   // navy.c THE CARRIERS
     if (autotest_ini) g_v_carriers = ini_int("autotest", "v_carriers", -1, autotest_ini);
+    carriers_install();
     g_fl_boats = g_set.navy_fleet_boats;
     g_fl_coast = g_set.navy_fleet_coast;
     g_fl_raid = g_set.navy_fleet_raid;
