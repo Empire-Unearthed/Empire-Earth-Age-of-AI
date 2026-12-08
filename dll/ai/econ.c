@@ -2872,6 +2872,22 @@ internal unsigned train_ter_for(ee_player *pl, void *um, int type, ivec2 at, ee_
     }
     return ter;
 }
+// ... v_train_ter 0 (a test's variant): the places as before - the soldiers' (army.c FILL) by region, the others the
+// game's pick
+internal int g_v_ta = -1;
+#define TA_ON(idx) PV(idx, g_v_ta, 1)
+// ... for place at: held to the territory of the type's producer nearest it (one on its land first); none there
+// trains it now, or none known: the game's pick. *got: how many were ordered; the territory held to, TER_NONE none
+internal unsigned train_near(ee_unit_mgr *um, int *req, ivec2 at, unsigned *got) {
+    ee_player *pl = um ? player_of_unit_mgr(um) : NULL;
+    unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
+    unsigned ter = pl && at.x >= 0 && TA_ON(idx) ? train_ter_for(pl, um, req[0], at, NULL) : TER_NONE;
+    int n = ter != TER_NONE ? train_at(um, req, ter, NULL) : -1;
+    *got = 0;
+    if (n > 0) { *got = (unsigned)n; return ter; }
+    hook_train_units(um, req, (uintptr_t)got);
+    return TER_NONE;
+}
 
 internal void econ_install(const char *autotest_ini) {
     settings_load();
@@ -2893,6 +2909,7 @@ internal void econ_install(const char *autotest_ini) {
     }
     g_train_queue = g_set_ai[1].train_queue;
     if (autotest_ini) g_v_train_queue = ini_int("autotest", "v_train_queue", -1, autotest_ini);
+    if (autotest_ini) g_v_ta = ini_int("autotest", "v_train_ter", -1, autotest_ini);
     g_catch_ais = g_set_ai[1].catch_up_ais;
     if (autotest_ini) g_v_catch_ais = ini_int("autotest", "v_catch_up_ais", -1, autotest_ini);
     g_paid_upgrades = g_set_ai[1].paid_upgrades;

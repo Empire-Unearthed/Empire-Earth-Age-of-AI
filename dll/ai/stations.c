@@ -1103,8 +1103,10 @@ internal void sn_coast_train(ee_player *pl, unsigned idx, int have, uint32_t now
     if (!best || !um) return;
     int req[4] = { best, want - have < 5 ? want - have : 5, 0, 0 };
     unsigned got = 0;
+    ivec2 at = iv2(-1, -1);   // TRAINED WHERE WANTED (econ.c): by the first threatened battery's post
+    for (int k = 0; k < C->n && at.x < 0; k++) if (C->b[k].hot) at = C->b[k].post;
     g_priority_mil = 1;
-    hook_train_units(um, req, (uintptr_t)&got);
+    train_near(um, req, at, &got);
     g_priority_mil = 0;
     C->trained += got;
     if (g_log && got) log_locked("# stations: P%u at %.1f min: battery siege - %u of type %d ordered (%d of %d at the batteries' coasts and queued)\n", idx, now / 60000.0, got, best, have, want);
@@ -1516,6 +1518,45 @@ internal unsigned sn_train_region(ee_player *pl, unsigned idx, int type, int pas
     }
     if (area) *kind = 1;
     return area;
+}
+// ... BY TERRITORY (econ.c TRAINED WHERE WANTED, 2026-12-08): the territory itself, the order held to its producers -
+// a region held a far building too (in the player's save the hero's region named held a Town Center 20 tiles from the
+// front and one 170 off, the far one trained it). As sn_train_region, and with no defended territory one short of its
+// share where it stands (kind 2: a quiet one's soldiers trained there instead of at home and walked over); TER_NONE
+// none, the game's pick. MEASURED 2026-12-08 against the region (head-to-head, [autotest] v_train_ter=0 for the
+// region's side, mirrored, 6 seeds, 4 AIs from epoch 5, 60 min, the battery siege's TRAINED WHERE WANTED with it),
+// territory - region per game: Continental large soldiers -2.4 (se 3.6), kills +2.8 (6.1), losses +5.1 (5.0); Small
+// Islands large soldiers +0.7 (2.0), kills +3.8 (6.2), losses -1.3 (8.1), razed +1.2 (2.0) - no difference beyond the
+// noise (8-23 soldiers an AI an hour go through it). ON: the place is the right one (the region's held 3 of 45 heroes)
+internal unsigned sn_train_ter(ee_player *pl, unsigned idx, int type, int pass, int *kind) {
+    int pt = ap_producer(pl, type);
+    if (!pt || pass > 1) return TER_NONE;
+    struct sn_st *z = &g_sn[idx & 15];
+    for (int k = 0; !pass && k < SN_PUSHES; k++) {
+        struct sn_push *p = &z->push[k];
+        if (!p->on || !p->across || !p->over) continue;
+        for (int j = 0; j < p->nbh; j++) {
+            struct sn_bh *h = &p->bh[j];
+            if (h->state != 2 || h->type != pt || !unit_same(h->b, h->bid) || !unit_alive(h->b) || !sn_fp_short(h->b))
+                continue;   // A SHORT QUEUE
+            unsigned r = ter_near(unit_get_x(h->b), unit_get_y(h->b));
+            if (r != TER_NONE) { *kind = 0; return r; }
+        }
+    }
+    struct tv_st *s = &g_tv[idx & 15];
+    int n = s->n < PR_T ? s->n : PR_T, best[2] = { 0, 0 };
+    unsigned at[2] = { TER_NONE, TER_NONE };
+    if (!n || s->version != g_ter.version) return TER_NONE;
+    FOR_PLAYER_UNITS(u, pl) {
+        ee_unit_type *td = unit_get_type_data(u);
+        if (!td || unit_type_get_id(td) != pt || !unit_alive(u) || !unit_on_map(u) || !unit_is_built(u) || !sn_fp_short(u)) continue;   // A SHORT QUEUE
+        unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
+        if (r >= (unsigned)n || s->t[r].state == TV_UNSAFE) continue;
+        int miss = (int)g_pr_share[idx & 15][r] - (int)g_pr_has[idx & 15][r], c = g_pr_foe[idx & 15][r] ? 0 : 1;
+        if (miss > best[c]) { best[c] = miss; at[c] = r; }
+    }
+    *kind = at[0] != TER_NONE ? 1 : 2;
+    return at[0] != TER_NONE ? at[0] : at[1];
 }
 // THE LAST WORD (ferry.c, as landing.c's before it sails): push k's first wave aboard, soldiers u (n) - judged at once
 // against the beach and the target, its losses planned for; under SN_LAST for SN_LAST_WEAK it is called off (unloaded at
