@@ -1711,11 +1711,12 @@ internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
 // COUNTER-SIEGE (no switch since 2026-11-27; it was [ai_base] counter_siege): catapults outrange towers (bronze: 7 against 5) and the
 // AI just watched its towers being shelled. A player sends a few soldiers out at them. Every 2 s per AI: enemy siege
 // weapons (and rams) it can see within their range + 4 tiles of one of its buildings are threats; its soldiers within
-// 20 tiles of one - idle, marching, or fighting something more than 4 tiles away - attack it (up to 5 each, nearest
-// first, priority like the siege controller's orders). Only when they are at least 2x + 3 the enemy soldiers within
-// 8 tiles of the siege weapon: a sally into the escorting army (siege_towers: 14 defenders against 36) lost the base
-// that towers and walls would have held.
+// 20 tiles of one - idle, marching, or fighting something more than 4 tiles away - attack it (nearest first, priority
+// like the siege controller's orders). Only when they are at least 2x + 3 the enemy soldiers within 8 tiles of the
+// siege weapon: a sally into the escorting army (siege_towers: 14 defenders against 36) lost the base that towers and
+// walls would have held. And then that many go, 5 when it is unguarded (CS_SEND at most).
 internal unsigned g_csiege_orders[16], g_csiege_skipped[16];
+#define CS_SEND 40   // the most soldiers one enemy siege weapon or defence going up is answered with
 struct cs_scan {
     ee_player *pl;
     int nb, bx[256], by[256];           // own buildings
@@ -2080,8 +2081,13 @@ internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
         }
         int guards = 0;
         for (int k = 0; k < s.nx; k++) guards += abs(s.ex[k] - x) <= 8 && abs(s.ey[k] - y) <= 8;
-        // responders: nearest first, up to 5
-        int pick[5], np = 0, avail = 0, already = 0;
+        // responders: nearest first, 5 - or, against guards, the 2x + 3 the sally is judged by (ALL IT COUNTED ON): 5 of
+        // them at a time ran into the escort, 5 more 2 s later as those fell (the player's game of 2026-12-08, P2: 28
+        // soldiers in a minute in ones to fives against 11 riders guarding his catapults, the force at 21 after)
+        int send = guards ? 2 * guards + 3 : 5;
+        if (send < 5) send = 5;
+        if (send > CS_SEND) send = CS_SEND;
+        int pick[CS_SEND], np = 0, avail = 0, already = 0;
         for (int k = 0; k < s.ns; k++) {
             ee_unit *u = s.sold[k];
             if (!u) continue;   // already ordered this tick
@@ -2097,10 +2103,10 @@ internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
                     continue;   // busy fighting close by
             }
             avail++;
-            if (np < 5) pick[np++] = k;
-            else {   // keep the 5 nearest
+            if (np < send) pick[np++] = k;
+            else {   // keep the nearest
                 int worst = 0, fd = -1;
-                for (int j = 0; j < 5; j++) {
+                for (int j = 0; j < send; j++) {
                     ee_unit *v = s.sold[pick[j]];
                     int vx = unit_get_x(v) - x, vy = unit_get_y(v) - y;
                     if (vx * vx + vy * vy > fd) { fd = vx * vx + vy * vy; worst = j; }
@@ -2108,7 +2114,7 @@ internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
                 if (d2 < fd) pick[worst] = k;
             }
         }
-        if (already >= 5) continue;
+        if (already >= send) continue;
         if (avail + already < 2 * guards + 3) {
             int nfree = s.nc, n = 0;   // a tower going up and too few soldiers: the citizens go at the builders
             for (int b = 0; tower && b < nbl && nfree > 2; b++) n += militia_answer(&s, bl[b], &nfree);
@@ -2118,7 +2124,7 @@ internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
             continue;
         }
         int ordered = 0;
-        for (int j = 0; j < np && already + ordered < 5; j++) {
+        for (int j = 0; j < np && already + ordered < send; j++) {
             ee_unit *u = s.sold[pick[j]];
             ee_unit *t = nbl ? bl[(already + ordered) % nbl] : e;   // spread over the builders
             if (cl_take(u, CLP_TASK, CLW_CSIEGE, CL_CIT_T) && unit_goal(u, goal_attack(u, t), 0, 0x1F40)) ordered++;   // ORDERS BY PRIORITY (claims.c): not called back meanwhile

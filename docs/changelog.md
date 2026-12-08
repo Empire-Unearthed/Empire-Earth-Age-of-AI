@@ -61,8 +61,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   ring is piled beside its Capitol. A continent is one land on foot: no ridge or forest walls a part of it off.
 - **Starts:** a Capitol; a built town (a Granary amid its farms, a production building of each kind, a Temple, a
   Hospital, a University, a Settlement and two towers at every mine, the Capitol's Houses, a Canine Scout, the citizens
-  at work - its buildings packed as the AI packs them, no way cut, nothing shut in); nomads; off the coast
-  aboard a transport; in Art of Conquest planetfall from space. Up to 100 starting citizens. An AI without a town -
+  at work - its buildings packed as the AI packs them, no way cut, nothing shut in); nomads; landfall from
+  a transport offshore; in Art of Conquest planetfall from space. Up to 100 starting citizens. An AI without a town -
   nomads, a landing, or every town lost - explores its land and founds one where it is worth it; AIs that want the
   same place fight for it.
 - Map sizes past Gigantic: Enormous, Colossal and Titanic (`[general] map_sizes`).
@@ -163,6 +163,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   never had. A mine with no room for a Settlement beside it (hilly ground) no longer holds up every other mine - it
   waits its turn, and gold or iron takes a Settlement a few tiles off. On the player's game where an AI had sat on
   13000 food and 8000 wood for 50 minutes with 20 soldiers, it now settled the next island and had 40 - 50.
+- An AI answering siege weapons sends the whole force it judged enough against their escort, not five at a time
+  that ran into the escort one group after another.
 
 ### Performance
 
