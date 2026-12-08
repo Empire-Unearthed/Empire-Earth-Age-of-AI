@@ -20,7 +20,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   economy first) and switches when it is losing.
 - **Town walls:** the AI rings its most valuable towns with walls that follow the ground, gates on the roads, and
   finishes what it starts. It locks the gates toward enemies, opens them for its own units, keeps archers behind the
-  wall, mends holes and takes down walls that no longer close anything. Towers along the coast and small forts by
+  wall, mends holes and takes down walls that no longer close anything - stubs and lone pieces, never a piece in the
+  middle of a standing line. Towers along the coast and small forts by
   its mines are on too.
 - **Economy:** farms are paid for before they are laid, builders are the citizens the economy misses least, no more
   than six citizens on one forage patch, citizens trained before an epoch while the workforce is short, a second
@@ -45,7 +46,7 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - **Diplomacy:** an ally counts as its own side only once trusted - how soon by its caution, later after a betrayal.
   Personalities' titles change with the game (Chieftain - King - General). AI-to-AI chat is readable in godview.
 
-### A map generator of its own
+### Map Generator
 
 - A new random map type, **Age of AI**, with an Options dialog (in the game setup and the scenario editor) and a
   live preview: layouts (Twin Continents, Pangea, A New World, Donut, Archipelago, Landlocked, Lakeland; in Art of
@@ -179,4 +180,22 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 
 ## 0.1 (2026-11-22)
 
-The first release.
+The first release: a single DLL for Empire Earth 1.04 (GOG, Steam Gold Edition, NeoEE) and The Art of Conquest, the
+game's own files untouched.
+
+- **The mod's own computer player** in place of the game's: fair prices, no damage bonus at any difficulty, and it
+  knows only what it has scouted. It works the map by territories (a Settlement and a tower by every mine, soldiers
+  where they are needed), gathers where it is safe, farms, researches and goes up the epochs at a sensible pace,
+  pushes when it is winning and pulls back when it isn't, brings siege, priests and prophets. Scenarios and
+  campaigns keep the game's own AI, which their triggers are written for (`game_ai_scenarios`).
+- **Diplomacy and personalities:** the AIs answer declarations of war, make peace and alliances, capitulate and
+  sometimes betray, and remember it across save and load. Each has a personality in a plain text file and talks in
+  its own voice; optionally a language model on your own PC to chat with them.
+- **The picture:** windowed and borderless mode through the mod's own Direct3D 11 renderer, with shadows and smoothed
+  edges; a smoother camera that zooms out further.
+- **Big armies:** a population limit far beyond 1200, selections of more than 63 units, no objects blinking in big
+  fights, 4 GB of memory for the game.
+- **Movement:** straighter routes, units that turn and collide properly, formations that hold together, transports
+  that share out their load.
+- **More:** walls that follow the ground, a scenario editor at high resolutions, more sound channels, and
+  `ageofai_config.exe` with every setting and its explanation in one window.
