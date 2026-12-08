@@ -430,6 +430,78 @@ internal int encl_coast(ivec2 q) {
             if ((dx || dy) && area_id(iv2(q.x + dx, q.y + dy), 1)) return 1;
     return 0;
 }
+// INLAND WATER (the player 2026-12-08, of the "Age of AI" planets map: "the ais never explore the water or settle
+// across it" - his P2 had walled its town in by minute 14 and had 2 - 7 citizens at work for the rest of the game): a
+// water that touches one landmass at most - a river or a lake inside a land - brings nobody from elsewhere, and its
+// banks are no coast to wall. P2's town stood on a strip between two arms of a river: the island's flood stopped at the
+// fords (THE LAND OVER THE FORDS below), the strip was an island of 263 tiles, and its coast ring walled both banks -
+// the fords too - and put its gates on the river. A water: its tiles joined side by side (the game's number won't do:
+// one number held the rivers of several planets), space with space; a landmass: ground and shallow water joined side by
+// side (cliffs and trees in it), SEA_MASS tiles at least - an islet in a river is none. Worked out once a map.
+#define SEA_MASS 40
+internal struct { ee_map *map; int size; uint8_t *open; } g_inland;   // per tile: 1 a water of two landmasses or more
+internal int sea_ground(ivec2 p) {   // ground or shallow water: a landmass's
+    ee_tile *t = map_tile_at(p.x, p.y);
+    return t && (!area_id(p, 1) || tile_is_shallows(t));
+}
+internal int sea_space(ivec2 p) { ee_tile *t = map_tile_at(p.x, p.y); return t && tile_is_space(t); }
+internal void sea_waters(ee_map *map, int n) {
+    free(g_inland.open);
+    g_inland.map = map; g_inland.size = n;
+    g_inland.open = calloc((size_t)n * (size_t)n, 1);
+    uint32_t *mass = calloc((size_t)n * (size_t)n, sizeof *mass), id = 0;
+    uint8_t *seen = calloc((size_t)n * (size_t)n, 1);
+    int *q = malloc((size_t)n * (size_t)n * sizeof *q);
+    static const int nb4[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    for (int s = 0; g_inland.open && mass && seen && q && s < n * n; s++) {   // the landmasses, those under SEA_MASS tiles taken out again
+        if (mass[s] || !sea_ground(iv2(s % n, s / n))) continue;
+        int h = 0, t = 0;
+        mass[s] = ++id; q[t++] = s;
+        while (h < t) {
+            int c = q[h++];
+            for (int d = 0; d < 4; d++) {
+                int x = c % n + nb4[d][0], y = c / n + nb4[d][1];
+                if (x < 0 || y < 0 || x >= n || y >= n || mass[y * n + x] || !sea_ground(iv2(x, y))) continue;
+                mass[y * n + x] = id; q[t++] = y * n + x;
+            }
+        }
+        if (t < SEA_MASS) for (int k = 0; k < t; k++) mass[q[k]] = UINT32_MAX;
+    }
+    for (int s = 0; g_inland.open && mass && seen && q && s < n * n; s++) {   // the waters, each with its landmasses
+        if (seen[s] || !area_id(iv2(s % n, s / n), 1)) continue;
+        int h = 0, t = 0, space = sea_space(iv2(s % n, s / n)), many = 0;
+        uint32_t first = 0;
+        seen[s] = 1; q[t++] = s;
+        while (h < t) {
+            int c = q[h++];
+            for (int d = -1; d < 4; d++) {
+                int x = c % n + (d < 0 ? 0 : nb4[d][0]), y = c / n + (d < 0 ? 0 : nb4[d][1]);
+                if (x < 0 || y < 0 || x >= n || y >= n) continue;
+                uint32_t m = mass[y * n + x];
+                if (m && m != UINT32_MAX) { if (!first) first = m; else if (first != m) many = 1; }
+                if (d < 0 || seen[y * n + x] || !area_id(iv2(x, y), 1) || sea_space(iv2(x, y)) != space) continue;
+                seen[y * n + x] = 1; q[t++] = y * n + x;
+            }
+        }
+        if (many) for (int k = 0; k < t; k++) g_inland.open[q[k]] = 1;
+    }
+    free(mass); free(seen); free(q);
+}
+internal int sea_inland_at(ivec2 p) {   // a water tile of an inland water
+    ee_map *map = game_map();
+    int n = map ? (int)map_get_size(map) : 0;
+    if (n <= 0 || p.x < 0 || p.y < 0 || p.x >= n || p.y >= n || !area_id(p, 1)) return 0;
+    if (g_inland.map != map || g_inland.size != n) sea_waters(map, n);
+    return g_inland.open && !g_inland.open[p.y * n + p.x];
+}
+internal int encl_sea_coast(ivec2 q) {   // beside a water that isn't inland
+    for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 1; dy++) {
+            ivec2 w = iv2(q.x + dx, q.y + dy);
+            if ((dx || dy) && area_id(w, 1) && !sea_inland_at(w)) return 1;
+        }
+    return 0;
+}
 internal int encl_walled(int x, int y) {   // a wall or gate piece on the tile (anyone's, any state)
     ee_tile *tile = map_tile_at(x, y);
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
@@ -642,8 +714,11 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
                     ivec2 q = iv2(qx[h] + nb4[d][0], qy[h] + nb4[d][1]);
                     if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n || mark[q.y * n + q.x]) continue;
                     mark[q.y * n + q.x] = 1;
-                    // a wall piece takes its tile out of the continent: kept, or the walled coast left the ring
-                    if ((area_id(q, 2) != hc || area_id(q, 1)) && !encl_walled(q.x, q.y)) continue;
+                    // a wall piece takes its tile out of the continent: kept, or the walled coast left the ring.
+                    // THE LAND OVER THE FORDS: shallow water is walked, whatever its number (a river's shallows carry
+                    // the river's) - the flood stopped at it, and a town between two arms of a river was an island
+                    // (INLAND WATER above)
+                    if ((area_id(q, 1) ? !tile_is_shallows(map_tile_at(q.x, q.y)) : area_id(q, 2) != hc) && !encl_walled(q.x, q.y)) continue;
                     if (qn >= ENCL_ISLAND) { over = 1; break; }
                     qx[qn] = (int16_t)q.x; qy[qn++] = (int16_t)q.y;
                 }
@@ -653,7 +728,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
         }
         // SAFE SPACE (enclose_safe_share; the player 2026-11-07: walling a large island is too much, there is safe space
         // inland - "the question the AI has to ask is if it has enough safe space to build without walling in"): its land
-        // tiles beyond ENCL_SAFE tiles of the sea (no ship reaches them), by a walk inward from the coast, and the mines
+        // tiles beyond ENCL_SAFE tiles of the sea (no ship reaches them; not a river's or a lake's: INLAND WATER), by a walk inward from the coast, and the mines
         // (stone, gold, iron) on them. With at least enclose_safe_tiles of them the coast isn't walled (2026-11-07: Small
         // Islands 40 and 152 of 472 / 437, Large Islands 297 and 378 of 983 / 900)
         e->safe = e->safe_mines = e->mines = 0;
@@ -663,7 +738,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             int wn = 0;
             for (int h = 0; h < qn; h++) dist[qy[h] * n + qx[h]] = 0xFF;   // the land, not reached yet
             for (int h = 0; h < qn; h++)
-                if (encl_coast(iv2(qx[h], qy[h]))) { dist[qy[h] * n + qx[h]] = 1; wx[wn] = qx[h]; wy[wn++] = qy[h]; }
+                if (encl_sea_coast(iv2(qx[h], qy[h]))) { dist[qy[h] * n + qx[h]] = 1; wx[wn] = qx[h]; wy[wn++] = qy[h]; }
             for (int h = 0; h < wn; h++)
                 for (int dx = -1; dx <= 1; dx++)
                     for (int dy = -1; dy <= 1; dy++) {
@@ -3299,6 +3374,7 @@ internal int upgraded_type(ee_player *pl, int type) {
 // a new game (the game start hook): plans, scans and musters of the last game (its players, groups and
 // times; a muster still on sent the citizens to the old rally point)
 internal void defence_new_game(void) {
+    g_inland.map = NULL;   // INLAND WATER: the next game's map may sit at the same address
     memset(g_wall_next, 0, sizeof g_wall_next); memset(g_wall_next_none, 0, sizeof g_wall_next_none); g_aw_n = 0;
     memset(g_plan, 0, sizeof g_plan);
     memset(&g_scan, 0, sizeof g_scan);
