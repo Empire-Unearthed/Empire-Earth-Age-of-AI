@@ -376,9 +376,9 @@ internal inline char unit_mgr_pending(ee_unit_mgr *unit_mgr, int type) { return 
 // thiscall(unit manager, type, count, zone, area): a request for count units of type - what the game's own orders
 // go through before the request walk (update 0x490AD6) trains them: the request list of the type's epoch (+0x1C +
 // epoch x 0x14; an entry of the same type there gets the count added), the type's cost x count onto the resource
-// manager's demand (0x48B9E9, which its gatherer targets follow) and requested (+0x138). zone: only a producer in
-// that town (its +0x74), area: one on that continent (the low 16 bits; 0 for both: any) - train's req[2], req[3].
-// The citizen request (0x490B60: count, 0, 0), the requirements' and the groups' requests call it
+// manager's demand (0x48B9E9, which its gatherer targets follow) and requested (+0x138). zone: only a producer whose
+// town (EEComplexUnit.town) has that EETown.id, area: one on that continent (the low 16 bits; 0 for both: any) -
+// train's req[2], req[3]. The citizen request (0x490B60: count, 0, 0), the requirements' and the groups' requests call it
 typedef void (__thiscall *unit_mgr_request_fn)(ee_unit_mgr *, int, int, int, int);
 internal unit_mgr_request_fn fn_unit_mgr_request;
 internal inline void unit_mgr_request(ee_unit_mgr *unit_mgr, int type, int count, int zone, int area) { fn_unit_mgr_request(unit_mgr, type, count, zone, area); }

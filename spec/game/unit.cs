@@ -785,6 +785,13 @@ unsafe struct EEComplexUnit
     /// (appended); the citizen's script takes it up from there, no goal is given
     [address((ee)0x005E8A3B, (aoc)0x005F60EA)]
     extern void build_next(EEUnit* building);
+    /// its town: of its player's towns (EEPlayer.towns) the one whose area holds its tile, else the nearest; NULL when
+    /// the player has none. The training (ee_unit_mgr.train) asks each producer for it when the request names a zone
+    /// (req[2]) and keeps those whose town's id is that - the one place a request is held to producers by more than a
+    /// region (train_town: the call there, test eax / cmp [eax+0x74], [ebx+8] after it in both builds)
+    [address((ee)0x005ECB95, (aoc)0x005FA856)]
+    [call_site("train_town", (ee)0x004902D3, (aoc)0x004950CC)]
+    extern EETown* town();
     /// a building queues the tech (a unit's tech id): the tech tree's checks (the player's vf 0x80, the node queueable),
     /// a citizen only under the population limit (player +0xAE8), at the queue's end (now 0) or through the user-input
     /// message (now 1). The citizens' order (train_citizens 0x48EE84) calls it once per citizen with the producer it

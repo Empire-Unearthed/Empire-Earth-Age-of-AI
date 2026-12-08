@@ -777,6 +777,14 @@ internal inline int patch_repair_goal(unit_assign_goal_fn h) { return patch_call
 typedef void (__thiscall *unit_build_next_fn)(ee_unit *, ee_unit *);
 internal unit_build_next_fn fn_unit_build_next;
 internal inline void unit_build_next(ee_unit *unit, ee_unit *building) { fn_unit_build_next(unit, building); }
+// its town: of its player's towns (EEPlayer.towns) the one whose area holds its tile, else the nearest; NULL when
+// the player has none. The training (ee_unit_mgr.train) asks each producer for it when the request names a zone
+// (req[2]) and keeps those whose town's id is that - the one place a request is held to producers by more than a
+// region (train_town: the call there, test eax / cmp [eax+0x74], [ebx+8] after it in both builds)
+typedef ee_town *(__thiscall *unit_town_fn)(ee_unit *);
+internal unit_town_fn fn_unit_town;
+internal inline ee_town *unit_town(ee_unit *unit) { return fn_unit_town(unit); }
+internal inline int patch_train_town(unit_town_fn h) { return patch_call(call_train_town, (uintptr_t)fn_unit_town, (void *)h); }
 // a building queues the tech (a unit's tech id): the tech tree's checks (the player's vf 0x80, the node queueable),
 // a citizen only under the population limit (player +0xAE8), at the queue's end (now 0) or through the user-input
 // message (now 1). The citizens' order (train_citizens 0x48EE84) calls it once per citizen with the producer it
@@ -1470,6 +1478,8 @@ internal int spec_unit_select(int build) {
         fn_unit_assign_goal = (unit_assign_goal_fn)0x005F05BD;
         call_repair_goal = 0x0046DA88;
         fn_unit_build_next = (unit_build_next_fn)0x005E8A3B;
+        fn_unit_town = (unit_town_fn)0x005ECB95;
+        call_train_town = 0x004902D3;
         fn_unit_enqueue = (unit_enqueue_fn)0x005E8908;
         calls_train_citizen_at[0] = 0x0048F043;
         calls_train_citizen_at[1] = 0x0048F07E;
@@ -1792,6 +1802,8 @@ internal int spec_unit_select(int build) {
         fn_unit_assign_goal = (unit_assign_goal_fn)0x005FE863;
         call_repair_goal = 0x004706DF;
         fn_unit_build_next = (unit_build_next_fn)0x005F60EA;
+        fn_unit_town = (unit_town_fn)0x005FA856;
+        call_train_town = 0x004950CC;
         fn_unit_enqueue = (unit_enqueue_fn)0x005F5F97;
         calls_train_citizen_at[0] = 0x00493D5F;
         calls_train_citizen_at[1] = 0x00493D9A;
@@ -1990,6 +2002,8 @@ internal int spec_unit_check(void) {
     bad += spec_code((uintptr_t)fn_unit_assign_goal, "EEComplexUnit.assign_goal");
     bad += spec_call(call_repair_goal, (uintptr_t)fn_unit_assign_goal, "EEComplexUnit.assign_goal [call_site repair_goal]");
     bad += spec_code((uintptr_t)fn_unit_build_next, "EEComplexUnit.build_next");
+    bad += spec_code((uintptr_t)fn_unit_town, "EEComplexUnit.town");
+    bad += spec_call(call_train_town, (uintptr_t)fn_unit_town, "EEComplexUnit.town [call_site train_town]");
     bad += spec_code((uintptr_t)fn_unit_enqueue, "EEComplexUnit.enqueue");
     bad += spec_call(calls_train_citizen_at[0], (uintptr_t)fn_unit_enqueue, "EEComplexUnit.enqueue [call_site train_citizen_at 0]");
     bad += spec_call(calls_train_citizen_at[1], (uintptr_t)fn_unit_enqueue, "EEComplexUnit.enqueue [call_site train_citizen_at 1]");

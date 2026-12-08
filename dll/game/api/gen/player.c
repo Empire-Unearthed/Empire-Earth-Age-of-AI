@@ -54,6 +54,15 @@ internal inline ee_player_stats *player_stats_at(const ee_player *o) { return (e
 internal inline const char *player_get_civ_name_en(const ee_player *o) { return *(const char **)((uint8_t *)o + of_player_civ_name_en); }
 internal inline void player_set_civ_name_en(ee_player *o, const char *v) { *(const char **)((uint8_t *)o + of_player_civ_name_en) = v; }
 internal inline const char **player_civ_name_en_at(const ee_player *o) { return (const char **)((uint8_t *)o + of_player_civ_name_en); }
+// its towns (EETown), a vector's begin and end: a finished building joins the first that takes it, else a new one
+// is made for it (0x554F11; the AoC decompilation's EEPlayer::AddUnitToTown); a unit's town is the one that holds
+// its place, else the nearest (EEComplexUnit.town 0x5ECB95 walks them by the unit's player, AoC the same offsets)
+internal inline ee_town **player_get_towns_begin(const ee_player *o) { return *(ee_town ***)((uint8_t *)o + of_player_towns_begin); }
+internal inline void player_set_towns_begin(ee_player *o, ee_town **v) { *(ee_town ***)((uint8_t *)o + of_player_towns_begin) = v; }
+internal inline ee_town ***player_towns_begin_at(const ee_player *o) { return (ee_town ***)((uint8_t *)o + of_player_towns_begin); }
+internal inline ee_town **player_get_towns_end(const ee_player *o) { return *(ee_town ***)((uint8_t *)o + of_player_towns_end); }
+internal inline void player_set_towns_end(ee_player *o, ee_town **v) { *(ee_town ***)((uint8_t *)o + of_player_towns_end) = v; }
+internal inline ee_town ***player_towns_end_at(const ee_player *o) { return (ee_town ***)((uint8_t *)o + of_player_towns_end); }
 // the world player's (index 0) animal herds, a vector's begin and end: its update (vf37 0x55C802) runs each one's
 // (0x49E158) when its timer +0xD4 is due; 0x4A0007 (AoC 0x4A5313, the same offsets) walks them too
 internal inline ee_herd **player_get_herds_begin(const ee_player *o) { return *(ee_herd ***)((uint8_t *)o + of_player_herds_begin); }
@@ -1397,6 +1406,8 @@ internal int spec_player_select(int build) {
         of_player_shows_name = 0x4A5;
         of_player_stats = 0x4A8;
         of_player_civ_name_en = 0x7B0;
+        of_player_towns_begin = 0x7D0;
+        of_player_towns_end = 0x7D4;
         of_player_herds_begin = 0x7E0;
         of_player_herds_end = 0x7E4;
         of_player_type_stats = 0x874;
@@ -1732,6 +1743,8 @@ internal int spec_player_select(int build) {
         of_player_shows_name = 0x4A5;
         of_player_stats = 0x4A8;
         of_player_civ_name_en = 0x7B0;
+        of_player_towns_begin = 0x7D0;
+        of_player_towns_end = 0x7D4;
         of_player_herds_begin = 0x7E0;
         of_player_herds_end = 0x7E4;
         of_player_type_stats = 0x884;

@@ -59,6 +59,15 @@ unsafe struct EEPlayer
     [offset(0x7B0), found(c)]
     cstr civ_name_en;
 
+    /// its towns (EETown), a vector's begin and end: a finished building joins the first that takes it, else a new one
+    /// is made for it (0x554F11; the AoC decompilation's EEPlayer::AddUnitToTown); a unit's town is the one that holds
+    /// its place, else the nearest (EEComplexUnit.town 0x5ECB95 walks them by the unit's player, AoC the same offsets)
+    [offset(0x7D0), found(c)]
+    EETown** towns_begin;
+
+    [offset(0x7D4), found(c)]
+    EETown** towns_end;
+
     /// the world player's (index 0) animal herds, a vector's begin and end: its update (vf37 0x55C802) runs each one's
     /// (0x49E158) when its timer +0xD4 is due; 0x4A0007 (AoC 0x4A5313, the same offsets) walks them too
     [offset(0x7E0), found(c)]

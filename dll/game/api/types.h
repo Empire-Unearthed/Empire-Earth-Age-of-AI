@@ -19,7 +19,8 @@ typedef struct ee_intel_file ee_intel_file;     // an AI's file on another playe
 typedef struct ee_tech_tree ee_tech_tree;       // TT: a player's tech tree, player +0x9D4
 typedef struct ee_tech ee_tech;                 // TECH, TECHNODE: a tech tree node (EETechTreeNode)
 typedef struct ee_tech_data ee_tech_data;       // TECHDATA: a tech's data, TECH +0x8
-typedef struct ee_zone ee_zone;                 // ZONE: an AI town or resource zone
+typedef struct ee_zone ee_zone;                 // ZONE: an AI resource zone
+typedef struct ee_town ee_town;                 // TOWN: a player's town (EETown), player +0x7D0
 typedef struct ee_mouse ee_mouse;               // MOUSE: the game cursor, [data_game_mouse] (RTSMouse)
 typedef struct ee_combat_mgr ee_combat_mgr;     // AM: the AI's combat manager, player +0xB8C
 typedef struct ee_attack_cmd ee_attack_cmd;     // AMCMD: its attack commander, AM +0x48

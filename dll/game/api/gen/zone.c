@@ -26,6 +26,21 @@ typedef ee_unit *(__thiscall *zone_site_fn)(ee_zone *, int);
 internal zone_site_fn fn_zone_site;
 internal inline ee_unit *zone_site(ee_zone *zone, int kind) { return fn_zone_site(zone, kind); }
 
+// class EETown (ee_town)
+// a player's town (RTTI EETown, an EEAIArea of kind 5): an area round buildings of the player that stand together,
+// EEPlayer.towns - made by 0x554F11 for a finished building no town takes (game_new(0x9C), then the constructor
+// 0x4A67A5: the player, an id from the game's town counter 0x918E6C, the kind at +0x64). Its id is what a training
+// request's zone names: ee_unit_mgr.train keeps the producers whose town (EEComplexUnit.town) has it
+// the constructor's first argument: the player 0x554F11 runs for
+internal inline ee_player *town_get_player(const ee_town *o) { return *(ee_player **)((uint8_t *)o + of_town_player); }
+internal inline void town_set_player(ee_town *o, ee_player *v) { *(ee_player **)((uint8_t *)o + of_town_player) = v; }
+internal inline ee_player **town_player_at(const ee_town *o) { return (ee_player **)((uint8_t *)o + of_town_player); }
+// the constructor's second argument, the town counter 0x918E6C counted on first: one town's alone (the request's
+// zone, ee_unit_mgr.train 0x4902DC compares it; 0x4751F1 looks a town up by it)
+internal inline int town_get_id(const ee_town *o) { return *(int *)((uint8_t *)o + of_town_id); }
+internal inline void town_set_id(ee_town *o, int v) { *(int *)((uint8_t *)o + of_town_id) = v; }
+internal inline int *town_id_at(const ee_town *o) { return (int *)((uint8_t *)o + of_town_id); }
+
 // static class zone_functions
 // the game's functions zone.c wraps, by the names the C side gives them
 
@@ -38,6 +53,10 @@ internal int spec_zone_select(int build) {
         of_zone_drop = 0x14;
         of_zone_active = 0x18;
         fn_zone_site = (zone_site_fn)0x004886F2;
+        vt_ee_town = 0x00827DA8;
+        size_ee_town = 0x9C;
+        of_town_player = 0x68;
+        of_town_id = 0x74;
         return 0;
     case 1:   // aoc
         of_zone_sites_begin = 0x8;
@@ -45,6 +64,10 @@ internal int spec_zone_select(int build) {
         of_zone_drop = 0x14;
         of_zone_active = 0x18;
         fn_zone_site = (zone_site_fn)0x0048D065;
+        vt_ee_town = 0x0083C57C;
+        size_ee_town = 0x9C;
+        of_town_player = 0x68;
+        of_town_id = 0x74;
         return 0;
     }
     return 0;
@@ -55,5 +78,6 @@ internal const char *const k_spec_zone_missing[ADDR_BUILDS] = { "", "" };
 internal int spec_zone_check(void) {
     int bad = 0;
     bad += spec_code((uintptr_t)fn_zone_site, "ee_zone.site");
+    bad += spec_vtable(vt_ee_town, ".?AVEETown@@", "EETown [vtable]");
     return bad;
 }
