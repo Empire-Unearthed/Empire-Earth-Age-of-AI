@@ -547,9 +547,12 @@ internal float rg_space_depth(const void *mesh, float px, float py) {
 // a chunk was made again for something else (the player, 2026-11-23, space added in the editor: "the space cliffs
 // arent closing fully"). Until they are there it is drawn as before, then made anew
 internal int rg_space_drawn(const void *mesh) { return rg_space_map(mesh) && mesh_space_cliff(mesh, 12); }
-// a tile of space on a space map (collect_remains_physics.c A SPACESHIP'S WRECK: nothing holds a wreck there)
+// a tile of space on a space map (collect_remains_physics.c A SPACESHIP'S WRECK: nothing holds a wreck there). Only a tile
+// of the mesh's rows: GetWaterInfo reads a row's data at x less its start unchecked, and a row needn't span the whole
+// square - the overlay's space quads (render_overlay.c ro_space_tiles) walk a level's square, and the player's AoC game
+// 2026-12-08 died on a read past a row's end there (GetWaterInfo +0x19)
 internal int rg_space_tile(const void *mesh, int x, int y) {
-    return g_rg.water_info && x >= 0 && y >= 0 && rg_space_map(mesh) && (g_rg.water_info(mesh, (unsigned long)x, (unsigned long)y) & RG_SPACE);
+    return g_rg.water_info && mesh_has_tile(mesh, x, y) && rg_space_map(mesh) && (g_rg.water_info(mesh, (unsigned long)x, (unsigned long)y) & RG_SPACE);
 }
 internal int rg_quad(rg_tri *out, unsigned long x, unsigned long y) {
     if (g_rg.space && g_rg.water_info(g_rg.mesh, x, y) & RG_SPACE) return rg_space_quad(out, x, y);

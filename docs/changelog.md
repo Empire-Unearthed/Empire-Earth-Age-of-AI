@@ -121,7 +121,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   the editor changed the resolution, several in the scenario editor, the music thread, Art of Conquest started while
   Empire Earth runs, a dying unit drawn while the game steps (in big fights, often within the first hour), the whole
   map's screenshot (Shift/Ctrl+F9) with the camera zoomed out past the game's furthest on a big map, saving a game
-  where a citizen's build order had lost its building (the game closed without a word).
+  where a citizen's build order had lost its building (the game closed without a word), the overlay on an Art of
+  Conquest space map with the camera far out over the map's edge.
 - A render hang about a minute into a skirmish; camera scrolling with the mod's renderer; a cursor stuck after a menu;
   lines and leftovers in menu panels; selection and orders after switching players in godview.
 - Ships no longer stall in straits, stack on one point or slide in place at icebergs; ships correct small errors
