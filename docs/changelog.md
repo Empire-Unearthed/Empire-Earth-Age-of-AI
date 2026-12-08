@@ -158,6 +158,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   no longer crowded onto the tower's place: its builders couldn't reach the tower.
 - An AI whose town stands between the arms of a river no longer takes that strip for an island and walls it in along
   both banks, fords and all, with its gates onto the water: its citizens couldn't get out to work.
+- An AI that came in on a Space Transport (Planetfall) counts the lands across space as within its reach before it
+  can build a Space Dock: it claims, settles and ferries its citizens there with the transport it has, instead of
+  waiting on a home land with nothing to work.
 - An AI with no gatherers at work - after a sea or space start, a lost town, or in a loaded save - could lay no
   building at all once it had given its transport an order: the game kept the transport selected for it and allowed
   buildings only where that transport could go, and the AI's first Town Center found "no room" at every place.

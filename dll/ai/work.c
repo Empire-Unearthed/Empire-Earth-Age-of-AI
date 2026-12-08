@@ -134,7 +134,13 @@ internal void wk_across_build(void) {
 // ONLY WHAT IT CAN CROSS (2026-12-03, two AI games on the planets: a tower laid on a moon at minute 1 - 11, in epoch 5 too,
 // a foundation nobody reached for the whole game, every later tower of its held back while it counted as going up): a
 // land across water counts once it can train a ship or a helicopter for it, one across space a Space Transport. 1, 2 as
-// g_wkx.by; looked up every 5 s
+// g_wkx.by; looked up every 5 s.
+// ... OR WHAT IT HAS (the player 2026-12-08, his Art of Conquest planets game: "p4 got itself completly stuck, even tough
+// it could easily use its transporter"): its Planetfall start had put it on a strip of 107 tiles with no food and no
+// mine, the Space Transport it came in beside it; a Space Transport is trained at a Space Dock only, out of its reach in
+// the Copper Age, so no land across space was ever one its citizens may work - no claim, no Settlement, no trip of
+// citizens, 25 of its 31 idle and 13,000 food in the bank from minute 22 to 45. A transport of its own on the map counts
+// as what it can train
 internal int wk_crosses(unsigned idx) {
     static struct { uint32_t t; int by; } c[16];
     uint32_t now = game_time();
@@ -143,6 +149,13 @@ internal int wk_crosses(unsigned idx) {
     ee_player *pl = player_at(idx);
     c[idx].t = now ? now : 1;
     c[idx].by = !pl ? 0 : (ld_transport_type(pl) || ld_air_transport_type(pl) ? 1 : 0) | (ld_transport_type_sea(pl, SEA_SPACE) ? 2 : 0);
+    if (pl && c[idx].by != 3)
+        FOR_PLAYER_UNITS(u, pl) {
+            ee_unit_type *td = unit_get_type_data(u);
+            if (!td || !is_transport(unit_type_get_id(td)) || !unit_alive(u) || !unit_on_map(u)) continue;
+            c[idx].by |= unit_type_get_class_id(td) == CLS_SPACE_TRANSPORT ? 2 : 1;
+            if (c[idx].by == 3) break;
+        }
     return c[idx].by;
 }
 // is land territory r across the water from one it holds (safe)
