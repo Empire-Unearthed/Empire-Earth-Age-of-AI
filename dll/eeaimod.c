@@ -296,6 +296,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
     }
     if (game) resource_mgr_update(rm, now);
     if (pl) armies_resolve();
+    if (pl && !is_vanilla(pl)) ai_selection_clear(pl);   // game/api/messages.c A COMPUTER PLAYER'S SELECTION EMPTIED (a save's too)
     if (pl && is_vanilla(pl)) vanilla_tick(pl, now);   // the game's own AI: only the mod's log lines (attack.c)
     else if (pl) { intel_tick(pl, now); econ_tick(pl, now); attack_tick(pl, now); landing_tick(pl, now); navy_tick(pl, now);
                 wf_tick(pl, now); army_plan_tick(pl, (unsigned)player_get_index(pl) & 15, now); }

@@ -154,6 +154,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   guard instead of aggressive: they no longer chase across the territory.
 - An AI army that has cleared a territory and holds it until its tower stands waits there in one loose formation,
   no longer crowded onto the tower's place: its builders couldn't reach the tower.
+- An AI with no gatherers at work - after a sea or space start, a lost town, or in a loaded save - could lay no
+  building at all once it had given its transport an order: the game kept the transport selected for it and allowed
+  buildings only where that transport could go, and the AI's first Town Center found "no room" at every place.
 
 ### Performance
 
