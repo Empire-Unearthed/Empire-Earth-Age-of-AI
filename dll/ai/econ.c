@@ -2607,6 +2607,11 @@ internal unsigned g_train_leak[16];  // units a training counted and never queue
 // territory and none for the others, so the game trains there alone - with its own accounting (in production, the
 // demand, the queues' order) and the mod's (hook_train_units: the budget, the room, the queues' depth) as any request.
 // A request of the game's (a town's id of its own, or none) finds the call as it was.
+// MEASURED and left out: the mobile anti-air pinned to the territory a push over land gathers in (defence.c, both
+// paths; stations.c WITH THE PUSH'S SKY's aa_want) - the player's save zz_air, minute 81 to 141, 12 games each way
+// (2026-12-08): pinned 2.8 a game of 25.4, with the pushes 7.7 against 7.2, but fewer trained in all (25.4 against
+// 33.0: one territory's producers have less room than all) and more soldiers killed by aircraft (pushes' 23.8
+// against 16.2, all 67.8 against 56.2). The anti-air goes with a push from wherever it was trained anyway.
 #define TA_ZONE (-0x7A11)        // no town's id: the game counts them up from 1
 internal uint8_t g_ta_town[0x9C];   // the stand-in: an EETown's size, only its id read
 internal struct { int on; unsigned ter; ee_unit *b; } g_ta;   // the pin while train_at's training runs: territory ter, or building b alone
