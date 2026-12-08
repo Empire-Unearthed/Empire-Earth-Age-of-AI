@@ -56,6 +56,14 @@ branch, one commit each, nothing changed on Windows:
   system: a stub beside render.c's other Linux/macOS stubs. CI now also checks that every name the Linux module
   needs is defined (a Linux link lets a missing one through until the game loads the mod).
 
+## Fixed in our fork after a player's report
+
+- `f8f5888` **No wall preview with wall_build_preview on** (ours, from the port): `wall_line`, `wall_extend`,
+  `wall_layout` and `vector_free` had no body on OpenEE64, so hook_wall_ghosts laid the preview over empty vectors and
+  the game made no ghosts, in the scenario editor and in a game alike. They call the game's EEGetWallLineXY,
+  EEExtendWallLine and EEPickWallPieces now; `wall_preview` (your pipe's `wallghost`) works too, which is how it was
+  checked. Nothing changed in your files.
+
 ## Two things that could put a mixed Windows/Linux game out of step
 
 These matter more than the gaps above: in a multiplayer game every AI runs on every PC, so a decision that differs by
