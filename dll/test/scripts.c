@@ -410,6 +410,9 @@ internal void scripts_state_load(const uint8_t *p, uint32_t size) {
     struct pread r = { p, size, 0, 0 };
     if (g_nscripts > 0 || g_own.text || g_cur_script) {
         log_line("# persist: the save's scripts left out - %s\n", g_nscripts > 0 ? "this test runs its own (setup=)" : "a script of this session goes on");
+        // A TEST'S SCRIPTS IN A LOADED SAVE (2026-12-08: a -Save run's setup= script never started - its clock is the
+        // save's from the first step, never under 2 s, and only restored scripts counted as fresh): they start now
+        if (g_nscripts > 0) g_own_fresh = 1;
         return;
     }
     if (pr_int(&r) != SCRIPT_STATE_FORMAT) { log_line("# persist: the save's scripts are of another format - none restored\n"); return; }
