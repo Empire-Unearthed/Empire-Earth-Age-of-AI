@@ -81,10 +81,13 @@ internal int g_v_hr_stale = -1;   // [autotest] v_hero_stale: 0 the variant play
 internal unsigned g_hr_restaled;   // the log: moves under an order pointed at its place
 internal int g_v_hr_keep = -1;   // [autotest] v_hero_keep: 0 the variant players' strategists stand HR_BEHIND behind their group's middle, wherever the enemy is
 #define HR_KEEP_ON(idx) PV(idx, g_v_hr_keep, 1)
+internal int g_v_hr_front = -1;   // [autotest] v_hero_front: 0 the variant players' heroes trained where the game picks
+#define HR_FRONT_ON(idx) PV(idx, g_v_hr_front, 1)
 internal void heroes_new_game(void) {
     memset(g_hr, 0, sizeof g_hr); memset(g_hr_want, 0, sizeof g_hr_want); g_hr_restaled = 0;
     if (g_autotest) g_v_hr_stale = ini_int("autotest", "v_hero_stale", -1, g_ini);   // NO OLD PLACES UNDER IT
     if (g_autotest) g_v_hr_keep = ini_int("autotest", "v_hero_keep", -1, g_ini);   // OUT OF THE MELEE
+    if (g_autotest) g_v_hr_front = ini_int("autotest", "v_hero_front", -1, g_ini);   // TRAINED BY THE FIGHT
 }
 // a hero the mod plays: of family Hero, of a kind, trained at a Town Center or Capitol (a scenario's heroes - the Pope,
 // Tariq, the campaigns' - are no one's to train: tech 14xx and none of those makers; they stay the scenario's); -1 not
@@ -230,7 +233,8 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
     static ee_unit *hero[HR_UNITS];
     static int hk[HR_UNITS];
     static ivec2 sol[HR_SOLDIERS], town[64];
-    int nhero = 0, nsol = 0, ntown = 0, have[HRK_N] = { 0, 0 }, making[HRK_N] = { 0, 0 }, centre = 0;
+    static ee_unit *maker[64];   // its built Town Centers and Capitols (TRAINED BY THE FIGHT)
+    int nhero = 0, nsol = 0, ntown = 0, nmaker = 0, have[HRK_N] = { 0, 0 }, making[HRK_N] = { 0, 0 }, centre = 0;
     ee_tech_tree *tt = player_get_tech_tree(pl);
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
@@ -246,6 +250,7 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
             if (ntown < 64) town[ntown++] = unit_get_tile(u);
             if (t == UT(B_SETTLEMENT)) continue;
             centre = 1;
+            if (nmaker < 64) maker[nmaker++] = u;
             int *qb = unit_get_queue_begin(u), *qe = unit_get_queue_end(u), nq = qb && qe > qb ? (int)(qe - qb) : 0;
             for (int j = -1; j < nq && tt; j++) {   // ONE AT A TIME: a hero in its queue (econ.c units_queued reads them so)
                 int id = j < 0 ? unit_get_producing(u) : qb[j];
@@ -292,15 +297,41 @@ internal void heroes_tick(ee_player *pl, uint32_t now) {
         ee_civ_mgr *cm = player_get_civ_mgr(pl);
         ee_unit_mgr *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
         if (due && um && can_build(pl, type)) {
+            // TRAINED BY THE FIGHT (the player 2026-12-08: "training units where they are actualy wanted is a general
+            // point"; in tests from his save a strategist lost at the front was trained again at its Capitol 170 tiles
+            // off - the game hands a request without a region to the region with the most producers, home): while its
+            // force meets the enemy (stations.c sn_need_at) the request names the region of its Town Center or Capitol
+            // nearest that place (one on the same land first); none trains it there now, the game's pick. MEASURED
+            // 2026-12-08 on his save (152 -> 190 min, the strategists of P6 and P7 killed at 156, 167 and 178 min by a
+            // test script, 8 games each; v_hero_front=0 the game's pick): from the training to its first look by a
+            // fighting group 5.4 minutes against 5.9 (36 and 39 heroes), walks of 180 tiles and more from the far Town
+            // Center 1 against 3. A region is coarse (that one: the region named held a Town Center 20 tiles from the
+            // front, the hero came out at the far one) - the request's zone (a producer's town, its +0x74, not in the
+            // spec yet) would name the building itself
             int req[4] = { type, 1, 0, 0 };
+            ivec2 front, mat = iv2(-1, -1);
+            if (HR_FRONT_ON(idx) && sn_need_at(idx, &front)) {
+                unsigned fl = bk_land_of(front);
+                int bd = -1, bs = 0;
+                for (int m = 0; m < nmaker; m++) {
+                    ivec2 q = unit_get_tile(maker[m]);
+                    int d = ivec2_dist2(q, front), same = fl && bk_land_of(q) == fl;
+                    unsigned rg = unit_region(maker[m]);
+                    if (!rg || (bd >= 0 && (same < bs || (same == bs && d >= bd)))) continue;
+                    bd = d; bs = same; mat = q; req[3] = (int)rg;
+                }
+            }
             unsigned got = 0;
             g_priority_mil = 1;   // its own order: no substitute, and the row "hero" leaves it its price (S_ORDER)
             hook_train_units(um, req, (uintptr_t)&got);
+            if (!got && req[3]) { req[3] = 0; mat = iv2(-1, -1); hook_train_units(um, req, (uintptr_t)&got); }   // none trains it there now: the game's pick
             g_priority_mil = 0;
             h->trained[k] += got;
             if (got) memset(g_hr_want[idx], 0, sizeof g_hr_want[idx]);
-            if (g_log) log_locked("# heroes: P%u at %.1f min: trains a %s, type %d (%u ordered; %d land soldiers)\n",
-                                  idx, now / 60000.0, k_hr_name[k], type, got, nsol);
+            if (g_log) log_locked("# heroes: P%u at %.1f min: trains a %s, type %d (%u ordered; %d land soldiers)%s\n",
+                                  idx, now / 60000.0, k_hr_name[k], type, got, nsol, mat.x >= 0 ? " - by the fight" : "");
+            if (g_log && mat.x >= 0) log_locked("# heroes: P%u at %.1f min: ... at the Town Center or Capitol at %d,%d, %.0f tiles from where its force meets the enemy (%d,%d)\n",
+                                                idx, now / 60000.0, mat.x, mat.y, sqrtf((float)ivec2_dist2(mat, front)), front.x, front.y);
         }
     }
     if (!nhero) { hr_log(h, idx, now, have, making); return; }
