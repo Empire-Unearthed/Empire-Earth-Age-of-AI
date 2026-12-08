@@ -138,6 +138,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - Art of Conquest no longer stops at the start when the original game's folder moved; a crash where the ground under
   bent objects changed; the Robotic Farm no longer goes onto any hill; the prophet's Meteor Storm button no longer
   covers Hurricane.
+- A building of yours put up where an AI had laid a foundation takes the foundation up quietly - it vanishes and the
+  AI gets back what it paid - instead of destroying it with a notice on the screen.
 - The AI's strategist hero no longer stands still for the rest of the game after a Battle Cry when the game finds no
   place for it to step back to.
 - The AI's strategist hero goes with its army where it is largest near it - a push rather than the trainees at home -

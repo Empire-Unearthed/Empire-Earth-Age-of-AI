@@ -398,7 +398,11 @@ internal int bd_on_field_place(unsigned idx, ivec2 q, int s) {   // the footprin
 // overlaps another building's - finished, or further along - is taken down: one of its own, or another player's it
 // sees standing there. Another's foundation counts for nothing (the player, the same day: "i cant see foundations of
 // other players, and thats on purpose, if two player lay a foundation on the same spot tahts fine, the one that start
-// building first wins"): only once that one is built on and in sight has it won.
+// building first wins"): only once that one is built on and in sight has it won. Taken up, not destroyed (the
+// player 2026-12-08, his Dock over P2's Dock foundation: "the foundation should be gracefully removed in this case, not
+// destroyed"): it vanishes and what it was paid comes back (vf24 (0, 0, 0), as towns.c takes up a town's unbuilt).
+// Under another player's building that is the rule above at work, a log line; under its own it is a fault of its
+// planning, a notice.
 // The footprints are the game's own record (map.c unit_footprint, the tiles' object lists): exact for any size and
 // however a building's position lies on its tiles - a Capitol stands half a tile off its middle, and the footprint
 // taken round its position put the fields beside it under it: P2's and P3's two fields by their Capitols were laid
@@ -937,9 +941,13 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         if (!bd_buried(pl, openb[k], &ov)) continue;
         ee_unit_type *a = unit_get_type_data(openb[k]), *o = unit_get_type_data(ov);
         ivec2 p = unit_get_tile(openb[k]);
-        notice("a foundation under a building", "P%u's %s at %d,%d lies under %s's %s - taken down (ai/build.c bd_buried)", idx, a ? unit_type_get_name(a) : "?", p.x, p.y,
-               unit_get_owner(ov) == pl ? "its own" : "another player", o ? unit_type_get_name(o) : "?");
-        unit_destroy(openb[k], 1, 0, 0);
+        if (unit_get_owner(ov) == pl)
+            notice("a foundation under a building", "P%u's %s at %d,%d lies under its own %s - taken up (ai/build.c bd_buried)", idx, a ? unit_type_get_name(a) : "?", p.x, p.y,
+                   o ? unit_type_get_name(o) : "?");
+        else if (g_log)
+            log_locked("# build: P%u's %s foundation at %d,%d taken up: P%d's %s stands there (built on first)\n", idx, a ? unit_type_get_name(a) : "?", p.x, p.y,
+                       unit_owner_index(ov), o ? unit_type_get_name(o) : "?");
+        unit_destroy(openb[k], 0, 0, 0);
         openb[k] = openb[--no]; b->buried++;
     }
     b->open = no; b->lost_ground = lost_ground;
