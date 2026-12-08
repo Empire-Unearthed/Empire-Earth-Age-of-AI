@@ -197,6 +197,7 @@ internal struct found_st {
 } g_found[16];
 internal struct { ivec2 spot; uint32_t t; } g_found_town[16][FOUND_TOWNS];   // A TOWN OF ITS OWN: the places, when (kept past the sea start: build.c)
 internal int g_found_ntown[16];
+internal unsigned g_found_load;   // A LOADED GAME: the players whose parties' units are still to be found again (founding_loaded)
 // a place this near one of its towns (the first's spot, a party's own): no town of its own there
 internal int found_near_town(const struct found_st *s, ivec2 p) {
     unsigned idx = (unsigned)(s - g_found) & 15;
@@ -797,6 +798,32 @@ internal int found_find_parties(ee_player *pl, struct found_st *s, uint32_t now)
         for (int j = 0; j < FOUND_CREW; j++) a->sc[j].g = iv2(-1, -1);
         g[b].n = 0;
     }
+    // THE TRANSPORT IT HAS: a party on foot takes an empty transport of its, the nearest by sea (THE WAY BY SEA) of
+    // those that reach its land - boarded once its land is explored with no place. Without it a town lost, or a
+    // game loaded before A LOADED GAME (its parties ashore), left its citizens on foot "with no transport" beside one:
+    // the player's planetfall save (29 minutes, no town): 16 on a land with no place stayed there, 4 settled on a
+    // place with no tree and no food, found no room for a Town Center, the founding over and begun again every 5
+    // minutes
+    for (int k = 0; k < s->np; k++) {
+        struct found_party *a = &s->pa[k];
+        if (a->ship) continue;
+        ee_unit *best = NULL;
+        int bw = FOUND_FAR;
+        for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
+            ee_unit *u = it.u;
+            if (unit_get_owner(u) != pl || !unit_alive(u) || !unit_on_map(u) || !is_transport(unit_type_get_id(it.td))) continue;
+            if (landing_has_unit(pl, u) || expand_ship(u) || ex_cargo(u) > 0) continue;
+            int taken = 0;
+            for (int m = 0; m < s->np && !taken; m++) taken = s->pa[m].ship == u;
+            ivec2 at = unit_get_tile(u);
+            int ocean = (int)area_id(at, 1);
+            if (!ocean) ocean = (int)ocean_near(at, 2, NULL);
+            if (taken || !found_ways(at, ocean)) continue;
+            int w = found_way_to(a->shore);
+            if (w < bw) { bw = w; best = u; }
+        }
+        if (best) { a->ship = best; a->ship_id = unit_get_serial(best); }
+    }
     return s->np;
 }
 // the citizens of its on the land (0: any), on the map, into list (max)
@@ -1314,6 +1341,15 @@ internal int found_due(const struct found_st *s, ee_player *pl, unsigned idx, ui
 internal void found_tick(ee_player *pl, unsigned idx, uint32_t now) {
     struct found_st *s = &g_found[idx & 15];
     idx &= 15;
+    if (g_found_load & (1u << idx)) {   // A LOADED GAME: its parties' units found again (founding_loaded)
+        g_found_load &= ~(1u << idx);
+        for (int k = 0; k < s->np && k < FOUND_SHIPS; k++) {
+            struct found_party *a = &s->pa[k];
+            a->ship = a->ship_id ? unit_by_id((unsigned)a->ship_id) : NULL;
+            for (int j = 0; j < FOUND_CREW; j++) a->sc[j].u = a->sc[j].id ? unit_by_id((unsigned)a->sc[j].id) : NULL;
+        }
+        if (s->phase) found_say(idx, now, "the search goes on from the save: %d parties", s->np);
+    }
     if (now < s->t || now < s->t0 || now < s->ended) { free(s->cell); memset(s, 0, sizeof *s); }   // a new game
     // THE START: citizens aboard, no town - asked every FOUND_START_T, not at the looks' pace: build.c's look (every 5 s)
     // must not come first, its first Town Center by the mine nearest it knows (start_sea.eeai, 2 of 9 AIs: one laid at
@@ -1331,11 +1367,12 @@ internal void found_tick(ee_player *pl, unsigned idx, uint32_t now) {
         for (int k = 0; k < s->np; k++) {
             const struct found_party *a = &s->pa[k];
             ee_unit *crew[128];
-            if (a->ship) {
-                ivec2 at = unit_get_tile(a->ship);
+            ivec2 at = a->ship ? unit_get_tile(a->ship) : iv2(-1, -1);
+            if (a->phase == FOUNDP_SAIL)
                 found_say(idx, now, "no town, %d citizens aboard transport %d of %d at %d,%d: a place to settle sought", ex_cargo_citizens(a->ship), k + 1, s->np, at.x, at.y);
-            } else found_say(idx, now, "no town, %d citizens on foot on land %u (party %d of %d, round %d,%d): a place to settle sought on it", found_crew(pl, a->land, crew, 128),
-                             a->land, k + 1, s->np, a->shore.x, a->shore.y);
+            else found_say(idx, now, "no town, %d citizens on foot on land %u (party %d of %d, round %d,%d): a place to settle sought on it%s", found_crew(pl, a->land, crew, 128),
+                           a->land, k + 1, s->np, a->shore.x, a->shore.y, a->ship ? ", its empty transport to board after" : "");
+            if (a->ship) found_say(idx, now, "%s: its transport at %d,%d", found_who(s, k), at.x, at.y);
         }
     }
     if (s->t && now - s->t < FOUND_EVERY && (now - s->t < FOUND_QUICK || !found_due(s, pl, idx, now))) return;
@@ -1406,7 +1443,26 @@ internal int found_town_at(unsigned idx, ivec2 at) {
     for (int k = 0; k < g_found_ntown[idx]; k++) if (ivec2_dist2(at, g_found_town[idx][k].spot) <= (BD_SEA_R + 2) * (BD_SEA_R + 2)) return 1;
     return 0;
 }
+// A LOADED GAME (persist.c, after a save's blocks were read): the search for the first town goes on where it was. Not
+// saved before: a game loaded during a sea start began it anew from what stood there - its parties ashore on foot,
+// "no transport" (the player's planetfall save, 2026-12-07). The pointers are the old session's: the cells counted
+// anew at the next look, the units found again by their serials at the player's first look (unit_by_id: armies.c
+// finds its force at the first tick too)
+internal void founding_loaded(void) {
+    g_found_load = 0;
+    for (int i = 0; i < 16; i++) {
+        struct found_st *s = &g_found[i];
+        s->cell = NULL; s->map = NULL; s->n = s->size = 0;
+        if (s->np < 0 || s->np > FOUND_SHIPS) s->np = 0;
+        for (int k = 0; k < FOUND_SHIPS; k++) {
+            s->pa[k].ship = NULL;
+            for (int j = 0; j < FOUND_CREW; j++) s->pa[k].sc[j].u = NULL;
+        }
+        if (s->phase) g_found_load |= 1u << i;
+    }
+}
 internal void founding_new_game(void) {
+    g_found_load = 0;
     for (int i = 0; i < 16; i++) free(g_found[i].cell);
     memset(g_found, 0, sizeof g_found);
     memset(g_found_town, 0, sizeof g_found_town); memset(g_found_ntown, 0, sizeof g_found_ntown);
