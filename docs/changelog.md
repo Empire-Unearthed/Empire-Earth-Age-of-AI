@@ -136,6 +136,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   otherwise, and an attack no longer takes it along to the front.
 - The AI's strategist hero stays with the fight: each fight it broke off and each order after a Battle Cry left its old
   move queued under the new one, and it walked back to those old places one after another while the fight went on.
+  It also stands behind its soldiers, out of the enemy's reach, instead of in the melee (on a test save it lost less
+  than half the hit points and died 2 times instead of 7).
 - The AI's siege in an attack stays with the main body of its soldiers - it stood halfway between the fight and the
   soldiers still at home. An attack that has spread out gathers before it goes on, and the AI's soldiers stand on
   guard instead of aggressive: they no longer chase across the territory.
