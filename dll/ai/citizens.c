@@ -335,8 +335,9 @@ internal int __thiscall hook_cit_wanted(ee_unit_mgr *um) {
 // and those queued at the producers, at most 2 queued a producer and the room, ordered through hook_train_units (its
 // budget, the train gate) - the game's request (attention flag, one batch of at most 10 at a time) never asks
 #define CZO_IDLE 5   // idle citizens the orders allow (and a tenth of the workforce)
-internal struct { uint32_t t; unsigned orders, ordered; } g_czo[16];
+internal struct { uint32_t t; unsigned orders, ordered, by_work; } g_czo[16];   // by_work: trained by the free work places (TRAINED WHERE WANTED)
 internal int work_idle(unsigned idx);   // work.c: its idle citizens, -1 while it does not run
+internal int work_free_places(unsigned idx, int *ter);   // work.c: the territory with the most free work places
 internal void cz_own(ee_player *pl, unsigned idx, uint32_t now) {
     if (!pl || is_vanilla(pl)) return;
     if (now < g_czo[idx].t) memset(&g_czo[idx], 0, sizeof g_czo[idx]);
@@ -372,10 +373,37 @@ internal void cz_own(ee_player *pl, unsigned idx, uint32_t now) {
     if (n > 2 * nprod - queued) n = 2 * nprod - queued;
     if (n > room) n = room;
     if (n <= 0) return;
-    int req[4] = { UT(CITIZEN), n, 0, 0 };
     unsigned got = 0;
-    hook_train_units(um, req, (uintptr_t)&got);
+    // TRAINED WHERE WANTED (econ.c): as many as the territory with the most free work places has (work.c) at the
+    // producers nearest it, 2 queued a producer there at most; the rest the game's pick (it shares an order out over the
+    // producers of the region with the most of them). MEASURED 2026-12-08 (head-to-head, [autotest] v_train_ter=0 for
+    // the old places' side, mirrored, 12 seeds, 4 AIs from epoch 5, 60 min; the soldiers' TRAINED WHERE WANTED with
+    // it, from seed 7 a push's own territory too): 70-85% of the citizens trained so; old - new per game, Continental
+    // large soldiers +0.7, kills +1.8, losses +0.4, razed +1.7, workers 0.0; Small Islands large soldiers -0.7, kills
+    // +3.8, losses -2.5, razed -0.3, workers +0.8 (each half's se 1.3-9.9) - no difference beyond the noise
+    int wt = -1, wf = TA_ON(idx) ? work_free_places(idx, &wt) : 0;
+    unsigned pt = wf > 0 && wt < g_ter.n ? train_ter_for(pl, um, UT(CITIZEN), g_ter.t[wt].c, NULL) : TER_NONE;
+    int k = pt != TER_NONE ? train_room_at(um, UT(CITIZEN), pt, 2) : 0;
+    if (k > wf) k = wf;
+    if (k > n) k = n;
+    if (k > 0) {
+        int req[4] = { UT(CITIZEN), k, 0, 0 };
+        int there = train_at(um, req, pt, NULL);
+        if (there > 0) { got += (unsigned)there; n -= there; g_czo[idx].by_work += (unsigned)there; }
+    }
+    if (n > 0) {
+        int req[4] = { UT(CITIZEN), n, 0, 0 };
+        unsigned g = 0;
+        hook_train_units(um, req, (uintptr_t)&g);
+        got += g;
+    }
     g_czo[idx].orders++; g_czo[idx].ordered += got;
+    static uint32_t log_t[16];
+    if (g_log && (!log_t[idx] || now < log_t[idx] || now - log_t[idx] >= 60000)) {
+        log_t[idx] = now ? now : 1;
+        log_locked("# citizens: P%u at %.1f min: ordered %u, %u of them by the most free work places (now territory %d, %d places)\n",
+                   idx, now / 60000.0, g_czo[idx].ordered, g_czo[idx].by_work, wt, wf);
+    }
 }
 // the food a minute that keeps every finished producer training citizens without a pause
 internal float cz_nonstop_food(ee_player *pl) { return (float)cz_producers(pl) * (float)unit_cost(pl, UT(CITIZEN), 2) * 60000.0f / (float)g_cit_train_ms; }

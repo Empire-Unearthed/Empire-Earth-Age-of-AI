@@ -1521,7 +1521,9 @@ internal unsigned sn_train_region(ee_player *pl, unsigned idx, int type, int pas
 }
 // ... BY TERRITORY (econ.c TRAINED WHERE WANTED, 2026-12-08): the territory itself, the order held to its producers -
 // a region held a far building too (in the player's save the hero's region named held a Town Center 20 tiles from the
-// front and one 170 off, the far one trained it). As sn_train_region, and with no defended territory one short of its
+// front and one 170 off, the far one trained it). As sn_train_region, a push over land's own territory (where it
+// gathers; since the same day, 0-9 soldiers an AI an hour in the tests below) as a push's base over the water (kind
+// 0), and with no defended territory one short of its
 // share where it stands (kind 2: a quiet one's soldiers trained there instead of at home and walked over); TER_NONE
 // none, the game's pick. MEASURED 2026-12-08 against the region (head-to-head, [autotest] v_train_ter=0 for the
 // region's side, mirrored, 6 seeds, 4 AIs from epoch 5, 60 min, the battery siege's TRAINED WHERE WANTED with it),
@@ -1544,13 +1546,16 @@ internal unsigned sn_train_ter(ee_player *pl, unsigned idx, int type, int pass, 
         }
     }
     struct tv_st *s = &g_tv[idx & 15];
-    int n = s->n < PR_T ? s->n : PR_T, best[2] = { 0, 0 };
-    unsigned at[2] = { TER_NONE, TER_NONE };
+    int n = s->n < PR_T ? s->n : PR_T, best[2] = { 0, 0 }, npf = 0;
+    unsigned at[2] = { TER_NONE, TER_NONE }, pf[SN_PUSHES];
     if (!n || s->version != g_ter.version) return TER_NONE;
+    for (int k = 0; !pass && k < SN_PUSHES; k++)   // a push over land: where it gathers, the territory it sets out from
+        if (z->push[k].on && !z->push[k].across && z->push[k].from >= 0) pf[npf++] = (unsigned)z->push[k].from;
     FOR_PLAYER_UNITS(u, pl) {
         ee_unit_type *td = unit_get_type_data(u);
         if (!td || unit_type_get_id(td) != pt || !unit_alive(u) || !unit_on_map(u) || !unit_is_built(u) || !sn_fp_short(u)) continue;   // A SHORT QUEUE
         unsigned r = ter_near(unit_get_x(u), unit_get_y(u));
+        for (int j = 0; j < npf; j++) if (r == pf[j]) { *kind = 0; return r; }
         if (r >= (unsigned)n || s->t[r].state == TV_UNSAFE) continue;
         int miss = (int)g_pr_share[idx & 15][r] - (int)g_pr_has[idx & 15][r], c = g_pr_foe[idx & 15][r] ? 0 : 1;
         if (miss > best[c]) { best[c] = miss; at[c] = r; }

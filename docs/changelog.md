@@ -41,8 +41,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   first target through the enemy's lines: one walking after an enemy it picked itself turns on a nearer one it can
   hurt (every player's units; a clicked target is kept - `nearest_first`). Stalemates are broken by creeping towers forward.
   Soldiers, coastal guns and the strategist hero are trained in the territory where they are wanted - one under
-  attack, a push's base across the water, a threatened coast, else one short of its soldiers - not where the game
-  picks (often the far end of its land).
+  attack, where a push gathers or its base across the water, a threatened coast, else one short of its soldiers -
+  and citizens by the mines and fields nobody works, not where the game picks (often the far end of its land).
 - **Navy and space:** carriers with their planes, sea scouting like land scouting, ships that hold station and
   finish what they start, warships stuck in a pocket of water leave the fleet. Art of Conquest: space is a sea to the
   AI (Space Docks, transports, turrets, spaceships), the 15th epoch and its techs, Robotic Farms.

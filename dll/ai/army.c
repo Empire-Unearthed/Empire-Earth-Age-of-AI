@@ -131,7 +131,7 @@ internal void am_reserve(ee_player *pl, unsigned idx, int reserve[7]) {
 // (7.2) but the mod's wins 35 -> 61 of 80 without the cheat, the base AI's 66 -> 60 with it; Continental e9 +3.6 (3.0) /
 // +6.2 (4.1), wins 55 -> 65, base AI 55 -> 43; head-to-head Continental Large +46.0 (17.5). Default 39 (7 + LATE).
 internal int g_army_plan = 103, g_v_army_plan = -1;
-internal unsigned g_fp_n[16][3];   // ... soldiers trained so: at a push's base over the water, in a defended territory, in one short of its share
+internal unsigned g_fp_n[16][3];   // ... soldiers trained so: for a push (its base over the water, where it gathers), in a defended territory, in one short of its share
 internal unsigned sn_train_region(ee_player *pl, unsigned idx, int type, int pass, int *kind);   // stations.c
 internal unsigned sn_train_ter(ee_player *pl, unsigned idx, int type, int pass, int *kind);      // stations.c
 internal int g_army_keep[7] = { 0, 0, 300, 300, 100, 100, 100 };
@@ -484,7 +484,7 @@ internal void army_plan_tick(ee_player *pl, unsigned idx, uint32_t now) {
                 room_t[idx] = now ? now : 1;
                 log_locked("# army: P%u at %.1f min: the room %d of %d (in production %d), held for citizens %d (wanted %d, there %d, at work %d), a landing %d, the fleet %d - free for soldiers %d, the type %d\n",
                            idx, now / 60000.0, room, cap, unit_mgr_get_in_production(um), miss > 0 ? miss : 0, goal, unit_mgr_citizens(um), workforce(pl), landing_room_reserve(pl), navy_room_reserve(pl), free, ft);
-                log_locked("# army: P%u at %.1f min: where the fight is - trained at a push's base over the water %u, in a defended territory %u, in one short of its share %u\n", idx, now / 60000.0, g_fp_n[idx][0], g_fp_n[idx][1], g_fp_n[idx][2]);
+                log_locked("# army: P%u at %.1f min: where the fight is - trained for a push (its base over the water, where it gathers) %u, in a defended territory %u, in one short of its share %u\n", idx, now / 60000.0, g_fp_n[idx][0], g_fp_n[idx][1], g_fp_n[idx][2]);
             }
         }
         filled = ft;

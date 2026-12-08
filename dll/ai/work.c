@@ -62,6 +62,7 @@ internal struct wk_st {
     int nh; struct wk_home home[WK_CITS];
 } g_wk[16];
 internal struct { struct wk_site mine[WK_MINES], bush[WK_BUSHES]; int nm, nb; unsigned cap; } g_wks;   // a look's sites
+internal struct { uint32_t t; int ter, n; } g_wkfree[16];   // TRAINED WHERE WANTED: the territory with the most free work places, how many, when
 // the enemy defences it has explored (buildings stay known once seen), every 5 s; wk_danger: a tile in the reach of one
 #define WK_DEFS 384
 internal struct { uint32_t t; int n; short x[WK_DEFS], y[WK_DEFS]; float r[WK_DEFS]; } g_wkd[16];
@@ -909,6 +910,16 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     }
     memcpy(w->home, nhome, (size_t)nhn * sizeof *nhome); w->nh = nhn;
     g_wks.nm = nm; g_wks.nb = nb;
+    {   // TRAINED WHERE WANTED (econ.c; citizens.c cz_own): the territory with the most free work places - a mine's
+        // places nobody takes, a finished field without its farmer -, where the next citizens are trained
+        static int fr[WK_T];
+        int nt = s->n < WK_T ? s->n : WK_T, best = -1;
+        memset(fr, 0, (size_t)nt * sizeof *fr);
+        for (int k = 0; k < nm; k++) if (mine[k].terr < nt && mine[k].n < cap) fr[mine[k].terr] += (int)cap - mine[k].n;
+        for (int k = 0; k < nb; k++) if (bush[k].terr < nt && bush[k].cap == 1 && !bush[k].n) fr[bush[k].terr]++;
+        for (int r = 0; r < nt; r++) if (fr[r] > 0 && (best < 0 || fr[r] > fr[best])) best = r;
+        g_wkfree[idx].ter = best; g_wkfree[idx].n = best >= 0 ? fr[best] : 0; g_wkfree[idx].t = now ? now : 1;
+    }
     w->n = nc;
     w->food_short = 0;
     if (!nc) return;
@@ -1141,6 +1152,12 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         }
     }
 }
+// ... the territory with the most free work places at its last look and how many (0: none; not while it does not run)
+internal int work_free_places(unsigned idx, int *ter) {
+    uint32_t now = game_time(), t = g_wkfree[idx & 15].t;
+    *ter = g_wkfree[idx & 15].ter;
+    return t && now >= t && now - t <= 4 * WK_EVERY && *ter >= 0 ? g_wkfree[idx & 15].n : 0;
+}
 // the citizens it found without work at its last look, -1 while it does not run (the game's computer player on)
 internal int work_idle(unsigned idx) {
     struct wk_st *w = &g_wk[idx & 15];
@@ -1150,7 +1167,7 @@ internal int work_idle(unsigned idx) {
 // the drop-offs by serial, the trees' and the lands' tables too: work_tick's time-went-back reset never fires once g_wk
 // is cleared, so a load found the last game's serials (another object behind one) and territory numbers of another map
 internal void work_new_game(void) {
-    memset(g_wk, 0, sizeof g_wk); memset(g_wn, 0, sizeof g_wn); memset(g_wkd, 0, sizeof g_wkd);
+    memset(g_wk, 0, sizeof g_wk); memset(g_wn, 0, sizeof g_wn); memset(g_wkd, 0, sizeof g_wkd); memset(g_wkfree, 0, sizeof g_wkfree);
     memset(g_wkdrop, 0, sizeof g_wkdrop); memset(g_wkd_sent, 0, sizeof g_wkd_sent); memset(g_wkd_moved, 0, sizeof g_wkd_moved);
     memset(g_wkd_lapsed, 0, sizeof g_wkd_lapsed); memset(g_wkd_full, 0, sizeof g_wkd_full); memset(g_wkt, 0, sizeof g_wkt); memset(g_wkl, 0, sizeof g_wkl);
 }

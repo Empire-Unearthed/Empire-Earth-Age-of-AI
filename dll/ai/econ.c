@@ -2872,6 +2872,15 @@ internal unsigned train_ter_for(ee_player *pl, void *um, int type, ivec2 at, ee_
     }
     return ter;
 }
+// ... the units territory ter's finished producers of type take before each holds depth (queue_room); 0 none there
+internal int train_room_at(ee_unit_mgr *um, int type, unsigned ter, int depth) {
+    ee_player *pl = um ? player_of_unit_mgr(um) : NULL;
+    if (!pl || !g_ta_hooked || ter == TER_NONE) return 0;
+    g_ta.on = 1; g_ta.ter = ter; g_ta.b = NULL;
+    int room = queue_room(pl, um, type, depth, 0, NULL);
+    g_ta.on = 0;
+    return room > 0 ? room : 0;
+}
 // ... v_train_ter 0 (a test's variant): the places as before - the soldiers' (army.c FILL) by region, the others the
 // game's pick
 internal int g_v_ta = -1;
