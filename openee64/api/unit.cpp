@@ -34,6 +34,8 @@
 #include "ee/EEUGAttackUnit.h"
 #include "ee/EEUnitBehavior.h"
 #include "ee/EEModOverride.h"
+#include "ee/EEUnitUtilities.h"
+#include "ee/EERandomMapClass.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -575,6 +577,44 @@ void EEBuildWallGhosts(std::vector<EETileCoordinate>& inTiles, std::vector<long>
     sHook_wall_ghosts(layer::give<ee_tile_vec *>(inTiles), layer::give<void *>(inCorners), layer::give<uint32_t>(inTechnology), layer::as<ee_player *>(inPlayer), inRotation);
 }
 extern "C" void wall_ghosts(ee_tile_vec *tiles, void *codes, uint32_t tech, ee_player *pl, float rotation) { sNext_wall_ghosts(layer::arg(tiles), layer::arg(codes), layer::arg(tech), layer::arg(pl), layer::arg(rotation)); }
+
+// his wall_line, wall_extend and wall_layout (walls.c hook_wall_ghosts, the preview laid as the wall is built): the
+// game's EEGetWallLineXY, EEExtendWallLine and EEPickWallPieces over his vectors, his void *[4] = { NULL } ("the
+// runtime library's vectors"). On OpenEE64 such a vector is a std::vector in those bytes, as wall_ghosts and
+// tile_vec_get_begin read one: zero bytes are an empty one in each library OpenEE64 builds with (MSVC's, libstdc++,
+// libc++), the game fills it, vector_free (game.cpp) gives its storage back. His from and to are GE2DPoints (two
+// floats)
+static_assert(sizeof(std::vector<EETileCoordinate>) <= 4 * sizeof(void*) &&
+              sizeof(std::vector<long>) <= 4 * sizeof(void*), "his void *[4] holds a std::vector");
+extern "C" void wall_line(float *from, float *to, ee_tile_vec *tiles)
+{
+    EEGetWallLineXY(*reinterpret_cast<const GE2DPoint*>(from), *reinterpret_cast<const GE2DPoint*>(to),
+                    *layer::obj<std::vector<EETileCoordinate> >(tiles));
+}
+extern "C" int wall_extend(ee_tile_vec *line, ee_player *pl, ee_unit_type *td, ee_tile_vec *tiles)
+{
+    return static_cast<int>(EEExtendWallLine(*layer::obj<std::vector<EETileCoordinate> >(line),
+                                             layer::obj<EEPlayer>(pl), layer::obj<EEUnitClass>(td),
+                                             *layer::obj<std::vector<EETileCoordinate> >(tiles)));
+}
+extern "C" void wall_layout(ee_tile_vec *tiles, void *codes, ee_map *map)
+{
+    EEPickWallPieces(*layer::obj<std::vector<EETileCoordinate> >(tiles), *layer::obj<std::vector<long> >(codes),
+                     layer::obj<EEMap>(map));
+}
+// his wall_preview (the game's EEPreviewWall: the placement ghosts of a wall dragged over tiles, what the interface's
+// and the scenario editor's mouse moves call): its one caller, test/testcmd.c wallghost, lays its tiles out as the
+// 32-bit game's vector { allocator, first, last, end } over his ints x, y; a vector of OpenEE64's tile coordinates of
+// them
+void EEPreviewWall(std::vector<EETileCoordinate>& inTiles, long inTechnology, long inPlayer);   // (0x23eb4c, exported)
+extern "C" void wall_preview(ee_tile_vec *tiles, uint32_t tech, int pi)
+{
+    const int* const* theWords = reinterpret_cast<const int* const*>(tiles);
+    std::vector<EETileCoordinate> theTiles;
+    for (const int* p = theWords[1]; p != NULL && p + 1 < theWords[2]; p += 2)
+        theTiles.push_back(EETileCoordinate(p[0], p[1]));
+    EEPreviewWall(theTiles, static_cast<long>(tech), pi);
+}
 
 // over: EEMakeWallJunctions
 // EEMakeWallJunctions: his patch_wall_joints (his two call sites are its two callers)

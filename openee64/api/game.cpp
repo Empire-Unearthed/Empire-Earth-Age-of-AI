@@ -464,6 +464,24 @@ extern "C" int game_mode(void)
     return layer::as<int>(gWorld.mGameOptions.mDifficulty);
 }
 
+// his vector_free (the game's vector destructor) over the two layouts his vectors have here: a std::vector in their
+// first bytes (walls.c: the game filled it, unit.cpp wall_line ...), or the 32-bit game's order { allocator, first,
+// last, end } with first from game_new (test/testcmd.c). A std::vector without storage has all three pointers NULL,
+// so a NULL first word beside a pointer is the game's order. A std::vector's storage goes back through its own
+// library (MSVC's places a large one off its block): as bytes, a vector of unsigned char over the same three pointers
+extern "C" void vector_free(void *v)
+{
+    void** theWords = static_cast<void**>(v);
+    if (theWords[0] == NULL && (theWords[1] != NULL || theWords[2] != NULL)) {
+        ::operator delete(theWords[1]);   // (game_new's ::operator new)
+        theWords[1] = theWords[2] = theWords[3] = NULL;
+        return;
+    }
+    static_assert(sizeof(std::vector<unsigned char>) == sizeof(std::vector<EETileCoordinate>) &&
+                  sizeof(std::vector<unsigned char>) == sizeof(std::vector<long>), "one layout for every std::vector");
+    std::vector<unsigned char>().swap(*static_cast<std::vector<unsigned char>*>(v));
+}
+
 extern "C" void *game_new(uintptr_t n) {
     return ::operator new(layer::as<size_t>(n));
 }
