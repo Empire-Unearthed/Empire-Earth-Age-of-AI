@@ -76,10 +76,6 @@ internal void teleporter_install(const char *autotest_ini) {
     if (autotest_ini) g_v_tele = ini_int("autotest", "v_teleporter", -1, autotest_ini);
 }
 internal int tele_is(ee_unit *u) { return ut_has(TELE_TYPE) && unit_type_id(u) == TELE_TYPE; }   // bunker.c: no shelter, no reserve
-internal ee_unit *tele_unit(const struct tele_st *t) {   // its finished Teleporter as the last look found it
-    ee_unit *u = t->tp;
-    return unit_same(u, t->tid) && unit_alive(u) && unit_on_map(u) && unit_is_built(u) ? u : NULL;
-}
 // a passenger of its Teleporter, walking to it or inside (expand.c expand_has: nobody else's meanwhile)
 internal int tele_has(unsigned idx, ee_unit *u) {
     const struct tele_st *t = &g_tele[idx & 15];
