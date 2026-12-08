@@ -11,7 +11,7 @@
                              // and the producers' shapes move to the end as each updates: a different part missing every
                              // update - all layers on a big map flickered (the player, 2026-11-13: "now evrething flickers")
 typedef struct { float x, y, z; uint32_t argb; float u, v; } ro_vertex;
-// the constants: the map's view, Direct3D 7's pixel centres (px.z 1: at the far depth - ro_space_tiles); the overlay's
+// the constants: the map's view, Direct3D 7's pixel centres; the overlay's
 // levels (render_ground.c rg_ov_consts) for the space's draw
 typedef struct { float vp[16], px[4], gov[4], gol[4 * RG_OV_LEVELS]; } ro_consts;
 internal const char k_ro_shader[] =
@@ -20,7 +20,7 @@ internal const char k_ro_shader[] =
     RD3_OV_AT_HLSL
     "struct I { float3 p : POSITION; float4 c : COLOR; float2 t : TEXCOORD; };\n"
     "struct O { float4 p : SV_Position; float4 c : COLOR; float2 t : TEXCOORD; };\n"
-    "O vs(I i) { O o; o.p = mul(float4(i.p, 1), vp); o.p.xy += px.xy * o.p.w; if (px.z > 0) o.p.z = o.p.w; o.c = i.c.zyxw; o.t = i.t; return o; }\n"   // ARGB's bytes: B G R A
+    "O vs(I i) { O o; o.p = mul(float4(i.p, 1), vp); o.p.xy += px.xy * o.p.w; o.c = i.c.zyxw; o.t = i.t; return o; }\n"   // ARGB's bytes: B G R A
     "float4 ps(O i) : SV_Target { return i.c; }\n"
     "float4 pst(O i) : SV_Target { return i.c * tx.Sample(sm, i.t); }\n"
     "float4 pss(O i) : SV_Target { float4 o = ov_at(i.t, sm); if (o.a < 0.002) discard; return float4(o.rgb / o.a, o.a); }\n";   // t: the place on the map
@@ -747,9 +747,10 @@ internal void ro_ground_map(ID3D11DeviceContext *x) {
 // THE OVERLAY OVER SPACE (the player, 2026-12-07: "next problem is the overlay not working on space"): a space tile of Art
 // of Conquest's maps is nothing (render_ground.c ART OF CONQUEST'S SPACE MAPS), no ground to lay the picture on. So a quad
 // over each space tile the last level takes, at the ribbons' heights (ro_height: a space tile's own corners hold heights
-// far off the planets', its quad stood up across the view), reads the levels' pictures (k_ro_shader pss) at the far depth:
-// drawn only where nothing of the map was - the space between the planets and the see-through parts of the edges' texture
-// -, never over a planet, a cliff's face or a ship. A line across the edge goes on from the ground's picture into space
+// far off the planets', its quad stood up across the view), reads the levels' pictures (k_ro_shader pss), depth tested
+// as the ribbons: a planet in front hides it, the face of a cliff below the edge does not - it stood at the far depth
+// first, behind everything, and a cliff's face covered the overlay of the space before it (the player 2026-12-08: "space
+// overlay is drawn behind the space cliffs"). A line across the edge goes on from the ground's picture into space
 internal void ro_space_tiles(void) {
     if (!g_rg.ov_n || !g_rg.mesh) return;
     const float *l = g_rg.ov[g_rg.ov_n - 1];
@@ -826,9 +827,8 @@ internal void rd3_overlay(rd_device *d) {
     ID3D11DeviceContext_OMSetDepthStencilState(x, rd3_cache(g_rd3.depths, &g_rd3.n_depth, 32, 1 | D3DCMP_LESSEQUAL << 2, rd3_mk_depth), 0);
     ID3D11DeviceContext_RSSetState(x, rd3_cache(g_rd3.rasters, &g_rd3.n_raster, 8, D3DCULL_NONE, rd3_mk_raster));
     ro_bind(x);
-    if (space && g_rg_ov_srv) {   // the space's (ro_space_tiles): the levels' pictures, at the far depth
+    if (space && g_rg_ov_srv) {   // the space's (ro_space_tiles): the levels' pictures
         rg_ov_consts(c.gov, c.gol);
-        c.px[2] = 1;
         ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_ro.cb, 0, NULL, &c, 0, 0);
         ID3D11DeviceContext_PSSetShader(x, g_ro.pss, NULL, 0);
         ID3D11DeviceContext_PSSetConstantBuffers(x, 0, 1, &g_ro.cb);   // (ro_bind: the vertex shader's alone)
@@ -837,8 +837,6 @@ internal void rd3_overlay(rd_device *d) {
         ID3D11DeviceContext_Draw(x, (UINT)space, 0);
         ID3D11ShaderResourceView *none = NULL;   // (the next frame draws into it)
         ID3D11DeviceContext_PSSetShaderResources(x, 1, 1, &none);
-        c.px[2] = 0;
-        ID3D11DeviceContext_UpdateSubresource(x, (ID3D11Resource *)g_ro.cb, 0, NULL, &c, 0, 0);
     }
     if (plain > space) {
         ID3D11DeviceContext_PSSetShader(x, g_ro.ps, NULL, 0);

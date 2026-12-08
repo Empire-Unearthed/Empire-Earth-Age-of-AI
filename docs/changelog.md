@@ -74,7 +74,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - Menus at the screen's resolution, without switching the display.
 - A CRT look for the scaled picture (`[display] scaling = crt`).
 - Wrecks: floats break, rotors stop, broken ships keep flooding, wrecks come to rest instead of sliding.
-- Art of Conquest's space: lit cliffs, stars below the map, energy fields on space walls.
+- Art of Conquest's space: lit cliffs, stars below the map, energy fields on space walls, the overlay over space in
+  front of a cliff no longer hidden by it.
 - The AI overlay (`[display] overlay`) stays readable on big maps: no label over another, less of it the further
   out the camera is, empty lines gone, borders of unheld territories only close up.
 - Shaders are cached (`ageofai\shaders\`): no stall in the first frames. Without Direct3D 11 the game says why it
