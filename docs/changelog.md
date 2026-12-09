@@ -82,9 +82,6 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   out the camera is, empty lines gone, borders of unheld territories only close up; drawn sharp near and far (no
   coarse band one camera step away) and up to the water's moving surface; each AI's heroes marked with a star.
 - Trees in fog take the sky's gradient and the hour's colour, not one fog colour from when they were loaded.
-- **Day and night in skirmishes and random maps** - the game's own cycle, which only scenarios could switch on: a
-  whole day in 10 minutes of game time (`[display] skirmish_day_night`, on; `skirmish_start_hour` the hour it starts
-  at). Saved games keep it.
 - Shaders are cached (`ageofai\shaders\`): no stall in the first frames. Without Direct3D 11 the game says why it
   closes and what to set instead.
 
@@ -203,7 +200,7 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   better) or gone (it measured worse, or belonged to the game's own AI, which the mod's AI no longer uses).
 - **New:** a `[random_map]` section (the map generator), `vanilla_compatible`, `map_sizes`, `selection_cards_by_kind`,
   `queue_numbers`, `skirmish_civ_powers`, camera keys (`camera_free_turn`, `camera_above_water`, `camera_focus_stays`,
-  `camera_epic_angle`), display keys (`skirmish_day_night`, `scaling`, `water_depth_tint`, `unit_transparency`, `menus_sharp`, the CRT
+  `camera_epic_angle`), display keys (`scaling`, `water_depth_tint`, `unit_transparency`, `menus_sharp`, the CRT
   look's), AI keys (`strategy_plans`, `carriers`, `airport_forward`).
 
 ### For modders (.eeai files)
@@ -231,7 +228,8 @@ game's own files untouched.
   sometimes betray, and remember it across save and load. Each has a personality in a plain text file and talks in
   its own voice; optionally a language model on your own PC to chat with them.
 - **The picture:** windowed and borderless mode through the mod's own Direct3D 11 renderer, with shadows and smoothed
-  edges; a smoother camera that zooms out further.
+  edges; a smoother camera that zooms out further; day and night in skirmishes and random maps, the game's own cycle
+  that only scenarios could switch on (`skirmish_day_night`).
 - **Big armies:** a population limit far beyond 1200, selections of more than 63 units, no objects blinking in big
   fights, 4 GB of memory for the game.
 - **Movement:** straighter routes, units that turn and collide properly, formations that hold together, transports
