@@ -165,6 +165,8 @@ and the runners, eectl, the MCP server), `results/` (log readers, scorers), `re/
   Not in a loaded save, a multiplayer game, the editor. A test reads the one beside its ini (`CONFIG=`).
 - A run's log is `local/work/autotest_*.csv.gz` (gzipped: `zgrep`, `zcat`; a script reads it through `scripts/results/logs.py`);
   logs older than 7 days, or over 10 GB, are deleted (`scripts/test/work_prune.ps1`) - one to keep goes into `local/work/keep/`.
+  So is everything else at `local/work/`'s top older than 7 days (test DLLs, dumps, scratch builds) but the tools' own
+  (the script's KEEP list), and a slot's dumped pictures after 2 days: a file of yours to keep past a week goes into keep/.
 - Without `game_seed` a random map is a different game every run. A/B results need many seeds (docs/testing.md).
 - A change to the text engine or to which line is chosen: run `texts corpus` before and after in the same game
   (docs/testing.md "Text engine comparison") - the results must be identical unless the change is meant to differ.
