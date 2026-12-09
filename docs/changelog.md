@@ -4,7 +4,7 @@ What changed between releases that a player or a modder notices: new features, c
 settings, fixes of what players ran into, and what an upgrade needs. The topmost section is the release being made;
 each release ships this file as `ageofai\changelog.md`. The day-to-day detail is in the commits.
 
-## 0.2
+## 0.2 (2026-12-09)
 
 ### Upgrading from 0.1
 
