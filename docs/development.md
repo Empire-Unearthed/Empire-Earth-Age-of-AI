@@ -26,7 +26,7 @@ warnings. It also generates C from the C# declarations in `spec/` (the game: `dl
 and runs `ageofai_check.exe` over the shipped personalities and the test scripts.
 
 `install.sh` moves files in use aside instead of waiting for the game to close: a running game keeps its build until it is restarted. A
-release zip: `local/venv/Scripts/python.exe scripts/build/pack_release.py` (into `local/work/release/`).
+release zip: `local/venv/Scripts/python.exe scripts/build/pack_release.py` (into `local/release/`).
 
 ## Setup
 

@@ -54,7 +54,7 @@ and the runners, eectl, the MCP server), `results/` (log readers, scorers), `re/
   junction to the game folder's on the player's PC (2026-11-13: one ini, log and personalities for both).
 - A release: `local/venv/Scripts/python.exe scripts/build/pack_release.py` - HEAD built from a clean archive, zipped
   as the game folder lays it out (ageofai.dll, ageofai_config.exe, ageofai/ with ageofai.ini and personalities/) into
-  `local/work/release/`, ageofai_check.exe beside the zip (a download of its own). A change a player or modder
+  `local/release/`, ageofai_check.exe beside the zip (a download of its own). A change a player or modder
   notices (a feature, a default, a setting renamed or removed, a fix of what players hit, a format change) gets a
   line in `docs/changelog.md`'s topmost section in the same commit - the file ships as `ageofai\changelog.md`.
 - Every commit installs itself (the user's rule: the install is for testing the newest changes, a crash is welcome
@@ -164,9 +164,9 @@ and the runners, eectl, the MCP server), `results/` (log readers, scorers), `re/
   `on_campaign()` by the game start's mode, from 2 s at the safe point (test/scripts.c SETUP.EEAI; docs/scripts.md).
   Not in a loaded save, a multiplayer game, the editor. A test reads the one beside its ini (`CONFIG=`).
 - A run's log is `local/work/autotest_*.csv.gz` (gzipped: `zgrep`, `zcat`; a script reads it through `scripts/results/logs.py`);
-  logs older than 7 days, or over 10 GB, are deleted (`scripts/test/work_prune.ps1`) - one to keep goes into `local/work/keep/`.
+  logs older than 7 days, or over 10 GB, are deleted (`scripts/test/work_prune.ps1`) - one to keep goes into `local/keep/`.
   So is everything else at `local/work/`'s top older than 7 days (test DLLs, dumps, scratch builds) but the tools' own
-  (the script's KEEP list), and a slot's dumped pictures after 2 days: a file of yours to keep past a week goes into keep/.
+  (the script's KEEP list), and a slot's dumped pictures after 2 days: a file of yours to keep past a week goes into `local/keep/` (`local/work/` is temporary).
 - Without `game_seed` a random map is a different game every run. A/B results need many seeds (docs/testing.md).
 - A change to the text engine or to which line is chosen: run `texts corpus` before and after in the same game
   (docs/testing.md "Text engine comparison") - the results must be identical unless the change is meant to differ.

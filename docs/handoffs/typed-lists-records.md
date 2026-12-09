@@ -63,7 +63,7 @@ null is no mistake.
 
 ## (the parked plan)
 
-`local/work/keep/lists_step/lists_step.patch` is the working diff of `dll/script/expr.c` against 56c584f2
+`local/keep/lists_step/lists_step.patch` is the working diff of `dll/script/expr.c` against 56c584f2
 (`git apply` it; `s9a.py` beside it is the same change as an edit script, run from the repo root). It compiles free
 of warnings in the checker, `tests/lang/structs.eeai` still gives its lines, and the draft test
 (`lists.eeai` beside the patch) gave the right lines on its first run:

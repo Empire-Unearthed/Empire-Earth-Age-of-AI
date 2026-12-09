@@ -6,14 +6,15 @@
 #   the test logs (autotest_*.csv.gz - older ones plain -, slot<n>_left_*.csv): older than -Days (env
 #     EEAIMOD_KEEP_DAYS, default 7) deleted, then the oldest until they hold less than -GB together (env
 #     EEAIMOD_KEEP_GB, default 10; gzipped, a day of parallel A/Bs is ~4.4 GB) - an A/B is scored right after its
-#     runs, a week is history enough; a log to keep for longer goes into local\work\keep\
+#     runs, a week is history enough; a log to keep for longer goes into local\keep\ (beside local\work\, which is
+#     temporary - the releases are in local\release\, the player 2026-12-09: "keeping work as a pure temp folder")
 #   a slot's dumps (local\work\slot<n>\ageofai_dumps\*, the tests' only - the player's game folder keeps its own): the
 #     pictures (.bmp, .depth, .png - frames of a renderer test, 10 MB each) older than -PictureDays (env
 #     EEAIMOD_KEEP_PICTURE_DAYS, default 2), the rest older than -Days
 #   SCRATCH - everything else at local\work\'s top that is no standing part of the tools (KEEP below): a file older
 #     than -Days, a folder whose newest file is (test DLLs, crash dumps, build_* and the sessions' other A/B builds,
 #     their notes and outputs). A folder goes by cmd's rmdir, which takes a junction away without following it.
-# Never touched: KEEP - local\work\keep\, the release, the install's and the test server's own files, the game copies of
+# Never touched: KEEP - the release's build folder, the install's and the test server's own files, the game copies of
 # the Wine and NeoEE tests, code_same's git worktree, the slots (but their dumps), play_*.csv (the player's own games'
 # logs) - and nothing newer than -Days: a session's build of this week stays.
 param([double]$Days = $(if ($env:EEAIMOD_KEEP_DAYS) { [double]$env:EEAIMOD_KEEP_DAYS } else { 7 }),
@@ -29,7 +30,7 @@ $before = (Get-Date).AddDays(-$Days)
 $pictures = (Get-Date).AddDays(-$PictureDays)
 # KEEP: what the tools use again (scripts/build/install.sh, install_latest.sh, install_wait.sh, pack_release.py,
 # code_same.py, testd.py, reserve.sh, wine.sh, the NeoEE test, render_compare.ps1, the Ghidra setup of docs/development.md)
-$keepDirs = 'keep', 'release', 'release_build', 'install_build', 'code_same', 'wine_game', 'wine_shots', 'neoee_game',
+$keepDirs = 'release_build', 'install_build', 'code_same', 'wine_game', 'wine_shots', 'neoee_game',
             'slot*', '__pycache__', 'stage_gen'
 $keepFiles = 'install*', 'installed.txt*', 'testd.log*', 'prune.*', 'reserved_by.txt', 'play_*.csv', 'EE.exe', 'spec_*.json',
              'names.tsv', 'ddraw.dll.ddrawcompat', 'wine_game.reg', 'wine_log.csv*', 'autotest_*', 'slot*_left_*'

@@ -81,12 +81,13 @@ local/venv/Scripts/python scripts/test/run_test.py -Save newgame.ees -TimeoutSec
   `.csv` finds the `.csv.gz` too - the usage lines' patterns work as they are. Logs older than 7 days go, then the oldest while all of them
   hold more than 10 GB, a slot's dumps older than 7 days (its pictures - .bmp, .depth, .png - older than 2), and every
   other file or folder at `local/work/`'s top older than 7 days - test DLLs, crash dumps, `build_*` and the other
-  scratch builds - but for the tools' own (`keep/`, `release/`, the install's and test server's files, the Wine and
+  scratch builds - but for the tools' own (the install's, the release's and the test server's files, the Wine and
   NeoEE game copies, `code_same/`, the slots; the list is the script's KEEP) (`scripts/test/work_prune.ps1`, started by
   run_test at most once an hour; `EEAIMOD_KEEP_DAYS`, `EEAIMOD_KEEP_GB`, `EEAIMOD_KEEP_PICTURE_DAYS`; `-WhatIf` lists
   them; `local/work/prune.log`). Parallel A/B runs wrote 30 GB a day: 77 GB of logs had piled up by 2026-10-23, and
-  with only the logs pruned the rest had grown to 100 GB by 2026-12-09. Something of a session's to keep past a week
-  goes into `local/work/keep/` too. A log to keep goes into `local/work/keep/`; the player's
+  with only the logs pruned the rest had grown to 100 GB by 2026-12-09. `local/work/` is temporary: a log or anything
+  else of a session's to keep past a week goes into `local/keep/` (beside it, never pruned; releases are in
+  `local/release/`); the player's
   `play_*.csv` are never deleted.
 - `-Scenario <name>` plays `Data\Scenarios\<name>.scn` instead.
 - `-IniExtra` keys replace the same keys from `tests/config/autotest.ini`.
