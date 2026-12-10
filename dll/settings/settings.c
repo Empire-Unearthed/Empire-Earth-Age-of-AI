@@ -172,28 +172,35 @@ internal void setting_choice_name(const char *choices, int i, char *out, int cap
 
 #ifdef EE_MOD_NATIVE
 // OPENEE64: a key's value on the game's Mods page (the mod's config.ini, made by scripts/build/gen_openee64_settings.py:
-// the keys of [ai_base], [random_map] and [patches] that a toggle, slider or choice can show), into out; 0 when the page
-// has no such key. Set by the wiring (eeaimod.c ageofai_start)
+// the keys a game shares that a toggle, slider or choice can show), into out; 0 when the page has no such key. Set by
+// the wiring (eeaimod.c ageofai_start)
 internal int (*g_set_mod)(const char *key, char *out, int cap);
 #endif
 // row r's text: the test ini's [autotest] name, else key in r's section of ageofai.ini - a row of [ai_base] for difficulty
 // d: [ai_easy] / [ai_hard] (the medium AI plays [ai_base] itself), then [ai_base], then (easy) the built-in easy text; a row of section autotest: the test
-// ini only. *file, *sec, *at where; 0: not set, the default
+// ini only. On OpenEE64 the Mods page's value comes before the file's. *file, *sec, *at where; 0: not set, the default
 internal int setting_raw(const struct setting_row *r, int d, const char *key, const char *name, const char *ini, const char *test_ini,
                          char *out, int cap, const char **file, const char **sec, const char **at, uint8_t *from) {
     *at = key;
     if (test_ini && ini_raw("autotest", name, test_ini, out, cap)) { *file = test_ini; *sec = "autotest"; *at = name; *from = 2; return 1; }
     *file = ini;
     *from = 1;
-    if (r->ai && d != 1 && ini_raw(*sec = k_set_diff_sec[d], key, ini, out, cap)) return 1;
 #ifdef EE_MOD_NATIVE
-    if (g_set_mod && g_set_mod(key, out, cap - 1)) {   // the page's slider of a share or factor is in percent
+    // the page's before the file's: its values are the host's in a game, the file's this PC's own. A difficulty's own
+    // value first (its key named after its section, ai_easy_<key>: a key of the page is one name), then the key's; the
+    // page's slider of a share or factor is in percent
+    char diff_key[96];
+    int diff_on_page = r->ai && d != 1 && g_set_mod &&
+                       snprintf(diff_key, sizeof diff_key, "%s_%s", k_set_diff_sec[d], key) < (int)sizeof diff_key &&
+                       g_set_mod(diff_key, out, cap - 1);
+    if (diff_on_page || (g_set_mod && g_set_mod(key, out, cap - 1))) {
         if (r->kind == SETK_SHARE || r->kind == SETK_FACTOR) os_strcat(out, "%");
         *file = "the Mods page";
-        *sec = r->sec;
+        *sec = diff_on_page ? k_set_diff_sec[d] : r->sec;
         return 1;
     }
 #endif
+    if (r->ai && d != 1 && ini_raw(*sec = k_set_diff_sec[d], key, ini, out, cap)) return 1;
     if (os_strcmp(r->sec, "autotest") && ini_raw(*sec = r->sec, key, ini, out, cap)) return 1;
     *from = 0;
     for (size_t i = 0; r->ai && d == 0 && i < sizeof k_settings_easy / sizeof *k_settings_easy; i++) {
