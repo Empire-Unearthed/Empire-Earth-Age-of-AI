@@ -13,9 +13,12 @@ This is a first test build. What works and what does not is found by playing it 
   and copies the other files into the built mod.
   - `mod.ini`: the mod's name and kind, and `Native = ageofai`.
   - `main.lua`: what retail's C puts right in Art of Conquest's data, written into the game's tables as they load
-    (below, "Art of Conquest").
-  - `Data/Random Map Scripts/Age of AI.rmv` and `Strings/0409.txt`: the mod's map type in the game's list (below, "The
-    map type").
+    (below, "Art of Conquest"), and the mod's answers to the engine's events that every PC must give alike; it runs
+    `interface.lua` (this PC's unit bar, camera and logs) and `editor.lua` (the scenario editor's tools) with
+    `ee.include` (below, "The Lua side").
+  - `Data/Random Map Scripts/Age of AI.rmv`: the mod's map type in the game's list (below, "The map type").
+  - `Strings/<language>.txt`: the mod's texts in the game's eight languages, from his words in `config/language.eeai`
+    (the map type's name in 0409 only, as the game's own map types).
   - `module.build`: how the module is built. It has these keys:
     - `Access = all`: the layer reaches the classes' private members.
     - `Include = ../dll`: his headers and sources.
@@ -94,9 +97,17 @@ splits ageofai.ini's keys between that page and the ini:
   docstring). A [master] key (improved_unit_movement) is a choice of its words, over its keys on the page.
 - A difficulty's own value is a key of its own, named after its section (`ai_easy_pop_follow_human`): the page knows a
   key by its name alone. It shows as its [ai_base] key does, under the difficulty's heading.
-- Four keys are this PC's on retail and shared here. [general] enabled and vanilla_compatible let a retail PC play
+- Five keys are this PC's on retail and shared here. [general] enabled and vanilla_compatible let a retail PC play
   beside players without the mod; here every PC of a game runs the module and plays what they say. The skirmish's day
   and night ([display] skirmish_day_night, skirmish_start_hour) set EEPhysics' clock of the day, which every PC runs.
+  [general] goal_markers answers `command_marker`, whose markers are effects every PC makes.
+- The [local] keys the mod's Lua reads are on the page as `Cosmetic = 1` (the generator's `COSMETIC_HERE`):
+  selection_cards_by_kind, queue_numbers, editor_unit_search, camera_focus_stays, camera_epic_angle, camera_fov,
+  camera_view_distance, fog_start, frame_watch and sound_log. `ee.setting` reads only the page's startup keys; a
+  cosmetic key stays each player's own in a game with others and counts in no checksum.
+- A key's help on the page is its lines in `dll_cs/settings/`, but where OpenEE64 does its work otherwise (the
+  generator's `HELP_HERE`: population_limit_max, frame_watch, sound_log, fog_start, terrain_palette): there it says
+  what the key does here, not retail's log file, profile, renderer or dialogs.
 - [editor] terrain_palette is shared on retail too: it decides the cliff pass of the mod's maps (`mapgen.c`), which
   every PC makes itself.
 - Every one is `Startup = 1`: the module reads its settings once, as it starts, so a change takes effect at the
@@ -105,8 +116,8 @@ splits ageofai.ini's keys between that page and the ini:
 - In the mod's `ageofai\ageofai.ini`: everything else. That is the word lists (FLAGS) and texts, a key whose code is
   off here (aoc_data_order: the game searches the AoC mod's data first itself), and this PC's own keys ([local]: the
   picture, the camera, the sound, the selection's and the cards' looks, the intro, the editor's tools, the language,
-  the paths, the LLM). Most of those are his hooks of the game's drawing, camera and interface, left out on OpenEE64
-  (below); none is on the page, and no key of the page is `Cosmetic`.
+  the paths, the LLM) but the cosmetic ones above. Most of those are his hooks of the game's drawing, camera and
+  interface, left out on OpenEE64 (below).
 
 `dll/settings/settings.c` asks the page first (a difficulty's key, then the key), through `g_set_mod` (set by eeaimod.c
 ageofai_start, answered by `api/main.cpp` from the host's `mGetSetting`), and the log names "the Mods page" as the
@@ -160,7 +171,12 @@ The changes to `dll/` are kept to the places where retail and OpenEE64 must diff
   - the build menu's and the type data's fixes (`build_menu_step`, `type_fixes_step`) are off: `main.lua` does them as
     the tables load;
   - build.c and econ.c call the type's slot 29 by its name, `unit_type_goal_assigned`;
-  - `wstring_format` is a function the layer defines.
+  - `wstring_format` is a function the layer defines;
+  - `reload.c`: `reload = aoc` in Empire Earth's game draws AoC's wait in a hook of `unit.reload_wait` and hands it on
+    to the function underneath (below, "Overrides of the game's functions"); `ee` under Art of Conquest is the game's
+    own;
+  - `editor_undo.c`: one handler of the editor's actions in place of the 15 action patches (below, "The scenario
+    editor's undo").
 
 ## Left out
 
@@ -177,8 +193,7 @@ Adapters left out by hand, which get a body from missing.h:
 - `unit_board` (dropped.tsv) and his `unit_take_in` / `unit_take_in_aoc` under it: nothing takes a unit aboard for
   his code yet, so Landfall's and Planetfall's citizens do not start aboard their transport (`mapgen.c`).
 - `map_types_add`: needs `EERandomMap::sRandomMapGenerators`, which the exe does not export.
-- `unit_reload_wait`, `unit_attack_anim` (dropped.tsv): call `EEComplexUnit::Fn1FEA22` and `EEGetAttackFrameSet`,
-  which the exe does not export.
+- `unit_attack_anim` (dropped.tsv): calls `EEGetAttackFrameSet`, which the exe does not export.
 
 ## Art of Conquest
 
@@ -197,14 +212,58 @@ Conquest need AoC to load before this mod (`ee.mods.active`), or its data sets t
   from the data's own slot (another slot is another mod's choice and is logged).
 
 In both games the world table's row 26 (the setup's most population) is raised to the page's `population_limit_max`
-when the data's is lower. The setup's steps past 200 stay the game's 50s: retail's own steps are a hook of the
-setup's code.
+when the data's is lower, and the setup's list steps as pl_next does (`unit_limit_step`: 50 below 200, 100 below 1500,
+then 500, the most last when it falls between two steps). The lobby's list takes the same steps, which retail left at
+the game's 50s.
 
-Not yet as on retail: `skirmish_civ_powers = 0`. His installer takes the apply half (`api/hooks.cpp`,
-`EECivilizationManager::ApplyUpgrade`), but the has half is `EECivPowersManager::HasPower`, AoC's module's, and his
-`civ_powers_step` reads the civilization's attributes through `player_civ_attributes`, which has no body here: the
-powers' attributes are not applied, yet the players still have the powers. It waits for the veto hook (work plan
-2026-12-10, item 5).
+`skirmish_civ_powers = 0`: `can_buy_civ_attribute` refuses AoC's "Special Powers" category in a random map
+(`ee.game.kind`), so no player of a skirmish has a power; scenarios and campaigns keep theirs. The event gives the
+upgrade's category, not its level, and AoC's module adds that category after its data file's. The game numbers only
+the table's rows with an index (`mIndex` above 0: the shipped file's 27 rows are 25 categories, AoC's data adds two),
+so its number is the count of those, taken at the handler's first call when every mod's rows are in; it needs AoC to
+load before this mod, as the data fixes do. His installer (`civ_powers.c`)
+gets 0 and logs FAILED: the apply half's override in `api/hooks.cpp` is gone, so only the purchase is refused.
+
+## The Lua side
+
+Each of these is his C's work done through an event or a declaration of the engine, its key read with `ee.setting`.
+`main.lua` has what every PC must answer alike (the page's shared keys and the game alone); `interface.lua` and
+`editor.lua` have what is this PC's (cosmetic keys, but the editor's brush limits: `terrain_palette` is a shared key,
+which retail shares too).
+
+- `main.lua`:
+  - population steps (`unit_limit_step`) and civilization powers (`can_buy_civ_attribute`): above, "Art of Conquest";
+  - goal markers (`command_marker`, goal_markers): every unit of a group order shows its goal's circle. The unload
+    order keeps the engine's cap of 10 markers, which retail lifted;
+  - map sizes (`ee.map_size`, map_sizes): Enormous, Colossal and Titanic, 300, 400 and 500 tiles a side, in every
+    list of sizes. His script scaling stays native (`EERandomMap::Generate`).
+- `interface.lua`:
+  - cards by kind (`selection_card`, selection_cards_by_kind): a card per unit class. The count has the game's font and
+    place, not his shadowed one;
+  - queue numbers (`production_number`, queue_numbers): a 0 on the button of the unit being made when none is queued;
+  - the follow (`camera_follow_ends`, camera_focus_stays) and the epic view's angle (`camera_pitch`,
+    camera_epic_angle: the game's curve on 0.95 of the zoom);
+  - the camera's shape (`ee.camera_shape`: camera_fov, camera_view_distance x 0.99, fog_start), each 0 the game's.
+    fog_start shapes the game's own fog here; retail's worked only with his renderer;
+  - the frame log (`frame_shown`, frame_watch) and the sound log (`ee.sound.statistics`, sound_log): a line in
+    `Mods\mods.log` every minute of frames, and each stall of 2 s or more. The script sees no game clock, so paused
+    and menu time count too. Not ported: the frame log's GDI and USER counts and its profile, and sound_log's `all`
+    (no event for each play; it logs as `drops`).
+- `editor.lua`:
+  - the unit search (editor_unit_search): a box over the unit list, every word typed in the shown or the internal name,
+    case and Latin-1 accents folded; the list is filled again as the text changes (`editor_units_update`,
+    `editor_unit_listed`);
+  - the sanity check (`editor_can_place`): a box "Place anywhere", shown while placing. An editor check box starts
+    unticked, so it says the other way round from retail's "Sanity check", which started ticked;
+  - the right drag's formations (`editor_right_drag`, `ee.ui.editor_place`): a list of Rotate and the eight
+    formations, laid out as groupmove.c's rows and rings. A unit's rank comes from its type's attack and range alone
+    (retail also put citizens and priests at the back, siege behind the ranged, tanks, mechs and military heroes in
+    front). A spot off the map fails that move's placing whole, where retail kept only that unit where it stood, and the
+    ground under a spot is not checked. A list with nothing chosen is Rotate (retail's started on the short line);
+  - the brush limits (`editor_paint_tile`, with terrain_palette): least and most height and slope in the editor's height
+    steps (0.204 tiles) and the cliffs' choice. The engine asks per tile (its middle's height, its corners' slope), retail
+    per grid point; steep is the slope alone. "Water at" is the terrain colours' work, not ported;
+  - the arrow keys scroll the editor's camera (`ee.ui.editor_key`).
 
 ## The map type
 
@@ -237,6 +296,50 @@ Besides those the generator makes (`marks.tsv`), these are written by hand:
   construction at eight calls and refuses goals at this function's alone (`unload_from_rm`). Here his hook is asked
   first, and a refusal leaves the ferry unmade. The other seven fed only his diagnostic list and stay the game's.
 - `EEPhysicsModel::AfterStep` also carries his spaceships' collisions (`api/movement.cpp`, `patch_spaceship`).
+- `EEActiveGroup::MakeSlotGoal` (`api/formation.cpp`, his `patch_slot_goal`: the formations' own spots). Retail hooks
+  LayOutFormation's construction of a unit's slot goal: his hook gets the goal's memory, moves the point and facing to
+  the unit's planned spot and builds the goal (`goal_move_at`). Here the goal is the function underneath's to make, so
+  another mod's MakeSlotGoal beneath stays in the chain: his hook is given a tag for the memory, which his code keeps
+  only as a flag of the march (never read or compared), and `goal_move_at` on the tag asks the function underneath
+  with his point and facing (`api/goal.cpp`). With it `patch_formation_slots` (EEFormation::Arrange) is taken too, and
+  his install switches the formations on: the queued moves, the march, follow a leader, the stop and halt. Both games'
+  LayOutFormation texts call MakeSlotGoal, and Art of Conquest's text of EEMPathTo::Execute calls the one beneath it,
+  so his override of that (`api/messages.cpp`) stacks with AoC in either load order.
+- `EEFindDropLocation` (`api/unit_type.cpp`, his `patch_aim` and `patch_missile_aim`: leading targets, homing
+  missiles' intercept, `spread_missiles`' other target). Retail hooks two calls of it, FireShot's and a homing
+  missile's each step (EEPMMissile::Home); the function has more callers (the range tests EECanBallisticHit and
+  EEGetHitDistanceSquared, the aircraft's runs, the unit AI), which stay unled. FireShot's override marks the shot
+  underneath, whose first call is its aim; a missile is told by its class's physics model, EEPMMissile (a class with
+  none, a building's, is none). His point is copied through a `float[3]`. Under Art of Conquest the shots its module
+  fires itself (its attack goals, its missiles' and projectiles' own calls) call its own FireShot text, which reaches
+  no override, as its reload starts below: those shots are not led and `patch_fire` does not see them, where retail
+  hooked AoC's call too. A shot that comes through the exe's FireShot to AoC's text does; a missile base's there takes
+  its stored missile's aim (LaunchStoredMissile's call) as the shot's. The homing missiles' intercept is led in both
+  games.
+- `EEUUTargetSearch::IsCandidate` (`api/unit.cpp`, his `patch_target_ok`: attack-moves past buildings that can't
+  shoot, a resigned player's roaming soldiers): one override for the test's four call sites, in both games (one text,
+  out of line). His `target_ok` is the function underneath, never the exe's export, which is the override itself.
+- `EEComplexUnit::StartReloadTimer` (`api/unit.cpp`, his `patch_reload_wait`: `[patches] reload`), the reload's four
+  starts. Empire Earth's text is the plain store his `reload = aoc` replaced at four stores (an x86 thunk on retail):
+  here his hook draws AoC's wait and hands it to the function underneath (`unit_reload_wait`), so a mod's own timing
+  beneath stays. Under Art of Conquest its four callers are its module's own texts, which call its own function
+  there: no override is reached, and `reload = ee` there is the game's own.
+- `EEMiniMap::RedrawRect` (generated, `marks.tsv`: his `patch_minimap_redraw`): the box of ground the editor's paint
+  tools changed, for his undo (next section).
+
+## The scenario editor's undo
+
+Retail patches the editor's 15 actions (place, delete, move, turn, paint, new maps, undo and redo) and the quick read
+back from a test, and adds Ctrl+Z and Ctrl+Y to the editor's form. Here the editor tells every action it runs, before
+and after it, by its kind (OpenEE64's `editor_action`): `editor_undo.c editor_undo_action` takes each kind as its
+hook does - a step opened before (the units listed, the ground watched), the game's own run, the step left open after
+- and is registered by `api/ui.cpp`. A paint stroke or a move is told by its kind's key, as retail's by the action's
+class; a turn and a drag's units put at their places (`place_units_at`) share the turn's, so a drag is one step. Undo
+and redo come before the game's own, which find nothing (no editor action is undoable). A new map clears the steps
+before it, a quick load and a test of the scenario too. The paint tools' boxes come through `EEMiniMap::RedrawRect`.
+The keys are given as the editor is made (`editor_made`, `AddModHotKey`), each posting the Undo or Redo button's
+action; the buttons work as they are. What the undo calls (the mesh's heights, normals, shores and colours, a unit
+deleted as the editor's Delete does, the ground told) has hand bodies in `api/map.cpp` and `api/ui.cpp`.
 
 ## The safe point and saved games
 
@@ -278,17 +381,20 @@ for the generator.
   asks: the variable is internal to the C unit, and the layer's `build_mgr_request_one` / `build_mgr_queue_add` cannot
   reach it.
 - Reached in a skirmish and still without a body: the attack subgroups' queue pop (`game_asg_queue_pop`), the
-  move-goal and epoch-end statistics hooks, the game's operator delete, the attack alert, and the camera, display
-  and selection-UI hooks (their installers report FAILED in the log). None crashed a test game.
+  move-goal and epoch-end statistics hooks, the game's operator delete and the attack alert. None crashed a test game.
+- His camera, display, card, sound, editor and map-size installers still report FAILED in the log (the map sizes':
+  `patch_map_dims` and `patch_map_scales` are left out, the scaling stays native in `EERandomMap::Generate`):
+  `main.lua` and its files do their work through the engine's events instead (above, "The Lua side").
 - The pipe's `plan` (econ.c cmd_plan) walks the whole plan in type order; retail's walk followed the tree's left links
   and left it after the first entry.
 
 - Linux and macOS (below, "Linux and macOS"): built for Linux, not yet run; not built for macOS.
 - The engine's events game_started, game_loaded and game_saving (the mod has its own game start and save hooks) and
   the speed cap are not wired yet.
-- His drawing is deferred until OpenEE64's renderer has openings for it: the own renderer, his water (the reflections
-  are to be OpenEE64's own addition, with a setting of their own), silhouettes, smooth units, wrecks, the CRT look,
-  the AI-plan overlay and the walls' looks. Two kept bodies (`graphics_acquire`, `graphics_release`) would call
+- His drawing is deferred until OpenEE64's renderer has openings for it: the own renderer, his water but its
+  reflections, silhouettes, smooth units, wrecks, the CRT look, the AI-plan overlay and the walls' looks. The water's
+  reflections are OpenEE64's own now (its GX renderer, `[Graphics] Water Reflections` in its config.ini, on by
+  default), not the mod's: his `water_reflections` and `water_reflection_ripples` keys do not reach them. Two kept bodies (`graphics_acquire`, `graphics_release`) would call
   retail's virtual slots with AoC on; only the collection hooks reach them, and those are left out.
 - The engine's internals need OpenEE64 to open a function first: godmode, exit as a win, the editor's orders mode and
   block placing, the terrain colours and cliffs, the camera's zoom and turn, and the notices in the menus.

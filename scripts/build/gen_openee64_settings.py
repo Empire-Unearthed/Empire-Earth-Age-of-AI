@@ -13,9 +13,10 @@ a startup setting counts in the mods' checksum, so the players of a game play th
 Left in ageofai.ini: the word lists (FLAGS) and texts (no type of the page's), a key whose code is off on OpenEE64
 (OFF_HERE), and this PC's own keys ([local]: the picture, the camera, the sound, the interface, the editor's tools, the
 language, the paths, the LLM) - most of them his hooks of the game's drawing, camera and interface, left out on
-OpenEE64 (docs/openee64.md "Left out"). None of them is on the page, so no key of the page is Cosmetic. Four keys are
-[local] on retail and shared here (SHARED_HERE): on retail they keep one PC apart from players without the mod or
-light only its own screen, here they set what every PC of the game simulates.
+OpenEE64 (docs/openee64.md "Left out"). Five keys are [local] on retail and shared here (SHARED_HERE): on retail
+they keep one PC apart from players without the mod or light only its own screen, here they set what every PC of the
+game simulates. And the [local] keys the mod's Lua reads are on the page as Cosmetic = 1 (COSMETIC_HERE): ee.setting
+reads the page alone; each player keeps his own value in a game with others, and none counts in the mods' checksum.
 
 A share or factor is a slider in percent (settings.c adds the %). A number without a [range] (NUM) gets the slider's
 bounds here: 0 (or its default, when below) to four times its default rounded up to a round number, at least 10; a
@@ -38,8 +39,34 @@ CONFIG = os.path.join(ROOT, 'openee64', 'config.ini')
 PAGE = ('general', 'display', 'editor', 'ai_base', 'ai_easy', 'ai_hard', 'random_map', 'patches')
 # [local] on retail (each PC its own) but the simulation's here: the mod's switch and its vanilla play are a retail PC's
 # way to play beside players without the mod, while here every PC of a game runs the module and plays what they say;
-# the skirmish's day and night are EEPhysics' clock of the day, which every PC of a game runs
-SHARED_HERE = ('enabled', 'vanilla_compatible', 'skirmish_day_night', 'skirmish_start_hour')
+# the skirmish's day and night are EEPhysics' clock of the day, which every PC of a game runs; the goal markers are
+# effects every PC of a game makes (main.lua's command_marker)
+SHARED_HERE = ('enabled', 'vanilla_compatible', 'skirmish_day_night', 'skirmish_start_hour', 'goal_markers')
+# [local] keys the mod's Lua reads (openee64/interface.lua, editor.lua): the picture, the camera, the interface and
+# the editor of this PC, on the page as Cosmetic
+COSMETIC_HERE = ('selection_cards_by_kind', 'queue_numbers', 'editor_unit_search', 'camera_focus_stays',
+                 'camera_epic_angle', 'camera_fov', 'camera_view_distance', 'fog_start', 'frame_watch', 'sound_log')
+# the page's help where OpenEE64 does a key's work otherwise than retail (main.lua, interface.lua, editor.lua): the
+# file's lines tell retail's log, profile, renderer and dialogs, none of which is here (docs/openee64.md "The Lua side")
+HELP_HERE = {
+    'population_limit_max': "Population limit: the most the game's setup offers for its population limit (all players "
+        "together; the game's own data: 1200 - 150 each with 8 players), its list in steps of 50 to 200, 100 to 1500, "
+        "then 500 (the game's: 50 all the way), the multiplayer lobby's list too. A higher limit in the game's data is "
+        "kept; 0 = the game's own, its steps too",
+    'frame_watch': "Frame watch: a line in Mods\\mods.log every minute of frames, with the frame rate, the worst "
+        "second's and the seconds under this many frames per second, and a line for each frame of 2 s or more (a "
+        "stall). The menus and a paused game count too. A diagnostic: 0 = off (default), e.g. 35",
+    'sound_log': "Sound diagnostics into Mods\\mods.log: a line every minute of frames with the sound channels, those "
+        "in use and, for each sound, the plays it lost (dropped, replaced, paused) since the line before. all logs as "
+        "drops does: no line for each play here",
+    'fog_start': "Where the distance's haze starts, as a share of how far the camera sees at that zoom (the haze's "
+        "end). 0% = the game's own. Lower starts the haze nearer, over more of the way",
+    'terrain_palette': "The scenario editor's terrain panel gets fields that limit a stroke: min and max height, min "
+        "and max slope (in the editor's height numbers, a cliff is a slope of 3 and more; empty: no limit), and a "
+        "list: anything, no cliffs, only cliffs. It also decides the cliff pass of the mod's own maps, which every PC "
+        "makes itself: every player of a game has the host's value. The map's own colours and the cliff and water "
+        "boxes are not on OpenEE64",
+}
 # keys whose code does not run on OpenEE64: the data order is the game's own there, Art of Conquest being a mod whose
 # data the game searches first (dll/eeaimod.c install)
 OFF_HERE = ('aoc_data_order',)
@@ -49,6 +76,8 @@ HEAD = '; GENERATED by scripts/build/gen_openee64_settings.py from dll_cs/settin
 
 
 def on_page(sec, k, base):   # base: [ai_base], whose key a difficulty's value is
+    if k.name in COSMETIC_HERE:
+        return settings_read.kind_of(sec, k) in TYPES
     if sec.name not in PAGE or k.name in OFF_HERE:
         return False
     if k.has('local') and k.name not in SHARED_HERE:
@@ -123,7 +152,7 @@ def config_ini(secs):
             raise SystemExit('%s: %s: a key of the page is unique and at most 64 characters' % (k.where, name))
         used.add(name.lower())
         out.extend(['[%s]' % name, 'Type = %s' % TYPES[kind], 'Label = %s' % label_of(k)])
-        help_text = one_line(help_lines)
+        help_text = HELP_HERE.get(k.name) or one_line(help_lines)
         if help_text:
             out.append('Help = %s' % help_text)
         if kind == 'CHOICE':
@@ -135,7 +164,7 @@ def config_ini(secs):
             lo, hi, step = bounds(sec, k, kind)
             out.extend(['Min = %s' % lo, 'Max = %s' % hi, 'Step = %s' % step])
             default = default.rstrip('%')
-        out.extend(['Default = %s' % default, 'Startup = 1', ''])
+        out.extend(['Default = %s' % default, 'Startup = 1'] + (['Cosmetic = 1'] if name in COSMETIC_HERE else []) + [''])
 
     def part(sec, keys, docs, name, level):   # keys of one place: the others, then the advanced under a heading of
         # their own one deeper (keys all advanced: as they are, their place's heading says enough)
@@ -153,8 +182,6 @@ def config_ini(secs):
     # others. A key after a group's } comes before the groups here: a heading holds every row up to the next of its
     # depth, so a key after a group would land in it
     for sec in secs:
-        if sec.name not in PAGE:
-            continue
         keys = [k for k in sec.keys if on_page(sec, k, base)]
         if not keys:
             continue
@@ -187,7 +214,7 @@ def mod_ini(secs):   # ageofai.ini without the page's keys (a section left with 
         return ['; ' + x if x else '' for x in lines]
     for sec in secs:
         keys = [k for k in sec.keys if not on_page(sec, k, base)]
-        if sec.kind == 'TEST' or (sec.name in PAGE and not keys):
+        if sec.kind == 'TEST' or (sec.keys and not keys):
             continue
         out += text(sec.before) + ['[%s]' % sec.name]
         for k in keys:
