@@ -133,6 +133,34 @@ extern "C" float physics_random_range(ee_physics *physics, float lo, float hi)
     return static_cast<float>(layer::obj<EEPhysics>(physics)->RTSPhysics::GetRandom(lo, hi));
 }
 
+// The step's end, his patch_step_end (dll/engine/walls.c hook_step_end: the walls' joins, and eeaimod.c ai_step_end,
+// the AI's quick steps). Retail hooks EEPhysics::Tick's last call, FlushWorld, and his hook calls it first. Here it is a
+// handler of the game's tick_end (api/main.cpp ageofai_on_tick_end), which comes right after that call on every path
+// through a tick that ran, the same tick on every PC: the world is flushed already, so his hook's call of the original
+// does nothing there. Registered before his safe point's handler (test/control.c ctl_start comes after walls_install),
+// it runs before it, as retail's step end comes before the safe point between the loop's passes.
+extern "C" int ageofai_on_tick_end(void (*inFunction)(void));   // api/main.cpp
+extern "C" { typedef void (*physics_step_end_fn)(ee_physics *); }
+static physics_step_end_fn sHook_step_end;
+static bool sAtTickEnd;
+static void StepEnd()
+{
+    sAtTickEnd = true;
+    sHook_step_end(layer::as<ee_physics *>(gPhysics));
+    sAtTickEnd = false;
+}
+extern "C" int patch_step_end(physics_step_end_fn h)
+{
+    sHook_step_end = h;
+    return ageofai_on_tick_end(StepEnd);
+}
+// the original: EEPhysics::FlushWorld, but at the tick's end, which Tick has flushed already (above)
+extern "C" void physics_step_end(ee_physics *physics)
+{
+    if (!sAtTickEnd)
+        layer::obj<EEPhysics>(physics)->FlushWorld();
+}
+
 // his game_rand (retail: msvcrt's rand() through the game's import, dll/random.c reseeds his decisions' generator from
 // it in multiplayer): a draw of 0..0x7FFF in msvcrt's own series (state * 214013 + 2531011, bits 16..30) from a
 // generator of the layer's that every PC of a game holds alike - seeded at the game's first draw from the seed its

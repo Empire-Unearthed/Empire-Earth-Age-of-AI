@@ -64,6 +64,7 @@
 #include "ee/EEAnimal.h"
 #include "ee/EEStringIDs.h"
 #include "ee/EEModEvents.h"
+#include "ee/EEModNative.h"
 #include "ee/EEModProperties.h"
 #include "lle/ISKeyCode.h"
 #include "ee/EEModOverride.h"
@@ -383,6 +384,78 @@ void EEComputerPlayer::Update(unsigned long inTime)
 }
 // "the original" his hook calls (scenario_ai.c:24): the function underneath, never the override
 extern "C" void player_update(ee_player *o, uint32_t now) { UpdateUnderneath(layer::obj<EEComputerPlayer>(o), layer::arg(now)); }
+
+// over: EEUnit::TakeHit
+// EEUnit::TakeHit: his patch_kill_stat (dll/ai/diplo.c hook_kill_stat: who killed whose units, the AIs' memory of
+// it). Retail hooks TakeHit's call of the hitting player's statistics as a hit kills, just before the unit's Kill,
+// through a thunk that keeps the dead unit (esi) in g_kill_unit; the thunk is x86's alone. Here the hit is remembered
+// while TakeHit underneath (the game's, or a mod's text of it) runs, and the game's unit_killed (ee/EEModEvents.h),
+// which Kill announces as it starts, tells his hook of a unit that hit killed by that call's own rules: a unit of
+// parts, neither nobody's (player 0) nor hit by its own player; the building kinds a building (series 2), every
+// other a unit (3), one each. So a death by anything but a hit (a unit deleted, cargo lost with its transport) is
+// not counted, as in retail. The game has counted the kill already: his hook's own add is not done again
+// (player_stats_add below).
+extern "C" {
+typedef void (*thunk_fn)(void);
+extern ee_unit *g_kill_unit;                                        // dll/ai/diplo.c
+void hook_kill_stat(ee_player_stats *stats, int n, int d);          // dll/ai/diplo.c
+}
+namespace layer {
+extern const EEModHost* gModHost;
+extern const EEMod* gMod;
+}
+// the hit under way: the unit taking it and the hitting player's number (a hit can start another, through a part
+// of the unit or what its death sets off: each keeps the one it interrupted)
+struct KillStatHit {
+    EEUnit* mUnit;
+    unsigned long mPlayerNumber;
+};
+static KillStatHit sKillStatHit;
+static bool sAtKillStat;
+extern "C" void (*sNext_kill_stat)(EEUnit*, EEUnit*, long, unsigned long, long) __asm__(EE_MOD_DECORATED("?TakeHit@EEUnit@@UEAAXPEAV1@JKJ@Z$next", "_ZN6EEUnit7TakeHitEPS_lml$next"));
+
+void EEUnit::TakeHit(EEUnit* inAttacker, long inDamage, unsigned long inPlayerNumber, long inMode)
+{
+    KillStatHit theOuter = sKillStatHit;
+    sKillStatHit = { this, inPlayerNumber };
+    sNext_kill_stat(this, inAttacker, inDamage, inPlayerNumber, inMode);
+    sKillStatHit = theOuter;
+}
+
+static void KillStatUnitKilled(EEComplexUnit* inUnit, EEComplexUnit* inKiller)
+{
+    (void)inKiller;
+    EEUnit* theHit = sKillStatHit.mUnit;
+    if (theHit == NULL || theHit->mComplexUnit != inUnit)
+        return;
+    unsigned long thePlayerNumber = sKillStatHit.mPlayerNumber;
+    if (inUnit->mPlayer->mPlayerID == gWorld.mPlayers[0]->mPlayerID || inUnit->mPlayer->mPlayerID == thePlayerNumber)
+        return;
+    long theCategory = inUnit->mUnitClass->mCategory;
+    long theSeries = theCategory == kUnitCategoryBuilding || theCategory == kUnitCategoryBuilding19
+        || theCategory == kUnitCategoryGate || theCategory == kUnitCategoryMiningBuilding ? 2 : 3;
+    g_kill_unit = layer::as<ee_unit *>(theHit);
+    sAtKillStat = true;
+    hook_kill_stat(layer::as<ee_player_stats *>(&gWorld.mPlayers[thePlayerNumber]->mSavedGroups), static_cast<int>(theSeries), 1);
+    sAtKillStat = false;
+}
+
+// the thunk is retail's alone; the handler is taken only while EEModMain runs, when his install() asks (main.cpp)
+extern "C" int patch_kill_stat(thunk_fn thunk)
+{
+    (void)thunk;
+    if (layer::gModHost == NULL || layer::gMod == NULL)
+        return 0;
+    EEModUnitKilledFunction theHandler = KillStatUnitKilled;
+    return layer::gModHost->mOn(*layer::gMod, "unit_killed", reinterpret_cast<EEModFunction>(theHandler)) ? 1 : 0;
+}
+
+// the original: EEPlayerStatistics::Reset (the add), but inside the kill's hook, whose add TakeHit has done (above)
+extern "C" void player_stats_add(ee_player_stats *player_stats, int n, int d)
+{
+    if (!sAtKillStat)
+        layer::obj<EEPlayerStatistics>(player_stats)->Reset(n, d);
+}
 
 // over: EEMakeBuilding
 // over: EECPResourceManager::BuildSettlementFor

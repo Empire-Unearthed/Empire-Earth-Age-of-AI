@@ -12,6 +12,10 @@ This is a first test build. What works and what does not is found by playing it 
 - `openee64/`: the mod folder's source. OpenEE64's native module step builds every .c/.cpp below it into one module,
   and copies the other files into the built mod.
   - `mod.ini`: the mod's name and kind, and `Native = ageofai`.
+  - `main.lua`: what retail's C puts right in Art of Conquest's data, written into the game's tables as they load
+    (below, "Art of Conquest").
+  - `Data/Random Map Scripts/Age of AI.rmv` and `Strings/0409.txt`: the mod's map type in the game's list (below, "The
+    map type").
   - `module.build`: how the module is built. It has these keys:
     - `Access = all`: the layer reaches the classes' private members.
     - `Include = ../dll`: his headers and sources.
@@ -80,23 +84,35 @@ OpenEE64 shows a mod's settings on its Mods page from a `config.ini` beside `mod
 `Mods\Age of AI.ini`, and sends the host's to the players of a multiplayer game. `scripts/build/gen_openee64_settings.py`
 splits ageofai.ini's keys between that page and the ini:
 
-- On the page (`openee64/config.ini`, git-ignored): the keys of [ai_base], [random_map] and [patches] that a toggle, a
-  slider or a choice can show, in ageofai_config.exe's tree: each section a heading, each group a heading inside it
+- On the page (`openee64/config.ini`, git-ignored): every key a game must share - of [general], [display], [editor],
+  [ai_base], [ai_easy], [ai_hard], [random_map] and [patches] - that a toggle, a slider or a choice can show, in ageofai_config.exe's tree: each section a heading, each group a heading inside it
   with its own title, a place's advanced keys under an "Advanced" heading one deeper (a place whose keys are all
   advanced: none, its own heading says enough). The page folds a heading open and shut (config.ini's `Level` and
   `Open`), and every one starts shut, as the tool's tree does. A key after a group's end
   comes before the groups (a heading holds the rows up to the next of its depth). Shares and factors are sliders in
   percent. A number without a range gets bounds made from its default (the generator's
-  docstring).
+  docstring). A [master] key (improved_unit_movement) is a choice of its words, over its keys on the page.
+- A difficulty's own value is a key of its own, named after its section (`ai_easy_pop_follow_human`): the page knows a
+  key by its name alone. It shows as its [ai_base] key does, under the difficulty's heading.
+- Four keys are this PC's on retail and shared here. [general] enabled and vanilla_compatible let a retail PC play
+  beside players without the mod; here every PC of a game runs the module and plays what they say. The skirmish's day
+  and night ([display] skirmish_day_night, skirmish_start_hour) set EEPhysics' clock of the day, which every PC runs.
+- [editor] terrain_palette is shared on retail too: it decides the cliff pass of the mod's maps (`mapgen.c`), which
+  every PC makes itself.
 - Every one is `Startup = 1`: the module reads its settings once, as it starts, so a change takes effect at the
   game's next start. A startup setting counts in the mods' checksum, so a player whose values differ from the host's
   cannot join: the players of a game play the same AI and fixes.
-- In the mod's `ageofai\ageofai.ini`: everything else. That is [ai_base]'s word lists (FLAGS), Art of Conquest's keys,
-  this PC's sections (display, camera, sound, general, editor, llm), and [ai_easy] / [ai_hard]. A key there for one
-  difficulty still wins over the page's value.
+- In the mod's `ageofai\ageofai.ini`: everything else. That is the word lists (FLAGS) and texts, a key whose code is
+  off here (aoc_data_order: the game searches the AoC mod's data first itself), and this PC's own keys ([local]: the
+  picture, the camera, the sound, the selection's and the cards' looks, the intro, the editor's tools, the language,
+  the paths, the LLM). Most of those are his hooks of the game's drawing, camera and interface, left out on OpenEE64
+  (below); none is on the page, and no key of the page is `Cosmetic`.
 
-`dll/settings/settings.c` asks the page first, through `g_set_mod` (set by eeaimod.c ageofai_start, answered by
-`api/main.cpp` from the host's `mGetSetting`), and the log names "the Mods page" as the value's source.
+`dll/settings/settings.c` asks the page first (a difficulty's key, then the key), through `g_set_mod` (set by eeaimod.c
+ageofai_start, answered by `api/main.cpp` from the host's `mGetSetting`), and the log names "the Mods page" as the
+value's source. The file comes after the page: a key the page has is never this PC's own, so an [ai_easy] / [ai_hard]
+line of the file counts only for a key the page lacks (a word list). A difficulty's own value of a key on the page is
+the page's difficulty key, those [ai_easy] and [ai_hard] declare.
 
 ## His code on OpenEE64
 
@@ -139,6 +155,10 @@ The changes to `dll/` are kept to the places where retail and OpenEE64 must diff
     Itanium's.
 - On OpenEE64 only (`EE_MOD_NATIVE`):
   - the display's windowing is off (the game owns its window);
+  - the data order (`data_order_install`) is off: Art of Conquest is a mod there, whose data the game searches first
+    itself;
+  - the build menu's and the type data's fixes (`build_menu_step`, `type_fixes_step`) are off: `main.lua` does them as
+    the tables load;
   - build.c and econ.c call the type's slot 29 by its name, `unit_type_goal_assigned`;
   - `wstring_format` is a function the layer defines.
 
@@ -151,10 +171,72 @@ have to split first. The user's decision (2026-12-05) was to list them and see w
 
 Adapters left out by hand, which get a body from missing.h:
 
-- `energy_wall_*` (5): Art of Conquest's energy walls. Its classes are the AoC mod's, not the exe's.
+- `energy_wall_*` (the energy field's points, links and gate ends): Art of Conquest's energy field (EEE3DEnergyWall)
+  is a class of the AoC mod's module, not the exe's, and `patch_energy_wall_link` has no body: the fields end beside
+  the posts. The space walls' missing fields are still given (`energy_walls_step`, `api/tech.cpp`).
+- `unit_board` (dropped.tsv) and his `unit_take_in` / `unit_take_in_aoc` under it: nothing takes a unit aboard for
+  his code yet, so Landfall's and Planetfall's citizens do not start aboard their transport (`mapgen.c`).
 - `map_types_add`: needs `EERandomMap::sRandomMapGenerators`, which the exe does not export.
 - `unit_reload_wait`, `unit_attack_anim` (dropped.tsv): call `EEComplexUnit::Fn1FEA22` and `EEGetAttackFrameSet`,
   which the exe does not export.
+
+## Art of Conquest
+
+`build_is("aoc")` (`api/exe.cpp`) is true while the Art of Conquest mod (`unearthed.aoc`) runs, wherever it stands in
+the load order: AoC's own texts of the game's functions (YawMode, EECPResourceManager ...) come through that mod's
+module's overrides, and the running mods are fixed before any module starts, so the answer is asked once.
+`g_exe_build` stays 0: the 2017 update's names are the layer's, whichever mod runs.
+
+What his C puts right in the game's data (type_fixes.c, build_menu.c, pop_limit.c) is `main.lua` here, each under
+the same condition as his C. They change the data's tables, one for every player and game. The two for Art of
+Conquest need AoC to load before this mod (`ee.mods.active`), or its data sets them over again; with AoC after it,
+`build_is("aoc")` is true but they are not made:
+
+- the Robotic Farm (`unit "b  Robotic Farm"`) loses the flag that spares it the slope rule;
+- the Space Dock, the Space Turret and the Orbital Space Station move two rows up, the Meteor Storm one, each only
+  from the data's own slot (another slot is another mod's choice and is logged).
+
+In both games the world table's row 26 (the setup's most population) is raised to the page's `population_limit_max`
+when the data's is lower. The setup's steps past 200 stay the game's 50s: retail's own steps are a hook of the
+setup's code.
+
+Not yet as on retail: `skirmish_civ_powers = 0`. His installer takes the apply half (`api/hooks.cpp`,
+`EECivilizationManager::ApplyUpgrade`), but the has half is `EECivPowersManager::HasPower`, AoC's module's, and his
+`civ_powers_step` reads the civilization's attributes through `player_civ_attributes`, which has no body here: the
+powers' attributes are not applied, yet the players still have the powers. It waits for the veto hook (work plan
+2026-12-10, item 5).
+
+## The map type
+
+The game lists a random map type by its `.rmv` file in a running mod's `Data\Random Map Scripts\`. The mod ships
+`Age of AI.rmv`, whose title is the string `map_age_of_ai` (`Strings\0409.txt`); retail put its entry into the list
+from its code (`mapgen.c mapgen_types_add`, whose `map_types_add` has no body here). The map itself is made whole by
+his hook of `EERandomMap::CreateRandomMap` (`api/random_map.cpp`): the script's generator is never run for it.
+
+## The step's end
+
+Retail hooks EEPhysics::Tick's last call, FlushWorld, for his step end (`patch_step_end`: the walls' joins and fits,
+leaning start buildings, wall builders moving on, the AI's quick steps). Here it is a handler of `tick_end`
+(`api/world.cpp`), registered before his safe point's, so it runs before it, as retail's step end comes before the
+safe point between the loop's passes. The world is flushed already by then, so his hook's call of the original does
+nothing there.
+
+## Overrides of the game's functions
+
+Besides those the generator makes (`marks.tsv`), these are written by hand:
+
+- `EEUnit::TakeHit` (`api/player.cpp`, his `patch_kill_stat`: who killed whose units). Retail hooks the hitting
+  player's statistics call as a hit kills, through an x86 thunk. Here the hit under way is remembered while TakeHit
+  runs, and the game's `unit_killed` (which the unit's Kill announces as it starts) tells his hook of a unit that hit
+  killed, by retail's rules: not nobody's (player 0), not hit by its own player; the building kinds series 2, the
+  others 3. A death by anything but a hit is not counted, as in retail. The game has counted the kill: his hook's own
+  add (`player_stats_add`) is skipped there.
+- `EECPPersonnel::UnloadTransport` (`api/goal.cpp`, his `patch_shore_to_unload`): his hook is asked before the
+  function, and an answer of nowhere leaves a landing's or an outpost ferry's transport loaded.
+- `EECPResourceManager::FerryGatherers` (`api/goal.cpp`, his `patch_unload_ctor`): retail hooks the unload goal's
+  construction at eight calls and refuses goals at this function's alone (`unload_from_rm`). Here his hook is asked
+  first, and a refusal leaves the ferry unmade. The other seven fed only his diagnostic list and stay the game's.
+- `EEPhysicsModel::AfterStep` also carries his spaceships' collisions (`api/movement.cpp`, `patch_spaceship`).
 
 ## The safe point and saved games
 
@@ -202,8 +284,14 @@ for the generator.
   and left it after the first entry.
 
 - Linux and macOS (below, "Linux and macOS"): built for Linux, not yet run; not built for macOS.
-- The engine's events game_started, game_loaded and game_saving (the mod has its own game start and save hooks), the
-  speed cap, and Art of Conquest running beside it (`g_exe_build = 1`) are not wired yet.
+- The engine's events game_started, game_loaded and game_saving (the mod has its own game start and save hooks) and
+  the speed cap are not wired yet.
+- His drawing is deferred until OpenEE64's renderer has openings for it: the own renderer, his water (the reflections
+  are to be OpenEE64's own addition, with a setting of their own), silhouettes, smooth units, wrecks, the CRT look,
+  the AI-plan overlay and the walls' looks. Two kept bodies (`graphics_acquire`, `graphics_release`) would call
+  retail's virtual slots with AoC on; only the collection hooks reach them, and those are left out.
+- The engine's internals need OpenEE64 to open a function first: godmode, exit as a win, the editor's orders mode and
+  block placing, the terrain colours and cliffs, the camera's zoom and turn, and the notices in the menus.
 
 ## Linux and macOS
 

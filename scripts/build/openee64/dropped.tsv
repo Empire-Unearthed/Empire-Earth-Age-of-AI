@@ -717,7 +717,7 @@ ui_form_control_by_event	not yet (not reached in a game): a layer ui_form_contro
 ui_lock_leave	retail only: the retail engine's TSCriticalSection::Leave, imported by its 32-bit name from Low-Level Engine.dll; its only caller is the mod's own D3D renderer hook (render_3d.c), which OpenEE64 does not install
 ui_lock_try	retail only: the retail engine's TSCriticalSection::Enter, imported by its 32-bit name from Low-Level Engine.dll; its only caller is the mod's own D3D renderer hook (render_3d.c), which OpenEE64 does not install
 unit_attack_anim	calls EEGetAttackFrameSet, which the exe does not export
-unit_board	not yet (not reached in a game): unit_take_in served by the layer over OpenEE64's take-in function, the retail spec's unit.cs take_in on the physics unit (EEComplexUnit). The AoC variant is not needed while build_is("aoc") is false. After that unit_board is KEEP.
+unit_board	not yet (reached by the Landfall and Planetfall starts, mapgen.c, which then leave their citizens ashore): unit_take_in served by the layer over OpenEE64's take-in function, the retail spec's unit.cs take_in on the physics unit (EEComplexUnit). With Art of Conquest running (build_is("aoc"), api/exe.cpp) it calls unit_take_in_aoc: both need the layer's take-in before unit_board is KEEP.
 unit_contacts_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mContacts) == sizeof(void *)': his type and ours differ in size
 unit_get_collision_tile	static assertion failed due to requirement 'sizeof(ivec2) == 0': no plain way from his type to ours: a hand-written adapter
 unit_get_contacts	static assertion failed due to requirement 'sizeof(void *) == 0': no plain way from his type to ours: a hand-written adapter

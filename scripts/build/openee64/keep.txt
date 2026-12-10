@@ -1,7 +1,6 @@
 # the API's functions that are plain C over its names: on OpenEE64 they keep their bodies (gen_openee64.py game_api.h)
 ai_selection_clear
 airport_piece_size
-build_is
 build_mgr_get_base
 build_mgr_has_base
 class_is_building

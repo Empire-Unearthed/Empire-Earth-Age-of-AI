@@ -506,8 +506,64 @@ extern "C" void *goal_unload_alloc(void)
     return ::operator new(sizeof(EEUGUnloadTransport));
 }
 
+// over: EECPResourceManager::FerryGatherers
+// EECPResourceManager::FerryGatherers: his patch_unload_ctor (dll/ai/landing.c hook_unload_ctor). Retail hooks the
+// unload goal's construction at eight calls and tells them apart by the return address; the one it refuses goals at
+// is this function's (unload_from_rm: the resource manager's ferry, which a landing's, an outpost ferry's or the mod's
+// own transports never make). The game's other seven only have his hook keep a diagnostic list, and stay the game's.
+// Here his hook is asked first, with the room the goal would be built in: a goal refused (NULL) leaves the ferry
+// unmade, as retail's unbuilt goal leaves FerryGatherers; an answer of the room itself lets the function underneath
+// make the ferry whole. The goal is never built in that room (goal_unload_init below).
+extern "C" { typedef ee_goal *(*unload_ctor_hook)(ee_goal *, ee_unit *, int, int, int); }
+static unload_ctor_hook sHook_unload_ctor;
+static bool sAtFerry;
+// his installer counts the call sites it patched: the one override stands for retail's ferry site alone
+extern "C" int patch_unload_ctor(unload_ctor_hook h, int *of) { sHook_unload_ctor = h; if (of != NULL) *of += 1; return 1; }
+extern "C" bool (*sNext_ferry_gatherers)(EECPResourceManager*, std::vector<EEComplexUnit*>&, EEComplexUnit*, EEUnit*) __asm__(AOI_DECORATED("?FerryGatherers@EECPResourceManager@@QEAA_NAEAV?$vector@PEAVEEComplexUnit@@V?$allocator@PEAVEEComplexUnit@@@std@@@std@@PEAVEEComplexUnit@@PEAVEEUnit@@@Z$next", "_ZN19EECPResourceManager14FerryGatherersERSt6vectorIP13EEComplexUnitSaIS2_EES2_P6EEUnit$next", "_ZN19EECPResourceManager14FerryGatherersERNSt3__16vectorIP13EEComplexUnitNS0_9allocatorIS3_EEEES3_P6EEUnit$next"));
+
+bool EECPResourceManager::FerryGatherers(std::vector<EEComplexUnit*>& inUnits, EEComplexUnit* inTransport, EEUnit* inResource)
+{
+    if (sHook_unload_ctor == NULL)
+        return sNext_ferry_gatherers(this, inUnits, inTransport, inResource);
+    alignas(EEUGUnloadTransport) unsigned char theRoom[sizeof(EEUGUnloadTransport)];
+    sAtFerry = true;
+    ee_goal* theGoal = sHook_unload_ctor(layer::as<ee_goal *>(static_cast<void*>(theRoom)), layer::as<ee_unit *>(inTransport),
+                                         static_cast<int>(inResource->GetTileX()), static_cast<int>(inResource->GetTileY()), 1);
+    sAtFerry = false;
+    if (theGoal == NULL)
+        return true;
+    return sNext_ferry_gatherers(this, inUnits, inTransport, inResource);
+}
+
+// over: EECPPersonnel::UnloadTransport
+// EECPPersonnel::UnloadTransport: his patch_shore_to_unload (dll/ai/landing.c hook_idle_unload_shore). Retail hooks
+// this function's look-up of where a loaded idle transport lands (the continent manager's GetContinentAt), and an
+// answer of nowhere ends it: no unload for a landing's or an outpost ferry's transport. Here his hook is asked before
+// the function underneath, which does that look-up itself when his hook lets it go on (continent_mgr_shore_to_unload
+// in api/map.cpp).
+extern "C" { typedef int (*shore_to_unload_hook)(ee_continent_mgr *, ee_unit *); }
+static shore_to_unload_hook sHook_shore_to_unload;
+extern "C" int patch_shore_to_unload(shore_to_unload_hook h) { sHook_shore_to_unload = h; return 1; }
+extern "C" void (*sNext_unload_transport)(EECPPersonnel*, EEComplexUnit*) __asm__(EE_MOD_DECORATED("?UnloadTransport@EECPPersonnel@@QEAAXPEAVEEComplexUnit@@@Z$next", "_ZN13EECPPersonnel15UnloadTransportEP13EEComplexUnit$next"));
+
+void EECPPersonnel::UnloadTransport(EEComplexUnit* inUnit)
+{
+    if (sHook_shore_to_unload != NULL && sHook_shore_to_unload(layer::as<ee_continent_mgr *>(&gContinentManager), layer::as<ee_unit *>(inUnit)) == 0)
+        return;
+    sNext_unload_transport(this, inUnit);
+}
+
+// his landing.c asks which call made a goal: the ferry's is the one above, the others are never hooked here
+extern "C" int unload_from_rm(uintptr_t at) { (void)at; return sAtFerry ? 1 : 0; }
+extern "C" int unload_site(uintptr_t at) { (void)at; return -1; }
+extern "C" uintptr_t unload_site_at(int i) { (void)i; return 0; }
+
+// the unload goal built in goal's room; at the ferry above, the room is the answer alone and the function underneath
+// builds the goal
 extern "C" ee_goal *goal_unload_init(ee_goal *goal, ee_unit *holder, int x, int y, int flag)
 {
+    if (sAtFerry)
+        return goal;
     EEUnitGoal* theGoal = ::new (static_cast<void*>(goal)) EEUGUnloadTransport(layer::obj<EEComplexUnit>(holder), layer::as<long>(x), layer::as<long>(y), flag != 0);
     return layer::as<ee_goal *>(theGoal);
 }

@@ -81,11 +81,23 @@ def our_classes():
     return out
 
 
+def reachable(name):
+    """an #include name that a module's unit finds: OpenEE64's include/ and the source folders its build gives every
+    unit (tools/ee.py EEX_INCLUDE_DIRS). A header that sits beside its own units only (src/Empire Earth/Mods'
+    EEModDatabase.h) is that folder's, out of a module's reach."""
+    from ee import EEX_INCLUDE_DIRS
+    return (ROOT / "include" / name).exists() or any((ROOT / "src" / d / name).exists() for d in EEX_INCLUDE_DIRS)
+
+
 def unit_includes(cpp):
-    """the #include lines a unit of OpenEE64 starts with: what its classes need to be read"""
+    """the #include lines a unit of OpenEE64 starts with: what its classes need to be read, without its folder's own
+    headers"""
     out = []
     for line in (ROOT / cpp).read_text(encoding="latin-1").splitlines():
         s = line.strip()
+        q = re.match(r'#include "([^"]+)"', s)
+        if q and not reachable(q.group(1)):
+            continue
         if s.startswith("#include"):
             out.append(s.split("//")[0].strip())
         elif s and not s.startswith(("//", "#", "/*", "*")):

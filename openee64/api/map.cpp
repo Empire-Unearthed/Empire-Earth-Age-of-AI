@@ -154,9 +154,14 @@ extern "C" ee_color_type *color_type(uint32_t id) {
     return layer::as<ee_color_type*>(EETerrainTypeTable::Get(layer::as<unsigned long>(id)));
 }
 
-extern "C" void *continent_mgr_shore_to_unload(ee_continent_mgr *continent_mgr, ee_unit *transport)
+// "the original" of his hook_idle_unload_shore, which only EECPPersonnel::UnloadTransport's override asks (api/goal.cpp):
+// the function underneath looks up where to land itself, so the answer here is only "go on". A continent's address
+// is no int on 64 bits (his declaration's type), so it is never handed through.
+extern "C" int continent_mgr_shore_to_unload(ee_continent_mgr *continent_mgr, ee_unit *transport)
 {
-    return layer::obj<EEAIContinentManager>(continent_mgr)->GetContinentAt(layer::obj<EEUnit>(transport));
+    (void)continent_mgr;
+    (void)transport;
+    return 1;
 }
 
 extern "C" int dock_shore_ok(const ee_map *map, int x, int y, int s)
@@ -366,6 +371,12 @@ extern "C" int tile_is_deep(const ee_tile *t)
 extern "C" int tile_is_shallows(const ee_tile *t)
 {
     return layer::obj<EETile>(t)->mTerrainType == kTerrainShallowWater ? 1 : 0;
+}
+
+// (Art of Conquest's space: its mod's terrain of that type)
+extern "C" int tile_is_space(const ee_tile *t)
+{
+    return layer::obj<EETile>(t)->mTerrainType == kTerrainSpace ? 1 : 0;
 }
 
 extern "C" void *tilenode_get_next(const void *node)
