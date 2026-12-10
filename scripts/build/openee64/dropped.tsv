@@ -622,6 +622,9 @@ graphics_lock	retail only: retail render lock for drawlist.c hook_acquire (patch
 graphics_message	static assertion failed due to requirement 'sizeof(void *) == 0': no plain way from his type to ours: a hand-written adapter
 ground_point	too many arguments to function call, expected 0, have 2
 ground_tell	retail only: retail-only: editor undo's ground notification; patch_se_* editor installers not served
+heal_goal_dest_z_at	expected unqualified-id
+heal_goal_get_dest_z	expected unqualified-id
+heal_goal_set_dest_z	expected unqualified-id
 hook_messages_register	retail only: retail-only: call-site patch of messages_register; OpenEE64 registers via messages.cpp mod_msg_install
 icon_bar_init	no matching member function for call to 'EEUICUnitIconBar'
 icon_bar_mouse_l_button_down	'EEUIMiniMap::MouseLButtonDown' is not a member of class 'EEUICUnitIconBar'
