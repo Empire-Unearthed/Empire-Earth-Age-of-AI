@@ -1,0 +1,7 @@
+// Age of AI.rmv: the mod's own map type, "Age of AI", in the game's list of random map types (docs/openee64.md).
+// The map is made whole by the mod (dll/engine/mapgen.c, his hook of EERandomMap::CreateRandomMap): neither the
+// generator named here nor anything else of a script is run for it. The game lists a type by its .rmv file, and
+// retail's list took the mod's entry from its code instead (mapgen.c mapgen_types_add).
+
+UseMapGenerator		"Default"
+StringTableID		map_age_of_ai

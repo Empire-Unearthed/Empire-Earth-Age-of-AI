@@ -796,8 +796,10 @@ internal void ai_step_end(void) {
     uint32_t now = game_time();
     civ_powers_step();   // engine/civ_powers.c: the powers out of the players' civilizations, once they are there
     energy_walls_step();   // engine/energy_walls.c: each second, the space walls without their field given it
+#ifndef EE_MOD_NATIVE   // OpenEE64: both are the mod's main.lua, written into Art of Conquest's tables as they load
     build_menu_step();   // engine/build_menu.c: the space buildings' buttons two rows up, once they are there
     type_fixes_step();   // engine/type_fixes.c: the Robotic Farm's slope rule, once the types are there
+#endif
     wall_next_step();   // ai/defence.c ALONG THE WALL: the wall builders noted this step sent on to the next piece
     for (unsigned i = 1; i < game_player_count() && i < 16; i++) {
         ee_player *pl = game_players()[i];
@@ -1112,7 +1114,9 @@ internal void install(HMODULE self) {
     queue_refund_install();
     herd_area_install();
     lob_install();
+#ifndef EE_MOD_NATIVE   // OpenEE64: Art of Conquest is a mod, its data searched before the game's by the game itself
     data_order_install();
+#endif
     if (sim) {
         civ_powers_install();
         energy_walls_install();
