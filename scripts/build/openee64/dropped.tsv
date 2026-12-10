@@ -1,19 +1,13 @@
 # his name	why the generator makes no body for it (a compile error against OpenEE64's headers, or a reader's verdict)
 ai_turns_refresh	not yet (not reached in a game): Simplest fix: a layer ai_turns_refresh() that runs `if (gArtificialIntelligence) gArtificialIntelligence->CollectComputerPlayers();` (gArtificialIntelligence is an EE_DATA export, EEArtificialIntelligence.h:38). Alternatively, serve player_ai_turns_at as &gArtificial
 attack_cmd_new_group	read as adapter: Agree with the first reader: EECPAttackCommander::CreateGroupFromStrategy is the function at 0x451d8e (EECPAttackCommander.cpp:203, functions.tsv gold 0x45106c matches his ee address), but its third parameter is std::vector<long>& and his ids is a hand-built 16-byte retail vector {a
-attack_goal_dest_z_at	expected unqualified-id
-attack_goal_get_dest_z	expected unqualified-id
-attack_goal_set_dest_z	expected unqualified-id
 attack_subgroup_get_move_player	static assertion failed due to requirement 'sizeof(int) == 0': no plain way from his type to ours: a hand-written adapter
 attack_subgroup_move_player_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mFlags) == sizeof(int)': his type and ours differ in size
 attack_subgroup_set_move_player	static assertion failed due to requirement 'sizeof(EECPASGFlags) == 0': no plain way from his type to ours: a hand-written adapter
 box_set_max	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
 box_set_min	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
-build_goal_dest_z_at	expected unqualified-id
 build_goal_get_center	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
-build_goal_get_dest_z	expected unqualified-id
 build_goal_set_center	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
-build_goal_set_dest_z	expected unqualified-id
 build_try	retail only: retail exe spec check by column against the exe file; OpenEE64 has no exe recognition (ageofai_start sets g_exe_build=0).
 button_object_init	no matching function for call to 'as'
 call_site_target	retail only: decodes x86 call instructions at retail code addresses; only the retail units-walk/view patches use it.
@@ -21,9 +15,6 @@ camera_fixed_view	retail only: used only by the own renderer (render_frame.c), w
 camera_get_eye	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
 camera_set_eye	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
 campaign_form_manager_init	no matching function for call to 'as'
-cast_goal_dest_z_at	expected unqualified-id
-cast_goal_get_dest_z	expected unqualified-id
-cast_goal_set_dest_z	expected unqualified-id
 center_camera_init	'EESEEAreaCheck::ProcessEvent' is not a member of class 'EEACenterCamera'
 cheat_codes_parse	no viable conversion from 'Arg<int *>' to 'long'
 circle_texture_dds	retail only: DX7 DirectDraw surface for the own renderer's overlay (render_overlay.c), never installed on OpenEE64.
@@ -181,20 +172,11 @@ eeseuic_command_units_get_press_at	static assertion failed due to requirement 's
 eeseuic_command_units_init	no matching function for call to 'as'
 eeseuic_command_units_set_press_at	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter
 eeseuic_trigger_select_units_init	no matching function for call to 'as'
-eeug_explore_dest_z_at	expected unqualified-id
-eeug_explore_get_dest_z	expected unqualified-id
 eeug_explore_get_tile_x	static assertion failed due to requirement 'sizeof(int) == 0': no plain way from his type to ours: a hand-written adapter
-eeug_explore_set_dest_z	expected unqualified-id
 eeug_explore_set_tile_x	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
 eeug_explore_tile_x_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mTile) == sizeof(int)': his type and ours differ in size
-eeug_gather_dest_z_at	expected unqualified-id
-eeug_gather_get_dest_z	expected unqualified-id
-eeug_gather_set_dest_z	expected unqualified-id
-eeug_unload_transport_dest_z_at	expected unqualified-id
-eeug_unload_transport_get_dest_z	expected unqualified-id
 eeug_unload_transport_get_first_cargo_tile	static assertion failed due to requirement 'sizeof(ivec2) == 0': no plain way from his type to ours: a hand-written adapter
 eeug_unload_transport_get_unload_tile_x	static assertion failed due to requirement 'sizeof(int) == 0': no plain way from his type to ours: a hand-written adapter
-eeug_unload_transport_set_dest_z	expected unqualified-id
 eeug_unload_transport_set_first_cargo_tile	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
 eeug_unload_transport_set_unload_tile_x	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
 eeug_unload_transport_unload_tile_x_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mDestination) == sizeof(int)': his type and ours differ in size
@@ -598,19 +580,13 @@ fs_path_of	retail only: AoC's data search order over Low-Level Engine.dll's FSPa
 fs_spec_free	not yet (not reached in a game): A layer function over OpenEE64's FSFileSpec (Low-Level Engine): call layer::obj<FSFileSpec>(spec)->~FSFileSpec(). It only matters once patch_editor_open (editor_orders.c) is served; otherwise dropped.tsv: the editor's back-from-test reread, whose hook is not served
 fs_spec_init	not yet (not reached in a game): A layer function over OpenEE64's FSFileSpec: new (spec) FSFileSpec(UString(path)), with a static_assert that sizeof(FSFileSpec) <= 0x100. It only matters once patch_editor_open and patch_se_quick_read (editor_orders.c / editor_undo.c hook_eu_read) are served; otherwi
 game_build	retail only: recognises the retail exe build by file hash and checks the spec against it; OpenEE64 is the game's own code (ageofai_start sets g_exe_build=0)
-garrison_goal_dest_z_at	expected unqualified-id
-garrison_goal_get_dest_z	expected unqualified-id
 garrison_goal_init	no matching function for call to 'as'
-garrison_goal_set_dest_z	expected unqualified-id
 ghost_unit_init	no matching function for call to 'as'
 ghost_units_drop_last	retail only: retail-only: editor block placement (EEGhostUnit vector internals); patch_se_ghost_preview not served
 ghost_units_set_end	retail only: retail-only: editor block placement vector surgery; patch_se_ghost_preview not served
 ghosts_enter	retail only: retail-only: editor block-placement lock via 32-bit TSCriticalSection import; patch_se_ghost_preview not served
 ghosts_leave	retail only: retail-only: editor block-placement lock; patch_se_ghost_preview not served
-goal_dest_z_at	expected unqualified-id
-goal_get_dest_z	expected unqualified-id
 goal_move_at_game	'EEUGLocation::EEUGLocation' is not a member of class 'EEUnitGoal'
-goal_set_dest_z	expected unqualified-id
 graphic_effect_colour_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mParam5) == sizeof(vec3)': his type and ours differ in size
 graphic_effect_get_colour	static assertion failed due to requirement 'sizeof(vec3) == 0': no plain way from his type to ours: a hand-written adapter
 graphic_effect_set_colour	static assertion failed due to requirement 'sizeof(float) == 0': no plain way from his type to ours: a hand-written adapter
@@ -622,9 +598,6 @@ graphics_lock	retail only: retail render lock for drawlist.c hook_acquire (patch
 graphics_message	static assertion failed due to requirement 'sizeof(void *) == 0': no plain way from his type to ours: a hand-written adapter
 ground_point	too many arguments to function call, expected 0, have 2
 ground_tell	retail only: retail-only: editor undo's ground notification; patch_se_* editor installers not served
-heal_goal_dest_z_at	expected unqualified-id
-heal_goal_get_dest_z	expected unqualified-id
-heal_goal_set_dest_z	expected unqualified-id
 hook_messages_register	retail only: retail-only: call-site patch of messages_register; OpenEE64 registers via messages.cpp mod_msg_install
 icon_bar_init	no matching member function for call to 'EEUICUnitIconBar'
 icon_bar_mouse_l_button_down	'EEUIMiniMap::MouseLButtonDown' is not a member of class 'EEUICUnitIconBar'
@@ -635,16 +608,10 @@ icon_bar_update_keyboard	'EEUnitGoal::GetStartAction' is not a member of class '
 influence_add	no matching function for call to 'as'
 key_scroll_execute	static assertion failed due to requirement 'sizeof(UIForm *) == 0': no plain way from his type to ours: a hand-written adapter
 limit_site_holds	retail only: retail-only: byte check of retail code sites for patch_limit_steps
-load_goal_dest_z_at	expected unqualified-id
-load_goal_get_dest_z	expected unqualified-id
 load_goal_init	no matching function for call to 'as'
-load_goal_set_dest_z	expected unqualified-id
 load_saved	use of undeclared identifier 'EELoadGameFromCommandLine'
 lobby_start	call to non-static member function without an object argument
-location_goal_dest_z_at	expected unqualified-id
-location_goal_get_dest_z	expected unqualified-id
 location_goal_init	call to member function 'EEUGLocation' is ambiguous
-location_goal_set_dest_z	expected unqualified-id
 location_set_tile	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
 main_form_init	no matching function for call to 'as'
 main_form_main_group_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mGroups) == sizeof(ee_main_group *)': his type and ours differ in size
