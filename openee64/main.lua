@@ -16,7 +16,7 @@ local AOC = ee.mods.active("unearthed.aoc")
 -- every building that levels.
 if AOC and unit "b  Robotic Farm".builds_on_elevation then
     unit "b  Robotic Farm" { builds_on_elevation = false }
-    ee.log("Age of AI: the Robotic Farm gets the placement's slope rule (it levels its ground)")
+    ee.log("the Robotic Farm gets the placement's slope rule (it levels its ground)")
 end
 
 -- The build menus (build_menu.c): the Space Age's buildings have the slots of the Dock, the Navy Yard and the
@@ -40,7 +40,7 @@ if AOC then
         if now == was then
             button(name) { position = to }
         elseif now ~= to then
-            ee.log(("Age of AI: the %s's button in slot %d, not the data's %d - left there"):format(name, now, was))
+            ee.log(("the %s's button in slot %d, not the data's %d - left there"):format(name, now, was))
         end
     end
 end

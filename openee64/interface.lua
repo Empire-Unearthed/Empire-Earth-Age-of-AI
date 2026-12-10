@@ -61,14 +61,14 @@ local second = { frames = 0, time = 0 }
 local lost = {}   -- a sound's plays dropped, replaced and paused as the last line counted them
 
 local function frame_line()
-    ee.log(("Age of AI: frames, minute %d: %.0f fps, worst second %.0f, %d s under %d fps"):format(minute.number,
+    ee.log(("frames, minute %d: %.0f fps, worst second %.0f, %d s under %d fps"):format(minute.number,
         minute.frames * 1000 / minute.time, minute.worst, minute.slow, SLOW))
 end
 
 local function sound_line()
     local s = ee.sound.statistics()
     if not s then   -- the game plays no sound (sound off, or no device): said once, the log ends
-        ee.log(("Age of AI: sound, minute %d: the game has no sound, no more sound lines"):format(minute.number))
+        ee.log(("sound, minute %d: the game has no sound, no more sound lines"):format(minute.number))
         SOUND = false
         return
     end
@@ -81,14 +81,14 @@ local function sound_line()
         end
         lost[id] = { dropped = n.dropped, replaced = n.replaced, paused = n.paused }
     end
-    ee.log(("Age of AI: sound, minute %d: %d channels, %d in use; lost (id:dropped/replaced/paused of asked):%s")
+    ee.log(("sound, minute %d: %d channels, %d in use; lost (id:dropped/replaced/paused of asked):%s")
         :format(minute.number, s.channels, s.in_use, #grew > 0 and " " .. table.concat(grew, ", ") or " none"))
 end
 
 if SLOW > 0 or SOUND then
     ee.on("frame_shown", function(milliseconds)
         if SLOW > 0 and milliseconds >= STALL then
-            ee.log(("Age of AI: frames: a stall of %.1f s"):format(milliseconds / 1000))
+            ee.log(("frames: a stall of %.1f s"):format(milliseconds / 1000))
         end
         second.frames, second.time = second.frames + 1, second.time + milliseconds
         if second.time >= 1000 then
