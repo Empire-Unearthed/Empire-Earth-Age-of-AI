@@ -122,31 +122,13 @@
 #include "ee/EEModOverride.h"
 #include "api/layer.h"
 
-// over: EEGameOptions::GetMapDimensions
-// EEGameOptions::GetMapDimensions: his patch_map_dims
-extern "C" { typedef void (*map_dims_hook)(ee_setup *, int *, int *); }
-static map_dims_hook sHook_map_dims;
-// his installer counts the game's three calls of the function: the one override stands for all of them
-extern "C" int patch_map_dims(map_dims_hook h, int *of) { sHook_map_dims = h; if (of != NULL) *of += 3; return 3; }
-extern "C" void (*sNext_map_dims)(EEGameOptions*, long&, long&) __asm__(EE_MOD_DECORATED("?GetMapDimensions@EEGameOptions@@QEAAXAEAJ0@Z$next", "_ZN13EEGameOptions16GetMapDimensionsERlS0_$next"));
-void EEGameOptions::GetMapDimensions(long& outWidth, long& outHeight)
-{
-    if (sHook_map_dims == NULL) {
-        sNext_map_dims(this, outWidth, outHeight);
-        return;
-    }
-    // his sides are ints, ours longs (8 bytes on Linux and macOS): through values, never the same storage
-    int theWidth = 0;
-    int theHeight = 0;
-    sHook_map_dims(layer::as<ee_setup *>(this), &theWidth, &theHeight);
-    outWidth = theWidth;
-    outHeight = theHeight;
-}
+// his sides are ints, ours longs (8 bytes on Linux and macOS): through values, never the same storage. The game's
+// function answers the mods' map sizes too (ee.map_size: no longer opened for override, his patch_map_dims left out)
 extern "C" void setup_map_dims(ee_setup *setup, int *w, int *h)
 {
     long theWidth = 0;
     long theHeight = 0;
-    sNext_map_dims(layer::obj<EEGameOptions>(setup), theWidth, theHeight);
+    layer::obj<EEGameOptions>(setup)->GetMapDimensions(theWidth, theHeight);
     *w = static_cast<int>(theWidth);
     *h = static_cast<int>(theHeight);
 }

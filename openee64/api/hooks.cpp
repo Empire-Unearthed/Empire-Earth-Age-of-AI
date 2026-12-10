@@ -245,42 +245,6 @@
 #include "ee/EEModOverride.h"
 #include "api/layer.h"
 
-// over: EECivilizationManager::ApplyUpgrade
-// EECivilizationManager::ApplyUpgrade: the apply half of his patch_civ_powers
-extern "C" {
-typedef char (*has_civ_power_fn)(void *, void *, int);
-typedef char (*apply_civ_attribute_fn)(void *, int, int);
-}
-static apply_civ_attribute_fn sHook_civ_powers_apply;
-extern "C" bool (*sNext_civ_powers_apply)(EECivilizationManager*, unsigned short, long) __asm__(EE_MOD_DECORATED("?ApplyUpgrade@EECivilizationManager@@QEAA_NGJ@Z$next", "_ZN21EECivilizationManager12ApplyUpgradeEtl$next"));
-
-// the original his hook calls, through the pointer his installer hands back (*apply_orig)
-extern "C" {
-static char civ_powers_apply_original(void *table, int attribute, int player_id)
-{
-    return sNext_civ_powers_apply(layer::obj<EECivilizationManager>(table), static_cast<unsigned short>(attribute), static_cast<long>(player_id)) ? 1 : 0;
-}
-}
-
-// his installer's parameters. The has half is not served here: EECivPowersManager::HasPower is a function of Art of
-// Conquest's module, not a marked function of the game, so his hook for it is never called and it gets no original
-extern "C" int patch_civ_powers(has_civ_power_fn has, has_civ_power_fn *has_orig, apply_civ_attribute_fn apply, apply_civ_attribute_fn *apply_orig)
-{
-    (void)has;
-    *has_orig = NULL;
-    sHook_civ_powers_apply = apply;
-    *apply_orig = civ_powers_apply_original;
-    return 1;
-}
-
-// serves his cp_hook_apply (dll/engine/civ_powers.c): a power (38 to 60) is reported applied without being applied
-bool EECivilizationManager::ApplyUpgrade(unsigned short inUpgrade, long inPlayer)
-{
-    if (sHook_civ_powers_apply == NULL)
-        return sNext_civ_powers_apply(this, inUpgrade, inPlayer);
-    return sHook_civ_powers_apply(layer::as<void *>(this), static_cast<int>(inUpgrade), static_cast<int>(inPlayer)) != 0;
-}
-
 // over: EEToHitTable::GetAttackFactor
 extern "C" { typedef float (*damage_factor_fn)(int attacker_human, int target_human); }
 static damage_factor_fn sHook_damage_tables;

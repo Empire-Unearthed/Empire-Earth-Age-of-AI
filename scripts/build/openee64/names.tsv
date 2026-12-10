@@ -819,7 +819,7 @@ function	EEComplexUnit.lets_pass	EEComplexUnit::IsPassableBy	src/Empire Earth/Un
 function	EEComplexUnit.max_speed	EEComplexUnit::GetMaxVelocity	src/Empire Earth/AI Thread/EECPAttackSubGroup.cpp
 function	EEComplexUnit.place_matrix	EEComplexUnit::SetTransformation	src/Empire Earth/Units/EEComplexUnit.cpp
 function	EEComplexUnit.release	EEComplexUnit::LastDereference	src/Empire Earth/Units/EEComplexUnit.cpp
-function	EEComplexUnit.reload_wait	EEComplexUnit::Fn1FEA22	src/Empire Earth/Units/EEComplexUnit.cpp
+function	EEComplexUnit.reload_wait	EEComplexUnit::StartReloadTimer	src/Empire Earth/Units/EEComplexUnit.cpp
 function	EEComplexUnit.set_built	EEComplexUnit::SetBuilt	src/Empire Earth/Units/EEComplexUnit.cpp
 function	EEComplexUnit.set_tile	EEUnit::MoveTo	src/Empire Earth/Units/EEUnit.cpp
 function	EEComplexUnit.stand	EEComplexUnit::PlaceOnGround	src/Empire Earth/Units/EEComplexUnit.cpp

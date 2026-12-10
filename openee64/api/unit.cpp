@@ -946,3 +946,48 @@ void EEComplexUnit::StartProduction()
     if (theLast != NULL && this->mBuildQueue.empty())
         this->GetPlayer()->RefundTechnology(theLast, this->GetUnitClass()->GetUnitType(), 1.0f);
 }
+
+// over: EEUUTargetSearch::IsCandidate
+// EEUUTargetSearch::IsCandidate: his patch_target_ok (hook_target_ok, game/world.c), over the test's four call sites -
+// the tile searches' calls of it, all of them here (one text in both games, out of line). His hook asks the original
+// first and strikes out what his rules skip
+extern "C" { typedef char (*target_ok_hook)(ee_target_search *, ee_unit *); }
+static target_ok_hook sHook_target_ok;
+// his installer counts the four call sites: the one override stands for all of them
+extern "C" int patch_target_ok(target_ok_hook h, int *of) { sHook_target_ok = h; if (of != NULL) *of += 4; return 4; }
+extern "C" bool (*sNext_target_ok)(EEUUTargetSearch*, EEComplexUnit*) __asm__(EE_MOD_DECORATED("?IsCandidate@EEUUTargetSearch@@QEAA_NPEAVEEComplexUnit@@@Z$next", "_ZN16EEUUTargetSearch11IsCandidateEP13EEComplexUnit$next"));
+bool EEUUTargetSearch::IsCandidate(EEComplexUnit* inTarget)
+{
+    if (sHook_target_ok == NULL)
+        return sNext_target_ok(this, inTarget);
+    return sHook_target_ok(layer::as<ee_target_search *>(this), layer::as<ee_unit *>(inTarget)) != 0;
+}
+// the test his hook asks first: the function underneath (the game's, or another mod's), never the exe's export, which
+// is this override
+extern "C" char target_ok(ee_target_search *s, ee_unit *u)
+{
+    return sNext_target_ok(layer::obj<EEUUTargetSearch>(s), layer::obj<EEComplexUnit>(u)) ? 1 : 0;
+}
+
+// over: EEComplexUnit::StartReloadTimer
+// EEComplexUnit::StartReloadTimer: his patch_reload_wait (engine/reload.c), over the reload's four starts - FireShot's
+// two, EEUGAttackGround::Step's and EEUGAttackUnit::Step's. Empire Earth's text is the plain store; Art of Conquest's
+// is its module's, whose four callers are its own texts calling it there, so under that mod no override is reached
+extern "C" { typedef void (*reload_wait_hook)(ee_unit *, int); }
+static reload_wait_hook sHook_reload_wait;
+// his installer counts the four calls: the one override stands for all of them
+extern "C" int patch_reload_wait(reload_wait_hook h, int *of) { sHook_reload_wait = h; if (of != NULL) *of += 4; return 4; }
+extern "C" void (*sNext_reload_wait)(EEComplexUnit*, long) __asm__(EE_MOD_DECORATED("?StartReloadTimer@EEComplexUnit@@QEAAXJ@Z$next", "_ZN13EEComplexUnit16StartReloadTimerEl$next"));
+void EEComplexUnit::StartReloadTimer(long inReloadTime)
+{
+    if (sHook_reload_wait == NULL) {
+        sNext_reload_wait(this, inReloadTime);
+        return;
+    }
+    sHook_reload_wait(layer::as<ee_unit *>(this), layer::as<int>(inReloadTime));
+}
+// the reload's start his hook hands its wait on to: the function underneath (the game's store, or another mod's timing)
+extern "C" void unit_reload_wait(ee_unit *u, int reload)
+{
+    sNext_reload_wait(layer::obj<EEComplexUnit>(u), layer::as<long>(reload));
+}

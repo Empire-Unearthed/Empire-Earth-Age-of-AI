@@ -455,7 +455,58 @@ internal void __thiscall hook_eu_se_random_map(ee_se_random_map *a) {
     ground_changed_all();
 }
 
+#ifdef EE_MOD_NATIVE
+// OPENEE64: no action is patched - the editor tells each action it runs, before and after it (editor_action,
+// ee/EEModEvents.h: openee64/api/ui.cpp), by its kind, EEModEditorActionKind's numbers (api/ui.cpp's static_assert
+// holds them to these, number by number). Each kind is taken as its hook above takes it, the game's run between the two
+// calls; a stroke is told by its kind's key (eu_before's vt). A drag's units put at their formation's places
+// (ee.ui.editor_place: place_units_at) are an action posted by the drag: it runs after the turn as its own action and
+// joins the turn's step by the turn's key, one step as retail's formation was. Undo and redo come before the game's own,
+// which find nothing (no editor action is undoable)
+enum { EU_PLACE_UNIT = 1, EU_PLACE_WALL = 2, EU_PLACE_GATE = 3, EU_DELETE_UNITS = 4, EU_MOVE_UNITS = 5,
+       EU_ROTATE_UNITS = 6, EU_PAINT_AREA = 7, EU_PAINT_ELEVATION = 8, EU_PAINT_MOUNTAINS = 9, EU_PAINT_TERRAIN = 10,
+       EU_CREATE_BLANK_MAP = 11, EU_CREATE_RANDOM_MAP = 12, EU_UNDO = 13, EU_REDO = 14, EU_QUICK_SAVE_LOAD = 15,
+       EU_TEST = 18, EU_PLACE_UNITS_AT = 20, EU_KINDS = 21 };
+internal char g_eu_keys[EU_KINDS];
+internal int g_eu_before;   // the action running went through eu_before: eu_after when it is done
+internal void eu_open(int kind, int stroke, int units) {
+    eu_before(&g_eu_keys[kind], stroke, units);
+    g_eu_before = 1;
+}
+internal void editor_undo_action(void *action, int kind, int done) {
+    if (done) {
+        if (g_eu_before) eu_after();
+        g_eu_before = 0;
+        if (kind == EU_CREATE_BLANK_MAP || kind == EU_CREATE_RANDOM_MAP) { g_eu_depth--; ground_changed_all(); }
+        else if (kind == EU_QUICK_SAVE_LOAD) eu_clear();   // the world read again: the steps gone with it (hook_eu_read)
+        return;
+    }
+    switch (kind) {
+    case EU_PLACE_UNIT: case EU_PLACE_WALL: case EU_PLACE_GATE: case EU_DELETE_UNITS: eu_open(kind, 0, 1); break;
+    case EU_ROTATE_UNITS: case EU_PLACE_UNITS_AT: eu_open(EU_ROTATE_UNITS, 3, 1); break;
+    case EU_PAINT_AREA: case EU_PAINT_ELEVATION: case EU_PAINT_MOUNTAINS: eu_open(kind, 1, 0); break;
+    case EU_PAINT_TERRAIN: {   // its units listed only if its terrain scatters objects
+        const ee_terrain *t = terrain_at((uint32_t)se_paint_terrain_get_terrain(action));
+        eu_open(kind, 1, t && terrain_get_objects_n(t) > 0);
+        break;
+    }
+    case EU_MOVE_UNITS:   // the pick-up opens the step, the putting down goes on with it
+        if (g_eu_stroke_vt != &g_eu_keys[kind] || !g_eu_open || se_move_get_lift(action)) eu_open(kind, 2, 1);
+        break;
+    case EU_CREATE_BLANK_MAP: case EU_CREATE_RANDOM_MAP: eu_clear(); g_eu_depth++; break;   // nothing of before stands
+    case EU_UNDO: hook_eu_undo(action); break;
+    case EU_REDO: hook_eu_redo(action); break;
+    case EU_TEST: eu_clear(); break;   // a game of the scenario: the editor's world read again after it
+    }
+}
+#endif
+
 internal void editor_undo_install(void) {
+#ifdef EE_MOD_NATIVE
+    int n = patch_minimap_redraw(hook_eu_minimap) + ageofai_on_editor_action(editor_undo_action)
+            + ageofai_editor_undo_keys((void *)eu_key_undo, (void *)eu_key_redo);
+    if (g_log) fprintf(g_log, "# editor: undo %s (the editor's actions told, the paint tools' boxes, Ctrl+Z and Ctrl+Y: %d/3)\n", n == 3 ? "hooked" : "FAILED", n);
+#else
     int n = patch_se_place_unit(hook_eu_se_place_unit) + patch_se_place_wall(hook_eu_se_place_wall) + patch_se_place_gate(hook_eu_se_place_gate)
             + patch_se_delete(hook_eu_se_delete) + patch_se_move(hook_eu_se_move) + patch_se_rotate(hook_eu_se_rotate)
             + patch_se_blank_map(hook_eu_se_blank_map) + patch_se_random_map(hook_eu_se_random_map)
@@ -464,4 +515,5 @@ internal void editor_undo_install(void) {
             + patch_se_undo(hook_eu_undo) + patch_se_redo(hook_eu_redo) + patch_minimap_redraw(hook_eu_minimap);
     int read = patch_se_quick_read(hook_eu_read);
     if (g_log) fprintf(g_log, "# editor: undo %s\n", n == 15 && read ? "hooked" : "FAILED");
+#endif
 }

@@ -379,6 +379,14 @@
 #include "ee/EECPPlayerInteractionManager.h"
 #include "ee/EEModOverride.h"
 #include "ee/EECheatCodes.h"
+#include "ee/EEModNative.h"
+#include "lle/ISKeyCode.h"
+#include "ee/EEUIFSEUndo.h"
+#include "ee/EEUIFSERedo.h"
+#include "ee/EESEADeleteUnit.h"
+#include "ee/EESEAMoveUnit.h"
+#include "ee/EESEAPaint.h"
+#include "ee/EESEAPaintTerrain.h"
 #include "api/layer.h"
 
 extern "C" ee_ui_control *button_new(unsigned long id, void *normal, void *focused, void *pressed, const float rect[4], ee_ui_form *form, unsigned long index, unsigned long border)
@@ -729,4 +737,99 @@ extern "C" int effect_mgr_add_on_unit(ee_effect_mgr *effect_mgr, ee_unit *unit, 
     return static_cast<int>(theManager->EEEffectManager::CreateUnitEffect(
         layer::obj<EEUnit>(unit), static_cast<EEGraphicEffect*>(effect), reinterpret_cast<EEEffectHandle*>(handle),
         keeps_unit != 0, tag_point, goal));
+}
+
+// THE SCENARIO EDITOR'S UNDO (his engine/editor_undo.c): no action of the editor is patched here, the editor tells
+// each one it runs, before and after it (editor_action, ee/EEModEvents.h), by its kind - his editor_undo_action keeps
+// these numbers, EEModEditorActionKind's, as editor_undo.c's EU_* names them: a change on either side changes both
+static_assert(kModEditorActionPlaceUnit == 1 && kModEditorActionPlaceWall == 2 && kModEditorActionPlaceGate == 3
+              && kModEditorActionDeleteUnits == 4 && kModEditorActionMoveUnits == 5 && kModEditorActionRotateUnits == 6
+              && kModEditorActionPaintArea == 7 && kModEditorActionPaintElevation == 8
+              && kModEditorActionPaintMountains == 9 && kModEditorActionPaintTerrain == 10
+              && kModEditorActionCreateBlankMap == 11 && kModEditorActionCreateRandomMap == 12
+              && kModEditorActionUndo == 13 && kModEditorActionRedo == 14 && kModEditorActionQuickSaveLoad == 15
+              && kModEditorActionTest == 18 && kModEditorActionPlaceUnitsAt == 20 && kModEditorActionCount == 21,
+              "editor_undo.c's kinds of the editor's actions");
+namespace layer {
+extern const EEModHost* gModHost;
+extern const EEMod* gMod;
+}
+extern "C" { typedef void (*editor_action_fn)(void *action, int kind, int done); }
+static editor_action_fn sEditorAction;
+// the action as its own class for the two whose members he reads (the move's pick-up, the terrain painted), cast
+// down by the kind the game told (a module's dynamic_cast is no test across the exe and the module)
+static void EditorAction(EEAction* inAction, long inKind, bool inDone)
+{
+    void* theAction = inAction;
+    if (inKind == kModEditorActionMoveUnits)
+        theAction = static_cast<EESEAMoveUnit*>(inAction);
+    else if (inKind == kModEditorActionPaintTerrain)
+        theAction = static_cast<EESEAPaintTerrain*>(inAction);
+    sEditorAction(theAction, static_cast<int>(inKind), inDone ? 1 : 0);
+}
+// his handler of the editor's actions -> 1 when the host took it; taken only while EEModMain runs, when his install()
+// asks (main.cpp)
+extern "C" int ageofai_on_editor_action(editor_action_fn inFunction)
+{
+    if (layer::gModHost == NULL || layer::gMod == NULL)
+        return 0;
+    sEditorAction = inFunction;
+    EEModEditorActionFunction theHandler = EditorAction;
+    return layer::gModHost->mOn(*layer::gMod, "editor_action", reinterpret_cast<EEModFunction>(theHandler)) ? 1 : 0;
+}
+
+// his Ctrl+Z and Ctrl+Y (editor_undo.c eu_key_undo, eu_key_redo: each queues the Undo or Redo button's action), the
+// editor's keys of the mod given as the editor is made (editor_made): retail adds them to the editor's form itself
+static void* sUndoKey;
+static void* sRedoKey;
+static void EditorUndoKeys(EEUIFScenarioEditor* inEditor, unsigned long& ioIndex)
+{
+    (void)ioIndex;
+    inEditor->AddModHotKey(kKeyZ, kKeyControl, kKeyNone, kKeyNone, new layer::OwnEvent(sUndoKey), NULL, NULL);
+    inEditor->AddModHotKey(kKeyY, kKeyControl, kKeyNone, kKeyNone, new layer::OwnEvent(sRedoKey), NULL, NULL);
+}
+extern "C" int ageofai_editor_undo_keys(void *undo, void *redo)
+{
+    if (layer::gModHost == NULL || layer::gMod == NULL)
+        return 0;
+    sUndoKey = undo;
+    sRedoKey = redo;
+    EEModEditorMadeFunction theHandler = EditorUndoKeys;
+    return layer::gModHost->mOn(*layer::gMod, "editor_made", reinterpret_cast<EEModFunction>(theHandler)) ? 1 : 0;
+}
+
+// the action the Undo or Redo button posts, of the mod's own making (a hotkey's)
+extern "C" void se_undo_queue(int redo)
+{
+    if (redo != 0)
+        gUserInterface->PostAction(new EEARedo);
+    else
+        gUserInterface->PostAction(new EEAUndo);
+}
+
+// a unit taken off as the editor's Delete takes one: the action's run on an action of the stack, as retail's, never
+// posted (his undo works inside the editor's loop of actions already); its run reads the unit and its player alone
+extern "C" void se_unit_delete_by_id(int id, int player)
+{
+    alignas(EESEADeleteUnit) unsigned char theRoom[sizeof(EESEADeleteUnit)] = {};
+    EESEADeleteUnit* theDelete = reinterpret_cast<EESEADeleteUnit*>(theRoom);
+    theDelete->mUnitId = layer::as<unsigned long>(id);
+    theDelete->mPlayer = layer::as<long>(player);
+    theDelete->EESEADeleteUnit::Virtual4();
+}
+
+extern "C" void mesh_set_color_index(void *mesh, unsigned long x, unsigned long y, uint8_t i)
+{
+    layer::obj<GETerrainMesh>(mesh)->SetColorFromColorTableIndex(x, y, i);
+}
+
+// a box of ground his undo put back, told as the elevation brush tells its own: the minimap, the effects on the
+// ground, the minimap's picture
+extern "C" void ground_tell(int x_lo, int x_hi, int y_hi, int y_lo)
+{
+    if (gMiniMap != NULL)
+        gMiniMap->RedrawRect(x_lo, x_hi, y_hi, y_lo);
+    gEffectManager->ElevationChanged(x_lo, y_hi, x_hi, y_lo);
+    if (gMiniMap != NULL)
+        gMiniMap->Refresh();
 }

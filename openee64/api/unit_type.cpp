@@ -181,9 +181,21 @@ extern "C" { typedef void (*fire_hook)(ee_unit_type *, ee_unit *); }
 static fire_hook sHook_fire;
 // not 0 while EEUnitClass::FireOnAttackFrame runs down to its call of FireShot: that call is not one of his four sites
 static thread_local int sFireOnFrame;
+// not 0 while the function underneath FireShot runs down to its call of EEFindDropLocation, the shot's aim (his
+// patch_aim's call site): that call takes it, so the shot's later calls are not his site
+static thread_local int sShotAim;
 extern "C" int patch_fire(fire_hook h, int *of) { sHook_fire = h; if (of != NULL) *of += 4; return 4; }
 extern "C" void (*sNext_fire)(EEUnitClass*, EEComplexUnit*) __asm__(EE_MOD_DECORATED("?FireShot@EEUnitClass@@QEAAXPEAVEEComplexUnit@@@Z$next", "_ZN11EEUnitClass8FireShotEP13EEComplexUnit$next"));
 extern "C" void (*sNext_fire_on_frame)(EEUnitClass*, EEComplexUnit*, long, long) __asm__(EE_MOD_DECORATED("?FireOnAttackFrame@EEUnitClass@@QEAAXPEAVEEComplexUnit@@JJ@Z$next", "_ZN11EEUnitClass17FireOnAttackFrameEP13EEComplexUnitll$next"));
+
+// the shot fired underneath, which tells EEFindDropLocation its aim (every shot's: his patch_aim is in FireShot itself)
+static void FireShotUnderneath(EEUnitClass* inClass, EEComplexUnit* inUnit)
+{
+    int theShotAim = sShotAim;
+    sShotAim = 1;
+    sNext_fire(inClass, inUnit);
+    sShotAim = theShotAim;
+}
 
 // EEUnitClass::FireShot: his patch_fire (hook_fire, aim.c), for the callers his four call sites stand in
 void EEUnitClass::FireShot(EEComplexUnit* inUnit)
@@ -191,7 +203,7 @@ void EEUnitClass::FireShot(EEComplexUnit* inUnit)
     int theOnFrame = sFireOnFrame;
     sFireOnFrame = 0;   // a shot this one sets off is its own call
     if (sHook_fire == NULL || theOnFrame != 0)
-        sNext_fire(this, inUnit);
+        FireShotUnderneath(this, inUnit);
     else
         sHook_fire(layer::as<ee_unit_type *>(this), layer::give<ee_unit *>(inUnit));
     sFireOnFrame = theOnFrame;
@@ -205,7 +217,62 @@ void EEUnitClass::FireOnAttackFrame(EEComplexUnit* inUnit, long inArg, long inFr
     sFireOnFrame--;
 }
 
-extern "C" void unit_type_fire(ee_unit_type *unit_type, ee_unit *u) { sNext_fire(layer::obj<EEUnitClass>(unit_type), layer::arg(u)); }
+extern "C" void unit_type_fire(ee_unit_type *unit_type, ee_unit *u) { FireShotUnderneath(layer::obj<EEUnitClass>(unit_type), layer::arg(u)); }
+
+// over: EEFindDropLocation
+// EEFindDropLocation serves two of his installers, each one call site of it: patch_aim (the shot's, in
+// EEUnitClass::FireShot) and patch_missile_aim (a homing missile's, each step, in EEPMMissile::Home). Its other callers
+// - the range tests (EECanBallisticHit, EEGetHitDistanceSquared), the aircraft's runs, the unit AI - go to the function
+// underneath, unled, as on retail. The shot is told by sShotAim, which FireShotUnderneath sets and its first call takes
+// (before it FireShot only starts the reload); the missile by its class's physics model, EEPMMissile, the one Home
+// steers (Home is not opened, and no other caller is a missile)
+extern "C" { typedef void (*aim_hook)(ee_unit *, ee_unit **, float *, void *); }
+static aim_hook sHook_aim;
+static aim_hook sHook_missile_aim;
+extern "C" int patch_aim(aim_hook h) { sHook_aim = h; return 1; }
+extern "C" int patch_missile_aim(aim_hook h) { sHook_missile_aim = h; return 1; }
+extern "C" void (*sNext_aim)(EEComplexUnit*, EEUnit**, GE3DPoint*, EEUnit*) __asm__(EE_MOD_DECORATED("?EEFindDropLocation@@YAXPEAVEEComplexUnit@@PEAPEAVEEUnit@@PEAVGE3DPoint@@PEAV2@@Z$next", "_Z18EEFindDropLocationP13EEComplexUnitPP6EEUnitP9GE3DPointS2_$next"));
+
+// a missile homing: its class's physics model is EEPMMissile (by decorated name, as is_missile_class: Art of
+// Conquest's module makes its own). A class may have no physics model (the game tests it before each step): the range
+// tests ask for buildings too
+static bool IsHoming(const EEComplexUnit* inUnit)
+{
+    const EEPhysicsModel* theModel = inUnit->mUnitClass->mPhysicsModel;
+    return theModel != NULL && std::strcmp(layer::class_name(typeid(*theModel)), layer::class_name(typeid(EEPMMissile))) == 0;
+}
+
+void EEFindDropLocation(EEComplexUnit* inUnit, EEUnit** outTarget, GE3DPoint* outLocation, EEUnit* inTarget)
+{
+    aim_hook theHook = NULL;
+    if (sShotAim != 0) {
+        sShotAim = 0;
+        theHook = sHook_aim;
+    } else if (sHook_missile_aim != NULL && IsHoming(inUnit)) {
+        theHook = sHook_missile_aim;
+    }
+    if (theHook == NULL) {
+        sNext_aim(inUnit, outTarget, outLocation, inTarget);
+        return;
+    }
+    // his point is a float[3]: the aim copied back, never the point itself handed over
+    float theAim[3] = { 0.0f, 0.0f, 0.0f };
+    theHook(layer::as<ee_unit *>(inUnit), layer::as<ee_unit **>(outTarget), theAim, inTarget);
+    outLocation->mX = theAim[0];
+    outLocation->mY = theAim[1];
+    outLocation->mZ = theAim[2];
+}
+
+// the aim his hooks ask first: the function underneath (the game's, or another mod's), his fourth argument its target
+// (spread_missiles' other target, else none: the goal's)
+extern "C" void unit_aim(ee_unit *u, ee_unit **target, float *aim, void *zero)
+{
+    GE3DPoint thePoint;
+    sNext_aim(layer::obj<EEComplexUnit>(u), layer::as<EEUnit**>(target), &thePoint, static_cast<EEUnit*>(zero));
+    aim[0] = thePoint.mX;
+    aim[1] = thePoint.mY;
+    aim[2] = thePoint.mZ;
+}
 
 // over: EEUCMissile::LaunchProjectile
 extern "C" { typedef int (*missile_launch_hook)(ee_unit_type *, ee_unit *, float *); }

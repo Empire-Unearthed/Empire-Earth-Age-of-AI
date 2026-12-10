@@ -597,7 +597,6 @@ graphics_held_at	reinterpret_cast from 'volatile bool *' to 'uint8_t *' (aka 'un
 graphics_lock	retail only: retail render lock for drawlist.c hook_acquire (patch_acquire has no override on OpenEE64)
 graphics_message	static assertion failed due to requirement 'sizeof(void *) == 0': no plain way from his type to ours: a hand-written adapter
 ground_point	too many arguments to function call, expected 0, have 2
-ground_tell	retail only: retail-only: editor undo's ground notification; patch_se_* editor installers not served
 hook_messages_register	retail only: retail-only: call-site patch of messages_register; OpenEE64 registers via messages.cpp mod_msg_install
 icon_bar_init	no matching member function for call to 'EEUICUnitIconBar'
 icon_bar_mouse_l_button_down	'EEUIMiniMap::MouseLButtonDown' is not a member of class 'EEUICUnitIconBar'
@@ -625,7 +624,6 @@ material_get_colour	static assertion failed due to requirement 'sizeof(vec3) == 
 material_get_polygon_count	refused: his uint32_t* over the material's unsigned longs per level of detail (8 bytes on Linux and macOS) - his code reads and sets them one at a time: material_lod_first/_count, material_set_lod_first/_count
 material_get_polygon_first	refused: his uint32_t* over the material's unsigned longs per level of detail (8 bytes on Linux and macOS) - his code reads and sets them one at a time: material_lod_first/_count, material_set_lod_first/_count
 material_set_colour	static assertion failed due to requirement 'sizeof(GEColor) == 0': no plain way from his type to ours: a hand-written adapter
-mesh_set_color_index	not yet (not reached in a game): layer: GETerrainMesh::SetColorFromColorTableIndex(x, y, index) on the mesh object
 mesh_surface_z	not yet (not reached in a game): layer: GETerrainMesh::GetMeshZ and GETerrainMesh::GetWaterInfo (bit 0x80), plus serve mesh_z and mesh_has_tile
 mod_msg_build	retail only: retail factory for the mod message; OpenEE64 registers layer::ModMessage (kind 0xaf) through EEModRegisterClass instead
 mod_msg_execute	retail only: vtable slot of the retail hand-built message; replaced by layer::ModMessage::Execute (openee64/api/messages.cpp)
@@ -686,7 +684,6 @@ se_terrain_color_type_push	not yet (not reached in a game): layer: push_back on 
 se_terrain_destroy	too many arguments to function call, expected 0, have 1
 se_terrain_init	no matching member function for call to 'EEUIFSETerrain'
 se_test_init	no matching function for call to 'as'
-se_unit_delete_by_id	not yet (not reached in a game): layer: construct a real EESEADeleteUnit with mUnitId and mPlayer set, then call its Virtual4 (run)
 se_unit_destroy	too many arguments to function call, expected 0, have 1
 se_unit_init	no matching member function for call to 'EESEUnit'
 sel_pack	use of undeclared identifier 'CompressUnits'
@@ -729,7 +726,6 @@ unit_goal_queue	'EEComplexUnit::GetQueueGoals' is not a member of class 'EEUnit'
 unit_mgr_train_citizens	no matching function for call to 'as'
 unit_mgr_type_list	read as adapter: Agree with the first reader: EECPUnitManager::GetUnits(long) is the function at 0x494608 (EECPUnitManager.cpp:525, header '// 0x94608', functions.tsv gold 0x48f8af matches his ee address) and has a single overload, but it returns our std::deque<EEComplexUnit*>* while his callers rea
 unit_push_at	static assertion failed due to requirement 'sizeof (layer::obj(o)->mPushVelocityX) == sizeof(vec2)': his type and ours differ in size
-unit_reload_wait	calls EEComplexUnit::Fn1FEA22, which the exe does not export
 unit_set_collision_tile	static assertion failed due to requirement 'sizeof(U2DPoint<long>) == 0': no plain way from his type to ours: a hand-written adapter
 unit_set_contacts	static assertion failed due to requirement 'sizeof(UList<EEComplexUnit *>) == 0': no plain way from his type to ours: a hand-written adapter
 unit_set_guard_pos	static assertion failed due to requirement 'sizeof(GE3DPoint) == 0': no plain way from his type to ours: a hand-written adapter

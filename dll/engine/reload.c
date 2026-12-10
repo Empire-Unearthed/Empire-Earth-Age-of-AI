@@ -14,7 +14,9 @@ internal int g_rl_mode;
 #define RL_AOC_LO 0.8f   // AoC's dbworld.dat, rows +0x984 / +0x988
 #define RL_AOC_HI 1.2f
 
+#ifndef EE_MOD_NATIVE
 internal void __thiscall hook_reload_wait(ee_unit *u, int reload) { unit_set_reload(u, reload); }   // AoC: ee
+#endif
 
 __attribute__((used)) void __stdcall reload_aoc(ee_unit *u, int reload) {   // the 2017 update: aoc
     ee_physics *ph = game_physics();
@@ -32,12 +34,26 @@ __attribute__((naked, used)) void reload_aoc_thunk(void) {
         "ret\n\t");
 }
 
+#ifdef EE_MOD_NATIVE
+// OpenEE64: Empire Earth's four stores are one function opened for override (unit.reload_wait, StartReloadTimer):
+// reload_aoc's draw, its wait handed on to the function underneath (the game's store, or another mod's timing)
+internal void __thiscall hook_reload_aoc(ee_unit *u, int reload) {
+    unit_reload_wait(u, (int)(physics_random_range(game_physics(), RL_AOC_LO, RL_AOC_HI) * (float)reload));
+}
+#endif
+
 internal void reload_install(void) {
     g_rl_mode = g_set.reload;
     const char *mode = g_rl_mode == RL_EE ? "ee" : g_rl_mode == RL_AOC ? "aoc" : "game";
     int aoc = build_is("aoc"), ok = 0, of = 0;
+#ifdef EE_MOD_NATIVE
+    // OpenEE64: Art of Conquest's four calls are its module's own texts, which call its own function there, never an
+    // override - ee under AoC is the game's own
+    if (g_rl_mode == RL_AOC && !aoc) ok = patch_reload_wait(hook_reload_aoc, &of);
+#else
     if (g_rl_mode == RL_EE && aoc) ok = patch_reload_wait(hook_reload_wait, &of);
     else if (g_rl_mode == RL_AOC && !aoc) ok = patch_reload_stores(reload_aoc_thunk);
+#endif
     else { if (g_log) fprintf(g_log, "# reload: %s (the game's own)\n", mode); return; }
     if (g_log) fprintf(g_log, "# reload: %s (%s %d/%d)\n", mode, aoc ? "AoC's random wait's calls" : "the 2017 update's stores", ok, 4);
 }

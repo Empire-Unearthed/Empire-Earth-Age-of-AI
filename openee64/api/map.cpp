@@ -437,3 +437,20 @@ extern "C" void map_elevation_change(ee_map *map, int *x_lo, int *x_hi, int *y_h
         if (theHis[i] != NULL)
             *theHis[i] = static_cast<int>(theBounds[i]);
 }
+
+// the ground's mesh as his undo puts a height back (editor_undo.c eu_ground_set): retail reaches GETerrainMesh through
+// the exe's imports
+extern "C" void mesh_set_z(void *mesh, unsigned long x, unsigned long y, float z)
+{
+    layer::obj<GETerrainMesh>(mesh)->SetZ(x, y, z);
+}
+
+extern "C" void mesh_compute_normal(void *mesh, unsigned long x, unsigned long y)
+{
+    layer::obj<GETerrainMesh>(mesh)->ComputeVertexNormal(x, y);
+}
+
+extern "C" void mesh_compute_shorelines(void *mesh, unsigned long x, unsigned long y)
+{
+    layer::obj<GETerrainMesh>(mesh)->ComputeShorelines(x, y);
+}

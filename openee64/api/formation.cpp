@@ -157,10 +157,7 @@ extern "C" void fslot_set_pos(void *s, vec3 p)
 // EEFormation::Arrange: his patch_formation_slots (hook_formation_slots, dll/engine/groupmove.c)
 extern "C" { typedef void (*formation_slots_hook)(void *formation, void *group, void *slots); }
 static formation_slots_hook sHook_formation_slots;
-// Refused while his patch_slot_goal has no place on OpenEE64 (the slot goal's own function in
-// EEActiveGroup::LayOutFormation): his slots without his slot goals send units to spots planned for other units,
-// and his install (groupmove.c) switches the whole feature off cleanly when this one does not take.
-extern "C" int patch_formation_slots(formation_slots_hook h) { (void)h; return 0; }
+extern "C" int patch_formation_slots(formation_slots_hook h) { sHook_formation_slots = h; return 1; }
 extern "C" void (*sNext_formation_slots)(EEFormation*, EEGroup*, std::vector<EEFormationSlot>&) __asm__(AOI_DECORATED("?Arrange@EEFormation@@UEAAXPEAVEEGroup@@AEAV?$vector@UEEFormationSlot@@V?$allocator@UEEFormationSlot@@@std@@@std@@@Z$next", "_ZN11EEFormation7ArrangeEP7EEGroupRSt6vectorI15EEFormationSlotSaIS3_EE$next", "_ZN11EEFormation7ArrangeEP7EEGroupRNSt3__16vectorI15EEFormationSlotNS2_9allocatorIS4_EEEE$next"));
 void EEFormation::Arrange(EEGroup* inGroup, std::vector<EEFormationSlot>& outSlots)
 {
@@ -171,4 +168,48 @@ void EEFormation::Arrange(EEGroup* inGroup, std::vector<EEFormationSlot>& outSlo
 extern "C" void formation_slots(void *formation, void *group, void *slots)
 {
     sNext_formation_slots(layer::obj<EEFormation>(formation), layer::obj<EEGroup>(group), *layer::obj<std::vector<EEFormationSlot> >(slots));
+}
+
+// over: EEActiveGroup::MakeSlotGoal
+// EEActiveGroup::MakeSlotGoal: his patch_slot_goal (hook_slot_goal, groupmove.c). Retail hooks LayOutFormation's
+// construction of the slot goal: his hook gets the goal's memory and the constructor's arguments, puts the unit's own
+// spot and facing in and builds the goal (goal_move_at). Here the function underneath makes the goal (the game's, or
+// another mod's MakeSlotGoal beneath this one): his hook is given a tag for the memory - he keeps it only as a flag of
+// the march, never reads or compares it (groupmove.c ff_group) - and goal_move_at on the tag asks the function
+// underneath with his point and facing (goal.cpp). The other arguments are the order's, as the game passes them
+extern "C" { typedef void *(*slot_goal_hook)(ee_goal *, float *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t); }
+static slot_goal_hook sHook_slot_goal;
+extern "C" int patch_slot_goal(slot_goal_hook h) { sHook_slot_goal = h; return 1; }
+extern "C" EEUnitGoal* (*sNext_slot_goal)(EEActiveGroup*, EEComplexUnit*, EEUGLocation*, const GE3DPoint&, float) __asm__(EE_MOD_DECORATED("?MakeSlotGoal@EEActiveGroup@@QEAAPEAVEEUnitGoal@@PEAVEEComplexUnit@@PEAVEEUGLocation@@AEBVGE3DPoint@@M@Z$next", "_ZN13EEActiveGroup12MakeSlotGoalEP13EEComplexUnitP12EEUGLocationRK9GE3DPointf$next"));
+
+// the slot goal his hook is asked for (LayOutFormation runs on the simulation's thread, one slot at a time); its
+// address is the tag
+struct SlotGoalCall {
+    EEActiveGroup* mGroup;
+    EEComplexUnit* mUnit;
+    EEUGLocation* mOrder;
+};
+static SlotGoalCall sSlotGoal;
+extern ee_goal* const gSlotGoalTag = reinterpret_cast<ee_goal*>(&sSlotGoal);
+
+EEUnitGoal* EEActiveGroup::MakeSlotGoal(EEComplexUnit* inUnit, EEUGLocation* inOrder, const GE3DPoint& inLocation, float inHeading)
+{
+    if (sHook_slot_goal == NULL)
+        return sNext_slot_goal(this, inUnit, inOrder, inLocation, inHeading);
+    sSlotGoal.mGroup = this;
+    sSlotGoal.mUnit = inUnit;
+    sSlotGoal.mOrder = inOrder;
+    // his point is a float[3] he writes his spot into, the heading the float's bits (fslot_get_facing)
+    float thePoint[3] = { inLocation.mX, inLocation.mY, inLocation.mZ };
+    uint32_t theHeading;
+    static_assert(sizeof(theHeading) == sizeof(inHeading), "the heading is 4 bytes");
+    memcpy(&theHeading, &inHeading, sizeof(theHeading));
+    return static_cast<EEUnitGoal*>(sHook_slot_goal(gSlotGoalTag, thePoint, inOrder->GetB1C() ? 1 : 0, inOrder->mIsForcedMove ? 1 : 0,
+                                                    inOrder->mShouldFace ? 1 : 0, theHeading, 0, 1));
+}
+
+// the slot goal of his point and facing, made underneath (his hook's goal_move_at on the tag)
+EEUnitGoal* SlotGoalUnderneath(const float* inPoint, float inHeading)
+{
+    return sNext_slot_goal(sSlotGoal.mGroup, sSlotGoal.mUnit, sSlotGoal.mOrder, GE3DPoint(inPoint[0], inPoint[1], inPoint[2]), inHeading);
 }

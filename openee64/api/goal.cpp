@@ -461,11 +461,18 @@ extern "C" void *goal_move_alloc(void)
     return ::operator new(sizeof(EEUGLocation));
 }
 
+// the slot goal's tag and its goal made underneath (formation.cpp: EEActiveGroup::MakeSlotGoal)
+extern ee_goal* const gSlotGoalTag;
+EEUnitGoal* SlotGoalUnderneath(const float* inPoint, float inHeading);
+
 extern "C" void *goal_move_at(ee_goal *g, float *pt, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t e, uint32_t f)
 {
     // d carries the yaw's bits; of the flags only the low byte counts
     float theYaw;
     std::memcpy(&theYaw, &d, sizeof theYaw);
+    // his slot goal: the function underneath makes it of the order, his point and yaw (its flags are the order's)
+    if (g == gSlotGoalTag)
+        return SlotGoalUnderneath(pt, theYaw);
     EEUGLocation* theGoal = ::new (static_cast<void*>(g)) EEUGLocation(reinterpret_cast<const GE3DPoint*>(pt), (a & 0xff) != 0, (b & 0xff) != 0, (c & 0xff) != 0, theYaw, (e & 0xff) != 0, static_cast<unsigned char>(f));
     return theGoal;
 }

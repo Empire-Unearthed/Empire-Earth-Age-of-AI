@@ -372,3 +372,5 @@ EEGraphicEffect.colour	EEGraphicEffect::mParam5
 EEMessage.from	EEMReturnToBase::mOriginatingSlot
 EEUnit.physics	EEUnit::mComplexUnit
 ee_region.number	EEAIContinent::mID
+EETargetSearch.unit	EEUUTargetSearch::mUnit
+EETargetSearch.player	EEUUTargetSearch::mPlayer

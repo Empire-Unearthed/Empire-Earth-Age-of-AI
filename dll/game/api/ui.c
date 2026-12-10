@@ -371,6 +371,12 @@ internal inline void ground_tell(int x_lo, int x_hi, int y_hi, int y_lo) {
     ground_changed(*(void **)editor_ground_listeners_at(), x_lo, y_hi, x_hi, y_lo);
     if (mm) minimap_paint_done(mm);
 }
+#ifdef EE_MOD_NATIVE
+// OPENEE64: functions (openee64/api/ui.cpp) - no action is patched, the editor tells each one by its kind, before and
+// after it runs (editor_action); the Ctrl+Z and Ctrl+Y events given to the editor as it is made (editor_made). 1: taken
+int ageofai_on_editor_action(void (*fn)(void *action, int kind, int done));
+int ageofai_editor_undo_keys(void *undo, void *redo);
+#endif
 // THE SCENARIO EDITOR'S SELECTION (engine/editor_formation.c): its units (EEUnit*, a vector of the form: begin, end)
 internal inline int editor_selection_n(const ee_editor_form *f) {
     ee_unit **const *v = (ee_unit **const *)(const void *)editor_form_selection_at(f);   // v[0] begin, v[1] end
