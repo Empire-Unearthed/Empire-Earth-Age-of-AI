@@ -43,6 +43,7 @@ internal const struct { const char *tag; void *p; size_t n; } k_blocks[] = {
     B(g_sw_gates),   // ... and its gates: where they stood, which way, gone and to be laid again
     B(g_sw_once),   // ... and the tiles of its walls seen closing something (ONCE CLOSED: never taken down for closing nothing)
     B(g_gate_lock),   // ai/gatelock.c: the gates the AIs locked (the lock itself is in the game's save)
+    B(g_found), B(g_found_town), B(g_found_ntown),   // ai/founding.c: the search for the first town, its parties and what it gave up - pointers found again by id
 #undef B
 };
 internal uint8_t *llm_mem_save(uint32_t *size);              // llm.c: the language model's memories (variable size)
@@ -234,6 +235,7 @@ internal void persist_blocks(const uint8_t *p, size_t len, int v1, const char *w
     if (broken && g_log) fprintf(g_log, "# persist: %s ends in a broken block - the rest left out\n", what);
     intel_loaded();
     armies_loaded();
+    founding_loaded();
     if (g_log) fprintf(g_log, "# persist: state of %s restored (saved at %.1f min): %d blocks, %d skipped\n", name,
                        saved_at / 60000.0, got, skipped);
 }

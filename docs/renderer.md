@@ -1371,6 +1371,26 @@ map's shapes without the depth test (over everything of the map); the text from 
 `overlay_on(layer)` before the work, `overlay_begin(layer, key, now, ttl)` ... `overlay_line / overlay_circle /
 overlay_tiles` ... `overlay_end()`.
 
+Readable on big maps (2026-12-08, the player of a gigantic map with six AIs: "the ai overlay is still a mess, espacialy
+on larger maps its lost of noise and lines all across the map" - seen in a test game: every territory's lines of every AI
+and the territories' own at its middle, at the screen's size at any zoom, three and four deep; most of the lines the
+borders between territories nobody holds). Three things, base/overlay.c DETAIL BY ZOOM:
+- A shape says from which zoom on it is drawn and how much its text matters: `overlay_level(detail, pri)` before the
+  shapes it is for (`OVD_ALWAYS`, `OVD_MID`, `OVD_NEAR`; `OVP_LOW` .. `OVP_TOP`; overlay_begin starts with OVD_ALWAYS,
+  OVP_NORMAL - the layers that say nothing are drawn as before). The renderer measures the screen's pixels a tile where
+  the camera looks at the ground (render_overlay.c ro_scale: 8 and more everything, 3.5 and more OVD_MID, under it
+  OVD_ALWAYS alone; a level left only 8% past its bound) and draws what the zoom allows (ro_shapes; the ground's picture
+  too). Far out a line is at least 1.5 pixels wide and a dashed one whole. The pipe's `overlay` names the detail.
+- No label over another (ro_labels): a label is the lines one producer wrote at one place; placed by weight, of one
+  weight the nearer to the screen's middle first; one that would cover a placed one is left out whole. Labels of one
+  place (several AIs' and the territories' own on one territory) are stacked by whole lines, 6 at most; one of
+  OVP_HIGH or more moves 2 lines out of another's way.
+- Less said: ai/ai_overlay.c BY ZOOM (no "0 warships, 0 enemy", "fish 0 food", "0 of 0 soldiers"; scouts, defences and
+  sieges of fewer than 5, citizens, empty seas close up only; a push, a territory under attack or being lost at any
+  zoom and first), game/territory.c ter_border BY ZOOM (a border between two holders at any zoom, inside a holder's land
+  from the middle zoom on, between two territories nobody holds close up only and fainter; an unheld territory's facts
+  close up only).
+
 The setting's default is `auto` (2026-10-27, the player): the own renderer when the game folder has no ddraw.dll -
 Windows' own DirectDraw crashes the game windowed (DX7HRTnLDisplay.dll+c7d8) - else the wrapper there; `wrapper` and
 `own` choose either outright. With `own` a ddraw.dll in the folder is still loaded (the engine loads every DLL there,
@@ -1568,9 +1588,11 @@ tells the last map's casters, ground batches, box, sun and shadow colour), engin
   A near map no finer than the next by 1.5 isn't drawn: looking down from the usual zoom or farther (2.2: 92 tiles
   across, 44 texels a tile) the main map alone is drawn, as before. The older sun step's map (THE SUN IN STEPS) has
   near maps of its own. Measured on Continental seed 5, paused, the same frame both ways: at zoom 0.6 a near map 16
-  tiles wide, 128 texels a tile (the main map 64); at 0.3 11 tiles, 186. The overlay's picture of the ground has a
-  near one too (render_ground.c THE OVERLAY'S NEAR PICTURE, `picture ovnear on | off`): a square of the view's near
-  half by ratio, up to 128 pixels a tile against the whole picture's 32.
+  tiles wide, 128 texels a tile (the main map 64); at 0.3 11 tiles, 186. The overlay's pictures of the ground are cut
+  the same way, by distance from the eye (render_ground.c THE OVERLAY'S LEVELS, `picture ovlevels [1..6]`): up to six
+  2048-pixel squares, each out to twice the last's distance, at a power of two pixels a tile (128 at most), the last
+  the whole view - so a line keeps its sharpness from one camera step to the next, where the one near picture of before
+  (the near half by ratio, 128 pixels a tile, against the whole one's 32) went four times coarser at its edge.
 - The ground's vertices are the game's own transform into the camera's space (its view only swaps y and z - measured:
   ground vertex (-0.7, 31.2, -6.8) with the camera at tile 73,86), so their place in the world needs the camera the
   units are drawn with - later in the frame, known when the list is drawn: the terrain's constants get the map's

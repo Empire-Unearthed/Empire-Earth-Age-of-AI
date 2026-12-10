@@ -43,14 +43,14 @@ internal int uf_seen(ee_unit *u, unsigned pi) {
     uint16_t *vis = v ? unit_vis_get_seen(v) : NULL;
     return vis && pi < 16 && sight_count(vis[pi]) != 0;
 }
-// the nearest enemy unit u can hurt within its range + UF_REACH that its player sees, NULL none
-internal ee_unit *uf_pick(ee_unit *u) {
+// the nearest enemy unit u can hurt within its range + reach tiles that its player sees, NULL none
+internal ee_unit *uf_pick(ee_unit *u, int reach) {
     ee_player *pl = unit_get_owner(u);
     ee_unit_type *td = unit_get_type_data(u);
     ee_unit_stats *st = unit_get_stats(u);
     if (!pl || !td) return NULL;
     unsigned pi = (unsigned)player_get_index(pl);
-    float r = (st ? unit_stats_get_range(st) : unit_type_get_range(td)) + UF_REACH;
+    float r = (st ? unit_stats_get_range(st) : unit_type_get_range(td)) + (float)reach;
     ivec2 p = unit_get_tile(u);
     ee_unit *best = NULL;
     long bd = 0;
@@ -80,7 +80,7 @@ internal void units_first_tick(void) {
         ee_goal *g = unit_get_goal(u);
         if (!g || !goal_is_attack(g) || goal_get_ordered(g) || !unit_alive(u) || !uf_building(goal_get_target(g))) continue;
         g_uf_looked++;
-        ee_unit *t = uf_pick(u);
+        ee_unit *t = uf_pick(u, UF_REACH);
         if (!t) continue;
         attack_retarget(u, g, t);
         g_uf_switched++;
@@ -161,10 +161,73 @@ internal void answer_fire_tick(void) {
     }
 }
 
-internal void units_first_new_game(void) { g_uf_looked = g_uf_switched = g_af_looked = g_af_sent = 0; }
+// NEAREST FIRST (`nearest_first`; the player 2026-12-07: "its a general problem, units fixate on a single unit and walk
+// straigh trough the enemy lines to hunt it down instead of engaging the enemies near it"): a unit that picked an enemy
+// unit by itself walks after it as long as it sees it (generic attack.tai: CheckRange -> ShouldIFollowEnemyUnit with
+// CanIMoveFreely, the stance's pursuit), and looks at nothing else on the way - UnderAttack answers an attacker only
+// while it is idle or shooting a defenceless building. So every UF_EVERY ms at the safe point: a fighting unit (not a
+// citizen, priest or transport) whose attack goal is its own (goal +0x1C 0: a click's or an AI's order is never
+// changed) and aimed at a unit beyond its range + NF_REACH takes the nearest enemy unit within that reach that its player
+// sees and its weapon can hurt, when there is one nearer than its target - in the same goal (attack_retarget, as
+// units_first). 1: every player's units, 2: the computer players' only. Tests: [autotest] nearest_first_players (the
+// players' numbers, e.g. 23) - only those players' units, for a comparison in one game.
+// MEASURED 2026-12-07 on his save zz_siege (minute 99.5 to 131, P3 attacking P2's towns, 6 games each; the value of
+// what each side killed and lost): nobody - P2 killed 24.0k / lost 28.1k, P3 28.2k / 24.0k; P2's units only - P2 29.2k
+// / 27.2k; P3's only - P3 26.4k / 19.5k: whichever side has it trades better (P2 +22% killed for the same losses, P3
+// -19% lost); 100-400 turns a game. On for every player's units.
+#define NF_REACH 2
+
+internal int g_nf_on;
+internal unsigned g_nf_mask = 0xFFFFu;
+internal unsigned g_nf_looked, g_nf_switched;   // `nearest_first` lines: units walking after their pick looked at, turned on a nearer one
+
+internal void nearest_first_tick(void) {
+    static uint32_t last;
+    uint32_t now = game_time();
+    if (!g_nf_on || !game_map()) return;
+    if (now < last) last = 0;   // a new game
+    if (last && now - last < UF_EVERY) return;
+    last = now ? now : 1;
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
+        ee_unit *u = it.u;
+        ee_goal *g = unit_get_goal(u);
+        if (!g || !it.td || !goal_is_attack(g) || goal_get_ordered(g) || !af_fighter(it.td) || !unit_alive(u) || !unit_on_map(u)) continue;
+        ee_unit *t = goal_get_target(g);
+        ee_unit_type *tt = t ? unit_get_type_data(t) : NULL;
+        if (!tt || !uf_unit(tt) || !unit_alive(t)) continue;   // a building: units_first's
+        ee_player *pl = unit_get_owner(u);
+        int pi = pl ? player_get_index(pl) : 0;
+        if (pi <= 0 || pi > 15 || !(g_nf_mask >> pi & 1) || (g_nf_on == 2 && player_is_human(pl))) continue;
+        ee_unit_stats *st = unit_get_stats(u);
+        float r = (st ? unit_stats_get_range(st) : unit_type_get_range(it.td)) + NF_REACH;
+        ivec2 p = unit_get_tile(u);
+        long dt = ivec2_dist2(unit_get_tile(t), p);
+        if ((float)dt <= r * r) continue;   // at it, or nearly
+        g_nf_looked++;
+        ee_unit *e = uf_pick(u, NF_REACH);
+        if (!e || e == t || ivec2_dist2(unit_get_tile(e), p) >= dt) continue;
+        attack_retarget(u, g, e);
+        g_nf_switched++;
+    }
+    static uint32_t logged;
+    if (g_log && (now < logged || now - logged >= 60000)) {
+        logged = now;
+        fprintf(g_log, "# nearest_first: at %.1f min: %u looks at units walking after their pick, %u turned on a nearer one\n", now / 60000.0,
+                g_nf_looked, g_nf_switched);
+    }
+}
+
+internal void units_first_new_game(void) { g_uf_looked = g_uf_switched = g_af_looked = g_af_sent = g_nf_looked = g_nf_switched = 0; }
 
 internal void units_first_install(void) {
     g_uf_on = g_set.units_first;
     g_af_on = g_set.answer_fire;
-    if (g_log) fprintf(g_log, "# units_first: %d, answer_fire %d\n", g_uf_on, g_af_on);
+    g_nf_on = g_set.nearest_first;
+    if (g_autotest) {   // NEAREST FIRST: only these players' units
+        char vp[32];
+        os_ini_get("autotest", "nearest_first_players", "", vp, sizeof vp, g_ini);
+        if (vp[0]) g_nf_mask = 0;
+        for (char *c = vp; *c; c++) if (*c >= '0' && *c <= '9') g_nf_mask |= 1u << (*c - '0');
+    }
+    if (g_log) fprintf(g_log, "# units_first: %d, answer_fire %d, nearest_first %d (players %04x)\n", g_uf_on, g_af_on, g_nf_on, g_nf_mask);
 }

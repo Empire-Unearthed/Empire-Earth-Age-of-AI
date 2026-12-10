@@ -20,7 +20,7 @@
 #define TC_SIDE 64       // a chunk's side, in tiles
 #define TC_STATES 128    // the states the groups are drawn in (all chunks'; full: made anew, every chunk with it)
 #define TC_GENS 5
-typedef struct { rd_surface *tex; DWORD rs[RD_RS]; DWORD tss[RD_TSS]; int role, sil; float b; } tc_state;
+typedef struct { rd_surface *tex; DWORD rs[RD_RS]; DWORD tss[RD_TSS]; int role, sil, fog_world; float b; } tc_state;
 typedef struct { uint32_t state, at, n, first, count; } tc_group;   // a draw: its state, its list's place, its entries
 typedef struct { uint32_t state, at, n; rb_world e; } tc_ent;       // an entry taken while a chunk is made
 typedef struct { in_card *a, *b; float size, at[3]; const WORD *idx; DWORD ni; uint32_t state; rb_world e; } tc_card;
@@ -147,6 +147,8 @@ internal uint32_t tc_state_of(const rd_device *d, int role, int sil) {
     memset(&s, 0, sizeof s);
     s.tex = d->tex[0];
     memcpy(s.rs, d->rs, sizeof s.rs);
+    s.fog_world = rd3_fog_world(d);   // the world's fog: this frame's at its draw, not the one it was made in (render_3d.c THE FRAME'S WORLD FOG)
+    if (s.fog_world) rd3_fog_clear(s.rs);
     memcpy(s.tss, d->tss[0], sizeof s.tss);
     s.role = role, s.sil = sil;   // (sh_b, a part's size, goes into its entry: rd3_entry)
     uint32_t *last = &g_tc.last[role == SH_CARD];
@@ -299,7 +301,9 @@ internal int tc_still(tc_chunk *ch, const in_ctx *c0, rd_device *d) {
     }
     return 1;
 }
-// a kept chunk drawn: its sums into the shadows', its groups as draws of its buffer's entries
+// a kept chunk drawn: its sums into the shadows', its groups as draws of its buffer's entries - in the states they were
+// made in, a group that follows the world's fog in this frame's (render_3d.c THE FRAME'S WORLD FOG: a chunk is kept
+// through the hour's and the camera's changes of it)
 internal void tc_emit(tc_chunk *ch, rd_device *d) {
     for (int a = 0; a < 3; a++) {
         if (ch->lo[a] < g_sh.lo[a]) g_sh.lo[a] = ch->lo[a];
@@ -313,7 +317,7 @@ internal void tc_emit(tc_chunk *ch, rd_device *d) {
         d->tex[0] = s->tex;
         memcpy(d->rs, s->rs, sizeof d->rs);
         memcpy(d->tss[0], s->tss, sizeof d->tss[0]);
-        d->sh_role = s->role, d->sh_b = s->b, d->sh_card = 0;
+        d->sh_role = s->role, d->sh_b = s->b, d->sh_card = 0, d->fog_world = s->fog_world;
         d->changed |= RD_CH_VC | RD_CH_RS | RD_CH_TEX;
         g_sl.in = s->sil != 0, g_sl.tag = s->sil;
         if (!rd3_prepare(d, 0)) continue;
@@ -416,7 +420,7 @@ internal int tc_draw(ee_ro_units *ro, float *at, int fog) {
         tc_emit(ch, d);
         d->tex[0] = tex;
         memcpy(d->rs, rs, sizeof rs), memcpy(d->tss[0], tss, sizeof tss);
-        d->sh_role = role, d->sh_card = card, d->sh_b = b;
+        d->sh_role = role, d->sh_card = card, d->sh_b = b, d->fog_world = 0;
         d->changed |= RD_CH_VC | RD_CH_RS | RD_CH_TEX;
         g_sl.in = in, g_sl.tag = tag;
         memcpy(g_sh.view, &d->view._11, sizeof g_sh.view);

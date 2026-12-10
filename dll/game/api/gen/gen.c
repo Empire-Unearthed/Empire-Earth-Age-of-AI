@@ -248,6 +248,7 @@ typedef struct ee_load_goal ee_load_goal;
 typedef struct ee_garrison_goal ee_garrison_goal;
 typedef struct ee_location_goal ee_location_goal;
 typedef struct ee_cast_goal ee_cast_goal;
+typedef struct ee_heal_goal ee_heal_goal;
 typedef struct ee_calamity ee_calamity;
 typedef struct ee_calamity_mgr ee_calamity_mgr;
 typedef struct ee_attack_goal ee_attack_goal;

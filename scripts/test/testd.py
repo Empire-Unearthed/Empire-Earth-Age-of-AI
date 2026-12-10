@@ -345,7 +345,7 @@ def archive(j, sdir):   # the log into local\work\, gzipped: ~7 times smaller (s
 last_prune = 0
 
 
-def prune(j):   # old logs and dumps go (work_prune.ps1: older than 7 days, or over 10 GB), at most once an hour, on its own
+def prune(j):   # old logs, dumps and scratch go (work_prune.ps1: older than 7 days, or over 10 GB), at most once an hour, on its own
     global last_prune
     with lock:
         if time.time() - last_prune < 3600:

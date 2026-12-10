@@ -53,6 +53,12 @@ internal inline ee_unit **goal_holder_at(const ee_goal *o) { return (ee_unit **)
 // answers it, the base's (0x6283xx) for the rest; thiscall(goal, unit, condition id)
 typedef char (__thiscall *goal_condition_fn)(ee_goal *, ee_unit *, uint32_t);
 internal inline char goal_condition(ee_goal *goal, ee_unit *u, uint32_t cond) { return ((goal_condition_fn)(*(void ***)goal)[slot_goal_condition])(goal, u, cond); }
+// vf22: the goal into a save - thiscall(goal, 2 not looked at, the stream): its fields one by one through the
+// stream's writes (vf 0x94 a dword, 0x74 a byte, 0x90 ...), the first that fails ends it; 0 written
+typedef int (__thiscall *goal_save_fn)(ee_goal *, uint32_t, uint32_t, void *);
+internal inline int goal_save(ee_goal *goal, uint32_t p1, uint32_t p2, void *stream) { return ((goal_save_fn)(*(void ***)goal)[slot_goal_save])(goal, p1, p2, stream); }
+internal goal_save_fn fn_ee_unit_goal_save;
+internal inline int ee_unit_goal_save(ee_goal *goal, uint32_t p1, uint32_t p2, void *stream) { return fn_ee_unit_goal_save(goal, p1, p2, stream); }
 // vf27: a building the goal works on is replaced by another (wall pieces joining up): thiscall(goal, old unit, the
 // new one's reference, 0 - the caller's; it returns with ret 0xC)
 typedef void (__thiscall *goal_replaced_fn)(ee_goal *, ee_unit *, void *, int);
@@ -171,6 +177,12 @@ typedef void (__thiscall *build_goal_replaced_fn)(ee_build_goal *, ee_unit *, vo
 internal build_goal_replaced_fn fn_build_goal_replaced;
 internal inline void build_goal_replaced(ee_build_goal *build_goal, ee_unit *old, void *repl, int arg) { fn_build_goal_replaced(build_goal, old, repl, arg); }
 internal inline int patch_build_replaced(build_goal_replaced_fn h) { return patch_vtable(vt_eeug_build_repair, (int)slot_goal_replaced, (uintptr_t)fn_build_goal_replaced, (void *)h); }
+// its save: the base's, then its building's id (_0x3c's +0x24) read without a check - the goal's own functions
+// (vf2, vf6, vf8) allow for no building, and its load's fixup (vf20, 0x60CC3A) reads an id of -1 as none
+typedef int (__thiscall *build_goal_save_fn)(ee_build_goal *, uint32_t, uint32_t, void *);
+internal build_goal_save_fn fn_build_goal_save;
+internal inline int build_goal_save(ee_build_goal *build_goal, uint32_t p1, uint32_t p2, void *stream) { return fn_build_goal_save(build_goal, p1, p2, stream); }
+internal inline int patch_build_save(build_goal_save_fn h) { return patch_vtable(vt_eeug_build_repair, (int)slot_goal_save, (uintptr_t)fn_build_goal_save, (void *)h); }
 
 // class EEUGLoadTransport (ee_load_goal)
 // the load-into-a-transport goal (EEUGLoadTransport)
@@ -437,6 +449,58 @@ internal inline ee_unit **cast_goal_caster_at(const ee_cast_goal *o) { return (e
 internal inline int cast_goal_get_tech(const ee_cast_goal *o) { return *(int *)((uint8_t *)o + of_cast_goal_tech); }
 internal inline void cast_goal_set_tech(ee_cast_goal *o, int v) { *(int *)((uint8_t *)o + of_cast_goal_tech) = v; }
 internal inline int *cast_goal_tech_at(const ee_cast_goal *o) { return (int *)((uint8_t *)o + of_cast_goal_tech); }
+
+// class EEUGHealUnit (ee_heal_goal)
+// the heal-a-unit goal (EEUGHealUnit): a healer's heal search (a priest's, a strategist hero's: its type's heal
+// delay, unit.heal_search_s counted down) finds a hurt unit in sight and puts this goal in front of a move it has,
+// else in place of its goal (the AoC decompilation's EEUnitAI kActionLookForHealee) - a heal is a goal of its own
+// EEUnitGoal's, the base's
+// (aim.c: 2 while it attacks)
+internal inline uint8_t heal_goal_get_state(const ee_heal_goal *o) { return *(uint8_t *)((uint8_t *)o + of_goal_state); }
+internal inline void heal_goal_set_state(ee_heal_goal *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_goal_state) = v; }
+internal inline uint8_t *heal_goal_state_at(const ee_heal_goal *o) { return (uint8_t *)((uint8_t *)o + of_goal_state); }
+// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
+// 0 from the base constructor 0x6283AB: +1 per path request for the goal (EEUnitClass::vf52 0x6222A8), +8 per
+// detour waypoint pair (vf53 0x6225E7) (the AoC decompilation: mPathAttempts)
+internal inline int heal_goal_get_path_tries(const ee_heal_goal *o) { return *(int *)((uint8_t *)o + of_goal_path_tries); }
+internal inline void heal_goal_set_path_tries(ee_heal_goal *o, int v) { *(int *)((uint8_t *)o + of_goal_path_tries) = v; }
+internal inline int *heal_goal_path_tries_at(const ee_heal_goal *o) { return (int *)((uint8_t *)o + of_goal_path_tries); }
+// 1 for a goal from an order (commands, the AI), 0 for the unit's own (its target search); the guard return skips
+// an ordered one
+internal inline uint8_t heal_goal_get_ordered(const ee_heal_goal *o) { return *(uint8_t *)((uint8_t *)o + of_goal_ordered); }
+internal inline void heal_goal_set_ordered(ee_heal_goal *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_goal_ordered) = v; }
+internal inline uint8_t *heal_goal_ordered_at(const ee_heal_goal *o) { return (uint8_t *)((uint8_t *)o + of_goal_ordered); }
+// A GUESS (the spec's [guess]): its name and type, from what the code does with it -
+// 0 from the base constructor; the group dispatch 0x5DB641 (and 0x5E94C1, 0x5EF6A7) sets 1 on each member's goal:
+// vf52 asks EEPathManager::request for a sector route only without it
+internal inline uint8_t heal_goal_get_no_sectors(const ee_heal_goal *o) { return *(uint8_t *)((uint8_t *)o + of_goal_no_sectors); }
+internal inline void heal_goal_set_no_sectors(ee_heal_goal *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_goal_no_sectors) = v; }
+internal inline uint8_t *heal_goal_no_sectors_at(const ee_heal_goal *o) { return (uint8_t *)((uint8_t *)o + of_goal_no_sectors); }
+internal inline float heal_goal_get_dest_x(const ee_heal_goal *o) { return *(float *)((uint8_t *)o + of_goal_dest_x); }
+internal inline void heal_goal_set_dest_x(ee_heal_goal *o, float v) { *(float *)((uint8_t *)o + of_goal_dest_x) = v; }
+internal inline float *heal_goal_dest_x_at(const ee_heal_goal *o) { return (float *)((uint8_t *)o + of_goal_dest_x); }
+// the destination's y
+internal inline float heal_goal_get_dest_y(const ee_heal_goal *o) { return *(float *)((uint8_t *)o + of_goal_dest_y); }
+internal inline void heal_goal_set_dest_y(ee_heal_goal *o, float v) { *(float *)((uint8_t *)o + of_goal_dest_y) = v; }
+internal inline float *heal_goal_dest_y_at(const ee_heal_goal *o) { return (float *)((uint8_t *)o + of_goal_dest_y); }
+// the destination's z
+internal inline float heal_goal_get_dest_z(const ee_heal_goal *o) { return *(float *)((uint8_t *)o + of_goal_dest_z); }
+internal inline void heal_goal_set_dest_z(ee_heal_goal *o, float v) { *(float *)((uint8_t *)o + of_goal_dest_z) = v; }
+internal inline float *heal_goal_dest_z_at(const ee_heal_goal *o) { return (float *)((uint8_t *)o + of_goal_dest_z); }
+// a kind 6 goal's target
+// a kind 6 goal's target - the contact test (EEPhysicsModel::vf14, AoC vf15) lets two units at work on kind 6 meet
+// only when it is the same
+internal inline void *heal_goal_get_0x38(const ee_heal_goal *o) { return *(void **)((uint8_t *)o + of_goal_0x38); }
+internal inline void heal_goal_set_0x38(ee_heal_goal *o, void *v) { *(void **)((uint8_t *)o + of_goal_0x38) = v; }
+internal inline void **heal_goal_0x38_at(const ee_heal_goal *o) { return (void **)((uint8_t *)o + of_goal_0x38); }
+// a kind 4 goal's target
+// a kind 4 goal's target - the same for kind 4
+internal inline void *heal_goal_get_0x3c(const ee_heal_goal *o) { return *(void **)((uint8_t *)o + of_goal_0x3c); }
+internal inline void heal_goal_set_0x3c(ee_heal_goal *o, void *v) { *(void **)((uint8_t *)o + of_goal_0x3c) = v; }
+internal inline void **heal_goal_0x3c_at(const ee_heal_goal *o) { return (void **)((uint8_t *)o + of_goal_0x3c); }
+internal inline ee_unit *heal_goal_get_holder(const ee_heal_goal *o) { return *(ee_unit **)((uint8_t *)o + of_goal_holder); }
+internal inline void heal_goal_set_holder(ee_heal_goal *o, ee_unit *v) { *(ee_unit **)((uint8_t *)o + of_goal_holder) = v; }
+internal inline ee_unit **heal_goal_holder_at(const ee_heal_goal *o) { return (ee_unit **)((uint8_t *)o + of_goal_holder); }
 
 // class EECalamityClass (ee_calamity)
 // a power (a calamity: dbcalamity.dat's record; the manager's list by the tech's calamity, tech data +0x44)
@@ -766,6 +830,8 @@ internal int spec_goal_select(int build) {
         of_goal_0x3c = 0x3C;
         of_goal_holder = 0x50;
         slot_goal_condition = 25;
+        slot_goal_save = 22;
+        fn_ee_unit_goal_save = (goal_save_fn)0x006286AF;
         slot_goal_replaced = 27;
         fn_goal_fits = (goal_fits_fn)0x0060FE7E;
         call_goal_fits = 0x005ED9BF;
@@ -791,6 +857,7 @@ internal int spec_goal_select(int build) {
         fn_build_goal_site_valid = (build_goal_site_valid_fn)0x0060D12A;
         fn_build_goal_condition = (build_goal_condition_fn)0x0060D4FD;
         fn_build_goal_replaced = (build_goal_replaced_fn)0x0060D759;
+        fn_build_goal_save = (build_goal_save_fn)0x0060CD59;
         vt_eeug_load_transport = 0x00831DC0;
         fn_load_goal_init = (load_goal_init_fn)0x0061487F;
         vt_eeug_load_garrison = 0x00831D20;
@@ -808,6 +875,7 @@ internal int spec_goal_select(int build) {
         vt_eeug_cast_calamity = 0x00831A6C;
         of_cast_goal_caster = 0x20;
         of_cast_goal_tech = 0x30;
+        vt_eeug_heal_unit = 0x00831C04;
         vt_ee_calamity_class = 0x00827EA8;
         of_calamity_cost = 0x20;
         vt_ee_calamity_manager = 0x00827EF8;
@@ -862,6 +930,8 @@ internal int spec_goal_select(int build) {
         of_goal_0x3c = 0x3C;
         of_goal_holder = 0x50;
         slot_goal_condition = 25;
+        slot_goal_save = 22;
+        fn_ee_unit_goal_save = (goal_save_fn)0x0063C7BD;
         slot_goal_replaced = 27;
         fn_goal_fits = (goal_fits_fn)0x006226CF;
         call_goal_fits = 0x005FBA9C;
@@ -887,6 +957,7 @@ internal int spec_goal_select(int build) {
         fn_build_goal_site_valid = (build_goal_site_valid_fn)0x0061F85E;
         fn_build_goal_condition = (build_goal_condition_fn)0x0061FC4B;
         fn_build_goal_replaced = (build_goal_replaced_fn)0x0061FEB2;
+        fn_build_goal_save = (build_goal_save_fn)0x0061F47F;
         vt_eeug_load_transport = 0x008477F8;
         fn_load_goal_init = (load_goal_init_fn)0x00627286;
         vt_eeug_load_garrison = 0x00847754;
@@ -904,6 +975,7 @@ internal int spec_goal_select(int build) {
         vt_eeug_cast_calamity = 0x0084748C;
         of_cast_goal_caster = 0x20;
         of_cast_goal_tech = 0x30;
+        vt_eeug_heal_unit = 0x00847630;
         vt_ee_calamity_class = 0x0083C6C4;
         of_calamity_cost = 0x20;
         vt_ee_calamity_manager = 0x0083C714;
@@ -954,6 +1026,7 @@ internal const char *const k_spec_goal_missing[ADDR_BUILDS] = { "", "" };
 // the load-time check: what the spec says of the running build's exe (spec_check): the failures
 internal int spec_goal_check(void) {
     int bad = 0;
+    bad += spec_code((uintptr_t)fn_ee_unit_goal_save, "EEUnitGoal.save");
     bad += spec_code((uintptr_t)fn_goal_fits, "EEUnitGoal.fits");
     bad += spec_call(call_goal_fits, (uintptr_t)fn_goal_fits, "EEUnitGoal.fits [call_site goal_fits]");
     bad += spec_code((uintptr_t)fn_goal_move_at_game, "EEUnitGoal.move_at_game");
@@ -975,6 +1048,8 @@ internal int spec_goal_check(void) {
     bad += spec_slot(vt_eeug_build_repair, slot_goal_condition, (uintptr_t)fn_build_goal_condition, "EEUGBuildRepair.condition [slot]");
     bad += spec_code((uintptr_t)fn_build_goal_replaced, "EEUGBuildRepair.replaced");
     bad += spec_slot(vt_eeug_build_repair, slot_goal_replaced, (uintptr_t)fn_build_goal_replaced, "EEUGBuildRepair.replaced [slot]");
+    bad += spec_code((uintptr_t)fn_build_goal_save, "EEUGBuildRepair.save");
+    bad += spec_slot(vt_eeug_build_repair, slot_goal_save, (uintptr_t)fn_build_goal_save, "EEUGBuildRepair.save [slot]");
     bad += spec_vtable(vt_eeug_load_transport, ".?AVEEUGLoadTransport@@", "EEUGLoadTransport [vtable]");
     bad += spec_code((uintptr_t)fn_load_goal_init, "EEUGLoadTransport.init");
     bad += spec_vtable(vt_eeug_load_garrison, ".?AVEEUGLoadGarrison@@", "EEUGLoadGarrison [vtable]");
@@ -982,6 +1057,7 @@ internal int spec_goal_check(void) {
     bad += spec_vtable(vt_eeug_location, ".?AVEEUGLocation@@", "EEUGLocation [vtable]");
     bad += spec_code((uintptr_t)fn_location_goal_init, "EEUGLocation.init");
     bad += spec_vtable(vt_eeug_cast_calamity, ".?AVEEUGCastCalamity@@", "EEUGCastCalamity [vtable]");
+    bad += spec_vtable(vt_eeug_heal_unit, ".?AVEEUGHealUnit@@", "EEUGHealUnit [vtable]");
     bad += spec_vtable(vt_ee_calamity_class, ".?AVEECalamityClass@@", "EECalamityClass [vtable]");
     bad += spec_vtable(vt_ee_calamity_manager, ".?AVEECalamityManager@@", "EECalamityManager [vtable]");
     bad += spec_code(data_goal_fn_goal_cast_ctor, "goal.fn_goal_cast_ctor");

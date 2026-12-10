@@ -136,6 +136,8 @@ internal inline unsigned mesh_register_color_set(void *mesh, uint32_t *slots, un
 internal inline unsigned short map_area(ivec2 p, int kind) {
     return fn_continent_mgr_region((void *)data_map_map_areas, &p.x, kind);   // &p.x: the game's int pos[2]
 }
+// the area number of the tile a unit stands on, as a herd keeps it (EEHerd.area; 0 off the map)
+internal inline unsigned unit_area(ee_unit *u) { return continent_mgr_unit_area((ee_continent_mgr *)data_map_map_areas, u); }
 // a map with space tiles (Art of Conquest's planets: map_area kind 3 the space regions, 4 the planets - the 2017
 // update answers 0 for both and has no such tiles)
 internal inline int map_has_space(const ee_map *m) { return m && of_map_space_tiles != NA && *(int *)((uint8_t *)m + of_map_space_tiles) > 0; }

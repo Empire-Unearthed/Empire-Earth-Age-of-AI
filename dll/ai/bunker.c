@@ -16,7 +16,8 @@ internal void bunker_install(void) {
 }
 internal int bk_capacity(ee_unit *u) {   // what a building holds as a transport does, 0 = none
     ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
-    return td && unit_type_get_class_id(td) == CLS_FORTRESS ? unit_type_get_transport_capacity(td) : 0;
+    // (Art of Conquest's Teleporter is of the Fortress's class: no shelter, no reserve - teleporter.c)
+    return td && unit_type_get_class_id(td) == CLS_FORTRESS && unit_type_get_id(td) != UT(B_TELEPORTER) ? unit_type_get_transport_capacity(td) : 0;
 }
 internal int bk_held(ee_unit *u) { return unit_count_inside(u); }   // units inside
 // the room a unit takes inside (its type's transport size: a Phalanx 1, a Bronze Cavalry 2 - read in the player's game

@@ -841,6 +841,36 @@ internal int uc_view_at(const uc_obj *o, int call, float x, float y) {
     physical_model_set_scale(pm, scale);
     return units_view_call(call)(pm, opacity_viewport(), *game_camera_fixed_at()) != 0;
 }
+// A frame during a step walks the steps' last copy beside the running step, and the step may free the model a complex
+// unit's physical model in the copy names: a model is reference counted by the physical models that hold it and by its
+// graphics' table (EEGraphicObject.anim_model; the last user's release gives the table's back and zeroes it), so a unit
+// removed, or one whose animation sets another model, can take a model's last reference with it - one its graphics'
+// table no longer held (its graphics unused meanwhile, a player's new epoch's swap). The view test
+// (GEPhysicalModel::Intersects) then read the freed model's frames: the h2h crashes 2026-12-07 (8 of 36 games, Low-Level
+// Engine.dll+468ed in GETransformation::Apply, a garbage frame pointer; a check of the table's slot alone still crashed).
+// So such a frame never reads the copy's model: it tests a copy of the physical model lent the model its graphics' table
+// holds now - the copy's slot's, else its animation's (alive while the table holds it) -, its frame within that model's;
+// with none there it is not drawn this frame (the next full update's walk tests it as the game does).
+internal uint32_t g_uc_pm_gone, g_uc_pm_other;
+internal int uc_view_cu(const uc_obj *o) {
+    if (!g_uc_during) return units_view_call(0)(o->pm, opacity_viewport(), *game_camera_fixed_at()) != 0;
+    int slot = o->pm_slot >= 0 ? o->pm_slot : o->anim;
+    ee_model *m = o->pm_gfx && slot >= 0 && slot < UC_ANIM_MODELS ? graphics_anim_model(o->pm_gfx, slot) : NULL;
+    if (!m) {
+        if (g_uc_pm_gone++ < 4)
+            log_locked("# collect: during a step no model in its graphics' table: type %d at %d,%d, animation %d, slot %d, graphics %p (users %d), not drawn\n",
+                       unit_type_get_id(o->cty), o->x, o->y, o->anim, o->pm_slot, (void *)o->pm_gfx,
+                       o->pm_gfx ? dmg_model_get_users(o->pm_gfx) : -1);
+        return 0;
+    }
+    if (o->pm_slot < 0) g_uc_pm_other++;
+    __attribute__((aligned(8))) uint8_t pm[0x60];
+    memset(pm, 0, sizeof pm);
+    memcpy(pm, o->pm, UC_PM);
+    physical_model_lend_model(pm, m);
+    if (physical_model_frame(pm) >= model_get_frames(m)) physical_model_set_frame(pm, 0);
+    return units_view_call(0)(pm, opacity_viewport(), *game_camera_fixed_at()) != 0;
+}
 internal int uc_drawn(uc_obj *o, const uc_ctile *v, void *met, int dry) {
     opacity_consts c = opacity_consts_now();
     ee_unit_type *ty = o->ty;
@@ -870,7 +900,7 @@ internal int uc_drawn(uc_obj *o, const uc_ctile *v, void *met, int dry) {
         return !o->marker || o->owner == me;
     }
     ee_unit_type *cty = o->cty;
-    if (unit_type_get_class_id(cty) != CLS_GATE && !units_view_call(0)(o->pm, opacity_viewport(), *game_camera_fixed_at()))
+    if (unit_type_get_class_id(cty) != CLS_GATE && !uc_view_cu(o))
         return 0;
     if (god_see_all()) return 1;
     if (type_is_path_point(cty)) return o->owner == me && o->pp_shown;
@@ -2060,7 +2090,8 @@ internal void collect_print(void) {
                g_cp_on == 2 ? "check" : g_cp_on ? "on" : "off", (long)steps, steps ? (double)g_cp_step_qpc / rd_qpc_ms(1) / steps : 0.0,
                (long)g_cp_objs, (long)g_cp_skips, (long)frames, frames ? (double)g_cp_frame_qpc / rd_qpc_ms(1) / frames : 0.0, (long)g_cp_stales,
                (long)g_cp_used, (long)g_cp_chk_n, (long)g_cp_chk_objs, (long)g_cp_chk_diff);
-    if (g_uc_during_on) log_locked("# collect: the units' update during a step: %ld so far, %ld of them with rows past the copy (walked within it)\n", (long)g_uc_during_walks, (long)g_uc_during_clipped);
+    if (g_uc_during_on) log_locked("# collect: the units' update during a step: %ld so far, %ld of them with rows past the copy (walked within it); objects tested without a model in their graphics' table %u (not drawn), with their animation's model %u\n",
+                                   (long)g_uc_during_walks, (long)g_uc_during_clipped, g_uc_pm_gone, g_uc_pm_other);
     if (g_fx_on)
         log_locked("# collect: the effects' queues (%s): %ld made by the steps (%.3f ms each, %.1f effects, %ld finished ones passed over, %ld whose Queue remakes their own list, %s),%ld taken by frames during a step; checked %ld, %ld differ\n",
                    g_fx_on == 2 ? "check" : "on", (long)g_fx_builds, g_fx_builds ? (double)g_fx_qpc / rd_qpc_ms(1) / g_fx_builds : 0.0,

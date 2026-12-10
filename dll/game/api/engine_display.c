@@ -285,6 +285,8 @@ internal inline void physical_model_new(void *pm) {
 internal inline void physical_model_lend_model(void *pm, void *model) { *(void **)((uint8_t *)pm + value_engine_display_of_physical_model_model) = model; }
 internal inline void physical_model_set_frame(void *pm, uint32_t frame) { *(uint32_t *)((uint8_t *)pm + value_engine_display_of_physical_model_frame) = frame; }
 internal inline void physical_model_set_scale(void *pm, float s) { *(float *)((uint8_t *)pm + value_engine_display_of_physical_model_scale) = s; }
+internal inline ee_model *physical_model_model(const void *pm) { return *(ee_model *const *)((const uint8_t *)pm + value_engine_display_of_physical_model_model); }
+internal inline uint32_t physical_model_frame(const void *pm) { return *(const uint32_t *)((const uint8_t *)pm + value_engine_display_of_physical_model_frame); }
 internal inline void transform_orient(void *t, float yaw, float pitch, float roll) { (*(pm_orient_fn *)data_engine_display_iat_set_orientation)(t, yaw, pitch, roll); }
 internal inline void transform_assign(void *t, const void *from) { (*(pm_assign_fn *)data_engine_display_iat_transform_assign)(t, from); }
 // GEModel::PrepareTransforms through the exe's import slot (every call of the exe's): the original in *orig

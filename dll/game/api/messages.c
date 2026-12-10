@@ -175,9 +175,25 @@ internal inline void msg_as_select(ee_player *pl, void *sel) {
     }
     player_select(pl, sel);
 }
+// A COMPUTER PLAYER'S SELECTION EMPTIED: the game's placement test (can_place_game's per-tile test, AoC 0x64F264) asks
+// of a player with something selected that the tile lie in an area its first selected unit reaches - a computer
+// player's selection is emptied by the game only at its gatherers' drop-off check (dropoff_check's first act), and
+// msg_as_select left the order's units selected there. A player without a gatherer kept them: the player's planetfall
+// save (29 minutes, no town), P2's Space Transport selected - every tile of every land refused, a Town Center "no room"
+// at every place the founding settled on and no other building either; and an AI's group order on one island made its
+// next lay on another refused until a gatherer of its delivered. Emptied after the mod's orders (msg_as_end) and before
+// every look of its (eeaimod.c: a save's selection too) - a computer player's alone, not the player's at this PC (kept:
+// THE PC'S SELECTION KEPT)
+internal inline void ai_selection_clear(ee_player *pl) {
+    void *grp = pl && player_get_computer(pl) && pl != game_players()[local_player_index()] ? player_get_selected_group(pl) : NULL;
+    if (!grp || !group_count(grp)) return;
+    static uint32_t none;
+    uint32_t *sel[3] = { NULL, &none, &none };
+    player_select(pl, sel);
+}
 internal inline void msg_as_end(ee_player *pl) {
     player_set_msg_id(pl, g_msg_as_was);
-    if (g_msg_sel_n < 0 || g_msg_sel_pl != pl) return;
+    if (g_msg_sel_n < 0 || g_msg_sel_pl != pl) { ai_selection_clear(pl); return; }
     uint32_t *sel[3] = { NULL, g_msg_sel_kept, g_msg_sel_kept + g_msg_sel_n };
     g_msg_sel_n = -1;
     player_select(pl, sel);

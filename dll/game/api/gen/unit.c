@@ -757,6 +757,15 @@ internal inline void unit_set_built(ee_unit *unit, char done, char p3, char p4) 
 typedef void (__thiscall *unit_start_anim_fn)(ee_unit *, int, int, char);
 internal unit_start_anim_fn fn_unit_start_anim;
 internal inline void unit_start_anim(ee_unit *unit, int anim, int frame, char flag) { fn_unit_start_anim(unit, anim, frame, flag); }
+// after its power's cast, the state unit.state_post_cast's (EEUnitClass::vf29 0x61B051, its one call, passes 0):
+// a computer player's unit handed to the game's computer player's attack subgroup unit holding it
+// (EECPASGUProphet::vf32 0x40C390: a walk away from the cast, nothing when 12 random places all miss its region),
+// else set_state(unit.state_idle) and its type's next behaviour; a unit of a player without one: EE nothing,
+// AoC (rewritten) a walk away of its own (state 8000)
+typedef void (__thiscall *unit_cast_done_fn)(ee_unit *, char);
+internal unit_cast_done_fn fn_unit_cast_done;
+internal inline void unit_cast_done(ee_unit *unit, char p) { fn_unit_cast_done(unit, p); }
+internal inline int patch_cast_done(unit_cast_done_fn h) { return patch_call(call_cast_done, (uintptr_t)fn_unit_cast_done, (void *)h); }
 // the goal as its order (append: after the ones it has)
 typedef void (__thiscall *unit_assign_goal_fn)(ee_unit *, ee_goal *, int8_t, int);
 internal unit_assign_goal_fn fn_unit_assign_goal;
@@ -768,6 +777,14 @@ internal inline int patch_repair_goal(unit_assign_goal_fn h) { return patch_call
 typedef void (__thiscall *unit_build_next_fn)(ee_unit *, ee_unit *);
 internal unit_build_next_fn fn_unit_build_next;
 internal inline void unit_build_next(ee_unit *unit, ee_unit *building) { fn_unit_build_next(unit, building); }
+// its town: of its player's towns (EEPlayer.towns) the one whose area holds its tile, else the nearest; NULL when
+// the player has none. The training (ee_unit_mgr.train) asks each producer for it when the request names a zone
+// (req[2]) and keeps those whose town's id is that - the one place a request is held to producers by more than a
+// region (train_town: the call there, test eax / cmp [eax+0x74], [ebx+8] after it in both builds)
+typedef ee_town *(__thiscall *unit_town_fn)(ee_unit *);
+internal unit_town_fn fn_unit_town;
+internal inline ee_town *unit_town(ee_unit *unit) { return fn_unit_town(unit); }
+internal inline int patch_train_town(unit_town_fn h) { return patch_call(call_train_town, (uintptr_t)fn_unit_town, (void *)h); }
 // a building queues the tech (a unit's tech id): the tech tree's checks (the player's vf 0x80, the node queueable),
 // a citizen only under the population limit (player +0xAE8), at the queue's end (now 0) or through the user-input
 // message (now 1). The citizens' order (train_citizens 0x48EE84) calls it once per citizen with the producer it
@@ -1002,6 +1019,10 @@ internal inline int patch_se_ghost_preview(ghost_unit_preview_fn h, int *of) { r
 // static class unit
 // the game's functions on units that belong to no class: the unit an ordinary argument, all on the stack
 // a unit's state at rest (the Halt's set_state, a unit as the editor makes it)
+// a caster's state once its power is cast (PostCalamityFlee, the same in AoC): entered, it calls 0x5EDF00
+// (EEUnitClass::vf29), which hands a computer player's unit to the attack subgroup unit holding it
+// (EECPASGUProphet::vf32 0x40C390: a walk away from the cast - 12 random places tried in its region, none found
+// none ordered) and sets any other unit at rest; with no walk ordered the cast stays its goal
 // a gatherer's state on its way to its gather goal's storage to unload (MoveToStorage: the player's drop-off order
 // sets it on a loaded citizen keeping its gathering, which then goes back to its resource)
 // the plague's bit in a unit's contagions (seen in a test game: set by the cast and by the spread)
@@ -1086,10 +1107,23 @@ internal inline ee_unit ***herd_members_end_at(const ee_herd *o) { return (ee_un
 internal inline uint32_t herd_get_size(const ee_herd *o) { return *(uint32_t *)((uint8_t *)o + of_herd_size); }
 internal inline void herd_set_size(ee_herd *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_herd_size) = v; }
 internal inline uint32_t *herd_size_at(const ee_herd *o) { return (uint32_t *)((uint8_t *)o + of_herd_size); }
+// the area its animals stand in (EEAIContinentManager.unit_area of a member): each join (0x49C882, AoC 0x4A1B45)
+// sets it to the joiner's, a load (0x49E6DF, AoC 0x4A3967) to its first member's. The join test (0x49EFDB, AoC
+// 0x4A4263) takes an animal only in this area - a newborn too, born where its parent stands: a herd whose area is
+// not its animals' never takes one, and each of its births starts a herd of its own (herd_area)
+internal inline uint16_t herd_get_area(const ee_herd *o) { return *(uint16_t *)((uint8_t *)o + of_herd_area); }
+internal inline void herd_set_area(ee_herd *o, uint16_t v) { *(uint16_t *)((uint8_t *)o + of_herd_area) = v; }
+internal inline uint16_t *herd_area_at(const ee_herd *o) { return (uint16_t *)((uint8_t *)o + of_herd_area); }
 // births on (0x49E158 asks it before 0x49EB14)
 internal inline uint8_t herd_get_births(const ee_herd *o) { return *(uint8_t *)((uint8_t *)o + of_herd_births); }
 internal inline void herd_set_births(ee_herd *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_herd_births) = v; }
 internal inline uint8_t *herd_births_at(const ee_herd *o) { return (uint8_t *)((uint8_t *)o + of_herd_births); }
+// its update when its timer +0xD4 is due (the world player's vf37 runs it for each herd): grows its young, walks
+// its animals about, has one more born while it has fewer members than size
+typedef void (__thiscall *herd_update_fn)(ee_herd *, uint32_t);
+internal herd_update_fn fn_herd_update;
+internal inline void herd_update(ee_herd *herd, uint32_t now) { fn_herd_update(herd, now); }
+internal inline int patch_herd_update(herd_update_fn h) { return patch_call(call_herd_update, (uintptr_t)fn_herd_update, (void *)h); }
 
 // class EETargetSearch (ee_target_search)
 // the auto-target search's state: 0x62E99D's local, filled by 0x62EA64 (AoC's the same), that target_ok and the
@@ -1439,9 +1473,13 @@ internal int spec_unit_select(int build) {
         call_unload_retry_give = 0x0048D03C;
         fn_unit_set_built = (unit_set_built_fn)0x005EFF65;
         fn_unit_start_anim = (unit_start_anim_fn)0x005EFD6D;
+        fn_unit_cast_done = (unit_cast_done_fn)0x005EDF00;
+        call_cast_done = 0x0061B051;
         fn_unit_assign_goal = (unit_assign_goal_fn)0x005F05BD;
         call_repair_goal = 0x0046DA88;
         fn_unit_build_next = (unit_build_next_fn)0x005E8A3B;
+        fn_unit_town = (unit_town_fn)0x005ECB95;
+        call_train_town = 0x004902D3;
         fn_unit_enqueue = (unit_enqueue_fn)0x005E8908;
         calls_train_citizen_at[0] = 0x0048F043;
         calls_train_citizen_at[1] = 0x0048F07E;
@@ -1521,6 +1559,7 @@ internal int spec_unit_select(int build) {
         calls_se_ghost_preview[0] = 0x0058BA2F;
         calls_se_ghost_preview[1] = 0x0058E391;
         value_unit_state_idle = 5000;
+        value_unit_state_post_cast = 2029;
         value_unit_state_to_storage = 8009;
         value_unit_contagion_plague = 1;
         value_unit_type_energy_wall = NA;
@@ -1547,7 +1586,10 @@ internal int spec_unit_select(int build) {
         of_herd_members_begin = 0x78;
         of_herd_members_end = 0x7C;
         of_herd_size = 0xF0;
+        of_herd_area = 0xF4;
         of_herd_births = 0xF8;
+        fn_herd_update = (herd_update_fn)0x0049E158;
+        call_herd_update = 0x0055C925;
         of_target_search_unit = 0x1C;
         of_target_search_player = 0x20;
         of_energy_wall_at = NA;
@@ -1755,9 +1797,13 @@ internal int spec_unit_select(int build) {
         call_unload_retry_give = 0x00491B12;
         fn_unit_set_built = (unit_set_built_fn)0x005FE230;
         fn_unit_start_anim = (unit_start_anim_fn)0x005FE02A;
+        fn_unit_cast_done = (unit_cast_done_fn)0x005FBFDD;
+        call_cast_done = 0x0062DE17;
         fn_unit_assign_goal = (unit_assign_goal_fn)0x005FE863;
         call_repair_goal = 0x004706DF;
         fn_unit_build_next = (unit_build_next_fn)0x005F60EA;
+        fn_unit_town = (unit_town_fn)0x005FA856;
+        call_train_town = 0x004950CC;
         fn_unit_enqueue = (unit_enqueue_fn)0x005F5F97;
         calls_train_citizen_at[0] = 0x00493D5F;
         calls_train_citizen_at[1] = 0x00493D9A;
@@ -1837,6 +1883,7 @@ internal int spec_unit_select(int build) {
         calls_se_ghost_preview[0] = 0x0059BD85;
         calls_se_ghost_preview[1] = 0x0059E7A0;
         value_unit_state_idle = 5000;
+        value_unit_state_post_cast = 2029;
         value_unit_state_to_storage = 8009;
         value_unit_contagion_plague = 1;
         value_unit_type_energy_wall = 766;
@@ -1863,7 +1910,10 @@ internal int spec_unit_select(int build) {
         of_herd_members_begin = 0x78;
         of_herd_members_end = 0x7C;
         of_herd_size = 0xF0;
+        of_herd_area = 0xF4;
         of_herd_births = 0xF8;
+        fn_herd_update = (herd_update_fn)0x004A33BD;
+        call_herd_update = 0x0056BF62;
         of_target_search_unit = 0x1C;
         of_target_search_player = 0x20;
         of_energy_wall_at = 0xA0;
@@ -1947,9 +1997,13 @@ internal int spec_unit_check(void) {
     bad += spec_call(call_unload_retry_give, (uintptr_t)fn_unit_give_goal, "EEComplexUnit.give_goal [call_site unload_retry_give]");
     bad += spec_code((uintptr_t)fn_unit_set_built, "EEComplexUnit.set_built");
     bad += spec_code((uintptr_t)fn_unit_start_anim, "EEComplexUnit.start_anim");
+    bad += spec_code((uintptr_t)fn_unit_cast_done, "EEComplexUnit.cast_done");
+    bad += spec_call(call_cast_done, (uintptr_t)fn_unit_cast_done, "EEComplexUnit.cast_done [call_site cast_done]");
     bad += spec_code((uintptr_t)fn_unit_assign_goal, "EEComplexUnit.assign_goal");
     bad += spec_call(call_repair_goal, (uintptr_t)fn_unit_assign_goal, "EEComplexUnit.assign_goal [call_site repair_goal]");
     bad += spec_code((uintptr_t)fn_unit_build_next, "EEComplexUnit.build_next");
+    bad += spec_code((uintptr_t)fn_unit_town, "EEComplexUnit.town");
+    bad += spec_call(call_train_town, (uintptr_t)fn_unit_town, "EEComplexUnit.town [call_site train_town]");
     bad += spec_code((uintptr_t)fn_unit_enqueue, "EEComplexUnit.enqueue");
     bad += spec_call(calls_train_citizen_at[0], (uintptr_t)fn_unit_enqueue, "EEComplexUnit.enqueue [call_site train_citizen_at 0]");
     bad += spec_call(calls_train_citizen_at[1], (uintptr_t)fn_unit_enqueue, "EEComplexUnit.enqueue [call_site train_citizen_at 1]");
@@ -2036,6 +2090,8 @@ internal int spec_unit_check(void) {
     bad += spec_call(calls_goalset_ask[0], (uintptr_t)fn_ai_state_ask, "EEUnitAction.ask [call_site goalset_ask 0]");
     bad += spec_call(calls_goalset_ask[1], (uintptr_t)fn_ai_state_ask, "EEUnitAction.ask [call_site goalset_ask 1]");
     bad += spec_vtable(vt_ee_herd, ".?AVEEHerd@@", "EEHerd [vtable]");
+    bad += spec_code((uintptr_t)fn_herd_update, "EEHerd.update");
+    bad += spec_call(call_herd_update, (uintptr_t)fn_herd_update, "EEHerd.update [call_site herd_update]");
     bad += spec_code((uintptr_t)fn_make_energy_wall, "unit_functions.make_energy_wall");
     bad += spec_code((uintptr_t)fn_target_ok, "unit_functions.target_ok");
     bad += spec_call(calls_target_ok[0], (uintptr_t)fn_target_ok, "unit_functions.target_ok [call_site target_ok 0]");

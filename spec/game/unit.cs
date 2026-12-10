@@ -768,6 +768,14 @@ unsafe struct EEComplexUnit
     /// flag kept at +0x337, 0 plays the animation's start sound
     [address((ee)0x005EFD6D, (aoc)0x005FE02A)]
     extern void start_anim(int32 anim, int32 frame, char8 flag);
+    /// after its power's cast, the state unit.state_post_cast's (EEUnitClass::vf29 0x61B051, its one call, passes 0):
+    /// a computer player's unit handed to the game's computer player's attack subgroup unit holding it
+    /// (EECPASGUProphet::vf32 0x40C390: a walk away from the cast, nothing when 12 random places all miss its region),
+    /// else set_state(unit.state_idle) and its type's next behaviour; a unit of a player without one: EE nothing,
+    /// AoC (rewritten) a walk away of its own (state 8000)
+    [address((ee)0x005EDF00, (aoc)0x005FBFDD)]
+    [call_site("cast_done", (ee)0x0061B051, (aoc)0x0062DE17)]
+    extern void cast_done(char8 p);
     /// the goal as its order (append: after the ones it has)
     [address((ee)0x005F05BD, (aoc)0x005FE863)]
     [call_site("repair_goal", (ee)0x0046DA88, (aoc)0x004706DF)]         // the game's repair orders, handed over
@@ -777,6 +785,13 @@ unsafe struct EEComplexUnit
     /// (appended); the citizen's script takes it up from there, no goal is given
     [address((ee)0x005E8A3B, (aoc)0x005F60EA)]
     extern void build_next(EEUnit* building);
+    /// its town: of its player's towns (EEPlayer.towns) the one whose area holds its tile, else the nearest; NULL when
+    /// the player has none. The training (ee_unit_mgr.train) asks each producer for it when the request names a zone
+    /// (req[2]) and keeps those whose town's id is that - the one place a request is held to producers by more than a
+    /// region (train_town: the call there, test eax / cmp [eax+0x74], [ebx+8] after it in both builds)
+    [address((ee)0x005ECB95, (aoc)0x005FA856)]
+    [call_site("train_town", (ee)0x004902D3, (aoc)0x004950CC)]
+    extern EETown* town();
     /// a building queues the tech (a unit's tech id): the tech tree's checks (the player's vf 0x80, the node queueable),
     /// a citizen only under the population limit (player +0xAE8), at the queue's end (now 0) or through the user-input
     /// message (now 1). The citizens' order (train_citizens 0x48EE84) calls it once per citizen with the producer it
@@ -1038,6 +1053,13 @@ static unsafe class unit
     [value(5000)]
     static uint32 state_idle;
 
+    /// a caster's state once its power is cast (PostCalamityFlee, the same in AoC): entered, it calls 0x5EDF00
+    /// (EEUnitClass::vf29), which hands a computer player's unit to the attack subgroup unit holding it
+    /// (EECPASGUProphet::vf32 0x40C390: a walk away from the cast - 12 random places tried in its region, none found
+    /// none ordered) and sets any other unit at rest; with no walk ordered the cast stays its goal
+    [value(0x7ED)]
+    static uint32 state_post_cast;
+
     /// a gatherer's state on its way to its gather goal's storage to unload (MoveToStorage: the player's drop-off order
     /// sets it on a loaded citizen keeping its gathering, which then goes back to its resource)
     [value(0x1F49)]
@@ -1150,9 +1172,22 @@ unsafe struct EEHerd
     [offset(0xF0), found(c)]
     uint32 size;
 
+    /// the area its animals stand in (EEAIContinentManager.unit_area of a member): each join (0x49C882, AoC 0x4A1B45)
+    /// sets it to the joiner's, a load (0x49E6DF, AoC 0x4A3967) to its first member's. The join test (0x49EFDB, AoC
+    /// 0x4A4263) takes an animal only in this area - a newborn too, born where its parent stands: a herd whose area is
+    /// not its animals' never takes one, and each of its births starts a herd of its own (herd_area)
+    [offset(0xF4), found(c)]
+    uint16 area;
+
     /// births on (0x49E158 asks it before 0x49EB14)
     [offset(0xF8), found(c)]
     uint8 births;
+
+    /// its update when its timer +0xD4 is due (the world player's vf37 runs it for each herd): grows its young, walks
+    /// its animals about, has one more born while it has fewer members than size
+    [address((ee)0x0049E158, (aoc)0x004A33BD)]
+    [call_site("herd_update", (ee)0x0055C925, (aoc)0x0056BF62)]
+    extern void update(uint32 now);
 }
 
 /// the auto-target search's state: 0x62E99D's local, filled by 0x62EA64 (AoC's the same), that target_ok and the

@@ -375,6 +375,13 @@ internal inline uint8_t *continent_mgr_area_at(ee_continent_mgr *continent_mgr, 
 typedef uint16_t (__thiscall *continent_mgr_region_fn)(ee_continent_mgr *, int *, int);
 internal continent_mgr_region_fn fn_continent_mgr_region;
 internal inline uint16_t continent_mgr_region(ee_continent_mgr *continent_mgr, int *pos, int kind) { return fn_continent_mgr_region(continent_mgr, pos, kind); }
+// the area number of the tile a unit stands on (0 off the map; 0x412F4C's: the manager's per-tile table, else its
+// area object's +0xDA) - what a herd keeps as its area (EEHerd.area: the join 0x49C882, AoC 0x4A1B45, sets it
+// from the joiner, a load 0x49E6DF from its first member). Its own numbering, not region()'s: on an Age of AI
+// map the tiles of region 2's land 51 and of land 2 were both area 2, a tile of land 1 area 1
+typedef uint16_t (__thiscall *continent_mgr_unit_area_fn)(ee_continent_mgr *, ee_unit *);
+internal continent_mgr_unit_area_fn fn_continent_mgr_unit_area;
+internal inline uint16_t continent_mgr_unit_area(ee_continent_mgr *continent_mgr, ee_unit *u) { return fn_continent_mgr_unit_area(continent_mgr, u); }
 
 // class EEMiniMap (ee_minimap)
 // the minimap (EEMiniMap)
@@ -578,6 +585,7 @@ internal int spec_map_select(int build) {
         call_shore_to_unload = 0x00483E24;
         fn_continent_mgr_area_at = (continent_mgr_area_at_fn)0x00425F16;
         fn_continent_mgr_region = (continent_mgr_region_fn)0x00425F9F;
+        fn_continent_mgr_unit_area = (continent_mgr_unit_area_fn)0x0041E111;
         vt_ee_mini_map = 0x0082C5A8;
         of_minimap_player = 0x124;
         slot_minimap_redraw_tiles = 2;
@@ -700,6 +708,7 @@ internal int spec_map_select(int build) {
         call_shore_to_unload = 0x00488490;
         fn_continent_mgr_area_at = (continent_mgr_area_at_fn)0x00422AD9;
         fn_continent_mgr_region = (continent_mgr_region_fn)0x00422B86;
+        fn_continent_mgr_unit_area = (continent_mgr_unit_area_fn)0x00422712;
         vt_ee_mini_map = 0x00841D44;
         of_minimap_player = 0x124;
         slot_minimap_redraw_tiles = 2;
@@ -772,6 +781,7 @@ internal int spec_map_check(void) {
     bad += spec_call(call_shore_to_unload, (uintptr_t)fn_continent_mgr_shore_to_unload, "EEAIContinentManager.shore_to_unload [call_site shore_to_unload]");
     bad += spec_code((uintptr_t)fn_continent_mgr_area_at, "EEAIContinentManager.area_at");
     bad += spec_code((uintptr_t)fn_continent_mgr_region, "EEAIContinentManager.region");
+    bad += spec_code((uintptr_t)fn_continent_mgr_unit_area, "EEAIContinentManager.unit_area");
     bad += spec_vtable(vt_ee_mini_map, ".?AVEEMiniMap@@", "EEMiniMap [vtable]");
     bad += spec_code((uintptr_t)fn_ee_mini_map_redraw_tiles, "EEMiniMap.redraw_tiles");
     bad += spec_slot(vt_ee_mini_map, slot_minimap_redraw_tiles, (uintptr_t)fn_ee_mini_map_redraw_tiles, "EEMiniMap.redraw_tiles [slot]");

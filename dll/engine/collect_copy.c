@@ -17,6 +17,7 @@
 // moved unit of the region when the copy is made, where the game asks it for the ones it draws.
 #define UC_MARGIN 4   // tiles round the frame's last view the simulation's copy takes
 enum { UC_PM = 0x4C, UC_COPIES = 3 };
+#define UC_ANIM_MODELS 14   // a graphics' anim_model slots its release frees (EEGraphicObject.release's loop)
 typedef struct {
     ee_unit *u, *cu, *tcu;      // the objects as they were (never read through: the identities the game's lists take)
     ee_unit_type *ty, *cty;     // the game's data
@@ -40,6 +41,8 @@ typedef struct {
     float was2_fraction;
     float ms[3];                // the game times of its pose now, was and was2
     uint32_t was_npv, was_pv_at, was2_npv, was2_pv_at;   // its parts' turns at was and was2 (the pool's, cp_pose_pv)
+    ee_dmg_model *pm_gfx;       // its complex unit's graphics, and the slot of its anim_model that held pm's model at the
+    int32_t pm_slot;            // copy (-1: none - the model no longer its graphics' table's): collect.c uc_view_cu
     __attribute__((aligned(8))) uint8_t pm[UC_PM];   // its complex unit's physical model (its pose, model, scale, frame)
 } uc_obj;
 typedef struct {
@@ -289,6 +292,10 @@ internal void cp_obj(uc_copy *c, uc_obj *o, ee_unit *u, ee_player *me, ee_map *m
     o->cst = unit_get_stats(cu);
     o->cowner = unit_get_owner(cu);
     memcpy(o->pm, unit_matrix_at(cu), physical_model_size() < UC_PM ? physical_model_size() : UC_PM);
+    o->pm_gfx = unit_graphics(cu), o->pm_slot = -1;
+    ee_model *pmm = physical_model_model(o->pm);
+    for (int a = 0; o->pm_gfx && pmm && a < UC_ANIM_MODELS; a++)
+        if (graphics_anim_model(o->pm_gfx, a) == pmm) { o->pm_slot = a; break; }
     o->cu_hp = unit_get_hp(cu);
     o->cu_height = unit_get_height(cu);
     o->anim = unit_get_anim(cu);

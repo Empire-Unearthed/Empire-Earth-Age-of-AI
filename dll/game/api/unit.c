@@ -84,6 +84,18 @@ internal inline void unit_halt(ee_unit *u) {
     ee_unit_type *td = unit_get_type_data(u);
     if (td) unit_type_next_behaviour(td, u);
 }
+// its power cast and the flee after it due (unit.state_post_cast): a unit still so a look later found no walk away
+internal inline int unit_after_cast(const ee_unit *u) {
+    ee_ai_state *s = u ? unit_get_ai_state(u) : NULL;
+    return s && ai_state_get_id(s) == value_unit_state_post_cast;
+}
+// at rest and its next behaviour, its goals kept - the game's own end of a cast for a unit no attack subgroup unit of
+// the game's computer player holds (unit.cast_done)
+internal inline void unit_rest(ee_unit *u) {
+    unit_set_state(u, (int)value_unit_state_idle);
+    ee_unit_type *td = unit_get_type_data(u);
+    if (td) unit_type_next_behaviour(td, u);
+}
 // drops its current waypoint, the next the current (as GetNextMoveWaypoint does on arrival): 0, else it had none
 // the citizens working site (all players)
 internal inline unsigned site_gatherers(ee_unit *site) { return fn_world_site_gatherers((void *)data_game_game_state, site); }

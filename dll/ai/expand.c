@@ -438,12 +438,13 @@ internal int expand_refuses(ee_attack_subgroup *sg, ee_unit *u) {
     return 0;
 }
 internal int sn_bh_has(ee_player *pl, ee_unit *u);   // stations.c THE BRIDGEHEAD
+internal int tele_has(unsigned idx, ee_unit *u);       // teleporter.c: a passenger of its Teleporter
 internal int expand_has(ee_player *pl, ee_unit *u) {
     struct ex_st *x = &g_xs[(unsigned)player_get_index(pl) & 15];
     struct rs_st *r = &g_rs[(unsigned)player_get_index(pl) & 15];
     for (int k = 0; x->fphase && k < x->npass; k++) if (ex_is(&x->pass[k], u)) return 1;
     for (int k = 0; r->phase && k < r->npass; k++) if (ex_is(&r->pass[k], u)) return 1;
-    return fy_trip_of((unsigned)player_get_index(pl) & 15, u, 1) != NULL || sn_bh_has(pl, u);
+    return fy_trip_of((unsigned)player_get_index(pl) & 15, u, 1) != NULL || sn_bh_has(pl, u) || tele_has((unsigned)player_get_index(pl) & 15, u);
 }
 // the drop site and a tower an outpost waits for (planned and short of them, or ashore with them not laid yet): held
 // back from every unit order (econ.c train_budget, as a landing's transports) - the AI spends its stock as it comes,

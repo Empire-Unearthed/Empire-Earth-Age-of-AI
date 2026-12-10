@@ -79,6 +79,7 @@ typedef struct {
     int sh_role;     // the draw's part in the dynamic shadows (render_shadows.c SH_), sh_b its size for the units' tint
     float sh_b;
     int sh_card;     // a tree: casts its card (render_shadows.c rd3_shadow_card), not itself
+    int fog_world;   // follows the frame's world fog whatever its own fog states (THE FRAME'S WORLD FOG: a draw kept from another frame)
     int changed;   // states other than the world matrix set to other values since rd3_prepare last ran (RD_CH_)
 } rd_device;
 // the game's render objects (spec engine_display.cs), the one drawing (its draw hooked: rd_render_objects_install)
@@ -193,20 +194,30 @@ typedef struct { float m[16], diff[4], amb[4], emi[4], mo[4]; } rb_world;
     " float4 a0 = mp.Load(a), a1 = mp.Load(a + 1), b0 = mp.Load(b), b1 = mp.Load(b + 1);" \
     " i.p = lerp(a0.xyz, b0.xyz, m.z); i.n = lerp(float3(a0.w, a1.xy), float3(b0.w, b1.xy), m.z); i.t = a1.zw;" \
     " i.c = float4(1, 1, 1, 1); i.w = s; return (id >> 30) & 1; }\n"
+// the overlay's pictures at a place on the map (tiles; render_ground.c THE OVERLAY'S LEVELS), premultiplied, 0 where no
+// level holds it: the finest level that holds the place, faded into the next over its edge's 20th (the last: all of it).
+// After gov (x: how many), gol[RG_OV_LEVELS] (each's origin, its share a tile, the share its tiles take) and gom (the
+// levels' array) - the ground's and the water's (k_rd3_shader) and the space's (render_overlay.c k_ro_shader)
+#define RD3_OV_AT_HLSL \
+    "float4 ov_at(float2 p, SamplerState ss) { float4 o = 0; float ow = 1; int on = (int)gov.x;" \
+    " [loop] for (int k = 0; k < on && ow > 0; k++) { float2 u = (p - gol[k].xy) * gol[k].z, m = min(u, gol[k].w - u);" \
+    "  float a = k + 1 < on ? saturate(min(m.x, m.y) / (gol[k].w * 0.05)) : all(m >= 0) ? 1 : 0;" \
+    "  if (a > 0) { o += ow * a * gom.SampleLevel(ss, float3(u, k), 0); ow *= 1 - a; } }" \
+    " return o; }\n"
 internal const char k_rd3_shader[] =
     "cbuffer v : register(b0) { row_major float4x4 vpm; row_major float4x4 view;"
     " float4 ldir[8]; float4 ldiff[8]; float4 lamb[8]; float4 gamb; int4 lit; int4 src; float4 fog;"
     " float4 vp; row_major float4x4 shm; float4 shk; float4 shp; float4 shx; float4 shy; float4 shz; float4 shl; float4 shs; float4 sha; float4 shf; };\n"
     "cbuffer p : register(b1) { int4 op; int4 aop; float4 fogc; float4 tf; float4 misc; float4 pshk; float4 shd; float4 sht;"
     " float4 shh; float4 wat; float4 sea; float4 wop; float4 wfc; float4 rfa; float4 rfb; float4 wav; float4 cau; float4 cat; row_major float4x4 shb; float4 shn[4]; float4 shq; };\n"
-    "cbuffer g : register(b3) { float4 gnd; float4 gla; float4 gld[8]; float4 glc[8]; float4 gbl; float4 gov; float4 grl; float4 gon; };\n"   // the ground from the map (render_ground.c): on, the wobble's phase and strength, all seen; the game's lights: ambient and how many, toward each, each's colour; its borders: on, soft, noise's share, noise per tile; the overlay's place; the relief: a full brightness's height in tiles (0 none), a slice's texels across; the overlay's near picture's place, its side
+    "cbuffer g : register(b3) { float4 gnd; float4 gla; float4 gld[8]; float4 glc[8]; float4 gbl; float4 gov; float4 grl; float4 gol[6]; };\n"   // the ground from the map (render_ground.c): on, the wobble's phase and strength, all seen; the game's lights: ambient and how many, toward each, each's colour; its borders: on, soft, noise's share, noise per tile; the overlay's levels, how many (x), and the water surface's strength (y: the ground's waterline); the relief: a full brightness's height in tiles (0 none), a slice's texels across; each overlay level's origin, its share a tile, the share its tiles take (RG_OV_LEVELS)
     "Texture2D<float> gf : register(t7);\n"   // its cells' sight: 0, a half, all
     "Texture2DArray<float> ght : register(t13);\n"   // the ground's textures' heights, a slice each material (render_ground.c rgb_height)
     "Texture2D<uint4> gtq : register(t18); Buffer<float> gmn : register(t19); SamplerState ghw : register(s3);\n"   // a tile's corners' materials, a material's share a tile (render_ground.c rg_quad); repeating
     "Texture2DArray<float2> gnm : register(t20);\n"   // the relief: the ground's textures' slopes, a slice each material (render_ground.c rgb_slopes)
     "Texture2D gcc : register(t21);\n"   // the map's points' colours, alpha 1 the water's by depth (render_ground.c THE CORNERS' COLOURS; with gtq)
-    "Texture2D gom : register(t15);\n"   // the overlay's picture of the ground (premultiplied; render_ground.c, gov: its tiles' origin, its share a tile)
-    "Texture2D gomn : register(t31);\n"  // ... the near one (render_ground.c THE OVERLAY'S NEAR PICTURE; gon: its origin, share a tile, side; z 0 none)
+    "Texture2DArray gom : register(t15);\n"   // the overlay's pictures of the ground, a slice a level, the finest first (premultiplied; render_ground.c THE OVERLAY'S LEVELS, gol)
+    RD3_OV_AT_HLSL
     "Texture2D wnx : register(t14);\n"   // the water's: its animation's next frame, blended in by gbl.y (render_ground.c rg_water_blend)
     "cbuffer e : register(b2) { float4 edp; };\n"   // which part of a texture this draw is (render_frame.c rf_edges); y: by the material's alpha too (render_oit.c)
     "cbuffer wp : register(b5) { float4 wsp; };\n"   // x: which side of the water's level this draw is, 1 under it, -1 not; z: the split that much higher; w: 1 not bent by the vertex shader (render_frame.c rf_water_part)
@@ -247,7 +258,7 @@ internal const char k_rd3_shader[] =
     "struct I { float3 p : POSITION; float3 n : NORMAL; float4 c : COLOR; float2 t : TEXCOORD; uint w : WORLD; uint inst : INST; };\n"
     RD3_MORPH_HLSL
     "struct O { float4 p : SV_Position; float4 c : COLOR; float2 t : TEXCOORD0; float f : FOG; float4 q : TEXCOORD1;"
-    " float3 k : TEXCOORD2; float3 w : TEXCOORD3; float3 gw : TEXCOORD4; float4 gt : TEXCOORD5; float3 gl : TEXCOORD6;"
+    " float3 k : TEXCOORD2; float3 w : TEXCOORD3; float4 gw : TEXCOORD4; float4 gt : TEXCOORD5; float3 gl : TEXCOORD6;"
     " nointerpolation float3 cf : TEXCOORD7; nointerpolation uint gm : TEXCOORD8; float3 gnn : TEXCOORD9; float2 wk : TEXCOORD10;"
     " nointerpolation float4 wr : TEXCOORD11; };\n"
     // a unit's tint: how many of four texels around its origin's place in the map are nearer the sun by more than b
@@ -273,12 +284,13 @@ internal const char k_rd3_shader[] =
     // normal level: rg_space_quad) -2, lit by its own normal, fo the way it looks (the hills' shadows taken out in front of it)
     // (the water's side at the map's edge: its bottom corners, bit 25, keep their height and move as the seabed - grl.w, the
     // seabed's strength in the water's constants - render_ground.c THE WATER'S SIDE AT THE MAP'S EDGE)
-    "void ground(inout I i, out float4 gt, out float3 gl, out float2 fo, out uint gm, out float3 gnn) { gm = (i.w >> 2) & 0x3FFFFF; gnn = i.n; if (grl.z > 0 && ((i.w >> 24) & 1)) i.c.rgb = 1; bool wk = (i.w >> 25) & 1; i.w &= 3; int X = (int)i.p.x, Y = (int)i.p.y; float wv = sin(i.p.x * i.p.y + gnd.y); if (gnd.x > 1.5 && !wk) i.p.z = i.p.z < 0 ? wv * gnd.z : (wv - 1) * gnd.z * 0.5;"
+    "void ground(inout I i, out float4 gt, out float3 gl, out float2 fo, out uint gm, out float3 gnn, out float sw) { gm = (i.w >> 2) & 0x3FFFFF; gnn = i.n; if (grl.z > 0 && ((i.w >> 24) & 1)) i.c.rgb = 1; bool wk = (i.w >> 25) & 1; i.w &= 3; int X = (int)i.p.x, Y = (int)i.p.y; float wv = sin(i.p.x * i.p.y + gnd.y);"
+    " float ss = gnd.x > 1.5 ? gnd.z : gov.y; sw = i.p.z < 0 ? wv * ss : (wv - 1) * ss * 0.5; if (gnd.x > 1.5 && !wk) i.p.z = i.p.z < 0 ? wv * gnd.z : (wv - 1) * gnd.z * 0.5;"
     " else if (i.p.z < -0.5) i.p.z -= wv * (gnd.x > 1.5 ? grl.w : gnd.z); float l = 1;"
     " if (gnd.w == 0) { l = 0; for (int j = 0; j < 4; j++) { int2 a = int2(X - (j & 1), Y - (j >> 1)); if (a.x >= 0 && a.y >= 0) l += round(gf.Load(int3(a, 0)) * 2) * 0.125; } }"
     " float3 L = gla.rgb; for (int k = 0; k < (int)gla.w; k++) L += glc[k].rgb * max(0, dot(i.n, gld[k].xyz)); fo = i.w > 1 && abs(i.n.z) < 0.5 ? i.n.xy : float2(0, 0); gt = i.w > 1 ? float4(0, 0, 0, any(fo != 0) ? -2 : -1) : float4(i.c.zyx * i.w, i.w); gl = saturate(L) * l; i.w = 0; i.c.rgb *= saturate(L).bgr * l; i.n = 0; }\n"
     "float2 wslope(float2 w);\n"   // (below)
-    "O vs(I i, uint id : SV_VertexID) { O o; uint cp = morph(i, id); o.gt = 0; o.gl = 0; o.gm = 0; o.gnn = 0; float2 fo = 0; if (gnd.x > 0) ground(i, o.gt, o.gl, fo, o.gm, o.gnn); uint r = i.w * 8; float4 r0 = wt.Load(r); float b = r0.w; r0.w = 0;"   // _14: the draw's size (SH_TINT)
+    "O vs(I i, uint id : SV_VertexID) { O o; uint cp = morph(i, id); o.gt = 0; o.gl = 0; o.gm = 0; o.gnn = 0; float2 fo = 0; float sw = 0; if (gnd.x > 0) ground(i, o.gt, o.gl, fo, o.gm, o.gnn, sw); uint r = i.w * 8; float4 r0 = wt.Load(r); float b = r0.w; r0.w = 0;"   // _14: the draw's size (SH_TINT)
     " float4x4 world = gnd.x > 0 ? float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) : float4x4(r0, wt.Load(r + 1), wt.Load(r + 2), wt.Load(r + 3));"
     " float4 p = mul(float4(i.p, 1), world), pp = p;"
     // what is drawn under the water's level after the water's step (wsp.x 1, its circles' parts not: wsp.y; the
@@ -325,7 +337,7 @@ internal const char k_rd3_shader[] =
     "  c = float4(saturate(e.rgb + a.rgb * am + d.rgb * df), d.a);"
     // a caster in a shadow (shadows all on): its colour without the lights' diffuse part, as much as the strength takes
     "  o.k = saturate(e.rgb + a.rgb * am + d.rgb * df * (1 - shk.w)) / max(c.rgb, 0.001); }"
-    " o.c = c; o.t = i.t; o.gw = i.p; o.cf = float3(cp, i.t);"
+    " o.c = c; o.t = i.t; o.gw = float4(i.p, sw); o.cf = float3(cp, i.t);"
     " float3 q = mul(p, view).xyz; float z = vp.z > 0.5 ? length(q) : q.z, f = fog_at(z);"
     // what lies under the water takes the fog of the place the line of sight enters it (render_water.c) - the game's
     // own again toward the fog's end, where the ground's mesh stops
@@ -569,12 +581,16 @@ internal const char k_rd3_shader[] =
     " if (misc.y > 0.5) c.rgb = lerp(fog_sky(i.p.xy), c.rgb, saturate(i.f));"
     // the overlay laid on the ground and the water's surface by their place on the map (render_ground.c gov) - their own
     // vertices' (gw: the map's tiles, the level at 0; w goes through the shadows' constants, set only with them on); the ground
-    // under the water's level none - the line is the surface's. Over the water its alpha joins the surface's: the line as
-    // strong over the seabed behind it as on land
-    " if (gnd.x > 0 && gov.z > 0 && (gnd.x > 1.5 || i.gw.z >= -0.02)) { float2 ou = (i.gw.xy - gov.xy) * gov.zw;"
-    "  if (all(ou >= 0) && all(ou <= 1)) { float4 o = gom.SampleLevel(s, ou, 0);"
-    "   if (gon.z > 0) { float2 nu = (i.gw.xy - gon.xy) * gon.z, nm = min(nu, gon.w - nu); float na = saturate(min(nm.x, nm.y) / (gon.w * 0.05));"
-    "    if (na > 0) o = lerp(o, gomn.SampleLevel(s, nu, 0), na); }"
+    // under the water's surface none - the line is the surface's. The surface as it moves (gw.w: its height at the
+    // ground's vertex, sin(x y + phase) times its strength, over land half of (sin - 1) - the water's own triangles are the
+    // ground's): under the level fixed at -0.02 the line was drawn twice where a wave stood over the ground, on the ground and
+    // on the surface above it (the player, 2026-12-07: "the overlay overlaps at the water line"). Exact, no margin under it:
+    // both heights run linear over the same triangles, and 0.005 under the surface was a band of the beach's width seen
+    // through the water under the surface's own line (the player, of that: "thats always a small overlap now where
+    // terrain and watter meet"). Over the water its alpha
+    // joins the surface's: the line as strong over the seabed behind it as on land (ov_at: RD3_OV_AT_HLSL)
+    " if (gnd.x > 0 && gov.x > 0 && (gnd.x > 1.5 || i.gw.z >= i.gw.w)) { float4 o = ov_at(i.gw.xy, s);"
+    "  if (any(o != 0)) {"
     "   if (gnd.x > 1.5) { float a = 1 - (1 - c.a) * (1 - o.a); if (a > 0) c.rgb = (c.rgb * c.a * (1 - o.a) + o.rgb) / a; c.a = a; }"
     "   else c.rgb = c.rgb * (1 - o.a) + o.rgb; } }"
     " return c; }\n"
@@ -890,6 +906,39 @@ internal void rd3_color(float *f, D3DCOLOR c) {
 internal void rd3_value(float *f, const D3DCOLORVALUE *c) { f[0] = c->r; f[1] = c->g; f[2] = c->b; f[3] = c->a; }
 internal float rd3_float(DWORD v) { float f; memcpy(&f, &v, 4); return f; }
 
+// THE FRAME'S WORLD FOG. The game gives the fog with each draw's states (Direct3D 7's render states): its colour by the
+// hour, its start and end by the camera's distance. The world's fog - the ground's, the units', the trees' - is the one
+// it sets for the ground, taken there every frame (render_ground.c rg_draw_now: rd3_world_fog). A draw follows it when it
+// is fogged in its colour; one fogged in another colour has a fog of its own (the game fogs the outline of a building that
+// can't be placed wholly red). A draw drawn again from states kept since another frame (the trees kept by chunk,
+// render_tree_chunks.c) is marked to follow it (rd_device fog_world): it takes this frame's world fog, not the fog it was
+// kept with. Only a draw that follows the world's fog fogs toward the sky's gradient on the scene (rd3_prepare's misc[1] 2,
+// render_frame.c rf_draw). Kept chunks held their fog from when they were made: a colour of minutes before, not the
+// ground's, so each tree was fogged flat in it and missed the sky's gradient until its chunk was made again (the player,
+// 2026-12-07: "the trees in fog are stille wrong, taking on a single fog color for the whole object, that single fog color
+// also updates delayed, very noticable in the golden hours").
+typedef struct { DWORD on, color, table, vertex, start, end, density, range; } rd_fog;
+internal const int k_rd_fog_rs[] = { D3DRENDERSTATE_FOGENABLE, D3DRENDERSTATE_FOGCOLOR, D3DRENDERSTATE_FOGTABLEMODE,
+    D3DRENDERSTATE_FOGVERTEXMODE, D3DRENDERSTATE_FOGSTART, D3DRENDERSTATE_FOGEND, D3DRENDERSTATE_FOGDENSITY,
+    D3DRENDERSTATE_RANGEFOGENABLE };   // (rd_fog's order)
+#define RD_FOG_STATES ((int)(sizeof k_rd_fog_rs / sizeof k_rd_fog_rs[0]))
+internal rd_fog g_rd_fog;      // the frame's world fog
+internal int g_rd_fog_known;   // ... taken (a ground drawn since the start)
+internal rd_fog rd_fog_of(const DWORD *rs) {
+    DWORD v[RD_FOG_STATES];
+    for (int k = 0; k < RD_FOG_STATES; k++) v[k] = rs[k_rd_fog_rs[k]];
+    rd_fog f = { v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7] };
+    return f;
+}
+internal void rd3_world_fog(const rd_device *d) { g_rd_fog = rd_fog_of(d->rs); g_rd_fog_known = 1; }
+// the draw follows the world's fog: marked so, or fogged in its colour
+internal int rd3_fog_world(const rd_device *d) {
+    return g_rd_fog_known && (d->fog_world || (d->rs[D3DRENDERSTATE_FOGENABLE] && d->rs[D3DRENDERSTATE_FOGCOLOR] == g_rd_fog.color));
+}
+// states kept for a draw that follows the world's fog: its own fog's left out (render_tree_chunks.c: chunks made at other
+// hours share their states)
+internal void rd3_fog_clear(DWORD *rs) { for (int k = 0; k < RD_FOG_STATES; k++) rs[k_rd_fog_rs[k]] = 0; }
+
 internal volatile LONG g_rp_state;   // the probe (below)
 internal void rec_count(int role, DWORD nv);   // render_record.c: a draw's role counted for the frame
 internal ID3D11Buffer *g_in_ib, *g_in_ids;   // the units' instances (render_instance.c): the triangles' pool, the instance stream
@@ -960,6 +1009,7 @@ internal int rd3_prepare(rd_device *d, int clamp) {
         && g_rd3.dsv == (t->zbuf ? t->zbuf->dsv : NULL) && !(tx && tx->kind != RK_TARGET && tx->dirty))
         return 1;
     const DWORD *rs = d->rs;
+    rd_fog fg = d->fog_world && g_rd_fog_known ? g_rd_fog : rd_fog_of(rs);   // (THE FRAME'S WORLD FOG)
     int full = !g_rd3.bound;
     g_rd3.bound = 1;
     // each state: the batch so far ended with the old one before it changes
@@ -1024,19 +1074,19 @@ internal int rd3_prepare(rd_device *d, int clamp) {
         vc.lit[0] = rs[D3DRENDERSTATE_LIGHTING] != 0;
         vc.lit[1] = lights;
         vc.lit[2] = rs[D3DRENDERSTATE_NORMALIZENORMALS] != 0;
-        if (rs[D3DRENDERSTATE_FOGENABLE]) {   // vertex fog (the game's); a table fog mode computed per vertex the same way
-            DWORD m = rs[D3DRENDERSTATE_FOGTABLEMODE] != D3DFOG_NONE ? rs[D3DRENDERSTATE_FOGTABLEMODE] : rs[D3DRENDERSTATE_FOGVERTEXMODE];
+        if (fg.on) {   // vertex fog (the game's); a table fog mode computed per vertex the same way
+            DWORD m = fg.table != D3DFOG_NONE ? fg.table : fg.vertex;
             vc.fog[0] = (float)(m == D3DFOG_LINEAR ? 3 : m == D3DFOG_EXP2 ? 2 : m == D3DFOG_EXP ? 1 : 0);
-            vc.fog[1] = rd3_float(rs[D3DRENDERSTATE_FOGSTART]);
-            vc.fog[2] = rd3_float(rs[D3DRENDERSTATE_FOGEND]);
-            vc.fog[3] = rd3_float(rs[D3DRENDERSTATE_FOGDENSITY]);
+            vc.fog[1] = rd3_float(fg.start);
+            vc.fog[2] = rd3_float(fg.end);
+            vc.fog[3] = rd3_float(fg.density);
             if (vc.fog[0] == 3 && vc.fog[2] == vc.fog[1]) vc.fog[2] += 1e-6f;
         }
         // Direct3D 7's pixel centres are at whole coordinates, Direct3D 11's at .5: a vertex at x lands on pixel x's centre
         // shifted half a pixel right and down (in clip space: + x, - y; the picture compare found 1 pixel up-left without)
         vc.vp[0] = d->viewport.dwWidth ? 1.0f / (float)d->viewport.dwWidth : 0;
         vc.vp[1] = d->viewport.dwHeight ? -1.0f / (float)d->viewport.dwHeight : 0;
-        vc.vp[2] = rs[D3DRENDERSTATE_RANGEFOGENABLE] ? 1.0f : 0.0f;
+        vc.vp[2] = fg.range ? 1.0f : 0.0f;
         rd3_shadow_constants(d, &vc);
         if (full || memcmp(&vc, &g_rd3.vc, sizeof vc)) { rd3_flush(); g_rd3.vc = vc; g_rf.vc_new = 1; }
     }
@@ -1049,10 +1099,10 @@ internal int rd3_prepare(rd_device *d, int clamp) {
     pc.op[3] = srv != NULL;
     pc.aop[0] = (int32_t)ts[D3DTSS_ALPHAOP]; pc.aop[1] = (int32_t)ts[D3DTSS_ALPHAARG1]; pc.aop[2] = (int32_t)ts[D3DTSS_ALPHAARG2];
     pc.aop[3] = rs[D3DRENDERSTATE_ALPHATESTENABLE] ? (int32_t)rs[D3DRENDERSTATE_ALPHAFUNC] : 0;
-    rd3_color(pc.fogc, rs[D3DRENDERSTATE_FOGCOLOR]);
+    rd3_color(pc.fogc, fg.color);
     rd3_color(pc.tf, rs[D3DRENDERSTATE_TEXTUREFACTOR]);
     pc.misc[0] = (float)(rs[D3DRENDERSTATE_ALPHAREF] & 255);
-    pc.misc[1] = fog ? 1.0f : 0.0f;
+    pc.misc[1] = !fog ? 0.0f : rd3_fog_world(d) ? 2.0f : 1.0f;   // on; 2: the world's (THE FRAME'S WORLD FOG)
     pc.misc[2] = ckey ? 1.0f : 0.0f;
     pc.misc[3] = (float)rd3_blend_kind(rs);
     rd3_shadow_pconstants(d, &pc);

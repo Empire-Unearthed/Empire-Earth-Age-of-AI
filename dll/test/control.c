@@ -19,6 +19,7 @@ internal void cmd_playas(char *out, const char *args);   // engine/godmode.c
 internal void cmd_godmode(char *out, const char *args);  // engine/godmode.c
 internal void cmd_godview(char *out, const char *args);  // engine/godmode.c
 internal void cmd_continent(char *out, const char *args);
+internal void cmd_lands(char *out, const char *args);
 internal void cmd_aigroup(char *out, const char *args);
 internal void cmd_rprobe(char *out, const char *args);   // engine/render_3d.c
 internal void cmd_shadows(char *out, const char *args);  // engine/render_shadows.c
@@ -39,6 +40,7 @@ internal void cmd_terrain(char *out, const char *args);
 internal void cmd_board(char *out, const char *args);
 internal void cmd_transports(char *out, const char *args);
 internal void cmd_bunker(char *out, const char *args);
+internal void cmd_teleporter(char *out, const char *args);   // ai/teleporter.c
 internal void cmd_fogwatch(char *out, const char *args);   // ai/watch.c
 internal void cmd_firerate(char *out, const char *args);
 internal void cmd_targets(char *out, const char *args);
@@ -261,6 +263,7 @@ internal void cmd_status(char *out) {
 // overlay [layers | off]: the debug overlay's layers shown (base/overlay.c; the own renderer draws them) - a comma
 // list, all, or off; without one the layers known and which are on
 internal void ro_counts(int *last, int *cap, int *cut);   // engine/render_overlay.c
+internal int ro_detail_now(float *ppt);
 internal void cmd_overlay(char *out, const char *args) {
     int vn, vcap, vcut;
     ro_counts(&vn, &vcap, &vcut);
@@ -275,8 +278,11 @@ internal void cmd_overlay(char *out, const char *args) {
     else if (*args) overlay_show(strcmp(args, "off") ? args : "");
     REPLY("overlay:%s", g_ov.n_layers ? "" : " no layer has drawn yet");
     for (int i = 0; i < g_ov.n_layers; i++) REPLY(" %s=%d", g_ov.names[i], overlay_on(i));
-    REPLY(" (asked: %s; the own renderer draws them) - shapes %d of %d (refused %u), vertices the last frame %d (room %d, cut %d)\n",
+    REPLY(" (asked: %s; the own renderer draws them) - shapes %d of %d (refused %u), vertices the last frame %d (room %d, cut %d)",
           g_ov.want[0] ? g_ov.want : "none", g_ov.n, OV_SHAPES, g_ov.dropped, vn, vcap, vcut);
+    float ppt;
+    int level = ro_detail_now(&ppt);
+    REPLY("; the zoom's detail: %s (%.1f pixels a tile)\n", level == OVD_NEAR ? "near, everything" : level == OVD_MID ? "middle" : "far, the least", (double)ppt);
 }
 internal void cmd_camera(char *out, const char *args) {
     float *cam = camera_look_at(game_camera());   // current look-at; +0x40 = previous (interpolated per frame)
@@ -532,6 +538,7 @@ internal void execute(const char *cmd, char *out) {
     else if (!strcmp(verb, "godmode")) cmd_godmode(out, args);
     else if (!strcmp(verb, "godview")) cmd_godview(out, args);
     else if (!strcmp(verb, "continent")) cmd_continent(out, args);
+    else if (!strcmp(verb, "lands")) cmd_lands(out, args);
     else if (!strcmp(verb, "territories")) cmd_territories(out, args);
     else if (!strcmp(verb, "aigroup")) cmd_aigroup(out, args);
     else if (!strcmp(verb, "landing")) cmd_landing(out, args);
@@ -546,6 +553,7 @@ internal void execute(const char *cmd, char *out) {
     else if (!strcmp(verb, "board")) cmd_board(out, args);
     else if (!strcmp(verb, "transports")) cmd_transports(out, args);
     else if (!strcmp(verb, "bunker")) cmd_bunker(out, args);
+    else if (!strcmp(verb, "teleporter")) cmd_teleporter(out, args);
     else if (!strcmp(verb, "fogwatch")) cmd_fogwatch(out, args);
     else if (!strcmp(verb, "firerate")) cmd_firerate(out, args);
     else if (!strcmp(verb, "targets")) cmd_targets(out, args);
@@ -689,6 +697,7 @@ internal void walls_safe_point(void);   // walls.c: the scenario editor's walls,
 internal void units_first_tick(void);   // unitsfirst.c: a unit shooting a building looks for an enemy unit between shots
 internal void mapgen_safe_point(int running);  // mapgen.c: a start's citizens taken aboard (THE START)
 internal void answer_fire_tick(void);   // unitsfirst.c: an idle unit shot from beyond its reply range goes for its attacker
+internal void nearest_first_tick(void);   // unitsfirst.c: a unit walking after its own pick turns on a nearer enemy
 internal void spoils_tick(void);        // spoils.c: a resigned player's buildings and units
 internal void system_line(const char *text, int ms);   // voice/chat.c
 internal void notices_show(void);   // voice/chat.c: the faults the mod caught, on the screen (base/notices.c)
@@ -783,8 +792,10 @@ internal void console_run(void) {
 // thread, under the world's write lock) calls the same safe point - only while a game runs, so the menus' and the
 // editor's parts there have no pass (the editor's hooks are not there either).
 internal int sim_started(void);
+internal void god_orders_step(void);   // engine/editor_orders.c
 internal void safe_point(void) {
     if (sim_started()) {
+        god_orders_step();   // IN GODVIEW TOO: the one selected unit's orders drawn - paused too
         diplo_safe_point();
         upgrade_stragglers();
         aim_tick();
@@ -792,6 +803,7 @@ internal void safe_point(void) {
         build_retry_tick();
         units_first_tick();
         answer_fire_tick();
+        nearest_first_tick();
         spoils_tick();
         fm_tick();
         llm_tick();

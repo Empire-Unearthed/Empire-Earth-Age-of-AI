@@ -1,4 +1,4 @@
-"""Packs a release: local/work/release/ageofai-<date>-<commit>.zip - unpacked into the game folder (next to
+"""Packs a release: local/release/ageofai-<date>-<commit>.zip - unpacked into the game folder (next to
 Empire Earth.exe) it is the mod as docs/installing.md "Installing" lays it out:
     ageofai.dll, ageofai_config.exe            beside the game
     ageofai/ageofai.ini, ageofai/personalities/ the mod's folder: the shipped settings and personalities
@@ -41,7 +41,7 @@ env = dict(os.environ, PY=os.path.join(root, 'local', 'venv', 'Scripts', 'python
 b = subprocess.run(['sh', 'build.sh'], cwd=build, env=env, capture_output=True, text=True)
 if b.returncode:
     sys.exit(b.stdout + b.stderr + '\nthe build failed - nothing packed')
-out_dir = os.path.join(root, 'local', 'work', 'release')
+out_dir = os.path.join(root, 'local', 'release')   # not in local/work: that is temporary (work_prune.ps1), a release is kept
 os.makedirs(out_dir, exist_ok=True)
 out = os.path.join(out_dir, 'ageofai-%s-%s.zip' % (datetime.date.today().isoformat(), rev))
 stamp = (max(when.year, 1980),) + when.timetuple()[1:6]   # every entry the commit's time: the same zip from the same commit

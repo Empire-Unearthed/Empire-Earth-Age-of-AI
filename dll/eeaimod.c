@@ -134,6 +134,7 @@ internal void research_tick(ee_player *pl, uint32_t now);   // research.c: resea
 internal void research_new_game(void);
 internal void research_install(void);   // research.c: the unit improvements
 internal void stations_tick(ee_player *pl, uint32_t now);   // stations.c: the force by territory
+internal void teleporter_tick(ee_player *pl, uint32_t now, int builds);   // teleporter.c: Art of Conquest's Teleporter built and used
 internal void stations_new_game(void);
 internal void news_tick(ee_player *pl, unsigned idx, uint32_t now);   // ai/news.c: what the force and the territories give its lines
 internal void news_new_game(void);
@@ -190,6 +191,7 @@ internal void aim_new_game(void);
 internal void landing_new_game(void);
 internal void navy_new_game(void);
 internal void bunker_new_game(void);
+internal void teleporter_new_game(void);   // ai/teleporter.c
 internal void defence_new_game(void);
 internal void spent_walls_new_game(void);   // ai/spentwalls.c
 internal void gate_lock_new_game(void);   // ai/gatelock.c
@@ -294,6 +296,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
     }
     if (game) resource_mgr_update(rm, now);
     if (pl) armies_resolve();
+    if (pl && !is_vanilla(pl)) ai_selection_clear(pl);   // game/api/messages.c A COMPUTER PLAYER'S SELECTION EMPTIED (a save's too)
     if (pl && is_vanilla(pl)) vanilla_tick(pl, now);   // the game's own AI: only the mod's log lines (attack.c)
     else if (pl) { intel_tick(pl, now); econ_tick(pl, now); attack_tick(pl, now); landing_tick(pl, now); navy_tick(pl, now);
                 wf_tick(pl, now); army_plan_tick(pl, (unsigned)player_get_index(pl) & 15, now); }
@@ -329,6 +332,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
     if (pl && !is_vanilla(pl) && !game) research_tick(pl, now);   // research.c: nor researches, nor reaches an epoch
     if (pl && !is_vanilla(pl) && !game) wall_posts_tick(pl, (unsigned)player_get_index(pl) & 15, now);   // wallposts.c: behind its walls, before the stations send them out
     if (pl && !is_vanilla(pl) && !game) stations_tick(pl, now);   // stations.c: the soldiers by territory, in place of the one force
+    if (pl && !is_vanilla(pl) && !game) teleporter_tick(pl, now, builds);   // teleporter.c: after the stations' look, whose marches it takes
     if (pl && !is_vanilla(pl)) news_tick(pl, (unsigned)player_get_index(pl) & 15, now);   // news.c: its pushes and territories, for its lines
     if (pl && (game || is_vanilla(pl) || builds)) expand_tick(pl, now);
     if (pl && !is_vanilla(pl) && !game) storm_tick(pl, now);   // storms.c: last, its order the one a ship in a storm carries out
@@ -497,6 +501,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     landing_new_game();
     navy_new_game();
     bunker_new_game();
+    teleporter_new_game();
     early_new_game();
     site_forts_new_game();
     food_new_game();
@@ -562,6 +567,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "test/control.c"
 #include "game/grid.c"
 #include "game/reachmap.c"   // the terrain as a coarse graph: who can walk from where to where (fronts)
+#include "game/packing.c"    // the rules a packed building keeps, over a view of the ground (the AI's, the town start's)
 #include "game/territory.c"  // the map split into territories: the ground an AI reasons on (read only so far)
 #include "game/danger.c"     // each player's map of enemy reach (danger_routes): the AI fills it, the route search reads it
 #include "base/watch.c"
@@ -627,6 +633,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "ai/wallposts.c"     // its soldiers behind a wall, those that fire over it by it, while an enemy stands beyond
 #include "ai/crossing.c"      // the crossing: what a transport risks on its way over, and the way it takes
 #include "ai/ferry.c"         // the ferry service: soldiers and citizens to the lands across the water that want them
+#include "ai/teleporter.c"    // Art of Conquest's Teleporter: one built, far marches and soldiers for other lands through it
 #include "ai/news.c"          // the news: its pushes and territories as situations of its lines (attack, territory_lost ...)
 #include "ai/convoy.c"        // the transports at sea: to a beach under fire (lifeboat), escorts asked of the squadrons
 #include "ai/squadrons.c"     // the warships by sea: main squadrons by zone, scouts and raiders, submarine hunters
@@ -675,6 +682,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "engine/buildretry.c"
 #include "engine/unitsfirst.c"
 #include "engine/herds.c"         // the pipe's and scripts' herds: the map's animals into herds (their AI: walking, breeding)
+#include "engine/herd_area.c"     // a herd's area set to its animals' before each of its turns ([patches] herd_area)
 #include "engine/drawlist.c"
 #include "engine/collect.c"
 #include "engine/sight.c"
@@ -1043,6 +1051,7 @@ internal void install(HMODULE self) {
     watch_install(g_autotest ? g_ini : NULL);
     stations_install(g_autotest ? g_ini : NULL);
     airstrike_install(g_autotest ? g_ini : NULL);
+    teleporter_install(g_autotest ? g_ini : NULL);
     build_install();
     airguard_install(g_autotest ? g_ini : NULL);
     plans_install(g_autotest ? g_ini : NULL);
@@ -1052,6 +1061,7 @@ internal void install(HMODULE self) {
     expand_install(g_autotest ? g_ini : NULL);
     tw_install(g_autotest ? g_ini : NULL);
     attack_install();
+    holy_install();   // holy.c: after a cast the mod's players' casters not handed to the game's AI
     landing_install();
     navy_install(g_autotest ? g_ini : NULL);
     intel_install();
@@ -1085,6 +1095,7 @@ internal void install(HMODULE self) {
     groupmove_install();
     if (sim) g_build_done_also = wall_built_by;   // ai/defence.c ALONG THE WALL: an AI's wall builder noted, sent on at the step's end
     build_retry_install();
+    players_install();   // a computer player the game deletes out of g_players (the pipe runs in the menus too)
     units_first_install();
     if (sim) shiproute_install(g_autotest ? g_ini : NULL);   // also the naval step's guard
     drawlist_install();
@@ -1099,6 +1110,7 @@ internal void install(HMODULE self) {
     }
     reload_install();
     queue_refund_install();
+    herd_area_install();
     lob_install();
     data_order_install();
     if (sim) {

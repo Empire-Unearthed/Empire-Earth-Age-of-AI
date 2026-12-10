@@ -1027,7 +1027,7 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   elsewise such bug could reaper on larger islands"). Measured per start (mg_start_ground, a log line `# mapgen; the
   starts' ground: <reached> of <its continent's land> shore | NO SHORE`): 9 starts of 28 maps without a shore (an
   island's coast all cliff over deep water - rocky, bluffs), some reaching half their land; Twin Continents seed 3 at
-  150 tiles 63 % (an inlet across its north). The repairs (mg_afoot's rounds, 5 now):
+  150 tiles 63 % (an inlet across its north). The repairs (mg_afoot's rounds, 8 since 2026-12-08):
   a start without a shore - a landing dug from its ground's nearest point (10 tiles off it where it can) to the sea,
   its floor a ramp's (the highest rising 0.7 a tile, nowhere over the ground: only dug), a beach's slope on into the
   water; land cut off - ford, ramp, then a wading bank across deep water (mg_bank_way: its own continent's, 8 off a
@@ -1045,6 +1045,25 @@ Read 2026-11-24 (spec/game/random_map.cs; the mod's own types: dll/engine/mapgen
   radius, keeps them apart and off the shore. A lake's site is checked under its shape and 3 tiles round, not the
   square round its reach (that found 2 lakes in 60 maps for 38). Its middle is always deep: its fish and its
   outflow's spring are there. The shapes' draws are a generator of their own: the map's draws are as before.
+- **A continent one land to the game** (2026-12-08, the player: "fix the continent numbers in the map generator" -
+  the Teleporter and the Fortress take a unit only from their own continent number, and the planets' lands were
+  several each). The game numbers land by a flood (EEAIContinentManager: the path areas' land mass) over land and
+  shallows that stops at deep water, cliffs, space, the map's edge and a tile with a tree, mine or forage patch on
+  it, and steps by a corner only where one of the two tiles beside it is open. Its numbers were right - the generator
+  had walled land off, two ways. (1) Its own walk (mg_walk, mg_piece, LAND CUT OFF's flood) stepped by a corner
+  between two cliff tiles, so land behind a diagonal ridge counted as reached and got no ramp (played: 3 Marines
+  sent across one on planets seed 1 stopped at it for good) - mg_corner_shut now, the game's rule. With it a
+  continent no start is on is walked too (its largest piece, the rest joined to it as land cut off), and the mending
+  looks are 8. (2) The objects are put after the ways are looked at: a forest from a cliff to the water, a mine in
+  a pass. mg_object puts none where the open ground at its tile's sides would fall apart (mg_shuts: the eight
+  neighbours first, then a walk round the tile, mg_parts - the neighbours alone refused a quarter of the trees);
+  a pocket of 6 open tiles at most may be shut; a refused object waits and is tried again when all stand (mg_late).
+  The log: `# mapgen: the lands of 40 tiles and more as the ground lies: ... / with what stands on it: ... (N objects
+  not put)`, and what the last look found no way to; the pipe's `lands [kind [x y]]` shows the game's numbers.
+  Measured, 15 maps (five layouts, seeds 1 - 3, 116 tiles, Art of Conquest): every continent one number (planets 6
+  lands each: two continents a planet and two moons; before e.g. one continent 1029 + 700 + 124, two continents
+  981 + 535 + 413 for one of them), 0 - 30 objects not put a map (planets seed 1: 359 trees, 403 before). A cape
+  beyond more than 10 tiles of deep water stays a land of its own (one continent, seed 1: 55 tiles).
 - **The sea's bed** (2026-11-27, the player of an island: "remove that shallow ring of land around the island, some
   slope is fine, but it should join the seafloor height at some point, also varry the seafloor, most of it is flat at
   -10, when going to -24 for deep sea is possible" - the editor's unit is half a height step): mapgen.c mg_sea_bed,
@@ -2152,6 +2171,66 @@ DLLs and the exe; the own renderer draws them from this (dll/engine/render_groun
   maker; the link's store hooked to put the neighbour's x, y into the point too, and a diagonal link dropped where
   the two pieces meet round the corner (a tile map of the pieces, made with each second's look).
 
+### The Teleporter (AoC; 2026-12-08)
+
+Read from AoC's data (db\dbobjects.dat, db\dbtechtree.dat) and its code (the addresses EE-AOC.exe's; the matching
+decompilation's EEUCFortress.cpp, EEUGUnloadTransport.cpp, EEComplexUnit.cpp, EEPlayer.cpp). The 2017 update has no
+such type: its data ends before it.
+
+- **What it is**: the building `b  Teleporter` (type 787, name string 5532), of the Fortress's class (EEUCFortress,
+  class_id 29 - the same class as type 672, told apart by the type's number in six places of the code): a building
+  that holds units as a transport does. 2000 hit points, 2 x 2 tiles.
+- **Getting it**: object tech 15026, from the Space Age (epoch 14) on, built by citizens; 1000 wood, 500 stone, 250
+  gold, 125 iron, 55 s. **One a player**: the player counts its Teleporters (+0xB7C: +1 when one is placed - a
+  foundation too, 0x56B88F -, -1 when it goes, counted anew after a load), and the test of what may be made (0x563A25,
+  EEPlayer's "can produce") refuses the type while the count is 1 - string 23001, "You have already built the maximum
+  number of Teleporters." A destroyed one may be built again.
+- **Who goes in**: what a Fortress takes - the unit type's flag "may enter fortresses" (record +0x2E3, EEUCTransport's
+  test 0x61B5AB by the holder's category): every unit of the land - infantry, archers, citizens, priests, prophets,
+  heroes, medics, cavalry, tanks, guns, siege weapons, rams, anti-air vehicles, Cybers. Not aircraft, ships and
+  space ships (nor siege towers). The land transports' own flag (+0x1E8: units on foot only) is not asked. They walk
+  to it and enter within its load range (2 tiles) like passengers of any transport (the load goal).
+  **Only from its own land**: the land holders' test on top (EEUCLandTransport's, 0x616F17) wants the unit on the map
+  and its tile's continent number (the map's areas of kind 2) the same as the building's - a unit that could walk to
+  it but stands in another numbered area is refused, with no word. The game's own random maps number a whole land as
+  one; the mod's own map generator left a land in several numbered areas until 2026-12-08 (land walled off by
+  diagonal cliff ridges and by forests - "A continent one land to the game" above), one a continent since.
+- **How many**: capacity 15 (record +0x1B0), each unit taking its type's transport size (+0x1AC): 1 the units on
+  foot, the anti-tank guns, the anti-air tanks and the rams; 2 cavalry, tanks, siege weapons and artillery, Cybers;
+  5 the Prophet - 15 infantry, or 7 tanks. The Fortress: 40.
+- **Inside**: as in a Fortress the units are off the map and off the population count (CargoAdded 0x6101B5 takes
+  their population cost off the player's count, CargoRemoved gives it back) - and come out only while the
+  population limit has room for them (HasRoom 0x6101F8): a player at the limit who trained replacements meanwhile
+  keeps them inside.
+- **Where it puts them**: the unload order's tile (the unload command of any transport - the Teleporter itself stays,
+  its order is "in reach" at once, EEUGUnloadTransport 0x628683), no distance limit, another land or planet too (a
+  Fortress and a land transport unload only on their own land; the Teleporter's test leaves that out). The tile
+  (CanUnloadAt 0x610235) must be
+  - **explored by the player** - the tile's count for the player above 0 (1 explored, 2 and up in sight: the same
+    low byte the fog reads), not "in sight" as the game's text has it; or the player sees everything (a revealed map),
+  - no cliff, no space, not on the map's edge. Water is not refused by this test; each unit is then set down by the
+    game's placement search for it (0x5FCC91: round the tile, up to the type's unload range of 99 rings out, at a
+    place its kind can stand), so a tile at sea lands them on the nearest shore.
+  Each unit arrives with the teleport effect (graphic effect "Teleportation (in)") and the space unload sound, idle.
+  A unit the search finds no place for stays inside (the "unload failed" event).
+- **Its price - the recharge**: the building has power (the priests' and prophets' bar): 100 at most (+0x388), 2 more
+  every 5 s once it is built (+0x38C, EEUnitClass::RegeneratePower 0x639AC7: the timer restarts at 5000 ms) - **250 s
+  from empty to full**, and **a new one starts empty** (4 ten seconds after it was placed finished). An unload needs the **full 100** (UnloadAt 0x610391: below it nothing happens, the owner gets
+  the event 0x274E, "Insufficient Power"; the unload button is grey), and takes what left as a share of the capacity:
+  (transport size unloaded / 15) x 100, rounded down - 15 soldiers 100 (the next jump 250 s later), one soldier 6
+  (15 s), 5 soldiers 33 (85 s).
+- **Nothing brings them back**: the units arrive where they are put, on foot; the Teleporter has no second end.
+- **What the game's computer player does with it**: nothing - no build order, no use (as with the Fortress).
+- **Played** (tests/probes/teleporter.eeai, AoC, Small Planets from the Space Age; a Teleporter, 12 Marines, 2 tanks
+  and the 5 starting citizens by it): the load order to 19 units fills it - 14 inside, room 0; the unload order at
+  power 28 and at 62 puts nobody out; at 100 all 14 stand by the ordered tile on the other player's planet (a Marine
+  at 24,56 for 23,56) and the power is 6 (14 of 15 spent: 93). Not shown by play: the explored rule - the test's
+  player got its units out at the other planet with `reveal_map=0` and its map not revealed too (the tile may have
+  been explored; read from the code only).
+- **The mod** (dll/ai/teleporter.c, `[ai_base] teleporter`, off): the AI builds its one by its base once it has a use
+  for it and flies missions with it - a load of soldiers to a territory of its under attack, into the middle of its
+  own push, to a land short of them. Its header has the rules.
+
 ## Scenario / save file format (.scn / .ees)
 
 The author's C# project EEScnEdit (GitHub; the library `EEScnLib/Headers`, `EEScnLib/Data`, the WinForms editor `EEScnEdit`) reads and writes every part of
@@ -2314,7 +2393,9 @@ these notes give the layout, what is known of the fields and how it was checked.
   (toggles techs 1028 / 1053), +0xB3F shared line of sight (both players' flags needed), +0x7AC the civilization's
   name from the setup, +0x868 EEPPatrolGroups, +0x468 EECivilization (purchased upgrades, points, max points),
   +0x7E0 EEHerd (world only: kind, leader, herd id = the misc lump's counter, members, size; update 0x49E158 from
-  EEPlayer::vf37, births 0x49EB14), +0x7C0 EEWUnitsOffMapInfo (units in airports / fortresses / transports with the
+  EEPlayer::vf37, births 0x49EB14; +0xF4 its area - the joiner's at each join, the first member's at a load -, and the
+  join test takes an animal, a newborn too, only in it: a herd whose area isn't its animals' makes a new herd of each
+  birth, [patches] herd_area sets it to theirs before each update), +0x7C0 EEWUnitsOffMapInfo (units in airports / fortresses / transports with the
   time they left the map), +0x8AC walls and towers, +0x900 wonders, +0x928 minimap alerts (EEPPlayerEvent, at most
   15: 1 attacked / converted, 2 text, 3 flare), +0xAB8 / +0xACC tribute sent / received, +0xA3C height attack bonus,
   +0xA40 the heal wonder's timer, +0xB44 left the game, +0xB47 civ upgrades purchased. EEPlayerStatistics +0x300

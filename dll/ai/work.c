@@ -62,6 +62,7 @@ internal struct wk_st {
     int nh; struct wk_home home[WK_CITS];
 } g_wk[16];
 internal struct { struct wk_site mine[WK_MINES], bush[WK_BUSHES]; int nm, nb; unsigned cap; } g_wks;   // a look's sites
+internal struct { uint32_t t; int ter, n; } g_wkfree[16];   // TRAINED WHERE WANTED: the territory with the most free work places, how many, when
 // the enemy defences it has explored (buildings stay known once seen), every 5 s; wk_danger: a tile in the reach of one
 #define WK_DEFS 384
 internal struct { uint32_t t; int n; short x[WK_DEFS], y[WK_DEFS]; float r[WK_DEFS]; } g_wkd[16];
@@ -133,7 +134,13 @@ internal void wk_across_build(void) {
 // ONLY WHAT IT CAN CROSS (2026-12-03, two AI games on the planets: a tower laid on a moon at minute 1 - 11, in epoch 5 too,
 // a foundation nobody reached for the whole game, every later tower of its held back while it counted as going up): a
 // land across water counts once it can train a ship or a helicopter for it, one across space a Space Transport. 1, 2 as
-// g_wkx.by; looked up every 5 s
+// g_wkx.by; looked up every 5 s.
+// ... OR WHAT IT HAS (the player 2026-12-08, his Art of Conquest planets game: "p4 got itself completly stuck, even tough
+// it could easily use its transporter"): its Planetfall start had put it on a strip of 107 tiles with no food and no
+// mine, the Space Transport it came in beside it; a Space Transport is trained at a Space Dock only, out of its reach in
+// the Copper Age, so no land across space was ever one its citizens may work - no claim, no Settlement, no trip of
+// citizens, 25 of its 31 idle and 13,000 food in the bank from minute 22 to 45. A transport of its own on the map counts
+// as what it can train
 internal int wk_crosses(unsigned idx) {
     static struct { uint32_t t; int by; } c[16];
     uint32_t now = game_time();
@@ -142,6 +149,13 @@ internal int wk_crosses(unsigned idx) {
     ee_player *pl = player_at(idx);
     c[idx].t = now ? now : 1;
     c[idx].by = !pl ? 0 : (ld_transport_type(pl) || ld_air_transport_type(pl) ? 1 : 0) | (ld_transport_type_sea(pl, SEA_SPACE) ? 2 : 0);
+    if (pl && c[idx].by != 3)
+        FOR_PLAYER_UNITS(u, pl) {
+            ee_unit_type *td = unit_get_type_data(u);
+            if (!td || !is_transport(unit_type_get_id(td)) || !unit_alive(u) || !unit_on_map(u)) continue;
+            c[idx].by |= unit_type_get_class_id(td) == CLS_SPACE_TRANSPORT ? 2 : 1;
+            if (c[idx].by == 3) break;
+        }
     return c[idx].by;
 }
 // is land territory r across the water from one it holds (safe)
@@ -909,6 +923,16 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     }
     memcpy(w->home, nhome, (size_t)nhn * sizeof *nhome); w->nh = nhn;
     g_wks.nm = nm; g_wks.nb = nb;
+    {   // TRAINED WHERE WANTED (econ.c; citizens.c cz_own): the territory with the most free work places - a mine's
+        // places nobody takes, a finished field without its farmer -, where the next citizens are trained
+        static int fr[WK_T];
+        int nt = s->n < WK_T ? s->n : WK_T, best = -1;
+        memset(fr, 0, (size_t)nt * sizeof *fr);
+        for (int k = 0; k < nm; k++) if (mine[k].terr < nt && mine[k].n < cap) fr[mine[k].terr] += (int)cap - mine[k].n;
+        for (int k = 0; k < nb; k++) if (bush[k].terr < nt && bush[k].cap == 1 && !bush[k].n) fr[bush[k].terr]++;
+        for (int r = 0; r < nt; r++) if (fr[r] > 0 && (best < 0 || fr[r] > fr[best])) best = r;
+        g_wkfree[idx].ter = best; g_wkfree[idx].n = best >= 0 ? fr[best] : 0; g_wkfree[idx].t = now ? now : 1;
+    }
     w->n = nc;
     w->food_short = 0;
     if (!nc) return;
@@ -1141,6 +1165,12 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         }
     }
 }
+// ... the territory with the most free work places at its last look and how many (0: none; not while it does not run)
+internal int work_free_places(unsigned idx, int *ter) {
+    uint32_t now = game_time(), t = g_wkfree[idx & 15].t;
+    *ter = g_wkfree[idx & 15].ter;
+    return t && now >= t && now - t <= 4 * WK_EVERY && *ter >= 0 ? g_wkfree[idx & 15].n : 0;
+}
 // the citizens it found without work at its last look, -1 while it does not run (the game's computer player on)
 internal int work_idle(unsigned idx) {
     struct wk_st *w = &g_wk[idx & 15];
@@ -1150,7 +1180,7 @@ internal int work_idle(unsigned idx) {
 // the drop-offs by serial, the trees' and the lands' tables too: work_tick's time-went-back reset never fires once g_wk
 // is cleared, so a load found the last game's serials (another object behind one) and territory numbers of another map
 internal void work_new_game(void) {
-    memset(g_wk, 0, sizeof g_wk); memset(g_wn, 0, sizeof g_wn); memset(g_wkd, 0, sizeof g_wkd);
+    memset(g_wk, 0, sizeof g_wk); memset(g_wn, 0, sizeof g_wn); memset(g_wkd, 0, sizeof g_wkd); memset(g_wkfree, 0, sizeof g_wkfree);
     memset(g_wkdrop, 0, sizeof g_wkdrop); memset(g_wkd_sent, 0, sizeof g_wkd_sent); memset(g_wkd_moved, 0, sizeof g_wkd_moved);
     memset(g_wkd_lapsed, 0, sizeof g_wkd_lapsed); memset(g_wkd_full, 0, sizeof g_wkd_full); memset(g_wkt, 0, sizeof g_wkt); memset(g_wkl, 0, sizeof g_wkl);
 }

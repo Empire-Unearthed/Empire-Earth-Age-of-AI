@@ -184,6 +184,17 @@ static unsafe class game
     [address((ee)0x00918BF4, (aoc)0x00931634)]
     static block game_type;
 
+    /// the game's variant, an index into game_variants (0 Scenarios, 1 Tournament, 2 Standard): the world's setup's
+    /// (game_state +0x110, ee_setup.variant +0x3E8) - read so by 0x5BE772 (AoC 0x5CEDBE: its game_state +0x4F8) and as
+    /// this address by 0x4AA988's callers (the epochs' times 0x5BD5D2, the units' hit points 0x610090)
+    [address((ee)0x009187F8, (aoc)0x00931238)]
+    static block game_variant;
+
+    /// the game variants, dbgamevariant.dat's records in their order: a std::vector of EEGameVariant* (begin, end -
+    /// 0x525763 their count; 0x4AA988 / 0x5BE772 index it, AoC 0x5CEDBE)
+    [address((ee)0x008CF52C, (aoc)0x008E7F7C)]
+    static block game_variants;
+
     /// GEWindow* (+0 HWND)
     [address((ee)0x009197A4, (aoc)0x00931920)]
     static block game_window;
@@ -577,4 +588,16 @@ unsafe struct FSFile
     /// (FSMemoryFile's 0x100237CD)
     [slot(52)]
     extern int32 set_position(int32 offset, uint32 origin, int8 p3);
+}
+
+/// a game variant (game.game_variants: Scenarios, Tournament, Standard - dbgamevariant.dat's records): what a game of
+/// that variant plays with
+unsafe struct ee_game_variant
+{
+    /// the Houses a Town Center's and a Capitol's morale takes beyond its area effect's own levels: the effect's
+    /// constructor (EEAEMoraleFromBuildings, 0x6641CA, AoC 0x67B911) sets its most (+0x20) to its data's +0x3C
+    /// (dbareaeffect.dat "TC Morale Bonus Rng 10" 2, "Capitol Morale Bonus Rng 10" 4) plus this, the world's
+    /// variant's (0x5BE772)
+    [offset(0x74), found(c)]
+    int32 morale_houses;
 }

@@ -56,6 +56,7 @@
 #define BD_DROP 8
 #define BD_DROP_METAL 3   // a gold or iron mine's: the Settlement's middle this near (its half, a tile's gap, the mine)
 #define BD_SEA_R 10       // THE FOUNDING's Town Center: this near the place it settled on (founding.c)
+internal int tele_saving(unsigned idx, uint32_t now);   // teleporter.c SAVED FOR
 internal int found_spot(unsigned idx, ivec2 *p);   // founding.c
 internal int found_town_due(ee_player *pl, unsigned idx, uint32_t now, ivec2 *p);   // founding.c A TOWN OF ITS OWN
 internal int found_town_at(unsigned idx, ivec2 at);
@@ -64,9 +65,7 @@ internal void found_no_room(unsigned idx);   // founding.c NO ROOM
 #define BD_AP_SAVE 300000
 #define BD_GUARD 7
 #define BD_CLAIM_EVERY 120000   // between two claims
-#define BD_HOUSES_TC 2          // THE MORALE'S HOUSES: the levels a Town Center's morale takes (the game's data)
-#define BD_HOUSES_CAPITOL 4     // ... a Capitol's
-#define BD_HOUSE_REACH 9        // ... a House's tile within this of the building's, each way (the square is 10)
+#define BD_HOUSE_REACH 9        // THE MORALE'S HOUSES: a House's tile within this of the building's, each way (the square is 10)
 #define BD_HOUSE_EVERY 60000
 #define BD_HERD_EVERY 120000   // A HERD'S SETTLEMENT: between two
 #define BD_FISH_EVERY 120000   // A FISHING DOCK: between two
@@ -399,7 +398,11 @@ internal int bd_on_field_place(unsigned idx, ivec2 q, int s) {   // the footprin
 // overlaps another building's - finished, or further along - is taken down: one of its own, or another player's it
 // sees standing there. Another's foundation counts for nothing (the player, the same day: "i cant see foundations of
 // other players, and thats on purpose, if two player lay a foundation on the same spot tahts fine, the one that start
-// building first wins"): only once that one is built on and in sight has it won.
+// building first wins"): only once that one is built on and in sight has it won. Taken up, not destroyed (the
+// player 2026-12-08, his Dock over P2's Dock foundation: "the foundation should be gracefully removed in this case, not
+// destroyed"): it vanishes and what it was paid comes back (vf24 (0, 0, 0), as towns.c takes up a town's unbuilt).
+// Under another player's building that is the rule above at work, a log line; under its own it is a fault of its
+// planning, a notice.
 // The footprints are the game's own record (map.c unit_footprint, the tiles' object lists): exact for any size and
 // however a building's position lies on its tiles - a Capitol stands half a tile off its middle, and the footprint
 // taken round its position put the fields beside it under it: P2's and P3's two fields by their Capitols were laid
@@ -459,6 +462,25 @@ internal void bd_dmem_update(unsigned idx, const ivec2 *ds, int nds, uint32_t no
         for (int j = 0; j < nds && !there; j++) there = ds[j].x == old.p[k].x && ds[j].y == old.p[k].y;
         if (!there) { m->p[m->n] = old.p[k]; m->t[m->n++] = old.t[k]; }
     }
+}
+// NO ROOM BY THE MINE: a mine whose Settlement found no spot is passed over for BD_NOROOM_T - the next mine gets its
+// turn. Before, the nearest was tried again every look and no other ever was (the player's game of 2026-12-08: P2's
+// only metal beyond its home's two mines lay on a hilly island whose ground the game refuses for a building within 3
+// tiles of all four - 13 looks "without a spot", the stone and the rest of the island never tried, 50 minutes on
+// 13000 food and 8000 wood with nothing to buy them for).
+#define BD_NOROOM 16
+#define BD_NOROOM_T 300000
+internal struct { ivec2 p[BD_NOROOM]; uint32_t t[BD_NOROOM]; } g_bd_noroom[16];
+internal int bd_noroom(unsigned idx, ivec2 p, uint32_t now) {
+    for (int k = 0; k < BD_NOROOM; k++)
+        if (g_bd_noroom[idx & 15].t[k] && now >= g_bd_noroom[idx & 15].t[k] && now - g_bd_noroom[idx & 15].t[k] < BD_NOROOM_T &&
+            g_bd_noroom[idx & 15].p[k].x == p.x && g_bd_noroom[idx & 15].p[k].y == p.y) return 1;
+    return 0;
+}
+internal void bd_noroom_add(unsigned idx, ivec2 p, uint32_t now) {
+    int o = 0;   // the oldest place, or an empty one
+    for (int k = 1; k < BD_NOROOM; k++) if (g_bd_noroom[idx & 15].t[k] < g_bd_noroom[idx & 15].t[o]) o = k;
+    g_bd_noroom[idx & 15].p[o] = p; g_bd_noroom[idx & 15].t[o] = now ? now : 1;
 }
 internal int bd_spot(ee_player *pl, unsigned idx, int type, ivec2 p, int r0, int r1, ivec2 *out) {
     ee_map *map = game_map();
@@ -920,7 +942,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         if (done && pr_kind(t) >= 0) cg_track(idx, u, now);   // CLEARING GROUND (clearing.c): its last training
         for (int k = 0; k < 3; k++) if (t == rb[k]) { if (!have_rb[k]) rb_at[k] = p; have_rb[k]++; }   // going up counts
         if (t == UT(B_HOUSE)) { if (nhouse < 512) house[nhouse++] = p; open_house += going; }
-        if (done && (t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL)) && ntown < 128) { town[ntown].p = p; town[ntown++].max = t == UT(B_CAPITOL) ? BD_HOUSES_CAPITOL : BD_HOUSES_TC; }
+        if (done && (t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL)) && ntown < 128) { town[ntown].p = p; town[ntown++].max = morale_houses(game_variant_index(), t == UT(B_CAPITOL)); }
         if (t == UT(B_AIRPORT) && nap < BD_AIRPORTS) app[nap++] = p;
         nairport += t == UT(B_AIRPORT);   // going up too (29 laid in an hour by the asker's count, which sees the finished ones)
         open_airport += t == UT(B_AIRPORT) && !done;   // LAID, NOT PAID: its foundation shows
@@ -938,9 +960,13 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         if (!bd_buried(pl, openb[k], &ov)) continue;
         ee_unit_type *a = unit_get_type_data(openb[k]), *o = unit_get_type_data(ov);
         ivec2 p = unit_get_tile(openb[k]);
-        notice("a foundation under a building", "P%u's %s at %d,%d lies under %s's %s - taken down (ai/build.c bd_buried)", idx, a ? unit_type_get_name(a) : "?", p.x, p.y,
-               unit_get_owner(ov) == pl ? "its own" : "another player", o ? unit_type_get_name(o) : "?");
-        unit_destroy(openb[k], 1, 0, 0);
+        if (unit_get_owner(ov) == pl)
+            notice("a foundation under a building", "P%u's %s at %d,%d lies under its own %s - taken up (ai/build.c bd_buried)", idx, a ? unit_type_get_name(a) : "?", p.x, p.y,
+                   o ? unit_type_get_name(o) : "?");
+        else if (g_log)
+            log_locked("# build: P%u's %s foundation at %d,%d taken up: P%d's %s stands there (built on first)\n", idx, a ? unit_type_get_name(a) : "?", p.x, p.y,
+                       unit_owner_index(ov), o ? unit_type_get_name(o) : "?");
+        unit_destroy(openb[k], 0, 0, 0);
         openb[k] = openb[--no]; b->buried++;
     }
     b->open = no; b->lost_ground = lost_ground;
@@ -1279,10 +1305,15 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     cg_clear(pl, idx, now);   // CLEARING GROUND (clearing.c): a want unmet long enough gets its ground
     if (ap_save && !type) placed = 1;   // AN AIRPORT SAVED FOR: nothing after it
     if (ap_save && !type && !g_rs_want[idx]) g_rs_want[idx] = UT(B_AIRPORT) + 1;   // ... and its price held from every other spender (priority.c's row "research": the docks' towers, the training)
+    if (!type && !placed && !g_rs_want[idx] && tele_saving(idx, now)) { g_rs_want[idx] = UT(B_TELEPORTER) + 1; placed = 1; }   // THE TELEPORTER SAVED FOR (teleporter.c): as the Airport
     b->mines = b->mines_drop = b->mines_guard = 0;
     {   // A MINE'S SETTLEMENT, A MINE'S TOWER: the cheapest territory's first, then the nearest to the base
         ivec2 base = build_mgr_get_base(bm), sp = iv2(0, 0), tp = iv2(0, 0);
-        int sbest = 0x7FFFFFFF, tbest = 0x7FFFFFFF, ttype = tower_newest(pl), smetal = 0;
+        int sbest = 0x7FFFFFFF, tbest = 0x7FFFFFFF, ttype = tower_newest(pl), smetal = 0, snear = 0;
+        // A TOWER IN REACH: one the game lets it build now (its price in the bank: can_build), or stone coming in - the
+        // game's towers are paid in stone alone. P2 of the player's game of 2026-12-08 had neither from minute 16 to 130
+        // (no stone mine at home): every mine across the water waited for its tower, none got a Settlement.
+        int treach = ttype || !g_wk[idx & 15].t || g_wk[idx & 15].have[4] > 0;
         drops_cached(pl);
         for (int k = 0; k < g_ter.nsite; k++) {
             int r = g_ter.site[k].res;
@@ -1305,9 +1336,18 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             b->mines_drop += has_drop; b->mines_guard += guard;
             if (raiders_near(pl, p, 12) || tv_unsafe(idx, p.x, p.y) || wk_danger(idx, p)) continue;   // not a mine under an enemy tower it has seen
             // TOWER FIRST across the water (c 5 or 10: work.c ACROSS THE WATER; the player 2026-11-14: "the citezens
-            // imediatly start building a tower ... than a towncenter"): its mine gets its tower before its Settlement
-            if ((c == 5 || c == 10) && !guard) { if (score < tbest) { tbest = score; tp = p; } }
-            else if (!has_drop) { if (score < sbest) { sbest = score; sp = p; smetal = r >= 5; } }
+            // imediatly start building a tower ... than a towncenter"): its mine gets its tower before its Settlement -
+            // with a TOWER IN REACH: else the Settlement first, or the stone across the water that would pay for the tower
+            // is never fetched
+            if ((c == 5 || c == 10) && !guard && treach) { if (score < tbest) { tbest = score; tp = p; } }
+            else if (!has_drop) {
+                if (score < sbest && !bd_noroom(idx, p, now)) {
+                    sbest = score; sp = p; smetal = r >= 5;
+                    snear = 0;   // a drop site within BD_DROP: one laid further off for want of room beside it (below)
+                    for (int j = 0; j < nds && !snear; j++) snear = ivec2_dist2(dsite[j], p) <= BD_DROP * BD_DROP;
+                    for (int j = 0; j < g_bd_dmem[idx].n && !snear; j++) snear = ivec2_dist2(g_bd_dmem[idx].p[j], p) <= BD_DROP * BD_DROP;
+                }
+            }
             else if (!guard && score < tbest && !ring_holds(idx, p.x, p.y)) { tbest = score; tp = p; }   // defence.c ONE RING AN AREA: a laid ring holds it
         }
         // THE FIRST TOWN (priority.c; the player 2026-12-05, a nomad start at sea): with no Town Center or Capitol, standing
@@ -1328,7 +1368,11 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         }
         if (sea) sbest = 0x7FFFFFFF;   // nor a Settlement by a mine elsewhere (one seen from the sea, on another land)
         if (!type && !placed && sbest < 0x7FFFFFFF && !open_settle && !wait[1] && ut_has(UT(B_SETTLEMENT)) && can_build(pl, UT(B_SETTLEMENT)) && bd_pays(pl, UT(B_SETTLEMENT), com)) {
-            if (bd_spot(pl, idx, UT(B_SETTLEMENT), sp, 2, smetal ? BD_DROP_METAL : 6, &at)) { type = UT(B_SETTLEMENT); what = "a Settlement by a mine"; } else b->no_spot++;
+            // ... and gold or iron with no room beside it (NO ROOM BY THE MINE): one as near as BD_DROP, unless one stands
+            // that near already - better a walk than no Settlement at all
+            if (bd_spot(pl, idx, UT(B_SETTLEMENT), sp, 2, smetal ? BD_DROP_METAL : 6, &at)) { type = UT(B_SETTLEMENT); what = "a Settlement by a mine"; }
+            else if (smetal && !snear && bd_spot(pl, idx, UT(B_SETTLEMENT), sp, BD_DROP_METAL + 1, BD_DROP, &at)) { type = UT(B_SETTLEMENT); what = "a Settlement by a mine, no room beside it"; }
+            else { b->no_spot++; bd_noroom_add(idx, sp, now); }
         }
         if (!type && !placed && tbest < 0x7FFFFFFF && !open_tower && !wait[2] && ttype && can_build(pl, ttype) && bd_pays(pl, ttype, com)) {
             if (bd_spot(pl, idx, ttype, tp, 2, 5, &at)) { type = ttype; what = "a tower by a mine"; } else b->no_spot++;
@@ -1607,11 +1651,12 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     } else if (!have_rb[2] || open_temple >= BD_TEMPLE_OPEN) g_bd_temple_want[idx] = 0;
     // THE MORALE'S HOUSES (the player 2026-11-15: "the ai dosnt build houses yet in the influence are of its towncenters
     // and capitols (the morale bonus)"): the game's data (dbareaeffect.dat "TC Morale Bonus Rng 10", "Capitol Morale
-    // Bonus Rng 10": a square 10 tiles each way, the most 2 and 4) and its count (the owner's finished Houses whose
-    // footprint meets the square) - each House there is a level of morale for its units in that square, up to 2
-    // round a Town Center and 4 round a Capitol. With nothing else to lay: a House by the Town Center or Capitol that
-    // has the fewest of its number (going up counts), a front territory's first, where its citizens may work - one
-    // at a time, one every BD_HOUSE_EVERY.
+    // Bonus Rng 10": a square 10 tiles each way, the most 2 and 4, and the game variant's more - 2 in Standard:
+    // morale_houses, the player 2026-12-07) and its count (the owner's finished Houses whose footprint meets the
+    // square) - each House there is a level of morale for its units in that square, up to 4 round a Town Center and 6
+    // round a Capitol (Standard; Tournament 2 and 4). With nothing else to lay: a House by the Town Center or Capitol
+    // that has the fewest of its number (going up counts), a front territory's first, where its citizens may work -
+    // one at a time, one every BD_HOUSE_EVERY.
     if (!type && !placed && !open_house && ntown && ut_has(UT(B_HOUSE)) && can_build(pl, UT(B_HOUSE)) && bd_pays(pl, UT(B_HOUSE), com) && workforce(pl) >= g_min_workforce &&
         (!b->house_t || now < b->house_t || now - b->house_t >= BD_HOUSE_EVERY)) {
         int bt = -1, bs = 0;

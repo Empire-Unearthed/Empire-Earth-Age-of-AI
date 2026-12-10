@@ -4,7 +4,7 @@ What changed between releases that a player or a modder notices: new features, c
 settings, fixes of what players ran into, and what an upgrade needs. The topmost section is the release being made;
 each release ships this file as `ageofai\changelog.md`. The day-to-day detail is in the commits.
 
-## 0.2
+## 0.2 (2026-12-09)
 
 ### Upgrading from 0.1
 
@@ -20,7 +20,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   economy first) and switches when it is losing.
 - **Town walls:** the AI rings its most valuable towns with walls that follow the ground, gates on the roads, and
   finishes what it starts. It locks the gates toward enemies, opens them for its own units, keeps archers behind the
-  wall, mends holes and takes down walls that no longer close anything. Towers along the coast and small forts by
+  wall, mends holes and takes down walls that no longer close anything - stubs and lone pieces, never a piece in the
+  middle of a standing line. Towers along the coast and small forts by
   its mines are on too.
 - **Economy:** farms are paid for before they are laid, builders are the citizens the economy misses least, no more
   than six citizens on one forage patch, citizens trained before an epoch while the workforce is short, a second
@@ -30,25 +31,40 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   left, and repairs damaged buildings, walls, towers and docks. Temples against earthquakes, Hospitals where the
   fighting is heavy and for the plague's sick.
 - **Military:** a balanced army when it knows no counter, one strategist hero with an army (Battle Cry, healing),
-  pushes that go out through their own gates, breaches that go for the gate and escort their siege, bombers that stay
-  within their flight time, Airports moved toward the front, anti-air sized to the aircraft it has seen. Stalemates
-  are broken by creeping towers forward.
+  pushes that go out through their own gates, breaches that go for the gate and escort their siege, pushes that wait
+  for an overwhelming force (up to 4 to 1) while the AI has room to grow and its army gains on the enemy's and are
+  sized by everything the AI knows in the territory they go into (not only round its first building) and that, finding
+  more than they can take, wait out of reach for the soldiers they call instead of walking home, bombers
+  that stay within their flight time, Airports moved toward the front, anti-air sized to the aircraft it has seen.
+  Once it has seen enemy aircraft, mobile anti-air gathers with the soldiers for a push and walks with it, on guard
+  by the army (a push's losses to aircraft fell from 60 to 4 a game on a test save). Soldiers no longer chase their
+  first target through the enemy's lines: one walking after an enemy it picked itself turns on a nearer one it can
+  hurt (every player's units; a clicked target is kept - `nearest_first`). Stalemates are broken by creeping towers forward.
+  No more drip-feeding: one push a target - the quiet territories, and those beside the one it goes into, join it with
+  their soldiers - and new soldiers no longer walk into a fight in handfuls.
+  Soldiers, coastal guns and the strategist hero are trained in the territory where they are wanted - one under
+  attack, where a push gathers or its base across the water, a threatened coast, else one short of its soldiers -
+  and citizens by the mines and fields nobody works, not where the game picks (often the far end of its land).
 - **Navy and space:** carriers with their planes, sea scouting like land scouting, ships that hold station and
-  finish what they start, warships stuck in a pocket of water leave the fleet. Art of Conquest: space is a sea to the
-  AI (Space Docks, transports, turrets, spaceships), the 15th epoch and its techs, Robotic Farms.
+  finish what they start (a carrier no longer sails off after each arrival to be called back), warships stuck in a
+  pocket of water leave the fleet. Art of Conquest: space is a sea to the AI (Space Docks, transports, turrets, spaceships), the 15th epoch and its techs, Robotic Farms.
+- **Art of Conquest's Teleporter** (`teleporter`, off: not measured yet): the AI builds its one and sends a
+  load of soldiers through it where it decides something - a territory under attack, its own push, a land short of them.
 - **Diplomacy:** an ally counts as its own side only once trusted - how soon by its caution, later after a betrayal.
   Personalities' titles change with the game (Chieftain - King - General). AI-to-AI chat is readable in godview.
 
-### A map generator of its own
+### Map Generator
 
 - A new random map type, **Age of AI**, with an Options dialog (in the game setup and the scenario editor) and a
   live preview: layouts (Twin Continents, Pangea, A New World, Donut, Archipelago, Landlocked, Lakeland; in Art of
   Conquest Two Planets with moons), climate and biomes, mountains, plateaus, hills, rivers with fords
   and deltas, fjords, lakes, oases, swamps, forests by climate, resources, animals (on the alien planet too) and teams
-  together. Every start is checked to be playable.
+  together. Every start is checked to be playable, and gets all of its own resources: what finds no room in their
+  ring is piled beside its Capitol. A continent is one land on foot: no ridge or forest walls a part of it off.
 - **Starts:** a Capitol; a built town (a Granary amid its farms, a production building of each kind, a Temple, a
-  Hospital, a University, a Settlement and two towers at every mine, the citizens at work); nomads; off the coast
-  aboard a transport; in Art of Conquest planetfall from space. Up to 100 starting citizens. An AI without a town -
+  Hospital, a University, a Settlement and two towers at every mine, the Capitol's Houses, a Canine Scout, the citizens
+  at work - its buildings packed as the AI packs them, no way cut, nothing shut in); nomads; landfall from
+  a transport offshore; in Art of Conquest planetfall from space. Up to 100 starting citizens. An AI without a town -
   nomads, a landing, or every town lost - explores its land and founds one where it is worth it; AIs that want the
   same place fight for it.
 - Map sizes past Gigantic: Enormous, Colossal and Titanic (`[general] map_sizes`).
@@ -60,7 +76,12 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - Menus at the screen's resolution, without switching the display.
 - A CRT look for the scaled picture (`[display] scaling = crt`).
 - Wrecks: floats break, rotors stop, broken ships keep flooding, wrecks come to rest instead of sliding.
-- Art of Conquest's space: lit cliffs, stars below the map, energy fields on space walls.
+- Art of Conquest's space: lit cliffs, stars below the map, energy fields on space walls, the overlay over space in
+  front of a cliff no longer hidden by it.
+- The AI overlay (`[display] overlay`) stays readable on big maps: no label over another, less of it the further
+  out the camera is, empty lines gone, borders of unheld territories only close up; drawn sharp near and far (no
+  coarse band one camera step away) and up to the water's moving surface; each AI's heroes marked with a star.
+- Trees in fog take the sky's gradient and the hour's colour, not one fog colour from when they were loaded.
 - Shaders are cached (`ageofai\shaders\`): no stall in the first frames. Without Direct3D 11 the game says why it
   closes and what to set instead.
 
@@ -70,6 +91,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   ground, the camera can go under water (`camera_above_water=1` keeps it above), a followed unit stays followed.
 - **Selection cards by kind:** one card per unit type with a count and the average health; left click keeps that
   type, right click removes it. Production queues show their numbers the same way.
+- **Godview shows a unit's orders:** with one unit selected, a line to each of its orders - green a move, orange an
+  attack-move, red an attack, yellow gathering or repairing, blue anything else (a power cast, loading, unloading);
+  also while the game is paused.
+- A wall dragged onto the end of your own wall shows as placeable, no longer red.
 - Faults the mod catches and gets round are shown on screen once and kept in `ageofai\ageofai_notices.txt` - send
   that file with a bug report.
 - The mod's on-screen words in draft French, Spanish, Italian, Brazilian Portuguese, Polish and Russian.
@@ -101,18 +126,60 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - Crashes: loading a save made during a fight or one where a gate dies, quitting a long skirmish, after hours of play,
   a foundation whose tech is missing, an attack called off during a capitulation, a wreck off the map, Random Map after
   the editor changed the resolution, several in the scenario editor, the music thread, Art of Conquest started while
-  Empire Earth runs.
+  Empire Earth runs, a dying unit drawn while the game steps (in big fights, often within the first hour), the whole
+  map's screenshot (Shift/Ctrl+F9) with the camera zoomed out past the game's furthest on a big map, saving a game
+  where a citizen's build order had lost its building (the game closed without a word), the overlay on an Art of
+  Conquest space map with the camera far out over the map's edge.
 - A render hang about a minute into a skirmish; camera scrolling with the mod's renderer; a cursor stuck after a menu;
   lines and leftovers in menu panels; selection and orders after switching players in godview.
 - Ships no longer stall in straits, stack on one point or slide in place at icebergs; ships correct small errors
   sideways instead of turning (`ship_drift`); animals no longer circle; a unit given its own order leaves its
-  formation.
+  formation. A fleet given a new order while sailing goes on at its speed instead of slowing almost to a stop first.
+- Animals no longer gather into ever bigger crowds at one spot, often by the map's edge: a herd kept the map area
+  of the last animal that joined it and, standing elsewhere, refused its own young - each became a herd of its own
+  that bred up again, a new one at every birth (82 deer in 16 herds after two hours; `herd_area`).
 - Scenarios and campaigns: their computer players keep the Cheat toggle and prices their maker gave them -
   `cost_percent` switched every scenario AI's cheat off, and many are built on it, some with no economy at all.
   `cost_percent` is for skirmishes and random maps.
 - Art of Conquest no longer stops at the start when the original game's folder moved; a crash where the ground under
   bent objects changed; the Robotic Farm no longer goes onto any hill; the prophet's Meteor Storm button no longer
   covers Hurricane.
+- A building of yours put up where an AI had laid a foundation takes the foundation up quietly - it vanishes and the
+  AI gets back what it paid - instead of destroying it with a notice on the screen.
+- The AI's strategist hero no longer stands still for the rest of the game after a Battle Cry when the game finds no
+  place for it to step back to. After a cast the AI's prophets and heroes are no longer handed to the game's own AI,
+  which walked them off or left them standing.
+- An AI looking for its first town by sea (Landfall, Planetfall, every town lost) explores the water beyond the lands
+  it knows, no longer lands at a narrow strait or again and again at one shore, gives up a shore it can't unload at,
+  and in a loaded save goes on with its search instead of forgetting it.
+- The AI's strategist hero goes with its army where it is largest near it - a push rather than the trainees at home -
+  instead of walking across the map to the biggest group, and no longer turns back and forth between groups.
+- The AI's strategist hero no longer fights: it heals on its way where no enemy is near and walks past enemies
+  otherwise, and an attack no longer takes it along to the front.
+- The AI's strategist hero stays with the fight: each fight it broke off and each order after a Battle Cry left its old
+  move queued under the new one, and it walked back to those old places one after another while the fight went on.
+  It also stands behind its soldiers, out of the enemy's reach, instead of in the melee (on a test save it lost less
+  than half the hit points and died 2 times instead of 7). A new one is trained at the Town Center or Capitol nearest
+  the fight, not where the game picks (often home, the other end of the map).
+- The AI's siege in an attack stays with the main body of its soldiers - it stood halfway between the fight and the
+  soldiers still at home. An attack that has spread out gathers before it goes on, and the AI's soldiers stand on
+  guard instead of aggressive: they no longer chase across the territory.
+- An AI army that has cleared a territory and holds it until its tower stands waits there in one loose formation,
+  no longer crowded onto the tower's place: its builders couldn't reach the tower.
+- An AI whose town stands between the arms of a river no longer takes that strip for an island and walls it in along
+  both banks, fords and all, with its gates onto the water: its citizens couldn't get out to work.
+- An AI that came in on a Space Transport (Planetfall) counts the lands across space as within its reach before it
+  can build a Space Dock: it claims, settles and ferries its citizens there with the transport it has, instead of
+  waiting on a home land with nothing to work.
+- An AI with no gatherers at work - after a sea or space start, a lost town, or in a loaded save - could lay no
+  building at all once it had given its transport an order: the game kept the transport selected for it and allowed
+  buildings only where that transport could go, and the AI's first Town Center found "no room" at every place.
+- An AI without stone at home settles the mines across the water: each waited for a tower first, paid in stone it
+  never had. A mine with no room for a Settlement beside it (hilly ground) no longer holds up every other mine - it
+  waits its turn, and gold or iron takes a Settlement a few tiles off. On the player's game where an AI had sat on
+  13000 food and 8000 wood for 50 minutes with 20 soldiers, it now settled the next island and had 40 - 50.
+- An AI answering siege weapons sends the whole force it judged enough against their escort, not five at a time
+  that ran into the escort one group after another.
 
 ### Performance
 
@@ -149,4 +216,23 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 
 ## 0.1 (2026-11-22)
 
-The first release.
+The first release: a single DLL for Empire Earth 1.04 (GOG, Steam Gold Edition, NeoEE) and The Art of Conquest, the
+game's own files untouched.
+
+- **The mod's own computer player** in place of the game's: fair prices, no damage bonus at any difficulty, and it
+  knows only what it has scouted. It works the map by territories (a Settlement and a tower by every mine, soldiers
+  where they are needed), gathers where it is safe, farms, researches and goes up the epochs at a sensible pace,
+  pushes when it is winning and pulls back when it isn't, brings siege, priests and prophets. Scenarios and
+  campaigns keep the game's own AI, which their triggers are written for (`game_ai_scenarios`).
+- **Diplomacy and personalities:** the AIs answer declarations of war, make peace and alliances, capitulate and
+  sometimes betray, and remember it across save and load. Each has a personality in a plain text file and talks in
+  its own voice; optionally a language model on your own PC to chat with them.
+- **The picture:** windowed and borderless mode through the mod's own Direct3D 11 renderer, with shadows and smoothed
+  edges; a smoother camera that zooms out further; day and night in skirmishes and random maps, the game's own cycle
+  that only scenarios could switch on (`skirmish_day_night`).
+- **Big armies:** a population limit far beyond 1200, selections of more than 63 units, no objects blinking in big
+  fights, 4 GB of memory for the game.
+- **Movement:** straighter routes, units that turn and collide properly, formations that hold together, transports
+  that share out their load.
+- **More:** walls that follow the ground, a scenario editor at high resolutions, more sound channels, and
+  `ageofai_config.exe` with every setting and its explanation in one window.

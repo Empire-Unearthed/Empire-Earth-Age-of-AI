@@ -860,6 +860,17 @@ internal int ter_border(vec2 a, vec2 b, vec2 off, unsigned i, unsigned j, const 
     vec2 d = v2((b.x - a.x) / len, (b.y - a.y) / len);
     int same = ci == cj, ja, jb, foe[2] = { g_ter.t[i].contested, g_ter.t[j].contested };
     if (same && !foe[0]) foe[0] = foe[1];
+    // BY ZOOM (base/overlay.c DETAIL BY ZOOM; the player 2026-12-08: "lines all across the map" - most of a big map's
+    // borders lie between territories nobody holds): a border between two holders, or a holder and nobody, at any zoom;
+    // one inside a holder's land from the middle zoom on; one between two territories nobody holds close up only, and
+    // fainter (TER_OPEN_ALPHA of its opacity)
+    #define TER_OPEN_ALPHA 0.45f
+    int open = !g_ter.t[i].owner && !g_ter.t[j].owner;
+    overlay_level(open ? OVD_NEAR : g_ter.t[i].owner == g_ter.t[j].owner ? OVD_MID : OVD_ALWAYS, OVP_NORMAL);
+    if (open) {
+        ci = (ci & 0xFFFFFF) | (uint32_t)((float)(ci >> 24) * TER_OPEN_ALPHA) << 24;
+        cj = (cj & 0xFFFFFF) | (uint32_t)((float)(cj >> 24) * TER_OPEN_ALPHA) << 24;
+    }
     int need = same ? 1 + !!foe[0] : 2 + !!foe[0] + !!foe[1];
     if (lines + need > TER_LINES) return 0;
     for (int s = 0; s < 2 - same; s++) {   // i's line, then j's
@@ -927,6 +938,7 @@ internal void ter_draw(const int *layer, int on, uint32_t now, int borders) {   
         vec2 c = v2((float)t->c.x + 0.5f, (float)t->c.y + 0.5f);
         uint32_t argb = t->owner ? overlay_player_argb(t->owner, 255) : t->water ? 0xFF80C8FFu : 0xFFFFFFFFu;
         ter_line(line, sizeof line, r, 0);
+        overlay_level(t->owner ? OVD_MID : OVD_NEAR, OVP_LOW);   // its facts: under what an AI says there, not far out - nobody's close up only
         overlay_mark(c, OVM_SQUARE | OVM_HOLLOW, 6.0f, argb);
         overlay_text(c, 1, argb, "%s", line);
     }

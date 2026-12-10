@@ -74,6 +74,7 @@ internal inline int goal_is_unload(const ee_goal *g) { return *(const uintptr_t 
 internal inline int goal_is_garrison(const ee_goal *g) { return *(const uintptr_t *)g == vt_eeug_load_garrison; }
 internal inline int goal_is_gather(const ee_goal *g) { return *(const uintptr_t *)g == vt_eeug_gather; }
 internal inline int goal_is_cast(const ee_goal *g) { return *(const uintptr_t *)g == vt_eeug_cast_calamity; }   // a power cast (EEUGCastCalamity)
+internal inline int goal_is_heal(const ee_goal *g) { return *(const uintptr_t *)g == vt_eeug_heal_unit; }   // a heal (EEUGHealUnit)
 // a gather goal's storage, where its citizen unloads (+0x3C; the constructor's second argument, the player's drop-off
 // order's building)
 internal inline ee_unit *goal_get_storage(const ee_goal *g) { return FIELD(g, of_goal_dest_x + 0x1C, ee_unit *); }

@@ -1177,6 +1177,56 @@ internal void cmd_army(char *out, const char *args) {
 }
 
 // ---- from forces.c ----
+// lands [K [X Y]] (test): the game's region numbers of kind K (1 water, 2 land - the default -, 3 space, 4 planets) over
+// the whole map - how many numbers, each with its tiles (the largest first, 40 at most), and the map every few tiles
+// (a letter a number, '.' none): one land in many numbers shows as a patchwork (kind 2 is counted on open ground: no
+// cliff, no water - those have numbers of that kind too). With X Y: the 48 x 32 tiles round it
+// tile by tile, twice - the numbers, and what is there (# cliff, ~ deep water, - shallows, s space, o a unit on the
+// tile, . open ground)
+internal void cmd_lands(char *out, const char *args) {
+    static unsigned cnt[65536];
+    ee_map *map = game_map();
+    int n = map ? (int)map_get_size(map) : 0, kind = 2, ids = 0, step, wx = -1, wy = -1;
+    if (sscanf(args, "%d %d %d", &kind, &wx, &wy) < 1 || kind < 1 || kind > 4) kind = 2;
+    if (n <= 0) { REPLY("error: no map\n"); return; }
+    if (wx >= 0 && wy >= 0) {
+        REPLY("ok: kind %d round %d,%d (x %d.. left to right, y %d down to %d)\n", kind, wx, wy, wx - 24, wy + 16, wy - 15);
+        for (int pass = 0; pass < 2; pass++) {
+            for (int y = wy + 16; y >= wy - 15; y--) {
+                for (int x = wx - 24; x < wx + 24; x++) {
+                    ee_tile *t = x >= 0 && y >= 0 && x < n && y < n ? map_tile_at(x, y) : NULL;
+                    unsigned a = t ? map_area(iv2(x, y), kind) : 0;
+                    if (!t) REPLY(" ");
+                    else if (!pass) REPLY("%c", a ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[a % 62] : '.');
+                    else REPLY("%c", tile_is_cliff(t) ? '#' : tile_is_deep(t) ? '~' : tile_is_shallows(t) ? '-' : tile_is_space(t) ? 's' : tile_get_objects(t) ? 'o' : '.');
+                }
+                REPLY("\n");
+            }
+            REPLY("\n");
+        }
+        return;
+    }
+    memset(cnt, 0, sizeof cnt);
+    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {   // kind 2 on open ground only: a cliff run and a water have numbers of that kind too
+        ee_tile *t = map_tile_at(x, y);
+        if (kind != 2 || (t && !tile_is_cliff(t) && !tile_is_deep(t) && !tile_is_shallows(t) && !tile_is_space(t))) cnt[map_area(iv2(x, y), kind)]++;
+    }
+    for (int i = 1; i < 65536; i++) ids += cnt[i] != 0;
+    REPLY("ok: %d numbers of kind %d on %d x %d tiles%s (%u tiles with none):", ids, kind, n, n, kind == 2 ? ", open ground counted" : "", cnt[0]);
+    for (int k = 0; k < 40; k++) {
+        int b = 0;
+        for (int i = 1; i < 65536; i++) if (cnt[i] > cnt[b] || !b) b = i;
+        if (!b || !cnt[b]) break;
+        REPLY(" %d:%u", b, cnt[b]);
+        cnt[b] = 0;
+    }
+    REPLY("\n");
+    step = n / 56 + 1;
+    for (int y = n - 1; y >= 0; y -= step) {
+        for (int x = 0; x < n; x += step) { unsigned a = map_area(iv2(x, y), kind); REPLY("%c", a ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[a % 62] : '.'); }
+        REPLY("\n");
+    }
+}
 // continent x y ... (test): per tile its land continent and ocean ids, the area object (0x425F16) and its fields +0x40..
 internal void cmd_continent(char *out, const char *args) {
     int v[16], n = sscanf(args, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4],

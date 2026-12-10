@@ -2598,8 +2598,35 @@ internal int g_train_queue = 3, g_v_train_queue = -1;
 #define TRAIN_QUEUE(idx) PV(idx, g_v_train_queue, g_train_queue)
 internal unsigned g_queue_cut[16];   // units cut off requests by it
 internal unsigned g_train_leak[16];  // units a training counted and never queued (train_call THE COUNTER'S LEAK)
-// the units pl's finished producers of type in region (0: anywhere) take before each holds depth; -1: none known (the
-// game decides). *roomiest: the region of the producer with the most room (0: none has any)
+// TRAINED WHERE WANTED (the player 2026-12-08: "training units where they are actualy wanted is a general point", and
+// of the place: "instead of using the games town, shoudlnt we go wit territories?"): the game holds a request to
+// producers by place only through its zone - ee_unit_mgr::train asks each producer for its town (EEComplexUnit.town,
+// the call train_town) and keeps those whose town's id the request's req[2] names -, else by region (req[3]), else the
+// region with the most producers: home, wherever the unit is wanted. A request of the mod's names a territory instead
+// (train_at): while its training runs, the call answers a stand-in town of the id TA_ZONE for a producer in that
+// territory and none for the others, so the game trains there alone - with its own accounting (in production, the
+// demand, the queues' order) and the mod's (hook_train_units: the budget, the room, the queues' depth) as any request.
+// A request of the game's (a town's id of its own, or none) finds the call as it was.
+// MEASURED and left out: the mobile anti-air pinned to the territory a push over land gathers in (defence.c, both
+// paths; stations.c WITH THE PUSH'S SKY's aa_want) - the player's save zz_air, minute 81 to 141, 12 games each way
+// (2026-12-08): pinned 2.8 a game of 25.4, with the pushes 7.7 against 7.2, but fewer trained in all (25.4 against
+// 33.0: one territory's producers have less room than all) and more soldiers killed by aircraft (pushes' 23.8
+// against 16.2, all 67.8 against 56.2). The anti-air goes with a push from wherever it was trained anyway.
+#define TA_ZONE (-0x7A11)        // no town's id: the game counts them up from 1
+internal uint8_t g_ta_town[0x9C];   // the stand-in: an EETown's size, only its id read
+internal struct { int on; unsigned ter; ee_unit *b; } g_ta;   // the pin while train_at's training runs: territory ter, or building b alone
+internal int g_ta_hooked;
+internal int ta_takes(ee_unit *b) {
+    if (g_ta.b) return b == g_ta.b;
+    return ter_near(unit_get_x(b), unit_get_y(b)) == g_ta.ter;
+}
+internal ee_town *__thiscall hook_train_town(ee_unit *u) {
+    if (!g_ta.on) return unit_town(u);
+    return u && ta_takes(u) ? (ee_town *)g_ta_town : NULL;
+}
+// the units pl's finished producers of type in region (0: anywhere; while a pin is on, the pinned ones) take before
+// each holds depth; -1: none known (the game decides). *roomiest: the region of the producer with the most room (0:
+// none has any)
 internal int queue_room(ee_player *pl, void *um, int type, int depth, unsigned region, unsigned *roomiest) {
     ee_unit_type *td = type_data(type);
     ee_tech_tree *tt = player_get_tech_tree(pl);
@@ -2612,7 +2639,7 @@ internal int queue_room(ee_player *pl, void *um, int type, int depth, unsigned r
         uint8_t *q = type_list(um, *p);
         for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 256; j++) {
             ee_unit *b = deque_at(q, f + j);
-            if (!b || !unit_alive(b) || !unit_is_built(b)) continue;
+            if (!b || !unit_alive(b) || !unit_is_built(b) || (g_ta.on && !ta_takes(b))) continue;
             unsigned reg = region || roomiest ? unit_region(b) : 0;
             if (region && reg != region) continue;
             int cur = unit_get_producing(b), *qb = unit_get_queue_begin(b), *qe = unit_get_queue_end(b);
@@ -2658,9 +2685,10 @@ internal uintptr_t train_call(void *um, ee_player *pl, unsigned idx, int *req, u
         // fourth value names, else the one with the most producers), so the room is counted there - counted over every
         // producer, the idle ones elsewhere let a request through into one building already full (the player
         // 2026-12-05: an Archery Range of P3's 55 deep, its two others at home idle). Unnamed, the order goes to the
-        // region of the producer with the most room: the orders spread over the buildings
+        // region of the producer with the most room: the orders spread over the buildings. Held to a territory
+        // (train_at) the game reads no region: the room is the territory's producers' (queue_room)
         int saved_region = req[3];
-        if (depth > 0 && !req[3]) { unsigned r = 0; queue_room(pl, um, req[0], depth, 0, &r); if (r) req[3] = (int)r; }
+        if (depth > 0 && !req[3] && !g_ta.on) { unsigned r = 0; queue_room(pl, um, req[0], depth, 0, &r); if (r) req[3] = (int)r; }
         int qroom = depth > 0 ? queue_room(pl, um, req[0], depth, (unsigned)req[3], NULL) : -1;
         if (qroom >= 0 && qroom < (req[1] > 0 ? req[1] : 1)) {   // the queues are deep enough
             g_queue_cut[idx] += (unsigned)((req[1] > 0 ? req[1] : 1) - qroom);
@@ -2805,6 +2833,75 @@ __attribute__((noinline)) internal uintptr_t __thiscall hook_train_units(ee_unit
     if (pl && *(unsigned *)b > 0) sv_bought(idx, req0);   // THE SAVINGS: its saving done
     return res;
 }
+// TRAINED WHERE WANTED: request req (type, count; its zone and region not read) held to territory ter's producers, or
+// to building b alone (ter not read then), through hook_train_units as any of the mod's own; -1 when none of them
+// trains the type (nothing asked: the caller's pick), else how many were ordered
+internal int train_at(ee_unit_mgr *um, int *req, unsigned ter, ee_unit *b) {
+    ee_player *pl = um ? player_of_unit_mgr(um) : NULL;
+    if (!pl || !g_ta_hooked || (!b && (ter == TER_NONE || !ter_ready()))) return -1;
+    g_ta.on = 1; g_ta.ter = ter; g_ta.b = b;
+    if (queue_room(pl, um, req[0], 1, 0, NULL) < 0) { g_ta.on = 0; return -1; }   // none stands there
+    int zone = req[2], region = req[3];
+    unsigned got = 0;
+    req[2] = TA_ZONE; req[3] = 0;
+    hook_train_units(um, req, (uintptr_t)&got);
+    req[2] = zone; req[3] = region;
+    g_ta.on = 0;
+    return (int)got;
+}
+// the territory to train type in for place at: that of its finished producer nearest at, one on at's land first;
+// TER_NONE none. *which: that producer
+internal unsigned bk_land_of(ivec2 p);   // bunker.c
+internal unsigned train_ter_for(ee_player *pl, void *um, int type, ivec2 at, ee_unit **which) {
+    ee_unit_type *td = type_data(type);
+    ee_tech_tree *tt = player_get_tech_tree(pl);
+    ee_tech *t = td && tt ? tech_tree_lookup(tt, unit_type_get_tech(td)) : NULL;
+    ee_tech_data *d = t ? tech_get_data(t) : NULL;
+    int *mb = d ? tech_data_get_makers_begin(d) : NULL, *me = d ? tech_data_get_makers_end(d) : NULL, bd = -1, bs = 0;
+    unsigned land = bk_land_of(at), ter = TER_NONE;
+    if (which) *which = NULL;
+    if (!ter_ready()) return TER_NONE;
+    for (int *p = mb; mb && me > mb && me - mb < 16 && p < me; p++) {
+        if (p > mb && p[-1] == *p) continue;
+        uint8_t *q = type_list(um, *p);
+        for (unsigned j = 0, f = q ? deque_front(q) : 0, c = q ? deque_count(q) : 0; j < c && j < 256; j++) {
+            ee_unit *b = deque_at(q, f + j);
+            if (!b || !unit_alive(b) || !unit_is_built(b)) continue;
+            ivec2 bp = unit_get_tile(b);
+            int dd = ivec2_dist2(bp, at), same = land && bk_land_of(bp) == land;
+            unsigned r = ter_near(bp.x, bp.y);
+            if (r == TER_NONE || (bd >= 0 && (same < bs || (same == bs && dd >= bd)))) continue;
+            bd = dd; bs = same; ter = r;
+            if (which) *which = b;
+        }
+    }
+    return ter;
+}
+// ... the units territory ter's finished producers of type take before each holds depth (queue_room); 0 none there
+internal int train_room_at(ee_unit_mgr *um, int type, unsigned ter, int depth) {
+    ee_player *pl = um ? player_of_unit_mgr(um) : NULL;
+    if (!pl || !g_ta_hooked || ter == TER_NONE) return 0;
+    g_ta.on = 1; g_ta.ter = ter; g_ta.b = NULL;
+    int room = queue_room(pl, um, type, depth, 0, NULL);
+    g_ta.on = 0;
+    return room > 0 ? room : 0;
+}
+// ... v_train_ter 0 (a test's variant): the places as before - the soldiers' (army.c FILL) by region, the others the
+// game's pick
+internal int g_v_ta = -1;
+#define TA_ON(idx) PV(idx, g_v_ta, 1)
+// ... for place at: held to the territory of the type's producer nearest it (one on its land first); none there
+// trains it now, or none known: the game's pick. *got: how many were ordered; the territory held to, TER_NONE none
+internal unsigned train_near(ee_unit_mgr *um, int *req, ivec2 at, unsigned *got) {
+    ee_player *pl = um ? player_of_unit_mgr(um) : NULL;
+    unsigned idx = pl ? (unsigned)player_get_index(pl) & 15 : 0;
+    unsigned ter = pl && at.x >= 0 && TA_ON(idx) ? train_ter_for(pl, um, req[0], at, NULL) : TER_NONE;
+    int n = ter != TER_NONE ? train_at(um, req, ter, NULL) : -1;
+    *got = 0;
+    if (n > 0) { *got = (unsigned)n; return ter; }
+    hook_train_units(um, req, (uintptr_t)got);
+    return TER_NONE;
+}
 
 internal void econ_install(const char *autotest_ini) {
     settings_load();
@@ -2826,6 +2923,7 @@ internal void econ_install(const char *autotest_ini) {
     }
     g_train_queue = g_set_ai[1].train_queue;
     if (autotest_ini) g_v_train_queue = ini_int("autotest", "v_train_queue", -1, autotest_ini);
+    if (autotest_ini) g_v_ta = ini_int("autotest", "v_train_ter", -1, autotest_ini);
     g_catch_ais = g_set_ai[1].catch_up_ais;
     if (autotest_ini) g_v_catch_ais = ini_int("autotest", "v_catch_up_ais", -1, autotest_ini);
     g_paid_upgrades = g_set_ai[1].paid_upgrades;
@@ -2864,7 +2962,9 @@ internal void econ_install(const char *autotest_ini) {
     if (g_log) fprintf(g_log, "# population limit (easy/medium/hard): %s/%s/%s (hooks %d/3)\n", g_cfg[0].pop_follow ? "follows the humans" : "game limit",
                        g_cfg[1].pop_follow ? "follows the humans" : "game limit", g_cfg[2].pop_follow ? "follows the humans" : "game limit", pop_ok);
     ok += patch_train_units(hook_train_units, &of);
-    if (g_log) fprintf(g_log, "# economy hooks: %d/%d\n", ok, of);
+    town_set_id((ee_town *)g_ta_town, TA_ZONE);
+    g_ta_hooked = patch_train_town(hook_train_town);   // TRAINED WHERE WANTED
+    if (g_log) fprintf(g_log, "# economy hooks: %d/%d, trained where wanted %d\n", ok, of, g_ta_hooked);
 }
 
 // a new game (the game start hook, before persist_load restores g_bud): the last game's counts, times and slots go -

@@ -90,9 +90,26 @@ internal void __thiscall hook_build_replaced(ee_build_goal *g, ee_unit *old, voi
     build_goal_replaced(g, old, repl, arg);
 }
 
+// A BUILD ORDER WITHOUT ITS BUILDING IN A SAVE (always): the build goal's save (EEUGBuildRepair vf22, 0x60CD59) writes
+// its building's id read without a check, and a goal may have none - its own functions allow for it, its load's fixup
+// (vf20) makes one of a saved id that is no unit any more. The player's game 2026-12-07, 159 minutes in (a save of a
+// save): the pipe's save died on one (read at 0x24, 0x60CD76), inside the save's own exception handling - no crash box.
+// Written as -1, the id the fixup reads as none.
+internal __attribute__((aligned(8))) uint8_t g_no_building[256];   // a unit as far as the save reads it: its id
+internal int __thiscall hook_build_save(ee_build_goal *g, uint32_t p1, uint32_t p2, void *stream) {
+    if (build_goal_get_0x3c(g)) return build_goal_save(g, p1, p2, stream);
+    notice("a build order without its building in a save", "written with none, as a save's load reads it (engine/buildretry.c hook_build_save)");
+    unit_set_serial((ee_unit *)(void *)g_no_building, -1);
+    build_goal_set_0x3c(g, g_no_building);
+    int r = build_goal_save(g, p1, p2, stream);
+    build_goal_set_0x3c(g, NULL);
+    return r;
+}
+
 internal void build_retry_install(void) {
     g_br_on = g_set.build_retry;
     int ok = g_br_on || g_build_done_also ? patch_build_condition(hook_build_condition) : 0;
     if (g_log) fprintf(g_log, "# build_retry: %d (%s)\n", g_br_on, !g_br_on ? "-" : ok ? "hooked" : "FAILED");
     if (!g_set.vanilla_compatible && !patch_build_replaced(hook_build_replaced) && g_log) fprintf(g_log, "# build: the build goal's replacement not hooked - gates crash their builders\n");
+    if (!patch_build_save(hook_build_save) && g_log) fprintf(g_log, "# build: the build goal's save not hooked - a goal without its building crashes a save\n");
 }

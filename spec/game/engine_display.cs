@@ -230,6 +230,15 @@ unsafe struct EEGraphics
     [address((ee)0x004FED2D, (aoc)0x00509840), overrides(typeof(RTSGraphics))]
     [vtable_site("graphics_update")]
     extern void update_objects();
+
+    /// vf9, a screenshot (vf8 calls it with the file's name made; vf8 from message 0x505), shot -> its size first: -1
+    /// the screen (F9), else the whole map that wide (the keys: Shift+F9 1024, Ctrl+F9 4096; EEUserInterface.screenshot).
+    /// The map's in pieces of the screen's size through the orthographic view (camera_fixed set), the camera set to
+    /// zoom 1 first and in by 0.1 until a piece is no wider than the screen - each piece's ground region the frustum's
+    /// at that zoom (camera_eye_far's distance, camera_far's depth), then the camera as it was
+    [slot(9), address((ee)0x004FF1C1, (aoc)0x00509CD4)]
+    [vtable_site("graphics_screenshot")]
+    extern void screenshot(int32* shot);
 }
 
 /// a part of the picture RTSGraphics draws each frame, in four steps: update before the scene, clear (the depth

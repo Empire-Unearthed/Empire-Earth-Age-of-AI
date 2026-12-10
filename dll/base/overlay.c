@@ -14,9 +14,18 @@
 #define OV_SHAPES 65536   // all layers on a big map: the danger and fronts layers' runs of tiles, the AI's dots
 #define OV_TEXT_MAX 47
 enum { OV_LINE, OV_CIRCLE, OV_TILE, OV_RING, OV_MARK, OV_ARROW, OV_TEXT };
-enum { OVM_SQUARE, OVM_DIAMOND, OVM_CIRCLE, OVM_TRIANGLE, OVM_HOLLOW = 0x80 };   // a mark's shape, | OVM_HOLLOW: its outline only
+enum { OVM_SQUARE, OVM_DIAMOND, OVM_CIRCLE, OVM_TRIANGLE, OVM_STAR, OVM_HOLLOW = 0x80 };   // a mark's shape, | OVM_HOLLOW: its outline only
+// DETAIL BY ZOOM, AND WHICH LABEL STAYS (the player 2026-12-08, of a gigantic map with six AIs: "the ai overlay is still a
+// mess, espacialy on larger maps its lost of noise and lines all across the map"): a shape says from which zoom on it is
+// drawn (overlay_level's detail: OVD_ALWAYS at any, OVD_MID not far out, OVD_NEAR only close - the renderer's
+// render_overlay.c THE ZOOM'S DETAIL sets the bounds in the screen's pixels a tile) and how much its text matters (pri):
+// no label is drawn over another (render_overlay.c NO LABEL OVER ANOTHER), the one that matters more stays.
+enum { OVD_ALWAYS, OVD_MID, OVD_NEAR };
+enum { OVP_LOW = -1, OVP_NORMAL, OVP_HIGH, OVP_TOP };
 typedef struct {
     uint8_t kind, layer, sub;   // sub: a mark's shape (OVM_)
+    uint8_t detail;             // OVD_: the zoom it is drawn from
+    int8_t pri;                 // OVP_: a text's weight against the labels it would cover
     uint32_t argb;
     uintptr_t key;
     uint32_t until;   // game time it drops out (0: kept)
@@ -41,6 +50,7 @@ internal struct {
     uintptr_t open_key;
     uint32_t open_until;
     uint32_t open_id;
+    int open_detail, open_pri;
     unsigned dropped;   // shapes refused, the store full
     int flat;           // the pipe's overlay ground off: the shapes on the map as ribbons on the ground's heights, not in the ground's picture (engine/render_overlay.c)
 } g_ov;
@@ -139,7 +149,11 @@ internal void overlay_begin(int layer, uintptr_t key, uint32_t now, uint32_t ttl
     g_ov.open_key = key;
     g_ov.open_until = ttl ? now + ttl : 0;
     g_ov.open_id = 0;
+    g_ov.open_detail = OVD_ALWAYS; g_ov.open_pri = OVP_NORMAL;
 }
+// the shapes from here on: drawn from the zoom detail (OVD_) on, their texts of the weight pri (OVP_) - until the next
+// call; overlay_begin starts with OVD_ALWAYS, OVP_NORMAL
+internal void overlay_level(int detail, int pri) { g_ov.open_detail = detail; g_ov.open_pri = pri; }
 // the screen's shapes from here on are id's (its mark first: the place they glide by), 0 none - an id unique across
 // layers and keys (a unit's serial; an army's own number with a high bit of its own)
 internal void overlay_anchor(uint32_t id) { g_ov.open_id = id; }
@@ -160,6 +174,8 @@ internal ov_shape *ov_add(int kind, uint32_t argb, float width) {
     s->sub = 0;
     s->t[0] = 0;
     s->id = g_ov.open_id;
+    s->detail = (uint8_t)g_ov.open_detail;
+    s->pri = (int8_t)g_ov.open_pri;
     s->layer = (uint8_t)g_ov.open_layer;
     s->key = g_ov.open_key;
     s->until = g_ov.open_until;

@@ -51,6 +51,11 @@ unsafe struct EEUnitGoal
     [slot(25)]
     extern char8 condition(EEUnit* u, uint32 cond);
 
+    /// vf22: the goal into a save - thiscall(goal, 2 not looked at, the stream): its fields one by one through the
+    /// stream's writes (vf 0x94 a dword, 0x74 a byte, 0x90 ...), the first that fails ends it; 0 written
+    [slot(22), address((ee)0x006286AF, (aoc)0x0063C7BD)]
+    extern int32 save(uint32 p1, uint32 p2, void* stream);
+
     /// vf27: a building the goal works on is replaced by another (wall pieces joining up): thiscall(goal, old unit, the
     /// new one's reference, 0 - the caller's; it returns with ret 0xC)
     [slot(27)]
@@ -134,6 +139,12 @@ unsafe struct EEUGBuildRepair
     [address((ee)0x0060D759, (aoc)0x0061FEB2), overrides(typeof(EEUnitGoal))]
     [vtable_site("build_replaced")]
     extern void replaced(EEUnit* old, void* repl, int32 arg);
+
+    /// its save: the base's, then its building's id (_0x3c's +0x24) read without a check - the goal's own functions
+    /// (vf2, vf6, vf8) allow for no building, and its load's fixup (vf20, 0x60CC3A) reads an id of -1 as none
+    [address((ee)0x0060CD59, (aoc)0x0061F47F), overrides(typeof(EEUnitGoal))]
+    [vtable_site("build_save")]
+    extern int32 save(uint32 p1, uint32 p2, void* stream);
 }
 
 /// the load-into-a-transport goal (EEUGLoadTransport)
@@ -220,6 +231,14 @@ unsafe struct EEUGCastCalamity
     /// plague, 1022 hurricane), the constructor's fifth argument
     [offset(0x30), found(c)]
     int32 tech;
+}
+
+/// the heal-a-unit goal (EEUGHealUnit): a healer's heal search (a priest's, a strategist hero's: its type's heal
+/// delay, unit.heal_search_s counted down) finds a hurt unit in sight and puts this goal in front of a move it has,
+/// else in place of its goal (the AoC decompilation's EEUnitAI kActionLookForHealee) - a heal is a goal of its own
+[@base(typeof(EEUnitGoal)), c_type("ee_heal_goal"), vtable((ee)0x00831C04, (aoc)0x00847630)]
+unsafe struct EEUGHealUnit
+{
 }
 
 /// a power (a calamity: dbcalamity.dat's record; the manager's list by the tech's calamity, tech data +0x44)

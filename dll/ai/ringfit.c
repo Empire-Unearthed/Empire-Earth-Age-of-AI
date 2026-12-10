@@ -212,6 +212,7 @@ internal int fit_on_line(unsigned idx, int x, int y) {   // a tile of a kept pla
 }
 internal const int8_t k_fit_dx[4] = { 1, -1, 0, 0 }, k_fit_dy[4] = { 0, 0, 1, -1 };
 internal int trusts(int ai, int j);   // diplo.c TRUST
+internal unsigned ocean_near(ivec2 p, int r, ivec2 *w);   // landing.c
 internal int fit_has(int x, int y) { return x >= g_fitw.x0 && y >= g_fitw.y0 && x < g_fitw.x0 + FIT_W && y < g_fitw.y0 + FIT_W; }
 internal int fit_i(int x, int y) { return (y - g_fitw.y0) * FIT_W + x - g_fitw.x0; }
 internal int fit_cheb(int i) { int dx = abs(i % FIT_W - FIT_H), dy = abs(i / FIT_W - FIT_H); return dx > dy ? dx : dy; }   // from the base point
@@ -1032,7 +1033,7 @@ internal void fit_coast(const struct encl_scan *s, int n) {
         if (mx < 0 || my < 0 || mx >= n || my >= n) continue;
         ivec2 q = iv2(mx, my);
         if (g_fitw.cls[i] != FC_NONE) { g_fitw.isl[i] = (uint8_t)(area_id(q, 1) ? FI_SHALLOW : area_id(q, 2) == s->hc ? FI_LAND : FI_NONE); continue; }
-        if (!area_id(q, 1)) continue;
+        if (!area_id(q, 1) || sea_inland_at(q)) continue;   // defence.c INLAND WATER: a river's banks no coast
         for (int k = 0; k < 4 && !by; k++) {
             int nx = x + k_fit_dx[k], ny = y + k_fit_dy[k];
             by = nx >= 0 && ny >= 0 && nx < FIT_W && ny < FIT_W && g_fitw.cls[ny * FIT_W + nx] != FC_NONE;
@@ -1042,8 +1043,9 @@ internal void fit_coast(const struct encl_scan *s, int n) {
     int pk[8], npk = 0;   // the pockets' docks: the nearest the base point first, FIT_POCKET_APART from each other
     for (int pass = 0; pass < 8; pass++) {
         int best = -1, bd = 0;
+        ivec2 dw;
         for (int k = 0; k < s->nb; k++) {
-            if ((s->bt[k] != UT(B_DOCK) && s->bt[k] != UT(B_NAVY_YARD)) || !fit_has(s->b[k].x, s->b[k].y)) continue;
+            if ((s->bt[k] != UT(B_DOCK) && s->bt[k] != UT(B_NAVY_YARD)) || !fit_has(s->b[k].x, s->b[k].y) || (ocean_near(s->b[k], 4, &dw) && sea_inland_at(dw))) continue;   // INLAND WATER: none by a river
             int d = ivec2_dist2(s->b[k], iv2(g_fitw.x0 + FIT_H, g_fitw.y0 + FIT_H)), apart = 1;
             for (int j = 0; j < npk && apart; j++) apart = abs(s->b[pk[j]].x - s->b[k].x) >= FIT_POCKET_APART || abs(s->b[pk[j]].y - s->b[k].y) >= FIT_POCKET_APART;
             if (apart && (best < 0 || d < bd)) { best = k; bd = d; }

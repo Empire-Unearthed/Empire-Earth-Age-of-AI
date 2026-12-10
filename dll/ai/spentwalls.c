@@ -39,6 +39,12 @@
 // piece of it was taken down for a woodcutter's pocket, and a new plan of its town ring had left it): a stretch of
 // SW_LONG standing pieces or more is a wall, not a stub - it stops and turns an enemy closed or not - and is kept as
 // ONCE CLOSED keeps one: mended, laid on where an end has come open. Only shorter ones go.
+// IN THE LINE (the player 2026-12-08, P2's town ring with one piece gone from its middle: "keep pieces in the middle of
+// a line"): a ring planned anew had its line go over two tiles of cliff behind a piece instead of the piece, and the
+// piece, closing nothing with the cliff behind it, went - a gap in a standing wall that only looks open. A stretch
+// whose neighbours of its line (pieces on a plan, gates) don't meet but through it within SW_PAD tiles of it stays; a
+// stub, a branch or old pieces beside a line touch it at one place, and still go; so does a piece laid again where it
+// opened a line itself (sw_took: a border wall's gap, a ring's pocket).
 // UNDER ENEMY TOWERS (the same look, every defence tick): a piece not finished within the reach of an enemy tower it
 // knows (attack.c route_covered: the tower's range + 2) is taken up. The rings order no new piece there (encl_lay), but
 // a run ordered before the tower stood or was seen kept its builders walking into the fire, and the pieces it finished
@@ -138,6 +144,7 @@ internal void sw_keep_run(struct sw_keep *k, const int16_t *w) {
 }
 internal int sw_square_stands(int fx, int fy);
 internal int sw_run_stands(int ax, int ay, int bx, int by);
+internal int sw_gate_piece(ee_player *pl, int x, int y);
 // this look's plans into g_sw_keep, and those whose walls are all gone out (g_sww.p sorted)
 internal void sw_remember(unsigned idx) {
     struct sw_keep *k = &g_sw_keep[idx];
@@ -268,6 +275,54 @@ internal int sw_closes(ee_map *map, int n, unsigned idx, int holes_shut) {   // 
     }
     return big >= 2;
 }
+// IN THE LINE (above): the stretch g_sww.st joins pieces of a line - its pieces on a plan, its gates - that don't meet
+// but through it within SW_PAD tiles of it (8 ways, as a wall closes); 1 also when it can't be judged
+internal int sw_in_line(ee_player *pl, int n) {
+    int x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1;
+    for (int k = 0; k < g_sww.nst; k++) {
+        const struct sw_piece *p = &g_sww.p[g_sww.st[k]];
+        if (p->x < x0) x0 = p->x;
+        if (p->x > x1) x1 = p->x;
+        if (p->y < y0) y0 = p->y;
+        if (p->y > y1) y1 = p->y;
+    }
+    x0 = x0 - SW_PAD < 0 ? 0 : x0 - SW_PAD; y0 = y0 - SW_PAD < 0 ? 0 : y0 - SW_PAD;
+    x1 = x1 + SW_PAD >= n ? n - 1 : x1 + SW_PAD; y1 = y1 + SW_PAD >= n ? n - 1 : y1 + SW_PAD;
+    int w = x1 - x0 + 1, h = y1 - y0 + 1;
+    if (w > SW_BOX || h > SW_BOX || w < 1 || h < 1) return 1;
+    for (int y = 0; y < h; y++)   // reg: 1 a piece of the line, 0 not (the stretch's own tiles not); then its part's mark
+        for (int x = 0; x < w; x++) {
+            int j = sw_find(x0 + x, y0 + y);
+            g_sww.reg[y * SW_BOX + x] = (uint16_t)((j >= 0 && g_sww.p[j].keep) || sw_gate_piece(pl, x0 + x, y0 + y));
+        }
+    for (int k = 0; k < g_sww.nst; k++) { const struct sw_piece *p = &g_sww.p[g_sww.st[k]]; g_sww.reg[(p->y - y0) * SW_BOX + p->x - x0] = 0; }
+    int parts = 1;
+    for (int k = 0; k < g_sww.nst; k++) {   // the line's pieces beside the stretch: a part each, flooded once
+        const struct sw_piece *p = &g_sww.p[g_sww.st[k]];
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++) {
+                int sx = p->x + dx - x0, sy = p->y + dy - y0;
+                if (sx < 0 || sy < 0 || sx >= w || sy >= h || g_sww.reg[sy * SW_BOX + sx] != 1) continue;
+                if (++parts > 2) return 1;   // a second part: the stretch is between them
+                int head = 0, tail = 0;
+                g_sww.reg[sy * SW_BOX + sx] = (uint16_t)parts;
+                g_sww.q[tail][0] = (int16_t)sx; g_sww.q[tail++][1] = (int16_t)sy;
+                while (head < tail) {
+                    int cx = g_sww.q[head][0], cy = g_sww.q[head][1];
+                    head++;
+                    for (int ey = -1; ey <= 1; ey++)
+                        for (int ex = -1; ex <= 1; ex++) {
+                            int ax = cx + ex, ay = cy + ey;
+                            if (ax < 0 || ay < 0 || ax >= w || ay >= h || g_sww.reg[ay * SW_BOX + ax] != 1) continue;
+                            g_sww.reg[ay * SW_BOX + ax] = (uint16_t)parts;
+                            g_sww.q[tail][0] = (int16_t)ax; g_sww.q[tail++][1] = (int16_t)ay;
+                        }
+                }
+            }
+    }
+    return 0;
+}
+internal unsigned g_sw_inline[16];   // IN THE LINE: stretches kept (looks) so far
 internal uint32_t sw_first(unsigned idx, uint32_t serial, uint32_t now) {   // since when the piece has closed nothing (now: new)
     for (int k = 0; k < g_sw[idx].nmark; k++) if (g_sw[idx].mark[k].serial == serial) return g_sw[idx].mark[k].first;
     return now;
@@ -509,6 +564,15 @@ internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, uint32_t n
             sw_extend(pl, idx, wm, stock, &left);
             continue;
         }
+        int took = 0;   // a piece laid again where it opened the line itself (a border wall's gap, a ring's pocket): not the line's
+        for (int k = 0; k < g_sww.nst && !took; k++) took = sw_took(idx, g_sww.p[g_sww.st[k]].x, g_sww.p[g_sww.st[k]].y);
+        if (!took && sw_in_line(pl, n)) {   // IN THE LINE
+            g_sw_inline[idx]++;
+            const struct sw_piece *a = &g_sww.p[g_sww.st[0]];
+            if (g_log) fprintf(g_log, "# spent walls: P%u keeps a stretch of %d pieces at %d,%d closing nothing: in the middle of a line (%u looks so far)\n",
+                               idx, g_sww.nst - holes, a->x, a->y, g_sw_inline[idx]);
+            continue;
+        }
         uint32_t since = 0;   // the stretch closes nothing since its newest piece's mark
         for (int k = 0; k < g_sww.nst; k++) {
             if (g_sww.p[g_sww.st[k]].lost) continue;
@@ -537,4 +601,4 @@ internal void spent_walls_tick(ee_player *pl, unsigned idx, void *wm, uint32_t n
     memcpy(g_sw[idx].mark, marks, sizeof marks[0] * (size_t)nmarks);
     g_sw[idx].nmark = nmarks;
 }
-internal void spent_walls_new_game(void) { memset(g_sw, 0, sizeof g_sw); memset(g_sw_keep, 0, sizeof g_sw_keep); memset(g_sw_lost, 0, sizeof g_sw_lost); memset(g_sw_stood, 0, sizeof g_sw_stood); memset(g_sw_gates, 0, sizeof g_sw_gates); memset(g_sw_mended, 0, sizeof g_sw_mended); memset(g_sw_once, 0, sizeof g_sw_once); memset(g_sw_kept, 0, sizeof g_sw_kept); }   // a save's g_sw_keep read after it
+internal void spent_walls_new_game(void) { memset(g_sw, 0, sizeof g_sw); memset(g_sw_inline, 0, sizeof g_sw_inline); memset(g_sw_keep, 0, sizeof g_sw_keep); memset(g_sw_lost, 0, sizeof g_sw_lost); memset(g_sw_stood, 0, sizeof g_sw_stood); memset(g_sw_gates, 0, sizeof g_sw_gates); memset(g_sw_mended, 0, sizeof g_sw_mended); memset(g_sw_once, 0, sizeof g_sw_once); memset(g_sw_kept, 0, sizeof g_sw_kept); }   // a save's g_sw_keep read after it

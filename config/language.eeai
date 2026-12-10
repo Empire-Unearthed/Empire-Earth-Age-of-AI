@@ -934,15 +934,15 @@ map_v_nomads = {
     pl = "Nomadzi",
     ru = "Кочевники",
 }
-map_v_off_the_coast = {
-    en = "Off the coast",
-    de = "Vor der Küste",
-    fr = "Au large",
-    es = "Frente a la costa",
-    it = "Al largo",
-    pt_br = "Ao largo da costa",
-    pl = "U wybrzeża",
-    ru = "У побережья",
+map_v_landfall = {
+    en = "Landfall",
+    de = "Landung vom Meer",
+    fr = "Débarquement",
+    es = "Desembarco",
+    it = "Sbarco",
+    pt_br = "Desembarque",
+    pl = "Desant z morza",
+    ru = "Высадка с моря",
 }
 map_v_planetfall = {
     en = "Planetfall",

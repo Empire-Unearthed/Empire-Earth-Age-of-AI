@@ -139,8 +139,11 @@ internal int can_place(ee_player *pl, int type, ivec2 p) {
 // other's ground: "a building shouldt be placable when it changes the terrain under anothers"): a new building levels
 // the ground's corners of its footprint (x .. x + s, y .. y + s); a building beside it that shares one of those corners
 // (footprints side by side or corner to corner - a wall piece or gate too, not a field) had its own ground moved.
-// Beside another building only on ground already level (within GROUND_LEVEL): there the levelling changes nothing;
-// on a slope a tile's gap is left instead.
+// The levelling (the game's, EEUnitClass.level_ground) cuts every corner of the footprint down to its lowest, so beside
+// another building only where the corners they share are that lowest already (within GROUND_LEVEL): level ground, or
+// the new one uphill of it, cut down to its level (the player 2026-12-07: "packing cant place buildings next to each
+// other on sloped ground, while the game allows flattening the ground to match the existing building height to an
+// extend" - before, any slope under the new one kept it a tile off); downhill of it a tile's gap is left instead.
 #define GROUND_LEVEL 0.05f
 internal int g_ground_rule = 1;
 // a House, granary or tower stands on the ground as it is (the player: "silos and house can be placed on uneven
@@ -163,7 +166,12 @@ internal int ground_keeps(int x, int y, int s) {
         if ((!class_is_structure(c)) || is_field_type(t) || !unit_alive(it.u)) continue;
         int bx = unit_get_x(it.u), by = unit_get_y(it.u), bs = unit_type_get_size(it.td);
         if (bs < 1) bs = 1;
-        if (bx <= x + s && x <= bx + bs && by <= y + s && y <= by + bs) return 0;   // a corner in common
+        if (!(bx <= x + s && x <= bx + bs && by <= y + s && y <= by + bs)) continue;
+        for (int cy = by > y ? by : y; cy <= (by + bs < y + s ? by + bs : y + s); cy++)   // the corners in common
+            for (int cx = bx > x ? bx : x; cx <= (bx + bs < x + s ? bx + bs : x + s); cx++) {
+                float h = ground_corner(map, cx, cy);
+                if (h == h && h - lo > GROUND_LEVEL) return 0;   // cut down under the other's ground
+            }
     }
     return 1;
 }
@@ -422,6 +430,78 @@ internal int encl_coast(ivec2 q) {
             if ((dx || dy) && area_id(iv2(q.x + dx, q.y + dy), 1)) return 1;
     return 0;
 }
+// INLAND WATER (the player 2026-12-08, of the "Age of AI" planets map: "the ais never explore the water or settle
+// across it" - his P2 had walled its town in by minute 14 and had 2 - 7 citizens at work for the rest of the game): a
+// water that touches one landmass at most - a river or a lake inside a land - brings nobody from elsewhere, and its
+// banks are no coast to wall. P2's town stood on a strip between two arms of a river: the island's flood stopped at the
+// fords (THE LAND OVER THE FORDS below), the strip was an island of 263 tiles, and its coast ring walled both banks -
+// the fords too - and put its gates on the river. A water: its tiles joined side by side (the game's number won't do:
+// one number held the rivers of several planets), space with space; a landmass: ground and shallow water joined side by
+// side (cliffs and trees in it), SEA_MASS tiles at least - an islet in a river is none. Worked out once a map.
+#define SEA_MASS 40
+internal struct { ee_map *map; int size; uint8_t *open; } g_inland;   // per tile: 1 a water of two landmasses or more
+internal int sea_ground(ivec2 p) {   // ground or shallow water: a landmass's
+    ee_tile *t = map_tile_at(p.x, p.y);
+    return t && (!area_id(p, 1) || tile_is_shallows(t));
+}
+internal int sea_space(ivec2 p) { ee_tile *t = map_tile_at(p.x, p.y); return t && tile_is_space(t); }
+internal void sea_waters(ee_map *map, int n) {
+    free(g_inland.open);
+    g_inland.map = map; g_inland.size = n;
+    g_inland.open = calloc((size_t)n * (size_t)n, 1);
+    uint32_t *mass = calloc((size_t)n * (size_t)n, sizeof *mass), id = 0;
+    uint8_t *seen = calloc((size_t)n * (size_t)n, 1);
+    int *q = malloc((size_t)n * (size_t)n * sizeof *q);
+    static const int nb4[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    for (int s = 0; g_inland.open && mass && seen && q && s < n * n; s++) {   // the landmasses, those under SEA_MASS tiles taken out again
+        if (mass[s] || !sea_ground(iv2(s % n, s / n))) continue;
+        int h = 0, t = 0;
+        mass[s] = ++id; q[t++] = s;
+        while (h < t) {
+            int c = q[h++];
+            for (int d = 0; d < 4; d++) {
+                int x = c % n + nb4[d][0], y = c / n + nb4[d][1];
+                if (x < 0 || y < 0 || x >= n || y >= n || mass[y * n + x] || !sea_ground(iv2(x, y))) continue;
+                mass[y * n + x] = id; q[t++] = y * n + x;
+            }
+        }
+        if (t < SEA_MASS) for (int k = 0; k < t; k++) mass[q[k]] = UINT32_MAX;
+    }
+    for (int s = 0; g_inland.open && mass && seen && q && s < n * n; s++) {   // the waters, each with its landmasses
+        if (seen[s] || !area_id(iv2(s % n, s / n), 1)) continue;
+        int h = 0, t = 0, space = sea_space(iv2(s % n, s / n)), many = 0;
+        uint32_t first = 0;
+        seen[s] = 1; q[t++] = s;
+        while (h < t) {
+            int c = q[h++];
+            for (int d = -1; d < 4; d++) {
+                int x = c % n + (d < 0 ? 0 : nb4[d][0]), y = c / n + (d < 0 ? 0 : nb4[d][1]);
+                if (x < 0 || y < 0 || x >= n || y >= n) continue;
+                uint32_t m = mass[y * n + x];
+                if (m && m != UINT32_MAX) { if (!first) first = m; else if (first != m) many = 1; }
+                if (d < 0 || seen[y * n + x] || !area_id(iv2(x, y), 1) || sea_space(iv2(x, y)) != space) continue;
+                seen[y * n + x] = 1; q[t++] = y * n + x;
+            }
+        }
+        if (many) for (int k = 0; k < t; k++) g_inland.open[q[k]] = 1;
+    }
+    free(mass); free(seen); free(q);
+}
+internal int sea_inland_at(ivec2 p) {   // a water tile of an inland water
+    ee_map *map = game_map();
+    int n = map ? (int)map_get_size(map) : 0;
+    if (n <= 0 || p.x < 0 || p.y < 0 || p.x >= n || p.y >= n || !area_id(p, 1)) return 0;
+    if (g_inland.map != map || g_inland.size != n) sea_waters(map, n);
+    return g_inland.open && !g_inland.open[p.y * n + p.x];
+}
+internal int encl_sea_coast(ivec2 q) {   // beside a water that isn't inland
+    for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 1; dy++) {
+            ivec2 w = iv2(q.x + dx, q.y + dy);
+            if ((dx || dy) && area_id(w, 1) && !sea_inland_at(w)) return 1;
+        }
+    return 0;
+}
 internal int encl_walled(int x, int y) {   // a wall or gate piece on the tile (anyone's, any state)
     ee_tile *tile = map_tile_at(x, y);
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
@@ -634,8 +714,11 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
                     ivec2 q = iv2(qx[h] + nb4[d][0], qy[h] + nb4[d][1]);
                     if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n || mark[q.y * n + q.x]) continue;
                     mark[q.y * n + q.x] = 1;
-                    // a wall piece takes its tile out of the continent: kept, or the walled coast left the ring
-                    if ((area_id(q, 2) != hc || area_id(q, 1)) && !encl_walled(q.x, q.y)) continue;
+                    // a wall piece takes its tile out of the continent: kept, or the walled coast left the ring.
+                    // THE LAND OVER THE FORDS: shallow water is walked, whatever its number (a river's shallows carry
+                    // the river's) - the flood stopped at it, and a town between two arms of a river was an island
+                    // (INLAND WATER above)
+                    if ((area_id(q, 1) ? !tile_is_shallows(map_tile_at(q.x, q.y)) : area_id(q, 2) != hc) && !encl_walled(q.x, q.y)) continue;
                     if (qn >= ENCL_ISLAND) { over = 1; break; }
                     qx[qn] = (int16_t)q.x; qy[qn++] = (int16_t)q.y;
                 }
@@ -645,7 +728,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
         }
         // SAFE SPACE (enclose_safe_share; the player 2026-11-07: walling a large island is too much, there is safe space
         // inland - "the question the AI has to ask is if it has enough safe space to build without walling in"): its land
-        // tiles beyond ENCL_SAFE tiles of the sea (no ship reaches them), by a walk inward from the coast, and the mines
+        // tiles beyond ENCL_SAFE tiles of the sea (no ship reaches them; not a river's or a lake's: INLAND WATER), by a walk inward from the coast, and the mines
         // (stone, gold, iron) on them. With at least enclose_safe_tiles of them the coast isn't walled (2026-11-07: Small
         // Islands 40 and 152 of 472 / 437, Large Islands 297 and 378 of 983 / 900)
         e->safe = e->safe_mines = e->mines = 0;
@@ -655,7 +738,7 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             int wn = 0;
             for (int h = 0; h < qn; h++) dist[qy[h] * n + qx[h]] = 0xFF;   // the land, not reached yet
             for (int h = 0; h < qn; h++)
-                if (encl_coast(iv2(qx[h], qy[h]))) { dist[qy[h] * n + qx[h]] = 1; wx[wn] = qx[h]; wy[wn++] = qy[h]; }
+                if (encl_sea_coast(iv2(qx[h], qy[h]))) { dist[qy[h] * n + qx[h]] = 1; wx[wn] = qx[h]; wy[wn++] = qy[h]; }
             for (int h = 0; h < wn; h++)
                 for (int dx = -1; dx <= 1; dx++)
                     for (int dy = -1; dy <= 1; dy++) {
@@ -1703,11 +1786,12 @@ internal void defence_tick(ee_player *pl, unsigned idx, uint32_t now) {
 // COUNTER-SIEGE (no switch since 2026-11-27; it was [ai_base] counter_siege): catapults outrange towers (bronze: 7 against 5) and the
 // AI just watched its towers being shelled. A player sends a few soldiers out at them. Every 2 s per AI: enemy siege
 // weapons (and rams) it can see within their range + 4 tiles of one of its buildings are threats; its soldiers within
-// 20 tiles of one - idle, marching, or fighting something more than 4 tiles away - attack it (up to 5 each, nearest
-// first, priority like the siege controller's orders). Only when they are at least 2x + 3 the enemy soldiers within
-// 8 tiles of the siege weapon: a sally into the escorting army (siege_towers: 14 defenders against 36) lost the base
-// that towers and walls would have held.
+// 20 tiles of one - idle, marching, or fighting something more than 4 tiles away - attack it (nearest first, priority
+// like the siege controller's orders). Only when they are at least 2x + 3 the enemy soldiers within 8 tiles of the
+// siege weapon: a sally into the escorting army (siege_towers: 14 defenders against 36) lost the base that towers and
+// walls would have held. And then that many go, 5 when it is unguarded (CS_SEND at most).
 internal unsigned g_csiege_orders[16], g_csiege_skipped[16];
+#define CS_SEND 40   // the most soldiers one enemy siege weapon or defence going up is answered with
 struct cs_scan {
     ee_player *pl;
     int nb, bx[256], by[256];           // own buildings
@@ -2072,8 +2156,13 @@ internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
         }
         int guards = 0;
         for (int k = 0; k < s.nx; k++) guards += abs(s.ex[k] - x) <= 8 && abs(s.ey[k] - y) <= 8;
-        // responders: nearest first, up to 5
-        int pick[5], np = 0, avail = 0, already = 0;
+        // responders: nearest first, 5 - or, against guards, the 2x + 3 the sally is judged by (ALL IT COUNTED ON): 5 of
+        // them at a time ran into the escort, 5 more 2 s later as those fell (the player's game of 2026-12-08, P2: 28
+        // soldiers in a minute in ones to fives against 11 riders guarding his catapults, the force at 21 after)
+        int send = guards ? 2 * guards + 3 : 5;
+        if (send < 5) send = 5;
+        if (send > CS_SEND) send = CS_SEND;
+        int pick[CS_SEND], np = 0, avail = 0, already = 0;
         for (int k = 0; k < s.ns; k++) {
             ee_unit *u = s.sold[k];
             if (!u) continue;   // already ordered this tick
@@ -2089,10 +2178,10 @@ internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
                     continue;   // busy fighting close by
             }
             avail++;
-            if (np < 5) pick[np++] = k;
-            else {   // keep the 5 nearest
+            if (np < send) pick[np++] = k;
+            else {   // keep the nearest
                 int worst = 0, fd = -1;
-                for (int j = 0; j < 5; j++) {
+                for (int j = 0; j < send; j++) {
                     ee_unit *v = s.sold[pick[j]];
                     int vx = unit_get_x(v) - x, vy = unit_get_y(v) - y;
                     if (vx * vx + vy * vy > fd) { fd = vx * vx + vy * vy; worst = j; }
@@ -2100,7 +2189,7 @@ internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
                 if (d2 < fd) pick[worst] = k;
             }
         }
-        if (already >= 5) continue;
+        if (already >= send) continue;
         if (avail + already < 2 * guards + 3) {
             int nfree = s.nc, n = 0;   // a tower going up and too few soldiers: the citizens go at the builders
             for (int b = 0; tower && b < nbl && nfree > 2; b++) n += militia_answer(&s, bl[b], &nfree);
@@ -2110,7 +2199,7 @@ internal void counter_siege(ee_player *pl, unsigned idx, uint32_t now) {
             continue;
         }
         int ordered = 0;
-        for (int j = 0; j < np && already + ordered < 5; j++) {
+        for (int j = 0; j < np && already + ordered < send; j++) {
             ee_unit *u = s.sold[pick[j]];
             ee_unit *t = nbl ? bl[(already + ordered) % nbl] : e;   // spread over the builders
             if (cl_take(u, CLP_TASK, CLW_CSIEGE, CL_CIT_T) && unit_goal(u, goal_attack(u, t), 0, 0x1F40)) ordered++;   // ORDERS BY PRIORITY (claims.c): not called back meanwhile
@@ -2820,7 +2909,7 @@ internal void aa_scan_unit(ee_unit *u, void *ctx) {   // anti_air: own AA, enemy
 // its 2 AA buildings and 2 AA units of minute 14 stop no wave of 30 either way.
 #define AA_SCALE(idx) PV(idx, g_v_aa_scale, g_aa_scale)
 internal float aa_threat_expected(ee_player *pl, unsigned idx, uint32_t now, int *port, float *counters);   // army_view.c
-internal struct { float w_near, w_all; uint32_t near_t, all_t, block_t, train_t, log_t, prod_t, pf_t, pf_b_t; unsigned prods; ee_unit *pf_u; int pf_id; struct { ee_unit *u; int id; uint32_t t, b_t; } fnd[AAS_FOUNDS]; int nf; unsigned blocks, queued, trained, done, gave_up; } g_aas[16];
+internal struct { float w_near, w_all; int seen_x, seen_y; uint32_t seen_t, near_t, all_t, block_t, train_t, log_t, prod_t, pf_t, pf_b_t; unsigned prods; ee_unit *pf_u; int pf_id; struct { ee_unit *u; int id; uint32_t t, b_t; } fnd[AAS_FOUNDS]; int nf; unsigned blocks, queued, trained, done, gave_up; } g_aas[16];
 // the newest type of family fam the game offers pl now (the strongest of those: hit points x attack); 0 none
 internal int aa_type_of(ee_player *pl, int fam, int land_unit) {
     int best = 0, bep = -1; float bs = 0;
@@ -2887,6 +2976,7 @@ internal void aa_strong(ee_player *pl, unsigned idx, uint32_t now, const struct 
     if (now < z->log_t || now < z->block_t || now < z->train_t) memset(z, 0, sizeof *z);   // a new game
     if (a->wair >= z->w_near || now - z->near_t > AAS_KEEP) { z->w_near = a->wair; z->near_t = now ? now : 1; }
     if (a->wall >= z->w_all || now - z->all_t > AAS_KEEP) { z->w_all = a->wall; z->all_t = now ? now : 1; }
+    if (a->nair) { z->seen_t = now ? now : 1; z->seen_x = (int)(a->axs / (float)a->nair); z->seen_y = (int)(a->ays / (float)a->nair); }   // where they were near its towns, last (stations.c's anti-air)
     int port = 0, ahead = 0;
     float ex_cn = 0, ex = aa_threat_expected(pl, idx, now, &port, &ex_cn);
     for (int q = 1; q < 16 && !ahead; q++) {
@@ -3284,6 +3374,7 @@ internal int upgraded_type(ee_player *pl, int type) {
 // a new game (the game start hook): plans, scans and musters of the last game (its players, groups and
 // times; a muster still on sent the citizens to the old rally point)
 internal void defence_new_game(void) {
+    g_inland.map = NULL;   // INLAND WATER: the next game's map may sit at the same address
     memset(g_wall_next, 0, sizeof g_wall_next); memset(g_wall_next_none, 0, sizeof g_wall_next_none); g_aw_n = 0;
     memset(g_plan, 0, sizeof g_plan);
     memset(&g_scan, 0, sizeof g_scan);

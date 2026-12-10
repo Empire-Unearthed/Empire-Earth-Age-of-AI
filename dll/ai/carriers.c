@@ -67,6 +67,27 @@ internal struct ca_st {
     struct { int id, hp, fl; ivec2 at; const char *goal; } last[CA_PLANES]; int nlast; unsigned lost_logged;   // PLANES LOST (tests): the last look's
 } g_ca[16];
 internal void carriers_new_game(void) { memset(g_ca, 0, sizeof g_ca); memset(g_nv_carr_free, 0, sizeof g_nv_carr_free); }
+// HELD THROUGH ITS ARRIVAL (the player 2026-12-08, a Space Carrier that "start moving/exploring after reaching its target,
+// getting called back by our ai every time"): the fleet holds its carriers (fleet.c, ai_held), and the game's computer
+// player lets a held unit go the moment its goal is done with no other order queued (cp_goal_done) - into its combat
+// manager's personnel, which drafts it there and then, its update off or not: a route of 15-30 waypoints and no goal,
+// every carrier to one point (208,271 in that game) - the fleet took it back on its next scan and the station called
+// it back 5 tiles off, once or twice a minute. A carrier the fleet leads (CARRIERS) stays held through it. Only the
+// carriers: the warships beside it showed no such route, and the force takes its soldiers only from the combat
+// manager's free ones (armies.c) - for the units the AI lends out and doesn't hand back itself, that letting go is how
+// they come back.
+internal void __thiscall hook_cp_goal_done(ee_player *pl, ee_unit *u) {
+    ee_unit_type *td = u ? unit_get_type_data(u) : NULL;
+    int keep = td && pl && unit_get_ai_held(u) && unit_get_owner(u) == pl && !is_vanilla(pl) && CARRIERS((unsigned)player_get_index(pl)) &&
+               navy_kind(td) == NV_CARRIER && !landing_has_unit(pl, u);
+    if (keep) unit_set_ai_held(u, 0);
+    ee_computer_player_goal_done(pl, u);
+    if (keep) unit_set_ai_held(u, 1);
+}
+internal void carriers_install(void) {
+    int ok = patch_cp_goal_done(hook_cp_goal_done);
+    if (g_log) fprintf(g_log, "# carriers: %s\n", ok ? "held through their arrivals (cp_goal_done hooked)" : "the game's goal done not hooked - a carrier is let go at each arrival");
+}
 internal int ca_plane(ee_unit_type *td) {   // a carrier's plane: refuels aboard a carrier (2) or a Space Carrier (4)
     int c = td ? unit_type_get_class_id(td) : -1, r = td ? unit_type_get_refuel_at(td) : 0;
     return (c == CLS_AIRPLANE || c == CLS_PLANET_SPACESHIP) && (r == 2 || r == 4) && unit_type_get_attack(td) > 0;

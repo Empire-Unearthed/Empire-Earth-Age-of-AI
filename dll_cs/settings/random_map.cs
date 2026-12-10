@@ -274,24 +274,25 @@ class random_map
         // how a player begins (the player 2026-12-05: "start layout options, like only citezens spread randomly on the
         // landmass their town would have started. or a ship with the citezens spanwing far away fron any land", built
         // as a Capitol ("town" until the player 2026-12-06: "rename tow to capitol. town i would use for actualy generating
-        // a starting town") / nomads / off the coast first; "next add a planetfall start (spaceships)" 2026-12-06; then the
+        // a starting town") / nomads / off the coast (landfall since the player 2026-12-08: "off the coast might could use a
+        // btter name?") first; "next add a planetfall start (spaceships)" 2026-12-06; then the
         // town: "yes build the town start"): the start's place and its own resources as ever, its town or not
         // (mapgen.c THE START). The AI lays its first town itself (ai/priority.c THE FIRST TOWN, ai/expand.c LANDFALL)
         enum map_start_choice
         {
             /// a Capitol with the citizens beside it
             capitol,
-            /// a Capitol and a town round it, built: a granary amid its farms (from the Copper Age), one of each production building on
-            /// land the epoch has, a Temple, a Hospital and a University, a Settlement and two towers by each of the start's mines - the citizens at work on
+            /// a Capitol and a town round it, built: the Houses of its morale (6, Tournament 4), a granary amid its farms (from the Copper Age), one of each production building on
+            /// land the epoch has (not those it has left behind), a Canine Scout, a Temple, a Hospital and a University, a Settlement and two towers by each of the start's mines - the citizens at work on
             /// the farms, mines, forage and trees, those left over beside the Capitol
             town,
             /// no town: the citizens anywhere on the land where it would have stood, at random - they lay their
             /// first town themselves
             nomads,
             /// no town: the citizens aboard a transport on the water nearest that place, as far off the land as every
-            /// player's water allows - the same distance for all (Lakeland: a lake) - not on Landlocked, which has no
-            /// water
-            off_the_coast,
+            /// player's water allows - the same distance for all (Lakeland: a lake) - they make landfall and lay their
+            /// first town; not on Landlocked, which has no water
+            landfall,
             /// no town: the citizens aboard a Space Transport in space, as far off the planets and moons as every
             /// player's space allows - the same distance for all; only on Planets (Art of Conquest)
             planetfall,

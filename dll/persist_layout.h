@@ -49,4 +49,7 @@ internal const struct { const char *tag; uint32_t hash; } k_layout[] = {
     { "g_sw_gates", 0x2E6B0298U },
     { "g_sw_once", 0x905C9C5FU },
     { "g_gate_lock", 0x09C1A194U },
+    { "g_found", 0x8C06AED4U },
+    { "g_found_town", 0xEF66FC5BU },
+    { "g_found_ntown", 0x92E3413DU },
 };

@@ -54,6 +54,15 @@ internal inline ee_player_stats *player_stats_at(const ee_player *o) { return (e
 internal inline const char *player_get_civ_name_en(const ee_player *o) { return *(const char **)((uint8_t *)o + of_player_civ_name_en); }
 internal inline void player_set_civ_name_en(ee_player *o, const char *v) { *(const char **)((uint8_t *)o + of_player_civ_name_en) = v; }
 internal inline const char **player_civ_name_en_at(const ee_player *o) { return (const char **)((uint8_t *)o + of_player_civ_name_en); }
+// its towns (EETown), a vector's begin and end: a finished building joins the first that takes it, else a new one
+// is made for it (0x554F11; the AoC decompilation's EEPlayer::AddUnitToTown); a unit's town is the one that holds
+// its place, else the nearest (EEComplexUnit.town 0x5ECB95 walks them by the unit's player, AoC the same offsets)
+internal inline ee_town **player_get_towns_begin(const ee_player *o) { return *(ee_town ***)((uint8_t *)o + of_player_towns_begin); }
+internal inline void player_set_towns_begin(ee_player *o, ee_town **v) { *(ee_town ***)((uint8_t *)o + of_player_towns_begin) = v; }
+internal inline ee_town ***player_towns_begin_at(const ee_player *o) { return (ee_town ***)((uint8_t *)o + of_player_towns_begin); }
+internal inline ee_town **player_get_towns_end(const ee_player *o) { return *(ee_town ***)((uint8_t *)o + of_player_towns_end); }
+internal inline void player_set_towns_end(ee_player *o, ee_town **v) { *(ee_town ***)((uint8_t *)o + of_player_towns_end) = v; }
+internal inline ee_town ***player_towns_end_at(const ee_player *o) { return (ee_town ***)((uint8_t *)o + of_player_towns_end); }
 // the world player's (index 0) animal herds, a vector's begin and end: its update (vf37 0x55C802) runs each one's
 // (0x49E158) when its timer +0xD4 is due; 0x4A0007 (AoC 0x4A5313, the same offsets) walks them too
 internal inline ee_herd **player_get_herds_begin(const ee_player *o) { return *(ee_herd ***)((uint8_t *)o + of_player_herds_begin); }
@@ -509,6 +518,13 @@ internal inline uint8_t *player_b98_att_at(const ee_player_b98 *o) { return (uin
 typedef void (__thiscall *player_construct_fn)(ee_player *, void *, int);
 internal player_construct_fn fn_player_construct;
 internal inline void player_construct(ee_player *player, void *name, int index) { fn_player_construct(player, name, index); }
+// vf0, the deleting destructor: thiscall(player, flags) - its destructor (0x42F699), freed with flags & 1; the
+// game's end deletes its players (back in the menus) and a new game or a load the last game's
+typedef void *(__thiscall *player_destroy_fn)(ee_player *, uint32_t);
+internal inline void *player_destroy(ee_player *player, uint32_t flags) { return ((player_destroy_fn)(*(void ***)player)[slot_player_destroy])(player, flags); }
+internal player_destroy_fn fn_ee_computer_player_destroy;
+internal inline void *ee_computer_player_destroy(ee_player *player, uint32_t flags) { return fn_ee_computer_player_destroy(player, flags); }
+internal inline int patch_cp_delete(player_destroy_fn h) { return patch_vtable(vt_ee_computer_player, (int)slot_player_destroy, (uintptr_t)fn_ee_computer_player_destroy, (void *)h); }
 // vf55: the AI's start once its units stand - the zones (0x4307A7, 0x4716BC), the resource manager's 0x48B778,
 // then vf36; the end of the world's setup 0x52E7C8 calls it for each computer player. Its zones need the build
 // manager's base, set by the unit manager from its first unit that is no building (0x4905DF)
@@ -523,6 +539,17 @@ internal inline char player_computer_is_human(ee_player *player) { return ((play
 internal player_computer_is_human_fn fn_ee_computer_player_computer_is_human;
 internal inline char ee_computer_player_computer_is_human(ee_player *player) { return fn_ee_computer_player_computer_is_human(player); }
 internal inline int patch_cp_is_human(player_computer_is_human_fn h) { return patch_vtable(vt_ee_computer_player, (int)slot_player_computer_is_human, (uintptr_t)fn_ee_computer_player_computer_is_human, (void *)h); }
+// vf50 (+0xC8, the original's UnitGoalDone): a unit of its done with its goal - the unit AI's Idle (the
+// decompilation's kActionIdle, after the path is dropped) calls it for every unit of the player. A transport made
+// idle, a citizen an idle gatherer, a unit with at most one goal queued out of its active group - and a held one
+// (ai_held) with at most one goal queued let go: ai_held cleared and the unit handed to the combat manager
+// (0x471F29, AoC 0x474FD8: its personnel offers it to a request or drafts it there and then, the computer
+// player's update running or not - a Space Carrier got a route of 15-30 waypoints so, AoC 2026-12-08)
+typedef void (__thiscall *player_goal_done_fn)(ee_player *, ee_unit *);
+internal inline void player_goal_done(ee_player *player, ee_unit *u) { ((player_goal_done_fn)(*(void ***)player)[slot_player_goal_done])(player, u); }
+internal player_goal_done_fn fn_ee_computer_player_goal_done;
+internal inline void ee_computer_player_goal_done(ee_player *player, ee_unit *u) { fn_ee_computer_player_goal_done(player, u); }
+internal inline int patch_cp_goal_done(player_goal_done_fn h) { return patch_vtable(vt_ee_computer_player, (int)slot_player_goal_done, (uintptr_t)fn_ee_computer_player_goal_done, (void *)h); }
 // the improvement's price added to its resource manager's demand (0x48C595, for resources 2..6), then
 // EEPlayer's (why the demand: not read)
 internal player_pay_improvement_fn fn_ee_computer_player_pay_improvement;
@@ -1397,6 +1424,8 @@ internal int spec_player_select(int build) {
         of_player_shows_name = 0x4A5;
         of_player_stats = 0x4A8;
         of_player_civ_name_en = 0x7B0;
+        of_player_towns_begin = 0x7D0;
+        of_player_towns_end = 0x7D4;
         of_player_herds_begin = 0x7E0;
         of_player_herds_end = 0x7E4;
         of_player_type_stats = 0x874;
@@ -1507,9 +1536,13 @@ internal int spec_player_select(int build) {
         vt_ee_computer_player = 0x008264C0;
         size_ee_computer_player = 0xF08;
         fn_player_construct = (player_construct_fn)0x0042F57A;
+        slot_player_destroy = 0;
+        fn_ee_computer_player_destroy = (player_destroy_fn)0x0042F5FF;
         slot_player_ai_start = 55;
         slot_player_computer_is_human = 29;
         fn_ee_computer_player_computer_is_human = (player_computer_is_human_fn)0x004B129F;
+        slot_player_goal_done = 50;
+        fn_ee_computer_player_goal_done = (player_goal_done_fn)0x0043F7CD;
         fn_ee_computer_player_pay_improvement = (player_pay_improvement_fn)0x0043F565;
         of_player_doomed_begin = 0xB80;
         of_player_doomed_end = 0xB84;
@@ -1732,6 +1765,8 @@ internal int spec_player_select(int build) {
         of_player_shows_name = 0x4A5;
         of_player_stats = 0x4A8;
         of_player_civ_name_en = 0x7B0;
+        of_player_towns_begin = 0x7D0;
+        of_player_towns_end = 0x7D4;
         of_player_herds_begin = 0x7E0;
         of_player_herds_end = 0x7E4;
         of_player_type_stats = 0x884;
@@ -1842,9 +1877,13 @@ internal int spec_player_select(int build) {
         vt_ee_computer_player = 0x0083A57C;
         size_ee_computer_player = 0xF58;
         fn_player_construct = (player_construct_fn)0x0042CF7E;
+        slot_player_destroy = 0;
+        fn_ee_computer_player_destroy = (player_destroy_fn)0x0042D021;
         slot_player_ai_start = 55;
         slot_player_computer_is_human = 29;
         fn_ee_computer_player_computer_is_human = (player_computer_is_human_fn)0x004AC9F3;
+        slot_player_goal_done = 50;
+        fn_ee_computer_player_goal_done = (player_goal_done_fn)0x0043F028;
         fn_ee_computer_player_pay_improvement = (player_pay_improvement_fn)0x0043EDC0;
         of_player_doomed_begin = 0xBB4;
         of_player_doomed_end = 0xBB8;
@@ -2094,8 +2133,12 @@ internal int spec_player_check(void) {
     bad += spec_code((uintptr_t)fn_ee_player_start_next_improvement, "EEPlayer.start_next_improvement");
     bad += spec_vtable(vt_ee_computer_player, ".?AVEEComputerPlayer@@", "EEComputerPlayer [vtable]");
     bad += spec_code((uintptr_t)fn_player_construct, "EEComputerPlayer.construct");
+    bad += spec_code((uintptr_t)fn_ee_computer_player_destroy, "EEComputerPlayer.destroy");
+    bad += spec_slot(vt_ee_computer_player, slot_player_destroy, (uintptr_t)fn_ee_computer_player_destroy, "EEComputerPlayer.destroy [slot]");
     bad += spec_code((uintptr_t)fn_ee_computer_player_computer_is_human, "EEComputerPlayer.computer_is_human");
     bad += spec_slot(vt_ee_computer_player, slot_player_computer_is_human, (uintptr_t)fn_ee_computer_player_computer_is_human, "EEComputerPlayer.computer_is_human [slot]");
+    bad += spec_code((uintptr_t)fn_ee_computer_player_goal_done, "EEComputerPlayer.goal_done");
+    bad += spec_slot(vt_ee_computer_player, slot_player_goal_done, (uintptr_t)fn_ee_computer_player_goal_done, "EEComputerPlayer.goal_done [slot]");
     bad += spec_code((uintptr_t)fn_ee_computer_player_pay_improvement, "EEComputerPlayer.pay_improvement");
     bad += spec_slot(vt_ee_computer_player, slot_player_pay_improvement, (uintptr_t)fn_ee_computer_player_pay_improvement, "EEComputerPlayer.pay_improvement [slot]");
     bad += spec_code((uintptr_t)fn_player_adjust_cost, "EEComputerPlayer.adjust_cost");

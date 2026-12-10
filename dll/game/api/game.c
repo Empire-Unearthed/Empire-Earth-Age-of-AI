@@ -45,6 +45,22 @@ internal inline void **behaviour_table(void) { return *(void ***)data_game_behav
 // the game's settings and state
 internal inline int game_mode(void) { return *(int *)data_game_game_mode; }
 internal inline int end_epoch(void) { return *(int *)data_game_end_epoch; }                     // the game's last epoch
+// a game variant by its index (0 Scenarios, 1 Tournament, 2 Standard: ee_setup.variant), NULL past the list or before
+// the data's; the running game's: game_variant_index() - the world's setup's, set after the map is made (0 while a
+// random map is made: the setup the map's making is given has the game's own then, mapgen.c)
+internal inline ee_game_variant *game_variant_by(int i) {
+    ee_game_variant **b = ((ee_game_variant ***)data_game_game_variants)[0], **e = ((ee_game_variant ***)data_game_game_variants)[1];
+    return b && i >= 0 && i < (int)(e - b) ? b[i] : NULL;
+}
+internal inline int game_variant_index(void) { return *(int *)data_game_game_variant; }
+// the Houses whose morale a Town Center (capitol 0) or a Capitol takes in a game of variant i: its area effect's own
+// levels (dbareaeffect.dat, both builds: 2 and 4) and the variant's more (ee_game_variant.morale_houses: Standard 2,
+// Tournament and Scenarios 0, read in a running game) - the player 2026-12-07: "its even 6 houses for a capitol,, the
+// town center supports 4 ... tournement mode ... reduces houses by 2"
+internal inline int morale_houses(int variant, int capitol) {
+    ee_game_variant *v = game_variant_by(variant);
+    return (capitol ? 4 : 2) + (v ? game_variant_get_morale_houses(v) : 0);
+}
 internal inline int pop_limit_setting(void) { return *(int *)data_game_pop_limit; }             // the population limit setting
 internal inline int *game_type_var(void) { return (int *)data_game_game_type; }               // 0 random map, 1 scenario, 2 saved ...
 internal inline int *difficulty_var(void) { return (int *)data_game_difficulty; }             // the AIs' difficulty (the setup's)

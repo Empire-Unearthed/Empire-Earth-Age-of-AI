@@ -10,19 +10,12 @@
 // unbroken arc. Whatever walked through the footprint then walks round it along that arc, so nothing the building
 // stands on can part two sides of the map (a building between two others has two arcs, and waits for another spot).
 // That says nothing of width: a tile free beside the building with something standing a tile beyond it is a lane one
-// tile wide, which a big unit can't use - a spot touches or keeps two tiles. A row ends at TB_BLOCK tiles (a long
+// tile wide, which a big unit can't use - a spot touches or keeps two tiles. A row ends at PK_BLOCK tiles (a long
 // wall of buildings is a walk round), drop sites keep their room for fields and carriers, mines and trees their
-// gatherers', a gate its way. Towers, walls, docks, drop sites, Temples, Universities and Hospitals (their search
+// gatherers', a gate its way (the rules over a view of the ground: game/packing.c, the town start's too). Towers, walls, docks, drop sites, Temples, Universities and Hospitals (their search
 // spreads their reach over the towns) keep the game's or the defence plan's spots.
 #define TB_R 32           // tiles from the base looked at
 #define TB_MORE 8         // once a spot is found, this many rings further out
-#define TB_MAX_SIZE 8     // the biggest footprint looked at
-#define TB_TOUCH 8        // a touching tile is worth this many tiles of distance from the base
-#define TB_BLOCK 14       // a row of buildings, at most
-#define TB_CLEAR_DROP 6   // tiles left to a drop site
-#define TB_CLEAR_MINE 4   // to a mine or forage
-#define TB_CLEAR_TREE 2   // to a tree
-#define TB_CLEAR_GATE 2
 #define TB_LAYOUT 64      // buildings the log's layout line looks at
 internal int can_place(ee_player *pl, int type, ivec2 p);    // defence.c
 internal int raiders_near(ee_player *pl, ivec2 p, int r);    // attack.c
@@ -33,129 +26,39 @@ internal int ring_blocks(ee_player *pl, int x, int y, int s);   // defence.c: on
 internal int tb_type(int t) {   // those this places
     return UT_IN(t, UT_B_BARRACKS, UT_B_ARCHERY_RANGE, UT_B_STABLE, UT_B_SIEGE_FACTORY, UT_B_TANK_FACTORY, UT_B_CYBER_FACTORY);
 }
-internal int tb_kin(int t) { return tb_type(t) || UT_IN(t, UT_B_HOUSE, UT_B_HOSPITAL, UT_B_TEMPLE, UT_B_UNIVERSITY); }   // those it may touch
 internal ee_unit *tb_kin_on(ee_map *map, int size, int x, int y, ee_player *pl) {   // the player's building to pack against on that tile, NULL none
     if (x < 0 || y < 0 || x >= size || y >= size) return NULL;
     ee_tile *tile = map_tile_of(map, x, y);
     for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
         ee_unit *o = tilenode_get_object(node);
         ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
-        if (otd && unit_get_owner(o) == pl && tb_kin(unit_type_get_id(otd))) return o;
+        if (otd && unit_get_owner(o) == pl && pack_kin(unit_type_get_id(otd))) return o;
     }
     return NULL;
 }
-// the ring round the footprint (x, y, s): one arc of walkable tiles, no lane a tile wide; *touch the ring's tiles held
-// by the player's own buildings
-internal int tb_ring_ok(ee_map *map, int size, int x, int y, int s, ee_player *pl, int *touch) {
-    static const int8_t dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };   // outward, side by side
-    uint8_t f[4 * (TB_MAX_SIZE + 1)];
-    int n = 0, walkable = 0;
-    *touch = 0;
-    for (int side = 0; side < 4; side++) {
-        // each side's first tile is its corner: side 0 from (x-1, y-1) along +x, 1 from (x+s, y-1) along +y ...
-        int rx = side == 0 || side == 3 ? x - 1 : x + s, ry = side < 2 ? y - 1 : y + s;
-        int sx = -dy[side], sy = dx[side];
-        for (int i = 0; i <= s; i++) {
-            int tx = rx + sx * i, ty = ry + sy * i, ok = rm_tile_ok(map, size, tx, ty) != 0;
-            f[n++] = (uint8_t)ok;
-            walkable += ok;
-            if (!ok && tb_kin_on(map, size, tx, ty, pl)) ++*touch;
-            if (ok && i && !rm_tile_ok(map, size, tx + dx[side], ty + dy[side])) return 0;   // beside the footprint, not its corner: a lane
-        }
-    }
-    if (!walkable) return 0;
-    if (walkable < n) {
-        int arcs = 0;
-        for (int i = 0; i < n; i++) arcs += f[i] && !f[(i + 1) % n];
-        if (arcs != 1) return 0;
-    }
-    return walkable >= s + 2;   // the builders' and the new units' way out
+// the view of the live map for game/packing.c: the reach map's walkable tiles, the player's buildings on them
+struct tb_view { ee_map *map; ee_player *pl; };
+internal int tb_v_walk(const struct pack_view *v, int x, int y) { return rm_tile_ok(((const struct tb_view *)v->ctx)->map, v->size, x, y); }
+internal int tb_v_kin(const struct pack_view *v, int x, int y) {
+    const struct tb_view *c = v->ctx;
+    return tb_kin_on(c->map, v->size, x, y, c->pl) != NULL;
 }
-// walkable with a building planned at (bx, by, bs)
-internal int tb_free(ee_map *map, int size, int x, int y, int bx, int by, int bs) {
-    return !(x >= bx && y >= by && x < bx + bs && y < by + bs) && rm_tile_ok(map, size, x, y);
-}
-#define TB_REACH 24
-#define TB_NEAR 16
-// the free tiles round the footprint x0..x1, y0..y1 lead out: a walk from them (four ways, the planned building at (bx,
-// by, bs) shut) gets TB_REACH tiles away
-internal int tb_leads_out(ee_map *map, int size, int x0, int y0, int x1, int y1, int bx, int by, int bs) {
-    enum { W = TB_MAX_SIZE + 2 * TB_REACH };
-    static uint8_t mark[W * W];
-    static int16_t queue[W * W][2];
-    int ox = x0 - TB_REACH, oy = y0 - TB_REACH, wx = x1 - x0 + 1 + 2 * TB_REACH, wy = y1 - y0 + 1 + 2 * TB_REACH, head = 0, tail = 0;
-    if (wx > W || wy > W) return 1;   // bigger than any this places: not looked at
-    memset(mark, 0, sizeof mark);
-    for (int ty = y0 - 1; ty <= y1 + 1; ty++)
-        for (int tx = x0 - 1; tx <= x1 + 1; tx++) {
-            if ((tx >= x0 && ty >= y0 && tx <= x1 && ty <= y1) || !tb_free(map, size, tx, ty, bx, by, bs)) continue;
-            mark[(ty - oy) * W + tx - ox] = 1;
-            queue[tail][0] = (int16_t)tx; queue[tail][1] = (int16_t)ty; tail++;
-        }
-    static const int8_t sx[4] = { 1, -1, 0, 0 }, sy[4] = { 0, 0, 1, -1 };
-    while (head < tail) {
-        int cx = queue[head][0], cy = queue[head][1];
-        head++;
-        for (int d = 0; d < 4; d++) {
-            int nx = cx + sx[d], ny = cy + sy[d];
-            if (nx < ox || ny < oy || nx >= ox + wx || ny >= oy + wy) return 1;   // out of the window: out
-            uint8_t *m = &mark[(ny - oy) * W + nx - ox];
-            if (*m || !tb_free(map, size, nx, ny, bx, by, bs)) continue;
-            *m = 1;
-            queue[tail][0] = (int16_t)nx; queue[tail][1] = (int16_t)ny; tail++;
-        }
+internal const void *tb_v_own(const struct pack_view *v, int x, int y, int k, ivec2 *lo, ivec2 *hi) {
+    const struct tb_view *c = v->ctx;
+    ee_tile *tile = map_tile_of(c->map, x, y);
+    for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
+        ee_unit *o = tilenode_get_object(node);
+        ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
+        if (!otd || unit_get_owner(o) != c->pl || unit_moves(o) || unit_lets_pass(o, rm_walker()) || k--) continue;
+        *lo = iv2(x, y); *hi = *lo;
+        unit_footprint(o, lo, hi);   // the tiles that hold it (game/api/map.c)
+        return o;
     }
-    // A SMALL LAND WHOLE (Art of Conquest's Small Planets 2026-11-23: a planet some 25 tiles across has no tile 24 from
-    // a spot on it - every spot of P3's was a pocket, 1101 looks without a spot in 30 minutes, 2763 wood and 3000 iron
-    // banked and nothing laid but its granary; an islet the same): the walk ended inside the window, so its tiles are
-    // closed in - a pocket only if they are a small part of their land's free tiles there; half of them or more are
-    // the land itself (a yard of old buildings on it is a few tiles of many)
-    unsigned land = tail ? area_id(iv2(queue[0][0], queue[0][1]), 2) : 0;
-    if (!land) return 0;
-    int all = 0;
-    for (int ty = oy; ty < oy + wy; ty++)
-        for (int tx = ox; tx < ox + wx; tx++)
-            all += tx >= 0 && ty >= 0 && tx < size && ty < size && tb_free(map, size, tx, ty, bx, by, bs) && area_id(iv2(tx, ty), 2) == land;
-    return 2 * tail >= all;
+    return NULL;
 }
-// The arc keeps every way through the footprint, but not a neighbour's way out: a building whose free tiles lie where
-// the new one stands is shut in (the player's screenshot 2026-11-13: factories four deep, the inner ones walled in by
-// those placed after them). Each of the player's buildings on the ring keeps the free tiles round it it had, up to its
-// side plus two (its builders' and its new units' way out), and the new building's own free tiles reach TB_REACH tiles
-// out (a pocket among old buildings is no way out either).
-internal int tb_neighbours_ok(ee_map *map, int size, int x, int y, int s, ee_player *pl) {
-    ee_unit *seen[TB_NEAR];
-    int n = 0;
-    for (int ty = y - 1; ty <= y + s; ty++)
-        for (int tx = x - 1; tx <= x + s; tx++) {
-            if ((tx >= x && ty >= y && tx < x + s && ty < y + s) || tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
-            ee_tile *tile = map_tile_of(map, tx, ty);
-            for (void *node = tile ? tile_get_objects(tile) : NULL; node; node = tilenode_get_next(node)) {
-                ee_unit *o = tilenode_get_object(node);
-                ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
-                if (!otd || unit_get_owner(o) != pl || unit_moves(o) || unit_lets_pass(o, rm_walker())) continue;
-                int k = 0;
-                while (k < n && seen[k] != o) k++;
-                if (k < n) continue;
-                if (n == TB_NEAR) return 0;   // a crowd of them: no spot to pack into
-                seen[n++] = o;
-                ivec2 lo = iv2(tx, ty), hi = lo;
-                unit_footprint(o, &lo, &hi);   // the tiles that hold it (game/api/map.c)
-                int x0 = lo.x, y0 = lo.y, x1 = hi.x, y1 = hi.y;
-                int before = 0, after = 0;
-                for (int ry = y0 - 1; ry <= y1 + 1; ry++)
-                    for (int rx = x0 - 1; rx <= x1 + 1; rx++) {
-                        if (rx >= x0 && rx <= x1 && ry >= y0 && ry <= y1) continue;
-                        if (!rm_tile_ok(map, size, rx, ry)) continue;
-                        before++;
-                        after += !(rx >= x && ry >= y && rx < x + s && ry < y + s);
-                    }
-                int want = (x1 - x0 + y1 - y0 + 2) / 2 + 2;
-                if (after < (before < want ? before : want)) return 0;
-                if (after < before && !tb_leads_out(map, size, x0, y0, x1, y1, x, y, s)) return 0;
-            }
-        }
-    return tb_leads_out(map, size, x, y, x + s - 1, y + s - 1, x, y, s);   // a pocket among old buildings is no way out either
+internal unsigned tb_v_land(const struct pack_view *v, int x, int y) { (void)v; return area_id(iv2(x, y), 2); }
+internal struct pack_view tb_view(const struct tb_view *c, int size) {
+    return (struct pack_view){ size, tb_v_walk, tb_v_kin, tb_v_own, tb_v_land, c };
 }
 // NO SHUT-IN PLACES (the player 2026-11-15, three screenshots of the mod's own building with the game's computer player
 // off: a courtyard of Hospitals, Temples and a Town Center closed on all sides, a crowd of soldiers trapped between
@@ -164,7 +67,7 @@ internal int tb_neighbours_ok(ee_map *map, int size, int x, int y, int s, ee_pla
 // itself (defence.c can_place_open: build.c's spots, the granaries, the towers, the fortress, the first towers) asks
 // what the packing asks without its widths: its walkable ring one unbroken arc - what walked through its footprint
 // walks round it, the last building of a courtyard has the yard on one side and the town on the other, two arcs - and
-// tb_neighbours_ok: the buildings beside it keep their way out, its own free tiles lead out. Trees, cliffs and the
+// pack_neighbours_ok: the buildings beside it keep their way out, its own free tiles lead out. Trees, cliffs and the
 // sea count as what they are: a forest closes a yard as a wall would.
 // The spot's open ground must be the town's: a free tile beside it in the walking region (the reach map's, its gates
 // open) most of its buildings stand in - a yard already closed, the land behind a wall whose gate is shut are not (12
@@ -203,29 +106,19 @@ internal int tb_town_side(ee_player *pl, int size, int x, int y, int s) {
     return 0;
 }
 internal int tb_access_ok(ee_player *pl, int x, int y, int s) {
-    if (!rm_ready() || !g_reach.walker || s < 1 || s > TB_MAX_SIZE) return 1;   // no citizen on the map: nobody walks or builds
+    if (!rm_ready() || !g_reach.walker || s < 1 || s > PK_MAX_SIZE) return 1;   // no citizen on the map: nobody walks or builds
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0;
     if (!size) return 1;
-    static const int8_t dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };
-    uint8_t f[4 * (TB_MAX_SIZE + 1)];
-    int n = 0, walkable = 0;
-    for (int side = 0; side < 4; side++) {   // the ring as tb_ring_ok walks it
-        int rx = side == 0 || side == 3 ? x - 1 : x + s, ry = side < 2 ? y - 1 : y + s, sx = -dy[side], sy = dx[side];
-        for (int i = 0; i <= s; i++) { f[n] = (uint8_t)(rm_tile_ok(map, size, rx + sx * i, ry + sy * i) != 0); walkable += f[n++]; }
-    }
-    if (!walkable) return 0;
-    if (walkable < n) {
-        int arcs = 0;
-        for (int i = 0; i < n; i++) arcs += f[i] && !f[(i + 1) % n];
-        if (arcs != 1) return 0;
-    }
+    struct tb_view c = { map, pl };
+    struct pack_view v = tb_view(&c, size);
+    if (!pack_ring_ok(&v, x, y, s, 0, NULL)) return 0;   // the arc without its widths
     if (!tb_town_side(pl, size, x, y, s)) return 0;
-    return tb_neighbours_ok(map, size, x, y, s, pl);
+    return pack_neighbours_ok(&v, x, y, s);
 }
 // nothing near it that wants the room
 internal int tb_clear(ee_map *map, int size, int x, int y, int s) {
-    int r = TB_CLEAR_DROP;
+    int r = PK_CLEAR_DROP;
     for (int ty = y - r; ty < y + s + r; ty++)
         for (int tx = x - r; tx < x + s + r; tx++) {
             if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
@@ -236,22 +129,12 @@ internal int tb_clear(ee_map *map, int size, int x, int y, int s) {
                 ee_unit_type *otd = o ? unit_get_type_data(o) : NULL;
                 if (!otd) continue;
                 int t = unit_type_get_id(otd), cls = unit_type_get_class_id(otd);
-                if (UT_IN(t, UT_TOWNS, UT_B_GRANARY, UT_B_GRANARY_IMPROVED)) return 0;   // within TB_CLEAR_DROP: the box
-                if (cls == CLS_RESOURCE && d <= (unit_type_get_resource_type(otd) == 3 ? TB_CLEAR_TREE : TB_CLEAR_MINE)) return 0;
-                if (cls == CLS_GATE && d <= TB_CLEAR_GATE) return 0;
+                if (UT_IN(t, UT_TOWNS, UT_B_GRANARY, UT_B_GRANARY_IMPROVED)) return 0;   // within PK_CLEAR_DROP: the box
+                if (cls == CLS_RESOURCE && d <= (unit_type_get_resource_type(otd) == 3 ? PK_CLEAR_TREE : PK_CLEAR_MINE)) return 0;
+                if (cls == CLS_GATE && d <= PK_CLEAR_GATE) return 0;
             }
         }
     return 1;
-}
-internal int tb_row_ok(ee_map *map, int size, int x, int y, int s) {   // the row and the column through its middle
-    int mx = x + s / 2, my = y + s / 2, a = 0, b = 0;
-    while (a <= TB_BLOCK && !rm_tile_ok(map, size, x - 1 - a, my)) a++;
-    while (b <= TB_BLOCK && !rm_tile_ok(map, size, x + s + b, my)) b++;
-    if (a + b + s > TB_BLOCK) return 0;
-    a = b = 0;
-    while (a <= TB_BLOCK && !rm_tile_ok(map, size, mx, y - 1 - a)) a++;
-    while (b <= TB_BLOCK && !rm_tile_ok(map, size, mx, y + s + b)) b++;
-    return a + b + s <= TB_BLOCK;
 }
 // a spot for type, packed against the player's other buildings near its base: 1 and *ox, *oy, or 0
 internal int tb_spot(ee_build_mgr *bm, ee_player *pl, int type, int *ox, int *oy) {
@@ -260,9 +143,11 @@ internal int tb_spot(ee_build_mgr *bm, ee_player *pl, int type, int *ox, int *oy
     ee_map *map = game_map();
     ee_unit_type *td = type_data(type);
     int size = map ? (int)map_get_size(map) : 0, s = td ? unit_type_get_size(td) : 0;
-    if (bx == -10000 || !size || s < 1 || s > TB_MAX_SIZE) return 0;
+    if (bx == -10000 || !size || s < 1 || s > PK_MAX_SIZE) return 0;
     unsigned land = area_id(iv2(bx, by), 2);
     if (!land) return 0;
+    struct tb_view c = { map, pl };
+    struct pack_view v = tb_view(&c, size);
     int found = 0, best = 0, best_r = 0, best_touch = 0;
     for (int r = 2; r <= TB_R && !(found && r > best_r + TB_MORE); r++)
         for (int ax = -r; ax <= r; ax++)
@@ -270,12 +155,12 @@ internal int tb_spot(ee_build_mgr *bm, ee_player *pl, int type, int *ox, int *oy
                 if (abs(ax) != r && abs(ay) != r) continue;
                 int x = bx + ax - s / 2, y = by + ay - s / 2, touch;
                 if (!can_place(pl, type, iv2(x, y)) || area_id(iv2(x, y), 2) != land || area_id(iv2(x, y), 1)) continue;
-                if (!tb_ring_ok(map, size, x, y, s, pl, &touch)) continue;
-                int score = touch * TB_TOUCH - r;
-                if ((found && score <= best) || !tb_clear(map, size, x, y, s) || !tb_row_ok(map, size, x, y, s)) continue;
+                if (!pack_ring_ok(&v, x, y, s, 1, &touch)) continue;
+                int score = touch * PK_TOUCH - r;
+                if ((found && score <= best) || !tb_clear(map, size, x, y, s) || !pack_row_ok(&v, x, y, s)) continue;
                 if (raiders_near(pl, iv2(x, y), 12) || build_mgr_enemy_near(bm, x, y)) continue;
                 if (ring_blocks(pl, x, y, s)) continue;   // the town ring's line stays free
-                if (!tb_neighbours_ok(map, size, x, y, s, pl)) continue;
+                if (!pack_neighbours_ok(&v, x, y, s)) continue;
                 found = 1; best = score; best_r = r; best_touch = touch; *ox = x; *oy = y;
             }
     if (found && g_log) fprintf(g_log, "# packed: P%d at %.1f min: type %d size %d at %d,%d touching %d tiles, %d from the base\n",
@@ -389,7 +274,9 @@ internal void tb_layout(ee_player *pl, unsigned idx, uint32_t now) {
         if (!size || x[n - 1] < 0 || y[n - 1] < 0 || x[n - 1] >= size || y[n - 1] >= size) continue;
         ivec2 lo = iv2(x[n - 1], y[n - 1]), hi = lo;
         unit_footprint(u, &lo, &hi);
-        shut += !tb_leads_out(map, size, lo.x, lo.y, hi.x, hi.y, 0, 0, 0);
+        struct tb_view c = { map, pl };
+        struct pack_view v = tb_view(&c, size);
+        shut += !pack_leads_out(&v, lo.x, lo.y, hi.x, hi.y, 0, 0, 0);
     }
     int touching = 0, gaps = 0, most = 0;
     float dist = 0.0f;

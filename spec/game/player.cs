@@ -59,6 +59,15 @@ unsafe struct EEPlayer
     [offset(0x7B0), found(c)]
     cstr civ_name_en;
 
+    /// its towns (EETown), a vector's begin and end: a finished building joins the first that takes it, else a new one
+    /// is made for it (0x554F11; the AoC decompilation's EEPlayer::AddUnitToTown); a unit's town is the one that holds
+    /// its place, else the nearest (EEComplexUnit.town 0x5ECB95 walks them by the unit's player, AoC the same offsets)
+    [offset(0x7D0), found(c)]
+    EETown** towns_begin;
+
+    [offset(0x7D4), found(c)]
+    EETown** towns_end;
+
     /// the world player's (index 0) animal herds, a vector's begin and end: its update (vf37 0x55C802) runs each one's
     /// (0x49E158) when its timer +0xD4 is due; 0x4A0007 (AoC 0x4A5313, the same offsets) walks them too
     [offset(0x7E0), found(c)]
@@ -524,6 +533,12 @@ unsafe struct EEComputerPlayer
     [address((ee)0x0042F57A, (aoc)0x0042CF7E)]
     extern void construct(void* name, int32 index);
 
+    /// vf0, the deleting destructor: thiscall(player, flags) - its destructor (0x42F699), freed with flags & 1; the
+    /// game's end deletes its players (back in the menus) and a new game or a load the last game's
+    [slot(0), address((ee)0x0042F5FF, (aoc)0x0042D021)]
+    [vtable_site("cp_delete")]
+    extern void* destroy(uint32 flags);
+
     /// vf55: the AI's start once its units stand - the zones (0x4307A7, 0x4716BC), the resource manager's 0x48B778,
     /// then vf36; the end of the world's setup 0x52E7C8 calls it for each computer player. Its zones need the build
     /// manager's base, set by the unit manager from its first unit that is no building (0x4905DF)
@@ -537,6 +552,16 @@ unsafe struct EEComputerPlayer
     [slot(29), address((ee)0x004B129F, (aoc)0x004AC9F3)]
     [vtable_site("cp_is_human")]
     extern char8 computer_is_human();
+
+    /// vf50 (+0xC8, the original's UnitGoalDone): a unit of its done with its goal - the unit AI's Idle (the
+    /// decompilation's kActionIdle, after the path is dropped) calls it for every unit of the player. A transport made
+    /// idle, a citizen an idle gatherer, a unit with at most one goal queued out of its active group - and a held one
+    /// (ai_held) with at most one goal queued let go: ai_held cleared and the unit handed to the combat manager
+    /// (0x471F29, AoC 0x474FD8: its personnel offers it to a request or drafts it there and then, the computer
+    /// player's update running or not - a Space Carrier got a route of 15-30 waypoints so, AoC 2026-12-08)
+    [slot(50), address((ee)0x0043F7CD, (aoc)0x0043F028)]
+    [vtable_site("cp_goal_done")]
+    extern void goal_done(EEUnit* u);
 
     /// the improvement's price added to its resource manager's demand (0x48C595, for resources 2..6), then
     /// EEPlayer's (why the demand: not read)

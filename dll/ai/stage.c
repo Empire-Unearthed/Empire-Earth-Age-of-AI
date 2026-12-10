@@ -174,6 +174,8 @@ internal void stage_push(ee_player *pl, unsigned idx, struct stage *st, uint32_t
         for (ee_asg_unit **r = attack_subgroup_get_units_begin(g_msg[k].sg); r && r < attack_subgroup_get_units_end(g_msg[k].sg); r++) {
             ee_unit *u = *r ? asg_unit_get_unit(*r) : NULL;
             if (!u || !ms_land_soldier(u, unit_get_type_data(u)) || ivec2_dist2(unit_get_tile(u), st->s) > SG_R * SG_R) continue;
+            ee_unit_type *ut = unit_get_type_data(u);   // a strategist hero is heroes.c's (A HEALER, NOT A FIGHTER): no attack-move
+            if (unit_type_get_family(ut) == KIND_HERO && unit_type_get_class_id(ut) == CLS_LAND_PRIEST) continue;
             float xy[2] = { (float)d.x + 0.5f + (float)(n % 3) - 1.0f, (float)d.y + 0.5f + (float)(n / 3 % 3) - 1.0f };
             void *mem = goal_move_alloc();   // committed: the healing and the rally too go, fighting on the way
             ee_goal *g = mem ? goal_attack_move_init(mem, xy) : NULL;
