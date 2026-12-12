@@ -766,6 +766,9 @@ internal struct {
     rd_surface *srv_of;   // the surface srv shows (its chain's top) and whether keyed: render_frame.c's kept interface
     int srv_keyed;
     D3D11_VIEWPORT vport;
+    int clip_on;          // cut to clip (left, top, right, bottom: the interface's pixels) - g_ui_clip as bound, its seq
+    float clip[4];
+    LONG clip_seq;
     rd3_cached blends[32], depths[32], rasters[8], samps[32];
     int n_blend, n_depth, n_raster, n_samp;
     // the map's camera this frame (render_overlay.c draws with it): view x projection, the viewport; the overlay drawn
@@ -827,6 +830,7 @@ internal int rd3_init(void) {
     if (!g_rb.v || !g_rb.i || !g_rb.w) return rd_fail("the 3D pipeline's batch", E_OUTOFMEMORY), 0;
     g_rd3.vb_pos = g_rd3.ib_pos = g_rd3.wb_pos = RD3_RESTART;   // the first write discards
     g_rd3.ready = 1;
+    g_ui_clip.able = g_text_dc;   // (the mod's screens cut their columns' rows: rd3_prepare, rf_draw; the texts on the own text DC)
     return 1;
 }
 
@@ -868,11 +872,15 @@ internal void *rd3_mk_depth(uint32_t key) {   // enable, write, D3DCMP (as Direc
     ID3D11Device_CreateDepthStencilState(g_d3d.dev, &ds, &o);
     return o;
 }
-internal void *rd3_mk_raster(uint32_t key) {   // D3DCULL: 1 none, 2 clockwise, 3 counter-clockwise (D3D11: clockwise is the front)
+// D3DCULL (key & 3): 1 none, 2 clockwise, 3 counter-clockwise (D3D11: clockwise is the front); key & 4 cut to a
+// rectangle (g_ui_clip: render_frame.c rf_draw sets it)
+internal void *rd3_mk_raster(uint32_t key) {
     D3D11_RASTERIZER_DESC rs = { 0 };
+    DWORD cull = key & 3;
     rs.FillMode = D3D11_FILL_SOLID;
-    rs.CullMode = key == D3DCULL_CW ? D3D11_CULL_FRONT : key == D3DCULL_CCW ? D3D11_CULL_BACK : D3D11_CULL_NONE;
+    rs.CullMode = cull == D3DCULL_CW ? D3D11_CULL_FRONT : cull == D3DCULL_CCW ? D3D11_CULL_BACK : D3D11_CULL_NONE;
     rs.DepthClipEnable = TRUE;
+    rs.ScissorEnable = (key & 4) != 0;
     ID3D11RasterizerState *o = NULL;
     ID3D11Device_CreateRasterizerState(g_d3d.dev, &rs, &o);
     return o;
@@ -1009,7 +1017,7 @@ internal int rd3_prepare(rd_device *d, int clamp) {
     // nothing but the world matrix changed since the last draw (the game sets it for each object, most other states
     // over and over to the values they have): the states bound are this draw's - the work below cost more than the draw
     rd_surface *tx = d->tex[0] ? (d->tex[0]->top ? d->tex[0]->top : d->tex[0]) : NULL;
-    if (!d->changed && g_rd3.bound && g_rd3.prep_dev == d && g_rd3.prep_clamp == clamp && g_rd3.rtv == t->rtv
+    if (!d->changed && g_rd3.bound && g_rd3.prep_dev == d && g_rd3.prep_clamp == clamp && g_rd3.rtv == t->rtv && g_rd3.clip_seq == g_ui_clip.seq
         && g_rd3.dsv == (t->zbuf ? t->zbuf->dsv : NULL) && !(tx && tx->kind != RK_TARGET && tx->dirty))
         return 1;
     const DWORD *rs = d->rs;
@@ -1028,7 +1036,14 @@ internal int rd3_prepare(rd_device *d, int clamp) {
     uint32_t dk = (rs[D3DRENDERSTATE_ZENABLE] ? 1 : 0) | (rs[D3DRENDERSTATE_ZWRITEENABLE] ? 2 : 0) | (rs[D3DRENDERSTATE_ZFUNC] & 15) << 2;
     o = rd3_cache(g_rd3.depths, &g_rd3.n_depth, 32, dk, rd3_mk_depth);
     if (full || o != g_rd3.depth) { rd3_flush(); g_rd3.depth = o; g_rd3.depth_soft = dk & 2 ? rd3_cache(g_rd3.depths, &g_rd3.n_depth, 32, dk & ~2u, rd3_mk_depth) : NULL; }
-    o = rd3_cache(g_rd3.rasters, &g_rd3.n_raster, 8, rs[D3DRENDERSTATE_CULLMODE] & 3, rd3_mk_raster);
+    int clip = g_ui_clip.on;   // a control of the mod's screens cut to its column (game/api/ui.c g_ui_clip)
+    if (full || clip != g_rd3.clip_on || (clip && memcmp(g_rd3.clip, g_ui_clip.rc, sizeof g_rd3.clip))) {
+        rd3_flush();
+        g_rd3.clip_on = clip;
+        memcpy(g_rd3.clip, g_ui_clip.rc, sizeof g_rd3.clip);
+    }
+    g_rd3.clip_seq = g_ui_clip.seq;
+    o = rd3_cache(g_rd3.rasters, &g_rd3.n_raster, 8, (rs[D3DRENDERSTATE_CULLMODE] & 3) | (clip ? 4u : 0u), rd3_mk_raster);
     if (full || o != g_rd3.raster) { rd3_flush(); g_rd3.raster = o; }
 
     // texture stage 0 (stage 1 is always off in the game)
@@ -2284,6 +2299,16 @@ internal HRESULT __stdcall rd_dev_draw_prim(rd_device *d, D3DPRIMITIVETYPE type,
     D3D11_RECT sc = { (LONG)((float)vp7->dwX * tg->sx), (LONG)((float)vp7->dwY * tg->sy),
                       (LONG)((float)(vp7->dwX + vp7->dwWidth) * tg->sx + 0.5f), (LONG)((float)(vp7->dwY + vp7->dwHeight) * tg->sy + 0.5f) };
     if (!vp7->dwWidth || !vp7->dwHeight) sc.left = sc.top = 0, sc.right = (LONG)tg->tw, sc.bottom = (LONG)tg->th;
+    if (g_ui_clip.on) {   // a control of the mod's screens cut to its column (game/api/ui.c g_ui_clip)
+        LONG cl = (LONG)ceilf(g_ui_clip.rc[0] * tg->sx), ct = (LONG)ceilf(g_ui_clip.rc[1] * tg->sy);
+        LONG cr = (LONG)ceilf(g_ui_clip.rc[2] * tg->sx), cb = (LONG)ceilf(g_ui_clip.rc[3] * tg->sy);
+        if (sc.left < cl) sc.left = cl;
+        if (sc.top < ct) sc.top = ct;
+        if (sc.right > cr) sc.right = cr;
+        if (sc.bottom > cb) sc.bottom = cb;
+        if (sc.right < sc.left) sc.right = sc.left;
+        if (sc.bottom < sc.top) sc.bottom = sc.top;
+    }
     UINT strides = sizeof(rdp_vertex), offs = 0;
     ID3D11DeviceContext_OMSetRenderTargets(x, 1, &tg->rtv, NULL);
     ID3D11DeviceContext_OMSetBlendState(x, blend, NULL, 0xFFFFFFFF);

@@ -54,7 +54,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   chat with each player, treaties made of items. `[general] diplomacy_screen = 1` (advanced, off by default) opens it
   in place of the game's screen from the Diplomacy button, in that screen's look (dark and see-through: the game
   goes on behind it and stays in view; every button and box as high as its buttons). Three columns, each in a field of
-  its own with a thin border and scrolling on its own - the mouse wheel over it, or the game's own scroll bar beside it while it holds more than fits (its
+  its own with a thin border and scrolling on its own, smoothly by pixels (a row half out of view is shown cut at the
+  border) - the mouse wheel over it, or the game's own scroll bar beside it while it holds more than fits (its
   arrows, held to repeat; the silver ball dragged; a click beside the ball for a page); the timeline scrolls back through the older lines and stays where you are while new ones
   come. On the left the players - each name in its
   colour (exactly the game's; a too dark colour of a personality's own lifted, its hue kept), a dot before it for the relation of the player selected towards it (green allied, grey neutral, red at

@@ -591,9 +591,19 @@ internal void textlog_gdi(HDC dc, int a, const char *str, int n) {
             surf, w, hh, (unsigned long)col, GetBkMode(dc), n > 60 ? 60 : n, str);
     LeaveCriticalSection(&g_lock);
 }
+internal BOOL ext_text_out_drawn(HDC dc, int a, int x, int y, UINT opts, const RECT *rc, LPCSTR str, UINT n, const INT *dx);
 internal BOOL WINAPI hook_ext_text_out(HDC dc, int x, int y, UINT opts, const RECT *rc, LPCSTR str, UINT n, const INT *dx) {
     int a = tdc_active_of(dc);
     if (str && n) textlog_gdi(dc, a, str, (int)n);
+    // a control of the mod's screens cut to its column (game/api/ui.c g_ui_clip; the renderer cuts the rest): the
+    // DC's clipping cut to it for this text (the white DC takes it over by tdc_sync)
+    int cut = g_ui_clip.on && SaveDC(dc);
+    if (cut) IntersectClipRect(dc, (int)ceilf(g_ui_clip.rc[0]), (int)ceilf(g_ui_clip.rc[1]), (int)ceilf(g_ui_clip.rc[2]), (int)ceilf(g_ui_clip.rc[3]));
+    BOOL ok = ext_text_out_drawn(dc, a, x, y, opts, rc, str, n, dx);
+    if (cut) RestoreDC(dc, -1);
+    return ok;
+}
+internal BOOL ext_text_out_drawn(HDC dc, int a, int x, int y, UINT opts, const RECT *rc, LPCSTR str, UINT n, const INT *dx) {
     if (a >= 0) {
         SIZE sz = { 0, 0 };
         if (dx) { for (UINT i = 0; i < n; i++) sz.cx += dx[i]; TEXTMETRICA tm; if (GetTextMetricsA(dc, &tm)) sz.cy = tm.tmHeight; }

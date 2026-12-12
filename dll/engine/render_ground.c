@@ -1569,6 +1569,7 @@ internal void rg_draw_now(int water, int again) {
     if (again) {
         g_rd3.rtv = st->rtv; g_rd3.dsv = st->dsv; g_rd3.blend = st->blend; g_rd3.depth = st->depth;
         g_rd3.raster = st->raster; g_rd3.samp = st->samp; g_rd3.vport = st->vport;
+        g_rd3.clip_on = 0;   // (the ground is never cut: g_ui_clip is the interface's)
         g_rd3.vc = st->vc; g_rd3.pc = st->pc;
     } else {
         if (!water) rd3_world_fog(d);   // the game's fog for the ground: the frame's world fog (render_3d.c THE FRAME'S WORLD FOG)

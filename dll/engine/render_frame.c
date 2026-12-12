@@ -20,6 +20,8 @@ typedef struct {
     void *blend, *depth, *raster, *samp;
     ID3D11ShaderResourceView *srv;
     D3D11_VIEWPORT vport;
+    int clip;        // cut to sc (left, top, right, bottom in the game's pixels; its raster state's scissor - render_3d.c g_rd3.clip)
+    float sc[4];
     D3D11_PRIMITIVE_TOPOLOGY topo;
     int vc, pc;      // the constants' snapshots (g_rf.vcs, pcs)
     void *soft;      // its soft edges are drawn apart, with this depth state (rf_edges); NULL: drawn whole
@@ -76,6 +78,8 @@ internal void rf_record(UINT at, UINT n, INT base) {
     c->blend = g_rd3.blend; c->depth = g_rd3.depth; c->raster = g_rd3.raster; c->samp = g_rd3.samp;
     c->srv = g_rd3.srv;
     c->vport = g_rd3.vport;
+    c->clip = g_rd3.clip_on;
+    memcpy(c->sc, g_rd3.clip, sizeof c->sc);
     c->topo = g_rb.topo;
     c->vc = g_rf.nvc - 1; c->pc = g_rf.npc - 1;
     c->role = (int)g_rd3.vc.shp[0];
@@ -226,6 +230,8 @@ internal void rf_keep_ground(void) {
     b->c.srv = g_rd3.srv;
     if (b->c.srv) ID3D11ShaderResourceView_AddRef(b->c.srv);
     b->c.vport = g_rd3.vport;
+    b->c.clip = g_rd3.clip_on;
+    memcpy(b->c.sc, g_rd3.clip, sizeof b->c.sc);
     b->c.topo = g_rb.topo;
     b->morph = g_rb.morph;
     b->src = g == &g_ku && g_rd3.srv && g_rd3.srv_of && g_rd3.srv_of->kind != RK_TARGET ? g_rd3.srv_of : NULL;
@@ -705,6 +711,8 @@ internal void rf_ground_again_part(rf_ground *g, int k0, int k1) {
             b->src->rf_used = g_rd_epoch;
         }
         g_rd3.vport = b->c.vport;
+        g_rd3.clip_on = b->c.clip;
+        memcpy(g_rd3.clip, b->c.sc, sizeof g_rd3.clip);
         g_rb.topo = b->c.topo;
         g_rb.morph = b->morph;
         g_rd3.vc = b->vc; g_rd3.pc = b->pc;
@@ -1686,6 +1694,16 @@ internal void rf_draw(ID3D11DeviceContext *x, const rf_cmd *c, rf_cmd *b, int *f
     if (*first || c->blend != b->blend) ID3D11DeviceContext_OMSetBlendState(x, c->blend, NULL, 0xFFFFFFFF);
     if (*first || c->depth != b->depth) ID3D11DeviceContext_OMSetDepthStencilState(x, c->depth, 0);
     if (*first || c->raster != b->raster) ID3D11DeviceContext_RSSetState(x, c->raster);
+    if (c->clip && (*first || !b->clip || memcmp(c->sc, b->sc, sizeof c->sc) || c->rtv != b->rtv)) {
+        // its rectangle on the target as the viewport (rs_port: the picture's size); a pixel is in when its centre is -
+        // Direct3D 7's on whole coordinates, as the game's vertices
+        D3D11_VIEWPORT r = { c->sc[0], c->sc[1], c->sc[2] - c->sc[0], c->sc[3] - c->sc[1], 0, 1 };
+        r = rs_port(&r, as);
+        D3D11_RECT sc = { (LONG)ceilf(r.TopLeftX), (LONG)ceilf(r.TopLeftY), (LONG)ceilf(r.TopLeftX + r.Width), (LONG)ceilf(r.TopLeftY + r.Height) };
+        if (sc.right < sc.left) sc.right = sc.left;
+        if (sc.bottom < sc.top) sc.bottom = sc.top;
+        ID3D11DeviceContext_RSSetScissorRects(x, 1, &sc);
+    }
     if (*first || c->srv != b->srv) ID3D11DeviceContext_PSSetShaderResources(x, 0, 1, &c->srv);
     if (*first || c->samp != b->samp) ID3D11DeviceContext_PSSetSamplers(x, 0, 1, (ID3D11SamplerState **)&c->samp);
     if (c->topo != b->topo) ID3D11DeviceContext_IASetPrimitiveTopology(x, c->topo);
