@@ -223,10 +223,13 @@ internal void rd3_flush(void);
 internal void rd3_submit(void);   // render_frame.c: the 3D draws recorded so far, drawn before anything else uses the context
 internal LONG g_rd_epoch;         // the frame's lists drawn: a surface whose rf_used is this one is in the list
 internal void (*g_cur_forget)(rd_surface *s);   // the mouse cursor's notes of a surface going (below)
+internal void rd3_surface_gone(rd_surface *s);   // render_3d.c: the textures set and kept to draw with it forgotten
 internal void rf_target_gone(ID3D11RenderTargetView *rtv, ID3D11DepthStencilView *dsv);   // render_frame.c
 internal void rd_mv_forget(rd_surface *s);   // below: the menu view
 internal void rd_surface_free(rd_surface *s) {
     rd3_submit();   // the list may draw with it
+    rd3_surface_gone(s);   // (its mip levels still there: they are looked for too)
+    for (rd_surface *l = s->next, *nx; l; l = nx) { nx = l->next; free(l->mem); free(l); }
     rd_mv_forget(s);
     rf_target_gone(s->rtv, s->dsv);   // and what is kept to be drawn again in a frame during a step
     if (s->rtv && g_uis.rtv == s->rtv) g_uis.rtv = NULL;
@@ -826,7 +829,6 @@ internal ULONG __stdcall rd_sf_release(rd_surface *s) {
     if (n > 0) return (ULONG)n;
     InterlockedIncrement(&g_rd_churn);
     RD_LOCK();
-    for (rd_surface *l = s->next, *nx; l; l = nx) { nx = l->next; free(l->mem); free(l); }
     rd_surface_free(s);
     RD_UNLOCK();
     return 0;

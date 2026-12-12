@@ -81,7 +81,9 @@ typedef struct {
     int sh_card;     // a tree: casts its card (render_shadows.c rd3_shadow_card), not itself
     int fog_world;   // follows the frame's world fog whatever its own fog states (THE FRAME'S WORLD FOG: a draw kept from another frame)
     int changed;   // states other than the world matrix set to other values since rd3_prepare last ran (RD_CH_)
+    void *next;    // the devices alive (g_rd_devs)
 } rd_device;
+internal rd_device *g_rd_devs;   // the devices alive, the newest first: a surface going is forgotten by each (rd3_surface_gone)
 // the game's render objects (spec engine_display.cs), the one drawing (its draw hooked: rd_render_objects_install)
 enum { RO_TERRAIN, RO_SHADOWS, RO_UNITS, RO_WATER, RO_UI, RO_N };
 internal const char *const k_ro_names[RO_N] = { "terrain", "shadows", "units", "water", "interface" };
@@ -1333,6 +1335,23 @@ internal void rd3_append_morph(rd_device *d, const mo_run *a, const mo_run *b, f
 #include "render_record.c"    // the pipe's record: frames one after another, to find a flicker
 #ifdef _WIN32
 
+// A SURFACE GOING: Direct3D 7 keeps a texture set on a device alive (SetTexture holds a reference); ours holds none, so a
+// surface freed (the game's textures made anew at another resolution, GitHub issue 16: the trees kept by chunk drew with
+// one gone) is forgotten by everything that draws with it later - the devices' stages, the trees' kept states (made anew,
+// every chunk with them), the cards' queue (dropped: a frame's trees at most). A pointer is only compared, never read:
+// a mip level is freed with its chain without its own call, so the chain's levels are looked for too.
+internal int rd_of_chain(const rd_surface *s, const void *p) {
+    for (const rd_surface *l = s; l && p; l = l->next) if ((const void *)l == p) return 1;
+    return 0;
+}
+internal void rd3_surface_gone(rd_surface *s) {
+    for (rd_device *d = g_rd_devs; d; d = d->next)
+        for (int k = 0; k < 2; k++) if (rd_of_chain(s, d->tex[k])) d->tex[k] = NULL, d->changed |= RD_CH_TEX;
+    if (rd_of_chain(s, g_rd3.srv_of)) g_rd3.srv_of = NULL;
+    tc_surface_gone(s);
+    in_surface_gone(s);
+}
+
 internal HRESULT __stdcall rd_dev_qi(rd_device *d, const GUID *iid, void **out) { (void)d; (void)iid; *out = NULL; return E_NOINTERFACE; }
 internal ULONG __stdcall rd_dev_addref(rd_device *d) { return (ULONG)InterlockedIncrement(&d->refs); }
 internal ULONG __stdcall rd_dev_release(rd_device *d) {
@@ -1340,6 +1359,10 @@ internal ULONG __stdcall rd_dev_release(rd_device *d) {
     if (n > 0) return (ULONG)n;
     if (d->target) rd_sf_release(d->target);
     if (g_rd3.prep_dev == d) g_rd3.prep_dev = NULL;   // the ground from the map draws on it (a new display: the editor's test play)
+    RD_LOCK();
+    for (rd_device **l = &g_rd_devs; *l; l = (rd_device **)&(*l)->next)
+        if (*l == d) { *l = d->next; break; }
+    RD_UNLOCK();
     free(d);
     return 0;
 }
@@ -2378,6 +2401,9 @@ internal HRESULT __stdcall rd_d3d_create_device(rd_d3d *o, const GUID *cls, rd_s
     d->viewport.dwHeight = target->desc.dwHeight;
     d->viewport.dvMaxZ = 1;
     rd_device_defaults(d);
+    RD_LOCK();
+    d->next = g_rd_devs, g_rd_devs = d;
+    RD_UNLOCK();
     *out = d;
     return D3D_OK;
 }

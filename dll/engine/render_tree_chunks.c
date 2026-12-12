@@ -94,6 +94,11 @@ internal void tc_free(void) {
     g_tc.c = NULL, g_tc.nc = g_tc.across = 0;
     g_tc.nst = 0, g_tc.st_gen++;
 }
+// a surface going (render_3d.c rd3_surface_gone): a state that draws with it can't be drawn again - all made anew
+internal void tc_surface_gone(const rd_surface *s) {
+    for (uint32_t i = 0; i < g_tc.nst; i++)
+        if (rd_of_chain(s, g_tc.st[i].tex)) { g_tc.nst = 0, g_tc.st_gen++; return; }
+}
 internal int tc_chunks(ee_map *map) {
     uint32_t size = map_get_size(map), across = (size + TC_SIDE - 1) / TC_SIDE;
     if (g_tc.c && map == g_tc.map && g_tc.starts == g_game_starts && g_tc.dev == (void *)g_d3d.dev && across == g_tc.across) return 1;

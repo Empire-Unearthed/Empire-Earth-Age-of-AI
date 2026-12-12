@@ -185,6 +185,11 @@ internal struct {
     in_card_q q[RB_WORLDS];
 } g_ic;
 internal int in_cards_flushing(void) { return g_ic.flushing; }
+internal int rd_of_chain(const rd_surface *s, const void *p);
+// a surface going (render_3d.c rd3_surface_gone): the queued cards that would draw with it dropped
+internal void in_surface_gone(const rd_surface *s) {
+    if (rd_of_chain(s, g_ic.tex)) g_ic.nq = 0, g_ic.tex = NULL;
+}
 internal void tc_card_take(rd_device *d, in_card *a, in_card *b, float frac, float size, const float *at, const WORD *idx, DWORD ni);
 internal int in_card_axes(const rd_device *d, float *axes) {
     float ax = d->view._11, ay = d->view._21, al = sqrtf(ax * ax + ay * ay);
