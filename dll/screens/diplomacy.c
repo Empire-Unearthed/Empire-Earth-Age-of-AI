@@ -66,7 +66,8 @@ enum { DS_G_FRAMES, DS_G_ALWAYS, DS_G_OTHER, DS_G_CARD, DS_GROUPS };
 // timeline counts from its newest line (back), a new line keeps what you scrolled back to in view; the others from
 // their top
 enum { DS_P_ROWS, DS_P_CHAT, DS_P_ITEMS, DS_PANES };
-#define DS_BAR_W 20   // the bar's width (design pixels), 4 off the column in the gap (the items': inside it)
+#define DS_BAR_W 20   // the bar's width (design pixels), inside the column's frame at its right
+#define DS_PAD 6      // a column's frame to what it holds (design pixels)
 enum { DS_PIC_UP, DS_PIC_UP_DOWN, DS_PIC_DOWN, DS_PIC_DOWN_DOWN, DS_PIC_BALL, DS_PICS };   // (_DOWN: pressed)
 struct ds_pane {
     float x0, x1, top, bottom;   // the column's area in the window's pixels (the bar beside x1)
@@ -75,6 +76,9 @@ struct ds_pane {
     int total, shown;            // steps it holds, steps that fit
     float thumb_t, thumb_b;      // the ball as placed (both 0: no bar)
     ee_ui_control *track, *thumb, *up, *down;
+    ee_ui_control *frame;        // its frame (the players' (the player 2026-12-12: "maybe the difrent sections should
+                                 // get seperator/ a border?"): a dark field with the backdrop's thin light border,
+                                 // the bar inside it - as the game's list boxes)
 };
 
 internal struct {
@@ -207,7 +211,7 @@ internal uint32_t __thiscall ds_on_close(void *ev, ee_ui_form *form, uint32_t ar
 // THE LAYOUT, in the design's pixels (THE SCALE): three columns inside the margin - the players (about a quarter of
 // the panel), the conversation, the items (a fifth) -, Close under the items
 #define DS_MARGIN 24
-#define DS_GAP 28       // between the columns (a scroll bar's room)
+#define DS_GAP 16       // between the columns
 // every button and box one height, the game's diplomacy screen's (the player 2026-12-12): its OK 55 pixels high at
 // 2560 x 1440, 29.3 of the design's; a stack of them 4 apart, the players' rows 2
 #define DS_BTN_H 29.33f
@@ -270,6 +274,19 @@ internal void ds_pane_clamp(struct ds_pane *p) {
     if (p->pos > room) p->pos = room;
     if (p->pos < 0) p->pos = 0;
 }
+// a column's frame placed (left, top, right, bottom in the window's pixels)
+internal void ds_frame_put(int k, float left, float top, float right, float bottom) {
+    ee_ui_control *f = g_ds.pane[k].frame;
+    if (!f) return;
+    ds_put(f, left, top, right, bottom, NULL);
+    ui_control_set_border(f, ds_bevel());
+}
+// the items' frame: its place whatever they hold (none while you are selected: no items)
+internal void ds_items_frame(int self) {
+    struct ds_cols c = ds_columns();
+    if (self) ds_hide(g_ds.pane[DS_P_ITEMS].frame);
+    else ds_frame_put(DS_P_ITEMS, c.r0, c.top, c.r1, c.bottom - ds_px(DS_BTN_H + 10 + DS_BTN_H + 8));
+}
 // a button with a picture hidden by its display mode, not shrunk as the others: it draws its picture at its corner
 // at the picture's size whatever its rectangle (the window's top left corner)
 internal void ds_pic_show(ee_ui_control *c, int on) {
@@ -307,11 +324,15 @@ internal void ds_pics_scale(void) {
 // many as fit over the legend at the column's foot, from the first scrolled to
 internal void ds_place_rows(void) {
     struct ds_cols c = ds_columns();
-    float y0 = c.top + ds_px(56), x0 = c.l0, x1 = c.l1, rh = ds_px(DS_ROW_H);
+    float ft = c.top + ds_px(52), fb = c.bottom - ds_px(22) * (float)DS_LEGEND - ds_px(8);   // the frame over the legend
+    float y0 = ft + ds_px(DS_PAD), x0 = c.l0 + ds_px(DS_PAD), x1 = c.l1 - ds_px(DS_PAD), rh = ds_px(DS_ROW_H);
     struct ds_pane *p = &g_ds.pane[DS_P_ROWS];
-    p->x0 = x0, p->x1 = x1, p->top = y0, p->bottom = c.bottom - ds_px(22) * (float)DS_LEGEND - ds_px(6);
+    ds_frame_put(DS_P_ROWS, c.l0, ft, c.l1, fb);
+    p->top = y0, p->bottom = fb - ds_px(DS_PAD);
     p->shown = (int)((p->bottom - p->top + ds_px(2)) / rh);   // (a row's frame 2 short of its step)
     p->total = g_ds.rows, p->back = 0;
+    if (p->total > p->shown) x1 -= ds_px(DS_BAR_W + 4);   // the bar's room
+    p->x0 = x0, p->x1 = x1;
     ds_pane_clamp(p);
     int first = ds_pane_first(p);
     for (int i = 0; i < DS_ROWS; i++) {
@@ -413,17 +434,21 @@ internal void ds_mid_layout(int force) {
         y = ct - ds_px(6);
     } else ds_hide(g_ds.card);   // (in the frames' group, not hidden with the card's)
     if (self) y = c.bottom;
-    // the timeline: as many lines as fit, the last at the bottom (its bar placed with its lines: ds_chat_fill)
-    float tt = c.top + ds_px(68), lh = ds_px(DS_CHAT_LH);
-    int k = (int)((y - tt) / lh);
+    // the timeline in its frame: as many lines as fit, the last at the bottom, the bar's room always kept (the lines'
+    // wrapping is by their width: ds_chat_fill places the bar)
+    float ft = c.top + ds_px(64), lh = ds_px(DS_CHAT_LH), pad = ds_px(DS_PAD);
+    ds_frame_put(DS_P_CHAT, m0, ft, m1, y);
+    ds_items_frame(self);
+    float tt = ft + pad, lb = y - pad, lr = m1 - pad - ds_px(DS_BAR_W + 4);
+    int k = (int)((lb - tt) / lh);
     g_ds.chat_n = k < 0 ? 0 : k > DS_CHAT ? DS_CHAT : k;
     for (int i = 0; i < DS_CHAT; i++) {
-        float t = y - lh * (float)(g_ds.chat_n - i);
-        if (i < g_ds.chat_n) ds_put(g_ds.chat[i], m0, t, m1, t + lh, ds_body_font());
+        float t = lb - lh * (float)(g_ds.chat_n - i);
+        if (i < g_ds.chat_n) ds_put(g_ds.chat[i], m0 + pad, t, lr, t + lh, ds_body_font());
         else ds_hide(g_ds.chat[i]);
     }
     struct ds_pane *p = &g_ds.pane[DS_P_CHAT];
-    p->x0 = m0, p->x1 = m1, p->top = y - lh * (float)g_ds.chat_n, p->bottom = y, p->shown = g_ds.chat_n;
+    p->x0 = m0 + pad, p->x1 = lr, p->top = lb - lh * (float)g_ds.chat_n, p->bottom = lb, p->shown = g_ds.chat_n;
     g_ds.chat_with = -1;   // wrapped anew for the lines' count
 }
 
@@ -433,8 +458,9 @@ internal void ds_mid_layout(int force) {
 // scroll bar inside the column at its right (the window's frame beside it): the items narrower while it shows
 internal void ds_place_items(void) {
     struct ds_cols c = ds_columns();
-    float r0 = c.r0, r1 = c.r1, y = c.top, lim = c.bottom - ds_px(DS_BTN_H + 10 + DS_BTN_H + 8);
-    float bh = ds_px(DS_BTN_H), step = ds_px(DS_BTN_STEP), it[DS_PAL][2], who = -1, end = c.top;
+    float pad = ds_px(DS_PAD), top = c.top + pad, r0 = c.r0 + pad, r1 = c.r1 - pad, y = top;
+    float lim = c.bottom - ds_px(DS_BTN_H + 10 + DS_BTN_H + 8) - pad;   // in its frame, over Declare war
+    float bh = ds_px(DS_BTN_H), step = ds_px(DS_BTN_STEP), it[DS_PAL][2], who = -1, end = top;
     int col = 0, wars = 0;
     for (int i = 0; i < g_ds.pal_n && i < DS_PAL; i++) {
         int kind = g_ds.pal_item[i].kind, full = ds_tribute(kind) || kind == TI_VASSAL;
@@ -452,12 +478,12 @@ internal void ds_place_items(void) {
     struct ds_pane *p = &g_ds.pane[DS_P_ITEMS];
     if (end > lim + 0.5f) r1 -= ds_px(DS_BAR_W + 4);
     float half = (r1 - r0 - ds_px(6)) / 2;
-    p->x0 = r0, p->x1 = r1, p->top = c.top, p->bottom = lim, p->back = 0;
-    p->shown = (int)((lim - c.top + 0.5f) / step);
-    p->total = end <= lim + 0.5f ? 0 : (int)ceilf((end - c.top) / step);   // (all fits: no bar)
+    p->x0 = r0, p->x1 = r1, p->top = top, p->bottom = lim, p->back = 0;
+    p->shown = (int)((lim - top + 0.5f) / step);
+    p->total = end <= lim + 0.5f ? 0 : (int)ceilf((end - top) / step);   // (all fits: no bar)
     ds_pane_clamp(p);
     float off = step * (float)ds_pane_first(p);
-#define DS_IN(t, h) ((t) - off >= c.top - 0.5f && (t) - off + (h) <= lim + 0.5f)
+#define DS_IN(t, h) ((t) - off >= top - 0.5f && (t) - off + (h) <= lim + 0.5f)
     for (int i = 0; i < DS_PAL; i++) {
         if (i >= g_ds.pal_n || !DS_IN(it[i][1], bh)) { ds_hide(g_ds.pal[i]); continue; }
         int full = ds_tribute(g_ds.pal_item[i].kind) || g_ds.pal_item[i].kind == TI_VASSAL;
@@ -476,6 +502,7 @@ internal void ds_place_items(void) {
     else ds_hide(g_ds.war_head);
 #undef DS_IN
     ds_pane_bar(DS_P_ITEMS);
+    ds_items_frame(!g_ds.sel || g_ds.sel == own_player());
     g_ds.giver_placed = g_ds.declare_on = -1;
 }
 
@@ -1460,6 +1487,11 @@ internal int ds_make(void) {
     ui_form_group_hide(f, DS_G_ALWAYS, 0);   // (a form made shows only its group 0)
     if (!(g_ds.backdrop = ds_label(f, &index, "", ds_body_font(), DS_G_FRAMES))) return 0;
     ui_control_set_bg_opacity(g_ds.backdrop, DS_BACKDROP);
+    // the columns' frames over it, under all else (made next: the backgrounds are drawn in the order made)
+    for (int k = 0; k < DS_PANES; k++) {
+        if (!(g_ds.pane[k].frame = ds_label(f, &index, "", ds_body_font(), DS_G_FRAMES))) return 0;
+        ui_control_set_bg_opacity(g_ds.pane[k].frame, 0.35f);
+    }
     float none[4] = { 1, 0, 1, 0 };   // placed by ds_place
     __attribute__((aligned(8))) uint8_t w[GAME_STRING_ROOM];
     wstring_init_text(w, word("diplomacy"));
