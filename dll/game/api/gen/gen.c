@@ -778,6 +778,8 @@ internal int spec_imports(void) {
     bad += spec_export((void **)&fn_bitmap_init, "Low-Level Engine.dll", "??0GEBitmap@@QAE@XZ", "GEBitmap.init");
     bad += spec_export((void **)&fn_bitmap_set_texture, "Low-Level Engine.dll", "?SetTexture@GEBitmap@@QAEXPAVGETexture@@K@Z", "GEBitmap.set_texture");
     bad += spec_export((void **)&fn_bitmap_compute_stretched_coords_and_scale, "Low-Level Engine.dll", "?ComputeStretchedCoordsAndScale@GEBitmap@@QAEXABVGERectangle@@00K@Z", "GEBitmap.compute_stretched_coords_and_scale");
+    bad += spec_export((void **)&fn_bitmap_get_x_scale, "Low-Level Engine.dll", "?GetXScale@GEBitmap@@QBEMXZ", "GEBitmap.get_x_scale");
+    bad += spec_export((void **)&fn_bitmap_set_xy_scale, "Low-Level Engine.dll", "?SetXYScale@GEBitmap@@QAEXMM@Z", "GEBitmap.set_xy_scale");
     bad += spec_export((void **)&fn_texture_mgr_load_texture, "Low-Level Engine.dll", "?LoadTexture@GETextureManager@@QAEPAVGETexture@@ABVUString@@ABUGETextureDescription@@@Z", "GETextureManager.load_texture");
     bad += spec_import(&data_engine_display_iat_sleep, "kernel32.dll", "Sleep", "engine_display.iat_sleep");
     bad += spec_import(&data_engine_display_iat_terrain_rows, "Low-Level Engine.dll", "?GetNumVisibleTileRows@GETerrainMesh@@QBEKXZ", "engine_display.iat_terrain_rows");
@@ -854,6 +856,7 @@ internal int spec_imports(void) {
     bad += spec_export((void **)&fn_ui_control_get_screen_index, "Low-Level Engine.dll", "?GetScreenIndex@UIControl@@QBEKXZ", "UIControl.get_screen_index");
     bad += spec_export((void **)&fn_ui_control_control_draw_polygons, "Low-Level Engine.dll", "?DrawPolygons@UIControl@@UAEJXZ", "UIControl.control_draw_polygons");
     bad += spec_export((void **)&fn_ui_button_set_focused_text_color, "Low-Level Engine.dll", "?SetFocusedTextColor@UIButton@@QAEXABVGEColor@@@Z", "UIButton.set_focused_text_color");
+    bad += spec_export((void **)&fn_uim_create_bitmap_for_scaled_control, "Low-Level Engine.dll", "?CreateBitmapForScaledControl@UIManager@@QAEPAVGEBitmap@@PAV2@ABVGERectangle@@@Z", "UIManager.create_bitmap_for_scaled_control");
     bad += spec_import(&data_ui_iat_edit_get_text, "Low-Level Engine.dll", "?GetText@UIEditBox@@QBEPBDK@Z", "ui.iat_edit_get_text");
     bad += spec_import(&data_ui_iat_edit_ctor, "Low-Level Engine.dll", "??0UIEditBox@@QAE@KPAVGEFont@@K_NABVGERectangle@@PAVUIForm@@KK11@Z", "ui.iat_edit_ctor");
     bad += spec_import(&data_ui_iat_edit_keyboard, "Low-Level Engine.dll", "?UpdateKeyboard@UIEditBox@@UAEJXZ", "ui.iat_edit_keyboard");

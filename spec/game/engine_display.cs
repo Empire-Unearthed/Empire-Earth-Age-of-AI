@@ -884,6 +884,14 @@ unsafe struct GEBitmap
     /// (GERectangle* to, GERectangle* stretched, GERectangle* texture's part, screen)
     [export("Low-Level Engine.dll", "?ComputeStretchedCoordsAndScale@GEBitmap@@QAEXABVGERectangle@@00K@Z")]
     extern void compute_stretched_coords_and_scale(void* rect, void* stretched, void* part, uint32 screen);
+
+    /// its scale (a 20 x 20 cell of the UI's drawn 20 pixels at 1)
+    [export("Low-Level Engine.dll", "?GetXScale@GEBitmap@@QBEMXZ")]
+    extern float32 get_x_scale();
+
+    /// its scale set (x, y): UISlider's SetLocation sets its ball's so to the bar's width
+    [export("Low-Level Engine.dll", "?SetXYScale@GEBitmap@@QAEXMM@Z")]
+    extern void set_xy_scale(float32 x, float32 y);
 }
 
 /// the textures of a screen (GETextureManager, Low-Level Engine.dll): one per file, shared

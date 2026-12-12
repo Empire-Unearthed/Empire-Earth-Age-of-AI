@@ -775,6 +775,14 @@ internal inline void bitmap_set_texture(ee_bitmap *bitmap, ee_texture *texture, 
 typedef void (__thiscall *bitmap_compute_stretched_coords_and_scale_fn)(ee_bitmap *, void *, void *, void *, uint32_t);
 internal bitmap_compute_stretched_coords_and_scale_fn fn_bitmap_compute_stretched_coords_and_scale;
 internal inline void bitmap_compute_stretched_coords_and_scale(ee_bitmap *bitmap, void *rect, void *stretched, void *part, uint32_t screen) { fn_bitmap_compute_stretched_coords_and_scale(bitmap, rect, stretched, part, screen); }
+// its scale (a 20 x 20 cell of the UI's drawn 20 pixels at 1)
+typedef float (__thiscall *bitmap_get_x_scale_fn)(ee_bitmap *);
+internal bitmap_get_x_scale_fn fn_bitmap_get_x_scale;
+internal inline float bitmap_get_x_scale(ee_bitmap *bitmap) { return fn_bitmap_get_x_scale(bitmap); }
+// its scale set (x, y): UISlider's SetLocation sets its ball's so to the bar's width
+typedef void (__thiscall *bitmap_set_xy_scale_fn)(ee_bitmap *, float, float);
+internal bitmap_set_xy_scale_fn fn_bitmap_set_xy_scale;
+internal inline void bitmap_set_xy_scale(ee_bitmap *bitmap, float x, float y) { fn_bitmap_set_xy_scale(bitmap, x, y); }
 
 // class GETextureManager (ee_texture_mgr)
 // the textures of a screen (GETextureManager, Low-Level Engine.dll): one per file, shared

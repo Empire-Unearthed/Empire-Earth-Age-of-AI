@@ -58,19 +58,23 @@ enum { DS_DOT, DS_NAME, DS_OPINION, DS_COLS };
 // (the player 2026-12-12: the players' names and Close under the backdrop) - the frames' group 0, looked at last
 enum { DS_G_FRAMES, DS_G_ALWAYS, DS_G_OTHER, DS_G_CARD, DS_GROUPS };
 // THE COLUMNS SCROLL (the player 2026-12-12: the players, the timeline and the items each on their own): a column shows
-// what fits of what it holds - whole rows, lines, buttons (a control can't be cut) -, the wheel over it scrolls it, a
-// slim bar in the gap beside it while it holds more (its thumb dragged, a click above or below it a page). The
+// what fits of what it holds - whole rows, lines, buttons (a control can't be cut) -, the wheel over it scrolls it, the
+// game's scroll bar beside it while it holds more (the player 2026-12-12: "use the games scroll bar graphics"): the
+// UI manager's pictures as UIScrollBar has them - the up and down arrows (a click a step, held repeated after 500 ms
+// every 100 ms as UIScrollButton's polls), the silver ball on the track (dragged; a click beside it a page), the track
+// the slider's own: only its background, dark -, 20 x 20 at 1024 x 768 as the game's, grown with the scale. The
 // timeline counts from its newest line (back), a new line keeps what you scrolled back to in view; the others from
 // their top
 enum { DS_P_ROWS, DS_P_CHAT, DS_P_ITEMS, DS_PANES };
-#define DS_BAR_W 8   // the bar's width (design pixels), 4 off the column in the gap
+#define DS_BAR_W 20   // the bar's width (design pixels), 4 off the column in the gap (the items': inside it)
+enum { DS_PIC_UP, DS_PIC_UP_DOWN, DS_PIC_DOWN, DS_PIC_DOWN_DOWN, DS_PIC_BALL, DS_PICS };   // (_DOWN: pressed)
 struct ds_pane {
     float x0, x1, top, bottom;   // the column's area in the window's pixels (the bar beside x1)
     int pos;                     // steps scrolled: from the top - with back from the bottom
     int back;
     int total, shown;            // steps it holds, steps that fit
-    float thumb_t, thumb_b;      // the thumb as placed
-    ee_ui_control *track, *thumb;
+    float thumb_t, thumb_b;      // the ball as placed (both 0: no bar)
+    ee_ui_control *track, *thumb, *up, *down;
 };
 
 internal struct {
@@ -134,6 +138,11 @@ internal struct {
     int drag;            // a bar's thumb held: its pane + 1 (0 none)
     float drag_dy;       // ... the mouse's place on it
     int mouse_was;       // the left button down at the last frame
+    int rep, rep_dir;    // an arrow held: its pane + 1 (0 none), its way
+    uint32_t rep_at;     // ... os_ticks of its next step
+    ee_bitmap *pic[DS_PICS];   // the bars' pictures at the scale (the manager's scaled: one each, shared by the bars)
+    float pic_base[DS_PICS];   // ... the manager's own scale
+    uint32_t pic_mode;   // a picture button's display mode shown (0: hidden)
 } g_ds;
 internal struct treaty g_ds_draft[16];   // the treaty written with each player (the UI's thread alone)
 internal void *g_ds_close_vt[UI_EVENT_SLOTS], *g_ds_escape_vt[UI_EVENT_SLOTS], *g_ds_row_vt[UI_EVENT_SLOTS], *g_ds_update_vt[UI_EVENT_SLOTS];
@@ -198,7 +207,7 @@ internal uint32_t __thiscall ds_on_close(void *ev, ee_ui_form *form, uint32_t ar
 // THE LAYOUT, in the design's pixels (THE SCALE): three columns inside the margin - the players (about a quarter of
 // the panel), the conversation, the items (a fifth) -, Close under the items
 #define DS_MARGIN 24
-#define DS_GAP 16       // between the columns
+#define DS_GAP 28       // between the columns (a scroll bar's room)
 // every button and box one height, the game's diplomacy screen's (the player 2026-12-12): its OK 55 pixels high at
 // 2560 x 1440, 29.3 of the design's; a stack of them 4 apart, the players' rows 2
 #define DS_BTN_H 29.33f
@@ -261,24 +270,37 @@ internal void ds_pane_clamp(struct ds_pane *p) {
     if (p->pos > room) p->pos = room;
     if (p->pos < 0) p->pos = 0;
 }
-// its bar: the track the column's height beside it, the thumb its share where it stands - none while all of it fits
+// a button with a picture hidden by its display mode, not shrunk as the others: it draws its picture at its corner
+// at the picture's size whatever its rectangle (the window's top left corner)
+internal void ds_pic_show(ee_ui_control *c, int on) {
+    uint32_t mode = on ? g_ds.pic_mode : 0;
+    if (c && ui_control_get_mode_now(c) != mode) ui_control_set_display_mode(c, mode);
+}
+// its bar the column's height beside it: the up arrow, the track, the down arrow, the ball where it stands - none
+// while all of it fits, or the column is too short for the arrows and the ball
 internal void ds_pane_bar(int k) {
     struct ds_pane *p = &g_ds.pane[k];
     ds_pane_clamp(p);
-    if (p->total <= p->shown || p->shown <= 0 || p->bottom <= p->top) {
-        ds_hide(p->track); ds_hide(p->thumb);
+    float b = ds_px(DS_BAR_W), x = p->x1 + ds_px(4), xr = x + b, tt = p->top + b, tb = p->bottom - b;
+    int on = p->total > p->shown && p->shown > 0 && tb - tt >= b;
+    ds_pic_show(p->up, on); ds_pic_show(p->down, on); ds_pic_show(p->thumb, on);
+    if (!on) {
+        ds_hide(p->track);
         p->thumb_t = p->thumb_b = 0;
         return;
     }
-    float x = p->x1 + ds_px(4), xr = x + ds_px(DS_BAR_W), h = p->bottom - p->top;
-    float th = h * (float)p->shown / (float)p->total;
-    if (th < ds_px(20)) th = ds_px(20);
-    p->thumb_t = p->top + (h - th) * (float)ds_pane_first(p) / (float)(p->total - p->shown);
-    p->thumb_b = p->thumb_t + th;
-    ds_put(p->track, x, p->top, xr, p->bottom, NULL);
-    ui_control_set_border(p->track, 1);
+    p->thumb_t = tt + (tb - tt - b) * (float)ds_pane_first(p) / (float)(p->total - p->shown);
+    p->thumb_b = p->thumb_t + b;
+    ds_put(p->up, x, p->top, xr, tt, NULL);
+    ds_put(p->down, x, tb, xr, p->bottom, NULL);
+    ds_put(p->track, x, tt, xr, tb, NULL);
     ds_put(p->thumb, x, p->thumb_t, xr, p->thumb_b, NULL);
-    ui_control_set_border(p->thumb, 1);
+}
+// the bars' pictures at the scale's size: the manager's (20 x 20 at its scale) scaled as UISlider scales its ball
+internal void ds_pics_scale(void) {
+    float s = ds_px(DS_BAR_W) * 0.05f;
+    for (int i = 0; i < DS_PICS; i++)
+        if (g_ds.pic[i]) bitmap_set_xy_scale(g_ds.pic[i], g_ds.pic_base[i] * s, g_ds.pic_base[i] * s);
 }
 
 // THE PLAYERS: the rows under the title and their frames (the selected one's a button's bevel, the others none) - as
@@ -407,10 +429,11 @@ internal void ds_mid_layout(int force) {
 
 // THE ITEMS: in two columns, a resource line's and vassalage's the whole width; over the wars who declares them (two
 // buttons, the one chosen in the title's font, the other grey) and "War on:"; Declare war over Close. Laid out from
-// the top, then shown where they fall in the column scrolled (a step a button's): one cut by its edge left out
+// the top, then shown where they fall in the column scrolled (a step a button's): one cut by its edge left out. The
+// scroll bar inside the column at its right (the window's frame beside it): the items narrower while it shows
 internal void ds_place_items(void) {
     struct ds_cols c = ds_columns();
-    float r0 = c.r0, r1 = c.r1, half = (r1 - r0 - ds_px(6)) / 2, y = c.top, lim = c.bottom - ds_px(DS_BTN_H + 10 + DS_BTN_H + 8);
+    float r0 = c.r0, r1 = c.r1, y = c.top, lim = c.bottom - ds_px(DS_BTN_H + 10 + DS_BTN_H + 8);
     float bh = ds_px(DS_BTN_H), step = ds_px(DS_BTN_STEP), it[DS_PAL][2], who = -1, end = c.top;
     int col = 0, wars = 0;
     for (int i = 0; i < g_ds.pal_n && i < DS_PAL; i++) {
@@ -421,12 +444,14 @@ internal void ds_place_items(void) {
             y += ds_px(28) + step + ds_px(4 + 28);
         }
         if (full && col) y += step, col = 0;
-        it[i][0] = r0 + (half + ds_px(6)) * (float)col, it[i][1] = y;
+        it[i][0] = (float)col, it[i][1] = y;
         end = y + bh;
         if (full) y += step;
         else if (!(col ^= 1)) y += step;
     }
     struct ds_pane *p = &g_ds.pane[DS_P_ITEMS];
+    if (end > lim + 0.5f) r1 -= ds_px(DS_BAR_W + 4);
+    float half = (r1 - r0 - ds_px(6)) / 2;
     p->x0 = r0, p->x1 = r1, p->top = c.top, p->bottom = lim, p->back = 0;
     p->shown = (int)((lim - c.top + 0.5f) / step);
     p->total = end <= lim + 0.5f ? 0 : (int)ceilf((end - c.top) / step);   // (all fits: no bar)
@@ -436,7 +461,7 @@ internal void ds_place_items(void) {
     for (int i = 0; i < DS_PAL; i++) {
         if (i >= g_ds.pal_n || !DS_IN(it[i][1], bh)) { ds_hide(g_ds.pal[i]); continue; }
         int full = ds_tribute(g_ds.pal_item[i].kind) || g_ds.pal_item[i].kind == TI_VASSAL;
-        float x = it[i][0], t = it[i][1] - off;
+        float x = r0 + (half + ds_px(6)) * it[i][0], t = it[i][1] - off;
         ds_put_button(g_ds.pal[i], x, t, full ? r1 : x + half, t + bh, ds_pal_font());
     }
     float gy = who + ds_px(28), wy = gy + step + ds_px(4);
@@ -473,6 +498,7 @@ internal void ds_place(void) {
         ds_put(g_ds.legend[i], c.l0 + ds_px(4), t, c.l1, t + ds_px(22), ds_small_font());
     }
     if (g_ds.measure) ui_control_change_font(g_ds.measure, ds_body_font());
+    ds_pics_scale();
     ds_place_rows();
     ds_mid_layout(1);
     ds_place_items();
@@ -1207,30 +1233,40 @@ internal int ds_pane_at(float x, float y, int b) {
     }
     return -1;
 }
-// the mouse, every frame: a press on a bar - its thumb held and dragged, beside it a page that way -, the wheel over
-// a column (3 lines a notch, 2 rows or buttons)
+// the mouse, every frame: a press on a bar - an arrow a step (held: again after 500 ms, then every 100), the ball
+// held and dragged, beside it a page that way -, the wheel over a column (3 lines a notch, 2 rows or buttons)
+#define DS_REP_FIRST 500
+#define DS_REP_NEXT 100
 internal void ds_mouse(void) {
     ee_ui_form *f = g_ds.form;
     ee_input_mouse *ms = input_mouse();
     if (!f || !ms || !g_ds.w) return;
     int down = input_mouse_buttons_at(ms)[0] & 1;
-    float x = ui_form_get_mouse_x(f), y = ui_form_get_mouse_y(f);
+    float x = ui_form_get_mouse_x(f), y = ui_form_get_mouse_y(f), b = ds_px(DS_BAR_W);
+    uint32_t now = os_ticks();
     if (down && !g_ds.mouse_was) {
         int k = ds_pane_at(x, y, 1);
         if (k >= 0) {
             struct ds_pane *p = &g_ds.pane[k];
-            if (y >= p->thumb_t && y <= p->thumb_b) g_ds.drag = k + 1, g_ds.drag_dy = y - p->thumb_t;
+            int arrow = y < p->top + b ? -1 : y > p->bottom - b ? 1 : 0;
+            if (arrow) {
+                ds_scroll(k, arrow);
+                g_ds.rep = k + 1, g_ds.rep_dir = arrow, g_ds.rep_at = now + DS_REP_FIRST;
+            } else if (y >= p->thumb_t && y <= p->thumb_b) g_ds.drag = k + 1, g_ds.drag_dy = y - p->thumb_t;
             else ds_scroll(k, (y < p->thumb_t ? -1 : 1) * (p->shown > 1 ? p->shown - 1 : 1));
         }
     }
-    if (!down) g_ds.drag = 0;
-    else if (g_ds.drag) {
+    if (!down) g_ds.drag = g_ds.rep = 0;
+    else if (g_ds.rep && (int32_t)(now - g_ds.rep_at) >= 0) {
+        ds_scroll(g_ds.rep - 1, g_ds.rep_dir);
+        g_ds.rep_at = now + DS_REP_NEXT;
+    } else if (g_ds.drag) {
         int k = g_ds.drag - 1;
         struct ds_pane *p = &g_ds.pane[k];
-        float h = p->bottom - p->top, th = p->thumb_b - p->thumb_t;
+        float h = p->bottom - p->top - 2 * b, th = p->thumb_b - p->thumb_t;   // the track between the arrows
         int room = p->total - p->shown;
         if (h > th && room > 0) {
-            int first = (int)((y - g_ds.drag_dy - p->top) / (h - th) * (float)room + 0.5f);
+            int first = (int)((y - g_ds.drag_dy - p->top - b) / (h - th) * (float)room + 0.5f);
             first = first < 0 ? 0 : first > room ? room : first;
             int want = p->back ? room - first : first;
             ds_scroll(k, p->back ? p->pos - want : want - p->pos);
@@ -1448,16 +1484,35 @@ internal int ds_make(void) {
     if (esc) ui_form_add_press_hotkey(f, 0x01, esc);   // DIK_ESCAPE; the form takes our reference over (no release)
     g_ds.form = f, g_ds.title = title, g_ds.close = close;
     if (!ds_make_players(f, &index) || !ds_make_conversation(f, &index) || !ds_make_items(f, &index)) return 0;
-    // the columns' bars, labels with a thin frame: the thumb light grey and see-through, over its track (made after
-    // it: drawn under) the backdrop's black a little darker; the items' with the items
-    static const float grey[3] = { 0.65f, 0.65f, 0.65f };
+    // the columns' scroll bars of the game's pictures (the UI manager's, copies scaled to the bar: ds_pics_scale): the
+    // arrows and the ball flat buttons with their pictures (an arrow's pressed one while held, as the game's), the ball
+    // over its track (made before it: the pictures and backgrounds are drawn in the order made, unlike the texts) - a
+    // label, the backdrop's black darker; the items' with the items
+    ee_uim *m = ui_form_get_manager(f);
+    if (!m) return 0;
+    ee_bitmap *base[DS_PICS] = { uim_get_sb_up_normal(m), uim_get_sb_up_pressed(m), uim_get_sb_down_normal(m),
+                                 uim_get_sb_down_pressed(m), uim_get_drag_bar(m) };
+    for (int i = 0; i < DS_PICS; i++) {
+        float rc[4];
+        ds_rect(rc, 0, 0, DS_BAR_W, DS_BAR_W);   // (its own size: scaled to the window's by ds_pics_scale)
+        g_ds.pic[i] = base[i] ? uim_create_bitmap_for_scaled_control(m, base[i], rc) : NULL;
+        g_ds.pic_base[i] = base[i] ? bitmap_get_x_scale(base[i]) : 1;
+    }
     for (int k = 0; k < DS_PANES; k++) {
+        struct ds_pane *p = &g_ds.pane[k];
         unsigned group = k == DS_P_ITEMS ? DS_G_OTHER : DS_G_ALWAYS;
-        if (!(g_ds.pane[k].thumb = ds_label(f, &index, "", ds_body_font(), group))) return 0;
-        ui_control_set_bg_color(g_ds.pane[k].thumb, (void *)grey);
-        ui_control_set_bg_opacity(g_ds.pane[k].thumb, 0.7f);
-        if (!(g_ds.pane[k].track = ds_label(f, &index, "", ds_body_font(), group))) return 0;
-        ui_control_set_bg_opacity(g_ds.pane[k].track, 0.4f);
+        ee_bitmap *const pics[3][2] = { { g_ds.pic[DS_PIC_UP], g_ds.pic[DS_PIC_UP_DOWN] }, { g_ds.pic[DS_PIC_DOWN], g_ds.pic[DS_PIC_DOWN_DOWN] },
+                                        { g_ds.pic[DS_PIC_BALL], NULL } };
+        ee_ui_control **c[3] = { &p->up, &p->down, &p->thumb };
+        if (!(p->track = ds_label(f, &index, "", ds_body_font(), group))) return 0;
+        ui_control_set_bg_opacity(p->track, 0.55f);
+        for (int i = 0; i < 3; i++) {
+            if (!(*c[i] = button_new((unsigned long)index + 100, pics[i][0], NULL, pics[i][1], k_ds_none, f, (unsigned long)index, 0))) return 0;
+            index++;
+            ui_form_put_in(f, *c[i], group);
+            if (!g_ds.pic_mode) g_ds.pic_mode = ui_control_get_mode_now(*c[i]);
+            ui_control_set_display_mode(*c[i], 0);   // (shown by ds_pane_bar)
+        }
     }
     void *up = ui_event_own(g_ds_update_vt, (void *)ds_on_update);
     if (!up) return 0;

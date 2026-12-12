@@ -1078,6 +1078,30 @@ unsafe struct UIManager
     [offset(0x11C), found(c)]
     uint32 screen;
 
+    /// the scroll bars' pictures, 20 x 20 cells of textures\UIControls its constructor cuts (0x10078EE4): the arrows
+    /// down and up, normal and pressed (UIScrollBar's constructor gives its top button the up pair, its bottom one
+    /// the down pair, 0x1007A04E), and the ball UISlider draws on its track (its constructor scales a copy to the
+    /// bar's width: create_bitmap_for_scaled_control). Both builds' DLLs (AoC's decompilation the same fields)
+    [offset(0xB8), found(c)]
+    GEBitmap* sb_down_normal;
+
+    [offset(0xBC), found(c)]
+    GEBitmap* sb_down_pressed;
+
+    [offset(0xD0), found(c)]
+    GEBitmap* sb_up_normal;
+
+    [offset(0xD4), found(c)]
+    GEBitmap* sb_up_pressed;
+
+    [offset(0xD8), found(c)]
+    GEBitmap* drag_bar;
+
+    /// a new picture of bitmap's part of its texture, its scale bitmap's times rect's size / 20 (the UI's pictures are
+    /// 20 x 20 cells): a control's picture at the control's size (rect a GERectangle: bottom, left, right, top)
+    [export("Low-Level Engine.dll", "?CreateBitmapForScaledControl@UIManager@@QAEPAVGEBitmap@@PAV2@ABVGERectangle@@@Z")]
+    extern GEBitmap* create_bitmap_for_scaled_control(GEBitmap* bitmap, void* rect);
+
     /// the frames a change is drawn in (a control's draw_frames: one per buffer the screen flips through)
     [offset(0x118), found(c)]
     uint32 draw_frames;

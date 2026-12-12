@@ -1136,6 +1136,30 @@ internal inline ee_rasterizer **uim_rasterizer_at(const ee_uim *o) { return (ee_
 internal inline uint32_t uim_get_screen(const ee_uim *o) { return *(uint32_t *)((uint8_t *)o + of_uim_screen); }
 internal inline void uim_set_screen(ee_uim *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_uim_screen) = v; }
 internal inline uint32_t *uim_screen_at(const ee_uim *o) { return (uint32_t *)((uint8_t *)o + of_uim_screen); }
+// the scroll bars' pictures, 20 x 20 cells of textures\UIControls its constructor cuts (0x10078EE4): the arrows
+// down and up, normal and pressed (UIScrollBar's constructor gives its top button the up pair, its bottom one
+// the down pair, 0x1007A04E), and the ball UISlider draws on its track (its constructor scales a copy to the
+// bar's width: create_bitmap_for_scaled_control). Both builds' DLLs (AoC's decompilation the same fields)
+internal inline ee_bitmap *uim_get_sb_down_normal(const ee_uim *o) { return *(ee_bitmap **)((uint8_t *)o + of_uim_sb_down_normal); }
+internal inline void uim_set_sb_down_normal(ee_uim *o, ee_bitmap *v) { *(ee_bitmap **)((uint8_t *)o + of_uim_sb_down_normal) = v; }
+internal inline ee_bitmap **uim_sb_down_normal_at(const ee_uim *o) { return (ee_bitmap **)((uint8_t *)o + of_uim_sb_down_normal); }
+internal inline ee_bitmap *uim_get_sb_down_pressed(const ee_uim *o) { return *(ee_bitmap **)((uint8_t *)o + of_uim_sb_down_pressed); }
+internal inline void uim_set_sb_down_pressed(ee_uim *o, ee_bitmap *v) { *(ee_bitmap **)((uint8_t *)o + of_uim_sb_down_pressed) = v; }
+internal inline ee_bitmap **uim_sb_down_pressed_at(const ee_uim *o) { return (ee_bitmap **)((uint8_t *)o + of_uim_sb_down_pressed); }
+internal inline ee_bitmap *uim_get_sb_up_normal(const ee_uim *o) { return *(ee_bitmap **)((uint8_t *)o + of_uim_sb_up_normal); }
+internal inline void uim_set_sb_up_normal(ee_uim *o, ee_bitmap *v) { *(ee_bitmap **)((uint8_t *)o + of_uim_sb_up_normal) = v; }
+internal inline ee_bitmap **uim_sb_up_normal_at(const ee_uim *o) { return (ee_bitmap **)((uint8_t *)o + of_uim_sb_up_normal); }
+internal inline ee_bitmap *uim_get_sb_up_pressed(const ee_uim *o) { return *(ee_bitmap **)((uint8_t *)o + of_uim_sb_up_pressed); }
+internal inline void uim_set_sb_up_pressed(ee_uim *o, ee_bitmap *v) { *(ee_bitmap **)((uint8_t *)o + of_uim_sb_up_pressed) = v; }
+internal inline ee_bitmap **uim_sb_up_pressed_at(const ee_uim *o) { return (ee_bitmap **)((uint8_t *)o + of_uim_sb_up_pressed); }
+internal inline ee_bitmap *uim_get_drag_bar(const ee_uim *o) { return *(ee_bitmap **)((uint8_t *)o + of_uim_drag_bar); }
+internal inline void uim_set_drag_bar(ee_uim *o, ee_bitmap *v) { *(ee_bitmap **)((uint8_t *)o + of_uim_drag_bar) = v; }
+internal inline ee_bitmap **uim_drag_bar_at(const ee_uim *o) { return (ee_bitmap **)((uint8_t *)o + of_uim_drag_bar); }
+// a new picture of bitmap's part of its texture, its scale bitmap's times rect's size / 20 (the UI's pictures are
+// 20 x 20 cells): a control's picture at the control's size (rect a GERectangle: bottom, left, right, top)
+typedef ee_bitmap *(__thiscall *uim_create_bitmap_for_scaled_control_fn)(ee_uim *, ee_bitmap *, void *);
+internal uim_create_bitmap_for_scaled_control_fn fn_uim_create_bitmap_for_scaled_control;
+internal inline ee_bitmap *uim_create_bitmap_for_scaled_control(ee_uim *uim, ee_bitmap *bitmap, void *rect) { return fn_uim_create_bitmap_for_scaled_control(uim, bitmap, rect); }
 // the frames a change is drawn in (a control's draw_frames: one per buffer the screen flips through)
 internal inline uint32_t uim_get_draw_frames(const ee_uim *o) { return *(uint32_t *)((uint8_t *)o + of_uim_draw_frames); }
 internal inline void uim_set_draw_frames(ee_uim *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_uim_draw_frames) = v; }
@@ -1200,6 +1224,25 @@ internal inline ee_rasterizer **eeui_manager_rasterizer_at(const eeui_manager *o
 internal inline uint32_t eeui_manager_get_screen(const eeui_manager *o) { return *(uint32_t *)((uint8_t *)o + of_uim_screen); }
 internal inline void eeui_manager_set_screen(eeui_manager *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_uim_screen) = v; }
 internal inline uint32_t *eeui_manager_screen_at(const eeui_manager *o) { return (uint32_t *)((uint8_t *)o + of_uim_screen); }
+// the scroll bars' pictures, 20 x 20 cells of textures\UIControls its constructor cuts (0x10078EE4): the arrows
+// down and up, normal and pressed (UIScrollBar's constructor gives its top button the up pair, its bottom one
+// the down pair, 0x1007A04E), and the ball UISlider draws on its track (its constructor scales a copy to the
+// bar's width: create_bitmap_for_scaled_control). Both builds' DLLs (AoC's decompilation the same fields)
+internal inline ee_bitmap *eeui_manager_get_sb_down_normal(const eeui_manager *o) { return *(ee_bitmap **)((uint8_t *)o + of_uim_sb_down_normal); }
+internal inline void eeui_manager_set_sb_down_normal(eeui_manager *o, ee_bitmap *v) { *(ee_bitmap **)((uint8_t *)o + of_uim_sb_down_normal) = v; }
+internal inline ee_bitmap **eeui_manager_sb_down_normal_at(const eeui_manager *o) { return (ee_bitmap **)((uint8_t *)o + of_uim_sb_down_normal); }
+internal inline ee_bitmap *eeui_manager_get_sb_down_pressed(const eeui_manager *o) { return *(ee_bitmap **)((uint8_t *)o + of_uim_sb_down_pressed); }
+internal inline void eeui_manager_set_sb_down_pressed(eeui_manager *o, ee_bitmap *v) { *(ee_bitmap **)((uint8_t *)o + of_uim_sb_down_pressed) = v; }
+internal inline ee_bitmap **eeui_manager_sb_down_pressed_at(const eeui_manager *o) { return (ee_bitmap **)((uint8_t *)o + of_uim_sb_down_pressed); }
+internal inline ee_bitmap *eeui_manager_get_sb_up_normal(const eeui_manager *o) { return *(ee_bitmap **)((uint8_t *)o + of_uim_sb_up_normal); }
+internal inline void eeui_manager_set_sb_up_normal(eeui_manager *o, ee_bitmap *v) { *(ee_bitmap **)((uint8_t *)o + of_uim_sb_up_normal) = v; }
+internal inline ee_bitmap **eeui_manager_sb_up_normal_at(const eeui_manager *o) { return (ee_bitmap **)((uint8_t *)o + of_uim_sb_up_normal); }
+internal inline ee_bitmap *eeui_manager_get_sb_up_pressed(const eeui_manager *o) { return *(ee_bitmap **)((uint8_t *)o + of_uim_sb_up_pressed); }
+internal inline void eeui_manager_set_sb_up_pressed(eeui_manager *o, ee_bitmap *v) { *(ee_bitmap **)((uint8_t *)o + of_uim_sb_up_pressed) = v; }
+internal inline ee_bitmap **eeui_manager_sb_up_pressed_at(const eeui_manager *o) { return (ee_bitmap **)((uint8_t *)o + of_uim_sb_up_pressed); }
+internal inline ee_bitmap *eeui_manager_get_drag_bar(const eeui_manager *o) { return *(ee_bitmap **)((uint8_t *)o + of_uim_drag_bar); }
+internal inline void eeui_manager_set_drag_bar(eeui_manager *o, ee_bitmap *v) { *(ee_bitmap **)((uint8_t *)o + of_uim_drag_bar) = v; }
+internal inline ee_bitmap **eeui_manager_drag_bar_at(const eeui_manager *o) { return (ee_bitmap **)((uint8_t *)o + of_uim_drag_bar); }
 // the frames a change is drawn in (a control's draw_frames: one per buffer the screen flips through)
 internal inline uint32_t eeui_manager_get_draw_frames(const eeui_manager *o) { return *(uint32_t *)((uint8_t *)o + of_uim_draw_frames); }
 internal inline void eeui_manager_set_draw_frames(eeui_manager *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_uim_draw_frames) = v; }
@@ -1656,6 +1699,11 @@ internal int spec_ui_select(int build) {
         of_uim_shown = 0x4C;
         of_uim_rasterizer = 0xA4;
         of_uim_screen = 0x11C;
+        of_uim_sb_down_normal = 0xB8;
+        of_uim_sb_down_pressed = 0xBC;
+        of_uim_sb_up_normal = 0xD0;
+        of_uim_sb_up_pressed = 0xD4;
+        of_uim_drag_bar = 0xD8;
         of_uim_draw_frames = 0x118;
         of_uim_texture_desc_value = 0x120;
         slot_uim_change_ime_candidate_window = 1;
@@ -1990,6 +2038,11 @@ internal int spec_ui_select(int build) {
         of_uim_shown = 0x4C;
         of_uim_rasterizer = 0xA4;
         of_uim_screen = 0x11C;
+        of_uim_sb_down_normal = 0xB8;
+        of_uim_sb_down_pressed = 0xBC;
+        of_uim_sb_up_normal = 0xD0;
+        of_uim_sb_up_pressed = 0xD4;
+        of_uim_drag_bar = 0xD8;
         of_uim_draw_frames = 0x118;
         of_uim_texture_desc_value = 0x120;
         slot_uim_change_ime_candidate_window = 1;
