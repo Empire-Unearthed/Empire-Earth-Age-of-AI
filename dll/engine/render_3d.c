@@ -1202,6 +1202,8 @@ internal void rd3_entry(const rd_device *d, rb_world *e) {
 }
 internal int rd3_ui_flat(const rd_device *d, D3DPRIMITIVETYPE type, const rd_vb *vb);   // below
 internal void rd3_ui_flat_snap(const rd_device *d, rb_vertex *first, DWORD n);
+internal int rd3_text_flat(const rd_device *d, D3DPRIMITIVETYPE type, const rd_vb *vb);
+internal void rd3_text_snap(const rd_device *d, rb_vertex *first, DWORD n);
 // a draw into the batch (rd3_prepare bound its states): nv vertices from start, ni indices (NULL: 0..nv-1) of type
 internal void rd3_append(rd_device *d, D3DPRIMITIVETYPE type, rd_vb *vb, DWORD start, DWORD nv, const WORD *idx, DWORD ni) {
     int line = type == D3DPT_LINELIST || type == D3DPT_LINESTRIP, strip = type == D3DPT_TRIANGLESTRIP || type == D3DPT_LINESTRIP;
@@ -1226,6 +1228,7 @@ internal void rd3_append(rd_device *d, D3DPRIMITIVETYPE type, rd_vb *vb, DWORD s
     }
     fsw_rb_tag(base, nv);
     if (rd3_ui_flat(d, type, vb)) rd3_ui_flat_snap(d, &g_rb.v[base], nv);   // a larger target's interface (below)
+    else if (g_text_glyphs && rd3_text_flat(d, type, vb)) rd3_text_snap(d, &g_rb.v[base], nv);   // a bitmap font's characters
     uint32_t *o = g_rb.i + g_rb.ni;
     #define RB_AT(k) (base + (idx ? idx[k] : (k)))
     if (!strip) for (DWORD k = 0; k < n; k++) *o++ = RB_AT(k);
@@ -1267,6 +1270,30 @@ internal void rd3_ui_flat_snap(const rd_device *d, rb_vertex *first, DWORD n) {
         float p[2];
         memcpy(p, first[k].fvf, sizeof p);
         for (int a = 0; a < 2; a++) p[a] = rd3_ui_snap(ceilf(p[a] + off[a] - 0.01f), scale[a]) - off[a];
+        memcpy(first[k].fvf, p, sizeof p);
+    }
+}
+// A BITMAP FONT'S CHARACTERS ON THE PIXELS (display_text.c TEXT AS TEXTURES): a character is a quad of its texture at
+// the size it was made, sampled by point. Pixel centres lie on whole coordinates (Direct3D 7), a pixel's edges half a
+// pixel off; a quad whose edge lies elsewhere - a text placed at a fraction (the mod's diplomacy screen lays its
+// controls out at the scale's fractions: 1.875 at 1440 rows) - samples between texels, and where that falls on a texel's
+// border, the interpolation's last bits pick one side or the other: columns and rows of a character twice or not at all,
+// uneven strokes (the player 2026-12-12: the players' names). Its corners go onto the nearest pixel edges, the
+// character's size being whole pixels: each pixel its texel's centre. Only at the picture's own size (a larger one draws
+// GDI's text: display_text.c text_bitmap_for), only flat quads moved by the world and view alone.
+internal int rd3_text_flat(const rd_device *d, D3DPRIMITIVETYPE type, const rd_vb *vb) {
+    const rd_surface *t = d->target;
+    const D3DMATRIX *w = &d->world, *v = &d->view;
+    return (type == D3DPT_TRIANGLELIST || type == D3DPT_TRIANGLESTRIP || type == D3DPT_TRIANGLEFAN) && t && t->sx == 1 && t->sy == 1
+        && vb->stride == 36 && fabsf(d->proj._11 * (float)t->desc.dwWidth - 2) < 0.001f && fabsf(d->proj._22 * (float)t->desc.dwHeight + 2) < 0.001f
+        && w->_11 == 1 && w->_22 == 1 && w->_12 == 0 && w->_21 == 0 && v->_11 == 1 && v->_22 == 1 && v->_12 == 0 && v->_21 == 0;
+}
+internal void rd3_text_snap(const rd_device *d, rb_vertex *first, DWORD n) {
+    float off[2] = { d->world._41 + d->view._41, d->world._42 + d->view._42 };
+    for (DWORD k = 0; k < n; k++) {
+        float p[2];
+        memcpy(p, first[k].fvf, sizeof p);
+        for (int a = 0; a < 2; a++) p[a] = floorf(p[a] + off[a] + 1.0f) - 0.5f - off[a];   // the nearest k - 0.5
         memcpy(first[k].fvf, p, sizeof p);
     }
 }

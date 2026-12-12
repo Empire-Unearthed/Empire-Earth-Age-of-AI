@@ -142,6 +142,7 @@ internal void *text_bitmap_for(void *ras, void *text, void *surf) {
     }
     return obj;
 }
+internal int g_text_glyphs;   // a bitmap font's characters drawing (render_3d.c rd3_text_snap puts them onto the pixels)
 internal long __thiscall hook_fc_text_rect(void *ras, void *text, void *rect, void *surf) {
     long r;
     void *bmp = text_bitmap_for(ras, text, surf);
@@ -197,7 +198,9 @@ internal long __thiscall hook_fc_text_rect(void *ras, void *text, void *rect, vo
         for (int k = 0; st >= 1 && k < 4; k++) ((HRESULT (__stdcall *)(void *, DWORD, DWORD))vt[20])(dev, rs_id[k], rs_val[k]);
         for (int k = 0; st >= 2 && k < 6; k++) ((HRESULT (__stdcall *)(void *, DWORD, DWORD, DWORD))vt[37])(dev, 0, ts_id[k], ts_val[k]);
     }
+    g_text_glyphs = bmp != NULL;
     FC_TIMED(FC_TEXT_RECT, ((long (__thiscall *)(void *, void *, void *, void *))g_fc[FC_TEXT_RECT].orig[DISPLAY_DLL(ras)])(ras, text, rect, surf));
+    g_text_glyphs = 0;
     if (dev) {
         void **vt = *(void ***)dev;
         for (int k = 0; k < 2; k++) ((HRESULT (__stdcall *)(void *, DWORD, DWORD, DWORD))vt[37])(dev, 0, 13 + k, addr[k]);
