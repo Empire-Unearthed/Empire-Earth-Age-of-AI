@@ -89,6 +89,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 
 ### Fixes
 
+- The ground drawn without its textures (only its colours and shading) until something else was drawn first, such as
+  a unit selected: the mod's renderer took from the game's states whether a texture was bound, and the game sometimes
+  had none bound right before the ground.
 - A crash with the mouse at the top or left edge of the screen: the game saves the pixels under its cursor and doesn't
   clip that rectangle there, and the mod's renderer wrote the row above the screen into memory before the picture's
   (GitHub issue 13).
