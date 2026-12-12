@@ -61,8 +61,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   war), the selected AI's opinion of it as a number (you selected: each AI's opinion of you), (V) after a vassal, a
   star while it proposes something to you. In the middle the conversation with the player selected: under its name
   its civilization, the relation, its lord or vassal and its opinion of you, then one timeline - what it said to you
-  and you to it, its words to others you read along, your proposals, its proposals and the answers - and a line to
-  write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations
+  and you to it, its words to others you read along, your proposals, its proposals and the answers -, at its end your
+  offer, scrolling with it (out of the way while you read back; as many items as a treaty can hold, 8 before), and
+  under it Propose, What would it take?, Clear and a line to write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations
   and the tributes running. On the right the items, a click each into your offer: Give resources and Ask for
   resources (a line of 100 - in it the resource to pick, the amount to type and once or each minute for 10
   minutes), peace, an alliance, it becoming your vassal, war on a third player declared by you or by it - grey while
@@ -73,7 +74,7 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   took a tribute at once and gave it back on Cancel); a tribute each minute ends when the two go to war or the giver
   hasn't got it. Peace is the neutral stance: no shared sight, no ally's privileges. A treaty proposed to you - by
   another human, or an AI's offer of an alliance, of peace or its capitulation (vassal and tribute) - shows as a card
-  over your offer with Accept, Reject and Counter (its items copied into your offer, to change and propose), and a
+  at the timeline's end over your offer with Accept, Reject and Counter (its items copied into your offer, to change and propose), and a
   system line tells you it came. With the language model deciding (`[llm] llm_decide = 1`) an AI decides your treaty
   itself and answers in its own words in the chat, its rules' verdict (or the price they would ask) as its advisers'
   advice; asked in the chat it may propose a treaty of its own - tributes both ways, peace, an alliance - which waits

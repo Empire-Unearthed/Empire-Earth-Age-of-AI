@@ -41,13 +41,17 @@
 //   becoming the other's vassal: - 80 + 40 x log2(his power / its power) (5.7 x its power: even);
 //   a vassal decides no peace, alliance or war of its own (it asks its lord), fixed teams none at all.
 // Refused for the score alone, the answer names the tribute that would tip it (rounded up to 50).
-#define TREATY_ITEMS 8
+// A treaty's items at most: every one it can hold (the player 2026-12-12: the screen's offer "dosnt need a limit") -
+// resources given both ways (10), peace, an alliance, vassalage, war on each other player declared by either (26) -,
+// one mod message (MOD_MSG_MAX) at that
+#define TREATY_ITEMS 40
 #define TREATY_MINUTES 10   // a tribute each minute: for so many minutes
 #define TREATY_PAYS 32
 enum { TI_NONE, TI_TRIBUTE, TI_TRIBUTE_MIN, TI_PEACE, TI_ALLIANCE, TI_WAR, TI_VASSAL, TI_KINDS };
 enum { TR_PROPOSE, TR_ASK, TR_ACCEPT, TR_REJECT, TR_OFFER_ACCEPT, TR_OFFER_REJECT, TR_WAR };   // TR_WAR: from declares war on to (no items)
 struct treaty_item { uint8_t kind, by, res, third; int32_t amount; };   // by: the player who gives it; res 2..6 (food..iron)
 struct treaty { uint8_t from, to, n, op; struct treaty_item item[TREATY_ITEMS]; };
+_Static_assert(sizeof(struct treaty) <= MOD_MSG_MAX, "a treaty goes out as one mod message");
 // [to][from]: from's proposal waiting for human to's answer since at (0: none; saved with the game)
 internal struct { struct treaty t; uint32_t at; } g_tr_pend[16][16];
 internal volatile LONG g_tr_pend_seq;   // raised by every change of g_tr_pend and of an answer to an offer (the screen)
