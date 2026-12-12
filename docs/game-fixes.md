@@ -356,7 +356,9 @@ changes the simulation: in a lockstep game different values make the PCs' games 
   before). A click
   turns it to face the way to the point, as the game does;
   `formation_keep_facing=1` keeps its facing instead (in the game's view a click comes as a drag facing the way to
-  the point, so a drag within 10 degrees of that way counts as a click here).
+  the point: the facing of a move the game's view doesn't mark as a real drag counts as a click when within 10
+  degrees of that way; a real drag's facing always wins, however near the way it points - the game marks it in the
+  move's message, its together flag, the same on every PC).
   A march goes on after a load: a saved game, a scenario played with orders given in the editor, the editor's Test
   after the scenario was read back - the units kept their orders, but the march is the mod's own and wasn't saved, and
   each unit walked to its spot on its own. Now the units whose orders are one group move's (one player's, one facing,

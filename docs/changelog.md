@@ -105,6 +105,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   (NvMemMapStorage.dll). A crash's line in the log says how full the memory was.
 - A formation told to move a few tiles re-forms on the way: every unit to the nearest place of the selected
   formation, a unit shoved aside or standing off it taken in, instead of each keeping where it stood.
+- With Formation keep facing, a right-button drag always turns the formation to the drag's direction: a drag pointing
+  nearly the way the formation would walk was taken for a click and the formation kept its old facing.
 - Where the game draws through its own DirectDraw - `renderer = wrapper`, the fullscreen mode, and NeoEE until now
   (below) - the game no longer crashes in the scenario editor or a game
   (`DX7HRDisplay.dll` / `DX7HRTnLDisplay.dll`): the camera sees at most 50 tiles there (`camera_view_distance`; the
