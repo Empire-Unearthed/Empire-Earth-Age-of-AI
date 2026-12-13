@@ -714,10 +714,10 @@ class ai_base
         bool alliance_blocks = true;
         /// Memory: 1 = an AI's opinion of a player is what is left of what happened between them - each kind of event (a
         /// war declared, a betrayal, a tribute, an alliance, help against its enemies, its losses ...) fades by its
-        /// personality's memory record (mod/computer.eeai: weight and fade by kind, shaped by its traits); allied, at war
-        /// and a common enemy level off instead of adding up for ever; new kinds: an ally attacked, threats (made, given
-        /// in to, left empty), a broken tribute, help in its wars, its losses. 0 = as before: events add up, only a
-        /// grudge fades (forgiveness)
+        /// personality's memory record (mod/computer.eeai: weight and fade by kind, shaped by its traits); being allied or
+        /// at war gives nothing by itself, only deeds count; new kinds: an ally attacked, threats (made, given in to, left
+        /// empty), a broken tribute, help in its wars, its losses. 0 = as before: events add up, being allied, at war and a
+        /// common enemy add points every minute, only a grudge fades (forgiveness)
         [advanced]
         bool opinion_fades = false;
         /// Surrender: an AI that has lost all its citizens and can't train new ones (no Town Center or nothing to pay with)

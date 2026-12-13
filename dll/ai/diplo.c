@@ -1712,12 +1712,11 @@ internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
         for (int j = 1; j < n && !first; j++) {
             void *pj = player_at(j);
             if (!pj || j == (int)ai || is_out(pj)) continue;
-            if (op_fades()) {   // THE FADING MEMORY (memory.c op_minute): this minute's points by kind, the totals faded
-                float acc[5] = { 0, 0, 0, 0, 0 };   // allied, at war, a common enemy, help, losses
-                if (!stance_of(pl, j) && !stance_of(pj, (int)ai)) acc[0] = trait(pl, T_LOYALTY) / 100.0f;
-                if (stance_of(pl, j)) acc[1] = -(trait(pl, T_PRIDE) / 200.0f);
-                if (lead && lead != j && stance_of(pj, lead) && stance_of(pl, lead)) acc[2] = 0.5f;
-                int help = 0, lost = 0;   // j's kills of the AI's enemies' and of the AI's own since its last minute
+            if (op_fades()) {   // THE FADING MEMORY (memory.c op_minute): the totals faded, this minute's deeds added - no
+                // points for a stance (the player 2026-12-13: "maybe passive income/loss for stance should go away? only
+                // fighting and doing demage counts than, or hurting a common enemy of the alliance"): j's kills of the
+                // AI's enemies (help) and of the AI's own (losses), a building 3 units
+                int help = 0, lost = 0;
                 for (int e = 1; e < 16; e++) {
                     const uint32_t *k = g_kills[j][e];
                     uint32_t all = K_MILITARY(k) + k[K_CIVIL] + 3 * k[K_BUILDINGS], *seen = &g_mem.kseen[ai][j][e];
@@ -1726,9 +1725,8 @@ internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
                     if (e == (int)ai) lost = dk;
                     else if (e != j && player_at(e) && stance_of(pl, e)) help += dk;
                 }
-                acc[3] = help * 0.1f > 3 ? 3 : help * 0.1f;     // +0.1 a unit, 3 a minute at most
-                acc[4] = lost * 0.1f > 5 ? -5 : -(lost * 0.1f);  // -0.1 a unit, 5 a minute at most
-                op_minute((int)ai, j, acc, help, lost);
+                float h = help * 0.2f > 5 ? 5 : help * 0.2f, l = lost * 0.2f > 5 ? -5 : -(lost * 0.2f);   // 0.2 a unit, 5 a minute at most
+                op_minute((int)ai, j, h, l, help, lost);
             } else {
                 float d = 0, part[4] = { 0, 0, 0, 0 };   // allied, at war, a common enemy, forgiven (memory.c op_drift)
                 if (!stance_of(pl, j) && !stance_of(pj, (int)ai)) { part[0] = trait(pl, T_LOYALTY) / 100.0f; d += part[0]; }

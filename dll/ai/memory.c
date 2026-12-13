@@ -6,11 +6,12 @@
 // how much). Being allied, at war, fighting a common enemy adds points every minute (diplo_tick).
 // FADING ([ai_base] opinion_fades = 1): the opinion is what is left - each kind's total fades every minute to half in
 // its fade, an event counts its points times its weight: both from the personality's memory record (mod/computer.eeai
-// memory = { war = { weight = 100%, fade = 40 * (150% - forgiveness) }, ... }: by its traits), the minute's points
-// level off (allied at loyalty / 100 a minute and a fade of 40: about +29 for loyalty 50%). The clamp at +-100 only
-// on the sum. New kinds then: an ally attacked, threats (made, given in to, left empty), a tribute each minute broken
-// off, help against its enemies and its losses (merged per minute). Off: as before the memory - each event adds its
-// points at once, clamped (what the clamp cut off: OP_LIMIT), only a negative opinion fades (forgiveness, OP_FORGIVEN).
+// memory = { war = { weight = 100%, fade = 40 * (150% - forgiveness) }, ... }: by its traits). No points for a stance
+// then (being allied, at war, against a common enemy: the player 2026-12-13, only deeds count): what the other did -
+// its kills of the AI's enemies (help) and of the AI's own (losses), each minute. The clamp at +-100 only on the sum.
+// New kinds then: an ally attacked, threats (made, given in to, left empty), a tribute each minute broken off, help
+// and losses. Off: as before the memory - each event adds its points at once, clamped (what the clamp cut off:
+// OP_LIMIT), the stances' points every minute, only a negative opinion fades (forgiveness, OP_FORGIVEN).
 // Included by eeaimod.c before diplo.c.
 enum {
     OP_START,           // the first look: allied 20, at war -10
@@ -26,9 +27,9 @@ enum {
     OP_BETRAYED_OTHER,  // it broke an alliance with another (reputation; n: whom)
     OP_LORD_BETRAYED,   // its lord turned on it (the AI was its vassal)
     OP_LEFT_ALLIANCE,   // it left their alliance (ai/treaty.c tr_leave: neutral, no war)
-    OP_ALLIED_TIME,     // each minute: allied
-    OP_WAR_TIME,        // ... at war
-    OP_COMMON_ENEMY,    // ... at war with the AI's strongest enemy too
+    OP_ALLIED_TIME,     // each minute: allied (without fading only)
+    OP_WAR_TIME,        // ... at war (without fading only)
+    OP_COMMON_ENEMY,    // ... at war with the AI's strongest enemy too (without fading only)
     OP_FORGIVEN,        // ... a negative opinion forgiven (without fading only)
     OP_ATTACKED_ALLY,   // it began a war on the AI's ally (fading only; n: whom)
     OP_THREATENED,      // it threatened the AI (fading only)
@@ -50,7 +51,7 @@ internal const char *const k_op_word[OP_KINDS] = {
 // the memory record's members (mod/computer.eeai memory = { ... }); "": none (not a kind of the fading memory)
 internal const char *const k_op_key[OP_KINDS] = {
     "first_impression", "peace", "alliance", "war", "betrayal", "tribute", "treaty", "refused", "spared", "surrender",
-    "betrayed_other", "lord_betrayed", "left_alliance", "allied_time", "war_time", "common_enemy", "", "attacked_ally", "threatened",
+    "betrayed_other", "lord_betrayed", "left_alliance", "", "", "", "", "attacked_ally", "threatened",
     "gave_in", "empty_threat", "broken_tribute", "help", "losses", ""
 };
 #define MEM_N 1024
@@ -141,18 +142,18 @@ internal void op_drift(int ai, int j, const float *parts, float d) {
     op_apply(ai, j, d);
     for (int k = 0; k < 4; k++) g_mem.part[ai][j][OP_ALLIED_TIME + k] += parts[k];
 }
-// THE MINUTE with fading: every kind's total fades, then this minute's points come (acc: allied, at war, a common
-// enemy, help, losses - each times its weight; help and losses of a point or more logged, n their units)
-internal void op_minute(int ai, int j, const float *acc, int help_n, int loss_n) {
-    static const uint8_t kinds[5] = { OP_ALLIED_TIME, OP_WAR_TIME, OP_COMMON_ENEMY, OP_HELP, OP_LOSSES };
+// THE MINUTE with fading: every kind's total fades, then this minute's deeds come (help, losses: each times its
+// weight; of a point or more logged, n their units)
+internal void op_minute(int ai, int j, float help, float loss, int help_n, int loss_n) {
     mem_params(ai);
     float *p = g_mem.part[ai][j];
     for (int k = 0; k < OP_KINDS; k++) p[k] *= g_mem_par[ai].keep[k];
-    for (int q = 0; q < 5; q++) {
-        if (!acc[q]) continue;
-        float got = acc[q] * g_mem_par[ai].w[kinds[q]];
-        p[kinds[q]] += got;
-        if (q >= 3 && (got >= 1 || got <= -1)) mem_log(kinds[q], ai, j, got, q == 3 ? help_n : loss_n);
+    for (int q = 0; q < 2; q++) {
+        int kind = q ? OP_LOSSES : OP_HELP;
+        float got = (q ? loss : help) * g_mem_par[ai].w[kind];
+        if (!got) continue;
+        p[kind] += got;
+        if (got >= 1 || got <= -1) mem_log(kind, ai, j, got, q ? loss_n : help_n);
     }
     op_sum(ai, j);
 }

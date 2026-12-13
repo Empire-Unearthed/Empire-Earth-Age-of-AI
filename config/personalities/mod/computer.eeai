@@ -26,16 +26,16 @@ many_dead => max(10, max_population / 3)
 // tribute that counts as much at this stage of the game: half of what I hold (1500 at least)
 big_tribute => max(1500, me.stock / 2)
 
-// MY MEMORY ([ai_base] opinion_fades = 1; ai/memory.c): my opinion of them is what is left of what happened between us.
-// Each kind of event: its weight (times the points the mod gives it - a war declared -40 x (50% + pride), a betrayal
-// -60 x that, an alliance left -15, peace or an alliance +10, a treaty +5, a refusal -3, a tribute its worth, a threat
-// -5, giving in to one -10, an empty threat -3, a broken tribute -5, an ally attacked -10, help +0.1 and my losses -0.1
-// a unit each minute) and its fade (minutes until half of it is left; 0: never). While we are allied, at war or fight
-// my strongest enemy together, points come every minute (loyalty / 100, - pride / 200, 0.5): with the fade they level
-// off. Bad memories fade with forgiveness, good ones last with loyalty. A personality changes a kind with
+// MY MEMORY ([ai_base] opinion_fades = 1; ai/memory.c): my opinion of them is what is left of what they did. Each
+// kind of event: its weight (times the points the mod gives it - a war declared -40 x (50% + pride), a betrayal -60 x
+// that, an alliance left -15, peace or an alliance +10, a treaty +5, a refusal -3, a tribute its worth, a threat -5,
+// giving in to one -10, an empty threat -3, a broken tribute -5, an ally attacked -10; each minute their kills of my
+// enemies (help) +0.2 and of mine (losses) -0.2 a unit, a building 3, 5 a minute at most) and its fade (minutes until
+// half of it is left; 0: never). Being allied or at war gives nothing by itself: only deeds count. Bad memories fade
+// with forgiveness, good ones last with loyalty. A personality changes a kind with
 // merge memory = { war = { weight = 150%, fade = 60 } }.
 memory = {
-    first_impression = { weight = 100%, fade = 40 },   // as allied_time: the first look gives way to the time together, no dip
+    first_impression = { weight = 100%, fade => 40 * (50% + loyalty) },
     peace = { weight = 100%, fade => 30 * (50% + loyalty) },
     alliance = { weight = 100%, fade => 30 * (50% + loyalty) },
     war = { weight = 100%, fade => 40 * (150% - forgiveness) },
@@ -48,15 +48,12 @@ memory = {
     betrayed_other = { weight = 100%, fade => 60 * (150% - forgiveness) },
     lord_betrayed = { weight = 100%, fade => 120 * (150% - forgiveness) },
     left_alliance = { weight => 50% + loyalty, fade => 40 * (150% - forgiveness) },
-    allied_time = { weight = 100%, fade = 40 },
-    war_time = { weight = 100%, fade => 40 * (150% - forgiveness) },
-    common_enemy = { weight = 100%, fade = 20 },
     attacked_ally = { weight => 50% + loyalty, fade => 30 * (150% - forgiveness) },
     threatened = { weight => 50% + pride, fade => 20 * (150% - forgiveness) },
     gave_in = { weight => 50% + pride, fade => 40 * (150% - forgiveness) },
     empty_threat = { weight = 100%, fade = 30 },
     broken_tribute = { weight = 100%, fade => 30 * (150% - forgiveness) },
-    help = { weight = 100%, fade => 20 * (50% + loyalty) },
+    help = { weight = 100%, fade => 60 * (50% + loyalty) },
     losses = { weight = 100%, fade => 30 * (150% - forgiveness) },
 }
 

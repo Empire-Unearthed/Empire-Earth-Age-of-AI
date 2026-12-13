@@ -165,7 +165,7 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   personality changes kinds with `merge memory = { ... }` (personalities README "memory"). Read only with
   `opinion_fades = 1` ([ai_base], off by default until measured): then an AI's opinion is what is left of those
   events, and an ally attacked, threats (made, given in to, left empty), a broken tribute, help in its wars and its
-  losses count too.
+  losses count too - being allied or at war gives nothing by itself, only deeds count.
 
 ### License
 
