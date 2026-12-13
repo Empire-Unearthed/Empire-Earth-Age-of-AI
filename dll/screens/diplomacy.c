@@ -105,8 +105,8 @@ internal struct {
         char text[DS_COLS][DS_TEXT];
     } row[DS_ROWS];
     ee_ui_control *legend[DS_LEGEND];
-    ee_ui_control *name, *info;
-    char name_text[DS_TEXT], info_text[DS_TEXT];
+    ee_ui_control *name, *info, *why;
+    char name_text[DS_TEXT], info_text[DS_TEXT], why_text[DS_TEXT];
     ee_ui_control *chat[DS_CHAT], *input, *send, *measure;
     char chat_text[DS_CHAT][DS_TEXT];
     struct { float t, l, r; int head; } chat_at[DS_CHAT];   // a label as placed: its top, left, right, title font (t -1: hidden)
@@ -264,10 +264,10 @@ internal uint32_t __thiscall ds_on_close(void *ev, ee_ui_form *form, uint32_t ar
 // the panel), the conversation, the items (a fifth) -, on one grid (the player 2026-12-13: "the ui looks a bit messy,
 // noting looks aligned properly"): across the three a head (the title, the name selected and its line), the frames
 // from one top to one bottom, under them two rows of a button's height - the legend's two lines; Propose, What would
-// it take?, Clear over the line to write in and Send; Declare war over Close
+// it take?, Clear over the line to write in and Send; Close
 #define DS_MARGIN 24
 #define DS_GAP 16       // between the columns
-#define DS_HEAD_H 64    // the head: the frames' top under it
+#define DS_HEAD_H 88    // the head: the frames' top under it (the name, its line, the opinion's reasons)
 #define DS_VGAP 10      // the frames to the rows under them, the rows apart
 // every button and box one height, the game's diplomacy screen's (the player 2026-12-12): its OK 55 pixels high at
 // 2560 x 1440, 29.3 of the design's; a stack of them 4 apart, the players' rows 2
@@ -505,6 +505,7 @@ internal void ds_mid_layout(int force) {
     float m0 = c.m0, m1 = c.m1, w = m1 - m0, y = c.fb, g = ds_px(8), bh = ds_px(DS_BTN_H), pad = ds_px(DS_PAD);
     ds_put(g_ds.name, m0, c.top, m1, c.top + ds_px(34), ds_name_font());
     ds_put(g_ds.info, m0, c.top + ds_px(36), m1, c.top + ds_px(60), ds_body_font());
+    ds_put(g_ds.why, m0, c.top + ds_px(60), m1, c.top + ds_px(84), ds_body_font());
     if (!self) {   // Propose, What would it take?, Clear over the line to write in and Send: Send under Clear, as wide
         float cl = m1 - w * 0.24f, pr = m0 + w * 0.28f;
         ds_put_button(g_ds.propose, m0, c.row1, pr, c.row1 + bh, ds_btn_font());
@@ -1505,6 +1506,15 @@ internal void ds_header_fill(int me) {
     char fit[DS_TEXT];
     ds_fit(fit, t, ds_line_width(g_ds.info));
     ds_set(g_ds.info, g_ds.info_text, fit);
+    // the AI's opinion of you by its largest reasons (ai/memory.c: what happened between you)
+    char why[DS_TEXT];
+    t[0] = 0;
+    if (pj && j != me && !is_out(pj) && mod_ai(j)) {
+        mem_why(why, sizeof why, j, me, 4);
+        if (why[0]) snprintf(t, sizeof t, "%s: %s", word("ds_why"), why);
+    }
+    ds_fit(fit, t, ds_line_width(g_ds.why));
+    ds_set(g_ds.why, g_ds.why_text, fit);
 }
 
 // the screen from the game as it is now (the UI's thread, the update event)
@@ -1718,6 +1728,7 @@ internal int ds_make_players(ee_ui_form *f, int *index) {
 internal int ds_make_conversation(ee_ui_form *f, int *index) {
     if (!(g_ds.name = ds_label(f, index, "", ds_name_font(), DS_G_ALWAYS))) return 0;
     if (!(g_ds.info = ds_label(f, index, "", ds_body_font(), DS_G_ALWAYS))) return 0;
+    if (!(g_ds.why = ds_label(f, index, "", ds_body_font(), DS_G_ALWAYS))) return 0;
     for (int i = 0; i < DS_CHAT; i++) {
         if (!(g_ds.chat[i] = ds_label(f, index, "", ds_body_font(), DS_G_ALWAYS))) return 0;
         g_ds.chat_at[i].t = -2;
@@ -1988,6 +1999,7 @@ internal void cmd_dscreen(char *out, const char *args) {
             REPLY("%-7s P%-2d %-30s %5s%s\n", g_ds.row[i].rel >= 0 && g_ds.row[i].rel < 3 ? rel[g_ds.row[i].rel] : "-", g_ds.row[i].player,
                   g_ds.row[i].text[DS_NAME], g_ds.row[i].text[DS_OPINION], g_ds.row[i].player == g_ds.sel ? "   <- selected" : "");
         REPLY("== %s | %s\n", g_ds.name_text, g_ds.info_text);
+        if (g_ds.why_text[0]) REPLY("== %s\n", g_ds.why_text);
         int j = g_ds.sel, back = g_ds.pane[DS_P_CHAT].back, items = 0;
         for (int s = 0; s < DS_OFFER; s++) items += g_ds.tr[s].item >= 0;
         REPLY("timeline (%d labels, %d offer lines shown):\n", g_ds.chat_n, items);

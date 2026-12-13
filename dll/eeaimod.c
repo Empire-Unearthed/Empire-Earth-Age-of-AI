@@ -608,6 +608,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "game_script/constants.c"
 #include "voice/persona.c"
 #include "voice/texts.c"
+#include "ai/memory.c"   // the AIs' memory: their opinions of the players, made of events
 #include "ai/diplo.c"
 #include "ai/treaty.c"
 #include "game_script/relations.c"

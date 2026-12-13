@@ -98,7 +98,6 @@ internal int g_peace_refused[16][16];
 internal uint32_t g_offer_t[16][16];      // [ai][j]: AI's offer to j stands since (0 none) - STANDING OFFERS
 internal uint32_t g_offer_last[16][16];
 internal int g_offer_ignored[16][16];   // [ai][j]: alliance offers j left unanswered until they were off, in a row (next offer 10/20/40 min later)
-internal float g_opinion[16][16];
 internal uint8_t g_war_betrayal[16][16];  // [ai][j]: the pending answer is to a betrayal
 internal unsigned g_diplo_answers[16];
 internal float g_pressure[16][16];        // [ai][j]: j's soldiers near the AI's base, summed over scans (x0.8 per 10 s)
@@ -505,11 +504,6 @@ internal int strongest_enemy(ee_player *pl, int ai) {
     return best;
 }
 
-internal void opinion_add(int ai, int j, float d) {
-    float v = g_opinion[ai][j] + d;
-    g_opinion[ai][j] = v < -100 ? -100 : v > 100 ? 100 : v;
-}
-
 // log2 from arithmetic only (multiplayer: the C runtime's log2f comes with Windows and may differ between versions;
 // every PC must decide the same). Exponent from the bits, the mantissa m in [1,2) by the atanh series
 // ln m = 2 (t + t^3/3 + t^5/5 + t^7/7), t = (m-1)/(m+1) <= 1/3: error < 1e-5.
@@ -547,7 +541,7 @@ internal void make_peace(int ai, int j, uint32_t now, int rel) {
     g_war_since[ai][j] = g_war_since[j][ai] = 0;
     g_peace_due[ai][j] = 0;
     g_peace_refused[ai][j] = 0;
-    opinion_add(ai, j, 10);
+    op_event(rel == REL_ALLIED ? OP_ALLIANCE : OP_PEACE, ai, j, 10, 0);
 }
 
 internal void declare_war(int ai, int j, uint32_t now) {
@@ -1156,7 +1150,7 @@ internal void capitulate(ee_player *pl, int ai, int a, uint32_t now) {
             make_peace(ai, a, now, REL_ALLIED);
             make_peace(a, ai, now, REL_ALLIED);
             pay_promise(ai, a, NULL);
-            opinion_add(a, ai, gain);
+            op_event(OP_SURRENDER, a, ai, gain, 0);
             g_lord[ai] = a;
             g_lord_since[ai] = now ? now : 1;
             persona_say(pa, L_PEACE_ACCEPT, pl, NULL);
@@ -1188,7 +1182,7 @@ internal void offer_accept(int ai, int j, uint32_t now) {
         g_lord[ai] = j;
         g_lord_since[ai] = now ? now : 1;
         g_war_since[ai][j] = g_war_since[j][ai] = 0;
-        opinion_add(ai, j, 20);
+        op_event(OP_SPARED, ai, j, 20, 0);
         persona_say(pl, L_CAPITULATE_ACCEPTED, pj, NULL);
         if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min: P%d accepts the capitulation, %d resources paid\n", ai, now / 60000.0, j, paid_total);
     } else {   // an alliance against vs, else a peace
@@ -1592,9 +1586,9 @@ internal void reputation_pass(uint32_t now) {
                     float d = -15.0f * (float)trait(po, T_LOYALTY) / 100.0f;
                     if (allied_both(o, y)) d *= 2;
                     if (vassal) d *= fresh ? 5 : 3;
-                    opinion_add(o, x, d);
+                    op_event(OP_BETRAYED_OTHER, o, x, d, y);
                 }
-                if (vassal && mod_ai(y)) opinion_add(y, x, -40);
+                if (vassal && mod_ai(y)) op_event(OP_LORD_BETRAYED, y, x, -40, 0);
                 if (g_log) fprintf(g_log, "# diplomacy: reputation: P%d broke its alliance with P%d%s - every AI thinks worse of it\n",
                                    x, y, fresh ? " (its vassal, right after accepting the capitulation)" : vassal ? " (its vassal)" : "");
             }
@@ -1618,7 +1612,7 @@ internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
         if (!pj || j == (int)ai) continue;
         int s = stance_of(pj, (int)ai), mine = stance_of(pl, j);
         if (!g_diplo_seen[ai]) {
-            g_opinion[ai][j] = mine ? -10.0f : 20.0f;
+            op_start((int)ai, j, mine ? -10.0f : 20.0f);
             if (!mine && !s && !neutral_of((int)ai, j) && !neutral_of(j, (int)ai)) g_ally_since[ai][j] = now ? now : 1;
         }
         if (g_diplo_seen[ai] && !mine && g_own_prev[ai][j]) diplo_cancel_attacks((int)ai, j);   // the AI made peace
@@ -1631,7 +1625,7 @@ internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
         }
         if (turned) {
             int betrayal = g_ally_since[ai][j] && now - g_ally_since[ai][j] > 120000;
-            opinion_add(ai, j, (betrayal ? -60.0f : -40.0f) * (0.5f + trait(pl, T_PRIDE) / 100.0f));
+            op_event(betrayal ? OP_BETRAYAL : OP_WAR, (int)ai, j, (betrayal ? -60.0f : -40.0f) * (0.5f + trait(pl, T_PRIDE) / 100.0f), 0);
             g_war_since[ai][j] = now ? now : 1;
             g_ally_since[ai][j] = 0;
             g_peace_due[ai][j] = 0;
@@ -1701,12 +1695,12 @@ internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
         for (int j = 1; j < n && !first; j++) {
             void *pj = player_at(j);
             if (!pj || j == (int)ai || is_out(pj)) continue;
-            float d = 0;
-            if (!stance_of(pl, j) && !stance_of(pj, (int)ai)) d += trait(pl, T_LOYALTY) / 100.0f;
-            if (stance_of(pl, j)) d -= trait(pl, T_PRIDE) / 200.0f;
-            if (lead && lead != j && stance_of(pj, lead) && stance_of(pl, lead)) d += 0.5f;
-            if (g_opinion[ai][j] < 0) d -= g_opinion[ai][j] * trait(pl, T_FORGIVENESS) / 2000.0f;
-            opinion_add((int)ai, j, d);
+            float d = 0, part[4] = { 0, 0, 0, 0 };   // allied, at war, a common enemy, forgiven (memory.c op_drift)
+            if (!stance_of(pl, j) && !stance_of(pj, (int)ai)) { part[0] = trait(pl, T_LOYALTY) / 100.0f; d += part[0]; }
+            if (stance_of(pl, j)) { part[1] = trait(pl, T_PRIDE) / 200.0f; d -= part[1]; part[1] = -part[1]; }
+            if (lead && lead != j && stance_of(pj, lead) && stance_of(pl, lead)) { part[2] = 0.5f; d += part[2]; }
+            if (g_opinion[ai][j] < 0) { part[3] = g_opinion[ai][j] * trait(pl, T_FORGIVENESS) / 2000.0f; d -= part[3]; part[3] = -part[3]; }
+            op_drift((int)ai, j, part, d);
             if (hum_pair(j, (int)ai)) {   // what the human presumably thinks of this AI: the same drift, middling traits
                 float h = 0;
                 if (!stance_of(pl, j) && !stance_of(pj, (int)ai)) h += 0.5f;
@@ -1745,7 +1739,7 @@ internal void diplo_new_game(void) {
     memset(g_offer_last, 0, sizeof g_offer_last);
     memset(g_offer_ignored, 0, sizeof g_offer_ignored);
     memset(g_betrayal_t, 0, sizeof g_betrayal_t);
-    memset(g_opinion, 0, sizeof g_opinion);
+    mem_reset();
     memset(g_kills, 0, sizeof g_kills);
     memset(g_kills_min, 0, sizeof g_kills_min);
     memset(g_kills_min_t, 0, sizeof g_kills_min_t);
@@ -1786,7 +1780,7 @@ internal void diplo_tribute(void *to, void *from, const int *amount) {
     if (!to || !from || to == from || !mod_ai(pidx(to)) || total <= 0) return;
     int ai = pidx(to), j = pidx(from);
     float gain = (float)total / tribute_worth(to);
-    opinion_add(ai, j, gain);
+    op_event(OP_TRIBUTE, ai, j, gain, total);
     if (g_log) fprintf(g_log, "# diplomacy: P%d receives %d tribute from P%d: opinion +%.0f -> %.0f\n", ai, total, j, gain, g_opinion[ai][j]);
     if (j == own_player()) { char n[16], e[300]; tsub(e, sizeof e, "ev_tribute_in", to, from, "total", tnum(n, total), NULL); llm_happened(ai, "%s", e); }
     tell_event(HE_TRIBUTE, j, ai, game_time() ? game_time() : 1);   // this tribute not in its line (counted before or after)
@@ -1995,7 +1989,7 @@ internal void __thiscall hook_ingame_chat(ee_chat_msg *msg) {
     if (g_log) fprintf(g_log, "# victory: refusal shown: %s\n", line);
 }
 
-// diplo: the stance matrix; diplo A B S: player A takes stance S (0 allied, 1 enemy) towards B, as the stance
+// diplo: the stance matrix; diplo why A B: AI A's opinion of B by its reasons (memory.c); diplo A B S: player A takes stance S (0 allied, 1 enemy) towards B, as the stance
 // message does (tests: what a human's declaration does)
 internal void cmd_diplo(char *out, const char *args) {
     int a = -1, b = -1, s = -1;
@@ -2095,6 +2089,26 @@ internal void cmd_diplo(char *out, const char *args) {
         capitulate(player_at(a), a, b, game_time());
         REPLY("P%d capitulates to P%d: %d %d %d %d %d offered%s\n", a, b, g_promise[a][2], g_promise[a][3], g_promise[a][4],
               g_promise[a][5], g_promise[a][6], g_lord[a] == b ? " - accepted" : "");
+        return;
+    }
+    if (sscanf(args, "why %d %d", &a, &b) == 2) {   // diplo why A B: AI A's opinion of B by kind, the pair's last events
+        if (a < 1 || a > 15 || b < 1 || b > 15) { REPLY("error: diplo why A B (players 1-15)\n"); return; }
+        float sum = 0;
+        REPLY("P%d's opinion of P%d: %.2f\n", a, b, g_opinion[a][b]);
+        for (int k = 0; k < OP_KINDS; k++) {
+            sum += g_mem.part[a][b][k];
+            if (g_mem.part[a][b][k] != 0) REPLY("  %-18s %+8.2f\n", k == OP_LIMIT ? "limit" : k_op_word[k] + 4, g_mem.part[a][b][k]);
+        }
+        REPLY("  %-18s %+8.2f\n", "earlier", g_opinion[a][b] - sum);
+        char why[300];
+        mem_why(why, sizeof why, a, b, 3);
+        REPLY("why: %s\nthe last events:\n", why);
+        for (uint32_t q = 0, shown = 0; q < MEM_N && q < g_mem.next && shown < 20; q++) {
+            uint32_t i = (g_mem.next - 1 - q) % MEM_N;
+            if (g_mem.e[i].ai != a || g_mem.e[i].j != b) continue;
+            shown++;
+            REPLY("  %6.1f min  %-16s %+7.2f  n %d\n", g_mem.e[i].t / 60000.0, k_op_word[g_mem.e[i].kind < OP_KINDS ? g_mem.e[i].kind : OP_START] + 4, g_mem.e[i].pts, g_mem.e[i].n);
+        }
         return;
     }
     if (sscanf(args, "tribute %d %d %d", &a, &b, &s) == 3) {   // diplo tribute A B N: A's tribute of N gold reaches AI B

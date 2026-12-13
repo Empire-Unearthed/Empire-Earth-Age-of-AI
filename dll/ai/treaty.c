@@ -312,7 +312,7 @@ internal void treaty_carry_out(const struct treaty *t) {
     }
     for (int s = 0; s < 2 && treaty_kind(t) == TK_PROPOSAL; s++) {   // a deal made: goodwill (not under a threat)
         int a = s ? t->to : t->from, b = s ? t->from : t->to;
-        if (mod_ai(a)) opinion_add(a, b, 5);
+        if (mod_ai(a)) op_event(OP_DEAL, a, b, 5, 0);
     }
 }
 
@@ -443,7 +443,7 @@ internal void treaty_answer_seen(const struct treaty *t) {
             if (capit) memset(g_promise[p], 0, sizeof g_promise[p]);
             else g_offer_ignored[p][h]++;   // (the next offer later, as for one left unanswered)
             hist_refused(h, p);
-            opinion_add(p, h, -3);
+            op_event(OP_REFUSED, p, h, -3, 0);
             snprintf(line, sizeof line, "%s", word("ds_tr_rejected"));
             talk_note_for(h, p, line);
             if (g_log) fprintf(g_log, "# treaty: P%d rejects P%d's %s at %.1f min\n", h, p, capit ? "capitulation" : "offer", now / 60000.0);
@@ -471,7 +471,7 @@ internal void treaty_answer_seen(const struct treaty *t) {
         tr_answer(p, h, word("ds_tr_refused"), 0, 0);
         for (int i = 0; i < pend.n; i++)
             if (pend.item[i].kind == TI_PEACE || pend.item[i].kind == TI_ALLIANCE) { hist_refused(h, p); break; }
-        if (mod_ai(p)) opinion_add(p, h, -3);
+        if (mod_ai(p)) op_event(OP_REFUSED, p, h, -3, 0);
         if (g_log) fprintf(g_log, "# treaty: P%d rejects P%d's at %.1f min: %s\n", h, p, now / 60000.0, what);
         return;
     }

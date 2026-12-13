@@ -2246,6 +2246,186 @@ ds_in_threatens = {
     pl = "grozi:",
     ru = "угрожает:",
 }
+ds_why = {
+    en = "Why",
+    de = "Warum",
+    fr = "Pourquoi",
+    es = "Por qué",
+    it = "Perché",
+    pt_br = "Por quê",
+    pl = "Dlaczego",
+    ru = "Почему",
+}
+mem_start = {
+    en = "first impression",
+    de = "erster Eindruck",
+    fr = "première impression",
+    es = "primera impresión",
+    it = "prima impressione",
+    pt_br = "primeira impressão",
+    pl = "pierwsze wrażenie",
+    ru = "первое впечатление",
+}
+mem_peace = {
+    en = "peace made",
+    de = "Frieden geschlossen",
+    fr = "paix conclue",
+    es = "paz firmada",
+    it = "pace fatta",
+    pt_br = "paz feita",
+    pl = "zawarty pokój",
+    ru = "заключён мир",
+}
+mem_alliance = {
+    en = "alliance made",
+    de = "Bündnis geschlossen",
+    fr = "alliance conclue",
+    es = "alianza firmada",
+    it = "alleanza fatta",
+    pt_br = "aliança feita",
+    pl = "zawarty sojusz",
+    ru = "заключён союз",
+}
+mem_war = {
+    en = "war declared on it",
+    de = "Kriegserklärung",
+    fr = "guerre déclarée",
+    es = "guerra declarada",
+    it = "guerra dichiarata",
+    pt_br = "guerra declarada",
+    pl = "wypowiedziana wojna",
+    ru = "объявленная война",
+}
+mem_betrayal = {
+    en = "betrayal",
+    de = "Verrat",
+    fr = "trahison",
+    es = "traición",
+    it = "tradimento",
+    pt_br = "traição",
+    pl = "zdrada",
+    ru = "предательство",
+}
+mem_tribute = {
+    en = "tributes",
+    de = "Tribute",
+    fr = "tributs",
+    es = "tributos",
+    it = "tributi",
+    pt_br = "tributos",
+    pl = "trybuty",
+    ru = "дань",
+}
+mem_deal = {
+    en = "treaties",
+    de = "Verträge",
+    fr = "traités",
+    es = "tratados",
+    it = "trattati",
+    pt_br = "tratados",
+    pl = "traktaty",
+    ru = "договоры",
+}
+mem_refused = {
+    en = "offers refused",
+    de = "abgelehnte Angebote",
+    fr = "offres refusées",
+    es = "ofertas rechazadas",
+    it = "offerte rifiutate",
+    pt_br = "ofertas recusadas",
+    pl = "odrzucone oferty",
+    ru = "отвергнутые предложения",
+}
+mem_spared = {
+    en = "accepted its surrender",
+    de = "nahm seine Kapitulation an",
+    fr = "a accepté sa reddition",
+    es = "aceptó su rendición",
+    it = "ha accettato la sua resa",
+    pt_br = "aceitou sua rendição",
+    pl = "przyjął jego kapitulację",
+    ru = "принял его капитуляцию",
+}
+mem_surrender = {
+    en = "surrendered to it",
+    de = "kapitulierte vor ihm",
+    fr = "s'est rendu à lui",
+    es = "se le rindió",
+    it = "si è arreso a lui",
+    pt_br = "rendeu-se a ele",
+    pl = "skapitulował przed nim",
+    ru = "капитулировал перед ним",
+}
+mem_betrayed_other = {
+    en = "betrayed others",
+    de = "Verrat an anderen",
+    fr = "trahison d'autres",
+    es = "traición a otros",
+    it = "tradimento di altri",
+    pt_br = "traição a outros",
+    pl = "zdrada innych",
+    ru = "предательство других",
+}
+mem_lord_betrayed = {
+    en = "turned on its vassal",
+    de = "wandte sich gegen seinen Vasallen",
+    fr = "a attaqué son vassal",
+    es = "atacó a su vasallo",
+    it = "ha attaccato il suo vassallo",
+    pt_br = "atacou seu vassalo",
+    pl = "zwrócił się przeciw wasalowi",
+    ru = "напал на своего вассала",
+}
+mem_allied_time = {
+    en = "time allied",
+    de = "Zeit im Bündnis",
+    fr = "temps d'alliance",
+    es = "tiempo aliados",
+    it = "tempo alleati",
+    pt_br = "tempo aliados",
+    pl = "czas w sojuszu",
+    ru = "время в союзе",
+}
+mem_war_time = {
+    en = "time at war",
+    de = "Zeit im Krieg",
+    fr = "temps de guerre",
+    es = "tiempo en guerra",
+    it = "tempo in guerra",
+    pt_br = "tempo em guerra",
+    pl = "czas wojny",
+    ru = "время войны",
+}
+mem_common_enemy = {
+    en = "common enemy",
+    de = "gemeinsamer Feind",
+    fr = "ennemi commun",
+    es = "enemigo común",
+    it = "nemico comune",
+    pt_br = "inimigo comum",
+    pl = "wspólny wróg",
+    ru = "общий враг",
+}
+mem_forgiven = {
+    en = "forgiven",
+    de = "vergeben",
+    fr = "pardonné",
+    es = "perdonado",
+    it = "perdonato",
+    pt_br = "perdoado",
+    pl = "wybaczone",
+    ru = "прощено",
+}
+mem_earlier = {
+    en = "earlier",
+    de = "früher",
+    fr = "avant",
+    es = "antes",
+    it = "prima",
+    pt_br = "antes",
+    pl = "wcześniej",
+    ru = "раньше",
+}
 ds_ti_tribute = {
     en = "Tribute",
     de = "Tribut",

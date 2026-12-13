@@ -62,7 +62,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   colour (exactly the game's, its deep blue a little lighter; a too dark colour of a personality's own lifted, its hue kept), a dot before it for the relation of the player selected towards it (green allied, grey neutral, red at
   war), the selected AI's opinion of it as a number (you selected: each AI's opinion of you), (V) after a vassal, a
   star while it proposes something to you. In the middle the conversation with the player selected: under its name
-  its civilization, the relation, its lord or vassal and its opinion of you, then one timeline - what it said to you
+  its civilization, the relation, its lord or vassal and its opinion of you - under it why, its largest reasons
+  ("Why: war declared on it -52, first impression +20, tributes +4": the AIs remember what happened between you as
+  events of a kind) -, then one timeline - what it said to you
   and you to it, its words to others you read along, your proposals, its proposals and the answers -, at its end your
   offer, scrolling with it (out of the way while you read back; as many items as a treaty can hold, 8 before), and
   under it Propose, What would it take?, Clear and a line to write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations
