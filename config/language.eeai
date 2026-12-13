@@ -2126,15 +2126,125 @@ ds_in_offers_vs = {
     pl = "proponuje sojusz przeciw",
     ru = "предлагает союз против",
 }
-ds_war_another = {
-    en = "War on another",
-    de = "Krieg gegen Dritte",
-    fr = "Guerre contre un tiers",
-    es = "Guerra contra un tercero",
-    it = "Guerra contro un terzo",
-    pt_br = "Guerra contra um terceiro",
-    pl = "Wojna z innym",
-    ru = "Война с третьим",
+ds_ti_war = {
+    en = "War",
+    de = "Krieg",
+    fr = "Guerre",
+    es = "Guerra",
+    it = "Guerra",
+    pt_br = "Guerra",
+    pl = "Wojna",
+    ru = "Война",
+}
+ds_give = {
+    en = "Give",
+    de = "Schenken",
+    fr = "Offrir",
+    es = "Regalar",
+    it = "Regalare",
+    pt_br = "Presentear",
+    pl = "Podaruj",
+    ru = "Подарить",
+}
+ds_threaten = {
+    en = "Threaten",
+    de = "Drohen",
+    fr = "Menacer",
+    es = "Amenazar",
+    it = "Minacciare",
+    pt_br = "Ameaçar",
+    pl = "Zagroź",
+    ru = "Пригрозить",
+}
+ds_tr_given = {
+    en = "Given",
+    de = "Geschenkt",
+    fr = "Offert",
+    es = "Regalado",
+    it = "Regalato",
+    pt_br = "Presenteado",
+    pl = "Podarowano",
+    ru = "Подарено",
+}
+ds_tr_gift = {
+    en = "Gift",
+    de = "Geschenk",
+    fr = "Cadeau",
+    es = "Regalo",
+    it = "Regalo",
+    pt_br = "Presente",
+    pl = "Dar",
+    ru = "Подарок",
+}
+ds_tr_declared = {
+    en = "War declared",
+    de = "Krieg erklärt",
+    fr = "Guerre déclarée",
+    es = "Guerra declarada",
+    it = "Guerra dichiarata",
+    pt_br = "Guerra declarada",
+    pl = "Wojna wypowiedziana",
+    ru = "Война объявлена",
+}
+ds_ti_or_war = {
+    en = "or else war",
+    de = "sonst Krieg",
+    fr = "sinon la guerre",
+    es = "o la guerra",
+    it = "altrimenti guerra",
+    pt_br = "ou a guerra",
+    pl = "inaczej wojna",
+    ru = "иначе война",
+}
+ds_tr_r_gift_war = {
+    en = "no gifts with a declaration of war",
+    de = "keine Geschenke mit einer Kriegserklärung",
+    fr = "pas de cadeaux avec une déclaration de guerre",
+    es = "no hay regalos con una declaración de guerra",
+    it = "niente regali con una dichiarazione di guerra",
+    pt_br = "sem presentes com uma declaração de guerra",
+    pl = "żadnych prezentów z wypowiedzeniem wojny",
+    ru = "никаких подарков с объявлением войны",
+}
+ds_threat_left = {
+    en = "Threat refused - time left to declare the war:",
+    de = "Drohung abgelehnt - Zeit, den Krieg zu erklären:",
+    fr = "Menace refusée - temps restant pour déclarer la guerre :",
+    es = "Amenaza rechazada - tiempo para declarar la guerra:",
+    it = "Minaccia respinta - tempo per dichiarare guerra:",
+    pt_br = "Ameaça recusada - tempo para declarar a guerra:",
+    pl = "Groźba odrzucona - czas na wypowiedzenie wojny:",
+    ru = "Угроза отвергнута - время объявить войну:",
+}
+ds_threat_empty = {
+    en = "did not carry out the threat.",
+    de = "hat die Drohung nicht wahr gemacht.",
+    fr = "n'a pas mis sa menace à exécution.",
+    es = "no cumplió su amenaza.",
+    it = "non ha messo in atto la minaccia.",
+    pt_br = "não cumpriu a ameaça.",
+    pl = "nie spełnił groźby.",
+    ru = "не выполнил угрозу.",
+}
+ds_tr_you_threaten = {
+    en = "You threaten:",
+    de = "Sie drohen:",
+    fr = "Vous menacez :",
+    es = "Amenazas:",
+    it = "Minacci:",
+    pt_br = "Você ameaça:",
+    pl = "Grozisz:",
+    ru = "Вы угрожаете:",
+}
+ds_in_threatens = {
+    en = "threatens:",
+    de = "droht:",
+    fr = "menace :",
+    es = "amenaza:",
+    it = "minaccia:",
+    pt_br = "ameaça:",
+    pl = "grozi:",
+    ru = "угрожает:",
 }
 ds_ti_tribute = {
     en = "Tribute",
@@ -2177,14 +2287,14 @@ ds_declare_war = {
     ru = "Объявить войну",
 }
 ds_war_sure = {
-    en = "Sure? Click again",
-    de = "Sicher? Nochmals klicken",
-    fr = "Sûr ? Cliquez encore",
-    es = "¿Seguro? Pulse otra vez",
-    it = "Sicuro? Clicca ancora",
-    pt_br = "Certeza? Clique de novo",
-    pl = "Na pewno? Kliknij znowu",
-    ru = "Точно? Нажмите ещё раз",
+    en = "Sure?",
+    de = "Sicher?",
+    fr = "Sûr ?",
+    es = "¿Seguro?",
+    it = "Sicuro?",
+    pt_br = "Certeza?",
+    pl = "Na pewno?",
+    ru = "Точно?",
 }
 ds_declares_war = {
     en = "declares war.",

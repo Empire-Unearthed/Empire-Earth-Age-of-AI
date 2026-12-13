@@ -1452,6 +1452,7 @@ internal void leads_release(int ai) {
     if (g_ld[ai].phase) ld_release((unsigned)ai, "its attack is called off - back to the game", g_ld[ai].last);
 }
 internal void treaty_pays(void);       // (treaty.c)
+internal void treaty_threats(void);    // (treaty.c)
 internal void treaty_requests(void);
 internal void diplo_safe_point(void) {
     victory_off_pass();
@@ -1461,6 +1462,7 @@ internal void diplo_safe_point(void) {
         treaty_requests();      // a stance set allied by one side: a proposal (on every PC alike)
     }
     treaty_pays();   // the tributes each minute: by game time, on every PC
+    treaty_threats();   // the threats refused: kept or empty
     for (int i = 1; i < 16; i++) {   // attacks made of citizens: called off whatever the stance
         if (!g_cancel_cit_queue[i]) continue;
         LONG q = os_atomic_xchg(&g_cancel_cit_queue[i], 0);

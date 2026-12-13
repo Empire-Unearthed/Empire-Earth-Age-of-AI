@@ -509,22 +509,23 @@ task: a poll left running after its caller gave up keeps sending commands to wha
   fired; the menus' clicks by the mouse often don't take headless). The game setup screen: main menu 512,268, the
   single-player menu 748,143 by `vclick` (form 12, 6, then 26); its map type list is 179, Start 10.
 - `mapoptions`: the setup screen's Age of AI options button clicked (shown only with that type chosen).
-- `dscreen [close | game | select P | rows | say TEXT | war | tr ...]`: the mod's diplomacy screen (screens/diplomacy.c)
+- `dscreen [close | game | select P | rows | say TEXT | tr ...]`: the mod's diplomacy screen (screens/diplomacy.c)
   shown whatever `diplomacy_screen` says, or closed (when it is the top form), or the game's own (form 27) shown - to
   compare: `shot` then; `select P` as a click on P's row, `rows` the screen's texts (the rows with the dot's relation,
   the header, the timeline, a proposal's card, your offer with its amounts and its last answer, the items - a grey
-  one with its reason -, Declare war), `say TEXT` TEXT sent to the player selected as Send does (`say -`: the line
+  one with its reason -, Propose's text: what the offer is), `say TEXT` TEXT sent to the player selected as Send does (`say -`: the line
   written, as Enter - Enter itself comes through the keyboard device, not from the pipe; `wtype` types into the line
-  after a `vclick` on it), `war` a click on Declare war (the second declares); your offer to the player selected:
-  `tr item I` (the items' button I: 0 tribute, 1 peace, 2 alliance, 3 vassal, 4 war on another), `tr who I` (line
+  after a `vclick` on it); your offer to the player selected:
+  `tr item I` (the items' button I: 0 tribute, 1 peace, 2 alliance, 3 vassal, 4 war - on the player selected first), `tr who I` (line
   I's giver switched: you, the player selected; a war's who declares it), `tr res I` (line I's resource stepped; a
   war's: on whom), `tr add me|them KIND [X] [A]` (KIND tribute|minute|peace|alliance|war|vassal; X a
   resource 2-6 food..iron, or war's player), `tr amount I A` (typed into line I's box), `tr mode I` (once / each
-  minute), `tr del I`, `tr propose`, `tr ask` (What would it take?), `tr clear`, `tr accept` / `tr reject` / `tr
+  minute), `tr del I`, `tr propose` (Propose, Give, Threaten; Declare war twice), `tr ask` (What would it take?), `tr clear`, `tr accept` / `tr reject` / `tr
   counter` (a proposal to you, or an AI's standing offer - `diplo offer A B C`, `diplo capit A B` stage one), `tr from`
   (your offer, sent as the selected player's proposal to you).
 - `treaty`: the treaties' counts (proposed, accepted, refused, not possible - ai/treaty.c), the proposals waiting
-  for a human's answer and the tributes each minute still running.
+  for a human's answer, the tributes each minute still running and the threats (kept, empty, one refused whose war is
+  still to declare).
 - `neutral [A B allied|neutral|enemy [one|game]]`: the relation of A and B set, both ways (game/neutral.c - the neutral
   stance: the game's 0 without an ally's teams, sight, gates and healing; enemy: a war begun by A), `one` A's towards B
   alone (two-sided relations make the pair two-sided at the next safe point: at war if either is), `game` A's stance

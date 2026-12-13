@@ -68,9 +68,14 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   under it Propose, What would it take?, Clear and a line to write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations
   and the tributes running. On the right the items in colours (resources gold, peace grey, an alliance green,
   war red), a click each into your offer: a tribute (a line of 100 - in it who gives it, you or the
-  other, the resource to pick, the amount to type and once or each minute for 10 minutes), peace, an alliance, it becoming your vassal, war on another player (one entry: its line in your offer has a
-  button for who declares it, you or it, and one for on whom, each stepping to the next war that can be) - grey while
-  it can't be, a click says why -, and Declare war (a second click declares it: one-sided, no answer needed). An offer to a computer player is proposed: the AI
+  other, the resource to pick, the amount to type and once or each minute for 10 minutes), peace, an alliance, it becoming your vassal, war (one entry: its line in your offer has a
+  button for who declares it, you or it, and one for on whom - the player you talk to first, then each other war that
+  can be) - grey while it can't be, a click says why. Propose says what the offer is: an offer of only what you give
+  is a gift (Give: carried out at once, no answer needed); your war on the player you talk to alone is a declaration
+  (Declare war, a second click declares it); with demands it is a threat (Threaten) - not binding: accepted, the rest
+  is carried out and no war; refused, nothing happens and you have 3 minutes to declare the war yourself (the time
+  left in your offer's line), else the threat was empty and the other is told so. The AIs keep count of the threats
+  you kept and left empty. An offer to a computer player is proposed: the AI
   answers by its personality's rules (what the treaty is worth to it, its opinion, its pride after a declaration of
   war, its allies' say) and, when it refuses for the price alone, names the tribute that would do; "What would it
   take?" asks that before proposing and adds it. Nothing is paid before a treaty is accepted (the game's own screen

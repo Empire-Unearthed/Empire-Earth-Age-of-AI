@@ -35,7 +35,8 @@ internal const char *const k_words[] = {
     "ds_tr_accepted", "ds_tr_refused", "ds_tr_impossible", "ds_tr_would_accept", "ds_tr_price", "ds_tr_pay_ended", "ds_tr_r_player", "ds_tr_r_empty",
     "ds_tr_r_teams", "ds_tr_r_amount", "ds_tr_r_pay", "ds_tr_r_peace", "ds_tr_r_allied", "ds_tr_r_at_war", "ds_tr_r_vassal", "ds_tr_r_human",
     "ds_tr_r_lord", "ds_tr_r_never", "ds_tr_r_block", "ds_tr_r_soon", "ds_accept", "ds_reject", "ds_tr_rejected", "ds_tr_thinking", "ds_in_proposes", "ds_in_proposes_stance", "ds_in_proposes_see", "ds_in_offers_vs",
-    "ds_war_another", "ds_ti_tribute", "ds_tr_gives_all", "ds_counter", "ds_declare_war", "ds_war_sure", "ds_declares_war", "ds_once", "ds_per_minute", "ds_your_offer", "ds_tr_you_propose", "ds_mark_vassal", "ds_tr_running", "ds_min_left",
+    "ds_ti_war", "ds_ti_tribute", "ds_tr_gives_all", "ds_give", "ds_threaten", "ds_tr_given", "ds_tr_gift", "ds_tr_declared",
+    "ds_ti_or_war", "ds_tr_r_gift_war", "ds_threat_left", "ds_threat_empty", "ds_tr_you_threaten", "ds_in_threatens", "ds_counter", "ds_declare_war", "ds_war_sure", "ds_declares_war", "ds_once", "ds_per_minute", "ds_your_offer", "ds_tr_you_propose", "ds_mark_vassal", "ds_tr_running", "ds_min_left",
     "size", "amount",                                                      // shared: others are it (map_forest_size, map_forests)
 };
 #define N_WORDS (int)(sizeof k_words / sizeof *k_words)
