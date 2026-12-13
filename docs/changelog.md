@@ -53,8 +53,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - A diplomacy screen of the mod's own is being built: what each AI thinks of you, vassals and allies at a glance, a
   chat with each player, treaties made of items. `[general] diplomacy_screen = 1` (advanced, off by default) opens it
   in place of the game's screen from the Diplomacy button, in that screen's look (dark and see-through: the game
-  goes on behind it and stays in view; every button and box as high as its buttons). Three columns, each in a field of
-  its own with a thin border and scrolling on its own, smoothly by pixels (a row half out of view is shown cut at the
+  goes on behind it and stays in view; every button and box as high as its buttons). Three columns on one grid - their headings on one line, their
+  fields from one top to one bottom, two rows of buttons under them -, each in a field of its own with a thin border and scrolling on its own, smoothly by pixels (a row half out of view is shown cut at the
   border) - the mouse wheel over it, or the game's own scroll bar beside it while it holds more than fits (its
   arrows, held to repeat; the silver ball dragged; a click beside the ball for a page); the timeline scrolls back through the older lines and stays where you are while new ones
   come. On the left the players - each name in its

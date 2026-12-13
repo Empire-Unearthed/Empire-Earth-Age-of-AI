@@ -3277,6 +3277,25 @@ internal inline uint8_t *ui_edit_box_dirty_now_at(const ui_edit_box *o) { return
 internal inline uint8_t ui_edit_box_get_always_dirty_on(const ui_edit_box *o) { return *(uint8_t *)((uint8_t *)o + of_ui_control_always_dirty_on); }
 internal inline void ui_edit_box_set_always_dirty_on(ui_edit_box *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_ui_control_always_dirty_on) = v; }
 internal inline uint8_t *ui_edit_box_always_dirty_on_at(const ui_edit_box *o) { return (uint8_t *)((uint8_t *)o + of_ui_control_always_dirty_on); }
+// its text's rectangle (a GERectangle: bottom, left, right, top), the box's less its border (UIControl's): the
+// constructor, SetLocation and ChangeWidth (0x1006B149) set it, CopyData copies it to where DrawTextA draws from
+// (+0xA0) - its first line drawn at text_top, each next a font's height lower (DrawTextA, 0x1006C5AE)
+internal inline float ui_edit_box_get_text_bottom(const ui_edit_box *o) { return *(float *)((uint8_t *)o + of_ui_edit_box_text_bottom); }
+internal inline void ui_edit_box_set_text_bottom(ui_edit_box *o, float v) { *(float *)((uint8_t *)o + of_ui_edit_box_text_bottom) = v; }
+internal inline float *ui_edit_box_text_bottom_at(const ui_edit_box *o) { return (float *)((uint8_t *)o + of_ui_edit_box_text_bottom); }
+internal inline float ui_edit_box_get_text_left(const ui_edit_box *o) { return *(float *)((uint8_t *)o + of_ui_edit_box_text_left); }
+internal inline void ui_edit_box_set_text_left(ui_edit_box *o, float v) { *(float *)((uint8_t *)o + of_ui_edit_box_text_left) = v; }
+internal inline float *ui_edit_box_text_left_at(const ui_edit_box *o) { return (float *)((uint8_t *)o + of_ui_edit_box_text_left); }
+internal inline float ui_edit_box_get_text_right(const ui_edit_box *o) { return *(float *)((uint8_t *)o + of_ui_edit_box_text_right); }
+internal inline void ui_edit_box_set_text_right(ui_edit_box *o, float v) { *(float *)((uint8_t *)o + of_ui_edit_box_text_right) = v; }
+internal inline float *ui_edit_box_text_right_at(const ui_edit_box *o) { return (float *)((uint8_t *)o + of_ui_edit_box_text_right); }
+internal inline float ui_edit_box_get_text_top(const ui_edit_box *o) { return *(float *)((uint8_t *)o + of_ui_edit_box_text_top); }
+internal inline void ui_edit_box_set_text_top(ui_edit_box *o, float v) { *(float *)((uint8_t *)o + of_ui_edit_box_text_top) = v; }
+internal inline float *ui_edit_box_text_top_at(const ui_edit_box *o) { return (float *)((uint8_t *)o + of_ui_edit_box_text_top); }
+// what DrawTextA draws its lines with (a GEText: its font the box's)
+internal inline ee_text *ui_edit_box_get_text(const ui_edit_box *o) { return *(ee_text **)((uint8_t *)o + of_ui_edit_box_text); }
+internal inline void ui_edit_box_set_text(ui_edit_box *o, ee_text *v) { *(ee_text **)((uint8_t *)o + of_ui_edit_box_text) = v; }
+internal inline ee_text **ui_edit_box_text_at(const ui_edit_box *o) { return (ee_text **)((uint8_t *)o + of_ui_edit_box_text); }
 
 // class UIFullBackground (ui_full_background)
 // made in 0x58E400
@@ -3803,6 +3822,12 @@ internal inline uint8_t *ui_text_label_always_dirty_on_at(const ui_text_label *o
 internal inline ee_ui_label_text *ui_text_label_get_text(const ui_text_label *o) { return *(ee_ui_label_text **)((uint8_t *)o + of_ui_text_label_text); }
 internal inline void ui_text_label_set_text(ui_text_label *o, ee_ui_label_text *v) { *(ee_ui_label_text **)((uint8_t *)o + of_ui_text_label_text) = v; }
 internal inline ee_ui_label_text **ui_text_label_text_at(const ui_text_label *o) { return (ee_ui_label_text **)((uint8_t *)o + of_ui_text_label_text); }
+// its text's place across its rectangle: 0 at the left, 1 centred, 2 at the right (UITextLabel::SetAlignment,
+// Low-Level Engine.dll 0x1000DB8C, writes it; ComputeTextLabelRect, 0x1007BFB0, places a line's text by it when
+// the rectangle or the text is set - DrawTextA reads it too)
+internal inline uint32_t ui_text_label_get_alignment(const ui_text_label *o) { return *(uint32_t *)((uint8_t *)o + of_ui_text_label_alignment); }
+internal inline void ui_text_label_set_alignment(ui_text_label *o, uint32_t v) { *(uint32_t *)((uint8_t *)o + of_ui_text_label_alignment) = v; }
+internal inline uint32_t *ui_text_label_alignment_at(const ui_text_label *o) { return (uint32_t *)((uint8_t *)o + of_ui_text_label_alignment); }
 
 // class UITriStateCheckBox (ui_tri_state_check_box)
 // made in 0x57ED81
@@ -4260,6 +4285,11 @@ internal int spec_ui_forms_select(int build) {
         of_ui_combo_box_fixed_lines = 0xDB;
         vt_ui_edit_box = 0x0082D3E8;
         size_ui_edit_box = 0x1E0;
+        of_ui_edit_box_text_bottom = 0xC8;
+        of_ui_edit_box_text_left = 0xCC;
+        of_ui_edit_box_text_right = 0xD0;
+        of_ui_edit_box_text_top = 0xD4;
+        of_ui_edit_box_text = 0x114;
         vt_ui_full_background = 0x0082F808;
         size_ui_full_background = 0x2C;
         vt_uilb_string = 0x0082DE2C;
@@ -4278,6 +4308,7 @@ internal int spec_ui_forms_select(int build) {
         vt_ui_text_label = 0x0082D484;
         size_ui_text_label = 0x124;
         of_ui_text_label_text = 0x108;
+        of_ui_text_label_alignment = 0x11C;
         vt_ui_tri_state_check_box = 0x0082EB38;
         size_ui_tri_state_check_box = 0x110;
         return 0;
@@ -4650,6 +4681,11 @@ internal int spec_ui_forms_select(int build) {
         of_ui_combo_box_fixed_lines = 0xDB;
         vt_ui_edit_box = 0x00842C98;
         size_ui_edit_box = 0x1E0;
+        of_ui_edit_box_text_bottom = 0xC8;
+        of_ui_edit_box_text_left = 0xCC;
+        of_ui_edit_box_text_right = 0xD0;
+        of_ui_edit_box_text_top = 0xD4;
+        of_ui_edit_box_text = 0x114;
         vt_ui_full_background = 0x008450EC;
         size_ui_full_background = 0x2C;
         vt_uilb_string = 0x008436DC;
@@ -4668,6 +4704,7 @@ internal int spec_ui_forms_select(int build) {
         vt_ui_text_label = 0x00842D34;
         size_ui_text_label = 0x124;
         of_ui_text_label_text = 0x108;
+        of_ui_text_label_alignment = 0x11C;
         vt_ui_tri_state_check_box = 0x008443F8;
         size_ui_tri_state_check_box = 0x110;
         return 0;

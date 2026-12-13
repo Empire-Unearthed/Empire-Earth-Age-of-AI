@@ -166,6 +166,20 @@ internal inline void edit_box_set_rectangle(ee_ui_control *box, const float rect
     ui_control_set_rectangle(box, (void *)rect);
     ((void (__thiscall *)(ee_ui_control *, unsigned long))*(void **)data_ui_imports_iat_edit_box_change_width)(box, (unsigned long)(rect[2] - rect[1] + 1.0f));
 }
+// a one-line edit box's text in the middle of its height, as a button's, and as far in from its left (the box draws
+// its first line at its text rectangle's top left, the border in): after edit_box_set_rectangle - its font's height
+// read from its text
+internal inline void edit_box_center_text(ee_ui_control *box) {
+    ui_edit_box *e = (ui_edit_box *)box;
+    ee_text *t = ui_edit_box_get_text(e);
+    ee_font *f = t ? text_get_font(t) : NULL;
+    if (!f || font_get_height(f) <= 0) return;
+    float top = ui_control_get_top(box), h = ui_control_get_bottom(box) - top, in = (h - (float)font_get_height(f)) / 2;
+    float border = (float)ui_control_get_border(box);
+    in = in > border ? (float)(int)in : border;
+    ui_edit_box_set_text_top(e, top + in);
+    ui_edit_box_set_text_left(e, ui_control_get_left(box) + in);
+}
 // Enter down now (UIControl::EnterKeyPressed: the keyboard device's, as the edit boxes ask it)
 internal inline int ui_enter_key_pressed(void) { return ((char (__cdecl *)(void))*(void **)data_ui_imports_iat_control_enter_key_pressed)() != 0; }
 // a drop-down list as the map panel makes its own, without lines (combo_box_append): not added to its form yet. The

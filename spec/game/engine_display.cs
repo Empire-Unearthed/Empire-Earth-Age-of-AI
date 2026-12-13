@@ -12,6 +12,11 @@ unsafe struct GEFont
 
     [offset(0x24), found(c)]
     void* bitmap;
+
+    /// a line's height (pixels): an edit box's and a label's lines are this far apart (UIEditBox::DrawTextA,
+    /// UITextLabel::DrawTextA)
+    [offset(0x2C), found(c)]
+    int32 height;
 }
 
 [c_type("ee_input_mouse")]

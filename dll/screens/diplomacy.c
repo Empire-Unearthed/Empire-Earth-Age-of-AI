@@ -240,21 +240,26 @@ internal void ds_close(void) {
 internal uint32_t __thiscall ds_on_close(void *ev, ee_ui_form *form, uint32_t arg) { (void)ev; (void)form; (void)arg; ds_close(); return 0; }
 
 // THE LAYOUT, in the design's pixels (THE SCALE): three columns inside the margin - the players (about a quarter of
-// the panel), the conversation, the items (a fifth) -, Close under the items
+// the panel), the conversation, the items (a fifth) -, on one grid (the player 2026-12-13: "the ui looks a bit messy,
+// noting looks aligned properly"): across the three a head (the title, the name selected and its line), the frames
+// from one top to one bottom, under them two rows of a button's height - the legend's two lines; Propose, What would
+// it take?, Clear over the line to write in and Send; Declare war over Close
 #define DS_MARGIN 24
 #define DS_GAP 16       // between the columns
+#define DS_HEAD_H 64    // the head: the frames' top under it
+#define DS_VGAP 10      // the frames to the rows under them, the rows apart
 // every button and box one height, the game's diplomacy screen's (the player 2026-12-12): its OK 55 pixels high at
 // 2560 x 1440, 29.3 of the design's; a stack of them 4 apart, the players' rows 2
 #define DS_BTN_H 29.33f
 #define DS_BTN_STEP (DS_BTN_H + 4)
 #define DS_ROW_H (DS_BTN_H + 2)
-#define DS_SEND_W 130
 // a GERectangle (bottom, left, right, top) in the window's pixels
 internal void ds_rect(float *rc, float left, float top, float right, float bottom) { rc[0] = bottom, rc[1] = left, rc[2] = right, rc[3] = top; }
 internal const float k_ds_none[4] = { 1, 0, 1, 0 };   // a control not in use: shrunk to the corner's pixel
 internal void ds_hide(ee_ui_control *c) { if (c) ui_control_set_rectangle(c, (float *)k_ds_none); }
-// the columns in the window's pixels: the players l0..l1, the conversation m0..m1, the items r0..r1; top..bottom
-struct ds_cols { float l0, l1, m0, m1, r0, r1, top, bottom; };
+// the columns in the window's pixels: the players l0..l1, the conversation m0..m1, the items r0..r1; top..bottom; the
+// frames ft..fb, the rows under them from row1 (the upper's top) and row2 (the lower's)
+struct ds_cols { float l0, l1, m0, m1, r0, r1, top, bottom, ft, fb, row1, row2; };
 internal struct ds_cols ds_columns(void) {
     struct ds_cols c;
     float l = DS_LEFT * (float)g_ds.w + ds_px(DS_MARGIN), r = DS_RIGHT * (float)g_ds.w - ds_px(DS_MARGIN), inner = (r - l) / ds_scale();
@@ -264,6 +269,8 @@ internal struct ds_cols ds_columns(void) {
     c.l0 = l, c.l1 = l + ds_px(lw), c.r1 = r, c.r0 = r - ds_px(rw);
     c.m0 = c.l1 + ds_px(DS_GAP), c.m1 = c.r0 - ds_px(DS_GAP);
     c.top = DS_TOP * (float)g_ds.h + ds_px(DS_MARGIN), c.bottom = DS_BOTTOM * (float)g_ds.h - ds_px(DS_MARGIN);
+    c.ft = c.top + ds_px(DS_HEAD_H);
+    c.row2 = c.bottom - ds_px(DS_BTN_H), c.row1 = c.row2 - ds_px(DS_VGAP + DS_BTN_H), c.fb = c.row1 - ds_px(DS_VGAP);
     return c;
 }
 
@@ -293,6 +300,7 @@ internal void ds_put_edit(ee_ui_control *e, float left, float top, float right, 
     ds_rect(rc, left, top, right, bottom);
     edit_box_set_rectangle(e, rc);
     ui_control_change_font(e, ds_body_font());
+    edit_box_center_text(e);   // its text in the middle, as the buttons' beside it
 }
 
 // the pixels a column's top is scrolled down by from what it holds' top
@@ -381,7 +389,7 @@ internal void ds_frame_put(int k, float left, float top, float right, float bott
 internal void ds_items_frame(int self) {
     struct ds_cols c = ds_columns();
     if (self) ds_hide(g_ds.pane[DS_P_ITEMS].frame);
-    else ds_frame_put(DS_P_ITEMS, c.r0, c.top, c.r1, c.bottom - ds_px(DS_BTN_H + 10 + DS_BTN_H + 8));
+    else ds_frame_put(DS_P_ITEMS, c.r0, c.ft, c.r1, c.fb);
 }
 // a button with a picture hidden by its display mode, not shrunk as the others: it draws its picture at its corner
 // at the picture's size whatever its rectangle (the window's top left corner)
@@ -416,11 +424,11 @@ internal void ds_pics_scale(void) {
         if (g_ds.pic[i]) bitmap_set_xy_scale(g_ds.pic[i], g_ds.pic_base[i] * s, g_ds.pic_base[i] * s);
 }
 
-// THE PLAYERS: the rows under the title and their frames (the selected one's a button's bevel, the others none) - as
-// many as fit over the legend at the column's foot, from the first scrolled to
+// THE PLAYERS: the rows in the column's frame and their frames (the selected one's a button's bevel, the others none),
+// from the first scrolled to; the opinions at the right
 internal void ds_place_rows(void) {
     struct ds_cols c = ds_columns();
-    float ft = c.top + ds_px(52), fb = c.bottom - ds_px(22) * (float)DS_LEGEND - ds_px(8);   // the frame over the legend
+    float ft = c.ft, fb = c.fb;
     float y0 = ft + ds_px(DS_PAD), x0 = c.l0 + ds_px(DS_PAD), x1 = c.l1 - ds_px(DS_PAD), rh = ds_px(DS_ROW_H);
     struct ds_pane *p = &g_ds.pane[DS_P_ROWS];
     ds_frame_put(DS_P_ROWS, c.l0, ft, c.l1, fb);
@@ -444,8 +452,8 @@ internal void ds_place_rows(void) {
         ui_control_set_border(g_ds.row[i].button, g_ds.row[i].player == g_ds.sel ? ds_bevel() : 0);
         float yt = y + ds_px(2), yb = y + ds_px(DS_ROW_H - 2);
         ds_put(g_ds.row[i].cell[DS_DOT], x0 + ds_px(4), yt, x0 + ds_px(20), yb, ds_body_font());
-        ds_put(g_ds.row[i].cell[DS_NAME], x0 + ds_px(22), yt, x1 - ds_px(46), yb, ds_body_font());
-        ds_put(g_ds.row[i].cell[DS_OPINION], x1 - ds_px(44), yt, x1 - ds_px(2), yb, ds_body_font());
+        ds_put(g_ds.row[i].cell[DS_NAME], x0 + ds_px(22), yt, x1 - ds_px(52), yb, ds_body_font());
+        ds_put(g_ds.row[i].cell[DS_OPINION], x1 - ds_px(50), yt, x1 - ds_px(8), yb, ds_body_font());
     }
     g_ds.sel_placed = g_ds.sel;
     ds_pane_bar(DS_P_ROWS);
@@ -453,9 +461,9 @@ internal void ds_place_rows(void) {
 
 internal int ds_tribute(int kind) { return kind == TI_TRIBUTE || kind == TI_TRIBUTE_MIN; }
 
-// THE CONVERSATION: from the bottom up - the line to write in and Send; Propose, What would it take?, Clear -, the
-// timeline in its frame over them up to the header (you selected: down to the bottom, those hidden). Placed when the
-// window or who is selected changed (you or another, a card or none: the groups shown); force: anyway
+// THE CONVERSATION: the header, the timeline in its frame, under it Propose, What would it take?, Clear over the line
+// to write in and Send (you selected: those hidden, the frame where it ends anyway - the columns' one bottom). Placed
+// when the window or who is selected changed (you or another, a card or none: the groups shown); force: anyway
 internal void ds_tl_place(void);
 internal void ds_chat_fill(int j);
 internal void ds_mid_layout(int force) {
@@ -469,20 +477,19 @@ internal void ds_mid_layout(int force) {
     ui_form_group_hide(g_ds.form, DS_G_CARD, !(key & 2));
     if (!moved) return;
     struct ds_cols c = ds_columns();
-    float m0 = c.m0, m1 = c.m1, w = m1 - m0, y = c.bottom, g = ds_px(8), bh = ds_px(DS_BTN_H), pad = ds_px(DS_PAD);
+    float m0 = c.m0, m1 = c.m1, w = m1 - m0, y = c.fb, g = ds_px(8), bh = ds_px(DS_BTN_H), pad = ds_px(DS_PAD);
     ds_put(g_ds.name, m0, c.top, m1, c.top + ds_px(34), ds_name_font());
     ds_put(g_ds.info, m0, c.top + ds_px(36), m1, c.top + ds_px(60), ds_body_font());
-    if (!self) {   // the line to write in and Send; over it Propose, What would it take?, Clear
-        ds_put_edit(g_ds.input, m0, y - bh, m1 - ds_px(DS_SEND_W + 10), y);
-        ds_put_button(g_ds.send, m1 - ds_px(DS_SEND_W), y - bh, m1, y, ds_btn_font());
-        y -= bh + ds_px(10);
-        ds_put_button(g_ds.propose, m0, y - bh, m0 + w * 0.30f - g, y, ds_btn_font());
-        ds_put_button(g_ds.ask, m0 + w * 0.30f, y - bh, m0 + w * 0.76f - g, y, ds_btn_font());
-        ds_put_button(g_ds.clear, m0 + w * 0.76f, y - bh, m1, y, ds_btn_font());
-        y -= bh + ds_px(8);
+    if (!self) {   // Propose, What would it take?, Clear over the line to write in and Send: Send under Clear, as wide
+        float cl = m1 - w * 0.24f, pr = m0 + w * 0.28f;
+        ds_put_button(g_ds.propose, m0, c.row1, pr, c.row1 + bh, ds_btn_font());
+        ds_put_button(g_ds.ask, pr + g, c.row1, cl - g, c.row1 + bh, ds_btn_font());
+        ds_put_button(g_ds.clear, cl, c.row1, m1, c.row1 + bh, ds_btn_font());
+        ds_put_edit(g_ds.input, m0, c.row2, cl - g, c.row2 + bh);
+        ds_put_button(g_ds.send, cl, c.row2, m1, c.row2 + bh, ds_btn_font());
     }
     // the timeline in its frame, the bar's room always kept (the talk is wrapped to its width)
-    float ft = c.top + ds_px(64);
+    float ft = c.ft;
     ds_frame_put(DS_P_CHAT, m0, ft, m1, y);
     ds_items_frame(self);
     struct ds_pane *p = &g_ds.pane[DS_P_CHAT];
@@ -499,8 +506,8 @@ internal void ds_mid_layout(int force) {
 // scroll bar inside the column at its right (the window's frame beside it): the items narrower while it shows
 internal void ds_place_items(void) {
     struct ds_cols c = ds_columns();
-    float pad = ds_px(DS_PAD), top = c.top + pad, r0 = c.r0 + pad, r1 = c.r1 - pad, y = top;
-    float lim = c.bottom - ds_px(DS_BTN_H + 10 + DS_BTN_H + 8) - pad;   // in its frame, over Declare war
+    float pad = ds_px(DS_PAD), top = c.ft + pad, r0 = c.r0 + pad, r1 = c.r1 - pad, y = top;
+    float lim = c.fb - pad;   // in its frame, over Declare war
     float bh = ds_px(DS_BTN_H), step = ds_px(DS_BTN_STEP), it[DS_PAL][2], who = -1, end = top;
     int col = 0, wars = 0;
     for (int i = 0; i < g_ds.pal_n && i < DS_PAL; i++) {
@@ -559,11 +566,11 @@ internal void ds_place(void) {
     float fl = DS_LEFT * (float)w, fr = DS_RIGHT * (float)w, ft = DS_TOP * (float)h, fb = DS_BOTTOM * (float)h;
     ds_put(g_ds.backdrop, fl, ft, fr, fb, NULL);
     ui_control_set_border(g_ds.backdrop, ds_bevel());
-    ds_put(g_ds.title, c.l0, c.top, c.l1, c.top + ds_px(44), ui_font_title(ds_font_px(34)));
-    ds_put_button(g_ds.close, c.r0, c.bottom - ds_px(DS_BTN_H), c.r1, c.bottom, ds_btn_font());
-    for (int i = 0; i < DS_LEGEND; i++) {
-        float t = c.bottom - ds_px(22) * (float)(DS_LEGEND - i);
-        ds_put(g_ds.legend[i], c.l0 + ds_px(4), t, c.l1, t + ds_px(22), ds_small_font());
+    ds_put(g_ds.title, c.l0, c.top, c.l1, c.top + ds_px(34), ds_name_font());   // the name's line: one font, one middle
+    ds_put_button(g_ds.close, c.r0, c.row2, c.r1, c.row2 + ds_px(DS_BTN_H), ds_btn_font());
+    for (int i = 0; i < DS_LEGEND; i++) {   // two by two in the rows' lines, the dots under the players' dots
+        float t = i < 2 ? c.row1 : c.row2, x = c.l0 + ds_px(DS_PAD + 4) + (i & 1) * (c.l1 - c.l0) / 2;
+        ds_put(g_ds.legend[i], x, t, i & 1 ? c.l1 : x + (c.l1 - c.l0) / 2, t + ds_px(DS_BTN_H), ds_small_font());
     }
     if (g_ds.measure) ui_control_change_font(g_ds.measure, ds_body_font());
     ds_pics_scale();
@@ -1278,7 +1285,7 @@ internal void ds_pal_fill(int j) {
     if (on != g_ds.declare_on) {
         g_ds.declare_on = on;
         struct ds_cols c = ds_columns();
-        if (on) ds_put_button(g_ds.declare, c.r0, c.bottom - ds_px(DS_BTN_H + 10 + DS_BTN_H), c.r1, c.bottom - ds_px(DS_BTN_H + 10), ds_btn_font());
+        if (on) ds_put_button(g_ds.declare, c.r0, c.row1, c.r1, c.row1 + ds_px(DS_BTN_H), ds_btn_font());
         else ds_hide(g_ds.declare);
     }
     ds_button_set(g_ds.declare, g_ds.declare_text, word(g_ds.declare_armed ? "ds_war_sure" : "ds_declare_war"), ds_btn_font());
@@ -1584,6 +1591,7 @@ internal int ds_make_players(ee_ui_form *f, int *index) {
         g_ds.row[i].button = b;
         for (int c = 0; c < DS_COLS; c++)
             if (!(g_ds.row[i].cell[c] = ds_label(f, index, "", ds_body_font(), DS_G_ALWAYS))) return 0;
+        ui_text_label_set_alignment((ui_text_label *)g_ds.row[i].cell[DS_OPINION], 2);   // the numbers at the right
     }
     static const int rels[3] = { REL_ALLIED, REL_NEUTRAL, REL_ENEMY };
     char t[DS_TEXT];

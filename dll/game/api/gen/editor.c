@@ -1032,6 +1032,25 @@ internal inline void *eesetsa_combo_box_init(eesetsa_combo_box *eesetsa_combo_bo
 // class EESETSAEditBox (eesetsa_edit_box)
 // made in 0x57ED81
 // UIEditBox's, the base's
+// its text's rectangle (a GERectangle: bottom, left, right, top), the box's less its border (UIControl's): the
+// constructor, SetLocation and ChangeWidth (0x1006B149) set it, CopyData copies it to where DrawTextA draws from
+// (+0xA0) - its first line drawn at text_top, each next a font's height lower (DrawTextA, 0x1006C5AE)
+internal inline float eesetsa_edit_box_get_text_bottom(const eesetsa_edit_box *o) { return *(float *)((uint8_t *)o + of_ui_edit_box_text_bottom); }
+internal inline void eesetsa_edit_box_set_text_bottom(eesetsa_edit_box *o, float v) { *(float *)((uint8_t *)o + of_ui_edit_box_text_bottom) = v; }
+internal inline float *eesetsa_edit_box_text_bottom_at(const eesetsa_edit_box *o) { return (float *)((uint8_t *)o + of_ui_edit_box_text_bottom); }
+internal inline float eesetsa_edit_box_get_text_left(const eesetsa_edit_box *o) { return *(float *)((uint8_t *)o + of_ui_edit_box_text_left); }
+internal inline void eesetsa_edit_box_set_text_left(eesetsa_edit_box *o, float v) { *(float *)((uint8_t *)o + of_ui_edit_box_text_left) = v; }
+internal inline float *eesetsa_edit_box_text_left_at(const eesetsa_edit_box *o) { return (float *)((uint8_t *)o + of_ui_edit_box_text_left); }
+internal inline float eesetsa_edit_box_get_text_right(const eesetsa_edit_box *o) { return *(float *)((uint8_t *)o + of_ui_edit_box_text_right); }
+internal inline void eesetsa_edit_box_set_text_right(eesetsa_edit_box *o, float v) { *(float *)((uint8_t *)o + of_ui_edit_box_text_right) = v; }
+internal inline float *eesetsa_edit_box_text_right_at(const eesetsa_edit_box *o) { return (float *)((uint8_t *)o + of_ui_edit_box_text_right); }
+internal inline float eesetsa_edit_box_get_text_top(const eesetsa_edit_box *o) { return *(float *)((uint8_t *)o + of_ui_edit_box_text_top); }
+internal inline void eesetsa_edit_box_set_text_top(eesetsa_edit_box *o, float v) { *(float *)((uint8_t *)o + of_ui_edit_box_text_top) = v; }
+internal inline float *eesetsa_edit_box_text_top_at(const eesetsa_edit_box *o) { return (float *)((uint8_t *)o + of_ui_edit_box_text_top); }
+// what DrawTextA draws its lines with (a GEText: its font the box's)
+internal inline ee_text *eesetsa_edit_box_get_text(const eesetsa_edit_box *o) { return *(ee_text **)((uint8_t *)o + of_ui_edit_box_text); }
+internal inline void eesetsa_edit_box_set_text(eesetsa_edit_box *o, ee_text *v) { *(ee_text **)((uint8_t *)o + of_ui_edit_box_text) = v; }
+internal inline ee_text **eesetsa_edit_box_text_at(const eesetsa_edit_box *o) { return (ee_text **)((uint8_t *)o + of_ui_edit_box_text); }
 // UIControl's, the base's
 // what set_display_mode set (UIControl::SetDisplayMode: 0 hides it)
 internal inline uint32_t eesetsa_edit_box_get_mode_now(const eesetsa_edit_box *o) { return *(uint32_t *)((uint8_t *)o + of_ui_control_mode_now); }
