@@ -187,7 +187,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   for it with `role` and `trust`. With `regard_decides = 1` ([ai_base], off by default until measured) the role
   decides whom an AI betrays: `attitude = { betray_prey = 100%, betray_ward = 0 ... }` in `mod/computer.eeai` is the
   share of its chance a minute by the role it sees its ally in (Khan turns on a ward too, at a quarter), instead
-  of any weak ally it thinks less than 30 of.
+  of any weak ally it thinks less than 30 of; and it adds to its will for peace and alliances with that player
+  (`ally_protector = 20%`, `ally_prey = -20%` ...: added to `peace_score` and `ally_score`; Livia takes in the
+  weak, Khan makes no peace with prey).
 
 ### License
 

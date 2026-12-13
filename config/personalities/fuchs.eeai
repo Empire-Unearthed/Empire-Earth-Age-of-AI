@@ -61,6 +61,11 @@ merge regard = {
     stronger_liked = roles.threat,
     weaker_unknown = roles.ward,
 }
+// what she does with it: she collects the weak, and keeps the strong at arm's length
+merge attitude = {
+    ally_ward = 30%,
+    ally_threat = -20%,
+}
 
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)
     greeting => [

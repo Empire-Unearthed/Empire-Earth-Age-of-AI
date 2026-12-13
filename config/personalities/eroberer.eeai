@@ -59,6 +59,10 @@ merge regard = {
 merge attitude = {
     betray_ward = 25%,
     betray_prey = 150%,
+    ally_protector = 30%,   // strength he respects
+    ally_rival = 10%,       // worth courting
+    ally_ward = 0,
+    ally_prey = -40%,       // no peace with what is his to take
 }
 
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)

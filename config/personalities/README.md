@@ -885,16 +885,24 @@ The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.
 
 What a role means for what the AI does is the `attitude` record: a number per decision and role,
 `<decision>_<role>`, read with `regard_decides = 1` in ageofai.ini ([ai_base], off by default until it is measured).
-So far one decision, `betray` - turning on an ally (allied 10 minutes, its side under half the AI's strength): the
-role's number times the AI's chance a minute ((100% - loyalty) x aggression / 10), 0 never. eeaimod's: `betray_prey =
-100%`, `betray_nobody = 50%`, `betray_enemy = 50%`, the others 0 - a ward, a friend, a protector are safe. Without
-`regard_decides` the old rule decides: any such ally the AI thinks less than 30 of.
+Two decisions so far:
+
+- `betray` - turning on an ally (allied 10 minutes, its side under half the AI's strength): the role's number times
+  the AI's chance a minute ((100% - loyalty) x aggression / 10), 0 never. eeaimod's: `betray_prey = 100%`,
+  `betray_nobody = 50%`, `betray_enemy = 50%`, the others 0 - a ward, a friend, a protector are safe. Without
+  `regard_decides` the old rule decides: any such ally the AI thinks less than 30 of.
+- `ally` - peace and alliances: the role's number is added to the AI's `peace_score` and `ally_score` for that
+  player (`decide`, above) - whom it makes peace with, whose alliance it takes, whom it asks, and its price in a
+  deal. eeaimod's: `ally_protector = 20%`, `ally_friend = 10%`, `ally_ward = 10%`, `ally_enemy = -10%`, `ally_prey =
+  -20%`, the others 0 (`peace_score` has the other's strength already: this is what the role adds).
 
 ```
 merge attitude = {
     // even a ward only as long as it suits him
     betray_ward = 25%,
     betray_prey = 150%,
+    // no peace with what is his to take
+    ally_prey = -40%,
 }
 ```
 

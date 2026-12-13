@@ -36,7 +36,8 @@
 // AI INITIATIVE ([ai_base] ai_diplomacy, default 1; not in scenarios/campaigns, not with locked teams), per AI every
 // 60 s from minute 10:
 //   alliance: at war with a leader (power > 1.5 x own; decide seek_ally) - offer an alliance to another enemy of
-//     the leader it is at war with, the one it likes best (opinion; decide ally_score) if above -20: an AI decides like a peace offer (+15 common enemy); a human gets the offer as a
+//     the leader it is at war with, the one it likes best (opinion; decide ally_score; with regard_decides plus
+//     its attitude.ally_<role> for the one, as its peace score) if above -20: an AI decides like a peace offer (+15 common enemy); a human gets the offer as a
 //     line - the AI fights on and turns allied when the player does, whenever that is, as long as the leader is
 //     still their common enemy (STANDING OFFERS below).
 //   betrayal: allied for 10+ minutes with a player of under half its power, opinion < 30: chance per minute
@@ -510,12 +511,22 @@ internal int strongest_enemy(ee_player *pl, int ai) {
 // every PC must decide the same). Exponent from the bits, the mantissa m in [1,2) by the atanh series
 // ln m = 2 (t + t^3/3 + t^5/5 + t^7/7), t = (m-1)/(m+1) <= 1/3: error < 1e-5.
 
+internal int regard_decides(void);   // ai/regard.c
+internal const char *regard_role_key(int ai, int j);
+internal int regard_attitude(ee_player *pl, int ai, int j, const char *what, double *v);
+// with [ai_base] regard_decides: what the role AI ai sees j in adds to its will for peace or an alliance with j - its
+// personality's attitude.ally_<role>, in the scores' points (0 without the switch or a role)
+internal float regard_ally(ee_player *pl, int ai, int j) {
+    double a;
+    return regard_decides() && regard_attitude(pl, ai, j, "ally", &a) ? (float)(a * 100) : 0;
+}
 // would AI pl make peace / an alliance with player j now? (score > 0) - its decide peace_score (me = pl, them = j,
-// enemy = its strongest enemy: mod/computer.eeai has the base); the cooling-off after j's declaration is the rule's
+// enemy = its strongest enemy: mod/computer.eeai has the base) and what its role for j adds (regard_ally); the
+// cooling-off after j's declaration is the rule's
 internal float peace_score(ee_player *pl, int ai, int j, uint32_t now) {
     if (g_war_since[ai][j] && now - g_war_since[ai][j] < (uint32_t)trait(pl, T_PRIDE) * 3000u) return -1000;
     int lead = strongest_enemy(pl, ai);
-    return (float)persona_decide(pl, D_PEACE_SCORE, player_at(j), lead ? player_at(lead) : NULL);
+    return (float)persona_decide(pl, D_PEACE_SCORE, player_at(j), lead ? player_at(lead) : NULL) + regard_ally(pl, ai, j);
 }
 
 // STANCE LINES ([ai_base] stance_lines): every AI stance change used to show the game's line "<AI> wechselt
@@ -634,8 +645,8 @@ internal void peace_offer(ee_player *pl, int ai, int j, uint32_t now) {
         return;
     }
     float s = peace_score(pl, ai, j, now);
-    if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min: peace offer of P%d, score %.0f (opinion %.0f, power %.0f vs %.0f)\n",
-                       ai, now / 60000.0, j, s, g_opinion[ai][j], g_ws.power[j], g_ws.power[ai]);
+    if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min: peace offer of P%d, score %.0f (opinion %.0f, power %.0f vs %.0f; its %s %+.0f)\n",
+                       ai, now / 60000.0, j, s, g_opinion[ai][j], g_ws.power[j], g_ws.power[ai], regard_role_key(ai, j), regard_ally(pl, ai, j));
     int own = 0, veto = s > 0 && !TEAMS_LOCKED ? block_veto(ai, j, now, &own) : 0;
     if (s > 0 && !TEAMS_LOCKED && !veto) {
         make_peace(ai, j, now, REL_ALLIED);
@@ -910,7 +921,8 @@ internal void offer_alliance(int ai, int best, int lead, uint32_t now) {
         if (g_log) fprintf(g_log, "# diplomacy: P%d offers P%d (AI, the model decides) an alliance against P%d\n", ai, best, lead);
     } else if (mod_ai(best)) {   // an AI decides at once (its turn of peace_offer)
         float s = peace_score(pj, best, ai, now) + 15;
-        if (g_log) fprintf(g_log, "# diplomacy: P%d offers P%d (AI) an alliance against P%d: score %.0f\n", ai, best, lead, s);
+        if (g_log) fprintf(g_log, "# diplomacy: P%d offers P%d (AI) an alliance against P%d: score %.0f (P%d its %s, P%d its %s %+.0f)\n", ai, best, lead, s,
+                           best, regard_role_key(ai, best), ai, regard_role_key(best, ai), regard_ally(pj, best, ai));
         if (s > 0) {
             make_peace(ai, best, now, REL_ALLIED);
             make_peace(best, ai, now, REL_ALLIED);
@@ -987,9 +999,6 @@ internal void betray_now(ee_player *pl, int ai, int j, uint32_t now) {
                 g_mutual_prev[ai][k] = g_mutual_prev[k][ai] = 0;
             }
 }
-internal int regard_decides(void);   // ai/regard.c
-internal const char *regard_role_key(int ai, int j);
-internal int regard_attitude(ee_player *pl, int ai, int j, const char *what, double *v);
 // AI ai's own initiative (every 60 s)
 internal void diplo_initiative(ee_player *pl, int ai, uint32_t now) {
     if (!g_ai_diplomacy || TEAMS_LOCKED || scenario_game() || now < 600000) return;
@@ -1007,7 +1016,7 @@ internal void diplo_initiative(ee_player *pl, int ai, uint32_t now) {
             if (g_offer_t[ai][j] || (g_offer_last[ai][j] &&
                                      now - g_offer_last[ai][j] < (600000u << (g_offer_ignored[ai][j] < 2 ? g_offer_ignored[ai][j] : 2))))
                 continue;
-            double sc = persona_decide(pl, D_ALLY_SCORE, pj, pe);
+            double sc = persona_decide(pl, D_ALLY_SCORE, pj, pe) + regard_ally(pl, ai, j);
             if (sc <= bs || block_veto(ai, j, now, NULL)) continue;   // not with someone its side can't stand
             bs = sc; best = j;
         }
