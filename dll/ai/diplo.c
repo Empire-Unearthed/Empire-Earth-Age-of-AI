@@ -40,7 +40,9 @@
 //     line - the AI fights on and turns allied when the player does, whenever that is, as long as the leader is
 //     still their common enemy (STANDING OFFERS below).
 //   betrayal: allied for 10+ minutes with a player of under half its power, opinion < 30: chance per minute
-//     (100 - loyalty) x aggression / 100000 - then war (betray line). Never the player it capitulated to.
+//     (100 - loyalty) x aggression / 100000 - then war (betray line). Never the player it capitulated to. With
+//     [ai_base] regard_decides instead of the opinion: how it sees the ally (ai/regard.c) - its personality's
+//     attitude.betray_<role> times the chance, 0 never.
 //   Threat: per AI and player, that player's soldiers within 20 tiles of the AI's base, summed over the 10-s scans
 //   (x0.8 each scan: ~5 x the soldiers there now). An alliance is never offered to a player whose army is in the
 //   AI's base (threat 10+) - the strongest player isn't always the one doing the damage.
@@ -985,6 +987,9 @@ internal void betray_now(ee_player *pl, int ai, int j, uint32_t now) {
                 g_mutual_prev[ai][k] = g_mutual_prev[k][ai] = 0;
             }
 }
+internal int regard_decides(void);   // ai/regard.c
+internal const char *regard_role_key(int ai, int j);
+internal int regard_attitude(ee_player *pl, int ai, int j, const char *what, double *v);
 // AI ai's own initiative (every 60 s)
 internal void diplo_initiative(ee_player *pl, int ai, uint32_t now) {
     if (!g_ai_diplomacy || TEAMS_LOCKED || scenario_game() || now < 600000) return;
@@ -1025,12 +1030,17 @@ internal void diplo_initiative(ee_player *pl, int ai, uint32_t now) {
             for (int k = 1; k < nplayers(); k++)
                 if (k != ai && blk[k] && blk[k] == blk[j]) { bpow += power_of(k); if (g_lord[ai] == k) lord_in = 1; }
         }
-        if (lord_in || bpow * 2 > power_of(ai) || g_opinion[ai][j] >= 30) continue;
-        int chance = (100 - trait(pl, T_LOYALTY)) * trait(pl, T_AGGRESSION);   // per 100000
-        if ((int)(rnd_game32() % 100000u) >= chance) continue;
+        if (lord_in || bpow * 2 > power_of(ai)) continue;
+        // whom it would turn on: with regard_decides the one it sees in a role its attitude record gives a share for
+        // (times its chance; a ward, a friend: none) - else anyone it thinks less than 30 of
+        double share = 1;
+        if (regard_decides() ? !regard_attitude(pl, ai, j, "betray", &share) || share <= 0 : g_opinion[ai][j] >= 30) continue;
+        double chance = (100 - trait(pl, T_LOYALTY)) * trait(pl, T_AGGRESSION) * share;   // per 100000
+        if ((double)(rnd_game32() % 100000u) >= chance) continue;
         if (llm_propose(ai, j, P_BETRAY, 0, now)) return;   // the model decides (towards the local player)
-        if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min betrays P%d (opinion %.0f, power %.0f vs %.0f)\n",
-                           ai, now / 60000.0, j, g_opinion[ai][j], g_ws.power[ai], bpow);
+        if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min betrays P%d (opinion %.0f, power %.0f vs %.0f%s%s)\n",
+                           ai, now / 60000.0, j, g_opinion[ai][j], g_ws.power[ai], bpow, regard_decides() ? ", its " : "",
+                           regard_decides() ? regard_role_key(ai, j) : "");
         betray_now(pl, ai, j, now);
         return;
 

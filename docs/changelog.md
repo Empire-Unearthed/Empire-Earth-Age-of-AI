@@ -184,7 +184,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   opinion and its trust (liked, unknown, disliked); a personality sets the borders and the role of each of the nine
   cells with `merge regard = { ... }` (personalities README "regard": Khan sees a weak stranger as prey, Livia as a
   ward). The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.2x), trusted"), lines ask
-  for it with `role` and `trust`. Nothing decides by it yet.
+  for it with `role` and `trust`. With `regard_decides = 1` ([ai_base], off by default until measured) the role
+  decides whom an AI betrays: `attitude = { betray_prey = 100%, betray_ward = 0 ... }` in `mod/computer.eeai` is the
+  share of its chance a minute by the role it sees its ally in (Khan turns on a ward too, at a quarter), instead
+  of any weak ally it thinks less than 30 of.
 
 ### License
 

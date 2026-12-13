@@ -57,7 +57,7 @@ memory = {
     losses = { weight = 100%, fade => 30 * (150% - forgiveness) },
 }
 
-// HOW I SEE THEM (ai/regard.c; the diplomacy screen shows it, no decision reads it yet): their strength against mine
+// HOW I SEE THEM (ai/regard.c; the diplomacy screen shows it): their strength against mine
 // - stronger from `stronger` (them.strength / me.strength), weaker up to `weaker`, else about equal - and how I stand
 // with them - disliked (they betrayed me, or someone so lately that I still hold it against them, or my opinion is
 // `disliked` or less), liked (they have my trust: allied long enough, or my opinion is `liked` or more), else unknown -
@@ -76,6 +76,16 @@ regard = {
     stronger_liked = roles.protector, stronger_unknown = roles.threat, stronger_disliked = roles.danger,
     equal_liked = roles.friend, equal_unknown = roles.rival, equal_disliked = roles.enemy,
     weaker_liked = roles.ward, weaker_unknown = roles.nobody, weaker_disliked = roles.prey,
+}
+// WHAT THAT MEANS FOR WHAT I DO (read with regard_decides = 1 in ageofai.ini, [ai_base]; off until measured): a
+// number per decision and role, <decision>_<role>. A cell may be worked out (=>) as the regard's. A personality
+// changes cells with merge attitude = { betray_ward = 25% }.
+attitude = {
+    // betray: turning on an ally (allied 10 minutes, its side under half my strength) - times my chance a minute,
+    // (100% - loyalty) x aggression / 10; 0: never one I see so
+    betray_protector = 0, betray_threat = 0, betray_danger = 0,
+    betray_friend = 0, betray_rival = 0, betray_enemy = 50%,
+    betray_ward = 0, betray_nobody = 50%, betray_prey = 100%,
 }
 
 decide = {

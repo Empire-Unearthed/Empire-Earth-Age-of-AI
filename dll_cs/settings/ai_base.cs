@@ -720,6 +720,13 @@ class ai_base
         /// common enemy add points every minute, only a grudge fades (forgiveness)
         [advanced]
         bool opinion_fades = false;
+        /// Regard: 1 = an AI decides by how it sees a player (its role for them - protector, friend, ward, threat, rival,
+        /// nobody, danger, enemy, prey: its personality's regard record, mod/computer.eeai) instead of by its opinion
+        /// alone. So far the betrayal of an ally: only one it sees in a role its personality's attitude record lets it
+        /// turn on (betray_prey = 100% ...: times its chance a minute), instead of any weak ally it thinks less than 30
+        /// of. 0 = the roles are shown, nothing decides by them
+        [advanced]
+        bool regard_decides = false;
         /// Surrender: an AI that has lost all its citizens and can't train new ones (no Town Center or nothing to pay with)
         /// resigns after a minute - or after 3 minutes without citizens in any case - instead of leaving its last buildings
         /// to be hunted down. Not while its army still has half the strength of its strongest enemy; not in scenarios. 1 = on

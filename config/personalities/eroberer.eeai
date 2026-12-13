@@ -55,6 +55,11 @@ merge regard = {
     weaker_liked => trust > 0 ? roles.ward : roles.prey,
     weaker_unknown = roles.prey,
 }
+// what he does with it: the weak are there to be taken - even a ward only as long as it suits him
+merge attitude = {
+    betray_ward = 25%,
+    betray_prey = 150%,
+}
 
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)
     greeting => [

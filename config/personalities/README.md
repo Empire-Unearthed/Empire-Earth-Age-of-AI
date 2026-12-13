@@ -881,7 +881,22 @@ merge regard = {
 ```
 
 The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.2x), trusted"), lines can ask for it
-(`role`, `trust`; `me.role(them)` a text, nothing for a player the AI doesn't see). Nothing decides by the role yet.
+(`role`, `trust`; `me.role(them)` a text, nothing for a player the AI doesn't see).
+
+What a role means for what the AI does is the `attitude` record: a number per decision and role,
+`<decision>_<role>`, read with `regard_decides = 1` in ageofai.ini ([ai_base], off by default until it is measured).
+So far one decision, `betray` - turning on an ally (allied 10 minutes, its side under half the AI's strength): the
+role's number times the AI's chance a minute ((100% - loyalty) x aggression / 10), 0 never. eeaimod's: `betray_prey =
+100%`, `betray_nobody = 50%`, `betray_enemy = 50%`, the others 0 - a ward, a friend, a protector are safe. Without
+`regard_decides` the old rule decides: any such ally the AI thinks less than 30 of.
+
+```
+merge attitude = {
+    // even a ward only as long as it suits him
+    betray_ward = 25%,
+    betray_prey = 150%,
+}
+```
 
 ## mod/system.eeai and mod/prompt.eeai
 

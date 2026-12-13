@@ -8,7 +8,8 @@
 // stronger_liked = roles.protector ... }): protector, friend, ward, threat, rival, nobody, danger, enemy, prey. A role
 // holds until another was read REGARD_HOLD minutes in a row (armies come and go). Worked out once a minute for every AI
 // of the mod (diplo_tick), alike on every PC; shown on the diplomacy screen, by the pipe's diplo why and diplo roles,
-// and to the texts (me.role(them), me.trust(them)). No decision reads it yet. Included by eeaimod.c after diplo.c.
+// and to the texts (me.role(them), me.trust(them)). With [ai_base] regard_decides the decisions read it (WHAT A ROLE
+// MEANS FOR A DECISION below: so far the betrayal of an ally). Included by eeaimod.c after diplo.c.
 enum { RG_NONE, RG_PROTECTOR, RG_FRIEND, RG_WARD, RG_THREAT, RG_RIVAL, RG_NOBODY, RG_DANGER, RG_ENEMY, RG_PREY, RG_N };
 internal const char *const k_rg_key[RG_N] = { "", "protector", "friend", "ward", "threat", "rival", "nobody", "danger", "enemy", "prey" };
 internal const char *const k_rg_word[RG_N] = { "", "role_protector", "role_friend", "role_ward", "role_threat", "role_rival",
@@ -21,7 +22,7 @@ internal const char *const k_rg_col[3] = { "liked", "unknown", "disliked" };
 struct regard { uint8_t role, pending, held, row, col; int8_t trust; uint16_t pad; float ratio; };
 internal struct regard g_regard[16][16];
 // [ai]: its record's borders, worked out once a minute (not saved); a cell that is no role, told once
-internal struct { uint32_t t; float stronger, weaker, liked, disliked; uint16_t bad; } g_rg_par[16];
+internal struct { uint32_t t; float stronger, weaker, liked, disliked; uint16_t bad, bad_att; } g_rg_par[16];
 
 // whether AI ai trusts player j: 1 - allied, its trust earned (diplo.c trusts: the alliance has held long enough, by
 // its caution, with betrayals waited out); -1 - j betrayed it once, or another so lately that a betrayal still holds
@@ -96,6 +97,10 @@ internal void regard_why(char *out, int cap, int ai, int j) {
     snprintf(out, (size_t)cap, "%s (%.1fx)%s%s", word(rw[g_regard[ai][j].row % 3]), g_regard[ai][j].ratio, tr ? ", " : "",
              tr > 0 ? word("rg_trusted") : tr < 0 ? word("rg_distrusted") : "");
 }
+// AI ai's role for j by its key ("ward"; "-" none): the log's
+internal const char *regard_role_key(int ai, int j) {
+    return ai >= 1 && ai <= 15 && j >= 1 && j <= 15 && g_regard[ai][j].role < RG_N && g_regard[ai][j].role ? k_rg_key[g_regard[ai][j].role] : "-";
+}
 // AI ai's role for j: its word ("" none)
 internal const char *regard_word(int ai, int j) {
     return ai >= 1 && ai <= 15 && j >= 1 && j <= 15 && g_regard[ai][j].role < RG_N && g_regard[ai][j].role ? word(k_rg_word[g_regard[ai][j].role]) : "";
@@ -103,6 +108,26 @@ internal const char *regard_word(int ai, int j) {
 internal void regard_reset(void) {
     memset(g_regard, 0, sizeof g_regard);
     memset(g_rg_par, 0, sizeof g_rg_par);
+}
+// WHAT A ROLE MEANS FOR A DECISION ([ai_base] regard_decides): the personality's attitude record has a number per
+// decision and role (attitude.betray_prey = 100%: how ready the AI is to turn on an ally it sees as prey - times its
+// chance a minute, 0 never; a cell may be worked out with them, opinion ...). AI ai's for player j and decision `what`
+// ("betray"): 1 and *v - 0 without a role for j yet, or a cell that is no number (told once a game per AI).
+internal int regard_decides(void) { return g_set_ai[1].regard_decides; }
+internal int regard_attitude(ee_player *pl, int ai, int j, const char *what, double *v) {
+    *v = 0;
+    if (ai < 1 || ai > 15 || j < 1 || j > 15 || !pl || !player_at(j)) return 0;
+    int role = g_regard[ai][j].role;
+    if (!role || role >= RG_N) return 0;
+    char e[64];
+    snprintf(e, sizeof e, "attitude.%s_%s", what, k_rg_key[role]);
+    if (persona_value(pl, player_at(j), e, v, NULL, 0) == 1) return 1;
+    *v = 0;
+    if (!(g_rg_par[ai].bad_att & (1u << role))) {
+        g_rg_par[ai].bad_att |= (uint16_t)(1u << role);
+        if (g_log) fprintf(g_log, "# regard: P%d's %s is no number\n", ai, e);
+    }
+    return 0;
 }
 // the pipe: diplo why's line for AI ai's reading of j
 internal void regard_dump(char *out, int ai, int j) {
@@ -113,6 +138,9 @@ internal void regard_dump(char *out, int ai, int j) {
           g_opinion[ai][j], g_rg_par[ai].stronger, g_rg_par[ai].weaker, g_rg_par[ai].liked * 100, g_rg_par[ai].disliked * 100);
     if (r->pending) REPLY(" - read as %s %d of %d minutes", k_rg_key[r->pending % RG_N], r->held, REGARD_HOLD);
     REPLY("\n");
+    double b;
+    if (regard_attitude(player_at(ai), ai, j, "betray", &b))
+        REPLY("attitude: betray %.0f%%%s\n", b * 100, regard_decides() ? "" : " (regard_decides off: not read)");
 }
 // the pipe: diplo roles - each AI's role for each player (rows the AIs)
 internal void regard_roles(char *out) {
