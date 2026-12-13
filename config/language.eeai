@@ -2126,15 +2126,15 @@ ds_in_offers_vs = {
     pl = "proponuje sojusz przeciw",
     ru = "предлагает союз против",
 }
-ds_war_who = {
-    en = "Declared by:",
-    de = "Erklärt von:",
-    fr = "Déclarée par :",
-    es = "Declarada por:",
-    it = "Dichiarata da:",
-    pt_br = "Declarada por:",
-    pl = "Wypowiada:",
-    ru = "Объявляет:",
+ds_war_another = {
+    en = "War on another",
+    de = "Krieg gegen Dritte",
+    fr = "Guerre contre un tiers",
+    es = "Guerra contra un tercero",
+    it = "Guerra contro un terzo",
+    pt_br = "Guerra contra um terceiro",
+    pl = "Wojna z innym",
+    ru = "Война с третьим",
 }
 ds_give_res = {
     en = "Give resources",
