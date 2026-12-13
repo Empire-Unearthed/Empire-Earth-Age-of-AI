@@ -219,6 +219,22 @@ internal void ds_lift(float *c) {
     float t = (DS_LUMA_MIN - l) / (1 - l);
     for (int k = 0; k < 3; k++) c[k] += (1 - c[k]) * t;
 }
+internal void ds_readable(const float *in, float *out);
+// player j's colour as its name shows it (out of the game: grey)
+internal void ds_player_rgb(int j, float *rgb) {
+    ee_player *pj = j >= 1 && j <= 15 ? player_at(j) : NULL;
+    if (!pj || is_out(pj)) rgb[0] = rgb[1] = rgb[2] = 0.5f;
+    else ds_readable((const float *)player_color_at(pj), rgb);
+}
+// a resource's colour (2 food .. 6 iron; the player 2026-12-13: "the resource colors for the give/ask resource
+// items"): the minimap's, db\dbcolortable.dat's records Berries, Trees, Stone, Gold, Iron (the same in Art of
+// Conquest's; the colour table the game reads holds only the players' - its records' first colour, black for these),
+// a too dark one lifted (the trees' dark green)
+internal void ds_res_rgb(int res, float *rgb) {
+    static const float k[5][3] = { { 0.39f, 0.90f, 0.04f }, { 0.12f, 0.31f, 0.08f }, { 1, 1, 1 }, { 1, 0.75f, 0 }, { 1, 0.57f, 0.81f } };
+    if (res < 2 || res > 6) { rgb[0] = rgb[1] = rgb[2] = 1; return; }
+    ds_readable(k[res - 2], rgb);
+}
 internal void ds_readable(const float *in, float *out) {
     for (int c = 0; c < 3; c++) out[c] = in[c];
     for (int k = 0; k < (int)(sizeof k_color_names / sizeof *k_color_names); k++) {
@@ -282,8 +298,9 @@ internal ee_font *ds_body_font(void) { return ui_font_numbers(ds_font_px(18)); }
 internal ee_font *ds_small_font(void) { return ui_font_numbers(ds_font_px(16)); }
 internal ee_font *ds_head_font(void) { return ui_font_title(ds_font_px(18)); }
 internal ee_font *ds_name_font(void) { return ui_font_title(ds_font_px(26)); }
-internal ee_font *ds_btn_font(void) { return ui_font_numbers(ds_font_px(20)); }
-internal ee_font *ds_pal_font(void) { return ui_font_numbers(ds_font_px(17)); }
+// a button's: the names' and the lines' (the player 2026-12-13: "make the butttons use the same font as the text and
+// names")
+internal ee_font *ds_btn_font(void) { return ds_body_font(); }
 
 // a control placed with its font; a button with its bevel too
 internal void ds_put(ee_ui_control *c, float left, float top, float right, float bottom, ee_font *font) {
@@ -534,7 +551,7 @@ internal void ds_place_items(void) {
         if (i >= g_ds.pal_n || !DS_IN(it[i][1], bh)) { ds_hide(g_ds.pal[i]); continue; }
         int kind = g_ds.pal_item[i].kind, full = ds_tribute(kind) || kind == TI_VASSAL || kind == TI_WAR;
         float x = r0 + (half + ds_px(6)) * it[i][0], t = it[i][1] - off;
-        ds_put_button(g_ds.pal[i], x, t, full ? r1 : x + half, t + bh, ds_pal_font());
+        ds_put_button(g_ds.pal[i], x, t, full ? r1 : x + half, t + bh, ds_btn_font());
     }
 #undef DS_IN
     ds_pane_bar(DS_P_ITEMS);
@@ -801,15 +818,15 @@ internal void ds_tr_put(int s, int i, float t) {
         ds_put_button(L->del, dl, t, x1, b, ds_body_font());
         if (lay == 2) {
             float wl = x0 + ds_px(12), wr = wl + ds_px(140), tl = dl - ds_px(6 + 170);
-            ds_put_button(L->res, wl, t, wr, b, ds_small_font());
+            ds_put_button(L->res, wl, t, wr, b, ds_btn_font());
             ds_put(L->line, wr + ds_px(10), t, tl - ds_px(6), b, ds_body_font());
-            ds_put_button(L->mode, tl, t, dl - ds_px(6), b, ds_small_font());
+            ds_put_button(L->mode, tl, t, dl - ds_px(6), b, ds_btn_font());
             if (L->amount) edit_box_set_rectangle(L->amount, k_ds_none);
         } else if (lay) {
             float ml = dl - ds_px(6 + 74), al = ml - ds_px(6 + 70), rl = al - ds_px(6 + 84);
-            ds_put_button(L->mode, ml, t, dl - ds_px(6), b, ds_small_font());
+            ds_put_button(L->mode, ml, t, dl - ds_px(6), b, ds_btn_font());
             ds_put_edit(L->amount, al, t, ml - ds_px(6), b);
-            ds_put_button(L->res, rl, t, al - ds_px(6), b, ds_small_font());
+            ds_put_button(L->res, rl, t, al - ds_px(6), b, ds_btn_font());
             ds_put(L->line, x0 + ds_px(12), t, rl - ds_px(6), b, ds_body_font());
         } else {
             ds_hide(L->mode); ds_hide(L->res);
@@ -818,12 +835,21 @@ internal void ds_tr_put(int s, int i, float t) {
         }
     }
     ds_set(L->line, L->text, g_ds.tr_text[i]);
+    float rgb[3] = { 1, 1, 1 };
+    if (lay == 1) ds_player_rgb(it->by, rgb);   // "Khan:" in Khan's colour
+    ds_label_rgb(L->line, rgb[0], rgb[1], rgb[2]);
     if (!lay) return;
-    char rw[DS_TEXT], mw[DS_TEXT];   // (a war's names fitted to their buttons)
-    ds_fit(rw, g_ds.tr_res_word[i] ? g_ds.tr_res_word[i] : "", lay == 2 ? ds_line_width(L->res) - ds_px(10) : 0);
-    ds_fit(mw, g_ds.tr_mode_word[i] ? g_ds.tr_mode_word[i] : "", lay == 2 ? ds_line_width(L->mode) - ds_px(10) : 0);
-    ds_button_set(L->res, L->res_text, rw, ds_small_font());
-    ds_button_set(L->mode, L->mode_text, mw, ds_small_font());
+    char rw[DS_TEXT], mw[DS_TEXT];   // (fitted to their buttons)
+    ds_fit(rw, g_ds.tr_res_word[i] ? g_ds.tr_res_word[i] : "", ds_line_width(L->res) - ds_px(10));
+    ds_fit(mw, g_ds.tr_mode_word[i] ? g_ds.tr_mode_word[i] : "", ds_line_width(L->mode) - ds_px(10));
+    ds_button_set(L->res, L->res_text, rw, ds_btn_font());
+    ds_button_set(L->mode, L->mode_text, mw, ds_btn_font());
+    if (lay == 2) ds_player_rgb(it->by, rgb); else ds_res_rgb(it->res, rgb);   // who declares it; the resource
+    ds_button_rgb(L->res, rgb[0], rgb[1], rgb[2]);
+    if (lay == 2) {   // on whom
+        ds_player_rgb(it->third, rgb);
+        ds_button_rgb(L->mode, rgb[0], rgb[1], rgb[2]);
+    }
     if (lay != 1) return;
     if (L->amount && L->amount_shown != it->amount) {
         char num[16];
@@ -1313,9 +1339,13 @@ internal void ds_pal_fill(int j) {
         else if (kind == TI_WAR) t = word("ds_war_another");
         char fit[DS_TEXT];
         ds_fit(fit, t, ds_line_width(g_ds.pal[i]) - ds_px(10));   // (a long name)
-        ds_button_set(g_ds.pal[i], g_ds.pal_text[i], fit, ds_pal_font());
-        float c = pj && ds_pal_why(j, i) ? 0.45f : 1;
-        ds_button_rgb(g_ds.pal[i], c, c, c);
+        ds_button_set(g_ds.pal[i], g_ds.pal_text[i], fit, ds_btn_font());
+        float rgb[3] = { 1, 1, 1 }, c = pj && ds_pal_why(j, i) ? 0.45f : 1;   // (dimmed while it can't be)
+        if (ds_tribute(kind)) ds_res_rgb(5, rgb);   // resources: gold's
+        else if (kind == TI_PEACE) ds_rel_rgb(REL_NEUTRAL, rgb);
+        else if (kind == TI_ALLIANCE) ds_rel_rgb(REL_ALLIED, rgb);
+        else if (kind == TI_WAR) ds_rel_rgb(REL_ENEMY, rgb);
+        ds_button_rgb(g_ds.pal[i], rgb[0] * c, rgb[1] * c, rgb[2] * c);
     }
     uint32_t now = os_ticks();
     if (g_ds.declare_armed && now - g_ds.declare_armed > DS_ARM_MS) g_ds.declare_armed = 0;
@@ -1384,8 +1414,7 @@ internal void ds_rows_fill(int me) {
         float rgb[3];
         if (rel >= 0) ds_rel_rgb(rel, rgb), ds_label_rgb(g_ds.row[i].cell[DS_DOT], rgb[0], rgb[1], rgb[2]);
         ds_set(g_ds.row[i].cell[DS_DOT], g_ds.row[i].text[DS_DOT], rel >= 0 ? "\x95" : "");   // a bullet (cp1252, cp1251 alike)
-        if (out) rgb[0] = rgb[1] = rgb[2] = 0.5f;
-        else ds_readable((const float *)player_color_at(pj), rgb);
+        ds_player_rgb(j, rgb);
         ds_label_rgb(g_ds.row[i].cell[DS_NAME], rgb[0], rgb[1], rgb[2]);
         struct treaty in;
         char you[64] = "", mark[32] = "";
@@ -1683,9 +1712,9 @@ internal int ds_make_conversation(ee_ui_form *f, int *index) {
     for (int s = 0; s < DS_OFFER; s++) {
         struct ds_tr_line *L = &g_ds.tr[s];
         if (!(L->line = ds_label(f, index, "", ds_body_font(), DS_G_OTHER))) return 0;
-        if (!(L->res = ds_button(f, index, "", ds_small_font(), DS_G_OTHER, &L->res_click))) return 0;
+        if (!(L->res = ds_button(f, index, "", ds_btn_font(), DS_G_OTHER, &L->res_click))) return 0;
         if (!(L->amount = ds_edit(f, index, 7, DS_G_OTHER))) return 0;
-        if (!(L->mode = ds_button(f, index, "", ds_small_font(), DS_G_OTHER, &L->mode_click))) return 0;
+        if (!(L->mode = ds_button(f, index, "", ds_btn_font(), DS_G_OTHER, &L->mode_click))) return 0;
         if (!(L->del = ds_button(f, index, "x", ds_body_font(), DS_G_OTHER, &L->del_click))) return 0;
         L->item = L->amount_shown = -1;
         L->at = 0;   // (hidden by the first placing)
@@ -1698,7 +1727,7 @@ internal int ds_make_conversation(ee_ui_form *f, int *index) {
 // the items: the items' buttons, Declare war
 internal int ds_make_items(ee_ui_form *f, int *index) {
     for (int i = 0; i < DS_PAL; i++)
-        if (!(g_ds.pal[i] = ds_button(f, index, "", ds_pal_font(), DS_G_OTHER, &g_ds.pal_click[i]))) return 0;
+        if (!(g_ds.pal[i] = ds_button(f, index, "", ds_btn_font(), DS_G_OTHER, &g_ds.pal_click[i]))) return 0;
     if (!(g_ds.declare = ds_button(f, index, "", ds_btn_font(), DS_G_OTHER, &g_ds.declare_click))) return 0;
     return 1;
 }

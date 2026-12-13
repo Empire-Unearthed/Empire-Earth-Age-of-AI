@@ -53,7 +53,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - A diplomacy screen of the mod's own is being built: what each AI thinks of you, vassals and allies at a glance, a
   chat with each player, treaties made of items. `[general] diplomacy_screen = 1` (advanced, off by default) opens it
   in place of the game's screen from the Diplomacy button, in that screen's look (dark and see-through: the game
-  goes on behind it and stays in view; every button and box as high as its buttons). Three columns on one grid - their headings on one line, their
+  goes on behind it and stays in view; every button and box as high as its buttons, their texts in the names' font; in your offer a player's name
+  in its colour, a resource in the minimap's). Three columns on one grid - their headings on one line, their
   fields from one top to one bottom, two rows of buttons under them -, each in a field of its own with a thin border and scrolling on its own, smoothly by pixels (a row half out of view is shown cut at the
   border) - the mouse wheel over it, or the game's own scroll bar beside it while it holds more than fits (its
   arrows, held to repeat; the silver ball dragged; a click beside the ball for a page); the timeline scrolls back through the older lines and stays where you are while new ones
@@ -65,7 +66,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   and you to it, its words to others you read along, your proposals, its proposals and the answers -, at its end your
   offer, scrolling with it (out of the way while you read back; as many items as a treaty can hold, 8 before), and
   under it Propose, What would it take?, Clear and a line to write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations
-  and the tributes running. On the right the items, a click each into your offer: Give resources and Ask for
+  and the tributes running. On the right the items in colours (resources gold, peace grey, an alliance green,
+  war red), a click each into your offer: Give resources and Ask for
   resources (a line of 100 - in it the resource to pick, the amount to type and once or each minute for 10
   minutes), peace, an alliance, it becoming your vassal, war on another player (one entry: its line in your offer has a
   button for who declares it, you or it, and one for on whom, each stepping to the next war that can be) - grey while
