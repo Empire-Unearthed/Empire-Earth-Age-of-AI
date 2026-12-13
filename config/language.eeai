@@ -2416,6 +2416,76 @@ mem_forgiven = {
     pl = "wybaczone",
     ru = "прощено",
 }
+mem_attacked_ally = {
+    en = "attacked an ally",
+    de = "griff einen Verbündeten an",
+    fr = "a attaqué un allié",
+    es = "atacó a un aliado",
+    it = "ha attaccato un alleato",
+    pt_br = "atacou um aliado",
+    pl = "zaatakował sojusznika",
+    ru = "напал на союзника",
+}
+mem_threatened = {
+    en = "threats",
+    de = "Drohungen",
+    fr = "menaces",
+    es = "amenazas",
+    it = "minacce",
+    pt_br = "ameaças",
+    pl = "groźby",
+    ru = "угрозы",
+}
+mem_gave_in = {
+    en = "gave in to a threat",
+    de = "einer Drohung nachgegeben",
+    fr = "a cédé à une menace",
+    es = "cedió a una amenaza",
+    it = "ha ceduto a una minaccia",
+    pt_br = "cedeu a uma ameaça",
+    pl = "uległ groźbie",
+    ru = "уступил угрозе",
+}
+mem_empty_threat = {
+    en = "empty threats",
+    de = "leere Drohungen",
+    fr = "menaces vides",
+    es = "amenazas vacías",
+    it = "minacce a vuoto",
+    pt_br = "ameaças vazias",
+    pl = "puste groźby",
+    ru = "пустые угрозы",
+}
+mem_broken_tribute = {
+    en = "tribute broken off",
+    de = "Tribut abgebrochen",
+    fr = "tribut interrompu",
+    es = "tributo interrumpido",
+    it = "tributo interrotto",
+    pt_br = "tributo interrompido",
+    pl = "przerwany trybut",
+    ru = "прерванная дань",
+}
+mem_help = {
+    en = "help against enemies",
+    de = "Hilfe gegen Feinde",
+    fr = "aide contre les ennemis",
+    es = "ayuda contra enemigos",
+    it = "aiuto contro i nemici",
+    pt_br = "ajuda contra inimigos",
+    pl = "pomoc przeciw wrogom",
+    ru = "помощь против врагов",
+}
+mem_losses = {
+    en = "losses to it",
+    de = "Verluste durch ihn",
+    fr = "pertes subies",
+    es = "pérdidas sufridas",
+    it = "perdite subite",
+    pt_br = "perdas sofridas",
+    pl = "straty przez niego",
+    ru = "потери от него",
+}
 mem_earlier = {
     en = "earlier",
     de = "früher",

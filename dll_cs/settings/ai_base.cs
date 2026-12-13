@@ -712,6 +712,14 @@ class ai_base
         /// side, and names who stands in the way. A vassal has no say when its lord is part of the deal (it grumbles).
         /// 1 = on, 0 = off (alliances only between two players)
         bool alliance_blocks = true;
+        /// Memory: 1 = an AI's opinion of a player is what is left of what happened between them - each kind of event (a
+        /// war declared, a betrayal, a tribute, an alliance, help against its enemies, its losses ...) fades by its
+        /// personality's memory record (mod/computer.eeai: weight and fade by kind, shaped by its traits); allied, at war
+        /// and a common enemy level off instead of adding up for ever; new kinds: an ally attacked, threats (made, given
+        /// in to, left empty), a broken tribute, help in its wars, its losses. 0 = as before: events add up, only a
+        /// grudge fades (forgiveness)
+        [advanced]
+        bool opinion_fades = false;
         /// Surrender: an AI that has lost all its citizens and can't train new ones (no Town Center or nothing to pay with)
         /// resigns after a minute - or after 3 minutes without citizens in any case - instead of leaving its last buildings
         /// to be hunted down. Not while its army still has half the strength of its strongest enemy; not in scenarios. 1 = on

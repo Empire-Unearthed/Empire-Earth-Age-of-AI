@@ -3,11 +3,15 @@
 // a player (g_opinion[ai][j], -100..100: its decisions and its texts read it) is made of what happened between them:
 // every change an event of a kind (op_event), booked into the pair's totals by kind (g_mem.part: the reasons, the
 // diplomacy screen's "Why:" and the pipe's diplo why) and into one log of the last MEM_N events (g_mem.e: when, who,
-// how much). The minute's drift (diplo_tick) is booked by its parts into the totals only: allied, at war, a common
-// enemy, a negative opinion forgiven.
-// STEP 1 (now): the number is what it was before the memory - each event adds its points at once, the clamp at
-// +-100 as ever (what it cut off: OP_LIMIT), nothing fades but by the forgiveness. Next the opinion worked out from
-// the log, each kind fading by its weight and the personality's traits. Included by eeaimod.c before diplo.c.
+// how much). Being allied, at war, fighting a common enemy adds points every minute (diplo_tick).
+// FADING ([ai_base] opinion_fades = 1): the opinion is what is left - each kind's total fades every minute to half in
+// its fade, an event counts its points times its weight: both from the personality's memory record (mod/computer.eeai
+// memory = { war = { weight = 100%, fade = 40 * (150% - forgiveness) }, ... }: by its traits), the minute's points
+// level off (allied at loyalty / 100 a minute and a fade of 40: about +29 for loyalty 50%). The clamp at +-100 only
+// on the sum. New kinds then: an ally attacked, threats (made, given in to, left empty), a tribute each minute broken
+// off, help against its enemies and its losses (merged per minute). Off: as before the memory - each event adds its
+// points at once, clamped (what the clamp cut off: OP_LIMIT), only a negative opinion fades (forgiveness, OP_FORGIVEN).
+// Included by eeaimod.c before diplo.c.
 enum {
     OP_START,           // the first look: allied 20, at war -10
     OP_PEACE,           // peace made with it
@@ -18,35 +22,83 @@ enum {
     OP_DEAL,            // a treaty made with it
     OP_REFUSED,         // it refused the AI's proposal or standing offer
     OP_SPARED,          // it accepted the AI's capitulation
-    OP_SURRENDER,       // it capitulated to the AI (n: the tribute's worth in points)
-    OP_BETRAYED_OTHER,  // it broke an alliance with another (reputation)
+    OP_SURRENDER,       // it capitulated to the AI
+    OP_BETRAYED_OTHER,  // it broke an alliance with another (reputation; n: whom)
     OP_LORD_BETRAYED,   // its lord turned on it (the AI was its vassal)
-    OP_ALLIED_TIME,     // the minute's drift: allied
+    OP_ALLIED_TIME,     // each minute: allied
     OP_WAR_TIME,        // ... at war
     OP_COMMON_ENEMY,    // ... at war with the AI's strongest enemy too
-    OP_FORGIVEN,        // ... a negative opinion forgiven (its forgiveness)
-    OP_LIMIT,           // what the clamp at +-100 cut off
+    OP_FORGIVEN,        // ... a negative opinion forgiven (without fading only)
+    OP_ATTACKED_ALLY,   // it began a war on the AI's ally (fading only; n: whom)
+    OP_THREATENED,      // it threatened the AI (fading only)
+    OP_GAVE_IN,         // the AI gave in to its threat (fading only)
+    OP_EMPTY_THREAT,    // it didn't carry out its threat (fading only)
+    OP_BROKEN_TRIBUTE,  // its tribute each minute ended: it hadn't got it (fading only)
+    OP_HELP,            // each minute: its kills of the AI's enemies (fading only; n: units)
+    OP_LOSSES,          // each minute: the AI's losses to it (fading only; n: units, a building 3)
+    OP_LIMIT,           // what the clamp at +-100 cut off (without fading only)
     OP_KINDS
 };
+#define OP_NEW OP_ATTACKED_ALLY   // the kinds from here on count with fading only
 internal const char *const k_op_word[OP_KINDS] = {
     "mem_start", "mem_peace", "mem_alliance", "mem_war", "mem_betrayal", "mem_tribute", "mem_deal", "mem_refused",
     "mem_spared", "mem_surrender", "mem_betrayed_other", "mem_lord_betrayed", "mem_allied_time", "mem_war_time",
-    "mem_common_enemy", "mem_forgiven", ""
+    "mem_common_enemy", "mem_forgiven", "mem_attacked_ally", "mem_threatened", "mem_gave_in", "mem_empty_threat",
+    "mem_broken_tribute", "mem_help", "mem_losses", ""
+};
+// the memory record's members (mod/computer.eeai memory = { ... }); "": none (not a kind of the fading memory)
+internal const char *const k_op_key[OP_KINDS] = {
+    "first_impression", "peace", "alliance", "war", "betrayal", "tribute", "treaty", "refused", "spared", "surrender",
+    "betrayed_other", "lord_betrayed", "allied_time", "war_time", "common_enemy", "", "attacked_ally", "threatened",
+    "gave_in", "empty_threat", "broken_tribute", "help", "losses", ""
 };
 #define MEM_N 1024
 // saved with the game (a save from before it: the totals 0 - the difference to the opinion is "earlier", mem_why)
 internal struct {
-    float part[16][16][OP_KINDS];   // [ai][j]: the points of each kind in g_opinion[ai][j] (their sum)
+    float part[16][16][OP_KINDS];   // [ai][j]: the points of each kind left in g_opinion[ai][j] (their sum, clamped)
     struct { uint32_t t; float pts; int32_t n; uint8_t kind, ai, j, pad; } e[MEM_N];   // the log (a ring)
     uint32_t next;
+    uint32_t kseen[16][16][16];     // [ai][j][e]: j's kills of e's (units, a building 3) at ai's last minute (help, losses)
 } g_mem;
 internal float g_opinion[16][16];
+// [ai]: its memory record worked out - each kind's weight and what is left of it after a minute (not saved: again at
+// the next use, then once a minute)
+internal struct { uint32_t t; float w[OP_KINDS], keep[OP_KINDS]; } g_mem_par[16];
 
+internal int op_fades(void) { return g_set_ai[1].opinion_fades; }
 internal void mem_reset(void) {
     memset(&g_mem, 0, sizeof g_mem);
     memset(g_opinion, 0, sizeof g_opinion);
+    memset(g_mem_par, 0, sizeof g_mem_par);
 }
-// ai's opinion of j changed by d, clamped as ever; the change booked as kind
+// AI ai's memory record, worked out at most once a minute: weight and fade (minutes to half; 0 never) by kind - a
+// member the record hasn't got, or a mistake in it (told in the log): weight 1, fade 30
+internal void mem_params(int ai) {
+    uint32_t now = game_time();
+    if (g_mem_par[ai].t && now >= g_mem_par[ai].t && now - g_mem_par[ai].t < 60000) return;
+    g_mem_par[ai].t = now ? now : 1;
+    ee_player *pl = player_at(ai);
+    for (int k = 0; k < OP_KINDS; k++) {
+        double w = 1, fade = 30;
+        char e[64];
+        if (pl && k_op_key[k][0]) {
+            snprintf(e, sizeof e, "memory.%s.weight", k_op_key[k]);
+            persona_number(pl, e, &w);
+            snprintf(e, sizeof e, "memory.%s.fade", k_op_key[k]);
+            persona_number(pl, e, &fade);
+        }
+        g_mem_par[ai].w[k] = (float)(w < 0 ? 0 : w);
+        // half left after fade minutes: x (1 - ln 2 / fade) a minute (arithmetic only: every PC the same)
+        g_mem_par[ai].keep[k] = fade <= 0 ? 1.0f : fade < 1 ? 0.3069f : 1.0f - 0.693147f / (float)fade;
+    }
+}
+// the opinion as the sum of what is left, clamped (fading)
+internal void op_sum(int ai, int j) {
+    float s = 0;
+    for (int k = 0; k < OP_KINDS; k++) s += g_mem.part[ai][j][k];
+    g_opinion[ai][j] = s < -100 ? -100 : s > 100 ? 100 : s;
+}
+// ai's opinion of j changed by d, clamped as ever; the clamp's cut booked (without fading)
 internal float op_apply(int ai, int j, float d) {
     float was = g_opinion[ai][j], v = was + d;
     g_opinion[ai][j] = v < -100 ? -100 : v > 100 ? 100 : v;
@@ -54,15 +106,28 @@ internal float op_apply(int ai, int j, float d) {
     if (v < -100 || v > 100) g_mem.part[ai][j][OP_LIMIT] += got - d;   // (only a clamp: not the floats' rounding)
     return got;
 }
-// AN EVENT: AI ai's opinion of j changes by d (n: its size - a tribute's resources)
-internal void op_event(int kind, int ai, int j, float d, int n) {
-    float got = op_apply(ai, j, d);
-    g_mem.part[ai][j][kind] += d;
+internal void mem_log(int kind, int ai, int j, float pts, int n) {
     uint32_t i = g_mem.next++ % MEM_N, now = game_time();
     g_mem.e[i].t = now ? now : 1;
-    g_mem.e[i].pts = got;
+    g_mem.e[i].pts = pts;
     g_mem.e[i].n = n;
     g_mem.e[i].kind = (uint8_t)kind, g_mem.e[i].ai = (uint8_t)ai, g_mem.e[i].j = (uint8_t)j;
+}
+// AN EVENT: AI ai's opinion of j changes by d (n: its size - a tribute's resources); fading: d times the kind's weight
+internal void op_event(int kind, int ai, int j, float d, int n) {
+    if (ai < 1 || ai > 15 || j < 0 || j > 15) return;
+    float got;
+    if (op_fades()) {
+        mem_params(ai);
+        got = d * g_mem_par[ai].w[kind];
+        g_mem.part[ai][j][kind] += got;
+        op_sum(ai, j);
+    } else {
+        if (kind >= OP_NEW) return;   // (not before the fading memory)
+        got = op_apply(ai, j, d);
+        g_mem.part[ai][j][kind] += d;
+    }
+    mem_log(kind, ai, j, got, n);
 }
 // the first look: the opinion set, its totals begun anew
 internal void op_start(int ai, int j, float v) {
@@ -70,10 +135,25 @@ internal void op_start(int ai, int j, float v) {
     memset(g_mem.part[ai][j], 0, sizeof g_mem.part[ai][j]);
     g_mem.part[ai][j][OP_START] = v;
 }
-// the minute's drift: its parts (OP_ALLIED_TIME .. OP_FORGIVEN) and their sum d, added at once as before
+// the minute's drift without fading: its parts (OP_ALLIED_TIME .. OP_FORGIVEN) and their sum d, added at once
 internal void op_drift(int ai, int j, const float *parts, float d) {
     op_apply(ai, j, d);
     for (int k = 0; k < 4; k++) g_mem.part[ai][j][OP_ALLIED_TIME + k] += parts[k];
+}
+// THE MINUTE with fading: every kind's total fades, then this minute's points come (acc: allied, at war, a common
+// enemy, help, losses - each times its weight; help and losses of a point or more logged, n their units)
+internal void op_minute(int ai, int j, const float *acc, int help_n, int loss_n) {
+    static const uint8_t kinds[5] = { OP_ALLIED_TIME, OP_WAR_TIME, OP_COMMON_ENEMY, OP_HELP, OP_LOSSES };
+    mem_params(ai);
+    float *p = g_mem.part[ai][j];
+    for (int k = 0; k < OP_KINDS; k++) p[k] *= g_mem_par[ai].keep[k];
+    for (int q = 0; q < 5; q++) {
+        if (!acc[q]) continue;
+        float got = acc[q] * g_mem_par[ai].w[kinds[q]];
+        p[kinds[q]] += got;
+        if (q >= 3 && (got >= 1 || got <= -1)) mem_log(kinds[q], ai, j, got, q == 3 ? help_n : loss_n);
+    }
+    op_sum(ai, j);
 }
 // WHY: ai's opinion of j in its largest reasons, "Alliance +20, time allied +12, tribute +6" - those of at least a
 // point, at most max, largest first; the rest of the number not booked by kind (a save from before the memory, the
@@ -85,7 +165,7 @@ internal void mem_why(char *out, int cap, int ai, int j, int max) {
     float sum = 0, rest;
     int used[OP_KINDS + 1] = { 0 }, o = 0;
     for (int k = 0; k < OP_KINDS; k++) sum += p[k];
-    rest = g_opinion[ai][j] - sum;
+    rest = g_opinion[ai][j] - (sum < -100 ? -100 : sum > 100 ? 100 : sum);
     for (int shown = 0; shown < max; shown++) {
         int best = -1;
         float bv = 0;

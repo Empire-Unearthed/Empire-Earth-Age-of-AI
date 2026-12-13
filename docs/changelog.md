@@ -156,6 +156,12 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - Scripts (setup.eeai, test scripts) too: `time` and `player(2)` are the game's (`game.time`, `game.player(2)`), by
   their own names with `using aoai.game` at the file's top, as are `minutes`, `unit(id)`, `timer(...)` and
   `setup(...)`. A script that uses them without the line is an error - the shipped setup.eeai has it.
+- `memory = { ... }` in `mod/computer.eeai`: what an AI remembers, by kind of event - its weight and how many minutes
+  until half of it is faded, shaped by the traits (`war = { weight = 100%, fade => 40 * (150% - forgiveness) }`); a
+  personality changes kinds with `merge memory = { ... }` (personalities README "memory"). Read only with
+  `opinion_fades = 1` ([ai_base], off by default until measured): then an AI's opinion is what is left of those
+  events, and an ally attacked, threats (made, given in to, left empty), a broken tribute, help in its wars and its
+  losses count too.
 
 ### License
 

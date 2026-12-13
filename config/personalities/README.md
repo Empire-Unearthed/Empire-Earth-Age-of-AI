@@ -820,6 +820,32 @@ mistake in one (or a value that is no number) is logged once and the next layer'
 `mod/computer.eeai` last; when one of those fails the answer is no (no peace, no ally). `chance()` and random choices here draw from the game's own generator, so every PC of a
 multiplayer game decides alike. Every PC must have the same files then.
 
+## memory: what the AI remembers
+
+An AI's opinion of a player (`opinion`, -100%..100%) is made of what happened between them: each event is of a kind
+(a war declared, a betrayal, a tribute, an alliance, a threat ...), and the diplomacy screen shows the largest kinds
+under the relation ("Why: war declared on it -52, first impression +20"). With `opinion_fades = 1` in ageofai.ini
+([ai_base], off by default until it is measured) each kind also fades: `memory = { ... }` in `mod/computer.eeai` gives
+it a `weight` (times the points the mod gives the event) and a `fade` (minutes until half of it is left; 0: it
+never fades), both worked out once a minute with the AI's traits - written `=>` when they use them. While two are
+allied, at war or fight a common enemy, points come every minute: with a fade they level off instead of adding up.
+A personality changes some kinds and keeps the rest:
+
+```
+merge memory = {
+    // never forgets a war, and a tribute counts double
+    war = { weight = 150%, fade = 0 },
+    tribute = { weight = 200%, fade => 20 * (50% + loyalty) },
+}
+```
+
+The kinds: `first_impression`, `peace`, `alliance`, `war`, `betrayal`, `tribute`, `treaty`, `refused` (it refused an
+offer of theirs), `spared` (they accepted its surrender), `surrender` (they surrendered to it), `betrayed_other` (they
+betrayed someone else), `lord_betrayed` (they turned on their vassal), `allied_time`, `war_time`, `common_enemy`,
+`attacked_ally` (they declared war on its ally), `threatened`, `gave_in` (it gave in to their threat), `empty_threat`
+(they did not carry out a threat), `broken_tribute` (a tribute each minute they could not pay), `help` (their kills
+of its enemies), `losses` (what it lost in its war with them). Without `opinion_fades` the last seven count nothing.
+
 ## mod/system.eeai and mod/prompt.eeai
 
 `mod/system.eeai` holds the lines the mod shows you itself, `system = { ... }`, in English. `mod/prompt.eeai`

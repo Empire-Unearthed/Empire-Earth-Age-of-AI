@@ -37,6 +37,9 @@ internal void persona_attack_launched(unsigned ai);
 internal void persona_attack_on(ee_player *pl, ee_player *target);   // an attack sets out: attack_threat and attack (ai/news.c: a push)
 internal void persona_assign(ee_player *pl);
 internal double persona_decide(ee_player *pl, int k, ee_player *them, ee_player *enemy);
+// a number of AI pl's personality: an expression of its names worked out with the AI as me ("memory.war.fade": its
+// record's member) - its own names, its layers' after them; 0 none (a mistake: told), *out untouched
+internal int persona_number(ee_player *pl, const char *expr, double *out);
 internal const char *player_name(ee_player *pl);
 internal int trait(ee_player *pl, enum trait t);
 internal float capit_share(ee_player *pl);

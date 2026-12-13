@@ -1514,6 +1514,7 @@ internal void diplo_safe_point(void) {
 // x pride). Not counted: answering a war (the pair wasn't allied any more), an AI withdrawing an unanswered offer
 // (never allied both ways), taking a side in a block split (g_justified).
 internal uint8_t g_rep_prev[16][16];   // [x][y]: allied both ways at the last look
+internal uint8_t g_rep_war_prev[16][16];   // [x][y]: x at war with y, begun by x, at the last look
 internal int g_rep_seen;
 
 
@@ -1592,8 +1593,24 @@ internal void reputation_pass(uint32_t now) {
                 if (g_log) fprintf(g_log, "# diplomacy: reputation: P%d broke its alliance with P%d%s - every AI thinks worse of it\n",
                                    x, y, fresh ? " (its vassal, right after accepting the capitulation)" : vassal ? " (its vassal)" : "");
             }
+    // AN ALLY ATTACKED (memory.c OP_ATTACKED_ALLY, with fading): x began a war on y, not out of an alliance (a betrayal,
+    // above) - every AI allied with y thinks worse of x
+    for (int x = 1; x < n && g_rep_seen && op_fades(); x++)
+        for (int y = 1; y < n; y++) {
+            void *px = player_at(x), *py = player_at(y);
+            if (x == y || g_rep_war_prev[x][y] || g_rep_prev[x][y] || !px || !py || is_out(px) || is_out(py)) continue;
+            if (!stance_of(px, y) || (g_rel_two_sided && !war_begun_by(x, y))) continue;
+            for (int o = 1; o < n; o++) {
+                void *po = player_at(o);
+                if (o != x && o != y && mod_ai(o) && po && !is_out(po) && allied_both(o, y)) op_event(OP_ATTACKED_ALLY, o, x, -10, y);
+            }
+        }
     for (int x = 0; x < 16; x++)
-        for (int y = 0; y < 16; y++) g_rep_prev[x][y] = (uint8_t)(x > 0 && y > 0 && x < n && y < n && x != y && allied_both(x, y));
+        for (int y = 0; y < 16; y++) {
+            void *px = x > 0 && x < n ? player_at(x) : NULL;
+            g_rep_prev[x][y] = (uint8_t)(x > 0 && y > 0 && x < n && y < n && x != y && allied_both(x, y));
+            g_rep_war_prev[x][y] = (uint8_t)(px && y > 0 && y < n && x != y && stance_of(px, y) && (!g_rel_two_sided || war_begun_by(x, y)));
+        }
     g_rep_seen = 1;
 }
 
@@ -1695,12 +1712,31 @@ internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
         for (int j = 1; j < n && !first; j++) {
             void *pj = player_at(j);
             if (!pj || j == (int)ai || is_out(pj)) continue;
-            float d = 0, part[4] = { 0, 0, 0, 0 };   // allied, at war, a common enemy, forgiven (memory.c op_drift)
-            if (!stance_of(pl, j) && !stance_of(pj, (int)ai)) { part[0] = trait(pl, T_LOYALTY) / 100.0f; d += part[0]; }
-            if (stance_of(pl, j)) { part[1] = trait(pl, T_PRIDE) / 200.0f; d -= part[1]; part[1] = -part[1]; }
-            if (lead && lead != j && stance_of(pj, lead) && stance_of(pl, lead)) { part[2] = 0.5f; d += part[2]; }
-            if (g_opinion[ai][j] < 0) { part[3] = g_opinion[ai][j] * trait(pl, T_FORGIVENESS) / 2000.0f; d -= part[3]; part[3] = -part[3]; }
-            op_drift((int)ai, j, part, d);
+            if (op_fades()) {   // THE FADING MEMORY (memory.c op_minute): this minute's points by kind, the totals faded
+                float acc[5] = { 0, 0, 0, 0, 0 };   // allied, at war, a common enemy, help, losses
+                if (!stance_of(pl, j) && !stance_of(pj, (int)ai)) acc[0] = trait(pl, T_LOYALTY) / 100.0f;
+                if (stance_of(pl, j)) acc[1] = -(trait(pl, T_PRIDE) / 200.0f);
+                if (lead && lead != j && stance_of(pj, lead) && stance_of(pl, lead)) acc[2] = 0.5f;
+                int help = 0, lost = 0;   // j's kills of the AI's enemies' and of the AI's own since its last minute
+                for (int e = 1; e < 16; e++) {
+                    const uint32_t *k = g_kills[j][e];
+                    uint32_t all = K_MILITARY(k) + k[K_CIVIL] + 3 * k[K_BUILDINGS], *seen = &g_mem.kseen[ai][j][e];
+                    int dk = all > *seen ? (int)(all - *seen) : 0;
+                    *seen = all;
+                    if (e == (int)ai) lost = dk;
+                    else if (e != j && player_at(e) && stance_of(pl, e)) help += dk;
+                }
+                acc[3] = help * 0.1f > 3 ? 3 : help * 0.1f;     // +0.1 a unit, 3 a minute at most
+                acc[4] = lost * 0.1f > 5 ? -5 : -(lost * 0.1f);  // -0.1 a unit, 5 a minute at most
+                op_minute((int)ai, j, acc, help, lost);
+            } else {
+                float d = 0, part[4] = { 0, 0, 0, 0 };   // allied, at war, a common enemy, forgiven (memory.c op_drift)
+                if (!stance_of(pl, j) && !stance_of(pj, (int)ai)) { part[0] = trait(pl, T_LOYALTY) / 100.0f; d += part[0]; }
+                if (stance_of(pl, j)) { part[1] = trait(pl, T_PRIDE) / 200.0f; d -= part[1]; part[1] = -part[1]; }
+                if (lead && lead != j && stance_of(pj, lead) && stance_of(pl, lead)) { part[2] = 0.5f; d += part[2]; }
+                if (g_opinion[ai][j] < 0) { part[3] = g_opinion[ai][j] * trait(pl, T_FORGIVENESS) / 2000.0f; d -= part[3]; part[3] = -part[3]; }
+                op_drift((int)ai, j, part, d);
+            }
             if (hum_pair(j, (int)ai)) {   // what the human presumably thinks of this AI: the same drift, middling traits
                 float h = 0;
                 if (!stance_of(pl, j) && !stance_of(pj, (int)ai)) h += 0.5f;

@@ -379,6 +379,7 @@ internal void treaty_threats(void) {
             if (now < g_tr_threat.until[a][b]) continue;
             g_tr_threat.until[a][b] = 0;
             if (g_tr_threat.empty[a][b] < 60000) g_tr_threat.empty[a][b]++;
+            if (mod_ai(b)) op_event(OP_EMPTY_THREAT, b, a, -3, 0);   // (memory.c, with fading)
             char line[200];
             snprintf(line, sizeof line, "%s %s", player_name(pa), word("ds_threat_empty"));
             talk_note_for(a, b, line);
@@ -399,6 +400,8 @@ internal void treaty_pays(void) {
                  && tr_pay(f, to, g_tr_pay[k].res, g_tr_pay[k].amount);
         if (!ok) {
             g_tr_pay[k].left = 0;
+            if (pf && pt && !is_out(pf) && !is_out(pt) && relation_of(f, to) != REL_ENEMY && relation_of(to, f) != REL_ENEMY && mod_ai(to))
+                op_event(OP_BROKEN_TRIBUTE, to, f, -5, 0);   // it hadn't got it (memory.c, with fading)
             char line[200];
             struct treaty_item it = { TI_TRIBUTE_MIN, (uint8_t)f, g_tr_pay[k].res, 0, g_tr_pay[k].amount };
             char what[120];
@@ -499,6 +502,7 @@ internal void tr_decided(const struct treaty *t, int yes, int words, const char 
     if (yes) {
         g_tr_n[1]++;
         treaty_carry_out(t);
+        if (treaty_kind(t) == TK_THREAT && mod_ai(t->to)) op_event(OP_GAVE_IN, t->to, t->from, -10, 0);   // (memory.c, with fading)
         snprintf(line, sizeof line, "%s: %s", word("ds_tr_accepted"), what);
         tr_answer(t->from, t->to, line, 1, 0);
         if (ally && !words) persona_say(pt, L_OFFER_ACCEPTED, pf, NULL);
@@ -599,6 +603,7 @@ internal void treaty_proposed(const struct treaty *t) {
         return;
     }
     if (kind == TK_GIFT || kind == TK_DECLARATION) { treaty_given(t, kind, what); return; }
+    if (kind == TK_THREAT && mod_ai(t->to)) op_event(OP_THREATENED, t->to, t->from, -5, 0);   // (memory.c, with fading)
     if (!mod_ai(t->to)) {   // a human answers himself: it waits for him
         g_tr_pend[t->to][t->from].t = *t;
         g_tr_pend[t->to][t->from].at = game_time() ? game_time() : 1;
