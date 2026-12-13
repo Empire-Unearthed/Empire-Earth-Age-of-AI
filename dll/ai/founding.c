@@ -227,6 +227,61 @@ internal int found_others_at(ivec2 spot, int citizens) {
     }
     return 0;
 }
+// AN ALLY'S PLACE (the player 2026-12-13: "when having multiple allied ais with a explorer start, they all share
+// vision, and as such all get pulled in (over the whole map) by the first resource patch that is found. they shoudl
+// try to find their own, not comperte all for the first found food"): allies see what each other's explorers see, and
+// each AI's search took the nearest place of the strictest level it knew - the first one anybody found, for all of
+// them, across the continent. Now a place on a land where an allied AI still seeking has a party ashore (its anchor:
+// the citizen nearest its citizens' middle on foot, the shore it landed at by sea) is that ally's when its party is
+// nearer the place than every party of this AI's ashore there - each looks round its own start first -, the place
+// an allied AI has settled on (its spot, FOUND_TAKEN_R round it) is its before its Town Center stands, and so is
+// every place with an ally's Town Center, Capitol or Settlement within FOUND_TAKEN_R, explored or not (an ally tells
+// where its town is: with the building rule's explored tile alone the first test's allies laid 4 Town Centers within
+// 6 tiles of each other, one after the other once the first's founding was over). Bit 4 of a place's taken: the
+// picks pass it over; found_settled (bit 1 alone: a building it has seen) never gives a settled place up for it.
+#define FOUND_ALLY_TOWNS 64
+internal void found_allies(ee_player *pl, unsigned idx, const struct found_st *s, int nc) {
+    for (unsigned j = 1; j < 16; j++) {
+        const struct found_st *o = &g_found[j];
+        ee_player *po = j != idx ? game_player((int)j) : NULL;
+        if (!po || !is_ally(pl, po) || !is_ally(po, pl)) continue;
+        ivec2 towns[FOUND_ALLY_TOWNS];
+        int nt = 0;
+        FOR_PLAYER_UNITS(u, po) {
+            int t = unit_type_id(u);
+            if ((t == UT(B_TOWN_CENTER) || t == UT(B_CAPITOL) || t == UT(B_SETTLEMENT)) && unit_alive(u) && nt < FOUND_ALLY_TOWNS) towns[nt++] = unit_get_tile(u);
+        }
+        int founding = o->phase == FOUND_SEEK || o->phase == FOUND_SETTLED;
+        if (!nt && !founding) continue;
+        for (int k = 0; k < nc; k++) {
+            struct found_place *p = &g_found_pl[k];
+            if (!p->land || (p->taken & 4)) continue;
+            int by_town = 0;
+            for (int m = 0; m < nt && !by_town; m++) by_town = ivec2_dist2(p->spot, towns[m]) <= FOUND_TAKEN_R * FOUND_TAKEN_R;
+            if (by_town) { p->taken |= 4; continue; }
+            if (!founding) continue;
+            if (o->phase == FOUND_SETTLED) {
+                if (ivec2_dist2(p->spot, o->spot) <= FOUND_TAKEN_R * FOUND_TAKEN_R) p->taken |= 4;
+                continue;
+            }
+            int da = -1, dm = -1;
+            for (int m = 0; m < o->np; m++) {
+                const struct found_party *a = &o->pa[m];
+                if (a->phase < FOUNDP_LAND || a->phase > FOUNDP_BOARD || a->land != p->land || a->shore.x < 0) continue;
+                int d = ivec2_dist2(a->shore, p->spot);
+                if (da < 0 || d < da) da = d;
+            }
+            if (da < 0) continue;
+            for (int m = 0; m < s->np; m++) {
+                const struct found_party *a = &s->pa[m];
+                if (a->phase < FOUNDP_LAND || a->phase > FOUNDP_BOARD || a->land != p->land || a->shore.x < 0) continue;
+                int d = ivec2_dist2(a->shore, p->spot);
+                if (dm < 0 || d < dm) dm = d;
+            }
+            if (dm < 0 || da < dm) p->taken |= 4;
+        }
+    }
+}
 internal struct { ivec2 at; unsigned land; } g_found_edge[FOUND_EDGES];   // the edges of the lands (found_scan: the same AI's)
 internal int g_found_nedge;
 
@@ -349,6 +404,7 @@ internal int found_scan(struct found_st *s, ee_player *pl, unsigned idx) {
         found_place_of(s, k, &g_found_pl[k]);
         if (g_found_pl[k].land) g_found_pl[k].taken |= found_others_at(g_found_pl[k].spot, 0) ? 1 : by_sea && found_others_at(g_found_pl[k].spot, 1) ? 2 : 0;
     }
+    found_allies(pl, idx, s, nc);   // AN ALLY'S PLACE
     return 1;
 }
 // the place round cell k: it and the 8 round it of its land
