@@ -337,6 +337,40 @@ internal int g_ring = 0, g_v_ring = -1;
 #define RING_MID 10
 #define TOWER_GAP 3
 #define RING_SHARE 50   // percent
+// THE QUIET LAND'S RINGS (the player 2026-12-13, of a screenshot - one AI's eight rings, nine gates in 77 x 77 tiles of
+// a territory with nothing but its own land and a back sea round it: "the ais wall placment still feels a bit
+// spammy"; asked for the realm walled, not its towns, and none in the backland: "yes, go ahead", and "walling in in
+// the backland preemtivly can still be resonable, but it better be valuable and focused"). A town is ringed where the
+// enemy comes by land: a building of its on land that is not quiet (territories.c tv_quiet) - enemy soldiers seen in
+// or by its territory in the last RING_QUIET_MS (a landing too), or an enemy's building seen on it or on the land
+// beside it. A town all on quiet land - the backland, a front nobody came to - gets a ring only when it is valuable,
+// worth RING_QUIET_WORTH, and the line focused: RING_QUIET_TILES pieces at most for 100 of its worth (those eight
+// rings: 37 to 115 pieces for towns worth 72 to 179, 0.40 to 1.13 a point). A lesser one has its slot after all other
+// towns (ring_assign). A ring begun is laid to its end as any - chosen for its stone, or a quarter of its line
+// standing (a loaded save knows no more of it) -, and walls that stand stay. An island's coast ring is not asked.
+// What told nothing apart (the player's own game played on from minute 45 to 160, four times each way):
+// - the backland alone: a town is founded at the realm's edge, a front, and had its ring before the land beyond was
+//   taken - one or two towns a game in the backland without a ring begun, 678 pieces laid against 648;
+// - a front's seas: with a border sea along it (an enemy's land on the same sea) or enemy warships seen there in the
+//   last ten minutes no land was quiet - every coast is such (of 190 looks at a town 14 found it on quiet land), 598
+//   pieces against 552. A wall stops no ship; what lands shows as soldiers;
+// - land it doesn't hold (no tower, no production building of its there): a few houses over a territory's border made
+//   a town a front's at 60 of those looks. Asked as its own land now.
+// WORTH ITS STONE holds back no ring of a grown AI: those lines cost 26 to 169 against towns of 1700 to 3500.
+// MEASURED (one DLL, the rule for one side - [autotest] v_ring_quiet=0 for the variant players -, 8 + 8 games each,
+// the seat's edge taken out): Continental, 4 AIs, small to 100 min: 34 ring pieces an AI against 50 (the rule -16, se
+// 12), kills +10 (18), losses +8 (14), buildings lost +3 (8), citizens at the end +11 (19); large to 120 min: 74
+// pieces against 90 (-16, se 13), kills +15 (19), losses +1 (9), buildings lost -9 (10), citizens +5 (9) - fewer
+// pieces, nothing else told from noise. The player's game from minute 45 to 160, every AI each way, 4 + 4 games: 552
+// pieces against 650 (305 to 704, 510 to 812); of the 107 towns found on quiet land 43 were valuable and focused, 43
+// had their ring begun before, 21 were left without one.
+#define RING_QUIET_WORTH 100
+#define RING_QUIET_TILES 60
+#define RING_QUIET_MS 600000
+internal int g_v_ring_quiet = -1;   // [autotest] v_ring_quiet=0: the variant players ring the quiet land's towns as all others
+#define RING_QUIET(idx) PV(idx, g_v_ring_quiet, 1)
+internal int tv_quiet(unsigned idx, int x, int y, uint32_t now, uint32_t memory, int *why);   // territories.c: 1 quiet land of its, 0 not (why: TVQ_ bits), -1 no view of its territories yet
+enum { TVQ_SOLDIERS = 1, TVQ_BUILDINGS = 2 };
 internal void fit_ordered(unsigned idx, int slot, uint32_t now);   // ringfit.c
 internal int fit_begun(unsigned idx, int slot);
 internal void fit_waits(unsigned idx, int slot, uint32_t now);
@@ -364,6 +398,7 @@ internal struct encl {
     unsigned skip_pend, skip_fire, skip_raid, skip_stone, skip_econ, skip_shut, skip_lay;   // DIAG: why the scans since the last log ordered nothing
     int slot, worth, cl; int16_t ax, ay;   // TOWNS BY WORTH: its slot; its town's worth (0: no town), its town in the scan (g_tn_cl), its anchor
     int value, price, pays, scarce;   // WORTH ITS STONE: what its town's buildings cost, the ring's price (stone weighed), it pays; stone's weight in percent
+    int quiet, loud;   // THE QUIET LAND'S RINGS: its town stands on quiet land (2: and gets no ring for it); else why not (TVQ_ bits)
 } g_encs[16][RING_N];   // [0] the coast ring on an island, else the town rings
 // ONE PLAN (the player 2026-11-30, of a screenshot - stubs of wall all over a town's shore: "has the ai any idea what it
 // want to archive with its walls? its a completyl wild mess"). Three things had each laid a part of a different line:
@@ -541,12 +576,13 @@ internal float ring_work(unsigned idx, int r) {
 }
 internal int tn_find(int16_t *par, int i) { while (par[i] != i) { par[i] = par[par[i]]; i = par[i]; } return i; }
 // TOWNS BY WORTH: the towns of the scan (g_tn_cl), the slots given to the most valuable; the main town's anchor
-internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
+internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base, uint32_t now) {
     static int16_t par[2048];
     static int worth[2048], value[2048], sx[2048], sy[2048], cnt[2048];
-    struct { int cl, worth, value; ivec2 at; int slot; } cand[RING_N];
+    static uint8_t loud[2048];   // THE QUIET LAND'S RINGS: a building of the town on land that is not quiet - why (TVQ_ bits)
+    struct { int cl, worth, value, loud; ivec2 at; int slot; } cand[RING_N];
     int nb = s->nb, nc = 0, want = RING_N;
-    for (int i = 0; i < nb; i++) { par[i] = (int16_t)i; worth[i] = value[i] = sx[i] = sy[i] = cnt[i] = 0; }
+    for (int i = 0; i < nb; i++) { par[i] = (int16_t)i; worth[i] = value[i] = sx[i] = sy[i] = cnt[i] = 0; loud[i] = 0; }
     for (int i = 0; i < nb; i++) {   // joined by gaps of RING_LINK at most
         if (s->btower[i]) continue;
         int ax1 = s->b[i].x + s->bs[i] - 1, ay1 = s->b[i].y + s->bs[i] - 1;
@@ -595,11 +631,15 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
         worth[r] += s->bw[i];
         for (int q = 2; q < 7; q++) value[r] += (int)((float)unit_cost(s->pl, s->bt[i], q) * ring_work(idx, q));
         sx[r] += s->b[i].x * 2 + s->bs[i]; sy[r] += s->b[i].y * 2 + s->bs[i]; cnt[r]++;
+        int why = TVQ_SOLDIERS | TVQ_BUILDINGS;   // the rule off: as if the enemy came everywhere
+        if (!(RING_QUIET(idx) && tv_quiet(idx, s->b[i].x + s->bs[i] / 2, s->b[i].y + s->bs[i] / 2, now, RING_QUIET_MS, &why) > 0)) loud[r] |= (uint8_t)why;
     }
-    for (int k = 0; k < want; k++) {   // the most valuable of RING_WORTH or more
+    for (int k = 0; k < want; k++) {   // the most valuable of RING_WORTH or more - THE QUIET LAND'S RINGS: its lesser towns after the others
         int best = -1;
         for (int r = 0; r < nb; r++) {
-            if (par[r] != r || s->btower[r] || worth[r] < RING_WORTH || (best >= 0 && worth[r] <= worth[best])) continue;
+            if (par[r] != r || s->btower[r] || worth[r] < RING_WORTH) continue;
+            int low = !loud[r] && worth[r] < RING_QUIET_WORTH, blow = best >= 0 && !loud[best] && worth[best] < RING_QUIET_WORTH;
+            if (best >= 0 && (low != blow ? low : worth[r] <= worth[best])) continue;
             int taken = 0;
             for (int c = 0; c < nc && !taken; c++) taken = cand[c].cl == r;
             if (!taken) best = r;
@@ -613,7 +653,7 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
                 if (!pass && d > RING_MID * RING_MID) continue;   // ONE RING AN AREA: one at a joined town's edge left its far side out of the plan's reach
                 if (at < 0 || d < ad) { at = i; ad = d; }
             }
-        cand[nc].cl = best; cand[nc].worth = worth[best]; cand[nc].value = value[best]; cand[nc].slot = -1;
+        cand[nc].cl = best; cand[nc].worth = worth[best]; cand[nc].value = value[best]; cand[nc].loud = loud[best]; cand[nc].slot = -1;
         cand[nc++].at = iv2(s->b[at].x + s->bs[at] / 2, s->b[at].y + s->bs[at] / 2);
     }
     for (int r = 0; r < RING_N; r++) {   // a slot kept by its town: the one with a building nearest its anchor
@@ -625,7 +665,7 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
             while (c < nc && cand[c].cl != g_tn_cl[i]) c++;
             if (c < nc && cand[c].slot < 0 && d < bd) { bd = d; best = c; }
         }
-        e->worth = 0;
+        e->worth = 0; e->quiet = e->loud = 0;
         if (best >= 0) cand[best].slot = r;
     }
     for (int c = 0; c < nc; c++) {
@@ -636,6 +676,7 @@ internal ivec2 ring_assign(struct encl_scan *s, unsigned idx, ivec2 base) {
         }
         struct encl *e = &g_encs[idx][cand[c].slot];
         e->worth = cand[c].worth; e->value = cand[c].value; e->cl = cand[c].cl; e->ax = (int16_t)cand[c].at.x; e->ay = (int16_t)cand[c].at.y;
+        e->quiet = !cand[c].loud; e->loud = cand[c].loud;
     }
     g_tn_main[idx] = nc ? cand[0].at : base;
     return g_tn_main[idx];
@@ -696,11 +737,18 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
     ivec2 b = iv2(p->bx, p->by);
     unsigned hc = n > 16 && p->pl == pl ? area_id(b, 2) : 0;
     if (!hc) return;
+    {   // THE QUIET LAND'S RINGS: no view of its territories yet (a game's first look, a loaded save's - a ring chosen then is
+        // laid to its end): looked again in 5 s, a minute long - then without it, no land quiet
+        static uint8_t waited[16];
+        int view = RING_QUIET(idx) ? tv_quiet(idx, b.x, b.y, now, RING_QUIET_MS, NULL) : 0;
+        if (view >= 0) waited[idx] = 0;
+        else if (waited[idx] < 12) { waited[idx]++; e->t = now > 55000 ? now - 55000 : 1; return; }
+    }
     static struct encl_scan s;
     memset(&s, 0, sizeof s);
     s.pl = pl; s.hc = hc;
     grid_each(encl_scan_unit, &s);
-    ivec2 mt = ring_assign(&s, idx, b);   // TOWNS BY WORTH: the main town's land, not the start's
+    ivec2 mt = ring_assign(&s, idx, b, now);   // TOWNS BY WORTH: the main town's land, not the start's
     if (area_id(mt, 2) && area_id(mt, 2) != hc) {   // scanned again for its land's enemies (the buildings the same)
         hc = area_id(mt, 2);
         s.hc = hc; s.enemy = 0; s.nfoe = 0; s.nb = 0; s.nd = 0; s.neb = 0;
@@ -796,6 +844,8 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
             e->price = 0;
             for (int q = 2; wt && q < 7; q++) e->price += (int)((float)((m - walled) * unit_cost(pl, wt, q)) * ring_work(idx, q));   // ONE PLAN: what is still to lay
             e->pays = !e->town || e->island || fit_chosen(idx, e->slot) || (m && !fit_ungated(idx, e->slot) && (walled > 0 || (int64_t)e->price * 100 <= (int64_t)e->value * RING_SHARE));   // ways without a gate: never begun, also where a neighbour's ring already stands on its line (P3 2026-12-02: 11 such pieces, 79 ways without a gate, laid)   // ONE PLAN: begun, finished
+            if (e->quiet) e->quiet = 1;
+            if (e->pays && e->town && !e->island && e->quiet && !fit_chosen(idx, e->slot) && walled * 4 < m && (e->worth < RING_QUIET_WORTH || m * 100 > e->worth * RING_QUIET_TILES)) { e->pays = 0; e->quiet = 2; }   // THE QUIET LAND'S RINGS
         }
         if (g_log && s.nfoe) {   // DIAG: enemy soldiers on the island, the open ring tiles
             char buf[512];
@@ -842,9 +892,11 @@ internal void encl_plan(ee_player *pl, unsigned idx, struct def_plan *p, uint32_
                 }
             fprintf(g_log, "# enclose diag: P%u open ring tiles: %d placeable, %d hold an object, %d bare but refused; the land's edges: %d ocean, %d no area, %d another land\n",
                     idx, place, obj, bare, nb_ocean, nb_none, nb_other);
-            fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), town %d at %d,%d worth %d - value %d, the ring's price %d (stone weighed %d%%): %s; ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u, refused by the game %u, in a clearing of the woods %u; pieces the game left out %u so far; builders sent on along the wall %u, none in reach %u; safe space %d of %d tiles, mines %d of %d%s\n",
+            fprintf(g_log, "# enclose: P%u at %.1f min: %s (continent %d tiles%s), town %d at %d,%d worth %d - value %d, the ring's price %d (stone weighed %d%%): %s%s%s%s%s; ring %d tiles, %d walled, tower spots %d, gates %d, docks %d; runs %u, pieces %u, gates built %u; skipped: pending %u, tower fire %u, enemies near %u, no stone %u, few citizens %u, would shut in %u, refused by the game %u, in a clearing of the woods %u; pieces the game left out %u so far; builders sent on along the wall %u, none in reach %u; safe space %d of %d tiles, mines %d of %d%s\n",
                     idx, now / 60000.0, e->sheltered ? "island, safe room enough" : e->island ? "island" : "town ring", e->tiles,
-                    e->island || e->sheltered ? "" : s.enemy ? ", an enemy on it" : " or more", e->slot, e->ax, e->ay, e->worth, e->value, e->price, e->scarce, e->pays ? "pays" : e->town && fit_ungated(idx, e->slot) ? "ways without a gate" : "not worth its stone",
+                    e->island || e->sheltered ? "" : s.enemy ? ", an enemy on it" : " or more", e->slot, e->ax, e->ay, e->worth, e->value, e->price, e->scarce, e->pays ? (e->quiet ? "pays, on quiet land" : "pays") : e->quiet == 2 ? "on quiet land, not valuable and focused enough" : e->town && fit_ungated(idx, e->slot) ? "ways without a gate" : "not worth its stone",
+                    e->town && !e->island && RING_QUIET(idx) && e->loud ? " (the enemy comes there:" : "", e->loud & TVQ_SOLDIERS && RING_QUIET(idx) ? " soldiers seen" : "", e->loud & TVQ_BUILDINGS && RING_QUIET(idx) ? " its buildings beside it" : "",
+                    e->town && !e->island && RING_QUIET(idx) && e->loud ? ")" : "",
                     m, walled, e->nslot, e->ngate, s.nd, e->runs, e->pieces, e->gates, e->skip_pend, e->skip_fire, e->skip_raid, e->skip_stone, e->skip_econ, e->skip_shut, e->skip_lay, e->skip_pocket, e->left_n,
                     g_wall_next[idx], g_wall_next_none[idx], e->safe, e->tiles, e->safe_mines, e->mines, e->sheltered ? " - no ring" : "");
             e->skip_pend = e->skip_fire = e->skip_raid = e->skip_stone = e->skip_econ = e->skip_shut = e->skip_lay = e->skip_pocket = 0;
@@ -2831,6 +2883,7 @@ internal void defence_install(const char *autotest_ini) {
     g_def_dist = g_set_ai[1].defence_distance;
     g_ring = g_set_ai[1].base_ring;
     if (autotest_ini) g_v_ring = ini_int("autotest", "v_base_ring", -1, autotest_ini);
+    if (autotest_ini) g_v_ring_quiet = ini_int("autotest", "v_ring_quiet", -1, autotest_ini);
     g_coast_towers = g_set_ai[1].coast_towers;
     g_site_forts = g_set_ai[1].site_forts;
     g_encl_from = g_set_ai[1].enclose_citizens;

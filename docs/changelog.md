@@ -16,6 +16,11 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   stone, a claim refused for its price no longer starts the two minutes' wait for the next one, and a claim whose
   Settlement isn't up yet no longer holds back the next. Its town rings are walled later for it (expansion first).
   In 60-minute Continental games an AI held 4.2 territories instead of 2.8.
+- **Town walls:** an AI no longer rings every town. A town gets its wall where the enemy comes by land - enemy
+  soldiers seen at its territory in the last ten minutes (a landing too) or an enemy's buildings on the land beside
+  it. A town on quiet land - the backland, a front nobody came to - gets one only when it is valuable and the wall
+  short for it. A ring already begun is finished and standing walls stay. In the test games an AI laid about a
+  quarter fewer wall pieces; its losses were the same.
 - An AI whose mines are all worked full while its citizens want more no longer waits on its town ring, its towers or
   its research for the next mine: a mine's Settlement, the tower a mine across the water needs first and a claim are
   laid at once, a claim needs no soldiers stationed beside it, and one towards a mine doesn't wait for the last. On the

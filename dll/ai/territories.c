@@ -648,6 +648,26 @@ internal void tv_border_towers(ee_player *pl, unsigned idx, uint32_t now) {
     g_bw[idx].no_place++; g_bw[idx].why[5]++;
     g_bw[idx].t = now - every + 2000;
 }
+// defence.c THE QUIET LAND'S RINGS: is the tile's land quiet in idx's view - its backland, or land no enemy came to: no
+// enemy soldier seen in or by it in the last `memory`, no enemy building seen on it or on the land beside it. Held by
+// it or not (a few houses over a territory's border), water or no territory: nothing against it. No view yet: -1;
+// why not quiet into *why (defence.c's TVQ_ bits)
+internal int tv_quiet(unsigned idx, int x, int y, uint32_t now, uint32_t memory, int *why) {
+    const struct tv_st *s = &g_tv[idx & 15];
+    unsigned r = ter_near(x, y);
+    int w = 0;
+    if (why) *why = 0;
+    if (!s->t || !s->n || s->version != g_ter.version) return -1;
+    if (r >= (unsigned)s->n || g_ter.t[r].water || s->t[r].role == TVR_BACK) return 1;
+    if (s->t[r].ebld) w |= TVQ_BUILDINGS;
+    if (s->t[r].foe_t && now >= s->t[r].foe_t && now - s->t[r].foe_t < memory) w |= TVQ_SOLDIERS;
+    for (int k = 0; k < g_ter.t[r].nbn; k++) {
+        unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
+        if (o < (unsigned)s->n && !g_ter.t[o].water && s->t[o].ebld > 0) w |= TVQ_BUILDINGS;
+    }
+    if (why) *why = w;
+    return !w;
+}
 // ---- BORDER WALLS (with [ai_base] base_ring, the AI's walls or none; a key of their own, border_walls, until 2026-11-27) ----
 // The other half of the player's "placing towers and walls along outside borders" (BORDER TOWERS above), and like it not
 // judged by the AI-against-AI games. The territories' land borders lie where the land is narrowest (game/territory.c
