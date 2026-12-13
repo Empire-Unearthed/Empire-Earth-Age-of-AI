@@ -120,10 +120,23 @@ internal inline ee_unit **player_selected_unit_at(const ee_player *o) { return (
 internal inline ee_unit *player_get_ui_unit(const ee_player *o) { return *(ee_unit **)((uint8_t *)o + of_player_ui_unit); }
 internal inline void player_set_ui_unit(ee_player *o, ee_unit *v) { *(ee_unit **)((uint8_t *)o + of_player_ui_unit) = v; }
 internal inline ee_unit **player_ui_unit_at(const ee_player *o) { return (ee_unit **)((uint8_t *)o + of_player_ui_unit); }
+// whom its chat reaches: 0 everyone, 1 its allies, 2 its enemies, 3 the players ticked in chat_to_player
 internal inline int player_get_chat_to(const ee_player *o) { return *(int *)((uint8_t *)o + of_player_chat_to); }
 internal inline void player_set_chat_to(ee_player *o, int v) { *(int *)((uint8_t *)o + of_player_chat_to) = v; }
 internal inline int *player_chat_to_at(const ee_player *o) { return (int *)((uint8_t *)o + of_player_chat_to); }
-internal inline uint8_t *player_stance_at(const ee_player *o) { return (uint8_t *)o + of_player_stance; }
+// its stance towards each player by index (0 the world): 0 allied, 1 enemy - one-way, the other's towards it is
+// its own. set_diplomacy writes it (EEWorld.set_stance, the stance message's execute); the diplomacy screen shows
+// stance[i] != 0 as its Allied box unticked, and its OK sends a stance message where the box differs (0x5C5995)
+internal inline int player_get_stance(const ee_player *o, int i) { return ((int *)((uint8_t *)o + of_player_stance))[i]; }
+internal inline void player_set_stance(ee_player *o, int i, int v) { ((int *)((uint8_t *)o + of_player_stance))[i] = v; }
+internal inline int *player_stance_at(const ee_player *o) { return (int *)((uint8_t *)o + of_player_stance); }
+// the tribute's fee, a fraction of what is given (0.4 at the player's reset 0x557182, 0x55A736; an upgrade
+// effect of kind 0x26 - Commercial Law, Paper Money: "-50% Tribute Cost" - sets it, 0x5BA67E): the diplomacy
+// screen takes amount x (fee + 1.0001), rounded, from the sender's stock at the click (0x5C52E3, 0x5C5737) and
+// gives back sum + round(sum x fee) (0x5C53A4)
+internal inline float player_get_tribute_fee(const ee_player *o) { return *(float *)((uint8_t *)o + of_player_tribute_fee); }
+internal inline void player_set_tribute_fee(ee_player *o, float v) { *(float *)((uint8_t *)o + of_player_tribute_fee) = v; }
+internal inline float *player_tribute_fee_at(const ee_player *o) { return (float *)((uint8_t *)o + of_player_tribute_fee); }
 // orders the attention's activities
 internal inline int player_get_strategy(const ee_player *o) { return *(int *)((uint8_t *)o + of_player_strategy); }
 internal inline void player_set_strategy(ee_player *o, int v) { *(int *)((uint8_t *)o + of_player_strategy) = v; }
@@ -183,7 +196,11 @@ internal inline int *player_pop_b1c_at(const ee_player *o) { return (int *)((uin
 internal inline int player_get_pop_b20(const ee_player *o) { return *(int *)((uint8_t *)o + of_player_pop_b20); }
 internal inline void player_set_pop_b20(ee_player *o, int v) { *(int *)((uint8_t *)o + of_player_pop_b20) = v; }
 internal inline int *player_pop_b20_at(const ee_player *o) { return (int *)((uint8_t *)o + of_player_pop_b20); }
-internal inline uint8_t *player_chat_to_player_at(const ee_player *o) { return (uint8_t *)o + of_player_chat_to_player; }
+// the players by index its chat goes to when chat_to says custom: 1 ticked (the diplomacy screen's chat boxes,
+// set by EEMSelectCustomPlayerForChat's execute 0x4BCA48)
+internal inline uint8_t player_get_chat_to_player(const ee_player *o, int i) { return ((uint8_t *)((uint8_t *)o + of_player_chat_to_player))[i]; }
+internal inline void player_set_chat_to_player(ee_player *o, int i, uint8_t v) { ((uint8_t *)((uint8_t *)o + of_player_chat_to_player))[i] = v; }
+internal inline uint8_t *player_chat_to_player_at(const ee_player *o) { return (uint8_t *)((uint8_t *)o + of_player_chat_to_player); }
 // A GUESS (the spec's [guess]): its name and type, from what the code does with it -
 // the cheat 0xD toggles it (0x520F75; its string 30633 "Brainstorm"), build time and cost code read it (0x600xxx,
 // 0x624DF8, 0x5592xx) (the AoC decompilation: mInstantBuild)
@@ -417,9 +434,33 @@ internal inline char player_can_have(ee_player *player, int tech, int flags, int
 typedef int (__thiscall *player_game_limit_fn)(ee_player *, int);
 internal player_game_limit_fn fn_player_game_limit;
 internal inline int player_game_limit(ee_player *player, int zero) { return fn_player_game_limit(player, zero); }
+// vf18: amount added to stock[resource] (EEPlayer's: nothing else) - a tribute's receiver (EEMPayTribute), a
+// refund (refund_tech), EEMAddRemoveResources with add; the computer player's (add_resource 0x42F783) also tells
+// its resource manager
+typedef void (__thiscall *player_stock_add_fn)(ee_player *, int, int);
+internal inline void player_stock_add(ee_player *player, int resource, int amount) { ((player_stock_add_fn)(*(void ***)player)[slot_player_stock_add])(player, resource, amount); }
+internal player_stock_add_fn fn_ee_player_stock_add;
+internal inline void ee_player_stock_add(ee_player *player, int resource, int amount) { fn_ee_player_stock_add(player, resource, amount); }
+// vf46: amount taken from stock[resource], unchecked (the caller checks: EEMAddRemoveResources only when the stock
+// holds it) - a price paid (pay_improvement); the computer player's (0x43F526, AoC 0x43ED81) only when amount > 0
+typedef void (__thiscall *player_stock_take_fn)(ee_player *, int, int);
+internal inline void player_stock_take(ee_player *player, int resource, int amount) { ((player_stock_take_fn)(*(void ***)player)[slot_player_stock_take])(player, resource, amount); }
+internal player_stock_take_fn fn_ee_player_stock_take;
+internal inline void ee_player_stock_take(ee_player *player, int resource, int amount) { fn_ee_player_stock_take(player, resource, amount); }
+// its stance towards other (stance[other's index]); between players that are not the world only. A mutual
+// alliance made or ended: both players' units out of the sight grid and back in (shared sight between mutual
+// allies: 0x55F342, 0x55EFAE), their objects' +0x31C stamped with the clock (0x55CBA4), the wonder bonuses of
+// kinds 4 and 5 counted again (0x530D4B, 0x559472), the local player's view copied (when it is one of them), the
+// minimap rebuilt (0x5150F2); a selected unit of other's dropped when the player turns hostile (0x55BB9F)
 typedef void (__thiscall *player_set_diplomacy_fn)(ee_player *, ee_player *, int, int);
 internal player_set_diplomacy_fn fn_player_set_diplomacy;
 internal inline void player_set_diplomacy(ee_player *player, ee_player *other, int stance, int flag) { fn_player_set_diplomacy(player, other, stance, flag); }
+// other is this player or both are allied towards each other (1, else 0) - what shared sight asks: the sight
+// grid's 11 callers (0x511B5B, 0x5129CE, EEComplexUnit vf15 0x5EA210 and vf26 0x5EF0E4 ...; each with both
+// players' sight sharing on, +0xB3F), the loaded game's sight (0x53EFC5) and an area effect's friends (0x664A89)
+typedef int (__thiscall *player_allied_both_fn)(ee_player *, ee_player *);
+internal player_allied_both_fn fn_player_allied_both;
+internal inline int player_allied_both(ee_player *player, ee_player *other) { return fn_player_allied_both(player, other); }
 // thiscall(player, float rgb[3]): its colour (+0x438.. and a darker copy +0x444..) - the game start's after the
 // construction (from ui_functions.game_color_rgb)
 typedef void (__thiscall *player_set_color_fn)(ee_player *, float *);
@@ -1441,6 +1482,7 @@ internal int spec_player_select(int build) {
         of_player_ui_unit = 0x9DC;
         of_player_chat_to = 0x9E0;
         of_player_stance = 0x9E4;
+        of_player_tribute_fee = 0xA38;
         of_player_strategy = 0xA28;
         of_player_result = 0xA30;
         of_player_variables = 0xA44;
@@ -1510,7 +1552,12 @@ internal int spec_player_select(int build) {
         fn_player_can_build = (player_can_build_fn)0x00555710;
         slot_player_can_have = 21;
         fn_player_game_limit = (player_game_limit_fn)0x00556EBC;
+        slot_player_stock_add = 18;
+        fn_ee_player_stock_add = (player_stock_add_fn)0x004A0215;
+        slot_player_stock_take = 46;
+        fn_ee_player_stock_take = (player_stock_take_fn)0x0055BE18;
         fn_player_set_diplomacy = (player_set_diplomacy_fn)0x0055B8E1;
+        fn_player_allied_both = (player_allied_both_fn)0x00513B62;
         fn_player_set_color = (player_set_color_fn)0x00526B3A;
         slot_player_adopt = 1;
         slot_player_tech_researched = 41;
@@ -1782,6 +1829,7 @@ internal int spec_player_select(int build) {
         of_player_ui_unit = 0x9D4;
         of_player_chat_to = 0x9D8;
         of_player_stance = 0x9DC;
+        of_player_tribute_fee = 0xA30;
         of_player_strategy = 0xA20;
         of_player_result = 0xA28;
         of_player_variables = 0xA3C;
@@ -1851,7 +1899,12 @@ internal int spec_player_select(int build) {
         fn_player_can_build = (player_can_build_fn)0x005639E8;
         slot_player_can_have = 21;
         fn_player_game_limit = (player_game_limit_fn)0x0056528B;
+        slot_player_stock_add = 18;
+        fn_ee_player_stock_add = (player_stock_add_fn)0x004A5486;
+        slot_player_stock_take = 46;
+        fn_ee_player_stock_take = (player_stock_take_fn)0x0056B08A;
         fn_player_set_diplomacy = (player_set_diplomacy_fn)0x0056AB41;
+        fn_player_allied_both = (player_allied_both_fn)0x0051C10D;
         fn_player_set_color = (player_set_color_fn)0x00531872;
         slot_player_adopt = 1;
         slot_player_tech_researched = 41;
@@ -2116,7 +2169,10 @@ internal int spec_player_check(void) {
     bad += spec_code((uintptr_t)fn_player_population, "EEPlayer.population");
     bad += spec_code((uintptr_t)fn_player_can_build, "EEPlayer.can_build");
     bad += spec_code((uintptr_t)fn_player_game_limit, "EEPlayer.game_limit");
+    bad += spec_code((uintptr_t)fn_ee_player_stock_add, "EEPlayer.stock_add");
+    bad += spec_code((uintptr_t)fn_ee_player_stock_take, "EEPlayer.stock_take");
     bad += spec_code((uintptr_t)fn_player_set_diplomacy, "EEPlayer.set_diplomacy");
+    bad += spec_code((uintptr_t)fn_player_allied_both, "EEPlayer.allied_both");
     bad += spec_code((uintptr_t)fn_player_set_color, "EEPlayer.set_color");
     bad += spec_code((uintptr_t)fn_player_drop, "EEPlayer.drop");
     bad += spec_code((uintptr_t)fn_player_queue_improvement, "EEPlayer.queue_improvement");

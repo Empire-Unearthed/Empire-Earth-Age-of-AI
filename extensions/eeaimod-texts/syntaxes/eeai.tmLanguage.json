@@ -8,10 +8,21 @@
       "include": "#comment"
     },
     {
-      "match": "^\\s*(namespace|using)\\s+([A-Za-z_][\\w.]*)\\s*(;)",
+      "match": "^\\s*(using)\\s+(aoai\\.(?:situation|game))(?=\\s*(?://|$))",
       "captures": {
         "1": {
-          "name": "keyword.control.import.eeaimod"
+          "name": "keyword.other.eeaimod"
+        },
+        "2": {
+          "name": "entity.name.type.eeaimod"
+        }
+      }
+    },
+    {
+      "match": "^\\s*(namespace|using)\\s+([A-Za-z_][\\w.]*)(?=\\s*(?://|$))",
+      "captures": {
+        "1": {
+          "name": "keyword.other.eeaimod"
         },
         "2": {
           "name": "entity.name.namespace.eeaimod"
@@ -19,7 +30,7 @@
       }
     },
     {
-      "match": "^\\s*(?:(abstract)\\s+)?(class)\\s+([A-Za-z_]\\w*)\\s*(?:(:)\\s*([A-Za-z_][\\w.]*))?\\s*(;)",
+      "match": "^\\s*(?:(abstract)\\s+)?(class)\\s+([A-Za-z_]\\w*)\\s*(?:(:)\\s*([A-Za-z_][\\w.]*))?(?=\\s*(?://|$))",
       "captures": {
         "1": {
           "name": "storage.modifier.eeaimod"
@@ -30,8 +41,11 @@
         "3": {
           "name": "entity.name.type.class.eeaimod"
         },
+        "4": {
+          "name": "punctuation.separator.colon.eeaimod"
+        },
         "5": {
-          "name": "entity.other.inherited-class.eeaimod"
+          "name": "entity.name.type.eeaimod"
         }
       }
     },
@@ -39,7 +53,7 @@
       "begin": "^\\s*(?:(merge|override)\\s+)?(personality)\\s*(=)\\s*(\\{)\\s*(?=$|//)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "name": "storage.modifier.eeaimod"
         },
         "2": {
           "name": "entity.name.section.eeaimod"
@@ -101,7 +115,7 @@
       "begin": "^\\s*(?:(merge|override)\\s+)?(style)\\s*(=)\\s*(\\{)\\s*(?=$|//)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "name": "storage.modifier.eeaimod"
         },
         "2": {
           "name": "entity.name.section.eeaimod"
@@ -163,7 +177,7 @@
       "begin": "^\\s*(?:(merge|override)\\s+)?(priorities)\\s*(=)\\s*(\\{)\\s*(?=$|//)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "name": "storage.modifier.eeaimod"
         },
         "2": {
           "name": "entity.name.section.eeaimod"
@@ -225,7 +239,7 @@
       "begin": "^\\s*(?:(merge|override)\\s+)?(lines)\\s*(=)\\s*(\\{)\\s*(?=$|//)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "name": "storage.modifier.eeaimod"
         },
         "2": {
           "name": "entity.name.section.eeaimod"
@@ -287,7 +301,7 @@
       "begin": "^\\s*(?:(merge|override)\\s+)?(decide)\\s*(=)\\s*(\\{)\\s*(?=$|//)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "name": "storage.modifier.eeaimod"
         },
         "2": {
           "name": "entity.name.section.eeaimod"
@@ -349,7 +363,7 @@
       "begin": "^\\s*(?:(merge|override)\\s+)?(system)\\s*(=)\\s*(\\{)\\s*(?=$|//)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "name": "storage.modifier.eeaimod"
         },
         "2": {
           "name": "entity.name.section.eeaimod"
@@ -372,7 +386,7 @@
           "include": "#comment"
         },
         {
-          "begin": "^\\s*((?:vassal_ask_lord|victory_vassals|victory_not_yet|chat_unanswered|alliance_offer|chat_filtered|llm_wait_down|diplo_vassal|capitulation|tribute_sent|victory_none|block_peace|block_unity|peace_offer|chat_unread|chat_nobody|veto_block|llm_failed|now_enemy|chat_down|chat_busy|now_ally|veto_own|chat_who|llm_down|llm_wait|opinion1|opinion2|opinion3|opinion4|opinion5|nothing|stone|food|wood|gold|iron))\\s*(=>|=(?!=))",
+          "begin": "^\\s*((?:vassal_ask_lord|victory_vassals|victory_not_yet|chat_unanswered|alliance_offer|chat_filtered|llm_wait_down|diplo_vassal|capitulation|tribute_sent|victory_none|now_neutral|block_peace|block_unity|peace_offer|chat_unread|chat_nobody|veto_block|llm_failed|now_enemy|chat_down|chat_busy|now_ally|veto_own|chat_who|llm_down|llm_wait|opinion1|opinion2|opinion3|opinion4|opinion5|nothing|stone|food|wood|gold|iron))\\s*(=>|=(?!=))",
           "beginCaptures": {
             "1": {
               "name": "support.type.property-name.eeaimod"
@@ -411,7 +425,7 @@
       "begin": "^\\s*(?:(merge|override)\\s+)?(prompt)\\s*(=)\\s*(\\{)\\s*(?=$|//)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "name": "storage.modifier.eeaimod"
         },
         "2": {
           "name": "entity.name.section.eeaimod"
@@ -434,7 +448,7 @@
           "include": "#comment"
         },
         {
-          "begin": "^\\s*((?:tool_offer_alliance_automated|tool_accept_capitulation|pair_capitulate_accepted|sit_capitulate_accepted|pair_capitulate_refused|sit_capitulate_refused|pair_block_refuse_own|tool_accept_alliance|sit_block_refuse_own|pair_offer_withdrawn|pair_territory_taken|tool_offer_alliance|sit_offer_withdrawn|sit_territory_taken|pair_alliance_offer|pair_offer_accepted|pair_tribute_thanks|pair_vassal_grumble|pair_territory_lost|pair_territory_held|sit_alliance_offer|sit_offer_accepted|sit_tribute_thanks|sit_enemy_defeated|sit_vassal_grumble|sit_territory_lost|sit_territory_held|pair_tribute_small|pair_attack_threat|pair_all_submitted|talk_capitulation|what_capitulation|tool_accept_peace|ev_accepted_offer|sit_tribute_small|sit_building_lost|sit_ally_defeated|sit_wonder_threat|sit_wonder_nohelp|sit_attack_threat|sit_all_submitted|sit_other_victory|pair_war_declared|pair_peace_accept|pair_peace_refuse|pair_block_refuse|game_state_other|terms_veto_block|ev_offered_peace|sit_war_declared|sit_peace_accept|sit_peace_refuse|sit_under_attack|sit_block_refuse|audience_allies|tool_capitulate|ev_declared_war|ev_sent_tribute|ev_offers_peace|prop_capitulate|sit_enemy_ahead|sit_wonder_help|pair_capitulate|terms_veto_own|ev_capitulated|sit_help_naval|sit_capitulate|game_state_me|audience_them|talk_alliance|what_alliance|ev_made_peace|ev_war_on_you|ev_tribute_in|prop_alliance|sit_desperate|sit_help_land|sit_help_none|sit_surrender|pair_betrayed|pair_ask_lord|rules_decide|terms_advice|terms_vassal|audience_all|peace_answer|talk_confirm|tool_tribute|ev3_accepted|sit_greeting|sit_betrayed|sit_epoch_up|sit_defeated|sit_help_air|sit_ask_lord|pair_winning|pair_landing|rules_words|teams_fixed|other_enemy|terms_teams|terms_pride|terms_price|talk_answer|tool_refuse|ev3_offered|ev3_tribute|prop_betray|sit_winning|sit_landing|pair_betray|terms_real|other_ally|terms_free|terms_none|talk_usual|what_peace|prop_rebel|sit_betray|sit_attack|sit_losing|mem_heard|mem_event|talk_open|talk_last|sit_title|mem_rule|mem_said|tool_war|proposal|no_step|ev3_war|nature|others|writes|intro|voice|rules|whose|event|line|keep))\\s*(=>|=(?!=))",
+          "begin": "^\\s*((?:tool_offer_alliance_automated|tool_accept_capitulation|pair_capitulate_accepted|ev_treaty_they_accepted|ev_treaty_they_rejected|sit_capitulate_accepted|pair_capitulate_refused|sit_capitulate_refused|pair_block_refuse_own|tool_accept_alliance|sit_block_refuse_own|pair_offer_withdrawn|pair_territory_taken|tool_offer_alliance|tool_propose_treaty|sit_offer_withdrawn|sit_territory_taken|pair_alliance_offer|pair_offer_accepted|pair_tribute_thanks|pair_vassal_grumble|pair_territory_lost|pair_territory_held|tool_accept_treaty|ev_treaty_accepted|ev_treaty_proposed|sit_alliance_offer|sit_offer_accepted|sit_tribute_thanks|sit_enemy_defeated|sit_vassal_grumble|sit_territory_lost|sit_territory_held|pair_tribute_small|pair_attack_threat|pair_all_submitted|talk_capitulation|what_capitulation|ev_accepted_offer|ev_treaty_refused|sit_tribute_small|sit_building_lost|sit_ally_defeated|sit_wonder_threat|sit_wonder_nohelp|sit_attack_threat|sit_all_submitted|sit_other_victory|pair_war_declared|pair_peace_accept|pair_peace_refuse|pair_block_refuse|game_state_other|terms_veto_block|ev_offered_peace|sit_war_declared|sit_peace_accept|sit_peace_refuse|sit_under_attack|sit_block_refuse|audience_allies|tool_capitulate|ev_declared_war|ev_sent_tribute|prop_capitulate|sit_enemy_ahead|sit_wonder_help|pair_capitulate|terms_veto_own|ev_capitulated|sit_help_naval|sit_capitulate|game_state_me|audience_them|treaty_answer|talk_alliance|what_alliance|ev_war_on_you|ev_tribute_in|prop_alliance|sit_desperate|sit_help_land|sit_help_none|sit_surrender|pair_betrayed|pair_ask_lord|rules_decide|terms_advice|terms_vassal|audience_all|treaty_short|treaty_never|talk_confirm|tool_tribute|ev3_accepted|sit_greeting|sit_betrayed|sit_epoch_up|sit_defeated|sit_help_air|sit_ask_lord|pair_winning|pair_landing|rules_words|teams_fixed|other_enemy|terms_teams|terms_pride|terms_price|treaty_good|talk_answer|tool_refuse|ev3_offered|ev3_tribute|prop_betray|sit_winning|sit_landing|pair_betray|terms_real|other_ally|terms_free|terms_none|talk_usual|what_peace|prop_rebel|sit_betray|sit_attack|sit_losing|mem_heard|mem_event|talk_open|talk_last|sit_title|mem_rule|mem_said|tool_war|proposal|no_step|ev3_war|nature|others|writes|intro|voice|rules|whose|event|line|keep))\\s*(=>|=(?!=))",
           "beginCaptures": {
             "1": {
               "name": "support.type.property-name.eeaimod"
@@ -473,7 +487,7 @@
       "begin": "^\\s*(?:(merge|override)\\s+)?([A-Za-z_]\\w*)\\s*(=)\\s*(\\{)\\s*(?=$|//)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "name": "storage.modifier.eeaimod"
         },
         "2": {
           "name": "invalid.illegal.unknown-record.eeaimod"
@@ -519,10 +533,22 @@
       "match": "^\\[[^\\]]*\\]"
     },
     {
+      "match": "^\\s*([A-Za-z_]\\w*\\s*:\\s*[A-Za-z_][\\w.]*(?:<[\\w.,<>? ]*>)?\\??)(?=\\s*(?://|$|=(?![=>])))",
+      "captures": {
+        "1": {
+          "patterns": [
+            {
+              "include": "#typed_name"
+            }
+          ]
+        }
+      }
+    },
+    {
       "begin": "^\\s*(?:(override)\\s+)?([A-Za-z_]\\w*)\\s*(\\()([^)]*)(\\))\\s*(=>|(?=\\{))",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "name": "storage.modifier.eeaimod"
         },
         "2": {
           "name": "entity.name.function.eeaimod"
@@ -551,7 +577,7 @@
       "begin": "^(?:(override)\\s+)?([A-Za-z_]\\w*)\\s*(=>)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "name": "storage.modifier.eeaimod"
         },
         "2": {
           "name": "entity.name.function.eeaimod"
@@ -568,15 +594,34 @@
       ]
     },
     {
-      "begin": "^\\s*(?:(let|override)\\s+)?([A-Za-z_]\\w*)\\s*([-+*/]?=)(?![=>])",
+      "begin": "^\\s*(?:((?:let|override|const)(?:\\s+const)?)\\s+)?([A-Za-z_]\\w*)\\s*(?:(:)\\s*([A-Za-z_][\\w.]*(?:<[\\w.,<>? ]*>)?\\??))?\\s*([-+*/]?=)(?![=>])",
       "beginCaptures": {
         "1": {
-          "name": "keyword.control.eeaimod"
+          "patterns": [
+            {
+              "name": "storage.type.eeaimod",
+              "match": "\\blet\\b"
+            },
+            {
+              "name": "storage.modifier.eeaimod",
+              "match": "\\b(?:override|const)\\b"
+            }
+          ]
         },
         "2": {
           "name": "variable.other.assignment.eeaimod"
         },
         "3": {
+          "name": "keyword.operator.eeaimod"
+        },
+        "4": {
+          "patterns": [
+            {
+              "include": "#type"
+            }
+          ]
+        },
+        "5": {
           "name": "keyword.operator.assignment.eeaimod"
         }
       },
@@ -674,8 +719,68 @@
           "match": "\\bkind\\.[A-Za-z_][\\w.]*"
         },
         {
+          "match": "\\b(dict|list|seq)(<[\\w.,<>? ]*>)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.eeaimod"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#type"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "match": "(\\()((?:\\s*[A-Za-z_]\\w*\\s*:\\s*[A-Za-z_][\\w.]*(?:<[\\w.,<>? ]*>)?\\??\\s*,)*\\s*[A-Za-z_]\\w*\\s*:\\s*[A-Za-z_][\\w.]*(?:<[\\w.,<>? ]*>)?\\??\\s*)(\\))(?=\\s*=>)",
+          "captures": {
+            "1": {
+              "name": "punctuation.parenthesis.eeaimod"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#typed_name"
+                }
+              ]
+            },
+            "3": {
+              "name": "punctuation.parenthesis.eeaimod"
+            }
+          }
+        },
+        {
+          "match": "\\b(struct|interface)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.eeaimod"
+            },
+            "2": {
+              "name": "entity.name.type.eeaimod"
+            }
+          }
+        },
+        {
           "name": "keyword.control.eeaimod",
-          "match": "\\b(?:return|if|else|while|for|in|break|continue|let|struct|interface|ref|this|namespace|using|class|abstract|override|merge)\\b"
+          "match": "\\b(?:return|if|else|while|for|in|break|continue)\\b"
+        },
+        {
+          "name": "storage.type.eeaimod",
+          "match": "\\b(?:let|struct|interface|class)\\b"
+        },
+        {
+          "name": "storage.modifier.eeaimod",
+          "match": "\\b(?:ref|abstract|override|merge|const)\\b"
+        },
+        {
+          "name": "keyword.other.eeaimod",
+          "match": "\\b(?:namespace|using)\\b"
+        },
+        {
+          "name": "variable.language.this.eeaimod",
+          "match": "\\bthis\\b"
         },
         {
           "name": "storage.type.function.arrow.eeaimod",
@@ -683,11 +788,11 @@
         },
         {
           "name": "support.function.script.eeaimod",
-          "match": "\\b(?:wait_until|trigger|disable|player|enable|every|after|wait|cmd)\\b(?=\\s*\\()"
+          "match": "\\b(?:wait_until|trigger|disable|enable|player|every|after|timer|setup|wait|unit|slot|cmd)\\b(?=\\s*\\()"
         },
         {
           "name": "support.function.command.eeaimod",
-          "match": "\\b(?:territories|mapoptions|nullmember|scentarget|scrolltest|sightcount|transports|attacknow|continent|drawcount|foodcheck|gridcheck|huntcheck|minecheck|sitecheck|spawnline|textstate|wallghost|wallplace|watchtech|watchtype|aitoggle|asgtrace|camtrace|canbuild|controls|daynight|explored|firerate|fogwatch|handover|placemap|sndstate|stepload|vistrack|aigroup|airraid|attacks|basemap|calloff|defence|enqueue|epochup|godmode|godview|landing|mapkeep|overlay|palette|persona|picture|ringmap|seltest|shadows|sndchan|targets|terrain|textlog|wallfit|wmclose|arrows|behind|bqueue|bunker|camera|charge|chatme|ddinfo|ddpoke|lineup|modmsg|mptake|offmap|playas|record|resume|rprobe|script|status|threat|topbar|uifire|board|bqadd|build|costs|count|diplo|drops|edmap|fmove|found|herds|intel|pause|rlist|seaop|sites|spawn|speed|stats|techs|texts|tinfo|train|turbo|uinfo|units|watch|water|wreck|army|cast|chat|form|gate|give|hurt|move|navy|objs|ping|plan|quit|save|tech|trig|wall|wave|aim|llm|lob|say|vis)\\b(?=\\s*\\()"
+          "match": "\\b(?:territories|mapoptions|nullmember|scentarget|scrolltest|sightcount|teleporter|transports|attacknow|continent|drawcount|foodcheck|gridcheck|huntcheck|minecheck|sitecheck|spawnline|textstate|wallghost|wallplace|watchtech|watchtype|aitoggle|asgtrace|camtrace|canbuild|controls|daynight|explored|firerate|fogwatch|handover|placemap|selected|sndstate|stepload|vistrack|aigroup|airraid|attacks|basemap|calloff|defence|dscreen|enqueue|epochup|godmode|godview|landing|mapkeep|neutral|overlay|palette|persona|picture|ringmap|seltest|shadows|sndchan|targets|terrain|textlog|wallfit|wmclose|arrows|behind|bqueue|bunker|camera|charge|chatme|ddinfo|ddpoke|lineup|modmsg|mptake|offmap|playas|record|resume|rprobe|script|status|threat|topbar|treaty|uifire|board|bqadd|build|costs|count|diplo|drops|edmap|fmove|found|herds|intel|lands|pause|rlist|seaop|sites|spawn|speed|stats|techs|texts|tinfo|train|turbo|uinfo|units|watch|water|wreck|army|cast|chat|form|gate|give|hurt|move|navy|objs|ping|plan|quit|save|tech|trig|wall|wave|aim|llm|lob|say|vis)\\b(?=\\s*\\()"
         },
         {
           "name": "constant.language.script.eeaimod",
@@ -725,7 +830,7 @@
         },
         {
           "name": "variable.language.game-value.eeaimod",
-          "match": "\\bgame\\.\\b(?:minutes|players|player|timer|setup|slots|time|unit|slot)\\b|\\bgame\\b(?![.\\w(])"
+          "match": "\\bgame\\.\\b(?:population_limit|max_population|players_in|minutes|players|player|timer|setup|slots|time|unit|slot)\\b|\\bgame\\b(?![.\\w(])"
         },
         {
           "name": "invalid.illegal.unknown-member.eeaimod",
@@ -741,7 +846,7 @@
         },
         {
           "name": "variable.language.game-value.eeaimod",
-          "match": "\\b(?:population_limit|llm_constrained|max_population|forgiveness|aggression|llm_equal|language|opinion|minutes|players|enemies|loyalty|caution|at_war|allied|allies|enemy|epoch|pride|greed|them|lord|talk|me)\\b(?!\\.)"
+          "match": "\\b(?:population_limit|llm_constrained|max_population|forgiveness|players_in|aggression|llm_equal|language|opinion|minutes|players|enemies|loyalty|caution|at_war|allied|allies|enemy|slots|epoch|pride|greed|them|lord|time|talk|me)\\b(?!\\.)"
         },
         {
           "name": "constant.numeric.eeaimod",
@@ -770,6 +875,52 @@
         {
           "name": "variable.other.eeaimod",
           "match": "[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*"
+        }
+      ]
+    },
+    "type": {
+      "patterns": [
+        {
+          "name": "entity.name.type.eeaimod",
+          "match": "[A-Za-z_][\\w.]*"
+        },
+        {
+          "name": "punctuation.definition.typeparameters.eeaimod",
+          "match": "[<>]"
+        },
+        {
+          "name": "keyword.operator.optional.eeaimod",
+          "match": "\\?"
+        },
+        {
+          "name": "punctuation.separator.comma.eeaimod",
+          "match": ","
+        }
+      ]
+    },
+    "typed_name": {
+      "patterns": [
+        {
+          "match": "([A-Za-z_]\\w*)\\s*(:)\\s*([A-Za-z_][\\w.]*(?:<[\\w.,<>? ]*>)?\\??)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.eeaimod"
+            },
+            "2": {
+              "name": "punctuation.separator.colon.eeaimod"
+            },
+            "3": {
+              "patterns": [
+                {
+                  "include": "#type"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "punctuation.separator.comma.eeaimod",
+          "match": ","
         }
       ]
     },
@@ -873,8 +1024,68 @@
           "match": "\\bkind\\.[A-Za-z_][\\w.]*"
         },
         {
+          "match": "\\b(dict|list|seq)(<[\\w.,<>? ]*>)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.eeaimod"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#type"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "match": "(\\()((?:\\s*[A-Za-z_]\\w*\\s*:\\s*[A-Za-z_][\\w.]*(?:<[\\w.,<>? ]*>)?\\??\\s*,)*\\s*[A-Za-z_]\\w*\\s*:\\s*[A-Za-z_][\\w.]*(?:<[\\w.,<>? ]*>)?\\??\\s*)(\\))(?=\\s*=>)",
+          "captures": {
+            "1": {
+              "name": "punctuation.parenthesis.eeaimod"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#typed_name"
+                }
+              ]
+            },
+            "3": {
+              "name": "punctuation.parenthesis.eeaimod"
+            }
+          }
+        },
+        {
+          "match": "\\b(struct|interface)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.eeaimod"
+            },
+            "2": {
+              "name": "entity.name.type.eeaimod"
+            }
+          }
+        },
+        {
           "name": "keyword.control.eeaimod",
-          "match": "\\b(?:return|if|else|while|for|in|break|continue|let|struct|interface|ref|this|namespace|using|class|abstract|override|merge)\\b"
+          "match": "\\b(?:return|if|else|while|for|in|break|continue)\\b"
+        },
+        {
+          "name": "storage.type.eeaimod",
+          "match": "\\b(?:let|struct|interface|class)\\b"
+        },
+        {
+          "name": "storage.modifier.eeaimod",
+          "match": "\\b(?:ref|abstract|override|merge|const)\\b"
+        },
+        {
+          "name": "keyword.other.eeaimod",
+          "match": "\\b(?:namespace|using)\\b"
+        },
+        {
+          "name": "variable.language.this.eeaimod",
+          "match": "\\bthis\\b"
         },
         {
           "name": "storage.type.function.arrow.eeaimod",
@@ -882,11 +1093,11 @@
         },
         {
           "name": "support.function.script.eeaimod",
-          "match": "\\b(?:wait_until|trigger|disable|player|enable|every|after|wait|cmd)\\b(?=\\s*\\()"
+          "match": "\\b(?:wait_until|trigger|disable|enable|player|every|after|timer|setup|wait|unit|slot|cmd)\\b(?=\\s*\\()"
         },
         {
           "name": "support.function.command.eeaimod",
-          "match": "\\b(?:territories|mapoptions|nullmember|scentarget|scrolltest|sightcount|transports|attacknow|continent|drawcount|foodcheck|gridcheck|huntcheck|minecheck|sitecheck|spawnline|textstate|wallghost|wallplace|watchtech|watchtype|aitoggle|asgtrace|camtrace|canbuild|controls|daynight|explored|firerate|fogwatch|handover|placemap|sndstate|stepload|vistrack|aigroup|airraid|attacks|basemap|calloff|defence|enqueue|epochup|godmode|godview|landing|mapkeep|overlay|palette|persona|picture|ringmap|seltest|shadows|sndchan|targets|terrain|textlog|wallfit|wmclose|arrows|behind|bqueue|bunker|camera|charge|chatme|ddinfo|ddpoke|lineup|modmsg|mptake|offmap|playas|record|resume|rprobe|script|status|threat|topbar|uifire|board|bqadd|build|costs|count|diplo|drops|edmap|fmove|found|herds|intel|pause|rlist|seaop|sites|spawn|speed|stats|techs|texts|tinfo|train|turbo|uinfo|units|watch|water|wreck|army|cast|chat|form|gate|give|hurt|move|navy|objs|ping|plan|quit|save|tech|trig|wall|wave|aim|llm|lob|say|vis)\\b(?=\\s*\\()"
+          "match": "\\b(?:territories|mapoptions|nullmember|scentarget|scrolltest|sightcount|teleporter|transports|attacknow|continent|drawcount|foodcheck|gridcheck|huntcheck|minecheck|sitecheck|spawnline|textstate|wallghost|wallplace|watchtech|watchtype|aitoggle|asgtrace|camtrace|canbuild|controls|daynight|explored|firerate|fogwatch|handover|placemap|selected|sndstate|stepload|vistrack|aigroup|airraid|attacks|basemap|calloff|defence|dscreen|enqueue|epochup|godmode|godview|landing|mapkeep|neutral|overlay|palette|persona|picture|ringmap|seltest|shadows|sndchan|targets|terrain|textlog|wallfit|wmclose|arrows|behind|bqueue|bunker|camera|charge|chatme|ddinfo|ddpoke|lineup|modmsg|mptake|offmap|playas|record|resume|rprobe|script|status|threat|topbar|treaty|uifire|board|bqadd|build|costs|count|diplo|drops|edmap|fmove|found|herds|intel|lands|pause|rlist|seaop|sites|spawn|speed|stats|techs|texts|tinfo|train|turbo|uinfo|units|watch|water|wreck|army|cast|chat|form|gate|give|hurt|move|navy|objs|ping|plan|quit|save|tech|trig|wall|wave|aim|llm|lob|say|vis)\\b(?=\\s*\\()"
         },
         {
           "name": "constant.language.script.eeaimod",
@@ -924,7 +1135,7 @@
         },
         {
           "name": "variable.language.game-value.eeaimod",
-          "match": "\\bgame\\.\\b(?:minutes|players|player|timer|setup|slots|time|unit|slot)\\b|\\bgame\\b(?![.\\w(])"
+          "match": "\\bgame\\.\\b(?:population_limit|max_population|players_in|minutes|players|player|timer|setup|slots|time|unit|slot)\\b|\\bgame\\b(?![.\\w(])"
         },
         {
           "name": "invalid.illegal.unknown-member.eeaimod",
@@ -940,7 +1151,7 @@
         },
         {
           "name": "variable.language.game-value.eeaimod",
-          "match": "\\b(?:population_limit|llm_constrained|max_population|forgiveness|aggression|llm_equal|language|opinion|minutes|players|enemies|loyalty|caution|at_war|allied|allies|enemy|epoch|pride|greed|them|lord|talk|me)\\b(?!\\.)"
+          "match": "\\b(?:population_limit|llm_constrained|max_population|forgiveness|players_in|aggression|llm_equal|language|opinion|minutes|players|enemies|loyalty|caution|at_war|allied|allies|enemy|slots|epoch|pride|greed|them|lord|time|talk|me)\\b(?!\\.)"
         },
         {
           "name": "constant.numeric.eeaimod",
@@ -1036,15 +1247,34 @@
       },
       "patterns": [
         {
-          "begin": "^\\s*(?:(let|override)\\s+)?([A-Za-z_]\\w*)\\s*([-+*/]?=)(?![=>])",
+          "begin": "^\\s*(?:((?:let|override|const)(?:\\s+const)?)\\s+)?([A-Za-z_]\\w*)\\s*(?:(:)\\s*([A-Za-z_][\\w.]*(?:<[\\w.,<>? ]*>)?\\??))?\\s*([-+*/]?=)(?![=>])",
           "beginCaptures": {
             "1": {
-              "name": "keyword.control.eeaimod"
+              "patterns": [
+                {
+                  "name": "storage.type.eeaimod",
+                  "match": "\\blet\\b"
+                },
+                {
+                  "name": "storage.modifier.eeaimod",
+                  "match": "\\b(?:override|const)\\b"
+                }
+              ]
             },
             "2": {
               "name": "variable.other.assignment.eeaimod"
             },
             "3": {
+              "name": "keyword.operator.eeaimod"
+            },
+            "4": {
+              "patterns": [
+                {
+                  "include": "#type"
+                }
+              ]
+            },
+            "5": {
               "name": "keyword.operator.assignment.eeaimod"
             }
           },

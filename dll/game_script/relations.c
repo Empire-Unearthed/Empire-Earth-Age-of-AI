@@ -38,7 +38,7 @@ internal void x_player(struct xval *v, void *p, const char *who) {   // a player
 }
 internal void x_game(struct xval *v) { xstr(v, "the game"); v->obj = 1; v->okind = XK_GAME; }
 internal int x_game_path(struct xctx *c, const char *name, const struct xval *a, int na, int call, struct xval *v);
-internal int x_player_n(int n, struct xval *v) {   // expr.c: player(n) in a script - player n, 0: none there
+internal int x_player_n(int n, struct xval *v) {   // game.player(n), player(n), a field's player (persona.c) - player n, 0: none there
     void *p = n >= 1 && n < nplayers() ? player_at(n) : NULL;
     if (!p) return 0;
     x_player(v, p, "");
@@ -126,7 +126,7 @@ internal void x_relation(void *pa, void *pb, const struct xmember *m, double win
     int a = pidx(pa), b = pidx(pb);
     const char *n = m->name;
     uint32_t now = game_time();
-    int war = stance_of(pa, b) && stance_of(pb, a), ally = !stance_of(pa, b) && !stance_of(pb, a);
+    int war = stance_of(pa, b) && stance_of(pb, a), ally = allied_with(a, b);
     uint32_t since = win > 0 && win * 60000.0 < now ? now - (uint32_t)(win * 60000.0) : 0;
     int whole = !(win > 0);
     double r = 0;
@@ -216,6 +216,20 @@ internal void *x_path(struct xctx *c, const char *s, int len, int *ok, char *who
     }
     return p;
 }
+// A TEXT'S OWN NAMES and where they come from (the player 2026-12-10: using aoai.situation, using aoai.game): the situation's (dll_cs/lang/
+// situation.cs - me, them, enemy, lord, the relations with them, language ...; a member of mine without me.: epoch,
+// soldiers) and the game's values (game.cs's fields: minutes, players_in ... - game.minutes by its own name)
+internal const struct x_kmember *x_game_value(const char *name) {
+    for (int i = 0; i < (int)(sizeof k_xk_game / sizeof *k_xk_game); i++)
+        if (k_xk_game[i].amin < 0 && !strcmp(k_xk_game[i].name, name)) return &k_xk_game[i];
+    return NULL;
+}
+internal int x_name_class(const char *name) {   // X_FROM_SITUATION, X_FROM_GAME, 0: neither
+    if (!strcmp(name, "me") || !strcmp(name, "them") || !strcmp(name, "enemy") || !strcmp(name, "lord") || x_mine(name)) return X_FROM_SITUATION;
+    for (int g = 0; g < N_XGLOBALS; g++) if (!strcmp(k_xglobals[g].name, name)) return X_FROM_SITUATION;
+    return x_game_value(name) ? X_FROM_GAME : 0;
+}
+internal int x_obj_member_of(struct xctx *c, const struct xval *o, const char *name, const struct xval *a, int na, struct xval *v);
 internal int x_builtin(struct xctx *c, const char *name, struct xval *v) {
     const char *dot = strrchr(name, '.');
     int ok;
@@ -241,19 +255,18 @@ internal int x_builtin(struct xctx *c, const char *name, struct xval *v) {
     }
     if (g < N_XGLOBALS) {
         double r = 0;
-        if (!strcmp(name, "minutes")) r = (double)(game_time() / 60000u);
         // this PC's language: none in a decision (c->game), which every PC works out alike
-        else if (!strcmp(name, "language")) { xstr(v, c->game ? "" : g_lang); return 1; }
+        if (!strcmp(name, "language")) { xstr(v, c->game ? "" : g_lang); return 1; }
         // this PC's [llm] keys: none in a multiplayer game's decision (no language model plays one, llm.c)
         else if (!strcmp(name, "llm_equal")) r = c->game && g_mp ? 0 : g_llm_equal;
         else if (!strcmp(name, "llm_constrained")) r = c->game && g_mp ? 0 : g_llm_constrained;
-        else if (!strcmp(name, "population_limit")) r = pop_limit_setting();   // the game setting (econ.c)
-        else if (!strcmp(name, "max_population")) {
-            for (int j = 1; j < nplayers(); j++) if (x_alive(j) && g_ws.soldiers[j] + g_ws.citizens[j] > r) r = g_ws.soldiers[j] + g_ws.citizens[j];
-        }
-        else for (int j = 1; j < nplayers(); j++) r += x_alive(j);   // players
         xnum(v, r);
         return 1;
+    }
+    if (x_game_value(name)) {   // minutes, players_in ...: the game's (using aoai.game - the check holds a file to it)
+        struct xval o;
+        x_game(&o);
+        return x_obj_member_of(c, &o, name, NULL, 0, v);
     }
     const struct xmember *m = x_find_member(name, (int)strlen(name));   // without "me.": my epoch, traits, allies, enemies
     if (!x_mine(name)) return 0;
@@ -262,11 +275,7 @@ internal int x_builtin(struct xctx *c, const char *name, struct xval *v) {
 }
 // a name that is a value of its own - a player, a game value, one of mine without "me." - and no placeholder may
 // have (texts.c tsubv_vars)
-internal int x_is_value(const char *name) {
-    if (!strcmp(name, "me") || !strcmp(name, "them") || !strcmp(name, "enemy") || !strcmp(name, "lord") || x_mine(name)) return 1;
-    for (int g = 0; g < N_XGLOBALS; g++) if (!strcmp(k_xglobals[g].name, name)) return 1;
-    return 0;
-}
+internal int x_is_value(const char *name) { return x_name_class(name) != 0; }
 
 // expr.c x_name_check: a name x_builtin takes - a player, a game value, one of mine, <player>[.lord ...].<member> -
 // when a file is read (no game needed)
@@ -335,6 +344,11 @@ internal int x_method_of(struct xctx *c, void *pa, const char *who, const char *
                          const struct xval *a, int na, struct xval *v);
 internal int x_method(struct xctx *c, const char *name, const struct xval *a, int na, struct xval *v) {
     if (!strncmp(name, "game.", 5)) return x_game_path(c, name, a, na, 1, v);   // game.player(3)
+    if (!strchr(name, '.') && strlen(name) < 40 && x_game_method(name)) {   // player(3): the same (using aoai.game)
+        char g[48];
+        snprintf(g, sizeof g, "game.%s", name);
+        return x_game_path(c, g, a, na, 1, v);
+    }
     const char *dot = strrchr(name, '.');
     const char *rel = dot ? dot + 1 : name;
     const struct xmember *m = x_find_member(rel, (int)strlen(rel));
@@ -399,8 +413,10 @@ internal int x_member_type(const char *n) {   // X_ANY: none, or an effect (win,
     const struct xmember *m = x_find_member(n, (int)strlen(n));
     return m ? m->type : X_ANY;
 }
-internal int x_name_type(const char *name) {   // a name of its own: the game's values, mine without me.
+internal int x_name_type(const char *name) {   // a name of its own: the situation's, the game's values, mine without me.
     for (int g = 0; g < N_XGLOBALS; g++) if (!strcmp(k_xglobals[g].name, name)) return k_xglobals[g].type;
+    const struct x_kmember *gv = x_game_value(name);
+    if (gv) return gv->result;
     return x_mine(name) ? x_member_type(name) : X_ANY;
 }
 internal int x_const_type(const char *name) {   // persona.x, color.x, resource.x, kind.x, unit.x, epoch.x
@@ -427,7 +443,6 @@ internal int x_root_kind(const char *name) {   // a text's players (me, them, en
     if (X_TBASE(t) == XK_PLAYER && !(t & X_LIST_OF)) return t;
     return !strcmp(name, "game") ? XK_GAME : 0;
 }
-internal int x_fn_kind(const char *name) { return !strcmp(name, "player") ? XK_PLAYER : X_ANY; }
 // a mistake of the game's side, told: what is worked out fails (as one who isn't there does - expr.c x_obj_member)
 internal PRINTF_LIKE(2, 3) void x_host_fail(struct xctx *c, const char *fmt, ...) {
     char t[200];
@@ -631,9 +646,20 @@ internal int x_obj_member_of(struct xctx *c, const struct xval *o, const char *n
         return 1;
     }
     if (o->okind != XK_GAME) return 0;
-    double now = g_x_hooks.now ? g_x_hooks.now() : game_time() / 1000.0;
+    // the clock: a script's its runner's (the game's seconds as its turn sees them), a text's the game's
+    double now = c->script && g_x_hooks.now ? g_x_hooks.now() : game_time() / 1000.0;
     if (!strcmp(name, "time")) xnum(v, now);
-    else if (!strcmp(name, "minutes")) xnum(v, (double)(long long)(now / 60));
+    else if (!strcmp(name, "minutes")) xnum(v, c->script ? (double)(long long)(now / 60) : (double)(game_time() / 60000u));
+    else if (!strcmp(name, "players_in")) {
+        int r = 0;
+        for (int j = 1; j < nplayers(); j++) r += x_alive(j);
+        xnum(v, r);
+    } else if (!strcmp(name, "population_limit")) xnum(v, pop_limit_setting());   // the game setting (econ.c)
+    else if (!strcmp(name, "max_population")) {   // of the players still in
+        double r = 0;
+        for (int j = 1; j < nplayers(); j++) if (x_alive(j) && g_ws.soldiers[j] + g_ws.citizens[j] > r) r = g_ws.soldiers[j] + g_ws.citizens[j];
+        xnum(v, r);
+    }
     else if (!strcmp(name, "player")) {
         double n = xto_num(&a[0]);
         if (!a[0].has_n || !x_player_n((int)n, v) || (double)(int)n != n) x_host_fail(c, "game.player(%.40s): no such player", xtext_of(&a[0]));

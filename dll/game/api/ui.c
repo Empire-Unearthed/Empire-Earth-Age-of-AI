@@ -68,6 +68,9 @@ internal inline void *key_scroll_new(int dir) {
     ev[3] = (uint32_t)dir;
     return ev;
 }
+// UIForm::AddHotKey takes the caller's reference to its events over (it releases each once it has stored its own,
+// 0x1007009A): the caller releases none of them after - the diplomacy screen's Escape did and crashed the game on
+// the key (2026-12-12: the event freed at once, the key ran freed memory)
 internal inline void ui_form_add_hotkey(void *form, unsigned long key, void *ev) {
     typedef void (__thiscall *AddHotKeyFn)(void *, unsigned long, unsigned long, unsigned long, unsigned long, void *, void *, void *, void *, unsigned long, char);
     (*(AddHotKeyFn *)data_ui_iat_uiform_add_hotkey)(form, key, 0x7FFF, 0x7FFF, 0x7FFF, NULL, ev, NULL, NULL, 0, 1);
@@ -106,6 +109,13 @@ internal inline const char *edit_text(void *edit) { return ((const char *(__this
 // a text label's text (UITextLabel::SetText(const UWideString &, bool) - the game passes 1: the diplomacy screen)
 internal inline void label_set_text(void *label, void *wstr) {
     ((void (__thiscall *)(void *, void *, char))*(void **)data_ui_imports_iat_text_label_set_text)(label, wstr, 1);
+}
+// THE GAME'S DIPLOMACY SCREEN (form 27, ui.ds_row_first ...): its rows, one per other player by index (the local one
+// left out), and a row's civilization label (NULL: none)
+internal inline unsigned diplomacy_rows(void) { return (value_ui_ds_rows_end - value_ui_ds_row_first) / value_ui_ds_row; }
+internal inline void *diplomacy_row_civ(ee_ui_form *f, unsigned row) {
+    uint8_t **ctl = f ? ui_form_get_controls(f) : NULL;
+    return ctl && row < diplomacy_rows() ? ctl[value_ui_ds_row_first + row * value_ui_ds_row + value_ui_ds_row_civ] : NULL;
 }
 // THE SCENARIO EDITOR'S CONTROLS (engine/editor_search.c): an edit box made as the trigger screen makes its own
 // (0x57ED81: UIEditBox's constructor with the editor's font, then the exe's UIEditBox vtable) - rect a GERectangle
@@ -146,9 +156,18 @@ internal inline ee_ui_control *text_label_new(unsigned id, const void *text, voi
     ui_label_text_set_r(t, 0.99607843f);
     ui_label_text_set_g(t, 0.96862745f);
     ui_label_text_set_b(t, 0.1254902f);
-    ui_label_text_set_colored(t, 1);
+    ui_label_text_set_transparent(t, 1);
     return label;
 }
+// an edit box's place and size: its rectangle, then its width again (UIEditBox::ChangeWidth) - the text's own
+// rectangle inside it (+0xC8, its border in) follows the constructor, SetLocation and ChangeWidth, not SetRectangle:
+// a box made somewhere else and moved drew its text where it was made
+internal inline void edit_box_set_rectangle(ee_ui_control *box, const float rect[4]) {
+    ui_control_set_rectangle(box, (void *)rect);
+    ((void (__thiscall *)(ee_ui_control *, unsigned long))*(void **)data_ui_imports_iat_edit_box_change_width)(box, (unsigned long)(rect[2] - rect[1] + 1.0f));
+}
+// Enter down now (UIControl::EnterKeyPressed: the keyboard device's, as the edit boxes ask it)
+internal inline int ui_enter_key_pressed(void) { return ((char (__cdecl *)(void))*(void **)data_ui_imports_iat_control_enter_key_pressed)() != 0; }
 // a drop-down list as the map panel makes its own, without lines (combo_box_append): not added to its form yet. The
 // constructor takes the vector of lines by value and frees it: an empty one is all zeroes
 internal inline ee_ui_control *combo_box_new(unsigned id, void *font, const float rect[4], ee_ui_form *form, int *index) {
@@ -169,12 +188,20 @@ internal inline void combo_box_style(ui_combo_box *box) {
     ui_label_text_set_r(t, 0.99607843f);
     ui_label_text_set_g(t, 0.96862745f);
     ui_label_text_set_b(t, 0.1254902f);
-    ui_label_text_set_colored(t, 1);
+    ui_label_text_set_transparent(t, 1);
     const float blue[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
     ((void (__thiscall *)(ui_combo_box *, const float *))*(void **)data_ui_imports_iat_combo_box_set_list_box_selected_bg_color)(box, blue);
 }
 internal inline void combo_box_append(ui_combo_box *box, void *wstr) {
     ((void (__thiscall *)(ui_combo_box *, void *))*(void **)data_ui_imports_iat_combo_box_append_line)(box, wstr);
+}
+// its lines all taken out
+internal inline void combo_box_clear(ui_combo_box *box) {
+    ((void (__thiscall *)(ui_combo_box *))*(void **)data_ui_imports_iat_combo_box_delete_all_entries)(box);
+}
+// its width (its text box's and its list's; the height stays the font's at its making), its place by ui_control_set_location
+internal inline void combo_box_change_width(ui_combo_box *box, unsigned long w) {
+    ((void (__thiscall *)(ui_combo_box *, unsigned long))*(void **)data_ui_imports_iat_combo_box_change_width)(box, w);
 }
 internal inline void combo_box_select(ui_combo_box *box, unsigned line) {
     ((void (__thiscall *)(ui_combo_box *, unsigned long))*(void **)data_ui_imports_iat_combo_box_set_current_selection)(box, line);
@@ -191,7 +218,7 @@ internal inline void ui_check_box_label_yellow(ui_check_box *box) {
     ui_label_text_set_r(t, 0.99607843f);
     ui_label_text_set_g(t, 0.96862745f);
     ui_label_text_set_b(t, 0.1254902f);
-    ui_label_text_set_colored(t, 1);
+    ui_label_text_set_transparent(t, 1);
 }
 // a control's event for a trigger (UIControl::GetTriggerEvent: its map by code - ui.trigger_select, trigger_button_up
 // ...), NULL none
@@ -291,12 +318,69 @@ internal inline void button_set_text(ee_ui_control *b, const void *wstr, void *f
 internal inline void ui_form_add_control(ee_ui_form *form, ee_ui_control *c, unsigned long group) {
     ((void (__thiscall *)(ee_ui_form *, ee_ui_control *, unsigned long))*(void **)data_ui_imports_iat_form_add_control)(form, c, group);
 }
+// A FORM OF THE MOD'S OWN, made as the game makes its message boxes (EEUIFError.init): UIForm's code constructor - no
+// row of the UI database, so no id (all ones, as theirs) - in the game's heap, UIForm's own bytes and extra more of
+// the caller's after them (zeroed), controls_n control slots in groups groups (group 0 shown, the others hidden:
+// ui_form_group_hide), its texts by GDI as theirs. The manager
+// never lists it (GetFormByID): shown by ui_form_show, its controls kept from one showing to the next; its maker keeps
+// it (the UI may still hold it). NULL: no memory
+internal inline ee_ui_form *ui_form_new(unsigned extra, unsigned controls_n, unsigned groups) {
+    ee_uim *m = (ee_uim *)ui_manager();
+    ee_ui_form *f = m ? game_new(size_ui_form + extra) : NULL;
+    if (!f) return NULL;
+    memset(f, 0, size_ui_form + extra);
+    ui_form_init(f, controls_n, groups ? groups : 1, m, 0xFFFFFFFFu, 1);
+    ee_ui_group *g = ui_form_get_groups(f) ? ui_form_get_groups(f)[0] : NULL;
+    if (g) ui_group_set_hidden(g, 0);   // made hidden: its controls neither drawn nor under the mouse
+    return f;
+}
+// its place on the screen as fractions of the window (UILayoutUtility kind 4, as the message boxes have theirs): the
+// form's rectangle made of it at each showing and each new resolution
+internal inline void ui_form_place(ee_ui_form *f, float left, float right, float top, float bottom) {
+    struct { float v[4]; uint32_t kind[4]; } *l = (void *)ui_form_layout_at(f);
+    l->v[0] = left, l->v[1] = right, l->v[2] = top, l->v[3] = bottom;
+    for (int i = 0; i < 4; i++) l->kind[i] = 4;
+}
+// the size it is designed for: the window's own (its controls are in the window's pixels). The gold panel's open
+// (EEUIBGenericBackground 0x63EFEC) scales its texture by the window over it - 0, a form made in code's, draws it black
+internal inline void ui_form_set_design_size(ee_ui_form *f, int w, int h) {
+    ui_form_set_designed_width(f, (uint32_t)w);
+    ui_form_set_designed_height(f, (uint32_t)h);
+}
+// the game's gold panel behind it, as the message boxes have it (textures\EEGenericBack_Gold in their tint over the
+// form's whole layout; the background's constructor adds it to the form). 0: no memory
+internal inline int ui_form_gold_panel(ee_ui_form *f) {
+    ee_dialog_back *b = game_new(size_eeuib_generic_background);
+    if (!b) return 0;
+    struct { uint32_t kind, zero, value, zero2; uint8_t flag[4]; } desc = { 1, 0, uim_get_texture_desc_value(ui_form_get_manager(f)), 0, { 0, 0, 1, 1 } };
+    __attribute__((aligned(8))) uint8_t name[GAME_STRING_ROOM] = { 0 };
+    ustring_init(name);
+    ustring_set(name, "textures\\EEGenericBack_Gold");
+    dialog_back_init(b, 0, name, &desc, ui_form_layout_at(f), f, 0, (float *)ui_dialog_tint_at(), 1, 0x3F800000u, 0x3F800000u, 0x3F800000u, 3);
+    ustring_free(name);
+    return 1;
+}
+// a control into a form made in code: into its slot (its index) and the form's group 0 (drawn and under the mouse
+// in the group's order: the later over the earlier)
+internal inline void ui_form_put(ee_ui_form *f, ee_ui_control *c) { ui_form_add_control(f, c, 0); }
+// into group g of a form of the mod's own (UIForm::AddControl: its slot by the control's index, the group's list)
+internal inline void ui_form_put_in(ee_ui_form *f, ee_ui_control *c, unsigned g) { ui_form_add_control(f, c, g); }
+// a group's controls hidden (neither drawn nor under the mouse) or shown
+internal inline void ui_form_group_hide(ee_ui_form *f, unsigned g, int hidden) {
+    ee_ui_group *grp = f && g < ui_form_get_groups_n(f) && ui_form_get_groups(f) ? ui_form_get_groups(f)[g] : NULL;
+    if (grp) ui_group_set_hidden(grp, hidden ? 1 : 0);
+}
+// shown over the screen there is (EEUserInterface.push: on the UI's thread, the game goes on), taken down (the top
+// form popped - ours when it is the top)
+internal inline void ui_form_show(ee_ui_form *f) { ui_push(game_get_ui(), f); }
+internal inline void ui_form_hide_top(void) { ui_pop(game_get_ui(), NULL); }
 // a font of the interface's table: of the kind id (the portrait's 0x36, the main group's numbers' 0x1C - 0x64AB3B), the
 // closest to height pixels (UIFontTable::CreateClosestFont; the table keeps it)
 internal inline ee_font *ui_font(unsigned long id, unsigned long height) {
     return ((ee_font *(__cdecl *)(unsigned long, unsigned long))*(void **)data_ui_imports_iat_font_table_create_closest_font)(id, height);
 }
 internal inline ee_font *ui_font_numbers(unsigned long height) { return ui_font(value_ui_font_numbers, height); }
+internal inline ee_font *ui_font_title(unsigned long height) { return ui_font(value_ui_font_title, height); }
 // UIForm::DrawClippedText: the text drawn at its corner (text_get_x, _y), clipped to rect (bottom, left, right, top), for
 // the control - in its draw_text (the attributes' numbers, 0x651215)
 internal inline void ui_form_draw_clipped_text(ee_ui_form *form, const float rect[4], ee_text *text, void *control) {

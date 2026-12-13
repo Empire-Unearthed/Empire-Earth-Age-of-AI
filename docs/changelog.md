@@ -4,6 +4,146 @@ What changed between releases that a player or a modder notices: new features, c
 settings, fixes of what players ran into, and what an upgrade needs. The topmost section is the release being made;
 each release ships this file as `ageofai\changelog.md`. The day-to-day detail is in the commits.
 
+## 0.3 (unreleased)
+
+### The AI
+
+- **Economy:** a Dock's queue holds at most two transports or fishing boats of a kind. A building that can't place
+  the unit it made gets its way out cleared - the AI's idle units by it are sent off - and does no research meanwhile.
+- A soldier in a close fight finishes it first: the AI no longer pulls it away to a station, a push's point or a
+  far-off mortar while an enemy beside it hits it, and one sent at a mortar turns on whoever hits it on the way.
+- An AI claims new territories faster: a claim's tower or Barracks no longer waits while the town ring saves its
+  stone, a claim refused for its price no longer starts the two minutes' wait for the next one, and a claim whose
+  Settlement isn't up yet no longer holds back the next. Its town rings are walled later for it (expansion first).
+  In 60-minute Continental games an AI held 4.2 territories instead of 2.8.
+- An AI whose mines are all worked full while its citizens want more no longer waits on its town ring, its towers or
+  its research for the next mine: a mine's Settlement, the tower a mine across the water needs first and a claim are
+  laid at once, a claim needs no soldiers stationed beside it, and one towards a mine doesn't wait for the last. On the
+  player's save the AI with free land held 19.5 territories instead of 16 by minute 110, with 93 miners instead of 77.
+- An AI's silos get all 8 of their fields: a new one goes where all 8 places round it are free (6 or 7 only where
+  there is no such place), and its other buildings stay off a silo's free field places on every land, not only on
+  small islands. Fields per silo went from 6.4 to 7.2 - 7.9 in the test games.
+- An AI's transports are repaired: one that comes back from a trip below 3/4 of its hit points goes right beside
+  the nearest safe dock on its sea and stays until it is nearly whole (the game repairs ships only within some 3
+  tiles of a dock; the transports parked further off). A trip takes it only when no other transport is free.
+- An AI's empty transports no longer sail into enemy warships on their way to pick up their passengers: a trip
+  weighs that way's danger too and takes the free transport with the safest one (or waits), and transports park
+  and are repaired at docks out of the enemy's reach where there is one. On the player's save the AIs lost half as
+  many transports.
+- An AI's town wall no longer keeps a hole of one tile for minutes: a piece the game didn't lay (it lays a run's
+  pieces at once and leaves out silently what it can't place or finds no builder for) is laid again within seconds,
+  not after 4 minutes. A clearing in a wood that the game takes for a land of its own (nobody walks in there, and
+  no wall can be laid on it) is left as the trees around it close it, no longer ordered again and again.
+- An AI's soldiers at rest stand in their own territory, out of the reach of enemy towers and of an enemy army they
+  would lose to. Before, they could pick open ground across the border as their resting place - across a ford held
+  by the player's army - and march through it again and again, losing a dozen each time.
+- The strategist hero goes where its soldiers are hurt and attack-moves there, so it looks for the wounded over its
+  whole sight, instead of standing back and being sent on every few seconds: it heals about a third of the time
+  instead of a fifth.
+
+### Graphics
+
+- A unit behind a building or a tree has its silhouette behind their see-through parts too (leaves, glass).
+- A wall piece that runs into a post, a tower or a gate keeps its own size: the half of a next piece carries on into
+  it instead of the piece being stretched, so battlements, banners, windows and posts stay evenly spaced (the
+  half's cut end closed with the wall's own end face).
+
+### Interface
+
+- A diplomacy screen of the mod's own is being built: what each AI thinks of you, vassals and allies at a glance, a
+  chat with each player, treaties made of items. `[general] diplomacy_screen = 1` (advanced, off by default) opens it
+  in place of the game's screen from the Diplomacy button, in that screen's look (dark and see-through: the game
+  goes on behind it and stays in view; every button and box as high as its buttons). Three columns, each in a field of
+  its own with a thin border and scrolling on its own - the mouse wheel over it, or the game's own scroll bar beside it while it holds more than fits (its
+  arrows, held to repeat; the silver ball dragged; a click beside the ball for a page); the timeline scrolls back through the older lines and stays where you are while new ones
+  come. On the left the players - each name in its
+  colour (exactly the game's; a too dark colour of a personality's own lifted, its hue kept), a dot before it for the relation of the player selected towards it (green allied, grey neutral, red at
+  war), the selected AI's opinion of it as a number (you selected: each AI's opinion of you), (V) after a vassal, a
+  star while it proposes something to you. In the middle the conversation with the player selected: under its name
+  its civilization, the relation, its lord or vassal and its opinion of you, then one timeline - what it said to you
+  and you to it, its words to others you read along, your proposals, its proposals and the answers - and a line to
+  write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations
+  and the tributes running. On the right the items, a click each into your offer: Give resources and Ask for
+  resources (a line of 100 - in it the resource to pick, the amount to type and once or each minute for 10
+  minutes), peace, an alliance, it becoming your vassal, war on a third player declared by you or by it - grey while
+  it can't be, a click says why -, and Declare war (a second click declares it: one-sided, no answer needed). An offer to a computer player is proposed: the AI
+  answers by its personality's rules (what the treaty is worth to it, its opinion, its pride after a declaration of
+  war, its allies' say) and, when it refuses for the price alone, names the tribute that would do; "What would it
+  take?" asks that before proposing and adds it. Nothing is paid before a treaty is accepted (the game's own screen
+  took a tribute at once and gave it back on Cancel); a tribute each minute ends when the two go to war or the giver
+  hasn't got it. Peace is the neutral stance: no shared sight, no ally's privileges. A treaty proposed to you - by
+  another human, or an AI's offer of an alliance, of peace or its capitulation (vassal and tribute) - shows as a card
+  over your offer with Accept, Reject and Counter (its items copied into your offer, to change and propose), and a
+  system line tells you it came. With the language model deciding (`[llm] llm_decide = 1`) an AI decides your treaty
+  itself and answers in its own words in the chat, its rules' verdict (or the price they would ask) as its advisers'
+  advice; asked in the chat it may propose a treaty of its own - tributes both ways, peace, an alliance - which waits
+  as such a card. No answer from the model: the rules decide as before.
+- **Relations go both ways** (not in scenarios): two players are at war, at peace (neutral) or allied, the same for
+  both - no more allied on one side and at war on the other. A declaration of war is the war of both at once (the AI
+  still answers it with its line and a revenge attack); peace and an alliance take both sides: setting a player
+  allied on the game's diplomacy screen asks for it - accepting their offer or proposal if one stands, else proposing
+  peace (at war) or an alliance (at peace), which they accept or refuse. Peace an AI makes - its peace offer accepted,
+  two AIs of one alliance block - is neutral now, an alliance is a step on top; a war after peace is no betrayal.
+- A chat line that reaches one AI alone is that AI's to answer, even when it names another player (it was left
+  unanswered with a "can't reach" hint before).
+
+### Fixes
+
+- A crash with the mouse at the top or left edge of the screen: the game saves the pixels under its cursor and doesn't
+  clip that rectangle there, and the mod's renderer wrote the row above the screen into memory before the picture's
+  (GitHub issue 13).
+- An AI no longer mourns a building it took down itself ("That was my favourite building" in peace): the line comes
+  only when another player has hit it (GitHub issue 13).
+- A crash after changing the resolution during a game (Game Settings, Restore Default): the game makes its textures
+  anew, and the trees the mod's renderer keeps on the graphics card could still draw with one it had freed - most
+  likely in a paused game, where nothing made them anew first (GitHub issue 16).
+- A game whose exe hasn't the 4 GB flag says so, once a session (`ageofai_config.exe`, the Game page: Allow 4 GB):
+  with 2 GB a big map runs out of memory, and NVIDIA's driver finds no room for its shader cache and crashes
+  (NvMemMapStorage.dll). A crash's line in the log says how full the memory was.
+- A formation told to move a few tiles re-forms on the way: every unit to the nearest place of the selected
+  formation, a unit shoved aside or standing off it taken in, instead of each keeping where it stood.
+- Where the game draws through its own DirectDraw - `renderer = wrapper`, the fullscreen mode, and NeoEE until now
+  (below) - the game no longer crashes in the scenario editor or a game
+  (`DX7HRDisplay.dll` / `DX7HRTnLDisplay.dll`): the camera sees at most 50 tiles there (`camera_view_distance`; the
+  own renderer keeps its 100), and the ground's polygons have the room the own renderer gives them. Units no longer
+  stand for seconds there while the fog around them moves: their smooth movement between the simulation's steps
+  (`units_smooth`) needs the own renderer and is off without it (GitHub issue 12).
+- NeoEE gets the mod's own renderer (its shadows, water, smooth units, the long view): the `ddraw.dll` (dgVoodoo)
+  its exe loads before the mod no longer keeps it off - the game's drawing never reached dgVoodoo anyway.
+  dreXmod's HUD shows there too (its players' panel and the buttons' hotkeys: the renderer draws text written with
+  GDI and pre-transformed rectangles now). Like everywhere, dreXmod places it for the desktop's resolution: at
+  another one in the game it lies off the picture.
+
+### Performance
+
+- Late games with thousands of units run faster (a 217-minute game of 6 AIs: about 7%): the AIs' checks for enemy
+  soldiers, their citizens' search for trees and the units' collisions do less work. The games play as before.
+
+### For modders (.eeai files)
+
+- `namespace`, `using` and `class` lines end at the line's end like every other statement: no `;` after them (a
+  leftover one is an error, as is a `{ }` after them - they hold the whole file).
+- A personality's fields are a C# class's: `name = value` at a class's top is a field, each AI's own (`slights =
+  dict<player, int>()`, `conquered = 0`); a type written where the value has none or another (`darling: player?`,
+  `ratio: float = 1`); `override name = value` starts a base's field otherwise. What every AI of the class shares is
+  `const name = value` (`const recent_minutes = 20`). `let` at a file's top is an error now; inside a function's
+  `{ }` it stays.
+- `dict<K, V>()`: a dict whose missing keys give V's default (0, false, "", null).
+- Where a text's own words come from is written at its top, as a namespace is: `using aoai.situation`
+  (`me`, `them`, `enemy`, `lord`, `opinion` ...) and `using aoai.game` (`minutes`, `players_in`,
+  `population_limit`, `max_population` - the game's values, `game.minutes` without the line). A file that uses them
+  without the line is an error. The count of players still in is `players_in` now (`players` is `game.players`,
+  the list).
+- Scripts (setup.eeai, test scripts) too: `time` and `player(2)` are the game's (`game.time`, `game.player(2)`), by
+  their own names with `using aoai.game` at the file's top, as are `minutes`, `unit(id)`, `timer(...)` and
+  `setup(...)`. A script that uses them without the line is an error - the shipped setup.eeai has it.
+
+### License
+
+- Still the GNU GPL v3, now with an additional permission (`LICENSE-EXCEPTION.txt`): the mod may be shipped
+  together with Empire Earth, The Art of Conquest or a program built from them, such as OpenEE64, without the GPL
+  applying to the game's own code. The mod's own code stays under the GPL, source and all.
+
 ## 0.2 (2026-12-09)
 
 ### Upgrading from 0.1

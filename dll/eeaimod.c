@@ -41,6 +41,7 @@ struct ustring;
 #pragma GCC diagnostic pop
 #include "game/api/api.c"         // the game's code and objects: typed functions, data accessors, hooks (game/api/)
 #include "game/players.c"
+#include "game/neutral.c"    // the neutral stance: the game's 0 without an ally's privileges
 #include "game/tech.c"      // a tech node's children (kept differently by build)
 #include "game/random.c"
 #include "voice/say.h"   // the AI's door to what it says (voice/)
@@ -62,6 +63,7 @@ internal void game_synced_personalities(void);   // OpenEE64: the game's persona
 internal void persona_assign(ee_player *pl);
 internal void persona_tick(ee_player *pl, unsigned idx, uint32_t now);   // voice/persona.c THE SHOWN NAME
 internal void diplo_new_game(void);
+internal void treaty_new_game(void);
 internal void chat_new_game(void);
 internal void llm_new_game(void);
 internal void shipturns_new_game(void);   // engine/shiproute.c
@@ -93,6 +95,7 @@ internal void ap_targets(ee_resource_mgr *rm);   // army.c
 internal void citizens_safety(ee_resource_mgr *rm, int game);
 internal ee_player *g_grid_viewer;   // game/grid.c: whose turn it is (the others' foundations unseen)
 internal int honest_vision_on(void);   // ai/attack.c: [ai_base] honest_vision
+internal void raid_list_turn(ee_player *pl);   // ai/attack.c: an AI's turn begins (pl) and ends (NULL)
 internal void attack_tick(ee_player *pl, uint32_t now);
 internal void vanilla_tick(ee_player *pl, uint32_t now);
 internal void ecolog_tick(ee_player *pl, uint32_t now);   // ecolog.c: the economy log (autotest)
@@ -131,6 +134,7 @@ internal void work_new_game(void);
 internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now);   // build.c: building by territory
 internal void build_new_game(void);
 internal void research_tick(ee_player *pl, uint32_t now);   // research.c: research by rank
+internal void exits_tick(ee_player *pl, uint32_t now);      // exits.c: a production building's way out kept clear
 internal void research_new_game(void);
 internal void research_install(void);   // research.c: the unit improvements
 internal void stations_tick(ee_player *pl, uint32_t now);   // stations.c: the force by territory
@@ -294,6 +298,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
             log_state(rm, "tick", now);
         }
     }
+    raid_list_turn(pl);   // attack.c THE TURN'S SOLDIERS: from here nothing of the others' changes until its end
     if (game) resource_mgr_update(rm, now);
     if (pl) armies_resolve();
     if (pl && !is_vanilla(pl)) ai_selection_clear(pl);   // game/api/messages.c A COMPUTER PLAYER'S SELECTION EMPTIED (a save's too)
@@ -329,6 +334,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
     if (pl && !is_vanilla(pl) && !game && builds) founding_tick(pl, now);   // founding.c: after the explored map's count it reads, before the building it holds
     if (pl && !is_vanilla(pl) && !game && builds) build_tick(pl, rm, now);   // build.c: nor builds anything
     if (pl && !is_vanilla(pl) && !game && builds) creep_tick(pl, now);   // creep.c: towers laid at an enemy's buildings
+    if (pl && !is_vanilla(pl) && !game) exits_tick(pl, now);   // exits.c: before research picks a building - a stuck one it skips
     if (pl && !is_vanilla(pl) && !game) research_tick(pl, now);   // research.c: nor researches, nor reaches an epoch
     if (pl && !is_vanilla(pl) && !game) wall_posts_tick(pl, (unsigned)player_get_index(pl) & 15, now);   // wallposts.c: behind its walls, before the stations send them out
     if (pl && !is_vanilla(pl) && !game) stations_tick(pl, now);   // stations.c: the soldiers by territory, in place of the one force
@@ -340,6 +346,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
     if (pl) ai_overlay_tick(pl, now);
     if (pl) territory_tick(now, g_set.territories_log);
     g_grid_viewer = NULL;
+    raid_list_turn(NULL);
     g_rm_seen = 1;
     autotest_tick(now);
 }
@@ -477,6 +484,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
         mod_msg_on(MOD_MSG_TEST, modmsg_test_seen);
     }
     diplo_new_game();
+    treaty_new_game();
     gate_chains_new_game();
     chat_new_game();
     llm_new_game();
@@ -498,6 +506,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     editor_orders_hide();   // the editor's selected units' orders not drawn over a game (the editor's panel draws them again)
     units_first_new_game();
     danger_new_game();
+    neutral_new_game();
     landing_new_game();
     navy_new_game();
     bunker_new_game();
@@ -600,6 +609,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "voice/persona.c"
 #include "voice/texts.c"
 #include "ai/diplo.c"
+#include "ai/treaty.c"
 #include "game_script/relations.c"
 #include "game_script/units.c"
 #include "game_script/texfix.c"   // texfix.eeai
@@ -626,6 +636,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "ai/clearing.c"      // clearing ground: buildings no longer of use taken down where a wanted one finds no spot (build.c)
 #include "ai/build.c"         // building by territory: fields, a Settlement and a tower by every mine - the same
 #include "ai/research.c"      // research by rank: the Town Center's, University's and Hospital's, the fielded lines', the epoch, the rest
+#include "ai/exits.c"         // the exits: a production building's way out kept clear of the AI's idle units
 #include "ai/scen_targets.c"   // a scenario's attack and defend targets (the trigger Modify AI Military Target)
 #include "ai/explore.c"       // exploring what it hasn't explored: the food search, the base scout, the scouts' goals
 #include "ai/founding.c"      // the founding: no town, citizens aboard or on foot - the sea and the lands explored for a place before the town
@@ -713,6 +724,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "engine/mapgen_dialog.c"  // the mod's map type's options asked for in the editor, its preview
 #include "engine/mapgen_button.c"  // ... and on the game setup screen: its options button
 #include "voice/llm.c"
+#include "screens/diplomacy.c"   // the mod's own diplomacy screen
 #include "test/testcmd.c"
 #include "test/testopp.c"
 #include "test/fleetmove.c"
@@ -839,7 +851,6 @@ internal void x_host_install(void) {
     g_x_host.is_value = x_is_value;
     g_x_host.name_valid = x_name_valid;
     g_x_host.method = x_method;
-    g_x_host.object = x_player_n;
     g_x_host.constant = ee_constant;
     g_x_host.rnd_show = rnd;
     g_x_host.rnd_decide = rnd_game;
@@ -850,11 +861,12 @@ internal void x_host_install(void) {
     g_x_host.entry_arrow = x_code_arrow;
     g_x_host.kind = x_kind_of;
     g_x_host.root_kind = x_root_kind;
-    g_x_host.fn_kind = x_fn_kind;
     g_x_host.member = x_obj_member_of;
     g_x_host.set = x_obj_set;
     g_x_host.const_type = x_const_type;
     g_x_host.name_type = x_name_type;
+    g_x_host.name_class = x_name_class;
+    g_x_host.object = x_player_n;
     g_x_host.has = x_code_has;
     g_x_host.obj_key = x_unit_key;
     g_x_host.field_get = persona_field_get;
@@ -1070,6 +1082,7 @@ internal void install(HMODULE self) {
     defence_install(g_autotest ? g_ini : NULL);
     counter_fire_install();
     diplo_install(g_autotest ? g_ini : NULL);
+    treaty_install();
     }
     chat_install();
     persona_install(g_autotest ? g_ini : NULL);
@@ -1135,6 +1148,8 @@ internal void install(HMODULE self) {
         mapgen_install();
         mapgen_button_install();
     }
+    if (!g_set.vanilla_compatible) neutral_install(g_log);
+    diplomacy_screen_install();
     map_sizes_install();
     llm_install();
     ctl_start(g_autotest || g_set.control_pipe);
@@ -1150,6 +1165,7 @@ internal void install(HMODULE self) {
     if (g_autotest) { watch_start(g_ini); trace_start(g_ini); sync_trace_start(g_ini); mp_start(); dx_probe_start(g_ini); }
 #ifdef _WIN32   // Linux/macOS: no crash log of the mod's (base/watch.c)
     AddVectoredExceptionHandler(1, crash_handler);   // logs the first exceptions (module+offset, backtrace) - also in normal play
+    memory_check();   // the address space: 2 GB without the exe's 4 GB flag - a notice (base/watch.c)
 #endif
     crash_box_install(g_log_path);   // [general] crash_dialog (not in test runs)
 }

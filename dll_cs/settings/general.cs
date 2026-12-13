@@ -32,6 +32,10 @@ class general
         /// Players without units are still out, as in the original. Like the editor's victory flag, for every game
         [vanilla(true)]
         bool auto_victory = true;
+        /// The diplomacy screen: 1 = the mod's own (under construction: opinions, chat, treaties - for now an empty
+        /// panel), 0 = the game's (default until the mod's is done)
+        [local, advanced]
+        bool diplomacy_screen = false;
         /// Skip the intro movies at game start. 1 = skip, 0 = play them (original)
         [local]
         bool skip_intro = false;
@@ -251,7 +255,8 @@ class general
         [commented("0"), vanilla(false)]
         bool formation_follow = true;
         /// Formation keep facing (with formation follow): a formation standing as it marched, clicked within its own size,
-        /// keeps its facing and moves as it is. 0 = the game's: it turns to face the way from where it stands to the point
+        /// keeps its facing - and re-forms there, every unit to the nearest place of the formation (a re-form in place
+        /// always does). 0 = the game's: it turns to face the way from where it stands to the point
         [commented("1"), vanilla(false)]
         bool formation_keep_facing = false;
         /// Formation wheel (with formation follow), in tiles: a formation turns as it stands - told to form where it stands

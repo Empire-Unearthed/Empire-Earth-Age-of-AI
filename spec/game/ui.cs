@@ -45,6 +45,23 @@ unsafe struct EEUserInterface
     [address((ee)0x00661DB4, (aoc)0x006793E9)]
     [call_site("save_done_pop", (ee)0x00405038, (aoc)0x004046AA)]
     extern void pop(void* form);
+
+    /// thiscall(ui [G_UI], form): posts 0x414 to its thread, whose on_message pushes form over the current one
+    /// (UIManager::Push under the UI's locks: a form on the stack already is not pushed again; the form below
+    /// deactivated, form's open and activate) - the diplomacy button's EEUIEMGDisplayDiplomacy (0x649A41) opens form 27
+    /// so, EEUIFError's dialogs theirs. A form need not be the UI database's: Push takes any UIForm
+    [address((ee)0x00661DCD, (aoc)0x00679402)]
+    extern void push(UIForm* form);
+
+    /// thiscall(ui, form, result): posts 0x417 - its thread then runs result's callback and deletes form (vf0(1)) when
+    /// form is no longer on the stack (UIManager::IsFormOnStack): EEUIFError's close
+    [address((ee)0x00661E03, (aoc)0x00679438)]
+    extern void dialog_closed(UIForm* form, void* result);
+
+    /// its thread's message handler: 0x414 push, 0x419 pop (0) or pop_to (a form), 0x40D swap_form, 0x417 a dialog's
+    /// end (dialog_closed) ... - the posts above (TSThread::Post through ui.thread) are how the game changes its forms
+    [address((ee)0x00660C45, (aoc)0x0067828F)]
+    extern void on_message(uint32 msg, void* a, void* b);
 }
 
 /// the camera, game.camera (EECameraControl)
@@ -490,7 +507,8 @@ enum ui_form_id : int32
 /// a form (a screen or a dialog), Low-Level Engine.dll's UIForm: made from its row of dbuiforms.dat (UIManager's
 /// create_form), the UI manager's current one (UIManager::GetCurrentForm, ui.iat_uim_form). Its vtable is the DLL's;
 /// the exe's forms (EEUIFMainGame, EEUIFScenarioEditor ...) derive from it. Its slots: the DLL's export names
-[c_type("ee_ui_form")]
+/// Its size: the constructors write it up to +0x19C (both builds' engines), EEUIFError's own fields start at +0x1A0
+[c_type("ee_ui_form"), size((ee)0x1A0, (aoc)0x1A0)]
 unsafe struct UIForm
 {
     /// its controls by their index in the form (the single-player menu's name field: entry 8, a UIEditBox); the event
@@ -500,8 +518,10 @@ unsafe struct UIForm
     [offset(0xF8), found(v)]
     uint8** controls;
 
-    /// its controls in the order they are drawn (UIForm::DrawPolygons, DrawTextA go through them; another array of
-    /// controls_n: a control not in it is not drawn), NULL entries left out
+    /// the controls to draw this frame, by their index (another array of controls_n): UIForm::CopyData puts a control
+    /// in while its draw_frames is not 0 (AddDrawControl), DrawPolygons and DrawTextA draw each one there and DrawTextA
+    /// empties its slot again, Close empties them all - not a drawing order: what is drawn and in which order comes of
+    /// the groups (their controls, the last group first)
     [offset(0xFC), found(c)]
     UIControl** controls_drawn;
 
@@ -558,6 +578,87 @@ unsafe struct UIForm
     /// GetFormID, both builds' engines
     [offset(0x180), found(c)]
     ui_form_id id;
+
+    /// its layout (UILayoutUtility, 0x20 bytes): the left, right, top and bottom values (floats +0 .. +0xC), then their
+    /// kinds (+0x10 .. +0x1C: 0 from the left / top edge, 1 the centre plus, 2 the centre minus, 3 from the right /
+    /// bottom edge, 4 a fraction of the window, 5 relative) - open and relayout_form make the rectangle (bottom ..
+    /// top) of it against the window (UILayoutUtility::CalculateRectangle). EEUIFError's: fractions 0.2885, 0.7129,
+    /// 0.3412, 0.6589 - a box in the middle
+    [offset(0x90), found(c)]
+    block layout;
+
+    /// its backgrounds (UIBackground*), sorted by their +0x38 (AddBackground; a background's constructor adds itself)
+    [offset(0x38), found(c)]
+    vector backgrounds;
+
+    /// its manager (UIControl::GetRasterizer and GetScreenIndex read the rasterizer and the screen through it)
+    [offset(0x104), found(c)]
+    UIManager* manager;
+
+    /// the help text's label (a UITextLabel; SetHelpTextLabel): SetMouseOverControl puts the control's get_help_string
+    /// in it, UpdateHelpText shows it after help_delay - a popup at the mouse with use_tool_tips
+    [offset(0x11C), found(c)]
+    UIControl* help_label;
+
+    /// what runs at its close and its open (UIEvent*)
+    [offset(0x120), found(c)]
+    UIEvent* close_event;
+
+    [offset(0x124), found(c)]
+    UIEvent* open_event;
+
+    /// run by every copy_data - every frame of the interface while it is shown (SetFormUpdateEvent)
+    [offset(0x158), found(c)]
+    UIEvent* update_event;
+
+    /// the size the UI database designed it for (dbuiforms +0xE8 / +0xEC; GetDesignedWidth / Height): its rows'
+    /// rectangles and fonts are scaled from it to the window. A form made in code is 0 here: it scales itself
+    /// (EEUIFError from game_window's height)
+    [offset(0x184), found(c)]
+    uint32 designed_width;
+
+    [offset(0x188), found(c)]
+    uint32 designed_height;
+
+    /// ms the mouse rests on a control before its help text shows (SetHelpTextTimeDelay)
+    [offset(0x18C), found(c)]
+    uint32 help_delay;
+
+    /// the help text as a popup at the mouse (SetUseToolTips), else in help_label where it stands
+    [offset(0x198), found(c)]
+    uint8 tool_tips_on;
+
+    /// its texts drawn by GDI (the constructor's last argument; GetUseGDIForText) - else by glyph textures
+    [offset(0x19B), found(c)]
+    uint8 gdi_text;
+
+    /// the code's constructor: thiscall(memory, controls_n, groups_n, UIManager*, id, gdi_text) - no row of the UI
+    /// database: EEUIFError's (7, 1, manager, 0xFFFFFFFF, 1) in 0x1BC bytes of game_new, then its own vtable. Its
+    /// controls and groups arrays as long as given (Init); never in the manager's forms (GetFormByID doesn't find it),
+    /// shown by EEUserInterface.push. A database form makes its controls anew at each open and destroys them at each
+    /// close, this one keeps those added to it
+    [export("Low-Level Engine.dll", "??0UIForm@@QAE@KKPAVUIManager@@K_N@Z")]
+    extern void* init(uint32 controls_n, uint32 groups_n, UIManager* manager, uint32 id, char8 gdi_text);
+
+    [export("Low-Level Engine.dll", "?AddBackground@UIForm@@QAEXPAVUIBackground@@@Z")]
+    extern void add_background(UIBackground* b);
+
+    [export("Low-Level Engine.dll", "?RemoveBackground@UIForm@@QAEXPAVUIBackground@@@Z")]
+    extern void remove_background(UIBackground* b);
+
+    [export("Low-Level Engine.dll", "?SetFormUpdateEvent@UIForm@@QAEXPAVUIEvent@@@Z")]
+    extern void set_form_update_event(UIEvent* e);
+
+    /// the label help texts show in (a UITextLabel; the DLL's code is UITextLabel::SetAlignment's, folded: it writes
+    /// the form's +0x11C)
+    [export("Low-Level Engine.dll", "?SetHelpTextLabel@UIForm@@QAEXPAVUITextLabel@@@Z")]
+    extern void set_help_text_label(UIControl* label);
+
+    [export("Low-Level Engine.dll", "?SetHelpTextTimeDelay@UIForm@@QAEXK@Z")]
+    extern void set_help_text_time_delay(uint32 ms);
+
+    [export("Low-Level Engine.dll", "?SetUseToolTips@UIForm@@QAEX_N@Z")]
+    extern void set_use_tool_tips(char8 on);
 
     // VIRTUAL FUNCTIONS (slot 0 the destructor)
 
@@ -636,7 +737,8 @@ unsafe struct UIEntityGroup
     [offset(0x8), found(c)]
     UIControl** controls_end;
 
-    /// not 0: the group hidden (its controls neither under the mouse nor drawn)
+    /// not 0: the group hidden (its controls neither under the mouse nor drawn) - a form made in code has its group
+    /// hidden (1, read 2026-12-10): ui_form_new shows it
     [offset(0x10), found(c)]
     uint32 hidden;
 }
@@ -688,6 +790,48 @@ unsafe struct UIControl
     /// pictures (2026-11-27)
     [offset(0x88), found(c)]
     uint32 border;
+
+    /// its kind, the constructor's first argument (UIBitmap 10, UIListBox 5)
+    [offset(0x70), found(c)]
+    uint32 kind;
+
+    /// the resource string its help text is (SetStringTableID; UIControl's get_help_string reads it from the
+    /// manager's resource file)
+    [offset(0x8C), found(c)]
+    uint32 help_string_id;
+
+    /// frames it is still to be drawn in: its copy_data sets it to its manager's draw_frames, its draw_text counts it
+    /// down; UIForm::CopyData puts it into the frame's controls_drawn while it is not 0
+    [offset(0x84), found(c)]
+    int32 draw_frames;
+
+    /// to be drawn again: UIForm::CopyData adds a shown control's rectangle as dirty while it is set and calls its
+    /// copy_data, which clears it unless always_dirty - the interface draws only what is dirty
+    [offset(0x98), found(c)]
+    uint8 dirty_now;
+
+    /// drawn every frame (SetAlwaysDirty): for content that moves
+    [offset(0x9E), found(c)]
+    uint8 always_dirty_on;
+
+    [export("Low-Level Engine.dll", "?SetAlwaysDirty@UIControl@@QAEX_N@Z")]
+    extern void set_always_dirty(char8 on);
+
+    [export("Low-Level Engine.dll", "?SetStringTableID@UIControl@@QAEXK@Z")]
+    extern void set_string_table_id(uint32 id);
+
+    /// the rasterizer it draws through: its form's manager's +0xA4
+    [export("Low-Level Engine.dll", "?GetRasterizer@UIControl@@QBEPAVGERasterizer@@XZ")]
+    extern DX7Rasterizer* get_rasterizer();
+
+    /// the screen it draws on (the rasterizer's screen index): its form's manager's +0x11C
+    [export("Low-Level Engine.dll", "?GetScreenIndex@UIControl@@QBEKXZ")]
+    extern uint32 get_screen_index();
+
+    /// UIControl's own DrawPolygons (what a derived control's draw_polygons calls first): its background (a GERhombus,
+    /// the rasterizer's draw_rhombus) and draw_border
+    [export("Low-Level Engine.dll", "?DrawPolygons@UIControl@@UAEJXZ")]
+    extern int32 control_draw_polygons();
 
     // VIRTUAL FUNCTIONS (slot 0 the destructor)
 
@@ -820,6 +964,12 @@ unsafe struct UIButton
     [offset(0xF8), found(c)]
     ee_ui_label_text* text;
 
+    /// its text's colour while the mouse is on it (r, g, b floats at +0xE4 .. +0xEC; the engine's code is
+    /// UIEditBox::SetCursorColor's, folded) - the message boxes' buttons have the brown 0.61, 0.46, 0 (EEUIFEBOK's
+    /// constructor)
+    [export("Low-Level Engine.dll", "?SetFocusedTextColor@UIButton@@QAEXABVGEColor@@@Z")]
+    extern void set_focused_text_color(float32* rgb);
+
     [slot(34)]
     extern void button_down();
 
@@ -828,6 +978,40 @@ unsafe struct UIButton
 
     [slot(36)]
     extern void mouse_over();
+}
+
+/// the game's dialog made in code (EEUIFError, 0x1BC bytes: the error and OK / Cancel boxes) - the pattern of a form of
+/// the mod's own: UIForm.init (7 controls, 1 group, no row), its layout fractions, an EEUIBGenericBackground, its
+/// texts and buttons; shown by EEUserInterface.push, its OK (EEUIFEBOK) pops it, its close posts dialog_closed
+[@base(typeof(UIForm)), size((ee)0x1BC, (aoc)0x1BC), c_type("ee_ui_dialog"), vtable((ee)0x008346C4, (aoc)0x0084A770)]
+unsafe struct EEUIFError
+{
+    /// its buttons: one pressed (+0x10C on the first, +0x110 on the others) gives its result (their +0x104, +0x108)
+    [offset(0x1A0), found(c)]
+    UIButton* button_ok;
+
+    [offset(0x1A4), found(c)]
+    UIButton* button_2;
+
+    [offset(0x1A8), found(c)]
+    UIButton* button_3;
+
+    /// thiscall(memory of game_new(0x1BC), UIManager*): UIForm.init(7, 1, manager, 0xFFFFFFFF, 1), its vtable, its
+    /// texts' font CreateClosestFont(0x1C, the window's height x a factor)
+    [address((ee)0x0064AAB7, (aoc)0x00660FFB)]
+    extern void* init(UIManager* manager);
+
+    /// its result to its caller: dialog_closed(this, result of the pressed button), then UIForm's close
+    [address((ee)0x0064B708, (aoc)0x00661C4C), overrides(typeof(UIForm))]
+    extern void close();
+}
+
+/// EEUIFError's OK button: its button_up sets +0x10C, UIButton's ButtonUp, then EEUserInterface.pop(0)
+[@base(typeof(UIButton)), c_type("ee_ui_dialog_ok"), vtable((ee)0x00834594, (aoc)0x0084A640)]
+unsafe struct EEUIFEBOK
+{
+    [address((ee)0x0064A95A, (aoc)0x00660E9E), overrides(typeof(UIButton))]
+    extern void button_up();
 }
 
 /// a form's background, Low-Level Engine.dll's UIBackground (dbuiback.dat's rows; EEUIManager's create_background
@@ -873,6 +1057,59 @@ unsafe struct UIManager
     /// world's write lock taken inside it
     [offset(0x4), found(c)]
     void* @lock;
+
+    /// its second lock, the drawing's (a TSCriticalSection*): Push and Pop take both; the interface's update and draw
+    /// (EEROUserInterface) this one - a control's draw reads what its copy_data took, not the game
+    [offset(0x8), found(c)]
+    void* draw_lock;
+
+    /// the stack of open forms (UIForm*; Push onto it, Pop off it - only the top one gets the keyboard and the mouse)
+    /// and the forms shown (those the forms above don't cover: RemoveClippedForms)
+    [offset(0x2C), found(c)]
+    vector stack;
+
+    [offset(0x4C), found(c)]
+    vector shown;
+
+    /// the rasterizer and the screen the interface draws on (UIControl::GetRasterizer, GetScreenIndex)
+    [offset(0xA4), found(c)]
+    DX7Rasterizer* rasterizer;
+
+    [offset(0x11C), found(c)]
+    uint32 screen;
+
+    /// the scroll bars' pictures, 20 x 20 cells of textures\UIControls its constructor cuts (0x10078EE4): the arrows
+    /// down and up, normal and pressed (UIScrollBar's constructor gives its top button the up pair, its bottom one
+    /// the down pair, 0x1007A04E), and the ball UISlider draws on its track (its constructor scales a copy to the
+    /// bar's width: create_bitmap_for_scaled_control). Both builds' DLLs (AoC's decompilation the same fields)
+    [offset(0xB8), found(c)]
+    GEBitmap* sb_down_normal;
+
+    [offset(0xBC), found(c)]
+    GEBitmap* sb_down_pressed;
+
+    [offset(0xD0), found(c)]
+    GEBitmap* sb_up_normal;
+
+    [offset(0xD4), found(c)]
+    GEBitmap* sb_up_pressed;
+
+    [offset(0xD8), found(c)]
+    GEBitmap* drag_bar;
+
+    /// a new picture of bitmap's part of its texture, its scale bitmap's times rect's size / 20 (the UI's pictures are
+    /// 20 x 20 cells): a control's picture at the control's size (rect a GERectangle: bottom, left, right, top)
+    [export("Low-Level Engine.dll", "?CreateBitmapForScaledControl@UIManager@@QAEPAVGEBitmap@@PAV2@ABVGERectangle@@@Z")]
+    extern GEBitmap* create_bitmap_for_scaled_control(GEBitmap* bitmap, void* rect);
+
+    /// the frames a change is drawn in (a control's draw_frames: one per buffer the screen flips through)
+    [offset(0x118), found(c)]
+    uint32 draw_frames;
+
+    /// the third value of the texture description its textures are loaded with (UIManager::LoadTexture: {1, 0, it, 0,
+    /// then the bytes 0, 0, 1, 1} to GETextureManager.load_texture) - EEUIFError's gold panel takes the same
+    [offset(0x120), found(c)]
+    uint32 texture_desc_value;
 
     [slot(1)]
     extern int32 change_ime_candidate_window(void* list);
@@ -1053,6 +1290,35 @@ unsafe struct EEEffectManager
 /// ui's data of the game, places in its code and numbers
 static unsafe class ui
 {
+    /// the tint of the game's dialogs' gold panel (EEUIFError's EEUIBGenericBackground: its rgb), three floats - 0.91,
+    /// 0.85, 0.73, set by a static initializer (EE 0x64A815)
+    [address((ee)0x009425B8, (aoc)0x00964598)]
+    static block dialog_tint;
+
+    /// THE DIPLOMACY SCREEN (form 27, dbuiforms: 1024 x 768, 200 control slots, 1 group, tool tips on; its background
+    /// dbuiback row 18 "textures\EEGenericBack"): 188 controls - 0 its title (string 11003 "Alliances & Tributes", font
+    /// 18), 1 .. 5 the columns' titles (Chat, the name, the civilization, "Disposition", "Ally"), 6 .. 10 the
+    /// resources' icons, 11 .. 18 the local player's line (11 its status, 12 its name, 13 its civilization, 14 .. 18 its
+    /// stock of food, wood, stone, gold, iron as numbers), from 19 a row per other player (ds_row_first, ds_row
+    /// controls each, 15 rows: the players by index, the local one left out), 184 OK, 185 Clear Tributes, 186 Cancel,
+    /// 187 the help line. A row: +0 its status (a UIBitmap of textures\Network: its cell normal, no connection, out,
+    /// lost), +1 the chat box (UICheckBox), +2 the name, +3 the civilization (UITextLabels in the player's colour), +4
+    /// its stance towards you (0x7349 "Friendly" / 0x734A "Hostile"), +5 your Allied box, +6 .. +10 the tribute
+    /// buttons (UIDualButtons, the amount their text: a left click +100, +500 with Shift, a right click as much less)
+    [value(19)]
+    static uint32 ds_row_first;
+
+    [value(11)]
+    static uint32 ds_row;
+
+    /// in a row: the civilization's label
+    [value(3)]
+    static uint32 ds_row_civ;
+
+    /// the first control past the rows (OK)
+    [value(184)]
+    static uint32 ds_rows_end;
+
     /// the graphical effects (a command's circles): handle -> effect
     [address((ee)0x00918E1C, (aoc)0x0093185C)]
     static EEEffectManager* gfx_effects;
@@ -1138,6 +1404,11 @@ static unsafe class ui
     [value(0x1C)]
     static uint32 font_numbers;
 
+    /// the font kind of the screens' titles (dbuifonts row 18, Times New Roman: the diplomacy screen's "Alliances &
+    /// Tributes", its control 0)
+    [value(18)]
+    static uint32 font_title;
+
     /// UIForm::AddHotKey(key, 3 masks, 4 events, K, bool)
     [import_slot("Low-Level Engine.dll", "?AddHotKey@UIForm@@QAEXKKKKPAVUIEvent@@000K_N@Z")]
     [address((ee)0x00824048, (aoc)0x00837BE0)]
@@ -1219,6 +1490,11 @@ static unsafe class ui
 [c_prefix("")]
 static unsafe class ui_functions
 {
+    /// UIFontTable::GetFont(id): a font of the UI database (dbuifonts.dat's row) at its own size - CreateClosestFont
+    /// (ui_imports) takes the nearest size to pixels instead, scaled by the screen's DPI
+    [export("Low-Level Engine.dll", "?GetFont@UIFontTable@@SAPAVGEFont@@K@Z"), cdecl]
+    static extern GEFont* font_table_get_font(uint32 id);
+
     [address((ee)0x00526B85, (aoc)0x005318BD), cdecl]
     [call_site("player_color", (ee)0x005262E4, (aoc)0x00531057)]
     static extern void* game_color_rgb(uint32 idx);

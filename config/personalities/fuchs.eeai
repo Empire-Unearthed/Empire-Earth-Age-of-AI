@@ -3,9 +3,11 @@
 // her own (README.md "State: what an AI remembers"), each AI that plays her with its own books, saved with the game.
 // The handlers at the bottom write them when something happens; her lines read them (a line sees the books as they
 // stood before the handler wrote what just happened - hence the "+ 1" where a line counts what is happening now).
-namespace aoai.personalities;
-using aoai.unitkinds;   // the groups of units and buildings: army, units, buildings ... (mod/units.eeai)
-class fuchs : computer;   // a personality: an AI may get it - mod/computer.eeai its base
+namespace aoai.personalities
+using aoai.unitkinds   // the groups of units and buildings: army, units, buildings ... (mod/units.eeai)
+using aoai.situation   // me, them, enemy, lord and my relations with them: who speaks to whom
+using aoai.game        // minutes, players_in, max_population ...: the game's values by their own names
+class fuchs : computer   // a personality: an AI may get it - mod/computer.eeai its base
 
 personality = {
     name = "Livia",
@@ -32,14 +34,14 @@ personality = {
 }
 
 // HER BOOKS
-let slights = dict<player, int>(0)      // her little book: a war declared on her 2, a betrayal 3, an offer let run out 1, ground taken 2
-let favours = dict<player, int>(0)      // the other column: a generous tribute 1, an alliance accepted 2, a capitulation accepted 3
-let taken = dict<player, int>(0)        // the territories she took from them
-let conquered = 0                       // the same from everyone together: her title's (Empress at five)
-let lost = dict<player, int>(0)         // the territories they took from her
-let repelled = dict<player, int>(0)     // their attacks on her ground she beat back
-let darling: player? = null             // whom she courts: her last alliance offer, or the ally who took it
-let nemesis: player? = null             // the one with the most slights in her book
+slights = dict<player, int>()           // her little book: a war declared on her 2, a betrayal 3, an offer let run out 1, ground taken 2
+favours = dict<player, int>()           // the other column: a generous tribute 1, an alliance accepted 2, a capitulation accepted 3
+taken = dict<player, int>()             // the territories she took from them
+conquered = 0                           // the same from everyone together: her title's (Empress at five)
+lost = dict<player, int>()              // the territories they took from her
+repelled = dict<player, int>()          // their attacks on her ground she beat back
+darling: player?                        // whom she courts: her last alliance offer, or the ally who took it
+nemesis: player?                        // the one with the most slights in her book
 
 // Livia weighs everyone by their use to her: a pawn to be moved, a rival to be handled with care
 pawn => them.strength * 2 < me.strength
@@ -53,11 +55,11 @@ full_page => slights[them] >= 6
 
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)
     greeting => [
-        players == 2 && chance(50%) ? "Just the two of us? How intimate.",
-        players > 5 && chance(50%) ? "So many guests. I do hope there are enough chairs ... for a while.",
+        players_in == 2 && chance(50%) ? "Just the two of us? How intimate.",
+        players_in > 5 && chance(50%) ? "So many guests. I do hope there are enough chairs ... for a while.",
         allied && chance(50%) ? "Allies already, {them}? How sweet. Let us see how long it lasts.",
     ] ?? [
-        players > 2 ? "How lovely to meet you all.",
+        players_in > 2 ? "How lovely to meet you all.",
         "I am sure we will ... get along splendidly.",
         "Friends? Enemies? Oh, that will sort itself out.",
     ],

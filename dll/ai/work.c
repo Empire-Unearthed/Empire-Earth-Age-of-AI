@@ -55,6 +55,7 @@ internal struct wk_st {
     uint32_t t, log_t;
     int need_c[7];   // THE POOL: the citizens each resource needs (wk_needs' count and a margin, a mine's no more than its places)
     int target, t_mines, t_fw; uint32_t target_t;   // THE CITIZENS WANTED: the target, its miners and its food and wood citizens, when
+    int mine_short;   // MINES SHORT: citizens the shares want at the mines beyond all their places (build.c: claims and mines before the savings)
     int have[7], want[7], places[7], idle, busy, n, food_short, by_need, crowd, crowd_bush;   // food_short: citizens wanted on food that found no site at the last look; crowd: of the idle, those beyond an animal's WK_HUNTERS; crowd_bush: those beyond a bush's WK_PATCH
     unsigned assigned, moved, pulled, none[7];   // none: no site found for a citizen wanted on that resource; pulled: looks a citizen's site lay under an enemy tower
     unsigned xfers, retreats;   // ITS TERRITORY: citizens given another territory for a site, given one it holds because theirs may not be worked
@@ -380,6 +381,25 @@ internal ee_unit *wk_tile_site(ee_map *map, int size, int x, int y, int res) {
     }
     return NULL;
 }
+// THE TURN'S TREES (the player 2026-12-09: "the simulation slows down noticably at 1000+ units"): in his save of 217
+// minutes wk_tree was up to a twentieth of the simulation - a citizen sent for wood at home looks up to 60 tiles round it,
+// ring by ring, each tile's objects read for a tree, and the next citizen of the turn reads them all again. Within an
+// AI's turn (rm_tick: g_ai_turn odd) no tree is cut, felled or made, so each tile's tree is read once a turn and kept
+// with the turn's stamp: the same tree for every look of the turn. Outside a turn: read as before.
+internal struct { int size; uint32_t *at; ee_unit **tree; } g_wktc;
+internal ee_unit *wk_tree_tile(ee_map *map, int size, int x, int y) {
+    if (!(g_ai_turn & 1) || x < 0 || y < 0 || x >= size || y >= size) return wk_tile_site(map, size, x, y, 3);
+    if (g_wktc.size != size) {
+        free(g_wktc.at); free(g_wktc.tree);
+        g_wktc.at = calloc((size_t)size * (size_t)size, sizeof *g_wktc.at);
+        g_wktc.tree = calloc((size_t)size * (size_t)size, sizeof *g_wktc.tree);
+        g_wktc.size = g_wktc.at && g_wktc.tree ? size : 0;
+        if (!g_wktc.size) return wk_tile_site(map, size, x, y, 3);
+    }
+    size_t i = (size_t)y * (size_t)size + (size_t)x;
+    if (g_wktc.at[i] != g_ai_turn) { g_wktc.at[i] = g_ai_turn; g_wktc.tree[i] = wk_tile_site(map, size, x, y, 3); }
+    return g_wktc.tree[i];
+}
 // the nearest tree for a citizen at p: ring by ring out to `reach` tiles, by distance x its territory's cost (a ring
 // further out cannot beat what is found once its bare distance is past that). land: the citizen's (0: any) - a tree
 // is cut from a tile beside it, one of that land (wk_tree_on): a forest below a cliff or across the water is none for
@@ -389,7 +409,26 @@ internal int wk_tree_on(int x, int y, unsigned land) {
     for (int k = 0; k < 9; k++) if (k != 4 && area_id(iv2(x + k % 3 - 1, y + k / 3 - 1), 2) == land) return 1;
     return 0;
 }
+// ... and the turn's answers: some 17 looks a turn in his save, most of them for the tree nearest a territory's middle
+// (wk_find, build.c), each over up to 81 x 81 tiles. An answer is kept for the turn with what it was found by: the
+// territory view's last look (tv_tick, which alone changes what wk_cost reads) and the map's territories' build, the
+// enemy defences' look (wk_danger) - the same question asked again while those stand gets the same tree.
+#define WK_MEMO 64
+internal struct { uint32_t turn, tick, tver, wkd; struct tv_st *s; ee_player *pl; ivec2 p; int reach, ter; unsigned land; ee_unit *tree; } g_wkm[WK_MEMO];
+internal ee_unit *wk_tree_look(ee_player *pl, struct tv_st *s, ivec2 p, int reach, int ter, unsigned land);
 internal ee_unit *wk_tree(ee_player *pl, struct tv_st *s, ivec2 p, int reach, int ter, unsigned land) {
+    if (!(g_ai_turn & 1)) return wk_tree_look(pl, s, p, reach, ter, land);
+    unsigned idx = (unsigned)player_get_index(pl) & 15, h = ((unsigned)p.x * 73856093u ^ (unsigned)p.y * 19349663u ^ (unsigned)ter * 83492791u ^ land ^ idx * 2654435761u) % WK_MEMO;
+    typeof(&g_wkm[0]) m = &g_wkm[h];
+    if (m->turn == g_ai_turn && m->tick == s->tick && m->tver == g_ter.version && m->wkd == g_wkd[idx].t && m->s == s && m->pl == pl &&
+        m->p.x == p.x && m->p.y == p.y && m->reach == reach && m->ter == ter && m->land == land)
+        return m->tree;
+    ee_unit *t = wk_tree_look(pl, s, p, reach, ter, land);
+    m->turn = g_ai_turn; m->tick = s->tick; m->tver = g_ter.version; m->wkd = g_wkd[idx].t; m->s = s; m->pl = pl;
+    m->p = p; m->reach = reach; m->ter = ter; m->land = land; m->tree = t;
+    return t;
+}
+internal ee_unit *wk_tree_look(ee_player *pl, struct tv_st *s, ivec2 p, int reach, int ter, unsigned land) {
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0;
     ee_unit *best = NULL;
@@ -399,7 +438,7 @@ internal ee_unit *wk_tree(ee_player *pl, struct tv_st *s, ivec2 p, int reach, in
             for (int side = 0; side < 4; side++) {
                 if ((side & 1) && (k == -d || k == d)) continue;   // the corners once
                 int x = p.x + (side == 0 ? k : side == 2 ? k : side == 1 ? -d : d), y = p.y + (side == 0 ? -d : side == 2 ? d : k);
-                ee_unit *u = wk_tile_site(map, size, x, y, 3);
+                ee_unit *u = wk_tree_tile(map, size, x, y);   // THE TURN'S TREES
                 if (!u) continue;
                 if (ter >= 0 && (int)ter_near(x, y) != ter) continue;   // ITS TERRITORY
                 if (land && !wk_tree_on(x, y, land)) continue;   // ITS LAND
@@ -935,6 +974,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
     }
     w->n = nc;
     w->food_short = 0;
+    w->mine_short = 0;
     if (!nc) return;
     {   // the shares: by what it needs - at first the plain rule, pushed towards what the bank lacks -, the mines' cut to their places
         float wt[7] = { 0 }, sum = 0, cut = 0;
@@ -974,7 +1014,10 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             if (n > w->places[r]) { cut += (float)(n - w->places[r]); n = w->places[r]; }
             w->want[r] = n; left -= n;
         }
-        (void)cut;
+        // MINES SHORT (the player 2026-12-09: "the ai is still starving for resoucess, so waiting on walls or soilders when
+        // it needs more mines is self defeating" - his P5 at minute 106: 288 citizens, its 13 mines' 78 places all taken,
+        // no site for gold 376 times so far): what the shares wanted at the mines beyond their places
+        w->mine_short = (int)(cut + 0.5f);
         if (left < 0) left = 0;
         // THE MINES FIRST ([ai_base] mine_places_first (gone 2026-11-27: always on); the player 2026-11-22, his game at minute 157: both AIs short of gold
         // and iron, 26 and 34 thousand food in the bank, P3's gold mines worked by 0 to 4 of 6 - its iron needed 145

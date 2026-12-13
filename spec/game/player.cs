@@ -130,11 +130,22 @@ unsafe struct EEPlayer
     [offset((ee)0x9DC, (aoc)0x9D4), found(c), guess]
     EEUnit* ui_unit;
 
+    /// whom its chat reaches: 0 everyone, 1 its allies, 2 its enemies, 3 the players ticked in chat_to_player
     [offset((ee)0x9E0, (aoc)0x9D8), found(c)]
     int32 chat_to;
 
-    [offset((ee)0x9E4, (aoc)0x9DC), found(b)]
-    block stance;
+    /// its stance towards each player by index (0 the world): 0 allied, 1 enemy - one-way, the other's towards it is
+    /// its own. set_diplomacy writes it (EEWorld.set_stance, the stance message's execute); the diplomacy screen shows
+    /// stance[i] != 0 as its Allied box unticked, and its OK sends a stance message where the box differs (0x5C5995)
+    [offset((ee)0x9E4, (aoc)0x9DC), found(c)]
+    fixed int32 stance[17];
+
+    /// the tribute's fee, a fraction of what is given (0.4 at the player's reset 0x557182, 0x55A736; an upgrade
+    /// effect of kind 0x26 - Commercial Law, Paper Money: "-50% Tribute Cost" - sets it, 0x5BA67E): the diplomacy
+    /// screen takes amount x (fee + 1.0001), rounded, from the sender's stock at the click (0x5C52E3, 0x5C5737) and
+    /// gives back sum + round(sum x fee) (0x5C53A4)
+    [offset((ee)0xA38, (aoc)0xA30), found(c)]
+    float32 tribute_fee;
 
     /// orders the attention's activities
     [offset((ee)0xA28, (aoc)0xA20), found(c)]
@@ -194,8 +205,10 @@ unsafe struct EEPlayer
     [offset((ee)0xB20, (aoc)0xB24), found(c)]
     int32 pop_b20;
 
-    [offset((ee)0xB2C, (aoc)0xB30), found(b)]
-    block chat_to_player;
+    /// the players by index its chat goes to when chat_to says custom: 1 ticked (the diplomacy screen's chat boxes,
+    /// set by EEMSelectCustomPlayerForChat's execute 0x4BCA48)
+    [offset((ee)0xB2C, (aoc)0xB30), found(c)]
+    fixed uint8 chat_to_player[17];
 
     /// the cheat 0xD toggles it (0x520F75; its string 30633 "Brainstorm"), build time and cost code read it (0x600xxx,
     /// 0x624DF8, 0x5592xx) (the AoC decompilation: mInstantBuild)
@@ -432,8 +445,30 @@ unsafe struct EEPlayer
     [address((ee)0x00556EBC, (aoc)0x0056528B)]
     extern int32 game_limit(int32 zero);
 
+    /// vf18: amount added to stock[resource] (EEPlayer's: nothing else) - a tribute's receiver (EEMPayTribute), a
+    /// refund (refund_tech), EEMAddRemoveResources with add; the computer player's (add_resource 0x42F783) also tells
+    /// its resource manager
+    [slot(18), address((ee)0x004A0215, (aoc)0x004A5486)]
+    extern void stock_add(int32 resource, int32 amount);
+
+    /// vf46: amount taken from stock[resource], unchecked (the caller checks: EEMAddRemoveResources only when the stock
+    /// holds it) - a price paid (pay_improvement); the computer player's (0x43F526, AoC 0x43ED81) only when amount > 0
+    [slot(46), address((ee)0x0055BE18, (aoc)0x0056B08A)]
+    extern void stock_take(int32 resource, int32 amount);
+
+    /// its stance towards other (stance[other's index]); between players that are not the world only. A mutual
+    /// alliance made or ended: both players' units out of the sight grid and back in (shared sight between mutual
+    /// allies: 0x55F342, 0x55EFAE), their objects' +0x31C stamped with the clock (0x55CBA4), the wonder bonuses of
+    /// kinds 4 and 5 counted again (0x530D4B, 0x559472), the local player's view copied (when it is one of them), the
+    /// minimap rebuilt (0x5150F2); a selected unit of other's dropped when the player turns hostile (0x55BB9F)
     [address((ee)0x0055B8E1, (aoc)0x0056AB41)]
     extern void set_diplomacy(EEPlayer* other, int32 stance, int32 flag);
+
+    /// other is this player or both are allied towards each other (1, else 0) - what shared sight asks: the sight
+    /// grid's 11 callers (0x511B5B, 0x5129CE, EEComplexUnit vf15 0x5EA210 and vf26 0x5EF0E4 ...; each with both
+    /// players' sight sharing on, +0xB3F), the loaded game's sight (0x53EFC5) and an area effect's friends (0x664A89)
+    [address((ee)0x00513B62, (aoc)0x0051C10D)]
+    extern int32 allied_both(EEPlayer* other);
 
     /// thiscall(player, float rgb[3]): its colour (+0x438.. and a darker copy +0x444..) - the game start's after the
     /// construction (from ui_functions.game_color_rgb)

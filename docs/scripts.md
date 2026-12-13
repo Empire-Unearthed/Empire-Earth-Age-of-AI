@@ -56,6 +56,8 @@ A million rounds of its loops without a `wait` (counted, not timed - every PC st
 stops: `a loop (line 12) ran 1000000 rounds without waiting`.
 
 ```
+using aoai.game            // player(3), time: the game's by their own names (else game.player(3), game.time)
+
 let row = 40
 while row < 50 {
     spawn(3, unit.b_guard_tower_bronze, 51, row)
@@ -88,13 +90,13 @@ Everything the personalities' expressions have (numbers, `70%`, texts with `{pla
 | `kind.towers` | one of the game's families - every type of it, whatever the epoch ([units.md](units.md)): `p3.count(kind.towers)` |
 | `resource.gold`, `resource.all` | a resource: food, wood, stone, gold, iron (1..5), all (0) - `give(2, 500, resource.gold)` |
 | `(a: int, b: float) => value`, `(i: int) => { ... }`, `() => ...` | a function: one value after `=>`, or statements in `{ }` with `return` - its parameters with their types ("Types") |
-| `player(3)`, `game` | objects - "Objects" below |
+| `game.player(3)`, `game` | objects - "Objects" below; `player(3)` with `using aoai.game` |
 | `l[2]` | a list's item, from 1 (`l[0]`, one past its end: a mistake) |
 | `1920x1080` | a size: `vec(1920, 1080)` |
 | `vec(70, 50)` | a vector (2 to 4 numbers - a place in tiles): `let home = vec(70, 50)` then `home.x`, `step(home).x`, `home + vec(5, 0)`, `home * 2`, `distance(home, there)` (the README's "Vectors"); as a command's argument its numbers one each: `spawn(2, unit.inf02_spearman, home, 10)` is `spawn 2 24 70 50 10` |
 | `dict<player, int>(0)` | a dict: an entry per key, the default (here 0) for every key without one - `let kills = dict<player, int>(0)`, `kills[p] += 1`, `kills[p]` (never missing: the default). Keys: `int`, `text` or an object (`player` ...); values: any type (`dict<text, point>`, `dict<player, seq<int>>` - "Dicts"). A dict is one table: `let k = kills` is the same one, `k[p] = 5` is seen in `kills` too. (A seq is a value, a list is shared as a dict is - "Sequences and lists") |
 | `{ x = 70, y = 50, units = 10 }` | a record (the README's "Records"): `let wave = { at = vec(70, 50), units = 10 }` then `wave.at`, `wave.units`, `has(wave, "units")`; a comma after each member. Where a dict or a struct goes it is that: `let ages: dict<text, int> = { ["stone"] = 1, [key] = 5 }`, `let p: point = { y = 1 }` ("Records, dicts and structs written out") |
-| `time` | the game time now, in seconds |
+| `game.time` | the game time now, in seconds - `time` with `using aoai.game` |
 | `stop` | what an `every` body returns to end it early |
 | `"text \{x\}"` | `\{` `\}`: braces that are text, not a placeholder (also `\"` `\\` `\n`) |
 
@@ -220,7 +222,9 @@ they have no lists.
 
 ## Dicts
 
-`dict<K, V>(default)` makes a dict: an entry per key, `default` for every key without one - `d[k]` is never missing.
+`dict<K, V>(default)` makes a dict: an entry per key, `default` for every key without one - `d[k]` is never missing;
+`dict<K, V>()` the same with V's own default (`0`, `0.0`, `false`, `""`, `null` for a `V?` - a V without one, `vec2`,
+`point`, gives it).
 K is an `int`, a `text` or an object (`player` ...: by its number, as `==` tells them apart); V any type. Its type is
 written as made, `dict<K, V>`, for a `let`, a parameter, a field, a function's result:
 
@@ -506,7 +510,7 @@ A player does things - a script's, a text changes nothing:
 | | |
 |---|---|
 | `p.gold = 500`, `p.food += 100` | its stock (`food`, `wood`, `stone`, `gold`, `iron`): a whole number, 0 or more (`round(p.wood * 1.5)`) - written directly, as a scenario's Set-Attribute does |
-| `p.war(q)`, `p.ally(q)` | p treats q as an enemy / an ally - one way, as the game's stances are (q's towards p stays: `q.war(p)` too for a war of both); an AI may change its mind later |
+| `p.war(q)`, `p.ally(q)` | p and q at war (begun by p) / allied - both ways, as the mod's relations are (game/neutral.c TWO-SIDED RELATIONS); an AI may change its mind later |
 | `p.unit_limit = 300`, `p.map_revealed = true`, `p.flare(vec(40, 40))` | its unit limit (the game's setting and its own share, as a scenario's Pop Cap sets it), the whole map seen without fog (Visibility-On / Off), a flare on its minimap (Minimap-Flare, on the map's tiles) - at once, read back the same: `p.unit_limit` is the game's own limit for p. tests/probes/player_effects.eeai |
 | `p.win()`, `p.lose()` | as a scenario's Victory / Defeat, at the end of the game's step: a win is the game's end, the others lose |
 
@@ -521,7 +525,6 @@ mistake when the file is read.
 | `wait(10s)` | the script waits that long (game time) |
 | `wait_until(t)` | the script waits until game time `t` (not at all if it is past) |
 | `every(step, from, until, f)` | `f(run)` at `from`, `from + step` ... up to `until` (inclusive) - `run` 1, 2, 3 ...; `return stop` ends it |
-| `player(n)` | player n as a value (as `game.player(n)`) |
 | `cmd("texts eval 3 1 them.kills(me)")` | a command as written (for a text with spaces, quotes or braces) |
 | any pipe command | `spawn(2, unit.inf02_spearman, 70, 50, 10)`, `stats("engage", ...)`, `count(3)`, `save("zz_name")`: the command `spawn 2 24 70 50 10` - numbers as numbers, a type its number, a player its number, a text as it is. Its value is the reply's first line; a reply `error ...` is a mistake. Every command is logged `# setup: <command> -> <reply>` |
 
@@ -618,28 +621,38 @@ thats eeai is available at runtime and can be accesed by namespace"). A file nam
 uses at its top, before anything else:
 
 ```
-namespace aoai.unitkinds;   // (mod/units.eeai) - a file of no namespace has one of its own: nobody else sees its names
-using aoai.unitkinds;       // its names here too - names only (no lines, no layers); each file its own usings
+namespace aoai.unitkinds   // (mod/units.eeai) - a file of no namespace has one of its own: nobody else sees its names
+using aoai.unitkinds       // its names here too - names only (no lines, no layers); each file its own usings
 ```
 
 - A name is found in the script (or the file: its own names, a personality's includes and layers), then in its
-  namespace's other files, then in its usings', then among the game's - `army` after `using aoai.unitkinds;`.
+  namespace's other files, then in its usings', then among the game's - `army` after `using aoai.unitkinds`.
 - A name two usings have is neither where it is used, as in C# (the player 2026-11-30): `an ambiguous name: same -
   aoai.test.left and aoai.test.right both have it (using): write aoai.test.left.same or aoai.test.right.same`, a
   function as well. Written whole it is that one; one of the file's own (or its namespace's) wins over both, and the
   usings themselves are no mistake - only the use.
+- `namespace`, `using` and `class` end at their line's end, as every statement does - no `;` (the player 2026-12-10).
+  They hold the whole file: a `{ }` after them is a mistake, told once (what is inside is still the file's).
+- `using aoai.game` brings in the game's members by their own names - `using` of a class as of a namespace, no
+  `static` as in C# (the player 2026-12-10: where a word comes from is written in the file, no name is the script's
+  by magic; no namespace may have a class's name):
+  `time`, `minutes`, `players`, `players_in`, `player(2)`, `unit(id)`, `timer(20s, f)`, `setup(f)` -
+  `game.time`, `game.player(2)` ... without it. `using aoai.situation` brings in a text's speaker and listener
+  (`me`, `them`, `opinion` ...: config/personalities/README.md) - a script has none, its `me` is no one. A name the
+  file has without the line is told: `player is aoai.game's - using aoai.game at the file's top`; a variable
+  or a function of the script's of that name is the script's (`let player = 3`).
 - A qualified name names its namespace: from the file's own outwards (inside `aoai.system`, `word.vassal` is
-  `aoai.word.vassal`), then within each using (`using aoai;`: `word.vassal`, `unitkinds.army`), then from the top
+  `aoai.word.vassal`), then within each using (`using aoai`: `word.vassal`, `unitkinds.army`), then from the top
   (`aoai.unitkinds.army` anywhere, without a using).
 - A namespace's name is worked out with its own file's namespace and usings: `aoai.unitkinds.military` (a group of
   groups) finds its `army` wherever it is named from.
 - The mod's: `aoai.unitkinds` (mod/units.eeai: the groups of units and buildings), `aoai.word` (language.eeai: the
   words on the game's screens, in the game's language), `aoai.system` (mod/system.eeai). Names are case-sensitive.
 - Mistakes: a using of a namespace no file declares (nor one in it), one twice, after a statement, a second namespace;
-  a variable named like a name it sees (`let army = 1` after `using aoai.unitkinds;`). A namespace's function is
+  a variable named like a name it sees (`let army = 1` after `using aoai.unitkinds`). A namespace's function is
   called by its name (a using's) or whole: `aoai.test.left.twice(2)`. Not yet: a namespace's record as a whole
   (`colors.dark` of another namespace).
-- **Classes** (the personalities; config/personalities/README.md "Classes"): `class name : base;` after a file's
+- **Classes** (the personalities; config/personalities/README.md "Classes"): `class name : base` after a file's
   namespace and usings, `abstract class` one no AI gets; its names are the class's members, not its namespace's (the
   personalities share `aoai.personalities` without seeing each other's names). A base's name written again is
   `override name => ...`, a base's record `merge lines = { ... }` (its entries over the base's) or `override lines =
@@ -652,6 +665,8 @@ What the scenario editor's triggers do, in the language - checked every 500 ms o
 also while the script waits and after it has ended:
 
 ```
+using aoai.game
+
 let p2 = player(2)
 let t = trigger({
     name = "wood for the poor",          // for the messages (else the statement's start)
@@ -742,6 +757,8 @@ and then the player's own) is a script of every game started on that PC - not a 
 each game's start and calls its hooks, functions declared by these names:
 
 ```
+using aoai.game               // player(2), time ...: the game's by their own names
+
 let waves = 0                        // outside the hooks: runs first, in every game - a name all hooks share
 
 on_game() {                          // every new game, before the game type's own
@@ -809,7 +826,7 @@ variable of the code around changed in a function - in its texts' `{placeholders
 the code around them (`"{row(3)}"` calls the script's function `row`). Names are case-sensitive (`count` and `Count`
 are two variables; `TRUE` is no `true`): one in another case than its own is told with the one there is
 ("an unknown name: TRUE - true is one"). A script sees its own names, the game's and its namespace's and usings' ("Namespaces"
-above): mod/units.eeai's `army` after `using aoai.unitkinds;` - no other file's, as when it runs. Then it doesn't run at all:
+above): mod/units.eeai's `army` after `using aoai.unitkinds` - no other file's, as when it runs. Then it doesn't run at all:
 `# setup: <file>:<line>: <what> - not run`. A mistake while it runs (a command's error, `"a" * 2`, a player that isn't
 there) ends it: `# setup: <file>:<line>: stopped - <what>`. A script that ends logs `# setup: <file>: done`.
 

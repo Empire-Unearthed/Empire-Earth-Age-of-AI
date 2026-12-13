@@ -11,7 +11,8 @@
 // first).
 //mood = opinion > 30% ? "gladly" : ""
 
-namespace aoai.system;   // the words are aoai.word's: word.vassal
+namespace aoai.system   // the words are aoai.word's: word.vassal
+using aoai.situation   // me, them, enemy, lord and my relations with them: who speaks to whom
 
 system = {
     // an AI's stance towards you changed
@@ -19,6 +20,8 @@ system = {
     now_enemy => "{me} is now your enemy.",
     // in braces: {me}
     now_ally => "{me} is now your ally.",
+    // in braces: {me}
+    now_neutral => "{me} is now at peace with you: neutral.",
     // your peace offer to a vassal
     // in braces: {me} {lord}
     vassal_ask_lord => "{me} is a vassal of {lord}: negotiate with {lord}.",

@@ -71,11 +71,15 @@ internal const uint8_t k_rd_args[RDI_N][49] = {
 internal void *g_rd_vt[RDI_N][49];
 internal volatile LONG g_rd_told[RDI_N][49];
 
-// the stubs' call: logged once per method
+// the stubs' call: logged once per method, with its caller - the method's return address, after the id the stub pushed:
+// the frame's [ebp + 12], past the saved ebp, the return into the stub and the id (&id is a copy: -mstackrealign)
 internal void __cdecl rd_unimplemented(uint32_t id) {
     int i = (int)(id >> 8), s = (int)(id & 0xFF);
-    if (i < RDI_N && s < 49 && !InterlockedExchange(&g_rd_told[i][s], 1))
-        log_locked("# render: %s.%s not implemented\n", k_rd_iface[i], k_rd_names[i][s]);
+    if (i < RDI_N && s < 49 && !InterlockedExchange(&g_rd_told[i][s], 1)) {
+        char at[160];
+        crash_addr(at, sizeof at, ((const uintptr_t *)__builtin_frame_address(0))[3]);
+        log_locked("# render: %s.%s not implemented (called from %s)\n", k_rd_iface[i], k_rd_names[i][s], at);
+    }
 }
 // push id; call rd_unimplemented; add esp, 4; mov eax, E_NOTIMPL; ret 4 * args
 internal int rd_vtables(void) {
@@ -166,7 +170,8 @@ internal void rf_from_bgra(int f, const uint32_t *src, void *dst, int n) {
     for (int i = 0; i < n; i++) {
         uint32_t v = src[i], r = v >> 16 & 255, g = v >> 8 & 255, b = v & 255;
         d[i] = f == RF_RGB565 ? (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | b >> 3)
-                              : (uint16_t)(0x8000 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3);
+             : f == RF_ARGB4444 ? (uint16_t)((v >> 28) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4)
+                                : (uint16_t)(0x8000 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3);
     }
 }
 
@@ -196,6 +201,9 @@ struct rd_surface {
     ID3D11DepthStencilView *dsv;
     UINT tw, th;                    // a target's and depth buffer's real size (g_uis); else desc's
     float sx, sy;                   // ... over desc's
+    HDC dc;                         // GetDC's (rd_sf_get_dc): a 32-bit bitmap of its pixels while the surface is locked
+    HBITMAP dib, dib_old;
+    uint32_t *dib_px;
 };
 // THE INTERFACE LARGER THAN ITS RESOLUTION ([editor] editor_uiscale): the game is told another size (lw x lh: its layout,
 // its mouse, its surfaces' coordinates) and the picture is drawn at rw x rh. The target and its depth buffer are made
@@ -215,14 +223,18 @@ internal void rd3_flush(void);
 internal void rd3_submit(void);   // render_frame.c: the 3D draws recorded so far, drawn before anything else uses the context
 internal LONG g_rd_epoch;         // the frame's lists drawn: a surface whose rf_used is this one is in the list
 internal void (*g_cur_forget)(rd_surface *s);   // the mouse cursor's notes of a surface going (below)
+internal void rd3_surface_gone(rd_surface *s);   // render_3d.c: the textures set and kept to draw with it forgotten
 internal void rf_target_gone(ID3D11RenderTargetView *rtv, ID3D11DepthStencilView *dsv);   // render_frame.c
 internal void rd_mv_forget(rd_surface *s);   // below: the menu view
 internal void rd_surface_free(rd_surface *s) {
     rd3_submit();   // the list may draw with it
+    rd3_surface_gone(s);   // (its mip levels still there: they are looked for too)
+    for (rd_surface *l = s->next, *nx; l; l = nx) { nx = l->next; free(l->mem); free(l); }
     rd_mv_forget(s);
     rf_target_gone(s->rtv, s->dsv);   // and what is kept to be drawn again in a frame during a step
     if (s->rtv && g_uis.rtv == s->rtv) g_uis.rtv = NULL;
     if (g_cur_forget) g_cur_forget(s);
+    if (s->dc) { SelectObject(s->dc, s->dib_old); DeleteDC(s->dc); DeleteObject(s->dib); }
     D3D_RELEASE(s->srv); D3D_RELEASE(s->rtv); D3D_RELEASE(s->dsv); D3D_RELEASE(s->tex);
     free(s->mem);
     if (s->zbuf) rd_sf_release(s->zbuf);
@@ -470,8 +482,18 @@ internal RECT rd_real_rect(const rd_surface *s, const RECT *r) {
     return q;
 }
 // the render target's pixels in r into its memory (a staging copy of that rect); a larger target's each pixel the one at
-// its middle
-internal int rd_read_target(rd_surface *s, const RECT *r) {
+// its middle. r clipped to the surface first: the Blt's CPU copy (rd_sf_blt) reads its source rectangle as the caller
+// gave it, and the game's mouse cursor save (0x51078A) clamps its 32 x 32 at the right and bottom edge but not at the
+// left and top - a cursor a pixel above the screen wrote its row -1 before the memory (GitHub issue 13: a crash in
+// memcpy writing just below a 1920x1080 frame's memory)
+internal int rd_read_target(rd_surface *s, const RECT *r0) {
+    RECT c = *r0;
+    if (c.left < 0) c.left = 0;
+    if (c.top < 0) c.top = 0;
+    if (c.right > (LONG)s->desc.dwWidth) c.right = (LONG)s->desc.dwWidth;
+    if (c.bottom > (LONG)s->desc.dwHeight) c.bottom = (LONG)s->desc.dwHeight;
+    if (c.right <= c.left || c.bottom <= c.top) return 0;
+    const RECT *r = &c;
     LARGE_INTEGER t0, t1;
     QueryPerformanceCounter(&t0);
     rd3_submit();
@@ -807,7 +829,6 @@ internal ULONG __stdcall rd_sf_release(rd_surface *s) {
     if (n > 0) return (ULONG)n;
     InterlockedIncrement(&g_rd_churn);
     RD_LOCK();
-    for (rd_surface *l = s->next, *nx; l; l = nx) { nx = l->next; free(l->mem); free(l); }
     rd_surface_free(s);
     RD_UNLOCK();
     return 0;
@@ -882,6 +903,62 @@ internal HRESULT __stdcall rd_sf_unlock(rd_surface *s, RECT *rect) {
     RD_UNLOCK();
     return DD_OK;
 }
+// GetDC / ReleaseDC: GDI on a surface - dreXmod 3.4 (NeoEE) writes its HUD's text into a texture so (then drawn with
+// DrawPrimitive: render_3d.c rd_dev_draw_prim). As DirectDraw does, the surface is locked while the DC is out; the DC
+// holds a top-down 32-bit bitmap of its pixels (rf_to_bgra: a 32-bit surface's bytes as they are, so GDI's writes -
+// alpha 0 where it draws - land as they would in the surface itself), copied back at ReleaseDC and the lock ended (the
+// texture uploaded anew at its next use, a target's rectangle written to the card)
+internal HRESULT __stdcall rd_sf_get_dc(rd_surface *s, HDC *out) {
+    if (!out) return DDERR_INVALIDPARAMS;
+    *out = NULL;
+    if (s->dc) return DDERR_DCALREADYCREATED;
+    if (s->locked) return DDERR_SURFACEBUSY;
+    int w = (int)s->desc.dwWidth, h = (int)s->desc.dwHeight;
+    if (w <= 0 || h <= 0 || s->fmt == RF_NONE || s->kind == RK_ZBUF) return DDERR_INVALIDPIXELFORMAT;
+    DDSURFACEDESC2 d = { 0 };
+    d.dwSize = sizeof d;
+    HRESULT hr = rd_sf_lock(s, NULL, &d, 0, NULL);
+    if (FAILED(hr)) return hr;
+    BITMAPINFO bi = { 0 };
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = w, bi.bmiHeader.biHeight = -h, bi.bmiHeader.biPlanes = 1, bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void *px = NULL;
+    HDC dc = CreateCompatibleDC(NULL);
+    HBITMAP dib = dc ? CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &px, NULL, 0) : NULL;
+    if (!dib || !px) {
+        if (dc) DeleteDC(dc);
+        rd_sf_unlock(s, NULL);
+        return DDERR_OUTOFMEMORY;
+    }
+    for (int y = 0; y < h; y++)
+        rf_to_bgra(s->fmt, (const uint8_t *)d.lpSurface + (size_t)y * d.lPitch, (uint32_t *)px + (size_t)y * w, w, 0, 0);
+    s->dib_old = SelectObject(dc, dib);
+    s->dc = dc, s->dib = dib, s->dib_px = px;
+    *out = dc;
+    return DD_OK;
+}
+internal HRESULT __stdcall rd_sf_release_dc(rd_surface *s, HDC dc) {
+    if (!s->dc || (dc && dc != s->dc)) return DDERR_NODC;
+    GdiFlush();
+    int w = (int)s->desc.dwWidth, h = (int)s->desc.dwHeight;
+    uint8_t *m = s->mem;
+    uint16_t amask = s->fmt == RF_ARGB4444 ? 0xF000 : s->fmt == RF_ARGB1555 ? 0x8000 : 0;   // a 16-bit surface keeps its alpha (GDI knows none)
+    uint16_t *keep = amask ? malloc((size_t)w * 2) : NULL;
+    if (m && (!amask || keep))
+        for (int y = 0; y < h; y++) {
+            uint8_t *row = m + (size_t)y * s->desc.lPitch;
+            if (keep) memcpy(keep, row, (size_t)w * 2);
+            rf_from_bgra(s->fmt, s->dib_px + (size_t)y * w, row, w);
+            if (keep) for (int i = 0; i < w; i++) ((uint16_t *)row)[i] = (uint16_t)((((uint16_t *)row)[i] & ~amask) | (keep[i] & amask));
+        }
+    free(keep);
+    SelectObject(s->dc, s->dib_old);
+    DeleteDC(s->dc);
+    DeleteObject(s->dib);
+    s->dc = NULL, s->dib = NULL, s->dib_old = NULL, s->dib_px = NULL;
+    return rd_sf_unlock(s, NULL);
+}
 internal float rd_unit(uint32_t v, uint32_t mask) {
     if (!mask) return 1.0f;
     unsigned shift = (unsigned)__builtin_ctz(mask);
@@ -937,8 +1014,8 @@ internal HRESULT __stdcall rd_sf_blt(rd_surface *d, RECT *dr0, rd_surface *s, RE
         } else if (d->kind != RK_ZBUF) {
             uint8_t *m = rd_mem(d);
             int bpp = rf_bytes(d->fmt);
-            for (LONG y = dr.top; m && y < dr.bottom && y < (LONG)d->desc.dwHeight; y++)
-                for (LONG x = dr.left; x < dr.right && x < (LONG)d->desc.dwWidth; x++) {
+            for (LONG y = dr.top < 0 ? 0 : dr.top; m && y < dr.bottom && y < (LONG)d->desc.dwHeight; y++)
+                for (LONG x = dr.left < 0 ? 0 : dr.left; x < dr.right && x < (LONG)d->desc.dwWidth; x++) {
                     uint8_t *p = m + (size_t)y * d->desc.lPitch + (size_t)x * bpp;
                     if (bpp == 4) *(uint32_t *)p = c; else *(uint16_t *)p = (uint16_t)c;
                 }
@@ -1412,10 +1489,18 @@ internal int rd_wrapper_kept_out(void) {
     lstrcpyA(slash, "\\ddraw.dll");
     int there = GetFileAttributesA(folder) != INVALID_FILE_ATTRIBUTES;
     HMODULE in = GetModuleHandleA("ddraw.dll");
+    // Loaded before the mod: NeoEE's exe imports DirectDrawCreate from it (dgVoodoo; only its copy protection's stub calls
+    // it, at the start), so it is in before any DLL of the game folder. That costs nothing: the display DLLs import
+    // only the three functions render_display_loaded takes over, and dgVoodoo does its work only in the DirectDraw it
+    // creates. DDrawCompat is another thing - it hooks the window and GDI as it loads: it draws then.
     if (in && GetModuleFileNameA(in, had, MAX_PATH) && !lstrcmpiA(had, folder)) {
-        if (g_log) fprintf(g_log, "# render: the game folder's ddraw.dll (a wrapper) was loaded before the mod - it draws;"
-                                  " the own renderer needs it moved out of the folder\n");
-        return 0;
+        if (ddrawcompat_loaded()) {
+            if (g_log) fprintf(g_log, "# render: the game folder's ddraw.dll (DDrawCompat) was loaded before the mod - it draws;"
+                                      " the own renderer needs it moved out of the folder\n");
+            return 0;
+        }
+        if (g_log) fprintf(g_log, "# render: the game folder's ddraw.dll (a wrapper, not DDrawCompat) was loaded before the mod"
+                                  " (NeoEE's exe imports it) - left unused: the display DLLs' DirectDraw is the mod's\n");
     }
     UINT s = GetSystemDirectoryA(g_rd_sys_ddraw, MAX_PATH);
     if (!s || s + sizeof "\\ddraw.dll" > MAX_PATH) return 1;
@@ -1477,10 +1562,19 @@ internal int rd_lean_end(void) {
     log_locked("# render: the test's lean picture ended - the effects as the settings have them\n");
     return 1;
 }
+// The ground's polygon pools moved where the game's DirectDraw draws too (render_frame.c rf_ground_pools_install): the
+// mod's camera sees further and wider than the game's, and a region past the game's 12000 ground and 5000 water
+// polygons ran into the vertex grids behind them - the display DLL's TransformToCamera read a polygon's vertex at 0x14
+// (NeoEE, its wrapper loaded before the mod: the scenario editor, a 512-tile map; GitHub issue 12, 2026-12-10)
+internal void rd_wrapper_pools(void) {
+    int pools = rf_ground_pools_install();
+    if (g_log) fprintf(g_log, "# render: the ground's polygon pools %d/2 the mod's (the game's DirectDraw draws)\n", pools);
+}
 internal void render_install(const char *autotest_ini) {
-    if (render_wrapper_dll(autotest_ini) || !render_wanted()) return;
+    if (render_wrapper_dll(autotest_ini) || !render_wanted()) { rd_wrapper_pools(); return; }
     if (g_fullscreen) {
         if (g_log) fprintf(g_log, "# render: own renderer needs [display] display_mode windowed or borderless - the game's ddraw.dll\n");
+        rd_wrapper_pools();
         return;
     }
     InitializeCriticalSection(&g_rd_cs);
@@ -1495,8 +1589,8 @@ internal void render_install(const char *autotest_ini) {
     v = g_rd_vt[RDI_SURF];
     v[0] = (void *)rd_sf_qi; v[1] = (void *)rd_sf_addref; v[2] = (void *)rd_sf_release; v[3] = (void *)rd_sf_add_attached;
     v[5] = (void *)rd_sf_blt; v[7] = (void *)rd_sf_bltfast; v[11] = (void *)rd_sf_flip; v[12] = (void *)rd_sf_get_attached;
-    v[14] = (void *)rd_sf_get_caps; v[16] = (void *)rd_sf_get_colorkey; v[21] = (void *)rd_sf_get_pixel_format;
-    v[22] = (void *)rd_sf_get_desc; v[24] = (void *)rd_sf_ok; v[25] = (void *)rd_sf_lock; v[27] = (void *)rd_sf_ok;
+    v[14] = (void *)rd_sf_get_caps; v[16] = (void *)rd_sf_get_colorkey; v[17] = (void *)rd_sf_get_dc; v[21] = (void *)rd_sf_get_pixel_format;
+    v[22] = (void *)rd_sf_get_desc; v[24] = (void *)rd_sf_ok; v[25] = (void *)rd_sf_lock; v[26] = (void *)rd_sf_release_dc; v[27] = (void *)rd_sf_ok;
     v[29] = (void *)rd_sf_set_colorkey; v[32] = (void *)rd_sf_unlock;
     rd3_vtables();
     if (autotest_ini && (g_rd_trace = ini_int("autotest", "render_trace", 0, autotest_ini)) > 0) rd_trace_install();
@@ -1545,7 +1639,7 @@ internal const struct rd_warm k_rd_warm[] = {
     RD_WARM(k_rd3_shader, "wfog", "ps_4_0"), RD_WARM(k_rd3_shader, "wund", "ps_4_0"), RD_WARM(k_rd3_shader, "gsq", "gs_4_0"),
     RD_WARM(k_rd3_shader, "pwel", "ps_4_0"), RD_WARM(k_rd3_shader, "skrow", "ps_4_0"), RD_WARM(k_rd3_shader, "pswel", "ps_4_0"),
     RD_WARM(k_rd3_shader, "psoit", "ps_5_0"), RD_WARM(k_rd3_shader, "psoitt", "ps_5_0"), RD_WARM(k_rd3_shader, "poitc", "ps_5_0"),
-    RD_WARM(k_rd3_shader, "vsil", "vs_4_0"), RD_WARM(k_rd3_shader, "psil", "ps_4_0"), RD_WARM(k_rd3_shader, "pslc", "ps_4_0"),
+    RD_WARM(k_rd3_shader, "vsil", "vs_4_0"), RD_WARM(k_rd3_shader, "psil", "ps_4_0"), RD_WARM(k_rd3_shader, "pslc", "ps_4_0"), RD_WARM(k_rd3_shader, "psbd", "ps_4_0"),
     RD_WARM(k_fx_shader, "ps", "ps_4_0"), RD_WARM(k_fx_shader, "fxd", "ps_4_0"),
     RD_WARM(k_ao_shader, "ao", "ps_4_0"), RD_WARM(k_ao_shader, "bx", "ps_4_0"), RD_WARM(k_ao_shader, "by", "ps_4_0"), RD_WARM(k_ao_shader, "bv", "ps_4_0"),
     RD_WARM(k_ro_shader, "vs", "vs_4_0"), RD_WARM(k_ro_shader, "ps", "ps_4_0"), RD_WARM(k_ro_shader, "pst", "ps_4_0"),

@@ -56,16 +56,21 @@ internal size_t lsp_col(const char *l, size_t len, int ch) {   // column ch (UTF
     return i < len ? i : len;
 }
 internal int lsp_wc(char c) { return isalnum((unsigned char)c) || c == '_'; }
-// override name ... / merge rec = { at i (expr.c CLASSES): where the name after it starts, *mod 'o' / 'm' - else i, 0
+// override name ... / merge rec = { / const name = / override const name = at i (expr.c CLASSES, tl_field): where
+// the name after them starts, *mod 'o' / 'm' / 'c' (the first) - else i, 0
 internal size_t lsp_mod_skip(const char *l, size_t n, size_t i, char *mod) {
     if (mod) *mod = 0;
-    size_t w = n - i >= 9 && !strncmp(l + i, "override", 8) ? 8 : n - i >= 6 && !strncmp(l + i, "merge", 5) ? 5 : 0;
-    if (!w || (l[i + w] != ' ' && l[i + w] != '\t')) return i;
-    size_t j = i + w;
-    while (j < n && (l[j] == ' ' || l[j] == '\t')) j++;
-    if (j >= n || !lsp_wc(l[j])) return i;
-    if (mod) *mod = l[i];
-    return j;
+    for (int words = 0; words < 2; words++) {
+        size_t w = n - i >= 9 && !strncmp(l + i, "override", 8) ? 8 : n - i >= 6 && !strncmp(l + i, "merge", 5) ? 5 :
+                   n - i >= 6 && !strncmp(l + i, "const", 5) ? 5 : 0;
+        if (!w || (l[i + w] != ' ' && l[i + w] != '\t')) return i;
+        size_t j = i + w;
+        while (j < n && (l[j] == ' ' || l[j] == '\t')) j++;
+        if (j >= n || !lsp_wc(l[j])) return i;
+        if (mod && !*mod) *mod = l[i];
+        i = j;
+    }
+    return i;
 }
 
 // THE RECORDS a line is in: read line by line as tfile_parse reads them - name = { opens one at a line's end, } alone
@@ -207,7 +212,7 @@ internal void lsp_where(const char *text, int line, int ch, struct lsp_at *at) {
     at->kind = LW_VALUE;
 }
 
-// THE NAMES a file defines at its top: name = data, name => worked out, name(a) => / { } a function, let a field
+// THE NAMES a file defines at its top: name = data, name => worked out, name(a) => / { } a function, name: type a field
 // kind: LSP's CompletionItemKind; path, line, col: where it is (go to its definition: check/lsp_refs.c)
 struct lsp_name { char name[48]; int kind; char *doc; char detail[160]; char path[MAX_PATH]; int line, col; };
 internal struct lsp_name *g_lsp_names;
@@ -220,7 +225,7 @@ internal void lsp_names_of(const char *text, const char *file, const char *path)
     struct lsp_scan s;
     memset(&s, 0, sizeof s);
     size_t len;
-    int comment_from = -1;   // the first line of the comment just above
+    int comment_from = -1, cls = 0;   // the first line of the comment just above; a class's file
     for (int i = 0;; i++) {
         const char *l = lsp_line(text, i, &len);
         if (!l) break;
@@ -231,33 +236,32 @@ internal void lsp_names_of(const char *text, const char *file, const char *path)
         char name[48] = "", detail[160] = "";
         int kind = 0;
         size_t k = 0, j = 0, at = 0;
-        if (len > 4 && !strncmp(l, "let ", 4)) {
-            for (j = 4; j < len && (l[j] == ' ' || l[j] == '\t'); j++) ;
-            at = j;
-            while (j < len && lsp_wc(l[j]) && k < 47) name[k++] = l[j++];
+        if ((len > 6 && !strncmp(l, "class ", 6)) || (len > 9 && !strncmp(l, "abstract ", 9))) cls = 1;   // its names = value: fields
+        at = j = lsp_mod_skip(l, len, 0, NULL);   // override many_dead => ... (a base's name: this file's own now)
+        int konst = 0;
+        for (size_t c = 0; c + 6 <= at && !konst; c++) konst = !strncmp(l + c, "const", 5) && (l[c + 5] == ' ' || l[c + 5] == '\t');
+        while (j < len && lsp_wc(l[j]) && k < 47) name[k++] = l[j++];
+        name[k] = 0;
+        if (k && j + 1 < len && l[j] == ':' && (l[j + 1] == ' ' || l[j + 1] == '\t')) {   // name: type - a field
             kind = 5;   // Field
             snprintf(detail, sizeof detail, "a field (each AI its own, saved) - %s", file);
+        } else if (j < len && l[j] == '(') {
+            size_t e = j, a;
+            while (e < len && l[e] != ')') e++;
+            for (a = e + 1; a < len && (l[a] == ' ' || l[a] == '\t'); a++) ;
+            if (a >= len || (l[a] != '=' && l[a] != '{' && l[a] != ':')) { comment_from = -1; continue; }   // a call (a script's top)
+            kind = 3;   // Function
+            snprintf(detail, sizeof detail, "%s%.*s - %s", name, (int)(e < len ? e - j + 1 : e - j), l + j, file);
         } else {
-            at = j = lsp_mod_skip(l, len, 0, NULL);   // override many_dead => ... (a base's name: this file's own now)
-            while (j < len && lsp_wc(l[j]) && k < 47) name[k++] = l[j++];
-            name[k] = 0;
-            if (j < len && l[j] == '(') {
-                size_t e = j, a;
-                while (e < len && l[e] != ')') e++;
-                for (a = e + 1; a < len && (l[a] == ' ' || l[a] == '\t'); a++) ;
-                if (a >= len || (l[a] != '=' && l[a] != '{' && l[a] != ':')) { comment_from = -1; continue; }   // a call (a script's top)
-                kind = 3;   // Function
-                snprintf(detail, sizeof detail, "%s%.*s - %s", name, (int)(e < len ? e - j + 1 : e - j), l + j, file);
-            } else {
-                while (j < len && (l[j] == ' ' || l[j] == '\t')) j++;
-                if (j < len && l[j] == '=' && (j + 1 >= len || l[j + 1] != '=')) {
-                    int arrow = j + 1 < len && l[j + 1] == '>';
-                    size_t v = j + (arrow ? 2 : 1);
-                    while (v < len && l[v] == ' ') v++;
-                    if (!arrow && v < len && l[v] == '{' && g_x_host.code_record(name)) { comment_from = -1; continue; }   // lines = { ...
-                    kind = arrow ? 6 : 21;   // Variable (worked out) / Constant (data)
-                    snprintf(detail, sizeof detail, "%s - %s", arrow ? "worked out where it is used" : "data", file);
-                }
+            while (j < len && (l[j] == ' ' || l[j] == '\t')) j++;
+            if (j < len && l[j] == '=' && (j + 1 >= len || l[j + 1] != '=')) {
+                int arrow = j + 1 < len && l[j + 1] == '>';
+                size_t v = j + (arrow ? 2 : 1);
+                while (v < len && l[v] == ' ') v++;
+                if (!arrow && v < len && l[v] == '{' && g_x_host.code_record(name)) { comment_from = -1; continue; }   // lines = { ...
+                kind = arrow ? 6 : cls && !konst ? 5 : 21;   // Variable (worked out) / Field (a class's name = value) / Constant (data)
+                snprintf(detail, sizeof detail, "%s - %s", arrow ? "worked out where it is used" : kind == 5 ? "a field (each AI its own, saved)" :
+                         konst ? "const: the class's own, the same in every AI" : "data", file);
             }
         }
         name[k] = 0;
@@ -672,18 +676,20 @@ internal void lsp_base_members(struct lsp_items *it, char mod) {
         }
     }
 }
-internal void lsp_top(struct lsp_items *it) {   // a personality file's top: its records, let, the file's lines, the handlers
+internal void lsp_top(struct lsp_items *it) {   // a personality file's top: its records, the file's lines, the handlers
     for (size_t i = 0; i < sizeof k_lsp_rec_doc / sizeof *k_lsp_rec_doc; i++) {
         char ins[64];
         snprintf(ins, sizeof ins, "%s = {\n\t$0\n}", k_lsp_rec_doc[i][0]);
         lsp_item(it, k_lsp_rec_doc[i][0], 22, "a record", k_lsp_rec_doc[i][1], ins, 1, "0");   // Struct
     }
-    lsp_item(it, "let", 14, "a field: each AI its own value, saved with the game", "`let slights = dict<player, int>(0)`", "let ${1:name} = ${0:0}", 1, "1");
-    lsp_item(it, "namespace", 14, "the file's namespace: its files see each other's names (at the file's top)", "`namespace aoai.personalities;`", "namespace $0;", 1, "1");
-    lsp_item(it, "using", 14, "a namespace's names seen from this file, by their own names (after namespace)", "`using aoai.unitkinds;`", "using $0;", 1, "1");
-    lsp_item(it, "class", 14, "the file a class: its names its members, its base's its own too (after the usings)", "`class seefahrer : computer;` - a personality (an AI may get it)", "class ${1:name} : ${0:computer};", 1, "1");
-    lsp_item(it, "abstract", 14, "a class no AI gets on its own: one to build on", "`abstract class knights : computer;`", "abstract class ${1:name} : ${0:computer};", 1, "1");
+    lsp_item(it, "namespace", 14, "the file's namespace: its files see each other's names (at the file's top)", "`namespace aoai.personalities`", "namespace $0", 1, "1");
+    lsp_item(it, "using", 14, "a namespace's names - or aoai.situation's, aoai.game's - seen from this file, by their own names (after namespace)", "`using aoai.unitkinds`", "using $0", 1, "1");
+    lsp_item(it, "class", 14, "the file a class: its names its members, its base's its own too (after the usings)", "`class seefahrer : computer` - a personality (an AI may get it)", "class ${1:name} : ${0:computer}", 1, "1");
+    lsp_item(it, "abstract", 14, "a class no AI gets on its own: one to build on", "`abstract class knights : computer`", "abstract class ${1:name} : ${0:computer}", 1, "1");
     lsp_item(it, "override", 14, "a base's name, function or record written anew (the base's record left out)", "`override many_dead => them.losses > 50`", "override ", 0, "1");
+    lsp_item(it, "using aoai.situation", 14, "the situation's names: me, them, enemy, lord, opinion ... (a text's speaker and listener)", "`using aoai.situation`", "using aoai.situation", 0, "1");
+    lsp_item(it, "using aoai.game", 14, "the game's names: time, minutes, players_in, player(n) ... (else game.minutes)", "`using aoai.game`", "using aoai.game", 0, "1");
+    lsp_item(it, "const", 14, "the class's own value: the same in every AI, never set (a class's name = value is a field)", "`const recent_minutes = 20`", "const ${1:name} = $0", 1, "1");
     lsp_item(it, "merge", 14, "a base's record: its entries over the base's, the rest stay the base's", "`merge lines = { ... }`", "merge ", 0, "1");
     for (int k = 0; k < L_N; k++) {
         char lab[64], ins[96];
@@ -692,14 +698,14 @@ internal void lsp_top(struct lsp_items *it) {   // a personality file's top: its
         lsp_item(it, lab, 23, "a handler: statements run each time the situation is raised", NULL, ins, 1, "2");   // Event
     }
 }
-// the kind a member chain gives (me, them, them.lord, player(2), a let field of a player...): XK_PLAYER, XK_GAME ..., 0
+// the kind a member chain gives (me, them, them.lord, player(2), a field of a player...): XK_PLAYER, XK_GAME ..., 0
 internal int lsp_base_kind(const char *base) {
     const char *last = strrchr(base, '.');
     last = last ? last + 1 : base;
     if (!strcmp(base, "game")) return XK_GAME;
     if (!strcmp(last, "lord") || !strcmp(last, "me") || !strcmp(last, "them") || !strcmp(last, "enemy") || !strcmp(last, "ally") ||
         !strcmp(last, "owner") || !strcmp(last, "darling") || !strcmp(last, "nemesis") || !strncmp(last, "player", 6)) return XK_PLAYER;
-    for (int i = 0; i < g_lsp_nnames; i++)   // a field or name that holds a player: let x: player? = ...
+    for (int i = 0; i < g_lsp_nnames; i++)   // a field or name that holds a player: x: player?
         if (!strcmp(g_lsp_names[i].name, last) && g_lsp_names[i].doc && strstr(g_lsp_names[i].doc, ": player")) return XK_PLAYER;
     return 0;
 }
@@ -730,6 +736,12 @@ internal void lsp_members(struct lsp_items *it, const char *base) {
 internal void lsp_values(struct lsp_items *it, const struct lsp_at *at, const char *path) {
     char ty[48];
     for (int i = 0; i < N_XGLOBALS; i++) lsp_item(it, k_xglobals[i].name, 6, lsp_type_text(k_xglobals[i].type, ty, sizeof ty), k_xglobals[i].doc, NULL, 0, "1");
+    for (int i = 0; i < (int)(sizeof k_xk_game / sizeof *k_xk_game); i++) {   // the game's values and methods (using aoai.game)
+        char ins[48];
+        int fn = k_xk_game[i].amin >= 0;
+        snprintf(ins, sizeof ins, fn ? "%s($0)" : "%s", k_xk_game[i].name);
+        lsp_item(it, k_xk_game[i].name, fn ? 3 : 6, lsp_type_text(k_xk_game[i].result, ty, sizeof ty), "the game's - using aoai.game (else game.minutes, game.player(2))", ins, fn, "1");
+    }
     lsp_item(it, "epoch", 6, "epoch", "the speaker's epoch: its name in a text, 1..15 as a number - compare it with epoch.middle", NULL, 0, "1");
     for (int t = 0; t < T_N; t++) lsp_item(it, k_trait_keys[t], 6, "a trait of the speaker (0% to 100%)", NULL, NULL, 0, "3");
     char scope[MAX_PATH], rp[MAX_PATH];
@@ -849,7 +861,9 @@ internal void lsp_hover(int d, int line, int ch, struct lsb *out) {
         for (int i = 0; i < N_XMEMBERS; i++) if (!strcmp(k_xmembers[i].name, word)) { snprintf(m, sizeof m, "**%s.%s**: %s\n\n%s", at.base, word, lsp_type_text(k_xmembers[i].type, ty, sizeof ty), k_xmembers[i].doc); lsb_str(&h, m); }
     }
     if (!h.n && at.kind != LW_MEMBER) {
-        for (int i = 0; i < N_XGLOBALS && !h.n; i++) if (!strcmp(k_xglobals[i].name, word)) { snprintf(m, sizeof m, "**%s**: %s\n\n%s", word, lsp_type_text(k_xglobals[i].type, ty, sizeof ty), k_xglobals[i].doc); lsb_str(&h, m); }
+        for (int i = 0; i < N_XGLOBALS && !h.n; i++) if (!strcmp(k_xglobals[i].name, word)) { snprintf(m, sizeof m, "**%s**: %s\n\n%s\n\n(aoai.situation)", word, lsp_type_text(k_xglobals[i].type, ty, sizeof ty), k_xglobals[i].doc); lsb_str(&h, m); }
+        for (int i = 0; i < (int)(sizeof k_xk_game / sizeof *k_xk_game) && !h.n; i++)
+            if (!strcmp(k_xk_game[i].name, word)) { snprintf(m, sizeof m, "**%s%s**: %s\n\nthe game's (aoai.game) - game.%s", word, k_xk_game[i].amin >= 0 ? "(...)" : "", lsp_type_text(k_xk_game[i].result, ty, sizeof ty), word); lsb_str(&h, m); }
         for (int i = 0; i < N_X_FNS && !h.n; i++)
             if (!strcmp(k_x_fns[i].name, word)) {
                 char rp[MAX_PATH];

@@ -72,9 +72,9 @@
 // 2026-11-29); at most 254 (first, next: an index + 1 in a byte)
 #define XVARS_MAX 254
 #define XREC_MEMBERS 64   // a file's record's members looked at as a whole (x_vars_members: on the stack, nested)
-// A FILE'S NAMESPACE AND USINGS (namespace aoai.system; using aoai.unitkinds;) as its names are worked out - "" ns:
+// A FILE'S NAMESPACE AND USINGS (namespace aoai.system, using aoai.unitkinds) as its names are worked out - "" ns:
 // a namespace of its own (a file that declares none). Each file's lives as long as the program (x_nsref_of)
-struct xnsref { char ns[64]; char use[8][64]; int nuse; };
+struct xnsref { char ns[64]; char use[8][64]; int nuse, statics; };   // statics: the host's classes it uses (USING A CLASS)
 #define XVAL_CAP 512   // the callers' text buffers (xto_text cuts there); a value's own text has no limit
 // val: an expression's source; dotted: a file record's member among the keys (colors.dark) - else no name is
 // looked up as one (x_vars_group, a member path's head: what every dotted name would pay for)
@@ -349,7 +349,7 @@ internal const char *xvars_fn(const struct xvars *v, const char *name, const cha
     return v->val[i];
 }
 // THE FILES' NAMES: every file's names (name = value, name => ..., a record of its own), functions (name and how many
-// parameters), fields (let) and the files it includes - scanned from all the files before any is checked
+// parameters), fields (name: type) and the files it includes - scanned from all the files before any is checked
 // (g_x_host.scan_functions, x_scan_file), since a name may be used before it is written or come from another file.
 // What a file sees while it is checked is its VIEW: the files the host names (x_view_begin, x_view_add - its own, its
 // includes', the layers every personality has ...) and only those, so the check tells what the run won't find (the
@@ -360,9 +360,10 @@ struct xsfile {
     struct { char name[40]; unsigned char data; } *nm;   // data: name = value (the same everywhere), else name => ...
     struct { char name[40]; int n, blk; } *fn;           // blk: its body is statements (name(a) { ... })
     char (*fld)[40];
-    char ns[64];       // namespace a.b; - "" none: one of its own
-    char use[8][64];   // using a.b;
-    char cls[64], base[64];   // class cls : base; (CLASSES) - "" none; base as written
+    char ns[64];       // namespace a.b - "" none: one of its own
+    char use[8][64];   // using a.b
+    int statics;       // using aoai.situation, aoai.game: X_FROM_SITUATION | X_FROM_GAME (USING A CLASS)
+    char cls[64], base[64];   // class cls : base (CLASSES) - "" none; base as written
     struct { char name[40]; char mod, code; } *rec;   // its records at its top: mod 'o' override, 'm' merge; code: one the program reads
     int nnm, cnm, nfn, cfn, nfld, cfld, nuse, abstract_, nrec, crec;
 };
@@ -495,7 +496,7 @@ internal int x_view_at(int *pos) {
 
 // NAMESPACES (the player 2026-11-28/29: "namespace ns; (filescoped) and using like in c#", "everything inside config
 // thats eeai is available at runtime and can be accesed by namespace", the mod's own aoai.unitkinds ...). A file
-// declares namespace a.b; - the files of one namespace see each other's names - and using c.d; (their names too,
+// declares namespace a.b - the files of one namespace see each other's names - and using c.d (their names too,
 // names only: no lines, no layers); a file without a namespace has one of its own. A name is found in the file (and
 // what the host gives it: a personality's includes and layers), then its namespace's other files, then its usings',
 // then the game's. A qualified name a.b.name reads its namespace from the file's own outwards (inside aoai.system,
@@ -591,6 +592,7 @@ internal void x_view_file(const char *id) {
     const struct xsfile *f = &g_xsf[fi];
     os_strcpy(g_x_view_self.ns, f->ns);
     for (int u = 0; u < f->nuse; u++) os_strcpy(g_x_view_self.use[g_x_view_self.nuse++], f->use[u]);
+    g_x_view_self.statics = f->statics;
     for (int b = x_class_base(fi), depth = 0; b >= 0 && depth < 16; b = x_class_base(b), depth++) x_view_add_at(b);   // its bases' members
     x_view_ns(f->ns);
     for (int u = 0; u < f->nuse; u++) x_view_ns(f->use[u]);
@@ -660,13 +662,13 @@ internal int x_ns_resolve(const struct xnsref *r, const char *pre, char cand[64]
     return x_ns_there(cand, tables);
 }
 // CLASSES (the player 2026-11-28: "class hedda : computer; ... override lines = { }", 2026-11-29 "go with merge"): a
-// file declares at its top - after its namespace and usings - class name : base; (abstract class name : base; one no
+// file declares at its top - after its namespace and usings - class name : base (abstract class name : base - one no
 // AI gets on its own), one base. Its names are the class's members, no names of its namespace (a namespace's mates
 // see the class, not its members); a base's members are its own too, one of the same name replacing the base's -
 // written override name => ... (override where no base has the name is a mistake, a base's name without it one too).
 // A record a base has: merge rec = { ... } - its entries replace the base's by key, the rest stay the base's (a line
 // with nothing to say now falls through to the base's) - or override rec = { ... }, the base's left out whole. A field
-// (let) of a base's name is a mistake: fields aren't replaced. What a class file sees: its members, its bases' (each
+// (name: type) of a base's name is a mistake: fields aren't replaced. What a class file sees: its members, its bases' (each
 // one's, up the chain), its namespace's and usings' names
 internal struct xnsref g_x_cls_ref;
 internal const struct xnsref *x_scan_ref(int fi) {   // the file's namespace and usings as the scan has them
@@ -793,7 +795,7 @@ internal int x_check_par_has(const char *s, int n) {
     }
     return 0;
 }
-// a field (let name = ... at a file's top) of the files seen: one per AI, read and set by the host (field_get / set)
+// a field (name: type at a file's top) of the files seen: one per AI, read and set by the host (field_get / set)
 internal int x_field_known(const char *name) {
     for (int pos = 0, i; (i = x_view_at(&pos)) >= 0; )
         for (int k = 0; k < g_xsf[i].nfld; k++) if (x_name_eq(g_xsf[i].fld[k], name)) return 1;
@@ -839,20 +841,38 @@ internal int x_ambiguous(const char *name, char *why, size_t cap) {
 // preprocessor's: #define, #include)
 internal int x_comment(const char *s) { return s[0] == '/' && s[1] == '/'; }
 #define X_HASH_WHY "# - a comment starts with // (as in the game's own scripts)"
+// USING A CLASS (the player 2026-12-10: "id like to express in the language where all the words like me and them come
+// from"): the host's own names are its classes' - aoai.situation's (me, them, enemy, lord, the relations with them,
+// a member of mine without me.: dll_cs/lang/situation.cs) and aoai.game's (time, minutes, players_in, player(n):
+// game.cs) - and a file that uses one says so at its top as it does a namespace: using aoai.situation. No static as
+// in C# (the player: "i wonder if the static keyword is really needed"): using brings names in, a namespace's or a
+// class's, and no namespace may have a class's name. Checked (x_static_ok), not needed at run time: the names are the
+// host's whatever the file says. A text without a file (an ini value, the pipe's texts eval) has them all
+#define X_NS_CLASS_WHY "a namespace of a class's name (aoai.situation, aoai.game: the host's) - give it another"
+internal int x_static_class(const char *s, size_t n) {   // aoai.situation, aoai.game as written: X_FROM_..., 0 neither
+    return n == 14 && !strncmp(s, "aoai.situation", 14) ? X_FROM_SITUATION : n == 9 && !strncmp(s, "aoai.game", 9) ? X_FROM_GAME : 0;
+}
+#define X_HEAD_BRACE_WHY "a { after namespace, using or class - they hold the whole file: no { }, what follows them is theirs"
 internal int x_string_at(const char *s);
 internal int x_string(const char *s, char *out, int cap, const char **end, const char **why);
 // a file's lines "name(a, b) =>" and "name(a) { ... }", "name =" / "name =>" outside its records - a record too (its
-// members: name.key) unless the program reads it itself (lines, personality ...: g_x_host.code_record) -, "let name",
+// members: name.key) unless the program reads it itself (lines, personality ...: g_x_host.code_record) -, "name: type",
 // include("a.eeai", ...) and register_personality() into the tables of id (the file of that name scanned anew)
 internal void x_scan_file(const char *id, const char *text) {
     int fi = x_scan_open(id);
     if (fi < 0) return;
     int depth = 0;   // records (and braces) open at the line's start
+    int head = 0, head_brace = 0;   // the line before a namespace, using or class one; a { after one open: no record
     for (const char *s = text; *s; ) {
         while (*s == ' ' || *s == '\t') s++;
         const char *b = s;
         while (x_isalnum((unsigned char)*s) || *s == '_') s++;
         size_t n = (size_t)(s - b);
+        // a { after a namespace, using or class line - on it, or on a line of its own after it - is a mistake the
+        // reader tells (tl_head_end): no record, what is in it still the file's own names
+        int blank = !n && (!*s || *s == '\n' || *s == '\r' || x_comment(s));
+        int is_head = !depth && (*s == ' ' || *s == '\t') && ((n == 9 && !strncmp(b, "namespace", 9)) || (n == 5 && !strncmp(b, "using", 5))
+                                                           || (n == 5 && !strncmp(b, "class", 5)) || (n == 8 && !strncmp(b, "abstract", 8)));
         char mod = 0;   // override name ..., merge rec = { (CLASSES) - the name after it
         if (!depth && ((n == 8 && !strncmp(b, "override", 8)) || (n == 5 && !strncmp(b, "merge", 5))) && (*s == ' ' || *s == '\t')) {
             mod = *b;
@@ -861,13 +881,21 @@ internal void x_scan_file(const char *id, const char *text) {
             while (x_isalnum((unsigned char)*s) || *s == '_') s++;
             n = (size_t)(s - b);
         }
+        int konst = 0;   // const name = value: the class's own (a class's name = value is a field)
+        if (!depth && n == 5 && !strncmp(b, "const", 5) && (*s == ' ' || *s == '\t')) {
+            konst = 1;
+            while (*s == ' ' || *s == '\t') s++;
+            b = s;
+            while (x_isalnum((unsigned char)*s) || *s == '_') s++;
+            n = (size_t)(s - b);
+        }
         int abst = 0;
-        if (!depth && n == 8 && !strncmp(b, "abstract", 8) && (*s == ' ' || *s == '\t')) {   // abstract class x;
+        if (!depth && n == 8 && !strncmp(b, "abstract", 8) && (*s == ' ' || *s == '\t')) {   // abstract class x
             const char *q = s;
             while (*q == ' ' || *q == '\t') q++;
             if (!strncmp(q, "class", 5) && (q[5] == ' ' || q[5] == '\t')) { abst = 1; b = q; s = q + 5; n = 5; }
         }
-        if (!depth && n == 5 && !strncmp(b, "class", 5) && (*s == ' ' || *s == '\t')) {   // class x : base; (the reader checks it)
+        if (!depth && n == 5 && !strncmp(b, "class", 5) && (*s == ' ' || *s == '\t')) {   // class x : base (the reader checks it)
             struct xsfile *f = &g_xsf[fi];
             const char *q = s;
             while (*q == ' ' || *q == '\t') q++;
@@ -883,18 +911,15 @@ internal void x_scan_file(const char *id, const char *text) {
                     if (m && m < 64) os_strcpyn(f->base, q, (int)m + 1);
                 }
             }
-        } else if (!depth && n == 3 && !strncmp(b, "let", 3) && (*s == ' ' || *s == '	')) {   // let name = ...: a field
-            const char *f = s;
-            while (*f == ' ' || *f == '	') f++;
-            const char *fb = f;
-            while (x_isalnum((unsigned char)*f) || *f == '_') f++;
-            x_scan_field(fi, fb, (size_t)(f - fb));
+        } else if (!depth && n && *s == ':' && s[1] != ':') {   // name: type (= value): a field (tl_field)
+            x_scan_field(fi, b, n);
         } else if (!depth && ((n == 9 && !strncmp(b, "namespace", 9)) || (n == 5 && !strncmp(b, "using", 5))) && (*s == ' ' || *s == '	')) {
-            const char *q = s;   // namespace a.b; / using a.b; (the file reader checks them: tfile_parse_at, scripts)
+            const char *q = s;   // namespace a.b / using a.b (the file reader checks them: tfile_parse_at, scripts)
             while (*q == ' ' || *q == '	') q++;
             size_t k = strspn(q, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.");
             struct xsfile *f = &g_xsf[fi];
-            if (k && k < 64 && n == 9) os_strcpyn(f->ns, q, (int)k + 1);
+            if (n == 5 && x_static_class(q, k)) f->statics |= x_static_class(q, k);   // using aoai.game: a class (USING A CLASS)
+            else if (k && k < 64 && n == 9) os_strcpyn(f->ns, q, (int)k + 1);
             else if (k && k < 64 && f->nuse < 8) os_strcpyn(f->use[f->nuse++], q, (int)k + 1);
         } else if (!depth && n && *s != '(') {
             const char *e = s;
@@ -904,7 +929,8 @@ internal void x_scan_file(const char *id, const char *text) {
                 os_strcpyn(nm, b, (int)(n < 39 ? n : 39) + 1);
                 int rec = e[1] != '>' && e[1 + strspn(e + 1, " \t")] == '{', code = rec && g_x_host.code_record(nm);
                 if (rec) x_scan_rec(fi, b, n, mod, code);   // its records, with override / merge (CLASSES)
-                if (!code) x_scan_name(fi, b, n, e[1] != '>');
+                if (!rec && e[1] != '>' && !konst && g_xsf[fi].cls[0]) x_scan_field(fi, b, n);   // a class's name = value: a field (tl_field)
+                else if (!code) x_scan_name(fi, b, n, e[1] != '>');
             }
         }
         for (const char *q = s; *q && *q != '\n' && !x_comment(q); q++) {   // the line's braces, strings left out
@@ -912,9 +938,13 @@ internal void x_scan_file(const char *id, const char *text) {
                 const char *e, *why;
                 if (x_string(q, NULL, 0, &e, &why) < 0) break;
                 q = e - 1;
-            } else if (*q == '{') depth++;
-            else if (*q == '}' && depth) depth--;
+            } else if (*q == '{') {
+                if (!depth && !head_brace && (is_head || (head && q == b))) head_brace = 1;
+                else depth++;
+            } else if (*q == '}' && depth) depth--;
+            else if (*q == '}') head_brace = 0;
         }
+        if (!blank) head = is_head;
         if (n && n < 40 && *s == '(') {
             int k = 1, empty = 1;
             for (s++; *s && *s != ')' && *s != '\n'; s++) { if (*s == ',') k++; else if (*s != ' ') empty = 0; }
@@ -1477,7 +1507,7 @@ internal int xps_op(struct xps *p, const char *op) {
     return 1;
 }
 // the words of the language: no variable's or parameter's name
-internal const char *const k_x_words[] = { "true", "false", "null", "return", "and", "or", "not", "let", "if", "else", "while",
+internal const char *const k_x_words[] = { "true", "false", "null", "return", "and", "or", "not", "let", "const", "if", "else", "while",
                                            "for", "in", "break", "continue", "struct", "ref", "this", "interface", "namespace", "using",
                                            "class", "abstract", "override" };   // (merge: a word only before a record)
 #define N_X_WORDS (int)(sizeof k_x_words / sizeof *k_x_words)
@@ -1983,12 +2013,27 @@ internal void xps_primary(struct xps *p, struct xnode **out) {
             xps_space(p);
             if (*p->s != '(') { p->err = 1; p->why = "dict<K, V>(default) - the default: what a key without an entry holds"; return; }
             p->s++;
-            p->par++;
+            xps_space(p);
             struct xnode *d;
-            xps_expr(p, &d);
-            p->par--;
             struct xnode *en = NULL;   // dict<K, V>(default, { key = value, ... }): its entries
-            if (!p->err && xps_op(p, ",")) { p->par++; xps_expr(p, &en); p->par--; }
+            if (*p->s == ')') {   // dict<K, V>(): V's own default - 0, 0.0, false, "", null for a V?
+                int v = xt_dict_val(ty);
+                if (!(v & X_NULLABLE) && v != XT_INT && v != XT_FLOAT && v != XT_BOOL && v != XT_TEXT) {
+                    p->err = 1;
+                    p->why = "dict<K, V>(): a V without a default of its own (0, false, \"\", null for a V?) - dict<K, V>(default)";
+                    return;
+                }
+                d = xn_new(p, v == XT_TEXT ? XN_STR : XN_NUM, p->s);
+                if (!d) return;
+                if (v == XT_TEXT) { d->s = os_strdup(""); if (!d->s) { p->err = 1; return; } }
+                else d->op = (unsigned char)((v & X_NULLABLE) ? 'n' : v == XT_FLOAT ? 'f' : v == XT_BOOL ? 'b' : 'i');
+                d = XOFF(p, d);
+            } else {
+                p->par++;
+                xps_expr(p, &d);
+                p->par--;
+                if (!p->err && xps_op(p, ",")) { p->par++; xps_expr(p, &en); p->par--; }
+            }
             if (!p->err && !xps_op(p, ")")) { p->err = 1; p->why = "dict<K, V>(default) or dict<K, V>(default, { ... }): a ) missing"; }
             if (p->err) return;
             o = xn_new(p, XN_DICT, s - n);
@@ -2621,7 +2666,7 @@ internal void xps_struct(struct xps *p, struct xnode **out, const char *at, int 
     g_xps_in_iface = keep;
 }
 // statements, one a line, up to the block's } (brace) or the source's end (a script)
-// a script's namespace a.b; / using a.b; (NAMESPACES: the scan has them, x_scan_file) - at its top before its
+// a script's namespace a.b / using a.b (NAMESPACES: the scan has them, x_scan_file) - at its top before its
 // statements, a namespace once, a using of a namespace some file declares, each once
 internal int tl_ns_name(const char *s, size_t *n);
 internal int x_ns_declared(const char *ns);
@@ -2629,17 +2674,24 @@ internal void xps_ns_line(struct xps *p, int ns, int stmts, int *seen, char (*us
     xps_space(p);
     size_t k = 0;
     char name[64];
-    if (!tl_ns_name(p->s, &k)) { p->err = 1; p->why = ns ? "namespace a.b; - its name: names with dots between" : "using a.b; - a namespace's name: names with dots between"; return; }
+    if (!tl_ns_name(p->s, &k)) { p->err = 1; p->why = ns ? "namespace a.b - its name: names with dots between" : "using a.b - a namespace's name: names with dots between"; return; }
     const char *at = p->s;   // (a mistake told at the name: its line)
+    int c = x_static_class(p->s, k);   // using aoai.game: a class of the host's (USING A CLASS)
     os_strcpyn(name, p->s, (int)k + 1);
     p->s += k;
     while (*p->s == ' ' || *p->s == '\t') p->s++;
-    if (*p->s != ';') { p->err = 1; p->why = ns ? "namespace a.b; - its ; missing" : "using a.b; - its ; missing"; return; }
-    p->s++;
+    if (*p->s == ';') { p->err = 1; p->why = ns ? "namespace a.b - no ; after it: the line ends it" : "using a.b - no ; after it: the line ends it"; return; }
+    if (*p->s == '{') { p->err = 1; p->why = X_HEAD_BRACE_WHY; return; }   // (anything else after it: one statement a line)
     if (stmts) { p->s = at; p->err = 1; p->why = ns ? "the namespace at the script's top, before its statements" : "using at the script's top, before its statements"; return; }
     if (ns) {
-        if (*seen) { p->s = at; p->err = 1; p->why = "a second namespace - a script has one"; }
-        *seen = 1;
+        if (*seen & 1) { p->s = at; p->err = 1; p->why = "a second namespace - a script has one"; }
+        else if (c) { p->s = at; p->err = 1; p->why = X_NS_CLASS_WHY; }
+        *seen |= 1;
+        return;
+    }
+    if (c) {
+        if (*seen & (c << 3)) { p->s = at; p->err = 1; p->why = "using this class twice"; }
+        *seen |= c << 3;
         return;
     }
     for (int i = 0; i < *nuse; i++) if (!strcmp(uses[i], name)) { p->s = at; p->err = 1; p->why = "using this namespace twice"; return; }
@@ -2883,6 +2935,12 @@ internal const struct x_kmember *x_kind_member(int kind, const char *name) {
     for (int i = 0; k && i < k->n; i++) if (!strcmp(k->m[i].name, name)) return &k->m[i];
     return NULL;
 }
+// a method of the game's (player, unit, timer, setup, slot: dll_cs/lang/game.cs) - called bare in a file with using
+// static aoai.game, as game.player(2) is; NULL none
+internal const struct x_kmember *x_game_method(const char *name) {
+    const struct x_kmember *m = x_kind_member(g_x_host.root_kind("game"), name);
+    return m && m->amin >= 0 ? m : NULL;
+}
 internal const char *x_kind_name(int kind) { const struct x_kind *k = g_x_host.kind(kind & 0xFF); return k ? k->name : "object"; }
 internal void x_kind_list(int kind, char *t, int cap) {
     const struct x_kind *k = g_x_host.kind(kind);
@@ -3058,7 +3116,7 @@ internal struct xsv xsv_of(const struct xnode *n) {
     }
     return r;
 }
-internal int x_script_fn(const char *name);   // the script functions (wait, wait_until, every, for, player, cmd): their arguments, -1 none
+internal int x_script_fn(const char *name);   // the script functions (wait, wait_until, every, cmd ...): their arguments, -1 none
 internal int x_name_known(const char *name);
 internal int xc_fail(struct xcheck *k, const struct xnode *n, const char *why) { k->why = why; k->line = n->line; return 0; }
 internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc);
@@ -3386,7 +3444,6 @@ internal int x_stype(struct xcheck *k, const struct xnode *n, const struct xscop
             const struct xnode *fd = xsc_fn(sc, n->s, len);
             if (fd && fd->op == 'D') return x_fn_type(k, fd, sc, 0);
         }
-        if (!var && !n->s[len] && !strcmp(n->s, "time")) return XT_FLOAT;   // the script's: game seconds
         if (!var && !n->s[len] && !strcmp(n->s, "stop")) return XT_STOP;
         if (!var && (r = g_x_host.const_type(n->s)) != X_ANY) return r;   // unit.x, epoch.middle, color.red
         if (!var && !n->s[len] && (r = g_x_host.name_type(n->s)) != X_ANY)   // minutes, epoch, lord (checked: there)
@@ -3407,7 +3464,7 @@ internal int x_stype(struct xcheck *k, const struct xnode *n, const struct xscop
             if (c && c->kind == XCT_FN && !(xsc_kind(sc, n->s, strlen(n->s)) & X_LIST_OF)) return c->ret == XT_VOID ? X_ANY : c->ret;
             return X_ANY;
         }
-        if (!dot) return x_script_fn(n->s) >= 0 ? g_x_host.fn_kind(n->s) : X_ANY;   // player(2)
+        if (!dot) return x_fn_known(n->s) < 0 && (m = x_game_method(n->s)) != NULL ? m->result : X_ANY;   // player(2): the game's
         r = x_path_kind(k, n, n->s, (size_t)(dot - n->s), sc, &known);
         if (r > 0 && xst_is(r)) return x_fn_result(k, xst_member(r, dot + 1, 'M', NULL), sc);   // a.scaled(2): a struct's method
         if (r > 0 && xt_is_hl(r)) return xhm_id(dot + 1) == XHM_INDEX_OF ? XT_INT | X_NULLABLE : X_ANY;   // l.index_of(x)
@@ -3467,7 +3524,7 @@ internal int x_check_new_name(struct xcheck *k, const struct xnode *n, const cha
                  "%s is a name of the code around this function already - give this one another", name);
     else if (k->script && (x_var_known(name) || x_fn_known(name) >= 0))   // a name of a namespace it sees (NAMESPACES)
         snprintf(k->whybuf, sizeof k->whybuf, "%s is a name of a namespace the script sees (its own, a using's) - give the variable another", name);
-    else if (k->script && (x_name_known(name) || !strcmp(name, "time") || !strcmp(name, "stop") || x_script_fn(name) >= 0))
+    else if (k->script && (x_name_known(name) || !strcmp(name, "stop") || x_script_fn(name) >= 0))
         snprintf(k->whybuf, sizeof k->whybuf, "%s is a name the language or the game has - give the variable another", name);
     else if (k->script && xst_find(name) >= 0) snprintf(k->whybuf, sizeof k->whybuf, "%s is a struct of this script - give the variable another name", name);
     else return 1;
@@ -3475,8 +3532,9 @@ internal int x_check_new_name(struct xcheck *k, const struct xnode *n, const cha
 }
 // a script's game.setup(() => ...) - a statement at its top: run before the game starts (the host's SETUP), where
 // none of the script's names is yet - its function sees none of them
+internal int x_static_has(struct xcheck *k, const struct xnode *n, const char *head, int c);
 internal int x_is_setup(const struct xnode *s) {
-    return s->k == XN_CALL && !strcmp(s->s, "game.setup") && s->n_items == 1 && s->items[0]->k == XN_LAMBDA && !s->items[0]->n_items;
+    return s->k == XN_CALL && (!strcmp(s->s, "game.setup") || !strcmp(s->s, "setup")) && s->n_items == 1 && s->items[0]->k == XN_LAMBDA && !s->items[0]->n_items;
 }
 internal const struct xnode *g_x_ret_fn;   // the function being checked (x_check XN_LAMBDA): whose a return is
 // the type wanted of the list or the { ... } about to be checked - a let's written one, a parameter's, a field's, the
@@ -3755,13 +3813,13 @@ internal void xr_path(struct xcheck *k, const struct xnode *n, const char *s, co
         xr_put(line, col, len, 'f', s, t, NULL, 0, 0, 0);
         xr_end(p + len, t);
         return;
-    } else if (!k->script && x_field_known(head)) {   // a personality's field (let at a file's top)
+    } else if (!k->script && x_field_known(head)) {   // a personality's field (name: type at a file's top)
         t = x_stype(k, n, sc);
         xr_put(line, col, hn, 't', head, last ? t : X_ANY, NULL, 0, 0, 0);
         if (last) { xr_end(p + len, t); return; }
         t = X_ANY;
     } else if ((t = g_x_host.root_kind(head)) != 0 || (t = g_x_host.name_type(head)) != X_ANY ||
-               (k->script && (x_name_known(head) || !strcmp(head, "time") || !strcmp(head, "stop"))) ||
+               (k->script && (x_name_known(head) || !strcmp(head, "stop"))) ||
                (!k->script && g_x_host.name_valid(head) && !x_var_data(head) && !x_var_data(s))) {   // the host's: them, game, opinion
         xr_put(line, col, hn, 'f', head, t, NULL, 0, 0, 0);
     } else {   // a name of the files' tops, a record's member (rec.key) whole: the server knows where they are
@@ -3836,6 +3894,7 @@ internal int x_check_body(struct xcheck *k, const struct xnode *body, struct xsc
     if (k->script && !sc->up && !sc->blk)   // the script's top: its setup blocks, on their own
         for (int i = 0; i < body->n_items; i++) {
             if (!x_is_setup(body->items[i])) continue;
+            if (!strcmp(body->items[i]->s, "setup") && !x_static_has(k, body->items[i], "setup", X_FROM_GAME)) return 0;
             struct xscope none = { NULL, { 0 }, 0, { 0 }, 0, { 0 }, { 0 } };
             if (!x_check(k, body->items[i]->items[0], &none)) return 0;
         }
@@ -4484,7 +4543,7 @@ internal int xg_want(const struct xnode *fd, int i) {
 internal int x_check_struct(struct xcheck *k, const struct xnode *n, struct xscope *sc) {
     int t = (int)n->n, nf = 0;
     char a[40], b[40];
-    if (xsc_find(sc, n->s, strlen(n->s), NULL) || x_name_known(n->s) || x_script_fn(n->s) >= 0 || g_x_host.command(n->s) || !strcmp(n->s, "time") || !strcmp(n->s, "stop")) {
+    if (xsc_find(sc, n->s, strlen(n->s), NULL) || x_name_known(n->s) || x_script_fn(n->s) >= 0 || g_x_host.command(n->s) || !strcmp(n->s, "stop")) {
         snprintf(k->whybuf, sizeof k->whybuf, "struct %s: %s is a name already - give the struct another", n->s, n->s);
         return xc_fail(k, n, k->whybuf);
     }
@@ -4635,6 +4694,23 @@ internal int x_check_rec(struct xcheck *k, const struct xnode *n, struct xscope 
     }
     return 1;
 }
+// a name of the host's classes' (its head: me of me.soldiers; player of player(2)) where its file uses its class
+// (USING A CLASS); a name of the file's or the function's hides it. A text without a file has them all
+internal int x_static_has(struct xcheck *k, const struct xnode *n, const char *head, int c) {
+    if (!c || !g_x_view_on || (g_x_view_self.statics & c)) return 1;
+    const char *cls = c == X_FROM_SITUATION ? "aoai.situation" : "aoai.game";
+    snprintf(k->whybuf, sizeof k->whybuf, "%s is %s's - using %s at the file's top (after its namespace)", head, cls, cls);
+    return xc_fail(k, n, k->whybuf);
+}
+internal int x_static_ok(struct xcheck *k, const struct xnode *n, const char *name, struct xscope *sc) {
+    if (!g_x_view_on || !g_x_host.name_class || g_x_host.const_type(name) != X_ANY) return 1;   // (epoch.copper: a constant)
+    size_t len = strcspn(name, ".");
+    char head[40];
+    if (len >= sizeof head) return 1;
+    os_strcpyn(head, name, (int)len + 1);
+    if (xsc_find(sc, head, len, NULL) || x_check_par_has(head, (int)len) || x_field_known(head) || x_var_known(head)) return 1;
+    return x_static_has(k, n, head, g_x_host.name_class(head));
+}
 internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc) {
     if (!n) return 1;
     if (n->s0) ((struct xnode *)n)->s = n->s0;   // (a generic's call: of the copy this check makes it - GENERICS)
@@ -4656,6 +4732,7 @@ internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc)
         int f = xsc_find(sc, n->s, len, NULL);
         if (f == 2) { snprintf(k->whybuf, sizeof k->whybuf, "%.*s is read before its let", (int)len, n->s); return xc_fail(k, n, k->whybuf); }
         if (f && x_ref_far(k, n, n->s, len, sc)) return 0;
+        if (!f && !x_static_ok(k, n, n->s, sc)) return 0;
         if ((k->script || k->texts) && n->s[len]) {   // p.towers, game.players: the members its kind has (a kind known)
             int known;
             if (x_path_kind(k, n, n->s, strlen(n->s), sc, &known) < 0) return 0;
@@ -4666,7 +4743,7 @@ internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc)
             if (gd && gd->gen) { snprintf(k->whybuf, sizeof k->whybuf, "%s is a generic function - it is called (its types from the call's arguments), no value", n->s); return xc_fail(k, n, k->whybuf); }
         }
         if (f) return 1;   // a parameter or a variable (its members: diplo.c)
-        if (k->script && (!strcmp(n->s, "stop") || !strcmp(n->s, "time"))) return 1;
+        if (k->script && !strcmp(n->s, "stop")) return 1;
         if (x_ambiguous(n->s, k->whybuf, sizeof k->whybuf)) return xc_fail(k, n, k->whybuf);   // two usings have it
         if (k->script) {
             if (x_name_known(n->s)) return 1;
@@ -4813,7 +4890,7 @@ internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc)
         return 1;
     case XN_ASSIGN: {
         int f = xsc_find(sc, n->s, strlen(n->s), NULL);   // (the code around's too: set in its own frame)
-        if (!f && !k->script && x_field_known(n->s)) return x_check(k, n->a, sc);   // a personality's field (let at its top)
+        if (!f && !k->script && x_field_known(n->s)) return x_check(k, n->a, sc);   // a personality's field (name: type at its top)
         const struct xnode *fd = f ? xsc_fn(sc, n->s, strlen(n->s)) : NULL;
         if (fd && fd->op == 'D') snprintf(k->whybuf, sizeof k->whybuf, "%s = ...: %s is a function declared with %s(...) - only a let's variable is set", n->s, n->s, n->s);
         else if (!f) snprintf(k->whybuf, sizeof k->whybuf, "%s = ...: no variable %s - let %s = ... makes one", n->s, n->s, n->s);
@@ -5084,6 +5161,7 @@ internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc)
             }
         }
         if (x_ref_far(k, n, name, strcspn(name, "."), sc)) return 0;
+        if (!x_static_ok(k, n, name, sc)) return 0;
         if (hasref && g_x_in_ph) return xc_fail(k, n, "ref ...: in a statement, not in a {placeholder}");
         if (k->script) {   // STRUCTS AND REFS: point(...) makes one; a.method(...) of a variable that is one; a ref to a function known
             const char *d2 = strrchr(name, '.');
@@ -5165,6 +5243,12 @@ internal int x_check(struct xcheck *k, const struct xnode *n, struct xscope *sc)
             }
         }
         const char *dot = strrchr(name, '.');
+        if (!dot && !xsc_find(sc, name, strlen(name), NULL) && x_game_method(name)) {   // player(2): the game's (using aoai.game)
+            if (!x_static_has(k, n, name, X_FROM_GAME)) return 0;
+            if (k->script && !strcmp(name, "setup"))
+                return xc_fail(k, n, "setup(() => { ... }): a statement at the script's top (its function runs before the game starts)");
+            return x_check_method(k, n, g_x_host.root_kind("game"), name, n->n_items);
+        }
         int qblk, qn = dot ? x_ns_fn_known(name, &qblk) : -1;   // a namespace's function written whole (x_ambiguous)
         if (qn >= 0) {
             if (!k->script && !k->body && qblk) {
@@ -6163,7 +6247,7 @@ internal void xe_ident(struct xe *e, const char *name, struct xval *v) {
     }
     for (int i = 0; i < c->np; i++)
         if (!strcmp(c->pn[i], name)) { xstr_or_num(v, c->pv[i]); return; }
-    if (g_x_host.field_get(c, name, v)) return;   // a field of the speaker's personality (let at a file's top)
+    if (g_x_host.field_get(c, name, v)) return;   // a field of the speaker's personality (name: type at a file's top)
     for (int k = 0; k < 4; k++) {
         const struct xnsref *own = NULL;
         const char *def = NULL;
@@ -6203,7 +6287,6 @@ internal void xe_ident(struct xe *e, const char *name, struct xval *v) {
     for (int k = 0; k < 3; k++) if (x_vars_group(e, c->vars[k], name, v)) return;   // a file's record whole
     if (c->fixed) { x_fail(e, "an unknown name: %s", name); xnothing(v); return; }
     if (c->script && !strcmp(name, "stop")) { xnothing(v); v->w = 1; v->kind = XV_STOP; return; }   // for / every: no more
-    if (c->script && !strcmp(name, "time")) { xnum(v, g_x_hooks.now ? g_x_hooks.now() : 0); return; }   // game seconds
     int k = g_x_host.constant(name, v);
     if (k) { e->kept = k == 2; return; }
     if (c->nogame && !x_name_eq(name, "language") && (g_x_host.is_value(name) || strchr(name, '.'))) { x_nogame(e, name); return; }
@@ -6276,7 +6359,7 @@ internal void xv_copy(struct xval *dst, const struct xval *src) {
 // function value fv called with its arguments: on its machine, above what stands there (xvm_call)
 internal void x_call_value(struct xe *e, const struct xval *fv, const struct xval *a, int na, struct xval *v) { xvm_call(e, fv, a, na, v); }
 // the script functions: wait(seconds), wait_until(time), every(step, from, until, f), player(n), cmd(text), the triggers'
-internal const struct { const char *n; int args; } k_x_script_fns[] = { { "wait", 1 }, { "wait_until", 1 }, { "every", 4 }, { "player", 1 }, { "cmd", 1 },
+internal const struct { const char *n; int args; } k_x_script_fns[] = { { "wait", 1 }, { "wait_until", 1 }, { "every", 4 }, { "cmd", 1 },
                                                                      { "trigger", 1 }, { "after", 2 }, { "enable", 1 }, { "disable", 1 } };
 #define N_X_SCRIPT_FNS (int)(sizeof k_x_script_fns / sizeof *k_x_script_fns)
 internal int x_script_fn(const char *name) {   // a script's own function: its arguments, -1 none such
@@ -6587,11 +6670,6 @@ internal void xe_script(struct xe *e, const char *name, const struct xval *a, in
     if (!strcmp(name, "cmd")) {
         if (!a[0].has_s || a[0].has_n) { x_fail(e, "cmd(text): a command as a text"); return; }
         x_command(e, a[0].s, v);
-        return;
-    }
-    if (!strcmp(name, "player")) {
-        if (!x_numeric_ok(e, &a[0])) return;
-        if (!g_x_host.object((int)xto_num(&a[0]), v)) x_fail(e, "player(%g): no such player", xto_num(&a[0]));
         return;
     }
     int fi = !strcmp(name, "every") ? 3 : -1;   // the function's place
@@ -6929,7 +7007,7 @@ internal void xop_mcall(struct xe *e, const char *name, const struct xval *o, co
 internal void xop_dict(struct xe *e, int types, const struct xval *d, struct xval *v) {   // dict<K, V>(default): a new one (d used)
 #ifdef EE_MOD_NATIVE
     if (!e->c->script && !g_xdict_keep) {
-        x_fail(e, "dict<K, V>(...): a personality's dict is a field's - let name = dict<K, V>(...)");
+        x_fail(e, "dict<K, V>(...): a personality's dict is a field's - name: dict<K, V> at the file's top");
         return;
     }
     if (g_xdict_keep && d->has_s && !x_dict_text_ok(e, d->s, "dict<K, V>(default)")) return;
@@ -7387,7 +7465,7 @@ struct tval {
     char *src;    // the value's source as an expression, on one line, without comments
     double n;     // a number
 };
-struct tlex { const char *s, *file; int line, err; };
+struct tlex { const char *s, *file; int line, err, head_brace; };   // head_brace: a { after namespace, using or class told - its } closes nothing
 internal void tl_error(struct tlex *l, const char *what) {
     x_error("%s:%d: %s - skipped", l->file, l->line, what);
     l->err = 1;
@@ -7403,10 +7481,19 @@ internal void tl_blank(struct tlex *l, int lines) {   // spaces; with lines: lin
     }
 }
 internal void tval_free(struct tval *v) { free(v->text); free(v->src); memset(v, 0, sizeof *v); }
-internal int tl_key_line(const char *t) {   // a line that starts a key ("name =", "name(a, b) =", "name(a) {", "let", not "a == b")
+internal int tl_key_line(const char *t) {   // a line that starts a key ("name =", "name(a, b) =", "name(a) {", "name: type", not "a == b")
     while (*t == ' ' || *t == '\t') t++;
-    if (!strncmp(t, "let", 3) && (t[3] == ' ' || t[3] == '\t')) return 1;
+    // let, const, and a file's namespace, using and class, a member's override and merge: reserved words, no value goes on
+    // with one - the reading after a mistake (tl_stop_line) skips none of them
+    static const char *const words[] = { "let", "const", "namespace", "using", "class", "abstract", "override", "merge" };
+    for (int i = 0; i < (int)(sizeof words / sizeof *words); i++) {
+        size_t n = strlen(words[i]);
+        if (!strncmp(t, words[i], n) && (t[n] == ' ' || t[n] == '\t')) return 1;
+    }
     const char *k = t;
+    while (x_isalnum((unsigned char)*k) || *k == '_') k++;
+    if (k > t && k[0] == ':' && (k[1] == ' ' || k[1] == '\t')) return 1;   // name: type - a field (tl_field)
+    k = t;
     while (*t && (x_isalnum((unsigned char)*t) || strchr("_:.-", *t))) t++;
     if (t == k) return 0;
     if (*t == '(') {   // a function's parameters: names and commas
@@ -7632,57 +7719,83 @@ internal void tl_body(struct tlex *l, const char *key, tfile_fn fn, void *arg, c
     }
     tval_free(&v);
 }
-// let name = value, let name: type = value at a file's top: a field - one per AI (the host's: persona.c PERSONALITY
-// STATE), starting as a number, a bool, a text or a dict<K, V>(default) - data (x_data_node) - or as null, its type an
-// object or nothing (let rival: player? = null). Record "let", key the name, ":type" after it when written
+// A FIELD at a class file's top - one per AI (the host's: persona.c PERSONALITY STATE), as a C# class's: name = value
+// (its type the value's), name: type = value, name: type (its type's default) - the player 2026-12-10: "id like to keep
+// the type hint optional / slights = dict<player, int>() should infere it", what every AI shares is const name = value.
+// It starts as its type's default - 0, false, "", null for a T?, a dict<K, V>() whose missing keys give V's - or as the
+// value written: a number, a bool, a text or a dict<K, V>(...), data (x_data_node). An object's field starts as
+// nothing and needs its type (rival: player?). Record "field", key the name, ":type" after it (a dict's: the name
+// alone). l at the : after the name, or at its = (no type written)
 internal int x_data_node(const struct xnode *n, char *buf, int cap);
-internal void tl_let(struct tlex *l, tfile_fn fn, void *arg, const char *file) {
-    char name[40], type[48] = "", why[200], what[64];
-    int k = 0;
-    tl_blank(l, 0);
-    while ((x_isalnum((unsigned char)*l->s) || *l->s == '_') && k < 39) name[k++] = *l->s++;
-    name[k] = 0;
-    if (!k || x_isdigit((unsigned char)name[0]) || x_word_reserved(name)) { tl_error(l, "let name = value"); return; }
-    tl_blank(l, 0);
-    if (*l->s == ':') {   // its type as written: let n: float = 0, let g: dict<player, int> = ...
-        int t = 0;
+internal void tl_field(struct tlex *l, const char *name, tfile_fn fn, void *arg, const char *file) {
+    char type[48] = "", why[200], what[64], dflt[96];
+    int t = 0, ty = -1;
+    if (x_isdigit((unsigned char)name[0]) || x_word_reserved(name)) { tl_error(l, "a field's name: a word of the language is none"); return; }
+    if (*l->s == ':') {   // its type as written
         for (l->s++; *l->s == ' ' || *l->s == '\t'; l->s++) {}
-        while (*l->s && *l->s != '=' && *l->s != '\n' && t < 47) type[t++] = *l->s++;
-        while (t && type[t - 1] == ' ') t--;
+        while (*l->s && *l->s != '=' && *l->s != '\n' && *l->s != '\r' && !x_comment(l->s) && t < 47) type[t++] = *l->s++;
+        while (t && (type[t - 1] == ' ' || type[t - 1] == '\t')) t--;
         type[t] = 0;
+        if (!t) { tl_error(l, "name: type - a field's type missing (int, float, bool, text, dict<K, V>, player?)"); return; }
+        if ((ty = x_type_named(type)) < 0) { snprintf(why, sizeof why, "%s: %s - no such type", name, type); tl_error(l, why); return; }
     }
-    if (*l->s != '=' || l->s[1] == '=' || l->s[1] == '>') { tl_error(l, "let name = value (a field: data, or dict<K, V>(default))"); return; }
-    l->s++;
     struct tval v;
-    g_x_check_file = file;
-    g_x_check_line = l->line;
-    tl_value(l, &v, 0);
-    g_x_check_file = NULL;
-    if (l->err) return;
+    if (*l->s == '=') {   // = value: where it isn't the type's default
+        if (l->s[1] == '=' || l->s[1] == '>') { snprintf(why, sizeof why, "%s = value - a field's value is data, not worked out", name); tl_error(l, why); return; }
+        l->s++;
+        g_x_check_file = file;
+        g_x_check_line = l->line;
+        tl_value(l, &v, 0);
+        g_x_check_file = NULL;
+        if (l->err) return;
+    } else {   // the type's default, as a struct's field has it - written as its value would be
+        int b = X_TBASE(ty), dv = xt_is_dict(ty) ? xt_dict_val(ty) : 0;
+        const char *d = (ty & X_NULLABLE) ? "null" : ty == XT_INT ? "0" : ty == XT_FLOAT ? "0.0" : ty == XT_BOOL ? "false" : ty == XT_TEXT ? "\"\"" : NULL;
+        if (xt_is_dict(ty) && !(ty & X_NULLABLE)) {
+            const char *vd = dv == XT_INT ? "0" : dv == XT_FLOAT ? "0.0" : dv == XT_BOOL ? "false" : dv == XT_TEXT ? "\"\"" : NULL;
+            if (vd) snprintf(dflt, sizeof dflt, "%s(%s)", type, vd);
+            d = vd ? dflt : NULL;
+        }
+        if (!d) {
+            if (xt_is_dict(ty) && !(ty & X_NULLABLE)) snprintf(why, sizeof why, "%s: %s - a field's dict holds an int, a float, a bool or a text", name, type);
+            else if (b < XT_INT && !(ty & X_LIST_OF)) snprintf(why, sizeof why, "%s: %s - a field of an object starts as nothing: %s: %s?", name, type, name, type);
+            else snprintf(why, sizeof why, "%s: %s - a field is an int, a float, a bool, a text, a dict<K, V> or a player?", name, type);
+            tl_error(l, why);
+            return;
+        }
+        struct tlex dl = { d, l->file, l->line, 0, 0 };
+        tl_value(&dl, &v, 0);
+        if (dl.err) { l->err = 1; return; }
+    }
     const struct xunit *u = x_compiled(v.src);
     const struct xnode *r = u->ok ? u->root : NULL, *num = r && r->k == XN_NEG ? r->a : r;
     int dict = r && r->k == XN_DICT;
     int vt = dict ? -1 : num && num->k == XN_NUM && num->op != 'n' ? (num->op == 'b' ? XT_BOOL : num->op == 'f' ? XT_FLOAT : XT_INT) :
              r && r->k == XN_STR && !strchr(r->s, '{') ? XT_TEXT : 0;
     why[0] = 0;
-    if (xn_null(r)) {   // let name: K? = null - one of the host's objects or none (which kinds it keeps: the host's)
-        int t = type[0] ? x_type_named(type) : -1;
-        if (t < 0 || !(t & X_NULLABLE) || (t & X_LIST_OF) || X_TBASE(t) >= XT_INT)
-            snprintf(why, sizeof why, "let %s = null: a field that starts as nothing is an object or nothing - let %s: player? = null", name, name);
-    } else if (type[0] && x_type_named(type) >= 0 && X_TBASE(x_type_named(type)) < XT_INT) {
-        snprintf(why, sizeof why, "let %s: %s = ...: a field of an object starts as null, a handler sets it (%s = them)", name, type, name);
-    } else if (r && !vt) {
-        if (!x_data_node(dict ? r->a : r, what, sizeof what)) snprintf(what + strlen(what), sizeof what - strlen(what), " changes with the game");
-        else snprintf(what, sizeof what, "%.40s", v.src);
-        snprintf(why, sizeof why, "let %s = ...: a field starts as a number, a bool, a text or a dict<K, V>(default) - not %s", name, what);
+    if (!type[0] && r) {   // no type written: the value's (null has none - name: player?)
+        if (dict) { ty = (int)r->n; os_strcpy(type, "dict"); }
+        else if (vt > 0) { ty = vt; os_strcpy(type, vt == XT_BOOL ? "bool" : vt == XT_FLOAT ? "float" : vt == XT_TEXT ? "text" : "int"); }
+        else if (xn_null(r)) snprintf(why, sizeof why, "%s = null - a field that starts as nothing needs its type: %s: player?", name, name);
+    }
+    if (why[0] || !r) ;
+    else if (!type[0]) {   // no type: a value that is no data
+        if (!x_data_node(r, what, sizeof what)) snprintf(why, sizeof why, "%s = ... - a field starts as data: %s changes with the game", name, what);
+        else snprintf(why, sizeof why, "%s = ... - a field starts as a number, a bool, a text or a dict<K, V>(...) - not %.40s", name, v.src);
+    } else if (xn_null(r)) {   // name: K? = null - one of the host's objects or none (which kinds it keeps: the host's)
+        if (!(ty & X_NULLABLE) || (ty & X_LIST_OF) || X_TBASE(ty) >= XT_INT)
+            snprintf(why, sizeof why, "%s: %s = null - a field that starts as nothing is an object or nothing: %s: player?", name, type, name);
+    } else if (X_TBASE(ty) < XT_INT && !(ty & X_LIST_OF)) {
+        snprintf(why, sizeof why, "%s: %s = ... - a field of an object starts as nothing, a handler sets it (%s = them)", name, type, name);
+    } else if (r && !vt && !dict) {
+        if (!x_data_node(r, what, sizeof what)) snprintf(why, sizeof why, "%s: %s = ... - a field starts as data: %s changes with the game", name, type, what);
+        else snprintf(why, sizeof why, "%s: %s = ... - a field starts as a number, a bool, a text or a dict<K, V>(...) - not %.40s", name, type, v.src);
     } else if (dict && !x_data_node(r->a, what, sizeof what)) {
-        snprintf(why, sizeof why, "let %s = dict<K, V>(...): its default changes with the game (%s)", name, what);
+        snprintf(why, sizeof why, "%s = dict<K, V>(...) - its default changes with the game (%s)", name, what);
     } else if (dict && !xt_plain_val(xt_dict_val((int)r->n))) {
-        snprintf(why, sizeof why, "let %s = dict<K, V>(...): a field's dict holds an int, a float, a bool or a text", name);
-    } else if (type[0]) {
-        int t = dict ? 0 : x_type_named(type);
-        if (dict ? strncmp(type, "dict<", 5) != 0 : !(t == vt || (t == XT_FLOAT && vt == XT_INT)))
-            snprintf(why, sizeof why, "let %s: %s = ...: its value is %s", name, type, dict ? "a dict" : vt == XT_TEXT ? "a text" : vt == XT_BOOL ? "a bool" : "a number");
+        snprintf(why, sizeof why, "%s = %.60s - a field's dict holds an int, a float, a bool or a text", name, v.src);
+    } else if (dict ? X_TBASE(ty) != X_TBASE((int)r->n) || (ty & X_NULLABLE) : !(ty == vt || (ty == XT_FLOAT && vt == XT_INT))) {
+        snprintf(why, sizeof why, "%s: %s = ... - its value is %s", name, type, dict ? "another dict" : vt == XT_TEXT ? "a text" : vt == XT_BOOL ? "a bool" : "a number");
     }
     if (why[0]) {
         int cur = l->line;
@@ -7691,15 +7804,30 @@ internal void tl_let(struct tlex *l, tfile_fn fn, void *arg, const char *file) {
         l->line = cur;
     } else {
         char key[96];
-        snprintf(key, sizeof key, "%s%s%s", name, type[0] && !dict ? ":" : "", dict ? "" : type);
-        fn(arg, "let", key, &v, l);
+        snprintf(key, sizeof key, "%s%s%s", name, dict ? "" : ":", dict ? "" : type);
+        fn(arg, "field", key, &v, l);
         l->err = 0;
     }
     tval_free(&v);
 }
+// the end of a namespace, using or class line (l after what it declares; what: as it is written): the line ends it, as
+// every statement does (the player 2026-12-10: no ; there - the only ones the language had) - a ; or a { told, the
+// declaration still made. They hold the whole file: a { (here, or on a line of its own after them) is no body of
+// theirs - told once; its } then closes nothing, and what is between is read as the file's own
+internal void tl_head_end(struct tlex *l, const char *what) {
+    while (*l->s == ' ' || *l->s == '\t') l->s++;
+    if (*l->s == ';') {
+        char why[96];
+        snprintf(why, sizeof why, "%s - no ; after it: the line ends it", what);
+        tl_error(l, why);
+    } else if (*l->s == '{') {
+        tl_error(l, X_HEAD_BRACE_WHY);
+        l->head_brace = 1;
+    } else tl_line_end(l, "something after it on its line");
+}
 #define TL_DEPTH 8
 // (path: where file - its name in the messages - is; the language server's record says it, NULL the name is the path)
-// namespace a.b; / using a.b; at a file's top (key the word, l after it): before anything else of the file, a namespace
+// namespace a.b / using a.b at a file's top (key the word, l after it): before anything else of the file, a namespace
 // once, a using of a namespace there is, each once - its namespace and usings are the scan's (x_scan_file), this the
 // check of how they are written. *seen: 1 a namespace, 2 something else of the file read already
 internal int tl_ns_name(const char *s, size_t *n) {   // a.b.c: names, dots between - its length, 0 none
@@ -7718,7 +7846,7 @@ internal int tl_ns_name(const char *s, size_t *n) {   // a.b.c: names, dots betw
     *n = k;
     return k < 64;
 }
-// [abstract] class name : base; at a file's top (CLASSES; key "class" or "abstract", l after it) - after its namespace
+// [abstract] class name : base at a file's top (CLASSES; key "class" or "abstract", l after it) - after its namespace
 // and usings, before anything else, once; its base a class it reaches, no circle. *seen: 4 a class
 internal int x_class_resolve(int fi, const char *name);
 internal int x_class_base(int fi);
@@ -7726,25 +7854,23 @@ internal int x_class_inherits(int fi, int kind, const char *name);
 internal void tl_class_line(struct tlex *l, const char *key, const char *file, int *seen) {
     while (*l->s == ' ' || *l->s == '\t') l->s++;
     if (key[0] == 'a') {
-        if (strncmp(l->s, "class", 5) || (l->s[5] != ' ' && l->s[5] != '\t')) { tl_error(l, "abstract class name : base; - abstract is said of a class"); return; }
+        if (strncmp(l->s, "class", 5) || (l->s[5] != ' ' && l->s[5] != '\t')) { tl_error(l, "abstract class name : base - abstract is said of a class"); return; }
         for (l->s += 5; *l->s == ' ' || *l->s == '\t'; l->s++) {}
     }
     size_t n = 0, m = 0;
     char name[64], base[64] = "";
-    if (!tl_ns_name(l->s, &n) || memchr(l->s, '.', n)) { tl_error(l, "class name : base; - its name: a name"); return; }
+    if (!tl_ns_name(l->s, &n) || memchr(l->s, '.', n)) { tl_error(l, "class name : base - its name: a name"); return; }
     os_strcpyn(name, l->s, (int)n + 1);
     l->s += n;
     while (*l->s == ' ' || *l->s == '\t') l->s++;
     if (*l->s == ':') {
         for (l->s++; *l->s == ' ' || *l->s == '\t'; l->s++) {}
-        if (!tl_ns_name(l->s, &m)) { tl_error(l, "class name : base; - its base: a class's name (a.b.name: by its namespace)"); return; }
+        if (!tl_ns_name(l->s, &m)) { tl_error(l, "class name : base - its base: a class's name (a.b.name: by its namespace)"); return; }
         os_strcpyn(base, l->s, (int)m + 1);
         l->s += m;
         while (*l->s == ' ' || *l->s == '\t') l->s++;
     }
-    if (*l->s != ';') { tl_error(l, "class name : base; - its ; missing"); return; }
-    l->s++;
-    if (!tl_line_end(l, "something after the ;")) return;
+    tl_head_end(l, "class name : base");
     if (*seen & 4) { tl_error(l, "a second class - a file is one"); return; }
     if (*seen & 2) { tl_error(l, "the class before anything else of the file (after its namespace and usings)"); return; }
     *seen |= 4;
@@ -7756,7 +7882,7 @@ internal void tl_class_line(struct tlex *l, const char *key, const char *file, i
         if (b == fi) { tl_error(l, "a circle of bases - a class is no base of its own"); return; }
 }
 // a member written at a class file's top - key its name (a function's with its parameters), mod 'o' override, 'm'
-// merge, 0 neither; kind 'n' a name or function, 'r' a record, 'f' a field (let) - against its bases (CLASSES): the
+// merge, 0 neither; kind 'n' a name or function, 'r' a record, 'f' a field (name: type) - against its bases (CLASSES): the
 // mistake, NULL none. why: room for it
 internal const char *tl_member_why(const char *file, const char *key, char mod, int kind, char *why, size_t cap) {
     x_scan_ensure();
@@ -7764,16 +7890,25 @@ internal const char *tl_member_why(const char *file, const char *key, char mod, 
     const char *word = mod == 'o' ? "override" : "merge";
     if (fi < 0 || !g_xsf[fi].cls[0]) {
         if (!mod) return NULL;
-        snprintf(why, cap, "%s: a member of a class - in a class's file (class name : base;)", word);
+        snprintf(why, cap, "%s: a member of a class - in a class's file (class name : base)", word);
         return why;
     }
     char name[40];
     os_strcpyn(name, key, (int)(strcspn(key, "(") < 39 ? strcspn(key, "(") : 39) + 1);
-    if (kind == 'f') {
-        int b = x_class_inherits(fi, 'f', name);
-        if (mod) snprintf(why, cap, "%s let: a field is never replaced - a field of another name", word);
-        else if (b >= 0) snprintf(why, cap, "%s has the field %s already - a field isn't replaced: another name", g_xsf[b].cls, name);
+    if (kind == 'f') {   // a base's field: override name = value starts it otherwise (persona.c: of its type)
+        int b = x_class_inherits(fi, 'f', name), bn = x_class_inherits(fi, 'n', name);
+        if (bn < 0) bn = x_class_inherits(fi, 'r', name);
+        if (bn >= 0) snprintf(why, cap, "%s has %s, no field - a field of another name", g_xsf[bn].cls, name);
+        else if (mod == 'm') snprintf(why, cap, "merge is for a record a base has (merge lines = { ... }) - a base's field: override %s = value", name);
+        else if (mod && b < 0) snprintf(why, cap, "override %s: no base has the field %s - without override", name, name);
+        else if (!mod && b >= 0) snprintf(why, cap, "%s has the field %s - override %s = value starts it otherwise (or a field of another name)", g_xsf[b].cls, name, name);
         else return NULL;
+        return why;
+    }
+    int bf = x_class_inherits(fi, 'f', name);
+    if (bf >= 0) {
+        snprintf(why, cap, "%s has the field %s - a field is replaced by a field (override %s = value), not by a %s", g_xsf[bf].cls, name, name,
+                 kind == 'r' ? "record" : strchr(key, '(') ? "function" : "name");
         return why;
     }
     int b = x_class_inherits(fi, kind == 'r' ? 'r' : 'n', name);
@@ -7795,17 +7930,21 @@ internal void tl_ns_line(struct tlex *l, const char *key, int *seen, char (*uses
     while (*l->s == ' ' || *l->s == '\t') l->s++;
     size_t n = 0;
     char name[64];
-    if (!tl_ns_name(l->s, &n)) { tl_error(l, ns ? "namespace a.b; - its name: names with dots between" : "using a.b; - a namespace's name: names with dots between"); return; }
+    if (!tl_ns_name(l->s, &n)) { tl_error(l, ns ? "namespace a.b - its name: names with dots between" : "using a.b - a namespace's name: names with dots between"); return; }
+    int c = x_static_class(l->s, n);   // using aoai.situation: a class of the host's (USING A CLASS)
     os_strcpyn(name, l->s, (int)n + 1);
     l->s += n;
-    while (*l->s == ' ' || *l->s == '\t') l->s++;
-    if (*l->s != ';') { tl_error(l, ns ? "namespace a.b; - its ; missing" : "using a.b; - its ; missing"); return; }
-    l->s++;
-    if (!tl_line_end(l, "something after the ;")) return;
+    tl_head_end(l, ns ? "namespace a.b" : "using a.b");
     if (*seen & 6) { tl_error(l, ns ? "the namespace before anything else of the file" : "using before anything else of the file (after its namespace)"); return; }
     if (ns) {
         if (*seen & 1) { tl_error(l, "a second namespace - a file has one"); return; }
+        if (c) { tl_error(l, X_NS_CLASS_WHY); return; }
         *seen |= 1;
+        return;
+    }
+    if (c) {
+        if (*seen & (c << 3)) { tl_error(l, "using this class twice"); return; }
+        *seen |= c << 3;
         return;
     }
     for (int i = 0; i < *nuse; i++) if (!strcmp(uses[i], name)) { tl_error(l, "using this namespace twice"); return; }
@@ -7814,13 +7953,13 @@ internal void tl_ns_line(struct tlex *l, const char *key, int *seen, char (*uses
     os_strcpy(uses[(*nuse)++], name);
 }
 internal void tfile_parse_at(const char *path, const char *file, const char *text, tfile_fn fn, void *arg) {
-    struct tlex l = { text, file, 1, 0 };
+    struct tlex l = { text, file, 1, 0, 0 };
     xr_file(path ? path : file, text, 0);   // (the language server's record: the code page's text)
     char record[160] = "";   // the record being read (lines; a record in it: prompt.tools)
     int record_line[TL_DEPTH], depth = 0;   // where each open record starts; how many are open
     const struct xnsref *nsr = x_nsref_of(file);   // its namespace: its names into its table too (NAMESPACES) -
     if (x_scan_is_class(file)) nsr = NULL;          // a class file's are its members (CLASSES)
-    int ns_seen = 0, nuse = 0;
+    int ns_seen = 0, nuse = 0, head = 0;   // head: the line before a namespace, using or class one (tl_head_end)
     char uses[8][64];
     for (;;) {
         tl_blank(&l, 1);
@@ -7830,9 +7969,18 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
         }
         l.err = 0;
         const char *start = l.s;
-        if (*l.s == '}') {
+        int after_head = head;
+        head = 0;
+        if (*l.s == '{' && !depth && after_head) {   // class x : base, then { on a line of its own (tl_head_end)
             l.s++;
-            if (!depth) tl_error(&l, "a } too many");
+            tl_error(&l, X_HEAD_BRACE_WHY);
+            l.head_brace = 1;
+        } else if (*l.s == '}') {
+            l.s++;
+            if (!depth && l.head_brace) {   // that { 's }: told at the {
+                l.head_brace = 0;
+                tl_line_end(&l, "something after the }");
+            } else if (!depth) tl_error(&l, "a } too many");
             else {
                 char *dot = strrchr(record, '.');
                 if (dot) *dot = 0;
@@ -7850,11 +7998,13 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
             while (*l.s && (x_isalnum((unsigned char)*l.s) || *l.s == '_') && n < 47) key[n++] = *l.s++;
             key[n] = 0;
             if (!depth && ((n == 9 && !strcmp(key, "namespace")) || (n == 5 && !strcmp(key, "using"))) && (*l.s == ' ' || *l.s == '\t')) {
-                tl_ns_line(&l, key, &ns_seen, uses, &nuse);   // namespace a.b; using c.d; (NAMESPACES)
+                tl_ns_line(&l, key, &ns_seen, uses, &nuse);   // namespace a.b, using c.d (NAMESPACES)
+                head = 1;
                 goto next;
             }
             if (!depth && ((n == 5 && !strcmp(key, "class")) || (n == 8 && !strcmp(key, "abstract"))) && (*l.s == ' ' || *l.s == '\t')) {
-                tl_class_line(&l, key, file, &ns_seen);   // [abstract] class name : base; (CLASSES)
+                tl_class_line(&l, key, file, &ns_seen);   // [abstract] class name : base (CLASSES)
+                head = 1;
                 goto next;
             }
             if (!depth) ns_seen |= 2;
@@ -7867,22 +8017,45 @@ internal void tfile_parse_at(const char *path, const char *file, const char *tex
                 key[n] = 0;
                 if (!n) { tl_error(&l, mod == 'o' ? "override name => ... - the name it replaces" : "merge rec = { ... } - the record it adds to"); goto next; }
             }
-            if (n == 3 && !strcmp(key, "let") && (*l.s == ' ' || *l.s == '\t')) {   // let name = value: a field
-                if (depth) tl_error(&l, "let at the file's top only - a record's entries are values");
-                else {
-                    char fname[40], why[200];
-                    const char *q = l.s + strspn(l.s, " \t");
-                    size_t k = strspn(q, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
-                    os_strcpyn(fname, q, (int)(k < 39 ? k : 39) + 1);
-                    const char *mw = tl_member_why(file, fname, mod, 'f', why, sizeof why);   // (CLASSES)
-                    if (mw) x_error("%s:%d: %s", file, l.line, mw);
-                    tl_let(&l, fn, arg, file);
+            // const name = value: the class's own value, the same in every AI and never set - a name = value of a class
+            // file is a field (tl_field); a file without a class has no instances, its names are all the same everywhere
+            int konst = 0, cls = !depth && x_scan_is_class(file);
+            if (!depth && n == 5 && !strcmp(key, "const") && (*l.s == ' ' || *l.s == '\t')) {
+                konst = 1;
+                while (*l.s == ' ' || *l.s == '\t') l.s++;
+                n = 0;
+                while (*l.s && (x_isalnum((unsigned char)*l.s) || *l.s == '_') && n < 47) key[n++] = *l.s++;
+                key[n] = 0;
+                const char *q = l.s + strspn(l.s, " \t");
+                if (!n) { tl_error(&l, "const name = value - its name"); goto next; }
+                if (!cls) { tl_error(&l, "const in a file without a class - its names are the same everywhere already: name = value"); goto next; }
+                if (*q != '=' || q[1] == '=' || q[1] == '>' || q[1 + strspn(q + 1, " \t")] == '{') {
+                    tl_error(&l, "const name = value - data: no type, no function, no => (worked out), no record (a class's records are its own already)");
+                    goto next;
                 }
+            }
+            if (n == 3 && !strcmp(key, "let") && (*l.s == ' ' || *l.s == '\t')) {   // a file's let: gone (tl_field)
+                tl_error(&l, depth ? "let in a record - a record's entries are name = value"
+                                   : "let at a file's top is gone - a class's field is name = value, name: type or name: type = value");
                 goto next;
             }
+            if (n > 0 && n < 40 && !konst) {   // name: type (= value), and a class's name = value: a field
+                const char *q = l.s + strspn(l.s, " \t");
+                int typed = *l.s == ':' && l.s[1] != ':';
+                if (typed && depth) { tl_error(&l, "name: type in a record - a field is a class's, at its top; a record's entries are name = value"); goto next; }
+                if (typed && !cls) { tl_error(&l, "name: type in a file without a class - a field is an AI's: a class's file (class name : base)"); goto next; }
+                if (typed || (cls && *q == '=' && q[1] != '=' && q[1] != '>' && q[1 + strspn(q + 1, " \t")] != '{')) {
+                    char why[200];
+                    const char *mw = tl_member_why(file, key, mod, 'f', why, sizeof why);   // (CLASSES)
+                    if (mw) x_error("%s:%d: %s", file, l.line, mw);
+                    l.s = typed ? l.s : q;
+                    tl_field(&l, key, fn, arg, file);
+                    goto next;
+                }
+            }
             if (n && *l.s == '(' && !depth && tl_declaration(key)) {   // include() and register_personality(): gone (CLASSES)
-                tl_error(&l, key[0] == 'i' ? "include(...) is gone - a class names its base: class knight : pack_base;"
-                                           : "register_personality() is gone - a personality is a class: class fuchs : computer; (abstract class: one no AI gets)");
+                tl_error(&l, key[0] == 'i' ? "include(...) is gone - a class names its base: class knight : pack_base"
+                                           : "register_personality() is gone - a personality is a class: class fuchs : computer (abstract class: one no AI gets)");
                 goto next;
             }
             if (n && *l.s == '(') {   // a function: name(a, b) - its parameters into the key as "name(a,b)"
