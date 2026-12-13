@@ -233,7 +233,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   Conquest Two Planets with moons), climate and biomes, mountains, plateaus, hills, rivers with fords
   and deltas, fjords, lakes, oases, swamps, forests by climate, resources, animals (on the alien planet too) and teams
   together. Every start is checked to be playable, and gets all of its own resources: what finds no room in their
-  ring is piled beside its Capitol. A continent is one land on foot: no ridge or forest walls a part of it off.
+  ring is piled beside its Capitol. A continent is one land on foot: no ridge or forest walls a part of it off, and a
+  wading way laid across the sea slopes off into the deep water at its sides instead of ending in a drop.
 - **Starts:** a Capitol; a built town (a Granary amid its farms, a production building of each kind, a Temple, a
   Hospital, a University, a Settlement and two towers at every mine, the Capitol's Houses, a Canine Scout, the citizens
   at work - its buildings packed as the AI packs them, no way cut, nothing shut in); nomads; landfall from
