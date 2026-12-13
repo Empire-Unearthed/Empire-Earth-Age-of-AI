@@ -46,6 +46,16 @@ worthy => me.strength * 2 < them.strength
 my_dead => them.kills(me, units) > many_dead
 their_dead => me.kills(them, units) > many_dead
 
+// how he sees them (ai/regard.c): strength earns his respect - a strong stranger a rival worth courting, no threat -,
+// weakness his contempt: the weak are prey unless they have earned his trust
+merge regard = {
+    stronger = 200%,   // worthy
+    weaker = 50%,      // a weakling
+    stronger_unknown = roles.rival,
+    weaker_liked => trust > 0 ? roles.ward : roles.prey,
+    weaker_unknown = roles.prey,
+}
+
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)
     greeting => [
         players_in > 5 && chance(50%) ? "So many tents on my steppe. There will be fewer soon.",

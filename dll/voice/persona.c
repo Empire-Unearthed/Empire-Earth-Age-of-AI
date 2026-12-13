@@ -971,23 +971,29 @@ internal double persona_decide(ee_player *pl, int k, ee_player *them, ee_player 
     }
     return no[k];
 }
-internal int persona_number(ee_player *pl, const char *expr, double *out) {
+internal int persona_value(ee_player *pl, ee_player *them, const char *expr, double *num, char *text, int cap) {
     const struct persona *p = persona_of(pl);
     if (!p && g_has_computer) p = &g_computer;
     if (!p) return 0;
     texts_load();
     struct xctx c;
     memset(&c, 0, sizeof c);
-    c.pl = pl; c.found = 1;
+    c.pl = pl; c.other = them; c.found = 1;
     c.vars[0] = &p->vars;
     c.vars[2] = &g_vars_sys;
     c.game = 1;
     struct xval x;
     if (!x_eval(expr, &c, &x)) return 0;
-    if (!x.w || !x.has_n || x.obj) { x_error("%s of %s: not a number", expr, p->file); return 0; }
-    *out = x.n;
-    return 1;
+    if (num) {
+        if (!x.w || !x.has_n || x.obj) { x_error("%s of %s: not a number", expr, p->file); return 0; }
+        *num = x.n;
+        return 1;
+    }
+    if (!x.w || !x.has_s || x.has_n || x.obj) { x_error("%s of %s: not a text", expr, p->file); return 0; }
+    os_strcpyn(text, x.s, cap);
+    return 2;
 }
+internal int persona_number(ee_player *pl, const char *expr, double *out) { return persona_value(pl, NULL, expr, out, NULL, 0); }
 internal uint32_t text_hash(const char *s) { uint32_t h = 2166136261u; while (*s) h = (h ^ (uint8_t)*s++) * 16777619u; return h | 1; }
 // p's line for situation k, worked out now (out, cap bytes): its value - one of a list's items, what holds of its
 // conditions; not the text said last time (`last`, a hash) when it can be another (up to 3 tries). Returns how many

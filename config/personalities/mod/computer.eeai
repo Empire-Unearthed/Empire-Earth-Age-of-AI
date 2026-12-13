@@ -57,6 +57,27 @@ memory = {
     losses = { weight = 100%, fade => 30 * (150% - forgiveness) },
 }
 
+// HOW I SEE THEM (ai/regard.c; the diplomacy screen shows it, no decision reads it yet): their strength against mine
+// - stronger from `stronger` (them.strength / me.strength), weaker up to `weaker`, else about equal - and how I stand
+// with them - disliked (they betrayed me, or someone so lately that I still hold it against them, or my opinion is
+// `disliked` or less), liked (they have my trust: allied long enough, or my opinion is `liked` or more), else unknown -
+// make a role: the cell of the two. A cell may be worked out (=>) with my names: them, opinion, trust, at_war ...
+// A personality changes cells or borders with merge regard = { weaker_unknown = roles.prey }.
+roles = {
+    protector = "protector", friend = "friend", ward = "ward",
+    threat = "threat", rival = "rival", nobody = "nobody",
+    danger = "danger", enemy = "enemy", prey = "prey",
+}
+regard = {
+    stronger = 150%,
+    weaker = 67%,
+    liked = 25%,
+    disliked = -15%,
+    stronger_liked = roles.protector, stronger_unknown = roles.threat, stronger_disliked = roles.danger,
+    equal_liked = roles.friend, equal_unknown = roles.rival, equal_disliked = roles.enemy,
+    weaker_liked = roles.ward, weaker_unknown = roles.nobody, weaker_disliked = roles.prey,
+}
+
 decide = {
     // What the AI wants in its diplomacy - me is the AI, them the other player, enemy my strongest enemy (there may be
     // none: check it, enemy && ...). Each a number. A personality's own come first; when one fails (a mistake, told in

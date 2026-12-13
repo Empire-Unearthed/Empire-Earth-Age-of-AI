@@ -40,6 +40,9 @@ internal double persona_decide(ee_player *pl, int k, ee_player *them, ee_player 
 // a number of AI pl's personality: an expression of its names worked out with the AI as me ("memory.war.fade": its
 // record's member) - its own names, its layers' after them; 0 none (a mistake: told), *out untouched
 internal int persona_number(ee_player *pl, const char *expr, double *out);
+// ... worked out with them as them (NULL: none) - a number into *num, or (num NULL) a text into text (cap bytes): 1 a
+// number, 2 a text, 0 none (a mistake: told)
+internal int persona_value(ee_player *pl, ee_player *them, const char *expr, double *num, char *text, int cap);
 internal const char *player_name(ee_player *pl);
 internal int trait(ee_player *pl, enum trait t);
 internal float capit_share(ee_player *pl);

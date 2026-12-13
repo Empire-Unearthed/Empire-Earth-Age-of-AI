@@ -53,6 +53,15 @@ their_dead => me.kills(them, units) > many_dead
 in_debt => slights[them] > favours[them]
 full_page => slights[them] >= 6
 
+// how she sees them (ai/regard.c): the weak who aren't hostile are her wards - pets to keep in hand -, and she trusts
+// no one strong, however friendly
+merge regard = {
+    stronger = 200%,   // a rival in her book
+    weaker = 50%,      // a pawn
+    stronger_liked = roles.threat,
+    weaker_unknown = roles.ward,
+}
+
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)
     greeting => [
         players_in == 2 && chance(50%) ? "Just the two of us? How intimate.",

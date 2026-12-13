@@ -170,6 +170,12 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   `opinion_fades = 1` ([ai_base], off by default until measured): then an AI's opinion is what is left of those
   events, and an ally attacked, threats (made, given in to, left empty), a broken tribute, help in its wars and its
   losses count too - being allied or at war gives nothing by itself, only deeds count.
+- `regard = { ... }` in `mod/computer.eeai`: how an AI sees each player - a role (protector, friend, ward, threat,
+  rival, nobody, danger, enemy, prey) from the player's strength against its own (stronger, equal, weaker), its
+  opinion and its trust (liked, unknown, disliked); a personality sets the borders and the role of each of the nine
+  cells with `merge regard = { ... }` (personalities README "regard": Khan sees a weak stranger as prey, Livia as a
+  ward). The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.2x), trusted"), lines ask
+  for it with `role` and `trust`. Nothing decides by it yet.
 
 ### License
 

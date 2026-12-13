@@ -2316,16 +2316,6 @@ ds_in_threatens = {
     pl = "grozi:",
     ru = "угрожает:",
 }
-ds_why = {
-    en = "Why",
-    de = "Warum",
-    fr = "Pourquoi",
-    es = "Por qué",
-    it = "Perché",
-    pt_br = "Por quê",
-    pl = "Dlaczego",
-    ru = "Почему",
-}
 mem_start = {
     en = "first impression",
     de = "erster Eindruck",
@@ -2455,6 +2445,156 @@ mem_left_alliance = {
     pt_br = "deixou a aliança",
     pl = "opuścił sojusz",
     ru = "вышел из союза",
+}
+ds_sees_you_as = {
+    en = "Sees you as",
+    de = "Sieht Sie als",
+    fr = "Vous voit comme",
+    es = "Le ve como",
+    it = "La vede come",
+    pt_br = "Vê você como",
+    pl = "Widzi cię jako",
+    ru = "Видит вас как",
+}
+role_protector = {
+    en = "protector",
+    de = "Beschützer",
+    fr = "protecteur",
+    es = "protector",
+    it = "protettore",
+    pt_br = "protetor",
+    pl = "obrońca",
+    ru = "покровитель",
+}
+role_friend = {
+    en = "friend",
+    de = "Freund",
+    fr = "ami",
+    es = "amigo",
+    it = "amico",
+    pt_br = "amigo",
+    pl = "przyjaciel",
+    ru = "друг",
+}
+role_ward = {
+    en = "ward",
+    de = "Schützling",
+    fr = "protégé",
+    es = "protegido",
+    it = "protetto",
+    pt_br = "protegido",
+    pl = "podopieczny",
+    ru = "подопечный",
+}
+role_threat = {
+    en = "threat",
+    de = "Bedrohung",
+    fr = "menace",
+    es = "amenaza",
+    it = "minaccia",
+    pt_br = "ameaça",
+    pl = "zagrożenie",
+    ru = "угроза",
+}
+role_rival = {
+    en = "rival",
+    de = "Rivale",
+    fr = "rival",
+    es = "rival",
+    it = "rivale",
+    pt_br = "rival",
+    pl = "rywal",
+    ru = "соперник",
+}
+role_nobody = {
+    en = "nobody",
+    de = "niemand",
+    fr = "personne",
+    es = "nadie",
+    it = "nessuno",
+    pt_br = "ninguém",
+    pl = "nikt",
+    ru = "никто",
+}
+role_danger = {
+    en = "danger",
+    de = "Gefahr",
+    fr = "danger",
+    es = "peligro",
+    it = "pericolo",
+    pt_br = "perigo",
+    pl = "niebezpieczeństwo",
+    ru = "опасность",
+}
+role_enemy = {
+    en = "enemy",
+    de = "Feind",
+    fr = "ennemi",
+    es = "enemigo",
+    it = "nemico",
+    pt_br = "inimigo",
+    pl = "wróg",
+    ru = "враг",
+}
+role_prey = {
+    en = "prey",
+    de = "Beute",
+    fr = "proie",
+    es = "presa",
+    it = "preda",
+    pt_br = "presa",
+    pl = "ofiara",
+    ru = "добыча",
+}
+rg_stronger = {
+    en = "stronger",
+    de = "stärker",
+    fr = "plus fort",
+    es = "más fuerte",
+    it = "più forte",
+    pt_br = "mais forte",
+    pl = "silniejszy",
+    ru = "сильнее",
+}
+rg_equal = {
+    en = "about as strong",
+    de = "etwa gleich stark",
+    fr = "à peu près aussi fort",
+    es = "casi igual de fuerte",
+    it = "forte più o meno uguale",
+    pt_br = "quase tão forte",
+    pl = "mniej więcej równie silny",
+    ru = "примерно равны по силе",
+}
+rg_weaker = {
+    en = "weaker",
+    de = "schwächer",
+    fr = "plus faible",
+    es = "más débil",
+    it = "più debole",
+    pt_br = "mais fraco",
+    pl = "słabszy",
+    ru = "слабее",
+}
+rg_trusted = {
+    en = "trusted",
+    de = "vertraut",
+    fr = "de confiance",
+    es = "de confianza",
+    it = "fidato",
+    pt_br = "confiável",
+    pl = "zaufany",
+    ru = "доверяет",
+}
+rg_distrusted = {
+    en = "distrusted",
+    de = "misstraut",
+    fr = "méfiant",
+    es = "desconfía",
+    it = "non si fida",
+    pt_br = "desconfia",
+    pl = "nie ufa",
+    ru = "не доверяет",
 }
 mem_allied_time = {
     en = "time allied",

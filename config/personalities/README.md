@@ -588,6 +588,8 @@ Shortcuts: my own `epoch`, traits, `allies` and `enemies` without `me.` (`aggres
 | `A.at_war(B)` | 1 when A and B are enemies, both of them |
 | `A.allied(B)` | 1 when A and B are allied, both of them |
 | `A.hostile(B)` | 1 when A treats B as an enemy (whatever B does) |
+| `A.trust(B)` | whether AI A trusts B: 1 - allied, its trust earned (the alliance has held long enough, by A's caution); -1 - B betrayed A once, or another so lately that it still counts (by A's forgiveness); 0 neither - nothing for a human A |
+| `A.role(B)` | how AI A sees B, by B's strength against A's own and A's opinion and trust (the personality's regard record): "protector", "friend", "ward", "threat", "rival", "nobody", "danger", "enemy" or "prey" - nothing for a human A or before A's first look (a minute into the game) |
 | `A.war_minutes(B)` | how long the war of A and B has lasted: from both enemies until both are allied again (a peace offer doesn't end it; in peace_accept: the war just ended) - nothing without a war |
 | `A.alliance_minutes(B)` | how long A and B have been allied - nothing when they are not |
 | `A.betrayals(B)` | how often A turned on B while they were allied (an alliance of 2 minutes or more: a peace broken at once is war, not betrayal) - (B, minutes): in the last minutes; in betrayed the betrayals before the one it is about |
@@ -610,6 +612,8 @@ Shortcuts: my own `epoch`, traits, `allies` and `enemies` without `me.` (`aggres
 | `opinion` | me.opinion(them): what I think of them |
 | `at_war` | me.at_war(them): 1 when we are enemies, both of us |
 | `allied` | me.allied(them): 1 when we are allied, both of us |
+| `trust` | me.trust(them): whether I trust them: 1 trusted, -1 distrusted, 0 neither |
+| `role` | me.role(them): how I see them: protector, friend, ward, threat, rival, nobody, danger, enemy, prey |
 | `language` | the game's language: de, en, fr, ... - nothing in a decision, alike on every PC |
 | `llm_equal` | 1 when the language model is told nothing of who plays the computer ([llm] llm_equal; 0 in a multiplayer game's decision) |
 | `llm_constrained` | 1 when the language model decides within the rules' limits ([llm] llm_constrained; 0 in a multiplayer game's decision) |
@@ -846,6 +850,38 @@ it), `attacked_ally` (they declared war on its ally), `threatened`, `gave_in` (i
 `empty_threat` (they did not carry out a threat), `broken_tribute` (a tribute each minute they could not pay), `help`
 (their kills of its enemies), `losses` (what it lost in its war with them). Without `opinion_fades` the last seven
 count nothing.
+
+## regard: how the AI sees a player
+
+On top of the opinion each AI sees each player in a role, from three things: how strong the other is against it
+(`me.strength` against `them.strength`: stronger, equal, weaker), what it thinks of it (liked, unknown, disliked)
+and whether it trusts it (`trust`: 1 an ally of both sides it trusts, -1 one that betrayed it, or betrayed
+anyone lately - 25 minutes, 5 when it forgives easily -, else 0; trust counts before the opinion). The nine cells
+give the role: `regard = { ... }` in `mod/computer.eeai` holds the borders (`stronger`: the other's strength from
+which on it is stronger, `weaker` up to which it is weaker, `liked` and `disliked` on the opinion's scale) and a role
+per cell, `<row>_<column>`. The roles: `protector`, `friend`, `ward`, `threat`, `rival`, `nobody`, `danger`,
+`enemy`, `prey` - eeaimod's table:
+
+| | liked | unknown | disliked |
+|---|---|---|---|
+| stronger | protector | threat | danger |
+| equal | friend | rival | enemy |
+| weaker | ward | nobody | prey |
+
+A role changes after three minutes in a row of reading the same new one. A personality changes cells and borders:
+
+```
+merge regard = {
+    // a conqueror: only twice its strength is stronger, a weak stranger is prey, a weak friend only while trusted
+    stronger = 200%,
+    weaker = 50%,
+    weaker_unknown = roles.prey,
+    weaker_liked => trust > 0 ? roles.ward : roles.prey,
+}
+```
+
+The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.2x), trusted"), lines can ask for it
+(`role`, `trust`; `me.role(them)` a text, nothing for a player the AI doesn't see). Nothing decides by the role yet.
 
 ## mod/system.eeai and mod/prompt.eeai
 

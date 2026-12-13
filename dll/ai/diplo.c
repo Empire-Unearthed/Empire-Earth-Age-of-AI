@@ -1614,6 +1614,11 @@ internal void reputation_pass(uint32_t now) {
     g_rep_seen = 1;
 }
 
+// ai/regard.c (after this file): how each AI sees each player
+internal void regard_pass(ee_player *pl, int ai, uint32_t now);
+internal void regard_reset(void);
+internal void regard_dump(char *out, int ai, int j);
+internal void regard_roles(char *out);
 internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
     persona_assign(pl);
     x_errors_show();   // strict parsing: a mistake in the texts at once
@@ -1748,6 +1753,7 @@ internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
                 hum_op_add(j, (int)ai, h);
             }
         }
+        if (!first) regard_pass(pl, (int)ai, now);   // how it sees each player now (ai/regard.c)
         if (!first) diplo_initiative(pl, (int)ai, now);
     }
     if (!g_sit.last_sit[ai] || now - g_sit.last_sit[ai] >= 10000) {
@@ -1774,6 +1780,7 @@ internal void diplo_new_game(void) {
     memset(g_offer_ignored, 0, sizeof g_offer_ignored);
     memset(g_betrayal_t, 0, sizeof g_betrayal_t);
     mem_reset();
+    regard_reset();
     memset(g_kills, 0, sizeof g_kills);
     memset(g_kills_min, 0, sizeof g_kills_min);
     memset(g_kills_min_t, 0, sizeof g_kills_min_t);
@@ -2125,7 +2132,8 @@ internal void cmd_diplo(char *out, const char *args) {
               g_promise[a][5], g_promise[a][6], g_lord[a] == b ? " - accepted" : "");
         return;
     }
-    if (sscanf(args, "why %d %d", &a, &b) == 2) {   // diplo why A B: AI A's opinion of B by kind, the pair's last events
+    if (!strcmp(args, "roles")) { regard_roles(out); return; }   // diplo roles: how each AI sees each player (ai/regard.c)
+    if (sscanf(args, "why %d %d", &a, &b) == 2) {   // diplo why A B: AI A's opinion of B by kind, its role, the pair's last events
         if (a < 1 || a > 15 || b < 1 || b > 15) { REPLY("error: diplo why A B (players 1-15)\n"); return; }
         float sum = 0;
         REPLY("P%d's opinion of P%d: %.2f\n", a, b, g_opinion[a][b]);
@@ -2136,7 +2144,9 @@ internal void cmd_diplo(char *out, const char *args) {
         REPLY("  %-18s %+8.2f\n", "earlier", g_opinion[a][b] - sum);
         char why[300];
         mem_why(why, sizeof why, a, b, 3);
-        REPLY("why: %s\nthe last events:\n", why);
+        REPLY("why: %s\n", why);
+        regard_dump(out, a, b);
+        REPLY("the last events:\n");
         for (uint32_t q = 0, shown = 0; q < MEM_N && q < g_mem.next && shown < 20; q++) {
             uint32_t i = (g_mem.next - 1 - q) % MEM_N;
             if (g_mem.e[i].ai != a || g_mem.e[i].j != b) continue;
