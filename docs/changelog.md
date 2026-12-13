@@ -67,7 +67,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   under it Propose, What would it take?, Clear and a line to write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations
   and the tributes running. On the right the items, a click each into your offer: Give resources and Ask for
   resources (a line of 100 - in it the resource to pick, the amount to type and once or each minute for 10
-  minutes), peace, an alliance, it becoming your vassal, war on a third player declared by you or by it - grey while
+  minutes), peace, an alliance, it becoming your vassal, war on another player (one entry: its line in your offer has a
+  button for who declares it, you or it, and one for on whom, each stepping to the next war that can be) - grey while
   it can't be, a click says why -, and Declare war (a second click declares it: one-sided, no answer needed). An offer to a computer player is proposed: the AI
   answers by its personality's rules (what the treaty is worth to it, its opinion, its pride after a declaration of
   war, its allies' say) and, when it refuses for the price alone, names the tribute that would do; "What would it
@@ -91,6 +92,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 
 ### Fixes
 
+- Easy AIs stopped training after a saved game was loaded (GitHub issue 17): their population limit came back as 0,
+  so they stayed at the citizens they had. Their limit now follows the humans' population again every minute, as
+  `pop_follow_human=1` says. Before, it was set once at the start and never updated.
 - The ground drawn without its textures (only its colours and shading) until something else was drawn first, such as
   a unit selected: the mod's renderer took from the game's states whether a texture was bound, and the game sometimes
   had none bound right before the ground.

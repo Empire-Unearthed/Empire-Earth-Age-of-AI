@@ -959,6 +959,19 @@ internal void __thiscall hook_pop_cap(ee_player *pl) {
     if (!cfg_of(pl)->pop_follow && !is_vanilla(pl)) player_set_pop_cap(pl, game_unit_limit(pl));
 }
 
+// THE CAP'S MINUTE WITHOUT THE GAME'S COMPUTER PLAYER (GitHub issue 17: easy AIs stopped at 8 citizens). The cap is
+// recomputed in the game's update (0x43F91A: +next_pop_cap, every 60 s), which plays only its first update while it is
+// off (eeaimod.c cp_update_own): the cap stayed what the humans had at the start, and a loaded game kept 0 - the
+// player's init zeroes it (0x42F1C8) and the first update isn't played again. An AI with its own cap (Ignorieren off:
+// classic pacing, easy's default) trained nothing after a load. Checked: Large Islands, 3 easy AIs, saved at 1.6 min
+// with 143 each, loaded - 0 each in EE and AoC before. The game's own minute step, from the mod's update.
+internal void pop_cap_tick(ee_player *pl, uint32_t now) {
+    if (player_get_next_pop_cap(pl) > now + 60000u) player_set_next_pop_cap(pl, 0);   // a time from another game
+    if (player_get_next_pop_cap(pl) > now) return;
+    hook_pop_cap(pl);
+    player_set_next_pop_cap(pl, now + 60000u);
+}
+
 
 // Citizens without useful work: unassigned ones plus those beyond their resource's target.
 internal int idle_citizens(ee_player *pl) {

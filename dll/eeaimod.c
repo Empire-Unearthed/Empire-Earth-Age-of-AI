@@ -798,6 +798,7 @@ internal int cp_update_own(ee_player *pl, uint32_t now) {
     ee_resource_mgr *rm = cm ? civ_mgr_get_resource_mgr(cm) : NULL;
     if (!rm) return 0;
     if (!told[idx] && g_log) { told[idx] = 1; log_locked("# game ai: P%u at %.1f min: the game's computer player is off for it (aoai_enabled=1) - only the mod's own code plays it\n", idx, now / 60000.0); }
+    pop_cap_tick(pl, now);   // ai/econ.c: the cap's minute, part of the update not played
     rm_tick(rm, now, 0);
     return 1;
 }
