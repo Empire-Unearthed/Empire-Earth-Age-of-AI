@@ -146,6 +146,12 @@ extern "C" ee_goal *build_goal_init(ee_build_goal *build_goal, ee_player *pl, ee
     return layer::as<ee_goal *>(theGoal);
 }
 
+// a heal (his goal.c reads the vtable: EEUGHealUnit); OpenEE64 tells a goal's class by its kind, CreateGoal's case 15
+extern "C" int goal_is_heal(const ee_goal *g)
+{
+    return layer::obj<EEUnitGoal>(g)->GetKind() == kGoalHealUnit ? 1 : 0;
+}
+
 extern "C" int calamity_check(int cal, ee_unit *caster, ee_unit *target, int x, int y)
 {
     EECalamityManager* theManager = EECalamityManager::GetInstance();

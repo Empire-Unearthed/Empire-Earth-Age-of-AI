@@ -22,6 +22,7 @@ combat_mgr_attack_plan_ok	read as adapter: Agree: 0x47360A is EECPCombatManager:
 combat_mgr_targets	used only by combat_mgr_target and combat_mgr_target_count, which the layer defines (openee64/api/attack.cpp)
 continent_mgr_area_at	call to member function 'GetPathAreaAt' is ambiguous
 continent_mgr_region	call to member function 'GetContinent' is ambiguous
+dialog_back_init	not yet (not reached in a game): EEUIBGenericBackground's constructor takes a const GEColor* where his spec passes float rgb[3] - a hand adapter would build the GEColor. Only the mod's diplomacy screen makes one, and that screen has no way in on OpenEE64 yet
 dmg_model_damage_points	static assertion failed due to requirement 'sizeof(int) == 0': no plain way from his type to ours: a hand-written adapter
 dmg_model_get_shadow_key	static assertion failed due to requirement 'sizeof(unsigned int) == 0': no plain way from his type to ours: a hand-written adapter
 dmg_model_loading_at	reinterpret_cast from 'volatile bool *' to 'uint8_t *' (aka 'unsigned char *') casts away qualifiers
@@ -693,6 +694,7 @@ spec_call	retail only: spec check of retail call sites against the running exe; 
 spec_check	retail only: spec checks against the retail exe; not run on OpenEE64 (no exe to recognise)
 spec_code	retail only: retail exe address check; meaningless on OpenEE64
 spec_data	retail only: retail exe data address check; meaningless on OpenEE64
+spec_export	retail only: the spec check's export lookup (GetModuleHandleA/GetProcAddress, exe.c), called from gen/gen.c, which the module does not compile
 spec_import	retail only: retail import-table lookup; OpenEE64 is one exe without Low-Level Engine.dll
 spec_in_image	retail only: retail image bounds; on OpenEE64 only the test pipe could reach it (off by default), where an RTTI-name fallback would serve
 spec_log	retail only: start-log of retail spec values; the layer's api_log replaces it
@@ -710,6 +712,7 @@ terrain_refresh	not yet (not reached in a game): a layer terrain_refresh (or map
 tile_has_tree	use of undeclared identifier 'GetTileHasTree'
 transform_mul_export	retail only: retail Low-Level Engine.dll export; collect_install calls it unconditionally at install, so the missing.h stub logs once, and the NULL it returns is the right answer
 ts_cs_import	retail only: retail Low-Level Engine.dll export; the UI and ghost locks need layer versions of ui_lock_try/ui_lock_leave/ghosts_enter, not this
+ui_dialog_init	not yet (not reached in a game): EEUIFError's constructor on memory the mod allocated - a qualified call is ambiguous with the implicit copy constructor and returns nothing; a layer adapter would placement-new EEUIFError(manager). Only the mod's diplomacy screen makes one, and that screen has no way in on OpenEE64 yet
 ui_form_control_by_event	not yet (not reached in a game): a layer ui_form_control_by_event over UIForm::mControls and each UIControl's trigger events (OpenEE64 UIControl's event list for the code), matching the event's class by dynamic_cast/typeid (EEUIELEGameMapType, EEUIELECancel) instead of a retail vt_* address. Alterna
 ui_lock_leave	retail only: the retail engine's TSCriticalSection::Leave, imported by its 32-bit name from Low-Level Engine.dll; its only caller is the mod's own D3D renderer hook (render_3d.c), which OpenEE64 does not install
 ui_lock_try	retail only: the retail engine's TSCriticalSection::Enter, imported by its 32-bit name from Low-Level Engine.dll; its only caller is the mod's own D3D renderer hook (render_3d.c), which OpenEE64 does not install

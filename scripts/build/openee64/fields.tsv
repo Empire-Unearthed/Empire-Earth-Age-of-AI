@@ -328,7 +328,7 @@ ee_ui_label_text.r	GEText::mFgColor.mRed
 ee_ui_label_text.g	GEText::mFgColor.mGreen
 ee_ui_label_text.b	GEText::mFgColor.mBlue
 ee_ui_label_text.font	GEText::mFont
-ee_ui_label_text.colored	GEText::mIsTransparent
+ee_ui_label_text.transparent	GEText::mIsTransparent
 ee_setup_slot.type	EEGameOptionsPlayer::mType
 ee_setup_slot.name	EEGameOptionsPlayer::mName
 ee_setup_slot.color	EEGameOptionsPlayer::mColor

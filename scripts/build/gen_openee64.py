@@ -275,6 +275,9 @@ class Layer:
                         (direct, "%s->%s::%s(%s)" % (target, owner, func, ", ".join(args)))):
             if x:
                 body = call + ";" if ret == "void" else "return layer::as<%s>(%s);" % (ret, call)
+                # (a constructor his spec types as returning: the game's returns this, C++'s nothing)
+                if ret != "void" and func == owner.rsplit("::", 1)[-1]:
+                    body = "%s; return reinterpret_cast<%s>(%s);" % (call, ret, this)
                 self.put(area, cls, x, "%s(%s) { %s }" % (gen_api.decl(ret, x), sig, body))
 
     def make(self):
@@ -532,7 +535,10 @@ def includers():
 
 
 def types_h(g, files):
-    types = sorted({c for t in g.types.values() if not t.enum and not t.static and t.name not in g.env
+    # every declaration, not g.types' one per name: a class the spec declares twice (EEUIFEBOK in ui_forms.cs and,
+    # with its c_type, in ui.cs) has both C names used by the generated code
+    types = sorted({c for t in list(g.types.values()) + [t for ts in files.values() for t in ts]
+                    if not t.enum and not t.static and t.name not in g.env
                     for c in [g.c_type_of(t)] if c != "void"})
     lines = [HEAD + "the spec's C types and enums, as his C code names them (dll/game/api/types.h, gen/enums.c).",
              "#ifndef AGEOFAI_OPENEE64_TYPES_H", "#define AGEOFAI_OPENEE64_TYPES_H",
