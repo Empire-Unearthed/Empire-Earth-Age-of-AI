@@ -841,10 +841,11 @@ merge memory = {
 
 The kinds: `first_impression`, `peace`, `alliance`, `war`, `betrayal`, `tribute`, `treaty`, `refused` (it refused an
 offer of theirs), `spared` (they accepted its surrender), `surrender` (they surrendered to it), `betrayed_other` (they
-betrayed someone else), `lord_betrayed` (they turned on their vassal), `allied_time`, `war_time`, `common_enemy`,
-`attacked_ally` (they declared war on its ally), `threatened`, `gave_in` (it gave in to their threat), `empty_threat`
-(they did not carry out a threat), `broken_tribute` (a tribute each minute they could not pay), `help` (their kills
-of its enemies), `losses` (what it lost in its war with them). Without `opinion_fades` the last seven count nothing.
+betrayed someone else), `lord_betrayed` (they turned on their vassal), `left_alliance` (they left their alliance with
+it), `allied_time`, `war_time`, `common_enemy`, `attacked_ally` (they declared war on its ally), `threatened`,
+`gave_in` (it gave in to their threat), `empty_threat` (they did not carry out a threat), `broken_tribute` (a tribute
+each minute they could not pay), `help` (their kills of its enemies), `losses` (what it lost in its war with them).
+Without `opinion_fades` the last seven count nothing.
 
 ## mod/system.eeai and mod/prompt.eeai
 

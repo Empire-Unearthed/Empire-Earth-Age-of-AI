@@ -58,7 +58,7 @@
 #define DS_CHAT_LH 24     // a line's height (design pixels)
 #define DS_OFFER 15       // your offer's lines shown at once: their controls (as many as fit in the timeline, cut ones too)
 #define DS_TEXT 256
-#define DS_PAL 5          // the items' buttons: tribute, peace, an alliance, vassalage, war
+#define DS_PAL 6          // the items' buttons: tribute, peace, an alliance, vassalage, war, an alliance left
 #define DS_LEGEND 4
 enum { DS_DOT, DS_NAME, DS_OPINION, DS_COLS };
 // the form's groups: the frames under the others; always; another player selected; its proposal to you. The mouse
@@ -485,6 +485,8 @@ internal void ds_place_rows(void) {
 }
 
 internal int ds_tribute(int kind) { return kind == TI_TRIBUTE || kind == TI_TRIBUTE_MIN; }
+// an item that names a third player, who and on whom (with whom) in its line: a war, an alliance left
+internal int ds_third(int kind) { return kind == TI_WAR || kind == TI_LEAVE; }
 
 // THE CONVERSATION: the header, the timeline in its frame, under it Propose, What would it take?, Clear over the line
 // to write in and Send (you selected: those hidden, the frame where it ends anyway - the columns' one bottom). Placed
@@ -536,7 +538,7 @@ internal void ds_place_items(void) {
     float bh = ds_px(DS_BTN_H), step = ds_px(DS_BTN_STEP), it[DS_PAL][2], end = top;
     int col = 0;
     for (int i = 0; i < g_ds.pal_n && i < DS_PAL; i++) {
-        int kind = g_ds.pal_item[i].kind, full = ds_tribute(kind) || kind == TI_VASSAL || kind == TI_WAR;
+        int kind = g_ds.pal_item[i].kind, full = ds_tribute(kind) || kind == TI_VASSAL || ds_third(kind);
         if (full && col) y += step, col = 0;
         it[i][0] = (float)col, it[i][1] = y;
         end = y + bh;
@@ -554,7 +556,7 @@ internal void ds_place_items(void) {
 #define DS_IN(t, h) ds_pane_shows(p, (t) - off, (t) - off + (h))
     for (int i = 0; i < DS_PAL; i++) {
         if (i >= g_ds.pal_n || !DS_IN(it[i][1], bh)) { ds_hide(g_ds.pal[i]); continue; }
-        int kind = g_ds.pal_item[i].kind, full = ds_tribute(kind) || kind == TI_VASSAL || kind == TI_WAR;
+        int kind = g_ds.pal_item[i].kind, full = ds_tribute(kind) || kind == TI_VASSAL || ds_third(kind);
         float x = r0 + (half + ds_px(6)) * it[i][0], t = it[i][1] - off;
         ds_put_button(g_ds.pal[i], x, t, full ? r1 : x + half, t + bh, ds_btn_font());
     }
@@ -814,7 +816,7 @@ internal void ds_tr_put(int s, int i, float t) {
     struct ds_pane *p = &g_ds.pane[DS_P_CHAT];
     int j = g_ds.sel;
     const struct treaty_item *it = &g_ds_draft[j].item[i];
-    int lay = ds_tribute(it->kind) ? 1 : it->kind == TI_WAR ? 2 : 0;
+    int lay = ds_tribute(it->kind) ? 1 : ds_third(it->kind) ? 2 : 0;
     if (L->of != j || L->item != i) L->of = j, L->item = i, L->amount_shown = -1;
     if (L->at != t || L->lay != lay) {
         L->at = t, L->lay = lay;
@@ -1026,35 +1028,37 @@ internal void ds_tr_del(int i) {
     g_ds.status_now[j][0] = 0;
     ds_tr_fill(j);
 }
-// WAR ON ANOTHER: why player by can't declare war on third in a treaty with j (treaty_check's word), NULL: it can
-internal const char *ds_war_why(int j, int by, int third) {
+// WAR ON ANOTHER, AN ALLIANCE LEFT (kind TI_WAR, TI_LEAVE: items that name a third player, who and on whom / with whom
+// in their line): why player by can't in a treaty with j (treaty_check's word), NULL: it can
+internal const char *ds_third_why(int j, int kind, int by, int third) {
     struct treaty t;
     memset(&t, 0, sizeof t);
     t.from = (uint8_t)own_player(), t.to = (uint8_t)j, t.n = 1;
-    struct treaty_item it = { TI_WAR, (uint8_t)by, 0, (uint8_t)third, 0 };
+    struct treaty_item it = { (uint8_t)kind, (uint8_t)by, 0, (uint8_t)third, 0 };
     t.item[0] = it;
     return treaty_check(&t);
 }
-// the next war by player by in the treaty with j after third (0: from the first; round to itself): one that can be,
-// not in another line than skip (-2: in the treaty or not) - 0 none
-internal int ds_war_next(int j, int by, int third, int skip) {
+// the next third player of such an item by player by in the treaty with j after third (0: from the first; round to
+// itself): one that can be, not in another line than skip (-2: in the treaty or not) - 0 none
+internal int ds_third_next(int j, int kind, int by, int third, int skip) {
     const struct treaty *d = &g_ds_draft[j];
     int me = own_player();
     for (int step = 1; step <= 15; step++) {
         int k = (third + step - 1) % 15 + 1, dup = 0;
         ee_player *pk = k < nplayers() ? player_at(k) : NULL;
-        if (!pk || is_out(pk) || k == me || ds_war_why(j, by, k)) continue;   // (on j: yours, a declaration or a threat)
-        for (int q = 0; q < d->n && !dup && skip != -2; q++) dup = q != skip && d->item[q].kind == TI_WAR && d->item[q].by == by && d->item[q].third == k;
+        if (!pk || is_out(pk) || k == me || ds_third_why(j, kind, by, k)) continue;   // (on j: yours, a declaration or a threat)
+        for (int q = 0; q < d->n && !dup && skip != -2; q++)   // (either kind: a war and leaving with one player don't go together)
+            dup = q != skip && ds_third(d->item[q].kind) && d->item[q].by == by && d->item[q].third == k;
         if (!dup) return k;
     }
     return 0;
 }
-// a war's line: who declares it switched (you, the player selected) - on whom kept if it can be, else the next that can
-internal void ds_war_switch(int i) {
+// such an item's line: who switched (you, the player selected) - the third kept if it can be, else the next that can
+internal void ds_third_switch(int i) {
     int j = g_ds.sel, me = own_player();
     struct treaty_item *it = &g_ds_draft[j].item[i];
-    int by = it->by == me ? j : me, k = ds_war_next(j, by, it->third - 1, i);
-    const char *why = k ? NULL : ds_war_why(j, by, it->third);
+    int by = it->by == me ? j : me, k = ds_third_next(j, it->kind, by, it->third - 1, i);
+    const char *why = k ? NULL : ds_third_why(j, it->kind, by, it->third);
     if (k) it->by = (uint8_t)by, it->third = (uint8_t)k, g_ds.status_now[j][0] = 0;
     else os_strcpyn(g_ds.status_now[j], word(why ? why : "ds_tr_r_player"), DS_TEXT);
 }
@@ -1081,24 +1085,24 @@ internal int ds_res_next(int j, int by, int res, int skip) {
     }
     return 0;
 }
-// a tribute's resource stepped to the next its giver doesn't give in another line; a war's on whom to the next that can
-// be
+// a tribute's resource stepped to the next its giver doesn't give in another line; a war's on whom (an alliance's with
+// whom) to the next that can be
 internal void ds_tr_res(int i) {
     int j = g_ds.sel;
     if (j < 1 || j > 15 || i < 0 || i >= g_ds_draft[j].n) return;
     struct treaty_item *it = &g_ds_draft[j].item[i];
-    int k = it->kind == TI_WAR ? ds_war_next(j, it->by, it->third, i) : ds_tribute(it->kind) ? ds_res_next(j, it->by, it->res, i) : 0;
+    int k = ds_third(it->kind) ? ds_third_next(j, it->kind, it->by, it->third, i) : ds_tribute(it->kind) ? ds_res_next(j, it->by, it->res, i) : 0;
     if (!k) return;
-    if (it->kind == TI_WAR) it->third = (uint8_t)k; else it->res = (uint8_t)k;
+    if (ds_third(it->kind)) it->third = (uint8_t)k; else it->res = (uint8_t)k;
     ds_tr_fill(j);
 }
-// who gives an item switched (you, the player selected): a war's (ds_war_switch); a tribute's - its resource kept when
+// who gives an item switched (you, the player selected): a war's, an alliance left (ds_third_switch); a tribute's - its resource kept when
 // the other doesn't give it in another line, else the next it doesn't (none, or the other can't give: why)
 internal void ds_tr_who(int i) {
     int j = g_ds.sel, me = own_player();
     if (j < 1 || j > 15 || i < 0 || i >= g_ds_draft[j].n) return;
     struct treaty_item *it = &g_ds_draft[j].item[i];
-    if (it->kind == TI_WAR) ds_war_switch(i);
+    if (ds_third(it->kind)) ds_third_switch(i);
     else if (ds_tribute(it->kind)) {
         int by = it->by == me ? j : me, r = ds_res_next(j, by, it->res - 1 < 2 ? 6 : it->res - 1, i);
         struct treaty t;
@@ -1171,7 +1175,7 @@ internal void ds_tr_answers(void) {
                 struct treaty *d = &g_ds_draft[j];
                 int n = 0;
                 d->from = (uint8_t)me, d->to = (uint8_t)j;
-                for (int i = 0; i < d->n; i++) if (tr_war_on_other(d, &d->item[i])) d->item[n++] = d->item[i];
+                for (int i = 0; i < d->n; i++) if (tr_against_other(d, &d->item[i])) d->item[n++] = d->item[i];
                 if (n) d->n = n, ds_tr_unbind();
             }
         }
@@ -1199,9 +1203,9 @@ internal void ds_tr_fill(int j) {
             t[0] = 0;
             g_ds.tr_res_word[i] = word(k_tr_res[it->res & 7]);
             g_ds.tr_mode_word[i] = word(it->kind == TI_TRIBUTE ? "ds_once" : "ds_per_minute");
-        } else if (it->kind == TI_WAR) {   // [who] War on [whom]
+        } else if (ds_third(it->kind)) {   // [who] War on [whom], [who] Leave alliance with [whom]
             ee_player *px = player_at(it->third);
-            snprintf(t, DS_TEXT, "%s", word("ds_ti_war_on"));
+            snprintf(t, DS_TEXT, "%s", word(it->kind == TI_WAR ? "ds_ti_war_on" : "ds_ti_leave_with"));
             g_ds.tr_res_word[i] = px ? player_name(px) : "?";
             g_ds.tr_mode_word[i] = NULL;
         } else {
@@ -1213,9 +1217,9 @@ internal void ds_tr_fill(int j) {
     const char *st = d && g_ds.status_now[j][0] ? g_ds.status_now[j] : d && !n ? word("ds_tr_hint") : "";
     uint32_t until = d && me >= 1 && me < 16 ? g_tr_threat.until[me][j] : 0, gt = game_time();
     char left[DS_TEXT];
-    if (until > gt) {   // a threat refused: the time left to declare the war
+    if (until > gt) {   // a threat refused: the time left to declare the war (to leave the alliance)
         int sec = (int)((until - gt + 999) / 1000);
-        snprintf(left, sizeof left, "%s %d:%02d", word("ds_threat_left"), sec / 60, sec % 60);
+        snprintf(left, sizeof left, "%s %d:%02d", word(g_tr_threat.leave[me][j] ? "ds_threat_left_leave" : "ds_threat_left"), sec / 60, sec % 60);
         st = left;
     }
     os_strcpyn(g_ds.offer_text, word("ds_your_offer"), DS_TEXT);
@@ -1303,7 +1307,8 @@ internal void ds_in_counter(void) {
     ds_tr_fill(j);
 }
 
-// THE ITEMS for player j, when it or those in the game changed: tribute, peace, an alliance, its vassalage, war
+// THE ITEMS for player j, when it or those in the game changed: tribute, peace, an alliance, its vassalage, war, an
+// alliance left
 internal void ds_pal_items(int j) {
     int mask = 0;
     for (int k = 1; k < nplayers() && k < 16; k++) {
@@ -1316,21 +1321,23 @@ internal void ds_pal_items(int j) {
     int n = 0;
     for (int i = 0; i < 4; i++) g_ds.pal_item[n].kind = kinds[i][0], g_ds.pal_item[n++].by = kinds[i][1];
     g_ds.pal_item[n].kind = TI_WAR, g_ds.pal_item[n++].by = 0;
+    g_ds.pal_item[n].kind = TI_LEAVE, g_ds.pal_item[n++].by = 0;
     g_ds.pal_n = n;
     if (g_ds.w) ds_place_items();
 }
 // who gives item i: you or the player selected j
 internal int ds_pal_by(int j, int i) { return g_ds.pal_item[i].by ? j : own_player(); }
 // why item i can't be given now (treaty_check's word, a tribute of 1 gold - whether it can be paid is the offer's
-// amount's; a war: none by either can be, in the offer or not - the reason of yours on the first other), NULL: it can
+// amount's; a war, an alliance left: none by either can be, in the offer or not - the reason of yours with the first
+// other), NULL: it can
 internal const char *ds_pal_why(int j, int i) {
     int me = own_player(), by = ds_pal_by(j, i), kind = g_ds.pal_item[i].kind;
     if (kind == TI_VASSAL && !mod_ai(by)) return "ds_tr_r_vassal";
-    if (kind == TI_WAR) {
-        if (ds_war_next(j, me, 0, -2) || ds_war_next(j, j, 0, -2)) return NULL;
+    if (ds_third(kind)) {
+        if (ds_third_next(j, kind, me, 0, -2) || ds_third_next(j, kind, j, 0, -2)) return NULL;
         for (int k = 1; k < nplayers() && k < 16; k++) {
             ee_player *pk = player_at(k);
-            if (pk && !is_out(pk) && k != me) return ds_war_why(j, me, k) ? ds_war_why(j, me, k) : "ds_tr_r_player";
+            if (pk && !is_out(pk) && k != me) return ds_third_why(j, kind, me, k) ? ds_third_why(j, kind, me, k) : "ds_tr_r_player";
         }
         return "ds_tr_r_player";
     }
@@ -1343,8 +1350,9 @@ internal const char *ds_pal_why(int j, int i) {
     return bad && !strcmp(bad, "ds_tr_r_pay") ? NULL : bad;
 }
 // an item's click: into your offer - a tribute a line of 100 of the first resource you don't give yet (gold, food,
-// wood, stone, iron), else the player selected (all five both: 100 gold more of yours), a war the first that can be and
-// isn't in it (yours on the player selected first, then yours, then its; all in it: nothing more) -, or why it can't be
+// wood, stone, iron), else the player selected (all five both: 100 gold more of yours), a war (an alliance left) the
+// first that can be and isn't in it (yours on the player selected first, then yours, then its; all in it: nothing more)
+// -, or why it can't be
 internal void ds_pal_click(int i) {
     int j = g_ds.sel, me = own_player();
     if (j < 1 || j > 15 || j == me || i < 0 || i >= g_ds.pal_n) return;
@@ -1356,11 +1364,11 @@ internal void ds_pal_click(int i) {
             for (int k = 0; k < 5 && !res; k++) if (!ds_tr_res_used(&g_ds_draft[j], q ? j : me, order[k], -1)) res = order[k], by = q ? j : me;
         if (!res) res = 5, by = me;
     }
-    int third = 0, on_j = kind == TI_WAR && !ds_war_why(j, me, j);
-    for (int q = 0; on_j && q < g_ds_draft[j].n; q++) on_j = !(g_ds_draft[j].item[q].kind == TI_WAR && g_ds_draft[j].item[q].third == j);
-    if (on_j) third = j, by = me;   // yours on the player selected first
-    for (int q = 0; kind == TI_WAR && !third && q < 4; q++) third = ds_war_next(j, by = q & 1 ? j : me, 0, q < 2 ? -1 : -2);
-    const char *bad = kind == TI_WAR && !third ? (ds_pal_why(j, i) ? ds_pal_why(j, i) : "ds_tr_r_player") : ds_pal_why(j, i);
+    int third = 0, on_j = ds_third(kind) && !ds_third_why(j, kind, me, j);
+    for (int q = 0; on_j && q < g_ds_draft[j].n; q++) on_j = !(ds_third(g_ds_draft[j].item[q].kind) && g_ds_draft[j].item[q].third == j);
+    if (on_j) third = j, by = me;   // yours on (with) the player selected first
+    for (int q = 0; ds_third(kind) && !third && q < 4; q++) third = ds_third_next(j, kind, by = q & 1 ? j : me, 0, q < 2 ? -1 : -2);
+    const char *bad = ds_third(kind) && !third ? (ds_pal_why(j, i) ? ds_pal_why(j, i) : "ds_tr_r_player") : ds_pal_why(j, i);
     if (!bad) bad = ds_tr_add(j, by, kind, res, third, ds_tribute(kind) ? 100 : 0);
     if (bad) os_strcpyn(g_ds.status_now[j], word(bad), DS_TEXT); else g_ds.status_now[j][0] = 0;
     g_ds.pane[DS_P_CHAT].to = 0;   // your offer in view (gliding there)
@@ -1378,6 +1386,7 @@ internal void ds_pal_fill(int j) {
         else if (kind == TI_PEACE) t = word("ds_ti_peace");
         else if (kind == TI_ALLIANCE) t = word("ds_ti_alliance");
         else if (kind == TI_WAR) t = word("ds_ti_war");
+        else if (kind == TI_LEAVE) t = word("ds_ti_leave");
         char fit[DS_TEXT];
         ds_fit(fit, t, ds_line_width(g_ds.pal[i]) - ds_px(10));   // (a long name)
         ds_button_set(g_ds.pal[i], g_ds.pal_text[i], fit, ds_btn_font());
@@ -1386,21 +1395,27 @@ internal void ds_pal_fill(int j) {
         else if (kind == TI_PEACE) ds_rel_rgb(REL_NEUTRAL, rgb);
         else if (kind == TI_ALLIANCE) ds_rel_rgb(REL_ALLIED, rgb);
         else if (kind == TI_WAR) ds_rel_rgb(REL_ENEMY, rgb);
+        else if (kind == TI_LEAVE) rgb[0] = 1, rgb[1] = 0.7f, rgb[2] = 0.35f;   // (orange: between an alliance's and war's)
         ds_button_rgb(g_ds.pal[i], rgb[0] * c, rgb[1] * c, rgb[2] * c);
     }
     ds_send_fill(j);
 }
-// Propose's text by what your offer to j is: Propose, Give, Declare war (armed: Sure?), Threaten - the last two red
+// Propose's text by what your offer to j is: Propose, Give, Declare war or Leave alliance (armed: Sure?), Threaten -
+// the last three red, leaving orange
 internal void ds_send_fill(int j) {
     uint32_t now = os_ticks();
     int kind = j >= 1 && j <= 15 && g_ds_draft[j].n ? ds_draft_kind(j) : TK_PROPOSAL;
     if (kind != TK_DECLARATION || now - g_ds.propose_armed > DS_ARM_MS) g_ds.propose_armed = 0;   // (armed for this declaration only)
+    struct treaty d = j >= 1 && j <= 15 ? g_ds_draft[j] : g_ds_draft[0];
+    d.from = (uint8_t)own_player(), d.to = (uint8_t)j;
+    int leave = kind == TK_DECLARATION && tr_against_kind(&d) == TI_LEAVE;
     const char *t = kind == TK_GIFT ? "ds_give" : kind == TK_THREAT ? "ds_threaten"
-                  : kind == TK_DECLARATION ? (g_ds.propose_armed ? "ds_war_sure" : "ds_declare_war") : "ds_propose";
+                  : kind == TK_DECLARATION ? (g_ds.propose_armed ? "ds_war_sure" : leave ? "ds_ti_leave" : "ds_declare_war") : "ds_propose";
     char fit[DS_TEXT];
     ds_fit(fit, word(t), ds_line_width(g_ds.propose) - ds_px(10));
     ds_button_set(g_ds.propose, g_ds.propose_text, fit, ds_btn_font());
-    if (kind == TK_DECLARATION || kind == TK_THREAT) ds_button_rgb(g_ds.propose, 1, 0.4f, 0.35f);
+    if (leave) ds_button_rgb(g_ds.propose, 1, 0.7f, 0.35f);
+    else if (kind == TK_DECLARATION || kind == TK_THREAT) ds_button_rgb(g_ds.propose, 1, 0.4f, 0.35f);
     else ds_button_rgb(g_ds.propose, 1, 1, 1);
 }
 
@@ -1938,8 +1953,9 @@ internal void cmd_dscreen(char *out, const char *args) {
             int x = 0, n = 0;
             if (sscanf(a + 4, "%7s %15s %d %d", who, kind, &x, &n) < 2) { REPLY("error: tr add me|them KIND [RES|P] [A]\n"); return; }
             int k = !strcmp(kind, "tribute") ? TI_TRIBUTE : !strcmp(kind, "minute") ? TI_TRIBUTE_MIN : !strcmp(kind, "peace") ? TI_PEACE
-                  : !strcmp(kind, "alliance") ? TI_ALLIANCE : !strcmp(kind, "war") ? TI_WAR : !strcmp(kind, "vassal") ? TI_VASSAL : TI_NONE;
-            const char *bad = k ? ds_tr_add(j, !strcmp(who, "me") ? me : j, k, ds_tribute(k) ? x : 0, k == TI_WAR ? x : 0, n) : "ds_tr_r_empty";
+                  : !strcmp(kind, "alliance") ? TI_ALLIANCE : !strcmp(kind, "war") ? TI_WAR : !strcmp(kind, "vassal") ? TI_VASSAL
+                  : !strcmp(kind, "leave") ? TI_LEAVE : TI_NONE;
+            const char *bad = k ? ds_tr_add(j, !strcmp(who, "me") ? me : j, k, ds_tribute(k) ? x : 0, ds_third(k) ? x : 0, n) : "ds_tr_r_empty";
             if (bad) { REPLY("error: %s\n", word(bad)); return; }
             ds_tr_fill(j);
         } else if (!strncmp(a, "amount ", 7)) {
@@ -2011,9 +2027,9 @@ internal void cmd_dscreen(char *out, const char *args) {
         REPLY("%s  (%s)\n", g_ds.offer_text, g_ds.tr_status_text);
         for (int i = 0; j >= 1 && j <= 15 && i < g_ds_draft[j].n; i++) {
             const struct treaty_item *it = &g_ds_draft[j].item[i];
-            int trib = ds_tribute(it->kind) || it->kind == TI_WAR, s = 0;
+            int trib = ds_tribute(it->kind) || ds_third(it->kind), s = 0;
             while (s < DS_OFFER && (g_ds.tr[s].item != i || g_ds.tr[s].of != j)) s++;
-            const char *t = ds_tribute(it->kind) && s < DS_OFFER && g_ds.tr[s].amount ? edit_text(g_ds.tr[s].amount) : it->kind == TI_WAR ? "-" : NULL;
+            const char *t = ds_tribute(it->kind) && s < DS_OFFER && g_ds.tr[s].amount ? edit_text(g_ds.tr[s].amount) : ds_third(it->kind) ? "-" : NULL;
             char num[16];
             snprintf(num, sizeof num, "%d", (int)it->amount);
             const char *mw = g_ds.tr_mode_word[i];

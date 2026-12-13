@@ -517,16 +517,16 @@ task: a poll left running after its caller gave up keeps sending commands to wha
   one with its reason -, Propose's text: what the offer is), `say TEXT` TEXT sent to the player selected as Send does (`say -`: the line
   written, as Enter - Enter itself comes through the keyboard device, not from the pipe; `wtype` types into the line
   after a `vclick` on it); your offer to the player selected:
-  `tr item I` (the items' button I: 0 tribute, 1 peace, 2 alliance, 3 vassal, 4 war - on the player selected first), `tr who I` (line
-  I's giver switched: you, the player selected; a war's who declares it), `tr res I` (line I's resource stepped; a
-  war's: on whom), `tr add me|them KIND [X] [A]` (KIND tribute|minute|peace|alliance|war|vassal; X a
-  resource 2-6 food..iron, or war's player), `tr amount I A` (typed into line I's box), `tr mode I` (once / each
-  minute), `tr del I`, `tr propose` (Propose, Give, Threaten; Declare war twice), `tr ask` (What would it take?), `tr clear`, `tr accept` / `tr reject` / `tr
+  `tr item I` (the items' button I: 0 tribute, 1 peace, 2 alliance, 3 vassal, 4 war, 5 leave the alliance - on (with) the player selected first),
+  `tr who I` (line I's giver switched: you, the player selected; a war's who declares it, who leaves an alliance),
+  `tr res I` (line I's resource stepped; a war's: on whom, an alliance left: with whom), `tr add me|them KIND [X] [A]`
+  (KIND tribute|minute|peace|alliance|war|vassal|leave; X a resource 2-6 food..iron, or the war's / alliance's player), `tr amount I A` (typed into line I's box), `tr mode I` (once / each
+  minute), `tr del I`, `tr propose` (Propose, Give, Threaten; Declare war and Leave alliance twice), `tr ask` (What would it take?), `tr clear`, `tr accept` / `tr reject` / `tr
   counter` (a proposal to you, or an AI's standing offer - `diplo offer A B C`, `diplo capit A B` stage one), `tr from`
   (your offer, sent as the selected player's proposal to you).
 - `treaty`: the treaties' counts (proposed, accepted, refused, not possible - ai/treaty.c), the proposals waiting
   for a human's answer, the tributes each minute still running and the threats (kept, empty, one refused whose war is
-  still to declare).
+  still to declare or alliance to leave).
 - `neutral [A B allied|neutral|enemy [one|game]]`: the relation of A and B set, both ways (game/neutral.c - the neutral
   stance: the game's 0 without an ally's teams, sight, gates and healing; enemy: a war begun by A), `one` A's towards B
   alone (two-sided relations make the pair two-sided at the next safe point: at war if either is), `game` A's stance

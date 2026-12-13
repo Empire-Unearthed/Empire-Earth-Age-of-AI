@@ -1836,6 +1836,16 @@ ds_ti_war_on = {
     pl = "Wojna z",
     ru = "Война с",
 }
+ds_ti_leave_with = {
+    en = "Leave alliance with",
+    de = "Bündnis lösen mit",
+    fr = "Quitter l'alliance avec",
+    es = "Dejar la alianza con",
+    it = "Lasciare l'alleanza con",
+    pt_br = "Deixar a aliança com",
+    pl = "Zerwać sojusz z",
+    ru = "Выйти из союза с",
+}
 ds_ti_vassal = {
     en = "Becomes a vassal",
     de = "Wird Vasall",
@@ -1986,6 +1996,16 @@ ds_tr_r_at_war = {
     pl = "już w wojnie z tym graczem",
     ru = "уже воюет с этим игроком",
 }
+ds_tr_r_not_allied = {
+    en = "not allied with that player",
+    de = "nicht mit diesem Spieler verbündet",
+    fr = "pas allié à ce joueur",
+    es = "no es aliado de ese jugador",
+    it = "non alleato con quel giocatore",
+    pt_br = "não é aliado desse jogador",
+    pl = "nie jest sojusznikiem tego gracza",
+    ru = "не в союзе с этим игроком",
+}
 ds_tr_r_vassal = {
     en = "only a computer player that is no vassal can become one",
     de = "nur ein Computerspieler, der kein Vasall ist, kann einer werden",
@@ -1995,6 +2015,16 @@ ds_tr_r_vassal = {
     pt_br = "só um jogador do computador que não seja vassalo pode sê-lo",
     pl = "tylko gracz komputerowy, który nie jest wasalem, może nim zostać",
     ru = "вассалом может стать только компьютерный игрок, который им ещё не является",
+}
+ds_tr_r_leave_vassal = {
+    en = "a vassal and its lord don't part this way",
+    de = "Vasall und Lehnsherr trennen sich nicht so",
+    fr = "un vassal et son suzerain ne se séparent pas ainsi",
+    es = "un vasallo y su señor no se separan así",
+    it = "un vassallo e il suo signore non si separano così",
+    pt_br = "um vassalo e seu senhor não se separam assim",
+    pl = "wasal i jego pan nie rozstają się w ten sposób",
+    ru = "вассал и сюзерен так не расстаются",
 }
 ds_tr_r_human = {
     en = "only a computer player can be asked - ask a person in the chat",
@@ -2136,6 +2166,16 @@ ds_ti_war = {
     pl = "Wojna",
     ru = "Война",
 }
+ds_ti_leave = {
+    en = "Leave alliance",
+    de = "Bündnis verlassen",
+    fr = "Quitter l'alliance",
+    es = "Abandonar la alianza",
+    it = "Lasciare l'alleanza",
+    pt_br = "Deixar a aliança",
+    pl = "Opuść sojusz",
+    ru = "Выйти из союза",
+}
 ds_give = {
     en = "Give",
     de = "Schenken",
@@ -2186,6 +2226,16 @@ ds_tr_declared = {
     pl = "Wojna wypowiedziana",
     ru = "Война объявлена",
 }
+ds_tr_left = {
+    en = "Alliance left",
+    de = "Bündnis verlassen",
+    fr = "Alliance quittée",
+    es = "Alianza abandonada",
+    it = "Alleanza lasciata",
+    pt_br = "Aliança deixada",
+    pl = "Sojusz opuszczony",
+    ru = "Союз покинут",
+}
 ds_ti_or_war = {
     en = "or else war",
     de = "sonst Krieg",
@@ -2195,6 +2245,16 @@ ds_ti_or_war = {
     pt_br = "ou a guerra",
     pl = "inaczej wojna",
     ru = "иначе война",
+}
+ds_ti_or_leave = {
+    en = "or else the alliance ends",
+    de = "sonst endet das Bündnis",
+    fr = "sinon fin de l'alliance",
+    es = "o se acaba la alianza",
+    it = "altrimenti l'alleanza finisce",
+    pt_br = "ou a aliança acaba",
+    pl = "inaczej koniec sojuszu",
+    ru = "иначе конец союзу",
 }
 ds_tr_r_gift_war = {
     en = "no gifts with a declaration of war",
@@ -2215,6 +2275,16 @@ ds_threat_left = {
     pt_br = "Ameaça recusada - tempo para declarar a guerra:",
     pl = "Groźba odrzucona - czas na wypowiedzenie wojny:",
     ru = "Угроза отвергнута - время объявить войну:",
+}
+ds_threat_left_leave = {
+    en = "Threat refused - time left to leave the alliance:",
+    de = "Drohung abgelehnt - Zeit, das Bündnis zu verlassen:",
+    fr = "Menace refusée - temps restant pour quitter l'alliance :",
+    es = "Amenaza rechazada - tiempo para abandonar la alianza:",
+    it = "Minaccia respinta - tempo per lasciare l'alleanza:",
+    pt_br = "Ameaça recusada - tempo para deixar a aliança:",
+    pl = "Groźba odrzucona - czas na opuszczenie sojuszu:",
+    ru = "Угроза отвергнута - время выйти из союза:",
 }
 ds_threat_empty = {
     en = "did not carry out the threat.",
@@ -2375,6 +2445,16 @@ mem_lord_betrayed = {
     pt_br = "atacou seu vassalo",
     pl = "zwrócił się przeciw wasalowi",
     ru = "напал на своего вассала",
+}
+mem_left_alliance = {
+    en = "left the alliance",
+    de = "verließ das Bündnis",
+    fr = "a quitté l'alliance",
+    es = "abandonó la alianza",
+    it = "ha lasciato l'alleanza",
+    pt_br = "deixou a aliança",
+    pl = "opuścił sojusz",
+    ru = "вышел из союза",
 }
 mem_allied_time = {
     en = "time allied",
@@ -2555,6 +2635,16 @@ ds_declares_war = {
     pt_br = "declara guerra.",
     pl = "wypowiada wojnę.",
     ru = "объявляет войну.",
+}
+ds_leaves_alliance = {
+    en = "leaves the alliance.",
+    de = "verlässt das Bündnis.",
+    fr = "quitte l'alliance.",
+    es = "abandona la alianza.",
+    it = "lascia l'alleanza.",
+    pt_br = "deixa a aliança.",
+    pl = "opuszcza sojusz.",
+    ru = "выходит из союза.",
 }
 ds_once = {
     en = "once",

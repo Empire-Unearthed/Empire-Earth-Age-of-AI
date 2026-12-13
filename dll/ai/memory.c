@@ -25,6 +25,7 @@ enum {
     OP_SURRENDER,       // it capitulated to the AI
     OP_BETRAYED_OTHER,  // it broke an alliance with another (reputation; n: whom)
     OP_LORD_BETRAYED,   // its lord turned on it (the AI was its vassal)
+    OP_LEFT_ALLIANCE,   // it left their alliance (ai/treaty.c tr_leave: neutral, no war)
     OP_ALLIED_TIME,     // each minute: allied
     OP_WAR_TIME,        // ... at war
     OP_COMMON_ENEMY,    // ... at war with the AI's strongest enemy too
@@ -42,14 +43,14 @@ enum {
 #define OP_NEW OP_ATTACKED_ALLY   // the kinds from here on count with fading only
 internal const char *const k_op_word[OP_KINDS] = {
     "mem_start", "mem_peace", "mem_alliance", "mem_war", "mem_betrayal", "mem_tribute", "mem_deal", "mem_refused",
-    "mem_spared", "mem_surrender", "mem_betrayed_other", "mem_lord_betrayed", "mem_allied_time", "mem_war_time",
+    "mem_spared", "mem_surrender", "mem_betrayed_other", "mem_lord_betrayed", "mem_left_alliance", "mem_allied_time", "mem_war_time",
     "mem_common_enemy", "mem_forgiven", "mem_attacked_ally", "mem_threatened", "mem_gave_in", "mem_empty_threat",
     "mem_broken_tribute", "mem_help", "mem_losses", ""
 };
 // the memory record's members (mod/computer.eeai memory = { ... }); "": none (not a kind of the fading memory)
 internal const char *const k_op_key[OP_KINDS] = {
     "first_impression", "peace", "alliance", "war", "betrayal", "tribute", "treaty", "refused", "spared", "surrender",
-    "betrayed_other", "lord_betrayed", "allied_time", "war_time", "common_enemy", "", "attacked_ally", "threatened",
+    "betrayed_other", "lord_betrayed", "left_alliance", "allied_time", "war_time", "common_enemy", "", "attacked_ally", "threatened",
     "gave_in", "empty_threat", "broken_tribute", "help", "losses", ""
 };
 #define MEM_N 1024

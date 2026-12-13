@@ -72,11 +72,15 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   war red), a click each into your offer: a tribute (a line of 100 - in it who gives it, you or the
   other, the resource to pick, the amount to type and once or each minute for 10 minutes), peace, an alliance, it becoming your vassal, war (one entry: its line in your offer has a
   button for who declares it, you or it, and one for on whom - the player you talk to first, then each other war that
-  can be) - grey while it can't be, a click says why. Propose says what the offer is: an offer of only what you give
+  can be), and beside it leaving an alliance (orange, its line the same: who leaves, you or it, and with whom; the two
+  are neutral then - no war, no betrayal, but an AI left behind thinks worse of the one who left) - grey while it can't
+  be, a click says why. Propose says what the offer is: an offer of only what you give
   is a gift (Give: carried out at once, no answer needed); your war on the player you talk to alone is a declaration
   (Declare war, a second click declares it); with demands it is a threat (Threaten) - not binding: accepted, the rest
   is carried out and no war; refused, nothing happens and you have 3 minutes to declare the war yourself (the time
-  left in your offer's line), else the threat was empty and the other is told so. The AIs keep count of the threats
+  left in your offer's line), else the threat was empty and the other is told so. Leaving your alliance with the
+  player you talk to goes the same way: alone it is carried out at once (Leave alliance, clicked twice), with demands
+  it is a threat ("or else the alliance ends"). The AIs keep count of the threats
   you kept and left empty. An offer to a computer player is proposed: the AI
   answers by its personality's rules (what the treaty is worth to it, its opinion, its pride after a declaration of
   war, its allies' say) and, when it refuses for the price alone, names the tribute that would do; "What would it
