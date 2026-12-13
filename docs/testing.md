@@ -516,10 +516,11 @@ task: a poll left running after its caller gave up keeps sending commands to wha
   one with its reason -, Declare war), `say TEXT` TEXT sent to the player selected as Send does (`say -`: the line
   written, as Enter - Enter itself comes through the keyboard device, not from the pipe; `wtype` types into the line
   after a `vclick` on it), `war` a click on Declare war (the second declares); your offer to the player selected:
-  `tr item I` (the items' button I: 0 give resources, 1 ask for resources, 2 peace, 3 alliance, 4 vassal, 5 war
-  on another), `tr res I` (line I's resource stepped; a war's: who declares it), `tr add me|them KIND [X] [A]` (KIND tribute|minute|peace|alliance|war|vassal; X a
+  `tr item I` (the items' button I: 0 tribute, 1 peace, 2 alliance, 3 vassal, 4 war on another), `tr who I` (line
+  I's giver switched: you, the player selected; a war's who declares it), `tr res I` (line I's resource stepped; a
+  war's: on whom), `tr add me|them KIND [X] [A]` (KIND tribute|minute|peace|alliance|war|vassal; X a
   resource 2-6 food..iron, or war's player), `tr amount I A` (typed into line I's box), `tr mode I` (once / each
-  minute; a war's: on whom), `tr del I`, `tr propose`, `tr ask` (What would it take?), `tr clear`, `tr accept` / `tr reject` / `tr
+  minute), `tr del I`, `tr propose`, `tr ask` (What would it take?), `tr clear`, `tr accept` / `tr reject` / `tr
   counter` (a proposal to you, or an AI's standing offer - `diplo offer A B C`, `diplo capit A B` stage one), `tr from`
   (your offer, sent as the selected player's proposal to you).
 - `treaty`: the treaties' counts (proposed, accepted, refused, not possible - ai/treaty.c), the proposals waiting
@@ -770,9 +771,19 @@ original, no setting, personality, cost_percent or test epoch timer touches them
 as a human it never decides for (no alliance offer, no capitulation to them). The engine guards (pure crash fixes)
 stay on for everyone. Their difficulty and cheat: `difficulty=hard` (every AI; tests ran at medium before - a
 load-game start never sent the game options, randmap.c now writes 0x918C14), `vanilla_difficulty`, `vanilla_cheat=1`.
-The game's Cheat is a price cut (AdjustCost, vf27): **hard 50%, medium 75%, easy 100%** of every price - "hardest" is
-hard with the cheat. Each AI's first update logs it: `# cheat: P3 (vanilla) difficulty 2, cheat 1: a price of 1000
-costs 500` / `# cheat: P2 (mod) difficulty 2, cheat 0: ... costs 1000`.
+The game's Cheat (the scenario toggle AI Toggle: Cheat, +0xEFB) is a price cut (AdjustCost, vf27): every price x the
+difficulty's percent / 100 - dbcpbehavior record 96 (easy, hard) and record 67 (medium). The shipped data: **1% of every
+price** at every difficulty in the 2017 update; Art of Conquest's easy 100%, medium and hard 1%. Each AI's first update
+logs it: `# cheat: P3 (vanilla) difficulty 2, cheat 1: a price of 1000 costs 10` / `# cheat: P2 (mod) difficulty 2,
+cheat 0: ... costs 1000`. The mod's AIs play no Cheat unless `cost_percent` is set (ai/settings.c writes that percent
+into its difficulty's field).
+
+**Every 2017-update result with the cheat below, until 2026-12-13, played a weaker cheat:** a loose
+`Data\DB\dbcpbehavior.dat` in the test PC's game folder, written on the mod's first day by
+`scripts/re/make_cpbehavior.py` (a tuning superseded by ageofai.ini, left behind), set easy 100%, medium 75%, hard
+50% - the loose file read before the game's own data. So "hard with the cheat" was half price there, against 1% in a
+player's game (found 2026-12-13 by AoC's log line differing; the file removed). Measure again before relying on those
+numbers.
 
 ```sh
 JOBS=6 REPEAT=20 NAME=cheat-si5 sh scripts/test/vanilla.sh 60 \
@@ -802,7 +813,7 @@ left) or the vanilla one was wiped out; "standing": both alive at 60 min. Mod - 
 | Large Islands e5 | no cheat | 1 / 1 / 38 | -10.8 (7.8) | +8.7 (6.2) | +3.8 (5.9) | -0.47 | +0.9 (0.9) | 1.2 |
 
 Ships lost: the mod's minus the vanilla's (negative: the mod lost fewer); landings: the mod's landings ashore per game.
-The mod's AI never beat the cheating AI: with half prices the vanilla one has twice the workers (80-88 against 42-45 on
+The mod's AI never beat the cheating AI (half prices, the loose file's - above; the game's own cheat is 1%): with half prices the vanilla one has twice the workers (80-88 against 42-45 on
 the islands) and 4-6 times the soldiers on the islands, and its early waves kill the mod's citizens - every lost
 Continental game ended with the mod resigning at 23-50 min after 27-43 citizens were killed and none of its soldiers
 (`# surrender: ... destroyed 1 buildings, 43 citizens, 0 soldiers`). Without the cheat the mod's AI wins Continental
@@ -813,7 +824,7 @@ on the islands the land war after the crossings.
 60 minutes are too short to say who beats whom (the player 2026-11-06: EE is slow, the epoch timer alone is 50-70 min
 an epoch from Copper on) - most of those games were "standing". 2026-11-06, build 627b805, the same setup but
 `quit_minutes=600` (a decided game ends the run: 1-8 min real time each, 120 games in about 40 min at JOBS=6), cheat
-on only:
+on only (the loose file's half price, not the game's 1%):
 
 | Map | mod won / vanilla won / standing | decided at (mean) | kills | losses | workers | soldiers | fish food |
 |---|---|---|---|---|---|---|---|
