@@ -15,7 +15,7 @@
 // THREE COLUMNS (the player 2026-12-12: one negotiation and chat in the middle, the items to pick on the right, the
 // relations part of the players on the left):
 // THE PLAYERS, left: a row for every player, you too - its name in its colour (the game's exactly, as its own screen has
-// them - the player 2026-12-12: lightened ones looked dull; a dark one of a personality's own lifted: ds_readable), a dot before it the relation of the player selected towards it (green allied, grey neutral, red at war: the
+// them - the player 2026-12-12: lightened ones looked dull; a dark one of a personality's own and the game's blue lifted: ds_readable), a dot before it the relation of the player selected towards it (green allied, grey neutral, red at war: the
 // same both ways outside scenarios, game/neutral.c), the selected AI's opinion of it as a number (you selected: each
 // AI's of you), (V) after a vassal's name, a star while it proposes something to you; a legend under them. A click
 // selects the player (its row framed as a button is).
@@ -206,18 +206,31 @@ internal float k_ds_focus[3] = { 1, 0.85f, 0.45f };   // a button's text under t
 // game's exact colors" - its dark grey and purple too), a colour of its own (a personality's rgb) too dark to be read
 // on the backdrop lifted (the same day: "more as a failsafe for custom colors than for the buidl in"): scaled until
 // its strongest part is DS_DARK_MIN - its hue and saturation kept, as mixing with white would not (the names came out
-// pale that way) -, black a grey
+// pale that way) -, black a grey. A strong blue stays dark at its strongest (the eye sees blue darkest: the game's
+// blue, 0 0 1, has a lightness of 0.11): the game's blue (the player 2026-12-13: "deep blue is a bit hard to read,
+// maybe give it a slight brightness boost after all") and a colour of its own still under DS_LUMA_MIN once scaled are
+// mixed with white just until they reach it (the game's blue 0.21 0.21 1) - the game's other colours stay exact
 #define DS_DARK_MIN 0.6f
+#define DS_LUMA_MIN 0.3f    // Rec. 601's lightness: 0.299 red, 0.587 green, 0.114 blue
+internal void ds_lift(float *c) {
+    float l = 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2];
+    if (l >= DS_LUMA_MIN) return;
+    float t = (DS_LUMA_MIN - l) / (1 - l);
+    for (int k = 0; k < 3; k++) c[k] += (1 - c[k]) * t;
+}
 internal void ds_readable(const float *in, float *out) {
     for (int c = 0; c < 3; c++) out[c] = in[c];
     for (int k = 0; k < (int)(sizeof k_color_names / sizeof *k_color_names); k++) {
         const float *t = color_rgb(k);
-        if (t && fabsf(t[0] - in[0]) < 0.002f && fabsf(t[1] - in[1]) < 0.002f && fabsf(t[2] - in[2]) < 0.002f) return;
+        if (!t || fabsf(t[0] - in[0]) >= 0.002f || fabsf(t[1] - in[1]) >= 0.002f || fabsf(t[2] - in[2]) >= 0.002f) continue;
+        if (k == 0) ds_lift(out);   // blue: k_color_names' first, as the game's table
+        return;
     }
     float v = in[0] > in[1] ? in[0] : in[1];
     v = v > in[2] ? v : in[2];
-    if (v >= DS_DARK_MIN) return;
-    for (int c = 0; c < 3; c++) out[c] = v < 0.01f ? DS_DARK_MIN : in[c] * DS_DARK_MIN / v;
+    if (v < DS_DARK_MIN)
+        for (int c = 0; c < 3; c++) out[c] = v < 0.01f ? DS_DARK_MIN : in[c] * DS_DARK_MIN / v;
+    ds_lift(out);
 }
 
 // Close and Escape: the screen down, when it is the top one (a box of the game's over it stays)

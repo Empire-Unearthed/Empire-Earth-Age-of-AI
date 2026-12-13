@@ -58,7 +58,7 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   border) - the mouse wheel over it, or the game's own scroll bar beside it while it holds more than fits (its
   arrows, held to repeat; the silver ball dragged; a click beside the ball for a page); the timeline scrolls back through the older lines and stays where you are while new ones
   come. On the left the players - each name in its
-  colour (exactly the game's; a too dark colour of a personality's own lifted, its hue kept), a dot before it for the relation of the player selected towards it (green allied, grey neutral, red at
+  colour (exactly the game's, its deep blue a little lighter; a too dark colour of a personality's own lifted, its hue kept), a dot before it for the relation of the player selected towards it (green allied, grey neutral, red at
   war), the selected AI's opinion of it as a number (you selected: each AI's opinion of you), (V) after a vassal, a
   star while it proposes something to you. In the middle the conversation with the player selected: under its name
   its civilization, the relation, its lord or vassal and its opinion of you, then one timeline - what it said to you
