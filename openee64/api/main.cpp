@@ -12,6 +12,8 @@
 #include "lle/LowLevelEngine.h"
 #include "ee/EEModManager.h"
 #include "ee/EEModNative.h"
+#include "ee/EEModProperties.h"
+#include "platform/PlatString.h"
 #if !defined(_WIN32)
 #include "platform/PlatPath.h"
 #endif
@@ -126,6 +128,51 @@ extern "C" int ageofai_in_scenario_editor(void)
     return EEModIsInScenarioEditor() ? 1 : 0;
 }
 
+// THE DIPLOMACY SCREEN'S GLUE (diplomacy_glue.h): a whole-number property of each player declared for the mod (its
+// field, -1 refused - logged by the host), read and written in a simulation handler; a text for the Lua screen's
+// ee.ui.on_text (any thread); a handler of frame_shown (the graphics thread, the game paused or not). The
+// declarations and the handler only while EEModMain runs, as the host takes them
+extern "C" long ageofai_declare_player_whole(const char* inName)
+{
+    if (layer::gModHost == NULL || layer::gMod == NULL || inName == NULL)
+        return -1;
+    return layer::gModHost->mDeclareProperty(*layer::gMod, kModPropertyPlayer, inName, kModPropertyWhole, 0.0);
+}
+
+extern "C" double ageofai_property_get(long inField, long inOwner)
+{
+    if (layer::gModHost == NULL || layer::gMod == NULL || inField < 0)
+        return 0.0;
+    return layer::gModHost->mGetProperty(*layer::gMod, inField, inOwner);
+}
+
+extern "C" int ageofai_property_set(long inField, long inOwner, double inValue)
+{
+    if (layer::gModHost == NULL || layer::gMod == NULL || inField < 0)
+        return 0;
+    return layer::gModHost->mSetProperty(*layer::gMod, inField, inOwner, inValue) ? 1 : 0;
+}
+
+// (his texts are the game's code page, as its names and his words are; a script's are UTF-8)
+extern "C" void ageofai_post_text(const char* inKey, const char* inText, long inLength)
+{
+    if (layer::gModHost == NULL || layer::gMod == NULL || inKey == NULL)
+        return;
+    std::string theText = PlatTextToUTF8(std::string(inText != NULL && inLength > 0 ? inText : "",
+                                                     inText != NULL && inLength > 0 ? static_cast<size_t>(inLength) : 0)
+                                             .c_str());
+    layer::gModHost->mPostText(*layer::gMod, inKey, theText.c_str(), static_cast<unsigned long>(theText.size()));
+}
+
+extern "C" int ageofai_on_frame_shown(void (*inFunction)(float))
+{
+    if (layer::gModHost == NULL || layer::gMod == NULL || inFunction == NULL)
+        return 0;
+    return layer::gModHost->mOn(*layer::gMod, "frame_shown", reinterpret_cast<EEModFunction>(inFunction)) ? 1 : 0;
+}
+
+extern "C" void ageofai_diplomacy_start(void);   // diplomacy_glue.h
+
 EE_MOD_EXPORT long EEModMain(const EEModHost* inHost, const EEMod& inMod)
 {
     layer::gModHost = inHost;
@@ -137,8 +184,11 @@ EE_MOD_EXPORT long EEModMain(const EEModHost* inHost, const EEMod& inMod)
     int theLength = os_host_native_path(inMod.mDirectory.c_str(), &theDirectory[0],
                                         static_cast<int>(theDirectory.size()));
     theDirectory.resize(theLength > 0 ? static_cast<size_t>(theLength) : 0);
-    return ageofai_start(theLength > 0 ? theDirectory.c_str() : inMod.mDirectory.c_str());
+    long theResult = ageofai_start(theLength > 0 ? theDirectory.c_str() : inMod.mDirectory.c_str());
 #else
-    return ageofai_start(inMod.mDirectory.c_str());
+    long theResult = ageofai_start(inMod.mDirectory.c_str());
 #endif
+    if (theResult == 0)
+        ageofai_diplomacy_start();
+    return theResult;
 }

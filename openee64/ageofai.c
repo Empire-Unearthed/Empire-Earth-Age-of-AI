@@ -30,3 +30,7 @@
 // (scripts/build/gen_openee64.py, docs/openee64.md "Without a body")
 #include "api/gen/missing.h"
 
+
+// The diplomacy screen's glue to the Lua screen (diplomacy.lua): its mailbox of treaties into treaty.c, its texts out
+// of his talk and treaties (docs/openee64.md "The diplomacy screen")
+#include "diplomacy_glue.h"

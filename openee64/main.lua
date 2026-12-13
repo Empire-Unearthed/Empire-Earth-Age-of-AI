@@ -121,3 +121,5 @@ end
 
 ee.include("interface.lua")
 ee.include("editor.lua")
+-- the diplomacy screen: its command (the treaties into the game, every PC) and its form (this PC's)
+ee.include("diplomacy.lua")

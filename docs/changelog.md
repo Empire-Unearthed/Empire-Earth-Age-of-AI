@@ -87,6 +87,12 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - A chat line that reaches one AI alone is that AI's to answer, even when it names another player (it was left
   unanswered with a "can't reach" hint before).
 
+### OpenEE64
+
+- On OpenEE64 the mod's own diplomacy screen (`diplomacy_screen`, off by default) is there too, made with
+  OpenEE64's screen tools: the same columns, talk, card, offer and items; peace stays grey until OpenEE64 has the
+  neutral stance.
+
 ### Fixes
 
 - A crash with the mouse at the top or left edge of the screen: the game saves the pixels under its cursor and doesn't

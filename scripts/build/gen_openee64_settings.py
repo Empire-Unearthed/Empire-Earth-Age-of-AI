@@ -42,10 +42,11 @@ PAGE = ('general', 'display', 'editor', 'ai_base', 'ai_easy', 'ai_hard', 'random
 # the skirmish's day and night are EEPhysics' clock of the day, which every PC of a game runs; the goal markers are
 # effects every PC of a game makes (main.lua's command_marker)
 SHARED_HERE = ('enabled', 'vanilla_compatible', 'skirmish_day_night', 'skirmish_start_hour', 'goal_markers')
-# [local] keys the mod's Lua reads (openee64/interface.lua, editor.lua): the picture, the camera, the interface and
-# the editor of this PC, on the page as Cosmetic
+# [local] keys the mod's Lua reads (openee64/interface.lua, editor.lua, diplomacy.lua): the picture, the camera, the
+# interface and the editor of this PC, on the page as Cosmetic
 COSMETIC_HERE = ('selection_cards_by_kind', 'queue_numbers', 'editor_unit_search', 'camera_focus_stays',
-                 'camera_epic_angle', 'camera_fov', 'camera_view_distance', 'fog_start', 'frame_watch', 'sound_log')
+                 'camera_epic_angle', 'camera_fov', 'camera_view_distance', 'fog_start', 'frame_watch', 'sound_log',
+                 'diplomacy_screen')
 # the page's help where OpenEE64 does a key's work otherwise than retail (main.lua, interface.lua, editor.lua): the
 # file's lines tell retail's log, profile, renderer and dialogs, none of which is here (docs/openee64.md "The Lua side")
 HELP_HERE = {
@@ -66,6 +67,9 @@ HELP_HERE = {
         "list: anything, no cliffs, only cliffs. It also decides the cliff pass of the mod's own maps, which every PC "
         "makes itself: every player of a game has the host's value. The map's own colours and the cliff and water "
         "boxes are not on OpenEE64",
+    'diplomacy_screen': "The diplomacy screen: 1 = the mod's own (opinions, the talk with each player, treaties: "
+        "tributes, an alliance, war on someone, vassalage; peace waits for the neutral stance, not on OpenEE64 yet), "
+        "opened by the top bar's Diplomacy button; 0 = the game's (default)",
 }
 # keys whose code does not run on OpenEE64: the data order is the game's own there, Art of Conquest being a mod whose
 # data the game searches first (dll/eeaimod.c install)

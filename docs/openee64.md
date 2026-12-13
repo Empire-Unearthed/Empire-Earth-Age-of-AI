@@ -265,6 +265,50 @@ which retail shares too).
     per grid point; steep is the slope alone. "Water at" is the terrain colours' work, not ported;
   - the arrow keys scroll the editor's camera (`ee.ui.editor_key`).
 
+## The diplomacy screen
+
+His screen (`dll/screens/diplomacy.c`, `[general] diplomacy_screen`, off by default as his key is) is a form made in
+code on the UI's thread, which OpenEE64 has no way to make (`dropped.tsv`: `eeuiemg_display_diplomacy_execute`,
+`dialog_back_init`, `ui_dialog_init`). Here it is `diplomacy.lua` on `ee.ui`, with his layout, columns, colours, items,
+chat, card, offer and texts; the key is on the Mods page as Cosmetic, read as the game starts.
+
+- The form: a copy of the game's diplomacy screen at his place (0.1 .. 0.9 of the width, 0.08 .. 0.92 of the height),
+  its backdrop the game's at his 0.72. Its buttons are copies of the game's OK button, the edit boxes of the
+  civilization builder's name field, the title the game's diplomacy title. What his screen placed anew as it changed
+  (the players' rows, the header, the timeline, the card, the offer's lines, the column frames, the legend, the scroll
+  bars with the game's arrows and ball) is drawn by art controls; a frame's field and border use the mod's
+  `Data\Textures\ds_white.png`. Controls cannot move on `ee.ui`, so the offer's eight lines are eight fixed rows from the
+  bottom and the card's Accept, Reject and Counter a row for each count of offer lines (0 .. 8), the right one shown.
+  His design is 768 high; the items always fit their column there, so that column has no scroll bar.
+- The Diplomacy button: with the key on, `diplomacy.lua` takes the top bar button's event row out
+  (`control_event "SRM Main Game Diplomacy"`) and opens its form from the button's click. Escape and Close shut it. It
+  does not pause the game, as his did not.
+- What it shows comes from `openee64/diplomacy_glue.h`, compiled with his C (`ageofai.c` includes it after
+  `eeaimod.c`): at each frame shown (`frame_shown`, the graphics thread, paused or not) it posts texts to the Lua
+  screen (`EEModHost::mPostText`, `ee.ui.on_text`), made from what his screen read: the state twice a second and at once
+  when a proposal or an answer changed (the players, their colours, relations and opinions, the header's line, your
+  relations and tributes, a proposal to you with its items, which items cannot be given now and why), the talk with
+  each player line by line, and the answers to your proposals and asks. Names and his words are the game's code page;
+  `api/main.cpp` turns the texts into UTF-8 for the script. None of this reaches the simulation.
+- What goes into the game: Propose, What would it take?, Accept, Reject and Declare war send the command `ds_treaty`
+  (`ee.ui.send`). Every PC runs it in a tick for the sending player and writes the treaty into that player's mailbox
+  (saved player properties the module declares in `EEModMain`: four slots, each op, to, n and eight items). The
+  module's `tick_end` handler hands each waiting treaty to his `treaty_msg_seen`, as his own message (`MOD_MSG_TREATY`)
+  did, with the sender's message slot so his check that a PC speaks for its own player passes. With
+  `vanilla_compatible` the mailbox is emptied and nothing is carried out; the screen says "Could not be sent". A chat
+  line goes out as the game's own (`ee.ui.chat`) to the selected player alone; his talk log sees it through
+  `EEMInGameChat` as before.
+- Peace is his neutral stance, whose hooks are stubs here (`g_nt_ok` stays 0): its item is always grey with the reason
+  `ds_tr_r_no_neutral` and is never sent. An AI's standing peace offer, or a proposal holding peace, still shows on
+  the card as his does, but Accept only says that reason (Reject and Counter work; Counter leaves the peace out), and
+  an offer holding peace is not proposed. The `ds_treaty` command itself drops a proposal, ask or acceptance with peace
+  in it, on every PC alike: his `relation_set` would drop the stance and carry out the rest of the treaty.
+- Not like his yet: the fonts are the game's table's nearest rows to his pixel sizes (body Tahoma 14, small Tahoma 12,
+  buttons Tahoma 16, heads Times New Roman 16 bold, names and title Times New Roman 24 bold); a scroll bar's ball can't
+  be dragged and a held arrow does not repeat (an art control reports a click only, no press held or pointer moved):
+  its arrows step, its track pages by the shown lines less one as his; his screen grew wider with the window,
+  this one keeps the 4:3 design; a long name is cut at a word, not at a letter.
+
 ## The map type
 
 The game lists a random map type by its `.rmv` file in a running mod's `Data\Random Map Scripts\`. The mod ships
