@@ -6,7 +6,8 @@
 // whatever the money did - frigates and battleships spent what a missile sub was being saved for, a soldier needing
 // more than 90 s of income came only when the stock happened to hold it.
 // A SAVING: one per pool - SV_ARMY the soldiers' orders (their military account), SV_NAVY the warships' (the navy
-// account) -, the unit its spender wants that the budget refuses and that it can train. While it lasts its whole cost -
+// account), SV_AIR the air force's atomic bomber (atomic.c: no account of its own, its order goes past the budget) -,
+// the unit its spender wants that the budget refuses and that it can train. While it lasts its whole cost -
 // per resource it needs, the others stay free - is held from that pool's other orders: in the stock as a row of the
 // priority list ("savings", priority.c; apart: the warships that see the stock past the others see it too) and in the
 // pool's account (econ.c train_budget, navy.c's mix); the saved type itself sees all. The stock is one: a saving holds
@@ -30,7 +31,7 @@
 #define SV_HORIZON 600000   // 5 minutes gave up on a missile sub growing 11% a minute at 29% (a player saves that long for one)
 #define SV_OBSERVE 90000
 #define SV_AGAIN 180000
-internal const char *const k_svg[SV_N] = { "army", "navy" };
+internal const char *const k_svg[SV_N] = { "army", "navy", "air force" };
 struct sv_entry { int type1; uint32_t since, asked_t, best_t; float have0, best; };   // type1: the type + 1, 0 none
 internal struct sv_st {
     struct sv_entry e[SV_N];

@@ -170,6 +170,16 @@ internal int g_afs_bombers[16], g_afs_room[16], g_afs_ports[16];
 #define AH_CELLS (600 / AH_CELL + 1)
 
 internal int g_v_air_strike = -1;
+// THE ATOMIC BOMBERS (atomic.c): the air force's too - none of the game's groups gets one (af_takes), and a target of
+// theirs whose anti-air keeps them out is a position the value wing weighs (THE DOOR: dct_wing, AT_DOOR_W its worth
+// there - what stands behind the guns is worth an atomic bomber's price and more)
+#ifndef AT_ON
+#define AT_ON 0
+#endif
+#define AT_DOOR_MS 30000
+#define AT_DOOR_W 2.0f
+internal int g_v_atomic = -1;
+internal struct { ivec2 at; uint32_t t; } g_at_door[16];
 // counterfire.c's requests: shooters that shell its units from beyond their reach - a strike asked of the air force (THE
 // SMALL RUNS weigh them as any target, at AD_CF_W their worth: the player, 2026-11-21: "killing mortars and artillery
 // behind lines is a good use for bombers, but it should be a deliberate task, not stolen from other running tasks")
@@ -234,7 +244,8 @@ internal int af_takes(ee_unit *u) {
     // air subgroups ordered them still (13-19 orders a game), into the enemy's anti-air buildings - all of an AI's
     // fighters lost within the hour, none on an order of the mod's (airguard.c)
     if (td && unit_type_get_class_id(td) == CLS_AIRPLANE && unit_type_get_family(td) == KIND_AIRCRAFT && !is_vanilla(pl) && !GAME_AI(idx) && afs_owns_fighters(idx)) return 1;
-    return td && unit_type_get_family(td) == KIND_BOMBER && unit_type_get_class_id(td) == CLS_AIRPLANE && PV(idx, g_v_air_strike, AS_ON) &&
+    if (td && unit_type_get_family(td) == KIND_ATOMIC_BOMBER && !PV(idx, g_v_atomic, AT_ON)) return 0;   // atomic.c: its, or nobody's (as before)
+    return td && (unit_type_get_family(td) == KIND_BOMBER || unit_type_get_family(td) == KIND_ATOMIC_BOMBER) && unit_type_get_class_id(td) == CLS_AIRPLANE && PV(idx, g_v_air_strike, AS_ON) &&
            (ar_on(pl, idx) || !GAME_AI(idx)) && current_epoch(pl) + 1 >= 10;   // the game's computer player off: the territories' pushes are its positions (below)
 }
 internal int as_held_at(struct as_st *s, int id) {
@@ -1122,6 +1133,9 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     else if (!GAME_AI(idx) && sn_need_at(idx, &fpos)) { }
     else fpos = iv2(-1000, -1000);
     if (fpos.x > -1000) { cand[0].at = fpos; cand[0].w = AD_PUSH_W; cand[0].push = 1; nc = 1; }
+    if (g_at_door[idx].t && now >= g_at_door[idx].t && now - g_at_door[idx].t < AT_DOOR_MS && !(nc && ivec2_dist2(g_at_door[idx].at, cand[0].at) <= AS_R * AS_R)) {   // THE DOOR (atomic.c)
+        cand[nc].at = g_at_door[idx].at; cand[nc].w = AT_DOOR_W; cand[nc].push = 0; nc++;
+    }
     memset(cv, 0, sizeof cv);
     for (int k = 0; k < d->ntg; k++) {
         ee_unit_type *td = unit_get_type_data(d->tg[k].u);
@@ -1137,7 +1151,9 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
         if (bx < 0) break;
         cv[bx][by] = 0;
         ivec2 at = d->tg[ci[bx][by]].at;
-        if (nc && cand[0].push && ivec2_dist2(at, cand[0].at) <= AS_R * AS_R) continue;   // the force's own
+        int own = 0;   // the force's own, the door
+        for (int k = 0; k < nc && !own; k++) own = (cand[k].push || cand[k].w == AT_DOOR_W) && ivec2_dist2(at, cand[k].at) <= AS_R * AS_R;
+        if (own) continue;
         cand[nc].at = at; cand[nc].w = 1.0f; cand[nc].push = 0; nc++;
     }
     // the bombers ready, the soundest first, and where they fly from
@@ -1317,12 +1333,13 @@ internal void af_request(ee_player *pl, ee_unit *u, uint32_t now) {   // counter
     s->cf[s->cf_i].u = u; s->cf[s->cf_i].id = id; s->cf[s->cf_i].t = now ? now : 1; s->cf_i = (s->cf_i + 1) & 15;
     s->cf_asked++;
 }
-internal void airstrike_new_game(void) { memset(g_as, 0, sizeof g_as); memset(g_dct, 0, sizeof g_dct); g_as_nt = -1; }
+internal void airstrike_new_game(void) { memset(g_as, 0, sizeof g_as); memset(g_dct, 0, sizeof g_dct); memset(g_at_door, 0, sizeof g_at_door); g_as_nt = -1; }
 internal void airstrike_install(const char *autotest_ini) {
     g_bd_ap_fwd_on = g_set_ai[1].airport_forward;   // build.c THE AIRPORTS MOVE UP
     if (autotest_ini) {
         g_v_air_strike = ini_int("autotest", "v_air_strike", -1, autotest_ini);
         g_v_as_reach = ini_int("autotest", "v_bomber_reach", -1, autotest_ini);
+        g_v_atomic = ini_int("autotest", "v_atomic", -1, autotest_ini);
         g_v_bd_ap_fwd = ini_int("autotest", "v_airport_forward", -1, autotest_ini);
     }
     if (g_log) fprintf(g_log, "# air force: %d (variant %d)\n", AS_ON, g_v_air_strike);

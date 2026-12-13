@@ -462,9 +462,39 @@ internal void sw_launch_role(ee_player *pl, unsigned idx, struct ag_st *g, ee_un
     if (none && !runs && !looked) g->sw_none++;
     *looked_io = looked;
 }
+// AN ATOMIC BOMBER'S ESCORT (atomic.c THE ESCORT): while it asks (AT_ESCORT_MS), up to the air fighters it wants of
+// those ready go to its point - short of the bomber's target, where the enemy's fighters rise at it - under the
+// sweeps' rule for the way there (sw_survives) and their books (kind 3: back like a look's); the rest stay the sweeps'
+internal int sw_escort(unsigned idx, struct ag_st *g, ee_unit **rdy, int nfree, uint32_t now) {
+    __typeof__(g_at_escort[0]) *e = &g_at_escort[idx];
+    struct dct_st *d = &g_dct[idx];
+    int m = 0, sent = 0;
+    if (e->want <= 0 || !e->t || now < e->t || now - e->t >= AT_ESCORT_MS) { e->want = 0; return nfree; }
+    for (int i = 0; i < nfree; i++) {
+        ee_unit *u = rdy[i];
+        int pk = dct_port(d, u);
+        if (e->want > 0 && pk >= 0 && g->nsw < SW_N && ag_fighter(unit_type_id(u)) == AGR_AIR && sw_survives(idx, u, e->at) && cl_take(u, CLP_TASK, CLW_FIGHTERS, SW_RUN_MS)) {
+            if (as_order(u, goal_move((float)e->at.x + 0.5f, (float)e->at.y + 0.5f))) {
+                __typeof__(g->sw[0]) *w = &g->sw[g->nsw++];
+                w->id = unit_get_serial(u); w->tgt = 0; w->ttype = 0; w->home = d->port_id[pk];
+                w->t = now ? now : 1; w->at = e->at; w->kind = 3;
+                e->want--; sent++;
+                continue;
+            }
+            cl_end(u, CLW_FIGHTERS);
+        }
+        rdy[m++] = u;
+    }
+    if (sent) {
+        g_at[idx].escorts += (unsigned)sent;
+        if (g_log) log_locked("# sweeps: P%u at %.1f min: %d air fighters escort its atomic bomber to %d,%d\n", idx, now / 60000.0, sent, e->at.x, e->at.y);
+    }
+    return m;
+}
 internal void sw_launch(ee_player *pl, unsigned idx, struct ag_st *g, ee_unit **rdy, int nfree, uint32_t now) {
     static ee_unit *by[AG_FIGHTERS];
     int looked = 0;
+    nfree = sw_escort(idx, g, rdy, nfree, now);
     for (int r = AGR_AIR; r < AGR_N; r++) {   // a role at a time: one type's reckoning for its flights
         int n = 0;
         for (int i = 0; i < nfree; i++) if (ag_fighter(unit_type_id(rdy[i])) == r) by[n++] = rdy[i];
@@ -503,7 +533,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
             if (nm < AG_FIGHTERS) mine[nm++] = u;
             continue;
         }
-        if (fam == CLS_AIRPLANE && unit_type_get_family(td) == KIND_BOMBER) { nbomb++; continue; }
+        if (fam == CLS_AIRPLANE && (unit_type_get_family(td) == KIND_BOMBER || unit_type_get_family(td) == KIND_ATOMIC_BOMBER)) { nbomb++; continue; }   // (an atomic one a place in its Airports too)
         if (fam == CLS_LAND && land_soldier(t)) { land++; continue; }
         if (!class_is_building(fam)) continue;
         for (size_t k = 0; k < sizeof k_aa_bldgs / sizeof *k_aa_bldgs; k++) have_b += t == g_ut[k_aa_bldgs[k].type];

@@ -25,8 +25,9 @@
 #define S_RIVAL      16384u // a soldier while a rival's town stands at its base (econ.c A RIVAL AT HOME): every row but "air" and "laid" passed
 #define S_CLAIM      32768u // ... a claim's tower or Barracks (build.c A CLAIM, set by g_claim_ordering): the row "ring" passed
 #define S_MINES      65536u // ... one that opens a mine while its mines are short (build.c MINES SHORT, g_mines_ordering): the rows "research", "ring" and "towers" passed
-// THE SAVINGS (savings.c): each pool's one saving - the soldiers', the warships'
-enum { SV_ARMY, SV_NAVY, SV_N };
+// THE SAVINGS (savings.c): each pool's one saving - the soldiers', the warships', the air force's (atomic.c: its
+// atomic bomber)
+enum { SV_ARMY, SV_NAVY, SV_AIR, SV_N };
 internal void sv_hold(ee_player *pl, unsigned spender, int r[7]);
 internal int sv_want(unsigned idx, int g, int type, float have, int urgent);
 internal void sv_held(ee_player *pl, unsigned idx, int g, int type, int held[7]);

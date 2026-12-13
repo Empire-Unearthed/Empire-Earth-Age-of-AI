@@ -66,7 +66,7 @@ internal void cf_unit(ee_unit *u, void *ctx) {
     if (!td || !owner || !unit_alive(u) || !unit_on_map(u)) return;
     if (owner == s->pl) {
         // (is_soldier counts aircraft: the bombers went from their targets at the mortars, into the anti-air by them)
-        if (unit_type_get_family(td) == KIND_BOMBER && unit_type_get_class_id(td) == CLS_AIRPLANE) return;   // airstrike.c THE DOCTRINE: its bombers are the air force's, not soldiers to send at the shooters
+        if ((unit_type_get_family(td) == KIND_BOMBER || unit_type_get_family(td) == KIND_ATOMIC_BOMBER) && unit_type_get_class_id(td) == CLS_AIRPLANE) return;   // airstrike.c THE DOCTRINE: its bombers are the air force's, not soldiers to send at the shooters
         // ... and the fighters with the air force's share on: they are the air guard's (airguard.c - in the pilot 7 of
         // an AI's went in 5 minutes, none of them on a sweep of its)
         if (unit_type_get_class_id(td) == CLS_AIRPLANE && afs_owns_fighters((unsigned)player_get_index(s->pl) & 15)) return;

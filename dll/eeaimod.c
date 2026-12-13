@@ -164,6 +164,8 @@ internal void territories_new_game(void);
 internal void watch_new_game(void);   // watch.c
 internal void airstrike_tick(ee_player *pl, uint32_t now);   // airstrike.c: bombers at what holds the force's way
 internal void airstrike_new_game(void);
+internal void atomic_tick(ee_player *pl, uint32_t now);      // atomic.c: the atomic bombers - one planned strike a sortie
+internal void atomic_new_game(void);
 internal void skirmish_tick(ee_player *pl, uint32_t now);   // skirmish.c: small parties of long-range units at a position the force can't take
 internal void skirmish_new_game(void);
 internal void armies_install(const char *autotest_ini);
@@ -316,6 +318,7 @@ internal void rm_tick(ee_resource_mgr *rm, uint32_t now, int game) {
     if (pl && !is_vanilla(pl)) gate_lock_tick(pl, (unsigned)player_get_index(pl) & 15, now);   // gatelock.c: its gates locked while an enemy stands before them
     if (pl && !is_vanilla(pl)) garrison_tick(pl, now);
     if (pl && !is_vanilla(pl) && (game || player_ai_toggle(pl, SM_AIT_ATTACK))) airstrike_tick(pl, now);
+    if (pl && !is_vanilla(pl) && (game || player_ai_toggle(pl, SM_AIT_ATTACK))) atomic_tick(pl, now);   // (after it: its picture of the anti-air)
     if (pl && !is_vanilla(pl) && !game) airguard_tick(pl, now);   // airguard.c: anti-air buildings and fighters (the game's computer player off)
     if (pl && !is_vanilla(pl) && !game) holy_tick(pl, now);   // holy.c: priests and prophets (the game's computer player off)
     if (pl && !is_vanilla(pl) && !game) heroes_tick(pl, now);   // heroes.c: strategists and warriors (the same)
@@ -540,6 +543,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
     heroes_new_game();
     creep_new_game();
     airstrike_new_game();
+    atomic_new_game();
     skirmish_new_game();
     spoils_new_game();
     expand_new_game();
@@ -652,6 +656,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "ai/squadrons.c"     // the warships by sea: main squadrons by zone, scouts and raiders, submarine hunters
 #include "ai/storms.c"        // ships out of an enemy's storm (the prophet's hurricane)
 #include "ai/airstrike.c"
+#include "ai/atomic.c"        // the atomic bombers: a blast worth its price, none of its own side in it, a way it survives
 #include "ai/airguard.c"      // the air guard: anti-air buildings and fighters while the game's computer player is off
 #include "ai/carriers.c"      // the carriers: behind the fleets, their planes at enemy aircraft and ships (navy.c NR_CARR)
 #include "ai/returns.c"       // the returns: what each kind of force kills and loses for what it fields (the strategy plans' step 1)
