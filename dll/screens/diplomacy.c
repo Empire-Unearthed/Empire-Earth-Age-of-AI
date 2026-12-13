@@ -253,8 +253,11 @@ internal uint32_t __thiscall ds_on_close(void *ev, ee_ui_form *form, uint32_t ar
 #define DS_BTN_H 29.33f
 #define DS_BTN_STEP (DS_BTN_H + 4)
 #define DS_ROW_H (DS_BTN_H + 2)
-// a GERectangle (bottom, left, right, top) in the window's pixels
-internal void ds_rect(float *rc, float left, float top, float right, float bottom) { rc[0] = bottom, rc[1] = left, rc[2] = right, rc[3] = top; }
+// a GERectangle (bottom, left, right, top) in the window's pixels, on whole pixels (the player 2026-12-13: "the lower
+// corners of the boxes ... standing over a pixel sometimes"): the scale puts the layout between pixels (1.875 at 1440
+// rows), and a bevel's edges, each rounded its own way, met a pixel apart at a corner
+internal float ds_whole(float v) { return floorf(v + 0.5f); }
+internal void ds_rect(float *rc, float left, float top, float right, float bottom) { rc[0] = ds_whole(bottom), rc[1] = ds_whole(left), rc[2] = ds_whole(right), rc[3] = ds_whole(top); }
 internal const float k_ds_none[4] = { 1, 0, 1, 0 };   // a control not in use: shrunk to the corner's pixel
 internal void ds_hide(ee_ui_control *c) { if (c) ui_control_set_rectangle(c, (float *)k_ds_none); }
 // the columns in the window's pixels: the players l0..l1, the conversation m0..m1, the items r0..r1; top..bottom; the
