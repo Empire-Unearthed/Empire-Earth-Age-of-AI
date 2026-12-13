@@ -1,0 +1,36 @@
+// ally_mines.eeai: every AI allied with P1 (the test's idle seat, a human player's stand-in) from the start - do the
+// AIs keep off its ground and its mines (the player 2026-12-13: "an ai should respect an allys territory and mines,
+// espacialy towrads human players it comes of as anyoing having the ai rush in trying to use the players mines";
+// territories.c AN ALLY'S GROUND, AN ALLY'S MINES). Any random-map base ini, 2+ AIs (map_scale=tiny, 5 AIs: they
+// meet). Score: "# setup: ping ally_mines:" lines each minute - per AI its citizens and its buildings on P1's side:
+// within 12 tiles of one of P1's Capitol, Town Centers and Settlements and nearer to it than to every Town Center and
+// Capitol of the AI's own; its citizens in all, its food, wood, stone, gold and iron.
+
+using aoai.game
+
+// within 12 of one of P1's towns, nearer to it than to every one of the AI's own
+p1_side(at: vec2, towns: seq<unit>, own: seq<unit>): bool => {
+    let d = 1000.0
+    for t in towns { if distance(at, t.pos) < d { d = distance(at, t.pos) } }
+    if d > 12 { return false }
+    for o in own { if distance(at, o.pos) <= d { return false } }
+    return true
+}
+
+for i in 2..len(game.players) { player(1).ally(player(i)) }
+game.timer(1min, () => {
+    let towns = player(1).units([unit.b_capitol, unit.b_town_center, unit.b_settlement])
+    for i in 2..len(game.players) {
+        let p = player(i)
+        let own = p.units([unit.b_capitol, unit.b_town_center])
+        let cits = 0
+        let blds = 0
+        for c in p.units(kind.citizen) {
+            if p1_side(c.pos, towns, own) { cits = cits + 1 }
+        }
+        for b in p.units(kind.building) {
+            if p1_side(b.pos, towns, own) { blds = blds + 1 }
+        }
+        ping("ally_mines: P{i} {game.minutes} min by P1's towns citizens {cits} buildings {blds} | citizens {len(p.units(kind.citizen))} food {p.food} wood {p.wood} stone {p.stone} gold {p.gold} iron {p.iron}")
+    }
+})

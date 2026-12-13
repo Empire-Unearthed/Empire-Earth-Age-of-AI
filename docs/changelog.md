@@ -41,6 +41,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   each other's explorers see, and before all of them settled on the first good place any of them found, their Town
   Centers side by side on one food patch. Now a place nearer an ally's start than to its own, or one an ally has
   settled on, is the ally's.
+- An AI keeps out of its allies' land: it no longer sends citizens to the mines and bushes by an ally's Town
+  Center, Capitol or Settlement (within 10 tiles, unless a town of its own is nearer) or into a territory an ally
+  holds with its town, towers or production buildings, and it lays no Settlements, farms, granaries or towers there.
+  Before, an AI next to a player rushed in to work the player's mines and put its farms by the player's Capitol.
 - The strategist hero goes where its soldiers are hurt and attack-moves there, so it looks for the wounded over its
   whole sight, instead of standing back and being sent on every few seconds: it heals about a third of the time
   instead of a fifth.
