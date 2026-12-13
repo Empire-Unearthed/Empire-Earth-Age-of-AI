@@ -611,6 +611,12 @@ DDrawCompat v0.7.1 (narzoul) instead of dgVoodoo's ddraw.dll: 7.9 ms per frame w
 `CpuAffinity = 1` (whole game on one core), **5.6 ms (~177 fps) with `CpuAffinity = all`**
 (`DDrawCompat-Empire Earth.ini`); game, editor and windowed/borderless present work.
 
+Autotest `dice_seed=N`: the generator of the AIs' decisions (game/random.c rnd_game: which personality plays where, a
+betrayal's or a rebellion's roll) starts alike in every test, whatever `seed` and `game_seed` - five seeds of a
+diplomacy measurement have the same personalities in the same seats and roll the same dice at the same minute (seen
+2026-12-13: a betrayal at 21.5 min in all five). `dice_seed` gives a run its own start (the same again with the same
+number): vary it with the seed when a count of the AIs' decisions is what is measured.
+
 Autotest `personas=0`: only `personalities/mod/computer.eeai` is loaded - the AIs have no personality and say its neutral
 lines (the `# talk:` log marks them `mod/computer.eeai`; a fallback situation as `X as Y`).
 

@@ -2048,6 +2048,10 @@ internal void persona_install(const char *test_ini) {
     g_rnd ^= test_ini ? 0x5EED : os_ticks();   // the display generator: the clock (what is only shown)
 #ifndef EE_MOD_NATIVE   // (OpenEE64: seeded at every game start from the game's seed - persona_new_game)
     g_rnd_game ^= test_ini ? 0x5EED : os_ticks() * 2654435761u;
+    // a test's dice_seed: the decisions' generator starts alike in every test - which personality plays where and
+    // every roll of the diplomacy the same in each game_seed; with it each run has its own (and again the same)
+    if (test_ini) g_rnd_game ^= (uint32_t)ini_int("autotest", "dice_seed", 0, test_ini) * 2654435761u;
+    if (!g_rnd_game) g_rnd_game = 1;
 #endif
     if (!g_rnd) g_rnd = 1;
     os_strcpyn(g_lang, g_set.language, sizeof g_lang);
