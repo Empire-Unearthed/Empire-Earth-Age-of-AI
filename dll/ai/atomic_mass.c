@@ -56,7 +56,10 @@
 //   plan plays the air ATF_AIR_F or more (plans.c: air power, or its personality leaning far to the air) saves for
 //   the bombers of the best strike it knows (savings.c SV_AIR, as the lone sortie's: a bomber's price held from its
 //   other military orders; no more ordered than its Airports build at once) and flies it for what it opens, not its
-//   targets' prices: worth ATF_X x the bombers lost, and at most ATF_LOSE of the bombers it needs lost. A gun on the
+//   targets' prices: a blast's buildings and citizens ATF_ECON_X their price (the player 2026-12-14: "even if many
+//   bombers are lost, the economic demage is potentialy severe, disrupting infrastructure isnt only the resources,
+//   but also the tim it will take to repair"), worth ATF_X x the bombers lost, and at most ATF_LOSE of the bombers it
+//   needs lost (he, to 18 to 33 bombers losing 10 to 20 at a town: "sounds resonable", two full Airports). A gun on the
 //   way that it does not see - remembered, assumed by a town it has not looked at, where a bomber was lost - does not
 //   stop it (whole games, 2026-12-14: "1 gun, 7 more on the way not bombed", 38 bombers reckoned lost - a base's
 //   guns are mostly out of its sight): a bomber more for each, its fire ATF_SEE_S longer; those go in at the guns it
@@ -69,6 +72,11 @@
 //   times with nothing bought, se 0.08 and 0.13). Saving in the probe's start economy (BUY, GIFT 0): stalled at 0 to
 //   15% six times in 30 min - research and buildings spend what it saves (savings.c: not held from those). NOT
 //   measured: a saving in a grown economy, a strike into guns that show only as it goes in.
+//   With ATF_ECON_X 3 and ATF_LOSE 0.7 (20 more whole games, seeds 1-10): a town's strike worth 12000 to 19000 (3500
+//   to 4400 by price), "too few bombers ready" most of the time - the saving stalls, research and buildings take
+//   the money first: 0 to 3 bombers bought an AI, no strike flown. B - A seeds 1-5 alive +0.15 (se 0.08), workers
+//   +24 (12), losses -25 (8.4); seeds 6-10 alive 0, workers -2 (11), losses -11 (11), razed -7 (4) - without a
+//   strike flown, the saving's hold on the other military orders at most.
 // No escort of its own yet (airguard.c sw_escort is the lone sortie's). "# atomic mass:" at each strike laid, in,
 // called off and over, and a line a minute: the strike it knows (blasts, guns, bombers expected lost, worth, bombers
 // needed), what keeps it from flying, strikes, bombers sent and lost, bombs, targets down.
@@ -84,7 +92,9 @@
 #define ATM_BUY_X 1.5f       // ... a bomber bought for one worth this
 #define ATF_AIR_F 1.4f       // THE FLEET: an AI whose plan plays the air this much (plans.c plan_f: air power, or a personality leaning far to it)
 #define ATF_X 0.5f           // ... flies and buys for a strike worth this x the bombers lost
-#define ATF_LOSE 0.5f        // ... that loses at most this share of the bombers it needs
+#define ATF_LOSE 0.7f        // ... that loses at most this share of the bombers it needs
+#define ATF_ECON_X 3.0f      // ... a blast's buildings and citizens at this x their price: rebuilt (its price and its builders' time again) and what they
+                             //     would have made meanwhile - an estimate (the data's build times are 30-45 s whatever builds it), measured in whole games
 #define ATF_SEE_S 3.0f       // ... a gun it does not see: bombed this much later than one it aimed at from the start
 #define ATM_MAX 24           // bombers it buys for a strike at most (AT_N holds them)
 #define ATM_PER_PORT 4       // ... an Airport asked for with every so many (their take-offs: 16 s)
@@ -205,6 +215,7 @@ internal int atm_eval(ee_player *pl, unsigned idx, struct at_st *s, struct dct_s
 // middle but a citizen, none of its own side in the blast, no two within two blasts' radius, each worth ATM_MORE_X a
 // bomber's price (the guns' fire is the same for one bomb more: a blast the lone sortie leaves is worth one)
 internal int atm_blasts(ee_player *pl, unsigned idx, struct at_st *s, ee_unit_type *atd, ee_unit_stats *ast, const struct at_cand *g0, struct at_cand *val) {
+    int fleet = atm_fleet(idx);
     static struct at_cand e[ATM_SEEN];
     int n = 0, nv = 0;
     for (struct grid_it it = grid_it_box((int)g0->x, (int)g0->y, (int)ATM_ZONE, 1); grid_it_next(&it) && n < ATM_SEEN; ) {
@@ -215,6 +226,7 @@ internal int atm_blasts(ee_player *pl, unsigned idx, struct at_st *s, ee_unit_ty
         if (is_air_class(c) || is_wall(t) || is_citizen_type(t) || c == CLS_PROJECTILE || c == CLS_BOMB || c == CLS_MISSILE || c == CLS_TORPEDO) continue;
         vec3 q = unit_get_pos(u);
         float wm = 0, w = at_blast(pl, idx, atd, ast, NULL, q.x, q.y, s->area, AT_SAFE, &fr, &wm);
+        if (fleet) w = wm + (w - wm) * ATF_ECON_X;   // THE FLEET: the economy it disrupts
         if (fr || w < ATM_MORE_X * s->price) continue;
         e[n++] = (struct at_cand){ u, unit_get_serial(u), player_get_index(o) & 15, 0, q.x, q.y, class_is_building(c) ? w : w * AT_STILL, wm };
     }
