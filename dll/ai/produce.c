@@ -128,7 +128,7 @@ internal void produce_look(ee_player *pl, unsigned idx, uint32_t now) {
                 unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
                 if (o >= (unsigned)n || g_ter.t[o].water) continue;
                 if (!s->t[o].friendly && !s->t[o].ebld) e = 1;
-                if (s->t[o].ebld) { int w = PR_ATTACK + s->t[o].ebld; if (w > PR_ATTACK_MAX) w = PR_ATTACK_MAX; if (w > a) a = w; }
+                if (s->t[o].tbld) { int w = PR_ATTACK + s->t[o].tbld; if (w > PR_ATTACK_MAX) w = PR_ATTACK_MAX; if (w > a) a = w; }   // (territories.c THE TARGETS: the enemies' buildings, no untrusted ally's)
             }
             wgt[r] = d + e + a;
         }

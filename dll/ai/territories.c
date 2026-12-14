@@ -156,7 +156,7 @@ internal int tv_holder(ee_unit *u, ee_unit_type *td) {
 #define TV_CALM 20000
 #define TV_HOT 8                  // territories looked at closer a pass
 enum { TV_QUIET, TV_FOES, TV_UNSAFE };
-struct tv_terr { uint8_t state, role, friendly, open_sea, border; short foe, fin, sold, def, hold, cit, bld, want, ships, eships, abld, ebld, open, shore, coast, ahold, town; int fish; float ratio; uint32_t unsafe_t, foe_t, eship_t; };   // bld: its buildings there; ebld: an enemy's it has seen there (work.c: no ground to settle); coast, fish: THE SEAS (a water's shore along land it holds, the food in the fish it has seen there); want: the guard a held one would want; foe_t: enemy soldiers seen there last; fin: of the foes those in it, not only near (stations.c FOES AT THE BORDER)
+struct tv_terr { uint8_t state, role, friendly, open_sea, border; short foe, fin, sold, def, hold, cit, bld, want, ships, eships, abld, ebld, tbld, open, shore, coast, ahold, town; int fish; float ratio; uint32_t unsafe_t, foe_t, eship_t; };   // bld: its buildings there; ebld: an enemy's it has seen there (work.c: no ground to settle) and those of an ally it doesn't trust yet; tbld: of them the enemies' alone (THE TARGETS below); coast, fish: THE SEAS (a water's shore along land it holds, the food in the fish it has seen there); want: the guard a held one would want; foe_t: enemy soldiers seen there last; fin: of the foes those in it, not only near (stations.c FOES AT THE BORDER)
 internal struct tv_st {
     unsigned version; int n; struct tv_terr *t;
     uint32_t tick, log_t;
@@ -174,6 +174,15 @@ internal int g_v_sea_island = -1;   // [autotest] v_sea_island=0: without THE SE
 internal void tv_seas(unsigned idx);   // THE SEAS (below)
 internal void tv_border_walls(ee_player *pl, unsigned idx, uint32_t now);   // BORDER WALLS (below)
 
+// THE TARGETS (2026-12-14): where the force stands to attack from (produce.c's shares: a territory beside enemy
+// buildings, by their number) and which territory a push goes into (stations.c: the neighbour with the most) read
+// ebld - and since TRUST (diplo.c: an ally not trusted yet is no friendly land, its buildings in ebld so that the
+// border beside it is a front) that held the buildings of players it is at peace or allied with. So it pushed into
+// their land: 857 of 861 pushes in 7 games of 5 AIs over 70 minutes went into a territory with no enemy building in
+// it ("judged 1000000 against 0 of the enemy"), over at once as cleared or claimed, started again at the next look -
+// the soldiers walking between its own and its allies' land instead of standing at their stations, the pushes' count
+// in the logs worth nothing. tbld is the enemies' buildings alone - what a push goes at and an attack share stands
+// for; the border beside an untrusted ally is still guarded as a front (the shares' want).
 // an enemy land soldier of pl's that it sees
 internal int tv_foe_unit(ee_player *pl, ee_unit *u, ee_unit_type *td) {
     ee_player *o = unit_get_owner(u);
@@ -215,7 +224,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
         s->version = g_ter.version; s->n = s->t ? g_ter.n : 0;
     }
     if (!s->n) return;
-    for (int r = 0; r < s->n; r++) { s->t[r].foe = s->t[r].fin = s->t[r].sold = s->t[r].def = s->t[r].hold = s->t[r].cit = s->t[r].bld = s->t[r].ships = s->t[r].eships = s->t[r].abld = s->t[r].ebld = s->t[r].ahold = s->t[r].town = 0; s->t[r].fish = 0; s->t[r].ratio = 0; }
+    for (int r = 0; r < s->n; r++) { s->t[r].foe = s->t[r].fin = s->t[r].sold = s->t[r].def = s->t[r].hold = s->t[r].cit = s->t[r].bld = s->t[r].ships = s->t[r].eships = s->t[r].abld = s->t[r].ebld = s->t[r].tbld = s->t[r].ahold = s->t[r].town = 0; s->t[r].fish = 0; s->t[r].ratio = 0; }
     g_tv_adrop_n[idx] = g_tv_odrop_n[idx] = 0;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
@@ -243,7 +252,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
                 if (is_enemy(pl, o) || ally_untrusted(pl, o)) {   // diplo.c TRUST: an ally not trusted yet - its land no friendly land, the border beside it a front
                     if (!is_enemy(pl, o)) { if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td)) && s->t[ro].ebld < 0x7FFF) s->t[ro].ebld++; }
                     else if (tv_warship(it.td) && seen_by(u, pl)) { s->t[ro].eships++; s->t[ro].eship_t = now ? now : 1; }
-                    else if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td)) && seen_by(u, pl) && s->t[ro].ebld < 0x7FFF) s->t[ro].ebld++;   // in sight or remembered (attack.c seen_by) - not every one on ground it ever explored (a computer player has the whole map explored from the start: it knew each enemy building as it was laid)
+                    else if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td)) && seen_by(u, pl) && s->t[ro].ebld < 0x7FFF) { s->t[ro].ebld++; s->t[ro].tbld++; }   // in sight or remembered (attack.c seen_by) - not every one on ground it ever explored (a computer player has the whole map explored from the start: it knew each enemy building as it was laid)
                 }
                 else if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td))) { s->t[ro].abld++; s->t[ro].ahold = (short)(s->t[ro].ahold + tv_holder(u, it.td)); }   // not a wall's pieces: see bld
             }
@@ -271,7 +280,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
         ee_player *o = q->owner > 0 && q->owner < 16 ? player_at(q->owner) : NULL;
         if (q->kind != 0 || q->u || q->x < 0 || !o || !is_enemy(pl, o) || is_wall(q->type)) continue;
         unsigned ro = ter_near(q->x, q->y);
-        if (ro < (unsigned)s->n && s->t[ro].ebld < 0x7FFF) s->t[ro].ebld++;
+        if (ro < (unsigned)s->n && s->t[ro].ebld < 0x7FFF) { s->t[ro].ebld++; s->t[ro].tbld++; }
     }
     for (int k = 0; k < in->n; k++) {   // the soldiers it saw there and doesn't see now
         struct intel_rec *q = &in->r[k];

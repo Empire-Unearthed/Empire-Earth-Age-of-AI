@@ -2306,7 +2306,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (g_ter.t[r].water || s->t[r].role == TVR_NONE || tc[r] <= 0) continue;
         for (int k = 0; k < g_ter.t[r].nbn; k++) {
             unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
-            if (o < (unsigned)n && !g_ter.t[o].water && s->t[o].ebld && PR_ATTACK + s->t[o].ebld > a) a = PR_ATTACK + s->t[o].ebld;
+            if (o < (unsigned)n && !g_ter.t[o].water && s->t[o].tbld && PR_ATTACK + s->t[o].tbld > a) a = PR_ATTACK + s->t[o].tbld;
         }
         afront[r] = a > 0;
         // ... and across the water where pushes go across (ACROSS; the player 2026-11-20: "siege also seems stuck on one
@@ -2315,7 +2315,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             wk_across_build();
             for (int q = 0; r < g_wkx.n && q < g_wkx.no[r]; q++) {
                 unsigned o = g_wkx.o[r][q];
-                if (o < (unsigned)n && s->t[o].ebld && PR_ATTACK + s->t[o].ebld > a) a = PR_ATTACK + s->t[o].ebld;
+                if (o < (unsigned)n && s->t[o].tbld && PR_ATTACK + s->t[o].tbld > a) a = PR_ATTACK + s->t[o].tbld;
             }
         }
         tcs[r] = a; wsum += a;
@@ -2654,7 +2654,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (slot < 0) { SN_NOPUSH("%s", "all push slots taken"); continue; }
         for (int k = 0; k < g_ter.t[r].nbn; k++) {
             unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
-            if (o < (unsigned)n && !g_ter.t[o].water && s->t[o].ebld && (into < 0 || s->t[o].ebld > s->t[into].ebld)) into = (int)o;
+            if (o < (unsigned)n && !g_ter.t[o].water && s->t[o].tbld && (into < 0 || s->t[o].tbld > s->t[into].tbld)) into = (int)o;   // (territories.c THE TARGETS: an enemy's buildings, not those of an ally it doesn't trust yet)
         }
         int across = 0;
         if (into < 0) {   // ACROSS: no enemy beside it over land - one across the water
@@ -2666,7 +2666,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 // what holds it, and the judging below sizes the push by it (blind, every push went at an enemy home
                 // island never looked at: soldiers -21.6 a game)
                 if (!g_sn_seen[idx][o] || now < g_sn_look[idx][o] || now - g_sn_look[idx][o] >= SN_RESCOUT) continue;
-                if (o < (unsigned)n && s->t[o].ebld && (into < 0 || s->t[o].ebld > s->t[into].ebld)) { into = (int)o; across = 1; }
+                if (o < (unsigned)n && s->t[o].tbld && (into < 0 || s->t[o].tbld > s->t[into].tbld)) { into = (int)o; across = 1; }
             }
         }
         int ti = -1;   // A SCENARIO'S TARGETS: a neighbour with an attack target first, else the enemy's nearest one
@@ -2678,7 +2678,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             long best = -1;
             for (int k = 0; k < g_ter.t[r].nbn; k++) {
                 unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
-                if (o >= (unsigned)n || g_ter.t[o].water || !s->t[o].ebld) continue;
+                if (o >= (unsigned)n || g_ter.t[o].water || !s->t[o].tbld) continue;
                 for (int i = 0; i < nst; i++) {
                     long d = stg[i].defend ? -1 : ivec2_dist2(g_ter.t[o].c, stg[i].at);
                     if (d >= 0 && (best < 0 || d < best)) { best = d; into = (int)o; }

@@ -123,6 +123,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 
 ### Fixes
 
+- An AI sent its soldiers into the land of players it was at peace or allied with but didn't trust yet, as if to
+  attack there: they walked in, found no enemy, came back and went again - instead of standing at their stations.
+  Its pushes and the part of its force that stands ready to attack now count only the buildings of enemies; the
+  border with such a player is still guarded.
 - Easy AIs stopped training after a saved game was loaded (GitHub issue 17): their population limit came back as 0,
   so they stayed at the citizens they had. Their limit now follows the humans' population again every minute, as
   `pop_follow_human=1` says. Before, it was set once at the start and never updated.
