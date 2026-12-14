@@ -2056,6 +2056,16 @@ ds_tr_r_never = {
     pl = "nigdy przeciw swemu panu",
     ru = "никогда против своего сюзерена",
 }
+ds_tr_r_yield = {
+    en = "it bows to no one it sees this way",
+    de = "beugt sich niemandem, den er so sieht",
+    fr = "ne se soumet à personne qu'il voit ainsi",
+    es = "no se somete a nadie a quien vea así",
+    it = "non si sottomette a nessuno che veda così",
+    pt_br = "não se submete a ninguém que veja assim",
+    pl = "nie ugnie się przed nikim, kogo tak widzi",
+    ru = "не склонится перед тем, кого так видит",
+}
 ds_tr_r_block = {
     en = "its allies will not have it",
     de = "seine Verbündeten lassen es nicht zu",

@@ -57,7 +57,9 @@
 // a white flag while the player decided let their army walk in unopposed - and the offer stands as long as the AI
 // is still losing (the attacker's power at least 3/4 of the ratio that made it capitulate); once it holds its own
 // again it is off (capitulate_refused). An AI conqueror decides at once: peace score + the tribute's worth to it
-// (as tribute) > 0.
+// (as tribute) > 0. With [ai_base] regard_decides the ratio is divided by its personality's attitude.yield_<role> for
+// the attacker (ai/regard.c: 150% - it gives in at two thirds of the superiority; 0 - never to one it sees so),
+// never under CAPIT_MIN times its own power.
 //
 // STANDING OFFERS: an offer to a human - an alliance, a capitulation, the language model's peace, a block's peace -
 // has no time limit: it tells the player the AI would take peace now, and the AI fights on until they accept it (the
@@ -953,7 +955,9 @@ internal void rebel_now(ee_player *pl, int ai, uint32_t now) {
 // A VASSAL'S REBELLION (every 60 s, in diplo_initiative): a vassal with little loyalty (under 50) and much pride turns
 // on its lord once it has served 10 minutes and is clearly stronger than its lord's side (the lord and its block):
 // stronger by 1 + (loyalty + 100 - pride) / 50 - loyalty 35 and pride 80 (Temur) 2.1 times, loyalty 0 and pride 100
-// once. Not while it thinks well of its lord (opinion 30+). Then each minute with a chance of (100 - loyalty) x pride
+// once. Not while it thinks well of its lord (opinion 30+) - with [ai_base] regard_decides instead: by how it sees
+// its lord, its personality's attitude.betray_<role> (a rebellion is a betrayal: the same row; 0 never, else times
+// the chance). Then each minute with a chance of (100 - loyalty) x pride
 // / 50000 (Temur 10%): a betrayal - war on the lord's side, free (declare_war). Its traits, so it happens with or
 // without the language model; constrained=0 lets the model rebel whenever it likes. Returns why not (NULL: it
 // rebelled); dice 0: without the chance (diplo rebel A, tests).
@@ -964,7 +968,13 @@ internal const char *vassal_rebellion(ee_player *pl, int ai, uint32_t now, int d
     if (!is_vassal(ai) || !pk) return "no vassal";
     if (loy >= 50) { os_sprintf(why, "loyal (loyalty %d)", loy); return why; }
     if (now - g_lord_since[ai] < 600000) return "served under 10 minutes";
-    if (g_opinion[ai][l] >= 30) { os_sprintf(why, "thinks well of its lord (opinion %d)", (int)g_opinion[ai][l]); return why; }
+    double share = 1;
+    if (regard_decides()) {
+        if (!regard_attitude(pl, ai, l, "betray", &share) || share <= 0) {
+            os_sprintf(why, "not a lord it sees as %s (betray 0)", regard_role_key(ai, l));
+            return why;
+        }
+    } else if (g_opinion[ai][l] >= 30) { os_sprintf(why, "thinks well of its lord (opinion %d)", (int)g_opinion[ai][l]); return why; }
     int blk[16];
     float side = power_of(l), need = 1.0f + (float)(loy + 100 - pride) / 50.0f;
     if (blocks_on()) {
@@ -979,10 +989,11 @@ internal const char *vassal_rebellion(ee_player *pl, int ai, uint32_t now, int d
                   (int)(need * 10) % 10);
         return why;
     }
-    if (dice && (int)(rnd_game32() % 100000u) >= (100 - loy) * pride * 2) return "not this minute (chance)";
+    if (dice && (double)(rnd_game32() % 100000u) >= (100 - loy) * pride * 2 * share) return "not this minute (chance)";
     if (dice && llm_propose(ai, l, P_REBEL, 0, now)) return "the model decides";
     if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min rebels: loyalty %d, pride %d, opinion of its lord %.0f, power %.0f vs "
-                       "its lord's side %.0f (needs %.1f times)\n", ai, now / 60000.0, loy, pride, g_opinion[ai][l], power_of(ai), side, need);
+                       "its lord's side %.0f (needs %.1f times)%s%s\n", ai, now / 60000.0, loy, pride, g_opinion[ai][l], power_of(ai), side, need,
+                       regard_decides() ? ", its " : "", regard_decides() ? regard_role_key(ai, l) : "");
     rebel_now(pl, ai, now);
     return NULL;
 }
@@ -1121,9 +1132,19 @@ internal void diplo_situations(ee_player *pl, int ai, uint32_t now) {
 // capitulation (every 10 s, after the scan; see the header)
 // the tribute stays in its stock while the offer stands: the AI fights on and spends what it needs (holding it back
 // would starve an offer that stands for good), so whoever waits gets what is left of it
-internal float capit_need(ee_player *pl) {   // the attacker's power over its own that makes it capitulate: pride holds out
+#define CAPIT_MIN 1.2f     // with regard_decides: never to an attacker under this many times its own power
+#define CAPIT_NEVER 1e9f   // ... and to one it sees in a role its attitude record has 0 for, at no superiority
+// the power of attacker a over AI ai's own that makes it capitulate: pride holds out, caution gives in. With
+// [ai_base] regard_decides divided by what it would yield to one it sees as it sees a (attitude.yield_<role>)
+internal float capit_need(ee_player *pl, int ai, int a) {
     float need = 1.5f + (float)trait(pl, T_PRIDE) / 20.0f - (float)trait(pl, T_CAUTION) / 50.0f;
-    return need < 1.5f ? 1.5f : need;
+    if (need < 1.5f) need = 1.5f;
+    if (!regard_decides()) return need;
+    double y;
+    if (!regard_attitude(pl, ai, a, "yield", &y)) return need;   // no role for a yet: its traits alone
+    if (y <= 0) return CAPIT_NEVER;
+    need /= (float)y;
+    return need < CAPIT_MIN ? CAPIT_MIN : need;
 }
 internal int pay_promise(int ai, int j, int *paid) {   // what was offered, as far as the stock still has it
     ee_player *pl = player_at(ai), *pj = player_at(j);
@@ -1149,9 +1170,10 @@ internal void capitulate(ee_player *pl, int ai, int a, uint32_t now) {
     float share = capit_share(pl);
     g_capit_last[ai] = now ? now : 1;
     memcpy(g_say_tribute, g_promise[ai], sizeof g_say_tribute);
-    if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min capitulates to P%d (%s): %d resources (%.0f%%), power %.0f vs %.0f, "
-                       "%d of its soldiers at home, buildings %d of %d at the peak\n", ai, now / 60000.0, a,
-                       g_players[a] ? "AI" : "human", total, share * 100, g_ws.power[ai], g_ws.power[a], g_ws.close_by[ai][a],
+    if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min capitulates to P%d (%s): %d resources (%.0f%%), power %.0f vs %.0f "
+                       "(needs %.1f times%s%s), %d of its soldiers at home, buildings %d of %d at the peak\n", ai, now / 60000.0, a,
+                       g_players[a] ? "AI" : "human", total, share * 100, g_ws.power[ai], g_ws.power[a], capit_need(pl, ai, a),
+                       regard_decides() ? ", its " : "", regard_decides() ? regard_role_key(ai, a) : "", g_ws.close_by[ai][a],
                        g_ws.buildings[ai], g_ws.peak[ai]);
     persona_say(pl, L_CAPITULATE, pa, NULL);
     if (mod_ai(a) && llm_ai_deciding() && llm_ai_offer(ai, a, 1, 0)) {   // the model answers: as to a human (below)
@@ -1241,7 +1263,7 @@ internal const char *offer_off(int ai, int j, uint32_t now, int *quiet) {
     }
     if (is_vassal(ai)) return "a vassal now";
     if (g_offer_kind[ai][j] == 1)   // a capitulation: while it is still losing (3/4 of the ratio that made it give in)
-        return power_of(j) < 0.75f * capit_need(pl) * power_of(ai) ? "holds its own again" : NULL;
+        return power_of(j) < 0.75f * capit_need(pl, ai, j) * power_of(ai) ? "holds its own again" : NULL;
     if (!vs) return NULL;   // the model's peace: it stands
     if (is_out(player_at(vs))) return "the common enemy is out";
     if (!stance_of(pl, vs)) return "at peace with the common enemy";
@@ -1329,7 +1351,7 @@ internal void check_capitulation(ee_player *pl, int ai, uint32_t now) {
     }
     if (!a || g_ws.close_by[ai][a] < 5 || g_pressure[ai][a] < 15) return;      // its army is in the base, and stays
     if (g_ws.peak[ai] < 5 || g_ws.buildings[ai] * 10 >= g_ws.peak[ai] * 9) return;   // and it is losing buildings
-    if (power_of(a) < capit_need(pl) * power_of(ai)) return;
+    if (power_of(a) < capit_need(pl, ai, a) * power_of(ai)) return;
     if (g_offer_t[ai][a]) {   // its alliance offer to the player who is beating it now: a capitulation instead
         g_offer_t[ai][a] = 0;
         if (g_log) fprintf(g_log, "# diplomacy: P%d withdraws its alliance offer to P%d to capitulate\n", ai, a);

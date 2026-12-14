@@ -63,6 +63,8 @@ merge attitude = {
     ally_rival = 10%,       // worth courting
     ally_ward = 0,
     ally_prey = -40%,       // no peace with what is his to take
+    yield_protector = 100%, // he bows to strength, not to friendship
+    yield_danger = 50%,     // and hardly to one he hates
 }
 
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)

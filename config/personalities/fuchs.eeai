@@ -65,6 +65,8 @@ merge regard = {
 merge attitude = {
     ally_ward = 30%,
     ally_threat = -20%,
+    yield_threat = 130%,   // she bends early to the strong - and waits
+    yield_danger = 130%,
 }
 
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)

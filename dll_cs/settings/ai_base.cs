@@ -724,7 +724,9 @@ class ai_base
         /// nobody, danger, enemy, prey: its personality's regard record, mod/computer.eeai) instead of by its opinion
         /// alone. So far the betrayal of an ally: only one it sees in a role its personality's attitude record lets it
         /// turn on (betray_prey = 100% ...: times its chance a minute), instead of any weak ally it thinks less than 30
-        /// of; and peace and alliances: the role adds to its will for them (ally_protector = 20%, ally_prey = -20% ...).
+        /// of (a vassal's rebellion against its lord alike); peace and alliances: the role adds to its will for them
+        /// (ally_protector = 20%, ally_prey = -20% ...); and giving in: the superiority that makes it capitulate, and
+        /// what it takes to become a vassal in a treaty, by the role (yield_protector = 150% sooner, yield_prey = 0 never).
         /// 0 = the roles are shown, nothing decides by them
         [advanced]
         bool regard_decides = false;

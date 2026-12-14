@@ -885,16 +885,25 @@ The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.
 
 What a role means for what the AI does is the `attitude` record: a number per decision and role,
 `<decision>_<role>`, read with `regard_decides = 1` in ageofai.ini ([ai_base], off by default until it is measured).
-Two decisions so far:
+Three decisions so far:
 
 - `betray` - turning on an ally (allied 10 minutes, its side under half the AI's strength): the role's number times
   the AI's chance a minute ((100% - loyalty) x aggression / 10), 0 never. eeaimod's: `betray_prey = 100%`,
   `betray_nobody = 50%`, `betray_enemy = 50%`, the others 0 - a ward, a friend, a protector are safe. Without
-  `regard_decides` the old rule decides: any such ally the AI thinks less than 30 of.
+  `regard_decides` the old rule decides: any such ally the AI thinks less than 30 of. A vassal's rebellion is a
+  betrayal of its lord and reads the same row: the role's number times its chance a minute ((100% - loyalty) x
+  pride / 5, loyalty under 50% and clearly stronger than its lord's side), 0 never - instead of "not a lord it
+  thinks 30 or more of".
 - `ally` - peace and alliances: the role's number is added to the AI's `peace_score` and `ally_score` for that
   player (`decide`, above) - whom it makes peace with, whose alliance it takes, whom it asks, and its price in a
   deal. eeaimod's: `ally_protector = 20%`, `ally_friend = 10%`, `ally_ward = 10%`, `ally_enemy = -10%`, `ally_prey =
   -20%`, the others 0 (`peace_score` has the other's strength already: this is what the role adds).
+- `yield` - giving in: the superiority that makes the AI capitulate to an attacker (1.5 + pride / 20% - caution /
+  50% times its own strength) is divided by the role's number - 150% gives in at two thirds of it, 50% holds out to
+  twice, 0 never capitulates to one it sees so; never to an attacker under 1.2 times its strength. A demand to
+  become a vassal in a treaty weighs the other's strength times the same number, and 0 refuses at any price ("it
+  bows to no one it sees this way"). eeaimod's: `yield_protector = 150%`, the weaker ones (`yield_ward`,
+  `yield_nobody`, `yield_prey`) 0, the others 100%.
 
 ```
 merge attitude = {
@@ -903,6 +912,8 @@ merge attitude = {
     betray_prey = 150%,
     // no peace with what is his to take
     ally_prey = -40%,
+    // hardly bows to one he hates
+    yield_danger = 50%,
 }
 ```
 

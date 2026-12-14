@@ -278,8 +278,13 @@ internal float treaty_score(const struct treaty *t, int ai, const char **hard) {
             else s -= op / 4;
             break;
         }
-        case TI_VASSAL:
-            if (mine) s += -80 + 40 * det_log2f((g_ws.power[h] + 1) / (g_ws.power[ai] + 1));
+        case TI_VASSAL:   // with regard_decides: as its capitulation (diplo.c capit_need), the ratio times its yield
+            if (mine) {
+                double y = 1;
+                if (regard_decides() && regard_attitude(pl, ai, h, "yield", &y) && y <= 0) { *hard = "ds_tr_r_yield"; return -1000; }
+                if (!regard_decides() || y <= 0) y = 1;   // (no role for h yet: the strength alone)
+                s += -80 + 40 * det_log2f((float)y * (g_ws.power[h] + 1) / (g_ws.power[ai] + 1));
+            }
             break;
         case TI_LEAVE: {   // an alliance left: as a war on a third, milder (no fighting)
             int x = it->third, rx = relation_of(ai, x);

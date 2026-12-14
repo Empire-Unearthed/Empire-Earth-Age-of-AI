@@ -189,7 +189,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   share of its chance a minute by the role it sees its ally in (Khan turns on a ward too, at a quarter), instead
   of any weak ally it thinks less than 30 of; and it adds to its will for peace and alliances with that player
   (`ally_protector = 20%`, `ally_prey = -20%` ...: added to `peace_score` and `ally_score`; Livia takes in the
-  weak, Khan makes no peace with prey).
+  weak, Khan makes no peace with prey). Giving in reads it too: `yield_<role>` divides the superiority that makes
+  an AI capitulate and weighs a demand for vassalage in a treaty (`yield_protector = 150%`: sooner; 0 for the
+  weaker roles: never, "it bows to no one it sees this way"; Khan hardly yields to one he hates, Livia bends
+  early), and a vassal rebels by how it sees its lord (`betray_<role>`) instead of "unless it thinks 30 of it".
 
 ### License
 
