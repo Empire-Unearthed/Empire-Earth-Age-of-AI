@@ -186,6 +186,12 @@ internal int g_v_atomic = -1;
 #endif
 internal int g_v_atomic_mass = -1;
 #define AT_MASS(idx) PV(idx, g_v_atomic_mass, ATM_ON)
+// THE FLEET (atomic_mass.c; [autotest] v_atomic_fleet: 1 the AIs whose plan plays the air ATF_AIR_F or more, 2 every
+// one - a test's): a strike saved for and flown for what it ends, not for its targets' prices - off until measured
+#ifndef ATF_ON
+#define ATF_ON 0
+#endif
+internal int g_v_atomic_fleet = -1;
 internal struct { ivec2 at; uint32_t t; } g_at_door[16];
 // THE WINGMEN (wingmen.c): a wing's escort - pure fighters over its position just behind its first bomber, at the
 // enemy's aircraft there. g_wm_keep: the air fighters the guard keeps at home (airguard.c)
@@ -1405,6 +1411,7 @@ internal void airstrike_install(const char *autotest_ini) {
         g_v_as_reach = ini_int("autotest", "v_bomber_reach", -1, autotest_ini);
         g_v_atomic = ini_int("autotest", "v_atomic", -1, autotest_ini);
         g_v_atomic_mass = ini_int("autotest", "v_atomic_mass", -1, autotest_ini);
+        g_v_atomic_fleet = ini_int("autotest", "v_atomic_fleet", -1, autotest_ini);
         g_v_wingmen = ini_int("autotest", "v_wingmen", -1, autotest_ini);
         g_v_bd_ap_fwd = ini_int("autotest", "v_airport_forward", -1, autotest_ini);
     }

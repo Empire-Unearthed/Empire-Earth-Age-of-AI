@@ -13,8 +13,11 @@
 //   (atomic.c's candidates "the guns on the way" and "none worth it": the ATM_MAINS most worth, ATM_ZONE apart) up to
 //   ATM_VAL blasts within ATM_ZONE of it (atm_blasts: the most worth first, each ATM_MORE_X a bomber's price, no two
 //   within two blasts' radius - the candidates are a cell's best, and the best middle may lie beside it); THE GUNS it bombs: those it sees (the picture's seen ones: a bomb needs a unit to fall
-//   on) that reach a bomber's way to one of those or to one of the guns themselves, within ATM_ZONE and their reach of
-//   the first; a bomb for each blast and for each such gun no other bomb takes with it (AT_BLAST_IN inside a blast).
+//   on) that reach a bomber's way to one of those or to one of the guns themselves - within ATM_ZONE and their reach of
+//   the first, and further out on the way each whose fire while it is bombed (its reach's flight and ATM_FIRE_S) is
+//   less than its fire at the bombers passing in and out (all but one the way only grazes): the strike bombs its way
+//   in, the nearest first - the bombers enter the first reach together and fly on, each gun's bomber with the others
+//   when its reach begins; a bomb for each blast and for each such gun no other bomb takes with it (AT_BLAST_IN inside a blast).
 //   What it expects to lose: each gun bombed its fire for its reach's flight and ATM_FIRE_S, every other gun on the way
 //   (remembered, assumed, not round the target) its fire the way in and out, the enemy's fighters a fight each - over
 //   a bomber's hit points, all of it on one bomber after the other as the guns aim (the most it loses: fire spread
@@ -45,10 +48,27 @@
 // to 13). Buying them (30000 of everything, three Airports): a B-29 takes 150 s an Airport, a strike of 9 flew at 11
 // min. Whole games (air_rich, Continental, 4 AIs, epoch 10, 60 min, 10 mirrored, two AIs with it): no bomber bought,
 // no strike - a town's blasts there are worth about 3500 behind one gun round them and 3 to 5 more on the way, which
-// it does not bomb (beyond ATM_ZONE) and reckons at their fire in and out: 18 to 32 bombers lost. OPEN: the guns on
-// the way as targets of their own, the nearest first (a bomb each is cheaper than passing them twice; their bombs
-// then before the deeper ones, not all at once) - and by price even that pays only where much stands behind few guns:
-// a fleet that ends a game is worth more than its targets' prices, which nothing here counts.
+// it did not bomb then (beyond ATM_ZONE) and reckoned at their fire in and out: 18 to 32 bombers lost. Since then
+// the guns on the way are bombed too (THE STRIKE) - and by price even that pays only where much stands behind few
+// guns: a fleet that ends a game is worth more than its targets' prices (THE FLEET).
+// - THE FLEET ([autotest] v_atomic_fleet, ATF_ON - off until measured; the player 2026-12-14, asked whether an AI
+//   should save up for such a fleet as a way to end a game, a strategy some personalities pick: "yes"): an AI whose
+//   plan plays the air ATF_AIR_F or more (plans.c: air power, or its personality leaning far to the air) saves for
+//   the bombers of the best strike it knows (savings.c SV_AIR, as the lone sortie's: a bomber's price held from its
+//   other military orders; no more ordered than its Airports build at once) and flies it for what it opens, not its
+//   targets' prices: worth ATF_X x the bombers lost, and at most ATF_LOSE of the bombers it needs lost. A gun on the
+//   way that it does not see - remembered, assumed by a town it has not looked at, where a bomber was lost - does not
+//   stop it (whole games, 2026-12-14: "1 gun, 7 more on the way not bombed", 38 bombers reckoned lost - a base's
+//   guns are mostly out of its sight): a bomber more for each, its fire ATF_SEE_S longer; those go in at the guns it
+//   knows, and a gun that shows as the strike goes in is its target from the next look on (atm_tick), the next
+//   free bomber's. What the guns covered is the lone sorties' after it - bombers that fly again and again.
+//   MEASURED 2026-12-14: the probe with a gun on the way (FAR 75, WAY 1, 20 B-29s): 17 and 20 sent, 5 guns and 4
+//   blasts all down, 5 and 6 bombers lost (4.8 and 4.2 expected). Whole games (as above, v_atomic_fleet=2 on two AIs,
+//   twice 10): no bomber bought - the strikes it could lay there need 18 to 33 bombers and lose 10 to 20 of them to
+//   the AIs' guns (20 to 36 anti-air buildings an AI) and fighters: beyond ATF_LOSE; B - A noise (alive -0.15 both
+//   times with nothing bought, se 0.08 and 0.13). Saving in the probe's start economy (BUY, GIFT 0): stalled at 0 to
+//   15% six times in 30 min - research and buildings spend what it saves (savings.c: not held from those). NOT
+//   measured: a saving in a grown economy, a strike into guns that show only as it goes in.
 // No escort of its own yet (airguard.c sw_escort is the lone sortie's). "# atomic mass:" at each strike laid, in,
 // called off and over, and a line a minute: the strike it knows (blasts, guns, bombers expected lost, worth, bombers
 // needed), what keeps it from flying, strikes, bombers sent and lost, bombs, targets down.
@@ -62,6 +82,10 @@
 #define ATM_SPARE 1.25f      // bombers beyond a bomb a target: this x those it expects to lose
 #define ATM_GO_X 1.0f        // flown where what the bombs take is worth this x the bombers lost (what the guns covered is open after)
 #define ATM_BUY_X 1.5f       // ... a bomber bought for one worth this
+#define ATF_AIR_F 1.4f       // THE FLEET: an AI whose plan plays the air this much (plans.c plan_f: air power, or a personality leaning far to it)
+#define ATF_X 0.5f           // ... flies and buys for a strike worth this x the bombers lost
+#define ATF_LOSE 0.5f        // ... that loses at most this share of the bombers it needs
+#define ATF_SEE_S 3.0f       // ... a gun it does not see: bombed this much later than one it aimed at from the start
 #define ATM_MAX 24           // bombers it buys for a strike at most (AT_N holds them)
 #define ATM_PER_PORT 4       // ... an Airport asked for with every so many (their take-offs: 16 s)
 #define ATM_STAGE_R 10.0f    // gathered: within this of the point ...
@@ -74,7 +98,7 @@ enum { ATMW_NONE, ATMW_PLAN, ATMW_WORTH, ATMW_FEW, ATMW_REACH, ATMW_WAIT, ATMW_G
 internal const char *const k_atmw[ATMW_N] = { "no strike to lay (nothing behind guns it sees, its own side in a blast, no point to gather at)", "-", "not worth the bombers it would lose", "too few bombers ready",
                                             "beyond their reach", "one called off a minute ago", "flown" };
 struct atm_tg { int id; float x, y, w; uint8_t gun; };   // a bomb's target: its serial, its middle, its blast's worth, a gun
-struct atm_plan { ivec2 at, stage, from; float ein, lose, worth; int need, ntg, ngun, nv, loose, owner; struct atm_tg tg[ATM_TG]; };   // (nv: the first of tg are the blasts; loose: guns on the way it does not bomb)
+struct atm_plan { ivec2 at, stage, from; float ein, lose, worth; int need, ntg, ngun, nv, loose, nexp, owner; struct atm_tg tg[ATM_TG]; };   // (nv: the first of tg are the blasts; loose: guns on the way it does not bomb)
 internal struct atm_st {
     uint8_t phase; int why;
     ivec2 at, stage; float ein, lose, worth;   // the strike out: its first blast, the point, from `at` where the guns' reach begins
@@ -82,7 +106,7 @@ internal struct atm_st {
     uint32_t t0, go_t, arrive_t, order_t, off_t, end_t, log_t, reach_t;
     int want;                                  // THE STOCK: bombers the strike worth buying for needs (0 none)
     struct { ivec2 at; int ntg, ngun, need, loose; float lose, worth; } known;   // the best strike it could lay at the last look
-    unsigned strikes, off, sent, in, bombs, lost, took, tg_all, tg_down, retargets, bought, ports, whys[ATMW_N], looks;
+    unsigned strikes, off, sent, in, bombs, lost, took, tg_all, tg_down, retargets, bought, ports, shown, whys[ATMW_N], looks;
     unsigned bombs0;                           // the bombs' count when the strike out began
 } g_atm[16];
 internal void atomic_mass_new_game(void) { memset(g_atm, 0, sizeof g_atm); }
@@ -95,6 +119,7 @@ internal float atm_d(float ax, float ay, float bx, float by) { return sqrtf((ax 
 // a strike at the blasts val[0 .. nv) from the Airport at `from`: THE GUNS, the bombs' targets, what it expects
 // to lose, what the bombs take, the point to gather at, the bombers it needs; 0: none to lay (no gun it sees in the
 // way, its own side in a gun's blast, more targets than ATM_TG, no point out of the guns' reach)
+internal int atm_fleet(unsigned idx);
 internal int atm_eval(ee_player *pl, unsigned idx, struct at_st *s, struct dct_st *a, ee_unit_type *atd, ee_unit_stats *ast, const struct at_cand *val, int nv, ivec2 from, struct atm_plan *p) {
     static float tk[AD_THREATS], t1[AD_THREATS];
     static uint8_t in[AD_THREATS], done[AD_THREATS];
@@ -110,12 +135,12 @@ internal int atm_eval(ee_player *pl, unsigned idx, struct at_st *s, struct dct_s
         dct_leg(a, from, iv2((int)val[j].x, (int)val[j].y), t1, j ? tfx : tf);
         for (int k = 0; k < a->n; k++) if (t1[k] > tk[k]) tk[k] = t1[k];
     }
-    for (int more = 1, round = 0; more && round < 4; round++) {   // THE GUNS: seen, round the target, on a bomber's way - to a blast or to one of them
+    for (int more = 1, round = 0; more && round < 8; round++) {   // THE GUNS: seen, on a bomber's way - to a blast or to one of them -, round the target or cheaper bombed than passed
         more = 0;
         for (int k = 0; k < a->n; k++) {
             struct dct_threat *e = &a->t[k];
             if (in[k] || tk[k] <= 0 || e->kind || !unit_same(e->u, a->tid[k]) || !unit_alive(e->u) || !unit_on_map(e->u)) continue;
-            if (sqrtf((float)ivec2_dist2(e->at, at)) > ATM_ZONE + e->r) continue;
+            if (sqrtf((float)ivec2_dist2(e->at, at)) > ATM_ZONE + e->r && e->r / a->speed + ATM_FIRE_S >= 2.0f * tk[k]) continue;   // (far out and only grazed: passed)
             in[k] = 1; more = 1;
             memset(t1, 0, (size_t)a->n * sizeof *t1);
             dct_leg(a, from, e->at, t1, tfx);
@@ -123,9 +148,16 @@ internal int atm_eval(ee_player *pl, unsigned idx, struct at_st *s, struct dct_s
         }
     }
     float dmg = 0;
+    int fleet = atm_fleet(idx);
     for (int k = 0; k < a->n; k++) {
         struct dct_threat *e = &a->t[k];
         if (tk[k] <= 0) continue;
+        if (!in[k] && fleet && e->r / a->speed + ATM_FIRE_S + ATF_SEE_S < 2.0f * tk[k]) {   // THE FLEET: one it does not see (remembered, assumed) - a bomber more, at it when it shows
+            float d = sqrtf((float)ivec2_dist2(e->at, at)) + e->r;
+            dmg += e->dps * (e->r / a->speed + ATM_FIRE_S + ATF_SEE_S); p->nexp++;
+            if (d > p->ein) p->ein = d;
+            continue;
+        }
         if (!in[k]) { dmg += e->dps * 2.0f * tk[k]; p->loose++; continue; }   // not bombed: its fire the way in and out
         float d = sqrtf((float)ivec2_dist2(e->at, at)) + e->r;
         dmg += e->dps * (e->r / a->speed + ATM_FIRE_S);
@@ -161,12 +193,12 @@ internal int atm_eval(ee_player *pl, unsigned idx, struct at_st *s, struct dct_s
         p->worth += lone && w > gw ? w : gw;   // (a blast that overlaps another's: the gun alone)
         p->ngun++;
     }
-    if (!p->ngun) return 0;   // no gun it sees in the way: the lone sortie's (or guns it must look at first)
+    if (!p->ngun && !p->nexp) return 0;   // no gun it sees in the way: the lone sortie's (or guns it must look at first)
     p->stage = at_stage(a, from, at, p->ein);
     for (int k = 0; k < a->n; k++) if (sqrtf((float)ivec2_dist2(a->t[k].at, p->stage)) <= a->t[k].r + 2.0f) return 0;
     p->ntg = n;
-    p->need = n + (int)ceilf(p->lose * ATM_SPARE);
-    if (p->ngun && p->need < n + 1) p->need = n + 1;
+    p->need = n + p->nexp + (int)ceilf(p->lose * ATM_SPARE);
+    if (p->need < n + p->nexp + 1) p->need = n + p->nexp + 1;
     return 1;
 }
 // the blasts of a strike round g0 (within ATM_ZONE), the most worth first - any unit of the enemy's it sees as a
@@ -200,8 +232,15 @@ internal int atm_blasts(ee_player *pl, unsigned idx, struct at_st *s, ee_unit_ty
 }
 // THE STRIKE: the one to fly with `have` bombers ready, the one a bomber is bought for, the best it could lay at all
 // (ntg 0: none); bit 0: one to lay, bit 1: one worth flying
+// THE FLEET: its plan's choice, or a test's
+internal int atm_fleet(unsigned idx) {
+    int v = PV(idx, g_v_atomic_fleet, ATF_ON);
+    return v == 2 || (v == 1 && plan_f(idx, LN_AIR) >= ATF_AIR_F);
+}
 internal int atm_plan(ee_player *pl, unsigned idx, struct at_st *s, struct dct_st *a, ee_unit_type *atd, ee_unit_stats *ast, const struct at_cand *cand, int nc, const uint8_t *cwhy, int have, struct atm_plan *fly, struct atm_plan *buy,
                      struct atm_plan *any) {
+    int fleet = atm_fleet(idx);
+    float gx = fleet ? ATF_X : ATM_GO_X, bx = fleet ? ATF_X : ATM_BUY_X;
     static struct atm_plan p;
     ivec2 mains[ATM_MAINS];
     int r = 0, nm = 0;
@@ -222,9 +261,10 @@ internal int atm_plan(ee_player *pl, unsigned idx, struct at_st *s, struct dct_s
             r |= 1;
             float cost = p.lose * s->price, gain = p.worth - cost;
             if (!any->ntg || gain > ag) { *any = p; ag = gain; }
-            if (p.worth >= ATM_GO_X * cost) r |= 2;
-            if (p.need <= have && p.worth >= ATM_GO_X * cost && (!fly->ntg || gain > fg)) { *fly = p; fg = gain; }
-            if (p.need <= ATM_MAX && p.worth >= ATM_BUY_X * cost && (!buy->ntg || gain > bg)) { *buy = p; bg = gain; }
+            if (fleet && p.lose > ATF_LOSE * (float)p.need) continue;   // (THE FLEET: by what comes home, not by prices alone)
+            if (p.worth >= gx * cost) r |= 2;
+            if (p.need <= have && p.worth >= gx * cost && (!fly->ntg || gain > fg)) { *fly = p; fg = gain; }
+            if (p.need <= ATM_MAX && p.worth >= bx * cost && (!buy->ntg || gain > bg)) { *buy = p; bg = gain; }
         }
     }
     return r;
@@ -423,8 +463,8 @@ internal int atm_begin(ee_player *pl, unsigned idx, struct at_st *s, struct dct_
     m->bombs0 = m->bombs;
     m->strikes++; m->sent += (unsigned)sent;
     if (sent < p->need) { atm_off(pl, idx, s, "orders refused", now); return 0; }
-    if (g_log) log_locked("# atomic mass: P%u at %.1f min: a strike of %d atomic bombers at %d,%d (P%d) - %d targets: %d blasts and %d guns, %d guns on the way not bombed; what the bombs take worth %.0f, %.1f bombers expected lost (their price %.0f), "
-                          "it needs %d; they gather at %d,%d, %.0f tiles short of the guns' reach, by %.0f s\n", idx, now / 60000.0, sent, p->at.x, p->at.y, p->owner, p->ntg, p->nv, p->ngun, p->loose,
+    if (g_log) log_locked("# atomic mass: P%u at %.1f min: a strike of %d atomic bombers at %d,%d (P%d) - %d targets: %d blasts and %d guns, %d more guns expected unseen, %d guns on the way not bombed; what the bombs take worth %.0f, %.1f bombers expected lost (their price %.0f), "
+                          "it needs %d; they gather at %d,%d, %.0f tiles short of the guns' reach, by %.0f s\n", idx, now / 60000.0, sent, p->at.x, p->at.y, p->owner, p->ntg, p->nv, p->ngun, p->nexp, p->loose,
                           p->worth, p->lose, p->lose * s->price, p->need, p->stage.x, p->stage.y, sqrtf((float)ivec2_dist2(p->stage, p->at)) - p->ein, tall + ATM_GATHER_S);
     for (int i = 0; g_log && g_autotest && i < p->ntg; i++)
         log_locked("# atomic mass:   a target: %s at %.0f,%.0f, its blast worth %.0f\n", p->tg[i].gun ? "a gun" : "a blast", p->tg[i].x, p->tg[i].y, p->tg[i].w);
@@ -456,6 +496,18 @@ internal int atm_tick(ee_player *pl, unsigned idx, struct at_st *s, struct dct_s
             if (fly.ntg) m->why = m->off_t && now >= m->off_t && now - m->off_t < ATM_AGAIN_MS ? ATMW_WAIT : atm_begin(pl, idx, s, a, &fly, bomb, nb, now) ? ATMW_GO : ATMW_REACH;
         }
         m->looks++; m->whys[m->why]++;
+    } else if (m->phase == ATMP_IN) {   // the guns that show as it goes in: the strike's targets too (THE FLEET's bombers for the unseen; any spare one's next)
+        for (int k = 0; k < a->n && m->ntg < ATM_TG; k++) {
+            struct dct_threat *e = &a->t[k];
+            int has = 0;
+            if (e->kind || !unit_same(e->u, a->tid[k]) || !unit_alive(e->u) || !unit_on_map(e->u) || sqrtf((float)ivec2_dist2(e->at, m->at)) > m->ein) continue;
+            for (int i = 0; i < m->ntg; i++) has |= m->tg[i].id == a->tid[k];
+            if (has) continue;
+            vec3 q = unit_get_pos(e->u);
+            m->tg[m->ntg++] = (struct atm_tg){ a->tid[k], q.x, q.y, dct_worth(pl, e->type) + 100.0f, 1 };
+            m->ngun++; m->shown++;
+            if (g_log && g_autotest) log_locked("# atomic mass: P%u at %.1f min: a gun shows at %.0f,%.0f - the strike's target %d now\n", idx, now / 60000.0, q.x, q.y, m->ntg);
+        }
     }
     if (g_log && g_autotest && (!m->log_t || now < m->log_t || now - m->log_t >= 60000)) {
         m->log_t = now ? now : 1;
@@ -476,12 +528,22 @@ internal void atm_train(ee_player *pl, unsigned idx, struct at_st *s, int type, 
     struct atm_st *m = &g_atm[idx];
     ee_civ_mgr *cm = player_get_civ_mgr(pl);
     void *um = cm ? civ_mgr_get_unit_mgr(cm) : NULL;
-    int building, ap = um ? af_airports(um, &building) : 0, held[7] = { 0 };
+    int building, ap = um ? af_airports(um, &building) : 0, held[7] = { 0 }, fleet = atm_fleet(idx);
     if (!ap) return;
-    for (int g = 0; g < SV_N; g++) sv_held(pl, idx, g, type, held);
-    for (int r = 2; r < 7; r++) {
-        int c = unit_cost(pl, type, r);
-        if (c > 0 && player_get_stock(pl, r) - g_bd_com[idx][r] - held[r] < c) return;
+    if (fleet) {   // THE FLEET: saved for (savings.c: its price held from the other military orders) - no more in its Airports' queues than they build at once
+        float share = 1.0f;
+        if (s->asked >= ap) return;
+        for (int r = 2; r < 7; r++) {
+            int c = unit_cost(pl, type, r);
+            if (c > 0 && (float)player_get_stock(pl, r) / (float)c < share) share = (float)player_get_stock(pl, r) / (float)c;
+        }
+        if (share < 1.0f) { sv_want(idx, SV_AIR, type, share, base_threatened(idx)); return; }
+    } else {
+        for (int g = 0; g < SV_N; g++) sv_held(pl, idx, g, type, held);
+        for (int r = 2; r < 7; r++) {
+            int c = unit_cost(pl, type, r);
+            if (c > 0 && player_get_stock(pl, r) - g_bd_com[idx][r] - held[r] < c) return;
+        }
     }
     // THE AIRFIELDS: an Airport for every ATM_PER_PORT of them (the player, 2026-12-14: "thats why mass strikes like this
     // needs multiple airfields")
@@ -495,6 +557,7 @@ internal void atm_train(ee_player *pl, unsigned idx, struct at_st *s, int type, 
     hook_train_units(um, req, (uintptr_t)&got);
     g_priority_mil = 0;
     if (!got) {   // its money is there: no room?
+        if (fleet) sv_want(idx, SV_AIR, type, 1.0f, base_threatened(idx));   // (the rows above the order: its price stays held)
         ee_unit_type *ptd = type_data(UT(B_AIRPORT));
         int holds = ptd && unit_type_get_transport_capacity(ptd) > 0 ? unit_type_get_transport_capacity(ptd) : AF_PER_AIRPORT, air = 0;
         FOR_PLAYER_UNITS(u, pl) {
