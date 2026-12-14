@@ -194,9 +194,11 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   weaker roles: never, "it bows to no one it sees this way"; Khan hardly yields to one he hates, Livia bends
   early), and a vassal rebels by how it sees its lord (`betray_<role>`) instead of "unless it thinks 30 of it".
   The winner's side too: an AI takes another AI's capitulation by what such a vassal is worth to it (`vassal_<role>`
-  plus the tribute's worth above 0 - by the peace score a winner took 2 of 22), and demands vassalage of an enemy AI
+  plus the tribute's worth above 0 - by the peace score a winner took 2 of 22), and demands vassalage of an enemy
   itself once it is `demand_vassal` times as strong (Livia at twice, Khan at 2.5 times: "submit or be destroyed");
-  new lines `demand_vassal`, `demand_submit`, `demand_defy`.
+  new lines `demand_vassal`, `demand_submit`, `demand_defy`, `demand_accepted`. Of you too: the demand stands as a
+  card on the diplomacy screen ("demands: You: Becomes vassal", Accept / Reject; or set the AI to allied) - accepted,
+  you are its vassal: allied, "Your lord" on the screen, free again by declaring war on it.
 
 ### License
 

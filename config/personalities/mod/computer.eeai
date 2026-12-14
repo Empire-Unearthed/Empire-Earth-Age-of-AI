@@ -101,7 +101,8 @@ attitude = {
     yield_ward = 0, yield_nobody = 0, yield_prey = 0,
     // vassal: what one I see so is worth to me as my vassal, in the points a tribute is weighed in (100 resources:
     // about 2%). They capitulate to me: I take it when this plus their tribute's worth is above 0. Above 0 I also
-    // demand it of an enemy myself, once I am demand_vassal times as strong as they are (0: I never demand)
+    // demand it of an enemy myself - another computer player or you -, once I am demand_vassal times as strong as
+    // they are (0: I never demand)
     vassal_protector = 0, vassal_threat = 0, vassal_danger = 0,
     vassal_friend = 10%, vassal_rival = 0, vassal_enemy = -10%,
     vassal_ward = 20%, vassal_nobody = 0, vassal_prey = -10%,
@@ -207,6 +208,7 @@ lines = {
     demand_vassal => "You cannot win this war, {them}. Become our vassal, and it ends today.",
     demand_submit => "We yield, {them}. From now on we serve you.",
     demand_defy => "We kneel to no one, {them}. The war goes on.",
+    demand_accepted => "A wise choice, {them}. Serve us well, and you have nothing to fear from us.",
     vassal_grumble => "As you command, {them}. Peace with {enemy}.",
     all_submitted => "Every player has submitted to you, {them}.",
     other_victory => lord == them ? [

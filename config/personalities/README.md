@@ -322,6 +322,7 @@ lines = {
 | `demand_vassal` | you are beating {them} and demand that they become your vassal: they would serve you, and the war between you would end | {them} | always |  |  |
 | `demand_submit` | {them} demanded that you become their vassal, and you give in: you serve them from now on | {them} | always |  |  |
 | `demand_defy` | {them} demanded that you become their vassal, and you refuse: the war goes on | {them} | always |  |  |
+| `demand_accepted` | {them} gave in to your demand: they are your vassal from now on, and the war between you is over | {them} | always |  |  |
 <!-- /situations -->
 
 ## Expressions
@@ -910,11 +911,15 @@ Four decisions so far:
 - `vassal` - taking a vassal: what one the AI sees so is worth to it as its vassal, in the points a tribute is
   weighed in. Another AI capitulates to it: it takes it when the role's number plus the tribute's worth is above 0
   (without `regard_decides` its `peace_score` decides - and a winner hardly ever wants peace). Above 0 it also
-  demands vassalage of an enemy AI itself, once it is `demand_vassal` times as strong as they are (one number, not
-  by role; 0: it never demands; the same player at most every 10 minutes): lines `demand_vassal`, and the asked
-  one's `demand_submit` or `demand_defy` - it answers as to the diplomacy screen's "becomes vassal" (the
-  demander four times as strong, by its `yield`). eeaimod's: `vassal_ward = 20%`, `vassal_friend = 10%`,
-  `vassal_enemy = -10%`, `vassal_prey = -10%`, the others 0, `demand_vassal = 300%`.
+  demands vassalage of an enemy itself, once it is `demand_vassal` times as strong as they are (one number, not
+  by role; 0: it never demands; the same player at most every 10 minutes): line `demand_vassal`. Another AI
+  answers as to the diplomacy screen's "becomes vassal" (the demander four times as strong, by its `yield`), with
+  `demand_submit` or `demand_defy`. You get the demand as a standing offer - a line in the chat and a card on the
+  diplomacy screen with Accept and Reject (or set the AI to allied): accepted, you are its vassal - allied, "Your
+  lord" on the screen, and its line `demand_accepted`; declaring war on it frees you again (a betrayal like any).
+  The war goes on until you accept, and the demand is off once the AI is no longer 3/4 of `demand_vassal` times
+  as strong. eeaimod's: `vassal_ward = 20%`, `vassal_friend = 10%`, `vassal_enemy = -10%`, `vassal_prey = -10%`,
+  the others 0, `demand_vassal = 300%`.
 
 ```
 merge attitude = {

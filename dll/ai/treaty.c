@@ -518,19 +518,19 @@ internal void treaty_answer_seen(const struct treaty *t) {
             if (g_log) fprintf(g_log, "# treaty: P%d answers P%d's offer - none stands\n", h, p);
             return;
         }
-        int capit = g_offer_kind[p][h] == 1;
+        int capit = g_offer_kind[p][h] == 1, demand = g_offer_kind[p][h] == 3;
         if (t->op == TR_OFFER_ACCEPT) {
             offer_accept(p, h, now);
-            if (g_log) fprintf(g_log, "# treaty: P%d accepts P%d's %s at %.1f min\n", h, p, capit ? "capitulation" : "offer", now / 60000.0);
+            if (g_log) fprintf(g_log, "# treaty: P%d accepts P%d's %s at %.1f min\n", h, p, capit ? "capitulation" : demand ? "demand" : "offer", now / 60000.0);
         } else {
             g_offer_t[p][h] = 0;
             if (capit) memset(g_promise[p], 0, sizeof g_promise[p]);
-            else g_offer_ignored[p][h]++;   // (the next offer later, as for one left unanswered)
+            else if (!demand) g_offer_ignored[p][h]++;   // (the next offer later, as for one left unanswered; a demand: diplo.c DEMAND_MS)
             hist_refused(h, p);
             op_event(OP_REFUSED, p, h, -3, 0);
             snprintf(line, sizeof line, "%s", word("ds_tr_rejected"));
             talk_note_for(h, p, line);
-            if (g_log) fprintf(g_log, "# treaty: P%d rejects P%d's %s at %.1f min\n", h, p, capit ? "capitulation" : "offer", now / 60000.0);
+            if (g_log) fprintf(g_log, "# treaty: P%d rejects P%d's %s at %.1f min\n", h, p, capit ? "capitulation" : demand ? "demand" : "offer", now / 60000.0);
         }
         os_atomic_inc(&g_tr_pend_seq);
         return;

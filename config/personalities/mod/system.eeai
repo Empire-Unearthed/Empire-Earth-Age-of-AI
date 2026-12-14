@@ -48,6 +48,10 @@ system = {
     // the language model's peace offer ([llm] llm_decide)
     // in braces: {me}
     peace_offer => "{me} offers peace: set {me} to allied to accept - it fights on until then.",
+    // an AI far ahead of you in a war demands that you become its vassal ([ai_base] regard_decides)
+    // in braces: {me}
+    vassal_demand => ("{me} demands that you become its vassal: set {me} to allied to accept - you would be at "
+        "peace and serve it. The war goes on until then."),
     // in braces: {me} {tribute}
     tribute_sent => "{me} sends you a tribute: {tribute}.",
     // victory over vassals (the chat words 'victory' and 'sieg' stay)

@@ -198,6 +198,8 @@ merge lines = {   // its own lines first, mod/computer.eeai's for the rest
     demand_submit => [],
     // {them} demanded that you become their vassal, and you refuse: the war goes on - heard by {them} only
     demand_defy => [],
+    // {them} gave in to your demand: they are your vassal from now on, and the war between you is over - heard by {them} only
+    demand_accepted => [],
 }
 
 // what the language model is told for this AI (ageofai.ini [llm]), instead of mod/prompt.eeai's text - every key and

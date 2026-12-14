@@ -2126,6 +2126,16 @@ ds_tr_thinking = {
     pl = "Zastanawia się ...",
     ru = "Обдумывает ...",
 }
+ds_in_demands = {
+    en = "demands:",
+    de = "verlangt:",
+    fr = "exige :",
+    es = "exige:",
+    it = "esige:",
+    pt_br = "exige:",
+    pl = "żąda:",
+    ru = "требует:",
+}
 ds_in_proposes_stance = {
     en = "proposes a treaty - set your stance towards them to allied to accept it:",
     de = "schlägt einen Vertrag vor - setzen Sie Ihre Haltung zu ihm auf Verbündet, um ihn anzunehmen:",

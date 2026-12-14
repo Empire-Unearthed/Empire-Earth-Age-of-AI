@@ -64,9 +64,12 @@
 // vassal - by the peace score 2 of 22 capitulations were taken, 2026-12-14).
 //
 // VASSALAGE DEMANDED (with regard_decides; demand_vassalage): an AI asks it of an enemy itself - one it would have
-// as a vassal for nothing (attitude.vassal_<role> above 0) once it is attitude.demand_vassal times as strong.
+// as a vassal for nothing (attitude.vassal_<role> above 0) once it is attitude.demand_vassal times as strong. Of a
+// human it is a standing offer (below; kind 3): accepted, the human is its vassal - allied, "Your lord" on the
+// screen, free again by declaring war on it (a betrayal like any).
 //
-// STANDING OFFERS: an offer to a human - an alliance, a capitulation, the language model's peace, a block's peace -
+// STANDING OFFERS: an offer to a human - an alliance, a capitulation, the language model's peace, a block's peace,
+// a demand to become its vassal -
 // has no time limit: it tells the player the AI would take peace now, and the AI fights on until they accept it (the
 // diplomacy screen's Accept, or their stance set allied: offer_accept - an alliance and a capitulation allied, a
 // peace neutral), so waiting gains them nothing. It is off when its reason is gone (offer_off: the common enemy is no common enemy
@@ -111,7 +114,7 @@ internal int g_offer_ignored[16][16];   // [ai][j]: alliance offers j left unans
 internal uint8_t g_war_betrayal[16][16];  // [ai][j]: the pending answer is to a betrayal
 internal unsigned g_diplo_answers[16];
 internal float g_pressure[16][16];        // [ai][j]: j's soldiers near the AI's base, summed over scans (x0.8 per 10 s)
-internal uint8_t g_offer_kind[16][16];    // [ai][j]: the pending offer is 0 an alliance (or peace), 1 a capitulation, 2 block peace
+internal uint8_t g_offer_kind[16][16];    // [ai][j]: the pending offer is 0 an alliance (or peace), 1 a capitulation, 2 block peace, 3 its demand that j become its vassal
 internal uint8_t g_offer_vs[16][16];      // [ai][j]: whom its pending alliance offer to j is against (0: no one - peace)
 internal int g_promise[16][7];            // [ai]: resources offered with a capitulation (food..iron = 2..6)
 internal uint8_t g_victory_told_by[16];   // [lord]: victory over vassals told (below the tribute hook)
@@ -1018,13 +1021,16 @@ internal void betray_now(ee_player *pl, int ai, int j, uint32_t now) {
             }
 }
 // AN AI DEMANDS VASSALAGE (with [ai_base] regard_decides; every 60 s in diplo_initiative when it has done nothing
-// else that minute, of one player at most every DEMAND_MS): of an enemy AI it would have as a vassal for nothing
+// else that minute, of one player at most every DEMAND_MS): of an enemy it would have as a vassal for nothing
 // (attitude.vassal_<role> above 0) once it is attitude.demand_vassal times as strong as they are (0: it never
 // demands) - the weakest such first; not one its side can't stand (block_veto), not while an offer stands between
 // the two. The asked AI answers as to the diplomacy screen's "becomes vassal" (treaty.c treaty_vassal_score: the
 // demander's strength against its own, times its yield for the role it sees the demander in; above 0 yes): yes -
 // allied, its vassal from now on, no tribute; no - the war goes on, and it thinks worse of the demander
-// (OP_THREATENED, with fading). Lines demand_vassal, demand_submit, demand_defy. Tests: diplo demand A B.
+// (OP_THREATENED, with fading). Lines demand_vassal, demand_submit, demand_defy. A human gets it as a standing
+// offer (g_offer_kind 3; the system line vassal_demand, the diplomacy screen's card with Accept and Reject): the
+// war goes on until they accept (offer_accept: allied, its vassal; line demand_accepted), it is off without a line
+// once the AI is no longer 3/4 of demand_vassal times as strong (offer_off). Tests: diplo demand A B.
 #define DEMAND_MS 600000u
 internal void demand_vassalage(int ai, int j, uint32_t now) {
     ee_player *pl = player_at(ai), *pj = player_at(j);
@@ -1032,6 +1038,15 @@ internal void demand_vassalage(int ai, int j, uint32_t now) {
     if (!pl || !pj) return;
     g_demand_last[ai][j] = now ? now : 1;
     persona_say(pl, L_DEMAND_VASSAL, pj, NULL);
+    if (!mod_ai(j)) {   // a human: it stands (STANDING OFFERS)
+        g_offer_t[ai][j] = now ? now : 1;
+        g_offer_kind[ai][j] = 3;
+        g_offer_vs[ai][j] = 0;
+        block_line(j, sysf("vassal_demand", pl, pj, NULL, NULL));
+        if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min demands vassalage of P%d (human): power %.0f vs %.0f, its %s - it stands\n",
+                           ai, now / 60000.0, j, power_of(ai), power_of(j), regard_role_key(ai, j));
+        return;
+    }
     float s = treaty_vassal_score(j, ai, &hard);
     if (s > 0 && block_veto(j, ai, now, NULL)) s = -1;   // its side and the demander's can't be one block
     if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min demands vassalage of P%d (AI): power %.0f vs %.0f, its %s; P%d answers: "
@@ -1057,7 +1072,7 @@ internal int demand_whom(ee_player *pl, int ai, uint32_t now) {
     for (int j = 1; j < nplayers(); j++) {
         ee_player *pj = player_at(j);
         double at, v;
-        if (!pj || j == ai || is_out(pj) || !stance_of(pl, j) || !stance_of(pj, ai) || !mod_ai(j) || is_vassal(j)) continue;
+        if (!pj || j == ai || is_out(pj) || !stance_of(pl, j) || !stance_of(pj, ai) || is_vanilla_idx(j) || is_vassal(j)) continue;
         if (g_offer_t[ai][j] || g_offer_t[j][ai]) continue;
         if (g_demand_last[ai][j] && now - g_demand_last[ai][j] < DEMAND_MS) continue;
         if (persona_value(pl, pj, "attitude.demand_vassal", &at, NULL, 0) != 1 || at <= 0) continue;
@@ -1284,9 +1299,18 @@ internal void offer_accept(int ai, int j, uint32_t now) {
     ee_player *pl = player_at(ai), *pj = player_at(j);
     if (!pl || !pj || !g_offer_t[ai][j]) return;
     int capit = g_offer_kind[ai][j] == 1, unity = g_offer_kind[ai][j] == 2, vs = g_offer_vs[ai][j];
+    int demand = g_offer_kind[ai][j] == 3;
     g_offer_t[ai][j] = 0;
     g_offer_ignored[ai][j] = 0;
-    if (capit) {
+    if (demand) {   // j gives in to its demand: allied, j its vassal
+        make_peace(ai, j, now, REL_ALLIED);
+        g_lord[j] = ai;
+        g_lord_since[j] = now ? now : 1;
+        g_war_since[ai][j] = g_war_since[j][ai] = 0;
+        op_event(OP_SURRENDER, ai, j, 10, 0);
+        persona_say(pl, L_DEMAND_ACCEPTED, pj, NULL);
+        if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min: P%d gives in to its demand - its vassal\n", ai, now / 60000.0, j);
+    } else if (capit) {
         make_peace(ai, j, now, REL_ALLIED);   // it fought on until now
         int paid_total = pay_promise(ai, j, g_say_tribute);
         g_lord[ai] = j;
@@ -1331,6 +1355,13 @@ internal const char *offer_off(int ai, int j, uint32_t now, int *quiet) {
         return blk[ai] && blk[ai] == blk[j] ? NULL : "no longer in one block";
     }
     if (is_vassal(ai)) return "a vassal now";
+    if (g_offer_kind[ai][j] == 3) {   // its demand: while it is still that far ahead (3/4 of the ratio it demands at)
+        double at;
+        *quiet = 1;
+        if (is_vassal(j)) return "a vassal of another now";
+        if (!regard_decides() || persona_value(pl, pj, "attitude.demand_vassal", &at, NULL, 0) != 1 || at <= 0) return "it demands no longer";
+        return power_of(ai) < 0.75f * (float)at * power_of(j) ? "no longer far enough ahead" : NULL;
+    }
     if (g_offer_kind[ai][j] == 1)   // a capitulation: while it is still losing (3/4 of the ratio that made it give in)
         return power_of(j) < 0.75f * capit_need(pl, ai, j) * power_of(ai) ? "holds its own again" : NULL;
     if (!vs) return NULL;   // the model's peace: it stands
@@ -1751,6 +1782,10 @@ internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
         g_own_prev[ai][j] = mine;
         // j turned hostile - not the AI's own war, both ways at once (TWO-SIDED RELATIONS: the war's record)
         int turned = g_diplo_seen[ai] && s && !g_diplo_prev[ai][j] && !war_begun_by((int)ai, j);
+        if (turned && g_lord[j] == (int)ai) {   // its vassal (a human: an AI's rebellion is declare_war's) turned on it: a vassal no longer
+            g_lord[j] = 0;
+            if (g_log) fprintf(g_log, "# diplomacy: P%u at %.1f min: its vassal P%d turned on it - no longer its vassal\n", ai, now / 60000.0, j);
+        }
         if (turned && g_lord[ai] == j) {   // its lord turned on it: free
             g_lord[ai] = 0;
             if (g_log) fprintf(g_log, "# diplomacy: P%u at %.1f min: its lord P%d turned on it - no longer a vassal\n", ai, now / 60000.0, j);
@@ -1801,14 +1836,14 @@ internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
             if (!s && stance_of(pl, j) && !is_out(pj)) peace_offer(pl, (int)ai, j, now);
         }
         if (g_offer_t[ai][j]) {   // the AI's alliance offer, capitulation or block peace (STANDING OFFERS)
-            int capit = g_offer_kind[ai][j] == 1, unity = g_offer_kind[ai][j] == 2, quiet;
+            int capit = g_offer_kind[ai][j] == 1, unity = g_offer_kind[ai][j] == 2, demand = g_offer_kind[ai][j] == 3, quiet;
             const char *off;
             if (!s && !g_rel_two_sided) offer_accept((int)ai, j, now);   // one-way stances (a scenario): his allied stance
             else if ((off = offer_off((int)ai, j, now, &quiet)) != NULL) {
                 g_offer_t[ai][j] = 0;
                 if (capit) memset(g_promise[ai], 0, sizeof g_promise[ai]);
                 if (g_log) fprintf(g_log, "# diplomacy: P%u at %.1f min: its %s to P%d is off: %s\n", ai, now / 60000.0,
-                                   capit ? "capitulation" : unity ? "block peace" : "alliance offer", j, off);
+                                   capit ? "capitulation" : unity ? "block peace" : demand ? "demand for vassalage" : "alliance offer", j, off);
                 if (!quiet) {
                     persona_say(pl, capit ? L_CAPITULATE_REFUSED : L_OFFER_WITHDRAWN, pj, NULL);
                     if (!capit && !unity) g_offer_ignored[ai][j]++;   // after its line: them.ignored(me) there counts the offers before
@@ -2236,11 +2271,11 @@ internal void cmd_diplo(char *out, const char *args) {
         REPLY("P%d offers P%d an alliance; its stance towards P%d stays %d\n", a, b, b, stance_of(player_at(a), b));
         return;
     }
-    if (sscanf(args, "demand %d %d", &a, &b) == 2) {   // diplo demand A B: AI A demands that AI B become its vassal, now (tests)
-        if (a == b || !mod_ai(a) || !mod_ai(b) || is_vassal(a) || is_vassal(b)) { REPLY("error: P%d and P%d: two of the mod's AIs, neither a vassal\n", a, b); return; }
+    if (sscanf(args, "demand %d %d", &a, &b) == 2) {   // diplo demand A B: AI A demands that B become its vassal, now (tests)
+        if (a == b || !mod_ai(a) || !player_at(b) || is_vanilla_idx(b) || is_vassal(a) || is_vassal(b)) { REPLY("error: P%d one of the mod's AIs, P%d one of them or a human, neither a vassal\n", a, b); return; }
         int would = demand_whom(player_at(a), a, game_time());
         demand_vassalage(a, b, game_time());
-        REPLY("P%d demands vassalage of P%d: %s (by itself now: %s%d)\n", a, b, g_lord[b] == a ? "it submits" : "refused",
+        REPLY("P%d demands vassalage of P%d: %s (by itself now: %s%d)\n", a, b, g_lord[b] == a ? "it submits" : g_offer_t[a][b] ? "it stands" : "refused",
               would ? "of P" : "of no one ", would);
         return;
     }

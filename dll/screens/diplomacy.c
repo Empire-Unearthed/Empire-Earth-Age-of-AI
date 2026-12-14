@@ -1246,7 +1246,10 @@ internal int ds_incoming(int j, struct treaty *t, char *head, int cap) {
     int kind = g_offer_kind[j][me], vs = g_offer_vs[j][me];
     struct treaty_item it = { 0 };
     it.by = (uint8_t)j;
-    if (kind == 1) {
+    if (kind == 3) {   // its demand: you become its vassal
+        it.kind = TI_VASSAL, it.by = (uint8_t)me;
+        t->item[t->n++] = it;
+    } else if (kind == 1) {
         it.kind = TI_VASSAL;
         t->item[t->n++] = it;
         for (int res = 2; res < 7 && t->n < TREATY_ITEMS; res++)
@@ -1260,7 +1263,7 @@ internal int ds_incoming(int j, struct treaty *t, char *head, int cap) {
     }
     if (head) {
         if (kind == 0 && vs && player_at(vs)) snprintf(head, (size_t)cap, "%s %s %s:", player_name(pj), word("ds_in_offers_vs"), player_name(player_at(vs)));
-        else snprintf(head, (size_t)cap, "%s %s", player_name(pj), word("ds_in_proposes"));
+        else snprintf(head, (size_t)cap, "%s %s", player_name(pj), word(kind == 3 ? "ds_in_demands" : "ds_in_proposes"));
     }
     return 2;
 }
