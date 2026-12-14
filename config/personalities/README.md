@@ -323,6 +323,7 @@ lines = {
 | `demand_submit` | {them} demanded that you become their vassal, and you give in: you serve them from now on | {them} | always |  |  |
 | `demand_defy` | {them} demanded that you become their vassal, and you refuse: the war goes on | {them} | always |  |  |
 | `demand_accepted` | {them} gave in to your demand: they are your vassal from now on, and the war between you is over | {them} | always |  |  |
+| `break_peace` | you were at peace with {them}, and you end it now: you declare war on them, by your own choice | {them} | always |  |  |
 <!-- /situations -->
 
 ## Expressions
@@ -889,7 +890,7 @@ The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.
 
 What a role means for what the AI does is the `attitude` record: a number per decision and role,
 `<decision>_<role>`, read with `regard_decides = 1` in ageofai.ini ([ai_base], off by default until it is measured).
-Five decisions so far:
+Six decisions so far:
 
 - `betray` - turning on an ally (allied 10 minutes, its side under half the AI's strength): the role's number times
   the AI's chance a minute ((100% - loyalty) x aggression / 10), 0 never. eeaimod's: `betray_prey = 100%`,
@@ -928,6 +929,12 @@ Five decisions so far:
   by territory: where two enemies have buildings in one territory, a push there goes at both. Without
   `regard_decides` a building is a building. eeaimod's: `attack_enemy = 150%`, `attack_prey = 150%`,
   `attack_protector = 50%`, `attack_friend = 50%`, `attack_ward = 50%`, the others 100%.
+- `war` - ending a peace: an AI at peace with a player (neutral, not allied) for 10 minutes turns on them by the
+  role's number times the betrayal's chance a minute ((100% - loyalty) x aggression / 10), 0 never - war, begun by
+  the AI, with its line `break_peace`. Not on one it has an ally in common with (that link ends by a betrayal),
+  not while an offer stands between the two, not while they pay it a tribute each minute, and not while it is at
+  war with someone no weaker than itself. Without `regard_decides` an AI never ends a peace. eeaimod's: `war_prey
+  = 200%`, `war_enemy = 100%`, `war_nobody = 50%`, the others 0.
 
 ```
 merge attitude = {
@@ -943,6 +950,8 @@ merge attitude = {
     demand_vassal = 250%,
     // the weak first
     attack_prey = 200%,
+    // and no peace lasts that stands between him and them
+    war_prey = 300%,
 }
 ```
 

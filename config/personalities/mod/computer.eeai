@@ -114,6 +114,12 @@ attitude = {
     attack_protector = 50%, attack_threat = 100%, attack_danger = 100%,
     attack_friend = 50%, attack_rival = 100%, attack_enemy = 150%,
     attack_ward = 50%, attack_nobody = 100%, attack_prey = 150%,
+    // war: ending a peace - with one I am at peace with, not allied: 10 minutes of peace at least, no ally in
+    // common, not while they pay me a tribute each minute, not while I am at war with someone no weaker than I am.
+    // Times my chance a minute, (100% - loyalty) x aggression / 10 (a betrayal's); 0: never one I see so
+    war_protector = 0, war_threat = 0, war_danger = 0,
+    war_friend = 0, war_rival = 0, war_enemy = 100%,
+    war_ward = 0, war_nobody = 50%, war_prey = 200%,
 }
 
 decide = {
@@ -216,6 +222,10 @@ lines = {
     demand_submit => "We yield, {them}. From now on we serve you.",
     demand_defy => "We kneel to no one, {them}. The war goes on.",
     demand_accepted => "A wise choice, {them}. Serve us well, and you have nothing to fear from us.",
+    break_peace => [
+        "Our peace ends here, {them}. From now on we are at war.",
+        "The peace between us has run its course, {them}. Prepare your defences.",
+    ],
     vassal_grumble => "As you command, {them}. Peace with {enemy}.",
     all_submitted => "Every player has submitted to you, {them}.",
     other_victory => lord == them ? [

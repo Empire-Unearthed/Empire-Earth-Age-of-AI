@@ -68,6 +68,7 @@ merge attitude = {
     vassal_prey = 10%,      // submit or be destroyed: he asks, and takes who kneels
     demand_vassal = 250%,
     attack_prey = 200%,     // the weak first
+    war_prey = 300%,        // and no peace lasts that stands between him and them
     attack_ward = 100%,     // a ward at war with him is an enemy like any
 }
 
@@ -284,6 +285,10 @@ merge lines = {   // its own lines first, computer's where it has none (or nothi
     demand_submit => "The Khan bows to strength, {them}. For now.",
     demand_defy => "The Khan kneels to no one, {them}. Come and take the steppe, if you can.",
     demand_accepted => "Wise, {them}. Ride behind the Khan - and do not fall behind.",
+    break_peace => [
+        "The grass has grown long enough between us, {them}. The Khan rides again.",
+        "Peace was a rest for the horses, {them}. They are rested.",
+    ],
     capitulate_refused => "So be it. Then we ride to the end!",
     all_submitted => [
         "All who still ride now ride under your banner, {them}.",

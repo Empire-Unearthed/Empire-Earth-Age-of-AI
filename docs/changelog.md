@@ -215,7 +215,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   you are its vassal: allied, "Your lord" on the screen, free again by declaring war on it. And whose land its
   soldiers go at: `attack_<role>` is what an enemy's building counts where the AI's force stands along its borders
   and where a push goes (`attack_prey = 150%`, `attack_ward = 50%`; 0: no push into their land - Khan takes the
-  weak first, Livia starts no push at a ward).
+  weak first, Livia starts no push at a ward). And whom it ends a peace with: an AI never did - now, at peace
+  for 10 minutes with a player it sees as prey, an enemy or a nobody (`war_<role>`: times its chance a minute), it
+  declares war, with its new line `break_peace`; not on one it shares an ally with, not while they pay it a
+  tribute each minute, not while it is at war with someone no weaker than itself.
 
 ### License
 

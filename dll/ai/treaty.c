@@ -469,6 +469,10 @@ internal void treaty_threats(void) {
         }
 }
 
+internal int treaty_pays_to(int from, int to) {   // diplo.c PEACE BROKEN: a peace still paid for
+    for (int k = 0; k < TREATY_PAYS; k++) if (g_tr_pay[k].left && g_tr_pay[k].from == from && g_tr_pay[k].to == to) return 1;
+    return 0;
+}
 // the tributes each minute (diplo_safe_point: every PC, by game time): paid while both are in, not at war with each
 // other and the giver has it - else ended, a line for those at this PC
 internal void treaty_pays(void) {

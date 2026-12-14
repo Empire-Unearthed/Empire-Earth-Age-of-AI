@@ -365,6 +365,7 @@ merge lines = {   // its own lines first, computer's where it has none (or nothi
     demand_submit => "How could I refuse you, {them}? I am yours. Truly.",
     demand_defy => "Kneel to you, {them}? Darling, I do not even curtsy.",
     demand_accepted => "There - that wasn't so hard, was it, {them}? Welcome to my little collection.",
+    break_peace => "Darling {them}, our peace was lovely while it lasted. Do try not to take this personally.",
     capitulate_refused => "Pity. I would have made such a charming ally.",
     all_submitted => "Well, {them}, it seems we all work for you now. Take your bow.",
     other_victory => lord == them ? [
