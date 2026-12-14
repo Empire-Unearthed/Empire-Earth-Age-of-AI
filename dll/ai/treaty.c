@@ -940,6 +940,16 @@ internal int threat_due(int ai) {
             && relation_of(ai, j) == REL_NEUTRAL && relation_of(j, ai) == REL_NEUTRAL) return j;
     return 0;
 }
+// whom AI ai owes the end of their alliance: its ultimatum refused (THE ULTIMATUM below), the time to leave still
+// running, no bluff, still allied (0 no one)
+internal int leave_due(int ai) {
+    for (int j = 1; j < 16; j++)
+        if (g_tr_threat.until[ai][j] && g_tr_threat.leave[ai][j] && !g_tr_made.bluff[ai][j] && player_at(j) && !is_out(player_at(j))
+            && relation_of(ai, j) == REL_ALLIED && relation_of(j, ai) == REL_ALLIED) return j;
+    return 0;
+}
+// ai's threat to j refused is off, its reason gone: neither kept nor empty
+internal void threat_drop(int ai, int j) { g_tr_threat.until[ai & 15][j & 15] = 0; }
 // what AI ai would ask of j for its peace, once: the amount (0: nothing - its personality asks none, or j has none
 // to give) and the resource
 internal int threat_demand(int ai, int j, int *res) {
@@ -982,6 +992,48 @@ internal int threat_make(int ai, int j, uint32_t now, int bluff, const char **wh
     treaty_proposed(&t);
     return 1;
 }
+// THE ULTIMATUM (diplo.c ALLIES OF ENEMIES): AI ai to its ally a, allied with the n players who[] the AI is at war
+// with - a treaty of its own, a threat as the diplomacy screen's "or I leave our alliance": a leaves its alliances
+// with them (not with its lord or its vassals: those are not its to leave), or the AI leaves a. Answered as any
+// threat (an AI at once: treaty_score and A THREAT'S WEIGHT, lines threat_yield, threat_defy; a human within
+// THREAT_ANSWER_MS); refused, the AI leaves at its next minute (leave_due) unless it bluffed. Nothing a could leave:
+// the same treaty is the alliance left at once (a declaration). Lines ally_ultimatum, ally_left ({enemy}: the first
+// of them). 1 made, 0 not - *why (may be NULL)
+internal int ultimatum_make(int ai, int a, const int *who, int n, uint32_t now, int bluff, const char **why) {
+    ee_player *pl = player_at(ai), *pa = a > 0 && a < 16 ? player_at(a) : NULL;
+    const char *no = NULL, *bad;
+    struct treaty t;
+    char ask[80] = "";
+    int o = 0;
+    memset(&t, 0, sizeof t);
+    t.from = (uint8_t)ai, t.to = (uint8_t)a, t.op = TR_PROPOSE;
+    for (int i = 0; i < n && t.n < TREATY_ITEMS - 1; i++) {
+        if (g_lord[a & 15] == who[i] || g_lord[who[i] & 15] == a) continue;
+        t.item[t.n].kind = TI_LEAVE, t.item[t.n].by = (uint8_t)a, t.item[t.n].third = (uint8_t)who[i];
+        t.n++;
+        if (o < (int)sizeof ask - 8) o += snprintf(ask + o, sizeof ask - (size_t)o, "%sP%d", o ? ", " : "", who[i]);
+    }
+    int asks = t.n;
+    t.item[t.n].kind = TI_LEAVE, t.item[t.n].by = (uint8_t)ai, t.item[t.n].third = (uint8_t)a;
+    t.n++;
+    if (!pl || !pa || a == ai || is_out(pa) || n < 1) no = "no player in the game";
+    else if (threat_open(ai, a)) no = "its threat to them stands";
+    else if ((bad = treaty_check(&t)) != NULL) no = word(bad);
+    if (why) *why = no;
+    if (no) return 0;
+    g_tr_made.last[ai][a] = now ? now : 1;
+    g_tr_made.bluff[ai][a] = (uint8_t)(asks && bluff);
+    if (g_log && asks)
+        fprintf(g_log, "# diplomacy: allies: P%d at %.1f min tells its ally P%d (%s): leave %s or it leaves%s - its %s, opinion %.0f, power "
+                "%.0f vs %.0f\n", ai, now / 60000.0, a, mod_ai(a) ? "AI" : "human", ask, bluff ? " (a bluff)" : "", regard_role_key(ai, a),
+                g_opinion[ai][a], power_of(ai), power_of(a));
+    else if (g_log)
+        fprintf(g_log, "# diplomacy: allies: P%d at %.1f min leaves its alliance with P%d, allied with its enemy P%d (not P%d's to leave; "
+                "opinion %.0f, its %s)\n", ai, now / 60000.0, a, who[0], a, g_opinion[ai][a], regard_role_key(ai, a));
+    persona_say(pl, asks ? L_ALLY_ULTIMATUM : L_ALLY_LEFT, pa, player_at(asks ? t.item[0].third : who[0]));
+    treaty_proposed(&t);
+    return 1;
+}
 // diplo threat A B: what B makes of a threat of A's, and A's own threats to B
 internal void threat_dump(char *out, int a, int b) {
     ee_player *pa = a > 0 && a < 16 ? player_at(a) : NULL, *pb = b > 0 && b < 16 ? player_at(b) : NULL;
@@ -1008,7 +1060,8 @@ internal void threat_dump(char *out, int a, int b) {
         REPLY("  with a demand of vassalage it would ask %d%% of what they gather\n", share_asked(a, b, "attitude.demand_share"));
         if (g_tr_made.last[a][b]) REPLY("  its last threat at %.1f min%s%s\n", g_tr_made.last[a][b] / 60000.0, g_tr_made.bluff[a][b] ? " (a bluff)" : "",
                                         threat_may(a, b, game_time()) ? "" : " - the next not yet");
-        if (threat_open(a, b)) REPLY("  it stands: %s\n", g_tr_threat.until[a][b] ? "refused, the war still to declare" : "unanswered");
+        if (threat_open(a, b)) REPLY("  it stands: %s\n", !g_tr_threat.until[a][b] ? "unanswered" : g_tr_threat.leave[a][b] ?
+                                     "refused, the alliance still to leave" : "refused, the war still to declare");
     }
 }
 

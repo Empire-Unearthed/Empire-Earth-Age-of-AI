@@ -208,6 +208,10 @@ merge lines = {   // its own lines first, mod/computer.eeai's for the rest
     threat_yield => [],
     // {them} threatened you, and you refuse: you give them nothing, whatever they do next - heard by {them} only
     threat_defy => [],
+    // your ally {them} is also allied with {enemy}, whom you are at war with, and you tell {them} to choose now: they end their alliance with {enemy}, or you end yours with them - heard by {them} only
+    ally_ultimatum => [],
+    // your ally {them} is also allied with {enemy}, whom you are at war with, and you have had enough: you end your alliance with {them} now - no war, but no allies any more - heard by {them} only
+    ally_left => [],
 }
 
 // what the language model is told for this AI (ageofai.ini [llm]), instead of mod/prompt.eeai's text - every key and

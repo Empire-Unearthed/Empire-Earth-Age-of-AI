@@ -54,6 +54,8 @@ memory = {
     empty_threat = { weight = 100%, fade = 30 },
     help = { weight = 100%, fade => 60 * (50% + loyalty) },
     losses = { weight = 100%, fade => 30 * (150% - forgiveness) },
+    // each minute an ally of mine is allied with one I am at war with: a point (attitude.common_ally, below)
+    ally_of_enemy = { weight => 50% + loyalty, fade => 20 * (150% - forgiveness) },
 }
 
 // HOW I SEE THEM (ai/regard.c; the diplomacy screen shows it): their strength against mine
@@ -133,6 +135,12 @@ attitude = {
     // remembered: the next is believed less
     threaten = 100%, threat_tribute => 500 + them.stock / 10, bluff = 0,
     threat_share => me.strength >= 4 * max(1, them.strength) ? 25% : 0,
+    // common_ally: an ally of mine is allied with one I am at war with (them) - nobody makes us make peace. This
+    // comes on top of my peace_score for them, for our ally's sake; when both of us are above 0 with it we make
+    // peace. Else my opinion of that ally sinks each minute (memory: ally_of_enemy), and after 5 minutes and one
+    // more for each 10% of my loyalty - twice that while I am at war with someone no weaker than I am - I tell my
+    // ally to choose: it leaves them, or I leave it (bluff, above: the share of those I don't mean)
+    common_ally => 10% + 20% * loyalty,
 }
 
 decide = {
@@ -245,6 +253,14 @@ lines = {
     ],
     threat_yield => "Very well, {them}. You shall have what you ask - this time.",
     threat_defy => "We do not bow to threats, {them}. Do what you must.",
+    ally_ultimatum => [
+        "You are allied with {enemy}, {them}, and we are at war with them. Choose: {enemy} or us.",
+        "We will not share an ally with {enemy}, {them}. End your alliance with them, or ours ends.",
+    ],
+    ally_left => [
+        "You stand with {enemy}, {them}. Then you do not stand with us: our alliance is over.",
+        "An ally of {enemy} is no ally of ours, {them}. We end our alliance.",
+    ],
     vassal_grumble => "As you command, {them}. Peace with {enemy}.",
     all_submitted => "Every player has submitted to you, {them}.",
     other_victory => lord == them ? [

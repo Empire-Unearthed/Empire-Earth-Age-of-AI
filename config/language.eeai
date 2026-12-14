@@ -2706,6 +2706,16 @@ mem_attacked_ally = {
     pl = "zaatakował sojusznika",
     ru = "напал на союзника",
 }
+mem_ally_of_enemy = {
+    en = "allied with its enemy",
+    de = "mit seinem Feind verbündet",
+    fr = "allié à son ennemi",
+    es = "aliado de su enemigo",
+    it = "alleato del suo nemico",
+    pt_br = "aliado do inimigo dele",
+    pl = "w sojuszu z jego wrogiem",
+    ru = "в союзе с его врагом",
+}
 mem_threatened = {
     en = "threats",
     de = "Drohungen",

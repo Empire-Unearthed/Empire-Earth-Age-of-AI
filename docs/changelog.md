@@ -72,6 +72,14 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - The strategist hero goes where its soldiers are hurt and attack-moves there, so it looks for the wounded over its
   whole sight, instead of standing back and being sent on every few seconds: it heals about a third of the time
   instead of a fifth.
+- **Diplomacy - allies of enemies:** two computer players that share an ally no longer make peace by themselves (it
+  pulled every alliance and every vassal's old allies into one side, and the AIs' games ended with all of them
+  allied). They fight on, and the one whose ally stands with its enemy thinks worse of that ally every minute
+  ("Why: allied with its enemy" on the diplomacy screen). The two make peace only when both want it for their
+  ally's sake - an AI at war with you offers it to you. Else, after 5 to 15 minutes, the AI tells its ally to
+  choose: "leave your alliance with them, or I leave ours" - another AI answers by how strong and how believable
+  the one asking is, you get it as a card on the diplomacy screen with 3 minutes to answer. Refused, it leaves the
+  alliance (no war). A vassal is simply ordered out of its old alliances by its lord.
 
 ### Graphics
 
@@ -245,6 +253,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   Paid, the peace holds for 10 minutes - a share: while it runs; refused, it declares the war within a minute - unless it bluffed (`bluff`:
   the share of its threats it doesn't mean - the Fox's half; she also threatens where she couldn't afford the
   war). Its empty threats are counted as yours are. An AI threatened answers with `threat_yield` or `threat_defy`.
+- Allies of enemies (above): `attitude.common_ally` is what an AI adds to its `peace_score` for an enemy its ally
+  is allied with (`=> 10% + 20% * loyalty`), `memory.ally_of_enemy` the point a minute its opinion of that ally
+  loses; new lines `ally_ultimatum` and `ally_left` ({them}: the ally, {enemy}: whom it is about). The system line
+  `block_unity` has {ally} now, `block_peace` another text.
 
 ### License
 

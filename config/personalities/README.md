@@ -327,6 +327,8 @@ lines = {
 | `threaten` | you are at peace with {them}, and you threaten them now: they pay you a tribute, or you declare war on them | {them} | always |  |  |
 | `threat_yield` | {them} threatened you, and you give in: they get what they demand | {them} | always |  |  |
 | `threat_defy` | {them} threatened you, and you refuse: you give them nothing, whatever they do next | {them} | always |  |  |
+| `ally_ultimatum` | your ally {them} is also allied with {enemy}, whom you are at war with, and you tell {them} to choose now: they end their alliance with {enemy}, or you end yours with them | {them} | always |  |  |
+| `ally_left` | your ally {them} is also allied with {enemy}, whom you are at war with, and you have had enough: you end your alliance with {them} now - no war, but no allies any more | {them} | always |  |  |
 <!-- /situations -->
 
 ## Expressions
@@ -840,7 +842,8 @@ under the relation ("Why: war declared on it -52, first impression +20"). Each k
 `mod/computer.eeai` gives it a `weight` (times the points the mod gives the event) and a `fade` (minutes until half
 of it is left; 0: it never fades), both worked out once a minute with the AI's traits - written `=>` when they use
 them. Being allied or at war gives nothing by itself: only deeds count - each minute the other's kills of the AI's enemies (`help`)
-and of its own (`losses`). A personality changes some kinds and keeps the rest:
+and of its own (`losses`) - and one state: an ally that is allied with a player the AI is at war with
+(`ally_of_enemy`, a point each minute it lasts). A personality changes some kinds and keeps the rest:
 
 ```
 merge memory = {
@@ -855,7 +858,7 @@ offer of theirs), `spared` (they accepted its surrender), `surrender` (they surr
 betrayed someone else), `lord_betrayed` (they turned on their vassal), `left_alliance` (they left their alliance with
 it), `attacked_ally` (they declared war on its ally), `threatened`, `gave_in` (it gave in to their threat),
 `empty_threat` (they did not carry out a threat), `help` (their kills of its enemies), `losses` (what it lost in its
-war with them).
+war with them), `ally_of_enemy` (they, its ally, are allied with its enemy).
 
 ## regard: how the AI sees a player
 
@@ -932,7 +935,8 @@ What a role means for what the AI does is the `attitude` record: a number per de
   `attack_protector = 50%`, `attack_friend = 50%`, `attack_ward = 50%`, the others 100%.
 - `war` - ending a peace: an AI at peace with a player (neutral, not allied) for 10 minutes turns on them by the
   role's number times the betrayal's chance a minute ((100% - loyalty) x aggression / 10), 0 never - war, begun by
-  the AI, with its line `break_peace`. Not on one it has an ally in common with (that link ends by a betrayal),
+  the AI, with its line `break_peace`. Not on one it has an ally in common with (that link ends by a betrayal or
+  an alliance left),
   not while an offer stands between the two, not while the peace is paid for (they pay it
   a share of their income, or gave in to its threat in the last 10 minutes), and not while it is at
   war with someone no weaker than itself. eeaimod's: `war_prey
@@ -952,6 +956,17 @@ What a role means for what the AI does is the `attitude` record: a number per de
   it doesn't mean: those run out empty, and the next is believed less. With a `bluff` above 0 the AI also
   threatens where it couldn't afford the war (at war with someone no weaker than itself): those are never meant.
   eeaimod's: `threaten = 100%`, `bluff = 0`.
+- `common_ally` - one number, not by role: an ally of the AI is allied with a player it is at war with. Nothing
+  makes the two make peace: this is what the AI adds to its `peace_score` for that enemy for their ally's sake
+  (worked out with them; eeaimod's `=> 10% + 20% * loyalty`), and when both are above 0 with it they make peace -
+  an AI at war with you offers it to you (set it to allied to accept). Else its opinion of the ally sinks, a point
+  a minute (`memory`: `ally_of_enemy`), and after 5 minutes and one more for each 10% of its loyalty - twice that
+  while it is at war with someone no weaker than itself: it needs its allies - it tells the ally to choose, with
+  its line `ally_ultimatum`: the ally ends its alliances with the AI's enemies, or the AI ends theirs. That is a
+  threat like any other (answered as below; `bluff` is the share it doesn't mean): accepted, the ally leaves them;
+  refused, the AI leaves the ally at its next minute, no war, with its line `ally_left`. An ally that could not
+  leave them - they are its lord or its vassals - it leaves without asking; its own vassal it orders out of them.
+  One ultimatum to a player in 10 minutes; a vassal sends none.
 
 How an AI answers a threat - yours from the diplomacy screen ("... or else war", "... or else the alliance ends")
 or another AI's: the threat adds to what the deal is worth to it, belief x cost x yield. Belief is the

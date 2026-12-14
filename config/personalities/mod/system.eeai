@@ -28,12 +28,13 @@ system = {
     // the diplomacy screen: a vassal's row, in its civilization's column (after the civilization's name, if any)
     // in braces: {me} {lord} {them} (you)
     diplo_vassal => "{lord == them ? word.vassal : word.vassal_of}",
-    // two members of your alliance block made peace
+    // two computer players at war, one of them your ally, made peace for an ally's sake
     // in braces: {me} {ally}
-    block_peace => "{me} and {ally} make peace: they are in the same alliance.",
-    // in braces: {me}
-    block_unity => ("{me} is allied with your allies and offers peace: set {me} to allied to accept - it fights on "
-        "until then."),
+    block_peace => "{me} and {ally} make peace: they have an ally in common.",
+    // a computer player at war with you offers peace for the sake of an ally you both have
+    // in braces: {me} {ally}
+    block_unity => ("{me} offers peace for the sake of {ally}, your ally and its own: set {me} to allied to accept - "
+        "it fights on until then."),
     // a peace offer refused for an ally's sake
     // in braces: {me} {ally} {them}
     veto_own => "{me} refuses: its ally {ally} won't make peace with {them}.",

@@ -8,7 +8,8 @@
 // times its weight - both from the personality's memory record (mod/computer.eeai memory = { war = { weight = 100%,
 // fade = 40 * (150% - forgiveness) }, ... }: by its traits). No points for a stance (being allied, at war, against a
 // common enemy: the player 2026-12-13, only deeds count): what the other did - its kills of the AI's enemies (help)
-// and of the AI's own (losses), each minute. The clamp at +-100 only on the sum.
+// and of the AI's own (losses), each minute - and, the one state that counts, an ally that is allied with the AI's
+// enemy (ally_of_enemy, each minute it lasts: diplo.c ALLIES OF ENEMIES). The clamp at +-100 only on the sum.
 // Until 2026-12-14 this was a switch ([ai_base] opinion_fades) beside the opinion of before - each event's points
 // added at once and clamped, points every minute for being allied, at war and against a common enemy, only a grudge
 // fading with forgiveness. The player, asked which of the two to balance: "we should just drop the old system, it
@@ -34,18 +35,19 @@ enum {
     OP_EMPTY_THREAT,    // it didn't carry out its threat
     OP_HELP,            // each minute: its kills of the AI's enemies (n: units)
     OP_LOSSES,          // each minute: the AI's losses to it (n: units, a building 3)
+    OP_ALLY_OF_ENEMY,   // each minute: it, the AI's ally, is allied with one the AI is at war with (n: whom)
     OP_KINDS
 };
 internal const char *const k_op_word[OP_KINDS] = {
     "mem_start", "mem_peace", "mem_alliance", "mem_war", "mem_betrayal", "mem_tribute", "mem_deal", "mem_refused",
     "mem_spared", "mem_surrender", "mem_betrayed_other", "mem_lord_betrayed", "mem_left_alliance", "mem_attacked_ally",
-    "mem_threatened", "mem_gave_in", "mem_empty_threat", "mem_help", "mem_losses"
+    "mem_threatened", "mem_gave_in", "mem_empty_threat", "mem_help", "mem_losses", "mem_ally_of_enemy"
 };
 // the memory record's members (mod/computer.eeai memory = { ... })
 internal const char *const k_op_key[OP_KINDS] = {
     "first_impression", "peace", "alliance", "war", "betrayal", "tribute", "treaty", "refused", "spared", "surrender",
     "betrayed_other", "lord_betrayed", "left_alliance", "attacked_ally", "threatened", "gave_in", "empty_threat", "help",
-    "losses"
+    "losses", "ally_of_enemy"
 };
 #define MEM_N 1024
 // saved with the game (a save from before it, or of another set of kinds: its opinions go on as "earlier",
@@ -112,15 +114,18 @@ internal void mem_log(int kind, int ai, int j, float pts, int n) {
     g_mem.e[i].n = n;
     g_mem.e[i].kind = (uint8_t)kind, g_mem.e[i].ai = (uint8_t)ai, g_mem.e[i].j = (uint8_t)j;
 }
-// AN EVENT: AI ai's opinion of j changes by d times the kind's weight (n: its size - a tribute's resources)
-internal void op_event(int kind, int ai, int j, float d, int n) {
+// WHAT LASTS (each minute while it does - an ally allied with the AI's enemy, diplo.c ALLIES OF ENEMIES): AI ai's
+// opinion of j changes by d times the kind's weight; in the log only as it begins (first), one entry as an event's
+internal void op_lasting(int kind, int ai, int j, float d, int n, int first) {
     if (ai < 1 || ai > 15 || j < 0 || j > 15) return;
     mem_params(ai);
     float got = d * g_mem_par[ai].w[kind];
     g_mem.part[ai][j][kind] += got;
     op_sum(ai, j);
-    mem_log(kind, ai, j, got, n);
+    if (first) mem_log(kind, ai, j, got, n);
 }
+// AN EVENT: AI ai's opinion of j changes by d times the kind's weight (n: its size - a tribute's resources)
+internal void op_event(int kind, int ai, int j, float d, int n) { op_lasting(kind, ai, j, d, n, 1); }
 // the first look: the opinion set, its totals begun anew
 internal void op_start(int ai, int j, float v) {
     g_opinion[ai][j] = v;
