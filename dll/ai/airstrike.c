@@ -232,6 +232,7 @@ internal struct as_st {
     unsigned down_aa, down_bld, down_unit, down_val, ev_launch;
     unsigned cf_asked, cf_runs, cf_sent, cf_down, cf_val;           // counter-fire's requests (shooters asked about), the runs at them, bombers sent, shooters destroyed and their worth
     struct { ee_unit *u; int id; uint32_t t; } cf[16]; int cf_i;    // the shooters counter-fire asked the air force to strike, when     // targets of its bombers destroyed - anti-air, buildings, units - and their worth; wings launched by their worth
+    float obs_by[7], obs_nopred, obs_raw;   // the fire taken by its last attacker's kind (fighter, building in the picture, not, land unit in it, not, other, none); taken where none was expected; expected before THE GUNS' FIRE AS TAKEN
     float dmg_taken, dmg_pred, repaired, obs_taken, obs_pred, obs_k[5]; float best_ev; int down_ids[64], down_i;   // damage taken on sorties and expected, hit points repaired in the Airports; the best worth of a wing at the last look; targets counted down
     ivec2 wing_pos; int wing_push; uint32_t home_t, ev_log;           // the value wing's position, whether it is the force's; the come-home look, the wing's wait line
     struct { ivec2 at; uint32_t t; } flak[AH_FLAK]; int flak_i;     // where bombers on lone runs were lost (and their targets), when
@@ -532,6 +533,20 @@ internal void ah_watch(ee_player *pl, struct as_st *s) {
 #define AD_DRIFT 6.0f         // a moving gun remembered: its reach grows by its speed x the time since, at most this
 #define AD_MEM_MOB 90000      // ... and its fire fades to none over this long (it has moved on: remembered guns counted in full
                               // expected 5 times the damage the bombers took)
+// THE GUNS' FIRE AS TAKEN (the player 2026-12-14: "fix the damage reckoning first"): measured over 40 AIs in 60-minute
+// games, its bombers took 9089 where the picture expected 5139 - a gun's fire was shared by all the wing's bombers in
+// the air, though a gun stays on one aircraft and only those in its reach are there (6423 shared that way), and a
+// quarter came from what it never knew: anti-air it had not seen (1573, most of it land units) and fighters (555,
+// reckoned apart). So THE WAY HOME shares a gun's fire by the bombers in its reach, and every gun of the picture is
+// reckoned at fire_k: the fire its bombers took (not the fighters') over what the picture expected for them, from
+// AD_FIRE_PRIOR of each (1 before any is taken), within AD_FIRE_K_LO .. AD_FIRE_K_HI - the anti-air this enemy has
+// unseen counted where it is: on the bombers. Against the old reckoning (air_rich, Continental seed 101, 4 AIs, 10
+// mirrored 60-minute games, 20 AIs each): bombers lost 5.7 / 9.6 an AI, sorties 37.6 / 17.7, targets down worth 456 /
+// 340, fire taken 7610 / 10954 against 6246 / 5507 expected (the factor 1.32 at the end); the whole game B - A (B the
+// old): losses +18 (se 11), kills -19 (se 12).
+#define AD_FIRE_PRIOR 3000.0f
+#define AD_FIRE_K_LO 0.7f
+#define AD_FIRE_K_HI 3.0f
 #define AD_FIGHT_S 20.0f      // a fighter at a bomber at most this long (its ammunition first)
 #define AD_FIGHTERS 2         // fighters assumed of an enemy with an Airport (or carrier) and none seen
 #define AD_FLIGHT 4           // a small run: at most this many from one Airport
@@ -552,6 +567,7 @@ internal struct dct_st {
     float nf[16], fsortie[16], fdps[16], aadps[16], aar[16];        // by enemy: fighters known (or assumed), one fighter's damage at a bomber and a second, its gun assumed where unseen (damage a second, reach)
     uint8_t has_aa[16], airport[16];
     short ftype[16], aatype[16]; float ftype_v[16], aatype_v[16];    // the strongest fighter and gun seen of each enemy, kept over the game
+    float fire_k;   // THE GUNS' FIRE AS TAKEN: what the picture's guns are reckoned at, x this
     short ref; float speed, maxhp; int cost, ammo;                  // the bomber type it is for (the most held): speed (tiles a second), hit points, price, shots a sortie
     struct dct_tgt { ee_unit *u; ivec2 at; float v; short type; uint8_t owner, cf; } tg[AH_TARGETS]; int ntg;   // targets known: buildings (not walls), citizens at work
     ivec2 port[16]; void *port_u[16][2]; int port_id[16], nport;     // its Airports (the unit, its physics), serials
@@ -595,7 +611,7 @@ internal float dct_bombs(struct dct_st *d, ee_player *pl, unsigned idx, ee_unit 
 internal void dct_add(struct dct_st *d, ee_unit *u, ivec2 at, float r, float dps, int t, int oi, int kind) {
     if (d->n >= AD_THREATS || dps <= 0 || r <= 0) return;
     struct dct_threat *e = &d->t[d->n++];
-    e->u = u; e->at = at; e->r = r; e->dps = dps; e->type = (short)t; e->owner = (uint8_t)oi; e->kind = (uint8_t)kind;
+    e->u = u; e->at = at; e->r = r; e->dps = dps * (d->fire_k > 0 ? d->fire_k : 1.0f); e->type = (short)t; e->owner = (uint8_t)oi; e->kind = (uint8_t)kind;
     d->tid[e - d->t] = u ? unit_get_serial(u) : 0;   // u is seen now (a live unit) or NULL
 }
 // THE PICTURE: what of the enemy shoots at its bombers, as far as it knows - every AS_EVERY
@@ -606,6 +622,10 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     int ntown = 0, ncit = 0, nbld = 0;
     gen++;
     d->n = d->ntg = d->nport = 0;
+    {   // THE GUNS' FIRE AS TAKEN
+        d->fire_k = (s->obs_taken - s->obs_by[0] + AD_FIRE_PRIOR) / (s->obs_raw + AD_FIRE_PRIOR);
+        d->fire_k = d->fire_k < AD_FIRE_K_LO ? AD_FIRE_K_LO : d->fire_k > AD_FIRE_K_HI ? AD_FIRE_K_HI : d->fire_k;
+    }
     // the bomber type: the most held, else the newest it can train
     int best = -1, bn = 0, e = current_epoch(pl);
     for (int i = 0; i < nb; i++) {
@@ -703,6 +723,7 @@ internal void dct_scan(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     }
     for (int k = 0; k < AH_FLAK; k++)   // where bombers on runs were lost: the strongest gun known there
         if (s->flak[k].t && now - s->flak[k].t < AH_MEM) dct_add(d, NULL, s->flak[k].at, (float)AH_FLAK_R, best_aa > 0 ? best_aa : d->aadps[0], 0, 0, 3);
+    for (int o = 0; o < 16; o++) d->aadps[o] *= d->fire_k;   // (dct_add has scaled the guns: the assumed one's fire for the others who read it)
     // the fighters' cover: within AH_FIGHTER_R of a building of an enemy with fighters (or an Airport)
     memset(d->cover, 0, sizeof d->cover);
     for (int k = 0; k < nbld; k++) {
@@ -928,31 +949,53 @@ internal void dct_runs(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **r
 internal void dct_home(ee_player *pl, unsigned idx, struct as_st *s, uint32_t now) {
     struct dct_st *d = &g_dct[idx];
     if (d->ref < 0 || !d->nport) return;
-    int wing = 0;   // the wing's bombers in the air: they share the guns' fire
-    for (int k = 0; k < s->nh; k++) if (s->held[k].tgt && !s->held[k].har) wing++;
+    static uint8_t inr[AD_THREATS];   // THE GUNS' FIRE AS TAKEN: each gun's fire is shared by the bombers in its reach, not by the wing's
+    static ivec2 hp_at[AS_BOMBERS];
+    int nup = 0;
+    for (int k = 0; k < s->nh; k++) {
+        ee_unit *u = unit_by_id((unsigned)s->held[k].id);
+        if (unit_same(u, s->held[k].id) && unit_alive(u) && unit_on_map(u) && unit_get_flight_ms(u) > 0) hp_at[nup++] = unit_get_tile(u);
+    }
+    for (int j = 0; j < d->n; j++) {
+        int c = 0;
+        for (int i = 0; i < nup; i++) c += (float)ivec2_dist2(d->t[j].at, hp_at[i]) <= d->t[j].r * d->t[j].r;
+        inr[j] = (uint8_t)(c > 255 ? 255 : c);
+    }
     for (int k = 0; k < s->nh; k++) {
         __typeof__(s->held[0]) *h = &s->held[k];
         ee_unit *u = unit_by_id((unsigned)h->id);
         if (!unit_same(u, h->id) || !unit_alive(u) || !unit_on_map(u)) { h->hp_sec = 0; continue; }
         ivec2 p = unit_get_tile(u);
-        float here = 0, share = (float)(h->tgt && !h->har && wing > 1 ? wing : 1);
+        float here = 0;
         float hk[5] = { 0 };   // by the kind of what it knows (seen, remembered, assumed by a town, where a bomber was lost), and the guns seen within their own range
         for (int j = 0; j < d->n; j++) {
             float d2 = (float)ivec2_dist2(d->t[j].at, p);
             if (d2 > d->t[j].r * d->t[j].r) continue;
-            here += d->t[j].dps; hk[d->t[j].kind & 3] += d->t[j].dps;
+            float f = inr[j] > 1 ? d->t[j].dps / (float)inr[j] : d->t[j].dps;
+            here += f; hk[d->t[j].kind & 3] += f;
             if (unit_same(d->t[j].u, d->tid[j]) && unit_alive(d->t[j].u)) {   // (the picture is up to AS_EVERY old)
                 float rg = unit_range(d->t[j].u) + 0.5f;
-                if (d2 <= rg * rg) hk[4] += d->t[j].dps;
+                if (d2 <= rg * rg) hk[4] += f;
             }
         }
         // the guns' model against what they do: the fire expected on it since the last look, the hit points it lost
         if (h->hp_sec > 0 && h->hp_sec >= unit_get_hp(u)) {
             s->obs_taken += (float)(h->hp_sec - unit_get_hp(u)); s->obs_pred += h->here_prev;
+            {   // who hit it
+                float tk = (float)(h->hp_sec - unit_get_hp(u));
+                ee_unit *e = tk > 0 ? unit_get_attacker(u) : NULL;
+                ee_unit_type *et = e ? unit_get_type_data(e) : NULL;
+                int c = et ? unit_type_get_class_id(et) : -1, known = 0, kb;
+                for (int j = 0; e && j < d->n && !known; j++) known = unit_same(d->t[j].u, d->tid[j]) && d->t[j].u == e;
+                kb = !et ? 6 : is_air_class(c) ? 0 : class_is_structure(c) ? (known ? 1 : 2) : is_soldier(et) || cv_mil(et) ? (known ? 3 : 4) : 5;
+                if (tk > 0) s->obs_by[kb] += tk;
+                if (tk > 0 && h->here_prev <= 0) s->obs_nopred += tk;
+                s->obs_raw += h->here_prev / (d->fire_k > 0 ? d->fire_k : 1.0f);
+            }
             for (int j = 0; j < 5; j++) s->obs_k[j] += h->here_k[j];
         }
-        h->hp_sec = unit_get_hp(u); h->here_prev = here / share * (float)AD_HOME_EVERY / 1000.0f;
-        for (int j = 0; j < 5; j++) h->here_k[j] = hk[j] / share * (float)AD_HOME_EVERY / 1000.0f;
+        h->hp_sec = unit_get_hp(u); h->here_prev = here * (float)AD_HOME_EVERY / 1000.0f;
+        for (int j = 0; j < 5; j++) h->here_k[j] = hk[j] * (float)AD_HOME_EVERY / 1000.0f;
         if (h->home2 || !unit_get_goal(u)) continue;
         int pk = dct_port(d, u);
         if (pk < 0) continue;
@@ -971,8 +1014,8 @@ internal void dct_home(ee_player *pl, unsigned idx, struct as_st *s, uint32_t no
                 memset(&acc, 0, sizeof acc);
                 dct_way(d, &acc, p, unit_get_tile(t), NULL);
                 dct_over(d, &acc, unit_get_tile(t), AD_OVER_S / 2, NULL);
-                need = dct_total_esc(d, &acc, wm_esc(idx)) / share * AD_MARGIN_HOME;   // (its escort out: the enemy's fighters those keep off)
-            } else need = dct_sortie(d, p, unit_get_tile(t), home, AD_OVER_S) / share * AD_MARGIN_HOME + res;
+                need = dct_total_esc(d, &acc, wm_esc(idx)) * AD_MARGIN_HOME;   // (its escort out: the enemy's fighters those keep off)
+            } else need = dct_sortie(d, p, unit_get_tile(t), home, AD_OVER_S) * AD_MARGIN_HOME + res;
         }
         if (hp >= need) continue;
         if ((float)unit_get_hp(u) < way_home) {   // it can't make it home either way: its bombs first
@@ -1326,6 +1369,8 @@ internal void airstrike_tick(ee_player *pl, uint32_t now) {
                 idx, now / 60000.0,
                 s->lost, s->lost_wing, s->lost_har, s->lost_home, s->lost_air, s->lost_ground, s->sorties, s->dmg_back, s->dmg_taken, s->dmg_pred, s->repaired,
                 s->called_home, s->doomed_on, s->down_aa, s->down_bld, s->down_unit, s->down_val, s->ev_launch, s->best_ev, s->obs_pred, s->obs_taken, s->obs_k[0], s->obs_k[4], s->obs_k[1], s->obs_k[2], s->obs_k[3], s->cf_asked, s->cf_runs, s->cf_sent, s->cf_down, s->cf_val);
+        fprintf(g_log, "# bomber fire: P%u at %.1f min: taken %.0f, expected %.0f (before the factor %.0f, the factor now %.2f), taken where none expected %.0f | by fighters %.0f, buildings known %.0f, not %.0f, land units known %.0f, not %.0f, other %.0f, none %.0f\n", idx, now / 60000.0,
+                s->obs_taken, s->obs_pred, s->obs_raw, g_dct[idx].fire_k, s->obs_nopred, s->obs_by[0], s->obs_by[1], s->obs_by[2], s->obs_by[3], s->obs_by[4], s->obs_by[5], s->obs_by[6]);
         char wl[200];
         wm_line(idx, wl, sizeof wl);
         fprintf(g_log, "# wingmen: P%u at %.1f min: %s\n", idx, now / 60000.0, wl);

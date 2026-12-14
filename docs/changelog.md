@@ -60,6 +60,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - **Against atomic bombers:** an AI's fighters go at an enemy's atomic bombers from much further out, four to a
   bomber and the one about to drop first. It keeps a fighter for every atomic bomber it has seen of an enemy and
   builds more Airports for them, so they get up together.
+- **Bombers reckon with the anti-air as it hits:** an AI's bombers count a gun's fire on the bombers in its reach, not
+  spread over the whole wing, and they count the anti-air they meet but haven't seen, so they turn home in time.
+  They lose about 40% fewer bombers and fly twice as many sorties.
 - **Bombers with an escort:** where an AI knows of enemy fighters over its bombers' target, pure fighters fly with
   the wing - as many as those fighters, or none. They come in just behind the first bomber, go at the enemy's
   aircraft near the wing and fly home when the bombers are out. An AI keeps a few more pure fighters for it,

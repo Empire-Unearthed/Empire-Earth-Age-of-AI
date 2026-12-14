@@ -342,7 +342,7 @@ internal struct dct_st *at_picture(ee_player *pl, unsigned idx, int type) {
     }
     for (int o = 0; o < 16; o++) {
         ee_unit_type *gtd = d->aatype[o] > 0 ? type_data(d->aatype[o]) : NULL, *ftd = d->ftype[o] > 0 ? type_data(d->ftype[o]) : NULL;
-        if (gtd) a->aadps[o] = dct_dps(gtd, o, atd, ast, (int)idx, &a->aar[o]) * (AT_HIT / AD_HIT);
+        if (gtd) a->aadps[o] = dct_dps(gtd, o, atd, ast, (int)idx, &a->aar[o]) * (AT_HIT / AD_HIT) * d->fire_k;   // (airstrike.c THE GUNS' FIRE AS TAKEN)
         if (ftd) { a->fsortie[o] = dct_fighter(ftd, o, atd, ast, (int)idx, &a->fdps[o]) * (AT_HIT / AD_HIT); a->fdps[o] *= AT_HIT / AD_HIT; }
     }
     a->ref = (short)type;
