@@ -120,6 +120,14 @@ attitude = {
     war_protector = 0, war_threat = 0, war_danger = 0,
     war_friend = 0, war_rival = 0, war_enemy = 100%,
     war_ward = 0, war_nobody = 50%, war_prey = 200%,
+    // threats: where I would end a peace I may say so first - they pay me a tribute each minute for 10 minutes, or
+    // it is war. threaten: the share of such peaces I announce (the rest I end without a word); threat_tribute: what
+    // I ask each minute, of the resource they have most of (never more than they can pay for all ten minutes; who
+    // has nothing to give gets no warning). They accept: the peace holds while they pay, then I may
+    // ask again. They refuse (a human's silence for 3 minutes is a refusal): I declare the war - but for bluff, the
+    // share of my threats I don't mean. With a bluff above 0 I also threaten where I couldn't afford the war (at war
+    // with someone no weaker than I am): those never meant. An empty threat is remembered: the next is believed less
+    threaten = 100%, threat_tribute => 50 + them.stock / 100, bluff = 0,
 }
 
 decide = {
@@ -226,6 +234,12 @@ lines = {
         "Our peace ends here, {them}. From now on we are at war.",
         "The peace between us has run its course, {them}. Prepare your defences.",
     ],
+    threaten => [
+        "Our peace has a price from now on, {them}. Pay it, or there will be war between us.",
+        "Pay what we ask, {them}, and you keep your peace. Refuse, and we come for more than that.",
+    ],
+    threat_yield => "Very well, {them}. You shall have what you ask - this time.",
+    threat_defy => "We do not bow to threats, {them}. Do what you must.",
     vassal_grumble => "As you command, {them}. Peace with {enemy}.",
     all_submitted => "Every player has submitted to you, {them}.",
     other_victory => lord == them ? [

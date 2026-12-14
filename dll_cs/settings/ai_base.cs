@@ -732,7 +732,8 @@ class ai_base
         /// and whose land its soldiers go at: an enemy's buildings count by the role (attack_prey = 150%, attack_ward =
         /// 50% ...) where its force stands along the borders and where a push goes, 0 no push into their land;
         /// and whom it ends a peace with: after 10 minutes of peace, by the role (war_prey = 200% ...: times its
-        /// chance a minute) - with 0 here an AI never ends a peace.
+        /// chance a minute) - with 0 here an AI never ends a peace -, threatening first (a tribute each minute or
+        /// else war: threaten, threat_tribute, bluff).
         /// 0 = the roles are shown, nothing decides by them
         [advanced]
         bool regard_decides = false;

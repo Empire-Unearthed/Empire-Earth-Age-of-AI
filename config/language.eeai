@@ -2336,6 +2336,36 @@ ds_in_threatens = {
     pl = "grozi:",
     ru = "угрожает:",
 }
+ds_in_threatens_stance = {
+    en = "threatens you - set your stance towards them to allied within 3 minutes to give in:",
+    de = "droht Ihnen - setzen Sie Ihre Haltung zu ihm binnen 3 Minuten auf Verbündet, um nachzugeben:",
+    fr = "vous menace - réglez votre attitude envers lui sur Allié dans les 3 minutes pour céder :",
+    es = "le amenaza - ponga su postura hacia él en Aliado en 3 minutos para ceder:",
+    it = "ti minaccia - imposta il tuo atteggiamento verso di lui su Alleato entro 3 minuti per cedere:",
+    pt_br = "ameaça você - defina sua postura em relação a ele como Aliado em até 3 minutos para ceder:",
+    pl = "grozi ci - ustaw swoją postawę wobec niego na Sojusznik w ciągu 3 minut, aby ustąpić:",
+    ru = "угрожает вам - установите своё отношение к нему «Союзник» в течение 3 минут, чтобы уступить:",
+}
+ds_in_threatens_see = {
+    en = "threatens you - 3 minutes to answer (Diplomacy)",
+    de = "droht Ihnen - 3 Minuten für die Antwort (Diplomatie)",
+    fr = "vous menace - 3 minutes pour répondre (Diplomatie)",
+    es = "le amenaza - 3 minutos para responder (Diplomacia)",
+    it = "ti minaccia - 3 minuti per rispondere (Diplomazia)",
+    pt_br = "ameaça você - 3 minutos para responder (Diplomacia)",
+    pl = "grozi ci - 3 minuty na odpowiedź (Dyplomacja)",
+    ru = "угрожает вам - 3 минуты на ответ (Дипломатия)",
+}
+ds_threat_unanswered = {
+    en = "The threat went unanswered: refused.",
+    de = "Die Drohung blieb unbeantwortet: abgelehnt.",
+    fr = "La menace est restée sans réponse : refusée.",
+    es = "La amenaza quedó sin respuesta: rechazada.",
+    it = "La minaccia è rimasta senza risposta: rifiutata.",
+    pt_br = "A ameaça ficou sem resposta: recusada.",
+    pl = "Groźba pozostała bez odpowiedzi: odrzucona.",
+    ru = "Угроза осталась без ответа: отклонена.",
+}
 mem_start = {
     en = "first impression",
     de = "erster Eindruck",

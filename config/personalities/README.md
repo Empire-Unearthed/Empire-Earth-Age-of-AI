@@ -324,6 +324,9 @@ lines = {
 | `demand_defy` | {them} demanded that you become their vassal, and you refuse: the war goes on | {them} | always |  |  |
 | `demand_accepted` | {them} gave in to your demand: they are your vassal from now on, and the war between you is over | {them} | always |  |  |
 | `break_peace` | you were at peace with {them}, and you end it now: you declare war on them, by your own choice | {them} | always |  |  |
+| `threaten` | you are at peace with {them}, and you threaten them now: they pay you a tribute each minute, or you declare war on them | {them} | always |  |  |
+| `threat_yield` | {them} threatened you, and you give in: they get what they demand | {them} | always |  |  |
+| `threat_defy` | {them} threatened you, and you refuse: you give them nothing, whatever they do next | {them} | always |  |  |
 <!-- /situations -->
 
 ## Expressions
@@ -890,7 +893,7 @@ The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.
 
 What a role means for what the AI does is the `attitude` record: a number per decision and role,
 `<decision>_<role>`, read with `regard_decides = 1` in ageofai.ini ([ai_base], off by default until it is measured).
-Six decisions so far:
+Six decisions so far, and the threats:
 
 - `betray` - turning on an ally (allied 10 minutes, its side under half the AI's strength): the role's number times
   the AI's chance a minute ((100% - loyalty) x aggression / 10), 0 never. eeaimod's: `betray_prey = 100%`,
@@ -935,6 +938,29 @@ Six decisions so far:
   not while an offer stands between the two, not while they pay it a tribute each minute, and not while it is at
   war with someone no weaker than itself. Without `regard_decides` an AI never ends a peace. eeaimod's: `war_prey
   = 200%`, `war_enemy = 100%`, `war_nobody = 50%`, the others 0.
+- `threaten`, `threat_tribute`, `bluff` - three numbers, not by role: where the AI would end a peace (`war`,
+  above) it may threaten first. `threaten` is the share of such peaces it announces (100%: always; 0: it ends them
+  without a word), `threat_tribute` what it asks each minute for 10 minutes, of the resource the other has most of
+  (worked out with them: eeaimod's `=> 50 + them.stock / 100`, rounded up to 10, and no more than their stock of
+  it pays for all ten minutes - who has nothing to give gets no warning) - or else war; its line
+  `threaten`, one threat to a player in 9 minutes. Another AI answers at once by its rules (below), with
+  `threat_yield` or `threat_defy`; you have 3 minutes (the diplomacy screen's card, or the AI set to allied), and
+  no answer is a refusal. Accepted: the peace holds while the tribute is paid, then the AI may ask again.
+  Refused: it declares the war at its next minute (line `break_peace`) - but for `bluff`, the share of its threats
+  it doesn't mean: those run out empty, and the next is believed less. With a `bluff` above 0 the AI also
+  threatens where it couldn't afford the war (at war with someone no weaker than itself): those are never meant.
+  eeaimod's: `threaten = 100%`, `bluff = 0`.
+
+How an AI answers a threat - yours from the diplomacy screen ("... or else war", "... or else the alliance ends")
+or another AI's: the threat adds to what the deal is worth to it, belief x cost x yield. Belief is the
+threatener's record of threats refused, (1 + kept) / (2 + kept + empty) - a half before the first, two thirds after
+one kept, a third after one left empty; a threat to someone else counts half. Cost is what the war would cost it,
+by the two's strength: 20 points at equal strength, 40 against twice its strength, 60 at most, nothing from half
+its strength down, and 10 more while it is at war with someone no weaker than itself (an alliance left: half of
+that). Yield is the `yield` row above, with `regard_decides` (without: 100%). A point is what a tribute is weighed
+in (20 to 100 resources, fewer the greedier it is), and what the AI gives counts one and a half times - so an AI of
+your strength that believes you by half gives up to about 7 points' worth. Having given in, it thinks worse of
+the threatener (`memory`: `threatened`, `gave_in`), and for 9 minutes no second threat weighs with it.
 
 ```
 merge attitude = {

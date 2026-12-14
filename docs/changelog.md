@@ -104,7 +104,12 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   left in your offer's line), else the threat was empty and the other is told so. Leaving your alliance with the
   player you talk to goes the same way: alone it is carried out at once (Leave alliance, clicked twice), with demands
   it is a threat ("or else the alliance ends"). The AIs keep count of the threats
-  you kept and left empty. An offer to a computer player is proposed: the AI
+  you kept and left empty, and a threat weighs in an AI's answer by it: how far it believes you (no threat refused
+  yet: half; one kept: two thirds; one left empty: a third - threats to others count half) times what the war would
+  cost it (nothing from an AI twice your strength, the most from one a quarter of it; more while it fights someone
+  as strong as itself) - "500 gold or else war" is no longer weighed as 500 gold for nothing. Giving in costs you
+  its opinion, and for 9 minutes after it has given in no second threat weighs with it. An offer to a computer
+  player is proposed: the AI
   answers by its personality's rules (what the treaty is worth to it, its opinion, its pride after a declaration of
   war, its allies' say) and, when it refuses for the price alone, names the tribute that would do; "What would it
   take?" asks that before proposing and adds it. Nothing is paid before a treaty is accepted (the game's own screen
@@ -218,7 +223,13 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   weak first, Livia starts no push at a ward). And whom it ends a peace with: an AI never did - now, at peace
   for 10 minutes with a player it sees as prey, an enemy or a nobody (`war_<role>`: times its chance a minute), it
   declares war, with its new line `break_peace`; not on one it shares an ally with, not while they pay it a
-  tribute each minute, not while it is at war with someone no weaker than itself.
+  tribute each minute, not while it is at war with someone no weaker than itself. And it may threaten first:
+  `threaten` is the share of such peaces it announces - a tribute each minute for 10 minutes (`threat_tribute`,
+  of the resource you have most of) or else war, its new line `threaten`. You have 3 minutes to answer (the
+  diplomacy screen's card; with the game's own screen: set it to allied to pay), no answer is a refusal. Paid, the
+  peace holds while the tribute runs; refused, it declares the war within a minute - unless it bluffed (`bluff`:
+  the share of its threats it doesn't mean - the Fox's half; she also threatens where she couldn't afford the
+  war). Its empty threats are counted as yours are. An AI threatened answers with `threat_yield` or `threat_defy`.
 
 ### License
 

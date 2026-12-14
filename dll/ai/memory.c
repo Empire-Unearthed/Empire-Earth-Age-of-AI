@@ -9,9 +9,11 @@
 // memory = { war = { weight = 100%, fade = 40 * (150% - forgiveness) }, ... }: by its traits). No points for a stance
 // then (being allied, at war, against a common enemy: the player 2026-12-13, only deeds count): what the other did -
 // its kills of the AI's enemies (help) and of the AI's own (losses), each minute. The clamp at +-100 only on the sum.
-// New kinds then: an ally attacked, threats (made, given in to, left empty), a tribute each minute broken off, help
-// and losses. Off: as before the memory - each event adds its points at once, clamped (what the clamp cut off:
-// OP_LIMIT), the stances' points every minute, only a negative opinion fades (forgiveness, OP_FORGIVEN).
+// New kinds then: an ally attacked, a tribute each minute broken off, help and losses. Off: as before the memory -
+// each event adds its points at once, clamped (what the clamp cut off: OP_LIMIT), the stances' points every minute,
+// only a negative opinion fades (forgiveness, OP_FORGIVEN). The threats' kinds (made, given in to, left empty) count
+// either way since 2026-12-14: an AI gives in to a threat now (ai/treaty.c A THREAT'S WEIGHT), and that must cost
+// the threatener something whichever memory plays.
 // Included by eeaimod.c before diplo.c.
 enum {
     OP_START,           // the first look: allied 20, at war -10
@@ -32,16 +34,16 @@ enum {
     OP_COMMON_ENEMY,    // ... at war with the AI's strongest enemy too (without fading only)
     OP_FORGIVEN,        // ... a negative opinion forgiven (without fading only)
     OP_ATTACKED_ALLY,   // it began a war on the AI's ally (fading only; n: whom)
-    OP_THREATENED,      // it threatened the AI (fading only)
-    OP_GAVE_IN,         // the AI gave in to its threat (fading only)
-    OP_EMPTY_THREAT,    // it didn't carry out its threat (fading only)
+    OP_THREATENED,      // it threatened the AI
+    OP_GAVE_IN,         // the AI gave in to its threat
+    OP_EMPTY_THREAT,    // it didn't carry out its threat
     OP_BROKEN_TRIBUTE,  // its tribute each minute ended: it hadn't got it (fading only)
     OP_HELP,            // each minute: its kills of the AI's enemies (fading only; n: units)
     OP_LOSSES,          // each minute: the AI's losses to it (fading only; n: units, a building 3)
     OP_LIMIT,           // what the clamp at +-100 cut off (without fading only)
     OP_KINDS
 };
-#define OP_NEW OP_ATTACKED_ALLY   // the kinds from here on count with fading only
+#define OP_NEW OP_ATTACKED_ALLY   // the kinds from here on count with fading only - but the threats' (op_event)
 internal const char *const k_op_word[OP_KINDS] = {
     "mem_start", "mem_peace", "mem_alliance", "mem_war", "mem_betrayal", "mem_tribute", "mem_deal", "mem_refused",
     "mem_spared", "mem_surrender", "mem_betrayed_other", "mem_lord_betrayed", "mem_left_alliance", "mem_allied_time", "mem_war_time",
@@ -125,7 +127,7 @@ internal void op_event(int kind, int ai, int j, float d, int n) {
         g_mem.part[ai][j][kind] += got;
         op_sum(ai, j);
     } else {
-        if (kind >= OP_NEW) return;   // (not before the fading memory)
+        if (kind >= OP_NEW && kind != OP_THREATENED && kind != OP_GAVE_IN && kind != OP_EMPTY_THREAT) return;   // (not before the fading memory)
         got = op_apply(ai, j, d);
         g_mem.part[ai][j][kind] += d;
     }

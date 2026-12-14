@@ -15,8 +15,9 @@
 // treaty can hold) alone - a declaration, at once; with what it needs to answer - a THREAT: accepted, the rest is
 // carried out and no war; refused, nothing happens either - the war is not part of the deal (g_tr_threat): the
 // threatener has THREAT_MS to declare it (a declaration of its own), else the threat was empty. Both are counted per
-// pair for whom the threats are made to, an AI's belief in the next one. Leaving the alliance with the other side
-// goes the same way: alone at once, with demands a threat ("or else the alliance ends"), kept when they part.
+// pair for whom the threats are made to, an AI's belief in the next one (A THREAT'S WEIGHT below). Leaving the
+// alliance with the other side goes the same way: alone at once, with demands a threat ("or else the alliance
+// ends"), kept when they part. An AI threatens too (AN AI THREATENS below).
 // A PROPOSAL IS THE MOD'S OWN MESSAGE (game/api/messages.c MOD_MSG_TREATY): sent by the proposer's PC, carried out on
 // every PC at the step it is scheduled for - an AI's answer by the rules on every PC alike (the rules are the
 // simulation's: deterministic), what an accepted treaty does inside the simulation, so every PC changes the same
@@ -51,7 +52,8 @@
 //   war on X by it: - 15 - its opinion of X / 2 (from 0), on an ally + 20 + loyalty / 2 more (a betrayal), - 30 when X
 //     is stronger than the two of them; never on its lord;
 //   becoming the other's vassal: - 80 + 40 x log2(his power / its power) (5.7 x its power: even);
-//   a threat's war on it: nothing - the deal alone is weighed (g_tr_threat's counts are not read yet);
+//   a threat's war on it (its alliance left): + its weight (A THREAT'S WEIGHT: how far the AI believes it, by the
+//     threatener's record, times what the war would cost it, by their strengths);
 //   a vassal decides no peace, alliance or war of its own (it asks its lord), fixed teams none at all.
 // Refused for the score alone, the answer names the tribute that would tip it (rounded up to 50).
 // A treaty's items at most: every one it can hold (the player 2026-12-12: the screen's offer "dosnt need a limit") -
@@ -80,6 +82,14 @@ internal unsigned g_tr_n[4];   // proposals, accepted, refused, not possible (th
 // open); how many from kept (war declared in time) and left empty; whether it was to leave their alliance
 #define THREAT_MS 180000
 internal struct { uint32_t until[16][16]; uint16_t kept[16][16], empty[16][16]; uint8_t leave[16][16]; } g_tr_threat;
+// more of the threats (saved with the game; a block of its own: g_tr_threat's saves stay readable)
+#define THREAT_AGAIN_MS ((TREATY_MINUTES - 1) * 60000u)   // (a tribute each minute: its last instalment)
+#define THREAT_ANSWER_MS 180000u
+internal struct {
+    uint32_t last[16][16];   // [ai][j]: AI ai's last threat to j, game time (the next after THREAT_AGAIN_MS)
+    uint32_t gave[16][16];   // [from][to]: to gave in to a threat of from's at (paid: none weighs with it for THREAT_AGAIN_MS)
+    uint8_t bluff[16][16];   // [ai][j]: that threat of ai's is a bluff - refused, it lets the time to declare run out
+} g_tr_made;
 internal volatile LONG g_tr_game;   // raised by a game's start: the screen forgets the treaties written
 // [ai]: the local player's proposal the language model decides for AI ai since at (0: none)
 internal struct { struct treaty t; uint32_t at; } g_tr_llm[16];
@@ -253,6 +263,50 @@ internal float treaty_vassal_score(int ai, int lord, const char **hard) {
     if (!regard_decides() || y <= 0) y = 1;   // (no role for lord yet: the strength alone)
     return -80 + 40 * det_log2f((float)y * (g_ws.power[lord] + 1) / (g_ws.power[ai] + 1));
 }
+// A THREAT'S WEIGHT (the player 2026-12-13, to the threats not being binding: an AI "answers threats by
+// credibility"; 2026-12-14: "yes, go ahead"). Until then the war a threat names counted nothing in the AI's answer -
+// "500 gold or else war" was weighed as "500 gold for nothing" and refused. Now it adds, in the score's points,
+//   belief x cost x yield:
+//   belief: how far the AI takes the threatener at its word - its record of threats refused, (1 + kept) / (2 + kept +
+//     empty): none yet 1/2, one kept 2/3, one left empty 1/3; a threat to someone else counts THREAT_HEARD of one to
+//     itself (it hears of it);
+//   cost: what the war would cost it, by the two's strength: 20 + 20 x log2(the threatener's power / its own), 0 from
+//     half its strength down (one who couldn't win it), 60 at most - and 10 more while it is at war with someone no
+//     weaker than itself already (a second front). An alliance left: 10 + 10 x log2, 30 at most, 10 more alike (it
+//     needs its ally);
+//   yield (with [ai_base] regard_decides): its personality's attitude.yield_<role> for how it sees the threatener -
+//     the share it gives in to such a one at all, 0 for the weak (a capitulation's and a vassalage's row).
+// Nothing while it has paid: THREAT_AGAIN_MS after it gave in to a threat of the same player's the next one weighs
+// nothing (else every minute's threat would be paid again). Giving in costs the threatener the AI's opinion (memory.c
+// OP_THREATENED -5 for the threat, OP_GAVE_IN -10 - with and without fading), an empty threat -3 and the belief in
+// the next. Tests: diplo threat A B (the parts).
+#define THREAT_HEARD 0.5f
+internal float threat_belief(int from, int ai) {
+    float k = 0, n = 0;
+    for (int x = 1; x < 16; x++) {
+        float w = x == ai ? 1.0f : THREAT_HEARD;
+        k += w * (float)g_tr_threat.kept[from][x];
+        n += w * (float)(g_tr_threat.kept[from][x] + g_tr_threat.empty[from][x]);
+    }
+    return (1 + k) / (2 + n);
+}
+// the weight of from's threat (leave: to leave their alliance, else of war) in AI ai's answer; part (may be NULL):
+// belief, cost, yield, paid (1: it gave in to one lately - the weight 0)
+internal float threat_weight(int from, int ai, int leave, float *part) {
+    ee_player *pl = player_at(ai);
+    float b = threat_belief(from, ai), base = leave ? 10 : 20, r = det_log2f(power_of(from) / power_of(ai));
+    float c = base + base * r, top = 3 * base;
+    c = c < 0 ? 0 : c > top ? top : c;
+    int lead = pl ? strongest_enemy(pl, ai) : 0;
+    if (c > 0 && lead && lead != from && power_of(lead) >= power_of(ai)) c += 10;
+    double y = 1;
+    if (!pl || !regard_decides() || !regard_attitude(pl, ai, from, "yield", &y)) y = 1;   // (no role for it yet: the strength alone)
+    if (y < 0) y = 0;
+    uint32_t now = game_time(), gave = g_tr_made.gave[from][ai];
+    int paid = gave && now >= gave && now - gave < THREAT_AGAIN_MS;
+    if (part) part[0] = b, part[1] = c, part[2] = (float)y, part[3] = (float)paid;
+    return paid ? 0 : b * c * (float)y;
+}
 // the rules' answer of AI ai (one side of the treaty) to it: the sum in the opinion's points (above 0: yes); *hard a
 // word's key when no price would do (NULL: the score alone)
 internal float treaty_score(const struct treaty *t, int ai, const char **hard) {
@@ -306,6 +360,7 @@ internal float treaty_score(const struct treaty *t, int ai, const char **hard) {
         }
         }
     }
+    if (ai == t->to && treaty_kind(t) == TK_THREAT) s += threat_weight(t->from, ai, tr_against_kind(t) == TI_LEAVE, NULL);
     if (peace || ally) {
         if (is_vassal(ai)) { *hard = "ds_tr_r_lord"; return -1000; }
         int own = 0;
@@ -384,6 +439,7 @@ internal void treaty_carry_out(const struct treaty *t) {
             break;
         }
     }
+    if (treaty_kind(t) == TK_THREAT) g_tr_made.gave[t->from][t->to] = now ? now : 1;   // given in to: paid (A THREAT'S WEIGHT)
     for (int s = 0; s < 2 && treaty_kind(t) == TK_PROPOSAL; s++) {   // a deal made: goodwill (not under a threat)
         int a = s ? t->to : t->from, b = s ? t->from : t->to;
         if (mod_ai(a)) op_event(OP_DEAL, a, b, 5, 0);
@@ -443,6 +499,18 @@ internal void threat_refused(const struct treaty *t) {
 // too: tr_leave), empty when the time ran out; a line for those at this PC
 internal void treaty_threats(void) {
     uint32_t now = game_time();
+    for (int h = 1; h < 16; h++)   // an AI's threat a human left unanswered for THREAT_ANSWER_MS: refused (AN AI THREATENS)
+        for (int p = 1; p < 16; p++) {
+            if (!g_tr_pend[h][p].at || now - g_tr_pend[h][p].at < THREAT_ANSWER_MS || !mod_ai(p)) continue;
+            if (treaty_kind(&g_tr_pend[h][p].t) != TK_THREAT) continue;
+            struct treaty pend = g_tr_pend[h][p].t;
+            g_tr_pend[h][p].at = 0;
+            os_atomic_inc(&g_tr_pend_seq);
+            g_tr_n[2]++;
+            talk_note_for(p, h, word("ds_threat_unanswered"));
+            if (g_log) fprintf(g_log, "# treaty: P%d's threat to P%d unanswered for %d s at %.1f min - refused\n", p, h, THREAT_ANSWER_MS / 1000, now / 60000.0);
+            threat_refused(&pend);
+        }
     for (int a = 1; a < 16; a++)
         for (int b = 1; b < 16; b++) {
             if (!g_tr_threat.until[a][b]) continue;
@@ -460,12 +528,12 @@ internal void treaty_threats(void) {
             if (now < g_tr_threat.until[a][b]) continue;
             g_tr_threat.until[a][b] = 0;
             if (g_tr_threat.empty[a][b] < 60000) g_tr_threat.empty[a][b]++;
-            if (mod_ai(b)) op_event(OP_EMPTY_THREAT, b, a, -3, 0);   // (memory.c, with fading)
+            if (mod_ai(b)) op_event(OP_EMPTY_THREAT, b, a, -3, 0);   // (memory.c)
             char line[200];
             snprintf(line, sizeof line, "%s %s", player_name(pa), word("ds_threat_empty"));
             talk_note_for(a, b, line);
-            if (g_log) fprintf(g_log, "# treaty: P%d's threat to P%d empty at %.1f min (kept %d, empty %d)\n", a, b, now / 60000.0,
-                               g_tr_threat.kept[a][b], g_tr_threat.empty[a][b]);
+            if (g_log) fprintf(g_log, "# treaty: P%d's threat to P%d empty at %.1f min (kept %d, empty %d)%s\n", a, b, now / 60000.0,
+                               g_tr_threat.kept[a][b], g_tr_threat.empty[a][b], mod_ai(a) && g_tr_made.bluff[a][b] ? " - its bluff" : "");
         }
 }
 
@@ -587,17 +655,19 @@ internal void tr_decided(const struct treaty *t, int yes, int words, const char 
     if (yes) {
         g_tr_n[1]++;
         treaty_carry_out(t);
-        if (treaty_kind(t) == TK_THREAT && mod_ai(t->to)) op_event(OP_GAVE_IN, t->to, t->from, -10, 0);   // (memory.c, with fading)
+        if (treaty_kind(t) == TK_THREAT && mod_ai(t->to)) op_event(OP_GAVE_IN, t->to, t->from, -10, 0);   // (memory.c)
         snprintf(line, sizeof line, "%s: %s", word("ds_tr_accepted"), what);
         tr_answer(t->from, t->to, line, 1, 0);
         if (ally && !words) persona_say(pt, L_OFFER_ACCEPTED, pf, NULL);
         else if (peace && !words) persona_say(pt, L_PEACE_ACCEPT, pf, NULL);
+        else if (treaty_kind(t) == TK_THREAT && !words) persona_say(pt, L_THREAT_YIELD, pf, NULL);
         return;
     }
     g_tr_n[2]++;
     threat_refused(t);
     tr_answer(t->from, t->to, refusal, 0, 0);
     if ((ally || peace) && !words) persona_say(pt, L_PEACE_REFUSE, pf, NULL);
+    else if (treaty_kind(t) == TK_THREAT && !words) persona_say(pt, L_THREAT_DEFY, pf, NULL);
     if (ally || peace) hist_refused(t->to, t->from);
 }
 // the rules' answer to a proposal to an AI (every PC alike)
@@ -611,9 +681,15 @@ internal void treaty_rules_answer(const struct treaty *t, const char *what) {
         int res = 5, price = tr_price(s, pf, pt, &res);
         snprintf(line, sizeof line, "%s (%s: %d %s)", word("ds_tr_refused"), word("ds_tr_price"), price, word(k_tr_res[res]));
     }
+    char thr[160] = "";
+    if (treaty_kind(t) == TK_THREAT) {   // (before it is carried out: giving in is "paid")
+        float part[4], w = threat_weight(t->from, t->to, tr_against_kind(t) == TI_LEAVE, part);
+        snprintf(thr, sizeof thr, " (the threat in it %.1f: believed %.0f%%, its cost %.0f, yield %.0f%%%s)", w, part[0] * 100, part[1],
+                 part[2] * 100, part[3] != 0 ? " - it has paid lately: nothing" : "");
+    }
     tr_decided(t, s > 0, 0, line, what);
-    if (g_log) fprintf(g_log, "# treaty: P%d to P%d at %.1f min: %s - score %.1f%s%s: %s\n", t->from, t->to, game_time() / 60000.0, what, s,
-                       hard ? ", " : "", hard ? hard : "", s > 0 ? "accepted" : "refused");
+    if (g_log) fprintf(g_log, "# treaty: P%d to P%d at %.1f min: %s - score %.1f%s%s%s: %s\n", t->from, t->to, game_time() / 60000.0, what, s,
+                       thr, hard ? ", " : "", hard ? hard : "", s > 0 ? "accepted" : "refused");
 }
 // the local player's proposal to AI t->to put to its language model (llm_treaty), the rules' verdict as advice: 1 it
 // decides (g_tr_llm[t->to] waits for its answer), 0 the rules decide - no model deciding, or a refusal the rules call
@@ -688,7 +764,7 @@ internal void treaty_proposed(const struct treaty *t) {
         return;
     }
     if (kind == TK_GIFT || kind == TK_DECLARATION) { treaty_given(t, kind, what); return; }
-    if (kind == TK_THREAT && mod_ai(t->to)) op_event(OP_THREATENED, t->to, t->from, -5, 0);   // (memory.c, with fading)
+    if (kind == TK_THREAT && mod_ai(t->to)) op_event(OP_THREATENED, t->to, t->from, -5, 0);   // (memory.c)
     if (!mod_ai(t->to)) {   // a human answers himself: it waits for him
         g_tr_pend[t->to][t->from].t = *t;
         g_tr_pend[t->to][t->from].at = game_time() ? game_time() : 1;
@@ -698,7 +774,9 @@ internal void treaty_proposed(const struct treaty *t) {
             talk_note(t->from, line);
             // the game's own diplomacy screen: his stance set allied accepts it (treaty_requests) - while it can be set
             int stance = !g_set.diplomacy_screen && relation_of(t->to, t->from) != REL_ALLIED;
-            snprintf(line, sizeof line, "%s %s%s%s", player_name(pf), word(stance ? "ds_in_proposes_stance" : "ds_in_proposes_see"),
+            int timed = kind == TK_THREAT && mod_ai(t->from);   // an AI's threat: THREAT_ANSWER_MS to answer (treaty_threats)
+            snprintf(line, sizeof line, "%s %s%s%s", player_name(pf),
+                     word(timed ? (stance ? "ds_in_threatens_stance" : "ds_in_threatens_see") : stance ? "ds_in_proposes_stance" : "ds_in_proposes_see"),
                      stance ? " " : "", stance ? what : "");
             block_line(t->to, line);
         }
@@ -707,6 +785,102 @@ internal void treaty_proposed(const struct treaty *t) {
     }
     if (t->from == own_player() && !g_tr_llm[t->to].at && treaty_to_model(t, what)) return;
     treaty_rules_answer(t, what);
+}
+
+// AN AI THREATENS (with [ai_base] regard_decides; the player 2026-12-13: AIs threaten, "keep by default, a bluff
+// trait"; 2026-12-14: "yes, go ahead"). Where an AI would end a peace (diplo.c PEACE BROKEN: its dice have fallen on
+// a player it is at peace with) it may say so first: a treaty of its own - they pay it a tribute each minute for
+// TREATY_MINUTES (its personality's attitude.threat_tribute, worked out with them: of the resource they have most of,
+// rounded up to 10 - no more than their stock of it pays for all the minutes, with the tribute's fee; under 10 it
+// asks nothing: who has nothing gets no warning), or else war. attitude.threaten is the share of such peaces it
+// announces (the rest end without a word, as before), one threat to a player per THREAT_AGAIN_MS. An AI answers at
+// once, by its rules (A THREAT'S WEIGHT; lines threat_yield, threat_defy); a human has THREAT_ANSWER_MS (the
+// diplomacy screen's card; with the game's own screen his stance set allied: treaty_requests) - no answer is a refusal (treaty_threats). Accepted: the
+// tribute runs and the peace holds while it is paid (PEACE BROKEN's "paid for"); when it has run out the next threat
+// may come. Refused: the AI declares the war at its next minute (diplo.c diplo_initiative, threat_due: its threat
+// kept) - unless it was a bluff: attitude.bluff is the share of its threats it doesn't mean (the time runs out, the
+// threat was empty: the next is believed less), and with a bluff above 0 it also threatens where it can't afford the
+// war (PEACE BROKEN's second front) - those always bluffs. Line threaten. Tests: diplo threaten A B [bluff], diplo
+// threat A B.
+internal int threat_open(int ai, int j) {   // ai's threat to j stands: unanswered, or refused and the war still to declare
+    return g_tr_threat.until[ai][j] || (g_tr_pend[j][ai].at && treaty_kind(&g_tr_pend[j][ai].t) == TK_THREAT);
+}
+internal int threat_may(int ai, int j, uint32_t now) {   // no threat of ai's to j in the last THREAT_AGAIN_MS
+    uint32_t last = g_tr_made.last[ai][j];
+    return !last || now < last || now - last >= THREAT_AGAIN_MS;
+}
+// whom AI ai owes a war: its threat refused, the time to declare still running, no bluff, still at peace (0 no one)
+internal int threat_due(int ai) {
+    for (int j = 1; j < 16; j++)
+        if (g_tr_threat.until[ai][j] && !g_tr_threat.leave[ai][j] && !g_tr_made.bluff[ai][j] && player_at(j) && !is_out(player_at(j))
+            && relation_of(ai, j) == REL_NEUTRAL && relation_of(j, ai) == REL_NEUTRAL) return j;
+    return 0;
+}
+// what AI ai would ask of j each minute: the amount (0: nothing - its personality asks none, or j has none to give)
+// and the resource
+internal int threat_demand(int ai, int j, int *res) {
+    ee_player *pl = player_at(ai), *pj = player_at(j);
+    double per = 0;
+    *res = 5;
+    if (!pl || !pj || persona_value(pl, pj, "attitude.threat_tribute", &per, NULL, 0) != 1 || per < 1) return 0;
+    for (int r = 2; r < 7; r++) if (player_get_stock(pj, r) > player_get_stock(pj, *res)) *res = r;
+    if (per > 1000000) per = 1000000;
+    int amount = ((int)per + 9) / 10 * 10, has = player_get_stock(pj, *res) / TREATY_MINUTES;
+    while (amount >= 10 && tr_cost(pj, amount) > has) amount = amount > 2 * has ? has / 10 * 10 : amount - 10;   // (down to what it can pay)
+    return amount < 10 ? 0 : amount;
+}
+// AI ai threatens j now: 1 made (answered at once by an AI, waiting for a human), 0 not - *why (may be NULL)
+internal int threat_make(int ai, int j, uint32_t now, int bluff, const char **why) {
+    ee_player *pl = player_at(ai), *pj = j > 0 && j < 16 ? player_at(j) : NULL;
+    const char *no = NULL, *bad;
+    struct treaty t;
+    int res = 5, amount = pl && pj ? threat_demand(ai, j, &res) : 0;
+    memset(&t, 0, sizeof t);
+    t.from = (uint8_t)ai, t.to = (uint8_t)j, t.op = TR_PROPOSE, t.n = 2;
+    t.item[0].kind = TI_TRIBUTE_MIN, t.item[0].by = (uint8_t)j, t.item[0].res = (uint8_t)res, t.item[0].amount = amount;
+    t.item[1].kind = TI_WAR, t.item[1].by = (uint8_t)ai, t.item[1].third = (uint8_t)j;
+    if (!pl || !pj || j == ai || is_out(pj)) no = "no player in the game";
+    else if (relation_of(ai, j) != REL_NEUTRAL || relation_of(j, ai) != REL_NEUTRAL) no = "not at peace with it (a threat of war is for the neutral stance)";
+    else if (threat_open(ai, j)) no = "its threat to them stands";
+    else if (!amount) no = "nothing to ask: its personality's attitude.threat_tribute, or they have nothing to pay with";
+    else if ((bad = treaty_check(&t)) != NULL) no = word(bad);
+    if (why) *why = no;
+    if (no) return 0;
+    g_tr_made.last[ai][j] = now ? now : 1;
+    g_tr_made.bluff[ai][j] = (uint8_t)(bluff != 0);
+    if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min threatens P%d (%s): %d of res %d each minute for %d minutes or else war%s - its %s, "
+                       "power %.0f vs %.0f\n", ai, now / 60000.0, j, mod_ai(j) ? "AI" : "human", amount, res, TREATY_MINUTES,
+                       bluff ? " (a bluff)" : "", regard_role_key(ai, j), power_of(ai), power_of(j));
+    persona_say(pl, L_THREATEN, pj, NULL);
+    treaty_proposed(&t);
+    return 1;
+}
+// diplo threat A B: what B makes of a threat of A's, and A's own threats to B
+internal void threat_dump(char *out, int a, int b) {
+    ee_player *pa = a > 0 && a < 16 ? player_at(a) : NULL, *pb = b > 0 && b < 16 ? player_at(b) : NULL;
+    if (!pa || !pb || a == b) { REPLY("error: diplo threat A B - two players in the game\n"); return; }
+    int k = 0, e = 0;
+    for (int x = 1; x < 16; x++) if (x != b) k += g_tr_threat.kept[a][x], e += g_tr_threat.empty[a][x];
+    REPLY("P%d's threats refused: to P%d kept %d, empty %d; to others kept %d, empty %d (count %.0f%%)\n", a, b, g_tr_threat.kept[a][b],
+          g_tr_threat.empty[a][b], k, e, THREAT_HEARD * 100);
+    if (mod_ai(b)) {
+        float part[4], w = threat_weight(a, b, 0, part), part2[4], w2 = threat_weight(a, b, 1, part2);
+        REPLY("P%d (AI) on a threat of P%d's: believed %.0f%%, yield %.0f%% (P%d its %s%s), power %.0f vs its %.0f\n", b, a, part[0] * 100,
+              part[2] * 100, a, regard_role_key(b, a), regard_decides() ? "" : "; regard_decides off: 100%", power_of(a), power_of(b));
+        REPLY("  of war: cost %.0f, weight %.1f - it gives up to %d resources for it; of leaving their alliance: cost %.0f, weight %.1f%s\n",
+              part[1], w, (int)(w * tribute_worth(pb) / 1.5f), part2[1], w2, part[3] != 0 ? " (it gave in lately: nothing weighs)" : "");
+    } else REPLY("P%d is a human: it answers itself\n", b);
+    if (mod_ai(a)) {
+        double th = 0, bl = 0;
+        int res = 5, amount = threat_demand(a, b, &res);
+        persona_value(pa, pb, "attitude.threaten", &th, NULL, 0);
+        persona_value(pa, pb, "attitude.bluff", &bl, NULL, 0);
+        REPLY("P%d (AI) towards P%d: threatens first %.0f%% of the peaces it ends, bluffs %.0f%%; would ask %d of res %d each minute\n", a, b,
+              th * 100, bl * 100, amount, res);
+        if (g_tr_made.last[a][b]) REPLY("  its last threat at %.1f min%s%s\n", g_tr_made.last[a][b] / 60000.0, g_tr_made.bluff[a][b] ? " (a bluff)" : "",
+                                        threat_may(a, b, game_time()) ? "" : " - the next not yet");
+        if (threat_open(a, b)) REPLY("  it stands: %s\n", g_tr_threat.until[a][b] ? "refused, the war still to declare" : "unanswered");
+    }
 }
 
 // A STANCE SET ALLIED BY ONE SIDE (game/neutral.c's asked; diplo_safe_point, every PC alike): the answer to the other's
@@ -786,13 +960,25 @@ internal void treaty_new_game(void) {
     memset(g_tr_pend, 0, sizeof g_tr_pend);
     memset(g_tr_llm, 0, sizeof g_tr_llm);
     memset(&g_tr_threat, 0, sizeof g_tr_threat);
+    memset(&g_tr_made, 0, sizeof g_tr_made);
     os_atomic_inc(&g_tr_game);
 }
 internal void treaty_install(void) { mod_msg_on(MOD_MSG_TREATY, treaty_msg_seen); }
 
-// treaty: counts and the tributes each minute running
+// treaty: counts and the tributes each minute running; treaty accept|reject H P: human H's answer to P's proposal
+// waiting for it, as its screen sends it (a test's way without the screen; nothing waiting is no error: a script
+// may ask every minute)
 internal void cmd_treaty(char *out, const char *args) {
-    (void)args;
+    char verb[16] = "";
+    int h = 0, p = 0;
+    if (sscanf(args, "%15s %d %d", verb, &h, &p) == 3 && (!strcmp(verb, "accept") || !strcmp(verb, "reject"))) {
+        if (h < 1 || h > 15 || p < 1 || p > 15 || !g_tr_pend[h][p].at) { REPLY("nothing of P%d's waits for P%d\n", p, h); return; }
+        struct treaty ans = g_tr_pend[h][p].t;
+        ans.from = (uint8_t)h, ans.to = (uint8_t)p, ans.op = verb[0] == 'a' ? TR_ACCEPT : TR_REJECT;
+        treaty_answer_seen(&ans);
+        REPLY("P%d %ss P%d's proposal\n", h, verb, p);
+        return;
+    }
     REPLY("proposals %u: accepted %u, refused %u, not possible %u\n", g_tr_n[0], g_tr_n[1], g_tr_n[2], g_tr_n[3]);
     char what[600];
     for (int a = 1; a < 16; a++)
