@@ -244,6 +244,15 @@ internal const char *treaty_check(const struct treaty *t) {
     return NULL;
 }
 
+// AI ai asked to become lord's vassal - the screen's item, an AI's demand (diplo.c demand_vassalage): the rules'
+// points, above 0 yes - lord's strength against its own, four times: 0; with [ai_base] regard_decides times its
+// yield for the role it sees lord in (diplo.c capit_need alike), 0: *hard a word's key, at no strength
+internal float treaty_vassal_score(int ai, int lord, const char **hard) {
+    double y = 1;
+    if (regard_decides() && regard_attitude(player_at(ai), ai, lord, "yield", &y) && y <= 0) { *hard = "ds_tr_r_yield"; return -1000; }
+    if (!regard_decides() || y <= 0) y = 1;   // (no role for lord yet: the strength alone)
+    return -80 + 40 * det_log2f((float)y * (g_ws.power[lord] + 1) / (g_ws.power[ai] + 1));
+}
 // the rules' answer of AI ai (one side of the treaty) to it: the sum in the opinion's points (above 0: yes); *hard a
 // word's key when no price would do (NULL: the score alone)
 internal float treaty_score(const struct treaty *t, int ai, const char **hard) {
@@ -278,12 +287,11 @@ internal float treaty_score(const struct treaty *t, int ai, const char **hard) {
             else s -= op / 4;
             break;
         }
-        case TI_VASSAL:   // with regard_decides: as its capitulation (diplo.c capit_need), the ratio times its yield
+        case TI_VASSAL:
             if (mine) {
-                double y = 1;
-                if (regard_decides() && regard_attitude(pl, ai, h, "yield", &y) && y <= 0) { *hard = "ds_tr_r_yield"; return -1000; }
-                if (!regard_decides() || y <= 0) y = 1;   // (no role for h yet: the strength alone)
-                s += -80 + 40 * det_log2f((float)y * (g_ws.power[h] + 1) / (g_ws.power[ai] + 1));
+                float v = treaty_vassal_score(ai, h, hard);
+                if (*hard) return -1000;
+                s += v;
             }
             break;
         case TI_LEAVE: {   // an alliance left: as a war on a third, milder (no fighting)

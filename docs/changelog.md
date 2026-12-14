@@ -193,6 +193,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   an AI capitulate and weighs a demand for vassalage in a treaty (`yield_protector = 150%`: sooner; 0 for the
   weaker roles: never, "it bows to no one it sees this way"; Khan hardly yields to one he hates, Livia bends
   early), and a vassal rebels by how it sees its lord (`betray_<role>`) instead of "unless it thinks 30 of it".
+  The winner's side too: an AI takes another AI's capitulation by what such a vassal is worth to it (`vassal_<role>`
+  plus the tribute's worth above 0 - by the peace score a winner took 2 of 22), and demands vassalage of an enemy AI
+  itself once it is `demand_vassal` times as strong (Livia at twice, Khan at 2.5 times: "submit or be destroyed");
+  new lines `demand_vassal`, `demand_submit`, `demand_defy`.
 
 ### License
 

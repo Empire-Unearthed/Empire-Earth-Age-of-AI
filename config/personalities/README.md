@@ -319,6 +319,9 @@ lines = {
 | `territory_held` | {them} attacked a territory of yours and was beaten off: it is still yours | {them} | 50% | 300 s |  |
 | `landing` | your army has crossed the water and landed on {them}'s shore | {them} | 70% | 300 s |  |
 | `title` | you have just taken a new title: from now on you are called {me} | everyone | always |  |  |
+| `demand_vassal` | you are beating {them} and demand that they become your vassal: they would serve you, and the war between you would end | {them} | always |  |  |
+| `demand_submit` | {them} demanded that you become their vassal, and you give in: you serve them from now on | {them} | always |  |  |
+| `demand_defy` | {them} demanded that you become their vassal, and you refuse: the war goes on | {them} | always |  |  |
 <!-- /situations -->
 
 ## Expressions
@@ -885,7 +888,7 @@ The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.
 
 What a role means for what the AI does is the `attitude` record: a number per decision and role,
 `<decision>_<role>`, read with `regard_decides = 1` in ageofai.ini ([ai_base], off by default until it is measured).
-Three decisions so far:
+Four decisions so far:
 
 - `betray` - turning on an ally (allied 10 minutes, its side under half the AI's strength): the role's number times
   the AI's chance a minute ((100% - loyalty) x aggression / 10), 0 never. eeaimod's: `betray_prey = 100%`,
@@ -904,6 +907,14 @@ Three decisions so far:
   become a vassal in a treaty weighs the other's strength times the same number, and 0 refuses at any price ("it
   bows to no one it sees this way"). eeaimod's: `yield_protector = 150%`, the weaker ones (`yield_ward`,
   `yield_nobody`, `yield_prey`) 0, the others 100%.
+- `vassal` - taking a vassal: what one the AI sees so is worth to it as its vassal, in the points a tribute is
+  weighed in. Another AI capitulates to it: it takes it when the role's number plus the tribute's worth is above 0
+  (without `regard_decides` its `peace_score` decides - and a winner hardly ever wants peace). Above 0 it also
+  demands vassalage of an enemy AI itself, once it is `demand_vassal` times as strong as they are (one number, not
+  by role; 0: it never demands; the same player at most every 10 minutes): lines `demand_vassal`, and the asked
+  one's `demand_submit` or `demand_defy` - it answers as to the diplomacy screen's "becomes vassal" (the
+  demander four times as strong, by its `yield`). eeaimod's: `vassal_ward = 20%`, `vassal_friend = 10%`,
+  `vassal_enemy = -10%`, `vassal_prey = -10%`, the others 0, `demand_vassal = 300%`.
 
 ```
 merge attitude = {
@@ -914,6 +925,9 @@ merge attitude = {
     ally_prey = -40%,
     // hardly bows to one he hates
     yield_danger = 50%,
+    // submit or be destroyed: he asks, and takes who kneels
+    vassal_prey = 10%,
+    demand_vassal = 250%,
 }
 ```
 

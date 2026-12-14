@@ -67,6 +67,9 @@ merge attitude = {
     ally_threat = -20%,
     yield_threat = 130%,   // she bends early to the strong - and waits
     yield_danger = 130%,
+    vassal_ward = 40%,     // her collection: she asks as soon as she is ahead
+    vassal_prey = 10%,
+    demand_vassal = 200%,
 }
 
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)
@@ -353,6 +356,12 @@ merge lines = {   // its own lines first, computer's where it has none (or nothi
     ],
     capitulate => "Darling {them}, why fight when we could be friends? {tribute} say we are.",
     capitulate_accepted => "{tribute} - a small price for such good company.",
+    demand_vassal => [
+        "Darling {them}, you have lost - you just haven't noticed yet. Come under my wing, and nothing more need break.",
+        "Such a pretty little realm, {them}. Be mine, and I will see that it stays pretty.",
+    ],
+    demand_submit => "How could I refuse you, {them}? I am yours. Truly.",
+    demand_defy => "Kneel to you, {them}? Darling, I do not even curtsy.",
     capitulate_refused => "Pity. I would have made such a charming ally.",
     all_submitted => "Well, {them}, it seems we all work for you now. Take your bow.",
     other_victory => lord == them ? [

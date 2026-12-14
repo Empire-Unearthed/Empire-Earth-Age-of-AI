@@ -381,6 +381,13 @@ prompt = {
     // in braces: {them}
     sit_landing => "your army has crossed the water and landed on {them}'s shore",
     sit_title => "you have just taken a new title: from now on you are called {me}",
+    // in braces: {them}
+    sit_demand_vassal => ("you are beating {them} and demand that they become your vassal: they would serve you, "
+        "and the war between you would end"),
+    // in braces: {them}
+    sit_demand_submit => "{them} demanded that you become their vassal, and you give in: you serve them from now on",
+    // in braces: {them}
+    sit_demand_defy => "{them} demanded that you become their vassal, and you refuse: the war goes on",
     // [llm] llm_ai_talk: the same situations for both sides of a talk between AIs, in the third person ({me} the speaker, {them} the one it talks to)
     // in braces: {them} {me}
     pair_war_declared => "{them} has just declared war on {me}",
@@ -433,4 +440,10 @@ prompt = {
     pair_territory_held => "{them} attacked a territory of {me} and was beaten off",
     // in braces: {me} {them}
     pair_landing => "the army of {me} has crossed the water and landed on the shore of {them}",
+    // in braces: {me} {them}
+    pair_demand_vassal => "{me} is beating {them} and demands that {them} becomes its vassal",
+    // in braces: {me} {them}
+    pair_demand_submit => "{me} gives in to the demand of {them} and serves {them} as a vassal from now on",
+    // in braces: {me} {them}
+    pair_demand_defy => "{me} refuses the demand of {them} to become a vassal: the war goes on",
 }

@@ -61,6 +61,7 @@ internal const struct { const char *key; int chance, cooldown; enum audience aud
     { "block_refuse", 100, 60, A_NAME },      { "block_refuse_own", 100, 60, A_NAME },  { "vassal_grumble", 100, 60, A_NAME },
     { "ask_lord", 100, 60, A_NAME },          { "territory_taken", 60, 180, A_NAME },  { "territory_lost", 60, 180, A_NAME },
     { "territory_held", 50, 300, A_NAME },    { "landing", 70, 300, A_NAME },          { "title", 100, 0, A_ALL },
+    { "demand_vassal", 100, 0, A_NAME },      { "demand_submit", 100, 0, A_NAME },     { "demand_defy", 100, 0, A_NAME },
 };
 // Who raises them: diplo.c the diplomacy, the war state and the epochs; ai/news.c the force's pushes (attack,
 // attack_threat, landing) and the territories (territory_taken, territory_lost, territory_held); THE SHOWN NAME below
@@ -390,7 +391,7 @@ internal int g_personas_only_computer;   // autotest personas=0: only computer.e
 internal const enum line_kind k_must[] = {
     L_WAR_DECLARED, L_BETRAYED, L_PEACE_ACCEPT, L_PEACE_REFUSE, L_ALLIANCE_OFFER, L_OFFER_ACCEPTED, L_OFFER_WITHDRAWN,
     L_BETRAY, L_CAPITULATE, L_CAPITULATE_ACCEPTED, L_CAPITULATE_REFUSED, L_BLOCK_REFUSE, L_BLOCK_REFUSE_OWN, L_ASK_LORD,
-    L_ALL_SUBMITTED, L_OTHER_VICTORY, L_SURRENDER, L_DEFEATED,
+    L_ALL_SUBMITTED, L_OTHER_VICTORY, L_SURRENDER, L_DEFEATED, L_DEMAND_VASSAL, L_DEMAND_SUBMIT, L_DEMAND_DEFY,
 };
 internal int tpl_key(const char *key);   // texts.c: a prompt key's index, -1 none
 internal void persona_prompt_key(struct persona *p, const char *key, struct tval *v, struct tlex *l);
