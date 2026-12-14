@@ -1,0 +1,21 @@
+// air_raid_weak.eeai: a player's bomber mass where the anti-air is weakest (the player 2026-12-14: "a tactic that
+// punishes weak anti air will never test well against" an AI - the mod's AIs don't fly such raids, so a change to an
+// AI's anti-air shows nothing head-to-head). As air_raid.eeai - Small Islands seed 101, 2 AIs, start epoch 10 (base ini
+// random_map=Small Islands,seed=101,start_epoch=10,landing=0,surrender=0, and variant_players=2,v_air_strike=0: P2's
+// own air force would hold the bombers): P2 home ~77,28, P3 home ~12,52. P2 gets two airports at START - 2 and 30
+// B-17s at START (30 min: at 14, as air_raid.eeai, P3 had no anti-air yet and was razed within 6 minutes), new ones one
+// each 45 s; from then on the pipe's airraid flies them at THE WEAKEST SPOT (testcmd.c): before each run the 8-tile cell
+// of P3's land within 70 tiles of the airports with the most worth (its citizens' and buildings' base prices) for the
+// anti-air covering it - the few guns there first, then its economy. Measure P3's citizens and buildings lost to the
+// bombers, P2's bombers shot down (# airraid: lines, # returns:, # gold and iron:).
+
+let START = 30min
+defence(2, 0)
+wait_until(START - 2min)
+spawn(2, unit.b_airport, 80, 24, 1)
+spawn(2, unit.b_airport, 72, 32, 1)
+wait_until(START)
+spawn(2, unit.a_bomber_11_b_17, 76, 28, 30)
+every(0.33min, START + 0.2min, START + 60min, (run) => {
+    airraid(2, 77, 28, -1, -1, unit.a_bomber_11_b_17, 30, 45)
+})

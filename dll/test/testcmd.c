@@ -476,13 +476,54 @@ internal void cmd_spawn(char *out, const char *args) {
 // retrained ... if our ai manages to shot down half the bombers that should matter"): one every S seconds (its
 // airports' rate: the type's build time / their number), spawned at ax, ay up to W; the damaged repair in their
 // airports by the game's own rules. S 0: the wave filled up at once after the rest (as before). "# airraid:" lines.
+// THE WEAKEST SPOT (tx ty -1 -1; the player 2026-12-14: "a tactic that punishes weak anti air will never test well
+// against" an AI): before each run the raid picks where to go as a player looks over the enemy's land - of the 8-tile
+// cells within AIRRAID_REACH of ax, ay with any of the enemy's citizens and buildings, the one with the most worth
+// (their base prices) for the anti-air covering it (worth / (1 + 2 x the AA guns and units whose reach + 2 covers its
+// middle)), and goes at what stands within AIRRAID_SPOT_R of it - the few guns there first, as above.
 #define AIRRAID_R 25
 #define AIRRAID_REST 240000u
+#define AIRRAID_REACH 70
+#define AIRRAID_SPOT_R 10
+#define AIRRAID_CELLS 96
+internal int airraid_spot(ee_player *pl, int ax, int ay, int *tx, int *ty, float *worth, int *naa) {
+    static float val[AIRRAID_CELLS][AIRRAID_CELLS];
+    static uint8_t aa[AIRRAID_CELLS][AIRRAID_CELLS];
+    memset(val, 0, sizeof val); memset(aa, 0, sizeof aa);
+    for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
+        ee_unit *u = it.u;
+        ee_player *o = unit_get_owner(u);
+        if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(u) || !unit_on_map(u)) continue;
+        ivec2 up = unit_get_tile(u);
+        int fam = unit_type_get_family(it.td), ty2 = unit_type_get_id(it.td);
+        if (fam == KIND_AA_BUILDING || fam == KIND_LAND_AA) {
+            float r = unit_range(u) + 2.0f;
+            for (int cx = (int)((up.x - r) / 8); cx <= (int)((up.x + r) / 8); cx++)
+                for (int cy = (int)((up.y - r) / 8); cy <= (int)((up.y + r) / 8); cy++) {
+                    if (cx < 0 || cy < 0 || cx >= AIRRAID_CELLS || cy >= AIRRAID_CELLS) continue;
+                    float dx = (float)(cx * 8 + 4 - up.x), dy = (float)(cy * 8 + 4 - up.y);
+                    if (dx * dx + dy * dy <= r * r && aa[cx][cy] < 255) aa[cx][cy]++;
+                }
+            continue;
+        }
+        if (!is_citizen_type(ty2) && !class_is_building(unit_type_get_class_id(it.td))) continue;
+        int cx = up.x / 8, cy = up.y / 8;
+        if (cx >= 0 && cy >= 0 && cx < AIRRAID_CELLS && cy < AIRRAID_CELLS) val[cx][cy] += (float)cv_value(o, ty2);
+    }
+    float best = 0;
+    for (int cx = 0; cx < AIRRAID_CELLS; cx++)
+        for (int cy = 0; cy < AIRRAID_CELLS; cy++) {
+            if (val[cx][cy] <= 0 || ivec2_dist2(iv2(cx * 8 + 4, cy * 8 + 4), iv2(ax, ay)) > AIRRAID_REACH * AIRRAID_REACH) continue;
+            float s = val[cx][cy] / (1.0f + 2.0f * (float)aa[cx][cy]);
+            if (s > best) { best = s; *tx = cx * 8 + 4; *ty = cy * 8 + 4; *worth = val[cx][cy]; *naa = aa[cx][cy]; }
+        }
+    return best > 0;
+}
 internal struct { int phase; uint32_t t, made_t; unsigned runs, sent, refills, filled; } g_raid[16];
 internal void cmd_airraid(char *out, const char *args) {
     int p, ax, ay, tx, ty, tt, w, every = 0;
     if (sscanf(args, "%d %d %d %d %d %d %d %d", &p, &ax, &ay, &tx, &ty, &tt, &w, &every) < 7 || p <= 0 || p > 15 || w < 1 || every < 0 || !type_data(tt)) {
-        REPLY("error: usage: airraid P ax ay tx ty T W [S]\n"); return;
+        REPLY("error: usage: airraid P ax ay tx ty T W [S] (tx ty -1 -1: the weakest spot)\n"); return;
     }
     ee_player *pl = player_at(p);
     ee_civ_mgr *cm = pl ? player_get_civ_mgr(pl) : NULL;
@@ -536,17 +577,24 @@ internal void cmd_airraid(char *out, const char *args) {
         REPLY("ok: P%d's raid goes home\n", p); return;
     }
     if (!ready || ready * 3 < alive * 2) { REPLY("ok: P%d waits - %d of %d ready\n", p, ready, alive); return; }
+    int rad = AIRRAID_R;
+    if (tx < 0) {   // THE WEAKEST SPOT
+        float worth = 0; int naa = 0;
+        if (!airraid_spot(pl, ax, ay, &tx, &ty, &worth, &naa)) { REPLY("ok: P%d finds nothing of the enemy's within reach\n", p); return; }
+        rad = AIRRAID_SPOT_R;
+        if (g_log) fprintf(g_log, "# airraid: P%d at %.1f min: the weakest spot %d,%d - worth %.0f, anti-air %d\n", p, now / 60000.0, tx, ty, worth, naa);
+    }
     // the targets by kind, the nearest the attacker's airports first
     struct tg { ee_unit *u; int kind, need; long d; };
     static struct tg t[512];
     int nt = 0, at = unit_type_get_attack(type_data(tt));
     if (at < 1) at = 1;
-    for (struct grid_it it = grid_it_box(tx, ty, AIRRAID_R, 1); grid_it_next(&it) && nt < 512; ) {
+    for (struct grid_it it = grid_it_box(tx, ty, rad, 1); grid_it_next(&it) && nt < 512; ) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
         if (!o || o == pl || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(u)) continue;
         ivec2 up = unit_get_tile(u);
-        if (ivec2_dist2(up, iv2(tx, ty)) > AIRRAID_R * AIRRAID_R) continue;
+        if (ivec2_dist2(up, iv2(tx, ty)) > rad * rad) continue;
         int fam = unit_type_get_family(it.td), cls = unit_type_get_class_id(it.td), ty2 = unit_type_get_id(it.td);
         int kind = fam == KIND_AA_BUILDING || fam == KIND_LAND_AA ? 0 : ty2 == UT(B_AIRPORT) ? 1 : is_citizen_type(ty2) ? 2 :
                    class_is_building(cls) ? 3 : 4;
