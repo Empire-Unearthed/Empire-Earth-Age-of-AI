@@ -429,6 +429,8 @@ class ai_base
         fall_back_fields fall_back;
         [advanced, range(0, 10), commented]
         share fall_back_ratio = 0.5;
+        /// 60% since 2026-12-14 (40% before: half of those sent died on the way); head-to-head twice as many came back
+        /// healed, kills +34 a game (se 14), losses -15 (se 13)
         [advanced, range(0, 1), commented]
         share fall_back_hp = 0.6;
         [advanced, commented]
