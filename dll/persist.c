@@ -238,6 +238,8 @@ internal void persist_blocks(const uint8_t *p, size_t len, int v1, const char *w
     intel_loaded();
     armies_loaded();
     founding_loaded();
+    mem_loaded();   // (ai/memory.c: opinions its totals don't make go on as "earlier")
+    mem_kills_loaded();
     if (g_log) fprintf(g_log, "# persist: state of %s restored (saved at %.1f min): %d blocks, %d skipped\n", name,
                        saved_at / 60000.0, got, skipped);
 }

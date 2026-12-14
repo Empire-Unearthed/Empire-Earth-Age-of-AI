@@ -207,17 +207,16 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   `setup(...)`. A script that uses them without the line is an error - the shipped setup.eeai has it.
 - `memory = { ... }` in `mod/computer.eeai`: what an AI remembers, by kind of event - its weight and how many minutes
   until half of it is faded, shaped by the traits (`war = { weight = 100%, fade => 40 * (150% - forgiveness) }`); a
-  personality changes kinds with `merge memory = { ... }` (personalities README "memory"). Read only with
-  `opinion_fades = 1` ([ai_base], off by default until measured): then an AI's opinion is what is left of those
-  events, and an ally attacked, threats (made, given in to, left empty), a broken tribute, help in its wars and its
-  losses count too - being allied or at war gives nothing by itself, only deeds count.
+  personality changes kinds with `merge memory = { ... }` (personalities README "memory"). An AI's opinion is what
+  is left of those events - an ally attacked, threats (made, given in to, left empty), help in its wars and its
+  losses count too; being allied or at war gives nothing by itself any more, only deeds count. A game saved
+  before keeps its opinions as "earlier" in the screen's "Why:".
 - `regard = { ... }` in `mod/computer.eeai`: how an AI sees each player - a role (protector, friend, ward, threat,
   rival, nobody, danger, enemy, prey) from the player's strength against its own (stronger, equal, weaker), its
   opinion and its trust (liked, unknown, disliked); a personality sets the borders and the role of each of the nine
   cells with `merge regard = { ... }` (personalities README "regard": Khan sees a weak stranger as prey, Livia as a
   ward). The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.2x), trusted"), lines ask
-  for it with `role` and `trust`. With `regard_decides = 1` ([ai_base], off by default until measured) the role
-  decides whom an AI betrays: `attitude = { betray_prey = 100%, betray_ward = 0 ... }` in `mod/computer.eeai` is the
+  for it with `role` and `trust`. The role decides whom an AI betrays: `attitude = { betray_prey = 100%, betray_ward = 0 ... }` in `mod/computer.eeai` is the
   share of its chance a minute by the role it sees its ally in (Khan turns on a ward too, at a quarter), instead
   of any weak ally it thinks less than 30 of; and it adds to its will for peace and alliances with that player
   (`ally_protector = 20%`, `ally_prey = -20%` ...: added to `peace_score` and `ally_score`; Livia takes in the

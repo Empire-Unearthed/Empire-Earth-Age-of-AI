@@ -26,7 +26,7 @@ many_dead => max(10, max_population / 3)
 // tribute that counts as much at this stage of the game: half of what I hold (1500 at least)
 big_tribute => max(1500, me.stock / 2)
 
-// MY MEMORY ([ai_base] opinion_fades = 1; ai/memory.c): my opinion of them is what is left of what they did. Each
+// MY MEMORY (ai/memory.c): my opinion of them is what is left of what they did. Each
 // kind of event: its weight (times the points the mod gives it - a war declared -40 x (50% + pride), a betrayal -60 x
 // that, an alliance left -15, peace or an alliance +10, a treaty +5, a refusal -3, a tribute its worth, a threat -5,
 // giving in to one -10, an empty threat -3, an ally attacked -10; each minute their kills of my
@@ -76,8 +76,7 @@ regard = {
     equal_liked = roles.friend, equal_unknown = roles.rival, equal_disliked = roles.enemy,
     weaker_liked = roles.ward, weaker_unknown = roles.nobody, weaker_disliked = roles.prey,
 }
-// WHAT THAT MEANS FOR WHAT I DO (read with regard_decides = 1 in ageofai.ini, [ai_base]; off until measured): a
-// number per decision and role, <decision>_<role>. A cell may be worked out (=>) as the regard's. A personality
+// WHAT THAT MEANS FOR WHAT I DO: a number per decision and role, <decision>_<role>. A cell may be worked out (=>) as the regard's. A personality
 // changes cells with merge attitude = { betray_ward = 25% }.
 attitude = {
     // betray: turning on an ally (allied 10 minutes, its side under half my strength) - times my chance a minute,

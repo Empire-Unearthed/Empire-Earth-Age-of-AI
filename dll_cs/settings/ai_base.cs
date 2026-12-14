@@ -714,32 +714,6 @@ class ai_base
         /// side, and names who stands in the way. A vassal has no say when its lord is part of the deal (it grumbles).
         /// 1 = on, 0 = off (alliances only between two players)
         bool alliance_blocks = true;
-        /// Memory: 1 = an AI's opinion of a player is what is left of what happened between them - each kind of event (a
-        /// war declared, a betrayal, a tribute, an alliance, help against its enemies, its losses ...) fades by its
-        /// personality's memory record (mod/computer.eeai: weight and fade by kind, shaped by its traits); being allied or
-        /// at war gives nothing by itself, only deeds count; new kinds: an ally attacked, threats (made, given in to, left
-        /// empty), a broken tribute, help in its wars, its losses. 0 = as before: events add up, being allied, at war and a
-        /// common enemy add points every minute, only a grudge fades (forgiveness)
-        [advanced]
-        bool opinion_fades = false;
-        /// Regard: 1 = an AI decides by how it sees a player (its role for them - protector, friend, ward, threat, rival,
-        /// nobody, danger, enemy, prey: its personality's regard record, mod/computer.eeai) instead of by its opinion
-        /// alone. So far the betrayal of an ally: only one it sees in a role its personality's attitude record lets it
-        /// turn on (betray_prey = 100% ...: times its chance a minute), instead of any weak ally it thinks less than 30
-        /// of (a vassal's rebellion against its lord alike); peace and alliances: the role adds to its will for them
-        /// (ally_protector = 20%, ally_prey = -20% ...); and giving in: the superiority that makes it capitulate, and
-        /// what it takes to become a vassal in a treaty, by the role (yield_protector = 150% sooner, yield_prey = 0 never);
-        /// and vassals: a winner takes a capitulation by what such a vassal is worth to it (vassal_ward = 20% ...), and
-        /// demands vassalage of an enemy itself - another AI or you - once it is demand_vassal times as strong, with
-        /// a share of what the vassal gathers (demand_share);
-        /// and whose land its soldiers go at: an enemy's buildings count by the role (attack_prey = 150%, attack_ward =
-        /// 50% ...) where its force stands along the borders and where a push goes, 0 no push into their land;
-        /// and whom it ends a peace with: after 10 minutes of peace, by the role (war_prey = 200% ...: times its
-        /// chance a minute) - with 0 here an AI never ends a peace -, threatening first (a tribute, of one far weaker
-        /// a share of its income, or else war: threaten, threat_tribute, threat_share, bluff).
-        /// 0 = the roles are shown, nothing decides by them
-        [advanced]
-        bool regard_decides = false;
         /// Surrender: an AI that has lost all its citizens and can't train new ones (no Town Center or nothing to pay with)
         /// resigns after a minute - or after 3 minutes without citizens in any case - instead of leaving its last buildings
         /// to be hunted down. Not while its army still has half the strength of its strongest enemy; not in scenarios. 1 = on

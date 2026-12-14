@@ -184,11 +184,10 @@ internal void tv_border_walls(ee_player *pl, unsigned idx, uint32_t now);   // B
 // in the logs worth nothing. tbld is the enemies' buildings alone - what a push goes at and an attack share stands
 // for; the border beside an untrusted ally is still guarded as a front (the shares' want).
 //
-// THE TARGETS BY ROLE (with [ai_base] regard_decides; the player 2026-12-14 to the regard plan's last row, whom an AI
+// THE TARGETS BY ROLE (the player 2026-12-14 to the regard plan's last row, whom an AI
 // attacks: "yes, go ahead"): shares and pushes asked only how many enemy buildings stand in a territory, whoever's.
 // Now each counts as what its owner is to the AI - its personality's attitude.attack_<role> (ai/regard.c
-// regard_attack: prey 150%, a ward 50% ...; 100% without the switch) -, summed by territory in etw (percent: 100 x
-// tbld without the switch). The shares weigh a territory's enemy buildings times their average (tv_target_pct), a
+// regard_attack: prey 150%, a ward 50% ...; 100% without a role) -, summed by territory in etw (percent). The shares weigh a territory's enemy buildings times their average (tv_target_pct), a
 // push goes into the neighbour with the highest sum - and into none whose buildings all count 0: no push of its own
 // into the land of one it sees so (what comes at it is fought as ever: the defence asks no role). By territory, not
 // by building: a push into a territory two enemies share goes at whatever stands there. Tests: diplo targets A.
@@ -198,7 +197,7 @@ internal void tv_targets_dump(char *out, int ai) {
     ee_player *pl = ai > 0 && ai < 16 ? player_at(ai) : NULL;
     if (!pl || !mod_ai(ai)) { REPLY("error: P%d is no AI of the mod\n", ai); return; }
     const struct tv_st *s = &g_tv[ai];
-    REPLY("P%d's targets (territories.c THE TARGETS BY ROLE; regard_decides %d):\n", ai, regard_decides());
+    REPLY("P%d's targets (territories.c THE TARGETS BY ROLE):\n", ai);
     for (int j = 1; j < nplayers() && j < 16; j++) {
         ee_player *pj = player_at(j);
         if (j == ai || !pj || is_out(pj)) continue;

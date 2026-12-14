@@ -2696,46 +2696,6 @@ rg_distrusted = {
     pl = "nie ufa",
     ru = "не доверяет",
 }
-mem_allied_time = {
-    en = "time allied",
-    de = "Zeit im Bündnis",
-    fr = "temps d'alliance",
-    es = "tiempo aliados",
-    it = "tempo alleati",
-    pt_br = "tempo aliados",
-    pl = "czas w sojuszu",
-    ru = "время в союзе",
-}
-mem_war_time = {
-    en = "time at war",
-    de = "Zeit im Krieg",
-    fr = "temps de guerre",
-    es = "tiempo en guerra",
-    it = "tempo in guerra",
-    pt_br = "tempo em guerra",
-    pl = "czas wojny",
-    ru = "время войны",
-}
-mem_common_enemy = {
-    en = "common enemy",
-    de = "gemeinsamer Feind",
-    fr = "ennemi commun",
-    es = "enemigo común",
-    it = "nemico comune",
-    pt_br = "inimigo comum",
-    pl = "wspólny wróg",
-    ru = "общий враг",
-}
-mem_forgiven = {
-    en = "forgiven",
-    de = "vergeben",
-    fr = "pardonné",
-    es = "perdonado",
-    it = "perdonato",
-    pt_br = "perdoado",
-    pl = "wybaczone",
-    ru = "прощено",
-}
 mem_attacked_ally = {
     en = "attacked an ally",
     de = "griff einen Verbündeten an",

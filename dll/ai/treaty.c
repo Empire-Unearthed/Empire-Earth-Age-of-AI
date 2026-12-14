@@ -374,12 +374,12 @@ internal const char *treaty_check(const struct treaty *t) {
 }
 
 // AI ai asked to become lord's vassal - the screen's item, an AI's demand (diplo.c demand_vassalage): the rules'
-// points, above 0 yes - lord's strength against its own, four times: 0; with [ai_base] regard_decides times its
-// yield for the role it sees lord in (diplo.c capit_need alike), 0: *hard a word's key, at no strength
+// points, above 0 yes - lord's strength against its own, four times: 0; times its yield for the role it sees lord
+// in (diplo.c capit_need alike), 0: *hard a word's key, at no strength
 internal float treaty_vassal_score(int ai, int lord, const char **hard) {
     double y = 1;
-    if (regard_decides() && regard_attitude(player_at(ai), ai, lord, "yield", &y) && y <= 0) { *hard = "ds_tr_r_yield"; return -1000; }
-    if (!regard_decides() || y <= 0) y = 1;   // (no role for lord yet: the strength alone)
+    if (regard_attitude(player_at(ai), ai, lord, "yield", &y) && y <= 0) { *hard = "ds_tr_r_yield"; return -1000; }
+    if (y <= 0) y = 1;   // (no role for lord yet: the strength alone)
     return -80 + 40 * det_log2f((float)y * (g_ws.power[lord] + 1) / (g_ws.power[ai] + 1));
 }
 // A THREAT'S WEIGHT (the player 2026-12-13, to the threats not being binding: an AI "answers threats by
@@ -393,12 +393,12 @@ internal float treaty_vassal_score(int ai, int lord, const char **hard) {
 //     half its strength down (one who couldn't win it), 60 at most - and 10 more while it is at war with someone no
 //     weaker than itself already (a second front). An alliance left: 10 + 10 x log2, 30 at most, 10 more alike (it
 //     needs its ally);
-//   yield (with [ai_base] regard_decides): its personality's attitude.yield_<role> for how it sees the threatener -
+//   yield: its personality's attitude.yield_<role> for how it sees the threatener -
 //     the share it gives in to such a one at all, 0 for the weak (a capitulation's and a vassalage's row).
 // Nothing while it has paid: THREAT_AGAIN_MS after it gave in to a threat of the same player's the next one weighs
 // nothing (threat_paid; else every minute's threat would be paid again). Giving in costs the threatener the AI's
 // opinion (memory.c
-// OP_THREATENED -5 for the threat, OP_GAVE_IN -10 - with and without fading), an empty threat -3 and the belief in
+// OP_THREATENED -5 for the threat, OP_GAVE_IN -10), an empty threat -3 and the belief in
 // the next. Tests: diplo threat A B (the parts).
 #define THREAT_HEARD 0.5f
 internal float threat_belief(int from, int ai) {
@@ -426,7 +426,7 @@ internal float threat_weight(int from, int ai, int leave, float *part) {
     int lead = pl ? strongest_enemy(pl, ai) : 0;
     if (c > 0 && lead && lead != from && power_of(lead) >= power_of(ai)) c += 10;
     double y = 1;
-    if (!pl || !regard_decides() || !regard_attitude(pl, ai, from, "yield", &y)) y = 1;   // (no role for it yet: the strength alone)
+    if (!pl || !regard_attitude(pl, ai, from, "yield", &y)) y = 1;   // (no role for it yet: the strength alone)
     if (y < 0) y = 0;
     int paid = threat_paid(from, ai, game_time());
     if (part) part[0] = b, part[1] = c, part[2] = (float)y, part[3] = (float)paid;
@@ -550,7 +550,7 @@ internal void tr_relation(int a, int b, int rel, uint32_t now) {
     g_diplo_prev[a][b] = g_diplo_prev[b][a] = 0;   // (the tick's look: the other's stance, now not at war)
 }
 // AN ALLIANCE LEFT (every PC): player a leaves its alliance with b - the two neutral, no answer; b (an AI) thinks worse
-// of a (memory.c OP_LEFT_ALLIANCE, with and without fading). No betrayal: that is a war out of an alliance (diplo.c
+// of a (memory.c OP_LEFT_ALLIANCE). No betrayal: that is a war out of an alliance (diplo.c
 // reputation_pass). A threat of b's to leave a still open: b was left first, its threat neither kept nor empty
 internal void tr_leave(int a, int b) {
     ee_player *pa = player_at(a), *pb = player_at(b);
@@ -907,7 +907,7 @@ internal void treaty_proposed(const struct treaty *t) {
     treaty_rules_answer(t, what);
 }
 
-// AN AI THREATENS (with [ai_base] regard_decides; the player 2026-12-13: AIs threaten, "keep by default, a bluff
+// AN AI THREATENS (the player 2026-12-13: AIs threaten, "keep by default, a bluff
 // trait"; 2026-12-14: "yes, go ahead"). Where an AI would end a peace (diplo.c PEACE BROKEN: its dice have fallen on
 // a player it is at peace with) it may say so first: a treaty of its own - they pay it a tribute, once (its
 // personality's attitude.threat_tribute, worked out with them: of the resource they have most of, rounded up to 10 -
@@ -992,8 +992,8 @@ internal void threat_dump(char *out, int a, int b) {
           g_tr_threat.empty[a][b], k, e, THREAT_HEARD * 100);
     if (mod_ai(b)) {
         float part[4], w = threat_weight(a, b, 0, part), part2[4], w2 = threat_weight(a, b, 1, part2);
-        REPLY("P%d (AI) on a threat of P%d's: believed %.0f%%, yield %.0f%% (P%d its %s%s), power %.0f vs its %.0f\n", b, a, part[0] * 100,
-              part[2] * 100, a, regard_role_key(b, a), regard_decides() ? "" : "; regard_decides off: 100%", power_of(a), power_of(b));
+        REPLY("P%d (AI) on a threat of P%d's: believed %.0f%%, yield %.0f%% (P%d its %s), power %.0f vs its %.0f\n", b, a, part[0] * 100,
+              part[2] * 100, a, regard_role_key(b, a), power_of(a), power_of(b));
         REPLY("  of war: cost %.0f, weight %.1f - it gives up to %d resources for it; of leaving their alliance: cost %.0f, weight %.1f%s\n",
               part[1], w, (int)(w * tribute_worth(pb) / 1.5f), part2[1], w2, part[3] != 0 ? " (it gave in lately: nothing weighs)" : "");
     } else REPLY("P%d is a human: it answers itself\n", b);
