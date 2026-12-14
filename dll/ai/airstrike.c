@@ -170,11 +170,11 @@ internal int g_afs_bombers[16], g_afs_room[16], g_afs_ports[16];
 #define AH_CELLS (600 / AH_CELL + 1)
 
 internal int g_v_air_strike = -1;
-// THE ATOMIC BOMBERS (atomic.c): the air force's too - none of the game's groups gets one (af_takes), and a target of
+// THE ATOMIC BOMBERS (atomic.c; ON since 2026-12-14, the player's call): the air force's too - none of the game's groups gets one (af_takes), and a target of
 // theirs whose anti-air keeps them out is a position the value wing weighs (THE DOOR: dct_wing, AT_DOOR_W its worth
 // there - what stands behind the guns is worth an atomic bomber's price and more)
 #ifndef AT_ON
-#define AT_ON 0
+#define AT_ON 1
 #endif
 #define AT_DOOR_MS 30000
 #define AT_DOOR_W 2.0f

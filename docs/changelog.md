@@ -50,6 +50,12 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   Center, Capitol or Settlement (within 10 tiles, unless a town of its own is nearer) or into a territory an ally
   holds with its town, towers or production buildings, and it lays no Settlements, farms, granaries or towers there.
   Before, an AI next to a player rushed in to work the player's mines and put its farms by the player's Capitol.
+- **Atomic bombers:** an AI uses them now. It buys one only for a target worth it - buildings, an army or a fleet
+  that one bomb takes and that its bomber reaches and comes back from - and flies it where no anti-air gun brings
+  it down, round the guns where that is the safer way. Where a gun or two guard the target it sends a few fighters
+  in just ahead of the bomber: a gun stays on the first aircraft it finds. It never drops the bomb with units of
+  its own side or of a player it is not at war with near the blast - the bomber turns home with its bomb instead,
+  as it does when its target is gone or its hit points no longer take it there and back.
 - The strategist hero goes where its soldiers are hurt and attack-moves there, so it looks for the wounded over its
   whole sight, instead of standing back and being sent on every few seconds: it heals about a third of the time
   instead of a fifth.
