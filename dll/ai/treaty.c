@@ -1,7 +1,7 @@
 // TREATIES (the diplomacy screen's, screens/diplomacy.c; the player 2026-12-10: "treaties built of items added and
 // removed: tribute and trade, alliance, war on someone, betrayal"; 2026-12-11: peace is the neutral stance, an alliance
-// a step on top). A treaty is a list of items, each given by one of its two players: a tribute (a resource, once - or
-// each minute for TREATY_MINUTES minutes), peace, an alliance (both mutual, whoever gives them), war on a third player
+// a step on top). A treaty is a list of items, each given by one of its two players: a tribute (a resource, once),
+// peace, an alliance (both mutual, whoever gives them), war on a third player
 // (on an ally of the giver's: a betrayal), vassalage (the giver, an AI, becomes the other's vassal), the giver's
 // alliance with a third player left (TI_LEAVE: the two neutral, no war - the player 2026-12-13), a share of the
 // giver's income from now on (TI_SHARE: INCOME SHARES below). Included by eeaimod.c after diplo.c.
@@ -42,8 +42,8 @@
 // both ways, peace, an alliance) - it waits for his answer as any proposal to a human.
 //
 // THE RULES' ANSWER (treaty_score), in the opinion's points, from the AI's side - accepted when the sum is above 0:
-//   tribute to it: + total / tribute_worth (as a tribute raises its opinion: diplo_tribute); each minute: 0.7 x that of
-//     the whole (it may stop); tribute from it: - 1.5 x that, and it must have it now (with the game's tribute fee);
+//   tribute to it: + total / tribute_worth (as a tribute raises its opinion: diplo_tribute);
+//     tribute from it: - 1.5 x that, and it must have it now (with the game's tribute fee);
 //   peace while at war: its peace score (peace_offer's: its decide peace_score, its pride's time after a declaration);
 //     an alliance: the same - 15, + 15 with a common enemy (its strongest enemy at war with the other too), from peace
 //     (opinion - 20) / 2 instead of the peace score; an ally of its block that vetoes it: no (block_veto);
@@ -61,12 +61,13 @@
 // resources given both ways (10), peace, an alliance, vassalage, war on each other player declared by either (26) -,
 // one mod message (MOD_MSG_MAX) at that (an alliance left as well: the screen says when it is full)
 #define TREATY_ITEMS 40
-#define TREATY_MINUTES 10   // a tribute each minute: for so many minutes
-#define TREATY_PAYS 32
 // TI_LEAVE: player by leaves its alliance with third, the two neutral (the player 2026-12-13: "beside war there shoudl
 // also be an leave alliance option")
 // TI_SHARE: player by gives the other amount percent of what it gathers (INCOME SHARES; amount 0: no longer)
-enum { TI_NONE, TI_TRIBUTE, TI_TRIBUTE_MIN, TI_PEACE, TI_ALLIANCE, TI_WAR, TI_VASSAL, TI_LEAVE, TI_SHARE, TI_KINDS };
+// 2 stays free: a tribute each minute for 10 minutes until 2026-12-14 (the player: "the 10 minutes thing is janky
+// anyways"; asked whether it should go off the screen: "yes, remove it") - a save's proposals waiting hold these
+// numbers, one of before reads as it was made (that item: not possible, treaty_check)
+enum { TI_NONE, TI_TRIBUTE, TI_PEACE = 3, TI_ALLIANCE, TI_WAR, TI_VASSAL, TI_LEAVE, TI_SHARE, TI_KINDS };
 enum { TK_PROPOSAL, TK_GIFT, TK_DECLARATION, TK_THREAT };   // what an offer is (treaty_kind)
 enum { TR_PROPOSE, TR_ASK, TR_ACCEPT, TR_REJECT, TR_OFFER_ACCEPT, TR_OFFER_REJECT };
 struct treaty_item { uint8_t kind, by, res, third; int32_t amount; };   // by: the player who gives it; res 2..6 (food..iron)
@@ -75,8 +76,6 @@ _Static_assert(sizeof(struct treaty) <= MOD_MSG_MAX, "a treaty goes out as one m
 // [to][from]: from's proposal waiting for human to's answer since at (0: none; saved with the game)
 internal struct { struct treaty t; uint32_t at; } g_tr_pend[16][16];
 internal volatile LONG g_tr_pend_seq;   // raised by every change of g_tr_pend and of an answer to an offer (the screen)
-// a tribute each minute still to pay (saved with the game)
-internal struct { uint8_t from, to, res, left; int32_t amount; uint32_t next; } g_tr_pay[TREATY_PAYS];
 // the last answer to player from's treaty with to, for the screen: its text, raised seq; TR_ASK's tribute (0 none)
 internal struct { LONG seq; char text[200]; int accepted, price, res; LONG ask_seq; } g_tr_answer[16][16];
 internal unsigned g_tr_n[4];   // proposals, accepted, refused, not possible (the pipe)
@@ -85,7 +84,7 @@ internal unsigned g_tr_n[4];   // proposals, accepted, refused, not possible (th
 #define THREAT_MS 180000
 internal struct { uint32_t until[16][16]; uint16_t kept[16][16], empty[16][16]; uint8_t leave[16][16]; } g_tr_threat;
 // more of the threats (saved with the game; a block of its own: g_tr_threat's saves stay readable)
-#define THREAT_AGAIN_MS (TREATY_MINUTES * 60000u)   // a threat given in to buys so long: no threat weighs, an AI keeps the peace
+#define THREAT_AGAIN_MS 600000u   // a threat given in to buys so long: no threat weighs, an AI keeps the peace
 #define THREAT_ANSWER_MS 180000u
 internal struct {
     uint32_t last[16][16];   // [ai][j]: AI ai's last threat to j, game time (the next after THREAT_AGAIN_MS)
@@ -229,12 +228,11 @@ internal int treaty_kind(const struct treaty *t) {
     return war ? (answer ? TK_THREAT : TK_DECLARATION) : answer ? TK_PROPOSAL : TK_GIFT;
 }
 internal const char *const k_tr_res[7] = { "", "", "res_food", "res_wood", "res_stone", "res_gold", "res_iron" };
-// an item in words: "500 Gold", "50 Gold each minute (10 min)", "Peace", "War on Khan Temur", "Becomes vassal"
+// an item in words: "500 Gold", "Peace", "War on Khan Temur", "Becomes vassal"
 internal void treaty_item_text(const struct treaty_item *it, char *out, int cap) {
     ee_player *px = it->third ? player_at(it->third) : NULL;
     switch (it->kind) {
     case TI_TRIBUTE: snprintf(out, (size_t)cap, "%d %s", it->amount, word(k_tr_res[it->res & 7])); break;
-    case TI_TRIBUTE_MIN: snprintf(out, (size_t)cap, "%d %s %s (%d min)", it->amount, word(k_tr_res[it->res & 7]), word("ds_ti_each_minute"), TREATY_MINUTES); break;
     case TI_PEACE: snprintf(out, (size_t)cap, "%s", word("ds_ti_peace")); break;
     case TI_ALLIANCE: snprintf(out, (size_t)cap, "%s", word("ds_ti_alliance")); break;
     case TI_WAR: snprintf(out, (size_t)cap, "%s %s", word("ds_ti_war_on"), px ? player_name(px) : "?"); break;
@@ -314,7 +312,7 @@ internal const char *treaty_check(const struct treaty *t) {
         int by = it->by, other = by == t->from ? t->to : t->from;
         if (by != t->from && by != t->to) return "ds_tr_r_player";
         switch (it->kind) {
-        case TI_TRIBUTE: case TI_TRIBUTE_MIN:
+        case TI_TRIBUTE:
             if (it->res < 2 || it->res > 6 || it->amount <= 0 || it->amount > 1000000) return "ds_tr_r_amount";
             cost[by][it->res] += tr_cost(player_at(by), it->amount);
             gift |= by == t->from;
@@ -481,10 +479,9 @@ internal float treaty_score(const struct treaty *t, int ai, const char **hard) {
     for (int i = 0; i < t->n; i++) {
         const struct treaty_item *it = &t->item[i];
         int mine = it->by == ai;
-        float total = (float)it->amount * (it->kind == TI_TRIBUTE_MIN ? TREATY_MINUTES : 1);
         switch (it->kind) {
-        case TI_TRIBUTE: case TI_TRIBUTE_MIN:
-            s += mine ? -1.5f * total / worth : (it->kind == TI_TRIBUTE_MIN ? 0.7f : 1.0f) * total / worth;
+        case TI_TRIBUTE:
+            s += (mine ? -1.5f : 1.0f) * (float)it->amount / worth;
             break;
         case TI_PEACE: peace = 1; break;
         case TI_ALLIANCE: ally = 1; break;
@@ -592,15 +589,6 @@ internal void treaty_carry_out(const struct treaty *t) {
             break;
         case TI_TRIBUTE: tr_pay(it->by, other, it->res, it->amount); break;
         case TI_SHARE: share_set(it->by, other, it->amount); os_atomic_inc(&g_tr_pend_seq); break;
-        case TI_TRIBUTE_MIN:
-            if (!tr_pay(it->by, other, it->res, it->amount)) break;
-            for (int k = 0; k < TREATY_PAYS; k++) {
-                if (g_tr_pay[k].left) continue;
-                g_tr_pay[k].from = it->by, g_tr_pay[k].to = (uint8_t)other, g_tr_pay[k].res = it->res;
-                g_tr_pay[k].amount = it->amount, g_tr_pay[k].left = TREATY_MINUTES - 1, g_tr_pay[k].next = now + 60000;
-                break;
-            }
-            break;
         }
     }
     if (treaty_kind(t) == TK_THREAT) g_tr_made.gave[t->from][t->to] = now ? now : 1;   // given in to: paid (A THREAT'S WEIGHT)
@@ -632,7 +620,7 @@ internal void treaty_given(const struct treaty *t, int kind, const char *what) {
         const struct treaty_item *it = &t->item[i];
         if (tr_war_on_other(t, it)) tr_declare(t->from, t->to);
         else if (tr_leave_on_other(t, it)) tr_leave(t->from, t->to);
-        else if (it->kind == TI_TRIBUTE || it->kind == TI_TRIBUTE_MIN) amount[it->res & 7] += it->amount;
+        else if (it->kind == TI_TRIBUTE) amount[it->res & 7] += it->amount;
     }
     treaty_carry_out(t);
     diplo_tribute(player_at(t->to), player_at(t->from), amount);
@@ -701,38 +689,6 @@ internal void treaty_threats(void) {
         }
 }
 
-internal int treaty_pays_to(int from, int to) {   // diplo.c PEACE BROKEN: a peace still paid for
-    for (int k = 0; k < TREATY_PAYS; k++) if (g_tr_pay[k].left && g_tr_pay[k].from == from && g_tr_pay[k].to == to) return 1;
-    return 0;
-}
-// the tributes each minute (diplo_safe_point: every PC, by game time): paid while both are in, not at war with each
-// other and the giver has it - else ended, a line for those at this PC
-internal void treaty_pays(void) {
-    uint32_t now = game_time();
-    for (int k = 0; k < TREATY_PAYS; k++) {
-        if (!g_tr_pay[k].left || now < g_tr_pay[k].next) continue;
-        int f = g_tr_pay[k].from, to = g_tr_pay[k].to;
-        ee_player *pf = player_at(f), *pt = player_at(to);
-        int ok = pf && pt && !is_out(pf) && !is_out(pt) && relation_of(f, to) != REL_ENEMY && relation_of(to, f) != REL_ENEMY
-                 && tr_pay(f, to, g_tr_pay[k].res, g_tr_pay[k].amount);
-        if (!ok) {
-            g_tr_pay[k].left = 0;
-            if (pf && pt && !is_out(pf) && !is_out(pt) && relation_of(f, to) != REL_ENEMY && relation_of(to, f) != REL_ENEMY && mod_ai(to))
-                op_event(OP_BROKEN_TRIBUTE, to, f, -5, 0);   // it hadn't got it (memory.c, with fading)
-            char line[200];
-            struct treaty_item it = { TI_TRIBUTE_MIN, (uint8_t)f, g_tr_pay[k].res, 0, g_tr_pay[k].amount };
-            char what[120];
-            treaty_item_text(&it, what, sizeof what);
-            snprintf(line, sizeof line, "%s: %s (%s)", word("ds_tr_pay_ended"), what, pf ? player_name(pf) : "?");
-            int me = own_player();
-            if (me == f) talk_note(to, line); else if (me == to) talk_note(f, line);
-            if (g_log) fprintf(g_log, "# treaty: P%d's tribute each minute to P%d ended at %.1f min\n", f, to, now / 60000.0);
-            continue;
-        }
-        g_tr_pay[k].left--;
-        g_tr_pay[k].next += 60000;
-    }
-}
 
 // the tribute that would tip a refusal by the score alone: the points missing (and one more) at the AI's worth of a
 // tribute, rounded up to 50, in the resource the proposer has most of (gold when alike)
@@ -956,7 +912,7 @@ internal void treaty_proposed(const struct treaty *t) {
 // a player it is at peace with) it may say so first: a treaty of its own - they pay it a tribute, once (its
 // personality's attitude.threat_tribute, worked out with them: of the resource they have most of, rounded up to 10 -
 // no more than their stock of it pays, with the tribute's fee; under 10 it asks nothing: who has nothing gets no
-// warning), or else war. Until 2026-12-14 it was a tribute each minute for TREATY_MINUTES (the player: "the 10
+// warning), or else war. Until 2026-12-14 it was a tribute each minute for 10 minutes (the player: "the 10
 // minutes thing is janky anyways, ai either should ask for a single payment or in more extrem cases the resource
 // share"): the extreme case is attitude.threat_share above 0 with them (eeaimod's: 25% of one it is four times as
 // strong as) - then it asks that share of what they gather from then on instead (INCOME SHARES; share_asked).
@@ -1127,7 +1083,6 @@ internal void treaty_msg_seen(int from_slot, const uint8_t *data, int n) {
 internal int treaty_send(const struct treaty *t) { return mod_msg_send(MOD_MSG_TREATY, t, (int)sizeof *t); }
 
 internal void treaty_new_game(void) {
-    memset(g_tr_pay, 0, sizeof g_tr_pay);
     memset(g_tr_answer, 0, sizeof g_tr_answer);
     memset(g_tr_n, 0, sizeof g_tr_n);
     memset(g_tr_pend, 0, sizeof g_tr_pend);
@@ -1139,7 +1094,7 @@ internal void treaty_new_game(void) {
 }
 internal void treaty_install(void) { mod_msg_on(MOD_MSG_TREATY, treaty_msg_seen); }
 
-// treaty: counts, the tributes each minute and the income shares running, the players' incomes; treaty accept|reject
+// treaty: counts, the income shares running, the players' incomes; treaty accept|reject
 // H P: human H's answer to P's proposal waiting for it, as its screen sends it (a test's way without the screen;
 // nothing waiting is no error: a script may ask every minute); treaty share A B PCT: A's income share for B set at
 // once (a test's: no treaty, no answer)
@@ -1179,9 +1134,6 @@ internal void cmd_treaty(char *out, const char *args) {
             if (g_tr_threat.until[a][b] || g_tr_threat.kept[a][b] || g_tr_threat.empty[a][b])
                 REPLY("  threats P%d -> P%d: kept %d, empty %d%s\n", a, b, g_tr_threat.kept[a][b], g_tr_threat.empty[a][b],
                       g_tr_threat.until[a][b] ? (g_tr_threat.leave[a][b] ? " - one refused, the alliance still to leave" : " - one refused, the war still to declare") : "");
-    for (int k = 0; k < TREATY_PAYS; k++)
-        if (g_tr_pay[k].left) REPLY("  P%d -> P%d: %d of res %d each minute, %d left, next at %.1f min\n", g_tr_pay[k].from, g_tr_pay[k].to,
-                                    g_tr_pay[k].amount, g_tr_pay[k].res, g_tr_pay[k].left, g_tr_pay[k].next / 60000.0);
     for (int a = 1; a < 16; a++)
         for (int b = 1; b < 16; b++)
             if (g_tr_share.pct[a][b] || g_tr_share.paid[a][b])

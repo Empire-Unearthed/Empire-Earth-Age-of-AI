@@ -94,10 +94,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   events of a kind) -, then one timeline - what it said to you
   and you to it, its words to others you read along, your proposals, its proposals and the answers -, at its end your
   offer, scrolling with it (out of the way while you read back; as many items as a treaty can hold, 8 before), and
-  under it Propose, What would it take?, Clear and a line to write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations
-  and the tributes running. On the right the items in colours (resources gold, peace grey, an alliance green,
+  under it Propose, What would it take?, Clear and a line to write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations.
+  On the right the items in colours (resources gold, peace grey, an alliance green,
   war red), a click each into your offer: a tribute (a line of 100 - in it who gives it, you or the
-  other, the resource to pick, the amount to type and once or each minute for 10 minutes), peace, an alliance, it becoming your vassal,
+  other, the resource to pick and the amount to type), peace, an alliance, it becoming your vassal,
   an income share (its line: who gives it, you or the other, and how much - 25, 50 or 75% of what the giver gathers
   from then on; it arrives less the tribute fee, and tributes received or refunds are not shared. It is no timed
   deal: it stands until a treaty of the two sets another share (0%: none) or they go to war - so both must agree
@@ -122,8 +122,7 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   answers by its personality's rules (what the treaty is worth to it, its opinion, its pride after a declaration of
   war, its allies' say) and, when it refuses for the price alone, names the tribute that would do; "What would it
   take?" asks that before proposing and adds it. Nothing is paid before a treaty is accepted (the game's own screen
-  took a tribute at once and gave it back on Cancel); a tribute each minute ends when the two go to war or the giver
-  hasn't got it. Peace is the neutral stance: no shared sight, no ally's privileges. A treaty proposed to you - by
+  took a tribute at once and gave it back on Cancel). Peace is the neutral stance: no shared sight, no ally's privileges. A treaty proposed to you - by
   another human, or an AI's offer of an alliance, of peace or its capitulation (vassal and tribute) - shows as a card
   at the timeline's end over your offer with Accept, Reject and Counter (its items copied into your offer, to change and propose), and a
   system line tells you it came. With the language model deciding (`[llm] llm_decide = 1`) an AI decides your treaty

@@ -1796,16 +1796,6 @@ res_iron = {
     pl = "Żelazo",
     ru = "Железо",
 }
-ds_ti_each_minute = {
-    en = "each minute",
-    de = "pro Minute",
-    fr = "par minute",
-    es = "por minuto",
-    it = "al minuto",
-    pt_br = "por minuto",
-    pl = "na minutę",
-    ru = "в минуту",
-}
 ds_ti_peace = {
     en = "Peace",
     de = "Frieden",
@@ -1905,16 +1895,6 @@ ds_tr_price = {
     pt_br = "Seu preço",
     pl = "Jego cena",
     ru = "Его цена",
-}
-ds_tr_pay_ended = {
-    en = "Tribute ended",
-    de = "Tribut beendet",
-    fr = "Tribut terminé",
-    es = "Tributo terminado",
-    it = "Tributo terminato",
-    pt_br = "Tributo encerrado",
-    pl = "Trybut zakończony",
-    ru = "Дань прекращена",
 }
 ds_tr_r_player = {
     en = "a player is not in the game",
@@ -2796,16 +2776,6 @@ mem_empty_threat = {
     pl = "puste groźby",
     ru = "пустые угрозы",
 }
-mem_broken_tribute = {
-    en = "tribute broken off",
-    de = "Tribut abgebrochen",
-    fr = "tribut interrompu",
-    es = "tributo interrumpido",
-    it = "tributo interrotto",
-    pt_br = "tributo interrompido",
-    pl = "przerwany trybut",
-    ru = "прерванная дань",
-}
 mem_help = {
     en = "help against enemies",
     de = "Hilfe gegen Feinde",
@@ -2906,26 +2876,6 @@ ds_leaves_alliance = {
     pl = "opuszcza sojusz.",
     ru = "выходит из союза.",
 }
-ds_once = {
-    en = "once",
-    de = "einmal",
-    fr = "une fois",
-    es = "una vez",
-    it = "una volta",
-    pt_br = "uma vez",
-    pl = "raz",
-    ru = "разово",
-}
-ds_per_minute = {
-    en = "/ min",
-    de = "/ Min.",
-    fr = "/ min",
-    es = "/ min",
-    it = "/ min",
-    pt_br = "/ min",
-    pl = "/ min",
-    ru = "/ мин",
-}
 ds_your_offer = {
     en = "Your offer:",
     de = "Ihr Angebot:",
@@ -2955,26 +2905,6 @@ ds_mark_vassal = {
     pt_br = "V",
     pl = "W",
     ru = "В",
-}
-ds_tr_running = {
-    en = "Tributes running:",
-    de = "Laufende Tribute:",
-    fr = "Tributs en cours :",
-    es = "Tributos en curso:",
-    it = "Tributi in corso:",
-    pt_br = "Tributos em curso:",
-    pl = "Trwające trybuty:",
-    ru = "Текущие дани:",
-}
-ds_min_left = {
-    en = "min left",
-    de = "Min. übrig",
-    fr = "min restantes",
-    es = "min restantes",
-    it = "min rimasti",
-    pt_br = "min restantes",
-    pl = "min zostało",
-    ru = "мин осталось",
 }
 allied = {
     en = "Allied",

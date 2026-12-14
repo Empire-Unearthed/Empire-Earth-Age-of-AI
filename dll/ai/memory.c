@@ -9,7 +9,7 @@
 // memory = { war = { weight = 100%, fade = 40 * (150% - forgiveness) }, ... }: by its traits). No points for a stance
 // then (being allied, at war, against a common enemy: the player 2026-12-13, only deeds count): what the other did -
 // its kills of the AI's enemies (help) and of the AI's own (losses), each minute. The clamp at +-100 only on the sum.
-// New kinds then: an ally attacked, a tribute each minute broken off, help and losses. Off: as before the memory -
+// New kinds then: an ally attacked, help and losses. Off: as before the memory -
 // each event adds its points at once, clamped (what the clamp cut off: OP_LIMIT), the stances' points every minute,
 // only a negative opinion fades (forgiveness, OP_FORGIVEN). The threats' kinds (made, given in to, left empty) count
 // either way since 2026-12-14: an AI gives in to a threat now (ai/treaty.c A THREAT'S WEIGHT), and that must cost
@@ -37,7 +37,6 @@ enum {
     OP_THREATENED,      // it threatened the AI
     OP_GAVE_IN,         // the AI gave in to its threat
     OP_EMPTY_THREAT,    // it didn't carry out its threat
-    OP_BROKEN_TRIBUTE,  // its tribute each minute ended: it hadn't got it (fading only)
     OP_HELP,            // each minute: its kills of the AI's enemies (fading only; n: units)
     OP_LOSSES,          // each minute: the AI's losses to it (fading only; n: units, a building 3)
     OP_LIMIT,           // what the clamp at +-100 cut off (without fading only)
@@ -48,13 +47,13 @@ internal const char *const k_op_word[OP_KINDS] = {
     "mem_start", "mem_peace", "mem_alliance", "mem_war", "mem_betrayal", "mem_tribute", "mem_deal", "mem_refused",
     "mem_spared", "mem_surrender", "mem_betrayed_other", "mem_lord_betrayed", "mem_left_alliance", "mem_allied_time", "mem_war_time",
     "mem_common_enemy", "mem_forgiven", "mem_attacked_ally", "mem_threatened", "mem_gave_in", "mem_empty_threat",
-    "mem_broken_tribute", "mem_help", "mem_losses", ""
+    "mem_help", "mem_losses", ""
 };
 // the memory record's members (mod/computer.eeai memory = { ... }); "": none (not a kind of the fading memory)
 internal const char *const k_op_key[OP_KINDS] = {
     "first_impression", "peace", "alliance", "war", "betrayal", "tribute", "treaty", "refused", "spared", "surrender",
     "betrayed_other", "lord_betrayed", "left_alliance", "", "", "", "", "attacked_ally", "threatened",
-    "gave_in", "empty_threat", "broken_tribute", "help", "losses", ""
+    "gave_in", "empty_threat", "help", "losses", ""
 };
 #define MEM_N 1024
 // saved with the game (a save from before it: the totals 0 - the difference to the opinion is "earlier", mem_why)

@@ -57,7 +57,6 @@ internal const struct { const char *tag; uint32_t hash; } k_layout[] = {
     { "g_found_town", 0xEF66FC5BU },
     { "g_found_ntown", 0x92E3413DU },
     { "g_neutral", 0x59E284A9U },
-    { "g_tr_pay", 0xCAAB3D32U },
     { "g_tr_pend", 0x57C1C3B5U },
     { "g_tr_threat", 0xB5ACA930U },
     { "g_tr_made", 0x8D24DAFDU },

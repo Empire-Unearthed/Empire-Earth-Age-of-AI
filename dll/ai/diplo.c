@@ -537,8 +537,7 @@ internal int regard_decides(void);   // ai/regard.c
 internal const char *regard_role_key(int ai, int j);
 internal int regard_attitude(ee_player *pl, int ai, int j, const char *what, double *v);
 internal float treaty_vassal_score(int ai, int lord, const char **hard);   // ai/treaty.c
-internal int treaty_pays_to(int from, int to);   // ai/treaty.c: a tribute each minute of from's to `to` still runs
-internal int treaty_share_of(int from, int to);   // ... the percent of its income from gives `to` (INCOME SHARES)
+internal int treaty_share_of(int from, int to);   // ai/treaty.c: the percent of its income from gives `to` (INCOME SHARES)
 internal int threat_paid(int from, int to, uint32_t now);   // ... `to` gave in to a threat of from's lately
 internal int share_asked(int ai, int j, const char *key);   // ... the share AI ai asks of j by its personality (AN AI ASKS A SHARE)
 internal void share_ask(int ai, int j, int pct);            // ... its standing demand's, kept for the answer
@@ -1096,7 +1095,6 @@ internal const char *peace_break_why(ee_player *pl, int ai, int j, uint32_t now,
     }
     if (g_offer_t[ai][j] || g_offer_t[j][ai]) return "an offer stands between the two";
     if (threat_open(ai, j)) return "its threat to them stands";
-    if (treaty_pays_to(j, ai)) return "paid for: their tribute each minute still runs";
     if (treaty_share_of(j, ai)) return "paid for: they give it a share of their income";
     if (threat_paid(ai, j, now)) return "paid for: they gave in to its threat";
     if (!regard_attitude(pl, ai, j, "war", &share) || share <= 0) {
@@ -1723,7 +1721,6 @@ internal void leads_release(int ai) {
     if (ai <= 0 || ai >= 16) return;
     if (g_ld[ai].phase) ld_release((unsigned)ai, "its attack is called off - back to the game", g_ld[ai].last);
 }
-internal void treaty_pays(void);       // (treaty.c)
 internal void treaty_threats(void);    // (treaty.c)
 internal void treaty_shares(void);     // (treaty.c INCOME SHARES)
 internal void treaty_requests(void);
@@ -1734,7 +1731,6 @@ internal void diplo_safe_point(void) {
         relation_normalize();   // one-way pairs from before (a save, the pipe)
         treaty_requests();      // a stance set allied by one side: a proposal (on every PC alike)
     }
-    treaty_pays();   // the tributes each minute: by game time, on every PC
     treaty_threats();   // the threats refused: kept or empty
     treaty_shares();    // the income shares: ended by a war, the minutes' marks
     for (int i = 1; i < 16; i++) {   // attacks made of citizens: called off whatever the stance

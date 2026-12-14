@@ -855,9 +855,8 @@ The kinds: `first_impression`, `peace`, `alliance`, `war`, `betrayal`, `tribute`
 offer of theirs), `spared` (they accepted its surrender), `surrender` (they surrendered to it), `betrayed_other` (they
 betrayed someone else), `lord_betrayed` (they turned on their vassal), `left_alliance` (they left their alliance with
 it), `attacked_ally` (they declared war on its ally), `threatened`, `gave_in` (it gave in to their threat),
-`empty_threat` (they did not carry out a threat), `broken_tribute` (a tribute each minute they could not pay), `help`
-(their kills of its enemies), `losses` (what it lost in its war with them). Without `opinion_fades` the last seven
-count nothing.
+`empty_threat` (they did not carry out a threat), `help` (their kills of its enemies), `losses` (what it lost in its
+war with them). Without `opinion_fades`, `attacked_ally`, `help` and `losses` count nothing.
 
 ## regard: how the AI sees a player
 
@@ -939,8 +938,8 @@ Six decisions so far, and the threats:
 - `war` - ending a peace: an AI at peace with a player (neutral, not allied) for 10 minutes turns on them by the
   role's number times the betrayal's chance a minute ((100% - loyalty) x aggression / 10), 0 never - war, begun by
   the AI, with its line `break_peace`. Not on one it has an ally in common with (that link ends by a betrayal),
-  not while an offer stands between the two, not while the peace is paid for (they pay it a tribute each minute
-  or a share of their income, or gave in to its threat in the last 10 minutes), and not while it is at
+  not while an offer stands between the two, not while the peace is paid for (they pay it
+  a share of their income, or gave in to its threat in the last 10 minutes), and not while it is at
   war with someone no weaker than itself. Without `regard_decides` an AI never ends a peace. eeaimod's: `war_prey
   = 200%`, `war_enemy = 100%`, `war_nobody = 50%`, the others 0.
 - `threaten`, `threat_tribute`, `threat_share`, `bluff` - four numbers, not by role: where the AI would end a peace
