@@ -1175,9 +1175,208 @@ internal void cmd_charge(char *out, const char *args) {
     g_charge.a = a; g_charge.d = d; g_charge.t = g_charge.logged = game_time();
     charge_pass(out, a, d);
 }
+// hunter A D x y T N [S] | hunter off: HIT AND RUN - A's hunters pick off D's wounded as a player does (the player
+// 2026-12-14: the mod's AIs share their blind spots - none runs down a unit walking to a Hospital, so how an AI heals
+// measures the same against any of them; a scripted camp that charged in, even at the wounded only, was wiped out by
+// a 280-soldier army within 2-4 minutes and killed 2 of the 35 that died on their way to heal). N groups of HN_G
+// hunters of type T (fast ones: cavalry) wait at the camp x,y; every HN_TICK a waiting group of two or more takes a
+// target - a soldier of D below HN_WOUNDED of its hit points, alone (fewer than 3 of D's soldiers at 75%+ within 8
+// tiles), outside the reach of D's towers, within HN_REACH of the camp, no other group's; the lowest share left and
+// the nearest the group first - and strikes it together; it runs back to the camp when the target is dead, a hunter is
+// below half its hit points, the target is no longer alone or under a tower, HN_STRIKE_MS after it reached the target
+// (within 6 tiles) or HN_RIDE_MS after it set out without reaching it (30 s from the order broke off 30 of 33 strikes
+// on zz_drip: a target 45 tiles away is a minute's ride), and waits there again. New hunters one each S seconds (a player's stables) up to N x HN_G (0: none). "# hunter:" a minute: strikes,
+// targets dead (of them held on their way to heal, cover.c), broken off, hunters lost.
+// THE CAMP is where D isn't (zz_drip: a camp 30 tiles from D's Town Center lost every hunter to D's soldiers and made
+// 2 strikes in 37 minutes): x,y is where the player wants it; while D has a soldier within HN_CAMP_FOE of the camp or a
+// building within HN_CAMP_BLD, every HN_TICK it moves to the nearest spot round x,y (rings 4 tiles apart, out to
+// HN_CAMP_MAX) that has neither, and the waiting go there.
+#define HN_GROUPS 8
+#define HN_G 3
+#define HN_REACH 45
+#define HN_WOUNDED 0.6f
+#define HN_STRIKE_MS 20000u
+#define HN_RIDE_MS 75000u
+#define HN_TICK 2000u
+#define HN_CAMP_FOE 12
+#define HN_CAMP_BLD 14
+#define HN_CAMP_MAX 48
+internal struct hn_grp { int id[HN_G], n, state, tid, held; ee_unit *t; uint32_t since, contact; } g_hng[HN_GROUPS];
+internal struct {
+    int a, d, x, y, cx, cy, type, ng, every; uint32_t t, made_t, logged;
+    unsigned strikes, dead, dead_held, broke, lost, made, moved, why[5];   // why broken off: hurt, time, no longer alone, a tower, the ride
+} g_hn = { -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0 } };
+internal float hp_share(ee_unit *u) { int mx = unit_hp_max(u); return mx > 0 ? (float)unit_get_hp(u) / (float)mx : 1.0f; }
+internal int hn_alone(ee_unit *t, const struct w_scan *foe) {   // fewer than 3 whole soldiers of its own within 8 tiles
+    int n = 0;
+    ivec2 p = unit_get_tile(t);
+    for (int k = 0; k < foe->n && n < 3; k++)
+        n += foe->u[k] != t && hp_share(foe->u[k]) >= 0.75f && ivec2_dist2(unit_get_tile(foe->u[k]), p) <= 64;
+    return n < 3;
+}
+internal int hn_camp_ok(ivec2 p, const struct w_scan *foe, const struct w_scan *bld) {
+    if (!area_id(p, 2)) return 0;   // land
+    for (int k = 0; k < foe->n; k++) if (ivec2_dist2(unit_get_tile(foe->u[k]), p) <= HN_CAMP_FOE * HN_CAMP_FOE) return 0;
+    for (int k = 0; k < bld->n; k++) if (ivec2_dist2(unit_get_tile(bld->u[k]), p) <= HN_CAMP_BLD * HN_CAMP_BLD) return 0;
+    return 1;
+}
+internal void hn_camp(const struct w_scan *foe, const struct w_scan *bld) {   // THE CAMP: where D isn't
+    if (hn_camp_ok(iv2(g_hn.cx, g_hn.cy), foe, bld)) return;
+    for (int r = 0; r <= HN_CAMP_MAX; r += 4)
+        for (int k = 0; k < (r ? 16 : 1); k++) {
+            float a = (float)k * 0.3927f;   // 16 directions
+            ivec2 q = iv2(g_hn.x + (int)lroundf((float)r * cosf(a)), g_hn.y + (int)lroundf((float)r * sinf(a)));
+            if (!hn_camp_ok(q, foe, bld)) continue;
+            g_hn.cx = q.x; g_hn.cy = q.y; g_hn.moved++;
+            return;
+        }
+}
+internal ee_unit *hn_member(struct hn_grp *g, int i) {
+    ee_unit *u = unit_by_id((unsigned)g->id[i]);
+    return unit_same(u, g->id[i]) && unit_alive(u) ? u : NULL;
+}
+internal int hn_in_group(int id) {
+    for (int j = 0; j < g_hn.ng; j++) for (int i = 0; i < g_hng[j].n; i++) if (g_hng[j].id[i] == id) return 1;
+    return 0;
+}
+internal void hn_home(struct hn_grp *g) {
+    for (int i = 0; i < g->n; i++) {
+        ee_unit *u = hn_member(g, i);
+        if (u) unit_goal(u, goal_move((float)g_hn.cx + 0.5f + (float)(i % 3) - 1.0f, (float)g_hn.cy + 0.5f + (float)(i / 3) - 1.0f), 0, 0x1F40);
+    }
+    g->state = 2; g->t = NULL; g->tid = 0;
+}
+internal void hunter_pass(uint32_t now) {
+    static struct w_scan mine, foe, bld;
+    ee_player *pa = game_player(g_hn.a), *pd = game_player(g_hn.d);
+    if (!pa || !pd) return;
+    units_of(g_hn.a, 0, &mine);
+    units_of(g_hn.d, 0, &foe);
+    units_of(g_hn.d, 1, &bld);
+    hn_camp(&foe, &bld);
+    ivec2 camp = iv2(g_hn.cx, g_hn.cy);
+    int have = 0;
+    for (int j = 0; j < g_hn.ng; j++) {   // the dead out of the groups
+        struct hn_grp *g = &g_hng[j];
+        for (int i = g->n - 1; i >= 0; i--)
+            if (!hn_member(g, i)) { g->id[i] = g->id[--g->n]; g_hn.lost++; }
+        have += g->n;
+        if (!g->n) g->state = 0;
+    }
+    for (int k = 0; k < mine.n; k++) {   // new hunters into the waiting groups
+        ee_unit *u = mine.u[k];
+        int id = unit_get_serial(u);
+        if (unit_type_id(u) != g_hn.type || hn_in_group(id)) continue;
+        for (int j = 0; j < g_hn.ng; j++)
+            if (g_hng[j].state == 0 && g_hng[j].n < HN_G) {
+                g_hng[j].id[g_hng[j].n++] = id; have++;
+                unit_set_stance(u, 1);   // stand ground: it goes where it is sent, no chase of its own
+                break;
+            }
+    }
+    if (g_hn.every) {   // its stables: one each S seconds up to N x HN_G
+        if (have >= g_hn.ng * HN_G) g_hn.made_t = now;
+        int n = (int)((now - g_hn.made_t) / ((uint32_t)g_hn.every * 1000u));
+        if (n > g_hn.ng * HN_G - have) n = g_hn.ng * HN_G - have;
+        if (n > 0) {
+            char a[96];
+            static char o2[256];
+            snprintf(a, sizeof a, "%d %d %d %d %d", g_hn.a, g_hn.type, g_hn.cx, g_hn.cy, n);
+            o2[0] = 0; cmd_spawn(o2, a);
+            g_hn.made_t += (uint32_t)n * (uint32_t)g_hn.every * 1000u; g_hn.made += (unsigned)n;
+        }
+    }
+    for (int j = 0; j < g_hn.ng; j++) {
+        struct hn_grp *g = &g_hng[j];
+        if (!g->n) continue;
+        float cx = 0, cy = 0, worst = 1.0f;
+        for (int i = 0; i < g->n; i++) {
+            ee_unit *u = hn_member(g, i);
+            cx += (float)unit_get_x(u) / (float)g->n; cy += (float)unit_get_y(u) / (float)g->n;
+            float h = hp_share(u);
+            if (h < worst) worst = h;
+        }
+        ivec2 at = iv2((int)cx, (int)cy);
+        if (g->state == 1) {   // STRIKE
+            ee_unit *t = unit_same(g->t, g->tid) && unit_alive(g->t) ? g->t : NULL;
+            if (!t) { g_hn.dead++; g_hn.dead_held += (unsigned)g->held; hn_home(g); continue; }
+            if (!g->contact && ivec2_dist2(at, unit_get_tile(t)) <= 36) g->contact = now ? now : 1;
+            int why = worst < 0.5f ? 0 : g->contact && now - g->contact > HN_STRIKE_MS ? 1 : !hn_alone(t, &foe) ? 2 :
+                      cv_enemy_def(pa, unit_get_tile(t)) ? 3 : !g->contact && now - g->since > HN_RIDE_MS ? 4 : -1;
+            if (why >= 0) { g_hn.broke++; g_hn.why[why]++; hn_home(g); continue; }
+            for (int i = 0; i < g->n; i++) {
+                ee_unit *u = hn_member(g, i);
+                ee_goal *goal = unit_get_goal(u);
+                if (!goal || strcmp(rtti_name(goal), "EEUGAttackUnit@@") || goal_get_target(goal) != t) unit_goal(u, goal_attack(u, t), 0, 0x1F40);
+            }
+            continue;
+        }
+        if (g->state == 2) {   // RUN: back at the camp, it waits
+            if (ivec2_dist2(at, camp) <= 36) g->state = 0;
+            continue;
+        }
+        if (g->n < 2) continue;   // WAIT: a target for two or more
+        if (ivec2_dist2(at, camp) > 36) { hn_home(g); continue; }
+        ee_unit *best = NULL;
+        float bs = 1e12f;
+        for (int k = 0; k < foe.n; k++) {
+            ee_unit *t = foe.u[k];
+            float h = hp_share(t);
+            ivec2 tp = unit_get_tile(t);
+            if (h >= HN_WOUNDED || !unit_on_map(t) || ivec2_dist2(tp, camp) > HN_REACH * HN_REACH) continue;
+            int taken = 0;
+            for (int i = 0; i < g_hn.ng && !taken; i++) taken = g_hng[i].state == 1 && g_hng[i].t == t;
+            if (taken) continue;
+            float s = (float)ivec2_dist2(tp, at) * (0.15f + h);
+            if (s >= bs || !hn_alone(t, &foe) || cv_enemy_def(pa, tp)) continue;
+            bs = s; best = t;
+        }
+        if (!best) continue;
+        g->t = best; g->tid = unit_get_serial(best); g->state = 1; g->since = now ? now : 1; g->contact = 0;
+        g->held = cv_held(&g_cv[g_hn.d & 15], best) ? 1 : 0;
+        g_hn.strikes++;
+        for (int i = 0; i < g->n; i++) { ee_unit *u = hn_member(g, i); unit_goal(u, goal_attack(u, best), 0, 0x1F40); }
+    }
+    if (g_log && g_autotest && now - g_hn.logged >= 60000) {
+        int st[3] = { 0 };
+        for (int j = 0; j < g_hn.ng; j++) if (g_hng[j].n) st[g_hng[j].state]++;
+        g_hn.logged = now;
+        os_lock_enter(&g_lock);
+        fprintf(g_log, "# hunter: P%d at %.1f min: %d hunters at %d,%d (camp moved %u times) - groups waiting %d, striking %d, running %d | strikes %u, targets dead %u (%u of them on their way to heal), broken off %u (hurt %u, time %u, no longer alone %u, a tower %u, the ride %u), hunters lost %u, made %u\n",
+                g_hn.a, now / 60000.0, have, g_hn.cx, g_hn.cy, g_hn.moved, st[0], st[1], st[2], g_hn.strikes, g_hn.dead, g_hn.dead_held, g_hn.broke,
+                g_hn.why[0], g_hn.why[1], g_hn.why[2], g_hn.why[3], g_hn.why[4], g_hn.lost, g_hn.made);
+        os_lock_leave(&g_lock);
+    }
+}
+internal void cmd_hunter(char *out, const char *args) {
+    int a, d, x, y, t, n, every = 0;
+    if (!strncmp(args, "off", 3)) { g_hn.a = g_hn.d = -1; REPLY("hunter: off\n"); return; }
+    if (sscanf(args, "%d %d %d %d %d %d %d", &a, &d, &x, &y, &t, &n, &every) < 6 || a < 0 || a > 15 || d < 0 || d > 15 || a == d ||
+        n < 1 || n > HN_GROUPS || every < 0 || !type_data(t)) {
+        REPLY("error: usage: hunter A D x y T N [S] | off (N groups of %d, at most %d)\n", HN_G, HN_GROUPS); return;
+    }
+    ee_player *pa = game_player(a), *pd = game_player(d);
+    if (!pa || !pd) { REPLY("error: no player %d or %d\n", a, d); return; }
+    if (player_get_stance(pa, d) != 1) set_diplomacy(pa, pd, 1, 0);   // 1 = enemy
+    if (player_get_stance(pd, a) != 1) set_diplomacy(pd, pa, 1, 0);
+    memset(&g_hn, 0, sizeof g_hn); memset(g_hng, 0, sizeof g_hng);
+    g_hn.a = a; g_hn.d = d; g_hn.x = g_hn.cx = x; g_hn.y = g_hn.cy = y; g_hn.type = t; g_hn.ng = n; g_hn.every = every;
+    g_hn.t = g_hn.logged = game_time();
+    if (every) g_hn.made_t = g_hn.t - (uint32_t)(n * HN_G * every) * 1000u;   // the first all at once
+    hunter_pass(g_hn.t);
+    REPLY("hunter: P%d's %d groups of %d x type %d (%s) at %d,%d (wanted at %d,%d) against P%d's wounded\n", a, n, HN_G, t, unit_ident(t), g_hn.cx, g_hn.cy, x, y, d);
+}
+internal void hunter_tick(uint32_t now) {
+    if (g_hn.d < 0) return;
+    if (now < g_hn.t) { g_hn.a = g_hn.d = -1; return; }   // a new game
+    if (now - g_hn.t < HN_TICK) return;
+    g_hn.t = now;
+    hunter_pass(now);
+}
 internal void seaop_tick(uint32_t now);   // testopp.c
 internal void charge_tick(uint32_t now) {
     seaop_tick(now);
+    hunter_tick(now);
     if (g_charge.d < 0) return;
     if (now < g_charge.t) { g_charge.a = g_charge.d = -1; return; }   // a new game
     if (now - g_charge.t < 10000) return;
