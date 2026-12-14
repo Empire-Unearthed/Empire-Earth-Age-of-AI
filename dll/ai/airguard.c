@@ -72,6 +72,29 @@
 //            and showing the overlay changed the play (another session found it).
 // A fighter on a sweep is claimed (claims.c CLW_FIGHTERS, CLP_TASK); back in its Airport, idle, or out SW_RUN_MS (then
 // called home) it is free again. "# air force size:" and "# sweeps:" once a game minute in tests.
+// THE BOMB GUARD ([autotest] v_bomb_guard; AGB_ON, airstrike.c - ON, MEASURED below). The player 2026-12-14: "in mp its
+// a classic to build up 100 or so nuclear bombers and overun the enemy" - asked whether the AI should defend against
+// his: "also yes". A bomb hurts no aircraft and its bomber does not shoot back: fighters are the counter, and they
+// were too late (a scripted mass of 16 B-29s at an outpost of 4 guns, 16 P-51s of the AI's in the air 14 tiles
+// behind it: every House gone, the bombers shot down after their bombs - INTERCEPT begins AG_REACH from a building,
+// 20 s of a B-29's flight, and a P-51 needs about 30 s for one alone). So for an enemy's atomic bombers:
+//   - INTERCEPT from AGB_REACH of a building of its, AGB_FOCUS fighters a bomber, the bomber nearest to a building
+//     first (the one that drops next); a fighter with none of those left takes the nearest aircraft as before. The
+//     leash that far out too while they are there.
+//   - FIGHTERS: an air fighter for every atomic bomber of an enemy's it has seen at once (anywhere, the most in the
+//     last AH_MEM) beside those for the aircraft near its towns - before the first comes, and past the air force's
+//     share; an Airport for every AG_PER_AIRPORT of that guard (an Airport sends up one plane every 4 s: the
+//     player, 2026-12-14, "needs multiple airfields, also important for bombers and fighters").
+// MEASURED 2026-12-14 (tests/probes/atomic_defence.eeai: 16 B-29s by a script from 25 tiles at an outpost of 4 guns
+// and nine Houses, the AI's 16 P-51s in the air behind it, 4 game seeds, off / on): bombs dropped about 7, 7, 9, 6 /
+// 3, 3, 4, 5 (14 with no fighters), bombers shot down with their bomb 9, 9, 7, 10 / 13, 13, 12, 11, guns standing
+// after it 0 / 1 to 2; the nine Houses - one blast - gone every time. 8 fighters: no difference. With no atomic
+// bomber of an enemy's seen it changes nothing: air_rich with game_seed=3, 30 min, off and on - 0 of 243 air log
+// lines differ. OPEN: the fighters there were in the air already - from their Airports they come up one every 4 s an
+// Airport, and an honest AI sees a bomber only in its units' sight: a standing patrol while a fleet is known, and
+// the enemy's Airports as the bombers' own targets.
+#define AGB_REACH 40
+#define AGB_FOCUS 4
 #define AFS_FIGHTERS 0.4f
 #define AFS_BATCH 2
 #define AFS_MAX 6
@@ -103,6 +126,7 @@ internal struct ag_st {
     uint32_t t, build_t, train_t, log_t;
     struct { int id; uint32_t t; } sent[AG_FIGHTERS]; int nsent;   // fighters ordered, when
     unsigned laid, trained, sorties, orders, leashed;
+    int atoms; uint32_t atoms_t; unsigned atom_orders;   // THE BOMB GUARD: the most atomic bombers of an enemy's seen at once, when; fighters sent at them
     // THE AIR FORCE'S SIZE: the last look's - aircraft wanted, of them fighters, bombers; its land soldiers, fighters,
     // bombers, Airports; fighters trained for the share
     int sz_want, sz_f, sz_b, sz_land, sz_nf, sz_nb, sz_ports, sz_ap; unsigned sz_trained;
@@ -569,6 +593,15 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         }
     }
     int seen = g_aa_st[idx].seen_t && now >= g_aa_st[idx].seen_t && now - g_aa_st[idx].seen_t < AG_SEEN, air = seen ? g_aa_st[idx].air : 0;
+    int atoms = 0;   // THE BOMB GUARD: the enemy's atomic bombers it sees now, anywhere; the most of the last AH_MEM kept
+    if (BOMB_GUARD(idx)) {
+        for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
+            ee_player *o = unit_get_owner(it.u);
+            atoms += o && unit_type_get_family(it.td) == KIND_ATOMIC_BOMBER && is_air_class(unit_type_get_class_id(it.td)) && player_get_index(o) > 0 && is_enemy(pl, o) && unit_alive(it.u) && seen_by(it.u, pl);
+        }
+        if (atoms >= g->atoms || now < g->atoms_t || now - g->atoms_t >= AH_MEM) { if (atoms || g->atoms) g->atoms_t = now ? now : 1; g->atoms = atoms; }
+        atoms = g->atoms;
+    }
     // AA BUILDINGS
     int want = 2 + (air + 1) / 2, want_b = air ? 1 + (want > 16 ? 16 : want) / 4 : 0;
     if (want_b > 4) want_b = 4;
@@ -613,8 +646,11 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         sz_f = foes ? foes + AG_SPARE : 0;
         if (sz_f < (int)((float)sz * fsh + 0.5f)) sz_f = (int)((float)sz * fsh + 0.5f);
         if (sz_f > sz) sz_f = sz;
+        if (atoms && sz_f < atoms + air + AG_SPARE) { sz_f = atoms + air + AG_SPARE; if (sz < sz_f) sz = sz_f; }   // THE BOMB GUARD: past the share
         sz_b = sz - sz_f;
         int want_p = (sz + holds - 1) / holds;
+        if (atoms && want_p < (atoms + air + AG_SPARE + AG_PER_AIRPORT - 1) / AG_PER_AIRPORT) want_p = (atoms + air + AG_SPARE + AG_PER_AIRPORT - 1) / AG_PER_AIRPORT;   // THE BOMB GUARD: its guard up from several at once
+        if (atoms && want_p > AF_AIRPORTS) want_p = AF_AIRPORTS;
         if (want_p > ap_all) { g_bd_airport[idx] = now ? now : 1; if (g_bd_airport_n[idx] < want_p || g_bd_airport_n[idx] > want_p + 1) g_bd_airport_n[idx] = want_p; }
         g_afs_ports[idx] = want_p;
     } else g_afs_ports[idx] = 0;
@@ -622,7 +658,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
     g_afs_room[idx] = airports * holds - (nm < sz_f ? sz_f : nm);   // the bombers' room: beside the fighters it keeps
     g->sz_want = sz; g->sz_f = sz_f; g->sz_b = sz_b; g->sz_land = land; g->sz_nf = nm; g->sz_nb = nbomb; g->sz_ports = g_afs_ports[idx]; g->sz_ap = ap_all;
     // FIGHTERS
-    int want_f = air ? air + AG_SPARE : 0, guard = want_f;
+    int want_f = air + atoms ? air + atoms + AG_SPARE : 0, guard = want_f;
     g_wm_keep[idx] = guard > AG_SPARE ? guard : AG_SPARE;   // wingmen.c: the air fighters that stay for INTERCEPT
     if (want_f > airports * AG_PER_AIRPORT) want_f = airports * AG_PER_AIRPORT;
     if (sz_f > want_f) {   // THE AIR FORCE'S SIZE: its share, as far as its Airports have room beside the bombers
@@ -657,18 +693,28 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         }
     }
     // INTERCEPT
-    int nf = 0;
+    int nf = 0, natom = 0;
+    static uint8_t fatom[AG_FOES], fcnt[AG_FOES];
+    static int fnear[AG_FOES];
     for (struct grid_it it = grid_it_all(1); nm && grid_it_next(&it) && nf < AG_FOES; ) {
         ee_unit *u = it.u;
         ee_player *o = unit_get_owner(u);
         int fam = unit_type_get_class_id(it.td);
         if (!o || player_get_index(o) <= 0 || !is_enemy(pl, o) || !unit_alive(u) || !is_air_class(fam) || !seen_by(u, pl)) continue;
         ivec2 p = unit_get_tile(u);
-        int near_b = 0;
-        for (int k = 0; k < nb && !near_b; k++) near_b = ivec2_dist2(bld[k], p) <= AG_REACH * AG_REACH;
-        if (near_b) foe[nf++] = u;
+        int near_b = 0, atom = BOMB_GUARD(idx) && unit_type_get_family(it.td) == KIND_ATOMIC_BOMBER, rr = atom ? AGB_REACH : AG_REACH, dmin = 1 << 30;
+        for (int k = 0; k < nb && (atom || !near_b); k++) {
+            int dd = ivec2_dist2(bld[k], p);
+            near_b |= dd <= rr * rr;
+            if (dd < dmin) dmin = dd;
+        }
+        if (near_b) { fatom[nf] = (uint8_t)atom; fcnt[nf] = 0; fnear[nf] = dmin; natom += atom; foe[nf++] = u; }
     }
-    int sent = 0;
+    for (int i = 0; natom && i < nm; i++) {   // THE BOMB GUARD: the fighters at each of them already
+        ee_unit *t = unit_get_goal(mine[i]) ? fl_target_of(mine[i]) : NULL;
+        for (int j = 0; t && j < nf; j++) if (foe[j] == t && fcnt[j] < 255) fcnt[j]++;
+    }
+    int sent = 0, sent_atom = 0;
     for (int ii = 0; ii < 2 * nm && nf; ii++) {   // the air fighters first, then the others
         int i = ii % nm;
         ee_unit *u = mine[i];
@@ -679,9 +725,15 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         ee_unit_type *td = unit_get_type_data(u);
         if (unit_get_goal(u) || unit_get_hp(u) * 100 < unit_type_get_hp(td) * AG_READY_PCT) continue;
         ee_unit *tg = NULL;
-        int bd = 0;
+        int bd = 0, ba = -1;
         ivec2 p = unit_get_tile(u);
-        for (int j = 0; j < nf; j++) {
+        for (int j = 0; natom && j < nf; j++) {   // THE BOMB GUARD: the atomic bomber nearest to a building of its, AGB_FOCUS fighters each
+            ee_player *fo = unit_get_owner(foe[j]);
+            if (!fatom[j] || fcnt[j] >= AGB_FOCUS || (ba >= 0 && fnear[j] >= fnear[ba])) continue;
+            if (st_shot_t(td, unit_get_stats(u), (int)idx, unit_get_type_data(foe[j]), unit_get_stats(foe[j]), fo ? player_get_index(fo) : 0) > 0) ba = j;
+        }
+        if (ba >= 0) { tg = foe[ba]; fcnt[ba]++; sent_atom++; }
+        for (int j = 0; ba < 0 && j < nf; j++) {
             int dd = ivec2_dist2(unit_get_tile(foe[j]), p);
             ee_player *fo = unit_get_owner(foe[j]);
             if ((!tg || dd < bd) && st_shot_t(td, unit_get_stats(u), (int)idx, unit_get_type_data(foe[j]), unit_get_stats(foe[j]), fo ? player_get_index(fo) : 0) > 0 &&
@@ -692,6 +744,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         g->sent[k].id = id; g->sent[k].t = now ? now : 1;
         g->orders++; sent++;
     }
+    g->atom_orders += (unsigned)sent_atom;
     if (sent) {
         g->sorties++;
         if (g_log) log_locked("# air guard: P%u at %.1f min: %d fighters sent at %d enemy aircraft over its ground\n", idx, now / 60000.0, sent, nf);
@@ -704,7 +757,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         ee_unit *u = unit_by_id((unsigned)g->sent[k].id);
         if (!unit_same(u, g->sent[k].id) || !unit_alive(u) || !unit_on_map(u) || unit_get_flight_ms(u) <= 0) continue;
         ivec2 p = unit_get_tile(u);
-        int near_b = 0, r2 = (AG_REACH + AG_LEASH) * (AG_REACH + AG_LEASH);
+        int near_b = 0, r2 = ((natom ? AGB_REACH : AG_REACH) + AG_LEASH) * ((natom ? AGB_REACH : AG_REACH) + AG_LEASH);
         for (int j = 0; j < nb && !near_b; j++) near_b = ivec2_dist2(bld[j], p) <= r2;
         if (near_b) continue;
         int bp = 0;
@@ -735,6 +788,8 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         g->log_t = now ? now : 1;
         log_locked("# air guard: P%u at %.1f min: enemy aircraft near its towns %d, fighters %d of %d wanted (%d Airports), anti-air buildings %d of %d | so far %u buildings laid, %u fighters trained, %u sorties (%u orders)\n",
                    idx, now / 60000.0, air, nm, want_f, airports, have_b, want_b, g->laid, g->trained, g->sorties, g->orders);
+        if (BOMB_GUARD(idx)) log_locked("# bomb guard: P%u at %.1f min: an enemy's atomic bombers seen at once %d (the last %.1f min), in reach of its buildings now %d; its guard %d fighters, %d Airports wanted | so far %u orders at them\n",
+                                        idx, now / 60000.0, g->atoms, g->atoms ? (now - g->atoms_t) / 60000.0 : 0.0, natom, guard, g_afs_ports[idx], g->atom_orders);
         log_locked("# air force size: P%u at %.1f min: share %d%%, sweeps %d | land soldiers %d, fighters %d, bombers %d | wanted %d aircraft: %d fighters, %d bombers; Airports %d of %d wanted (%d finished) | so far fighters trained for it %u, bombers trained %u | worth: fighters %.2f, bombers %.2f%s\n",
                    idx, now / 60000.0, pct, SWEEPS(idx), land, nm, nbomb, sz, sz_f, sz_b, ap_all, g_afs_ports[idx], airports, g->sz_trained, g_as[idx].trained,
                    rt_worth(idx, 0), rt_worth(idx, 1), " (the size by it)");

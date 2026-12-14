@@ -57,6 +57,9 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   its own side or of a player it is not at war with near the blast - the bomber turns home with its bomb instead,
   as it does when its target is gone or its hit points no longer take it there and back. Back in its Airport it gets
   a new bomb and flies again.
+- **Against atomic bombers:** an AI's fighters go at an enemy's atomic bombers from much further out, four to a
+  bomber and the one about to drop first. It keeps a fighter for every atomic bomber it has seen of an enemy and
+  builds more Airports for them, so they get up together.
 - **Bombers with an escort:** where an AI knows of enemy fighters over its bombers' target, pure fighters fly with
   the wing - as many as those fighters, or none. They come in just behind the first bomber, go at the enemy's
   aircraft near the wing and fly home when the bombers are out. An AI keeps a few more pure fighters for it,

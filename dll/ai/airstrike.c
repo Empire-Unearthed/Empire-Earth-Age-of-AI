@@ -192,6 +192,12 @@ internal int g_v_atomic_mass = -1;
 #define ATF_ON 0
 #endif
 internal int g_v_atomic_fleet = -1;
+// THE BOMB GUARD (airguard.c; [autotest] v_bomb_guard): its fighters against an enemy's atomic bombers - on, MEASURED there
+#ifndef AGB_ON
+#define AGB_ON 1
+#endif
+internal int g_v_bomb_guard = -1;
+#define BOMB_GUARD(idx) PV(idx, g_v_bomb_guard, AGB_ON)
 internal struct { ivec2 at; uint32_t t; } g_at_door[16];
 // THE WINGMEN (wingmen.c): a wing's escort - pure fighters over its position just behind its first bomber, at the
 // enemy's aircraft there. g_wm_keep: the air fighters the guard keeps at home (airguard.c)
@@ -1412,6 +1418,7 @@ internal void airstrike_install(const char *autotest_ini) {
         g_v_atomic = ini_int("autotest", "v_atomic", -1, autotest_ini);
         g_v_atomic_mass = ini_int("autotest", "v_atomic_mass", -1, autotest_ini);
         g_v_atomic_fleet = ini_int("autotest", "v_atomic_fleet", -1, autotest_ini);
+        g_v_bomb_guard = ini_int("autotest", "v_bomb_guard", -1, autotest_ini);
         g_v_wingmen = ini_int("autotest", "v_wingmen", -1, autotest_ini);
         g_v_bd_ap_fwd = ini_int("autotest", "v_airport_forward", -1, autotest_ini);
     }
