@@ -349,13 +349,13 @@ internal void cmd_stats(char *out, const char *args) {
         for (int p = 1; p < 16; p++) st_side_clear(&g_st_sides[p]);
         return;
     }
-    // engage P x y r: P's soldiers there attack the nearest enemy within 30 tiles; engage P x y r T tx ty: P's units of
-    // type T there attack the enemy nearest to them within 15 tiles of tx,ty - any unit or building (aircraft from
-    // their airport at a town)
+    // engage P x y r: P's soldiers there attack the nearest enemy within 30 tiles; engage P x y r T tx ty [tr]: P's units
+    // of type T there attack the enemy nearest to them within tr (15) tiles of tx,ty - any unit or building (aircraft
+    // from their airport at a town; tr 1: the one that stands there)
     if (!strncmp(args, "engage", 6)) {
-        int p, x, y, r, n = 0, nm = 0, nf = 0, tt = -1, tx = 0, ty = 0;
-        int na = sscanf(args + 6, "%d %d %d %d %d %d %d", &p, &x, &y, &r, &tt, &tx, &ty);
-        if ((na != 4 && na != 7) || !game_player(p)) { REPLY("error: stats engage P x y r [T tx ty]\n"); return; }
+        int p, x, y, r, n = 0, nm = 0, nf = 0, tt = -1, tx = 0, ty = 0, tr = 15;
+        int na = sscanf(args + 6, "%d %d %d %d %d %d %d %d", &p, &x, &y, &r, &tt, &tx, &ty, &tr);
+        if ((na != 4 && na != 7 && na != 8) || !game_player(p)) { REPLY("error: stats engage P x y r [T tx ty [tr]]\n"); return; }
         if (na == 4) tt = -1;
         static ee_unit *mu[ST_UNITS], *fu[ST_UNITS];
         ee_map *map = game_map(); ee_grid *grid = map ? map_get_grid(map) : NULL;
@@ -368,7 +368,7 @@ internal void cmd_stats(char *out, const char *args) {
             ivec2 up = unit_get_tile(u);
             if (tt >= 0) {
                 if (q == p && unit_type_get_id(td) == tt && ivec2_dist2(up, iv2(x, y)) <= r * r && nm < ST_UNITS) mu[nm++] = u;
-                else if (q != p && ivec2_dist2(up, iv2(tx, ty)) <= 15 * 15 && is_enemy(game_player(p), game_player(q)) && nf < ST_UNITS) fu[nf++] = u;
+                else if (q != p && ivec2_dist2(up, iv2(tx, ty)) <= tr * tr && is_enemy(game_player(p), game_player(q)) && nf < ST_UNITS) fu[nf++] = u;
                 continue;
             }
             if (!st_counts(u, td)) continue;
