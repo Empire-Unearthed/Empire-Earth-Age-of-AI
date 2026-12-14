@@ -183,7 +183,7 @@ internal struct { ivec2 at; uint32_t t; } g_at_door[16];
 // THE WINGMEN (wingmen.c): a wing's escort - pure fighters over its position just behind its first bomber, at the
 // enemy's aircraft there. g_wm_keep: the air fighters the guard keeps at home (airguard.c)
 #ifndef WM_ON
-#define WM_ON 0
+#define WM_ON 1   // on since 2026-12-14, the player's call (wingmen.c MEASURED)
 #endif
 #define WM_GAIN 1.1f   // a wing takes them where its worth with them is this x the worth without (or that is none)
 internal int g_v_wingmen = -1, g_wm_keep[16];

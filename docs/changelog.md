@@ -56,6 +56,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   in just ahead of the bomber: a gun stays on the first aircraft it finds. It never drops the bomb with units of
   its own side or of a player it is not at war with near the blast - the bomber turns home with its bomb instead,
   as it does when its target is gone or its hit points no longer take it there and back.
+- **Bombers with an escort:** where an AI knows of enemy fighters over its bombers' target, pure fighters fly with
+  the wing - as many as those fighters, or none. They come in just behind the first bomber, go at the enemy's
+  aircraft near the wing and fly home when the bombers are out. An AI keeps a few more pure fighters for it,
+  beside those that guard its towns.
 - The strategist hero goes where its soldiers are hurt and attack-moves there, so it looks for the wounded over its
   whole sight, instead of standing back and being sent on every few seconds: it heals about a third of the time
   instead of a fifth.

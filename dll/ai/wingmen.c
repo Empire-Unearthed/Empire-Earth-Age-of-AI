@@ -1,4 +1,4 @@
-// THE WINGMEN ([autotest] v_wingmen; WM_ON, airstrike.c - OFF until measured in whole games). The player, 2026-12-14,
+// THE WINGMEN ([autotest] v_wingmen; WM_ON, airstrike.c - ON since 2026-12-14, the player's call). The player, 2026-12-14,
 // after the atomic bomber's decoys (atomic.c THE DECOYS): "the fighters might also be worth adding to normal bombing
 // wings? pure fighter could escort against enemy fighter planes". A wing's ESCORT: pure fighters (airguard.c AGR_AIR -
 // they hurt aircraft only, the sweeps have no land target for them) that come over a wing's position just behind its
@@ -40,7 +40,7 @@
 // Continental 101, 4 AIs, start_epoch=10, 60 min, 10 mirrored games, v_wingmen=1 on two AIs): an escort is rare - 9
 // wings with one in the 20 AIs' hours (4 of the AIs; 19 fighters sent, 1 lost), bombers lost a sortie 0.29 with the
 // key, 0.33 without, the game's counts within their noise (alive +0.05, se 0.05; soldiers +5.6, se 7.6; workers -6,
-// se 15). No gain shown in whole games, none lost: OFF until the player's call.
+// se 15). No gain shown in whole games, none lost. ON: the player, 2026-12-14, to that - "Turn it on".
 // "# wingmen:" at each step, the counts in the air force's line a minute.
 #define WM_MAX 6
 #define WM_READY 48
