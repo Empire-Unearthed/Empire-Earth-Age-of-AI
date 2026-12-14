@@ -573,7 +573,8 @@ unsafe struct EEComplexUnit
     [offset((ee)0x2E0, (aoc)0x2E4), found(c)]
     int32 sea_mode;
 
-    /// ammunition left (the dump's Ammunition): its type's +0x5A0 on rearming
+    /// ammunition left (the dump's Ammunition): an aircraft's stays 0 in its Airport after its last shot and is its
+    /// type's +0x5A0 again when it is launched (2026-12-14, a B-29: 0 for 3 minutes in its Airport, 1 at take-off)
     [offset((ee)0x2E4, (aoc)0x2E8), found(c)]
     int32 ammo;
 

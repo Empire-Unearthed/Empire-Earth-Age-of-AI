@@ -559,7 +559,8 @@ internal inline int *unit_group_rank_at(const ee_unit *o) { return (int *)((uint
 internal inline int unit_get_sea_mode(const ee_unit *o) { return *(int *)((uint8_t *)o + of_unit_sea_mode); }
 internal inline void unit_set_sea_mode(ee_unit *o, int v) { *(int *)((uint8_t *)o + of_unit_sea_mode) = v; }
 internal inline int *unit_sea_mode_at(const ee_unit *o) { return (int *)((uint8_t *)o + of_unit_sea_mode); }
-// ammunition left (the dump's Ammunition): its type's +0x5A0 on rearming
+// ammunition left (the dump's Ammunition): an aircraft's stays 0 in its Airport after its last shot and is its
+// type's +0x5A0 again when it is launched (2026-12-14, a B-29: 0 for 3 minutes in its Airport, 1 at take-off)
 internal inline int unit_get_ammo(const ee_unit *o) { return *(int *)((uint8_t *)o + of_unit_ammo); }
 internal inline void unit_set_ammo(ee_unit *o, int v) { *(int *)((uint8_t *)o + of_unit_ammo) = v; }
 internal inline int *unit_ammo_at(const ee_unit *o) { return (int *)((uint8_t *)o + of_unit_ammo); }

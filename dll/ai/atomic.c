@@ -7,8 +7,10 @@
 // tiles gone, the one at 6 whole; its owner's own House at 3 tiles and Marine at 2 gone too, the Marine at 4 whole (the
 // game's 0x61DAE6: every unit there but projectiles, its owner's own by the type's share, anybody else's in full; an
 // aircraft in the air takes nothing of it - 2026-12-14: stats vs a P-51 factor 0, eight of them circling over a
-// target, one half a tile from its middle, whole after the bomb) - and the bomber flies home and is armed again. So
-// not a wing's bomber but one planned strike a sortie:
+// target, one half a tile from its middle, whole after the bomb) - and the bomber flies home and is armed again: at its
+// next take-off, not in its Airport (2026-12-14, a B-29 back from its bomb: ammunition 0 for the 3 minutes it stood in
+// its Airport, 1 on the map when it was sent out again, the second bomb dropped - until then at_ready asked for a bomb
+// aboard and a bomber flew one in its life). So not a wing's bomber but one planned strike a sortie:
 // - THE TARGET (every AT_EVERY, at_scan): what the bomb takes of the enemy's worth it sees (the doctrine's prices,
 //   dct_worth: a building 100 more, a citizen 120; what it only damages AD_PARTIAL of the share; no walls, nothing in
 //   the air) summed by AT_CELL cell, and in the AT_CANDS cells worth most with their neighbours every unit there tried
@@ -439,9 +441,11 @@ internal int at_order(ee_unit *u, ee_unit *target, ivec2 to) {
     if (as_order(u, target ? goal_attack(u, target) : goal_move((float)to.x + 0.5f, (float)to.y + 0.5f))) return 1;
     return unit_on_map(u) && unit_goal(u, target ? goal_attack(u, target) : goal_move((float)to.x + 0.5f, (float)to.y + 0.5f), 0, 0x1F40);
 }
+// (its bomb: aboard in the air; in its Airport it gets one when it is launched - the header)
+internal int at_armed(ee_unit *u) { return unit_get_ammo(u) > 0 || !unit_on_map(u); }
 internal int at_ready(ee_unit *u, struct at_bomber *b) {
     ee_unit_type *td = unit_get_type_data(u);
-    return b->state == ATS_IDLE && !unit_get_goal(u) && unit_get_ammo(u) > 0 && unit_get_hp(u) * 100 >= unit_type_hp_max(td, unit_get_stats(u)) * AF_READY_PCT;
+    return b->state == ATS_IDLE && !unit_get_goal(u) && at_armed(u) && unit_get_hp(u) * 100 >= unit_type_hp_max(td, unit_get_stats(u)) * AF_READY_PCT;
 }
 // the seconds a plane in the air takes to turn towards x, y (its type's turn rate; a plane at its point circles, one
 // off its runway flies on along it: where it heads is half of when it is there)

@@ -55,7 +55,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   it down, round the guns where that is the safer way. Where a gun or two guard the target it sends a few fighters
   in just ahead of the bomber: a gun stays on the first aircraft it finds. It never drops the bomb with units of
   its own side or of a player it is not at war with near the blast - the bomber turns home with its bomb instead,
-  as it does when its target is gone or its hit points no longer take it there and back.
+  as it does when its target is gone or its hit points no longer take it there and back. Back in its Airport it gets
+  a new bomb and flies again.
 - **Bombers with an escort:** where an AI knows of enemy fighters over its bombers' target, pure fighters fly with
   the wing - as many as those fighters, or none. They come in just behind the first bomber, go at the enemy's
   aircraft near the wing and fly home when the bombers are out. An AI keeps a few more pure fighters for it,
