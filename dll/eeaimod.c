@@ -657,6 +657,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "ai/storms.c"        // ships out of an enemy's storm (the prophet's hurricane)
 #include "ai/airstrike.c"
 #include "ai/atomic.c"        // the atomic bombers: a blast worth its price, none of its own side in it, a way it survives
+#include "ai/atomic_mass.c"   // ... and many of them in together at what stands behind guns
 #include "ai/airguard.c"      // the air guard: anti-air buildings and fighters while the game's computer player is off
 #include "ai/wingmen.c"       // the wingmen: a bombers' wing's escort - pure fighters over its position, at the enemy's aircraft
 #include "ai/carriers.c"      // the carriers: behind the fleets, their planes at enemy aircraft and ships (navy.c NR_CARR)

@@ -119,7 +119,7 @@
 // fighters. ON the same day by the player's call ("Turn it on"): what it adds in whole games was not measured then.
 #define AT_EVERY 5000
 #define AT_WATCH 250
-#define AT_N 8
+#define AT_N 32          // bombers it keeps track of (THE MASS: ATM_MAX of them a strike's)
 #define AT_MAX 2
 #define AT_BUY_X 1.5f
 #define AT_WANT_MS 180000
@@ -167,15 +167,16 @@
 #define AT_DECOY_STAY_S 45.0f // their flight's reach: there, this long over it, and home
 #define AT_FREE 32
 #define AT_TYPES 8
-enum { ATS_IDLE, ATS_OUT, ATS_ATTACK, ATS_BACK, ATS_HOME, ATS_WAIT };
+enum { ATS_IDLE, ATS_OUT, ATS_ATTACK, ATS_BACK, ATS_HOME, ATS_WAIT, ATS_MASS };   // (ATS_MASS: gathering for THE MASS, atomic_mass.c's to watch)
 enum { ATW_NONE, ATW_WORTH, ATW_FRIENDS, ATW_REACH, ATW_GUNS, ATW_BUSY, ATW_GO, ATW_N };
 internal const char *const k_atw[ATW_N] = { "no target seen", "none worth it", "its own side in the blast", "beyond its reach", "the guns on the way", "no bomber ready", "flown" };
-enum { ATA_GONE, ATA_OTHER, ATA_FRIENDS, ATA_WORTH, ATA_HP, ATA_LATE, ATA_LOAD, ATA_DECOYS, ATA_N };
+enum { ATA_GONE, ATA_OTHER, ATA_FRIENDS, ATA_WORTH, ATA_HP, ATA_LATE, ATA_LOAD, ATA_DECOYS, ATA_MASS, ATA_N };
 internal const char *const k_ata[ATA_N] = { "its target gone", "it went after something else", "its own side in the blast", "the blast no longer worth it", "its hit points",
-                                            "out too long", "no record of its sortie", "its decoys not over the target" };
+                                            "out too long", "no record of its sortie", "its decoys not over the target", "its strike called off" };
 struct at_bomber {
     int id, tgt, home;                 // its serial, its target's, its Airport's (0 none)
     uint8_t state, out, loaded, wpd;   // ATS_*; seen in the air on this sortie; its bomb aboard at the last look; a way round
+    uint8_t mass;                      // one of THE MASS's (atomic_mass.c) until it is back: no rule of the lone sortie's worth or hit points turns it
     uint32_t t0, drop_t, back_t;       // ordered, the bomb gone, turned for the way round home
     ivec2 from, wp;                    // where the sortie starts, the point of the way round
     float tx, ty, worth, last_w;       // its target's middle at the last look, the blast's worth at the order and at the last look
@@ -202,6 +203,13 @@ internal struct { ivec2 at; uint32_t t; int want; } g_at_escort[16];   // airgua
 internal short g_at_types[AT_TYPES]; internal int g_at_nt = -1;
 struct at_cand { ee_unit *u; int id, owner, friends; float x, y, w, mob; };   // (mob: of its worth the soldiers' and ships')
 internal void ag_types(void);     // airguard.c: the fighters' types
+// THE MASS (atomic_mass.c)
+enum { ATMN_BOMB, ATMN_LOST };
+internal void atm_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t now);
+internal int atm_retarget(ee_player *pl, unsigned idx, struct at_st *s, struct at_bomber *b, ee_unit *u, uint32_t now);
+internal void atm_note(unsigned idx, int what);
+internal int atm_tick(ee_player *pl, unsigned idx, struct at_st *s, struct dct_st *a, ee_unit_type *atd, ee_unit_stats *ast, const struct at_cand *cand, int nc, const uint8_t *cwhy, ee_unit **bomb, int nb, uint32_t now);
+internal void atm_train(ee_player *pl, unsigned idx, struct at_st *s, int type, int have, uint32_t now);
 internal int ag_fighter(int t);
 
 internal int at_on(ee_player *pl, unsigned idx) {
@@ -547,10 +555,11 @@ internal void at_turn(ee_player *pl, unsigned idx, struct at_st *s, struct dct_s
 // THE LAST LOOK: the bombers out
 internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t now) {
     struct dct_st *a = s->type >= 0 && g_atd[idx].ref == s->type ? &g_atd[idx] : NULL;
+    atm_watch(pl, idx, s, now);   // THE MASS: those gathering, each off at its target
     for (int k = 0; k < s->nb; k++) {
         struct at_bomber *b = &s->b[k];
         ee_unit *u = unit_by_id((unsigned)b->id);
-        if (b->state == ATS_IDLE || !unit_same(u, b->id) || !unit_alive(u)) continue;   // (lost: the look's)
+        if (b->state == ATS_IDLE || b->state == ATS_MASS || !unit_same(u, b->id) || !unit_alive(u)) continue;   // (lost: the look's)
         ee_unit_type *atd = unit_get_type_data(u);
         ee_unit_stats *ast = unit_get_stats(u);
         if (b->ndec) {   // THE DECOYS: off to their point when the bomber is as far from their guns' reach as they and AT_STAGE_S more, each in by where it and the bomber are
@@ -600,7 +609,7 @@ internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t no
                     if (g_log) log_locked("# atomic: P%u at %.1f min: an atomic bomber back in its Airport after %u s, %d of its %d hit points left (its plan expected %.0f damage, it took %d), %s, %.0f tiles past its target after it\n",
                                           idx, now / 60000.0, (now - b->t0) / 1000, unit_get_hp(u), unit_type_hp_max(atd, ast), b->dmg0, b->hp0 - unit_get_hp(u), b->loaded ? "its bomb aboard" : "its bomb gone", b->past);
                 }
-                b->state = ATS_IDLE; b->tgt = 0; b->out = 0; b->drop_t = 0;
+                b->state = ATS_IDLE; b->tgt = 0; b->out = 0; b->drop_t = 0; b->mass = 0;
                 at_decoys(pl, idx, s, b, now, 0, -1.0f, 1);
                 cl_end(u, CLW_BOMBERS);
             }
@@ -625,7 +634,8 @@ internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t no
         if (b->drop_t && now - b->drop_t >= AT_TALLY_MS) {   // what the bomb took: the blast's worth before less what stands
             int fr = 0;
             float left = at_blast(pl, idx, atd, ast, u, b->tx, b->ty, s->area, 0.0f, &fr, NULL), took = b->last_w > left ? b->last_w - left : 0.0f;
-            s->worth_hit += (unsigned)took; b->drop_t = 0;
+            if (!b->mass) s->worth_hit += (unsigned)took;   // (THE MASS: two bombs on one target - its own count)
+            b->drop_t = 0;
             if (g_log) log_locked("# atomic: P%u at %.1f min: the bomb at %.0f,%.0f took %.0f of the %.0f worth in its blast\n", idx, now / 60000.0, b->tx, b->ty, took, b->last_w);
         }
         if (b->state == ATS_OUT || b->state == ATS_ATTACK) {
@@ -633,6 +643,7 @@ internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t no
                 int fr = 0;
                 at_blast(pl, idx, atd, ast, u, b->tx, b->ty, s->area, 0.0f, &fr, NULL);
                 s->dropped++; s->friends_hit += (unsigned)fr;
+                if (b->mass) atm_note(idx, ATMN_BOMB);
                 b->drop_t = now ? now : 1;
                 b->state = b->wpd ? ATS_BACK : ATS_HOME; b->back_t = now;
                 if (b->wpd) at_order(u, NULL, b->wp);
@@ -644,6 +655,7 @@ internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t no
             if (!tok) why = ATA_GONE;
             else if (cur && cur != t) why = ATA_OTHER;
             else if (now - b->t0 >= AT_RUN_MS) why = ATA_LATE;
+            if (why == ATA_GONE && b->mass && atm_retarget(pl, idx, s, b, u, now)) continue;   // THE MASS: at the next of its strike's targets that stands
             if (why < 0) {
                 vec3 q = unit_get_pos(t);
                 b->tx = q.x; b->ty = q.y;
@@ -654,7 +666,7 @@ internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t no
                     int fr = 0;
                     b->last_w = at_blast(pl, idx, atd, ast, u, q.x, q.y, s->area, AT_SAFE_LAST, &fr, NULL);
                     if (fr) why = ATA_FRIENDS;
-                    else if (b->last_w < AT_KEEP_X * s->price) why = ATA_WORTH;
+                    else if (!b->mass && b->last_w < AT_KEEP_X * s->price) why = ATA_WORTH;   // (THE MASS: a gun's blast is worth its strike's)
                 }
                 if (why < 0 && b->dec_need) {   // THE DECOYS: over its target before it is in their guns' reach, and while its bomb is aboard
                     int over = 0, drawn = 0, sent = 0;
@@ -687,7 +699,7 @@ internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t no
                         else b->in = 1;
                     }
                 }
-                if (why < 0 && a) {   // THE WAY HOME's rule: what is left of its sortie against its hit points
+                if (why < 0 && a && !b->mass) {   // THE WAY HOME's rule: what is left of its sortie against its hit points (THE MASS: its strike reckoned with bombers lost - under the guns none turns)
                     int pk = dct_port(a, u);
                     ivec2 home = pk >= 0 ? a->port[pk] : b->from;
                     float hp = (float)unit_get_hp(u), way_home = at_rest(a, b, pt, 0, home, 0, 0.0f, ndraw ? gone : NULL);
@@ -775,6 +787,7 @@ internal void atomic_tick(ee_player *pl, uint32_t now) {
         if (unit_same(u, s->b[k].id) && unit_alive(u) && unit_get_owner(u) == pl) { s->b[m++] = s->b[k]; continue; }
         at_decoys(pl, idx, s, &s->b[k], now, 0, -1.0f, 1);
         s->lost++; s->lost_loaded += s->b[k].loaded && s->b[k].state != ATS_IDLE;
+        if (s->b[k].mass) atm_note(idx, ATMN_LOST);
         if (g_log) log_locked("# atomic: P%u at %.1f min: an atomic bomber lost%s (its target at %.0f,%.0f; its plan expected %.0f damage of its %d hit points; last shot at %.0f tiles past its target)\n", idx, now / 60000.0,
                               s->b[k].state == ATS_IDLE ? " at home" : s->b[k].loaded ? " with its bomb" : " after its bomb", s->b[k].tx, s->b[k].ty, s->b[k].dmg0, s->b[k].hp0, s->b[k].past);
     }
@@ -954,7 +967,9 @@ internal void atomic_tick(ee_player *pl, uint32_t now) {
     if (wanted > AT_MAX) wanted = AT_MAX;
     if (wanted) { if (wanted > s->want_n || !s->want_t || now - s->want_t >= AT_WANT_MS) s->want_n = wanted; s->want_t = now ? now : 1; }
     else if (s->want_t && now - s->want_t < AT_WANT_MS && still) wanted = s->want_n < still ? s->want_n : still;
+    int mass = AT_MASS(idx) ? atm_tick(pl, idx, s, a, atd, ast, cand, nc, cwhy, bomb, nb, now) : 0;   // THE MASS: its strike flown where it has the bombers ...
     if (nb + s->asked < wanted && may_build(pl, type)) at_train(pl, idx, s, type, nb, now);
+    else if (nb + s->asked < mass && may_build(pl, type)) atm_train(pl, idx, s, type, nb, now);   // ... one more bought where it has not
     if (g_log && g_autotest && (!s->log_t || now - s->log_t >= 60000)) {
         s->log_t = now ? now : 1;
         log_locked("# atomic: P%u at %.1f min: %d atomic bombers (%d ready, %d asked for; type %d, its blast %.1f tiles, its price %.0f), wanted %d | the best blast worth %.0f at %d,%d of %d weighed: %s | "
@@ -979,4 +994,5 @@ internal void atomic_tick(ee_player *pl, uint32_t now) {
         }
     }
 }
-internal void atomic_new_game(void) { memset(g_at, 0, sizeof g_at); memset(g_at_escort, 0, sizeof g_at_escort); g_at_nt = -1; }
+internal void atomic_mass_new_game(void);
+internal void atomic_new_game(void) { memset(g_at, 0, sizeof g_at); memset(g_at_escort, 0, sizeof g_at_escort); g_at_nt = -1; atomic_mass_new_game(); }
