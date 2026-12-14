@@ -3444,6 +3444,20 @@ internal void sn_death(ee_unit *dead) {
         return;
     }
 }
+// what u is doing for the stations (returns.c THE GOLD AND IRON): 0 none of theirs, 1 at a station, 2 in a push, 3 a scout
+internal int sn_situation(ee_unit *u) {
+    ee_player *o = u ? unit_get_owner(u) : NULL;
+    int v = o ? player_get_index(o) : 0;
+    if (v <= 0 || v > 15) return 0;
+    struct sn_st *z = &g_sn[v];
+    for (int i = 0; i < z->n; i++) {
+        if (z->m[i].u != u) continue;
+        if (z->m[i].scout) return 3;
+        for (int k = 0; k < SN_PUSHES; k++) if (z->push[k].on && !z->push[k].across && z->push[k].from == z->m[i].ter) return 2;
+        return 1;
+    }
+    return 0;
+}
 internal void stations_install(const char *autotest_ini) {
     if (autotest_ini) g_v_sn_bu = ini_int("autotest", "v_push_buildup", -1, autotest_ini);   // BUILD-UP
     if (autotest_ini) g_v_sn_whole = ini_int("autotest", "v_push_territory", -1, autotest_ini);   // THE WHOLE TERRITORY
