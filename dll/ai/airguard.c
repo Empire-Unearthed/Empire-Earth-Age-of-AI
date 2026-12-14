@@ -594,7 +594,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
                 }
     }
     // THE AIR FORCE'S SIZE
-    int pct = AFS_SHARE(idx), sz_f = 0, sz_b = 0, sz = 0, holds = AFS_PORT_HOLDS;
+    int pct = AFS_SHARE(idx), sz_f = 0, sz_b = 0, sz = 0, holds = AFS_PORT_HOLDS, esc_f = 0;
     float wf = 1.0f, wb = 1.0f;
     if (pct > 0) {
         ee_unit_type *atd = type_data(UT(B_AIRPORT));
@@ -609,6 +609,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
         float known = 0;   // the enemy's fighters known or assumed (THE PICTURE), its aircraft near the towns
         for (int o = 0; o < 16; o++) known += g_dct[idx].nf[o];
         int foes = (int)(known + 0.5f) > air ? (int)(known + 0.5f) : air;
+        if (WINGMEN(idx)) esc_f = (int)(known + 0.5f);   // wingmen.c: a wing's escort is as many as the enemy's fighters
         sz_f = foes ? foes + AG_SPARE : 0;
         if (sz_f < (int)((float)sz * fsh + 0.5f)) sz_f = (int)((float)sz * fsh + 0.5f);
         if (sz_f > sz) sz_f = sz;
@@ -622,6 +623,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
     g->sz_want = sz; g->sz_f = sz_f; g->sz_b = sz_b; g->sz_land = land; g->sz_nf = nm; g->sz_nb = nbomb; g->sz_ports = g_afs_ports[idx]; g->sz_ap = ap_all;
     // FIGHTERS
     int want_f = air ? air + AG_SPARE : 0, guard = want_f;
+    g_wm_keep[idx] = guard > AG_SPARE ? guard : AG_SPARE;   // wingmen.c: the air fighters that stay for INTERCEPT
     if (want_f > airports * AG_PER_AIRPORT) want_f = airports * AG_PER_AIRPORT;
     if (sz_f > want_f) {   // THE AIR FORCE'S SIZE: its share, as far as its Airports have room beside the bombers
         int room = airports * holds - nbomb;
@@ -631,7 +633,7 @@ internal void airguard_tick(ee_player *pl, uint32_t now) {
     // fighter/bombers - they fight aircraft and land units both
     int have_r[AGR_N] = { 0 };
     for (int i = 0; i < nm; i++) have_r[ag_fighter(unit_type_id(mine[i]))]++;
-    int air_want = sz_f > 0 ? (guard < want_f ? guard : want_f) : want_f, role = have_r[AGR_AIR] < air_want ? AGR_AIR : AGR_STRAFE;
+    int air_want = sz_f > 0 ? (guard + esc_f < want_f ? guard + esc_f : want_f) : want_f, role = have_r[AGR_AIR] < air_want ? AGR_AIR : AGR_STRAFE;
     if (nm < want_f && (!g->train_t || now - g->train_t >= AG_TRAIN_EVERY)) {
         g->train_t = now ? now : 1;
         int best = 0;

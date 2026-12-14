@@ -180,6 +180,26 @@ internal int g_v_air_strike = -1;
 #define AT_DOOR_W 2.0f
 internal int g_v_atomic = -1;
 internal struct { ivec2 at; uint32_t t; } g_at_door[16];
+// THE WINGMEN (wingmen.c): a wing's escort - pure fighters over its position just behind its first bomber, at the
+// enemy's aircraft there. g_wm_keep: the air fighters the guard keeps at home (airguard.c)
+#ifndef WM_ON
+#define WM_ON 0
+#endif
+#define WM_GAIN 1.1f   // a wing takes them where its worth with them is this x the worth without (or that is none)
+internal int g_v_wingmen = -1, g_wm_keep[16];
+#define WINGMEN(idx) PV(idx, g_v_wingmen, WM_ON)
+struct wm_fit; struct dct_st; struct as_st;
+internal void wm_ready(ee_player *pl, unsigned idx, struct dct_st *d, uint32_t now);
+internal int wm_fit_at(unsigned idx, struct dct_st *d, ivec2 pos, struct wm_fit **out);
+internal int wm_pending(ee_player *pl, unsigned idx, struct dct_st *d, ivec2 *at, float *wt, int *push, int *nd, struct wm_fit **out);
+internal float wm_reckon(struct dct_st *d, const struct wm_fit *f, int nd, int n, float *tk, const float *tin, float *esc);
+internal int wm_begin(ee_player *pl, unsigned idx, struct dct_st *d, const struct wm_fit *f, ivec2 pos, float wt, int push, int nd, int must, ivec2 from, int in_port, uint32_t now);
+internal void wm_launched(unsigned idx, uint32_t now);
+internal void wm_cancel(ee_player *pl, unsigned idx, uint32_t now, const char *why);
+internal float wm_esc(unsigned idx);
+internal void wm_tick(ee_player *pl, unsigned idx, struct as_st *s, uint32_t now);
+internal void wm_line(unsigned idx, char *b, size_t n);
+internal void wingmen_new_game(void);
 // counterfire.c's requests: shooters that shell its units from beyond their reach - a strike asked of the air force (THE
 // SMALL RUNS weigh them as any target, at AD_CF_W their worth: the player, 2026-11-21: "killing mortars and artillery
 // behind lines is a good use for bombers, but it should be a deliberate task, not stolen from other running tasks")
@@ -761,15 +781,16 @@ internal void dct_stay(struct dct_st *d, ivec2 p, float secs, float *tk, float *
     if (x >= 0 && y >= 0 && x < AH_CELLS && y < AH_CELLS)
         for (int o = 0; o < 16; o++) if (d->cover[x][y] >> o & 1) tf[o] += secs;
 }
-internal float dct_total(struct dct_st *d, const struct dct_acc *acc) {   // the guns' and the fighters' (each fighter one fight, the most it does)
+internal float dct_total_esc(struct dct_st *d, const struct dct_acc *acc, float esc) {   // the guns' and the fighters' (each fighter one fight, the most it does; esc of each enemy's kept off: THE WINGMEN)
     float t = acc->dmg;
     for (int o = 0; o < 16; o++) {
-        if (acc->tin[o] <= 0 || d->nf[o] <= 0) continue;
+        if (acc->tin[o] <= 0 || d->nf[o] <= esc) continue;
         float f = d->fdps[o] * (acc->tin[o] < AD_FIGHT_S ? acc->tin[o] : AD_FIGHT_S);
-        t += d->nf[o] * (f < d->fsortie[o] ? f : d->fsortie[o]);
+        t += (d->nf[o] - esc) * (f < d->fsortie[o] ? f : d->fsortie[o]);
     }
     return t;
 }
+internal float dct_total(struct dct_st *d, const struct dct_acc *acc) { return dct_total_esc(d, acc, 0.0f); }
 // a sortie from -> at -> back: the damage a bomber takes (all of it on the one, as guns aim)
 internal float dct_sortie(struct dct_st *d, ivec2 from, ivec2 at, ivec2 back, float over) {
     struct dct_acc acc;
@@ -931,7 +952,7 @@ internal void dct_home(ee_player *pl, unsigned idx, struct as_st *s, uint32_t no
                 memset(&acc, 0, sizeof acc);
                 dct_way(d, &acc, p, unit_get_tile(t), NULL);
                 dct_over(d, &acc, unit_get_tile(t), AD_OVER_S / 2, NULL);
-                need = dct_total(d, &acc) / share * AD_MARGIN_HOME;
+                need = dct_total_esc(d, &acc, wm_esc(idx)) / share * AD_MARGIN_HOME;   // (its escort out: the enemy's fighters those keep off)
             } else need = dct_sortie(d, p, unit_get_tile(t), home, AD_OVER_S) / share * AD_MARGIN_HOME + res;
         }
         if (hp >= need) continue;
@@ -1030,7 +1051,7 @@ internal void as_targets(ee_player *pl, ivec2 pos, int shoot, int bld, struct as
 #define AD_TGTS (2 * AS_TARGETS)
 internal float g_dct_tin[AD_TGTS][AD_THREATS], g_dct_tout[AD_TGTS][AD_THREATS], g_dct_fin[AD_TGTS][16], g_dct_fout[AD_TGTS][16];   // dct_prep: each target's way in (and half the time over it), out (the other half, the way back)
 internal float dct_ev(struct dct_st *d, int na, int nt, const float *bombs, const float *hps, const float *worth, const int *gk,
-                     int n, float hp, float w, int *alloc, float *lost, float *dmg) {
+                     int n, float hp, float w, int *alloc, float *lost, float *dmg, const struct wm_fit *wf, int nd) {
     static uint8_t gone[AD_THREATS];
     static float tk[AD_THREATS];
     memset(gone, 0, (size_t)d->n);
@@ -1060,12 +1081,13 @@ internal float dct_ev(struct dct_st *d, int na, int nt, const float *bombs, cons
         for (int k = 0; k < d->n; k++) { float t = g_dct_tin[j][k] + (gone[k] ? 0.0f : g_dct_tout[j][k]); if (t > tk[k]) tk[k] = t; }
         for (int o = 0; o < 16; o++) { float t = g_dct_fin[j][o] + g_dct_fout[j][o]; if (t > acc.tin[o]) acc.tin[o] = t; }
     }
+    float esc = 0, wcost = wf && nd > 0 ? wm_reckon(d, wf, nd, n, tk, acc.tin, &esc) : 0.0f;   // THE WINGMEN: the enemy's fighters its escort keeps off, the guns' looks that find one of them - and what they cost
     for (int k = 0; k < d->n; k++) acc.dmg += d->t[k].dps * tk[k];
-    float D = dct_total(d, &acc), L = D * AD_MARGIN / (hp > 1 ? hp : 1.0f);
+    float D = dct_total_esc(d, &acc, esc), L = D * AD_MARGIN / (hp > 1 ? hp : 1.0f);
     if (L > (float)n) L = (float)n;
     *lost = L; *dmg = D;
     if (L > AD_LOSS_MAX * (float)n) return -1.0e9f;   // a wing overwhelms: a few lost, not most of it
-    return val * w * (1.0f - 0.5f * L / (float)n) - L * (float)d->cost;
+    return val * w * (1.0f - 0.5f * L / (float)n) - L * (float)d->cost - wcost;
 }
 struct dct_cand { ivec2 at; float w; int push; };
 // a position's targets, their load, hit points and worth
@@ -1123,9 +1145,19 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
         }
     }
     if (d->ref < 0) return;
+    // THE WINGMEN (wingmen.c): a wing that waits for them has its look when they are in the air and near - its position
+    // alone, with those there; no other wing or run meanwhile (its bombers stay)
+    struct wm_fit *pf = NULL;
+    ivec2 pat = iv2(0, 0);
+    float pw = 0;
+    int ppush = 0, pnd = 0, pend = wm_pending(pl, idx, d, &pat, &pw, &ppush, &pnd, &pf);
+    if (pend == 1) return;
+    if (pend != 2) wm_ready(pl, idx, d, now);
     struct dct_cand cand[AD_CANDS + 1];
     int nc = 0;
     ivec2 fpos;
+    if (pend == 2) fpos = iv2(-1000, -1000);
+    else
     if (shoot >= 0) fpos = s->sh[shoot].at;
     else if (g_ar_breach[idx].on) fpos = g_ar_breach[idx].focus;
     else if (a->out == 1 && a->target) fpos = a->dest;
@@ -1137,14 +1169,15 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
         cand[nc].at = g_at_door[idx].at; cand[nc].w = AT_DOOR_W; cand[nc].push = 0; nc++;
     }
     memset(cv, 0, sizeof cv);
-    for (int k = 0; k < d->ntg; k++) {
+    if (pend == 2) { cand[0].at = pat; cand[0].w = pw; cand[0].push = ppush; nc = 1; }
+    for (int k = 0; pend != 2 && k < d->ntg; k++) {
         ee_unit_type *td = unit_get_type_data(d->tg[k].u);
         int c = td ? unit_type_get_class_id(td) : -1, x = d->tg[k].at.x / AD_CELL, y = d->tg[k].at.y / AD_CELL;
         if ((!class_is_building(c)) || x < 0 || y < 0 || x >= AD_CELLS || y >= AD_CELLS) continue;
         if (cv[x][y] <= 0 || d->tg[k].v > d->tg[ci[x][y]].v) ci[x][y] = (short)k;
         cv[x][y] += d->tg[k].v;
     }
-    while (nc < AD_CANDS + 1) {
+    while (pend != 2 && nc < AD_CANDS + 1) {
         int bx = -1, by = -1;
         for (int x = 0; x < AD_CELLS; x++)
             for (int y = 0; y < AD_CELLS; y++) if (cv[x][y] > 0 && (bx < 0 || cv[x][y] > cv[bx][by])) { bx = x; by = y; }
@@ -1163,28 +1196,38 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     for (int i = 0; i < nr; i++) { int pk = dct_port(d, ready[i]); ivec2 p = pk >= 0 ? d->port[pk] : unit_get_tile(ready[i]); from.x += p.x; from.y += p.y; }
     if (nr) { from.x /= nr; from.y /= nr; }
     else if (d->nport) from = d->port[0];
-    int bc = -1, bn = 0, nmin = 0;
-    float bev = 0, blost = 0, bdmg = 0, bval_ev = -1.0e9f;
+    int bc = -1, bn = 0, nmin = 0, bnd = 0, bmust = 0, bwk = 0, bwmax = 0;
+    float bev = 0, blost = 0, bdmg = 0, bval_ev = -1.0e9f, bwe = 0, bw0 = 0;   // (bw..: the chosen wing's best with an escort, for the log)
     int push_far = 0;
     for (int c = 0; c < nc; c++) {
         ivec2 fc = from; int any, nrc = dct_within(d, idx, ready, nr, nb ? bomb[0] : NULL, cand[c].at, rc, &fc, &any);
         if (!any) { s->far_wing++; if (cand[c].push) as_far_push(s, cand[c].at, now); else if (!push_far) as_far(s, cand[c].at, now); push_far |= cand[c].push; continue; }   // THE BOMBER'S REACH: from none of its Airports
         int nj = dct_prep(pl, idx, &cand[c], shoot, fc, aa, &na, tg, &nt, bombs, hps, worth, gk);
         if (!nj) { if (cand[c].push && shoot >= 0) s->sh[shoot].t = 0; continue; }   // nothing left at the shooters' spot: the next
-        float lost, dmg, hsum = 0;
-        if (cand[c].push)   // the training: the fewest sound ones that would be a gain here
-            for (int n = 1; n <= AF_WING_MAX && !nmin; n++) if (dct_ev(d, na, nt, bombs, hps, worth, gk, n, d->maxhp, cand[c].w, alloc, &lost, &dmg) > 0) nmin = n;
+        float lost = 0, dmg = 0, hsum = 0;
+        struct wm_fit *wf = pf;
+        int ndmax = pend == 2 ? pnd : wm_fit_at(idx, d, cand[c].at, &wf);   // THE WINGMEN it could take here
+        if (cand[c].push && pend != 2)   // the training: the fewest sound ones that would be a gain here
+            for (int n = 1; n <= AF_WING_MAX && !nmin; n++) if (dct_ev(d, na, nt, bombs, hps, worth, gk, n, d->maxhp, cand[c].w, alloc, &lost, &dmg, NULL, 0) > 0) nmin = n;
         for (int n = 1; n <= nrc; n++) {
             hsum += (float)unit_get_hp(rc[n - 1]);
             if (n > 6 && n < nrc && n % (n > 16 ? 4 : 2)) continue;   // (every count up to 6, then every second, every fourth, and all of them)
-            float ev = dct_ev(d, na, nt, bombs, hps, worth, gk, n, hsum / (float)n, cand[c].w, alloc, &lost, &dmg);
+            float ev = pend == 2 ? -1.0e9f : dct_ev(d, na, nt, bombs, hps, worth, gk, n, hsum / (float)n, cand[c].w, alloc, &lost, &dmg, NULL, 0), ev0 = ev;
+            int nd = 0, wk = 0;
+            float we = -1.0e9f;
+            for (int k = pend == 2 ? ndmax : 1; k <= ndmax; k++) {   // with an escort: the fewest with the highest worth (those there, for a wing that waited for them)
+                float l2, d2, e2 = dct_ev(d, na, nt, bombs, hps, worth, gk, n, hsum / (float)n, cand[c].w, alloc, &l2, &d2, wf, k);
+                if (e2 > we) { we = e2; wk = k; }
+                if (e2 > ev && e2 > ev0 * WM_GAIN) { ev = e2; nd = k; lost = l2; dmg = d2; }
+            }
             if (ev > bval_ev) bval_ev = ev;
             if (ev <= bev) continue;
-            bev = ev; bc = c; bn = n; blost = lost; bdmg = dmg;
+            bev = ev; bc = c; bn = n; blost = lost; bdmg = dmg; bnd = nd; bmust = ev0 <= 0; bwk = wk; bwmax = ndmax; bwe = we; bw0 = ev0;
         }
     }
     s->best_ev = bval_ev;
-    if (nc && cand[0].push && !push_far) { s->needed = nmin ? nmin : AF_WING; s->need_t = now ? now : 1; }   // (beyond its Airports' reach: no wing trained for it)
+    if (pend != 2 && nc && cand[0].push && !push_far) { s->needed = nmin ? nmin : AF_WING; s->need_t = now ? now : 1; }   // (beyond its Airports' reach: no wing trained for it)
+    if (bc < 0 && pend == 2) { wm_cancel(pl, idx, now, "the wing no gain any more"); return; }
     if (bc < 0) {
         s->waits++;
         if (!s->ev_log || now - s->ev_log >= 60000) {
@@ -1197,10 +1240,19 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
     }
     // the launch: each target its share, the rest spread over them, the anti-air first
     int any; dct_within(d, idx, ready, nr, NULL, cand[bc].at, rc, &from, &any);
+    struct wm_fit *wf = pf;
+    if (bnd && pend != 2) {   // THE WINGMEN: its escort taken now - the wing waits for them in its Airports, or goes first where its way is the longer one
+        int r = wm_fit_at(idx, d, cand[bc].at, &wf) >= bnd ? wm_begin(pl, idx, d, wf, cand[bc].at, cand[bc].w, cand[bc].push, bnd, bmust, from, !as_flying(rc[0]), now) : -1;
+        if (r == 1) {
+            ar_log(idx, now, "air force: a wing of %d at %d,%d waits for its %d escorts (%.0f gain with them, %s)", bn, cand[bc].at.x, cand[bc].at.y, bnd, bev, bmust ? "none without" : "less without");
+            return;
+        }
+        if (r < 0) { bnd = 0; wf = NULL; if (bmust) return; }   // (none taken: the wing as it is without them, where that is a gain)
+    }
     int nj = dct_prep(pl, idx, &cand[bc], shoot, from, aa, &na, tg, &nt, bombs, hps, worth, gk);
     float lost, dmg, hsum = 0;
     for (int i = 0; i < bn; i++) hsum += (float)unit_get_hp(rc[i]);
-    dct_ev(d, na, nt, bombs, hps, worth, gk, bn, hsum / (float)bn, cand[bc].w, best_alloc, &lost, &dmg);
+    dct_ev(d, na, nt, bombs, hps, worth, gk, bn, hsum / (float)bn, cand[bc].w, best_alloc, &lost, &dmg, bnd ? wf : NULL, bnd);
     int sent = 0, ntgt = 0, naa = 0, i = 0, given = 0;
     for (int j = 0; j < nj; j++) { given += best_alloc[j]; ntgt += best_alloc[j] > 0; naa += j < na && best_alloc[j] > 0; }
     for (int j = 0; given < bn && ntgt; j = (j + 1) % nj) if (best_alloc[j] > 0) { best_alloc[j]++; given++; }
@@ -1216,11 +1268,12 @@ internal void dct_wing(ee_player *pl, unsigned idx, struct as_st *s, ee_unit **b
             s->held[e].ttype = (short)unit_type_id(t); s->held[e].pred = dmg / (float)bn;
             sent++;
         }
-    if (!sent) return;
+    if (!sent) { if (bnd) wm_cancel(pl, idx, now, "none of the wing's bombers took its order"); return; }
+    if (pend == 2) wm_launched(idx, now);
     s->waves++; s->sent += (unsigned)sent; s->wing_out = 1; s->ev_launch++;
     s->wing_pos = cand[bc].at; s->wing_push = cand[bc].push;
-    ar_log(idx, now, "air force: a wing of %d at %d,%d by its worth (%s) - %.0f gain, %.1f bombers lost expected (damage %.0f in all, %.0f hp each) - %d targets, %d of them anti-air (%d bombers in all)",
-           sent, cand[bc].at.x, cand[bc].at.y, cand[bc].push ? shoot >= 0 ? "the shooters" : "the force's position" : "enemy buildings", bev, blost, bdmg, hsum / (float)bn, ntgt, naa, nb);
+    ar_log(idx, now, "air force: a wing of %d at %d,%d by its worth (%s) - %.0f gain, %.1f bombers lost expected (damage %.0f in all, %.0f hp each) - %d targets, %d of them anti-air (%d bombers in all), %d escorts (%d ready for here; the worth with %d: %.0f, without %.0f)",
+           sent, cand[bc].at.x, cand[bc].at.y, cand[bc].push ? pend != 2 && shoot >= 0 ? "the shooters" : "the force's position" : "enemy buildings", bev, blost, bdmg, hsum / (float)bn, ntgt, naa, nb, bnd, bwmax, bwe > -1.0e8f ? bwk : 0, bwe > -1.0e8f ? bwe : 0.0f, bw0);
     // the rest to the small runs
     int nr2 = 0, ni2 = 0;
     for (int k = 0; k < nr; k++) { int e = as_held_at(s, unit_get_serial(ready[k])); if (e >= 0 && !s->held[e].tgt) ready[nr2++] = ready[k]; }
@@ -1233,6 +1286,7 @@ internal void airstrike_tick(ee_player *pl, uint32_t now) {
     if (!ar_on(pl, idx) && (!pl || is_vanilla(pl) || GAME_AI(idx))) return;
     if (s->t && now >= s->t && now - s->t < AS_EVERY) {
         if (PV(idx, g_v_air_strike, AS_ON) && (now < s->home_t || now - s->home_t >= AD_HOME_EVERY)) { s->home_t = now; dct_home(pl, idx, s, now); }   // THE WAY HOME
+        if (PV(idx, g_v_air_strike, AS_ON)) wm_tick(pl, idx, s, now);   // THE WINGMEN
         return;
     }
     if (now < s->t) memset(s, 0, sizeof *s);
@@ -1253,6 +1307,9 @@ internal void airstrike_tick(ee_player *pl, uint32_t now) {
                 idx, now / 60000.0,
                 s->lost, s->lost_wing, s->lost_har, s->lost_home, s->lost_air, s->lost_ground, s->sorties, s->dmg_back, s->dmg_taken, s->dmg_pred, s->repaired,
                 s->called_home, s->doomed_on, s->down_aa, s->down_bld, s->down_unit, s->down_val, s->ev_launch, s->best_ev, s->obs_pred, s->obs_taken, s->obs_k[0], s->obs_k[4], s->obs_k[1], s->obs_k[2], s->obs_k[3], s->cf_asked, s->cf_runs, s->cf_sent, s->cf_down, s->cf_val);
+        char wl[200];
+        wm_line(idx, wl, sizeof wl);
+        fprintf(g_log, "# wingmen: P%u at %.1f min: %s\n", idx, now / 60000.0, wl);
     }
     as_types();
     // HELD: every bomber the mod's; the dead out of the list
@@ -1333,13 +1390,14 @@ internal void af_request(ee_player *pl, ee_unit *u, uint32_t now) {   // counter
     s->cf[s->cf_i].u = u; s->cf[s->cf_i].id = id; s->cf[s->cf_i].t = now ? now : 1; s->cf_i = (s->cf_i + 1) & 15;
     s->cf_asked++;
 }
-internal void airstrike_new_game(void) { memset(g_as, 0, sizeof g_as); memset(g_dct, 0, sizeof g_dct); memset(g_at_door, 0, sizeof g_at_door); g_as_nt = -1; }
+internal void airstrike_new_game(void) { memset(g_as, 0, sizeof g_as); memset(g_dct, 0, sizeof g_dct); memset(g_at_door, 0, sizeof g_at_door); g_as_nt = -1; wingmen_new_game(); }
 internal void airstrike_install(const char *autotest_ini) {
     g_bd_ap_fwd_on = g_set_ai[1].airport_forward;   // build.c THE AIRPORTS MOVE UP
     if (autotest_ini) {
         g_v_air_strike = ini_int("autotest", "v_air_strike", -1, autotest_ini);
         g_v_as_reach = ini_int("autotest", "v_bomber_reach", -1, autotest_ini);
         g_v_atomic = ini_int("autotest", "v_atomic", -1, autotest_ini);
+        g_v_wingmen = ini_int("autotest", "v_wingmen", -1, autotest_ini);
         g_v_bd_ap_fwd = ini_int("autotest", "v_airport_forward", -1, autotest_ini);
     }
     if (g_log) fprintf(g_log, "# air force: %d (variant %d)\n", AS_ON, g_v_air_strike);

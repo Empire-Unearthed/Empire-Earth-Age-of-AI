@@ -658,6 +658,7 @@ internal char __thiscall hook_game_start(ee_game_state *state, ee_setup *setup, 
 #include "ai/airstrike.c"
 #include "ai/atomic.c"        // the atomic bombers: a blast worth its price, none of its own side in it, a way it survives
 #include "ai/airguard.c"      // the air guard: anti-air buildings and fighters while the game's computer player is off
+#include "ai/wingmen.c"       // the wingmen: a bombers' wing's escort - pure fighters over its position, at the enemy's aircraft
 #include "ai/carriers.c"      // the carriers: behind the fleets, their planes at enemy aircraft and ships (navy.c NR_CARR)
 #include "ai/returns.c"       // the returns: what each kind of force kills and loses for what it fields (the strategy plans' step 1)
 #include "ai/plans.c"         // the strategy plans: the levers by the plan, picked by the leanings and changed on the returns
