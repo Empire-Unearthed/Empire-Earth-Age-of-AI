@@ -63,6 +63,10 @@
 // vassal: attitude.vassal_<role> + the tribute's worth > 0 (capit_answer: that it is winning is no reason to refuse a
 // vassal - by the peace score 2 of 22 capitulations were taken, 2026-12-14).
 //
+// WHOSE LAND ITS SOLDIERS GO AT is the military's (ai/territories.c THE TARGETS BY ROLE): with regard_decides each
+// enemy's buildings count by the role it sees them in (attitude.attack_<role>) where its force stands and where a
+// push goes.
+//
 // VASSALAGE DEMANDED (with regard_decides; demand_vassalage): an AI asks it of an enemy itself - one it would have
 // as a vassal for nothing (attitude.vassal_<role> above 0) once it is attitude.demand_vassal times as strong. Of a
 // human it is a standing offer (below; kind 3): accepted, the human is its vassal - allied, "Your lord" on the
@@ -1760,6 +1764,7 @@ internal void regard_pass(ee_player *pl, int ai, uint32_t now);
 internal void regard_reset(void);
 internal void regard_dump(char *out, int ai, int j);
 internal void regard_roles(char *out);
+internal void tv_targets_dump(char *out, int ai);   // ai/territories.c
 internal void diplo_tick(ee_player *pl, unsigned ai, uint32_t now) {
     persona_assign(pl);
     x_errors_show();   // strict parsing: a mistake in the texts at once
@@ -2287,6 +2292,7 @@ internal void cmd_diplo(char *out, const char *args) {
         return;
     }
     if (!strcmp(args, "roles")) { regard_roles(out); return; }   // diplo roles: how each AI sees each player (ai/regard.c)
+    if (sscanf(args, "targets %d", &a) == 1) { tv_targets_dump(out, a); return; }   // diplo targets A: whose land AI A's soldiers go at (territories.c)
     if (sscanf(args, "why %d %d", &a, &b) == 2) {   // diplo why A B: AI A's opinion of B by kind, its role, the pair's last events
         if (a < 1 || a > 15 || b < 1 || b > 15) { REPLY("error: diplo why A B (players 1-15)\n"); return; }
         float sum = 0;

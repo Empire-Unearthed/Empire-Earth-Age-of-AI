@@ -107,6 +107,13 @@ attitude = {
     vassal_friend = 10%, vassal_rival = 0, vassal_enemy = -10%,
     vassal_ward = 20%, vassal_nobody = 0, vassal_prey = -10%,
     demand_vassal = 300%,
+    // attack: whose land my soldiers go at. An enemy's building counts times this where I share out my force along
+    // my borders (more of it stands beside those that count more) and where a push goes (into the neighbouring
+    // territory whose enemy buildings count the most). 100%: a building is a building; 0: I start no push into the
+    // land of one I see so - what they send at me I fight as ever. At most 300%
+    attack_protector = 50%, attack_threat = 100%, attack_danger = 100%,
+    attack_friend = 50%, attack_rival = 100%, attack_enemy = 150%,
+    attack_ward = 50%, attack_nobody = 100%, attack_prey = 150%,
 }
 
 decide = {

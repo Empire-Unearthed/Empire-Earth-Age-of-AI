@@ -208,7 +208,10 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   itself once it is `demand_vassal` times as strong (Livia at twice, Khan at 2.5 times: "submit or be destroyed");
   new lines `demand_vassal`, `demand_submit`, `demand_defy`, `demand_accepted`. Of you too: the demand stands as a
   card on the diplomacy screen ("demands: You: Becomes vassal", Accept / Reject; or set the AI to allied) - accepted,
-  you are its vassal: allied, "Your lord" on the screen, free again by declaring war on it.
+  you are its vassal: allied, "Your lord" on the screen, free again by declaring war on it. And whose land its
+  soldiers go at: `attack_<role>` is what an enemy's building counts where the AI's force stands along its borders
+  and where a push goes (`attack_prey = 150%`, `attack_ward = 50%`; 0: no push into their land - Khan takes the
+  weak first, Livia starts no push at a ward).
 
 ### License
 

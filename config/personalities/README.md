@@ -889,7 +889,7 @@ The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.
 
 What a role means for what the AI does is the `attitude` record: a number per decision and role,
 `<decision>_<role>`, read with `regard_decides = 1` in ageofai.ini ([ai_base], off by default until it is measured).
-Four decisions so far:
+Five decisions so far:
 
 - `betray` - turning on an ally (allied 10 minutes, its side under half the AI's strength): the role's number times
   the AI's chance a minute ((100% - loyalty) x aggression / 10), 0 never. eeaimod's: `betray_prey = 100%`,
@@ -920,6 +920,14 @@ Four decisions so far:
   The war goes on until you accept, and the demand is off once the AI is no longer 3/4 of `demand_vassal` times
   as strong. eeaimod's: `vassal_ward = 20%`, `vassal_friend = 10%`, `vassal_enemy = -10%`, `vassal_prey = -10%`,
   the others 0, `demand_vassal = 300%`.
+- `attack` - whose land the AI's soldiers go at: a building of an enemy counts times the role's number. The AI
+  shares out its force along its borders by the enemy buildings it knows beside each territory, and a push goes
+  into the neighbouring territory with the most of them - with `regard_decides` each building counted by what its
+  owner is to the AI, so more of the force stands towards prey and the push goes there first. 0: the AI starts no
+  push into the land of one it sees so (it still fights what comes at it); at most 300%. It is decided territory
+  by territory: where two enemies have buildings in one territory, a push there goes at both. Without
+  `regard_decides` a building is a building. eeaimod's: `attack_enemy = 150%`, `attack_prey = 150%`,
+  `attack_protector = 50%`, `attack_friend = 50%`, `attack_ward = 50%`, the others 100%.
 
 ```
 merge attitude = {
@@ -933,6 +941,8 @@ merge attitude = {
     // submit or be destroyed: he asks, and takes who kneels
     vassal_prey = 10%,
     demand_vassal = 250%,
+    // the weak first
+    attack_prey = 200%,
 }
 ```
 

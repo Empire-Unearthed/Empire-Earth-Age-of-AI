@@ -49,6 +49,13 @@
 #define PR_FED_BANK 3.0f   // FED by THE BANK: minutes of its citizen producers' food for the citizens still wanted
 #define PR_ATTACK 10
 #define PR_ATTACK_MAX 30
+// a territory's weight as a front to attack from, by the enemy buildings it knows in neighbour t (cap: the shares',
+// at most PR_ATTACK_MAX) - times what they count as targets (territories.c THE TARGETS BY ROLE: 100% without it)
+internal int pr_attack_w(const struct tv_terr *t, int cap) {
+    int w = PR_ATTACK + t->tbld;
+    if (cap && w > PR_ATTACK_MAX) w = PR_ATTACK_MAX;
+    return w * tv_target_pct(t) / 100;
+}
 internal const enum ut_name PR_KINDS[] = { UT_B_BARRACKS, UT_B_ARCHERY_RANGE, UT_B_STABLE, UT_B_SIEGE_FACTORY, UT_B_TANK_FACTORY, UT_B_CYBER_FACTORY };
 #define PR_NK ((int)(sizeof PR_KINDS / sizeof *PR_KINDS))
 internal struct pr_st {
@@ -128,7 +135,7 @@ internal void produce_look(ee_player *pl, unsigned idx, uint32_t now) {
                 unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
                 if (o >= (unsigned)n || g_ter.t[o].water) continue;
                 if (!s->t[o].friendly && !s->t[o].ebld) e = 1;
-                if (s->t[o].tbld) { int w = PR_ATTACK + s->t[o].tbld; if (w > PR_ATTACK_MAX) w = PR_ATTACK_MAX; if (w > a) a = w; }   // (territories.c THE TARGETS: the enemies' buildings, no untrusted ally's)
+                if (s->t[o].tbld) { int w = pr_attack_w(&s->t[o], 1); if (w > a) a = w; }   // (territories.c THE TARGETS: the enemies' buildings, no untrusted ally's)
             }
             wgt[r] = d + e + a;
         }

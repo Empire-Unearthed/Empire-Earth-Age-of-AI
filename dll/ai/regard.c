@@ -9,8 +9,9 @@
 // holds until another was read REGARD_HOLD minutes in a row (armies come and go). Worked out once a minute for every AI
 // of the mod (diplo_tick), alike on every PC; shown on the diplomacy screen, by the pipe's diplo why and diplo roles,
 // and to the texts (me.role(them), me.trust(them)). With [ai_base] regard_decides the decisions read it (WHAT A ROLE
-// MEANS FOR A DECISION below: so far the betrayal of an ally and a vassal's rebellion, peace and alliances, giving in -
-// a capitulation, vassalage in a treaty -, taking a vassal and demanding vassalage). Included by eeaimod.c after diplo.c.
+// MEANS FOR A DECISION below: the betrayal of an ally and a vassal's rebellion, peace and alliances, giving in -
+// a capitulation, vassalage in a treaty -, taking a vassal and demanding vassalage, and whose land its soldiers go
+// at). Included by eeaimod.c after diplo.c.
 enum { RG_NONE, RG_PROTECTOR, RG_FRIEND, RG_WARD, RG_THREAT, RG_RIVAL, RG_NOBODY, RG_DANGER, RG_ENEMY, RG_PREY, RG_N };
 internal const char *const k_rg_key[RG_N] = { "", "protector", "friend", "ward", "threat", "rival", "nobody", "danger", "enemy", "prey" };
 internal const char *const k_rg_word[RG_N] = { "", "role_protector", "role_friend", "role_ward", "role_threat", "role_rival",
@@ -117,9 +118,12 @@ internal void regard_reset(void) {
 // superiority that makes it capitulate divided by it, the strength a demand for vassalage is weighed by times it,
 // 0 never, diplo.c capit_need and treaty.c; attitude.vassal_ward = 20%: what one it sees so is worth to it as its
 // vassal - its answer to a capitulation with the tribute's worth, and above 0 it demands vassalage itself once it is
-// attitude.demand_vassal times as strong, diplo.c capit_answer and demand_vassalage; a cell may be worked out with
-// them, opinion ...). AI ai's for player j and decision `what` ("betray", "ally", "yield", "vassal"): 1 and *v - 0
-// without a role for j yet, or a cell that is no number (told once a game per AI).
+// attitude.demand_vassal times as strong, diplo.c capit_answer and demand_vassalage; attitude.attack_prey = 150%:
+// what a building of an enemy it sees so counts as a target - where its force stands along its borders and which
+// territory a push goes into, 0 no push of its own into their land, regard_attack and territories.c THE TARGETS BY
+// ROLE; a cell may be worked out with them, opinion ...). AI ai's for player j and decision `what` ("betray",
+// "ally", "yield", "vassal", "attack"): 1 and *v - 0 without a role for j yet, or a cell that is no number (told
+// once a game per AI).
 internal int regard_decides(void) { return g_set_ai[1].regard_decides; }
 internal int regard_attitude(ee_player *pl, int ai, int j, const char *what, double *v) {
     *v = 0;
@@ -136,6 +140,14 @@ internal int regard_attitude(ee_player *pl, int ai, int j, const char *what, dou
     }
     return 0;
 }
+// what a building of enemy j counts as a target of AI ai's soldiers, in percent (territories.c THE TARGETS BY ROLE):
+// its attitude.attack_<role> for j with regard_decides, 0 to RG_ATTACK_MAX - 100 without the switch, a role or a number
+#define RG_ATTACK_MAX 300
+internal int regard_attack(ee_player *pl, int ai, int j) {
+    double a;
+    if (!regard_decides() || !regard_attitude(pl, ai, j, "attack", &a)) return 100;
+    return a <= 0 ? 0 : a >= RG_ATTACK_MAX / 100.0 ? RG_ATTACK_MAX : (int)(a * 100 + 0.5);
+}
 // the pipe: diplo why's line for AI ai's reading of j
 internal void regard_dump(char *out, int ai, int j) {
     if (ai < 1 || ai > 15 || j < 1 || j > 15) return;
@@ -145,11 +157,12 @@ internal void regard_dump(char *out, int ai, int j) {
           g_opinion[ai][j], g_rg_par[ai].stronger, g_rg_par[ai].weaker, g_rg_par[ai].liked * 100, g_rg_par[ai].disliked * 100);
     if (r->pending) REPLY(" - read as %s %d of %d minutes", k_rg_key[r->pending % RG_N], r->held, REGARD_HOLD);
     REPLY("\n");
-    double b, al, y, va;
+    double b, al, y, va, at;
     if (regard_attitude(player_at(ai), ai, j, "betray", &b) && regard_attitude(player_at(ai), ai, j, "ally", &al) &&
-        regard_attitude(player_at(ai), ai, j, "yield", &y) && regard_attitude(player_at(ai), ai, j, "vassal", &va))
-        REPLY("attitude: betray %.0f%%, ally %+.0f, yield %.0f%%, vassal %+.0f%s\n", b * 100, al * 100, y * 100, va * 100,
-              regard_decides() ? "" : " (regard_decides off: not read)");
+        regard_attitude(player_at(ai), ai, j, "yield", &y) && regard_attitude(player_at(ai), ai, j, "vassal", &va) &&
+        regard_attitude(player_at(ai), ai, j, "attack", &at))
+        REPLY("attitude: betray %.0f%%, ally %+.0f, yield %.0f%%, vassal %+.0f, attack %.0f%%%s\n", b * 100, al * 100, y * 100, va * 100,
+              at * 100, regard_decides() ? "" : " (regard_decides off: not read)");
 }
 // the pipe: diplo roles - each AI's role for each player (rows the AIs)
 internal void regard_roles(char *out) {

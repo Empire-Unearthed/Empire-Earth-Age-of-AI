@@ -70,6 +70,8 @@ merge attitude = {
     vassal_ward = 40%,     // her collection: she asks as soon as she is ahead
     vassal_prey = 10%,
     demand_vassal = 200%,
+    attack_ward = 0,       // she doesn't break what she means to keep: she asks it to kneel
+    attack_threat = 50%,   // and doesn't poke the strong
 }
 
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)

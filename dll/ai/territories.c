@@ -156,7 +156,7 @@ internal int tv_holder(ee_unit *u, ee_unit_type *td) {
 #define TV_CALM 20000
 #define TV_HOT 8                  // territories looked at closer a pass
 enum { TV_QUIET, TV_FOES, TV_UNSAFE };
-struct tv_terr { uint8_t state, role, friendly, open_sea, border; short foe, fin, sold, def, hold, cit, bld, want, ships, eships, abld, ebld, tbld, open, shore, coast, ahold, town; int fish; float ratio; uint32_t unsafe_t, foe_t, eship_t; };   // bld: its buildings there; ebld: an enemy's it has seen there (work.c: no ground to settle) and those of an ally it doesn't trust yet; tbld: of them the enemies' alone (THE TARGETS below); coast, fish: THE SEAS (a water's shore along land it holds, the food in the fish it has seen there); want: the guard a held one would want; foe_t: enemy soldiers seen there last; fin: of the foes those in it, not only near (stations.c FOES AT THE BORDER)
+struct tv_terr { uint8_t state, role, friendly, open_sea, border; short foe, fin, sold, def, hold, cit, bld, want, ships, eships, abld, ebld, tbld, open, shore, coast, ahold, town; int fish, etw; float ratio; uint32_t unsafe_t, foe_t, eship_t; };   // bld: its buildings there; ebld: an enemy's it has seen there (work.c: no ground to settle) and those of an ally it doesn't trust yet; tbld: of them the enemies' alone, etw: those by what each counts (THE TARGETS, THE TARGETS BY ROLE below); coast, fish: THE SEAS (a water's shore along land it holds, the food in the fish it has seen there); want: the guard a held one would want; foe_t: enemy soldiers seen there last; fin: of the foes those in it, not only near (stations.c FOES AT THE BORDER)
 internal struct tv_st {
     unsigned version; int n; struct tv_terr *t;
     uint32_t tick, log_t;
@@ -183,6 +183,36 @@ internal void tv_border_walls(ee_player *pl, unsigned idx, uint32_t now);   // B
 // the soldiers walking between its own and its allies' land instead of standing at their stations, the pushes' count
 // in the logs worth nothing. tbld is the enemies' buildings alone - what a push goes at and an attack share stands
 // for; the border beside an untrusted ally is still guarded as a front (the shares' want).
+//
+// THE TARGETS BY ROLE (with [ai_base] regard_decides; the player 2026-12-14 to the regard plan's last row, whom an AI
+// attacks: "yes, go ahead"): shares and pushes asked only how many enemy buildings stand in a territory, whoever's.
+// Now each counts as what its owner is to the AI - its personality's attitude.attack_<role> (ai/regard.c
+// regard_attack: prey 150%, a ward 50% ...; 100% without the switch) -, summed by territory in etw (percent: 100 x
+// tbld without the switch). The shares weigh a territory's enemy buildings times their average (tv_target_pct), a
+// push goes into the neighbour with the highest sum - and into none whose buildings all count 0: no push of its own
+// into the land of one it sees so (what comes at it is fought as ever: the defence asks no role). By territory, not
+// by building: a push into a territory two enemies share goes at whatever stands there. Tests: diplo targets A.
+internal int tv_target_pct(const struct tv_terr *t) { return t->tbld > 0 ? t->etw / t->tbld : 100; }
+// the pipe's diplo targets A: what each enemy's buildings count as targets of AI ai's, and its view's territories with them
+internal void tv_targets_dump(char *out, int ai) {
+    ee_player *pl = ai > 0 && ai < 16 ? player_at(ai) : NULL;
+    if (!pl || !mod_ai(ai)) { REPLY("error: P%d is no AI of the mod\n", ai); return; }
+    const struct tv_st *s = &g_tv[ai];
+    REPLY("P%d's targets (territories.c THE TARGETS BY ROLE; regard_decides %d):\n", ai, regard_decides());
+    for (int j = 1; j < nplayers() && j < 16; j++) {
+        ee_player *pj = player_at(j);
+        if (j == ai || !pj || is_out(pj)) continue;
+        if (is_enemy(pl, pj)) REPLY("  enemy P%d, its %s: a building counts %d%%\n", j, regard_role_key(ai, j), regard_attack(pl, ai, j));
+        else if (ally_untrusted(pl, pj)) REPLY("  P%d, at peace or allied and not trusted yet: no target, its land no friendly land\n", j);
+    }
+    for (int r = 0; r < s->n; r++) {
+        if (!s->t[r].ebld) continue;
+        REPLY("  territory %d at %d,%d%s: %d enemy buildings known, as targets %d%% (sum %d)", r, g_ter.t[r].c.x, g_ter.t[r].c.y,
+              s->t[r].role != TVR_NONE ? " (its own)" : "", s->t[r].tbld, tv_target_pct(&s->t[r]), s->t[r].etw);
+        if (s->t[r].ebld > s->t[r].tbld) REPLY("; %d of players not trusted yet", s->t[r].ebld - s->t[r].tbld);
+        REPLY("\n");
+    }
+}
 // an enemy land soldier of pl's that it sees
 internal int tv_foe_unit(ee_player *pl, ee_unit *u, ee_unit_type *td) {
     ee_player *o = unit_get_owner(u);
@@ -224,8 +254,10 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
         s->version = g_ter.version; s->n = s->t ? g_ter.n : 0;
     }
     if (!s->n) return;
-    for (int r = 0; r < s->n; r++) { s->t[r].foe = s->t[r].fin = s->t[r].sold = s->t[r].def = s->t[r].hold = s->t[r].cit = s->t[r].bld = s->t[r].ships = s->t[r].eships = s->t[r].abld = s->t[r].ebld = s->t[r].tbld = s->t[r].ahold = s->t[r].town = 0; s->t[r].fish = 0; s->t[r].ratio = 0; }
+    for (int r = 0; r < s->n; r++) { s->t[r].foe = s->t[r].fin = s->t[r].sold = s->t[r].def = s->t[r].hold = s->t[r].cit = s->t[r].bld = s->t[r].ships = s->t[r].eships = s->t[r].abld = s->t[r].ebld = s->t[r].tbld = s->t[r].ahold = s->t[r].town = 0; s->t[r].fish = s->t[r].etw = 0; s->t[r].ratio = 0; }
     g_tv_adrop_n[idx] = g_tv_odrop_n[idx] = 0;
+    int aw[16];   // THE TARGETS BY ROLE: what a building of each player counts
+    for (int j = 0; j < 16; j++) aw[j] = j > 0 && j != (int)idx && player_at(j) ? regard_attack(pl, (int)idx, j) : 100;
     for (struct grid_it it = grid_it_all(1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         if (!unit_alive(u) || !unit_on_map(u)) continue;
@@ -252,7 +284,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
                 if (is_enemy(pl, o) || ally_untrusted(pl, o)) {   // diplo.c TRUST: an ally not trusted yet - its land no friendly land, the border beside it a front
                     if (!is_enemy(pl, o)) { if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td)) && s->t[ro].ebld < 0x7FFF) s->t[ro].ebld++; }
                     else if (tv_warship(it.td) && seen_by(u, pl)) { s->t[ro].eships++; s->t[ro].eship_t = now ? now : 1; }
-                    else if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td)) && seen_by(u, pl) && s->t[ro].ebld < 0x7FFF) { s->t[ro].ebld++; s->t[ro].tbld++; }   // in sight or remembered (attack.c seen_by) - not every one on ground it ever explored (a computer player has the whole map explored from the start: it knew each enemy building as it was laid)
+                    else if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td)) && seen_by(u, pl) && s->t[ro].ebld < 0x7FFF) { s->t[ro].ebld++; s->t[ro].tbld++; s->t[ro].etw += aw[player_get_index(o) & 15]; }   // in sight or remembered (attack.c seen_by) - not every one on ground it ever explored (a computer player has the whole map explored from the start: it knew each enemy building as it was laid)
                 }
                 else if ((class_is_building(ofam)) && !is_wall(unit_type_get_id(it.td))) { s->t[ro].abld++; s->t[ro].ahold = (short)(s->t[ro].ahold + tv_holder(u, it.td)); }   // not a wall's pieces: see bld
             }
@@ -280,7 +312,7 @@ internal void tv_tick(ee_player *pl, unsigned idx, uint32_t now) {
         ee_player *o = q->owner > 0 && q->owner < 16 ? player_at(q->owner) : NULL;
         if (q->kind != 0 || q->u || q->x < 0 || !o || !is_enemy(pl, o) || is_wall(q->type)) continue;
         unsigned ro = ter_near(q->x, q->y);
-        if (ro < (unsigned)s->n && s->t[ro].ebld < 0x7FFF) { s->t[ro].ebld++; s->t[ro].tbld++; }
+        if (ro < (unsigned)s->n && s->t[ro].ebld < 0x7FFF) { s->t[ro].ebld++; s->t[ro].tbld++; s->t[ro].etw += aw[q->owner & 15]; }
     }
     for (int k = 0; k < in->n; k++) {   // the soldiers it saw there and doesn't see now
         struct intel_rec *q = &in->r[k];

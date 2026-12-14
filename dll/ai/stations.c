@@ -2111,7 +2111,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
     static int tc[PR_T], ac[PR_T], tcs[PR_T], acs[PR_T], fx[PR_T], fy[PR_T], fn[PR_T];
     static ivec2 rally[PR_T];
     static uint8_t anc[PR_T];
-    static struct { ivec2 p; short ter; uint8_t temple; } eb[SN_EB];   // temple: TEMPLE FIRST
+    static struct { ivec2 p; short ter; uint8_t temple, owner; } eb[SN_EB];   // temple: TEMPLE FIRST; owner: whose (the log's)
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct sn_st *z = &g_sn[idx];
     struct tv_st *s = &g_tv[idx];
@@ -2213,7 +2213,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         ivec2 p = unit_get_tile(u);
         unsigned r = ter_near(p.x, p.y);
         if (r >= (unsigned)n) continue;
-        if (fr_building(it.td)) { if (fr_target(it.td) && neb < SN_EB) { eb[neb].p = p; eb[neb].temple = unit_type_get_id(it.td) == UT(B_TEMPLE); eb[neb++].ter = (short)r; } }   // fronts.c fr_target: no wall piece, no gate
+        if (fr_building(it.td)) { if (fr_target(it.td) && neb < SN_EB) { eb[neb].p = p; eb[neb].temple = unit_type_get_id(it.td) == UT(B_TEMPLE); eb[neb].owner = (uint8_t)(player_get_index(o) & 15); eb[neb++].ter = (short)r; } }   // fronts.c fr_target: no wall piece, no gate
         else if (ms_land_soldier(u, it.td)) { fx[r] += p.x; fy[r] += p.y; fn[r]++; g_sn_foe_t[idx] = now ? now : 1; }   // THE GUARD SET FREE
     }
     // STATIONS: the shares in soldiers
@@ -2306,7 +2306,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (g_ter.t[r].water || s->t[r].role == TVR_NONE || tc[r] <= 0) continue;
         for (int k = 0; k < g_ter.t[r].nbn; k++) {
             unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
-            if (o < (unsigned)n && !g_ter.t[o].water && s->t[o].tbld && PR_ATTACK + s->t[o].tbld > a) a = PR_ATTACK + s->t[o].tbld;
+            if (o < (unsigned)n && !g_ter.t[o].water && s->t[o].tbld && pr_attack_w(&s->t[o], 0) > a) a = pr_attack_w(&s->t[o], 0);
         }
         afront[r] = a > 0;
         // ... and across the water where pushes go across (ACROSS; the player 2026-11-20: "siege also seems stuck on one
@@ -2315,7 +2315,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
             wk_across_build();
             for (int q = 0; r < g_wkx.n && q < g_wkx.no[r]; q++) {
                 unsigned o = g_wkx.o[r][q];
-                if (o < (unsigned)n && s->t[o].tbld && PR_ATTACK + s->t[o].tbld > a) a = PR_ATTACK + s->t[o].tbld;
+                if (o < (unsigned)n && s->t[o].tbld && pr_attack_w(&s->t[o], 0) > a) a = pr_attack_w(&s->t[o], 0);
             }
         }
         tcs[r] = a; wsum += a;
@@ -2618,7 +2618,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (!sn_calm(t)) { SN_NOPUSH("%s", t->state == TV_UNSAFE ? "being lost" : "enemy soldiers in it"); continue; }
         if (!player_ai_toggle(pl, SM_AIT_ATTACK)) { SN_NOPUSH("%s", "the scenario's Attack toggle off"); continue; }
         if (sn_stale(idx) && !creep_wood(idx)) { SN_NOPUSH("%s", "a stalemate with no wood"); continue; }
-        int slot = -1, busy = 0, into = -1, there = 0, cn = 0, bi = -1, bd = 0;
+        int slot = -1, busy = 0, into = -1, there = 0, cn = 0, bi = -1, bd = 0, spared = 0;
         for (int k = 0; k < SN_PUSHES; k++) {
             struct sn_push *p = &z->push[k];
             if (p->on && p->from == r) busy = 1;
@@ -2654,7 +2654,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
         if (slot < 0) { SN_NOPUSH("%s", "all push slots taken"); continue; }
         for (int k = 0; k < g_ter.t[r].nbn; k++) {
             unsigned o = g_ter.nb[g_ter.t[r].nb0 + k].to;
-            if (o < (unsigned)n && !g_ter.t[o].water && s->t[o].tbld && (into < 0 || s->t[o].tbld > s->t[into].tbld)) into = (int)o;   // (territories.c THE TARGETS: an enemy's buildings, not those of an ally it doesn't trust yet)
+            if (o >= (unsigned)n || g_ter.t[o].water || !s->t[o].tbld) continue;   // (territories.c THE TARGETS: an enemy's buildings, not those of an ally it doesn't trust yet)
+            if (s->t[o].etw <= 0) { spared++; continue; }   // THE TARGETS BY ROLE: the most as targets, none that count 0
+            if (into < 0 || s->t[o].etw > s->t[into].etw) into = (int)o;
         }
         int across = 0;
         if (into < 0) {   // ACROSS: no enemy beside it over land - one across the water
@@ -2666,7 +2668,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 // what holds it, and the judging below sizes the push by it (blind, every push went at an enemy home
                 // island never looked at: soldiers -21.6 a game)
                 if (!g_sn_seen[idx][o] || now < g_sn_look[idx][o] || now - g_sn_look[idx][o] >= SN_RESCOUT) continue;
-                if (o < (unsigned)n && s->t[o].tbld && (into < 0 || s->t[o].tbld > s->t[into].tbld)) { into = (int)o; across = 1; }
+                if (o >= (unsigned)n || !s->t[o].tbld) continue;
+                if (s->t[o].etw <= 0) { spared++; continue; }
+                if (into < 0 || s->t[o].etw > s->t[into].etw) { into = (int)o; across = 1; }
             }
         }
         int ti = -1;   // A SCENARIO'S TARGETS: a neighbour with an attack target first, else the enemy's nearest one
@@ -2685,7 +2689,7 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                 }
             }
         }
-        if (into < 0) { SN_NOPUSH("%s", "no enemy building known beside it, nor across the water lately looked at"); continue; }
+        if (into < 0) { SN_NOPUSH("%s", spared ? "beside it only buildings of enemies it starts no push at (how it sees them: attitude.attack 0)" : "no enemy building known beside it, nor across the water lately looked at"); continue; }
         if (PUSH_TOGETHER(idx) && !across) {   // ONE PUSH A TARGET
             int jp = -1;
             unsigned land = area_id(rally[r], 2);
@@ -2787,6 +2791,9 @@ internal void stations_tick(ee_player *pl, uint32_t now) {
                               idx, now / 60000.0, r, into, across ? " across the water" : "", cn, ti >= 0 ? "scenario's target" : "building", p->at.x, p->at.y, (double)ratio, g_sgs_foe.n, g_sn_def_n, g_sn_reach_n,
                               intel_looked_ago(pl, aim.x, aim.y) == 0xFFFFFFFFu ? -1.0 : intel_looked_ago(pl, aim.x, aim.y) / 60000.0,
                               across ? " - the ferry carries them to the beach" : "");
+        if (g_log && bi >= 0)   // THE TARGETS BY ROLE (territories.c): whose land it is
+            log_locked("# stations: P%u at %.1f min: the push into %d goes at P%d's building, its %s - the %d enemy buildings there count %d%% as targets\n", idx, now / 60000.0, into, eb[bi].owner,
+                       regard_role_key((int)idx, eb[bi].owner), s->t[into].tbld, tv_target_pct(&s->t[into]));
     }
     if (bar_held && z->bu_look && now > z->bu_look) z->bu_wait += now - z->bu_look;   // BUILD-UP's PATIENCE
     z->bu_look = now;

@@ -67,6 +67,8 @@ merge attitude = {
     yield_danger = 50%,     // and hardly to one he hates
     vassal_prey = 10%,      // submit or be destroyed: he asks, and takes who kneels
     demand_vassal = 250%,
+    attack_prey = 200%,     // the weak first
+    attack_ward = 100%,     // a ward at war with him is an enemy like any
 }
 
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)
