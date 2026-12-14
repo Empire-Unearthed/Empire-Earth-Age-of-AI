@@ -386,7 +386,7 @@ prompt = {
         "and the war between you would end"),
     // in braces: {them}
     sit_break_peace => "you were at peace with {them}, and you end it now: you declare war on them, by your own choice",
-    sit_threaten => "you are at peace with {them}, and you threaten them now: they pay you a tribute each minute, or you declare war on them",
+    sit_threaten => "you are at peace with {them}, and you threaten them now: they pay you a tribute, or you declare war on them",
     sit_threat_yield => "{them} threatened you, and you give in: they get what they demand",
     sit_threat_defy => "{them} threatened you, and you refuse: you give them nothing, whatever they do next",
     // in braces: {them}
@@ -451,7 +451,7 @@ prompt = {
     pair_demand_vassal => "{me} is beating {them} and demands that {them} becomes its vassal",
     // in braces: {me} {them}
     pair_break_peace => "{me} ends its peace with {them} and declares war on {them}",
-    pair_threaten => "{me} threatens {them}: a tribute each minute, or war",
+    pair_threaten => "{me} threatens {them}: a tribute, or war",
     pair_threat_yield => "{me} gives in to the threat of {them}",
     pair_threat_defy => "{me} refuses to give in to the threat of {them}",
     // in braces: {me} {them}

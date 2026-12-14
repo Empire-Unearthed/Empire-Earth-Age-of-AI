@@ -94,7 +94,12 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   under it Propose, What would it take?, Clear and a line to write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations
   and the tributes running. On the right the items in colours (resources gold, peace grey, an alliance green,
   war red), a click each into your offer: a tribute (a line of 100 - in it who gives it, you or the
-  other, the resource to pick, the amount to type and once or each minute for 10 minutes), peace, an alliance, it becoming your vassal, war (one entry: its line in your offer has a
+  other, the resource to pick, the amount to type and once or each minute for 10 minutes), peace, an alliance, it becoming your vassal,
+  an income share (its line: who gives it, you or the other, and how much - 25, 50 or 75% of what the giver gathers
+  from then on; it arrives less the tribute fee, and tributes received or refunds are not shared. It is no timed
+  deal: it stands until a treaty of the two sets another share (0%: none) or they go to war - so both must agree
+  to it and to its end, and the giver's own way out is a declaration of war. A player gives away 75% at most in
+  all; the header says what runs: "Gives you of its income: 25%"), war (one entry: its line in your offer has a
   button for who declares it, you or it, and one for on whom - the player you talk to first, then each other war that
   can be), and beside it leaving an alliance (orange, its line the same: who leaves, you or it, and with whom; the two
   are neutral then - no war, no betrayal, but an AI left behind thinks worse of the one who left) - grey while it can't
@@ -109,7 +114,7 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   yet: half; one kept: two thirds; one left empty: a third - threats to others count half) times what the war would
   cost it (nothing from an AI twice your strength, the most from one a quarter of it; more while it fights someone
   as strong as itself) - "500 gold or else war" is no longer weighed as 500 gold for nothing. Giving in costs you
-  its opinion, and for 9 minutes after it has given in no second threat weighs with it. An offer to a computer
+  its opinion, and for 10 minutes after it has given in no second threat weighs with it. An offer to a computer
   player is proposed: the AI
   answers by its personality's rules (what the treaty is worth to it, its opinion, its pride after a declaration of
   war, its allies' say) and, when it refuses for the price alone, names the tribute that would do; "What would it
@@ -218,17 +223,20 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   itself once it is `demand_vassal` times as strong (Livia at twice, Khan at 2.5 times: "submit or be destroyed");
   new lines `demand_vassal`, `demand_submit`, `demand_defy`, `demand_accepted`. Of you too: the demand stands as a
   card on the diplomacy screen ("demands: You: Becomes vassal", Accept / Reject; or set the AI to allied) - accepted,
-  you are its vassal: allied, "Your lord" on the screen, free again by declaring war on it. And whose land its
+  you are its vassal: allied, "Your lord" on the screen, free again by declaring war on it. With the demand an AI
+  asks a share of what its vassal gathers (`demand_share`: 25%, Khan half - the card's second item; no vassal pays
+  by itself, and a computer player that would submit but not at that price submits without). And whose land its
   soldiers go at: `attack_<role>` is what an enemy's building counts where the AI's force stands along its borders
   and where a push goes (`attack_prey = 150%`, `attack_ward = 50%`; 0: no push into their land - Khan takes the
   weak first, Livia starts no push at a ward). And whom it ends a peace with: an AI never did - now, at peace
   for 10 minutes with a player it sees as prey, an enemy or a nobody (`war_<role>`: times its chance a minute), it
-  declares war, with its new line `break_peace`; not on one it shares an ally with, not while they pay it a
-  tribute each minute, not while it is at war with someone no weaker than itself. And it may threaten first:
-  `threaten` is the share of such peaces it announces - a tribute each minute for 10 minutes (`threat_tribute`,
-  of the resource you have most of) or else war, its new line `threaten`. You have 3 minutes to answer (the
-  diplomacy screen's card; with the game's own screen: set it to allied to pay), no answer is a refusal. Paid, the
-  peace holds while the tribute runs; refused, it declares the war within a minute - unless it bluffed (`bluff`:
+  declares war, with its new line `break_peace`; not on one it shares an ally with, not while they pay it for the
+  peace, not while it is at war with someone no weaker than itself. And it may threaten first:
+  `threaten` is the share of such peaces it announces - a tribute, once (`threat_tribute`, of the resource you have
+  most of), or of one it is four times as strong as a quarter of what they gather from then on (`threat_share`: a
+  raw deal without a lord's protection, so only then) - or else war, its new line `threaten`. You have 3 minutes to
+  answer (the diplomacy screen's card; with the game's own screen: set it to allied to pay), no answer is a refusal.
+  Paid, the peace holds for 10 minutes - a share: while it runs; refused, it declares the war within a minute - unless it bluffed (`bluff`:
   the share of its threats it doesn't mean - the Fox's half; she also threatens where she couldn't afford the
   war). Its empty threats are counted as yours are. An AI threatened answers with `threat_yield` or `threat_defy`.
 

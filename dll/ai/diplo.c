@@ -47,7 +47,8 @@
 //   a peace ended (with regard_decides; PEACE BROKEN below, peace_break): at peace - neutral, not allied - for 10+
 //     minutes with a player it sees in a role its attitude.war_<role> gives a share for: that share times the
 //     betrayal's chance per minute - then war (line break_peace). Without the switch an AI never ends a peace.
-//     It may threaten first (ai/treaty.c AN AI THREATENS): a tribute each minute or else war, kept unless a bluff.
+//     It may threaten first (ai/treaty.c AN AI THREATENS): a tribute - of one far weaker a share of its income - or
+//     else war, kept unless a bluff.
 //   Threat: per AI and player, that player's soldiers within 20 tiles of the AI's base, summed over the 10-s scans
 //   (x0.8 each scan: ~5 x the soldiers there now). An alliance is never offered to a player whose army is in the
 //   AI's base (threat 10+) - the strongest player isn't always the one doing the damage.
@@ -74,7 +75,8 @@
 // VASSALAGE DEMANDED (with regard_decides; demand_vassalage): an AI asks it of an enemy itself - one it would have
 // as a vassal for nothing (attitude.vassal_<role> above 0) once it is attitude.demand_vassal times as strong. Of a
 // human it is a standing offer (below; kind 3): accepted, the human is its vassal - allied, "Your lord" on the
-// screen, free again by declaring war on it (a betrayal like any).
+// screen, free again by declaring war on it (a betrayal like any). With it the AI asks a share of what they gather
+// (attitude.demand_share; ai/treaty.c INCOME SHARES) - no vassal pays by itself.
 //
 // STANDING OFFERS: an offer to a human - an alliance, a capitulation, the language model's peace, a block's peace,
 // a demand to become its vassal -
@@ -536,6 +538,13 @@ internal const char *regard_role_key(int ai, int j);
 internal int regard_attitude(ee_player *pl, int ai, int j, const char *what, double *v);
 internal float treaty_vassal_score(int ai, int lord, const char **hard);   // ai/treaty.c
 internal int treaty_pays_to(int from, int to);   // ai/treaty.c: a tribute each minute of from's to `to` still runs
+internal int treaty_share_of(int from, int to);   // ... the percent of its income from gives `to` (INCOME SHARES)
+internal int threat_paid(int from, int to, uint32_t now);   // ... `to` gave in to a threat of from's lately
+internal int share_asked(int ai, int j, const char *key);   // ... the share AI ai asks of j by its personality (AN AI ASKS A SHARE)
+internal void share_ask(int ai, int j, int pct);            // ... its standing demand's, kept for the answer
+internal int share_ask_of(int ai, int j);
+internal void share_set(int by, int to, int pct);
+internal float share_score(int ai, int g, int k, int pct);
 internal int threat_open(int ai, int j);         // ai/treaty.c AN AI THREATENS: ai's threat to j stands
 internal int threat_may(int ai, int j, uint32_t now);
 internal int threat_due(int ai);
@@ -1042,16 +1051,18 @@ internal void betray_now(ee_player *pl, int ai, int j, uint32_t now) {
 // for PEACE_HOLD_MS by how it sees them: its personality's attitude.war_<role> (prey 200%, an enemy 100%, a nobody
 // 50%, the others 0) times the betrayal's chance a minute, (100 - loyalty) x aggression / 100000. Not one of its own
 // block (allies in common: inside a block there is peace - blocks_pass would make it at once; that link ends by a
-// betrayal), not while an offer stands between the two, not while they pay it a tribute each minute (a treaty's:
-// paid for), and not while it is at war with someone no weaker than itself (no second front it can't afford). War on
+// betrayal), not while an offer stands between the two, not while the peace is paid for (they pay it a tribute each
+// minute or a share of their income - a treaty's -, or gave in to a threat of its THREAT_AGAIN_MS ago at most), and
+// not while it is at war with someone no weaker than itself (no second front it can't afford). War on
 // that player alone, begun by the AI (declare_war: the other side's record, the victim's opinion and answer as for
 // any declaration - no betrayal, they were not allied); line break_peace. g_peace_since is read off the relations
 // once a minute (peace_track: whoever made the peace - a treaty, a block, a save from before - it counts from the
 // look that found it). peace_break_why: why not (NULL: it would - *chance per 100000 a minute; *front: nothing but
 // the second front holds it back, the chance set all the same - what a bluffer threatens at). Tests: diplo peace A
 // (its peaces and why it keeps each), diplo break A B (now, without the dice).
-// THE THREAT BEFORE IT (ai/treaty.c AN AI THREATENS): where the dice fall the AI may first ask for a tribute each
-// minute "or else war" (attitude.threaten: the share of its peaces it ends so; one threat to a player per
+// THE THREAT BEFORE IT (ai/treaty.c AN AI THREATENS): where the dice fall the AI may first ask for a tribute - of
+// one far weaker a share of its income - "or else war" (attitude.threaten: the share of its peaces it ends so; one
+// threat to a player per
 // THREAT_AGAIN_MS) - accepted, the peace is paid for; refused, it declares the war at its next minute (threat_due,
 // before anything else it does: its word), a bluff (attitude.bluff) lets the time run out. No end of the peace while
 // its threat stands.
@@ -1086,6 +1097,8 @@ internal const char *peace_break_why(ee_player *pl, int ai, int j, uint32_t now,
     if (g_offer_t[ai][j] || g_offer_t[j][ai]) return "an offer stands between the two";
     if (threat_open(ai, j)) return "its threat to them stands";
     if (treaty_pays_to(j, ai)) return "paid for: their tribute each minute still runs";
+    if (treaty_share_of(j, ai)) return "paid for: they give it a share of their income";
+    if (threat_paid(ai, j, now)) return "paid for: they gave in to its threat";
     if (!regard_attitude(pl, ai, j, "war", &share) || share <= 0) {
         os_sprintf(why, "not one it sees as %s (war 0)", regard_role_key(ai, j));
         return why;
@@ -1119,6 +1132,13 @@ internal void peace_break(ee_player *pl, int ai, int j, uint32_t now, int kept) 
 // offer (g_offer_kind 3; the system line vassal_demand, the diplomacy screen's card with Accept and Reject): the
 // war goes on until they accept (offer_accept: allied, its vassal; line demand_accepted), it is off without a line
 // once the AI is no longer 3/4 of demand_vassal times as strong (offer_off). Tests: diplo demand A B.
+// THE SHARE WITH IT (the player 2026-12-14: an income share "fits well with vassals, i wouldt put it in directly
+// but make it a common demand from the ai for vassalage"): the demander asks attitude.demand_share of what they
+// gather too (treaty.c share_asked; eeaimod's 25%). An AI weighs both together (the vassal's score and the share's:
+// treaty.c share_score) - one that would be the vassal but not at that price becomes it without the share: the
+// demander wanted the vassal for nothing. A human's standing offer carries it (the system line vassal_demand_share,
+// the card's second item; offer_accept sets it). It runs as any share: until a treaty of the two sets another, or a
+// war - the vassal's rebellion.
 #define DEMAND_MS 600000u
 internal void demand_vassalage(int ai, int j, uint32_t now) {
     ee_player *pl = player_at(ai), *pj = player_at(j);
@@ -1126,26 +1146,32 @@ internal void demand_vassalage(int ai, int j, uint32_t now) {
     if (!pl || !pj) return;
     g_demand_last[ai][j] = now ? now : 1;
     persona_say(pl, L_DEMAND_VASSAL, pj, NULL);
+    int share = share_asked(ai, j, "attitude.demand_share");   // THE SHARE WITH IT
     if (!mod_ai(j)) {   // a human: it stands (STANDING OFFERS)
+        char pct[8];
+        snprintf(pct, sizeof pct, "%d%%", share);
         g_offer_t[ai][j] = now ? now : 1;
         g_offer_kind[ai][j] = 3;
         g_offer_vs[ai][j] = 0;
-        block_line(j, sysf("vassal_demand", pl, pj, NULL, NULL));
-        if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min demands vassalage of P%d (human): power %.0f vs %.0f, its %s - it stands\n",
-                           ai, now / 60000.0, j, power_of(ai), power_of(j), regard_role_key(ai, j));
+        share_ask(ai, j, share);
+        block_line(j, share ? sysf("vassal_demand_share", pl, pj, NULL, "share", pct, NULL) : sysf("vassal_demand", pl, pj, NULL, NULL));
+        if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min demands vassalage of P%d (human), with %d%% of what it gathers: power %.0f vs "
+                           "%.0f, its %s - it stands\n", ai, now / 60000.0, j, share, power_of(ai), power_of(j), regard_role_key(ai, j));
         return;
     }
-    float s = treaty_vassal_score(j, ai, &hard);
+    float s = treaty_vassal_score(j, ai, &hard), with = share ? s + share_score(j, j, ai, share) : s;
     if (s > 0 && block_veto(j, ai, now, NULL)) s = -1;   // its side and the demander's can't be one block
+    if (s <= 0 || with <= 0) share = 0;   // (the vassal alone, when it would be that)
     if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min demands vassalage of P%d (AI): power %.0f vs %.0f, its %s; P%d answers: "
-                       "score %.0f%s%s (P%d its %s)\n", ai, now / 60000.0, j, power_of(ai), power_of(j), regard_role_key(ai, j), j, s,
-                       hard ? ", " : "", hard ? hard : "", ai, regard_role_key(j, ai));
+                       "score %.0f%s%s, with the share asked %.0f - %d%% of what it gathers (P%d its %s)\n", ai, now / 60000.0, j, power_of(ai),
+                       power_of(j), regard_role_key(ai, j), j, s, hard ? ", " : "", hard ? hard : "", with, share, ai, regard_role_key(j, ai));
     if (s > 0) {
         make_peace(j, ai, now, REL_ALLIED);
         make_peace(ai, j, now, REL_ALLIED);
         g_offer_t[ai][j] = g_offer_t[j][ai] = 0;
         g_lord[j] = ai;
         g_lord_since[j] = now ? now : 1;
+        if (share) share_set(j, ai, share);
         op_event(OP_SURRENDER, ai, j, 10, 0);
         persona_say(pj, L_DEMAND_SUBMIT, pl, NULL);
     } else {
@@ -1205,6 +1231,7 @@ internal void diplo_initiative(ee_player *pl, int ai, uint32_t now) {
         if (!pj || j == ai || is_out(pj) || stance_of(pl, j) || !g_ally_since[ai][j] || now - g_ally_since[ai][j] < 600000) continue;
         if (g_rel_two_sided && !allied_with(ai, j)) continue;   // at peace only (neutral): no ally to betray - PEACE BROKEN's
         if (g_lord[ai] == j) continue;   // capitulated to j: keeps its word
+        if (treaty_share_of(j, ai)) continue;   // j gives it a share of its income: paid for, as a peace (PEACE BROKEN)
         // with blocks: the victim's whole block (everyone the AI is linked with through j) - its power, its lord
         int blk[16], lord_in = 0;
         float bpow = power_of(j);
@@ -1408,14 +1435,18 @@ internal void offer_accept(int ai, int j, uint32_t now) {
     int demand = g_offer_kind[ai][j] == 3;
     g_offer_t[ai][j] = 0;
     g_offer_ignored[ai][j] = 0;
-    if (demand) {   // j gives in to its demand: allied, j its vassal
+    if (demand) {   // j gives in to its demand: allied, j its vassal - with the share of its income the demand asked
+        int share = share_ask_of(ai, j);
         make_peace(ai, j, now, REL_ALLIED);
         g_lord[j] = ai;
         g_lord_since[j] = now ? now : 1;
         g_war_since[ai][j] = g_war_since[j][ai] = 0;
+        if (share > treaty_share_of(j, ai)) share_set(j, ai, share);
+        share_ask(ai, j, 0);
         op_event(OP_SURRENDER, ai, j, 10, 0);
         persona_say(pl, L_DEMAND_ACCEPTED, pj, NULL);
-        if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min: P%d gives in to its demand - its vassal\n", ai, now / 60000.0, j);
+        if (g_log) fprintf(g_log, "# diplomacy: P%d at %.1f min: P%d gives in to its demand - its vassal, %d%% of what it gathers\n", ai,
+                           now / 60000.0, j, treaty_share_of(j, ai));
     } else if (capit) {
         make_peace(ai, j, now, REL_ALLIED);   // it fought on until now
         int paid_total = pay_promise(ai, j, g_say_tribute);
@@ -1694,6 +1725,7 @@ internal void leads_release(int ai) {
 }
 internal void treaty_pays(void);       // (treaty.c)
 internal void treaty_threats(void);    // (treaty.c)
+internal void treaty_shares(void);     // (treaty.c INCOME SHARES)
 internal void treaty_requests(void);
 internal void diplo_safe_point(void) {
     victory_off_pass();
@@ -1704,6 +1736,7 @@ internal void diplo_safe_point(void) {
     }
     treaty_pays();   // the tributes each minute: by game time, on every PC
     treaty_threats();   // the threats refused: kept or empty
+    treaty_shares();    // the income shares: ended by a war, the minutes' marks
     for (int i = 1; i < 16; i++) {   // attacks made of citizens: called off whatever the stance
         if (!g_cancel_cit_queue[i]) continue;
         LONG q = os_atomic_xchg(&g_cancel_cit_queue[i], 0);

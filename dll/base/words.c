@@ -38,6 +38,7 @@ internal const char *const k_words[] = {
     "ds_ti_war", "ds_ti_leave", "ds_ti_tribute", "ds_tr_gives_all", "ds_give", "ds_threaten", "ds_tr_given", "ds_tr_gift", "ds_tr_declared", "ds_tr_left",
     "ds_ti_or_war", "ds_ti_or_leave", "ds_tr_r_gift_war", "ds_threat_left", "ds_threat_left_leave", "ds_threat_empty", "ds_tr_you_threaten", "ds_in_threatens",
     "ds_in_threatens_stance", "ds_in_threatens_see", "ds_threat_unanswered",
+    "ds_ti_share", "ds_tr_r_share_same", "ds_tr_r_share_max", "ds_tr_r_share_war", "ds_share_ended", "ds_share_in", "ds_share_out",
     "mem_start", "mem_peace", "mem_alliance", "mem_war", "mem_betrayal", "mem_tribute", "mem_deal", "mem_refused", "mem_spared", "mem_surrender", "mem_betrayed_other", "mem_lord_betrayed", "mem_left_alliance", "ds_sees_you_as", "role_protector", "role_friend", "role_ward", "role_threat", "role_rival", "role_nobody", "role_danger", "role_enemy", "role_prey", "rg_stronger", "rg_equal", "rg_weaker", "rg_trusted", "rg_distrusted", "mem_allied_time", "mem_war_time", "mem_common_enemy", "mem_forgiven", "mem_earlier", "mem_attacked_ally", "mem_threatened", "mem_gave_in", "mem_empty_threat", "mem_broken_tribute", "mem_help", "mem_losses", "ds_counter", "ds_declare_war", "ds_war_sure", "ds_declares_war", "ds_leaves_alliance", "ds_once", "ds_per_minute", "ds_your_offer", "ds_tr_you_propose", "ds_mark_vassal", "ds_tr_running", "ds_min_left",
     "size", "amount",                                                      // shared: others are it (map_forest_size, map_forests)
 };

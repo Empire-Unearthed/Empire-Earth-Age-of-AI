@@ -107,6 +107,9 @@ attitude = {
     vassal_friend = 10%, vassal_rival = 0, vassal_enemy = -10%,
     vassal_ward = 20%, vassal_nobody = 0, vassal_prey = -10%,
     demand_vassal = 300%,
+    // demand_share: with that demand I ask a share of what they gather from then on - 25%, 50% or 75% (0: none). A
+    // computer player that would be my vassal, but not at that price, becomes it without; you get both in one offer
+    demand_share = 25%,
     // attack: whose land my soldiers go at. An enemy's building counts times this where I share out my force along
     // my borders (more of it stands beside those that count more) and where a push goes (into the neighbouring
     // territory whose enemy buildings count the most). 100%: a building is a building; 0: I start no push into the
@@ -115,19 +118,23 @@ attitude = {
     attack_friend = 50%, attack_rival = 100%, attack_enemy = 150%,
     attack_ward = 50%, attack_nobody = 100%, attack_prey = 150%,
     // war: ending a peace - with one I am at peace with, not allied: 10 minutes of peace at least, no ally in
-    // common, not while they pay me a tribute each minute, not while I am at war with someone no weaker than I am.
+    // common, not while they pay me for it (a tribute each minute, a share of their income, or they gave in to my
+    // threat in the last 10 minutes), not while I am at war with someone no weaker than I am.
     // Times my chance a minute, (100% - loyalty) x aggression / 10 (a betrayal's); 0: never one I see so
     war_protector = 0, war_threat = 0, war_danger = 0,
     war_friend = 0, war_rival = 0, war_enemy = 100%,
     war_ward = 0, war_nobody = 50%, war_prey = 200%,
-    // threats: where I would end a peace I may say so first - they pay me a tribute each minute for 10 minutes, or
-    // it is war. threaten: the share of such peaces I announce (the rest I end without a word); threat_tribute: what
-    // I ask each minute, of the resource they have most of (never more than they can pay for all ten minutes; who
-    // has nothing to give gets no warning). They accept: the peace holds while they pay, then I may
-    // ask again. They refuse (a human's silence for 3 minutes is a refusal): I declare the war - but for bluff, the
-    // share of my threats I don't mean. With a bluff above 0 I also threaten where I couldn't afford the war (at war
-    // with someone no weaker than I am): those never meant. An empty threat is remembered: the next is believed less
-    threaten = 100%, threat_tribute => 50 + them.stock / 100, bluff = 0,
+    // threats: where I would end a peace I may say so first - they pay me a tribute, once, or it is war. threaten:
+    // the share of such peaces I announce (the rest I end without a word); threat_tribute: what I ask, of the
+    // resource they have most of (never more than they have; who has nothing to give gets no warning);
+    // threat_share: above 0 I ask that share of what they gather from then on instead (25%, 50% or 75%) - a raw deal
+    // without a lord's protection, so only of one far weaker. They accept: the peace holds for 10 minutes (a share:
+    // while it runs), then I may ask again. They refuse (a human's silence for 3 minutes is a refusal): I declare
+    // the war - but for bluff, the share of my threats I don't mean. With a bluff above 0 I also threaten where I
+    // couldn't afford the war (at war with someone no weaker than I am): those never meant. An empty threat is
+    // remembered: the next is believed less
+    threaten = 100%, threat_tribute => 500 + them.stock / 10, bluff = 0,
+    threat_share => me.strength >= 4 * max(1, them.strength) ? 25% : 0,
 }
 
 decide = {

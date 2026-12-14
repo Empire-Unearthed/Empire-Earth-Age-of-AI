@@ -324,7 +324,7 @@ lines = {
 | `demand_defy` | {them} demanded that you become their vassal, and you refuse: the war goes on | {them} | always |  |  |
 | `demand_accepted` | {them} gave in to your demand: they are your vassal from now on, and the war between you is over | {them} | always |  |  |
 | `break_peace` | you were at peace with {them}, and you end it now: you declare war on them, by your own choice | {them} | always |  |  |
-| `threaten` | you are at peace with {them}, and you threaten them now: they pay you a tribute each minute, or you declare war on them | {them} | always |  |  |
+| `threaten` | you are at peace with {them}, and you threaten them now: they pay you a tribute, or you declare war on them | {them} | always |  |  |
 | `threat_yield` | {them} threatened you, and you give in: they get what they demand | {them} | always |  |  |
 | `threat_defy` | {them} threatened you, and you refuse: you give them nothing, whatever they do next | {them} | always |  |  |
 <!-- /situations -->
@@ -922,8 +922,12 @@ Six decisions so far, and the threats:
   diplomacy screen with Accept and Reject (or set the AI to allied): accepted, you are its vassal - allied, "Your
   lord" on the screen, and its line `demand_accepted`; declaring war on it frees you again (a betrayal like any).
   The war goes on until you accept, and the demand is off once the AI is no longer 3/4 of `demand_vassal` times
-  as strong. eeaimod's: `vassal_ward = 20%`, `vassal_friend = 10%`, `vassal_enemy = -10%`, `vassal_prey = -10%`,
-  the others 0, `demand_vassal = 300%`.
+  as strong. With the demand it asks `demand_share` of what its vassal gathers from then on (one number: 25%, 50%
+  or 75%, 0 none - an income share as the diplomacy screen's, running until a treaty of the two changes it or the
+  vassal rebels): another AI weighs the two together and, where it would be the vassal but not at that price,
+  becomes it without the share; you get both as the offer's two items. No vassal pays by itself. eeaimod's:
+  `vassal_ward = 20%`, `vassal_friend = 10%`, `vassal_enemy = -10%`, `vassal_prey = -10%`, the others 0,
+  `demand_vassal = 300%`, `demand_share = 25%`.
 - `attack` - whose land the AI's soldiers go at: a building of an enemy counts times the role's number. The AI
   shares out its force along its borders by the enemy buildings it knows beside each territory, and a push goes
   into the neighbouring territory with the most of them - with `regard_decides` each building counted by what its
@@ -935,17 +939,21 @@ Six decisions so far, and the threats:
 - `war` - ending a peace: an AI at peace with a player (neutral, not allied) for 10 minutes turns on them by the
   role's number times the betrayal's chance a minute ((100% - loyalty) x aggression / 10), 0 never - war, begun by
   the AI, with its line `break_peace`. Not on one it has an ally in common with (that link ends by a betrayal),
-  not while an offer stands between the two, not while they pay it a tribute each minute, and not while it is at
+  not while an offer stands between the two, not while the peace is paid for (they pay it a tribute each minute
+  or a share of their income, or gave in to its threat in the last 10 minutes), and not while it is at
   war with someone no weaker than itself. Without `regard_decides` an AI never ends a peace. eeaimod's: `war_prey
   = 200%`, `war_enemy = 100%`, `war_nobody = 50%`, the others 0.
-- `threaten`, `threat_tribute`, `bluff` - three numbers, not by role: where the AI would end a peace (`war`,
-  above) it may threaten first. `threaten` is the share of such peaces it announces (100%: always; 0: it ends them
-  without a word), `threat_tribute` what it asks each minute for 10 minutes, of the resource the other has most of
-  (worked out with them: eeaimod's `=> 50 + them.stock / 100`, rounded up to 10, and no more than their stock of
-  it pays for all ten minutes - who has nothing to give gets no warning) - or else war; its line
-  `threaten`, one threat to a player in 9 minutes. Another AI answers at once by its rules (below), with
-  `threat_yield` or `threat_defy`; you have 3 minutes (the diplomacy screen's card, or the AI set to allied), and
-  no answer is a refusal. Accepted: the peace holds while the tribute is paid, then the AI may ask again.
+- `threaten`, `threat_tribute`, `threat_share`, `bluff` - four numbers, not by role: where the AI would end a peace
+  (`war`, above) it may threaten first. `threaten` is the share of such peaces it announces (100%: always; 0: it
+  ends them without a word), `threat_tribute` what it asks, once, of the resource the other has most of (worked
+  out with them: eeaimod's `=> 500 + them.stock / 10`, rounded up to 10, and no more than their stock of it pays -
+  who has nothing to give gets no warning) - or else war. `threat_share`, where it is above 0 with them, is asked
+  instead: that share of what they gather from then on (25%, 50% or 75%) - a raw deal without a lord's
+  protection, so eeaimod's asks it only of one it is four times as strong as (`=> me.strength >= 4 * max(1,
+  them.strength) ? 25% : 0`). Its line `threaten`, one threat to a player in 10 minutes. Another AI answers at once
+  by its rules (below), with `threat_yield` or `threat_defy`; you have 3 minutes (the diplomacy screen's card, or
+  the AI set to allied), and no answer is a refusal. Accepted: the peace holds for 10 minutes, then the AI may ask
+  again - with a share, while it runs.
   Refused: it declares the war at its next minute (line `break_peace`) - but for `bluff`, the share of its threats
   it doesn't mean: those run out empty, and the next is believed less. With a `bluff` above 0 the AI also
   threatens where it couldn't afford the war (at war with someone no weaker than itself): those are never meant.
@@ -960,7 +968,13 @@ its strength down, and 10 more while it is at war with someone no weaker than it
 that). Yield is the `yield` row above, with `regard_decides` (without: 100%). A point is what a tribute is weighed
 in (20 to 100 resources, fewer the greedier it is), and what the AI gives counts one and a half times - so an AI of
 your strength that believes you by half gives up to about 7 points' worth. Having given in, it thinks worse of
-the threatener (`memory`: `threatened`, `gave_in`), and for 9 minutes no second threat weighs with it.
+the threatener (`memory`: `threatened`, `gave_in`), and for 10 minutes no second threat weighs with it.
+
+How an AI weighs an income share (the diplomacy screen's item, a threat's, a demand's): as a tribute of what the
+giver gathers a minute (all resources, over the last five minutes; 200 at least) times the share, for ten minutes.
+What it gives counts one and a half times as any tribute of its own - half as much again from 50%, two and a half
+times at 75%; what it gets counts 0.7 times (it may end) less the tribute fee, and a share it gets and would lose
+counts in full.
 
 ```
 merge attitude = {

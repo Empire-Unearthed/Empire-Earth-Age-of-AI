@@ -52,6 +52,10 @@ system = {
     // in braces: {me}
     vassal_demand => ("{me} demands that you become its vassal: set {me} to allied to accept - you would be at "
         "peace and serve it. The war goes on until then."),
+    // ... and asks a share of what you gather with it (its attitude.demand_share)
+    // in braces: {me} {share}
+    vassal_demand_share => ("{me} demands that you become its vassal and give it {share} of what you gather: set "
+        "{me} to allied to accept - you would be at peace and serve it. The war goes on until then."),
     // in braces: {me} {tribute}
     tribute_sent => "{me} sends you a tribute: {tribute}.",
     // victory over vassals (the chat words 'victory' and 'sieg' stay)

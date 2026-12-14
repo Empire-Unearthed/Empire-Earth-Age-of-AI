@@ -160,6 +160,17 @@ typedef void (__thiscall *cp_add_resource_hook)(ee_player *pl, int type, int amo
 internal inline int patch_cp_add_resource(cp_add_resource_hook h) {
     return patch_vtable(vt_ee_computer_player, value_player_slot_cp_add_resource, (uintptr_t)fn_player_add_resource, (void *)h);
 }
+// a human's stock add (EEHumanPlayer's vtable holds EEPlayer's own; the hook calls ee_player_stock_add)
+internal inline int patch_human_stock_add(player_stock_add_fn h) {
+    return patch_vtable(vt_ee_human_player, (int)slot_player_stock_add, (uintptr_t)fn_ee_player_stock_add, (void *)h);
+}
+// whether a stock add (EEPlayer.stock_add, the computer player's add_resource) whose caller returns to ret is what
+// its player gathered: a load brought home, a mining building's yield (the spec's deposit_add_ret, mining_add_ret) -
+// not a refund, a tribute received, a trigger's or a cheat's resources. ret: the hook's own
+// __builtin_return_address(0)
+internal inline int stock_add_gathered(const void *ret) {
+    return ret == (const void *)player_deposit_add_ret_at() || ret == (const void *)player_mining_add_ret_at();
+}
 // the maintenance's deletion of units for room (the navy keeps its ships: fleet.c)
 // a kill counted in the statistics (diplo.c - a thunk)
 internal inline int patch_kill_stat(thunk_fn thunk) { return patch_call(data_player_call_kill_stat, (uintptr_t)fn_player_stats_add, (void *)thunk); }

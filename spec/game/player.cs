@@ -1,4 +1,5 @@
 /// a player (EEPlayer, EEComputerPlayer)
+[vtable((ee)0x0082D13C, (aoc)0x008429E0)]
 unsafe struct EEPlayer
 {
     [offset(0x18), found(c)]
@@ -447,7 +448,9 @@ unsafe struct EEPlayer
 
     /// vf18: amount added to stock[resource] (EEPlayer's: nothing else) - a tribute's receiver (EEMPayTribute), a
     /// refund (refund_tech), EEMAddRemoveResources with add; the computer player's (add_resource 0x42F783) also tells
-    /// its resource manager
+    /// its resource manager. What a player gathers comes through it too (player.deposit_add_ret, mining_add_ret).
+    /// EEHumanPlayer's vtable holds it too: hooked there for the income shares (ai/treaty.c INCOME SHARES,
+    /// game/api/player.c patch_human_stock_add; the computer's: econ.c's hook of add_resource)
     [slot(18), address((ee)0x004A0215, (aoc)0x004A5486)]
     extern void stock_add(int32 resource, int32 amount);
 
@@ -555,6 +558,13 @@ unsafe struct ee_player_b98
     /// read through a player's +0xB98
     [offset(0x2D), found(c)]
     uint8 att;
+}
+
+/// a human's player (the player at a PC): an EEPlayer with a vtable of its own, 57 slots - 18 is EEPlayer's
+/// stock_add, 29 (is_human) its own 0x4B129C. Its other functions and its fields past EEPlayer's: not read yet
+[@base(typeof(EEPlayer)), c_type("ee_player"), vtable((ee)0x00827B44, (aoc)0x0083C330)]
+unsafe struct EEHumanPlayer
+{
 }
 
 /// the computer's player (the AI's): an EEPlayer with the computer's managers - its own functions, the C's cp_
@@ -1382,6 +1392,18 @@ static unsafe class player
 
     [address((ee)0x00617780, (aoc)0x0062A2DF)]
     static code call_kill_stat;
+
+    /// where a load brought home is added to its player's stock: the deposit 0x62F4D3 (a citizen's load at a drop
+    /// site, a fishing boat's at its Dock) - `call [eax+0x48]` (vf18) at 0x62F6E6 returns here, then
+    /// EEPlayerStatistics::add books it as gathered. With mining_add_ret the only two calls of vf18 that are what a
+    /// player gathers (the others: refunds, a tribute received, a trigger's or a cheat's resources)
+    [address((ee)0x0062F6E9, (aoc)0x006454A4)]
+    static code deposit_add_ret;
+
+    /// ... a building that mines by itself (EEUCMiningBuilding::vf45 0x605B6F: 1 of its node's resource each
+    /// interval) - `call [eax+0x48]` at 0x605BE2 returns here
+    [address((ee)0x00605BE5, (aoc)0x0061731B)]
+    static code mining_add_ret;
 
     /// EEComputerPlayer's vtable: player_add_resource (econ.c's hook; AoC as before)
     [value(18)]

@@ -728,12 +728,13 @@ class ai_base
         /// (ally_protector = 20%, ally_prey = -20% ...); and giving in: the superiority that makes it capitulate, and
         /// what it takes to become a vassal in a treaty, by the role (yield_protector = 150% sooner, yield_prey = 0 never);
         /// and vassals: a winner takes a capitulation by what such a vassal is worth to it (vassal_ward = 20% ...), and
-        /// demands vassalage of an enemy itself - another AI or you - once it is demand_vassal times as strong;
+        /// demands vassalage of an enemy itself - another AI or you - once it is demand_vassal times as strong, with
+        /// a share of what the vassal gathers (demand_share);
         /// and whose land its soldiers go at: an enemy's buildings count by the role (attack_prey = 150%, attack_ward =
         /// 50% ...) where its force stands along the borders and where a push goes, 0 no push into their land;
         /// and whom it ends a peace with: after 10 minutes of peace, by the role (war_prey = 200% ...: times its
-        /// chance a minute) - with 0 here an AI never ends a peace -, threatening first (a tribute each minute or
-        /// else war: threaten, threat_tribute, bluff).
+        /// chance a minute) - with 0 here an AI never ends a peace -, threatening first (a tribute, of one far weaker
+        /// a share of its income, or else war: threaten, threat_tribute, threat_share, bluff).
         /// 0 = the roles are shown, nothing decides by them
         [advanced]
         bool regard_decides = false;

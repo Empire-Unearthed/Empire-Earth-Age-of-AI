@@ -202,7 +202,7 @@ merge lines = {   // its own lines first, mod/computer.eeai's for the rest
     demand_accepted => [],
     // you were at peace with {them}, and you end it now: you declare war on them, by your own choice - heard by {them} only
     break_peace => [],
-    // you are at peace with {them}, and you threaten them now: they pay you a tribute each minute, or you declare war on them - heard by {them} only
+    // you are at peace with {them}, and you threaten them now: they pay you a tribute, or you declare war on them - heard by {them} only
     threaten => [],
     // {them} threatened you, and you give in: they get what they demand - heard by {them} only
     threat_yield => [],

@@ -2366,6 +2366,76 @@ ds_threat_unanswered = {
     pl = "Groźba pozostała bez odpowiedzi: odrzucona.",
     ru = "Угроза осталась без ответа: отклонена.",
 }
+ds_ti_share = {
+    en = "Income share",
+    de = "Einkommensanteil",
+    fr = "Part des revenus",
+    es = "Parte de los ingresos",
+    it = "Quota delle entrate",
+    pt_br = "Parte da renda",
+    pl = "Udział w dochodach",
+    ru = "Доля дохода",
+}
+ds_tr_r_share_same = {
+    en = "That income share runs already",
+    de = "Dieser Einkommensanteil läuft bereits",
+    fr = "Cette part des revenus est déjà en cours",
+    es = "Esa parte de los ingresos ya está en vigor",
+    it = "Questa quota delle entrate è già in corso",
+    pt_br = "Essa parte da renda já está em vigor",
+    pl = "Ten udział w dochodach już obowiązuje",
+    ru = "Эта доля дохода уже действует",
+}
+ds_tr_r_share_max = {
+    en = "No more than 75% of an income can be given away",
+    de = "Mehr als 75% eines Einkommens können nicht abgegeben werden",
+    fr = "On ne peut pas céder plus de 75 % de ses revenus",
+    es = "No se puede ceder más del 75% de los ingresos",
+    it = "Non si può cedere più del 75% delle entrate",
+    pt_br = "Não se pode ceder mais de 75% da renda",
+    pl = "Nie można oddać więcej niż 75% dochodów",
+    ru = "Нельзя отдавать больше 75% дохода",
+}
+ds_tr_r_share_war = {
+    en = "An income share needs peace",
+    de = "Ein Einkommensanteil braucht Frieden",
+    fr = "Une part des revenus exige la paix",
+    es = "Una parte de los ingresos requiere paz",
+    it = "Una quota delle entrate richiede la pace",
+    pt_br = "Uma parte da renda exige paz",
+    pl = "Udział w dochodach wymaga pokoju",
+    ru = "Доля дохода требует мира",
+}
+ds_share_ended = {
+    en = "Income share ended",
+    de = "Einkommensanteil beendet",
+    fr = "Part des revenus terminée",
+    es = "Parte de los ingresos terminada",
+    it = "Quota delle entrate terminata",
+    pt_br = "Parte da renda encerrada",
+    pl = "Udział w dochodach zakończony",
+    ru = "Доля дохода прекращена",
+}
+ds_share_in = {
+    en = "Gives you of its income",
+    de = "Gibt Ihnen von seinem Einkommen",
+    fr = "Vous cède de ses revenus",
+    es = "Le cede de sus ingresos",
+    it = "Vi cede delle sue entrate",
+    pt_br = "Cede a você da sua renda",
+    pl = "Oddaje ci ze swoich dochodów",
+    ru = "Отдаёт вам из своего дохода",
+}
+ds_share_out = {
+    en = "You give of your income",
+    de = "Sie geben von Ihrem Einkommen",
+    fr = "Vous cédez de vos revenus",
+    es = "Usted cede de sus ingresos",
+    it = "Cedete delle vostre entrate",
+    pt_br = "Você cede da sua renda",
+    pl = "Oddajesz ze swoich dochodów",
+    ru = "Вы отдаёте из своего дохода",
+}
 mem_start = {
     en = "first impression",
     de = "erster Eindruck",

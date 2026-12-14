@@ -58,7 +58,7 @@
 #define DS_CHAT_LH 24     // a line's height (design pixels)
 #define DS_OFFER 15       // your offer's lines shown at once: their controls (as many as fit in the timeline, cut ones too)
 #define DS_TEXT 256
-#define DS_PAL 6          // the items' buttons: tribute, peace, an alliance, vassalage, war, an alliance left
+#define DS_PAL 7          // the items' buttons: tribute, peace, an alliance, vassalage, an income share, war, an alliance left
 #define DS_LEGEND 4
 enum { DS_DOT, DS_NAME, DS_OPINION, DS_COLS };
 // the form's groups: the frames under the others; always; another player selected; its proposal to you. The mouse
@@ -143,6 +143,7 @@ internal struct {
                              // text)
     } tr[DS_OFFER];
     char offer_text[DS_TEXT], tr_status_text[DS_TEXT], tr_text[TREATY_ITEMS][DS_TEXT];   // the title, the answer, an item's text
+    char tr_pct[TREATY_ITEMS][8];   // ... an income share's percent (its tr_res_word)
     const char *tr_who_word[TREATY_ITEMS], *tr_res_word[TREATY_ITEMS], *tr_mode_word[TREATY_ITEMS];   // ... who gives it; a tribute's resource, once / each minute; a war's on whom
     ee_ui_control *propose, *ask, *clear;
     void *propose_click, *ask_click, *clear_click;
@@ -487,6 +488,9 @@ internal void ds_place_rows(void) {
 internal int ds_tribute(int kind) { return kind == TI_TRIBUTE || kind == TI_TRIBUTE_MIN; }
 // an item that names a third player, who and on whom (with whom) in its line: a war, an alliance left
 internal int ds_third(int kind) { return kind == TI_WAR || kind == TI_LEAVE; }
+// an item with a line of its own kind: who gives it, its text, a button that steps it (a war's on whom, a share's
+// percent)
+internal int ds_stepped(int kind) { return ds_third(kind) || kind == TI_SHARE; }
 
 // THE CONVERSATION: the header, the timeline in its frame, under it Propose, What would it take?, Clear over the line
 // to write in and Send (you selected: those hidden, the frame where it ends anyway - the columns' one bottom). Placed
@@ -539,7 +543,7 @@ internal void ds_place_items(void) {
     float bh = ds_px(DS_BTN_H), step = ds_px(DS_BTN_STEP), it[DS_PAL][2], end = top;
     int col = 0;
     for (int i = 0; i < g_ds.pal_n && i < DS_PAL; i++) {
-        int kind = g_ds.pal_item[i].kind, full = ds_tribute(kind) || kind == TI_VASSAL || ds_third(kind);
+        int kind = g_ds.pal_item[i].kind, full = ds_tribute(kind) || kind == TI_VASSAL || ds_stepped(kind);
         if (full && col) y += step, col = 0;
         it[i][0] = (float)col, it[i][1] = y;
         end = y + bh;
@@ -557,7 +561,7 @@ internal void ds_place_items(void) {
 #define DS_IN(t, h) ds_pane_shows(p, (t) - off, (t) - off + (h))
     for (int i = 0; i < DS_PAL; i++) {
         if (i >= g_ds.pal_n || !DS_IN(it[i][1], bh)) { ds_hide(g_ds.pal[i]); continue; }
-        int kind = g_ds.pal_item[i].kind, full = ds_tribute(kind) || kind == TI_VASSAL || ds_third(kind);
+        int kind = g_ds.pal_item[i].kind, full = ds_tribute(kind) || kind == TI_VASSAL || ds_stepped(kind);
         float x = r0 + (half + ds_px(6)) * it[i][0], t = it[i][1] - off;
         ds_put_button(g_ds.pal[i], x, t, full ? r1 : x + half, t + bh, ds_btn_font());
     }
@@ -811,13 +815,14 @@ internal void ds_tl_label(int i, const struct ds_trow *r, float t, float rh) {
 }
 // an offer's line (s) showing item i of the treaty with the player selected, at top t: a tribute's who gives it, its
 // resource, its amount, once / each minute, take it out; a war's who declares it, "War on", on whom (its resource's
-// button), take it out; another's text and take it out - who in its player's colour, the resource in its
+// button), take it out; an income share's who gives it, "Income share", the percent (that button); another's text
+// and take it out - who in its player's colour, the resource in its
 internal void ds_tr_put(int s, int i, float t) {
     struct ds_tr_line *L = &g_ds.tr[s];
     struct ds_pane *p = &g_ds.pane[DS_P_CHAT];
     int j = g_ds.sel;
     const struct treaty_item *it = &g_ds_draft[j].item[i];
-    int lay = ds_tribute(it->kind) ? 1 : ds_third(it->kind) ? 2 : 0;
+    int lay = ds_tribute(it->kind) ? 1 : ds_stepped(it->kind) ? 2 : 0;
     if (L->of != j || L->item != i) L->of = j, L->item = i, L->amount_shown = -1;
     if (L->at != t || L->lay != lay) {
         L->at = t, L->lay = lay;
@@ -854,7 +859,8 @@ internal void ds_tr_put(int s, int i, float t) {
     float rgb[3];
     ds_player_rgb(it->by, rgb);   // who
     ds_button_rgb(L->who, rgb[0], rgb[1], rgb[2]);
-    if (lay == 2) ds_player_rgb(it->third, rgb); else ds_res_rgb(it->res, rgb);   // on whom; the resource
+    if (lay == 2 && ds_third(it->kind)) ds_player_rgb(it->third, rgb);   // on whom; the resource (a share: gold's)
+    else ds_res_rgb(lay == 2 ? 5 : it->res, rgb);
     ds_button_rgb(L->res, rgb[0], rgb[1], rgb[2]);
     if (lay != 1) return;
     ds_fit(mw, g_ds.tr_mode_word[i] ? g_ds.tr_mode_word[i] : "", ds_line_width(L->mode) - ds_px(10));
@@ -985,7 +991,8 @@ internal const char *ds_tr_add(int j, int by, int kind, int res, int third, int 
     int tribute = ds_tribute(kind);
     if (tribute && (amount <= 0 || amount > 1000000)) return "ds_tr_r_amount";
     if (kind == TI_VASSAL && !mod_ai(by)) return "ds_tr_r_vassal";
-    if (!tribute) amount = 0;
+    if (kind == TI_SHARE && (amount < 0 || amount > SHARE_MAX || amount % SHARE_STEP)) return "ds_tr_r_amount";
+    if (!tribute && kind != TI_SHARE) amount = 0;
     if (tribute ? (res < 2 || res > 6) : res) return "ds_tr_r_amount";
     for (int i = 0; i < d->n; i++) {
         struct treaty_item *it = &d->item[i];
@@ -993,6 +1000,7 @@ internal const char *ds_tr_add(int j, int by, int kind, int res, int third, int 
         if (kind == TI_PEACE || kind == TI_ALLIANCE) return NULL;
         if (it->by != by) continue;
         if (tribute) it->amount += amount;
+        if (kind == TI_SHARE) it->amount = amount;   // (one a giver: the percent set)
         return NULL;
     }
     if (d->n >= TREATY_ITEMS) return "ds_tr_full";
@@ -1054,6 +1062,31 @@ internal int ds_third_next(int j, int kind, int by, int third, int skip) {
     }
     return 0;
 }
+// AN INCOME SHARE (TI_SHARE: who gives it, the percent): why player by can't give j's other side pct percent in a
+// treaty with j (treaty_check's word; that it needs peace is the whole offer's), NULL: it can
+internal const char *ds_share_why(int j, int by, int pct) {
+    struct treaty t;
+    memset(&t, 0, sizeof t);
+    t.from = (uint8_t)own_player(), t.to = (uint8_t)j, t.n = 1;
+    struct treaty_item it = { TI_SHARE, (uint8_t)by, 0, 0, pct };
+    t.item[0] = it;
+    const char *why = treaty_check(&t);
+    return why && !strcmp(why, "ds_tr_r_share_war") ? NULL : why;
+}
+// the percent after pct (25, 50, 75, 0: no longer - round to itself) that by can give; -1 none
+internal int ds_share_next(int j, int by, int pct) {
+    for (int step = 1; step <= 4; step++) {
+        int p = (pct + SHARE_STEP * step) % (SHARE_MAX + SHARE_STEP);
+        if (!ds_share_why(j, by, p)) return p;
+    }
+    return -1;
+}
+// whether by gives a share in another line of the treaty with j than skip
+internal int ds_share_used(int j, int by, int skip) {
+    const struct treaty *d = &g_ds_draft[j];
+    for (int q = 0; q < d->n; q++) if (q != skip && d->item[q].kind == TI_SHARE && d->item[q].by == by) return 1;
+    return 0;
+}
 // such an item's line: who switched (you, the player selected) - the third kept if it can be, else the next that can
 internal void ds_third_switch(int i) {
     int j = g_ds.sel, me = own_player();
@@ -1092,6 +1125,13 @@ internal void ds_tr_res(int i) {
     int j = g_ds.sel;
     if (j < 1 || j > 15 || i < 0 || i >= g_ds_draft[j].n) return;
     struct treaty_item *it = &g_ds_draft[j].item[i];
+    if (it->kind == TI_SHARE) {   // the next percent its giver can give
+        int p = ds_share_next(j, it->by, it->amount);
+        if (p < 0) return;
+        it->amount = p;
+        ds_tr_fill(j);
+        return;
+    }
     int k = ds_third(it->kind) ? ds_third_next(j, it->kind, it->by, it->third, i) : ds_tribute(it->kind) ? ds_res_next(j, it->by, it->res, i) : 0;
     if (!k) return;
     if (ds_third(it->kind)) it->third = (uint8_t)k; else it->res = (uint8_t)k;
@@ -1104,7 +1144,12 @@ internal void ds_tr_who(int i) {
     if (j < 1 || j > 15 || i < 0 || i >= g_ds_draft[j].n) return;
     struct treaty_item *it = &g_ds_draft[j].item[i];
     if (ds_third(it->kind)) ds_third_switch(i);
-    else if (ds_tribute(it->kind)) {
+    else if (it->kind == TI_SHARE) {   // the other gives it: the percent kept when it can, else the next it can (none, a line of its own: why)
+        int by = it->by == me ? j : me, p = ds_share_why(j, by, it->amount) ? ds_share_next(j, by, it->amount) : it->amount;
+        const char *why = ds_share_used(j, by, i) ? "ds_tr_r_share_same" : p < 0 ? ds_share_why(j, by, it->amount) : NULL;
+        if (why) os_strcpyn(g_ds.status_now[j], word(why), DS_TEXT);
+        else it->by = (uint8_t)by, it->amount = p, g_ds.status_now[j][0] = 0;
+    } else if (ds_tribute(it->kind)) {
         int by = it->by == me ? j : me, r = ds_res_next(j, by, it->res - 1 < 2 ? 6 : it->res - 1, i);
         struct treaty t;
         memset(&t, 0, sizeof t);
@@ -1204,6 +1249,11 @@ internal void ds_tr_fill(int j) {
             t[0] = 0;
             g_ds.tr_res_word[i] = word(k_tr_res[it->res & 7]);
             g_ds.tr_mode_word[i] = word(it->kind == TI_TRIBUTE ? "ds_once" : "ds_per_minute");
+        } else if (it->kind == TI_SHARE) {   // [who] Income share [percent]
+            snprintf(t, DS_TEXT, "%s", word("ds_ti_share"));
+            snprintf(g_ds.tr_pct[i], sizeof g_ds.tr_pct[i], "%d%%", (int)it->amount);
+            g_ds.tr_res_word[i] = g_ds.tr_pct[i];
+            g_ds.tr_mode_word[i] = NULL;
         } else if (ds_third(it->kind)) {   // [who] War on [whom], [who] Leave alliance with [whom]
             ee_player *px = player_at(it->third);
             snprintf(t, DS_TEXT, "%s", word(it->kind == TI_WAR ? "ds_ti_war_on" : "ds_ti_leave_with"));
@@ -1246,9 +1296,13 @@ internal int ds_incoming(int j, struct treaty *t, char *head, int cap) {
     int kind = g_offer_kind[j][me], vs = g_offer_vs[j][me];
     struct treaty_item it = { 0 };
     it.by = (uint8_t)j;
-    if (kind == 3) {   // its demand: you become its vassal
+    if (kind == 3) {   // its demand: you become its vassal - and give it a share of your income, when it asks one
         it.kind = TI_VASSAL, it.by = (uint8_t)me;
         t->item[t->n++] = it;
+        if (share_ask_of(j, me) > g_tr_share.pct[me][j]) {   // (as offer_accept sets it)
+            struct treaty_item sh = { TI_SHARE, (uint8_t)me, 0, 0, share_ask_of(j, me) };
+            t->item[t->n++] = sh;
+        }
     } else if (kind == 1) {
         it.kind = TI_VASSAL;
         t->item[t->n++] = it;
@@ -1311,8 +1365,8 @@ internal void ds_in_counter(void) {
     ds_tr_fill(j);
 }
 
-// THE ITEMS for player j, when it or those in the game changed: tribute, peace, an alliance, its vassalage, war, an
-// alliance left
+// THE ITEMS for player j, when it or those in the game changed: tribute, peace, an alliance, its vassalage, an
+// income share, war, an alliance left
 internal void ds_pal_items(int j) {
     int mask = 0;
     for (int k = 1; k < nplayers() && k < 16; k++) {
@@ -1324,6 +1378,7 @@ internal void ds_pal_items(int j) {
     static const uint8_t kinds[4][2] = { { TI_TRIBUTE, 0 }, { TI_PEACE, 0 }, { TI_ALLIANCE, 0 }, { TI_VASSAL, 1 } };
     int n = 0;
     for (int i = 0; i < 4; i++) g_ds.pal_item[n].kind = kinds[i][0], g_ds.pal_item[n++].by = kinds[i][1];
+    g_ds.pal_item[n].kind = TI_SHARE, g_ds.pal_item[n++].by = 0;
     g_ds.pal_item[n].kind = TI_WAR, g_ds.pal_item[n++].by = 0;
     g_ds.pal_item[n].kind = TI_LEAVE, g_ds.pal_item[n++].by = 0;
     g_ds.pal_n = n;
@@ -1337,6 +1392,7 @@ internal int ds_pal_by(int j, int i) { return g_ds.pal_item[i].by ? j : own_play
 internal const char *ds_pal_why(int j, int i) {
     int me = own_player(), by = ds_pal_by(j, i), kind = g_ds.pal_item[i].kind;
     if (kind == TI_VASSAL && !mod_ai(by)) return "ds_tr_r_vassal";
+    if (kind == TI_SHARE) return ds_share_next(j, me, 0) >= 0 || ds_share_next(j, j, 0) >= 0 ? NULL : "ds_tr_r_share_max";
     if (ds_third(kind)) {
         if (ds_third_next(j, kind, me, 0, -2) || ds_third_next(j, kind, j, 0, -2)) return NULL;
         for (int k = 1; k < nplayers() && k < 16; k++) {
@@ -1355,8 +1411,8 @@ internal const char *ds_pal_why(int j, int i) {
 }
 // an item's click: into your offer - a tribute a line of 100 of the first resource you don't give yet (gold, food,
 // wood, stone, iron), else the player selected (all five both: 100 gold more of yours), a war (an alliance left) the
-// first that can be and isn't in it (yours on the player selected first, then yours, then its; all in it: nothing more)
-// -, or why it can't be
+// first that can be and isn't in it (yours on the player selected first, then yours, then its; all in it: nothing more),
+// an income share the player selected's first - the lowest percent it can give you -, then yours -, or why it can't be
 internal void ds_pal_click(int i) {
     int j = g_ds.sel, me = own_player();
     if (j < 1 || j > 15 || j == me || i < 0 || i >= g_ds.pal_n) return;
@@ -1373,7 +1429,14 @@ internal void ds_pal_click(int i) {
     if (on_j) third = j, by = me;   // yours on (with) the player selected first
     for (int q = 0; ds_third(kind) && !third && q < 4; q++) third = ds_third_next(j, kind, by = q & 1 ? j : me, 0, q < 2 ? -1 : -2);
     const char *bad = ds_third(kind) && !third ? (ds_pal_why(j, i) ? ds_pal_why(j, i) : "ds_tr_r_player") : ds_pal_why(j, i);
-    if (!bad) bad = ds_tr_add(j, by, kind, res, third, ds_tribute(kind) ? 100 : 0);
+    int amount = ds_tribute(kind) ? 100 : 0;
+    if (kind == TI_SHARE && !bad) {
+        int first = !ds_share_used(j, j, -1) && ds_share_next(j, j, 0) >= 0 ? j : me;
+        by = ds_share_used(j, first, -1) ? 0 : first;
+        amount = by ? ds_share_next(j, by, 0) : -1;
+        if (amount < 0) bad = by ? ds_share_why(j, by, SHARE_STEP) : "ds_tr_r_share_same";
+    }
+    if (!bad) bad = ds_tr_add(j, by, kind, res, third, amount);
     if (bad) os_strcpyn(g_ds.status_now[j], word(bad), DS_TEXT); else g_ds.status_now[j][0] = 0;
     g_ds.pane[DS_P_CHAT].to = 0;   // your offer in view (gliding there)
     ds_tr_fill(j);
@@ -1391,11 +1454,12 @@ internal void ds_pal_fill(int j) {
         else if (kind == TI_ALLIANCE) t = word("ds_ti_alliance");
         else if (kind == TI_WAR) t = word("ds_ti_war");
         else if (kind == TI_LEAVE) t = word("ds_ti_leave");
+        else if (kind == TI_SHARE) t = word("ds_ti_share");
         char fit[DS_TEXT];
         ds_fit(fit, t, ds_line_width(g_ds.pal[i]) - ds_px(10));   // (a long name)
         ds_button_set(g_ds.pal[i], g_ds.pal_text[i], fit, ds_btn_font());
         float rgb[3] = { 1, 1, 1 }, c = pj && ds_pal_why(j, i) ? 0.45f : 1;   // (dimmed while it can't be)
-        if (ds_tribute(kind)) ds_res_rgb(5, rgb);   // resources: gold's
+        if (ds_tribute(kind) || kind == TI_SHARE) ds_res_rgb(5, rgb);   // resources: gold's
         else if (kind == TI_PEACE) ds_rel_rgb(REL_NEUTRAL, rgb);
         else if (kind == TI_ALLIANCE) ds_rel_rgb(REL_ALLIED, rgb);
         else if (kind == TI_WAR) ds_rel_rgb(REL_ENEMY, rgb);
@@ -1516,6 +1580,8 @@ internal void ds_header_fill(int me) {
             if (me && g_lord[j] == me && is_vassal(j)) DS_PART("%s", word("your_vassal"));
             else if (me && g_lord[me] == j && is_vassal(me)) DS_PART("%s", word("your_lord"));
             else if (is_vassal(j) && player_at(g_lord[j])) DS_PART("%s: %s", word("vassal"), player_name(player_at(g_lord[j])));
+            if (me && g_tr_share.pct[j][me]) DS_PART("%s: %d%%", word("ds_share_in"), g_tr_share.pct[j][me]);   // (INCOME SHARES)
+            if (me && g_tr_share.pct[me][j]) DS_PART("%s: %d%%", word("ds_share_out"), g_tr_share.pct[me][j]);
         }
     }
 #undef DS_PART
@@ -1950,7 +2016,7 @@ internal void ds_type(ee_ui_control *box, const char *text) {
 // sent; tr item I (the items' button I clicked), tr who I (line I's giver
 // switched), tr res I (line I's resource stepped; a war's on whom), tr propose (Propose
 // clicked: a declaration twice), tr add
-// me|them KIND [RES|P] [A] (KIND tribute|minute|peace|alliance|war|vassal, RES 2-6 food..iron), tr amount I A (typed
+// me|them KIND [RES|P|PCT] [A] (KIND tribute|minute|peace|alliance|war|vassal|leave|share, RES 2-6 food..iron), tr amount I A (typed
 // into line I's box), tr mode I, tr del I, tr propose, tr ask, tr clear, tr accept, tr reject, tr counter (a proposal
 // to you), tr from (your offer sent as the player selected's to you) - a test's way to it without the mouse
 internal void cmd_dscreen(char *out, const char *args) {
@@ -1964,8 +2030,8 @@ internal void cmd_dscreen(char *out, const char *args) {
             if (sscanf(a + 4, "%7s %15s %d %d", who, kind, &x, &n) < 2) { REPLY("error: tr add me|them KIND [RES|P] [A]\n"); return; }
             int k = !strcmp(kind, "tribute") ? TI_TRIBUTE : !strcmp(kind, "minute") ? TI_TRIBUTE_MIN : !strcmp(kind, "peace") ? TI_PEACE
                   : !strcmp(kind, "alliance") ? TI_ALLIANCE : !strcmp(kind, "war") ? TI_WAR : !strcmp(kind, "vassal") ? TI_VASSAL
-                  : !strcmp(kind, "leave") ? TI_LEAVE : TI_NONE;
-            const char *bad = k ? ds_tr_add(j, !strcmp(who, "me") ? me : j, k, ds_tribute(k) ? x : 0, ds_third(k) ? x : 0, n) : "ds_tr_r_empty";
+                  : !strcmp(kind, "leave") ? TI_LEAVE : !strcmp(kind, "share") ? TI_SHARE : TI_NONE;
+            const char *bad = k ? ds_tr_add(j, !strcmp(who, "me") ? me : j, k, ds_tribute(k) ? x : 0, ds_third(k) ? x : 0, k == TI_SHARE ? x : n) : "ds_tr_r_empty";
             if (bad) { REPLY("error: %s\n", word(bad)); return; }
             ds_tr_fill(j);
         } else if (!strncmp(a, "amount ", 7)) {
@@ -2038,9 +2104,9 @@ internal void cmd_dscreen(char *out, const char *args) {
         REPLY("%s  (%s)\n", g_ds.offer_text, g_ds.tr_status_text);
         for (int i = 0; j >= 1 && j <= 15 && i < g_ds_draft[j].n; i++) {
             const struct treaty_item *it = &g_ds_draft[j].item[i];
-            int trib = ds_tribute(it->kind) || ds_third(it->kind), s = 0;
+            int trib = ds_tribute(it->kind) || ds_stepped(it->kind), s = 0;
             while (s < DS_OFFER && (g_ds.tr[s].item != i || g_ds.tr[s].of != j)) s++;
-            const char *t = ds_tribute(it->kind) && s < DS_OFFER && g_ds.tr[s].amount ? edit_text(g_ds.tr[s].amount) : ds_third(it->kind) ? "-" : NULL;
+            const char *t = ds_tribute(it->kind) && s < DS_OFFER && g_ds.tr[s].amount ? edit_text(g_ds.tr[s].amount) : ds_stepped(it->kind) ? "-" : NULL;
             char num[16];
             snprintf(num, sizeof num, "%d", (int)it->amount);
             const char *mw = g_ds.tr_mode_word[i];

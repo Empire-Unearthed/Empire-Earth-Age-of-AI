@@ -1633,6 +1633,7 @@ internal uint32_t data_path_site_sectors_gigantic;
 internal uint32_t value_path_gigantic_width;
 
 // player.cs
+internal uint32_t vt_ee_player;
 internal uint32_t of_player_list_begin;
 internal uint32_t of_player_list_end;
 internal uint32_t of_player_name;
@@ -1730,6 +1731,7 @@ internal uint32_t slot_player_refund_tech;
 internal uint32_t slot_player_base_update;
 internal uint32_t slot_player_start_next_improvement;
 internal uint32_t of_player_b98_att;
+internal uint32_t vt_ee_human_player;
 internal uint32_t vt_ee_computer_player;
 internal uint32_t size_ee_computer_player;
 internal uint32_t slot_player_destroy;
@@ -1909,6 +1911,8 @@ internal uint32_t of_player_stats_lists;
 internal uint32_t data_player_ai_turns;
 internal uint32_t data_player_panel_is_human_ret;
 internal uint32_t data_player_call_kill_stat;
+internal uint32_t data_player_deposit_add_ret;
+internal uint32_t data_player_mining_add_ret;
 internal uint32_t value_player_slot_cp_add_resource;
 internal uint32_t value_player_slot_cp_pay;
 internal uint32_t value_player_slot_player_human;

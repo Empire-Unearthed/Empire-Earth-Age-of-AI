@@ -67,6 +67,7 @@ merge attitude = {
     yield_danger = 50%,     // and hardly to one he hates
     vassal_prey = 10%,      // submit or be destroyed: he asks, and takes who kneels
     demand_vassal = 250%,
+    demand_share = 50%,     // and who kneels pays half
     attack_prey = 200%,     // the weak first
     war_prey = 300%,        // and no peace lasts that stands between him and them
     threaten = 50%,         // half the time he doesn't ask first
