@@ -63,6 +63,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - **Bombers reckon with the anti-air as it hits:** an AI's bombers count a gun's fire on the bombers in its reach, not
   spread over the whole wing, and they count the anti-air they meet but haven't seen, so they turn home in time.
   They lose about 40% fewer bombers and fly twice as many sorties.
+- **Wounded soldiers go to the Hospital sooner:** at 60% of their hit points instead of 40% (`fall_back_hp`). Half
+  of those sent at 40% were hit again on the way and died; now twice as many come back healed.
 - **Bombers with an escort:** where an AI knows of enemy fighters over its bombers' target, pure fighters fly with
   the wing - as many as those fighters, or none. They come in just behind the first bomber, go at the enemy's
   aircraft near the wing and fly home when the bombers are out. An AI keeps a few more pure fighters for it,

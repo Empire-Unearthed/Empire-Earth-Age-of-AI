@@ -430,7 +430,7 @@ class ai_base
         [advanced, range(0, 10), commented]
         share fall_back_ratio = 0.5;
         [advanced, range(0, 1), commented]
-        share fall_back_hp = 0.4;
+        share fall_back_hp = 0.6;
         [advanced, commented]
         int fall_back_value = 100;
         [advanced, commented]
