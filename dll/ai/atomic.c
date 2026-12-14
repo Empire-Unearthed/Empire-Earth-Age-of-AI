@@ -4,15 +4,24 @@
 // nothing trained one. One bomb (tests/probes/atomic_blast.eeai, a B-29: 700 gold and 700 iron, 750 hit points) takes
 // everything whose middle lies within its type's area of its target's middle - 3 tiles: the enemy's Houses at 0 and 3
 // tiles gone, the one at 6 whole; its owner's own House at 3 tiles and Marine at 2 gone too, the Marine at 4 whole (the
-// game's 0x61DAE6: every unit there but projectiles, an aircraft in the air too, its owner's own by the type's share,
-// anybody else's in full) - and the bomber flies home and is armed again. So not a wing's bomber but one planned
-// strike a sortie:
+// game's 0x61DAE6: every unit there but projectiles, its owner's own by the type's share, anybody else's in full; an
+// aircraft in the air takes nothing of it - 2026-12-14: stats vs a P-51 factor 0, eight of them circling over a
+// target, one half a tile from its middle, whole after the bomb) - and the bomber flies home and is armed again. So
+// not a wing's bomber but one planned strike a sortie:
 // - THE TARGET (every AT_EVERY, at_scan): what the bomb takes of the enemy's worth it sees (the doctrine's prices,
 //   dct_worth: a building 100 more, a citizen 120; what it only damages AD_PARTIAL of the share; no walls, nothing in
 //   the air) summed by AT_CELL cell, and in the AT_CANDS cells worth most with their neighbours every unit there tried
 //   as the target: the blast's worth round it, and its own side in it - any unit or building of its own or of a
-//   player it is not at war with within the blast and AT_SAFE tiles more (a building AT_SAFE_BLD, an aircraft
-//   AT_SAFE_AIR): no target.
+//   player it is not at war with within the blast and AT_SAFE tiles more (a building AT_SAFE_BLD; no aircraft: the
+//   bomb takes none): no target. A building before a unit as the blast's middle (a unit's blast counts AT_STILL when
+//   the middle is picked: it walks, and the bomber after it), never a citizen (2026-12-14: 7 of 9 sorties at a walking
+//   citizen turned home, the blast gone from round it) nor what belongs to nobody (an eagle). ARMIES AND FLEETS are
+//   targets as buildings are, by their prices (tests/probes/atomic_field.eeai, 2026-12-14, twice: four Bismarck
+//   Battleships on a lake 59 tiles from the Airport - stats vs: 8800 a shot at one, 2200 at a Cruiser of 2300 hit
+//   points, 1040 at a Sherman Tank - gone with one bomb, 2000 of 2000, the bomber home whole; twelve Sherman Tanks
+//   35 tiles from their Capitol, the blast worth 2400: ordered at once, their AI walked them home under its guns in
+//   the bomber's minute on the way, and it turned home with its bomb, its hit points) - the minute's line says of the
+//   best blast that is mostly soldiers or ships what keeps a bomber from it.
 // - WORTH IT: a bomber it has flies at a blast worth AT_GO_X its price or more (it comes back: the price is no cost of
 //   the sortie, but below that the wing's bombs do it cheaper); one is BOUGHT only for a blast worth AT_BUY_X its
 //   price, in an Airport's reach, that it would survive now: as many as there are such targets, at most AT_MAX,
@@ -35,11 +44,36 @@
 //   damage on the way there, over the target and home x
 //   AD_MARGIN with AD_RESERVE of its hit points left must stay below its hit points, a gun assumed where the target's
 //   ground wasn't looked at. The way: straight, or round by one of 8 points AT_WP_R tiles off the target where that
-//   takes AT_WP_GAIN less damage, within its flight's reach - out by it and home by it. It can't: it waits, and the
-//   target is THE DOOR the value wing weighs (airstrike.c dct_wing) - the bombers at the guns first, where that is a
-//   gain for them, the atomic bomber through once the picture lets it.
+//   takes AT_WP_GAIN less damage, within its flight's reach - out by it and home by it. A gun AT_BLAST_IN inside the
+//   blast is gone with the bomb: its fire counts on the way in and AT_BLAST_S after, not on the way out (2026-12-14, a
+//   House with one 88mm gun 2 tiles from it: the plan 425, the lone B-29 took 400 of its 750, the bomb 1780 of 1780).
+//   It can't: it waits, and the target is THE DOOR the value wing weighs (airstrike.c dct_wing) - the bombers at the
+//   guns first, where that is a gain for them, the atomic bomber through once the picture lets it.
+// - THE DECOYS (the player, 2026-12-14: "sending some cheap figters before it too draw fire is a good tactic"). What
+//   a gun does (the game's code, its idle scan 0x61AC11 -> find_target 0x62EBD2 -> the scorer 0x6399CA with
+//   dbaiunittargeting.dat's weights, and the unit scripts' "stationary target tracking"): it takes the first enemy
+//   aircraft it finds within its range - any one there is good enough for it, no weighing of bomber against fighter -
+//   and stays on it until it is down or out of its sight; the guns of one place mostly take the same one. So a
+//   fighter over the target before the bomber comes into the guns' reach has them, as long as it lives: an 88mm gun
+//   does 25 a shot (30 improved) every second to a P-51 of 550 to 714 hit points - about 20 s a gun and fighter, half
+//   that under two guns (MEASURED: 4 P-51s over a House with one gun, the bomber in after them: bombed, home with 750
+//   of 750; the bomber in first or with them: the gun on the bomber; 3 guns: all on one fighter, down in 7 s, then
+//   on the bomber). The plan (at_fit): the fewest of its ready fighters in an Airport (one type's, at most AT_DECOYS,
+//   whole, within their flight of the target) with which the bombers' rule holds - a gun that reaches AT_DECOY_ORBIT
+//   round the target is theirs (at_covered): on a decoy until it is down (AT_DECOY_LIFE of its hit points by those
+//   guns' fire at it), after j of n down the bomber one of the n - j + 1 it may find (at_reckon) - and the blast is
+//   worth AT_DECOY_X the fighters it expects to lose; such a sortie flies straight. The timing is by where the planes
+//   are, not by reckoned take-offs (an Airport sends up one plane at a time, a bomber flies along its runway and
+//   turns: the bomber ordered 7 s after its 3 decoys by a plan was 42 s to 7 tiles from its target, the decoys down
+//   before it was there - three games of three): the decoys gather at a point AT_STAGE beyond their guns' reach on
+//   the bomber's way in (at_stage), the bomber waits in its Airport until they are in the air where its way is no
+//   longer than theirs, and each decoy goes in over the target when the bomber, on its course, is as far from those
+//   guns' reach as it and AT_DECOY_LEAD more (at_decoys, every AT_WATCH). THE LAST LOOK's own: a decoy lost before the
+//   bomber is in, none under the guns when it is a tile from their reach, or all down while its bomb is aboard - it
+//   turns home ("its decoys not over the target"); they fly home when it is out of those guns' reach again.
 // - THE ESCORT: enemy fighters known at the target's owner - up to AT_ESCORT of its ready air fighters go with it to a
-//   point AT_ESCORT_OFF tiles short of the target (airguard.c sw_escort: not over it, the blast takes aircraft too).
+//   point AT_ESCORT_OFF tiles short of the target (airguard.c sw_escort: against fighters on its way, not the guns'
+//   decoys).
 // - THE LAST LOOK (every AT_WATCH while one is out): its target gone or taken into a building, the plane after
 //   something else than its target (a plane picks its next by itself), its own side within the blast and
 //   AT_SAFE_LAST from AT_LAST_D tiles out, the blast no longer worth AT_KEEP_X its price, or its hit points no longer
@@ -64,6 +98,14 @@
 // cover keep it out. So no gain to show against AIs, and none bought to lose: what it is for is a player who leaves
 // land worth a blast without a gun - on when that is wanted, or when the bombers' wing or the army opens the guns
 // (THE DOOR asked at 164 looks of that one game, the wing found no gain there).
+// MEASURED 2026-12-14, THE DECOYS, tests/probes/atomic_decoys.eeai (an outpost of seven Houses with two 88mm guns in
+// the blast, 24 tiles from an Airport with the bomber and 3 to 6 P-51s; alone the plan says 1566 of its 750 hit
+// points: "the guns on the way"), 6 games: 2 or 3 decoys sent, each in 2 to 4 s before the bomber, the bomb took the
+// outpost with both guns in all six (1850 of 1850), the bomber home with all its hit points in four and 84 short
+// in two, 2 decoys lost of the 16 sent (the plan expected 300 to 400 damage and 2 lost a sortie: the guns are gone
+// with the bomb before they are through the decoys). What decoys do not open: a ring of 8 to 11 guns as the AIs build it -
+// under their fire a fighter lasts seconds, and the blast is not worth the fighters. Still off with the rest (AT_ON):
+// what it adds in whole games is not measured.
 #define AT_EVERY 5000
 #define AT_WATCH 250
 #define AT_N 8
@@ -74,30 +116,47 @@
 #define AT_KEEP_X 0.5f
 #define AT_SAFE 8.0f
 #define AT_SAFE_BLD 1.0f
-#define AT_SAFE_AIR 10.0f
 #define AT_SAFE_LAST 3.0f
-#define AT_SAFE_LAST_AIR 6.0f
 #define AT_LAST_D 10.0f
 #define AT_RUN_MS 300000
 #define AT_CELL 4
 #define AT_CELLS (600 / AT_CELL + 1)
 #define AT_CANDS 12
+#define AT_STILL 0.85f
 #define AT_WP_R 18
 #define AT_WP_GAIN 0.8f
 #define AT_WP_NEAR 5.0f
 #define AT_ESCORT 4
 #define AT_ESCORT_OFF 9.0f
 #define AT_ESCORT_MS 20000
-#define AT_TALLY_MS 4000
+#define AT_TALLY_MS 8000
 #define AT_HIT 1.0f      // of a gun's shot a reload what lands on the one bomber: all of it (the wing's AD_HIT shares a gun's fire among many)
 #define AT_OVER_S 12.0f  // seconds over its target: the run in, the bomb, its turn within 2 tiles of it
+#define AT_BLAST_IN 0.5f  // a gun this far inside the blast is gone with the bomb: no fire from it after
+#define AT_BLAST_S 2.0f   // ... but for these seconds past the bomber's target: the bomb falls
+#define AT_DECOYS 6           // THE DECOYS: fighters a sortie at most
+#define AT_DECOY_LEAD 4.0f    // seconds they are in the guns' reach before the bomber
+#define AT_STAGE 10.0f        // they gather this far beyond their guns' reach, on the bomber's way in ...
+#define AT_STAGE_CLEAR 6.0f   // ... and beyond every known gun's
+#define AT_STAGE_R 6.0f       // ... kept within this of that point (a plane at its point flies on, 8 tiles and more)
+#define AT_STAGE_S 10.0f      // ... and are there this long before they are due in
+#define AT_WAIT_S 30.0f       // the bomber waits for them in its Airport their way's time and this
+#define AT_DECOY_UP 6.0f      // ... and their take-off: the first's, and each further one's after it (an Airport sends up one plane at a time)
+#define AT_DECOY_NEXT 4.0f
+#define AT_UP_S 8.0f          // the bomber's take-off: along its runway, then its turn (MEASURED: 9 s before it closed in)
+#define AT_DECOY_X 2.0f       // the blast is worth this x the decoys it expects to lose
+#define AT_DECOY_LIFE 0.8f    // of a decoy's reckoned life under the guns what the plan counts on
+#define AT_DECOY_ORBIT 4.0f   // they circle this far round the target: a gun is theirs when it reaches that far
+#define AT_DECOY_IN 8.0f      // a decoy is in place within this of the target
+#define AT_DECOY_STAY_S 45.0f // their flight's reach: there, this long over it, and home
+#define AT_FREE 32
 #define AT_TYPES 8
-enum { ATS_IDLE, ATS_OUT, ATS_ATTACK, ATS_BACK, ATS_HOME };
+enum { ATS_IDLE, ATS_OUT, ATS_ATTACK, ATS_BACK, ATS_HOME, ATS_WAIT };
 enum { ATW_NONE, ATW_WORTH, ATW_FRIENDS, ATW_REACH, ATW_GUNS, ATW_BUSY, ATW_GO, ATW_N };
 internal const char *const k_atw[ATW_N] = { "no target seen", "none worth it", "its own side in the blast", "beyond its reach", "the guns on the way", "no bomber ready", "flown" };
-enum { ATA_GONE, ATA_OTHER, ATA_FRIENDS, ATA_WORTH, ATA_HP, ATA_LATE, ATA_LOAD, ATA_N };
+enum { ATA_GONE, ATA_OTHER, ATA_FRIENDS, ATA_WORTH, ATA_HP, ATA_LATE, ATA_LOAD, ATA_DECOYS, ATA_N };
 internal const char *const k_ata[ATA_N] = { "its target gone", "it went after something else", "its own side in the blast", "the blast no longer worth it", "its hit points",
-                                            "out too long", "no record of its sortie" };
+                                            "out too long", "no record of its sortie", "its decoys not over the target" };
 struct at_bomber {
     int id, tgt, home;                 // its serial, its target's, its Airport's (0 none)
     uint8_t state, out, loaded, wpd;   // ATS_*; seen in the air on this sortie; its bomb aboard at the last look; a way round
@@ -105,7 +164,13 @@ struct at_bomber {
     ivec2 from, wp;                    // where the sortie starts, the point of the way round
     float tx, ty, worth, last_w;       // its target's middle at the last look, the blast's worth at the order and at the last look
     float dmg0, past; int hp0, hp_seen;       // the damage its plan expected, how far past its target it went after its bomb, its hit points at the order
+    int dec[AT_DECOYS]; uint8_t din[AT_DECOYS], ndec, dec_need, dec_sent, in;   // THE DECOYS: their serials, each sent in over the target; those its plan needs, off to their point, the bomber within their guns' reach
+    uint32_t go_t, dec_o;              // ATS_WAIT: when it gives up waiting for them; their last order
+    ivec2 stage;                       // the point they gather at
+    float ein, lb, td;                 // tiles from its target where the reach of the decoys' guns begins, the bomber's way to there from its start, the decoys' seconds from their Airports until in place
+    float d0;                          // the bomber's distance from its target when first seen in the air (0: not yet; -1: on its course - it has closed in since)
 };
+struct at_plan { ivec2 wp; float ein, lost; };   // a way: round by wp (x -1: straight); with decoys where their guns' reach begins, and the decoys it expects to lose
 internal struct at_st {
     uint32_t t, watch_t, log_t;
     struct at_bomber b[AT_N]; int nb;
@@ -113,12 +178,16 @@ internal struct at_st {
     int want_n; uint32_t want_t;         // THE WISH: bombers wanted at the last look that had a target worth buying one for, and when
     int type;                            // the type reckoned with at the last look (-1 none)
     float area, best_w, price; ivec2 best_at; int best_why, ncand;
+    float mob_w; ivec2 mob_at; int mob_why; unsigned mob_whys[ATW_N], mob_looks;   // the best blast that is mostly soldiers or ships: an army, a fleet
     unsigned trained, sorties, dropped, back, lost, lost_loaded, escorts, doors, turned[ATA_N], worth_hit, friends_hit, whys[ATW_N];
+    unsigned dec_runs, dec_sent, dec_lost;   // sorties with decoys, decoys ordered off, lost
 } g_at[16];
 internal struct dct_st g_atd[16];   // THE PICTURE (airstrike.c) reckoned at its atomic bomber
 internal struct { ivec2 at; uint32_t t; int want; } g_at_escort[16];   // airguard.c sw_escort
 internal short g_at_types[AT_TYPES]; internal int g_at_nt = -1;
-struct at_cand { ee_unit *u; int id, owner, friends; float x, y, w; };
+struct at_cand { ee_unit *u; int id, owner, friends; float x, y, w, mob; };   // (mob: of its worth the soldiers' and ships')
+internal void ag_types(void);     // airguard.c: the fighters' types
+internal int ag_fighter(int t);
 
 internal int at_on(ee_player *pl, unsigned idx) {
     return pl && !is_vanilla(pl) && PV(idx, g_v_atomic, AT_ON) && PV(idx, g_v_air_strike, AS_ON) && (ar_on(pl, idx) || !GAME_AI(idx));
@@ -138,31 +207,34 @@ internal float at_price(ee_player *pl, int type) {
 }
 // THE BLAST round x, y: the enemy's worth it takes; *friends its own side's units in it and the margins beyond (self:
 // the bomber, not counted)
-internal float at_blast(ee_player *pl, unsigned idx, ee_unit_type *atd, ee_unit_stats *ast, ee_unit *self, float x, float y, float r, float safe, float safe_air, int *friends) {
-    float w = 0, most = safe > safe_air ? safe : safe_air;
+internal float at_blast(ee_player *pl, unsigned idx, ee_unit_type *atd, ee_unit_stats *ast, ee_unit *self, float x, float y, float r, float safe, int *friends, float *mob) {
+    float w = 0, wm = 0;
     int fr = 0;
-    for (struct grid_it it = grid_it_box((int)x, (int)y, (int)(r + most) + 2, 1); grid_it_next(&it); ) {
+    for (struct grid_it it = grid_it_box((int)x, (int)y, (int)(r + safe) + 2, 1); grid_it_next(&it); ) {
         ee_unit *u = it.u;
         ee_unit_type *td = it.td;
         ee_player *o = td ? unit_get_owner(u) : NULL;
         int oi = o ? player_get_index(o) & 15 : 0;
         if (!oi || u == self || !unit_alive(u) || !unit_on_map(u)) continue;
-        int c = unit_type_get_class_id(td), t = unit_type_get_id(td), air = is_air_class(c);
-        if (c == CLS_PROJECTILE || c == CLS_BOMB || c == CLS_MISSILE || c == CLS_TORPEDO) continue;
+        int c = unit_type_get_class_id(td), t = unit_type_get_id(td);
+        if (c == CLS_PROJECTILE || c == CLS_BOMB || c == CLS_MISSILE || c == CLS_TORPEDO || is_air_class(c)) continue;   // (nothing in the air: the bomb takes none - MEASURED)
         vec3 p = unit_get_pos(u);
         float d2 = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
         if (o == pl || !is_enemy(pl, o)) {   // its own, and whoever it is not at war with
-            float s = r + (air ? safe_air : class_is_building(c) ? AT_SAFE_BLD : safe);
+            float s = r + (class_is_building(c) ? AT_SAFE_BLD : safe);
             fr += d2 <= s * s;
             continue;
         }
-        if (air || d2 > r * r || is_wall(t) || !seen_by(u, pl)) continue;
+        if (d2 > r * r || is_wall(t) || !seen_by(u, pl)) continue;
         int shot = st_shot_t(atd, ast, (int)idx, td, unit_get_stats(u), oi), hp = unit_get_hp(u);
         if (shot <= 0 || hp <= 0) continue;
         float v = is_citizen_type(t) ? 120.0f : dct_worth(pl, t) + (class_is_building(c) ? 100.0f : 0.0f);
-        w += shot >= hp ? v : v * AD_PARTIAL * (float)shot / (float)hp;
+        v = shot >= hp ? v : v * AD_PARTIAL * (float)shot / (float)hp;
+        w += v;
+        if (!class_is_building(c) && !is_citizen_type(t)) wm += v;
     }
     *friends = fr;
+    if (mob) *mob = wm;
     return w;
 }
 // THE TARGET: the units whose blast takes most, the best first (at most max); *seen whether it sees anything to bomb
@@ -206,19 +278,22 @@ internal int at_scan(ee_player *pl, unsigned idx, ee_unit_type *atd, ee_unit_sta
         if (bx < 0 || cn[bx][by] < floor_w) break;   // nothing left that could be worth it
         cn[bx][by] = 0;
         struct at_cand best = { 0 }, clean = { 0 };   // the cell's best blast, and its best with none of its own side in it
+        float bw = 0, cw1 = 0;   // (a building before a unit that walks: AT_STILL of a unit's blast counts when the middle is picked)
         for (struct grid_it it = grid_it_box(bx * AT_CELL + AT_CELL / 2, by * AT_CELL + AT_CELL / 2, AT_CELL / 2, 1); grid_it_next(&it); ) {
             ee_unit *u = it.u;
             ee_player *o = it.td ? unit_get_owner(u) : NULL;
             ivec2 p = unit_get_tile(u);
-            if (!o || !is_enemy(pl, o) || p.x / AT_CELL != bx || p.y / AT_CELL != by || !unit_alive(u) || !unit_on_map(u) || !seen_by(u, pl)) continue;
+            if (!o || !(player_get_index(o) & 15) || !is_enemy(pl, o) || p.x / AT_CELL != bx || p.y / AT_CELL != by || !unit_alive(u) || !unit_on_map(u) || !seen_by(u, pl)) continue;
             int c = unit_type_get_class_id(it.td);
             if (is_air_class(c) || is_wall(unit_type_get_id(it.td)) || c == CLS_PROJECTILE || c == CLS_BOMB || c == CLS_MISSILE || c == CLS_TORPEDO) continue;
+            if (is_citizen_type(unit_type_get_id(it.td))) continue;   // (no blast's middle: it walks off with it - MEASURED)
             vec3 q = unit_get_pos(u);
             int fr = 0;
-            float w = at_blast(pl, idx, atd, ast, NULL, q.x, q.y, r, AT_SAFE, AT_SAFE_AIR, &fr);
-            struct at_cand e = { u, unit_get_serial(u), player_get_index(o) & 15, fr, q.x, q.y, w };
-            if (w > best.w) best = e;
-            if (!fr && w > clean.w) clean = e;
+            float wm = 0, w = at_blast(pl, idx, atd, ast, NULL, q.x, q.y, r, AT_SAFE, &fr, &wm);
+            struct at_cand e = { u, unit_get_serial(u), player_get_index(o) & 15, fr, q.x, q.y, w, wm };
+            float pick = class_is_building(c) ? w : w * AT_STILL;
+            if (pick > bw) { best = e; bw = pick; }
+            if (!fr && pick > cw1) { clean = e; cw1 = pick; }
         }
         if (clean.u) best = clean;
         if (!best.u) continue;
@@ -254,44 +329,97 @@ internal struct dct_st *at_picture(ee_player *pl, unsigned idx, int type) {
     a->cost = (int)at_price(pl, type);
     return a;
 }
-// THE WAY from -> at -> from: its damage straight, or round by a point AT_WP_R off the target (*wp; x -1: straight)
-// where that takes AT_WP_GAIN of it or less and the way out stays within reach; -1: no way within reach
-internal float at_way(struct dct_st *a, ee_player *pl, ivec2 from, ivec2 at, int owner, float reach, ivec2 *wp) {
+// a gun the decoys over at draw: it reaches where they circle
+internal int at_covered(const struct dct_threat *e, ivec2 at) { return sqrtf((float)ivec2_dist2(e->at, at)) + AT_DECOY_ORBIT <= e->r; }
+// a flight's damage - in by the points pi to its target at, over it (over) and out by the points po - with n decoys
+// over the target (fd: each gun's fire at a decoy a second, fhp a decoy's hit points; gone: guns not counted): a gun in
+// the blast fires until the bomb (blast 0: no bomb); a gun the decoys draw (THE DECOYS) is on one of them until it is
+// down - AT_DECOY_LIFE of its reckoned life -, then on whatever it finds, the bomber one of those left; *ein where
+// those guns' reach begins, *lost the decoys expected down
+internal float at_reckon(struct dct_st *a, const ivec2 *pi, int ni, const ivec2 *po, int no, ivec2 at, int over, float blast, int n, float fhp, const float *fd, const uint8_t *gone, float *ein, float *lost) {
+    static float tin[AD_THREATS], tout[AD_THREATS];
+    struct dct_acc acc;
+    memset(&acc, 0, sizeof acc);
+    memset(tin, 0, (size_t)a->n * sizeof *tin); memset(tout, 0, (size_t)a->n * sizeof *tout);
+    for (int k = 0; k + 1 < ni; k++) dct_leg(a, pi[k], pi[k + 1], tin, acc.tin);
+    if (over) dct_stay(a, at, AT_OVER_S, tout, acc.tin);
+    for (int k = 0; k + 1 < no; k++) dct_leg(a, po[k], po[k + 1], tout, acc.tin);
+    float all = 0, wb = 0, rf = 0, e = 0;
+    for (int k = 0; k < a->n; k++) {
+        struct dct_threat *g = &a->t[k];
+        float dk = sqrtf((float)ivec2_dist2(g->at, at));
+        float t = tin[k] + (blast > 0 && g->kind <= 1 && dk <= blast - AT_BLAST_IN && tout[k] > AT_BLAST_S ? AT_BLAST_S : tout[k]);
+        if (t <= 0 || (gone && gone[k])) continue;
+        if (!n || !at_covered(g, at)) { acc.dmg += g->dps * t; continue; }
+        wb += g->dps * t; rf += fd[k];
+        if (t > all) all = t;
+        if (dk + g->r > e) e = dk + g->r;
+    }
+    if (ein) *ein = e;
+    if (lost) *lost = 0;
+    if (all > 0) {
+        float ph = rf > 0 ? AT_DECOY_LIFE * fhp / rf : 1.0e9f, part = 0;   // a decoy's life under all of them
+        for (int j = 1; j <= n; j++) {   // j decoys down: the bomber one of the n - j + 1 a gun may find
+            float lo = (float)j * ph - AT_DECOY_LEAD, hi = j < n ? lo + ph : all;
+            if (lo < 0) lo = 0;
+            if (hi > all) hi = all;
+            if (hi > lo) part += (hi - lo) / (float)(n - j + 1);
+        }
+        acc.dmg += wb * part / all;
+        if (lost) { *lost = (all + AT_DECOY_LEAD) / ph; if (*lost > (float)n) *lost = (float)n; }
+    }
+    return dct_total(a, &acc);
+}
+// THE WAY from -> at -> from with n decoys: its damage straight, or round by one of 8 points AT_WP_R off the target
+// (p->wp; x -1: straight) where that takes AT_WP_GAIN of it or less and the way out stays within reach; -1: no way
+// within reach
+internal float at_way(struct dct_st *a, ee_player *pl, ivec2 from, ivec2 at, int owner, float reach, float blast, int n, float fhp, const float *fd, struct at_plan *p) {
     static const signed char k_dir[8][2] = { { 10, 0 }, { 7, 7 }, { 0, 10 }, { -7, 7 }, { -10, 0 }, { -7, -7 }, { 0, -10 }, { 7, -7 } };
     ee_map *map = game_map();
     int size = map ? (int)map_get_size(map) : 0;
-    float direct = sqrtf((float)ivec2_dist2(from, at)), best = -1.0f;
-    *wp = iv2(-1, -1);
-    if (direct <= reach) best = dct_sortie(a, from, at, from, AT_OVER_S);
-    for (int k = 0; k < 8 && best != 0.0f; k++) {
+    float direct = sqrtf((float)ivec2_dist2(from, at)), best = -1.0f, ein, lost;
+    p->wp = iv2(-1, -1); p->ein = p->lost = 0;
+    ivec2 pd[2] = { from, at }, qd[2] = { at, from };
+    if (direct <= reach) best = at_reckon(a, pd, 2, qd, 2, at, 1, blast, n, fhp, fd, NULL, &p->ein, &p->lost);
+    for (int k = 0; k < 8 && best != 0.0f && !n; k++) {   // (with decoys straight: they and the bomber come into the guns' reach by one way, timed)
         ivec2 w = iv2(at.x + k_dir[k][0] * AT_WP_R / 10, at.y + k_dir[k][1] * AT_WP_R / 10);
         if (w.x < 2 || w.y < 2 || w.x >= size - 2 || w.y >= size - 2) continue;
         if (sqrtf((float)ivec2_dist2(from, w)) + (float)AT_WP_R > reach) continue;
-        struct dct_acc acc;
-        memset(&acc, 0, sizeof acc);
-        dct_way(a, &acc, from, w, NULL); dct_way(a, &acc, w, at, NULL);
-        dct_over(a, &acc, at, AT_OVER_S, NULL);
-        dct_way(a, &acc, at, w, NULL); dct_way(a, &acc, w, from, NULL);
-        float dmg = dct_total(a, &acc);
-        if (best < 0 || dmg < (wp->x < 0 ? best * AT_WP_GAIN : best)) { best = dmg; *wp = w; }
+        ivec2 pw[3] = { from, w, at }, qw[3] = { at, w, from };
+        float dmg = at_reckon(a, pw, 3, qw, 3, at, 1, blast, n, fhp, fd, NULL, &ein, &lost);
+        if (best < 0 || dmg < (p->wp.x < 0 ? best * AT_WP_GAIN : best)) { best = dmg; p->wp = w; p->ein = ein; p->lost = lost; }
     }
     if (best >= 0 && a->has_aa[owner & 15] && !ah_looked(pl, at)) best += a->aadps[owner & 15] * (2.0f * a->aar[owner & 15] / a->speed + AT_OVER_S);
     return best;
 }
-// what is left of a sortie: from p to its target (at; x -1: the bomb gone or given up) and home - by the point of its
-// way round where it has one (out: not passed yet on the way in)
-internal float at_rest(struct dct_st *a, const struct at_bomber *b, ivec2 p, ivec2 at, ivec2 home, int out) {
-    struct dct_acc acc;
-    memset(&acc, 0, sizeof acc);
-    if (at.x >= 0) {
-        if (b->wpd && out) { dct_way(a, &acc, p, b->wp, NULL); p = b->wp; }
-        dct_way(a, &acc, p, at, NULL);
-        dct_over(a, &acc, at, AT_OVER_S, NULL);
+// the fewest decoys (0 .. nmax) with which a bomber of hp hit points gets from -> at and home (the bombers' rule), the
+// blast's worth w AT_DECOY_X the decoys it expects to lose: its way in *p, its damage in *dmg; -1 none (*dmg < 0:
+// beyond its reach)
+internal int at_fit(struct dct_st *a, ee_player *pl, struct at_st *s, ivec2 from, ivec2 at, int owner, float reach, float hp, float w, int nmax, float fhp, float fprice, const float *fd, struct at_plan *p, float *dmg) {
+    for (int n = 0; n <= nmax; n++) {
+        *dmg = at_way(a, pl, from, at, owner, reach, s->area, n, fhp, fd, p);
+        if (*dmg < 0) return -1;
+        if (*dmg * AD_MARGIN + AD_RESERVE * a->maxhp < hp && w >= AT_DECOY_X * p->lost * fprice) return n;
+        if (n && p->ein <= 0) break;   // no gun there is the decoys': more of them change nothing
+    }
+    return -1;
+}
+// what is left of a sortie, reckoned as its plan (at_reckon): from p to its target (to_target; else the bomb is gone
+// or given up) and home - by the point of its way round where it has one (out: not passed yet on the way in); blast:
+// the bomb's while it will fall or has fallen (0: it turns home with it); gone: the guns its decoys draw
+internal float at_rest(struct dct_st *a, const struct at_bomber *b, ivec2 p, int to_target, ivec2 home, int out, float blast, const uint8_t *gone) {
+    ivec2 at = iv2((int)b->tx, (int)b->ty), pi[3], po[3];
+    int ni = 0, no = 0;
+    if (to_target) {
+        pi[ni++] = p;
+        if (b->wpd && out) pi[ni++] = b->wp;
+        pi[ni++] = at;
         p = at;
     }
-    if (b->wpd && (float)ivec2_dist2(p, b->wp) > AT_WP_NEAR * AT_WP_NEAR) { dct_way(a, &acc, p, b->wp, NULL); p = b->wp; }
-    dct_way(a, &acc, p, home, NULL);
-    return dct_total(a, &acc);
+    po[no++] = p;
+    if (b->wpd && (float)ivec2_dist2(p, b->wp) > AT_WP_NEAR * AT_WP_NEAR) po[no++] = b->wp;
+    po[no++] = home;
+    return at_reckon(a, pi, ni, po, no, at, to_target, blast, 0, 1.0f, NULL, gone, NULL, NULL);
 }
 // an order to a plane, in its Airport (the game's air order) or in the air
 internal int at_order(ee_unit *u, ee_unit *target, ivec2 to) {
@@ -302,10 +430,63 @@ internal int at_ready(ee_unit *u, struct at_bomber *b) {
     ee_unit_type *td = unit_get_type_data(u);
     return b->state == ATS_IDLE && !unit_get_goal(u) && unit_get_ammo(u) > 0 && unit_get_hp(u) * 100 >= unit_type_hp_max(td, unit_get_stats(u)) * AF_READY_PCT;
 }
+// THE DECOYS of a sortie (every look): the lost out of its list; up: all off to their point (b->stage); remb >= 0: the
+// bomber on its course, remb seconds from their guns' reach - each in over the target when it is as far from that
+// reach as the bomber less AT_DECOY_LEAD; kept at their point and over the target (a plane at its point flies on: a
+// gun whose target leaves its sight looks for another); release: home, each to its Airport
+internal void at_decoys(ee_player *pl, unsigned idx, struct at_st *s, struct at_bomber *b, uint32_t now, int up, float remb, int release) {
+    struct dct_st *d = &g_dct[idx];
+    int m = 0, again = !release && b->dec_sent && now - b->dec_o >= 2000, off = 0, hp = 0;
+    float sx = (float)b->stage.x + 0.5f, sy = (float)b->stage.y + 0.5f;
+    for (int i = 0; i < b->ndec; i++) {
+        ee_unit *f = unit_by_id((unsigned)b->dec[i]);
+        if (!unit_same(f, b->dec[i]) || !unit_alive(f) || unit_get_owner(f) != pl) { s->dec_lost += b->dec_sent; continue; }
+        int pk = dct_port(d, f), in = b->din[i], air = unit_on_map(f);
+        if (release) {
+            if (air && pk >= 0) as_rebase(pl, b->dec[i], (unsigned)d->port_id[pk]);
+            cl_end(f, CLW_BOMBERS);
+            continue;
+        }
+        if (up && !as_order(f, goal_move(sx, sy))) { cl_end(f, CLW_BOMBERS); continue; }   // (not in its Airport any more: not its decoy)
+        off += up; hp += up ? unit_get_hp(f) : 0;
+        float qx = pk >= 0 ? (float)d->port[pk].x : sx, qy = pk >= 0 ? (float)d->port[pk].y : sy, fs = unit_speed(f);
+        if (air) { vec3 q = unit_get_pos(f); qx = q.x; qy = q.y; }
+        float dt = sqrtf((qx - b->tx) * (qx - b->tx) + (qy - b->ty) * (qy - b->ty)), ti = (dt > b->ein ? dt - b->ein : 0.0f) / (fs > 0.2f ? fs : 1.0f) + (air ? 0.0f : AT_DECOY_UP);
+        if (!in && (b->dec_sent || up) && remb >= 0 && remb <= ti + AT_DECOY_LEAD) {
+            in = air ? unit_goal(f, goal_move(b->tx, b->ty), 0, 0x1F40) != 0 : as_order(f, goal_move(b->tx, b->ty)) != 0;
+            if (in && g_log && g_autotest) log_locked("# atomic:   a decoy in over %.0f,%.0f: it %.1f s from the guns' reach%s, the bomber %.1f s\n", b->tx, b->ty, ti, air ? "" : " (in its Airport)", remb);
+        } else if (again && air) {
+            float px = in ? b->tx : sx, py = in ? b->ty : sy, r = in ? AT_DECOY_ORBIT : AT_STAGE_R;
+            if ((qx - px) * (qx - px) + (qy - py) * (qy - py) > r * r) unit_goal(f, goal_move(px, py), 0, 0x1F40);
+        }
+        cl_take(f, CLP_TASK, CLW_BOMBERS, 3 * AT_EVERY);
+        b->dec[m] = b->dec[i]; b->din[m++] = (uint8_t)in;
+    }
+    b->ndec = release ? 0 : (uint8_t)m;
+    if (again) b->dec_o = now;
+    if (!up) return;
+    b->dec_sent = 1; b->dec_o = now; s->dec_sent += (unsigned)off;
+    if (g_log) log_locked("# atomic: P%u at %.1f min: %d fighters off as decoys to %d,%d, short of the guns at %.0f,%.0f (%d its plan needs; %d hit points together)\n", idx, now / 60000.0, off, b->stage.x, b->stage.y, b->tx, b->ty,
+                          b->dec_need, hp);
+}
+// where a sortie's decoys gather: on the line from its target to where the bomber starts, AT_STAGE tiles beyond the
+// reach of the guns they draw (ein) and AT_STAGE_CLEAR beyond every known gun's; no such point short of the start:
+// over it
+internal ivec2 at_stage(struct dct_st *a, ivec2 from, ivec2 at, float ein) {
+    float dx = (float)(from.x - at.x), dy = (float)(from.y - at.y), l = sqrtf(dx * dx + dy * dy);
+    for (float r = ein + AT_STAGE; r < l; r += 4.0f) {
+        ivec2 p = iv2(at.x + (int)(dx / l * r), at.y + (int)(dy / l * r));
+        int clear = 1;
+        for (int k = 0; clear && k < a->n; k++) clear = sqrtf((float)ivec2_dist2(a->t[k].at, p)) > a->t[k].r + AT_STAGE_CLEAR;
+        if (clear) return p;
+    }
+    return from;
+}
 // it turns home with its bomb - round the point of its way where it came by one (d: a picture with its Airports)
 internal void at_turn(ee_player *pl, unsigned idx, struct at_st *s, struct dct_st *d, struct at_bomber *b, ee_unit *u, int why, uint32_t now) {
     int pk = dct_port(d, u), home = b->home ? b->home : pk >= 0 ? d->port_id[pk] : 0;
     b->state = ATS_HOME; b->tgt = 0; b->out = 1; b->back_t = now;
+    if (!b->in) at_decoys(pl, idx, s, b, now, 0, -1.0f, 1);   // (within their guns' reach: they stay until it is out)
     if (b->wpd && unit_on_map(u) && (float)ivec2_dist2(unit_get_tile(u), b->wp) > AT_WP_NEAR * AT_WP_NEAR && at_order(u, NULL, b->wp)) { b->state = ATS_BACK; b->back_t = now; }
     else if (home && unit_on_map(u)) as_rebase(pl, b->id, (unsigned)home);
     s->turned[why]++;
@@ -321,6 +502,47 @@ internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t no
         if (b->state == ATS_IDLE || !unit_same(u, b->id) || !unit_alive(u)) continue;   // (lost: the look's)
         ee_unit_type *atd = unit_get_type_data(u);
         ee_unit_stats *ast = unit_get_stats(u);
+        if (b->ndec) {   // THE DECOYS: off to their point when the bomber is as far from their guns' reach as they and AT_STAGE_S more, each in by where it and the bomber are
+            float sp = unit_speed(u), remb;
+            int course = 0;
+            if (sp < 0.2f) sp = a && a->speed > 0.2f ? a->speed : 1.0f;
+            if (!unit_on_map(u)) remb = b->lb / sp + AT_UP_S;
+            else {
+                vec3 bp = unit_get_pos(u);
+                float dd = sqrtf((bp.x - b->tx) * (bp.x - b->tx) + (bp.y - b->ty) * (bp.y - b->ty));
+                if (b->d0 == 0) b->d0 = dd;   // (its take-off: along its runway, then its turn - on its course once it has closed in)
+                if (b->d0 > 0 && dd < b->d0 - 1.0f) b->d0 = -1.0f;
+                course = b->d0 < 0 && b->state == ATS_ATTACK;
+                remb = (dd > b->ein ? dd - b->ein : 0.0f) / sp;
+            }
+            at_decoys(pl, idx, s, b, now, !b->dec_sent && remb <= b->td + AT_STAGE_S, course ? remb : -1.0f, 0);
+        }
+        if (b->state == ATS_WAIT) {   // its decoys first: off when all are in the air and as near their guns' reach as it will be after its take-off
+            ee_unit *t = unit_by_id((unsigned)b->tgt);
+            cl_take(u, CLP_TASK, CLW_BOMBERS, 3 * AT_EVERY);
+            int ok = unit_same(t, b->tgt) && unit_alive(t) && unit_on_map(t) && b->ndec >= b->dec_need && !unit_on_map(u), nigh = ok;
+            float sp = a && a->speed > 0.2f ? a->speed : 1.0f;
+            for (int i = 0; nigh && i < b->ndec; i++) {
+                ee_unit *f = unit_by_id((unsigned)b->dec[i]);
+                if (!f || !unit_on_map(f)) { nigh = 0; break; }
+                vec3 q = unit_get_pos(f);
+                float fs = unit_speed(f), dt = sqrtf((q.x - b->tx) * (q.x - b->tx) + (q.y - b->ty) * (q.y - b->ty));
+                nigh = (dt > b->ein ? dt - b->ein : 0.0f) / (fs > 0.2f ? fs : 1.0f) + AT_DECOY_LEAD <= b->lb / sp + AT_UP_S;
+            }
+            if (ok && !nigh && now < b->go_t) continue;
+            if (ok && nigh && at_order(u, t, b->wp)) {
+                if (g_log) log_locked("# atomic: P%u at %.1f min: an atomic bomber off after its %d decoys, %u s after them\n", idx, now / 60000.0, b->ndec, (now - b->t0) / 1000);
+                b->state = ATS_ATTACK; b->t0 = now ? now : 1; b->out = 0; b->d0 = 0;
+                continue;
+            }
+            int why = ok && nigh ? ATA_LATE : ok || b->ndec < b->dec_need ? ATA_DECOYS : ATA_GONE;
+            if (g_log) log_locked("# atomic: P%u at %.1f min: an atomic bomber stays in its Airport, its decoys called back - %s (its target at %.0f,%.0f; %d of its %d decoys)\n", idx, now / 60000.0,
+                                  ok && nigh ? "its order failed" : k_ata[why], b->tx, b->ty, b->ndec, b->dec_need);
+            at_decoys(pl, idx, s, b, now, 0, -1.0f, 1);
+            b->state = ATS_IDLE; b->tgt = 0; s->turned[why]++;
+            cl_end(u, CLW_BOMBERS);
+            continue;
+        }
         if (!unit_on_map(u)) {   // in its Airport: not off yet, or back
             if (b->out || now - b->t0 >= 30000) {
                 if (b->out) {
@@ -329,6 +551,7 @@ internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t no
                                           idx, now / 60000.0, (now - b->t0) / 1000, unit_get_hp(u), unit_type_hp_max(atd, ast), b->dmg0, b->hp0 - unit_get_hp(u), b->loaded ? "its bomb aboard" : "its bomb gone", b->past);
                 }
                 b->state = ATS_IDLE; b->tgt = 0; b->out = 0; b->drop_t = 0;
+                at_decoys(pl, idx, s, b, now, 0, -1.0f, 1);
                 cl_end(u, CLW_BOMBERS);
             }
             continue;
@@ -342,18 +565,23 @@ internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t no
         }
         b->hp_seen = unit_get_hp(u);
         ivec2 pt = unit_get_tile(u);
+        static uint8_t gone[AD_THREATS];   // the guns its decoys draw, while it has those its plan needs (THE DECOYS' own look: whether they are there)
+        int ndraw = 0;
+        for (int j = 0; a && j < a->n; j++) ndraw += gone[j] = b->dec_need && b->ndec >= b->dec_need && at_covered(&a->t[j], iv2((int)b->tx, (int)b->ty));
+        if (b->ndec && (b->state == ATS_BACK || b->state == ATS_HOME) && (p.x - b->tx) * (p.x - b->tx) + (p.y - b->ty) * (p.y - b->ty) > (b->ein + 2.0f) * (b->ein + 2.0f))
+            at_decoys(pl, idx, s, b, now, 0, -1.0f, 1);   // out of their guns' reach: its decoys home
         ee_unit *t = b->tgt ? unit_by_id((unsigned)b->tgt) : NULL, *cur = fl_target_of(u);
         int loaded = unit_get_ammo(u) > 0, tok = b->tgt && unit_same(t, b->tgt) && unit_alive(t) && unit_on_map(t);
         if (b->drop_t && now - b->drop_t >= AT_TALLY_MS) {   // what the bomb took: the blast's worth before less what stands
             int fr = 0;
-            float left = at_blast(pl, idx, atd, ast, u, b->tx, b->ty, s->area, 0.0f, 0.0f, &fr), took = b->last_w > left ? b->last_w - left : 0.0f;
+            float left = at_blast(pl, idx, atd, ast, u, b->tx, b->ty, s->area, 0.0f, &fr, NULL), took = b->last_w > left ? b->last_w - left : 0.0f;
             s->worth_hit += (unsigned)took; b->drop_t = 0;
             if (g_log) log_locked("# atomic: P%u at %.1f min: the bomb at %.0f,%.0f took %.0f of the %.0f worth in its blast\n", idx, now / 60000.0, b->tx, b->ty, took, b->last_w);
         }
         if (b->state == ATS_OUT || b->state == ATS_ATTACK) {
             if (!loaded) {   // the bomb is gone
                 int fr = 0;
-                at_blast(pl, idx, atd, ast, u, b->tx, b->ty, s->area, 0.0f, 0.0f, &fr);
+                at_blast(pl, idx, atd, ast, u, b->tx, b->ty, s->area, 0.0f, &fr, NULL);
                 s->dropped++; s->friends_hit += (unsigned)fr;
                 b->drop_t = now ? now : 1;
                 b->state = b->wpd ? ATS_BACK : ATS_HOME; b->back_t = now;
@@ -374,16 +602,58 @@ internal void at_watch(ee_player *pl, unsigned idx, struct at_st *s, uint32_t no
                     if (at_order(u, t, pt)) b->state = ATS_ATTACK;
                 } else if (d2 <= AT_LAST_D * AT_LAST_D) {
                     int fr = 0;
-                    b->last_w = at_blast(pl, idx, atd, ast, u, q.x, q.y, s->area, AT_SAFE_LAST, AT_SAFE_LAST_AIR, &fr);
+                    b->last_w = at_blast(pl, idx, atd, ast, u, q.x, q.y, s->area, AT_SAFE_LAST, &fr, NULL);
                     if (fr) why = ATA_FRIENDS;
                     else if (b->last_w < AT_KEEP_X * s->price) why = ATA_WORTH;
+                }
+                if (why < 0 && b->dec_need) {   // THE DECOYS: over its target before it is in their guns' reach, and while its bomb is aboard
+                    int over = 0, drawn = 0, sent = 0;
+                    float edge = 1.0e9f;   // the bomber's way to the reach of the nearest gun they draw
+                    ivec2 qt = iv2((int)q.x, (int)q.y);
+                    for (int j = 0; a && j < a->n; j++) {
+                        if (!at_covered(&a->t[j], qt)) continue;
+                        float e = sqrtf((p.x - (float)a->t[j].at.x) * (p.x - (float)a->t[j].at.x) + (p.y - (float)a->t[j].at.y) * (p.y - (float)a->t[j].at.y)) - a->t[j].r;
+                        if (e < edge) edge = e;
+                        drawn++;
+                    }
+                    if (!drawn) edge = sqrtf(d2) - b->ein;
+                    for (int i = 0; i < b->ndec; i++) {   // a decoy in place: in the reach of a gun it draws (none known: by the target)
+                        ee_unit *f = unit_by_id((unsigned)b->dec[i]);
+                        if (!unit_same(f, b->dec[i]) || !unit_alive(f) || !unit_on_map(f)) continue;
+                        sent += b->din[i];
+                        vec3 fp = unit_get_pos(f);
+                        int in = !drawn && (fp.x - q.x) * (fp.x - q.x) + (fp.y - q.y) * (fp.y - q.y) <= AT_DECOY_IN * AT_DECOY_IN;
+                        for (int j = 0; a && !in && j < a->n; j++)
+                            in = at_covered(&a->t[j], qt) && (fp.x - (float)a->t[j].at.x) * (fp.x - (float)a->t[j].at.x) + (fp.y - (float)a->t[j].at.y) * (fp.y - (float)a->t[j].at.y) <= a->t[j].r * a->t[j].r;
+                        over += in;
+                    }
+                    if (!b->in && b->ndec < b->dec_need) why = ATA_DECOYS;
+                    else if (edge <= 1.0f) {
+                        if (!b->in && (!over || sent < b->dec_need)) why = ATA_DECOYS;   // (one under the guns - they are on it - and every other on its way in: each was sent as far from them as the bomber)
+                        else if (b->in && !over && d2 > 16.0f) why = ATA_DECOYS;   // (all down, its bomb not away: the guns are free)
+                        else b->in = 1;
+                    }
                 }
                 if (why < 0 && a) {   // THE WAY HOME's rule: what is left of its sortie against its hit points
                     int pk = dct_port(a, u);
                     ivec2 home = pk >= 0 ? a->port[pk] : b->from;
-                    float hp = (float)unit_get_hp(u), way_home = at_rest(a, b, pt, iv2(-1, -1), home, 0);
-                    float need = at_rest(a, b, pt, unit_get_tile(t), home, b->state == ATS_OUT) * AD_MARGIN_HOME + AD_RESERVE * a->maxhp;
+                    float hp = (float)unit_get_hp(u), way_home = at_rest(a, b, pt, 0, home, 0, 0.0f, ndraw ? gone : NULL);
+                    float need = at_rest(a, b, pt, 1, home, b->state == ATS_OUT, s->area, ndraw ? gone : NULL) * AD_MARGIN_HOME + AD_RESERVE * a->maxhp;
                     if (hp < need && hp >= way_home) why = ATA_HP;   // (it can't make it home either way: its bomb first)
+                    if (why == ATA_HP && g_log && g_autotest) {   // what its plan did not know
+                        static float tk[AD_THREATS];
+                        float tf[16] = { 0 };
+                        memset(tk, 0, (size_t)a->n * sizeof *tk);
+                        if (b->wpd && b->state == ATS_OUT) { dct_leg(a, pt, b->wp, tk, tf); dct_leg(a, b->wp, unit_get_tile(t), tk, tf); } else dct_leg(a, pt, unit_get_tile(t), tk, tf);
+                        dct_stay(a, unit_get_tile(t), AT_OVER_S, tk, tf);
+                        log_locked("# atomic:   its hit points %.0f, the rest of its sortie reckoned at %.0f (x %.1f + %.0f), the way home from here %.0f; anti-air known %d\n", hp, (need - AD_RESERVE * a->maxhp) / AD_MARGIN_HOME, AD_MARGIN_HOME,
+                                   AD_RESERVE * a->maxhp, way_home, a->n);
+                        for (int j = 0; j < a->n; j++)
+                            if (tk[j] > 0) log_locked("# atomic:     a gun on its way in: type %d of P%d at %d,%d (kind %d), reach %.1f, %.1f a second, %.1f s in its reach\n", a->t[j].type, a->t[j].owner, a->t[j].at.x, a->t[j].at.y,
+                                                      a->t[j].kind, a->t[j].r, a->t[j].dps, tk[j]);
+                        for (int o = 0; o < 16; o++)
+                            if (tf[o] > 0 && a->nf[o] > 0) log_locked("# atomic:     P%d's fighters' cover on its way in: %.1f s, %.1f fighters known, %.1f a second each, %.0f a fight at most\n", o, tf[o], a->nf[o], a->fdps[o], a->fsortie[o]);
+                    }
                 }
             }
             if (why >= 0) at_turn(pl, idx, s, &g_dct[idx], b, u, why, now);
@@ -450,6 +720,7 @@ internal void atomic_tick(ee_player *pl, uint32_t now) {
     for (int k = 0; k < s->nb; k++) {
         ee_unit *u = unit_by_id((unsigned)s->b[k].id);
         if (unit_same(u, s->b[k].id) && unit_alive(u) && unit_get_owner(u) == pl) { s->b[m++] = s->b[k]; continue; }
+        at_decoys(pl, idx, s, &s->b[k], now, 0, -1.0f, 1);
         s->lost++; s->lost_loaded += s->b[k].loaded && s->b[k].state != ATS_IDLE;
         if (g_log) log_locked("# atomic: P%u at %.1f min: an atomic bomber lost%s (its target at %.0f,%.0f; its plan expected %.0f damage of its %d hit points; last shot at %.0f tiles past its target)\n", idx, now / 60000.0,
                               s->b[k].state == ATS_IDLE ? " at home" : s->b[k].loaded ? " with its bomb" : " after its bomb", s->b[k].tx, s->b[k].ty, s->b[k].dmg0, s->b[k].hp0, s->b[k].past);
@@ -486,8 +757,37 @@ internal void atomic_tick(ee_player *pl, uint32_t now) {
     s->ncand = nc;
     float type_reach = 1.0e9f;
     if (ast && unit_stats_get_flight_ms(ast) > 0 && a->speed > 0 && PV(idx, g_v_as_reach, 1)) type_reach = (float)unit_stats_get_flight_ms(ast) / 1000.0f * a->speed * AS_REACH;
-    // each target, the best first: the bomber ready that gets there; else what keeps one from it
+    // THE DECOYS it could send: its fighters ready in their Airports (one type's, the first's), each gun's fire at one
+    static ee_unit *fr[AT_FREE];
+    static uint8_t fused[AT_FREE];
+    static float fd[AD_THREATS];
+    int nfr = 0, ftype = -1;
+    float fhp = 1.0f, fsp = 1.0f, fprice = 0, freach = 0;
+    ag_types();
+    FOR_PLAYER_UNITS(u, pl) {
+        ee_unit_type *td = unit_get_type_data(u);
+        int t = td ? unit_type_get_id(td) : -1, mine = 0;
+        if (nfr >= AT_FREE || !td || !unit_alive(u) || unit_on_map(u) || unit_get_goal(u) || !ag_fighter(t) || (ftype >= 0 && t != ftype)) continue;
+        if (unit_get_hp(u) * 10 < unit_type_hp_max(td, unit_get_stats(u)) * 9 || dct_port(a, u) < 0) continue;
+        for (int k = 0; k < s->nb && !mine; k++) for (int j = 0; j < s->b[k].ndec && !mine; j++) mine = s->b[k].dec[j] == unit_get_serial(u);
+        if (mine || !cl_may(u, CLP_TASK, CLW_BOMBERS)) continue;
+        if (ftype < 0) {
+            ftype = t; fhp = (float)unit_type_hp_max(td, unit_get_stats(u)); fsp = unit_speed(u); fprice = at_price(pl, t); freach = as_reach(idx, u, 1);
+            if (fsp < 0.2f) fsp = 1.0f;
+        }
+        fr[nfr++] = u;
+    }
+    memset(fused, 0, sizeof fused);
+    for (int k = 0; k < a->n; k++) {
+        int o = a->t[k].owner, t = a->t[k].type > 0 ? a->t[k].type : a->aatype[o];
+        ee_unit_type *gtd = t > 0 ? type_data(t) : NULL;
+        fd[k] = gtd && ftype >= 0 ? dct_dps(gtd, o, type_data(ftype), st_rec(pl, ftype), (int)idx, NULL) / AD_HIT : 0.0f;
+    }
+    // each target, the best first: the bomber ready that gets there, with the fewest decoys; else what keeps one from it
     int ready = 0, wanted = 0, still = 0, why_best = seen ? ATW_WORTH : ATW_NONE, door = -1;
+    static uint8_t cwhy[AT_CANDS], cndl[AT_CANDS];
+    memset(cwhy, ATW_BUSY, sizeof cwhy);   // (one bomb a blast: a bomber out at it)
+    s->mob_w = 0; s->mob_why = ATW_NONE;
     for (int i = 0; i < nb; i++) { int k = 0; while (k < s->nb && s->b[k].id != unit_get_serial(bomb[i])) k++; ready += k < s->nb && at_ready(bomb[i], &s->b[k]); }
     for (int c = 0; c < nc; c++) {
         struct at_cand *g = &cand[c];
@@ -500,34 +800,40 @@ internal void atomic_tick(ee_player *pl, uint32_t now) {
         if (g->w < AT_GO_X * s->price) why = ATW_WORTH;
         else if (g->friends) why = ATW_FRIENDS;
         ee_unit *go = NULL;
-        ivec2 gwp = iv2(-1, -1), gfrom = at;
-        float gdmg = 0;
-        int in_reach = 0, guns = 0;
+        struct at_plan gp = { iv2(-1, -1), 0, 0 }, pn;
+        ivec2 gfrom = at;
+        float gdmg = 0, dmg;
+        int in_reach = 0, guns = 0, gnd = 0, dl[AT_DECOYS], ndl = 0;
+        for (int i = 0; why == ATW_GO && i < nfr && ndl < AT_DECOYS; i++) {   // the decoys for it: there, over it and home within their flight
+            int pk = dct_port(a, fr[i]);
+            if (!fused[i] && pk >= 0 && 2.0f * sqrtf((float)ivec2_dist2(a->port[pk], at)) + AT_DECOY_STAY_S * fsp <= freach) dl[ndl++] = i;
+        }
         if (why == ATW_GO) {
             for (int i = 0; i < nb; i++) {   // the bombers ready, the first that gets there and home
                 int k = 0;
                 while (k < s->nb && s->b[k].id != unit_get_serial(bomb[i])) k++;
                 if (k >= s->nb || !at_ready(bomb[i], &s->b[k])) continue;
-                ivec2 from = dct_start(a, bomb[i]), wp;
-                float dmg = at_way(a, pl, from, at, g->owner, as_reach(idx, bomb[i], 0), &wp);
+                ivec2 from = dct_start(a, bomb[i]);
+                int nd = at_fit(a, pl, s, from, at, g->owner, as_reach(idx, bomb[i], 0), (float)unit_get_hp(bomb[i]), g->w, ndl, fhp, fprice, fd, &pn, &dmg);
                 if (dmg < 0) continue;
                 in_reach = 1;
-                if (dmg * AD_MARGIN + AD_RESERVE * a->maxhp >= (float)unit_get_hp(bomb[i])) { guns = 1; continue; }
-                go = bomb[i]; gwp = wp; gfrom = from; gdmg = dmg;
+                if (nd < 0) { guns = 1; continue; }
+                go = bomb[i]; gp = pn; gnd = nd; gfrom = from; gdmg = dmg;
                 break;
             }
             for (int k = 0; !go && !in_reach && k < a->nport; k++) {   // none ready: one bought would fly from an Airport
-                ivec2 wp;
-                float dmg = at_way(a, pl, a->port[k], at, g->owner, type_reach, &wp);
+                int nd = at_fit(a, pl, s, a->port[k], at, g->owner, type_reach, a->maxhp, g->w, ndl, fhp, fprice, fd, &pn, &dmg);
                 if (dmg < 0) continue;
                 in_reach = 1;
-                guns |= dmg * AD_MARGIN + AD_RESERVE * a->maxhp >= a->maxhp;
+                guns |= nd < 0;
                 if (!guns) break;
             }
             if (!a->nport && !nb) in_reach = 1;   // no Airport yet: one is asked for with the first bomber
             why = go ? ATW_GO : !in_reach ? ATW_REACH : guns ? ATW_GUNS : ATW_BUSY;
         }
         if (!c || (why_best != ATW_GO && why > why_best)) why_best = why;
+        cwhy[c] = (uint8_t)why; cndl[c] = (uint8_t)ndl;
+        if (g->mob * 2.0f >= g->w && (s->mob_w <= 0 || (s->mob_why != ATW_GO && why > s->mob_why))) { s->mob_w = g->w; s->mob_at = at; s->mob_why = why; }
         if (why == ATW_GUNS && door < 0) door = c;
         // WORTH IT: one more wanted for it - it gets there now
         if (!g->friends && (why == ATW_BUSY || why == ATW_GO)) { wanted += g->w >= AT_BUY_X * s->price; still++; }
@@ -536,30 +842,56 @@ internal void atomic_tick(ee_player *pl, uint32_t now) {
         while (k < s->nb && s->b[k].id != unit_get_serial(go)) k++;
         struct at_bomber *b = &s->b[k];
         if (!cl_take(go, CLP_TASK, CLW_BOMBERS, 3 * AT_EVERY)) continue;
-        if (!at_order(go, gwp.x >= 0 ? NULL : g->u, gwp)) { cl_end(go, CLW_BOMBERS); continue; }
+        // THE DECOYS: taken now. They gather at a point short of their guns' reach and go in by where the bomber is (the
+        // watch: no reckoned take-off holds - 2026-12-14, bomber and decoys of one Airport, the decoys first and the bomber
+        // 7 s after them by its plan: it was 42 s to 7 tiles from its target, behind the planes the Airport sent up before
+        // it, its 3 decoys down before it was there). The bomber waits in its Airport until they are in the air where its
+        // way is no longer than theirs (one out of its Airport cannot wait: no sortie then)
+        float tfm = 0;
+        b->ndec = 0;
+        for (int j = 0; j < ndl && b->ndec < gnd; j++) {
+            ee_unit *f = fr[dl[j]];
+            float t = sqrtf((float)ivec2_dist2(a->port[dct_port(a, f)], at));
+            t = (t > gp.ein ? t - gp.ein : 0.0f) / fsp;
+            if (!cl_take(f, CLP_TASK, CLW_BOMBERS, 3 * AT_EVERY)) continue;
+            fused[dl[j]] = 1; b->din[b->ndec] = 0; b->dec[b->ndec++] = unit_get_serial(f);
+            if (t > tfm) tfm = t;
+        }
+        int up = unit_on_map(go);
+        float lall = sqrtf((float)ivec2_dist2(gfrom, at)), lb = lall > gp.ein ? lall - gp.ein : 0.0f;
+        float tb = lb / a->speed + (up ? 0.0f : AT_UP_S), td = gnd ? tfm + AT_DECOY_UP + AT_DECOY_NEXT * (float)(gnd - 1) + AT_DECOY_LEAD : 0.0f;
+        int wait = gnd && !up && td + AT_STAGE_S >= tb;
+        b->tx = g->x; b->ty = g->y;
+        if (b->ndec < gnd || (gnd && up && td > tb) || (!wait && !at_order(go, gp.wp.x >= 0 ? NULL : g->u, gp.wp))) { at_decoys(pl, idx, s, b, now, 0, -1.0f, 1); cl_end(go, CLW_BOMBERS); cwhy[c] = ATW_BUSY; continue; }
         int pk = dct_port(a, go);
-        b->state = gwp.x >= 0 ? ATS_OUT : ATS_ATTACK; b->wpd = gwp.x >= 0; b->wp = gwp; b->from = gfrom;
+        b->state = wait ? ATS_WAIT : gp.wp.x >= 0 ? ATS_OUT : ATS_ATTACK; b->wpd = gp.wp.x >= 0; b->wp = gp.wp; b->from = gfrom;
         b->tgt = g->id; b->home = pk >= 0 ? a->port_id[pk] : 0; b->t0 = now ? now : 1; b->out = 0; b->drop_t = 0;
-        b->tx = g->x; b->ty = g->y; b->worth = b->last_w = g->w; b->loaded = 1;
+        b->worth = b->last_w = g->w; b->loaded = 1;
         b->dmg0 = gdmg; b->past = 0; b->hp0 = b->hp_seen = unit_get_hp(go);
-        s->sorties++; ready--;
+        b->dec_need = (uint8_t)gnd; b->dec_sent = 0; b->in = 0; b->ein = gp.ein; b->dec_o = 0; b->lb = lb; b->td = td; b->d0 = 0;
+        b->stage = gnd ? at_stage(a, gfrom, at, gp.ein) : at;
+        b->go_t = now + (uint32_t)((td + AT_WAIT_S) * 1000.0f);
+        s->sorties++; s->dec_runs += gnd > 0; ready--;
         int esc = 0;
         if (a->nf[g->owner & 15] > 0) {   // THE ESCORT: short of the target on its way in
-            ivec2 f0 = gwp.x >= 0 ? gwp : gfrom;
+            ivec2 f0 = gp.wp.x >= 0 ? gp.wp : gfrom;
             float dx = (float)(f0.x - at.x), dy = (float)(f0.y - at.y), l = sqrtf(dx * dx + dy * dy);
             if (l > AT_ESCORT_OFF) {
                 g_at_escort[idx].at = iv2(at.x + (int)(dx / l * AT_ESCORT_OFF), at.y + (int)(dy / l * AT_ESCORT_OFF));
                 g_at_escort[idx].t = now ? now : 1; g_at_escort[idx].want = esc = AT_ESCORT;
             }
         }
-        if (g_log) log_locked("# atomic: P%u at %.1f min: an atomic bomber at type %d of P%d at %.0f,%.0f - the blast (%.1f tiles) worth %.0f, its price %.0f; from %d,%d, %d tiles, %s %d,%d; damage expected %.0f of its %d hit points, "
-                              "anti-air known %d%s\n", idx, now / 60000.0, unit_type_id(g->u), g->owner, g->x, g->y, s->area, g->w, s->price, gfrom.x, gfrom.y, (int)sqrtf((float)ivec2_dist2(gfrom, at)),
-                              gwp.x >= 0 ? "round by" : "straight at", gwp.x >= 0 ? gwp.x : at.x, gwp.x >= 0 ? gwp.y : at.y, gdmg, unit_get_hp(go), a->n, esc ? ", an escort asked for" : "");
+        if (g_log) log_locked("# atomic: P%u at %.1f min: an atomic bomber at type %d of P%d at %.0f,%.0f - the blast (%.1f tiles) worth %.0f (%.0f of it soldiers and ships), its price %.0f; from %d,%d, %d tiles, %s %d,%d; damage expected %.0f of its %d hit points, "
+                              "anti-air known %d%s\n", idx, now / 60000.0, unit_type_id(g->u), g->owner, g->x, g->y, s->area, g->w, g->mob, s->price, gfrom.x, gfrom.y, (int)sqrtf((float)ivec2_dist2(gfrom, at)),
+                              gp.wp.x >= 0 ? "round by" : "straight at", gp.wp.x >= 0 ? gp.wp.x : at.x, gp.wp.x >= 0 ? gp.wp.y : at.y, gdmg, unit_get_hp(go), a->n, esc ? ", an escort asked for" : "");
+        if (g_log && gnd) log_locked("# atomic:   %d decoys (type %d, %.0f hit points, %.0f each) draw the guns that reach its target from %.1f tiles out: %.1f of them expected lost; they gather at %d,%d, %s\n", gnd, ftype, fhp, fprice, gp.ein,
+                                     gp.lost, b->stage.x, b->stage.y, wait ? "the bomber waits in its Airport until they are in the air" : "the bomber goes first");
         for (int j = 0; g_log && g_autotest && j < a->n; j++)
             if (ivec2_dist2(a->t[j].at, at) <= 30 * 30)
-                log_locked("# atomic:   a gun known: type %d of P%d at %d,%d (%d tiles from the target), reach %.1f, %.1f a second at it\n", a->t[j].type, a->t[j].owner, a->t[j].at.x, a->t[j].at.y,
-                           (int)sqrtf((float)ivec2_dist2(a->t[j].at, at)), a->t[j].r, a->t[j].dps);
+                log_locked("# atomic:   a gun known: type %d of P%d at %d,%d (%d tiles from the target), reach %.1f, %.1f a second at it, %.1f at a decoy%s\n", a->t[j].type, a->t[j].owner, a->t[j].at.x, a->t[j].at.y,
+                           (int)sqrtf((float)ivec2_dist2(a->t[j].at, at)), a->t[j].r, a->t[j].dps, fd[j], gnd && at_covered(&a->t[j], at) ? " - the decoys'" : "");
     }
+    if (s->mob_w > 0) { s->mob_looks++; s->mob_whys[s->mob_why]++; }
     s->best_why = why_best; s->whys[why_best]++;
     // THE DOOR: a bomber ready and the guns in its way - the value wing's position
     if (door >= 0 && ready > 0) { g_at_door[idx].at = iv2((int)cand[door].x, (int)cand[door].y); g_at_door[idx].t = now ? now : 1; s->doors++; }
@@ -574,11 +906,24 @@ internal void atomic_tick(ee_player *pl, uint32_t now) {
         s->log_t = now ? now : 1;
         log_locked("# atomic: P%u at %.1f min: %d atomic bombers (%d ready, %d asked for; type %d, its blast %.1f tiles, its price %.0f), wanted %d | the best blast worth %.0f at %d,%d of %d weighed: %s | "
                    "so far %u ordered, %u sorties, %u bombs dropped (worth taken %u), %u back, lost %u (%u with the bomb), its own side's units in a blast %u | turned home %u: %u target gone, %u after something else, "
-                   "%u its own side in the blast, %u no longer worth it, %u its hit points, %u out too long, %u no record | the wing asked to open the guns %u looks, escorts %u fighters\n",
+                   "%u its own side in the blast, %u no longer worth it, %u its hit points, %u out too long, %u no record, %u its decoys | the wing asked to open the guns %u looks, escorts %u fighters | decoys: %d fighters ready, %u sorties with them, "
+                   "%u sent, %u lost | an army or a fleet (a blast mostly soldiers or ships): now worth %.0f at %d,%d: %s; at %u looks so far one was known: %u flown, %u no bomber, %u the guns, %u beyond reach, %u its own side, %u not worth it\n",
                    idx, now / 60000.0, nb, ready, s->asked, type, s->area, s->price, wanted, s->best_w, s->best_at.x, s->best_at.y, nc, k_atw[why_best],
                    s->trained, s->sorties, s->dropped, s->worth_hit, s->back, s->lost, s->lost_loaded, s->friends_hit,
-                   s->turned[0] + s->turned[1] + s->turned[2] + s->turned[3] + s->turned[4] + s->turned[5] + s->turned[6], s->turned[ATA_GONE], s->turned[ATA_OTHER], s->turned[ATA_FRIENDS], s->turned[ATA_WORTH],
-                   s->turned[ATA_HP], s->turned[ATA_LATE], s->turned[ATA_LOAD], s->doors, s->escorts);
+                   s->turned[0] + s->turned[1] + s->turned[2] + s->turned[3] + s->turned[4] + s->turned[5] + s->turned[6] + s->turned[7], s->turned[ATA_GONE], s->turned[ATA_OTHER], s->turned[ATA_FRIENDS], s->turned[ATA_WORTH],
+                   s->turned[ATA_HP], s->turned[ATA_LATE], s->turned[ATA_LOAD], s->turned[ATA_DECOYS], s->doors, s->escorts, nfr, s->dec_runs, s->dec_sent, s->dec_lost,
+                   s->mob_w, s->mob_at.x, s->mob_at.y, k_atw[s->mob_why], s->mob_looks, s->mob_whys[ATW_GO], s->mob_whys[ATW_BUSY], s->mob_whys[ATW_GUNS], s->mob_whys[ATW_REACH], s->mob_whys[ATW_FRIENDS], s->mob_whys[ATW_WORTH]);
+        for (int c = 0; c < nc && c < 6; c++) {
+            log_locked("# atomic:   weighed: a blast worth %.0f (%.0f of it soldiers and ships) at %.0f,%.0f of P%d, %d of its own side's units by it: %s\n", cand[c].w, cand[c].mob, cand[c].x, cand[c].y, cand[c].owner, cand[c].friends, k_atw[cwhy[c]]);
+            if (cwhy[c] != ATW_GUNS || !a->nport) continue;   // behind guns: what its way takes alone and with every decoy there is
+            struct at_plan p0, pn;
+            ivec2 at = iv2((int)cand[c].x, (int)cand[c].y);
+            int cov = 0;
+            for (int j = 0; j < a->n; j++) cov += at_covered(&a->t[j], at);
+            float d0 = at_way(a, pl, a->port[0], at, cand[c].owner, type_reach, s->area, 0, fhp, fd, &p0), dn = at_way(a, pl, a->port[0], at, cand[c].owner, type_reach, s->area, cndl[c], fhp, fd, &pn);
+            log_locked("# atomic:     behind the guns (%d of them the decoys'): from its Airport at %d,%d the way takes %.0f of its %.0f hit points alone, %.0f with the %d fighters it could send (%.1f of them expected lost, each %.0f); "
+                       "a gun assumed where it hasn't looked %d\n", cov, a->port[0].x, a->port[0].y, d0, a->maxhp, dn, cndl[c], pn.lost, fprice, a->has_aa[cand[c].owner & 15] && !ah_looked(pl, at));
+        }
     }
 }
 internal void atomic_new_game(void) { memset(g_at, 0, sizeof g_at); memset(g_at_escort, 0, sizeof g_at_escort); g_at_nt = -1; }

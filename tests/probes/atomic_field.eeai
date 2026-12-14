@@ -1,0 +1,52 @@
+// atomic_field.eeai: an army and a fleet left without anti-air, and an atomic bomber (atomic.c THE TARGET: soldiers
+// and ships are a blast's worth as buildings are). Base ini random_map=Continental,map_scale=huge,ai_count=2,seed=101,
+// start_epoch=10,teams=ffa,ai_diplomacy=0,honest_vision=0,variant_players=2,v_atomic=1, 12 minutes (both AIs play:
+// P3 commands what it is given - the tanks walk off to where it wants them, the bomber follows its target). At 1 min
+// P2 gets an Airport 60 tiles from P3's Capitol on the line to its own, at 2 min two B-29s in its queue. At 5 min P3
+// gets TANKS Sherman Tanks in a clump 35 tiles from its Capitol on that line and four Bismarck Battleships on the
+// lake at 166,172 (this seed's: 60 tiles south of the Airport). What to read in the "# atomic:" lines: the sorties'
+// orders ("... of it soldiers and ships"), the bombs gone and what they took, the minute's "an army or a fleet" part;
+// the pings: how many tanks and battleships stand, where.
+using aoai.game
+
+let TANKS = 12
+wait_until(1min)
+let p2 = player(2)
+let p3 = player(3)
+let home = p2.units([unit.b_capitol, unit.b_town_center])[1].pos
+let foe = p3.units([unit.b_capitol, unit.b_town_center])[1].pos
+p2.map_revealed = true
+let d = distance(home, foe)
+let port = vec(foe.x + (home.x - foe.x) * 60 / d, foe.y + (home.y - foe.y) * 60 / d)
+let post = vec(foe.x + (home.x - foe.x) * 35 / d, foe.y + (home.y - foe.y) * 35 / d)
+let lake = vec(166, 172)
+p2.spawn(unit.b_airport, port, 1)
+ping("field: P2's Capitol at {home}, P3's at {foe}, the Airport at {port} ({len(p2.units(unit.b_airport))}), the tanks at {post}, the lake at {lake}")
+wait_until(2min)
+give(p2, 6000, resource.all)
+enqueue(2, unit.b_airport, unit.a_bombernuc11_b_29)
+enqueue(2, unit.b_airport, unit.a_bombernuc11_b_29)
+wait_until(5min)
+let n = 0
+for dy in [-1, 0, 1] {
+    for dx in [-2, -1, 0, 1] {
+        if n < TANKS {
+            p3.spawn(unit.tank11_sherman, vec(post.x + dx, post.y + dy), 1)
+            n += 1
+        }
+    }
+}
+for o in [vec(0, 0), vec(-2, -2), vec(2, -2), vec(0, 3)] {
+    p3.spawn(unit.s11_bismarck_battleship, vec(lake.x + o.x, lake.y + o.y), 1)
+}
+let t = 0
+while t < 400 {
+    let tanks = p3.units(unit.tank11_sherman)
+    let ships = p3.units(unit.s11_bismarck_battleship)
+    let where = ""
+    if len(tanks) > 0 { where = ", the first tank at {tanks[1].pos}" }
+    if len(ships) > 0 { where = "{where}, the first battleship at {ships[1].pos} with {ships[1].hp} hit points" }
+    ping("field: {game.minutes} min: {len(tanks)} Sherman Tanks and {len(ships)} Bismarck Battleships of P3{where}; P2 has {len(p2.units(unit.a_bombernuc11_b_29))} atomic bombers in the air")
+    wait(20s)
+    t += 20
+}
