@@ -116,11 +116,15 @@ static bool CreateUnderneath(EEGameState* inState, EEGameOptions& inOptions, UWi
     gLayerGameStateCreateDepth--;
     return theResult;
 }
+// the income shares' start (shares_glue.h): what the players gathered as the game starts or a save is loaded
+extern "C" void ageofai_shares_game_start(void);
 bool EEGameState::Create(EEGameOptions& inOptions, UWideString& outErrorMessage)
 {
     if (sHook_game_start == NULL)
         return CreateUnderneath(this, inOptions, outErrorMessage);
-    return sHook_game_start(layer::as<ee_game_state *>(this), layer::give<ee_setup *>(inOptions), layer::give<void *>(outErrorMessage)) != 0;
+    bool theResult = sHook_game_start(layer::as<ee_game_state *>(this), layer::give<ee_setup *>(inOptions), layer::give<void *>(outErrorMessage)) != 0;
+    ageofai_shares_game_start();
+    return theResult;
 }
 // "the original" his hook calls (eeaimod.c:502): the function underneath, never the override
 extern "C" char game_state_start(ee_game_state *o, ee_setup *setup, void *p2)

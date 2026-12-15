@@ -277,9 +277,18 @@ chat, card, offer and texts; the key is on the Mods page as Cosmetic, read as th
   civilization builder's name field, the title the game's diplomacy title. What his screen placed anew as it changed
   (the players' rows, the header, the timeline, the card, the offer's lines, the column frames, the legend, the scroll
   bars with the game's arrows and ball) is drawn by art controls; a frame's field and border use the mod's
-  `Data\Textures\ds_white.png`. Controls cannot move on `ee.ui`, so the offer's eight lines are eight fixed rows from the
-  bottom and the card's Accept, Reject and Counter a row for each count of offer lines (0 .. 8), the right one shown.
-  His design is 768 high; the items always fit their column there, so that column has no scroll bar.
+  `Data\Textures\ds_white.png`. His one grid (`ds_columns`): a head 112 high across the columns (the title; the name,
+  its line, its opinion of you and why, how it sees you and why), the three frames from one top to one bottom, two rows
+  of a button's height under them (the legend two by two; Propose, What would it take?, Clear over the line to write
+  and Send; Close). His timeline holds the card and your offer as its last rows and scrolls by pixels: here the whole
+  timeline is the art of one control the size of its frame's inside, which cuts what it draws at its edges, and the
+  offer's who, resource, on whom, percent and x, and the card's Accept, Reject and Counter, are framed areas drawn in it
+  in their colours (a control's text colour can't change at runtime, nor can it move with a scroll). A tribute's amount
+  is an edit box: one for each line that shows at the timeline's end, where it is unless you scrolled back (the
+  answer's row is always kept under them, so their places are fixed); scrolled back, the amount is drawn as text. The
+  players' column scrolls by pixels the same way. His design is 768 high; the items always fit their column there, so
+  that column has no scroll bar. Propose is three buttons, white, red and orange, the right one shown with its text by
+  what the offer is (Propose, Give, Declare war / Sure?, Threaten, Leave alliance).
 - The Diplomacy button: with the key on, `diplomacy.lua` takes the top bar button's event row out
   (`control_event "SRM Main Game Diplomacy"`) and opens its form from the button's click. Escape and Close shut it. It
   does not pause the game, as his did not.
@@ -287,27 +296,48 @@ chat, card, offer and texts; the key is on the Mods page as Cosmetic, read as th
   `eeaimod.c`): at each frame shown (`frame_shown`, the graphics thread, paused or not) it posts texts to the Lua
   screen (`EEModHost::mPostText`, `ee.ui.on_text`), made from what his screen read: the state twice a second and at once
   when a proposal or an answer changed (the players, their colours, relations and opinions, the header's line, your
-  relations and tributes, a proposal to you with its items, which items cannot be given now and why), the talk with
+  relations, a proposal to you with its items, a threat of yours refused with its time left, and for each player what
+  an item alone cannot be by you or by it and why - a tribute, peace, an alliance, its vassalage, a share of each
+  percent, war on and an alliance left with each player: the answers to his screen's `treaty_check` of an item or a
+  line, from which the Lua screen ports his `ds_pal_why`, `ds_third_next`, `ds_share_next`, `ds_res_next`, the who
+  switch and `treaty_kind`), the talk with
   each player line by line, and the answers to your proposals and asks. Names and his words are the game's code page;
   `api/main.cpp` turns the texts into UTF-8 for the script. None of this reaches the simulation.
-- What goes into the game: Propose, What would it take?, Accept, Reject and Declare war send the command `ds_treaty`
-  (`ee.ui.send`). Every PC runs it in a tick for the sending player and writes the treaty into that player's mailbox
-  (saved player properties the module declares in `EEModMain`: four slots, each op, to, n and eight items). The
+- What goes into the game: Propose (a gift, a declaration, a threat as well), What would it take?, Accept and Reject
+  send the command `ds_treaty` (`ee.ui.send`) with the treaty's items in two texts of up to 20 (a text is 255 bytes at
+  most), each 9 hex digits: kind, by, res and third one digit each, the amount five. Every PC runs it in a tick for the
+  sending player and writes the treaty into that player's mailbox (saved player properties the module declares in
+  `EEModMain`: four slots, each op, to, n and his `TREATY_ITEMS`, 40, items of two properties). The
   module's `tick_end` handler hands each waiting treaty to his `treaty_msg_seen`, as his own message (`MOD_MSG_TREATY`)
   did, with the sender's message slot so his check that a PC speaks for its own player passes. With
   `vanilla_compatible` the mailbox is emptied and nothing is carried out; the screen says "Could not be sent". A chat
   line goes out as the game's own (`ee.ui.chat`) to the selected player alone; his talk log sees it through
   `EEMInGameChat` as before.
-- Peace is his neutral stance, whose hooks are stubs here (`g_nt_ok` stays 0): its item is always grey with the reason
-  `ds_tr_r_no_neutral` and is never sent. An AI's standing peace offer, or a proposal holding peace, still shows on
-  the card as his does, but Accept only says that reason (Reject and Counter work; Counter leaves the peace out), and
-  an offer holding peace is not proposed. The `ds_treaty` command itself drops a proposal, ask or acceptance with peace
-  in it, on every PC alike: his `relation_set` would drop the stance and carry out the rest of the treaty.
-- Not like his yet: the fonts are the game's table's nearest rows to his pixel sizes (body Tahoma 14, small Tahoma 12,
-  buttons Tahoma 16, heads Times New Roman 16 bold, names and title Times New Roman 24 bold); a scroll bar's ball can't
+- His screen of 7e6164b is all here: one Tribute item (who gives it switched in its line, its resource stepped to one
+  that giver doesn't give yet), War as one item ([who] War on [whom], each stepped), Leave alliance the same, an
+  income share ([who] Income share [percent]), a gift or a declaration carried out when it arrives, a declaration armed
+  by the first click and sent by a second within 4 s, a threat refused leaving its war alone in the offer and the time
+  left in the answer's line, an AI's standing demand of vassalage as a card, the players, resources and items in his
+  colours, every button in the body's font.
+- Peace and leaving an alliance are his neutral stance, whose hooks are stubs here (`g_nt_ok` stays 0): their items
+  are grey with the reason `ds_tr_r_no_neutral` and never sent. An AI's standing peace offer, or a proposal holding
+  peace or an alliance left by you (an AI's ultimatum), still shows on the card as his does, but Accept only says that
+  reason (Reject and Counter work; Counter leaves those items out), and an offer holding them is not proposed. The
+  module's `tick_end` drops such a proposal, ask or acceptance (`dg_needs_neutral`; an acceptance's leaving of the
+  other side by a threat is not carried out, so it passes), on every PC alike: his `relation_set` would drop the
+  stance and carry out the rest of the treaty. The AIs' own leaving (`leave_due` after an ultimatum refused) does the
+  same nothing here, alike on every PC: that needs the neutral stance, not the screen.
+- The Alliance item showed nothing until 0.5.0: an art layer with an empty text (the answer's line, empty once an item
+  went in) is an error to `ee.ui.art`, so the conversation stopped drawing at the first item added, and every refresh
+  after it failed the same way. A text layer is now made only for a text.
+- Not like his yet: the fonts are the game's table's nearest rows to his pixel sizes (body and buttons Tahoma 14, small Tahoma 12,
+  heads Times New Roman 16 bold, names and title Times New Roman 24 bold); a scroll bar's ball can't
   be dragged and a held arrow does not repeat (an art control reports a click only, no press held or pointer moved):
-  its arrows step, its track pages by the shown lines less one as his; his screen grew wider with the window,
-  this one keeps the 4:3 design; a long name is cut at a word, not at a letter.
+  its arrows step, its track pages by what shows less a step as his; the wheel, an arrow and a page jump where his
+  glide there in 40 ms (the form's timer is 100 ms); an art button has no focus colour; an edit box's text is not
+  centred in its height; his screen grew wider with the window, this one keeps the 4:3 design, so the offer's who,
+  on whom and percent buttons are narrower than his (110, 110 and 60 against his 140 and 170) and a long label is cut;
+  a long name is cut at a word, not at a letter.
 
 ## The map type
 
@@ -384,6 +414,36 @@ before it, a quick load and a test of the scenario too. The paint tools' boxes c
 The keys are given as the editor is made (`editor_made`, `AddModHotKey`), each posting the Undo or Redo button's
 action; the buttons work as they are. What the undo calls (the mesh's heights, normals, shores and colours, a unit
 deleted as the editor's Delete does, the ground told) has hand bodies in `api/map.cpp` and `api/ui.cpp`.
+
+## Income shares
+
+His income share (`dll/ai/treaty.c` INCOME SHARES, `TI_SHARE`) gives a taker a percentage of what the giver
+gathers. Retail takes it off each load in the stock add's hooks, telling a load gathered by the call's return address
+(`game/api/player.c` `stock_add_gathered`: the deposit's call, a mining building's). On OpenEE64 neither caller
+(`EEDepositLoad`, `EEUCMiningBuilding::Update`) is open for override and a human's stock add
+(`EEPlayer::AddResource`) is inline, so `openee64/shares_glue.h` takes the shares at the tick's end instead:
+
+- What a player gathered is the game's statistics series that `EEDepositLoad` books each load in with the amount it
+  adds (`EEPlayerStatistics` series 7 food, 8 wood, 9 gold, 10 stone, 11 iron; `api/player.cpp`
+  `ageofai_gathered_of`). What grew since the last tick's end goes to his `share_taken` as one load, with the one
+  return address `stock_add_gathered` answers here (`ageofai_gathered_ret`); every other stock add (his
+  `hook_add_resource` on the computer players) is no income, so nothing is taken twice. `share_taken` books it in
+  his `g_tr_share` (gathered, carried parts, paid: saved with his state) and pays each taker through the stock add;
+  the giver's stock then gives up what was taken (the stock add with the amount negative: a computer player's through
+  `hook_add_resource`, which passes a negative amount on untouched). His carried parts make a tick's sum the same as
+  load by load.
+- `patch_human_stock_add` installs no hook: it registers the handler of `tick_end`, as his `econ_install` calls it -
+  before the step's end and the safe point, so a share set at a safe point runs from the next tick on. The baseline
+  is read as a game starts or a save is loaded (`api/world.cpp`, after his game start): nothing before is income.
+- Every PC alike: the statistics are the simulation's, read on its thread at the same tick, in the players' and the
+  resources' order.
+- Not as on retail: a mining building's yield is booked in no statistic and is not shared; Art of Conquest's robotic
+  farm books its food as gathered and is shared; a trigger that raises a gathered statistic is shared (one that lowers
+  it is not); the giver holds the whole load until the tick's end (what it spends meanwhile can take its stock below
+  0 there), and the AI's own books of the giver's income (`hook_add_resource`: `metal.c`, the budgets, the navy and
+  epoch accounts) count the whole load, not what is left. Exact as retail would need `EE_OVERRIDABLE(simulation)` on
+  `EEDepositLoad` and `EEUCMiningBuilding::Update` (each then hands its stock add to the mod, as the return address
+  told), or a hook of the stock add that names its caller.
 
 ## The safe point and saved games
 

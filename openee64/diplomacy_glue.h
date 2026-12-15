@@ -4,13 +4,16 @@
 // which OpenEE64 has no way to make (scripts/build/openee64/dropped.tsv: eeuiemg_display_diplomacy_execute,
 // dialog_back_init, ui_dialog_init); the Lua screen is the same screen on ee.ui, and this file its two ways to his C:
 //
-// INTO THE GAME, the treaties (lockstep): the screen's Propose, What would it take?, Accept, Reject and Declare war go
-// out as the mod's command ds_treaty (ee.ui.send -> ee.command: run in a tick on every PC, the sender's player given by
-// the game), whose handler writes them into the sender's MAILBOX - saved player properties declared here, DS_SLOTS
-// treaties a player - and the tick's end hands each to treaty_msg_seen, as his own message (MOD_MSG_TREATY) did:
-// every PC alike, at the same tick, in the players' and the slots' order. The command's player is the treaty's from,
-// and its message slot the one treaty_msg_seen checks, so a PC speaks for its own player only, as with his message.
-// Nothing of the screen's own (names, texts, sizes) reaches the treaty: only the numbers the command carried.
+// INTO THE GAME, the treaties (lockstep): the screen's Propose (a gift, a declaration, a threat as well), What would it
+// take?, Accept and Reject go out as the mod's command ds_treaty (ee.ui.send -> ee.command: run in a tick on every PC,
+// the sender's player given by the game), whose handler writes them into the sender's MAILBOX - saved player properties
+// declared here, DS_SLOTS treaties a player - and the tick's end hands each to treaty_msg_seen, as his own message
+// (MOD_MSG_TREATY) did: every PC alike, at the same tick, in the players' and the slots' order. The command's player is
+// the treaty's from, and its message slot the one treaty_msg_seen checks, so a PC speaks for its own player only, as
+// with his message. Nothing of the screen's own (names, texts, sizes) reaches the treaty: only the numbers the command
+// carried. A treaty that needs the neutral stance (peace, an alliance left) is dropped here while its hooks are not in
+// (game/neutral.c g_nt_ok: never on OpenEE64 yet - his relation_set would drop the stance and carry out the rest), the
+// same on every PC.
 //
 // OUT OF THE GAME, what the screen shows (this PC's alone): texts for the Lua screen (EEModHost::mPostText, the
 // handler ee.ui.on_text), made at each frame shown (the graphics thread, under the world's read lock, the game paused
@@ -28,11 +31,22 @@ int ageofai_property_set(long field, long owner, double value);
 void ageofai_post_text(const char *key, const char *text, long length);
 int ageofai_on_frame_shown(void (*fn)(float));
 
-// THE MAILBOX: per player and slot its op + 1 (0: empty), to, n and the items, each two wholes - kind | by << 8 | res
-// << 16 | third << 24 and its amount (diplomacy.lua's ds_treaty command writes them)
+// THE MAILBOX: per player and slot its op + 1 (0: empty), to, n and the items (TREATY_ITEMS), each two wholes - kind |
+// by << 8 | res << 16 | third << 24 and its amount (diplomacy.lua's ds_treaty command writes them)
 internal long g_dg_op[DS_SLOTS], g_dg_to[DS_SLOTS], g_dg_n[DS_SLOTS], g_dg_item[DS_SLOTS][TREATY_ITEMS],
     g_dg_amount[DS_SLOTS][TREATY_ITEMS];
 internal int g_dg_ready;   // every field declared
+
+// whether treaty t as sent needs the neutral stance: peace, an alliance left - a proposal's or an ask's any, an
+// acceptance's one carried out (a threat's leaving of the other side is not part of the deal: treaty_carry_out)
+internal int dg_needs_neutral(const struct treaty *t) {
+    if (t->op > TR_ACCEPT) return 0;
+    for (int i = 0; i < t->n; i++) {
+        const struct treaty_item *it = &t->item[i];
+        if (it->kind == TI_PEACE || (it->kind == TI_LEAVE && (t->op != TR_ACCEPT || !tr_leave_on_other(t, it)))) return 1;
+    }
+    return 0;
+}
 
 // the treaties waiting, handed to his message's handler and taken out (tick_end: the simulation's thread, every PC)
 internal void dg_tick_end(void) {
@@ -43,7 +57,7 @@ internal void dg_tick_end(void) {
             if (op <= 0) continue;
             ageofai_property_set(g_dg_op[k], p, 0);
             ee_player *pf = player_at(p);
-            if (g_set.vanilla_compatible || !pf || op > TR_WAR + 1) continue;   // (his treaties are off: no message kind)
+            if (g_set.vanilla_compatible || !pf || op > TR_OFFER_REJECT + 1) continue;   // (his treaties are off: no message kind)
             struct treaty t;
             memset(&t, 0, sizeof t);
             long n = (long)ageofai_property_get(g_dg_n[k], p), to = (long)ageofai_property_get(g_dg_to[k], p);
@@ -54,6 +68,10 @@ internal void dg_tick_end(void) {
                 t.item[i].kind = (uint8_t)v, t.item[i].by = (uint8_t)(v >> 8), t.item[i].res = (uint8_t)(v >> 16);
                 t.item[i].third = (uint8_t)(v >> 24);
                 t.item[i].amount = (int32_t)(long)ageofai_property_get(g_dg_amount[k][i], p);
+            }
+            if (!g_nt_ok && dg_needs_neutral(&t)) {
+                if (g_log) fprintf(g_log, "# diplomacy screen: P%d's treaty to P%d needs the neutral stance - dropped\n", p, (int)to);
+                continue;
             }
             treaty_msg_seen((int)player_get_msg_id(pf), (const uint8_t *)&t, (int)sizeof t);
         }
@@ -107,34 +125,39 @@ internal void dg_item_line(const struct treaty_item *it, int me) {
     }
     dg_put(what);
 }
-// why an item of the palette can't be given now (ds_pal_why's: treaty_check of it alone, a tribute of 1 gold, its
-// payment left to the offer's amount), NULL: it can
-internal const char *dg_why(int me, int j, int kind, int by, int third) {
+// why an item alone can't be in your treaty with j now (his screen's checks: treaty_check of it alone - a tribute of 1
+// gold, whether it can be paid the offer's amount's (ds_pal_why); a war, an alliance left as is (ds_third_why); a share
+// whatever the war, which is the whole offer's (ds_share_why)), NULL: it can
+internal const char *dg_why(int me, int j, int kind, int by, int third, int amount) {
     if (kind == TI_VASSAL && !mod_ai(by)) return "ds_tr_r_vassal";
     struct treaty t;
     memset(&t, 0, sizeof t);
     t.from = (uint8_t)me, t.to = (uint8_t)j, t.n = 1;
     int trib = ds_tribute(kind);
-    struct treaty_item it = { (uint8_t)kind, (uint8_t)by, (uint8_t)(trib ? 5 : 0), (uint8_t)third, trib ? 1 : 0 };
+    struct treaty_item it = { (uint8_t)kind, (uint8_t)by, (uint8_t)(trib ? 5 : 0), (uint8_t)third, trib ? 1 : amount };
     t.item[0] = it;
     const char *bad = treaty_check(&t);
-    return bad && !strcmp(bad, "ds_tr_r_pay") ? NULL : bad;
+    if (bad && trib && !strcmp(bad, "ds_tr_r_pay")) return NULL;
+    if (bad && kind == TI_SHARE && !strcmp(bad, "ds_tr_r_share_war")) return NULL;
+    return bad;
 }
-internal void dg_why_line(int me, int j, const char *code, int kind, int by, int third) {
-    const char *bad = dg_why(me, j, kind, by, third);
+internal void dg_why_line(int me, int j, const char *code, int kind, int by, int third, int amount) {
+    const char *bad = dg_why(me, j, kind, by, third, amount);
     if (!bad) return;
     dg_raw("w\t"); dg_num(j); dg_raw("\t"); dg_raw(code); dg_raw("\t"); dg_put(word(bad)); dg_raw("\n");
 }
 
-// the state (key ds_state), as his screen's refresh reads it: g (you, fixed teams, the treaties on), p (a player: out,
-// its colour as the names show it, a mod's AI, a vassal, its lord, it proposes something to you, its name, its
-// civilization), r (a player's relation towards each: 0 allied, 1 at war, 2 neutral), o (an AI's opinions, rounded),
-// h (the header's line for a player), s (your relations and the tributes running), c and ci (a proposal to you and its
-// items: kind, by, res, third, amount, its line), w (an item that can't be given now: why), d (war can be declared)
+// the state (key ds_state), as his screen's refresh reads it: g (you, fixed teams, the treaties on, the neutral stance
+// there), p (a player: out, its colour as the names show it, a mod's AI, a vassal, its lord, it proposes something to
+// you, its name, its civilization), r (a player's relation towards each: 0 allied, 1 at war, 2 neutral), o (an AI's
+// opinions, rounded), h hw hr (the header's three lines for a player: its civilization, the relation, a lord or
+// vassal, the shares; its opinion of you and why; how it sees you and why), s (your relations, your lord and vassals),
+// c and ci (a proposal to you and its items: kind, by, res, third, amount, its line), w (an item that can't be in your
+// treaty with a player now: why - its code below), t (a threat of yours it refused: the time left to carry it out)
 internal void dg_state(int me) {
     int np = nplayers();
     dg_raw("g\t"); dg_num(me); dg_raw("\t"); dg_num(TEAMS_LOCKED ? 1 : 0); dg_raw("\t"); dg_num(g_set.vanilla_compatible ? 0 : 1);
-    dg_raw("\n");
+    dg_raw("\t"); dg_num(g_nt_ok ? 1 : 0); dg_raw("\n");
     for (int j = 1; j < np; j++) {
         ee_player *pj = player_at(j);
         if (!pj) continue;
@@ -159,8 +182,8 @@ internal void dg_state(int me) {
             for (int k = 0; k < 16; k++) { dg_raw(k ? "," : "\t"); dg_num(ds_round(g_opinion[j][k])); }
             dg_raw("\n");
         }
-        // the header's line (ds_header_fill's): its civilization, you / defeated / the relation, a lord or vassal,
-        // its opinion of you
+        // the header's lines (ds_header_fill's): its civilization, you / defeated / the relation, a lord or vassal,
+        // the income shares; its opinion of you with its largest reasons; its role for you with what it is read from
         char line[DS_TEXT * 2], part[DS_TEXT];
         int o = 0;
         line[0] = 0;
@@ -175,12 +198,25 @@ internal void dg_state(int me) {
             if (me && g_lord[j] == me && is_vassal(j)) DG_PART("%s", word("your_vassal"));
             else if (me && g_lord[me] == j && is_vassal(me)) DG_PART("%s", word("your_lord"));
             else if (is_vassal(j) && player_at(g_lord[j])) DG_PART("%s: %s", word("vassal"), player_name(player_at(g_lord[j])));
-            char op[DS_TEXT];
-            ds_opinion(op, sizeof op, j, me);
-            if (op[0]) DG_PART("%s: %s", word("ds_opinion"), op);
+            if (me && g_tr_share.pct[j][me]) DG_PART("%s: %d%%", word("ds_share_in"), g_tr_share.pct[j][me]);   // (INCOME SHARES)
+            if (me && g_tr_share.pct[me][j]) DG_PART("%s: %d%%", word("ds_share_out"), g_tr_share.pct[me][j]);
         }
 #undef DG_PART
         dg_raw("h\t"); dg_num(j); dg_raw("\t"); dg_put(line); dg_raw("\n");
+        int ai = j != me && !out;
+        char op[DS_TEXT], why[DS_TEXT];
+        op[0] = why[0] = 0;
+        if (ai) ds_opinion(op, sizeof op, j, me);
+        if (ai && mod_ai(j)) mem_why(why, sizeof why, j, me, 3);
+        if (op[0]) {
+            snprintf(line, sizeof line, "%s: %s%s%s", word("ds_opinion"), op, why[0] ? "  \x96  " : "", why);
+            dg_raw("hw\t"); dg_num(j); dg_raw("\t"); dg_put(line); dg_raw("\n");
+        }
+        if (ai && mod_ai(j) && me && regard_word(j, me)[0]) {
+            regard_why(why, sizeof why, j, me);
+            snprintf(line, sizeof line, "%s: %s%s%s", word("ds_sees_you_as"), regard_word(j, me), why[0] ? "  \x96  " : "", why);
+            dg_raw("hr\t"); dg_num(j); dg_raw("\t"); dg_put(line); dg_raw("\n");
+        }
         if (j == me) continue;
         // a proposal to you: his card's head and lines, the items as shown (answered as shown); none from one out
         char head[DS_TEXT];
@@ -196,27 +232,38 @@ internal void dg_state(int me) {
                 dg_raw("\n");
             }
         }
-        // the palette's items that can't be given now: resources given by you, asked of it, peace, an alliance, its
-        // vassalage, war on each other player declared by you (m) or by it (t); a player out too (all grey, his)
+        // what can't be in your treaty with it now, by you (m) or by it (t): a tribute, peace, an alliance, its
+        // vassalage, an income share of each percent, war on and an alliance left with each player (it too: yours
+        // on it is a declaration or a threat) - the Lua screen's checks of his screen's items and lines (a player out:
+        // all grey, his)
         if (me >= 1) {
-            dg_why_line(me, j, "give", TI_TRIBUTE, me, 0);
-            dg_why_line(me, j, "ask", TI_TRIBUTE, j, 0);
-            dg_why_line(me, j, "peace", TI_PEACE, me, 0);
-            dg_why_line(me, j, "alliance", TI_ALLIANCE, me, 0);
-            dg_why_line(me, j, "vassal", TI_VASSAL, j, 0);
-            for (int k = 1; k < np; k++) {
-                ee_player *pk = player_at(k);
-                if (!pk || is_out(pk) || k == me || k == j) continue;
-                char code[16];
-                snprintf(code, sizeof code, "war%d_m", k);
-                dg_why_line(me, j, code, TI_WAR, me, k);
-                snprintf(code, sizeof code, "war%d_t", k);
-                dg_why_line(me, j, code, TI_WAR, j, k);
+            char code[24];
+            for (int s = 0; s < 2; s++) {
+                int by = s ? j : me;
+                const char *w = s ? "t" : "m";
+                snprintf(code, sizeof code, "trib_%s", w), dg_why_line(me, j, code, TI_TRIBUTE, by, 0, 0);
+                for (int pct = 0; pct <= SHARE_MAX; pct += SHARE_STEP)
+                    snprintf(code, sizeof code, "share_%s_%d", w, pct), dg_why_line(me, j, code, TI_SHARE, by, 0, pct);
+                for (int k = 1; k < np; k++) {
+                    if (!player_at(k)) continue;
+                    snprintf(code, sizeof code, "war_%s_%d", w, k), dg_why_line(me, j, code, TI_WAR, by, k, 0);
+                    snprintf(code, sizeof code, "leave_%s_%d", w, k), dg_why_line(me, j, code, TI_LEAVE, by, k, 0);
+                }
             }
-            if (ds_can_declare(j)) { dg_raw("d\t"); dg_num(j); dg_raw("\n"); }
+            dg_why_line(me, j, "peace", TI_PEACE, me, 0, 0);
+            dg_why_line(me, j, "alliance", TI_ALLIANCE, me, 0, 0);
+            dg_why_line(me, j, "vassal", TI_VASSAL, j, 0, 0);
+            // a threat of yours it refused: the time left to declare the war (to leave the alliance), his answer's line
+            uint32_t until = g_tr_threat.until[me][j], gt = game_time();
+            if (until > gt) {
+                int sec = (int)((until - gt + 999) / 1000);
+                snprintf(line, sizeof line, "%s %d:%02d", word(g_tr_threat.leave[me][j] ? "ds_threat_left_leave" : "ds_threat_left"),
+                         sec / 60, sec % 60);
+                dg_raw("t\t"); dg_num(j); dg_raw("\t"); dg_put(line); dg_raw("\n");
+            }
         }
     }
-    // you: your relations, your lord and vassals, the tributes running (ds_self_fill's lines, before their wrapping)
+    // you: your relations, your lord and vassals (ds_self_wrap's lines, before their wrapping)
     if (me >= 1) {
         char line[DS_TEXT];
         static const int rels[3] = { REL_ALLIED, REL_NEUTRAL, REL_ENEMY };
@@ -231,16 +278,6 @@ internal void dg_state(int me) {
                 snprintf(line, sizeof line, "%s: %s", word("your_vassal"), player_name(player_at(k)));
                 dg_raw("s\t"); dg_put(line); dg_raw("\n");
             }
-        int head = 0;
-        for (int k = 0; k < TREATY_PAYS; k++) {
-            if (!g_tr_pay[k].left || (g_tr_pay[k].from != me && g_tr_pay[k].to != me)) continue;
-            if (!head++) { dg_raw("s\t"); dg_put(word("ds_tr_running")); dg_raw("\n"); }
-            ee_player *pf = player_at(g_tr_pay[k].from), *pt = player_at(g_tr_pay[k].to);
-            snprintf(line, sizeof line, "  %s -> %s: %d %s (%d %s)", g_tr_pay[k].from == me ? word("ds_you") : pf ? player_name(pf) : "?",
-                     g_tr_pay[k].to == me ? word("ds_you") : pt ? player_name(pt) : "?", g_tr_pay[k].amount,
-                     word(k_tr_res[g_tr_pay[k].res & 7]), g_tr_pay[k].left, word("ds_min_left"));
-            dg_raw("s\t"); dg_put(line); dg_raw("\n");
-        }
     }
     dg_send("ds_state");
 }
@@ -289,7 +326,7 @@ internal void dg_frame_shown(float ms) {
             dg_talk_line(j, &t->line[g_dg_seen.talk_n[j] % TALK_LINES], me);
     }
     // the answers to your proposals and asks (ds_tr_answers' reading): j, 1 an ask's, accepted, its price and resource,
-    // the text
+    // the text, 1 a threat of yours it refused is open (its war, its leaving left alone in your offer)
     int changed = 0;
     for (int j = 1; j < 16; j++) {
         LONG a = g_tr_answer[me][j].seq, q = g_tr_answer[me][j].ask_seq;
@@ -298,7 +335,7 @@ internal void dg_frame_shown(float ms) {
             if (ask) g_dg_seen.ask[j] = q; else g_dg_seen.ans[j] = a;
             dg_num(j); dg_raw("\t"); dg_num(ask); dg_raw("\t"); dg_num(g_tr_answer[me][j].accepted); dg_raw("\t");
             dg_num(ask ? g_tr_answer[me][j].price : 0); dg_raw("\t"); dg_num(g_tr_answer[me][j].res); dg_raw("\t");
-            dg_put(g_tr_answer[me][j].text);
+            dg_put(g_tr_answer[me][j].text); dg_raw("\t"); dg_num(g_tr_threat.until[me][j] != 0);
             dg_send("ds_answer");
             changed = 1;
         }

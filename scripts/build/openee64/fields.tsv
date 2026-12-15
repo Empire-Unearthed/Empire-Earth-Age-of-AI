@@ -374,3 +374,5 @@ EEUnit.physics	EEUnit::mComplexUnit
 ee_region.number	EEAIContinent::mID
 EETargetSearch.unit	EEUUTargetSearch::mUnit
 EETargetSearch.player	EEUUTargetSearch::mPlayer
+EEPlayer.tribute_fee	EEPlayer::mTributeFee
+EEComputerPlayer.next_pop_cap	EEComputerPlayer::mNextPopulationTime

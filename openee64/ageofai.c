@@ -34,3 +34,7 @@
 // The diplomacy screen's glue to the Lua screen (diplomacy.lua): its mailbox of treaties into treaty.c, its texts out
 // of his talk and treaties (docs/openee64.md "The diplomacy screen")
 #include "diplomacy_glue.h"
+
+// The income shares taken at the tick's end, from the game's statistics of what each player gathered (retail takes them
+// in the stock add's hooks by the call's return address; docs/openee64.md "Income shares")
+#include "shares_glue.h"

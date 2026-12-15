@@ -330,6 +330,55 @@ extern "C" void player_add_resource(ee_player *player, int type, int amount)
     sNext_cp_add_resource(layer::obj<EEComputerPlayer>(player), type, amount);
 }
 
+// his player_stock_add (vf18, the stock add as the game calls it: a computer player's is the override above, his
+// hook_add_resource) and ee_player_stock_add (EEPlayer's own, a human's: his hook_stock_add's original, never
+// hooked here)
+extern "C" void player_stock_add(ee_player *player, int resource, int amount)
+{
+    layer::obj<EEPlayer>(player)->AddResource(resource, amount);
+}
+extern "C" void ee_player_stock_add(ee_player *player, int resource, int amount)
+{
+    layer::obj<EEPlayer>(player)->EEPlayer::AddResource(resource, amount);
+}
+
+// INCOME SHARES (his ai/treaty.c share_taken; openee64/shares_glue.h). Retail tells what a player gathered by the
+// stock add's return address (deposit_add_ret, mining_add_ret); OpenEE64's two calls, EEDepositLoad and
+// EEUCMiningBuilding::Update, are no overrides, and EEPlayer::AddResource is inline. Here the tick's end takes the
+// shares off what the game's statistics booked as gathered (ageofai_gathered_of) and hands it to share_taken as one
+// load with this return address, the only one stock_add_gathered answers: every stock add of the game (the computer
+// players' hook_add_resource) is no income of its own here, so nothing is taken twice
+extern "C" const char ageofai_gathered_ret = 0;
+extern "C" int stock_add_gathered(const void *ret)
+{
+    return ret == static_cast<const void *>(&ageofai_gathered_ret) ? 1 : 0;
+}
+
+// what player pl gathered of resource res (2 food .. 6 iron) in all: its statistics' series EEDepositLoad books each
+// load in, with the amount it adds to the stock (7 food, 8 wood, 9 gold, 10 stone, 11 iron; EEWorld::RecordStatistics
+// pairs them so)
+extern "C" unsigned ageofai_gathered_of(ee_player *pl, int res)
+{
+    static const long kSeries[7] = { 0, 0, 7, 8, 10, 9, 11 };
+    if (res < 2 || res > 6)
+        return 0;
+    return static_cast<unsigned>(layer::obj<EEPlayer>(pl)->mSavedGroups.GetLastValue(kSeries[res]));
+}
+
+// his patch_human_stock_add (econ.c hook_stock_add, a human's stock add with its shares taken off): no stock add of a
+// human to hook here (EEPlayer::AddResource, inline); the tick's end takes every player's shares instead
+// (shares_glue.h ageofai_shares_tick_end), registered here as his econ_install installs the hook - before the step's
+// end and the safe point, which come later in his install: a share set at a safe point runs from the next tick on, as
+// on retail from the next load
+extern "C" { typedef void (*human_stock_add_fn)(ee_player *, int, int); }
+extern "C" int ageofai_on_tick_end(void (*inFunction)(void));   // api/main.cpp
+extern "C" void ageofai_shares_tick_end(void);                  // shares_glue.h
+extern "C" int patch_human_stock_add(human_stock_add_fn h)
+{
+    (void)h;
+    return ageofai_on_tick_end(ageofai_shares_tick_end);
+}
+
 // over: EEComputerPlayer::Pay
 // EEComputerPlayer::Pay: his patch_cp_pay (hook_pay, dll/ai/econ.c:887)
 extern "C" { typedef void (*cp_pay_hook)(ee_player *, void *, int, int); }

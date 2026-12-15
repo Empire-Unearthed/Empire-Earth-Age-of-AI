@@ -7,6 +7,7 @@ chat_send
 class_is_building
 class_is_ship
 class_is_structure
+edit_box_center_text
 error_box_text
 game_player
 game_start_seed
@@ -48,6 +49,8 @@ sm_class_epoch
 spawn_on_map
 terrain_named
 ui_check_box_label_yellow
+ui_clip_off
+ui_clip_set
 ui_control_contains
 ui_control_under_mouse
 ui_form_control_at
