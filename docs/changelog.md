@@ -16,6 +16,11 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   stone, a claim refused for its price no longer starts the two minutes' wait for the next one, and a claim whose
   Settlement isn't up yet no longer holds back the next. Its town rings are walled later for it (expansion first).
   In 60-minute Continental games an AI held 4.2 territories instead of 2.8.
+- **Town walls:** an AI no longer rings every town. A town gets its wall where the enemy comes by land - enemy
+  soldiers seen at its territory in the last ten minutes (a landing too) or an enemy's buildings on the land beside
+  it. A town on quiet land - the backland, a front nobody came to - gets one only when it is valuable and the wall
+  short for it. A ring already begun is finished and standing walls stay. In the test games an AI laid about a
+  quarter fewer wall pieces; its losses were the same.
 - An AI whose mines are all worked full while its citizens want more no longer waits on its town ring, its towers or
   its research for the next mine: a mine's Settlement, the tower a mine across the water needs first and a claim are
   laid at once, a claim needs no soldiers stationed beside it, and one towards a mine doesn't wait for the last. On the
@@ -37,9 +42,44 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - An AI's soldiers at rest stand in their own territory, out of the reach of enemy towers and of an enemy army they
   would lose to. Before, they could pick open ground across the border as their resting place - across a ford held
   by the player's army - and march through it again and again, losing a dozen each time.
+- Allied AIs that start without a town (nomads, off the coast) each look for a place of their own. They see what
+  each other's explorers see, and before all of them settled on the first good place any of them found, their Town
+  Centers side by side on one food patch. Now a place nearer an ally's start than to its own, or one an ally has
+  settled on, is the ally's.
+- An AI keeps out of its allies' land: it no longer sends citizens to the mines and bushes by an ally's Town
+  Center, Capitol or Settlement (within 10 tiles, unless a town of its own is nearer) or into a territory an ally
+  holds with its town, towers or production buildings, and it lays no Settlements, farms, granaries or towers there.
+  Before, an AI next to a player rushed in to work the player's mines and put its farms by the player's Capitol.
+- **Atomic bombers:** an AI uses them now. It buys one only for a target worth it - buildings, an army or a fleet
+  that one bomb takes and that its bomber reaches and comes back from - and flies it where no anti-air gun brings
+  it down, round the guns where that is the safer way. Where a gun or two guard the target it sends a few fighters
+  in just ahead of the bomber: a gun stays on the first aircraft it finds. It never drops the bomb with units of
+  its own side or of a player it is not at war with near the blast - the bomber turns home with its bomb instead,
+  as it does when its target is gone or its hit points no longer take it there and back. Back in its Airport it gets
+  a new bomb and flies again.
+- **Against atomic bombers:** an AI's fighters go at an enemy's atomic bombers from much further out, four to a
+  bomber and the one about to drop first. It keeps a fighter for every atomic bomber it has seen of an enemy and
+  builds more Airports for them, so they get up together.
+- **Bombers reckon with the anti-air as it hits:** an AI's bombers count a gun's fire on the bombers in its reach, not
+  spread over the whole wing, and they count the anti-air they meet but haven't seen, so they turn home in time.
+  They lose about 40% fewer bombers and fly twice as many sorties.
+- **Wounded soldiers go to the Hospital sooner:** at 60% of their hit points instead of 40% (`fall_back_hp`). Half
+  of those sent at 40% were hit again on the way and died; now twice as many come back healed.
+- **Bombers with an escort:** where an AI knows of enemy fighters over its bombers' target, pure fighters fly with
+  the wing - as many as those fighters, or none. They come in just behind the first bomber, go at the enemy's
+  aircraft near the wing and fly home when the bombers are out. An AI keeps a few more pure fighters for it,
+  beside those that guard its towns.
 - The strategist hero goes where its soldiers are hurt and attack-moves there, so it looks for the wounded over its
   whole sight, instead of standing back and being sent on every few seconds: it heals about a third of the time
   instead of a fifth.
+- **Diplomacy - allies of enemies:** two computer players that share an ally no longer make peace by themselves (it
+  pulled every alliance and every vassal's old allies into one side, and the AIs' games ended with all of them
+  allied). They fight on, and the one whose ally stands with its enemy thinks worse of that ally every minute
+  ("Why: allied with its enemy" on the diplomacy screen). The two make peace only when both want it for their
+  ally's sake - an AI at war with you offers it to you. Else, after 5 to 15 minutes, the AI tells its ally to
+  choose: "leave your alliance with them, or I leave ours" - another AI answers by how strong and how believable
+  the one asking is, you get it as a card on the diplomacy screen with 3 minutes to answer. Refused, it leaves the
+  alliance (no war). A vassal is simply ordered out of its old alliances by its lord.
 
 ### Graphics
 
@@ -53,27 +93,51 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - A diplomacy screen of the mod's own is being built: what each AI thinks of you, vassals and allies at a glance, a
   chat with each player, treaties made of items. `[general] diplomacy_screen = 1` (advanced, off by default) opens it
   in place of the game's screen from the Diplomacy button, in that screen's look (dark and see-through: the game
-  goes on behind it and stays in view; every button and box as high as its buttons). Three columns, each in a field of
-  its own with a thin border and scrolling on its own - the mouse wheel over it, or the game's own scroll bar beside it while it holds more than fits (its
+  goes on behind it and stays in view; every button and box as high as its buttons, their texts in the names' font; in your offer a player's name
+  in its colour, a resource in the minimap's). Three columns on one grid - their headings on one line, their
+  fields from one top to one bottom, two rows of buttons under them -, each in a field of its own with a thin border and scrolling on its own, smoothly by pixels (a row half out of view is shown cut at the
+  border) - the mouse wheel over it, or the game's own scroll bar beside it while it holds more than fits (its
   arrows, held to repeat; the silver ball dragged; a click beside the ball for a page); the timeline scrolls back through the older lines and stays where you are while new ones
   come. On the left the players - each name in its
-  colour (exactly the game's; a too dark colour of a personality's own lifted, its hue kept), a dot before it for the relation of the player selected towards it (green allied, grey neutral, red at
+  colour (exactly the game's, its deep blue a little lighter; a too dark colour of a personality's own lifted, its hue kept), a dot before it for the relation of the player selected towards it (green allied, grey neutral, red at
   war), the selected AI's opinion of it as a number (you selected: each AI's opinion of you), (V) after a vassal, a
   star while it proposes something to you. In the middle the conversation with the player selected: under its name
-  its civilization, the relation, its lord or vassal and its opinion of you, then one timeline - what it said to you
-  and you to it, its words to others you read along, your proposals, its proposals and the answers - and a line to
-  write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations
-  and the tributes running. On the right the items, a click each into your offer: Give resources and Ask for
-  resources (a line of 100 - in it the resource to pick, the amount to type and once or each minute for 10
-  minutes), peace, an alliance, it becoming your vassal, war on a third player declared by you or by it - grey while
-  it can't be, a click says why -, and Declare war (a second click declares it: one-sided, no answer needed). An offer to a computer player is proposed: the AI
+  its civilization, the relation, its lord or vassal and its opinion of you - under it why, its largest reasons
+  ("Why: war declared on it -52, first impression +20, tributes +4": the AIs remember what happened between you as
+  events of a kind) -, then one timeline - what it said to you
+  and you to it, its words to others you read along, your proposals, its proposals and the answers -, at its end your
+  offer, scrolling with it (out of the way while you read back; as many items as a treaty can hold, 8 before), and
+  under it Propose, What would it take?, Clear and a line to write to it alone (Send or Enter), which an AI answers with the language model on; you selected: your relations.
+  On the right the items in colours (resources gold, peace grey, an alliance green,
+  war red), a click each into your offer: a tribute (a line of 100 - in it who gives it, you or the
+  other, the resource to pick and the amount to type), peace, an alliance, it becoming your vassal,
+  an income share (its line: who gives it, you or the other, and how much - 25, 50 or 75% of what the giver gathers
+  from then on; it arrives less the tribute fee, and tributes received or refunds are not shared. It is no timed
+  deal: it stands until a treaty of the two sets another share (0%: none) or they go to war - so both must agree
+  to it and to its end, and the giver's own way out is a declaration of war. A player gives away 75% at most in
+  all; the header says what runs: "Gives you of its income: 25%"), war (one entry: its line in your offer has a
+  button for who declares it, you or it, and one for on whom - the player you talk to first, then each other war that
+  can be), and beside it leaving an alliance (orange, its line the same: who leaves, you or it, and with whom; the two
+  are neutral then - no war, no betrayal, but an AI left behind thinks worse of the one who left) - grey while it can't
+  be, a click says why. Propose says what the offer is: an offer of only what you give
+  is a gift (Give: carried out at once, no answer needed); your war on the player you talk to alone is a declaration
+  (Declare war, a second click declares it); with demands it is a threat (Threaten) - not binding: accepted, the rest
+  is carried out and no war; refused, nothing happens and you have 3 minutes to declare the war yourself (the time
+  left in your offer's line), else the threat was empty and the other is told so. Leaving your alliance with the
+  player you talk to goes the same way: alone it is carried out at once (Leave alliance, clicked twice), with demands
+  it is a threat ("or else the alliance ends"). The AIs keep count of the threats
+  you kept and left empty, and a threat weighs in an AI's answer by it: how far it believes you (no threat refused
+  yet: half; one kept: two thirds; one left empty: a third - threats to others count half) times what the war would
+  cost it (nothing from an AI twice your strength, the most from one a quarter of it; more while it fights someone
+  as strong as itself) - "500 gold or else war" is no longer weighed as 500 gold for nothing. Giving in costs you
+  its opinion, and for 10 minutes after it has given in no second threat weighs with it. An offer to a computer
+  player is proposed: the AI
   answers by its personality's rules (what the treaty is worth to it, its opinion, its pride after a declaration of
   war, its allies' say) and, when it refuses for the price alone, names the tribute that would do; "What would it
   take?" asks that before proposing and adds it. Nothing is paid before a treaty is accepted (the game's own screen
-  took a tribute at once and gave it back on Cancel); a tribute each minute ends when the two go to war or the giver
-  hasn't got it. Peace is the neutral stance: no shared sight, no ally's privileges. A treaty proposed to you - by
+  took a tribute at once and gave it back on Cancel). Peace is the neutral stance: no shared sight, no ally's privileges. A treaty proposed to you - by
   another human, or an AI's offer of an alliance, of peace or its capitulation (vassal and tribute) - shows as a card
-  over your offer with Accept, Reject and Counter (its items copied into your offer, to change and propose), and a
+  at the timeline's end over your offer with Accept, Reject and Counter (its items copied into your offer, to change and propose), and a
   system line tells you it came. With the language model deciding (`[llm] llm_decide = 1`) an AI decides your treaty
   itself and answers in its own words in the chat, its rules' verdict (or the price they would ask) as its advisers'
   advice; asked in the chat it may propose a treaty of its own - tributes both ways, peace, an alliance - which waits
@@ -95,6 +159,16 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 
 ### Fixes
 
+- An AI sent its soldiers into the land of players it was at peace or allied with but didn't trust yet, as if to
+  attack there: they walked in, found no enemy, came back and went again - instead of standing at their stations.
+  Its pushes and the part of its force that stands ready to attack now count only the buildings of enemies; the
+  border with such a player is still guarded.
+- Easy AIs stopped training after a saved game was loaded (GitHub issue 17): their population limit came back as 0,
+  so they stayed at the citizens they had. Their limit now follows the humans' population again every minute, as
+  `pop_follow_human=1` says. Before, it was set once at the start and never updated.
+- The ground drawn without its textures (only its colours and shading) until something else was drawn first, such as
+  a unit selected: the mod's renderer took from the game's states whether a texture was bound, and the game sometimes
+  had none bound right before the ground.
 - A crash with the mouse at the top or left edge of the screen: the game saves the pixels under its cursor and doesn't
   clip that rectangle there, and the mod's renderer wrote the row above the screen into memory before the picture's
   (GitHub issue 13).
@@ -108,6 +182,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   (NvMemMapStorage.dll). A crash's line in the log says how full the memory was.
 - A formation told to move a few tiles re-forms on the way: every unit to the nearest place of the selected
   formation, a unit shoved aside or standing off it taken in, instead of each keeping where it stood.
+- With Formation keep facing, a right-button drag always turns the formation to the drag's direction: a drag pointing
+  nearly the way the formation would walk was taken for a click and the formation kept its old facing.
 - Where the game draws through its own DirectDraw - `renderer = wrapper`, the fullscreen mode, and NeoEE until now
   (below) - the game no longer crashes in the scenario editor or a game
   (`DX7HRDisplay.dll` / `DX7HRTnLDisplay.dll`): the camera sees at most 50 tiles there (`camera_view_distance`; the
@@ -143,6 +219,50 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
 - Scripts (setup.eeai, test scripts) too: `time` and `player(2)` are the game's (`game.time`, `game.player(2)`), by
   their own names with `using aoai.game` at the file's top, as are `minutes`, `unit(id)`, `timer(...)` and
   `setup(...)`. A script that uses them without the line is an error - the shipped setup.eeai has it.
+- `memory = { ... }` in `mod/computer.eeai`: what an AI remembers, by kind of event - its weight and how many minutes
+  until half of it is faded, shaped by the traits (`war = { weight = 100%, fade => 40 * (150% - forgiveness) }`); a
+  personality changes kinds with `merge memory = { ... }` (personalities README "memory"). An AI's opinion is what
+  is left of those events - an ally attacked, threats (made, given in to, left empty), help in its wars and its
+  losses count too; being allied or at war gives nothing by itself any more, only deeds count. A game saved
+  before keeps its opinions as "earlier" in the screen's "Why:".
+- `regard = { ... }` in `mod/computer.eeai`: how an AI sees each player - a role (protector, friend, ward, threat,
+  rival, nobody, danger, enemy, prey) from the player's strength against its own (stronger, equal, weaker), its
+  opinion and its trust (liked, unknown, disliked); a personality sets the borders and the role of each of the nine
+  cells with `merge regard = { ... }` (personalities README "regard": Khan sees a weak stranger as prey, Livia as a
+  ward). The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.2x), trusted"), lines ask
+  for it with `role` and `trust`. The role decides whom an AI betrays: `attitude = { betray_prey = 100%, betray_ward = 0 ... }` in `mod/computer.eeai` is the
+  share of its chance a minute by the role it sees its ally in (Khan turns on a ward too, at a quarter), instead
+  of any weak ally it thinks less than 30 of; and it adds to its will for peace and alliances with that player
+  (`ally_protector = 20%`, `ally_prey = -20%` ...: added to `peace_score` and `ally_score`; Livia takes in the
+  weak, Khan makes no peace with prey). Giving in reads it too: `yield_<role>` divides the superiority that makes
+  an AI capitulate and weighs a demand for vassalage in a treaty (`yield_protector = 150%`: sooner; 0 for the
+  weaker roles: never, "it bows to no one it sees this way"; Khan hardly yields to one he hates, Livia bends
+  early), and a vassal rebels by how it sees its lord (`betray_<role>`) instead of "unless it thinks 30 of it".
+  The winner's side too: an AI takes another AI's capitulation by what such a vassal is worth to it (`vassal_<role>`
+  plus the tribute's worth above 0 - by the peace score a winner took 2 of 22), and demands vassalage of an enemy
+  itself once it is `demand_vassal` times as strong (Livia at twice, Khan at 2.5 times: "submit or be destroyed");
+  new lines `demand_vassal`, `demand_submit`, `demand_defy`, `demand_accepted`. Of you too: the demand stands as a
+  card on the diplomacy screen ("demands: You: Becomes vassal", Accept / Reject; or set the AI to allied) - accepted,
+  you are its vassal: allied, "Your lord" on the screen, free again by declaring war on it. With the demand an AI
+  asks a share of what its vassal gathers (`demand_share`: 25%, Khan half - the card's second item; no vassal pays
+  by itself, and a computer player that would submit but not at that price submits without). And whose land its
+  soldiers go at: `attack_<role>` is what an enemy's building counts where the AI's force stands along its borders
+  and where a push goes (`attack_prey = 150%`, `attack_ward = 50%`; 0: no push into their land - Khan takes the
+  weak first, Livia starts no push at a ward). And whom it ends a peace with: an AI never did - now, at peace
+  for 10 minutes with a player it sees as prey, an enemy or a nobody (`war_<role>`: times its chance a minute), it
+  declares war, with its new line `break_peace`; not on one it shares an ally with, not while they pay it for the
+  peace, not while it is at war with someone no weaker than itself. And it may threaten first:
+  `threaten` is the share of such peaces it announces - a tribute, once (`threat_tribute`, of the resource you have
+  most of), or of one it is four times as strong as a quarter of what they gather from then on (`threat_share`: a
+  raw deal without a lord's protection, so only then) - or else war, its new line `threaten`. You have 3 minutes to
+  answer (the diplomacy screen's card; with the game's own screen: set it to allied to pay), no answer is a refusal.
+  Paid, the peace holds for 10 minutes - a share: while it runs; refused, it declares the war within a minute - unless it bluffed (`bluff`:
+  the share of its threats it doesn't mean - the Fox's half; she also threatens where she couldn't afford the
+  war). Its empty threats are counted as yours are. An AI threatened answers with `threat_yield` or `threat_defy`.
+- Allies of enemies (above): `attitude.common_ally` is what an AI adds to its `peace_score` for an enemy its ally
+  is allied with (`=> 10% + 20% * loyalty`), `memory.ally_of_enemy` the point a minute its opinion of that ally
+  loses; new lines `ally_ultimatum` and `ally_left` ({them}: the ally, {enemy}: whom it is about). The system line
+  `block_unity` has {ally} now, `block_peace` another text.
 
 ### License
 
@@ -206,7 +326,8 @@ each release ships this file as `ageofai\changelog.md`. The day-to-day detail is
   Conquest Two Planets with moons), climate and biomes, mountains, plateaus, hills, rivers with fords
   and deltas, fjords, lakes, oases, swamps, forests by climate, resources, animals (on the alien planet too) and teams
   together. Every start is checked to be playable, and gets all of its own resources: what finds no room in their
-  ring is piled beside its Capitol. A continent is one land on foot: no ridge or forest walls a part of it off.
+  ring is piled beside its Capitol. A continent is one land on foot: no ridge or forest walls a part of it off, and a
+  wading way laid across the sea slopes off into the deep water at its sides instead of ending in a drop.
 - **Starts:** a Capitol; a built town (a Granary amid its farms, a production building of each kind, a Temple, a
   Hospital, a University, a Settlement and two towers at every mine, the Capitol's Houses, a Canine Scout, the citizens
   at work - its buildings packed as the AI packs them, no way cut, nothing shut in); nomads; landfall from

@@ -1,0 +1,22 @@
+// A drag's facing wins over formation_keep_facing (the player, 2026-12-12: "when given a drag direction that always
+// should win"): Continental (seed 101, start_epoch 12), 40 halberdiers at 40,40 sent 20 tiles to 40,60 as a line
+// (fmove kind 0; it stands facing -20 degrees, its middle at 41.0,58.9), then dragged within it to 43,62, the drag
+// pointing along the way from its middle to the point (-34.8 degrees as atan2(-dx, dy); together 1, as the game's view
+// marks a real drag) - within 10 degrees of that way, where groupmove.c took a facing for a click's. Needs
+// formation_keep_facing=1 and improved_unit_movement=file (autotest; the master's default ignores the key).
+// `fmove watch` for a moment at the end: the units' headings (# fmwatch, 0 = +y, clockwise: the drag is +34.8).
+// Found (game_seed 1 and 2): HEAD kept the line's facing, every unit at -20.7 (the drag taken for a click); with the
+// drag read from the message (its together flag) every unit faces +34.8. Sent with together 0 (a click) it keeps
+// -20.7 as before.
+wait_until(0.1min)
+spawn(1, unit.inf08_halberdier, 40, 40, 40)
+wait_until(0.3min)
+cmd("fmove kind 0")
+cmd("fmove go 1 40 40 14 40 60")
+wait_until(1.7min)
+cmd("fmove go 1 40 60 6 43 62 1 -34.8")
+wait_until(2.9min)
+cmd("fmove sum")
+cmd("fmove watch 1")
+wait_until(2.95min)
+cmd("fmove watch 0")

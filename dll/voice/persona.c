@@ -61,6 +61,10 @@ internal const struct { const char *key; int chance, cooldown; enum audience aud
     { "block_refuse", 100, 60, A_NAME },      { "block_refuse_own", 100, 60, A_NAME },  { "vassal_grumble", 100, 60, A_NAME },
     { "ask_lord", 100, 60, A_NAME },          { "territory_taken", 60, 180, A_NAME },  { "territory_lost", 60, 180, A_NAME },
     { "territory_held", 50, 300, A_NAME },    { "landing", 70, 300, A_NAME },          { "title", 100, 0, A_ALL },
+    { "demand_vassal", 100, 0, A_NAME },      { "demand_submit", 100, 0, A_NAME },     { "demand_defy", 100, 0, A_NAME },
+    { "demand_accepted", 100, 0, A_NAME },    { "break_peace", 100, 0, A_NAME },       { "threaten", 100, 0, A_NAME },
+    { "threat_yield", 100, 0, A_NAME },       { "threat_defy", 100, 0, A_NAME },       { "ally_ultimatum", 100, 0, A_NAME },
+    { "ally_left", 100, 0, A_NAME },
 };
 // Who raises them: diplo.c the diplomacy, the war state and the epochs; ai/news.c the force's pushes (attack,
 // attack_threat, landing) and the territories (territory_taken, territory_lost, territory_held); THE SHOWN NAME below
@@ -390,7 +394,8 @@ internal int g_personas_only_computer;   // autotest personas=0: only computer.e
 internal const enum line_kind k_must[] = {
     L_WAR_DECLARED, L_BETRAYED, L_PEACE_ACCEPT, L_PEACE_REFUSE, L_ALLIANCE_OFFER, L_OFFER_ACCEPTED, L_OFFER_WITHDRAWN,
     L_BETRAY, L_CAPITULATE, L_CAPITULATE_ACCEPTED, L_CAPITULATE_REFUSED, L_BLOCK_REFUSE, L_BLOCK_REFUSE_OWN, L_ASK_LORD,
-    L_ALL_SUBMITTED, L_OTHER_VICTORY, L_SURRENDER, L_DEFEATED,
+    L_ALL_SUBMITTED, L_OTHER_VICTORY, L_SURRENDER, L_DEFEATED, L_DEMAND_VASSAL, L_DEMAND_SUBMIT, L_DEMAND_DEFY,
+    L_DEMAND_ACCEPTED, L_BREAK_PEACE, L_THREATEN, L_THREAT_YIELD, L_THREAT_DEFY, L_ALLY_ULTIMATUM, L_ALLY_LEFT,
 };
 internal int tpl_key(const char *key);   // texts.c: a prompt key's index, -1 none
 internal void persona_prompt_key(struct persona *p, const char *key, struct tval *v, struct tlex *l);
@@ -971,6 +976,29 @@ internal double persona_decide(ee_player *pl, int k, ee_player *them, ee_player 
     }
     return no[k];
 }
+internal int persona_value(ee_player *pl, ee_player *them, const char *expr, double *num, char *text, int cap) {
+    const struct persona *p = persona_of(pl);
+    if (!p && g_has_computer) p = &g_computer;
+    if (!p) return 0;
+    texts_load();
+    struct xctx c;
+    memset(&c, 0, sizeof c);
+    c.pl = pl; c.other = them; c.found = 1;
+    c.vars[0] = &p->vars;
+    c.vars[2] = &g_vars_sys;
+    c.game = 1;
+    struct xval x;
+    if (!x_eval(expr, &c, &x)) return 0;
+    if (num) {
+        if (!x.w || !x.has_n || x.obj) { x_error("%s of %s: not a number", expr, p->file); return 0; }
+        *num = x.n;
+        return 1;
+    }
+    if (!x.w || !x.has_s || x.has_n || x.obj) { x_error("%s of %s: not a text", expr, p->file); return 0; }
+    os_strcpyn(text, x.s, cap);
+    return 2;
+}
+internal int persona_number(ee_player *pl, const char *expr, double *out) { return persona_value(pl, NULL, expr, out, NULL, 0); }
 internal uint32_t text_hash(const char *s) { uint32_t h = 2166136261u; while (*s) h = (h ^ (uint8_t)*s++) * 16777619u; return h | 1; }
 // p's line for situation k, worked out now (out, cap bytes): its value - one of a list's items, what holds of its
 // conditions; not the text said last time (`last`, a hash) when it can be another (up to 3 tries). Returns how many
@@ -2025,6 +2053,10 @@ internal void persona_install(const char *test_ini) {
     g_rnd ^= test_ini ? 0x5EED : os_ticks();   // the display generator: the clock (what is only shown)
 #ifndef EE_MOD_NATIVE   // (OpenEE64: seeded at every game start from the game's seed - persona_new_game)
     g_rnd_game ^= test_ini ? 0x5EED : os_ticks() * 2654435761u;
+    // a test's dice_seed: the decisions' generator starts alike in every test - which personality plays where and
+    // every roll of the diplomacy the same in each game_seed; with it each run has its own (and again the same)
+    if (test_ini) g_rnd_game ^= (uint32_t)ini_int("autotest", "dice_seed", 0, test_ini) * 2654435761u;
+    if (!g_rnd_game) g_rnd_game = 1;
 #endif
     if (!g_rnd) g_rnd = 1;
     os_strcpyn(g_lang, g_set.language, sizeof g_lang);

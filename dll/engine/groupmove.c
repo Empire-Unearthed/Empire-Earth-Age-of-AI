@@ -267,6 +267,7 @@ internal unsigned g_fo_marches;         // groups set to march at their slowest 
 #define FO_CLICK 0.985f                 // cos 10 degrees: a queued move's facing this near the way from where they stand
 internal unsigned g_fo_refaced;         // queued moves turned to the way from the last order's points
 internal int g_fo_queued;               // the move being carried out is queued after the units' others (shift)
+internal int g_fo_dragged;              // its facing is a real drag's: the message's together flag (the game's view sets it for a drag only; an AI's together move with a facing says its facing too) - never taken for a click
 internal vec2 g_fo_march[FO_MAX];       // the march's own layout (formation_follow: the way it goes off the final facing)
 internal int g_fo_has_march;
 internal int g_fo_naval;                // the layout's units are ships (formation_follow: they turn together)
@@ -285,8 +286,10 @@ internal void __thiscall hook_path_execute(ee_path_msg *msg) {
     for (unsigned i = 0; i < n; i++) fo_unmarch(group_get(grp, i));
     g_fo_queued = path_msg_get_queued(msg);
     g_fo_forced = path_msg_get_goal_30(msg);
+    g_fo_dragged = path_msg_get_together(msg);
     path_msg_execute(msg);
     g_fo_queued = 0;
+    g_fo_dragged = 0;
 }
 
 // `formation_march`: the group marches at its slowest unit's speed. The group's together flag set makes every member's
@@ -2760,10 +2763,13 @@ internal void __thiscall hook_formation_slots(void *f, void *group, void *slots)
     vec2 to = vec2_sub(c, mean), fwd = facing == 0 ? v2(0, 1) : fo_dir(ang);
     // a click in the game's view comes with a facing too - the way from the selection where it stands to the point
     // (the player's games: every move a "drag"): for a queued move that is the way from the wrong place, so a facing
-    // within FO_CLICK of it counts as a click, laid out from the last order's points and turned to on arrival
+    // within FO_CLICK of it counts as a click, laid out from the last order's points and turned to on arrival. A real
+    // drag's facing is never a click, however near the way it points (the player, 2026-12-12: "when given a drag
+    // direction that always should win"): the message says so (g_fo_dragged)
     vec2 cur = vec2_sub(c, now);
     float cl = vec2_len(cur);
-    int reface = g_fo_queued && facing != 0 && from_last && cl > 0.5f && vec2_dot(fwd, vec2_scale(cur, 1.0f / cl)) > FO_CLICK;
+    int clicked = facing == 0 || (!g_fo_dragged && cl > 0.5f && vec2_dot(fwd, vec2_scale(cur, 1.0f / cl)) > FO_CLICK);
+    int reface = g_fo_queued && facing != 0 && from_last && clicked;
     if (reface) facing = 0;
     // the game's own front row (lines): its slots ahead along the way it laid them out, before a click's direction
     int front = 0;
@@ -2813,11 +2819,11 @@ internal void __thiscall hook_formation_slots(void *f, void *group, void *slots)
     // one standing, facing back, "they try to rotate into it instead of reforming, which causes a mess": every unit
     // kept its offset and crossed the formation to the far side); with formation_keep_facing a click keeps its facing too, instead of the game's turn to
     // face the way to the point (a click in the game's view comes as a drag facing that way: one within FO_CLICK of it
-    // is a click here; the player, 2026-11-02: the turn is the game's and intended, the keeping "worth saving as a
+    // is a click here, a real drag never; the player, 2026-11-02: the turn is the game's and intended, the keeping "worth saving as a
     // setting")
     int same = in_place && !g_fo_queued && !circle && g_ff_on ? ff_same_group(n) : -1;
     if (same >= 0 && g_ff[same].kind != kind) same = -1;   // another button: its layout (the player, 2026-11-03: "selecting the formation buttons no longer works, they are stuck in the one they loaded with" - the offsets kept were the old kind's)
-    if (same >= 0 && g_set.formation_keep_facing && (facing == 0 || (cl > 0.5f && vec2_dot(fwd, vec2_scale(cur, 1.0f / cl)) > FO_CLICK))) {
+    if (same >= 0 && g_set.formation_keep_facing && clicked) {
         fwd = g_ff[same].fwd;
         right = v2(fwd.y, -fwd.x);
         float a = fo_atan2(-fwd.x, fwd.y);

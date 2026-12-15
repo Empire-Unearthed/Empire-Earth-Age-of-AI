@@ -1,0 +1,54 @@
+// atomic_blast.eeai: what an atomic bomber's bomb hits (atomic.c THE ATOMIC BOMBERS: the blast's radius, its own
+// side's units in it). Base ini random_map=Continental,map_scale=huge,ai_count=2,seed=101,start_epoch=10,teams=ffa,
+// ai_diplomacy=0,v_atomic=0 (P2's own air force would fly the bomber), 6 minutes: P2 gets an Airport at 100,130 and a
+// B-29 by it; P3 Houses in a row east of 150,130 every 3 tiles (the first the target), P2's own Houses south of it
+// every 3 tiles and its own Marines north of it every 2 (its AI may walk them off: where they stand is said). The
+// bomber is sent at the first House; the pings say every 2 s where it is, its ammunition and hit points, and when
+// its bomb is gone the hit points of everything within 20 tiles of the target - whose, how far from it.
+using aoai.game
+
+defence(2, 0)
+defence(3, 0)
+wait_until(1min)
+let p2 = player(2)
+let p3 = player(3)
+let at = vec(150.5, 130.5)
+spawn(2, unit.b_airport, 100, 130, 1)
+for d in [0, 3, 6, 9, 12] {
+    p3.spawn(unit.b_house, vec(150 + d, 130), 1)
+}
+for d in [3, 6, 9, 12] {
+    p2.spawn(unit.b_house, vec(150, 130 + d), 1)
+}
+wait_until(2min)
+for d in [2, 4, 6, 8, 10] {
+    p2.spawn(unit.inf11_marine, vec(150, 130 - d), 1)
+}
+p2.spawn(unit.a_bombernuc11_b_29, vec(102, 132), 1)
+wait(1s)
+let look = () => {
+    for p in [p2, p3] {
+        for u in p.units() {
+            if distance(at, u.pos) < 20 {
+                ping("blast: {p.name}'s {u} at {u.pos}, {distance(at, u.pos)} tiles from the target: {u.hp} of {u.max_hp}")
+            }
+        }
+    }
+}
+look()
+stats("engage", 2, 100, 130, 12, unit.a_bombernuc11_b_29, 150, 130)
+let t = 0
+let looks = 0
+while t < 200 {
+    wait(2s)
+    t += 2
+    let gone = true
+    for b in p2.units(unit.a_bombernuc11_b_29) {
+        ping("blast: {t} s: the bomber at {b.pos}, {distance(at, b.pos)} from the target, ammunition {b.ammo}, {b.hp} hit points")
+        if b.ammo > 0 { gone = false }
+    }
+    if gone && looks < 3 {
+        looks += 1
+        look()
+    }
+}

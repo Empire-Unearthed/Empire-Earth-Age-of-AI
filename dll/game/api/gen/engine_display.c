@@ -11,6 +11,11 @@ internal inline uint8_t *font_hfont_at(const ee_font *o) { return (uint8_t *)o +
 internal inline void *font_get_bitmap(const ee_font *o) { return *(void **)((uint8_t *)o + of_font_bitmap); }
 internal inline void font_set_bitmap(ee_font *o, void *v) { *(void **)((uint8_t *)o + of_font_bitmap) = v; }
 internal inline void **font_bitmap_at(const ee_font *o) { return (void **)((uint8_t *)o + of_font_bitmap); }
+// a line's height (pixels): an edit box's and a label's lines are this far apart (UIEditBox::DrawTextA,
+// UITextLabel::DrawTextA)
+internal inline int font_get_height(const ee_font *o) { return *(int *)((uint8_t *)o + of_font_height); }
+internal inline void font_set_height(ee_font *o, int v) { *(int *)((uint8_t *)o + of_font_height) = v; }
+internal inline int *font_height_at(const ee_font *o) { return (int *)((uint8_t *)o + of_font_height); }
 
 // class ISMouse (ee_input_mouse)
 internal inline uint8_t input_mouse_get_suspended(const ee_input_mouse *o) { return *(uint8_t *)((uint8_t *)o + of_input_mouse_suspended); }
@@ -1561,6 +1566,7 @@ internal int spec_engine_display_select(int build) {
         of_draw_state_device = 0x1C;
         of_font_hfont = 0x18;
         of_font_bitmap = 0x24;
+        of_font_height = 0x2C;
         of_input_mouse_suspended = 0x4;
         of_input_mouse_buttons = 0x18;
         of_input_mouse_buttons_before = 0x1C;
@@ -2044,6 +2050,7 @@ internal int spec_engine_display_select(int build) {
         of_draw_state_device = 0x1C;
         of_font_hfont = 0x18;
         of_font_bitmap = 0x24;
+        of_font_height = 0x2C;
         of_input_mouse_suspended = 0x4;
         of_input_mouse_buttons = 0x18;
         of_input_mouse_buttons_before = 0x1C;

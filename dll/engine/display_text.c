@@ -142,6 +142,7 @@ internal void *text_bitmap_for(void *ras, void *text, void *surf) {
     }
     return obj;
 }
+internal int g_text_glyphs;   // a bitmap font's characters drawing (render_3d.c rd3_text_snap puts them onto the pixels)
 internal long __thiscall hook_fc_text_rect(void *ras, void *text, void *rect, void *surf) {
     long r;
     void *bmp = text_bitmap_for(ras, text, surf);
@@ -197,7 +198,9 @@ internal long __thiscall hook_fc_text_rect(void *ras, void *text, void *rect, vo
         for (int k = 0; st >= 1 && k < 4; k++) ((HRESULT (__stdcall *)(void *, DWORD, DWORD))vt[20])(dev, rs_id[k], rs_val[k]);
         for (int k = 0; st >= 2 && k < 6; k++) ((HRESULT (__stdcall *)(void *, DWORD, DWORD, DWORD))vt[37])(dev, 0, ts_id[k], ts_val[k]);
     }
+    g_text_glyphs = bmp != NULL;
     FC_TIMED(FC_TEXT_RECT, ((long (__thiscall *)(void *, void *, void *, void *))g_fc[FC_TEXT_RECT].orig[DISPLAY_DLL(ras)])(ras, text, rect, surf));
+    g_text_glyphs = 0;
     if (dev) {
         void **vt = *(void ***)dev;
         for (int k = 0; k < 2; k++) ((HRESULT (__stdcall *)(void *, DWORD, DWORD, DWORD))vt[37])(dev, 0, 13 + k, addr[k]);
@@ -588,9 +591,19 @@ internal void textlog_gdi(HDC dc, int a, const char *str, int n) {
             surf, w, hh, (unsigned long)col, GetBkMode(dc), n > 60 ? 60 : n, str);
     LeaveCriticalSection(&g_lock);
 }
+internal BOOL ext_text_out_drawn(HDC dc, int a, int x, int y, UINT opts, const RECT *rc, LPCSTR str, UINT n, const INT *dx);
 internal BOOL WINAPI hook_ext_text_out(HDC dc, int x, int y, UINT opts, const RECT *rc, LPCSTR str, UINT n, const INT *dx) {
     int a = tdc_active_of(dc);
     if (str && n) textlog_gdi(dc, a, str, (int)n);
+    // a control of the mod's screens cut to its column (game/api/ui.c g_ui_clip; the renderer cuts the rest): the
+    // DC's clipping cut to it for this text (the white DC takes it over by tdc_sync)
+    int cut = g_ui_clip.on && SaveDC(dc);
+    if (cut) IntersectClipRect(dc, (int)ceilf(g_ui_clip.rc[0]), (int)ceilf(g_ui_clip.rc[1]), (int)ceilf(g_ui_clip.rc[2]), (int)ceilf(g_ui_clip.rc[3]));
+    BOOL ok = ext_text_out_drawn(dc, a, x, y, opts, rc, str, n, dx);
+    if (cut) RestoreDC(dc, -1);
+    return ok;
+}
+internal BOOL ext_text_out_drawn(HDC dc, int a, int x, int y, UINT opts, const RECT *rc, LPCSTR str, UINT n, const INT *dx) {
     if (a >= 0) {
         SIZE sz = { 0, 0 };
         if (dx) { for (UINT i = 0; i < n; i++) sz.cx += dx[i]; TEXTMETRICA tm; if (GetTextMetricsA(dc, &tm)) sz.cy = tm.tmHeight; }

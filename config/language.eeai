@@ -1796,16 +1796,6 @@ res_iron = {
     pl = "Żelazo",
     ru = "Железо",
 }
-ds_ti_each_minute = {
-    en = "each minute",
-    de = "pro Minute",
-    fr = "par minute",
-    es = "por minuto",
-    it = "al minuto",
-    pt_br = "por minuto",
-    pl = "na minutę",
-    ru = "в минуту",
-}
 ds_ti_peace = {
     en = "Peace",
     de = "Frieden",
@@ -1835,6 +1825,16 @@ ds_ti_war_on = {
     pt_br = "Guerra contra",
     pl = "Wojna z",
     ru = "Война с",
+}
+ds_ti_leave_with = {
+    en = "Leave alliance with",
+    de = "Bündnis lösen mit",
+    fr = "Quitter l'alliance avec",
+    es = "Dejar la alianza con",
+    it = "Lasciare l'alleanza con",
+    pt_br = "Deixar a aliança com",
+    pl = "Zerwać sojusz z",
+    ru = "Выйти из союза с",
 }
 ds_ti_vassal = {
     en = "Becomes a vassal",
@@ -1895,16 +1895,6 @@ ds_tr_price = {
     pt_br = "Seu preço",
     pl = "Jego cena",
     ru = "Его цена",
-}
-ds_tr_pay_ended = {
-    en = "Tribute ended",
-    de = "Tribut beendet",
-    fr = "Tribut terminé",
-    es = "Tributo terminado",
-    it = "Tributo terminato",
-    pt_br = "Tributo encerrado",
-    pl = "Trybut zakończony",
-    ru = "Дань прекращена",
 }
 ds_tr_r_player = {
     en = "a player is not in the game",
@@ -1986,6 +1976,16 @@ ds_tr_r_at_war = {
     pl = "już w wojnie z tym graczem",
     ru = "уже воюет с этим игроком",
 }
+ds_tr_r_not_allied = {
+    en = "not allied with that player",
+    de = "nicht mit diesem Spieler verbündet",
+    fr = "pas allié à ce joueur",
+    es = "no es aliado de ese jugador",
+    it = "non alleato con quel giocatore",
+    pt_br = "não é aliado desse jogador",
+    pl = "nie jest sojusznikiem tego gracza",
+    ru = "не в союзе с этим игроком",
+}
 ds_tr_r_vassal = {
     en = "only a computer player that is no vassal can become one",
     de = "nur ein Computerspieler, der kein Vasall ist, kann einer werden",
@@ -1995,6 +1995,16 @@ ds_tr_r_vassal = {
     pt_br = "só um jogador do computador que não seja vassalo pode sê-lo",
     pl = "tylko gracz komputerowy, który nie jest wasalem, może nim zostać",
     ru = "вассалом может стать только компьютерный игрок, который им ещё не является",
+}
+ds_tr_r_leave_vassal = {
+    en = "a vassal and its lord don't part this way",
+    de = "Vasall und Lehnsherr trennen sich nicht so",
+    fr = "un vassal et son suzerain ne se séparent pas ainsi",
+    es = "un vasallo y su señor no se separan así",
+    it = "un vassallo e il suo signore non si separano così",
+    pt_br = "um vassalo e seu senhor não se separam assim",
+    pl = "wasal i jego pan nie rozstają się w ten sposób",
+    ru = "вассал и сюзерен так не расстаются",
 }
 ds_tr_r_human = {
     en = "only a computer player can be asked - ask a person in the chat",
@@ -2025,6 +2035,16 @@ ds_tr_r_never = {
     pt_br = "nunca contra seu senhor",
     pl = "nigdy przeciw swemu panu",
     ru = "никогда против своего сюзерена",
+}
+ds_tr_r_yield = {
+    en = "it bows to no one it sees this way",
+    de = "beugt sich niemandem, den er so sieht",
+    fr = "ne se soumet à personne qu'il voit ainsi",
+    es = "no se somete a nadie a quien vea así",
+    it = "non si sottomette a nessuno che veda così",
+    pt_br = "não se submete a ninguém que veja assim",
+    pl = "nie ugnie się przed nikim, kogo tak widzi",
+    ru = "не склонится перед тем, кого так видит",
 }
 ds_tr_r_block = {
     en = "its allies will not have it",
@@ -2086,6 +2106,16 @@ ds_tr_thinking = {
     pl = "Zastanawia się ...",
     ru = "Обдумывает ...",
 }
+ds_in_demands = {
+    en = "demands:",
+    de = "verlangt:",
+    fr = "exige :",
+    es = "exige:",
+    it = "esige:",
+    pt_br = "exige:",
+    pl = "żąda:",
+    ru = "требует:",
+}
 ds_in_proposes_stance = {
     en = "proposes a treaty - set your stance towards them to allied to accept it:",
     de = "schlägt einen Vertrag vor - setzen Sie Ihre Haltung zu ihm auf Verbündet, um ihn anzunehmen:",
@@ -2126,35 +2156,645 @@ ds_in_offers_vs = {
     pl = "proponuje sojusz przeciw",
     ru = "предлагает союз против",
 }
-ds_war_who = {
-    en = "Declared by:",
-    de = "Erklärt von:",
-    fr = "Déclarée par :",
-    es = "Declarada por:",
-    it = "Dichiarata da:",
-    pt_br = "Declarada por:",
-    pl = "Wypowiada:",
-    ru = "Объявляет:",
+ds_ti_war = {
+    en = "War",
+    de = "Krieg",
+    fr = "Guerre",
+    es = "Guerra",
+    it = "Guerra",
+    pt_br = "Guerra",
+    pl = "Wojna",
+    ru = "Война",
 }
-ds_give_res = {
-    en = "Give resources",
-    de = "Ressourcen geben",
-    fr = "Donner des ressources",
-    es = "Dar recursos",
-    it = "Dare risorse",
-    pt_br = "Dar recursos",
-    pl = "Daj surowce",
-    ru = "Дать ресурсы",
+ds_ti_leave = {
+    en = "Leave alliance",
+    de = "Bündnis verlassen",
+    fr = "Quitter l'alliance",
+    es = "Abandonar la alianza",
+    it = "Lasciare l'alleanza",
+    pt_br = "Deixar a aliança",
+    pl = "Opuść sojusz",
+    ru = "Выйти из союза",
 }
-ds_ask_res = {
-    en = "Ask for resources",
-    de = "Ressourcen fordern",
-    fr = "Demander des ressources",
-    es = "Pedir recursos",
-    it = "Chiedere risorse",
-    pt_br = "Pedir recursos",
-    pl = "Zażądaj surowców",
-    ru = "Запросить ресурсы",
+ds_give = {
+    en = "Give",
+    de = "Schenken",
+    fr = "Offrir",
+    es = "Regalar",
+    it = "Regalare",
+    pt_br = "Presentear",
+    pl = "Podaruj",
+    ru = "Подарить",
+}
+ds_threaten = {
+    en = "Threaten",
+    de = "Drohen",
+    fr = "Menacer",
+    es = "Amenazar",
+    it = "Minacciare",
+    pt_br = "Ameaçar",
+    pl = "Zagroź",
+    ru = "Пригрозить",
+}
+ds_tr_given = {
+    en = "Given",
+    de = "Geschenkt",
+    fr = "Offert",
+    es = "Regalado",
+    it = "Regalato",
+    pt_br = "Presenteado",
+    pl = "Podarowano",
+    ru = "Подарено",
+}
+ds_tr_gift = {
+    en = "Gift",
+    de = "Geschenk",
+    fr = "Cadeau",
+    es = "Regalo",
+    it = "Regalo",
+    pt_br = "Presente",
+    pl = "Dar",
+    ru = "Подарок",
+}
+ds_tr_declared = {
+    en = "War declared",
+    de = "Krieg erklärt",
+    fr = "Guerre déclarée",
+    es = "Guerra declarada",
+    it = "Guerra dichiarata",
+    pt_br = "Guerra declarada",
+    pl = "Wojna wypowiedziana",
+    ru = "Война объявлена",
+}
+ds_tr_left = {
+    en = "Alliance left",
+    de = "Bündnis verlassen",
+    fr = "Alliance quittée",
+    es = "Alianza abandonada",
+    it = "Alleanza lasciata",
+    pt_br = "Aliança deixada",
+    pl = "Sojusz opuszczony",
+    ru = "Союз покинут",
+}
+ds_ti_or_war = {
+    en = "or else war",
+    de = "sonst Krieg",
+    fr = "sinon la guerre",
+    es = "o la guerra",
+    it = "altrimenti guerra",
+    pt_br = "ou a guerra",
+    pl = "inaczej wojna",
+    ru = "иначе война",
+}
+ds_ti_or_leave = {
+    en = "or else the alliance ends",
+    de = "sonst endet das Bündnis",
+    fr = "sinon fin de l'alliance",
+    es = "o se acaba la alianza",
+    it = "altrimenti l'alleanza finisce",
+    pt_br = "ou a aliança acaba",
+    pl = "inaczej koniec sojuszu",
+    ru = "иначе конец союзу",
+}
+ds_tr_r_gift_war = {
+    en = "no gifts with a declaration of war",
+    de = "keine Geschenke mit einer Kriegserklärung",
+    fr = "pas de cadeaux avec une déclaration de guerre",
+    es = "no hay regalos con una declaración de guerra",
+    it = "niente regali con una dichiarazione di guerra",
+    pt_br = "sem presentes com uma declaração de guerra",
+    pl = "żadnych prezentów z wypowiedzeniem wojny",
+    ru = "никаких подарков с объявлением войны",
+}
+ds_threat_left = {
+    en = "Threat refused - time left to declare the war:",
+    de = "Drohung abgelehnt - Zeit, den Krieg zu erklären:",
+    fr = "Menace refusée - temps restant pour déclarer la guerre :",
+    es = "Amenaza rechazada - tiempo para declarar la guerra:",
+    it = "Minaccia respinta - tempo per dichiarare guerra:",
+    pt_br = "Ameaça recusada - tempo para declarar a guerra:",
+    pl = "Groźba odrzucona - czas na wypowiedzenie wojny:",
+    ru = "Угроза отвергнута - время объявить войну:",
+}
+ds_threat_left_leave = {
+    en = "Threat refused - time left to leave the alliance:",
+    de = "Drohung abgelehnt - Zeit, das Bündnis zu verlassen:",
+    fr = "Menace refusée - temps restant pour quitter l'alliance :",
+    es = "Amenaza rechazada - tiempo para abandonar la alianza:",
+    it = "Minaccia respinta - tempo per lasciare l'alleanza:",
+    pt_br = "Ameaça recusada - tempo para deixar a aliança:",
+    pl = "Groźba odrzucona - czas na opuszczenie sojuszu:",
+    ru = "Угроза отвергнута - время выйти из союза:",
+}
+ds_threat_empty = {
+    en = "did not carry out the threat.",
+    de = "hat die Drohung nicht wahr gemacht.",
+    fr = "n'a pas mis sa menace à exécution.",
+    es = "no cumplió su amenaza.",
+    it = "non ha messo in atto la minaccia.",
+    pt_br = "não cumpriu a ameaça.",
+    pl = "nie spełnił groźby.",
+    ru = "не выполнил угрозу.",
+}
+ds_tr_you_threaten = {
+    en = "You threaten:",
+    de = "Sie drohen:",
+    fr = "Vous menacez :",
+    es = "Amenazas:",
+    it = "Minacci:",
+    pt_br = "Você ameaça:",
+    pl = "Grozisz:",
+    ru = "Вы угрожаете:",
+}
+ds_in_threatens = {
+    en = "threatens:",
+    de = "droht:",
+    fr = "menace :",
+    es = "amenaza:",
+    it = "minaccia:",
+    pt_br = "ameaça:",
+    pl = "grozi:",
+    ru = "угрожает:",
+}
+ds_in_threatens_stance = {
+    en = "threatens you - set your stance towards them to allied within 3 minutes to give in:",
+    de = "droht Ihnen - setzen Sie Ihre Haltung zu ihm binnen 3 Minuten auf Verbündet, um nachzugeben:",
+    fr = "vous menace - réglez votre attitude envers lui sur Allié dans les 3 minutes pour céder :",
+    es = "le amenaza - ponga su postura hacia él en Aliado en 3 minutos para ceder:",
+    it = "ti minaccia - imposta il tuo atteggiamento verso di lui su Alleato entro 3 minuti per cedere:",
+    pt_br = "ameaça você - defina sua postura em relação a ele como Aliado em até 3 minutos para ceder:",
+    pl = "grozi ci - ustaw swoją postawę wobec niego na Sojusznik w ciągu 3 minut, aby ustąpić:",
+    ru = "угрожает вам - установите своё отношение к нему «Союзник» в течение 3 минут, чтобы уступить:",
+}
+ds_in_threatens_see = {
+    en = "threatens you - 3 minutes to answer (Diplomacy)",
+    de = "droht Ihnen - 3 Minuten für die Antwort (Diplomatie)",
+    fr = "vous menace - 3 minutes pour répondre (Diplomatie)",
+    es = "le amenaza - 3 minutos para responder (Diplomacia)",
+    it = "ti minaccia - 3 minuti per rispondere (Diplomazia)",
+    pt_br = "ameaça você - 3 minutos para responder (Diplomacia)",
+    pl = "grozi ci - 3 minuty na odpowiedź (Dyplomacja)",
+    ru = "угрожает вам - 3 минуты на ответ (Дипломатия)",
+}
+ds_threat_unanswered = {
+    en = "The threat went unanswered: refused.",
+    de = "Die Drohung blieb unbeantwortet: abgelehnt.",
+    fr = "La menace est restée sans réponse : refusée.",
+    es = "La amenaza quedó sin respuesta: rechazada.",
+    it = "La minaccia è rimasta senza risposta: rifiutata.",
+    pt_br = "A ameaça ficou sem resposta: recusada.",
+    pl = "Groźba pozostała bez odpowiedzi: odrzucona.",
+    ru = "Угроза осталась без ответа: отклонена.",
+}
+ds_ti_share = {
+    en = "Income share",
+    de = "Einkommensanteil",
+    fr = "Part des revenus",
+    es = "Parte de los ingresos",
+    it = "Quota delle entrate",
+    pt_br = "Parte da renda",
+    pl = "Udział w dochodach",
+    ru = "Доля дохода",
+}
+ds_tr_r_share_same = {
+    en = "That income share runs already",
+    de = "Dieser Einkommensanteil läuft bereits",
+    fr = "Cette part des revenus est déjà en cours",
+    es = "Esa parte de los ingresos ya está en vigor",
+    it = "Questa quota delle entrate è già in corso",
+    pt_br = "Essa parte da renda já está em vigor",
+    pl = "Ten udział w dochodach już obowiązuje",
+    ru = "Эта доля дохода уже действует",
+}
+ds_tr_r_share_max = {
+    en = "No more than 75% of an income can be given away",
+    de = "Mehr als 75% eines Einkommens können nicht abgegeben werden",
+    fr = "On ne peut pas céder plus de 75 % de ses revenus",
+    es = "No se puede ceder más del 75% de los ingresos",
+    it = "Non si può cedere più del 75% delle entrate",
+    pt_br = "Não se pode ceder mais de 75% da renda",
+    pl = "Nie można oddać więcej niż 75% dochodów",
+    ru = "Нельзя отдавать больше 75% дохода",
+}
+ds_tr_r_share_war = {
+    en = "An income share needs peace",
+    de = "Ein Einkommensanteil braucht Frieden",
+    fr = "Une part des revenus exige la paix",
+    es = "Una parte de los ingresos requiere paz",
+    it = "Una quota delle entrate richiede la pace",
+    pt_br = "Uma parte da renda exige paz",
+    pl = "Udział w dochodach wymaga pokoju",
+    ru = "Доля дохода требует мира",
+}
+ds_share_ended = {
+    en = "Income share ended",
+    de = "Einkommensanteil beendet",
+    fr = "Part des revenus terminée",
+    es = "Parte de los ingresos terminada",
+    it = "Quota delle entrate terminata",
+    pt_br = "Parte da renda encerrada",
+    pl = "Udział w dochodach zakończony",
+    ru = "Доля дохода прекращена",
+}
+ds_share_in = {
+    en = "Gives you of its income",
+    de = "Gibt Ihnen von seinem Einkommen",
+    fr = "Vous cède de ses revenus",
+    es = "Le cede de sus ingresos",
+    it = "Vi cede delle sue entrate",
+    pt_br = "Cede a você da sua renda",
+    pl = "Oddaje ci ze swoich dochodów",
+    ru = "Отдаёт вам из своего дохода",
+}
+ds_share_out = {
+    en = "You give of your income",
+    de = "Sie geben von Ihrem Einkommen",
+    fr = "Vous cédez de vos revenus",
+    es = "Usted cede de sus ingresos",
+    it = "Cedete delle vostre entrate",
+    pt_br = "Você cede da sua renda",
+    pl = "Oddajesz ze swoich dochodów",
+    ru = "Вы отдаёте из своего дохода",
+}
+mem_start = {
+    en = "first impression",
+    de = "erster Eindruck",
+    fr = "première impression",
+    es = "primera impresión",
+    it = "prima impressione",
+    pt_br = "primeira impressão",
+    pl = "pierwsze wrażenie",
+    ru = "первое впечатление",
+}
+mem_peace = {
+    en = "peace made",
+    de = "Frieden geschlossen",
+    fr = "paix conclue",
+    es = "paz firmada",
+    it = "pace fatta",
+    pt_br = "paz feita",
+    pl = "zawarty pokój",
+    ru = "заключён мир",
+}
+mem_alliance = {
+    en = "alliance made",
+    de = "Bündnis geschlossen",
+    fr = "alliance conclue",
+    es = "alianza firmada",
+    it = "alleanza fatta",
+    pt_br = "aliança feita",
+    pl = "zawarty sojusz",
+    ru = "заключён союз",
+}
+mem_war = {
+    en = "war declared on it",
+    de = "Kriegserklärung",
+    fr = "guerre déclarée",
+    es = "guerra declarada",
+    it = "guerra dichiarata",
+    pt_br = "guerra declarada",
+    pl = "wypowiedziana wojna",
+    ru = "объявленная война",
+}
+mem_betrayal = {
+    en = "betrayal",
+    de = "Verrat",
+    fr = "trahison",
+    es = "traición",
+    it = "tradimento",
+    pt_br = "traição",
+    pl = "zdrada",
+    ru = "предательство",
+}
+mem_tribute = {
+    en = "tributes",
+    de = "Tribute",
+    fr = "tributs",
+    es = "tributos",
+    it = "tributi",
+    pt_br = "tributos",
+    pl = "trybuty",
+    ru = "дань",
+}
+mem_deal = {
+    en = "treaties",
+    de = "Verträge",
+    fr = "traités",
+    es = "tratados",
+    it = "trattati",
+    pt_br = "tratados",
+    pl = "traktaty",
+    ru = "договоры",
+}
+mem_refused = {
+    en = "offers refused",
+    de = "abgelehnte Angebote",
+    fr = "offres refusées",
+    es = "ofertas rechazadas",
+    it = "offerte rifiutate",
+    pt_br = "ofertas recusadas",
+    pl = "odrzucone oferty",
+    ru = "отвергнутые предложения",
+}
+mem_spared = {
+    en = "accepted its surrender",
+    de = "nahm seine Kapitulation an",
+    fr = "a accepté sa reddition",
+    es = "aceptó su rendición",
+    it = "ha accettato la sua resa",
+    pt_br = "aceitou sua rendição",
+    pl = "przyjął jego kapitulację",
+    ru = "принял его капитуляцию",
+}
+mem_surrender = {
+    en = "surrendered to it",
+    de = "kapitulierte vor ihm",
+    fr = "s'est rendu à lui",
+    es = "se le rindió",
+    it = "si è arreso a lui",
+    pt_br = "rendeu-se a ele",
+    pl = "skapitulował przed nim",
+    ru = "капитулировал перед ним",
+}
+mem_betrayed_other = {
+    en = "betrayed others",
+    de = "Verrat an anderen",
+    fr = "trahison d'autres",
+    es = "traición a otros",
+    it = "tradimento di altri",
+    pt_br = "traição a outros",
+    pl = "zdrada innych",
+    ru = "предательство других",
+}
+mem_lord_betrayed = {
+    en = "turned on its vassal",
+    de = "wandte sich gegen seinen Vasallen",
+    fr = "a attaqué son vassal",
+    es = "atacó a su vasallo",
+    it = "ha attaccato il suo vassallo",
+    pt_br = "atacou seu vassalo",
+    pl = "zwrócił się przeciw wasalowi",
+    ru = "напал на своего вассала",
+}
+mem_left_alliance = {
+    en = "left the alliance",
+    de = "verließ das Bündnis",
+    fr = "a quitté l'alliance",
+    es = "abandonó la alianza",
+    it = "ha lasciato l'alleanza",
+    pt_br = "deixou a aliança",
+    pl = "opuścił sojusz",
+    ru = "вышел из союза",
+}
+ds_sees_you_as = {
+    en = "Sees you as",
+    de = "Sieht Sie als",
+    fr = "Vous voit comme",
+    es = "Le ve como",
+    it = "La vede come",
+    pt_br = "Vê você como",
+    pl = "Widzi cię jako",
+    ru = "Видит вас как",
+}
+role_protector = {
+    en = "protector",
+    de = "Beschützer",
+    fr = "protecteur",
+    es = "protector",
+    it = "protettore",
+    pt_br = "protetor",
+    pl = "obrońca",
+    ru = "покровитель",
+}
+role_friend = {
+    en = "friend",
+    de = "Freund",
+    fr = "ami",
+    es = "amigo",
+    it = "amico",
+    pt_br = "amigo",
+    pl = "przyjaciel",
+    ru = "друг",
+}
+role_ward = {
+    en = "ward",
+    de = "Schützling",
+    fr = "protégé",
+    es = "protegido",
+    it = "protetto",
+    pt_br = "protegido",
+    pl = "podopieczny",
+    ru = "подопечный",
+}
+role_threat = {
+    en = "threat",
+    de = "Bedrohung",
+    fr = "menace",
+    es = "amenaza",
+    it = "minaccia",
+    pt_br = "ameaça",
+    pl = "zagrożenie",
+    ru = "угроза",
+}
+role_rival = {
+    en = "rival",
+    de = "Rivale",
+    fr = "rival",
+    es = "rival",
+    it = "rivale",
+    pt_br = "rival",
+    pl = "rywal",
+    ru = "соперник",
+}
+role_nobody = {
+    en = "nobody",
+    de = "niemand",
+    fr = "personne",
+    es = "nadie",
+    it = "nessuno",
+    pt_br = "ninguém",
+    pl = "nikt",
+    ru = "никто",
+}
+role_danger = {
+    en = "danger",
+    de = "Gefahr",
+    fr = "danger",
+    es = "peligro",
+    it = "pericolo",
+    pt_br = "perigo",
+    pl = "niebezpieczeństwo",
+    ru = "опасность",
+}
+role_enemy = {
+    en = "enemy",
+    de = "Feind",
+    fr = "ennemi",
+    es = "enemigo",
+    it = "nemico",
+    pt_br = "inimigo",
+    pl = "wróg",
+    ru = "враг",
+}
+role_prey = {
+    en = "prey",
+    de = "Beute",
+    fr = "proie",
+    es = "presa",
+    it = "preda",
+    pt_br = "presa",
+    pl = "ofiara",
+    ru = "добыча",
+}
+rg_stronger = {
+    en = "stronger",
+    de = "stärker",
+    fr = "plus fort",
+    es = "más fuerte",
+    it = "più forte",
+    pt_br = "mais forte",
+    pl = "silniejszy",
+    ru = "сильнее",
+}
+rg_equal = {
+    en = "about as strong",
+    de = "etwa gleich stark",
+    fr = "à peu près aussi fort",
+    es = "casi igual de fuerte",
+    it = "forte più o meno uguale",
+    pt_br = "quase tão forte",
+    pl = "mniej więcej równie silny",
+    ru = "примерно равны по силе",
+}
+rg_weaker = {
+    en = "weaker",
+    de = "schwächer",
+    fr = "plus faible",
+    es = "más débil",
+    it = "più debole",
+    pt_br = "mais fraco",
+    pl = "słabszy",
+    ru = "слабее",
+}
+rg_trusted = {
+    en = "trusted",
+    de = "vertraut",
+    fr = "de confiance",
+    es = "de confianza",
+    it = "fidato",
+    pt_br = "confiável",
+    pl = "zaufany",
+    ru = "доверяет",
+}
+rg_distrusted = {
+    en = "distrusted",
+    de = "misstraut",
+    fr = "méfiant",
+    es = "desconfía",
+    it = "non si fida",
+    pt_br = "desconfia",
+    pl = "nie ufa",
+    ru = "не доверяет",
+}
+mem_attacked_ally = {
+    en = "attacked an ally",
+    de = "griff einen Verbündeten an",
+    fr = "a attaqué un allié",
+    es = "atacó a un aliado",
+    it = "ha attaccato un alleato",
+    pt_br = "atacou um aliado",
+    pl = "zaatakował sojusznika",
+    ru = "напал на союзника",
+}
+mem_ally_of_enemy = {
+    en = "allied with its enemy",
+    de = "mit seinem Feind verbündet",
+    fr = "allié à son ennemi",
+    es = "aliado de su enemigo",
+    it = "alleato del suo nemico",
+    pt_br = "aliado do inimigo dele",
+    pl = "w sojuszu z jego wrogiem",
+    ru = "в союзе с его врагом",
+}
+mem_threatened = {
+    en = "threats",
+    de = "Drohungen",
+    fr = "menaces",
+    es = "amenazas",
+    it = "minacce",
+    pt_br = "ameaças",
+    pl = "groźby",
+    ru = "угрозы",
+}
+mem_gave_in = {
+    en = "gave in to a threat",
+    de = "einer Drohung nachgegeben",
+    fr = "a cédé à une menace",
+    es = "cedió a una amenaza",
+    it = "ha ceduto a una minaccia",
+    pt_br = "cedeu a uma ameaça",
+    pl = "uległ groźbie",
+    ru = "уступил угрозе",
+}
+mem_empty_threat = {
+    en = "empty threats",
+    de = "leere Drohungen",
+    fr = "menaces vides",
+    es = "amenazas vacías",
+    it = "minacce a vuoto",
+    pt_br = "ameaças vazias",
+    pl = "puste groźby",
+    ru = "пустые угрозы",
+}
+mem_help = {
+    en = "help against enemies",
+    de = "Hilfe gegen Feinde",
+    fr = "aide contre les ennemis",
+    es = "ayuda contra enemigos",
+    it = "aiuto contro i nemici",
+    pt_br = "ajuda contra inimigos",
+    pl = "pomoc przeciw wrogom",
+    ru = "помощь против врагов",
+}
+mem_losses = {
+    en = "losses to it",
+    de = "Verluste durch ihn",
+    fr = "pertes subies",
+    es = "pérdidas sufridas",
+    it = "perdite subite",
+    pt_br = "perdas sofridas",
+    pl = "straty przez niego",
+    ru = "потери от него",
+}
+mem_earlier = {
+    en = "earlier",
+    de = "früher",
+    fr = "avant",
+    es = "antes",
+    it = "prima",
+    pt_br = "antes",
+    pl = "wcześniej",
+    ru = "раньше",
+}
+ds_ti_tribute = {
+    en = "Tribute",
+    de = "Tribut",
+    fr = "Tribut",
+    es = "Tributo",
+    it = "Tributo",
+    pt_br = "Tributo",
+    pl = "Trybut",
+    ru = "Дань",
+}
+ds_tr_gives_all = {
+    en = "already gives all five resources",
+    de = "gibt schon alle fünf Ressourcen",
+    fr = "donne déjà les cinq ressources",
+    es = "ya da los cinco recursos",
+    it = "dà già tutte e cinque le risorse",
+    pt_br = "já dá os cinco recursos",
+    pl = "już daje wszystkie pięć surowców",
+    ru = "уже отдаёт все пять ресурсов",
 }
 ds_counter = {
     en = "Counter",
@@ -2177,14 +2817,14 @@ ds_declare_war = {
     ru = "Объявить войну",
 }
 ds_war_sure = {
-    en = "Sure? Click again",
-    de = "Sicher? Nochmals klicken",
-    fr = "Sûr ? Cliquez encore",
-    es = "¿Seguro? Pulse otra vez",
-    it = "Sicuro? Clicca ancora",
-    pt_br = "Certeza? Clique de novo",
-    pl = "Na pewno? Kliknij znowu",
-    ru = "Точно? Нажмите ещё раз",
+    en = "Sure?",
+    de = "Sicher?",
+    fr = "Sûr ?",
+    es = "¿Seguro?",
+    it = "Sicuro?",
+    pt_br = "Certeza?",
+    pl = "Na pewno?",
+    ru = "Точно?",
 }
 ds_declares_war = {
     en = "declares war.",
@@ -2196,25 +2836,15 @@ ds_declares_war = {
     pl = "wypowiada wojnę.",
     ru = "объявляет войну.",
 }
-ds_once = {
-    en = "once",
-    de = "einmal",
-    fr = "une fois",
-    es = "una vez",
-    it = "una volta",
-    pt_br = "uma vez",
-    pl = "raz",
-    ru = "разово",
-}
-ds_per_minute = {
-    en = "/ min",
-    de = "/ Min.",
-    fr = "/ min",
-    es = "/ min",
-    it = "/ min",
-    pt_br = "/ min",
-    pl = "/ min",
-    ru = "/ мин",
+ds_leaves_alliance = {
+    en = "leaves the alliance.",
+    de = "verlässt das Bündnis.",
+    fr = "quitte l'alliance.",
+    es = "abandona la alianza.",
+    it = "lascia l'alleanza.",
+    pt_br = "deixa a aliança.",
+    pl = "opuszcza sojusz.",
+    ru = "выходит из союза.",
 }
 ds_your_offer = {
     en = "Your offer:",
@@ -2245,26 +2875,6 @@ ds_mark_vassal = {
     pt_br = "V",
     pl = "W",
     ru = "В",
-}
-ds_tr_running = {
-    en = "Tributes running:",
-    de = "Laufende Tribute:",
-    fr = "Tributs en cours :",
-    es = "Tributos en curso:",
-    it = "Tributi in corso:",
-    pt_br = "Tributos em curso:",
-    pl = "Trwające trybuty:",
-    ru = "Текущие дани:",
-}
-ds_min_left = {
-    en = "min left",
-    de = "Min. übrig",
-    fr = "min restantes",
-    es = "min restantes",
-    it = "min rimasti",
-    pt_br = "min restantes",
-    pl = "min zostało",
-    ru = "мин осталось",
 }
 allied = {
     en = "Allied",

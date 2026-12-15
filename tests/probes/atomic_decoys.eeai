@@ -1,0 +1,76 @@
+// atomic_decoys.eeai: an atomic bomber's sortie behind its decoys (atomic.c THE DECOYS). Base ini
+// random_map=Continental,map_scale=huge,ai_count=2,seed=101,start_epoch=10,teams=ffa,ai_diplomacy=0,honest_vision=0,
+// variant_players=2,v_atomic=1, 10 minutes (both AIs play - P2's soldiers and its other bombers go at the outpost
+// too, the bomber may fly at P3's town first: no two runs alike). At 1 min P2 gets an Airport 60 tiles from P3's
+// Capitol on the line to its own, at 2 min a B-29 in an Airport's queue (built there: one put on the map stays out
+// of its Airport, and a bomber out of it cannot wait for decoys that have the longer way), at 2 and at 3.5 min the
+// money for fighters and FIGHTERS of them ordered (its own Airports train them: three an order at most). At 5 min P3 gets an outpost 35 tiles from its Capitol on that line -
+// seven Houses wall to wall and two 88mm AA Guns in their middle row, GUN_OFF tiles east and west of the middle (2:
+// inside the blast, gone with the bomb. One such gun a lone B-29 gets past, 400 of its 750 hit points gone, and
+// bombs; with the two and no fighter it stays home, "the guns on the way": 2026-12-14). What to read
+// in the "# atomic:" lines: the sortie's order with "decoys ... draw the guns", "fighters off as decoys", the bomb
+// gone and what it took, the bomber back with its hit points (its plan's damage against what it took), decoys sent
+// and lost in the minute's line; or "turns home with its bomb ... its decoys not over the target" and both back.
+// The pings: the bomber's and the fighters' hit points while one of them is near the outpost, what stands.
+using aoai.game
+
+let GUN_OFF = 2
+let FIGHTERS = 3
+wait_until(1min)
+let p2 = player(2)
+let p3 = player(3)
+let home = p2.units([unit.b_capitol, unit.b_town_center])[1].pos
+let foe = p3.units([unit.b_capitol, unit.b_town_center])[1].pos
+p2.map_revealed = true
+let d = distance(home, foe)
+let port = vec(foe.x + (home.x - foe.x) * 60 / d, foe.y + (home.y - foe.y) * 60 / d)
+let post = vec(foe.x + (home.x - foe.x) * 35 / d, foe.y + (home.y - foe.y) * 35 / d)
+p2.spawn(unit.b_airport, port, 1)
+ping("decoys: P2's Capitol at {home}, P3's at {foe}, the Airport at {port} ({len(p2.units(unit.b_airport))}), the outpost at {post}")
+wait_until(2min)
+give(p2, 6000, resource.all)
+train(2, unit.a_fighter11_p51, FIGHTERS)
+enqueue(2, unit.b_airport, unit.a_bombernuc11_b_29)
+wait_until(3.5min)
+give(p2, 3000, resource.all)
+train(2, unit.a_fighter11_p51, FIGHTERS)
+let stands = () => {
+    let n = 0
+    let guns = 0
+    for u in p3.units() {
+        if distance(post, u.pos) < 9 {
+            n += 1
+            if "{u.type}" == "b_aa10_gun_88mm" { guns += 1 }
+        }
+    }
+    ping("decoys: {game.minutes} min: of P3's outpost {n} units stand within 9 tiles, {guns} of them guns; P2 has {len(p2.units(unit.a_bombernuc11_b_29))} atomic bombers and {len(p2.units(unit.a_fighter11_p51))} P-51s")
+}
+wait_until(5min)
+for o in [vec(0, 0), vec(0, 2), vec(0, -2), vec(2, 2), vec(-2, 2), vec(2, -2), vec(-2, -2)] {
+    p3.spawn(unit.b_house, vec(post.x + o.x, post.y + o.y), 1)
+}
+p3.spawn(unit.b_aa10_gun_88mm, vec(post.x + GUN_OFF, post.y), 1)
+p3.spawn(unit.b_aa10_gun_88mm, vec(post.x - GUN_OFF, post.y), 1)
+stands()
+let t = 0
+let k = 0
+while t < 280 {
+    wait(2s)
+    t += 2
+    k += 1
+    if k > 15 { k = 1 }
+    if k == 15 { stands() }
+    let f = ""
+    for u in p2.units(unit.a_fighter11_p51) {
+        if distance(post, u.pos) < 30 { f = "{f} [{u.hp} hit points, {distance(post, u.pos)} tiles]" }
+    }
+    let near = f != ""
+    let bt = ""
+    for b in p2.units(unit.a_bombernuc11_b_29) {
+        let far = distance(post, b.pos)
+        if far < 20 { near = true }
+        bt = "{bt} [{far} tiles, ammunition {b.ammo}, {b.hp} hit points]"
+    }
+    if near { ping("decoys: {t} s: bombers (tiles from the outpost){bt}; fighters within 30 tiles of it:{f}") }
+}
+stands()

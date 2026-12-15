@@ -319,6 +319,16 @@ lines = {
 | `territory_held` | {them} attacked a territory of yours and was beaten off: it is still yours | {them} | 50% | 300 s |  |
 | `landing` | your army has crossed the water and landed on {them}'s shore | {them} | 70% | 300 s |  |
 | `title` | you have just taken a new title: from now on you are called {me} | everyone | always |  |  |
+| `demand_vassal` | you are beating {them} and demand that they become your vassal: they would serve you, and the war between you would end | {them} | always |  |  |
+| `demand_submit` | {them} demanded that you become their vassal, and you give in: you serve them from now on | {them} | always |  |  |
+| `demand_defy` | {them} demanded that you become their vassal, and you refuse: the war goes on | {them} | always |  |  |
+| `demand_accepted` | {them} gave in to your demand: they are your vassal from now on, and the war between you is over | {them} | always |  |  |
+| `break_peace` | you were at peace with {them}, and you end it now: you declare war on them, by your own choice | {them} | always |  |  |
+| `threaten` | you are at peace with {them}, and you threaten them now: they pay you a tribute, or you declare war on them | {them} | always |  |  |
+| `threat_yield` | {them} threatened you, and you give in: they get what they demand | {them} | always |  |  |
+| `threat_defy` | {them} threatened you, and you refuse: you give them nothing, whatever they do next | {them} | always |  |  |
+| `ally_ultimatum` | your ally {them} is also allied with {enemy}, whom you are at war with, and you tell {them} to choose now: they end their alliance with {enemy}, or you end yours with them | {them} | always |  |  |
+| `ally_left` | your ally {them} is also allied with {enemy}, whom you are at war with, and you have had enough: you end your alliance with {them} now - no war, but no allies any more | {them} | always |  |  |
 <!-- /situations -->
 
 ## Expressions
@@ -588,6 +598,8 @@ Shortcuts: my own `epoch`, traits, `allies` and `enemies` without `me.` (`aggres
 | `A.at_war(B)` | 1 when A and B are enemies, both of them |
 | `A.allied(B)` | 1 when A and B are allied, both of them |
 | `A.hostile(B)` | 1 when A treats B as an enemy (whatever B does) |
+| `A.trust(B)` | whether AI A trusts B: 1 - allied, its trust earned (the alliance has held long enough, by A's caution); -1 - B betrayed A once, or another so lately that it still counts (by A's forgiveness); 0 neither - nothing for a human A |
+| `A.role(B)` | how AI A sees B, by B's strength against A's own and A's opinion and trust (the personality's regard record): "protector", "friend", "ward", "threat", "rival", "nobody", "danger", "enemy" or "prey" - nothing for a human A or before A's first look (a minute into the game) |
 | `A.war_minutes(B)` | how long the war of A and B has lasted: from both enemies until both are allied again (a peace offer doesn't end it; in peace_accept: the war just ended) - nothing without a war |
 | `A.alliance_minutes(B)` | how long A and B have been allied - nothing when they are not |
 | `A.betrayals(B)` | how often A turned on B while they were allied (an alliance of 2 minutes or more: a peace broken at once is war, not betrayal) - (B, minutes): in the last minutes; in betrayed the betrayals before the one it is about |
@@ -610,6 +622,8 @@ Shortcuts: my own `epoch`, traits, `allies` and `enemies` without `me.` (`aggres
 | `opinion` | me.opinion(them): what I think of them |
 | `at_war` | me.at_war(them): 1 when we are enemies, both of us |
 | `allied` | me.allied(them): 1 when we are allied, both of us |
+| `trust` | me.trust(them): whether I trust them: 1 trusted, -1 distrusted, 0 neither |
+| `role` | me.role(them): how I see them: protector, friend, ward, threat, rival, nobody, danger, enemy, prey |
 | `language` | the game's language: de, en, fr, ... - nothing in a decision, alike on every PC |
 | `llm_equal` | 1 when the language model is told nothing of who plays the computer ([llm] llm_equal; 0 in a multiplayer game's decision) |
 | `llm_constrained` | 1 when the language model decides within the rules' limits ([llm] llm_constrained; 0 in a multiplayer game's decision) |
@@ -819,6 +833,176 @@ how long an offer stands, how it is answered - and no peace within pride x 5 min
 mistake in one (or a value that is no number) is logged once and the next layer's decides instead - eeaimod's in
 `mod/computer.eeai` last; when one of those fails the answer is no (no peace, no ally). `chance()` and random choices here draw from the game's own generator, so every PC of a
 multiplayer game decides alike. Every PC must have the same files then.
+
+## memory: what the AI remembers
+
+An AI's opinion of a player (`opinion`, -100%..100%) is made of what happened between them: each event is of a kind
+(a war declared, a betrayal, a tribute, an alliance, a threat ...), and the diplomacy screen shows the largest kinds
+under the relation ("Why: war declared on it -52, first impression +20"). Each kind fades: `memory = { ... }` in
+`mod/computer.eeai` gives it a `weight` (times the points the mod gives the event) and a `fade` (minutes until half
+of it is left; 0: it never fades), both worked out once a minute with the AI's traits - written `=>` when they use
+them. Being allied or at war gives nothing by itself: only deeds count - each minute the other's kills of the AI's enemies (`help`)
+and of its own (`losses`) - and one state: an ally that is allied with a player the AI is at war with
+(`ally_of_enemy`, a point each minute it lasts). A personality changes some kinds and keeps the rest:
+
+```
+merge memory = {
+    // never forgets a war, and a tribute counts double
+    war = { weight = 150%, fade = 0 },
+    tribute = { weight = 200%, fade => 20 * (50% + loyalty) },
+}
+```
+
+The kinds: `first_impression`, `peace`, `alliance`, `war`, `betrayal`, `tribute`, `treaty`, `refused` (it refused an
+offer of theirs), `spared` (they accepted its surrender), `surrender` (they surrendered to it), `betrayed_other` (they
+betrayed someone else), `lord_betrayed` (they turned on their vassal), `left_alliance` (they left their alliance with
+it), `attacked_ally` (they declared war on its ally), `threatened`, `gave_in` (it gave in to their threat),
+`empty_threat` (they did not carry out a threat), `help` (their kills of its enemies), `losses` (what it lost in its
+war with them), `ally_of_enemy` (they, its ally, are allied with its enemy).
+
+## regard: how the AI sees a player
+
+On top of the opinion each AI sees each player in a role, from three things: how strong the other is against it
+(`me.strength` against `them.strength`: stronger, equal, weaker), what it thinks of it (liked, unknown, disliked)
+and whether it trusts it (`trust`: 1 an ally of both sides it trusts, -1 one that betrayed it, or betrayed
+anyone lately - 25 minutes, 5 when it forgives easily -, else 0; trust counts before the opinion). The nine cells
+give the role: `regard = { ... }` in `mod/computer.eeai` holds the borders (`stronger`: the other's strength from
+which on it is stronger, `weaker` up to which it is weaker, `liked` and `disliked` on the opinion's scale) and a role
+per cell, `<row>_<column>`. The roles: `protector`, `friend`, `ward`, `threat`, `rival`, `nobody`, `danger`,
+`enemy`, `prey` - eeaimod's table:
+
+| | liked | unknown | disliked |
+|---|---|---|---|
+| stronger | protector | threat | danger |
+| equal | friend | rival | enemy |
+| weaker | ward | nobody | prey |
+
+A role changes after three minutes in a row of reading the same new one. A personality changes cells and borders:
+
+```
+merge regard = {
+    // a conqueror: only twice its strength is stronger, a weak stranger is prey, a weak friend only while trusted
+    stronger = 200%,
+    weaker = 50%,
+    weaker_unknown = roles.prey,
+    weaker_liked => trust > 0 ? roles.ward : roles.prey,
+}
+```
+
+The diplomacy screen shows it under the opinion ("Sees you as: ward - weaker (0.2x), trusted"), lines can ask for it
+(`role`, `trust`; `me.role(them)` a text, nothing for a player the AI doesn't see).
+
+What a role means for what the AI does is the `attitude` record: a number per decision and role,
+`<decision>_<role>`. Six decisions so far, and the threats:
+
+- `betray` - turning on an ally (allied 10 minutes, its side under half the AI's strength): the role's number times
+  the AI's chance a minute ((100% - loyalty) x aggression / 10), 0 never. eeaimod's: `betray_prey = 100%`,
+  `betray_nobody = 50%`, `betray_enemy = 50%`, the others 0 - a ward, a friend, a protector are safe. A vassal's rebellion is a
+  betrayal of its lord and reads the same row: the role's number times its chance a minute ((100% - loyalty) x
+  pride / 5, loyalty under 50% and clearly stronger than its lord's side), 0 never.
+- `ally` - peace and alliances: the role's number is added to the AI's `peace_score` and `ally_score` for that
+  player (`decide`, above) - whom it makes peace with, whose alliance it takes, whom it asks, and its price in a
+  deal. eeaimod's: `ally_protector = 20%`, `ally_friend = 10%`, `ally_ward = 10%`, `ally_enemy = -10%`, `ally_prey =
+  -20%`, the others 0 (`peace_score` has the other's strength already: this is what the role adds).
+- `yield` - giving in: the superiority that makes the AI capitulate to an attacker (1.5 + pride / 20% - caution /
+  50% times its own strength) is divided by the role's number - 150% gives in at two thirds of it, 50% holds out to
+  twice, 0 never capitulates to one it sees so; never to an attacker under 1.2 times its strength. A demand to
+  become a vassal in a treaty weighs the other's strength times the same number, and 0 refuses at any price ("it
+  bows to no one it sees this way"). eeaimod's: `yield_protector = 150%`, the weaker ones (`yield_ward`,
+  `yield_nobody`, `yield_prey`) 0, the others 100%.
+- `vassal` - taking a vassal: what one the AI sees so is worth to it as its vassal, in the points a tribute is
+  weighed in. Another AI capitulates to it: it takes it when the role's number plus the tribute's worth is above 0
+  (its `peace_score` does not decide here: a winner hardly ever wants peace). Above 0 it also
+  demands vassalage of an enemy itself, once it is `demand_vassal` times as strong as they are (one number, not
+  by role; 0: it never demands; the same player at most every 10 minutes): line `demand_vassal`. Another AI
+  answers as to the diplomacy screen's "becomes vassal" (the demander four times as strong, by its `yield`), with
+  `demand_submit` or `demand_defy`. You get the demand as a standing offer - a line in the chat and a card on the
+  diplomacy screen with Accept and Reject (or set the AI to allied): accepted, you are its vassal - allied, "Your
+  lord" on the screen, and its line `demand_accepted`; declaring war on it frees you again (a betrayal like any).
+  The war goes on until you accept, and the demand is off once the AI is no longer 3/4 of `demand_vassal` times
+  as strong. With the demand it asks `demand_share` of what its vassal gathers from then on (one number: 25%, 50%
+  or 75%, 0 none - an income share as the diplomacy screen's, running until a treaty of the two changes it or the
+  vassal rebels): another AI weighs the two together and, where it would be the vassal but not at that price,
+  becomes it without the share; you get both as the offer's two items. No vassal pays by itself. eeaimod's:
+  `vassal_ward = 20%`, `vassal_friend = 10%`, `vassal_enemy = -10%`, `vassal_prey = -10%`, the others 0,
+  `demand_vassal = 300%`, `demand_share = 25%`.
+- `attack` - whose land the AI's soldiers go at: a building of an enemy counts times the role's number. The AI
+  shares out its force along its borders by the enemy buildings it knows beside each territory, and a push goes
+  into the neighbouring territory with the most of them - each building counted by what its
+  owner is to the AI, so more of the force stands towards prey and the push goes there first. 0: the AI starts no
+  push into the land of one it sees so (it still fights what comes at it); at most 300%. It is decided territory
+  by territory: where two enemies have buildings in one territory, a push there goes at both. eeaimod's: `attack_enemy = 150%`, `attack_prey = 150%`,
+  `attack_protector = 50%`, `attack_friend = 50%`, `attack_ward = 50%`, the others 100%.
+- `war` - ending a peace: an AI at peace with a player (neutral, not allied) for 10 minutes turns on them by the
+  role's number times the betrayal's chance a minute ((100% - loyalty) x aggression / 10), 0 never - war, begun by
+  the AI, with its line `break_peace`. Not on one it has an ally in common with (that link ends by a betrayal or
+  an alliance left),
+  not while an offer stands between the two, not while the peace is paid for (they pay it
+  a share of their income, or gave in to its threat in the last 10 minutes), and not while it is at
+  war with someone no weaker than itself. eeaimod's: `war_prey
+  = 200%`, `war_enemy = 100%`, `war_nobody = 50%`, the others 0.
+- `threaten`, `threat_tribute`, `threat_share`, `bluff` - four numbers, not by role: where the AI would end a peace
+  (`war`, above) it may threaten first. `threaten` is the share of such peaces it announces (100%: always; 0: it
+  ends them without a word), `threat_tribute` what it asks, once, of the resource the other has most of (worked
+  out with them: eeaimod's `=> 500 + them.stock / 10`, rounded up to 10, and no more than their stock of it pays -
+  who has nothing to give gets no warning) - or else war. `threat_share`, where it is above 0 with them, is asked
+  instead: that share of what they gather from then on (25%, 50% or 75%) - a raw deal without a lord's
+  protection, so eeaimod's asks it only of one it is four times as strong as (`=> me.strength >= 4 * max(1,
+  them.strength) ? 25% : 0`). Its line `threaten`, one threat to a player in 10 minutes. Another AI answers at once
+  by its rules (below), with `threat_yield` or `threat_defy`; you have 3 minutes (the diplomacy screen's card, or
+  the AI set to allied), and no answer is a refusal. Accepted: the peace holds for 10 minutes, then the AI may ask
+  again - with a share, while it runs.
+  Refused: it declares the war at its next minute (line `break_peace`) - but for `bluff`, the share of its threats
+  it doesn't mean: those run out empty, and the next is believed less. With a `bluff` above 0 the AI also
+  threatens where it couldn't afford the war (at war with someone no weaker than itself): those are never meant.
+  eeaimod's: `threaten = 100%`, `bluff = 0`.
+- `common_ally` - one number, not by role: an ally of the AI is allied with a player it is at war with. Nothing
+  makes the two make peace: this is what the AI adds to its `peace_score` for that enemy for their ally's sake
+  (worked out with them; eeaimod's `=> 10% + 20% * loyalty`), and when both are above 0 with it they make peace -
+  an AI at war with you offers it to you (set it to allied to accept). Else its opinion of the ally sinks, a point
+  a minute (`memory`: `ally_of_enemy`), and after 5 minutes and one more for each 10% of its loyalty - twice that
+  while it is at war with someone no weaker than itself: it needs its allies - it tells the ally to choose, with
+  its line `ally_ultimatum`: the ally ends its alliances with the AI's enemies, or the AI ends theirs. That is a
+  threat like any other (answered as below; `bluff` is the share it doesn't mean): accepted, the ally leaves them;
+  refused, the AI leaves the ally at its next minute, no war, with its line `ally_left`. An ally that could not
+  leave them - they are its lord or its vassals - it leaves without asking; its own vassal it orders out of them.
+  One ultimatum to a player in 10 minutes; a vassal sends none.
+
+How an AI answers a threat - yours from the diplomacy screen ("... or else war", "... or else the alliance ends")
+or another AI's: the threat adds to what the deal is worth to it, belief x cost x yield. Belief is the
+threatener's record of threats refused, (1 + kept) / (2 + kept + empty) - a half before the first, two thirds after
+one kept, a third after one left empty; a threat to someone else counts half. Cost is what the war would cost it,
+by the two's strength: 20 points at equal strength, 40 against twice its strength, 60 at most, nothing from half
+its strength down, and 10 more while it is at war with someone no weaker than itself (an alliance left: half of
+that). Yield is the `yield` row above. A point is what a tribute is weighed
+in (20 to 100 resources, fewer the greedier it is), and what the AI gives counts one and a half times - so an AI of
+your strength that believes you by half gives up to about 7 points' worth. Having given in, it thinks worse of
+the threatener (`memory`: `threatened`, `gave_in`), and for 10 minutes no second threat weighs with it.
+
+How an AI weighs an income share (the diplomacy screen's item, a threat's, a demand's): as a tribute of what the
+giver gathers a minute (all resources, over the last five minutes; 200 at least) times the share, for ten minutes.
+What it gives counts one and a half times as any tribute of its own - half as much again from 50%, two and a half
+times at 75%; what it gets counts 0.7 times (it may end) less the tribute fee, and a share it gets and would lose
+counts in full.
+
+```
+merge attitude = {
+    // even a ward only as long as it suits him
+    betray_ward = 25%,
+    betray_prey = 150%,
+    // no peace with what is his to take
+    ally_prey = -40%,
+    // hardly bows to one he hates
+    yield_danger = 50%,
+    // submit or be destroyed: he asks, and takes who kneels
+    vassal_prey = 10%,
+    demand_vassal = 250%,
+    // the weak first
+    attack_prey = 200%,
+    // and no peace lasts that stands between him and them
+    war_prey = 300%,
+}
+```
 
 ## mod/system.eeai and mod/prompt.eeai
 

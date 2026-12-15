@@ -413,7 +413,10 @@ unsafe struct EEMPathTo
     [offset(0x1E), found(c)]
     uint8 queued;
 
-    /// its Execute's reads (both builds) - the move goal's +0x33
+    /// its Execute's reads (both builds) - the move goal's +0x33. The game's view sets it for a real right-button drag
+    /// only: EEUICCommandUnits' right button up (0x641B53, AoC 0x658170) hands its handler the drag flag as it was
+    /// before a click was given a facing, and EEAMouseClick's vf3 (0x403CF1, AoC 0x403350) puts that here for a move to
+    /// the ground (0 for a move onto a unit, and from the minimap); on the wire (its read 0x4BA199)
     [offset(0x1F), found(c)]
     uint8 together;
 

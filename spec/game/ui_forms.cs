@@ -1203,6 +1203,24 @@ unsafe struct UIComboBox
 [@base(typeof(UIControl)), size((ee)0x1E0, (aoc)0x1E0), vtable((ee)0x0082D3E8, (aoc)0x00842C98)]
 unsafe struct UIEditBox
 {
+    /// its text's rectangle (a GERectangle: bottom, left, right, top), the box's less its border (UIControl's): the
+    /// constructor, SetLocation and ChangeWidth (0x1006B149) set it, CopyData copies it to where DrawTextA draws from
+    /// (+0xA0) - its first line drawn at text_top, each next a font's height lower (DrawTextA, 0x1006C5AE)
+    [offset(0xC8), found(c)]
+    float32 text_bottom;
+
+    [offset(0xCC), found(c)]
+    float32 text_left;
+
+    [offset(0xD0), found(c)]
+    float32 text_right;
+
+    [offset(0xD4), found(c)]
+    float32 text_top;
+
+    /// what DrawTextA draws its lines with (a GEText: its font the box's)
+    [offset(0x114), found(c)]
+    GEText* text;
 }
 
 /// made in 0x58E400
@@ -1268,6 +1286,12 @@ unsafe struct UITextLabel
     /// text box (UIComboBox.text_box) is one: the setup screen's lists' font
     [offset(0x108), found(c)]
     ee_ui_label_text* text;
+
+    /// its text's place across its rectangle: 0 at the left, 1 centred, 2 at the right (UITextLabel::SetAlignment,
+    /// Low-Level Engine.dll 0x1000DB8C, writes it; ComputeTextLabelRect, 0x1007BFB0, places a line's text by it when
+    /// the rectangle or the text is set - DrawTextA reads it too)
+    [offset(0x11C), found(c)]
+    uint32 alignment;
 }
 
 /// made in 0x57ED81

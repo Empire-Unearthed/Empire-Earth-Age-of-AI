@@ -504,6 +504,7 @@ internal int bd_spot(ee_player *pl, unsigned idx, int type, ivec2 p, int r0, int
             for (int ay = -r; ay <= r; ay++) {
                 ivec2 q = iv2(p.x + ax, p.y + ay);
                 if ((abs(ax) != r && abs(ay) != r) || !can_place_open(pl, type, q) || tv_unsafe(idx, q.x, q.y) || wk_danger(idx, q)) continue;
+                if (tv_ally_site(idx, q)) continue;   // territories.c AN ALLY'S MINES: not by an ally's town (an AI's farms 3 tiles from the ally's Capitol, a Settlement 7 off)
                 if (is_tower_type(type) && tower_crowds(pl, q.x, q.y)) continue;   // defence.c ONE RING AN AREA: towers apart
                 if (!is_field_type(type) && bd_overlaps(pl, type, q)) continue;   // A FOUNDATION UNDER A BUILDING: none laid there
                 // the town ring's line stays free, as for the packing (the player 2026-12-02: P3's Barracks of minute 80.7
@@ -1106,7 +1107,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                     for (int dx = -d; dx <= d && at.x < 0; dx++)
                         for (int dy = -d; dy <= d; dy += (abs(dx) == d ? 1 : 2 * d)) {
                             ivec2 q = iv2(m.x + dx, m.y + dy);
-                            if (area_id(q, 2) != land || area_id(q, 1) || wk_danger(idx, q) || !can_place_open(pl, type, q)) continue;
+                            if (area_id(q, 2) != land || area_id(q, 1) || wk_danger(idx, q) || tv_ally_site(idx, q) || !can_place_open(pl, type, q)) continue;   // territories.c AN ALLY'S MINES
                             at = q;
                             break;
                         }
@@ -1273,7 +1274,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
                         for (int ay = -r; ay <= r && !type; ay++) {
                             ivec2 q = iv2(centre[c].p.x + ax, centre[c].p.y + ay);
                             int room = 0;
-                            if ((abs(ax) != r && abs(ay) != r) || !can_place_open(pl, gtype, q) || raiders_near(pl, q, 12) || tv_unsafe(idx, q.x, q.y) || wk_danger(idx, q)) continue;
+                            if ((abs(ax) != r && abs(ay) != r) || tv_ally_site(idx, q) || !can_place_open(pl, gtype, q) || raiders_near(pl, q, 12) || tv_unsafe(idx, q.x, q.y) || wk_danger(idx, q)) continue;   // territories.c AN ALLY'S MINES
                             for (int fx = -2; fx <= 2; fx += 2)
                                 for (int fy = -2; fy <= 2; fy += 2)
                                     if ((fx || fy) && can_place(pl, UT(B_FARM), iv2(q.x + fx, q.y + fy))) room++;
@@ -1343,7 +1344,7 @@ internal void build_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
             int r = g_ter.site[k].res;
             ivec2 p = iv2(g_ter.site[k].x, g_ter.site[k].y);
             if (r < 4 || r > 6) continue;
-            int c = wk_cost(s, ter_near(p.x, p.y));
+            int c = wk_site_cost((struct tv_st *)s, idx, p);   // territories.c AN ALLY'S MINES
             ee_unit *m = c ? wk_tile_site(map, size, p.x, p.y, r) : NULL;
             if (!m || !explored_by(m, pl)) continue;
             b->mines++;

@@ -139,6 +139,12 @@ internal void x_relation(void *pa, void *pb, const struct xmember *m, double win
         xdual(v, r / 100.0, sys_text(key));   // -100%..100% (the code's -100..100), its words in a text
         return;
     }
+    else if (!strcmp(n, "trust") || !strcmp(n, "role")) {   // ai/regard.c - an AI's alone
+        if (!g_players[a]) return;
+        if (n[0] == 't') { xnum(v, regard_trust(a, b)); return; }
+        if (g_regard[a][b].role && g_regard[a][b].role < RG_N) xstr(v, k_rg_key[g_regard[a][b].role]);
+        return;
+    }
     else if (!strcmp(n, "at_war")) r = war;
     else if (!strcmp(n, "allied")) r = ally;
     else if (!strcmp(n, "hostile")) r = stance_of(pa, b) != 0;

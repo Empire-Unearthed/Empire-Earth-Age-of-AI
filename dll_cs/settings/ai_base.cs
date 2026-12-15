@@ -429,8 +429,10 @@ class ai_base
         fall_back_fields fall_back;
         [advanced, range(0, 10), commented]
         share fall_back_ratio = 0.5;
+        /// 60% since 2026-12-14 (40% before: half of those sent died on the way); head-to-head twice as many came back
+        /// healed, kills +34 a game (se 14), losses -15 (se 13)
         [advanced, range(0, 1), commented]
-        share fall_back_hp = 0.4;
+        share fall_back_hp = 0.6;
         [advanced, commented]
         int fall_back_value = 100;
         [advanced, commented]
@@ -702,14 +704,14 @@ class ai_base
         /// one's own vassal x3, right after accepting its capitulation x5). Peace offers are always judged; 0 switches off
         /// only the AIs' own initiative
         bool ai_diplomacy = true;
-        /// Alliance blocks (with ai_diplomacy): everyone linked by alliances is one block, and inside a block there is peace -
-        /// two AIs allied with the same player make peace with each other; an AI at war with you that joins your block
-        /// offers you peace (it stands while you are both in the block). Whoever turns on a member splits the block: every
-        /// other AI takes a side (the one it capitulated to, else its direct ally, else the one it likes better - the
-        /// attacked a bit more) and a
-        /// traitor betrays the victim's whole block. Joining means peace with the whole other block: an AI refuses when it
-        /// or one of its allies holds a grudge (a war declared recently, opinion below -30) against a member of the other
-        /// side, and names who stands in the way. A vassal has no say when its lord is part of the deal (it grumbles).
+        /// Alliance blocks (with ai_diplomacy): everyone linked by alliances is one block. Whoever turns on a member splits
+        /// the block: every other AI takes a side (the one it capitulated to, else its direct ally, else the one it likes
+        /// better - the attacked a bit more) and a traitor betrays the victim's whole block. No peace is forced inside a
+        /// block: an AI whose ally is allied with its enemy makes peace with that enemy only when both want it (an AI at
+        /// war with you offers it to you); else it thinks worse of the ally each minute and after a while tells it to
+        /// choose - the ally leaves the enemy, or the AI leaves the ally. An AI refuses to join a side when it or one of
+        /// its allies holds a grudge (a war declared recently, opinion below -30) against a member of it, and names who
+        /// stands in the way. A vassal has no say when its lord is part of the deal (it grumbles).
         /// 1 = on, 0 = off (alliances only between two players)
         bool alliance_blocks = true;
         /// Surrender: an AI that has lost all its citizens and can't train new ones (no Town Center or nothing to pay with)

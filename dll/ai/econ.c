@@ -924,7 +924,14 @@ internal void navy_pick_done(ee_player *pl, unsigned idx, int pick, int asked, c
 #define FARM_EPOCH 2   // farms and granaries come with epoch 2, the Copper Age
 internal int current_epoch(ee_player *pl);
 internal int epoch_cost(ee_player *pl, int e, int r);
+internal int share_taken(ee_player *pl, int res, int amount, const void *ret);   // treaty.c INCOME SHARES
+// a human's stock add (EEPlayer's own; the computer players': hook_add_resource): what it gathered less its income
+// shares
+internal void __thiscall hook_stock_add(ee_player *pl, int res, int amount) {
+    ee_player_stock_add(pl, res, share_taken(pl, res, amount, __builtin_return_address(0)));
+}
 internal void __thiscall hook_add_resource(ee_player *pl, int type, int amount) {
+    amount = share_taken(pl, type, amount, __builtin_return_address(0));   // what it gathered less its income shares
     player_add_resource(pl, type, amount);
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     mt_income(pl, type, amount);   // metal.c (every player)
@@ -957,6 +964,19 @@ internal void __thiscall hook_add_resource(ee_player *pl, int type, int amount) 
 internal void __thiscall hook_pop_cap(ee_player *pl) {
     player_update_pop_cap(pl);
     if (!cfg_of(pl)->pop_follow && !is_vanilla(pl)) player_set_pop_cap(pl, game_unit_limit(pl));
+}
+
+// THE CAP'S MINUTE WITHOUT THE GAME'S COMPUTER PLAYER (GitHub issue 17: easy AIs stopped at 8 citizens). The cap is
+// recomputed in the game's update (0x43F91A: +next_pop_cap, every 60 s), which plays only its first update while it is
+// off (eeaimod.c cp_update_own): the cap stayed what the humans had at the start, and a loaded game kept 0 - the
+// player's init zeroes it (0x42F1C8) and the first update isn't played again. An AI with its own cap (Ignorieren off:
+// classic pacing, easy's default) trained nothing after a load. Checked: Large Islands, 3 easy AIs, saved at 1.6 min
+// with 143 each, loaded - 0 each in EE and AoC before. The game's own minute step, from the mod's update.
+internal void pop_cap_tick(ee_player *pl, uint32_t now) {
+    if (player_get_next_pop_cap(pl) > now + 60000u) player_set_next_pop_cap(pl, 0);   // a time from another game
+    if (player_get_next_pop_cap(pl) > now) return;
+    hook_pop_cap(pl);
+    player_set_next_pop_cap(pl, now + 60000u);
 }
 
 
@@ -2965,6 +2985,8 @@ internal void econ_install(const char *autotest_ini) {
     }
     g_pay_hooked = patch_cp_pay(hook_pay);
     int ok = patch_cp_add_resource(hook_add_resource), of = 1;
+    int human_ok = patch_human_stock_add(hook_stock_add);
+    if (g_log) fprintf(g_log, "# income shares: the stock add hooked - computer players %d, humans %d\n", ok, human_ok);
     patch_place(hook_place_game);
     int up_ok = patch_epoch_upgrades(hook_epoch_upgrades, hook_epoch_upgrades_aoc);
     if (g_log) fprintf(g_log, "# paid upgrades: %d (hook %d)\n", g_paid_upgrades, up_ok);

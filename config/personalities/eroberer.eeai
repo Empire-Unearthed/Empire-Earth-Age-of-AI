@@ -46,6 +46,34 @@ worthy => me.strength * 2 < them.strength
 my_dead => them.kills(me, units) > many_dead
 their_dead => me.kills(them, units) > many_dead
 
+// how he sees them (ai/regard.c): strength earns his respect - a strong stranger a rival worth courting, no threat -,
+// weakness his contempt: the weak are prey unless they have earned his trust
+merge regard = {
+    stronger = 200%,   // worthy
+    weaker = 50%,      // a weakling
+    stronger_unknown = roles.rival,
+    weaker_liked => trust > 0 ? roles.ward : roles.prey,
+    weaker_unknown = roles.prey,
+}
+// what he does with it: the weak are there to be taken - even a ward only as long as it suits him
+merge attitude = {
+    betray_ward = 25%,
+    betray_prey = 150%,
+    ally_protector = 30%,   // strength he respects
+    ally_rival = 10%,       // worth courting
+    ally_ward = 0,
+    ally_prey = -40%,       // no peace with what is his to take
+    yield_protector = 100%, // he bows to strength, not to friendship
+    yield_danger = 50%,     // and hardly to one he hates
+    vassal_prey = 10%,      // submit or be destroyed: he asks, and takes who kneels
+    demand_vassal = 250%,
+    demand_share = 50%,     // and who kneels pays half
+    attack_prey = 200%,     // the weak first
+    war_prey = 300%,        // and no peace lasts that stands between him and them
+    threaten = 50%,         // half the time he doesn't ask first
+    attack_ward = 100%,     // a ward at war with him is an enemy like any
+}
+
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)
     greeting => [
         players_in > 5 && chance(50%) ? "So many tents on my steppe. There will be fewer soon.",
@@ -252,6 +280,19 @@ merge lines = {   // its own lines first, computer's where it has none (or nothi
     ],
     capitulate => "Enough blood, {them}. {tribute} in tribute, and you leave my last tents standing.",
     capitulate_accepted => "The Khan keeps his word. Take your {tribute} - and do not get used to it.",
+    demand_vassal => [
+        "Open your gates, {them}. Those who kneel to the Khan keep their heads.",
+        "Submit, {them}, and your tents may stand. Refuse, and the grass grows over them.",
+    ],
+    demand_submit => "The Khan bows to strength, {them}. For now.",
+    demand_defy => "The Khan kneels to no one, {them}. Come and take the steppe, if you can.",
+    demand_accepted => "Wise, {them}. Ride behind the Khan - and do not fall behind.",
+    threaten => "The Khan's riders eat much, {them}. Feed them, or they come and feed themselves.",
+    threat_defy => "The Khan pays no tribute, {them}. Come and collect it, if you can.",
+    break_peace => [
+        "The grass has grown long enough between us, {them}. The Khan rides again.",
+        "Peace was a rest for the horses, {them}. They are rested.",
+    ],
     capitulate_refused => "So be it. Then we ride to the end!",
     all_submitted => [
         "All who still ride now ride under your banner, {them}.",

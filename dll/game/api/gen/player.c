@@ -436,7 +436,9 @@ internal player_game_limit_fn fn_player_game_limit;
 internal inline int player_game_limit(ee_player *player, int zero) { return fn_player_game_limit(player, zero); }
 // vf18: amount added to stock[resource] (EEPlayer's: nothing else) - a tribute's receiver (EEMPayTribute), a
 // refund (refund_tech), EEMAddRemoveResources with add; the computer player's (add_resource 0x42F783) also tells
-// its resource manager
+// its resource manager. What a player gathers comes through it too (player.deposit_add_ret, mining_add_ret).
+// EEHumanPlayer's vtable holds it too: hooked there for the income shares (ai/treaty.c INCOME SHARES,
+// game/api/player.c patch_human_stock_add; the computer's: econ.c's hook of add_resource)
 typedef void (__thiscall *player_stock_add_fn)(ee_player *, int, int);
 internal inline void player_stock_add(ee_player *player, int resource, int amount) { ((player_stock_add_fn)(*(void ***)player)[slot_player_stock_add])(player, resource, amount); }
 internal player_stock_add_fn fn_ee_player_stock_add;
@@ -549,6 +551,10 @@ internal inline char ee_player_start_next_improvement(ee_player *player, int typ
 internal inline uint8_t player_b98_get_att(const ee_player_b98 *o) { return *(uint8_t *)((uint8_t *)o + of_player_b98_att); }
 internal inline void player_b98_set_att(ee_player_b98 *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_player_b98_att) = v; }
 internal inline uint8_t *player_b98_att_at(const ee_player_b98 *o) { return (uint8_t *)((uint8_t *)o + of_player_b98_att); }
+
+// class EEHumanPlayer (ee_player)
+// a human's player (the player at a PC): an EEPlayer with a vtable of its own, 57 slots - 18 is EEPlayer's
+// stock_add, 29 (is_human) its own 0x4B129C. Its other functions and its fields past EEPlayer's: not read yet
 
 // class EEComputerPlayer (ee_player)
 // the computer's player (the AI's): an EEPlayer with the computer's managers - its own functions, the C's cp_
@@ -1377,6 +1383,14 @@ internal inline uint8_t *player_ai_turns_at(void) { return (uint8_t *)(uintptr_t
 // this PC's player, its buttons only when it answers 1)
 internal inline uint8_t *player_panel_is_human_ret_at(void) { return (uint8_t *)(uintptr_t)data_player_panel_is_human_ret; }
 internal inline uint8_t *player_call_kill_stat_at(void) { return (uint8_t *)(uintptr_t)data_player_call_kill_stat; }
+// where a load brought home is added to its player's stock: the deposit 0x62F4D3 (a citizen's load at a drop
+// site, a fishing boat's at its Dock) - `call [eax+0x48]` (vf18) at 0x62F6E6 returns here, then
+// EEPlayerStatistics::add books it as gathered. With mining_add_ret the only two calls of vf18 that are what a
+// player gathers (the others: refunds, a tribute received, a trigger's or a cheat's resources)
+internal inline uint8_t *player_deposit_add_ret_at(void) { return (uint8_t *)(uintptr_t)data_player_deposit_add_ret; }
+// ... a building that mines by itself (EEUCMiningBuilding::vf45 0x605B6F: 1 of its node's resource each
+// interval) - `call [eax+0x48]` at 0x605BE2 returns here
+internal inline uint8_t *player_mining_add_ret_at(void) { return (uint8_t *)(uintptr_t)data_player_mining_add_ret; }
 // EEComputerPlayer's vtable: player_add_resource (econ.c's hook; AoC as before)
 // EEComputerPlayer's vtable: player_pay (econ.c's hook; AoC as before)
 // EEPlayer: char thiscall(player) - human (EEHumanPlayer's returns 1; highest_human_epoch's test)
@@ -1450,6 +1464,7 @@ internal inline int patch_selection_sound(play_local_fn h, int *of) { return pat
 internal int spec_player_select(int build) {
     switch (build) {
     case 0:   // ee
+        vt_ee_player = 0x0082D13C;
         of_player_list_begin = 0x18;
         of_player_list_end = 0x1C;
         of_player_name = 0x24;
@@ -1580,6 +1595,7 @@ internal int spec_player_select(int build) {
         slot_player_start_next_improvement = 54;
         fn_ee_player_start_next_improvement = (player_start_next_improvement_fn)0x0055A5CC;
         of_player_b98_att = 0x2D;
+        vt_ee_human_player = 0x00827B44;
         vt_ee_computer_player = 0x008264C0;
         size_ee_computer_player = 0xF08;
         fn_player_construct = (player_construct_fn)0x0042F57A;
@@ -1775,6 +1791,8 @@ internal int spec_player_select(int build) {
         data_player_ai_turns = 0x00919854;
         data_player_panel_is_human_ret = 0x00651B70;
         data_player_call_kill_stat = 0x00617780;
+        data_player_deposit_add_ret = 0x0062F6E9;
+        data_player_mining_add_ret = 0x00605BE5;
         value_player_slot_cp_add_resource = 18;
         value_player_slot_cp_pay = 45;
         value_player_slot_player_human = 29;
@@ -1797,6 +1815,7 @@ internal int spec_player_select(int build) {
         calls_selection_sound[1] = 0x005546E7;
         return 5;
     case 1:   // aoc
+        vt_ee_player = 0x008429E0;
         of_player_list_begin = 0x18;
         of_player_list_end = 0x1C;
         of_player_name = 0x24;
@@ -1927,6 +1946,7 @@ internal int spec_player_select(int build) {
         slot_player_start_next_improvement = 54;
         fn_ee_player_start_next_improvement = (player_start_next_improvement_fn)0x0056964A;
         of_player_b98_att = 0x2D;
+        vt_ee_human_player = 0x0083C330;
         vt_ee_computer_player = 0x0083A57C;
         size_ee_computer_player = 0xF58;
         fn_player_construct = (player_construct_fn)0x0042CF7E;
@@ -2122,6 +2142,8 @@ internal int spec_player_select(int build) {
         data_player_ai_turns = 0x009319D0;
         data_player_panel_is_human_ret = 0x00668961;
         data_player_call_kill_stat = 0x0062A2DF;
+        data_player_deposit_add_ret = 0x006454A4;
+        data_player_mining_add_ret = 0x0061731B;
         value_player_slot_cp_add_resource = 18;
         value_player_slot_cp_pay = 45;
         value_player_slot_player_human = 29;
@@ -2151,6 +2173,7 @@ internal const char *const k_spec_player_missing[ADDR_BUILDS] = { "EEComputerPla
 // the load-time check: what the spec says of the running build's exe (spec_check): the failures
 internal int spec_player_check(void) {
     int bad = 0;
+    bad += spec_vtable(vt_ee_player, ".?AVEEPlayer@@", "EEPlayer [vtable]");
     bad += spec_code((uintptr_t)fn_player_resign, "EEPlayer.resign");
     bad += spec_code((uintptr_t)fn_player_select, "EEPlayer.select");
     bad += spec_code((uintptr_t)fn_player_select_unit, "EEPlayer.select_unit");
@@ -2164,13 +2187,16 @@ internal int spec_player_check(void) {
     bad += spec_code((uintptr_t)fn_player_herds_start, "EEPlayer.herds_start");
     bad += spec_code((uintptr_t)fn_player_call_off_attacks, "EEPlayer.call_off_attacks");
     bad += spec_code((uintptr_t)fn_ee_player_hold_unit, "EEPlayer.hold_unit");
+    bad += spec_slot(vt_ee_player, slot_player_hold_unit, (uintptr_t)fn_ee_player_hold_unit, "EEPlayer.hold_unit [slot]");
     bad += spec_code((uintptr_t)fn_player_delete_for_room, "EEPlayer.delete_for_room");
     bad += spec_call(call_maint_delete, (uintptr_t)fn_player_delete_for_room, "EEPlayer.delete_for_room [call_site maint_delete]");
     bad += spec_code((uintptr_t)fn_player_population, "EEPlayer.population");
     bad += spec_code((uintptr_t)fn_player_can_build, "EEPlayer.can_build");
     bad += spec_code((uintptr_t)fn_player_game_limit, "EEPlayer.game_limit");
     bad += spec_code((uintptr_t)fn_ee_player_stock_add, "EEPlayer.stock_add");
+    bad += spec_slot(vt_ee_player, slot_player_stock_add, (uintptr_t)fn_ee_player_stock_add, "EEPlayer.stock_add [slot]");
     bad += spec_code((uintptr_t)fn_ee_player_stock_take, "EEPlayer.stock_take");
+    bad += spec_slot(vt_ee_player, slot_player_stock_take, (uintptr_t)fn_ee_player_stock_take, "EEPlayer.stock_take [slot]");
     bad += spec_code((uintptr_t)fn_player_set_diplomacy, "EEPlayer.set_diplomacy");
     bad += spec_code((uintptr_t)fn_player_allied_both, "EEPlayer.allied_both");
     bad += spec_code((uintptr_t)fn_player_set_color, "EEPlayer.set_color");
@@ -2183,10 +2209,16 @@ internal int spec_player_check(void) {
     bad += spec_code((uintptr_t)fn_player_apply_improvement, "EEPlayer.apply_improvement");
     bad += spec_code((uintptr_t)fn_player_remove_queued_improvement, "EEPlayer.remove_queued_improvement");
     bad += spec_code((uintptr_t)fn_ee_player_pay_improvement, "EEPlayer.pay_improvement");
+    bad += spec_slot(vt_ee_player, slot_player_pay_improvement, (uintptr_t)fn_ee_player_pay_improvement, "EEPlayer.pay_improvement [slot]");
     bad += spec_code((uintptr_t)fn_ee_player_refund_improvement, "EEPlayer.refund_improvement");
+    bad += spec_slot(vt_ee_player, slot_player_refund_improvement, (uintptr_t)fn_ee_player_refund_improvement, "EEPlayer.refund_improvement [slot]");
     bad += spec_code((uintptr_t)fn_ee_player_refund_tech, "EEPlayer.refund_tech");
+    bad += spec_slot(vt_ee_player, slot_player_refund_tech, (uintptr_t)fn_ee_player_refund_tech, "EEPlayer.refund_tech [slot]");
     bad += spec_code((uintptr_t)fn_ee_player_base_update, "EEPlayer.base_update");
+    bad += spec_slot(vt_ee_player, slot_player_base_update, (uintptr_t)fn_ee_player_base_update, "EEPlayer.base_update [slot]");
     bad += spec_code((uintptr_t)fn_ee_player_start_next_improvement, "EEPlayer.start_next_improvement");
+    bad += spec_slot(vt_ee_player, slot_player_start_next_improvement, (uintptr_t)fn_ee_player_start_next_improvement, "EEPlayer.start_next_improvement [slot]");
+    bad += spec_vtable(vt_ee_human_player, ".?AVEEHumanPlayer@@", "EEHumanPlayer [vtable]");
     bad += spec_vtable(vt_ee_computer_player, ".?AVEEComputerPlayer@@", "EEComputerPlayer [vtable]");
     bad += spec_code((uintptr_t)fn_player_construct, "EEComputerPlayer.construct");
     bad += spec_code((uintptr_t)fn_ee_computer_player_destroy, "EEComputerPlayer.destroy");
@@ -2215,6 +2247,8 @@ internal int spec_player_check(void) {
     bad += spec_data(data_player_ai_turns, "player.ai_turns");
     bad += spec_code(data_player_panel_is_human_ret, "player.panel_is_human_ret");
     bad += spec_code(data_player_call_kill_stat, "player.call_kill_stat");
+    bad += spec_code(data_player_deposit_add_ret, "player.deposit_add_ret");
+    bad += spec_code(data_player_mining_add_ret, "player.mining_add_ret");
     bad += spec_code((uintptr_t)fn_has_civ_power, "player_functions.has_civ_power");
     bad += spec_code((uintptr_t)fn_apply_civ_attribute, "player_functions.apply_civ_attribute");
     bad += spec_code((uintptr_t)fn_ai_turns_rebuild, "player_functions.ai_turns_rebuild");

@@ -69,8 +69,9 @@
 // the order they appear. The values' texts and lists live in a region (x_alloc) that the outermost evaluation starts
 // afresh. Included by eeaimod.c before persona.c.
 // a file's names (and its records' members) or a namespace's - aoai.word holds every word of language.eeai (125 in
-// 2026-11-29); at most 254 (first, next: an index + 1 in a byte)
-#define XVARS_MAX 254
+// 2026-11-29, 254 on 2026-12-13: 254 was the most, an index + 1 in a byte); at most 1024 (first, next: an index + 1
+// in 16 bits)
+#define XVARS_MAX 1024
 #define XREC_MEMBERS 64   // a file's record's members looked at as a whole (x_vars_members: on the stack, nested)
 // A FILE'S NAMESPACE AND USINGS (namespace aoai.system, using aoai.unitkinds) as its names are worked out - "" ns:
 // a namespace of its own (a file that declares none). Each file's lives as long as the program (x_nsref_of)
@@ -85,7 +86,7 @@ struct xnsref { char ns[64]; char use[8][64]; int nuse, statics; };   // statics
 struct xvars {
     int n, dotted;
     char *key[XVARS_MAX], *val[XVARS_MAX];
-    unsigned char first[XVARS_HASH], next[XVARS_MAX];
+    uint16_t first[XVARS_HASH], next[XVARS_MAX];
     const struct xnsref *ns, *own[XVARS_MAX];
 };
 struct xval;
@@ -316,7 +317,7 @@ internal void xvars_set(struct xvars *v, const char *key, const char *val) {
         unsigned h = xvars_hash(key);
         i = v->n++;
         v->next[i] = v->first[h];
-        v->first[h] = (unsigned char)(i + 1);
+        v->first[h] = (uint16_t)(i + 1);
     }
     v->key[i] = os_strdup(key);
     v->val[i] = os_strdup(val);

@@ -1,0 +1,91 @@
+// atomic_mass_ai.eeai: the AI's own strike of many atomic bombers at what stands behind guns (atomic_mass.c THE MASS).
+// Base ini random_map=Continental,map_scale=huge,ai_count=2,seed=101,start_epoch=10,teams=ffa,ai_diplomacy=0,
+// honest_vision=0,variant_players=2,v_atomic=1,v_atomic_mass=1 (0: the lone sortie alone - "the guns on the way"),
+// 7 minutes. At 1 min P2 gets PORTS Airports FAR (60) tiles from P3's Capitol on the line to its own, and P3 an outpost 35
+// tiles from its Capitol on that line: four blocks of nine Houses, their middles 10 tiles apart (four blasts), and
+// GUNS 88mm AA Guns - one in the middle, the others 9 tiles out - and WAY more on the line to the Airports, 15 tiles
+// out and every 13 from there (FAR 90 for two: the guns on the way, bombed first). At 2 min P2 gets N B-29s by its first Airport (in
+// the air, with no order: the strike takes those too) - or, BUY, 30000 of everything and none: it buys them for the
+// strike it knows (20 minutes then; THE AIRFIELDS: where they stand, how many of them its flights hold together);
+// GIFT 0 with it: nothing given - v_atomic_fleet=2 (THE FLEET, every AI) saves for them out of its own income.
+// What to read: the "# atomic mass:" lines - the strike laid (its targets, the bombers expected lost, where they
+// gather), "goes in", a bomber "at the strike's gun ... now", "over" (bombers lost against expected, targets
+// standing), the minute's lines (its bombers by Airport and why not ready; the best strike it could lay, the counts)
+// - and the pings: every 2 s the bombers on the map and with a bomb, the guns and Houses that stand.
+using aoai.game
+
+let N = 16
+let GUNS = 4
+let PORTS = 1
+let BUY = false
+let GIFT = 30000
+let FAR = 60
+let WAY = 0
+defence(3, 0)
+wait_until(1min)
+let p2 = player(2)
+let p3 = player(3)
+let home = p2.units([unit.b_capitol, unit.b_town_center])[1].pos
+let foe = p3.units([unit.b_capitol, unit.b_town_center])[1].pos
+p2.map_revealed = true
+let d = distance(home, foe)
+let ux = (home.x - foe.x) / d
+let uy = (home.y - foe.y) / d
+let port = vec(round(foe.x + ux * FAR), round(foe.y + uy * FAR))
+let post = vec(round(foe.x + ux * 35), round(foe.y + uy * 35))
+p2.spawn(unit.b_airport, port, 1)
+if PORTS > 1 { p2.spawn(unit.b_airport, vec(round(port.x - uy * 9), round(port.y + ux * 9)), 1) }
+if PORTS > 2 { p2.spawn(unit.b_airport, vec(round(port.x + uy * 9), round(port.y - ux * 9)), 1) }
+for b in [vec(5, 5), vec(-5, 5), vec(5, -5), vec(-5, -5)] {
+    for o in [vec(0, 0), vec(0, 2), vec(0, -2), vec(2, 0), vec(-2, 0), vec(2, 2), vec(-2, 2), vec(2, -2), vec(-2, -2)] {
+        p3.spawn(unit.b_house, vec(post.x + b.x + o.x, post.y + b.y + o.y), 1)
+    }
+}
+let g = 0
+for o in [vec(0, 0), vec(9, 0), vec(-9, 0), vec(0, 9), vec(0, -9), vec(10, 10), vec(-10, -10), vec(10, -10), vec(-10, 10)] {
+    g += 1
+    if g <= GUNS { p3.spawn(unit.b_aa10_gun_88mm, vec(post.x + o.x, post.y + o.y), 1) }
+}
+let w = 0
+while w < WAY {
+    p3.spawn(unit.b_aa10_gun_88mm, vec(round(post.x + ux * (15 + 13 * w)), round(post.y + uy * (15 + 13 * w))), 1)
+    w += 1
+}
+ping("mass: P2's Airport at {port}, the outpost at {post}: {GUNS} guns and {WAY} on the way, {N} bombers to come")
+wait_until(2min)
+let col = 0
+let row = 0
+if BUY {
+    if GIFT > 0 { give(p2, GIFT, resource.all) }
+} else {
+    for i in 1..N {
+        p2.spawn(unit.a_bombernuc11_b_29, vec(port.x + 4 + col * 3, port.y + 6 + row * 3), 1)
+        col += 1
+        if col == 4 {
+            col = 0
+            row += 1
+        }
+    }
+}
+let last = 280
+if BUY { last = 1060 }
+let t = 0
+while t < last {
+    wait(2s)
+    t += 2
+    let fly = 0
+    let armed = 0
+    for b in p2.units(unit.a_bombernuc11_b_29) {
+        fly += 1
+        if b.ammo > 0 { armed += 1 }
+    }
+    let guns = 0
+    let houses = 0
+    for u in p3.units() {
+        if distance(post, u.pos) < 16 + 13 * WAY {
+            if "{u.type}" == "b_aa10_gun_88mm" { guns += 1 }
+            if "{u.type}" == "b_house" { houses += 1 }
+        }
+    }
+    ping("mass: {t} s: {fly} bombers on the map, {armed} with a bomb; {guns} guns and {houses} Houses stand")
+}

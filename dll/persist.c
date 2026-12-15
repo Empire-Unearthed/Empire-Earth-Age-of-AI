@@ -26,8 +26,8 @@ internal int g_persist = 1;   // ageofai.ini [general] save_state
 internal const struct { const char *tag; void *p; size_t n; } k_blocks[] = {
 #define B(x) { #x, &x, sizeof x }
     B(g_diplo_seen), B(g_diplo_prev), B(g_diplo_due), B(g_war_since), B(g_ally_since), B(g_peace_due),
-    B(g_peace_refused), B(g_offer_t), B(g_offer_last), B(g_opinion), B(g_war_betrayal), B(g_diplo_answers),
-    B(g_pressure), B(g_offer_kind), B(g_promise), B(g_capit_last), B(g_lord), B(g_own_prev), B(g_ws), B(g_sit),
+    B(g_peace_refused), B(g_offer_t), B(g_offer_last), B(g_opinion), B(g_mem), B(g_regard), B(g_war_betrayal), B(g_diplo_answers),
+    B(g_pressure), B(g_offer_kind), B(g_promise), B(g_capit_last), B(g_demand_last), B(g_peace_since), B(g_ally_strain), B(g_lord), B(g_own_prev), B(g_ws), B(g_sit),
     B(g_no_citizens_since), B(g_bud), B(g_talk_last), B(g_talk_any), B(g_offer_ignored), B(g_lord_since),
     B(g_kills), B(g_kills_min), B(g_kills_min_t), B(g_attack_sent), B(g_hist), B(g_offer_vs), B(g_hlog), B(g_hum),
     B(g_scen_game),   // econ.c: a scenario's game (game_ai_scenarios) - the save's own flags don't tell
@@ -45,7 +45,7 @@ internal const struct { const char *tag; void *p; size_t n; } k_blocks[] = {
     B(g_gate_lock),   // ai/gatelock.c: the gates the AIs locked (the lock itself is in the game's save)
     B(g_found), B(g_found_town), B(g_found_ntown),   // ai/founding.c: the search for the first town, its parties and what it gave up - pointers found again by id
     B(g_neutral),   // game/neutral.c: the neutral stances (the game's array holds 0 for them)
-    B(g_tr_pay), B(g_tr_pend),   // ai/treaty.c: the tributes each minute still to pay, the proposals waiting for a human
+    B(g_tr_pend), B(g_tr_threat), B(g_tr_made), B(g_tr_share),   // ai/treaty.c: the proposals waiting for a human, the threats
 #undef B
 };
 internal uint8_t *llm_mem_save(uint32_t *size);              // llm.c: the language model's memories (variable size)
@@ -238,6 +238,8 @@ internal void persist_blocks(const uint8_t *p, size_t len, int v1, const char *w
     intel_loaded();
     armies_loaded();
     founding_loaded();
+    mem_loaded();   // (ai/memory.c: opinions its totals don't make go on as "earlier")
+    mem_kills_loaded();
     if (g_log) fprintf(g_log, "# persist: state of %s restored (saved at %.1f min): %d blocks, %d skipped\n", name,
                        saved_at / 60000.0, got, skipped);
 }

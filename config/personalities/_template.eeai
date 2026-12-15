@@ -192,6 +192,26 @@ merge lines = {   // its own lines first, mod/computer.eeai's for the rest
     landing => [],
     // you have just taken a new title: from now on you are called {me} - heard by everyone
     title => [],
+    // you are beating {them} and demand that they become your vassal: they would serve you, and the war between you would end - heard by {them} only
+    demand_vassal => [],
+    // {them} demanded that you become their vassal, and you give in: you serve them from now on - heard by {them} only
+    demand_submit => [],
+    // {them} demanded that you become their vassal, and you refuse: the war goes on - heard by {them} only
+    demand_defy => [],
+    // {them} gave in to your demand: they are your vassal from now on, and the war between you is over - heard by {them} only
+    demand_accepted => [],
+    // you were at peace with {them}, and you end it now: you declare war on them, by your own choice - heard by {them} only
+    break_peace => [],
+    // you are at peace with {them}, and you threaten them now: they pay you a tribute, or you declare war on them - heard by {them} only
+    threaten => [],
+    // {them} threatened you, and you give in: they get what they demand - heard by {them} only
+    threat_yield => [],
+    // {them} threatened you, and you refuse: you give them nothing, whatever they do next - heard by {them} only
+    threat_defy => [],
+    // your ally {them} is also allied with {enemy}, whom you are at war with, and you tell {them} to choose now: they end their alliance with {enemy}, or you end yours with them - heard by {them} only
+    ally_ultimatum => [],
+    // your ally {them} is also allied with {enemy}, whom you are at war with, and you have had enough: you end your alliance with {them} now - no war, but no allies any more - heard by {them} only
+    ally_left => [],
 }
 
 // what the language model is told for this AI (ageofai.ini [llm]), instead of mod/prompt.eeai's text - every key and

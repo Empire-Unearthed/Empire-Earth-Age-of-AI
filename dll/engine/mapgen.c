@@ -2740,15 +2740,28 @@ internal int mg_lake(struct mg *g, int tight) {
 // banks shows where it is. None in a lake, by a pond or by the sea. A band across the river (ax ay): 2 tiles more
 // than its half-width each way across, 2.4 along it - a round patch as wide along as across until 2026-11-27 (the
 // player: "look weired being just that blob of shallow gravel"); the band's measure flat across, its ends round.
+// Beyond the band the bed falls away as a shoal's sides do (mg_shoal_fall) - until 2026-12-13 it ended at 0.95 steps
+// down and the bed beside it began at once: by a ford across the sea (mg_ford_way) its floor, 3.5 steps and more (the
+// player: "the terrain should slope more naturaly into the deeper water")
+// THE SHOAL'S FALL: how far a raised floor's sides lie under its edge d tiles beyond it - 0.4 steps the first tile,
+// steeper on (2.2 at 4 tiles, 6 at 8), as a sea's shelf goes down to its floor; nothing past MG_SHOAL_REACH tiles.
+// Every corner beyond the edge lies 0.8 steps down and more: no tile beside a wading way is waded that was not before
+#define MG_SHOAL_REACH 12
+internal float mg_shoal_fall(float d) { return 0.35f * d + 0.05f * d * d; }
 internal void mg_ford_lay(struct mg *g, int k) {
     float b = g->ford[k].w + 2.0f, a = 2.4f, ax = g->ford[k].ax, ay = g->ford[k].ay;
-    int fx = (int)floorf(g->ford[k].x + 0.5f), fy = (int)floorf(g->ford[k].y + 0.5f), r = (int)b + 1;
+    int fx = (int)floorf(g->ford[k].x + 0.5f), fy = (int)floorf(g->ford[k].y + 0.5f), r = (int)b + 1 + MG_SHOAL_REACH;
     for (int cy = fy - r; cy <= fy + r; cy++)
         for (int cx = fx - r; cx <= fx + r; cx++) {
-            float ex = (float)cx - g->ford[k].x, ey = (float)cy - g->ford[k].y;
-            float ac = (ex * ax + ey * ay) / b, al = (ey * ax - ex * ay) / a, e = sqrtf(al * al + ac * ac * ac * ac);
-            if (!mg_corner(g, cx, cy) || e > 1) continue;
-            float bed = -0.4f - 0.55f * mg_step(0.7f, 1.0f, e);
+            float ex = (float)cx - g->ford[k].x, ey = (float)cy - g->ford[k].y, pc = ex * ax + ey * ay, pl = ey * ax - ex * ay;
+            float ac = pc / b, al = pl / a, e = sqrtf(al * al + ac * ac * ac * ac), bed;
+            if (!mg_corner(g, cx, cy)) continue;
+            if (e > 1) {   // (beyond the band: its distance from the band's box, 0 by its round ends' corners)
+                float ox = fmaxf(fabsf(pc) - b, 0), oy = fmaxf(fabsf(pl) - a, 0), d = sqrtf(ox * ox + oy * oy);
+                if (d > MG_SHOAL_REACH) continue;
+                bed = -0.95f - mg_shoal_fall(d);
+            } else
+                bed = -0.4f - 0.55f * mg_step(0.7f, 1.0f, e);
             if (g->h[cy * g->m + cx] < bed) g->h[cy * g->m + cx] = bed;
             if (mg_on(g, cx, cy) && e < 0.65f) g->used[cy * g->n + cx] = 2;
         }
@@ -2918,7 +2931,9 @@ internal void mg_piece(const struct mg *g, int i, int *piece, int *queue, int id
 // continent's north left 37 % of its land beyond deep water, no ford there (a river's only) and no ramp (land to land)):
 // the way from the target to the land reached that crosses the fewest tiles of deep water, on its own continent and 8
 // off the channel or a strait (never two continents or islands joined), its deep water's corners raised to 0.4 under
-// the level, 1.5 corners about the way - waded, as a coastal island's bank. -> 1 laid, 0 none
+// the level, 1.5 corners about the way - waded, as a coastal island's bank -, the floor beside it falling away from
+// there (mg_shoal_fall, from 1.5 tiles off the way's tiles' middles: until 2026-12-13 the sea's floor began at the
+// box's edge, a step of 3 and more tile by tile along the way). -> 1 laid, 0 none
 internal int mg_bank_way(struct mg *g, const uint8_t *seen, uint8_t mark, int target, int *queue, int *from) {
     int n = g->n, side = mg_side(g, target % n, target / n), *dist = malloc((size_t)(n * n) * sizeof *dist), head = n * n, tail = n * n, end = -1;
     if (!dist) return 0;
@@ -2945,6 +2960,12 @@ internal int mg_bank_way(struct mg *g, const uint8_t *seen, uint8_t mark, int ta
         for (int cy = i / n - 1; cy <= i / n + 2; cy++)
             for (int cx = i % n - 1; cx <= i % n + 2; cx++)
                 if (mg_corner(g, cx, cy) && g->h[cy * g->m + cx] < -0.4f) g->h[cy * g->m + cx] = -0.4f;
+        float px = (float)(i % n) + 0.5f, py = (float)(i / n) + 0.5f;
+        for (int cy = i / n - MG_SHOAL_REACH - 1; cy <= i / n + MG_SHOAL_REACH + 2; cy++)
+            for (int cx = i % n - MG_SHOAL_REACH - 1; cx <= i % n + MG_SHOAL_REACH + 2; cx++) {
+                float dx = (float)cx - px, dy = (float)cy - py, d = sqrtf(dx * dx + dy * dy) - 1.5f, bed = -0.4f - mg_shoal_fall(d);
+                if (d > 0 && d <= MG_SHOAL_REACH && mg_corner(g, cx, cy) && g->h[cy * g->m + cx] < bed) g->h[cy * g->m + cx] = bed;
+            }
     }
     return 1;
 }

@@ -28,12 +28,13 @@ system = {
     // the diplomacy screen: a vassal's row, in its civilization's column (after the civilization's name, if any)
     // in braces: {me} {lord} {them} (you)
     diplo_vassal => "{lord == them ? word.vassal : word.vassal_of}",
-    // two members of your alliance block made peace
+    // two computer players at war, one of them your ally, made peace for an ally's sake
     // in braces: {me} {ally}
-    block_peace => "{me} and {ally} make peace: they are in the same alliance.",
-    // in braces: {me}
-    block_unity => ("{me} is allied with your allies and offers peace: set {me} to allied to accept - it fights on "
-        "until then."),
+    block_peace => "{me} and {ally} make peace: they have an ally in common.",
+    // a computer player at war with you offers peace for the sake of an ally you both have
+    // in braces: {me} {ally}
+    block_unity => ("{me} offers peace for the sake of {ally}, your ally and its own: set {me} to allied to accept - "
+        "it fights on until then."),
     // a peace offer refused for an ally's sake
     // in braces: {me} {ally} {them}
     veto_own => "{me} refuses: its ally {ally} won't make peace with {them}.",
@@ -48,6 +49,14 @@ system = {
     // the language model's peace offer ([llm] llm_decide)
     // in braces: {me}
     peace_offer => "{me} offers peace: set {me} to allied to accept - it fights on until then.",
+    // an AI far ahead of you in a war demands that you become its vassal
+    // in braces: {me}
+    vassal_demand => ("{me} demands that you become its vassal: set {me} to allied to accept - you would be at "
+        "peace and serve it. The war goes on until then."),
+    // ... and asks a share of what you gather with it (its attitude.demand_share)
+    // in braces: {me} {share}
+    vassal_demand_share => ("{me} demands that you become its vassal and give it {share} of what you gather: set "
+        "{me} to allied to accept - you would be at peace and serve it. The war goes on until then."),
     // in braces: {me} {tribute}
     tribute_sent => "{me} sends you a tribute: {tribute}.",
     // victory over vassals (the chat words 'victory' and 'sieg' stay)

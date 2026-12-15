@@ -1,0 +1,113 @@
+// atomic_defence.eeai: an AI's fighters against many atomic bombers at once (airguard.c THE BOMB GUARD; the player
+// 2026-12-14, asked whether the AI should also defend against his mass of them: "also yes"). Base ini
+// random_map=Continental,map_scale=huge,ai_count=2,seed=101,start_epoch=10,teams=ffa,ai_diplomacy=0,honest_vision=0,
+// variant_players=23,v_atomic=0 (P2's own air force would fly the script's bombers),v_bomb_guard=1 (0: the air guard
+// without it),game_seed=1, 8 minutes. As atomic_mass.eeai - at 1 min P3 an outpost 35 tiles from its Capitol: nine
+// Houses wall to wall and GUNS 88mm AA Guns round them - and behind it APS Airports of P3's with F P-51s by them (in
+// the air: a spawned plane stays up); at 5 min P2's N B-29s on an arc 25 tiles from the outpost, each sent at a
+// target of its own (the guns, the middle House, the guns again). The pings say every second how many bombers fly,
+// how many of them with their bomb, what stands of the outpost and P3's fighters on the map - a bomb dropped: one
+// armed bomber less with as many flying; a bomber down with its bomb: one less of both. "# bomb guard:" a minute.
+using aoai.game
+
+let N = 16
+let GUNS = 4
+let F = 16
+let APS = 1
+let TOGETHER = true
+defence(2, 0)
+wait_until(1min)
+let p2 = player(2)
+let p3 = player(3)
+let home = p2.units([unit.b_capitol, unit.b_town_center])[1].pos
+let foe = p3.units([unit.b_capitol, unit.b_town_center])[1].pos
+p2.map_revealed = true
+let d = distance(home, foe)
+let ux = (home.x - foe.x) / d
+let uy = (home.y - foe.y) / d
+let port = vec(round(foe.x + ux * 60), round(foe.y + uy * 60))
+let post = vec(round(foe.x + ux * 35), round(foe.y + uy * 35))
+p2.spawn(unit.b_airport, port, 1)
+for o in [vec(0, 0), vec(0, 2), vec(0, -2), vec(2, 0), vec(-2, 0), vec(2, 2), vec(-2, 2), vec(2, -2), vec(-2, -2)] {
+    p3.spawn(unit.b_house, vec(post.x + o.x, post.y + o.y), 1)
+}
+let ring = [vec(5, 0), vec(-5, 0), vec(0, 5), vec(0, -5), vec(4, 4), vec(-4, -4), vec(4, -4), vec(-4, 4), vec(7, 2), vec(-7, -2), vec(2, 7), vec(-2, -7), vec(7, -2), vec(-7, 2), vec(-2, 7), vec(2, -7)]
+let targets = list<vec2>()
+let g = 0
+for o in ring {
+    g += 1
+    if g <= GUNS {
+        p3.spawn(unit.b_aa10_gun_88mm, vec(post.x + o.x, post.y + o.y), 1)
+        targets.add(vec(post.x + o.x, post.y + o.y))
+    }
+}
+targets.add(post)
+let ai = 0
+while ai < APS {
+    let ap = vec(round(post.x - ux * 14 - uy * 9 * (ai - (APS - 1) / 2)), round(post.y - uy * 14 + ux * 9 * (ai - (APS - 1) / 2)))
+    p3.spawn(unit.b_airport, ap, 1)
+    let i = 0
+    while i * APS < F {
+        p3.spawn(unit.a_fighter11_p51, vec(ap.x + 3 + i * 2, ap.y + 5), 1)
+        i += 1
+    }
+    ai += 1
+}
+ping("mass: P2's Airport at {port}, the outpost at {post}: {len(targets) - 1} guns, {N} bombers")
+wait_until(5min)
+let nt = len(targets)
+let spots = list<vec2>()
+// TOGETHER: on an arc 25 tiles from the outpost, 3 tiles apart (all as far from it); else in rows by the Airport, 32
+// to 48 tiles from it (they come one after the other)
+let arc = [vec(1.5, 24.95), vec(4.5, 24.59), vec(7.5, 23.85), vec(10.5, 22.69), vec(13.5, 21.04), vec(16.5, 18.78), vec(19.5, 15.64), vec(22.5, 10.9)]
+let col = 0
+let row = 0
+let side = 1
+for i in 1..N {
+    if TOGETHER {
+        let a = arc[row + 1]
+        spots.add(vec(round(post.x + ux * a.y - uy * a.x * side), round(post.y + uy * a.y + ux * a.x * side)))
+        side = -side
+        if side == 1 { row += 1 }
+    } else {
+        spots.add(vec(port.x + 4 + col * 4, port.y + 6 + row * 4))
+        col += 1
+        if col == 5 {
+            col = 0
+            row += 1
+        }
+    }
+}
+for at in spots { p2.spawn(unit.a_bombernuc11_b_29, at, 1) }
+wait(1s)
+let k = 0
+for at in spots {
+    k += 1
+    if k > nt { k = 1 }
+    let aim = targets[k]
+    stats("engage", 2, at.x, at.y, 1, unit.a_bombernuc11_b_29, aim.x, aim.y, 1)
+}
+let t = 0
+while t < 150 {
+    wait(1s)
+    t += 1
+    let fly = 0
+    let armed = 0
+    let hps = ""
+    for b in p2.units(unit.a_bombernuc11_b_29) {
+        fly += 1
+        if b.ammo > 0 { armed += 1 }
+        hps = "{hps} {b.hp}/{round(distance(post, b.pos))}"
+    }
+    let guns = 0
+    let houses = 0
+    for u in p3.units() {
+        if distance(post, u.pos) < 10 {
+            if "{u.type}" == "b_aa10_gun_88mm" { guns += 1 }
+            if "{u.type}" == "b_house" { houses += 1 }
+        }
+    }
+    let ftr = 0
+    for u in p3.units(unit.a_fighter11_p51) { ftr += 1 }
+    ping("mass: {t} s: {fly} bombers on the map, {armed} with a bomb; {guns} guns and {houses} Houses stand; {ftr} fighters up; hit points/tiles from the outpost:{hps}")
+}

@@ -1,0 +1,72 @@
+// atomic_strike.eeai: an atomic bomber's sorties as the AI flies them (atomic.c THE ATOMIC BOMBERS). Base ini
+// random_map=Continental,map_scale=huge,ai_count=2,seed=101,start_epoch=10,teams=ffa,ai_diplomacy=0,honest_vision=0,
+// variant_players=2,v_atomic=1, 9 minutes (honest_vision=0 with P2's map revealed: what it knows is not the
+// question here). At 1 min P2 gets an Airport 60 tiles from P3's Capitol on the line to its own, at 2 min a B-29 by
+// it; P3 gets an outpost 35 tiles from its Capitol on that line, beyond its anti-air: nine Houses wall to wall (a
+// blast of 3.5 tiles holds few buildings that stand apart: an outpost of factories 4 tiles from each other was worth
+// one factory, and no sortie) - and P2 a House of its own 7 tiles south of its middle. What to read in the log's
+// "# atomic:" lines:
+// - the target it picks is one whose blast leaves P2's House out (its own side's units in a blast: 0);
+// - THE LAST LOOK: when the bomber is within 16 tiles the script puts a second House of P2's 4 tiles from the
+//   outpost's middle - it turns home with its bomb ("its own side in the blast"); the House is removed when it is
+//   25 tiles off again;
+// - the next sortie drops: "bomb gone", the worth it took, none of its own side's units in it, the bomber back.
+// The pings: where the bomber is, and at the end what stands of the outpost and of P2's House.
+using aoai.game
+
+wait_until(1min)
+let p2 = player(2)
+let p3 = player(3)
+let home = p2.units([unit.b_capitol, unit.b_town_center])[1].pos
+let foe = p3.units([unit.b_capitol, unit.b_town_center])[1].pos
+p2.map_revealed = true
+let d = distance(home, foe)
+let port = vec(foe.x + (home.x - foe.x) * 60 / d, foe.y + (home.y - foe.y) * 60 / d)
+let post = vec(foe.x + (home.x - foe.x) * 35 / d, foe.y + (home.y - foe.y) * 35 / d)
+p2.spawn(unit.b_airport, port, 1)
+ping("strike: P2's Capitol at {home}, P3's at {foe}, the Airport at {port} ({len(p2.units(unit.b_airport))}), the outpost at {post}")
+wait_until(2min)
+for o in [vec(0, 0), vec(2, 0), vec(-2, 0), vec(0, 2), vec(0, -2), vec(2, 2), vec(-2, 2), vec(2, -2), vec(-2, -2)] {
+    p3.spawn(unit.b_house, vec(post.x + o.x, post.y + o.y), 1)
+}
+p2.spawn(unit.b_house, vec(post.x, post.y + 7), 1)
+p2.spawn(unit.a_bombernuc11_b_29, vec(port.x + 3, port.y + 3), 1)
+let stands = () => {
+    let n = 0
+    for u in p3.units() {
+        if distance(post, u.pos) < 9 { n += 1 }
+    }
+    let mine = 0
+    for u in p2.units(unit.b_house) {
+        if distance(post, u.pos) < 9 { mine += 1 }
+    }
+    ping("strike: {game.minutes} min: of P3's outpost {n} units stand within 9 tiles, of P2's Houses there {mine}")
+}
+stands()
+let t = 0
+let placed = 0
+let k = 0
+while t < 400 {
+    wait(2s)
+    t += 2
+    k += 1
+    if k > 5 { k = 1 }
+    for b in p2.units(unit.a_bombernuc11_b_29) {
+        let far = distance(post, b.pos)
+        if k == 5 || far < 16 { ping("strike: {t} s: the bomber {far} tiles from the outpost at {b.pos}, ammunition {b.ammo}, {b.hp} hit points") }
+        if placed == 0 && far < 16 && b.ammo > 0 {
+            placed = 1
+            p2.spawn(unit.b_house, vec(post.x + 4, post.y + 1), 1)
+            ping("strike: {t} s: a House of P2's put 4 tiles from the outpost's middle")
+            stands()
+        }
+        if placed == 1 && far > 25 {
+            placed = 2
+            for h in p2.units(unit.b_house) {
+                if distance(post, h.pos) < 6 { h.remove() }
+            }
+            ping("strike: {t} s: P2's House by the outpost's middle removed")
+        }
+    }
+}
+stands()

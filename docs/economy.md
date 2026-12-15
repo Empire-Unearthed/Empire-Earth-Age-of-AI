@@ -1,7 +1,8 @@
 # The early game against the base game's AI
 
 The benchmark (docs/testing.md "Against the base-game AI"): the base game's AI at hard with its Cheat (every price
-50%). The mod's AI won 0 of 158 games. The economy log (`# eco:`, `# death:`, dll/test/ecolog.c) and the ablations
+50% - a loose dbcpbehavior.dat on the test PC's; the game's own cheat is 1%: every cheat result here played half
+price, docs/testing.md "Against the base-game AI"). The mod's AI won 0 of 158 games. The economy log (`# eco:`, `# death:`, dll/test/ecolog.c) and the ablations
 (scripts/test/eco_ablate.sh) gave the diagnosis on Continental (Prehistoric start):
 
 - no soldier until minute ~22, so 1-6 Clubmen and Rock Throwers killed 39-48 citizens a game at the town;

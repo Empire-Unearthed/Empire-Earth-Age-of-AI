@@ -1385,7 +1385,16 @@ internal void rg_stage_take(const rd_device *d, int water, int m) {
     o[0] = (int32_t)ts[D3DTSS_COLOROP]; o[1] = (int32_t)ts[D3DTSS_COLORARG1]; o[2] = (int32_t)ts[D3DTSS_COLORARG2];
     o[3] = (int32_t)ts[D3DTSS_ALPHAOP]; o[4] = (int32_t)ts[D3DTSS_ALPHAARG1]; o[5] = (int32_t)ts[D3DTSS_ALPHAARG2];
 }
+// The pixel shader samples a texture only where its constants say one is bound (op.w), and those came from the game's
+// states at the ground's draw: with no texture bound there (as the game left its stage 0 after whatever it drew before)
+// the whole ground was drawn in its vertices' colours alone, until something else drew first (the player, 2026-12-12:
+// "the terrain rendering was broken in my game (no textures, only the colors and shading), it was fixed as i select a
+// unit"). Each of the ground's batches has its texture (srv), so it says so itself.
+internal void rg_textured(void) {
+    if (g_rd3.pc.op[3] != 1) { g_rd3.pc.op[3] = 1; g_rf.pc_new = 1; }
+}
 internal void rg_stage_use(int water, int m) {
+    rg_textured();
     if (m < 0 || m >= RG_MATERIALS || !g_rg.msamp[water][m]) return;
     g_rd3.samp = g_rg.msamp[water][m];
     const int32_t *o = g_rg.mop[water][m];
@@ -1560,6 +1569,7 @@ internal void rg_draw_now(int water, int again) {
     if (again) {
         g_rd3.rtv = st->rtv; g_rd3.dsv = st->dsv; g_rd3.blend = st->blend; g_rd3.depth = st->depth;
         g_rd3.raster = st->raster; g_rd3.samp = st->samp; g_rd3.vport = st->vport;
+        g_rd3.clip_on = 0;   // (the ground is never cut: g_ui_clip is the interface's)
         g_rd3.vc = st->vc; g_rd3.pc = st->pc;
     } else {
         if (!water) rd3_world_fog(d);   // the game's fog for the ground: the frame's world fog (render_3d.c THE FRAME'S WORLD FOG)
@@ -1641,6 +1651,7 @@ internal void rg_draw_now(int water, int again) {
     }
     if (!water && g_rg.skirt && srv[0]) {
         g_rd3.srv = srv[0];
+        rg_textured();
         rf_record(0, (UINT)g_rg.nskirt, 0);
         if (g_rf.n) g_rf.cmd[g_rf.n - 1].gvb = g_rg.skirt;
     }

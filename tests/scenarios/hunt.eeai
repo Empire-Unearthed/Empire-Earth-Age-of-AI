@@ -1,0 +1,25 @@
+// hunt.eeai: hunters that pick off the wounded as a player does (the player 2026-12-14: the mod's AIs share their
+// blind spots - none of them runs down a unit walking to a Hospital, so how an AI heals measures the same against any
+// of them). Fresh test games have armies of a dozen, so it plays on the player's save zz_drip (minute 134, P2 and P3 at
+// war with ~190 soldiers each, Renaissance, P1 idle): run_test.py -Save zz_drip.ees, quit_minutes=171. From the
+// script's start (minute 25 at the earliest) P1 (no AI to take its units) has GROUPS groups of 3 Royal Cuirassiers in
+// a camp beside the way from P2's Town Center to the front (15 tiles toward P3, 25 to the side), a new one every EVERY
+// seconds while any are missing; the pipe's hunter (testcmd.c HIT AND RUN) keeps its camp where P2 isn't (THE CAMP:
+// the nearest spot round that one without P2's soldiers within 12 tiles or buildings within 14), strikes P2's lone
+// wounded soldiers outside its towers' reach within 45 tiles of the camp and runs back. The first hunters are made
+// there by the hunter's own refill (S 0: none). Measure P2: "# hunter:" (strikes, targets dead, of
+// them on their way to heal, hunters lost), "# cover:" (fb heal: sent, healed), "# cvd:" deaths with held 1, "# gold
+// and iron:".
+using aoai.game
+
+let GROUPS = 4
+let EVERY = 20
+if game.time < 25min { wait_until(25min) }
+let home = player(2).units([unit.b_capitol, unit.b_town_center])[1].pos
+let foe = player(3).units([unit.b_capitol, unit.b_town_center])[1].pos
+let d = distance(home, foe)
+let ux = (foe.x - home.x) / d
+let uy = (foe.y - home.y) / d
+let camp = vec(round(home.x + ux * 15 - uy * 25), round(home.y + uy * 15 + ux * 25))
+ping("hunt: P2's Town Center at {home}, P1's camp at {camp}")
+hunter(1, 2, camp.x, camp.y, unit.cav07_royal_cuirassier_sword, GROUPS, EVERY)

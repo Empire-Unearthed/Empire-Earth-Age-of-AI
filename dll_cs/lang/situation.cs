@@ -23,6 +23,10 @@ class situation
     bool at_war => me.at_war(them);
     /// 1 when we are allied, both of us
     bool allied => me.allied(them);
+    /// whether I trust them: 1 trusted, -1 distrusted, 0 neither
+    int? trust => me.trust(them);
+    /// how I see them: protector, friend, ward, threat, rival, nobody, danger, enemy, prey
+    text? role => me.role(them);
     /// the game's language: de, en, fr, ... - nothing in a decision, alike on every PC
     text language;
     /// 1 when the language model is told nothing of who plays the computer ([llm] llm_equal; 0 in a multiplayer

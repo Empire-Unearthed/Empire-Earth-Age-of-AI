@@ -13,7 +13,9 @@ enum line_kind {
     L_WONDER_THREAT, L_WONDER_HELP, L_WONDER_NOHELP, L_HELP_LAND, L_HELP_AIR, L_HELP_NAVAL, L_HELP_NONE, L_SURRENDER,
     L_CAPITULATE, L_CAPITULATE_ACCEPTED, L_CAPITULATE_REFUSED, L_ATTACK_THREAT, L_ALL_SUBMITTED, L_OTHER_VICTORY,
     L_BLOCK_REFUSE, L_BLOCK_REFUSE_OWN, L_VASSAL_GRUMBLE, L_ASK_LORD, L_TERRITORY_TAKEN, L_TERRITORY_LOST,
-    L_TERRITORY_HELD, L_LANDING, L_TITLE, L_N
+    L_TERRITORY_HELD, L_LANDING, L_TITLE, L_DEMAND_VASSAL, L_DEMAND_SUBMIT, L_DEMAND_DEFY, L_DEMAND_ACCEPTED,
+    L_BREAK_PEACE, L_THREATEN, L_THREAT_YIELD, L_THREAT_DEFY, L_ALLY_ULTIMATUM, L_ALLY_LEFT,
+    L_N
 };
 
 // what an AI wants, from its personality's texts (persona_decide) - the rules around them are diplo.c's
@@ -37,6 +39,12 @@ internal void persona_attack_launched(unsigned ai);
 internal void persona_attack_on(ee_player *pl, ee_player *target);   // an attack sets out: attack_threat and attack (ai/news.c: a push)
 internal void persona_assign(ee_player *pl);
 internal double persona_decide(ee_player *pl, int k, ee_player *them, ee_player *enemy);
+// a number of AI pl's personality: an expression of its names worked out with the AI as me ("memory.war.fade": its
+// record's member) - its own names, its layers' after them; 0 none (a mistake: told), *out untouched
+internal int persona_number(ee_player *pl, const char *expr, double *out);
+// ... worked out with them as them (NULL: none) - a number into *num, or (num NULL) a text into text (cap bytes): 1 a
+// number, 2 a text, 0 none (a mistake: told)
+internal int persona_value(ee_player *pl, ee_player *them, const char *expr, double *num, char *text, int cap);
 internal const char *player_name(ee_player *pl);
 internal int trait(ee_player *pl, enum trait t);
 internal float capit_share(ee_player *pl);

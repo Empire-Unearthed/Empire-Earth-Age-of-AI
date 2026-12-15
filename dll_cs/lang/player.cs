@@ -117,6 +117,15 @@ class player
     /// 1 when A treats B as an enemy (whatever B does)
     [relation]
     extern bool hostile(player b);
+    /// whether AI A trusts B: 1 - allied, its trust earned (the alliance has held long enough, by A's caution); -1 - B
+    /// betrayed A once, or another so lately that it still counts (by A's forgiveness); 0 neither - nothing for a human A
+    [relation]
+    public extern int? trust(player b);
+    /// how AI A sees B, by B's strength against A's own and A's opinion and trust (the personality's regard record):
+    /// "protector", "friend", "ward", "threat", "rival", "nobody", "danger", "enemy" or "prey" - nothing for a human A
+    /// or before A's first look (a minute into the game)
+    [relation]
+    public extern text? role(player b);
     /// how long the war of A and B has lasted: from both enemies until both are allied again (a peace offer doesn't
     /// end it; in peace_accept: the war just ended) - nothing without a war
     [relation]

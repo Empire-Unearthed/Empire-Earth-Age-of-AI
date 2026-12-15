@@ -1,0 +1,84 @@
+// wing_wingmen.eeai: a bombers' wing with an escort of pure fighters (wingmen.c THE WINGMEN). Base ini
+// random_map=Continental,map_scale=huge,ai_count=2,seed=101,start_epoch=10,teams=ffa,ai_diplomacy=0,honest_vision=0,
+// variant_players=2,v_wingmen=1 (0: the wing as before, for the comparison), 16 minutes (both AIs play: no two runs
+// alike). At 1 min P2 gets three Airports 60 tiles from P3's Capitol on the line to its own and P3 one behind its
+// outpost's place; at 2 min an Airport of P2's gets FIGHTERS P-51s in its queue (built there: an Airport's planes
+// take off one after the other, as in a game - and a fighter put on the map stays out of its Airport: no escort)
+// and P3's FOES P-51s (FOES 0: no Airport, no fighters - and no escort). At 11.5 min P3 gets an outpost 35 tiles
+// from its Capitol on that line - nine Houses wall to wall and GUNS 88mm AA Guns round them, 4 tiles out - and P2
+// BOMBERS B-17s by each of its Airports (put there at once: a bomber built is flown on a run of its own as it comes,
+// and no wing gathers in a test's minutes).
+// What to read: "# air force: a wing of ..." (its worth, the bombers expected lost, its escorts and the worth with
+// and without them), the "# wingmen:" lines (taken, off, each in over the position, home), two minutes later the
+// minute's "# bombers:" (lost) and "# wingmen:" (escorts sent, lost, orders at enemy aircraft), and the pings: P2's
+// bombers and fighters near the outpost with their hit points, what stands of the outpost.
+using aoai.game
+
+let GUNS = 3
+let BOMBERS = 3   // by each of its three Airports
+let FIGHTERS = 10
+let FOES = 6
+wait_until(1min)
+let p2 = player(2)
+let p3 = player(3)
+let home = p2.units([unit.b_capitol, unit.b_town_center])[1].pos
+let foe = p3.units([unit.b_capitol, unit.b_town_center])[1].pos
+p2.map_revealed = true
+let d = distance(home, foe)
+let ux = (home.x - foe.x) / d
+let uy = (home.y - foe.y) / d
+let port = vec(foe.x + ux * 60, foe.y + uy * 60)
+let post = vec(foe.x + ux * 35, foe.y + uy * 35)
+p2.spawn(unit.b_airport, port, 1)
+p2.spawn(unit.b_airport, vec(port.x - uy * 9, port.y + ux * 9), 1)
+p2.spawn(unit.b_airport, vec(port.x + uy * 9, port.y - ux * 9), 1)
+if FOES > 0 { p3.spawn(unit.b_airport, vec(post.x - ux * 12, post.y - uy * 12), 1) }
+ping("wingmen: P2's Capitol at {home}, P3's at {foe}, P2's Airports at {port} ({len(p2.units(unit.b_airport))}), the outpost at {post}")
+wait_until(2min)
+give(p2, 2000, resource.all)
+for i in 1..FIGHTERS { enqueue(2, unit.b_airport, unit.a_fighter11_p51) }
+if FOES > 0 {
+    give(p3, 3000, resource.all)
+    for i in 1..FOES { enqueue(3, unit.b_airport, unit.a_fighter11_p51) }
+}
+let stands = () => {
+    let n = 0
+    let guns = 0
+    for u in p3.units() {
+        if distance(post, u.pos) < 9 {
+            n += 1
+            if "{u.type}" == "b_aa10_gun_88mm" { guns += 1 }
+        }
+    }
+    ping("wingmen: {game.minutes} min: of P3's outpost {n} units stand within 9 tiles, {guns} of them guns; P2 has {len(p2.units(unit.a_bomber_11_b_17))} B-17s and {len(p2.units(unit.a_fighter11_p51))} P-51s, P3 {len(p3.units(unit.a_fighter11_p51))} P-51s")
+}
+wait_until(11.5min)
+for a in p2.units(unit.b_airport) { p2.spawn(unit.a_bomber_11_b_17, vec(a.pos.x + 3, a.pos.y), BOMBERS) }
+for o in [vec(0, 0), vec(0, 2), vec(0, -2), vec(2, 0), vec(-2, 0), vec(2, 2), vec(-2, 2), vec(2, -2), vec(-2, -2)] {
+    p3.spawn(unit.b_house, vec(post.x + o.x, post.y + o.y), 1)
+}
+let g = 0
+for o in [vec(4, 0), vec(-4, 0), vec(0, 4), vec(0, -4), vec(4, 4), vec(-4, -4), vec(4, -4), vec(-4, 4)] {
+    g += 1
+    if g <= GUNS { p3.spawn(unit.b_aa10_gun_88mm, vec(post.x + o.x, post.y + o.y), 1) }
+}
+stands()
+let t = 0
+let k = 0
+while t < 260 {
+    wait(2s)
+    t += 2
+    k += 1
+    if k > 15 { k = 1 }
+    if k == 15 { stands() }
+    let f = ""
+    for u in p2.units(unit.a_fighter11_p51) {
+        if distance(post, u.pos) < 16 { f = "{f} [{u.hp}, {distance(post, u.pos)}]" }
+    }
+    let bt = ""
+    for b in p2.units(unit.a_bomber_11_b_17) {
+        if distance(post, b.pos) < 16 { bt = "{bt} [{b.hp}, {distance(post, b.pos)}]" }
+    }
+    if bt != "" || f != "" { ping("wingmen: {t} s: within 16 tiles of the outpost (hit points, tiles) bombers{bt}; fighters{f}") }
+}
+stands()

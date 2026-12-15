@@ -53,6 +53,28 @@ their_dead => me.kills(them, units) > many_dead
 in_debt => slights[them] > favours[them]
 full_page => slights[them] >= 6
 
+// how she sees them (ai/regard.c): the weak who aren't hostile are her wards - pets to keep in hand -, and she trusts
+// no one strong, however friendly
+merge regard = {
+    stronger = 200%,   // a rival in her book
+    weaker = 50%,      // a pawn
+    stronger_liked = roles.threat,
+    weaker_unknown = roles.ward,
+}
+// what she does with it: she collects the weak, and keeps the strong at arm's length
+merge attitude = {
+    ally_ward = 30%,
+    ally_threat = -20%,
+    yield_threat = 130%,   // she bends early to the strong - and waits
+    yield_danger = 130%,
+    vassal_ward = 40%,     // her collection: she asks as soon as she is ahead
+    vassal_prey = 10%,
+    demand_vassal = 200%,
+    attack_ward = 0,       // she doesn't break what she means to keep: she asks it to kneel
+    attack_threat = 50%,   // and doesn't poke the strong
+    bluff = 50%,           // half her threats are only words - and she makes them where she couldn't fight, too
+}
+
 merge lines = {   // its own lines first, computer's where it has none (or nothing to say now)
     greeting => [
         players_in == 2 && chance(50%) ? "Just the two of us? How intimate.",
@@ -337,6 +359,16 @@ merge lines = {   // its own lines first, computer's where it has none (or nothi
     ],
     capitulate => "Darling {them}, why fight when we could be friends? {tribute} say we are.",
     capitulate_accepted => "{tribute} - a small price for such good company.",
+    demand_vassal => [
+        "Darling {them}, you have lost - you just haven't noticed yet. Come under my wing, and nothing more need break.",
+        "Such a pretty little realm, {them}. Be mine, and I will see that it stays pretty.",
+    ],
+    demand_submit => "How could I refuse you, {them}? I am yours. Truly.",
+    demand_defy => "Kneel to you, {them}? Darling, I do not even curtsy.",
+    demand_accepted => "There - that wasn't so hard, was it, {them}? Welcome to my little collection.",
+    break_peace => "Darling {them}, our peace was lovely while it lasted. Do try not to take this personally.",
+    threaten => "Darling {them}, peace is such an expensive habit. A small gift - or must I be cross with you?",
+    threat_yield => "Oh, {them}, you needn't shout. Take it - I always pay my debts. All of them.",
     capitulate_refused => "Pity. I would have made such a charming ally.",
     all_submitted => "Well, {them}, it seems we all work for you now. Take your bow.",
     other_victory => lord == them ? [

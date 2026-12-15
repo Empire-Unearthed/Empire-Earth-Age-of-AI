@@ -30,6 +30,20 @@ internal struct rt_st {
     uint32_t field_t, log_t;
 } g_rt[16];
 internal uint32_t g_rt_decay_t;
+// THE GOLD AND IRON (tests only, a log): the gold and iron of the units lost and killed by what each was doing when it
+// died or killed - a push, a station, a scout, a claim's task (claims.c: the storm, counter-fire, the bombers' runs
+// ...), nothing of those - and of the lost what buildings (towers, anti-air) took. The player 2026-12-14: "i think
+// the main issue is still the ai losing expensive units, gold and iron the ai cant get back as quick as it spends it".
+// Not decayed, not saved: a game's from its start. "# gold and iron:" with "# returns:".
+enum { GI_NONE, GI_STATION, GI_PUSH, GI_SCOUT, GI_CL };
+#define GI_N (GI_CL + CLW_N)
+internal struct { float lost[GI_N], killed[GI_N], to_bld[GI_N]; unsigned n_lost[GI_N]; } g_gi[16];
+internal int sn_situation(ee_unit *u);   // stations.c
+internal int gi_bucket(ee_unit *u) {
+    struct cl_entry *e = cl_find(u, NULL);
+    if (e && cl_live(e, game_time()) && e->who != CLW_NONE && e->who != CLW_STATION && e->who < CLW_N) return GI_CL + e->who;
+    return sn_situation(u);
+}
 internal int rt_kind(ee_unit_type *td) {
     if (!td) return RK_OTHER;
     int c = unit_type_get_class_id(td), t = unit_type_get_id(td), att = unit_type_get_attack(td) > 0;
@@ -51,6 +65,16 @@ internal void rt_death(ee_unit *dead, int k) {
     int kk = ep && player_get_index(ep) == k ? rt_kind(unit_get_type_data(e)) : RK_OTHER, vk = rt_kind(td);   // (referenced by the dead one: still there)
     int price = cv_value(vp, unit_type_get_id(td));
     if (price <= 0) return;
+    if (g_autotest) {   // THE GOLD AND IRON
+        int t = unit_type_get_id(td), gi = unit_cost(vp, t, 5) + unit_cost(vp, t, 6);
+        if (gi > 0) {
+            int bv = gi_bucket(dead), bk = e && kk != RK_OTHER ? gi_bucket(e) : -1;
+            ee_unit_type *et = e ? unit_get_type_data(e) : NULL;
+            g_gi[v].lost[bv] += (float)gi; g_gi[v].n_lost[bv]++;
+            if (et && class_is_structure(unit_type_get_class_id(et))) g_gi[v].to_bld[bv] += (float)gi;
+            if (bk >= 0) g_gi[k].killed[bk] += (float)gi;
+        }
+    }
     struct rt_st *a = &g_rt[k], *b = &g_rt[v];
     a->killed[kk] += (float)price; a->all_killed[kk] += (uint32_t)price;
     b->lost[vk] += (float)price; b->lost_to[vk][kk] += (float)price; b->all_lost[vk] += (uint32_t)price;
@@ -58,7 +82,7 @@ internal void rt_death(ee_unit *dead, int k) {
 internal void returns_tick(ee_player *pl, uint32_t now) {
     unsigned idx = (unsigned)player_get_index(pl) & 15;
     struct rt_st *r = &g_rt[idx];
-    if (now < g_rt_decay_t) { memset(g_rt, 0, sizeof g_rt); g_rt_decay_t = 0; }   // a new game (or one loaded from before)
+    if (now < g_rt_decay_t) { memset(g_rt, 0, sizeof g_rt); memset(g_gi, 0, sizeof g_gi); g_rt_decay_t = 0; }   // a new game (or one loaded from before)
     if (!g_rt_decay_t) g_rt_decay_t = now ? now : 1;
     while (now - g_rt_decay_t >= RT_EVERY) {   // every player's sums, once for all, by the game's time - a step of RT_EVERY at a time,
         for (int p = 0; p < 16; p++)            // its factor a constant: no runtime library's exp2f (multiplayer: every PC the same)
@@ -100,6 +124,13 @@ internal void returns_tick(ee_player *pl, uint32_t now) {
         out_printf(line, sizeof line, ", in all %u/%u", r->all_killed[k], r->all_lost[k]);
     }
     log_locked("# returns: P%u at %.1f min (killed, lost: value, halved every %d min)%s\n", idx, now / 60000.0, RT_HALF / 60000, line);
+    line[0] = 0;
+    for (int b = 0; b < GI_N; b++) {
+        if (g_gi[idx].lost[b] < 1.0f && g_gi[idx].killed[b] < 1.0f) continue;
+        const char *nm = b == GI_NONE ? "none" : b == GI_STATION ? "station" : b == GI_PUSH ? "push" : b == GI_SCOUT ? "scout" : k_clw[b - GI_CL];
+        out_printf(line, sizeof line, " | %s: lost %.0f (%u units, %.0f to buildings) killed %.0f", nm, g_gi[idx].lost[b], g_gi[idx].n_lost[b], g_gi[idx].to_bld[b], g_gi[idx].killed[b]);
+    }
+    log_locked("# gold and iron: P%u at %.1f min (the game's, by what the unit did)%s\n", idx, now / 60000.0, line);
 }
 // THE AIR'S WORTH (airguard.c THE AIR FORCE'S SIZE): what its fighters (bombers) killed for
 // what they lost lately, RT_PRIOR on both sides, RT_WORTH_MIN to RT_WORTH_MAX - its part of the air force's share is

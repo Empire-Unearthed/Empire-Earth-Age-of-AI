@@ -176,6 +176,7 @@ internal int wk_across_held(struct tv_st *s, unsigned r) {
 // (ACROSS THE WATER) 5 and 10, beside such a one over its land (ACROSS, INLAND) 10 and 20; 0: not to be worked (water, being lost, another's, far from everything of its)
 internal int wk_cost(struct tv_st *s, unsigned r) {
     if (r >= (unsigned)s->n || g_ter.t[r].water || s->t[r].state == TV_UNSAFE) return 0;
+    if (s->t[r].ahold > 0 && !s->t[r].town) return 0;   // territories.c AN ALLY'S GROUND
     if (s->t[r].role == TVR_BACK) return 1;
     if (s->t[r].role == TVR_FRONT) return 2;
     // WITHIN REASON (the player 2026-11-15: "controlling the whole map is the endgoal, so mines further out fit into that,
@@ -216,6 +217,8 @@ internal int wk_cost(struct tv_st *s, unsigned r) {
     return across ? 10 * across : 6;
 }
 internal int wk_workable(unsigned idx, ivec2 p) { return wk_cost(&g_tv[idx & 15], ter_near(p.x, p.y)) > 0; }   // garrison.c: a place its citizens may go to
+// a site at p: its territory's wk_cost, 0 by an ally's town building (territories.c AN ALLY'S MINES)
+internal int wk_site_cost(struct tv_st *s, unsigned idx, ivec2 p) { return tv_ally_site(idx, p) ? 0 : wk_cost(s, ter_near(p.x, p.y)); }
 internal int wk_beside(ivec2 a, ivec2 b) {   // garrison.c: the same territory, or two side by side
     unsigned ra = ter_near(a.x, a.y), rb = ter_near(b.x, b.y);
     if (ra == rb) return ra != TER_NONE;
@@ -886,7 +889,7 @@ internal void work_tick(ee_player *pl, ee_resource_mgr *rm, uint32_t now) {
         int r = g_ter.site[k].res, x = g_ter.site[k].x, y = g_ter.site[k].y;
         if (r != 2 && (r < 4 || r > 6)) continue;
         unsigned tr = ter_near(x, y);
-        int c = wk_cost(s, tr);
+        int c = wk_site_cost(s, idx, iv2(x, y));
         ee_unit *u = c ? wk_tile_site(map, size, x, y, r) : NULL;
         // nor one citizens_safety would send them back from (raiders seen or remembered there, its citizens hurt there,
         // enemy towers on the way from its drop site): sent there, sent back, sent there again

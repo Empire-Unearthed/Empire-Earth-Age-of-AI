@@ -1175,7 +1175,10 @@ internal inline uint8_t *path_msg_goal_31_at(const ee_path_msg *o) { return (uin
 internal inline uint8_t path_msg_get_queued(const ee_path_msg *o) { return *(uint8_t *)((uint8_t *)o + of_path_msg_queued); }
 internal inline void path_msg_set_queued(ee_path_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_path_msg_queued) = v; }
 internal inline uint8_t *path_msg_queued_at(const ee_path_msg *o) { return (uint8_t *)((uint8_t *)o + of_path_msg_queued); }
-// its Execute's reads (both builds) - the move goal's +0x33
+// its Execute's reads (both builds) - the move goal's +0x33. The game's view sets it for a real right-button drag
+// only: EEUICCommandUnits' right button up (0x641B53, AoC 0x658170) hands its handler the drag flag as it was
+// before a click was given a facing, and EEAMouseClick's vf3 (0x403CF1, AoC 0x403350) puts that here for a move to
+// the ground (0 for a move onto a unit, and from the minimap); on the wire (its read 0x4BA199)
 internal inline uint8_t path_msg_get_together(const ee_path_msg *o) { return *(uint8_t *)((uint8_t *)o + of_path_msg_together); }
 internal inline void path_msg_set_together(ee_path_msg *o, uint8_t v) { *(uint8_t *)((uint8_t *)o + of_path_msg_together) = v; }
 internal inline uint8_t *path_msg_together_at(const ee_path_msg *o) { return (uint8_t *)((uint8_t *)o + of_path_msg_together); }

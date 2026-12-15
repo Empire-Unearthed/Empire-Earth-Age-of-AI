@@ -166,6 +166,20 @@ internal inline void edit_box_set_rectangle(ee_ui_control *box, const float rect
     ui_control_set_rectangle(box, (void *)rect);
     ((void (__thiscall *)(ee_ui_control *, unsigned long))*(void **)data_ui_imports_iat_edit_box_change_width)(box, (unsigned long)(rect[2] - rect[1] + 1.0f));
 }
+// a one-line edit box's text in the middle of its height, as a button's, and as far in from its left (the box draws
+// its first line at its text rectangle's top left, the border in): after edit_box_set_rectangle - its font's height
+// read from its text
+internal inline void edit_box_center_text(ee_ui_control *box) {
+    ui_edit_box *e = (ui_edit_box *)box;
+    ee_text *t = ui_edit_box_get_text(e);
+    ee_font *f = t ? text_get_font(t) : NULL;
+    if (!f || font_get_height(f) <= 0) return;
+    float top = ui_control_get_top(box), h = ui_control_get_bottom(box) - top, in = (h - (float)font_get_height(f)) / 2;
+    float border = (float)ui_control_get_border(box);
+    in = in > border ? (float)(int)in : border;
+    ui_edit_box_set_text_top(e, top + in);
+    ui_edit_box_set_text_left(e, ui_control_get_left(box) + in);
+}
 // Enter down now (UIControl::EnterKeyPressed: the keyboard device's, as the edit boxes ask it)
 internal inline int ui_enter_key_pressed(void) { return ((char (__cdecl *)(void))*(void **)data_ui_imports_iat_control_enter_key_pressed)() != 0; }
 // a drop-down list as the map panel makes its own, without lines (combo_box_append): not added to its form yet. The
@@ -431,6 +445,24 @@ internal inline void **edit_box_vtable_copy(void **vt, int room) {
 }
 // the left mouse button's release's slot in such a copy, and the box's whole text selected (what is typed next replaces it)
 internal inline void **edit_box_vtable_mouse_up(void **vt) { return &vt[1 + slot_ui_control_mouse_l_button_up]; }
+// A CONTROL'S DRAWING CUT TO A RECTANGLE (the mod's screens: a column scrolled by pixels, its rows cut at its edges):
+// set around a control's draw_polygons and draw_text - left, top, right, bottom in the interface's pixels. The own
+// renderer cuts what is drawn meanwhile (engine/render_3d.c: a scissor; it sets able), the text hook a text's rectangle
+// (engine/display_text.c: GDI's text); seq counts the changes (the renderer binds its states anew at one). Set and
+// read on the interface's drawing thread
+internal struct { int on, able; LONG seq; float rc[4]; } g_ui_clip;
+internal inline void ui_clip_set(float left, float top, float right, float bottom) {
+    g_ui_clip.rc[0] = left, g_ui_clip.rc[1] = top, g_ui_clip.rc[2] = right, g_ui_clip.rc[3] = bottom;
+    g_ui_clip.on = 1, g_ui_clip.seq++;
+}
+internal inline void ui_clip_off(void) { g_ui_clip.on = 0, g_ui_clip.seq++; }
+// any control's vtable copied, its RTTI pointer before it, into vt (UI_VT_ROOM entries: more than the interface's
+// controls have - what follows a shorter one is copied along, never called); the control draws through the copy
+// (vt + 1) once it is its vtable. Its draw functions' slots in the copy
+#define UI_VT_ROOM 80
+internal inline void ui_control_vtable_copy(void **vt, const ee_ui_control *c) { memcpy(vt, *(void ***)c - 1, UI_VT_ROOM * sizeof *vt); }
+internal inline void **ui_vt_draw_polygons(void **vt) { return &vt[1 + slot_ui_control_draw_polygons]; }
+internal inline void **ui_vt_draw_text(void **vt) { return &vt[1 + slot_ui_control_draw_text]; }
 // THE SCENARIO EDITOR'S UNDO (engine/editor_undo.c): a unit taken off as the editor's Delete takes one (the action's vf1, of an
 // action on the stack: not queued, nothing but the id read), made as EESEAPlaceUnit makes one; the ground's corner colour by its slot
 #define UI_DELETE_ROOM 0x20      // for an EESEADeleteUnit
